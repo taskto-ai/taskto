@@ -141,29 +141,37 @@ type roundTripper interface {
 	RoundTrip(*http.Request) (*http.Response, error)
 }
 
+const HomeConnectionHeader = "X-Taskto-Home-Connection"
+
 func fetchHealth(ctx context.Context, cc roundTripper, wait time.Duration) error {
+	_, err := fetchNodeHealth(ctx, cc, wait)
+	return err
+}
+
+func fetchNodeHealth(ctx context.Context, cc roundTripper, wait time.Duration) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://node/health", nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	resp, err := cc.RoundTrip(req)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, tunnelHealthLimit+1))
 	if err != nil {
-		return err
+		return false, err
 	}
 	if resp.StatusCode != http.StatusOK || len(body) > tunnelHealthLimit {
-		return errBadHealth
+		return false, errBadHealth
 	}
 	if !parseHealth(body) {
-		return errBadHealth
+		return false, errBadHealth
 	}
-	return nil
+	values := resp.Header.Values(HomeConnectionHeader)
+	return len(values) == 1 && values[0] == "1", nil
 }
 
 type healthCLI struct {
@@ -451,15 +459,22 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 		return
 	}
 	defer cc.Close()
-	health := make(chan error, 1)
-	go func() { health <- fetchHealth(ctx, &NodeClient{conn: cc, identity: e.identity}, s.health) }()
+	type healthResult struct {
+		home bool
+		err  error
+	}
+	health := make(chan healthResult, 1)
+	go func() {
+		home, err := fetchNodeHealth(ctx, &NodeClient{conn: cc, identity: e.identity}, s.health)
+		health <- healthResult{home, err}
+	}()
 	tick := time.NewTicker(s.poll)
 	defer tick.Stop()
 	lastTouch := s.now()
 	for {
 		select {
-		case err := <-health:
-			if err != nil || !e.SetClient(cc) {
+		case result := <-health:
+			if result.err != nil || !e.setClient(cc, result.home) {
 				return
 			}
 			health = nil

@@ -7128,16 +7128,22 @@ runs in the CLI worker's container mode. The body is the one of `PUT …/locatio
 `node_id` key, a positive whole number or `null`, `password` and `code` text or absent and never
 `null`, otherwise `400 invalid_json`), a session is needed
 (an access token is `403 token_refused`) and it is CSRF-guarded. The testing browser is never routed.
-The endpoint is not served yet: `cmd/taskto` does not wire it until the paired-computer routing is hooked
-up to the server, so until then it answers like any unknown route and the text below is the contract it
-is built to.
+The endpoint is served only when the operator runs `-paired-computers` and `-browser` together; without
+them it answers like any unknown route, and a person's saved choice is still enforced (their browser
+refuses to start with `503 browser_route_unavailable`). With the container worker and a `unix:`
+`-cli-proxy-listen` the server also serves `home.sock` beside the proxy's socket; without them
+enabling is `503 browser_route_unavailable` and nothing changes. A computer that does not report the
+home connection (an older `taskto node`, or one with no home connection file's directory) makes a
+start of the routed browser `503 browser_route_unavailable`; a browser never starts direct for it.
 
 - Turning it on asks for the current password again, and the second-step code when the account has
   one (`400 current_password_required`, `403 wrong_password`, `403 wrong_two_factor_code`). The
   computer must be the caller's own, confirmed, not removed and serving at least one workspace: another
   person's, a pending or removed one and one that doesn't exist are all `404 node_not_found`, before
   the password is looked at. Before anything changes the server checks that the worker can route
-  (`503 browser_route_unavailable` otherwise, nothing changed).
+  (`503 browser_route_unavailable` otherwise, nothing changed). The same answer, with nothing changed, when
+  the server isn't serving the home connection's socket or the computer is online and doesn't report the
+  home connection; a computer that is offline can be chosen, and starts say it is offline until it is back.
 - When it is on, the personal browser is stopped and started again with the route on its next use, and
   a person who chose a computer never gets a browser that connects from the server's address: a computer
   that was removed is `409 browser_route_node_gone` and one that is offline is
@@ -7158,8 +7164,12 @@ is built to.
   another replaces it.
 
 `GET /api/me/browser` gains `route` when the route is wired: `{"state": "direct" | "routed" | "offline" | "gone",
-"node_id": 3, "name": "desk", "available": true}`. `available` says the CLI worker can route; no secret,
-grant, address or host is in it, and reading it writes nothing and makes no account on the worker.
+"node_id": 3, "name": "desk", "available": true}`. `available` says a routed browser can be started now:
+the CLI worker can route, the server serves the home connection's socket and, when the chosen computer
+is online, it reports the home connection (an older `taskto node`, or one with no home connection
+directory, doesn't); `state` keeps saying `routed`, `offline` or `gone`. No secret, grant, address or
+host is in it, and reading it writes nothing and makes no account on the worker. `POST …/start` answers
+with the same `route`.
 
 ### `POST /api/me/browser/start`
 

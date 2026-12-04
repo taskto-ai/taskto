@@ -1,0 +1,224 @@
+package nodes
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+type cannedHealth struct {
+	body    []byte
+	headers http.Header
+}
+
+func (c cannedHealth) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Header: c.headers, Body: io.NopCloser(strings.NewReader(string(c.body)))}, nil
+}
+
+func TestOnlyTheExactHeaderMakesANodeReportTheHomeConnection(t *testing.T) {
+	body := healthBody(t, nil)
+	for name, tc := range map[string]struct {
+		headers http.Header
+		want    bool
+	}{
+		"an older node sends none": {http.Header{}, false},
+		"one":                      {http.Header{HomeConnectionHeader: {"1"}}, true},
+		"zero":                     {http.Header{HomeConnectionHeader: {"0"}}, false},
+		"true":                     {http.Header{HomeConnectionHeader: {"true"}}, false},
+		"padded":                   {http.Header{HomeConnectionHeader: {"01"}}, false},
+		"two values":               {http.Header{HomeConnectionHeader: {"1", "1"}}, false},
+		"one list":                 {http.Header{HomeConnectionHeader: {"1, 1"}}, false},
+		"empty":                    {http.Header{HomeConnectionHeader: {""}}, false},
+	} {
+		got, err := fetchNodeHealth(t.Context(), cannedHealth{body: body, headers: tc.headers}, time.Second)
+		if err != nil || got != tc.want {
+			t.Errorf("%s: %v %v", name, got, err)
+		}
+	}
+	if _, err := fetchNodeHealth(t.Context(), cannedHealth{body: []byte(`{}`), headers: http.Header{HomeConnectionHeader: {"1"}}}, time.Second); err == nil {
+		t.Error("a bad body was accepted because of the header")
+	}
+	if err := fetchHealth(t.Context(), cannedHealth{body: body, headers: http.Header{HomeConnectionHeader: {"1"}}}, time.Second); err != nil {
+		t.Errorf("the plain check: %v", err)
+	}
+}
+
+func TestTheCapabilityBelongsToTheTunnelThatReportedItAndNotToTheNode(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	if e.s.reg.HomeConnection(1, node) {
+		t.Fatal("a node with no tunnel reports it")
+	}
+	e.tunnel(1, node)
+	if !e.s.reg.HomeConnection(1, node) {
+		t.Fatal("the tunnel's report was lost")
+	}
+	if e.s.reg.HomeConnection(2, node) {
+		t.Error("another person is told the node has it")
+	}
+	e.noHome.Store(true)
+	replacement := e.tunnel(1, node)
+	if e.s.reg.HomeConnection(1, node) || replacement.HomeConnection() {
+		t.Fatal("a tunnel that doesn't report it inherited the old one's")
+	}
+	e.noHome.Store(false)
+	e.tunnel(1, node)
+	if !e.s.reg.HomeConnection(1, node) {
+		t.Fatal("a reconnect that reports it didn't set it")
+	}
+	if err := e.s.reg.CloseNode(node); err != nil {
+		t.Fatal(err)
+	}
+	if e.s.reg.HomeConnection(1, node) {
+		t.Error("a closed tunnel still reports it")
+	}
+}
+
+func TestTheRouteChoiceCarriesTheCapabilityOfTheLiveTunnelOnly(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	if err := chooseRoute(t, e.s, 1, node); err != nil {
+		t.Fatal(err)
+	}
+	c, err := e.s.BrowserRoute(context.Background(), 1)
+	if err != nil || !c.Chosen || c.Online || c.HomeConnection {
+		t.Fatalf("offline: %+v %v", c, err)
+	}
+	e.noHome.Store(true)
+	e.tunnel(1, node)
+	if c, _ = e.s.BrowserRoute(context.Background(), 1); !c.Online || c.HomeConnection {
+		t.Fatalf("a tunnel that doesn't report it: %+v", c)
+	}
+	e.noHome.Store(false)
+	e.tunnel(1, node)
+	if c, _ = e.s.BrowserRoute(context.Background(), 1); !c.Online || !c.HomeConnection {
+		t.Fatalf("a tunnel that reports it: %+v", c)
+	}
+	mustExec(t, e.d, `UPDATE nodes SET removed_at=1 WHERE id=?`, node)
+	if c, _ = e.s.BrowserRoute(context.Background(), 1); c.Live || c.HomeConnection {
+		t.Fatalf("a removed node: %+v", c)
+	}
+}
+
+func TestAStreamToATunnelThatDoesNotReportTheHomeConnectionIsRefusedAndTheNodeIsNeverAsked(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.noHome.Store(true)
+	e.tunnel(1, node)
+	g := e.grant(1, node)
+	if _, status := e.openOrigin(g.Secret); status != int(homeStatusFailed) {
+		t.Fatalf("status %d", status)
+	}
+	if e.asked.Load() != 0 {
+		t.Fatal("the node was asked")
+	}
+	e.noHome.Store(false)
+	e.tunnel(1, node)
+	c, status := e.openOrigin(g.Secret)
+	if status != int(homeStatusOK) {
+		t.Fatalf("after a capable reconnect: status %d", status)
+	}
+	_ = c
+	e.origin.next(t)
+}
+
+func TestLosingAndRegainingTheCapabilityKeepsTheGrantAndNeverReplaysAStream(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	g := e.grant(1, node)
+	first, status := e.openOrigin(g.Secret)
+	if status != int(homeStatusOK) {
+		t.Fatalf("on the capable tunnel: %d", status)
+	}
+	e.origin.next(t)
+	if err := e.s.reg.CloseNode(node); err != nil {
+		t.Fatal(err)
+	}
+	if !ended(t, first) {
+		t.Fatal("the stream outlived its tunnel")
+	}
+	if _, status := e.openOrigin(g.Secret); status != int(homeStatusOffline) {
+		t.Fatalf("with no tunnel: %d", status)
+	}
+	e.noHome.Store(true)
+	e.tunnel(1, node)
+	if _, status := e.openOrigin(g.Secret); status != int(homeStatusFailed) {
+		t.Fatalf("on a tunnel that doesn't report it: %d", status)
+	}
+	if e.asked.Load() != 1 {
+		t.Fatalf("the node was asked %d times", e.asked.Load())
+	}
+	e.noHome.Store(false)
+	e.tunnel(1, node)
+	second, status := e.openOrigin(g.Secret)
+	if status != int(homeStatusOK) {
+		t.Fatalf("on the capable tunnel again, with the grant it had: %d", status)
+	}
+	e.origin.next(t)
+	_ = second
+	if e.asked.Load() != 2 {
+		t.Fatalf("the node was asked %d times, want one new stream", e.asked.Load())
+	}
+	again, err := e.s.HomeGrant(t.Context(), 1, node, homeTestUID)
+	if err != nil || again.Secret != nil || again.Fingerprint != g.Fingerprint {
+		t.Fatalf("the grant was replaced: %+v %v", again, err)
+	}
+}
+
+func TestOnlineAndCapableAreReadFromOneReservation(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	online, home := e.s.reg.HomeRoute(1, node)
+	if !online || !home {
+		t.Fatalf("%v %v", online, home)
+	}
+	if online, home = e.s.reg.HomeRoute(2, node); online || home {
+		t.Fatalf("another person: %v %v", online, home)
+	}
+	if err := e.s.reg.CloseNode(node); err != nil {
+		t.Fatal(err)
+	}
+	if online, home = e.s.reg.HomeRoute(1, node); online || home {
+		t.Fatalf("a closed tunnel: %v %v", online, home)
+	}
+}
+
+func TestACheckForRoutingNeedsAServingBridgeAndACapableOnlineComputer(t *testing.T) {
+	s, _ := setup(t)
+	node := confirmed(t, s, 1, 1).ID
+	if err := s.CanRoute(1, node); err == nil {
+		t.Fatal("routing was allowed with no bridge")
+	}
+	e := newHomeEnv(t)
+	n := e.node(1, 1)
+	if !e.s.HomeReady() {
+		t.Fatal("a service that serves its socket isn't ready")
+	}
+	if err := e.s.CanRoute(1, n); err != nil {
+		t.Fatalf("an offline computer can be chosen: %v", err)
+	}
+	e.noHome.Store(true)
+	e.tunnel(1, n)
+	if err := e.s.CanRoute(1, n); err == nil {
+		t.Fatal("an online computer that doesn't report it was accepted")
+	}
+	e.noHome.Store(false)
+	e.tunnel(1, n)
+	if err := e.s.CanRoute(1, n); err != nil {
+		t.Fatalf("a capable one: %v", err)
+	}
+	if err := e.s.CanRoute(2, n); err != nil {
+		t.Fatalf("another person's node is the choice check's to refuse: %v", err)
+	}
+	e.s.home.mu.Lock()
+	e.s.home.closed = true
+	e.s.home.mu.Unlock()
+	if e.s.HomeReady() {
+		t.Fatal("a closing service is ready")
+	}
+}

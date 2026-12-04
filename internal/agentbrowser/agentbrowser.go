@@ -232,6 +232,9 @@ func (s *Service) handleStart(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.InfoContext(r.Context(), "browser started", "user", user, "browser", kind)
 	st, err := s.statusOf(r.Context(), user, true, &rt)
+	if err == nil {
+		err = s.withRoute(r.Context(), user, &st)
+	}
 	if err != nil && rt.computer {
 		slog.WarnContext(r.Context(), "agent browser: status after a start failed", "err", err)
 		st.Enabled, st.Reason, st.ReasonCode, err = false, "the agent browser can't be used now", apierr.CodeBrowserUnusable, nil

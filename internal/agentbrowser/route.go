@@ -27,6 +27,8 @@ type Routes interface {
 	RestoreBrowserRoute(ctx context.Context, user, node int64) error
 	BrowserRouteGrant(ctx context.Context, user, node int64, uid uint32, renew bool) (browser.RouteGrant, error)
 	RevokeHome(user int64)
+	HomeReady() bool
+	CanRoute(user, node int64) error
 }
 
 type issued struct {
@@ -115,6 +117,10 @@ func (savedRoutes) BrowserRouteGrant(context.Context, int64, int64, uint32, bool
 
 func (savedRoutes) RevokeHome(int64) {}
 
+func (savedRoutes) HomeReady() bool { return false }
+
+func (savedRoutes) CanRoute(int64, int64) error { return errNoRouteBackend }
+
 func (r *routed) person(user int64) *person {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -179,8 +185,14 @@ func (r *routed) admit(ctx context.Context, p *person, a cliowner.Account, maySt
 	if !choice.Live {
 		return nil, browser.ErrRouteNodeGone
 	}
+	if mayStart && !r.routes.HomeReady() {
+		return nil, browser.ErrRouteUnavailable
+	}
 	if mayStart && !choice.Online {
 		return nil, browser.ErrRouteNodeOffline
+	}
+	if mayStart && !choice.HomeConnection {
+		return nil, browser.ErrRouteUnavailable
 	}
 	secret, err := r.secret(ctx, p, a, choice.NodeID)
 	if err != nil {
@@ -266,6 +278,9 @@ func (r *routed) enable(ctx context.Context, a cliowner.Account, node int64, rea
 	if choice.Chosen && choice.Live && choice.NodeID == node {
 		return true, nil
 	}
+	if err := r.routes.CanRoute(a.User, node); err != nil {
+		return false, err
+	}
 	if _, err := r.RouteUID(ctx, a); err != nil {
 		return false, err
 	}
@@ -319,9 +334,12 @@ func (r *routed) status(ctx context.Context, user int64) (browser.RouteStatus, e
 	if err != nil {
 		return browser.RouteStatus{}, err
 	}
-	st := browser.RouteStatus{State: browser.RouteDirect, Available: browser.RouteSupported(ctx, r.Browsers)}
+	st := browser.RouteStatus{State: browser.RouteDirect, Available: browser.RouteSupported(ctx, r.Browsers) && r.routes.HomeReady()}
 	if !choice.Chosen {
 		return st, nil
+	}
+	if choice.Live && choice.Online && !choice.HomeConnection {
+		st.Available = false
 	}
 	st.NodeID, st.Name, st.State = choice.NodeID, choice.Name, browser.RouteRouted
 	switch {

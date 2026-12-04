@@ -282,6 +282,10 @@ func (s *Service) serveHomeConn(ctx context.Context, conn net.Conn, uid uint32, 
 		homeReply(conn, homeStatusOffline)
 		return
 	}
+	if !res.HomeConnection() {
+		homeReply(conn, homeStatusFailed)
+		return
+	}
 	s.at("home-tunnel-taken")
 	body, code := s.openHome(st, res, client, target, identity)
 	if body == nil {

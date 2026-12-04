@@ -30,6 +30,7 @@ type homeEnv struct {
 	asked   atomic.Int64
 	steps   sync.Map
 	served  chan error
+	noHome  atomic.Bool
 }
 
 type homeStep struct {
@@ -162,7 +163,7 @@ func (e *homeEnv) tunnelWith(user, node int64, wrap func(http.Handler) http.Hand
 	if closer != nil {
 		conn = closer(gate)
 	}
-	if !res.Join(conn) || !res.SetClient(client) {
+	if !res.Join(conn) || !res.setClient(client, !e.noHome.Load()) {
 		e.t.Fatal("the reservation refused the tunnel")
 	}
 	return res

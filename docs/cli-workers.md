@@ -514,12 +514,15 @@ Compose service, not the host, its LAN or a cloud's metadata service.
   and the firewall no exception. The socket is mode 666, since the worker's root has no
   `CAP_DAC_OVERRIDE`; a CLI user who opens it directly gets what the relay gives them, and
   the per-turn token is the proxy's only credential, as before.
-- **The home connection's socket.** The same directory is where the server will serve
+- **The home connection's socket.** The same directory is where the server serves
   `home.sock`, for a person's browser routed through their paired computer
-  ([agent-browser.md](agent-browser.md#the-relay-in-the-worker)). The worker never makes it: it
-  finds it as `home.sock` beside the `-proxy-socket` path, and refuses to route unless the directory
-  and the socket are the server's and the directory isn't writable by group or others. Nothing in
-  the install serves it yet.
+  ([agent-browser.md](agent-browser.md#the-relay-in-the-worker)), when it runs `-paired-computers`
+  and `-browser` with this socket. The worker never makes it: it finds it as `home.sock` beside the
+  `-proxy-socket` path, and refuses to route unless the directory and the socket are the server's
+  and the directory isn't writable by group or others. The server waits for the worker to make the
+  directory, refuses a directory or an ancestor that another user could change, never replaces a
+  socket that still answers, and makes the socket mode 666 like `proxy.sock`. `-cli-proxy-listen`
+  can't name its own socket `home.sock`. A server without both switches never makes it.
 - **DNS.** The worker asks public resolvers (`dns:` in `compose.yaml`): the host's may be on
   its LAN, which the firewall closes. Behind a network that allows only its own resolver, set
   it in `compose.override.yaml`; a resolver on a private address also needs an exception in

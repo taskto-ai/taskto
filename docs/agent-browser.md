@@ -186,13 +186,27 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
 
 ## Routing through a paired computer
 
+The server switches it on only when it runs `-paired-computers` and `-browser`: `cmd/taskto` then
+installs the route wrapper (`agentbrowser.WithRoutes`) in place of the guard that only enforces a
+saved choice, and, with the container worker and a `unix:` `-cli-proxy-listen`, serves `home.sock`
+in the proxy's directory under the server's drain (a start waits for the worker to make the
+directory; shutting down ends every open stream and every connection that has not finished its
+preface, and removes the socket). Without both switches the browser behaves as it did and a saved
+choice is still refused. A routed start also needs the chosen computer to report the home
+connection (`X-Taskto-Home-Connection` on its health reply, kept with the tunnel that sent it) and
+the socket to be served; enabling needs the same, except that a computer that is offline can be
+chosen. The check is made when a start is admitted, from one tunnel's state; a start that passed
+and then meets an older computer that replaced the tunnel launches a browser whose every connection
+the server refuses (`502`), never one that goes direct. Losing the report is not a revocation: the
+browser's grant stays, and its connections work again on the next tunnel that reports it.
+
 `browser.Manager` can start the personal browser with a route: `Start`, `Do` and `OpenLive` take
 `browser.WithRoute(secret)` (32 bytes), and a worker takes it as the `X-Taskto-Route` header
 (base64) on routes of their own, `/browser/users/{user}/routed/start`, `…/routed/do` and
 `…/routed/live`: the plain routes refuse the header and the routed ones require it. Nothing sets
-one yet: no host except the CLI worker's can route (`routeHost`, which `LocalHost` and the desktop
-host are not), and nothing makes `home.sock` yet, so a routed start is refused with
-`route_unavailable` until the server serves it. What the manager keeps:
+one but the server's own route wrapper (below): no host except the CLI worker's can route
+(`routeHost`, which `LocalHost` and the desktop host are not), and a routed start is refused with
+`route_unavailable` unless the server serves `home.sock`. What the manager keeps:
 
 - Only the personal browser routes; a route on the testing browser is a bad request.
 - A route is the secret's SHA-256 on the session. A request whose route differs from the running

@@ -1080,9 +1080,17 @@ computer at most), set in Settings with the password again and audited (`browser
   the streams open, and the streams and bytes since it started, in total and per port (80 or 443).
   There is **no durable log**, and nothing per host, URL or plaintext, until the owner answers
   [what may be kept](#open-questions-for-the-owner).
-- **Status of the node side.** The `CONNECT` handler is in `internal/nodes` (`home_connect.go`) and
-  is **not mounted**: the worker API still serves `GET /health` and nothing else until the slice that
-  makes the route reachable. Only `CONNECT` is carried; a plain `http://` request is left out for now.
+- **Status of the node side.** The `CONNECT` handler is in `internal/nodes` (`home_connect.go`).
+  The node mounts it only when it is given the directory of `home-connection.json`
+  (`NodeOptions.HomeState`; `taskto node run` does not give it one until the node's own state
+  directory is wired, so a node started from the command line offers no home connection yet): a
+  damaged file stops the node from serving, and a node with no such directory serves `GET /health`
+  and the rest of the closed API and no `CONNECT`. When it is mounted, `GET /health` carries the header
+  `X-Taskto-Home-Connection: 1`, and nothing else about the reply changes, so a server that
+  doesn't know the header keeps the tunnel and a node that doesn't send it is one the server
+  never routes through: the server reads the header on each tunnel (`fetchHealth`), keeps it with
+  that tunnel only, refuses to start a routed browser for a node that doesn't report it
+  (`browser_route_unavailable`) and refuses the stream of a tunnel that doesn't. Only `CONNECT` is carried; a plain `http://` request is left out for now.
   The handler checks `X-Taskto-Identity` against the identity the node was paired with and parses
   the target strictly (`host:port`, no userinfo, zone or numeric last label). It dials through an
   `internal/egress` policy with **hard exclusions** that are checked before the allowlist and before

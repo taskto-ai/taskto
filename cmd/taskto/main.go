@@ -245,7 +245,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return err
 	}
 	defer func() { stuck.note("the CLI workers' proxy", stopCLI()) }()
-	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, sqlDB)
+	var pairedComputers *nodes.Service
+	if cfg.PairedComputers {
+		pairedComputers = nodes.New(sqlDB, key)
+	}
+	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, sqlDB, pairedComputers)
 	defer stopBrowsers()
 
 	spaces := access.New(sqlDB, nil)
@@ -378,9 +382,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := routineSvc.Reconcile(ctx); err != nil {
 		return fmt.Errorf("arming the routines: %w", err)
 	}
-	var pairedComputers *nodes.Service
-	if cfg.PairedComputers {
-		pairedComputers = nodes.New(sqlDB, key)
+	if pairedComputers != nil {
 		if err := pairedComputers.Attach(scheduler); err != nil {
 			return err
 		}
@@ -505,6 +507,13 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Handler:           inflight.Handler(wrapHandler(handler, sqlDB, liveHub)),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
+	}
+	if path := homeSocketPath(cfg); path != "" {
+		maintaining.Add(1)
+		go func() {
+			defer maintaining.Done()
+			serveHomeSocket(maintainCtx, path, pairedComputers, inflight)
+		}()
 	}
 	srv.RegisterOnShutdown(convs.EndStreams)
 	srv.RegisterOnShutdown(liveHub.EndStreams)
