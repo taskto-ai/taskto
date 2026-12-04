@@ -137,6 +137,25 @@ func (t *nodeTurn) outage(ctx context.Context, since *time.Time) error {
 	}
 }
 
+func (t *nodeTurn) waitOver(since time.Time) bool {
+	return !since.IsZero() && t.s.clock().Sub(since) >= nodeWaitBudget
+}
+
+func (t *nodeTurn) cutoff(row nodeRow, since time.Time) time.Time {
+	cutoff := time.UnixMilli(row.deadlineAt)
+	if !since.IsZero() {
+		cutoff = minTime(cutoff, since.Add(nodeWaitBudget))
+	}
+	return cutoff
+}
+
+func minTime(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}
+
 func (t *nodeTurn) restarted(ctx context.Context, remote *cliworker.Remote, row nodeRow) (bool, error) {
 	h, err := remote.NodeHealth(ctx)
 	if err != nil {
@@ -166,6 +185,10 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 			t.end(ctx, nodeEnd{kind: "expired", status: cliworker.StatusFailed, text: endText("expired")})
 			continue
 		}
+		if t.waitOver(down) {
+			t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: backText})
+			continue
+		}
 		remote, acct, err := nodeLogins{t.s, row.node}.remote(ctx, row.user)
 		if errors.Is(err, errNoNode) {
 			t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: endText("revoked")})
@@ -182,9 +205,14 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 		}
 		base := row.seqBase()
 		started, from := time.Now(), max(after-base, t.wire, 0)
-		events, done, upTo, err := remote.NodeEventsUpTo(ctx, acct, row.wire(), from, t.guard)
+		rctx, release := context.WithTimeout(ctx, max(t.cutoff(row, down).Sub(t.s.clock()), time.Millisecond))
+		events, done, upTo, err := remote.NodeEventsUpTo(rctx, acct, row.wire(), from, t.guard)
+		release()
 		switch {
 		case err == nil:
+			if t.waitOver(down) {
+				continue
+			}
 			down = time.Time{}
 			if t.s.afterNodePage != nil {
 				t.s.afterNodePage(done)

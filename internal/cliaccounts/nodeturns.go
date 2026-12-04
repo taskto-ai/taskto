@@ -62,7 +62,12 @@ func (r nodeRow) lost() bool { return r.endKind.String == "lost" }
 
 func (r nodeRow) replaceable() bool { return r.attempt == 1 && r.lost() && r.nodeBoot != "" }
 
-func (r nodeRow) wire() string { return strings.Replace(r.execution, "~r", "-r", 1) }
+func (r nodeRow) wire() string {
+	if r.attempt <= 1 {
+		return r.execution
+	}
+	return fmt.Sprintf("r%d-%s", r.attempt, r.turnID)
+}
 
 const seqStride = cliworker.NodeMaxTurnEvents + 2
 

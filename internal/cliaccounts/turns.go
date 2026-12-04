@@ -381,12 +381,6 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			spec.Prompt = handOff(req.History, req.Prompt)
 		}
 	}
-	if note != "" {
-		spec.Prompt = note + spec.Prompt
-		if spec.FreshPrompt != "" {
-			spec.FreshPrompt = note + spec.FreshPrompt
-		}
-	}
 	hash, err := s.carrySkills(ctx, p, &spec, told)
 	if err != nil {
 		return nil, err
@@ -398,11 +392,9 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	} else {
 		s.expectSkills(id, hash)
 	}
-	if len(spec.Prompt) > maxPromptBytes {
-		spec.Prompt = spec.Prompt[len(spec.Prompt)-maxPromptBytes:]
-	}
-	if len(spec.FreshPrompt) > maxPromptBytes {
-		spec.FreshPrompt = spec.FreshPrompt[len(spec.FreshPrompt)-maxPromptBytes:]
+	spec.Prompt = capPrompt(note, spec.Prompt)
+	if spec.FreshPrompt != "" {
+		spec.FreshPrompt = capPrompt(note, spec.FreshPrompt)
 	}
 	if c.shared == nil {
 		unlock := s.lockAccount(watchKey{p.User, acct.ref})
@@ -1291,4 +1283,12 @@ func (s *Service) stopSegment(ctx context.Context, p conversations.Principal, se
 		slog.InfoContext(ctx, "cli turn stopped", "conversation", p.Conversation, "turn", seg)
 	}
 	return nil
+}
+
+func capPrompt(note, prompt string) string {
+	room := max(maxPromptBytes-len(note), 0)
+	if len(prompt) > room {
+		prompt = prompt[len(prompt)-room:]
+	}
+	return note + prompt
 }

@@ -762,7 +762,8 @@ middle of a turn does not lose it silently, and no turn runs twice by accident.
 - *The replacement.* A `lost` first attempt is replaced once, by the next replay of the turn, with a
   second row (`attempt` 2) that keeps the original deadline, on the same computer under the same
   account pin, while the turn is not stopped and the deadline has not passed. The prompt carries a note
-  that the previous run was interrupted and may have run some steps already. A second loss is final, and
+  that the previous run was interrupted and may have run some steps already; the note comes first and a
+  prompt at the size limit is cut to make room for it (`TestTheInterruptionNoteSurvivesAPromptAtTheLimit`). A second loss is final, and
   so is a `lost` row with no recorded boot (`TestALostTurnIsReplacedOnceAtTheSameDeadline`,
   `TestASecondLossIsFinal`, `TestALostRowWithNoBootIsNeverReplaced`, `TestNoReplacementPastTheDeadline`,
   `TestNoReplacementWhenTheAccountMovedOrWasRepinned`, `TestTwoReplaysStartOneReplacement`). The unique
@@ -771,14 +772,19 @@ middle of a turn does not lose it silently, and no turn runs twice by accident.
   server forgot it (`TestAStoppedLostTurnIsNotReplaced`). Another user's replay finds no row
   (`TestAnotherUsersReplayFindsNoRow`).
 - *What the reader sees.* Usage, events and the pin are those of the turn id; the computer's own name for
-  an execution is `<turn>-r2` (the row keeps `<turn>~r2`), a valid node turn id. The reader drops events
+  an execution is `r2-<turn>` (the row keeps `<turn>~r2`), a valid node turn id that no ordinary
+  turn's name can equal, since an ordinary one starts with `c` and a digit
+  (`TestAReplacementsWireIdIsNeverAnOrdinaryTurnsId`, `TestAReplacementIsNotMistakenForAnOrdinaryTurnOfTheSameName`). The reader drops events
   at or below the last sequence number it saw, so a replacement's events sit above the first attempt's
-  (`attempt - 1` times 20002) and a recorded end's `done` has a fixed number above any real one; the
+  (`attempt - 1` times 20002), in strictly increasing order, and a recorded end's `done` has a fixed number above any real one; the
   server's own `interrupted` event resets the reader once, and a computer's is dropped
   (`TestAReplacementsEventsAndEndSitAboveTheFirstAttempts`, `TestAComputersInterruptedEventIsDropped`).
 - *The wait budget.* While the tunnel is down, a turn holds its stream, polling, for 11 minutes from the
   first failure and never past the row's deadline; then it ends `revoked` with the stop owed
-  (`TestAnOfflineComputerEndsTheWaitAtTheBudget`, `TestTheDeadlineBeatsTheWaitBudget`). A dropped tunnel
+  (`TestAnOfflineComputerEndsTheWaitAtTheBudget`, `TestTheDeadlineBeatsTheWaitBudget`). A read of the
+  computer started in that time is cut at the earlier of the two, and a page that arrives after the
+  budget is discarded even if the computer is back (`TestAStalledReadEndsAtTheDeadline`,
+  `TestAPageThatComesAfterTheWaitBudgetIsDiscarded`). A dropped tunnel
   resumes at the same cursor with no second start (`TestADroppedTunnelResumesWithoutAnotherStart`),
   removing the computer ends the wait at once (`TestRemovingTheComputerEndsAWaitAtOnce`), and a page that
   arrives at or after the deadline is discarded (`TestAPageAfterTheDeadlineIsDiscarded`). This replaces

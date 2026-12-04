@@ -216,13 +216,13 @@ func TestALostTurnIsReplacedOnceAtTheSameDeadline(t *testing.T) {
 	if err := json.Unmarshal(starts[0].body, &spec); err != nil {
 		t.Fatal(err)
 	}
-	if spec.ID != id+"-r2" || !strings.HasPrefix(spec.Prompt, interruptedNote) || spec.FallbackSession == "" || spec.FallbackSession == spec.Session {
+	if spec.ID != "r2-"+id || !strings.HasPrefix(spec.Prompt, interruptedNote) || spec.FallbackSession == "" || spec.FallbackSession == spec.Session {
 		t.Fatalf("start = id %q fallback %q session %q prompt %q", spec.ID, spec.FallbackSession, spec.Session, spec.Prompt)
 	}
 	if spec.TTLMillis > 30*60*1000 || spec.TTLMillis <= 0 {
 		t.Fatalf("ttl = %d: the replacement must keep the original deadline", spec.TTLMillis)
 	}
-	if got := n.count(http.MethodGet, "/turns/"+id+"-r2/events"); got == 0 {
+	if got := n.count(http.MethodGet, "/turns/r2-"+id+"/events"); got == 0 {
 		t.Fatal("the replacement was read by another name than its wire id")
 	}
 	again := e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"})
@@ -240,8 +240,8 @@ func TestAReplacementsEventsAndEndSitAboveTheFirstAttempts(t *testing.T) {
 		if ev.Type == cliworker.EventInterrupted {
 			continue
 		}
-		if ev.Seq <= seqStride {
-			t.Fatalf("event %s has seq %d: the sidecar would drop it as already seen", ev.Type, ev.Seq)
+		if ev.Seq <= max(floor, seqStride) {
+			t.Fatalf("event %s has seq %d after %d: the sidecar would drop it as already seen", ev.Type, ev.Seq, max(floor, seqStride))
 		}
 		floor = ev.Seq
 	}
@@ -482,18 +482,24 @@ func TestSessionFallbackIsSentForClaudeAndGrokOnly(t *testing.T) {
 	n := e.realNode(e.owner.id, clitest.Scenario{})
 	e.accountOnNode(n, "claude", cliworker.Claude, 1)
 	e.accountOnNode(n, "codex", cliworker.Codex, 1)
+	e.accountOnNode(n, "grok", cliworker.Grok, 1)
 	conv := e.conversation(e.owner)
 	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"})
 	e.turn(conv, turnBody{Turn: "t2", CLI: "codex", Model: "default", Prompt: "hello"})
+	e.turn(conv, turnBody{Turn: "t3", CLI: "grok", Model: "default", Prompt: "hello"})
 	starts := n.starts()
-	if len(starts) != 2 {
+	if len(starts) != 3 {
 		t.Fatalf("starts = %d", len(starts))
 	}
-	var claude, codex cliworker.NodeTurnSpec
+	var claude, codex, grok cliworker.NodeTurnSpec
 	_ = json.Unmarshal(starts[0].body, &claude)
 	_ = json.Unmarshal(starts[1].body, &codex)
+	_ = json.Unmarshal(starts[2].body, &grok)
 	if claude.FallbackSession == "" || claude.FallbackSession == claude.Session {
 		t.Fatalf("claude fallback = %q, session = %q", claude.FallbackSession, claude.Session)
+	}
+	if grok.FallbackSession == "" || grok.FallbackSession == grok.Session {
+		t.Fatalf("grok fallback = %q, session = %q", grok.FallbackSession, grok.Session)
 	}
 	if codex.FallbackSession != "" || strings.Contains(string(starts[1].body), "fallback_session") {
 		t.Fatalf("codex was given a fallback: %s", starts[1].body)
@@ -515,16 +521,31 @@ func TestTheFallbackSessionIsFixedByTheRowAlone(t *testing.T) {
 	if fallbackFor(a) == fallbackFor(b) {
 		t.Fatal("two executions share a fallback")
 	}
+	a.cli = cliworker.Grok
+	if fallbackFor(a) == "" {
+		t.Fatal("grok has no fallback")
+	}
 	a.cli = cliworker.Codex
 	if fallbackFor(a) != "" {
 		t.Fatal("codex has a fallback")
 	}
+	a.cli = cliworker.OpenCode
+	if fallbackFor(a) != "" {
+		t.Fatal("opencode has a fallback")
+	}
 }
 
 func TestAnAttachAfterAServiceRestartAcceptsTheFallbackSession(t *testing.T) {
+	for _, cli := range []cliworker.CLI{cliworker.Claude, cliworker.Grok} {
+		t.Run(string(cli), func(t *testing.T) { attachAcceptsTheFallbackSession(t, cli) })
+	}
+}
+
+func attachAcceptsTheFallbackSession(t *testing.T, cli cliworker.CLI) {
+	t.Helper()
 	e := newTurnEnv(t)
 	n := e.realNode(e.owner.id, clitest.Scenario{})
-	r := e.accountOnNode(n, "claude", cliworker.Claude, 1)
+	r := e.accountOnNode(n, string(cli), cli, 1)
 	conv := e.conversation(e.owner)
 	id := fmtID(conv, "t1")
 	e.openAt(e.owner.id, conv, n.id, r, id, "boot1", 30*time.Minute)
