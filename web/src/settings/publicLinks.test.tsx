@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Publication } from '../api'
 import { rememberLogin } from '../offline/pendingSignOut'
@@ -33,10 +33,11 @@ const pub = (id: number, space: number, title: string): Publication => ({
 const LIMIT = 'Submissions a form takes a day'
 async function typeLimit(value: string) {
   await screen.findByLabelText(LIMIT)
-  await waitFor(() => {
-    fireEvent.change(screen.getByLabelText(LIMIT), { target: { value } })
-    expect((screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement).disabled).toBe(false)
-  })
+  await act(async () => {})
+  fireEvent.change(screen.getByLabelText(LIMIT), { target: { value } })
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement).disabled).toBe(false),
+  )
 }
 const reads = (calls: { method: string; path: string }[]) =>
   calls.filter((c) => c.method === 'GET' && c.path === LIST).length
