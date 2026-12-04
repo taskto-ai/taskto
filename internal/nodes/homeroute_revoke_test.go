@@ -707,7 +707,18 @@ func TestTheStatusIsWrittenBeforeTheTunnelCanBeReplaced(t *testing.T) {
 	gc := newGateConn()
 	st, res, announced := e.gatedAnnounce(gc)
 	<-gc.entered
-	go e.tunnel(1, st.g.node)
+	replaced := make(chan struct{})
+	go func() {
+		defer close(replaced)
+		e.tunnelWith(1, st.g.node, nil, func(c net.Conn) io.Closer {
+			time.Sleep(300 * time.Millisecond)
+			return c
+		})
+	}()
+	defer func() {
+		gc.open()
+		<-replaced
+	}()
 	select {
 	case <-res.done:
 		t.Fatal("the tunnel was replaced while its status was still being written")
