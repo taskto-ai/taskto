@@ -528,3 +528,36 @@ func TestTheContextAndTheLinkEndSettleTheNodeWhileTheHookStillRuns(t *testing.T)
 		})
 	}
 }
+
+func TestTheNodeStopsWaitingForAHookThatStaysBlockedAfterTheLinkEnded(t *testing.T) {
+	handler, _ := counterHandler()
+	gate, node := net.Pipe()
+	t.Cleanup(func() { _ = gate.Close() })
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	hold := make(chan struct{})
+	t.Cleanup(func() { close(hold) })
+	inHook := make(chan struct{})
+	ended := make(chan error, 1)
+	go func() {
+		ended <- serveNodeTunnels(ctx, node, handler, func(l *NodeLink) {
+			close(inHook)
+			<-l.Done()
+			<-hold
+		}, linkLimits{write: 100 * time.Millisecond})
+	}()
+	<-inHook
+	started := time.Now()
+	cancel()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, errNodeLinkClosed) {
+			t.Fatalf("got %v", err)
+		}
+		if time.Since(started) < 80*time.Millisecond {
+			t.Fatalf("the node returned before the hook's wait could have run out: %v", time.Since(started))
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the node kept waiting for a hook past the write limit")
+	}
+}

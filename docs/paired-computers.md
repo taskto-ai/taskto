@@ -1529,10 +1529,11 @@ node ends when the link does, or when a frame breaks a rule.
 Data towards either end is queued, 256 KiB at most per tunnel, and delivered by a goroutine of
 its own, so a stalled destination never stops the reader that has to see a `close`: a queue that
 overflows, or a delivery that does not finish, ends that tunnel only and not the link. The gate
-bounds a write to the tunnel by the idle limit, measured from the last time the tunnel carried
-bytes, and a write in progress is not given more time by later traffic: each delivery sets its
-own full window as it starts, and the refresh that decides whether to move the deadline and the
-start of a delivery are one step, so they never disagree about which of them owns it.
+bounds a write to the tunnel by the idle limit: a delivery's window starts when the delivery
+starts, the refresh that follows the tunnel's traffic never moves the deadline of a write in
+progress (the refresh's check and a delivery's start are one step, so they never disagree about
+which of them owns it), and once the tunnel begins to close, whoever closes it, no delivery or
+refresh sets a deadline again, so a close is never held behind a write that began after it.
 
 The node's tunnel state is `NodeLink` (`State() (up bool, seq uint64)`, `Changed()`, `Done()`):
 up exactly while a tunnel is open on the link, `seq` growing by one at each transition (a late

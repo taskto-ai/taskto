@@ -706,3 +706,104 @@ func TestAWriteThatStartsLateInTheWindowOfTheLastRefreshGetsAFullWindow(t *testi
 		t.Fatalf("a write that began with 50 ms of the last window left was cut short: %v", err)
 	}
 }
+
+type closeSpy struct {
+	net.Conn
+	closeStarted chan struct{}
+	entered      chan struct{}
+	writes       atomic.Int32
+	closed       atomic.Bool
+	afterClose   atomic.Int32
+}
+
+func (c *closeSpy) SetWriteDeadline(t time.Time) error {
+	if c.closed.Load() {
+		c.afterClose.Add(1)
+	}
+	return c.Conn.SetWriteDeadline(t)
+}
+
+func (c *closeSpy) Write(p []byte) (int, error) {
+	if c.closed.Load() {
+		c.afterClose.Add(1)
+		return len(p), nil
+	}
+	if c.writes.Add(1) == 1 {
+		close(c.entered)
+		<-c.closeStarted
+	}
+	return len(p), nil
+}
+
+func (c *closeSpy) Close() error {
+	if c.closed.CompareAndSwap(false, true) {
+		close(c.closeStarted)
+		time.Sleep(100 * time.Millisecond)
+	}
+	return c.Conn.Close()
+}
+
+func TestADeliveryThatStartsAfterTheTunnelBeganToCloseSetsNoDeadlineAndWritesNothing(t *testing.T) {
+	for name, end := range map[string]func(h *gateHarness, cancel context.CancelFunc, far net.Conn){
+		"the node closes it":         func(h *gateHarness, _ context.CancelFunc, _ net.Conn) { h.send(frameClose, 1, nil) },
+		"the gate's context ends":    func(_ *gateHarness, cancel context.CancelFunc, _ net.Conn) { cancel() },
+		"the server ends the tunnel": func(_ *gateHarness, _ context.CancelFunc, far net.Conn) { _ = far.Close() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			peer, node := net.Pipe()
+			t.Cleanup(func() { _ = peer.Close(); _ = node.Close() })
+			h := newGateHarness(t, node)
+			link := newGateLink(peer, time.Hour, linkLimits{})
+			go func() { _ = link.readLoop() }()
+			near, far := net.Pipe()
+			t.Cleanup(func() { _ = near.Close(); _ = far.Close() })
+			spy := &closeSpy{Conn: near, closeStarted: make(chan struct{}), entered: make(chan struct{})}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			carried := make(chan error, 1)
+			go func() { _, err := link.carry(ctx, spy, time.Now); carried <- err }()
+			if f, ok := h.next(5 * time.Second); !ok || f.kind != frameOpen {
+				t.Fatalf("no open: %v %v", f, ok)
+			}
+			h.send(frameData, 1, []byte("first"))
+			select {
+			case <-spy.entered:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the first delivery never started")
+			}
+			h.send(frameData, 1, []byte("second"))
+			time.Sleep(50 * time.Millisecond)
+			end(h, cancel, far)
+			select {
+			case <-carried:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the tunnel did not end")
+			}
+			if spy.afterClose.Load() != 0 {
+				t.Fatalf("%d deadline or write calls reached the tunnel after its close began", spy.afterClose.Load())
+			}
+		})
+	}
+}
+
+func TestADeliveryAndARefreshAfterTheTunnelWasShutDoNothing(t *testing.T) {
+	near, far := net.Pipe()
+	t.Cleanup(func() { _ = far.Close(); _ = near.Close() })
+	conn := &deadlineConn{Conn: near, wrote: make(chan struct{}, 1)}
+	state := &gateTunnelState{id: 1, conn: conn}
+	state.close()
+	if err := state.deliver([]byte("x"), time.Hour); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("deliver: %v", err)
+	}
+	if err := state.refreshWriteDeadline(time.Now().Add(time.Hour)); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("refresh: %v", err)
+	}
+	if conn.sets.Load() != 0 {
+		t.Fatalf("%d deadlines were set on a closed tunnel", conn.sets.Load())
+	}
+	select {
+	case <-conn.wrote:
+		t.Fatal("a closed tunnel was written to")
+	default:
+	}
+}

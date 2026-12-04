@@ -25,10 +25,22 @@ type gateTunnelState struct {
 
 	writeMu sync.Mutex
 	writing bool
+	shut    bool
+}
+
+func (t *gateTunnelState) close() {
+	t.writeMu.Lock()
+	t.shut = true
+	t.writeMu.Unlock()
+	_ = t.conn.Close()
 }
 
 func (t *gateTunnelState) deliver(p []byte, idle time.Duration) error {
 	t.writeMu.Lock()
+	if t.shut {
+		t.writeMu.Unlock()
+		return net.ErrClosed
+	}
 	t.writing = true
 	err := t.conn.SetWriteDeadline(time.Now().Add(idle))
 	t.writeMu.Unlock()
@@ -44,6 +56,9 @@ func (t *gateTunnelState) deliver(p []byte, idle time.Duration) error {
 func (t *gateTunnelState) refreshWriteDeadline(deadline time.Time) error {
 	t.writeMu.Lock()
 	defer t.writeMu.Unlock()
+	if t.shut {
+		return net.ErrClosed
+	}
 	if t.writing {
 		return nil
 	}
@@ -97,7 +112,7 @@ func (g *gateLink) readLoop() error {
 			}
 			if t != nil {
 				t.nodeClosed.Store(true)
-				_ = t.conn.Close()
+				t.close()
 			}
 		default:
 			return errLinkFrame
@@ -127,7 +142,7 @@ func (g *gateLink) open(tunnel net.Conn) (*gateTunnelState, error) {
 	t := &gateTunnelState{id: g.last, conn: tunnel}
 	t.inbox = startInbox(g.inbox, func(p []byte) error {
 		return t.deliver(p, g.idle)
-	}, func() { _ = tunnel.Close() })
+	}, t.close)
 	g.current = t
 	return t, nil
 }
@@ -139,7 +154,7 @@ func (g *gateLink) carry(ctx context.Context, tunnel net.Conn, now func() time.T
 		return 0, err
 	}
 	started := now()
-	stop := context.AfterFunc(ctx, func() { _ = tunnel.Close() })
+	stop := context.AfterFunc(ctx, t.close)
 	linkErr := g.writer.write(frameOpen, t.id, nil)
 	if linkErr == nil {
 		linkErr = g.pump(t)
@@ -149,7 +164,7 @@ func (g *gateLink) carry(ctx context.Context, tunnel net.Conn, now func() time.T
 	}
 	lived := now().Sub(started)
 	stop()
-	_ = tunnel.Close()
+	t.close()
 	t.inbox.close()
 	<-t.inbox.done
 	g.mu.Lock()
