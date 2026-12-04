@@ -144,10 +144,10 @@ func (g *Guard) fail(err error) error {
 		g.mu.Lock()
 		g.err = err
 		g.mu.Unlock()
+		_ = g.filter.Close()
 		if c := g.c.Load(); c != nil {
 			_ = c.Close()
 		}
-		_ = g.filter.Close()
 	})
 	return g.Err()
 }
