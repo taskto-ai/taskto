@@ -16,6 +16,8 @@ type nodeTurn struct {
 	row   nodeRow
 	guard *cliworker.NodeEventGuard
 	wire  int
+
+	endErr error
 }
 
 func (s *Service) newNodeTurn(row nodeRow, session string) *nodeTurn {
@@ -71,7 +73,7 @@ func (t *nodeTurn) finish(ctx context.Context, e nodeEnd) error {
 	return nil
 }
 
-func (t *nodeTurn) end(ctx context.Context, e nodeEnd) { _ = t.finish(ctx, e) }
+func (t *nodeTurn) end(ctx context.Context, e nodeEnd) { t.endErr = t.finish(ctx, e) }
 
 func (s *Service) sendStop(ctx context.Context, row nodeRow) {
 	ctx, cancel := context.WithTimeout(ctx, nodeStopWait)
@@ -106,6 +108,9 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 		t.row = row
 		if row.ended() {
 			return []cliworker.Event{endedEvent(row, after)}, true, nil
+		}
+		if err, t.endErr = t.endErr, nil; err != nil {
+			return nil, false, err
 		}
 		if t.s.clock().UnixMilli() >= row.deadlineAt {
 			t.end(ctx, nodeEnd{kind: "expired", status: cliworker.StatusFailed, text: endText("expired")})

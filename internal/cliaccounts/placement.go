@@ -110,27 +110,13 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 	return s.newNodeTurn(row, spec.Session), false, nil
 }
 
-func (s *Service) openNodes(ctx context.Context, user, conversation int64) ([]int64, error) {
-	rows, err := s.openNodeTurns(ctx, user, conversation)
-	if err != nil {
-		return nil, err
-	}
-	var nodes []int64
-	for _, r := range rows {
-		if !slices.Contains(nodes, r.node) {
-			nodes = append(nodes, r.node)
-		}
-	}
-	return nodes, nil
-}
-
 func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, error) {
 	if s.worker == nil {
 		return nil, nil
 	}
-	nodes, nodeErr := s.openNodes(ctx, user, conversation)
+	open, nodeErr := s.openNodeTurns(ctx, user, conversation)
 	asked, err := s.worker.Permissions(ctx, user, conversation)
-	if err != nil && (nodeErr != nil || len(nodes) == 0) {
+	if err != nil && (nodeErr != nil || len(open) == 0) {
 		return nil, err
 	}
 	if nodeErr != nil {
@@ -140,18 +126,18 @@ func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cl
 	for _, q := range asked {
 		known[q.ID] = true
 	}
-	for _, node := range nodes {
-		remote, acct, err := nodeLogins{s, node}.remote(ctx, user)
+	for _, row := range open {
+		remote, acct, err := nodeLogins{s, row.node}.remote(ctx, user)
 		if err != nil {
 			continue
 		}
 		theirs, err := remote.NodePermissions(ctx, acct, conversation)
 		if err != nil {
-			slog.WarnContext(ctx, "cli turn: a computer's questions could not be read", "node", node, "err", err)
+			slog.WarnContext(ctx, "cli turn: a computer's questions could not be read", "node", row.node, "err", err)
 			continue
 		}
 		for _, q := range theirs {
-			if !known[q.ID] {
+			if q.Turn == row.execution && !known[q.ID] {
 				known[q.ID] = true
 				asked = append(asked, q)
 			}
@@ -168,16 +154,20 @@ func (s *Service) Answer(ctx context.Context, user, conversation int64, id strin
 	if err == nil {
 		return nil
 	}
-	nodes, nerr := s.openNodes(ctx, user, conversation)
+	open, nerr := s.openNodeTurns(ctx, user, conversation)
 	if nerr != nil {
 		return nerr
 	}
-	for _, node := range nodes {
-		remote, acct, rerr := nodeLogins{s, node}.remote(ctx, user)
+	for _, row := range open {
+		remote, acct, rerr := nodeLogins{s, row.node}.remote(ctx, user)
 		if rerr != nil {
 			if errors.Is(err, cliworker.ErrNoPermission) && !errors.Is(rerr, errNoNode) {
 				err = rerr
 			}
+			continue
+		}
+		asked, perr := remote.NodePermissions(ctx, acct, conversation)
+		if perr == nil && !slices.ContainsFunc(asked, func(q cliworker.PermissionRequest) bool { return q.ID == id && q.Turn == row.execution }) {
 			continue
 		}
 		aerr := offline(remote.NodeAnswer(ctx, acct, conversation, id, allow))

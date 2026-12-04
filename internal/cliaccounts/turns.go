@@ -840,10 +840,10 @@ func (s *Service) RunnableModels(ctx context.Context, p conversations.Principal,
 	case usable != nil && !errors.Is(usable, ErrNoBoundary):
 		return nil, usable
 	}
-	if s.worker == nil {
+	onServer := usable == nil && s.worker != nil && s.worker.Available(cli)
+	if s.worker == nil || s.nodes == nil && !onServer {
 		return nil, nil
 	}
-	onServer := usable == nil && s.worker.Available(cli)
 	d, err := s.decide(ctx, p, cli)
 	if err != nil || d.refusal != "" || d.login {
 		return nil, err
@@ -1049,7 +1049,7 @@ func (s *Service) handleStop(w http.ResponseWriter, r *http.Request, p conversat
 	s.markStopped(id)
 	var failure error
 	for n := 0; n <= maxSwitches; n++ {
-		if err := s.stopSegment(r.Context(), p, chainID(id, n)); err != nil && failure == nil {
+		if err := s.stopSegment(context.WithoutCancel(r.Context()), p, chainID(id, n)); err != nil && failure == nil {
 			failure = err
 		}
 	}
