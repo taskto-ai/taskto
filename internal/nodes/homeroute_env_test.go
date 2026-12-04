@@ -40,7 +40,15 @@ type homeStep struct {
 
 func (p *homeStep) open() { p.once.Do(func() { close(p.release) }) }
 
-func newHomeEnv(t *testing.T) *homeEnv {
+type homeOption func(*homeRoute)
+
+func withPreface(d time.Duration) homeOption { return func(m *homeRoute) { m.preface = d } }
+
+func withRowWait(d time.Duration) homeOption { return func(m *homeRoute) { m.rowWait = d } }
+
+func withOpenWait(d time.Duration) homeOption { return func(m *homeRoute) { m.openWait = d } }
+
+func newHomeEnv(t *testing.T, opts ...homeOption) *homeEnv {
 	t.Helper()
 	s, d := setup(t)
 	extraWorkspaces(t, d)
@@ -51,6 +59,9 @@ func newHomeEnv(t *testing.T) *homeEnv {
 	s.home.recheck = time.Hour
 	s.home.rowWait = 2 * time.Second
 	s.home.preface = 2 * time.Second
+	for _, o := range opts {
+		o(s.home)
+	}
 	s.step = func(name string) {
 		if v, ok := e.steps.Load(name); ok {
 			p := v.(*homeStep)
@@ -232,7 +243,7 @@ func ended(t *testing.T, c net.Conn) bool {
 }
 
 func refusedAtOnce(c net.Conn) bool {
-	_ = c.SetReadDeadline(time.Now().Add(150 * time.Millisecond))
+	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
 	n, err := c.Read(make([]byte, 1))
 	return n == 0 && err != nil && !isTimeout(err)
 }

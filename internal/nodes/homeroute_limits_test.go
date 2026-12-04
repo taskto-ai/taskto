@@ -53,8 +53,7 @@ func (e *homeEnv) slots(uid uint32) int {
 }
 
 func TestPrefaceSlotsAreBoundedPerUIDAndInAllAndReturn(t *testing.T) {
-	e := newHomeEnv(t)
-	e.s.home.preface = 1500 * time.Millisecond
+	e := newHomeEnv(t, withPreface(1500*time.Millisecond))
 	var held []net.Conn
 	for range homePrefaceUserSlots {
 		held = append(held, e.silent(1))
@@ -79,6 +78,11 @@ func TestPrefaceSlotsAreBoundedPerUIDAndInAllAndReturn(t *testing.T) {
 		}
 	}
 	eventually(t, "the slots to return", func() bool { return e.slots(1) == 0 })
+}
+
+func TestPrefaceSlotsAreBoundedInAll(t *testing.T) {
+	e := newHomeEnv(t, withPreface(time.Minute))
+	var held []net.Conn
 	for uid := uint32(10); uid < 10+homePrefaceSlots/homePrefaceUserSlots; uid++ {
 		for range homePrefaceUserSlots {
 			held = append(held, e.silent(uid))
@@ -91,8 +95,7 @@ func TestPrefaceSlotsAreBoundedPerUIDAndInAllAndReturn(t *testing.T) {
 }
 
 func TestThePrefaceSlotIsHeldUntilRegistrationAndTheDeadlineIsClearedAfterIt(t *testing.T) {
-	e := newHomeEnv(t)
-	e.s.home.preface = 1500 * time.Millisecond
+	e := newHomeEnv(t, withPreface(1500*time.Millisecond))
 	node := e.node(1, 1)
 	e.tunnel(1, node)
 	g := e.grant(1, node)
@@ -116,9 +119,8 @@ func TestThePrefaceSlotIsHeldUntilRegistrationAndTheDeadlineIsClearedAfterIt(t *
 		e.origin.next(t)
 	}
 	e.stream(g.Secret)
-	e.s.home.preface = 100 * time.Millisecond
 	b, o := e.stream(g.Secret)
-	time.Sleep(500 * time.Millisecond)
+	time.Sleep(2 * time.Second)
 	if _, err := b.Write([]byte("late")); err != nil {
 		t.Fatal(err)
 	}
