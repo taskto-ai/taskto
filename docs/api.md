@@ -7086,6 +7086,9 @@ runs in the CLI worker's container mode. The body is the one of `PUT …/locatio
 `node_id` key, a positive whole number or `null`, `password` and `code` text or absent and never
 `null`, otherwise `400 invalid_json`), a session is needed
 (an access token is `403 token_refused`) and it is CSRF-guarded. The testing browser is never routed.
+The endpoint is not served yet: `cmd/taskto` does not wire it until the paired-computer routing is hooked
+up to the server, so until then it answers like any unknown route and the text below is the contract it
+is built to.
 
 - Turning it on asks for the current password again, and the second-step code when the account has
   one (`400 current_password_required`, `403 wrong_password`, `403 wrong_two_factor_code`). The

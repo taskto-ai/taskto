@@ -1077,7 +1077,7 @@ func TestTheSecretIsNeverLoggedRepliedOrAudited(t *testing.T) {
 	if err != nil {
 		replies.WriteString(err.Error())
 	}
-	r.putRoute(r.owner, `{"node_id":null}`)
+	replies.WriteString(r.putRoute(r.owner, `{"node_id":null}`).Body.String())
 	secrets := r.rf.secrets[r.owner.id]
 	if len(secrets) == 0 {
 		t.Fatal("no secret reached the worker")

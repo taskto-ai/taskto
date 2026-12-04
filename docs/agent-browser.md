@@ -416,7 +416,8 @@ All under `/api/me/browser`, for the signed-in user's own browser only, like
   the tabs, and when it stops if idle;
 - `POST /api/me/browser/start` and `POST /api/me/browser/stop` (`{"browser": "personal"}`);
 - `PUT /api/me/browser/route`: sends the personal browser through a paired computer's home
-  connection, or back (the password again to turn it on);
+  connection, or back (the password again to turn it on); not served yet, since the server doesn't
+  wire the routing backend until a later slice;
 - `GET /api/me/browser/live`: the live view's WebSocket (binary RFB). It checks the session,
   checks that the Origin is this server, and needs the personal browser to be running. The view
   lasts as long as the login that opened it: signing that login out, from any browser, closes it
