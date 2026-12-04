@@ -646,6 +646,13 @@ export type BrowserLocation = {
   gone?: boolean
 }
 
+export type BrowserRouteStatus = {
+  node_id?: number
+  name?: string
+  state: string
+  available: boolean
+}
+
 export type BrowserState = {
   available: boolean
   running: boolean
@@ -662,6 +669,7 @@ export type BrowserStatus = {
   reason_code?: string
   browsers: Record<string, BrowserState> | null
   location?: BrowserLocation
+  route?: BrowserRouteStatus
 }
 
 export type BrowserTab = {

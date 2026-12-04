@@ -29,6 +29,7 @@ type Service struct {
 	usable  func(ctx context.Context, user int64) error
 	account func(ctx context.Context, user int64) (cliowner.Account, error)
 	locs    Locations
+	rt      *routed
 	comps   Computers
 }
 
@@ -70,6 +71,9 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	if s.locs != nil {
 		mux.Handle("PUT "+base+"/location", auth.CSRF(me(s.handleLocation(a))))
 	}
+	if s.rt != nil && s.rt.settable {
+		mux.Handle("PUT "+base+"/route", auth.CSRF(me(s.handleRoute(a))))
+	}
 }
 
 func caller(r *http.Request) int64 {
@@ -83,6 +87,7 @@ type Status struct {
 	ReasonCode apierr.Code                    `json:"reason_code,omitempty"`
 	Browsers   map[browser.Kind]browser.State `json:"browsers"`
 	Location   *browser.Location              `json:"location,omitempty"`
+	Route      *browser.RouteStatus           `json:"route,omitempty"`
 }
 
 func unusable(err error) apierr.Code {
@@ -153,6 +158,9 @@ func (s *Service) statusOf(ctx context.Context, user int64, contact bool, starte
 
 func (s *Service) handleStatus(w http.ResponseWriter, r *http.Request) {
 	st, err := s.status(r.Context(), caller(r))
+	if err == nil {
+		err = s.withRoute(r.Context(), caller(r), &st)
+	}
 	s.writeStatus(w, r, st, err)
 }
 
@@ -359,6 +367,10 @@ func sameOrigin(r *http.Request) bool {
 
 func browserError(w http.ResponseWriter, r *http.Request, err error) {
 	var bad *browser.BadAction
+	if f, ok := routeFailure(err); ok {
+		writeError(w, f.status, f.code, f.message)
+		return
+	}
 	switch {
 	case errors.As(err, &bad):
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, err.Error())

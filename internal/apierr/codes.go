@@ -293,6 +293,10 @@ const (
 	CodeBrowserNoDisplay      Code = "browser_no_display"
 	CodeBrowserLocationMoved  Code = "browser_location_changed"
 
+	CodeBrowserRouteUnavailable Code = "browser_route_unavailable"
+	CodeBrowserRouteNodeGone    Code = "browser_route_node_gone"
+	CodeBrowserRouteNodeOffline Code = "browser_route_node_offline"
+
 	CodeProviderNotFound           Code = "provider_not_found"
 	CodeProviderNameInvalid        Code = "provider_name_invalid"
 	CodeProviderNameTaken          Code = "provider_name_taken"

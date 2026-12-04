@@ -102,6 +102,7 @@ func (s *Service) alive(ctx context.Context, node, user int64) bool {
 }
 
 func (s *Service) EndUser(user int64) {
+	s.RevokeHome(user)
 	for _, e := range s.reg.ForUser(user) {
 		_ = e.Close()
 	}
@@ -113,6 +114,11 @@ func (s *Service) Recheck(user int64) {
 		err := s.db.QueryRowContext(context.Background(), `SELECT 1 FROM nodes WHERE id=? AND user_id=? AND `+nodeLive, e.node, e.user).Scan(&one)
 		if err != nil {
 			_ = e.Close()
+		}
+	}
+	for _, node := range s.home.nodesOf(user) {
+		if _, err := s.boundedHomeRow(context.Background(), node, user); err != nil {
+			s.revokeHomeNode(user, node)
 		}
 	}
 }
