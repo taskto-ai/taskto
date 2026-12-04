@@ -2,6 +2,7 @@ package cliworker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,31 +12,47 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 )
 
+type cutIsUnreachable struct{ r io.Reader }
+
+func (b cutIsUnreachable) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		err = fmt.Errorf("%w: %w", ErrUnreachable, err)
+	}
+	return n, err
+}
+
 func (c *Remote) strictReply(res *http.Response, limit replyLimit, out any) error {
+	body := cutIsUnreachable{res.Body}
 	switch {
 	case res.StatusCode >= 300 && res.StatusCode < 400:
 		return ErrRedirect
 	case res.StatusCode >= 300:
 		var e NodeErrorReply
-		if err := DecodeStrict(res.Body, NodeMaxErrorReply, &e); err != nil {
+		if err := DecodeStrict(body, NodeMaxErrorReply, &e); err != nil {
 			return err
 		}
 		if sentinel, ok := remoteErrors[e.Code]; ok {
+			if limit.status != 0 && sentinelStatus(sentinel) != res.StatusCode {
+				return fmt.Errorf("%w: an error code with the wrong status", ErrBadReply)
+			}
 			return sentinel
 		}
 		if res.StatusCode == http.StatusNotFound {
 			return ErrNotFound
 		}
 		return fmt.Errorf("the computer answered with status %d", res.StatusCode)
+	case limit.status != 0 && res.StatusCode != limit.status:
+		return fmt.Errorf("%w: status %d", ErrBadReply, res.StatusCode)
 	case out == nil:
-		return refuseBody(res.Body)
+		return refuseBody(body)
 	}
-	return DecodeStrict(res.Body, limit.bytes, out)
+	return DecodeStrict(body, limit.bytes, out)
 }
 
 func (c *Remote) NodeHealth(ctx context.Context) (NodeHealth, error) {
 	var h NodeHealth
-	err := c.doLimit(ctx, cliowner.Account{}, http.MethodGet, "/health", nil, &h, replyLimit{NodeMaxHealthReply, NodeCallTimeout}, 0)
+	err := c.doLimit(ctx, cliowner.Account{}, http.MethodGet, "/health", nil, &h, replyLimit{bytes: NodeMaxHealthReply, timeout: NodeCallTimeout}, 0)
 	if err == nil {
 		if cerr := h.Check(); cerr != nil {
 			return NodeHealth{}, fmt.Errorf("%w: %w", ErrBadReply, cerr)
@@ -90,7 +107,7 @@ func (c *Remote) NodeTurn(ctx context.Context, a cliowner.Account, id string) (N
 func (c *Remote) NodeEvents(ctx context.Context, a cliowner.Account, id string, after int, guard *NodeEventGuard) ([]Event, bool, error) {
 	var page NodeEventsPage
 	path := turnPath(a, id, "/events") + "&after=" + strconv.Itoa(after)
-	if err := c.doLimit(ctx, a, http.MethodGet, path, nil, &page, replyLimit{NodeMaxEventsReply, NodePollTimeout}, 0); err != nil {
+	if err := c.doLimit(ctx, a, http.MethodGet, path, nil, &page, replyLimit{bytes: NodeMaxEventsReply, timeout: NodePollTimeout}, 0); err != nil {
 		return nil, false, err
 	}
 	events, err := guard.Page(after, page)

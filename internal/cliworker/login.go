@@ -183,8 +183,8 @@ func (w *Worker) SubmitLoginCode(a cliowner.Account, cli CLI, slot Slot, code st
 	if !l.Info().NeedsCode {
 		return ErrNoCodeNeeded
 	}
-	code = strings.TrimSpace(code)
-	if code == "" || len(code) > 512 || strings.IndexFunc(code, func(r rune) bool { return r < 0x21 || r > 0x7e }) >= 0 {
+	code, valid := LoginCode(code)
+	if !valid {
 		return ErrBadCode
 	}
 	l.mu.Lock()
@@ -194,6 +194,12 @@ func (w *Worker) SubmitLoginCode(a cliowner.Account, cli CLI, slot Slot, code st
 	}
 	_, err := io.WriteString(l.stdin, code+"\n")
 	return err
+}
+
+func LoginCode(code string) (string, bool) {
+	code = strings.TrimSpace(code)
+	valid := code != "" && len(code) <= 512 && strings.IndexFunc(code, func(r rune) bool { return r < 0x21 || r > 0x7e }) < 0
+	return code, valid
 }
 
 func (w *Worker) CancelLogin(a cliowner.Account, cli CLI, slot Slot) {
@@ -378,14 +384,25 @@ func signInURL(cli CLI, text string) (string, bool) {
 		if first == "" {
 			first = raw
 		}
-		host := strings.ToLower(u.Hostname())
-		for _, h := range signInHosts[cli] {
-			if host == h || strings.HasSuffix(host, "."+h) {
-				return raw, true
-			}
+		if signInHostTrusted(cli, strings.ToLower(u.Hostname())) {
+			return raw, true
 		}
 	}
 	return first, false
+}
+
+func signInHostTrusted(cli CLI, host string) bool {
+	for _, h := range signInHosts[cli] {
+		if host == h || strings.HasSuffix(host, "."+h) {
+			return true
+		}
+	}
+	return false
+}
+
+func SignInURLTrusted(cli CLI, raw string) bool {
+	found, trusted := signInURL(cli, raw)
+	return trusted && found == raw
 }
 
 func (l *Login) lastWords() string {
