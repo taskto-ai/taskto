@@ -39,6 +39,7 @@ type fakeHome struct {
 	prefaces [][]byte
 	conns    chan net.Conn
 	all      []net.Conn
+	loop     chan struct{}
 }
 
 func newFakeHome(t *testing.T, status byte) *fakeHome {
@@ -52,9 +53,10 @@ func newFakeHome(t *testing.T, status byte) *fakeHome {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &fakeHome{ln: ln, status: status, conns: make(chan net.Conn, 64)}
+	h := &fakeHome{ln: ln, status: status, conns: make(chan net.Conn, 64), loop: make(chan struct{})}
 	t.Cleanup(h.closeAll)
 	go func() {
+		defer close(h.loop)
 		for {
 			c, err := ln.Accept()
 			if err != nil {
@@ -72,6 +74,7 @@ func newFakeHome(t *testing.T, status byte) *fakeHome {
 
 func (h *fakeHome) closeAll() {
 	_ = h.ln.Close()
+	<-h.loop
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, c := range h.all {
@@ -132,6 +135,38 @@ func startRoute(t *testing.T, srv *routeServer) string {
 		<-done
 	})
 	return ln.Addr().String()
+}
+
+func (h *fakeHome) upstream(t *testing.T) net.Conn {
+	t.Helper()
+	select {
+	case c := <-h.conns:
+		return c
+	case <-time.After(5 * time.Second):
+		t.Fatal("home.sock was never reached")
+		return nil
+	}
+}
+
+func establish(t *testing.T, addr string, home *fakeHome) (net.Conn, net.Conn) {
+	t.Helper()
+	conn, err := net.Dial("tcp4", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.WriteString(conn, "CONNECT example.com:443 HTTP/1.1\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	const want = "HTTP/1.1 200 Connection Established\r\n\r\n"
+	got := make([]byte, len(want))
+	if _, err := io.ReadFull(conn, got); err != nil || string(got) != want {
+		t.Fatalf("the relay answered %q (%v)", got, err)
+	}
+	up := home.upstream(t)
+	t.Cleanup(func() { up.Close() })
+	return conn, up
 }
 
 func routeTo(t *testing.T, home *fakeHome, peers routeAuthorizer, opts ...func(*routeServer)) (*routeServer, string) {
@@ -294,7 +329,7 @@ func TestRouteSendsNothingToAnUnauthorizedPeer(t *testing.T) {
 	}
 }
 
-func TestRouteAuthorizesAfterTheHeadWithTheGroupItWasGiven(t *testing.T) {
+func TestRouteAuthorizesBeforeTheHeadWithTheGroupItWasGiven(t *testing.T) {
 	home := newFakeHome(t, homewire.StatusOK)
 	var seen atomic.Int64
 	var calls atomic.Int64
@@ -303,41 +338,72 @@ func TestRouteAuthorizesAfterTheHeadWithTheGroupItWasGiven(t *testing.T) {
 		seen.Store(int64(group))
 		return nil
 	})
-	srv, addr := routeTo(t, home, asked)
-	srv.group = 4242
+	_, addr := routeTo(t, home, asked, func(s *routeServer) { s.group = 4242 })
 	conn, err := net.Dial("tcp4", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	time.Sleep(50 * time.Millisecond)
-	if calls.Load() != 0 {
-		t.Fatal("authorized at accept, before the head")
+	waitUntil(t, func() bool { return calls.Load() == 1 })
+	if seen.Load() != 4242 {
+		t.Errorf("authorized for group %d", seen.Load())
 	}
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 	_, _ = io.WriteString(conn, "CONNECT example.com:443 HTTP/1.1\r\n\r\n")
 	b := make([]byte, 12)
-	_, _ = io.ReadFull(conn, b)
-	if calls.Load() != 1 || seen.Load() != 4242 {
-		t.Errorf("authorized %d times for group %d", calls.Load(), seen.Load())
+	if _, err := io.ReadFull(conn, b); err != nil || string(b) != "HTTP/1.1 200" {
+		t.Errorf("the browser got %q (%v)", b, err)
+	}
+	if calls.Load() != 1 {
+		t.Errorf("authorized %d times for one connection", calls.Load())
+	}
+}
+
+func TestRouteAnIdleStrangerDoesNotHoldASlotAndTheBrowserIsStillServed(t *testing.T) {
+	home := newFakeHome(t, homewire.StatusOK)
+	var open atomic.Bool
+	var strangers atomic.Int64
+	peers := authorizerFunc(func(*net.TCPConn, int) error {
+		if open.Load() {
+			return nil
+		}
+		strangers.Add(1)
+		return errRoutePeer
+	})
+	srv, addr := routeTo(t, home, peers, func(s *routeServer) {
+		s.slots = make(chan struct{}, 2)
+		s.headTimeout = time.Minute
+	})
+	var idle []net.Conn
+	defer func() {
+		for _, c := range idle {
+			c.Close()
+		}
+	}()
+	for range 2 {
+		c, err := net.Dial("tcp4", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		idle = append(idle, c)
+	}
+	waitUntil(t, func() bool { return strangers.Load() == 2 && len(srv.slots) == 0 })
+	for _, c := range idle {
+		_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+		if n, err := c.Read(make([]byte, 1)); n != 0 || !errors.Is(err, io.EOF) {
+			t.Errorf("an idle stranger was left open: %d %v", n, err)
+		}
+	}
+	open.Store(true)
+	if got := exchange2(t, addr, "CONNECT example.com:443 HTTP/1.1\r\n\r\n", home); !strings.HasPrefix(got, "HTTP/1.1 200") {
+		t.Errorf("the browser got %q", got)
 	}
 }
 
 func TestRouteCarriesBytesBothWaysAndHalfCloses(t *testing.T) {
 	home := newFakeHome(t, homewire.StatusOK)
 	_, addr := routeTo(t, home, allowAll)
-	conn, err := net.Dial("tcp4", addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
-	_, _ = io.WriteString(conn, "CONNECT example.com:443 HTTP/1.1\r\n\r\n")
-	ok := make([]byte, len("HTTP/1.1 200 Connection Established\r\n\r\n"))
-	if _, err := io.ReadFull(conn, ok); err != nil {
-		t.Fatal(err)
-	}
-	up := <-home.conns
-	defer up.Close()
+	conn, up := establish(t, addr, home)
 	_ = up.SetDeadline(time.Now().Add(10 * time.Second))
 
 	payload := bytes.Repeat([]byte("0123456789abcdef"), 1<<18)
@@ -365,16 +431,7 @@ func TestRouteCarriesBytesBothWaysAndHalfCloses(t *testing.T) {
 func TestRouteClosesBothSidesWhenOneEnds(t *testing.T) {
 	home := newFakeHome(t, homewire.StatusOK)
 	_, addr := routeTo(t, home, allowAll)
-	conn, err := net.Dial("tcp4", addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
-	_, _ = io.WriteString(conn, "CONNECT example.com:443 HTTP/1.1\r\n\r\n")
-	ok := make([]byte, len("HTTP/1.1 200 Connection Established\r\n\r\n"))
-	_, _ = io.ReadFull(conn, ok)
-	up := <-home.conns
+	conn, up := establish(t, addr, home)
 	up.Close()
 	one := make([]byte, 1)
 	if _, err := conn.Read(one); err == nil {
@@ -579,9 +636,13 @@ func TestRoutePeersLookup(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, false},
+		"the holder's descriptors can be read": {peerHeader, []string{mine, good}, func(p fakeProc) {
+			leader(p)
+			p.process(t, 50, group, group, 777)
+		}, true},
 		"a holder whose descriptors cannot be read": {peerHeader, []string{mine, good}, func(p fakeProc) {
 			leader(p)
-			p.process(t, 50, group, group, 1)
+			p.process(t, 50, group, group, 777)
 			if err := os.RemoveAll(filepath.Join(p.root, "50", "fd")); err != nil {
 				t.Fatal(err)
 			}
@@ -629,9 +690,10 @@ func TestRoutePeersLookupOnTheRealProc(t *testing.T) {
 		t.Skipf("no bash: %v", err)
 	}
 	t.Cleanup(func() { stdin.Close(); _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	_ = ln.(*net.TCPListener).SetDeadline(time.Now().Add(10 * time.Second))
 	conn, err := ln.Accept()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("the client never connected: %v", err)
 	}
 	defer conn.Close()
 	accepted := conn.(*net.TCPConn)
@@ -671,18 +733,8 @@ func TestRouteSelfTestFailsWhenItCannotTell(t *testing.T) {
 func TestRouteIdleConnectionsAreClosed(t *testing.T) {
 	t.Run("nothing moves", func(t *testing.T) {
 		home := newFakeHome(t, homewire.StatusOK)
-		srv, addr := routeTo(t, home, allowAll)
-		srv.idle = 200 * time.Millisecond
-		conn, err := net.Dial("tcp4", addr)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer conn.Close()
-		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
-		_, _ = io.WriteString(conn, "CONNECT example.com:443 HTTP/1.1\r\n\r\n")
-		ok := make([]byte, len("HTTP/1.1 200 Connection Established\r\n\r\n"))
-		_, _ = io.ReadFull(conn, ok)
-		up := <-home.conns
+		_, addr := routeTo(t, home, allowAll, func(s *routeServer) { s.idle = 200 * time.Millisecond })
+		conn, up := establish(t, addr, home)
 		start := time.Now()
 		one := make([]byte, 1)
 		if _, err := conn.Read(one); err == nil || time.Since(start) > 5*time.Second {
@@ -695,18 +747,8 @@ func TestRouteIdleConnectionsAreClosed(t *testing.T) {
 	})
 	t.Run("a reader that stopped reading", func(t *testing.T) {
 		home := newFakeHome(t, homewire.StatusOK)
-		srv, addr := routeTo(t, home, allowAll)
-		srv.idle = 300 * time.Millisecond
-		conn, err := net.Dial("tcp4", addr)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer conn.Close()
-		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
-		_, _ = io.WriteString(conn, "CONNECT example.com:443 HTTP/1.1\r\n\r\n")
-		ok := make([]byte, len("HTTP/1.1 200 Connection Established\r\n\r\n"))
-		_, _ = io.ReadFull(conn, ok)
-		up := <-home.conns
+		_, addr := routeTo(t, home, allowAll, func(s *routeServer) { s.idle = 300 * time.Millisecond })
+		_, up := establish(t, addr, home)
 		_ = up.SetWriteDeadline(time.Now().Add(15 * time.Second))
 		chunk := make([]byte, 1<<20)
 		var werr error
@@ -724,18 +766,8 @@ func TestRouteIdleConnectionsAreClosed(t *testing.T) {
 
 func TestRouteTrafficInOneDirectionKeepsAConnectionOpen(t *testing.T) {
 	home := newFakeHome(t, homewire.StatusOK)
-	srv, addr := routeTo(t, home, allowAll)
-	srv.idle = 300 * time.Millisecond
-	conn, err := net.Dial("tcp4", addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
-	_, _ = io.WriteString(conn, "CONNECT example.com:443 HTTP/1.1\r\n\r\n")
-	ok := make([]byte, len("HTTP/1.1 200 Connection Established\r\n\r\n"))
-	_, _ = io.ReadFull(conn, ok)
-	up := <-home.conns
+	_, addr := routeTo(t, home, allowAll, func(s *routeServer) { s.idle = 300 * time.Millisecond })
+	conn, up := establish(t, addr, home)
 	for i := range 12 {
 		if _, err := up.Write([]byte{byte(i)}); err != nil {
 			t.Fatalf("the upstream write %d: %v", i, err)
@@ -910,15 +942,7 @@ func TestRouteProcInspectionStopsPartWayThroughALargeWalk(t *testing.T) {
 func TestRouteClosesTheUpstreamWhenTheBrowserResets(t *testing.T) {
 	home := newFakeHome(t, homewire.StatusOK)
 	_, addr := routeTo(t, home, allowAll)
-	conn, err := net.Dial("tcp4", addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
-	_, _ = io.WriteString(conn, "CONNECT example.com:443 HTTP/1.1\r\n\r\n")
-	ok := make([]byte, len("HTTP/1.1 200 Connection Established\r\n\r\n"))
-	_, _ = io.ReadFull(conn, ok)
-	up := <-home.conns
+	conn, up := establish(t, addr, home)
 	_, _ = conn.Write([]byte("hello"))
 	_ = conn.(*net.TCPConn).SetLinger(0)
 	conn.Close()

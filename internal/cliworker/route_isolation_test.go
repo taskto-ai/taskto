@@ -136,8 +136,9 @@ func (rh *routeHarness) startRelay(t *testing.T, user int64) *relay {
 	if err != nil {
 		t.Fatal(err)
 	}
-	groupR, groupW, _ := os.Pipe()
-	ackR, ackW, _ := os.Pipe()
+	t.Cleanup(func() { r.held.Close() })
+	groupR, groupW := osPipe(t)
+	ackR, ackW := osPipe(t)
 	r.groupW, r.ackR = groupW, ackR
 	host := rh.w.BrowserHost(nil)
 	secret := r.secret
@@ -150,11 +151,18 @@ func (rh *routeHarness) startRelay(t *testing.T, user int64) *relay {
 	t.Cleanup(func() {
 		_ = syscall.Kill(-r.cmd.Process.Pid, syscall.SIGKILL)
 		_ = r.cmd.Wait()
-		groupW.Close()
-		ackR.Close()
-		r.held.Close()
 	})
 	return r
+}
+
+func osPipe(t *testing.T) (*os.File, *os.File) {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Close(); w.Close() })
+	return r, w
 }
 
 func (r *relay) handOff(t *testing.T, group int) {
@@ -177,7 +185,7 @@ type client struct {
 
 func (rh *routeHarness) client(t *testing.T, user int64, newSession bool) *client {
 	t.Helper()
-	script := `read port; exec 3<>/dev/tcp/127.0.0.1/$port; printf 'CONNECT secret-host.invalid:443 HTTP/1.1\r\nHost: x\r\n\r\n' >&3; if read -t 8 -u 3 line; then echo "$line"; else echo EOF; fi`
+	script := `trap '' PIPE; read port; { exec 3<>/dev/tcp/127.0.0.1/$port; } 2>/dev/null || { echo CONNECT_FAILED; exit; }; printf 'CONNECT secret-host.invalid:443 HTTP/1.1\r\nHost: x\r\n\r\n' >&3 2>/dev/null || { echo WRITE_FAILED; exit; }; read -t 8 -u 3 line; rc=$?; if [ $rc -eq 0 ]; then echo "$line"; elif [ $rc -gt 128 ]; then echo TIMEOUT; else echo EOF; fi`
 	cmd := exec.Command("bash", "-c", script)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: newSession, Setpgid: !newSession, Credential: rh.credential(t, user)}
 	in, err := cmd.StdinPipe()
@@ -207,6 +215,8 @@ func (c *client) connect(t *testing.T, port int) string {
 	return strings.TrimSpace(line)
 }
 
+func refusedByTheRelay(got string) bool { return got == "EOF" || got == "WRITE_FAILED" }
+
 func TestIsolationRouteListenerRefusesOtherUsersAndOtherSessions(t *testing.T) {
 	rh := newRouteHarness(t)
 	r := rh.startRelay(t, 1)
@@ -214,15 +224,15 @@ func TestIsolationRouteListenerRefusesOtherUsersAndOtherSessions(t *testing.T) {
 	r.handOff(t, browserProc.cmd.Process.Pid)
 
 	other := rh.client(t, 2, true)
-	if got := other.connect(t, r.port); got != "EOF" {
+	if got := other.connect(t, r.port); !refusedByTheRelay(got) {
 		t.Errorf("another person's process got %q", got)
 	}
 	cli := rh.client(t, 1, true)
-	if got := cli.connect(t, r.port); got != "EOF" {
+	if got := cli.connect(t, r.port); !refusedByTheRelay(got) {
 		t.Errorf("the same person's command in another session got %q", got)
 	}
 	sameSession := rh.client(t, 1, false)
-	if got := sameSession.connect(t, r.port); got != "EOF" {
+	if got := sameSession.connect(t, r.port); !refusedByTheRelay(got) {
 		t.Errorf("the same person's command in the worker's session got %q", got)
 	}
 	if n := len(rh.prefaces()); n != 0 {
@@ -251,9 +261,15 @@ func TestIsolationTheRelayStartsAsItsPersonAndKeepsItsSecret(t *testing.T) {
 	if !strings.Contains(string(status), fmt.Sprintf("Uid:\t%d\t%d", uid, uid)) {
 		t.Errorf("the relay doesn't run as its person: %s", status)
 	}
-	tasks, _ := os.ReadDir(fmt.Sprintf("/proc/%d/task", pid))
+	tasks, err := os.ReadDir(fmt.Sprintf("/proc/%d/task", pid))
+	if err != nil || len(tasks) == 0 {
+		t.Fatalf("the relay's threads can't be listed: %d %v", len(tasks), err)
+	}
 	for _, task := range tasks {
-		s, _ := os.ReadFile(fmt.Sprintf("/proc/%d/task/%s/status", pid, task.Name()))
+		s, err := os.ReadFile(fmt.Sprintf("/proc/%d/task/%s/status", pid, task.Name()))
+		if err != nil {
+			t.Fatalf("thread %s: %v", task.Name(), err)
+		}
 		if !strings.Contains(string(s), "NoNewPrivs:\t1") {
 			t.Errorf("thread %s can gain privileges", task.Name())
 		}
@@ -451,12 +467,14 @@ func TestIsolationTheRelayLetsGoOfItsInputAndOutputOnceItHasItsRequest(t *testin
 		t.Fatal(err)
 	}
 	held, err := ln.(*net.TCPListener).File()
+	port := ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
-	groupR, groupW, _ := os.Pipe()
-	ackR, ackW, _ := os.Pipe()
+	t.Cleanup(func() { held.Close() })
+	groupR, groupW := osPipe(t)
+	ackR, ackW := osPipe(t)
 	cmd := exec.Command(rh.cfg.Helper, cliworker.HelperArg, cliworker.RouteArg)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Credential: rh.credential(t, 1)}
 	cmd.ExtraFiles = []*os.File{held, groupR, ackW}
@@ -468,9 +486,6 @@ func TestIsolationTheRelayLetsGoOfItsInputAndOutputOnceItHasItsRequest(t *testin
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
-		groupW.Close()
-		ackR.Close()
-		held.Close()
 	})
 	groupR.Close()
 	ackW.Close()
@@ -497,4 +512,10 @@ func TestIsolationTheRelayLetsGoOfItsInputAndOutputOnceItHasItsRequest(t *testin
 		_, err := io.WriteString(in, "x")
 		return errors.Is(err, syscall.EPIPE)
 	})
+	r := &relay{cmd: cmd, port: port, groupW: groupW, ackR: ackR}
+	browserProc := rh.client(t, 1, true)
+	r.handOff(t, browserProc.cmd.Process.Pid)
+	if got := browserProc.connect(t, port); !strings.HasPrefix(got, "HTTP/1.1 403") {
+		t.Errorf("the relay no longer serves the browser: %q", got)
+	}
 }
