@@ -120,7 +120,11 @@ func TestEachPageChangingToolHasTheUnconfirmedNoteWhenItFailsAfterTheSend(t *tes
 		}
 	}
 	for _, tool := range []string{"browser_tabs", "browser_snapshot"} {
-		_, err := d.call(tool, `{"tab":"T1"}`)
+		args := `{"tab":"T1"}`
+		if tool == "browser_tabs" {
+			args = `{}`
+		}
+		_, err := d.call(tool, args)
 		var r *agenttools.Refusal
 		if !errors.As(err, &r) || strings.Contains(r.Message, "may or may not have happened") {
 			t.Errorf("%s: %v", tool, err)

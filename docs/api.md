@@ -7016,8 +7016,9 @@ server with more than one user, the status says why, and the other routes answer
   from the database on every call, and again before the call is sent and when its reply arrives: a reply
   that arrives after the choice changed is dropped (`browser_location_changed`), after the computer's access
   to the workspace was removed (`node_workspace_removed`), or after its tunnel was replaced or closed
-  (`browser_node_offline`). A call that finds every slot of the tunnel taken is not sent and is
-  `browser_node_offline`. A computer's replies are checked (one JSON value, known fields, at most 64
+  (`browser_node_offline`). A call that waits for a free slot of the tunnel is checked again just before its body is sent, and when the
+  selection changed meanwhile it is not acted on and ends with the code of the change (the status, which has no body, is
+  only read, and its reply is dropped the same way). A computer's replies are checked (one JSON value, known fields, at most 64
   tabs, text cleaned, a non-web tab shown by its scheme only) and its error text is never passed on.
 
 ### `PUT /api/me/browser/location`

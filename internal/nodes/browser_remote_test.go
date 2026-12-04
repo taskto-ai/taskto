@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/cliowner"
 )
@@ -199,6 +200,14 @@ func TestAChoiceThatMovedBeforeTheSendSendsNothing(t *testing.T) {
 	}
 }
 
+var recoveryCodes = map[string]apierr.Code{
+	"the grant removed":                               apierr.CodeNodeWorkspaceRemoved,
+	"the person disabled":                             apierr.CodeNodeNotFound,
+	"another computer chosen":                         apierr.CodeBrowserLocationMoved,
+	"the server chosen and the computer chosen again": apierr.CodeBrowserLocationMoved,
+	"another computer and back":                       apierr.CodeBrowserLocationMoved,
+}
+
 func TestAReplyAfterTheSelectionChangedIsDropped(t *testing.T) {
 	cases := map[string]func(t *testing.T, s *Service, d *sql.DB, a, b int64){
 		"the grant removed": func(t *testing.T, _ *Service, d *sql.DB, a, _ int64) {
@@ -262,6 +271,10 @@ func TestAReplyAfterTheSelectionChangedIsDropped(t *testing.T) {
 			got := <-done
 			var w *browser.Withdrawn
 			endsTheTunnel := name == "the computer removed"
+			var coded *apierr.Error
+			if want, ok := recoveryCodes[name]; ok && (!errors.As(got.err, &coded) || coded.Code != want) {
+				t.Errorf("recovery code: %v, want %s", got.err, want)
+			}
 			if got.err == nil || got.res.Snapshot != "" || (!endsTheTunnel && (!errors.As(got.err, &w) || !w.Sent)) {
 				t.Fatalf("the reply was released: %+v %v", got.res, got.err)
 			}
@@ -314,37 +327,29 @@ func TestTheSameTunnelIsTheOneThatAnswers(t *testing.T) {
 	}
 }
 
-func TestACallWaitingForATunnelSlotIsNeverSentAfterTheGrantWentAway(t *testing.T) {
+func TestACallWhoseGrantWentAwayWhileItWaitedForASlotIsNeverSent(t *testing.T) {
 	s, d := setup(t)
-	a := confirmed(t, s, 1, 1, 3).ID
+	a := confirmed(t, s, 1, 1).ID
 	if err := choose(t, s, 1, a); err != nil {
 		t.Fatal(err)
 	}
 	fake := &tunnelBrowsers{}
 	joinBrowserTunnel(t, s, d, 1, a, fake)
-	client := s.reg.Client(1, a)
-	held := 0
-	for client.conn.Reserve() == nil {
-		held++
-	}
-	r := remoteOf(t, s, 1, 1, a)
-	done := make(chan error, 1)
-	go func() {
-		_, err := r.Do(context.Background(), cliowner.Account{User: 1}, snapshot)
-		done <- err
-	}()
-	time.Sleep(300 * time.Millisecond)
-	mustExec(t, d, `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=1`, a)
-	client.conn.Release()
-	select {
-	case err := <-done:
-		if err == nil {
-			t.Error("the call went through")
+	checks := 0
+	check := func(context.Context) error {
+		if checks++; checks > 1 {
+			return errWorkspaceNotKept
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the call is still waiting")
+		return nil
 	}
-	if calls, _ := fake.seen(); calls != 0 {
-		t.Errorf("the computer was asked %d times after the grant went away (%d slots were held)", calls, held)
+	r := browser.NewRemoteWith(&http.Client{Transport: checkedTransport{check: check, to: s.reg.Client(1, a)}})
+	_, err := r.Do(t.Context(), cliowner.Account{User: 1}, snapshot)
+	var w *browser.Withdrawn
+	var coded *apierr.Error
+	if !errors.As(err, &w) || w.Sent || !errors.As(err, &coded) || coded.Code != apierr.CodeNodeWorkspaceRemoved {
+		t.Fatalf("a call refused after its wait: %v", err)
+	}
+	if calls, _ := fake.seen(); calls != 0 || checks != 2 {
+		t.Errorf("the computer was asked %d times after %d checks", calls, checks)
 	}
 }

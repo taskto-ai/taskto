@@ -163,16 +163,11 @@ func (c *NodeRemote) call(ctx context.Context, method, path string, in any, want
 		return c.transportError(ctx, err)
 	}
 	switch {
-	case len(data) > nodeWireLimit:
-		return ErrNodeFailed
-	case res.StatusCode >= 400:
+	case res.StatusCode >= 400 && len(data) <= nodeWireLimit:
 		return nodeError(res.StatusCode, data)
-	case res.StatusCode != want:
+	case len(data) > nodeWireLimit || res.StatusCode != want || (out == nil && len(data) != 0):
 		return ErrNodeFailed
 	case out == nil:
-		if len(data) != 0 {
-			return ErrNodeFailed
-		}
 		return nil
 	}
 	return decodeNodeReply(data, out)
@@ -197,10 +192,7 @@ func cleanText(s string, max int) string {
 		return r
 	}, s)
 	if len(s) > max {
-		s = s[:max]
-		for !utf8.ValidString(s) {
-			s = s[:len(s)-1]
-		}
+		s = strings.ToValidUTF8(s[:max], "")
 	}
 	return s
 }

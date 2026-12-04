@@ -135,8 +135,8 @@ func (t checkedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := t.check(req.Context()); err != nil {
 		return nil, &browser.Withdrawn{Err: err}
 	}
-	if err := t.to.conn.Reserve(); err != nil {
-		return nil, err
+	if req.Body != nil {
+		req.Body = io.NopCloser(io.MultiReader(beforeBody(func() error { return t.check(req.Context()) }), req.Body))
 	}
 	res, err := t.to.RoundTrip(req)
 	if err != nil {
@@ -159,6 +159,15 @@ func (b *checkedBody) Read(p []byte) (int, error) {
 		}
 	}
 	return n, err
+}
+
+type beforeBody func() error
+
+func (g beforeBody) Read([]byte) (int, error) {
+	if err := g(); err != nil {
+		return 0, &browser.Withdrawn{Err: err}
+	}
+	return 0, io.EOF
 }
 
 func (s *Service) BrowserRemote(ctx context.Context, user, workspace, node int64) (browser.Browsers, error) {

@@ -163,9 +163,7 @@ func (s *Service) statusFrom(ctx context.Context, user int64, rt route, out Stat
 	var st map[browser.Kind]browser.State
 	if err == nil {
 		st, err = rt.b.Status(ctx, rt.acct)
-	}
-	if err == nil {
-		err = s.released(ctx, user, rt, nil)
+		err = s.released(ctx, user, rt, err)
 	}
 	var e *apierr.Error
 	switch {
