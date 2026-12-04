@@ -63,7 +63,7 @@ func TestAnInstagramReplyGoesToTheInstagramHostOnTheConfiguredAccountWithTheExac
 	}
 }
 
-func TestOnlyAnInstagramOnlyIntegrationOwnsTheInstagramHost(t *testing.T) {
+func TestTheInstagramHostIsOwnedOnlyByAnIntegrationWithAnInstagramAccount(t *testing.T) {
 	both := map[string]string{"instagram_account_id": "67890", "whatsapp_phone_number_id": "12345"}
 	for _, tc := range []struct {
 		name     string
@@ -71,20 +71,28 @@ func TestOnlyAnInstagramOnlyIntegrationOwnsTheInstagramHost(t *testing.T) {
 		hosts    []string
 	}{
 		{"instagram only", map[string]string{"instagram_account_id": "67890"}, []string{"graph.instagram.com"}},
-		{"both", both, []string{"graph.facebook.com"}},
+		{"both", both, []string{"graph.facebook.com", "graph.instagram.com"}},
 		{"whatsapp only", map[string]string{"whatsapp_phone_number_id": "12345"}, []string{"graph.facebook.com"}},
 	} {
 		if got := (meta{}).Hosts(tc.settings); !slices.Equal(got, tc.hosts) {
 			t.Errorf("%s: hosts %v", tc.name, got)
 		}
 	}
-	client := NewClient(meta{}, both, egress.Policy{})
-	if _, err := client.NewRequest(context.Background(), http.MethodPost, "https://graph.instagram.com/"+MetaGraphVersion+"/67890/messages", nil); !errors.Is(err, ErrHostNotOwned) {
-		t.Fatalf("an integration with a WhatsApp number may call the Instagram host: %v", err)
-	}
-	client = NewClient(meta{}, map[string]string{"instagram_account_id": "67890"}, egress.Policy{})
-	if _, err := client.NewRequest(context.Background(), http.MethodPost, "https://graph.facebook.com/"+MetaGraphVersion+"/12345/messages", nil); !errors.Is(err, ErrHostNotOwned) {
-		t.Fatalf("an Instagram-only integration may call the WhatsApp host: %v", err)
+	for _, tc := range []struct {
+		name, host string
+		settings   map[string]string
+		owned      bool
+	}{
+		{"both, instagram", "graph.instagram.com", both, true},
+		{"both, facebook", "graph.facebook.com", both, true},
+		{"whatsapp only, instagram", "graph.instagram.com", map[string]string{"whatsapp_phone_number_id": "12345"}, false},
+		{"instagram only, facebook", "graph.facebook.com", map[string]string{"instagram_account_id": "67890"}, false},
+	} {
+		client := NewClient(meta{}, tc.settings, egress.Policy{})
+		_, err := client.NewRequest(context.Background(), http.MethodPost, "https://"+tc.host+"/"+MetaGraphVersion+"/67890/messages", nil)
+		if tc.owned != (err == nil) || err != nil && !errors.Is(err, ErrHostNotOwned) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
 	}
 }
 
@@ -105,9 +113,9 @@ func TestAnInstagramReplyIsRefusedBeforeAnyRequestWhenTheIntegrationCannotSendIt
 		{"no token", func(c *Credentials) { c.Extra = nil }, apierr.CodeIntegrationUnavailable, true},
 		{"another provider", func(c *Credentials) { c.Provider = "stripe" }, apierr.CodeIntegrationUnavailable, true},
 		{"another graph version", func(c *Credentials) { c.Settings["graph_version"] = "v1.0" }, apierr.CodeIntegrationUnavailable, true},
-		{"no account", func(c *Credentials) { delete(c.Settings, "instagram_account_id") }, apierr.CodeIntegrationInstagramReply, false},
-		{"bad account", func(c *Credentials) { c.Settings["instagram_account_id"] = "67/890" }, apierr.CodeIntegrationInstagramReply, false},
-		{"a WhatsApp number as well", func(c *Credentials) { c.Settings["whatsapp_phone_number_id"] = "12345" }, apierr.CodeIntegrationInstagramReply, false},
+		{"no account", func(c *Credentials) { delete(c.Settings, "instagram_account_id") }, apierr.CodeIntegrationInstagramReply, true},
+		{"bad account", func(c *Credentials) { c.Settings["instagram_account_id"] = "67/890" }, apierr.CodeIntegrationInstagramReply, true},
+		{"a WhatsApp number and no Instagram token", func(c *Credentials) { c.Settings["whatsapp_phone_number_id"] = "12345" }, apierr.CodeIntegrationInstagramReply, true},
 	} {
 		creds := instagramCreds()
 		tc.mutate(&creds)

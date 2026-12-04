@@ -71,11 +71,17 @@ func queuedMessagePayload(ctx context.Context, tx *sql.Tx, appID int64, actionNa
 }
 
 func (s *Service) messageSnapshot(ctx context.Context, e effectRow, spec messageGrant) (msgsend.Request, error) {
-	return s.messageSnapshotOn(ctx, s.access, e, spec, true)
+	req, channelField, err := s.messageSnapshotOn(ctx, s.access, e, spec, true)
+	if err != nil {
+		return req, err
+	}
+	req.FirstChannelOnly = channelField.Type != TypeChoice
+	return req, nil
 }
 
-func (s *Service) messageSnapshotOn(ctx context.Context, checker *access.Checker, e effectRow, spec messageGrant, checkCondition bool) (msgsend.Request, error) {
+func (s *Service) messageSnapshotOn(ctx context.Context, checker *access.Checker, e effectRow, spec messageGrant, checkCondition bool) (msgsend.Request, Field, error) {
 	var req msgsend.Request
+	var channelField Field
 	err := checker.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
 		var spaceID, workspaceID int64
 		err := tx.QueryRowContext(ctx, `SELECT a.space_id, sp.workspace_id FROM apps a JOIN spaces sp ON sp.id = a.space_id WHERE a.id = ?`, e.appID).Scan(&spaceID, &workspaceID)
@@ -143,6 +149,7 @@ func (s *Service) messageSnapshotOn(ctx context.Context, checker *access.Checker
 			effect.ChannelField != spec.ChannelField || effect.TextField != spec.TextField || effect.SentAtField != spec.SentAtField {
 			return refuse(apierr.CodeIntegrationUnavailable)
 		}
+		channelField, _ = ap.liveDef.Collection.field(effect.ChannelField)
 		field, ok := ap.liveDef.Collection.field(effect.TextField)
 		if !ok || field.Type != TypeString || field.MaxLength < 1 || field.MaxLength > 4096 {
 			return refuse(apierr.CodeIntegrationUnavailable)
@@ -182,5 +189,5 @@ func (s *Service) messageSnapshotOn(ctx context.Context, checker *access.Checker
 		req = msgsend.Request{WorkspaceID: workspaceID, IntegrationID: b.IntegrationID, SpaceID: spaceID, AppID: e.appID, RecordID: e.recordID, EffectID: e.id, Slot: spec.Slot, Channel: channel, To: to, Text: text}
 		return nil
 	})
-	return req, err
+	return req, channelField, err
 }

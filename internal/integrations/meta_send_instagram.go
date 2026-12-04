@@ -17,18 +17,31 @@ const (
 	instagramHost          = "graph.instagram.com"
 	instagramAddressPrefix = "ig:"
 	instagramMaxTextBytes  = 1000
+
+	metaFacebookHost           = "graph.facebook.com"
+	secretInstagramAccessToken = "instagram_access_token"
 )
 
 func metaInstagramOnly(settings map[string]string) bool {
 	return settings["instagram_account_id"] != "" && settings["whatsapp_phone_number_id"] == ""
 }
 
+func metaInstagramTokenApplies(settings map[string]string) bool {
+	return settings["instagram_account_id"] != "" && settings["whatsapp_phone_number_id"] != ""
+}
+
+func metaInstagramToken(creds Credentials) Secret {
+	if creds.Settings["whatsapp_phone_number_id"] == "" {
+		return creds.Extra["access_token"]
+	}
+	return creds.Extra[secretInstagramAccessToken]
+}
+
 func metaInstagramReplies(creds Credentials) bool {
 	return creds.Provider == "meta" &&
-		creds.Extra["access_token"] != "" &&
+		metaInstagramToken(creds) != "" &&
 		creds.Settings["graph_version"] == MetaGraphVersion &&
-		metaPhoneRe.MatchString(creds.Settings["instagram_account_id"]) &&
-		creds.Settings["whatsapp_phone_number_id"] == ""
+		metaPhoneRe.MatchString(creds.Settings["instagram_account_id"])
 }
 
 func instagramRecipient(address string) (string, bool) {
@@ -88,8 +101,12 @@ func sendInstagram(ctx context.Context, client *Client, creds Credentials, req m
 		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationUnavailable)
 	}
 	if !metaInstagramReplies(creds) {
-		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationInstagramReply)
+		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationInstagramReply)
 	}
+	if !channelApproved(req, creds) {
+		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationMessageRefused)
+	}
+	client, host := client.forMetaChannel(req.Channel)
 	recipient, ok := instagramRecipient(req.To)
 	if !ok || !utf8.ValidString(req.Text) || len(req.Text) == 0 || len(req.Text) > instagramMaxTextBytes {
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageRefused)
@@ -98,12 +115,12 @@ func sendInstagram(ctx context.Context, client *Client, creds Credentials, req m
 	if err != nil {
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageRefused)
 	}
-	endpoint := client.BaseURL(instagramHost) + "/" + MetaGraphVersion + "/" + creds.Settings["instagram_account_id"] + "/messages"
+	endpoint := client.BaseURL(host) + "/" + MetaGraphVersion + "/" + creds.Settings["instagram_account_id"] + "/messages"
 	httpReq, err := client.NewRequest(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationUnavailable)
 	}
-	httpReq.Header.Set("Authorization", "Bearer "+creds.Extra["access_token"].Reveal())
+	httpReq.Header.Set("Authorization", "Bearer "+metaInstagramToken(creds).Reveal())
 	httpReq.Header.Set("Content-Type", "application/json")
 	response, err := client.Do(httpReq)
 	if err != nil {
@@ -125,7 +142,7 @@ func sendInstagram(ctx context.Context, client *Client, creds Credentials, req m
 	if json.Unmarshal(raw, &result) != nil || repeatsRecipientEcho(raw) {
 		return msgsend.Sent{}, &msgsend.Error{Code: apierr.CodeIntegrationOutcomeUnknown}
 	}
-	if response.StatusCode == http.StatusOK && result.Error == nil && len(result.MessageID) > 0 && len(result.MessageID) <= 255 && echoesRecipient(result.RecipientID, recipient) {
+	if response.StatusCode == http.StatusOK && result.Error == nil && len(result.MessageID) > 0 && len(result.MessageID) <= 255 && !echoesBearer(result.MessageID, metaInstagramToken(creds)) && echoesRecipient(result.RecipientID, recipient) {
 		return msgsend.Sent{ProviderID: result.MessageID}, nil
 	}
 	if response.StatusCode >= 400 && response.StatusCode < 500 && result.Error != nil && result.MessageID == "" {

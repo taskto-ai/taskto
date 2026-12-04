@@ -362,7 +362,7 @@ var metaPhoneRe = regexp.MustCompile(`^[0-9]{5,30}$`)
 func (meta) ID() string      { return "meta" }
 func (meta) Kinds() []string { return []string{KindMessages} }
 func (meta) Secrets() []SecretSpec {
-	return []SecretSpec{{Name: "access_token", Required: true}, {Name: SecretWebhookSecret, Required: true}}
+	return []SecretSpec{{Name: "access_token", Required: true}, {Name: SecretWebhookSecret, Required: true}, {Name: secretInstagramAccessToken}}
 }
 func (meta) Settings() []SettingSpec {
 	return []SettingSpec{{Name: "whatsapp_phone_number_id", pattern: metaPhoneRe, Options: []string{}}, {Name: "instagram_account_id", pattern: metaPhoneRe, Options: []string{}}, {Name: "graph_version", Required: true, Options: []string{MetaGraphVersion}}}
@@ -371,12 +371,15 @@ func (meta) Hosts(settings map[string]string) []string {
 	if metaInstagramOnly(settings) {
 		return []string{instagramHost}
 	}
-	return []string{"graph.facebook.com"}
+	if settings["whatsapp_phone_number_id"] != "" && settings["instagram_account_id"] != "" {
+		return []string{metaFacebookHost, instagramHost}
+	}
+	return []string{metaFacebookHost}
 }
 func (meta) APIVersion() string                    { return MetaGraphVersion }
 func (meta) Mode(map[string]string, string) string { return ModeLive }
 func (meta) CheckSecret(name, value string) error {
-	if name == "access_token" && len(value) >= 50 && len(value) <= 1024 && metaTokenRe.MatchString(value) || name == SecretWebhookSecret && metaSecretRe.MatchString(value) {
+	if (name == "access_token" || name == secretInstagramAccessToken) && len(value) >= 50 && len(value) <= 1024 && metaTokenRe.MatchString(value) || name == SecretWebhookSecret && metaSecretRe.MatchString(value) {
 		return nil
 	}
 	return invalidSecret(name)

@@ -416,7 +416,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_provider_unknown` | 400 | The provider isn't one the server knows ([integrations.md](integrations.md#providers)). |
 | `integration_secret_required` | 400 | A secret the provider needs (`secret`) isn't given, or the access token of a Meta integration isn't given, or is the one already stored, in the request that adds its first WhatsApp phone number ID. In a check's answer: it isn't set. |
 | `integration_secret_invalid` | 400 | The value given for a secret (`secret`) isn't one the provider's credentials look like. It never quotes the value. |
-| `integration_secret_unreadable` | 200 | In a check's answer (`code`): a sealed secret (`secret`) doesn't open, usually because the server key changed since it was saved: set it again. |
+| `integration_secret_unreadable` | 200, 409 | In a check's answer (`code`, `200`): a sealed secret (`secret`) doesn't open, usually because the server key changed since it was saved: set it again. Also `409` from a `PATCH` of a `meta` integration's tokens ([below](#patch-apiworkspacesworkspaceintegrationsintegration)) when the stored token of the other channel can't be opened and the request doesn't replace it (`params.secret` names it); nothing changes, and sending both tokens repairs it. |
 | `integration_webhook_secret_shared` | 200 | In a check's answer (`code`): another integration, in this workspace or another, has the same webhook secret (`secret` says which of this one's), so deliveries signed with it open neither and are refused. It says nothing of which. Set a different one at the provider and here: a secret found shared stays refused for every integration, the other holder's too, even after one of them has changed it. |
 | `integration_webhook_secret_reused` | 409 | The webhook secret is already used by another integration (of any workspace): each integration needs its own, so a delivery's signature opens one only. It says nothing of which. |
 | `integration_setting_invalid` | 400 | A setting (`setting`) is unknown, missing, or not a value the provider accepts. |
@@ -426,9 +426,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_in_use` | 409 | Something still names the integration (an approval of an app): disable it instead. |
 | `integration_event_gave_up` | none | The last reason kept on a stored provider event whose tries ran out, or that failed in a way that may pass; it is never in a response. |
 | `integration_message_no_app` | none | The reason kept on a stored inbound message that no app was connected to receive, so it ended ignored; it is never in a response. |
-| `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. A failed `send_message` entry also ends with it when the reply text is empty or longer than the field allows, the receipt of the record is missing or the record's address or channel no longer equals it, or the provider refused the message for good (a recipient or text it will not take; on Instagram, a `4xx` answer with a closed-window, unknown-user or messages-disabled code and subcode, or a text longer than 1000 bytes). A reply outside WhatsApp's 24-hour service window has its own code, `integration_message_window_closed`. Nothing reached the customer. |
+| `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. A failed `send_message` entry also ends with it when the reply text is empty or longer than the field allows, the receipt of the record is missing or the record's address or channel no longer equals it, or the provider refused the message for good (a recipient or text it will not take; on Instagram, a `4xx` answer with a closed-window, unknown-user or messages-disabled code and subcode, or a text longer than 1000 bytes), or the app's approval doesn't allow the record's channel on the integration as it is when the reply goes out (an app whose channel field accepts any text replies on WhatsApp only once an integration reports two channels; unsent, and the same entry can be retried). A reply outside WhatsApp's 24-hour service window has its own code, `integration_message_window_closed`. Nothing reached the customer. |
 | `integration_message_app_full` | none | The reason kept on a stored inbound message that could not be added because the app already holds its limit of records or of stored data, so it ended failed; it is never in a response. The workspace's admins are told, with the same notification as a payment that needs an admin. |
-| `integration_instagram_reply_unsupported` | — | A failed `send_message` entry: the record was received on Instagram through an integration that also has a WhatsApp phone number ID, which can't reply on Instagram (an Instagram-only integration can). Nothing was sent. |
+| `integration_instagram_reply_unsupported` | — | A failed `send_message` entry: the record was received on Instagram through an integration that can't reply there: an integration with a WhatsApp phone number ID needs its own `instagram_access_token`, and this one has none that can be opened. Nothing was sent, and the same entry can be tried again once the token is set. |
 | `integration_business_scoped_reply_unsupported` | — | A failed `send_message` entry: the WhatsApp contact is identified by a business-scoped user ID and not a phone number, and WhatsApp answered 4xx with error 131062 (it does not accept that ID for this message). Nothing was sent. |
 | `integration_message_window_closed` | — | A failed `send_message` entry: WhatsApp answered 4xx with error 131047, more than 24 hours have passed since the customer's last message, and a free-form reply is not allowed then. Taskto does not send approved templates. Nothing was sent, and the entry is not offered a retry. |
 | `webhook_rate_limited` | 429 | `POST /hooks/{public_id}`: too many requests from this client address lately, or for this id (counting verified deliveries only). `Retry-After` says when to try again. |
@@ -5452,11 +5452,17 @@ An integration looks like this:
 - **`secrets`**: **write-only**. Each secret the provider declares (`api_key` and
   `webhook_secret` for a payments provider, `client_secret` for an OAuth client) is `"set"` or
   `"not set"`, never the value. A secret is sent in `secrets` on create or `PATCH`, of the shape
-  the provider's own have and at most 258 characters (a Stripe publishable key `pk_…` is
+  the provider's own have and at most 258 characters (1,024 for a `meta` access token; a Stripe publishable key `pk_…` is
   refused as an API key, with `integration_secret_invalid`); a value that doesn't fit is
   refused without quoting it. A secret is replaced by sending a new one and can't be removed; to stop using
   an account, disable the integration or delete it. A replaced webhook secret keeps verifying
-  events for a day (for the provider's own rotation overlap).
+  events for a day (for the provider's own rotation overlap). The `meta` provider has one more, optional
+  secret, `instagram_access_token`, used only for Instagram replies and only on an integration that has both
+  a WhatsApp phone number ID and an Instagram account ID (anywhere else it is refused with
+  `integration_secret_invalid`, as it is when it equals the access token, or when a request would put
+  the stored token of one channel in the other's field). Each token goes in its own field, and the server can't
+  tell by their shape which is which. If a stored counterpart can't be opened and the request doesn't replace it,
+  the update is refused with `integration_secret_unreadable`: send both tokens to replace them.
 - **`webhook_url`**: the address to register at the provider for its events
   ([`POST /hooks/{public_id}`](#post-hookspublic_id)), `null` when the server has no
   `-public-url`: webhooks are then unavailable, and always `null` for a provider with no
@@ -5532,9 +5538,10 @@ that has no client can still be renamed or switched off after the operator remov
 `settings` or `secrets` that would leave it without a client needs the broker (with the broker off,
 `settings: {}` on such an integration is `integration_setting_invalid`). An empty `secrets: {}` names
 no secret, so it replaces none: it is a `200` no-op, with the broker on or off, and changes nothing and
-records no audit event; an empty `settings: {}` is not a no-op, since `settings` replaces the whole value,
-and on a Google Drive integration with no client it is refused with `integration_setting_invalid` unless
-the broker is set.
+records no audit event. An empty `settings: {}` replaces the whole value: on a Google Drive integration
+with no client it is refused with `integration_setting_invalid` unless the broker is set. Once a request
+passes that check, a `settings: {}` sent when the stored settings are already empty writes nothing
+(`updated_at` is unchanged and no audit event is recorded).
 `disabled: true` switches the integration off (nothing sends or receives through it, and its
 approvals and events are kept) and `false` back on. `200` with the integration; `400` for an
 invalid field or an attempt to change the name or provider; `404`; `409
@@ -5542,7 +5549,9 @@ integration_mode_change_refused` (`params.count`) when the new key or settings w
 integration to the other mode (test or live) while payment links made in its current mode may still be
 paid: their payments could no longer be checked or recorded. Nothing changes; the admin waits until those
 links are paid or expire (or, for one whose outcome is unknown, confirms that none exists), then sets
-the key. A new key of the same mode can be set at any time.
+the key. A new key of the same mode can be set at any time. A `409 integration_secret_unreadable`
+(`params.secret`) is a `meta` integration whose other token can't be opened while the request replaces only one
+of them: nothing changes, and a request that sends both tokens repairs it.
 
 ### `PUT /api/workspaces/{workspace}/integrations/{integration}/spaces`
 
@@ -5664,10 +5673,11 @@ enabled integration allowed in a space they can read. The response is `{"state",
 "managed_available", "custom_available"}`. `state` is `connected`, `disconnected`, or `reconnect` after a failed
 renewal, or when a token that has ended cannot be renewed (a managed connection when no broker, or another
 broker, is configured). `account` is the label of the caller's own connection (the Google account's email, or the Microsoft
-account's mail address or sign-in name), or `""` when there is no connection or the provider did not give one
-(a managed Google connection saves without it when Google's answer is missing or not an address); it is
-never another member's, and no admin route returns it. The web app names the provider in its text:
-"Google account" or "Microsoft account".
+account's mail address or sign-in name), or `""` when there is no connection or the provider did not give one.
+Only a managed Google sign-in saves a connection without a label, when Google's answer is missing or not an
+address; a Microsoft Files sign-in and a custom Google one refuse the sign-in when no address comes back, so
+they never have a connection with no label. It is never another member's, and no admin route returns it.
+The web app names the provider in its text: "Google account" or "Microsoft account".
 `managed_available` is true only when a broker is set, the integration is Google Drive with no client ID, no
 client secret and no `hosted_domain`; `custom_available` is true only when it has both a client ID and a client
 secret. It contains no credentials and is not cached. An inaccessible integration is `404`; access tokens are

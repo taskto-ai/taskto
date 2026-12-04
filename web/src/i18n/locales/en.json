@@ -980,9 +980,11 @@
           "cut_other": "Text in {field} longer than {count} characters is cut.",
           "readers": "Messages are visible to people who may read all records of this app.",
           "replyIntro": "Replies the app may send:",
-          "replyLimits": "Through a WhatsApp integration, replies go to the WhatsApp phone number or business-scoped user ID the message came from, and WhatsApp delivers them only within 24 hours of the customer’s last message. A message that came from Instagram through an integration that also has a WhatsApp number can’t be answered, and nothing is sent for it.",
-          "replyInstagram": "Through an Instagram-only Meta integration (an Instagram account ID and no WhatsApp number), a reply is a plain-text direct message of up to 1,000 bytes to the Instagram account the message came from. Instagram delivers it only inside its messaging window, usually 24 hours after the customer’s last message.",
+          "replyLimits": "Through a WhatsApp integration, replies go to the WhatsApp phone number or business-scoped user ID the message came from, and WhatsApp delivers them only within 24 hours of the customer’s last message. On an integration that also has a WhatsApp number, WhatsApp is the channel for any app whose channel field accepts text; to reply on Instagram too, the app’s channel field must be a choice that lists both channels, and the integration needs its own Instagram access token.",
+          "replyInstagram": "Through a Meta integration with an Instagram account ID (an Instagram access token, or the access token itself when there is no WhatsApp number), a reply is a plain-text direct message of up to 1,000 bytes to the Instagram account the message came from. Instagram delivers it only inside its messaging window, usually 24 hours after the customer’s last message.",
           "reply": "When the action {action} ({kind}) runs, it sends the text of {text} (up to {max} characters) to the address in {to}, on the channel in {channel}: only the address and channel the message came from.",
+          "replyChannelsChoice": "In the field {field}, the channels a reply can go out on are: {channels}.",
+          "replyChannelsText": "The field {field} accepts any text, so on an integration that has both a WhatsApp number and an Instagram account a reply goes out only on WhatsApp. To reply on both, make it a choice that lists both channels.",
           "replyEmail": "Through an email mailbox, a reply is a plain-text email sent from the mailbox’s own address, only to the address the customer’s email came from, with no copy or blind copy and no attachments. Its subject is “Re:” and the customer’s subject, and it is threaded under their message when their message has a usable ID. It goes once, when the action runs. If the mail server never confirms it, it is not sent again by itself. The server then tries to keep a copy in the mailbox’s Sent folder; when that fails the reply was still sent.",
           "replySent": "{reply} It then writes the time it was sent to {sent}."
         }
@@ -1460,7 +1462,7 @@
     "integration_message_no_app": "A message arrived, but no app is connected to receive messages from this integration. Nothing was kept.",
     "integration_message_refused": "A message arrived, but the apps connected to this integration refused it. Nothing was kept.",
     "app_reply_channel_unavailable": "This app sends replies, but the integration \"{slot}\" it was approved with can’t reply right now: it isn’t a Meta integration with an access token and either a WhatsApp phone number ID or, with no WhatsApp number, an Instagram account ID, or a mailbox with an outgoing server, port, sending address and app password; it is switched off; it isn’t allowed in this space; or the app’s channel field can’t hold the channel it replies on. Ask an admin.",
-    "integration_instagram_reply_unsupported": "This Instagram message can’t be answered: replies on Instagram need a Meta integration set up for Instagram only, and this one also has a WhatsApp number, so nothing was sent.",
+    "integration_instagram_reply_unsupported": "This Instagram message can’t be answered: this integration has no working Instagram access token (an integration with a WhatsApp number needs its own), so nothing was sent. Add one in Settings, then try again.",
     "integration_business_scoped_reply_unsupported": "This WhatsApp reply couldn’t be sent to its business-scoped recipient, so nothing was sent.",
     "integration_message_window_closed": "The reply wasn’t sent: more than 24 hours have passed since the customer’s last WhatsApp message, and WhatsApp then needs an approved template, which taskto doesn’t send. Nothing was sent.",
     "integration_message_app_full": "A message arrived, but the app already holds as many records as it can. Nothing new was kept. Make room, and the next message can be received.",
@@ -2289,7 +2291,11 @@
         "password": "App password"
       },
       "secretOf": {
-        "meta": { "access_token": "Access token", "webhook_secret": "App secret" },
+        "meta": {
+          "access_token": "Access token",
+          "instagram_access_token": "Instagram access token",
+          "webhook_secret": "App secret"
+        },
         "square": {
           "api_key": "Access token",
           "webhook_secret": "Webhook signature key"
@@ -2342,6 +2348,7 @@
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
         "channelsHelp": "Set at least one account ID. To change a receiving account, create a new integration.",
+        "tokensHelp": "The access token is for WhatsApp, or for Instagram when there is no WhatsApp number. With both a WhatsApp number and an Instagram account, also give the Instagram access token so replies work on both; each token goes in its own field and the two must differ.",
         "verifyToken": "Webhook verify token"
       },
       "squareSignsAddress": "Square signs each event over this exact address: if the server’s public URL changes, register the new address at Square and save the signature key again.",
