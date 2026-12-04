@@ -98,6 +98,35 @@ func TestAPersonsHomeThatWasMadeAgainIsNotTheSameAccount(t *testing.T) {
 	}
 }
 
+func TestOnlyTheHomesInodeAndBirthTimeTellAHomeFromAnother(t *testing.T) {
+	f := newWitnessFixture(t)
+	real := statxHome
+	t.Cleanup(func() { statxHome = real })
+	changed := func(edit func(st *unix.Statx_t)) {
+		statxHome = func(fd int, path string, flags, mask int, st *unix.Statx_t) error {
+			err := real(fd, path, flags, mask, st)
+			edit(st)
+			return err
+		}
+	}
+	changed(func(st *unix.Statx_t) { st.Dev_major++; st.Dev_minor += 3 })
+	if err := f.verify(); err != nil {
+		t.Fatalf("a home whose device number alone changed (a remount): %v", err)
+	}
+	for name, edit := range map[string]func(st *unix.Statx_t){
+		"another inode":            func(st *unix.Statx_t) { st.Ino++ },
+		"another birth second":     func(st *unix.Statx_t) { st.Btime.Sec++ },
+		"another birth nanosecond": func(st *unix.Statx_t) { st.Btime.Nsec++ },
+	} {
+		t.Run(name, func(t *testing.T) {
+			changed(func(st *unix.Statx_t) { st.Dev_minor += 3; edit(st) })
+			if err := f.verify(); !errors.Is(err, errAccountReplaced) {
+				t.Fatalf("%v", err)
+			}
+		})
+	}
+}
+
 func TestAnAccountKeptWithItsHomeAndItsRecordsIsTheSameAccount(t *testing.T) {
 	f := newWitnessFixture(t)
 	f.write(t, strings.Replace(f.good, "/bin/sh", "/bin/zsh", 1))
@@ -224,7 +253,7 @@ func TestEveryLifecycleIsVerifiedBeforeAnythingStarts(t *testing.T) {
 }
 
 func TestTheDecoderRefusesWhatIsNotAWitnessOnItsOwn(t *testing.T) {
-	valid := accountWitness{NodeLogin: "person", HomeDev: 7, HomeIno: 8, BirthSec: 9, BirthNsec: 10}
+	valid := accountWitness{NodeLogin: "person", HomeIno: 8, BirthSec: 9, BirthNsec: 10}
 	encode := func(w accountWitness) []byte {
 		data, err := json.Marshal(w)
 		if err != nil {

@@ -22,7 +22,6 @@ var (
 
 type accountWitness struct {
 	NodeLogin string `json:"node_login"`
-	HomeDev   uint64 `json:"home_dev"`
 	HomeIno   uint64 `json:"home_ino"`
 	BirthSec  int64  `json:"birth_sec"`
 	BirthNsec uint32 `json:"birth_nsec"`
@@ -59,7 +58,7 @@ func captureAccountWitness(login, home string, uid uint32) (accountWitness, erro
 	if st.Mask&unix.STATX_BTIME == 0 || st.Mask&unix.STATX_INO == 0 {
 		return accountWitness{}, errNoBirthTime
 	}
-	w := accountWitness{NodeLogin: login, HomeDev: unix.Mkdev(st.Dev_major, st.Dev_minor), HomeIno: st.Ino, BirthSec: st.Btime.Sec, BirthNsec: st.Btime.Nsec}
+	w := accountWitness{NodeLogin: login, HomeIno: st.Ino, BirthSec: st.Btime.Sec, BirthNsec: st.Btime.Nsec}
 	if !w.valid() {
 		return accountWitness{}, errNoBirthTime
 	}

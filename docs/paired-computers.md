@@ -1569,7 +1569,8 @@ server: do that in Settings.
 stops serving ends the supervisor with an error, so the service manager starts it again.
 
 **Account continuity.** The install records the person's login and a witness of their home
-directory (its device, inode and birth time, from `statx`) in `/etc/taskto/node/accounts.json`,
+directory (its inode and birth time, from `statx`; not its device number, which some filesystems,
+Btrfs among them, give a different value after a remount) in `/etc/taskto/node/accounts.json`,
 beside `supervisor.json`, and refuses a computer whose filesystem does not report a birth time. Before
 **every** start of the gate and the node, not only the supervisor's first, the supervisor reads the
 trusted `/etc/passwd` again and starts neither unless the person's login still has the recorded user
