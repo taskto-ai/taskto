@@ -121,7 +121,7 @@ func New(cfg Config) (*Worker, error) {
 		cfg.MaxTurnsPerUser = 3
 	}
 	if cfg.TurnTimeout <= 0 {
-		cfg.TurnTimeout = 30 * time.Minute
+		cfg.TurnTimeout = DefaultTurnTimeout
 	}
 	if cfg.StopGrace <= 0 {
 		cfg.StopGrace = 5 * time.Second
