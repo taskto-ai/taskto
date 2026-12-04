@@ -61,18 +61,9 @@ func refuse(status int, format string, args ...any) error {
 
 const signInNote = "This page asks for a password. Don't ask the user for it in the chat, and don't " +
 	"submit the form: if you need to be signed in, call browser_help (reason login) so they sign in " +
-	"themselves in %s."
-
-const computerHelpNote = "The browser window is raised on the user's own computer: there is no live view. " +
-	"End your turn now, saying in one short sentence what they need to do in that window. They will reply " +
-	"when they are done, or that they won't do it now; then take a new snapshot before you go on."
+	"themselves in the browser."
 
 const unconfirmed = " The last action may or may not have happened: take a new browser_tabs or browser_snapshot before repeating it."
-
-var changesPages = map[string]bool{
-	"browser_open": true, "browser_navigate": true, "browser_click": true, "browser_type": true,
-	"browser_press": true, "browser_close": true, "browser_help": true,
-}
 
 func decodeArgs(name string, raw json.RawMessage) (toolArgs, error) {
 	var fields map[string]json.RawMessage
@@ -145,23 +136,17 @@ func (s *Service) Call(ctx context.Context, workspace, user, conversation int64,
 	case "browser_snapshot":
 		out := map[string]any{"tab": a.Tab, "snapshot": res.Snapshot}
 		if a.Browser == browser.Personal && browser.HasPasswordField(res.Snapshot) {
-			out["note"] = fmt.Sprintf(signInNote, "the live view")
-			if rt.computer {
-				out["note"] = fmt.Sprintf(signInNote, "the browser window on their own computer")
-			}
+			out["note"] = signInNote
 		}
 		return out, nil
 	case "browser_close":
 		return map[string]any{"closed": a.Tab}, nil
 	case "browser_help":
 		slog.InfoContext(ctx, "the agent asked the user to take over the browser", "user", user, "conversation", conversation, "reason", a.Reason)
-		if rt.computer {
-			return map[string]any{"status": "waiting_for_user", "tab": res.Tab, "note": computerHelpNote}, nil
-		}
 		return map[string]any{
 			"status": "waiting_for_user",
 			"tab":    res.Tab,
-			"note": "The user now sees your message and a live view of their browser. End your turn now, " +
+			"note": "The user now sees your message and is asked to take over the browser. End your turn now, " +
 				"saying in one short sentence what they need to do. They will reply when they are done, " +
 				"or that they won't do it now; then take a new snapshot before you go on.",
 		}, nil
@@ -175,7 +160,7 @@ func toolError(ctx context.Context, name string, err error, computer bool) error
 	var nu notUsable
 	var moved *browser.Withdrawn
 	maybe := ""
-	if computer && changesPages[name] {
+	if computer && name != "browser_tabs" && name != "browser_snapshot" {
 		maybe = unconfirmed
 	}
 	switch {

@@ -109,8 +109,7 @@ func (s *Service) statusOf(ctx context.Context, user int64, contact bool, starte
 	out := Status{Browsers: map[browser.Kind]browser.State{}}
 	if started != nil {
 		if s.locs != nil {
-			loc := started.loc
-			out.Location = &loc
+			out.Location = &started.loc
 		}
 		return s.statusFrom(ctx, user, *started, out)
 	}

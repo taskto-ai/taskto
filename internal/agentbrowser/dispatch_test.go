@@ -225,14 +225,14 @@ func TestToolNotesNameTheComputerNotTheLiveView(t *testing.T) {
 		t.Fatal(err)
 	}
 	note := out.(map[string]any)["note"].(string)
-	if strings.Contains(note, "live view of their browser") || !strings.Contains(note, "own computer") || strings.Contains(note, "laptop") {
+	if strings.Contains(note, "live view") || strings.Contains(note, "laptop") {
 		t.Errorf("help note: %s", note)
 	}
 	out, err = d.call("browser_snapshot", `{"tab":"login"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := out.(map[string]any)["note"].(string); strings.Contains(n, "live view") || !strings.Contains(n, "own computer") {
+	if n := out.(map[string]any)["note"].(string); strings.Contains(n, "live view") {
 		t.Errorf("sign-in note: %s", n)
 	}
 }

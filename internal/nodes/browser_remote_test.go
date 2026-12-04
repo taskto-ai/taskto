@@ -290,7 +290,7 @@ func TestTheSameTunnelIsTheOneThatAnswers(t *testing.T) {
 	}
 	joinBrowserTunnel(t, s, d, 1, a, &tunnelBrowsers{})
 	client := s.reg.Client(1, a)
-	epoch := s.choices.of(1)
+	epoch := s.choices.of(1).Load()
 	if err := s.selectionHolds(t.Context(), 1, 1, a, epoch, client); err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
@@ -25,24 +26,11 @@ var (
 	errNodeOffline      = apierr.New(http.StatusServiceUnavailable, apierr.CodeBrowserNodeOffline, "the computer the browser runs on isn't connected: check that it is on and online")
 )
 
-type choiceEpochs struct {
-	mu sync.Mutex
-	by map[int64]uint64
-}
+type choiceEpochs struct{ by sync.Map }
 
-func (c *choiceEpochs) of(user int64) uint64 {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.by[user]
-}
-
-func (c *choiceEpochs) bump(user int64) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.by == nil {
-		c.by = map[int64]uint64{}
-	}
-	c.by[user]++
+func (c *choiceEpochs) of(user int64) *atomic.Uint64 {
+	v, _ := c.by.LoadOrStore(user, new(atomic.Uint64))
+	return v.(*atomic.Uint64)
 }
 
 type Computer = browser.Computer
@@ -117,7 +105,7 @@ func (s *Service) ChooseBrowserComputer(ctx context.Context, tx *sql.Tx, user, n
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	s.choices.bump(user)
+	s.choices.of(user).Add(1)
 	if _, err = tx.ExecContext(ctx, `INSERT INTO browser_locations(user_id,node_id,set_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET node_id=excluded.node_id,set_at=excluded.set_at`, user, node, s.now().UnixMilli()); err != nil {
 		return err
 	}
@@ -178,7 +166,7 @@ func (s *Service) BrowserRemote(ctx context.Context, user, workspace, node int64
 	if client == nil {
 		return nil, errNodeOffline
 	}
-	epoch := s.choices.of(user)
+	epoch := s.choices.of(user).Load()
 	check := func(ctx context.Context) error { return s.selectionHolds(ctx, user, workspace, node, epoch, client) }
 	return browser.NewRemoteWith(&http.Client{Transport: checkedTransport{check: check, to: client}}), nil
 }
@@ -188,7 +176,7 @@ func (s *Service) selectionHolds(ctx context.Context, user, workspace, node int6
 	switch {
 	case err != nil:
 		return err
-	case !chosen || c.ID != node || s.choices.of(user) != epoch:
+	case !chosen || c.ID != node || s.choices.of(user).Load() != epoch:
 		return errChoiceMoved
 	}
 	if now := s.reg.Client(user, node); now == nil || now.conn != client.conn {

@@ -3060,7 +3060,7 @@
   },
   {
     "name": "browser_help",
-    "description": "Ask the user to take over the personal browser when a site needs them: to sign in, solve a captcha, enter a 2FA code or anything secret, or decide something. The tab is brought to the front: when the browser runs on the server the user sees a card with your message and a live view of it, and when it runs on their own computer the window is raised there and the card says to look at it. Then end your turn at once, saying in one short sentence what they need to do. They will tell you when they are done (or that they won't do it now); take a new snapshot before you go on.",
+    "description": "Ask the user to take over the personal browser when a site needs them: to sign in, solve a captcha, enter a 2FA code or anything secret, or decide something. The tab is brought to the front, and the user sees a card with your message. Then end your turn at once, saying in one short sentence what they need to do. They will tell you when they are done (or that they won't do it now); take a new snapshot before you go on.",
     "read_only": false,
     "conversation_only": true,
     "input_schema": {

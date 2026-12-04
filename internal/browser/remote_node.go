@@ -233,10 +233,8 @@ func cleanTabs(tabs []Tab) ([]Tab, bool) {
 	return out, true
 }
 
-type nodeStates map[Kind]*State
-
 func (c *NodeRemote) Status(ctx context.Context, a cliowner.Account) (map[Kind]State, error) {
-	var raw nodeStates
+	var raw map[Kind]*State
 	if err := c.call(ctx, http.MethodGet, userPath(a.User, ""), nil, http.StatusOK, &raw); err != nil {
 		return nil, err
 	}
@@ -304,21 +302,18 @@ func (c *NodeRemote) Do(ctx context.Context, a cliowner.Account, act Action, opt
 }
 
 type nodeResult struct {
-	Tabs     *[]Tab  `json:"tabs"`
+	Tabs     []Tab   `json:"tabs"`
 	Tab      *Tab    `json:"tab"`
 	Snapshot *string `json:"snapshot"`
 }
 
 func checkNodeResult(act Action, res nodeResult) (Result, error) {
 	tabOp := act.Op != OpTabs && act.Op != OpSnapshot && act.Op != OpClose
-	if (res.Tab != nil) != tabOp || (res.Tabs != nil && act.Op != OpTabs) || (res.Snapshot != nil && act.Op != OpSnapshot) {
+	if (res.Tab != nil) != tabOp || (res.Tabs != nil && act.Op != OpTabs) || (res.Snapshot != nil && (act.Op != OpSnapshot || len(*res.Snapshot) > nodeMaxSnapshot)) {
 		return Result{}, ErrNodeFailed
 	}
 	out := Result{}
 	if res.Snapshot != nil {
-		if len(*res.Snapshot) > nodeMaxSnapshot {
-			return Result{}, ErrNodeFailed
-		}
 		out.Snapshot = *res.Snapshot
 	}
 	if res.Tab != nil {
@@ -330,11 +325,7 @@ func checkNodeResult(act Action, res nodeResult) (Result, error) {
 	}
 	if act.Op == OpTabs {
 		var ok bool
-		var tabs []Tab
-		if res.Tabs != nil {
-			tabs = *res.Tabs
-		}
-		if out.Tabs, ok = cleanTabs(tabs); !ok {
+		if out.Tabs, ok = cleanTabs(res.Tabs); !ok {
 			return Result{}, ErrNodeFailed
 		}
 	}
