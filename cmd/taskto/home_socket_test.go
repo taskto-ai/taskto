@@ -226,12 +226,34 @@ func TestAControlSocketReachedThroughALinkToTheProxyDirectoryCannotTakeTheHomeCo
 	if err := os.Symlink(real, alias); err != nil {
 		t.Fatal(err)
 	}
-	proxy := filepath.Join(real, "proxy.sock")
-	if err := checkWorkerSockets(filepath.Join(alias, "home.sock"), proxy); err == nil {
-		t.Fatal("the control socket was accepted at the home connection's place through a link")
+	deep := filepath.Join(real, "child")
+	madeDir(t, deep)
+	deepAlias := filepath.Join(dir, "deep-alias")
+	if err := os.Symlink(deep, deepAlias); err != nil {
+		t.Fatal(err)
 	}
-	if err := checkWorkerSockets(filepath.Join(alias, "worker.sock"), proxy); err != nil {
-		t.Fatalf("a control socket of another name through the link: %v", err)
+	proxy := filepath.Join(real, "proxy.sock")
+	t.Chdir(dir)
+	for name, tc := range map[string][2]string{
+		"through a link":                       {alias + "/home.sock", proxy},
+		"a relative control socket":            {"proxy/home.sock", proxy},
+		"a relative proxy socket":              {filepath.Join(real, "home.sock"), "proxy/proxy.sock"},
+		"a link followed by a dot dot":         {deepAlias + "/../home.sock", proxy},
+		"a link followed by a dot dot, proxy":  {filepath.Join(real, "home.sock"), deepAlias + "/../proxy.sock"},
+		"a control socket in the same spelled": {real + "/./home.sock", proxy},
+	} {
+		if err := checkWorkerSockets(tc[0], tc[1]); err == nil {
+			t.Errorf("%s: the control socket was accepted at the home connection's place", name)
+		}
+	}
+	for name, tc := range map[string][2]string{
+		"another name through the link": {alias + "/worker.sock", proxy},
+		"another directory":             {"worker.sock", proxy},
+		"a link then another directory": {deepAlias + "/worker.sock", proxy},
+	} {
+		if err := checkWorkerSockets(tc[0], tc[1]); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

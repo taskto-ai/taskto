@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -55,15 +56,28 @@ func serveHomeSocket(ctx context.Context, path string, svc *nodes.Service, infli
 }
 
 func resolvedSocketPath(path string) string {
-	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if !filepath.IsAbs(path) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return filepath.Clean(path)
+		}
+		path = wd + string(filepath.Separator) + path
+	}
+	dir, file := filepath.Split(path)
+	resolved, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return filepath.Clean(path)
 	}
-	return filepath.Join(dir, filepath.Base(path))
+	return filepath.Join(resolved, file)
+}
+
+func homeSocketBeside(proxy string) string {
+	dir, _ := filepath.Split(proxy)
+	return dir + config.HomeSocketName
 }
 
 func checkWorkerSockets(control, proxy string) error {
-	if proxy != "" && resolvedSocketPath(control) == resolvedSocketPath(filepath.Join(filepath.Dir(proxy), config.HomeSocketName)) {
+	if proxy != "" && resolvedSocketPath(control) == resolvedSocketPath(homeSocketBeside(proxy)) {
 		return fmt.Errorf("-socket can't be %s: that is the name of the home connection's socket beside -proxy-socket", config.HomeSocketName)
 	}
 	return nil

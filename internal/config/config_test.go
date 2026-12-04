@@ -303,7 +303,7 @@ func TestCLIProxy(t *testing.T) {
 	}
 }
 
-func TestTheHomeConnectionsSocketNameIsOnlyTakenWhenPairedComputersAndTheBrowserAreOn(t *testing.T) {
+func TestTheHomeConnectionsSocketNameIsOnlyTakenFromTheProxyWhenPairedComputersAndTheBrowserAreOn(t *testing.T) {
 	proxy := []string{"-cli-proxy-listen", "unix:/run/taskto-cli/proxy/proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"}
 	named := []string{"-cli-proxy-listen", "unix:/run/taskto-cli/proxy/home.sock", "-cli-proxy-url", "http://127.0.0.1:8081"}
 	container := func(socket string) []string {
@@ -311,9 +311,7 @@ func TestTheHomeConnectionsSocketNameIsOnlyTakenWhenPairedComputersAndTheBrowser
 	}
 	on := []string{"-paired-computers", "-browser"}
 	for name, args := range map[string][]string{
-		"the worker's control socket in the home connection's place":                      append(append(container("/run/taskto-cli/proxy/home.sock"), proxy...), on...),
-		"the worker's control socket in the home connection's place, spelled another way": append(append(container("/run/taskto-cli/proxy/./home.sock"), proxy...), on...),
-		"the name of the home connection's socket":                                        append(append(container("/run/taskto-cli/worker.sock"), named...), on...),
+		"the name of the home connection's socket, both switches on": append(append(container("/run/taskto-cli/worker.sock"), named...), on...),
 	} {
 		if _, err := Load(args, env(nil), io.Discard); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -324,12 +322,17 @@ func TestTheHomeConnectionsSocketNameIsOnlyTakenWhenPairedComputersAndTheBrowser
 		"paired computers only": {"-paired-computers"},
 		"the browser only":      {"-browser"},
 	} {
-		for what, args := range map[string][]string{
-			"the worker's control socket named home.sock": append(container("/run/taskto-cli/proxy/home.sock"), proxy...),
-			"the proxy's socket named home.sock":          append(container("/run/taskto-cli/worker.sock"), named...),
-		} {
-			if _, err := Load(append(args, off...), env(nil), io.Discard); err != nil {
-				t.Errorf("%s, %s: %v", name, what, err)
+		if _, err := Load(append(append(container("/run/taskto-cli/worker.sock"), named...), off...), env(nil), io.Discard); err != nil {
+			t.Errorf("%s, the proxy's socket named home.sock: %v", name, err)
+		}
+	}
+	for name, socket := range map[string]string{
+		"the worker's control socket in the home connection's place":                      "/run/taskto-cli/proxy/home.sock",
+		"the worker's control socket in the home connection's place, spelled another way": "/run/taskto-cli/proxy/./home.sock",
+	} {
+		for switches, extra := range map[string][]string{"neither switch": nil, "both switches": on} {
+			if _, err := Load(append(append(container(socket), proxy...), extra...), env(nil), io.Discard); err == nil {
+				t.Errorf("%s, %s: accepted, and the worker refuses it", name, switches)
 			}
 		}
 	}

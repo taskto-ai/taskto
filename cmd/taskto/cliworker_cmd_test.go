@@ -81,10 +81,19 @@ func TestTheCLIWorkerRefusesAControlSocketInTheHomeConnectionsPlaceBeforeAnythin
 	if err := os.Symlink(real, alias); err != nil {
 		t.Fatal(err)
 	}
+	deep := filepath.Join(real, "child")
+	madeDir(t, deep)
+	deepAlias := filepath.Join(dir, "deep-alias")
+	if err := os.Symlink(deep, deepAlias); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
 	for name, control := range map[string]string{
-		"the same directory":     filepath.Join(real, "home.sock"),
-		"through a link to it":   filepath.Join(alias, "home.sock"),
-		"spelled with a dot dot": filepath.Join(real, "..", "proxy", "home.sock"),
+		"the same directory":                filepath.Join(real, "home.sock"),
+		"through a link to it":              filepath.Join(alias, "home.sock"),
+		"spelled with a dot dot":            filepath.Join(real, "..", "proxy", "home.sock"),
+		"relative to the working directory": "proxy/home.sock",
+		"a link followed by a dot dot":      deepAlias + "/../home.sock",
 	} {
 		err := runCLIWorker([]string{"-socket", control, "-proxy-socket", filepath.Join(real, "proxy.sock")}, io.Discard)
 		if err == nil || !strings.Contains(err.Error(), "home connection's socket") {

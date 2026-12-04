@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"runtime"
 	"strings"
@@ -287,10 +288,41 @@ func TestOnlineAndCapableNeverComeFromTwoDifferentMomentsOfTheReservation(t *tes
 	defer func() {
 		close(stop)
 		<-flipped
+		e.s.reg.mu.Lock()
+		entry.closing = false
+		e.s.reg.mu.Unlock()
 	}()
 	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); {
 		if online, home := e.s.reg.HomeRoute(1, node); online != home {
 			t.Fatalf("online %v and capable %v were read at different moments", online, home)
 		}
+	}
+}
+
+func (m *homeRoute) pendingCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.pending)
+}
+
+func TestAHomeConnectionLeavesThePendingSetWhenItsPrefaceEndsAndTheServiceKeepsRunning(t *testing.T) {
+	e := newHomeEnv(t)
+	for _, finish := range []struct {
+		name string
+		do   func(c net.Conn)
+	}{
+		{"the client closes before it finishes", func(c net.Conn) { _ = c.Close() }},
+		{"the preface is refused", func(c net.Conn) {
+			_, _ = c.Write(homePreface(make([]byte, 32), 443, "example.test"))
+			_, _ = io.ReadFull(c, make([]byte, 1))
+		}},
+	} {
+		c := e.dial()
+		if _, err := c.Write([]byte("TT")); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, finish.name+": the connection to be waited on", func() bool { return e.s.home.pendingCount() == 1 })
+		finish.do(c)
+		eventually(t, finish.name+": the connection to leave the pending set", func() bool { return e.s.home.pendingCount() == 0 })
 	}
 }

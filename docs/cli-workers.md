@@ -521,11 +521,12 @@ Compose service, not the host, its LAN or a cloud's metadata service.
   `-proxy-socket` path, and refuses to route unless the directory and the socket are the server's
   and the directory isn't writable by group or others. The server waits for the worker to make the
   directory, refuses a directory or an ancestor that another user could change, never replaces a
-  socket that still answers, and makes the socket mode 666 like `proxy.sock`. With both switches on,
-  `-cli-proxy-listen` can't name its own socket `home.sock` and `-cli-worker-socket` can't be
-  `home.sock` in that directory; the worker's `-socket` is refused too when it reaches that
-  place through a link. A server without both switches never makes the socket and keeps
-  accepting those names. Shutting down closes a connection that hasn't finished its first
+  socket that still answers, and makes the socket mode 666 like `proxy.sock`. `-cli-worker-socket`
+  can't be `home.sock` in that directory, and the worker's `-socket` is refused there however
+  the path is spelled (a relative path, a link, a `..` after a link), since the worker doesn't
+  know whether the server has the switches on. With both switches on, `-cli-proxy-listen` can't
+  name its own socket `home.sock` either; a server without both switches never makes the socket
+  and keeps accepting that name. Shutting down closes a connection that hasn't finished its first
   bytes at once, without waiting for the requests in their grace.
 - **DNS.** The worker asks public resolvers (`dns:` in `compose.yaml`): the host's may be on
   its LAN, which the firewall closes. Behind a network that allows only its own resolver, set

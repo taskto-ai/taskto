@@ -1524,4 +1524,29 @@ func TestADirectStartStaysSuccessfulWhenReadingTheRouteForItsReplyFails(t *testi
 	if _, running := r.rf.running(r.owner.id); !running {
 		t.Fatal("the browser did not start")
 	}
+	if route, _ := decode[map[string]any](t, rec)["route"].(map[string]any); route == nil || route["state"] != "direct" {
+		t.Fatalf("the reply does not say the browser is direct: %s", rec.Body)
+	}
+}
+
+func TestARoutedStartStillCarriesItsRouteWhenReadingTheRouteForItsReplyFails(t *testing.T) {
+	r := newRouteEnv(t, true)
+	n := r.node(r.owner.id, r.ws)
+	r.enable(r.owner, n)
+	r.rf.afterStart = func() {
+		r.rn.mu.Lock()
+		r.rn.readErr = errors.New("a transient read error")
+		r.rn.mu.Unlock()
+	}
+	rec := r.start(r.owner)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if sess, running := r.rf.running(r.owner.id); !running || sess == nil {
+		t.Fatal("no routed browser is running")
+	}
+	route, _ := decode[map[string]any](t, rec)["route"].(map[string]any)
+	if route == nil || route["state"] != "routed" || route["node_id"] != float64(n) {
+		t.Fatalf("the reply lost the route the browser was started with: %s", rec.Body)
+	}
 }

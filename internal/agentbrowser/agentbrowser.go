@@ -226,16 +226,16 @@ func (s *Service) handleStart(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r, err)
 		return
 	}
-	if err := rt.b.Start(r.Context(), rt.acct, kind); err != nil {
+	adm := &admission{}
+	ctx := context.WithValue(r.Context(), admissionKey{}, adm)
+	if err := rt.b.Start(ctx, rt.acct, kind); err != nil {
 		s.refuse(w, r, err)
 		return
 	}
 	slog.InfoContext(r.Context(), "browser started", "user", user, "browser", kind)
 	st, err := s.statusOf(r.Context(), user, true, &rt)
 	if err == nil {
-		if rerr := s.withRoute(r.Context(), user, &st); rerr != nil {
-			slog.WarnContext(r.Context(), "agent browser: the route's status after a start failed", "err", rerr)
-		}
+		s.withAdmittedRoute(r.Context(), user, &st, adm)
 	}
 	if err != nil && rt.computer {
 		slog.WarnContext(r.Context(), "agent browser: status after a start failed", "err", err)

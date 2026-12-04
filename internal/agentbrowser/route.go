@@ -179,6 +179,9 @@ func (r *routed) admit(ctx context.Context, p *person, a cliowner.Account, maySt
 	if err != nil {
 		return nil, err
 	}
+	if adm, ok := ctx.Value(admissionKey{}).(*admission); ok {
+		adm.remember(choice)
+	}
 	if !choice.Chosen {
 		return nil, nil
 	}
@@ -332,14 +335,38 @@ func (r *routed) disable(ctx context.Context, a cliowner.Account, inSession func
 	return true, nil
 }
 
+type admissionKey struct{}
+
+type admission struct {
+	mu     sync.Mutex
+	choice browser.RouteChoice
+	seen   bool
+}
+
+func (a *admission) remember(c browser.RouteChoice) {
+	a.mu.Lock()
+	a.choice, a.seen = c, true
+	a.mu.Unlock()
+}
+
+func (a *admission) last() (browser.RouteChoice, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.choice, a.seen
+}
+
 func (r *routed) status(ctx context.Context, user int64) (browser.RouteStatus, error) {
 	choice, err := r.routes.BrowserRoute(ctx, user)
 	if err != nil {
 		return browser.RouteStatus{}, err
 	}
+	return r.statusOf(ctx, choice), nil
+}
+
+func (r *routed) statusOf(ctx context.Context, choice browser.RouteChoice) browser.RouteStatus {
 	st := browser.RouteStatus{State: browser.RouteDirect, Available: browser.RouteSupported(ctx, r.Browsers) && r.routes.HomeReady()}
 	if !choice.Chosen {
-		return st, nil
+		return st
 	}
 	if choice.Live && choice.Online && !choice.HomeConnection {
 		st.Available = false
@@ -351,7 +378,19 @@ func (r *routed) status(ctx context.Context, user int64) (browser.RouteStatus, e
 	case !choice.Online:
 		st.State = browser.RouteOffline
 	}
-	return st, nil
+	return st
+}
+
+func (s *Service) withAdmittedRoute(ctx context.Context, user int64, st *Status, adm *admission) {
+	err := s.withRoute(ctx, user, st)
+	if err == nil {
+		return
+	}
+	slog.WarnContext(ctx, "agent browser: the route's status after a start failed", "err", err)
+	if choice, ok := adm.last(); ok && s.rt != nil && s.rt.settable {
+		rs := s.rt.statusOf(ctx, choice)
+		st.Route = &rs
+	}
 }
 
 func (s *Service) withRoute(ctx context.Context, user int64, st *Status) error {
