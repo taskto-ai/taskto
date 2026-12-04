@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"path"
 	"runtime"
 	"sync"
 )
@@ -43,7 +44,26 @@ func nodeWorkerAPI(mounts ...nodeMount) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(nodeHealth{Version: NodeVersion, Protocol: pairProtocol, OS: runtime.GOOS, Arch: runtime.GOARCH})
 	})
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !cleanNodePath(r.URL.Path) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "unknown route", "code": "not_found"})
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func cleanNodePath(p string) bool {
+	if p == "" || p[0] != '/' {
+		return true
+	}
+	clean := path.Clean(p)
+	if p[len(p)-1] == '/' && clean != "/" {
+		clean += "/"
+	}
+	return clean == p
 }
 
 type singleConnListener struct {

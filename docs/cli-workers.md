@@ -389,8 +389,8 @@ browser ─▶ Go server ─▶ agent sidecar (Pi Durable)
   the login is the Keychain item of the server's user (see [Open questions](#open-questions)).
 
 A paired computer's worker is a fourth way to build the same worker, `cliworker.Config.Node`
-(code only for now: nothing in the binary builds or mounts it yet, and the routes that serve it
-are a later slice).
+(code only for now: nothing in the binary builds a node worker. The routes that serve it are
+`cliworker.NewNodeHandler`, below, and `nodes.NodeOptions.Turns` mounts them when a caller sets it).
 
 - It runs as the computer's own OS user, never as root and never with `UnsafePrivileged`, with no
   Unix user per account. Its homes and the CLIs' logins are under `<state>/cli/`, and the state
@@ -415,6 +415,26 @@ are a later slice).
   is never approved, since the kernel steps back from a link's target), the shell's
   working directory and the CLIs' link-following flags (`tree -l` and `diff -r` among them), and gives up (it asks) once the folder is no
   longer the held one.
+- **The routes** (`nodehandler.go`) are a closed table, not a `ServeMux` (which redirects `//`, answers
+  plain text and lets `HEAD` into a `GET` route): `POST` and `GET /turns`, `GET /turns/{id}`,
+  `GET /turns/{id}/events`, `POST /turns/{id}/stop`, `GET /permissions` and `POST /permissions/answer`.
+  Any other path, an empty segment or a trailing `/` is `404 not_found`; a served path with another
+  method, `HEAD` included, is `405 method_not_allowed` with `Allow`, and no body is read for either.
+  `/health` stays the node mux's, and the tools-token swap, logins and status are not served yet. Every
+  request names its account as exactly one `X-Taskto-Identity` value plus a canonical user number
+  (`user` in the query, or in the body of a start and an answer; a repeated, signed or padded number or
+  a query key a route does not name is refused), and a start's header must equal its body's identity.
+  Bodies are strict (`DecodeStrict`; an answer's `allow` is required, so an omitted value is never read
+  as a denial). A page of events ends at 256 events or `NodePageBytes` (768 KiB, under the client's
+  1 MiB) of encoded reply, and says `done` only when its last event is the done event; a quiet poll
+  answers an empty unfinished page after 25 s, under the client's 35 s; a malformed or non-canonical
+  `after`, or one past 20 000, is `400 invalid` and never replays from the start. The list of
+  questions is cut at 64 and 48 KiB, oldest first, so the rest show once those are answered. Every
+  refusal is `{"error", "code"}`: the worker's own refusals keep their codes and fixed words, a bad
+  request says only `invalid request`, and anything else is `500 failed` with fixed words and its
+  cause in the node's log, so a pairing id or a path is never sent. The outer mux of the node still
+  redirects an unclean path such as `//turns` before the handler; the server's client refuses every
+  redirect.
 - `allow_all` runs as `ask` with a notice unless the person turned "never ask" on at that computer.
   taskto's own tools (`mcp__taskto__*`, `taskto__*` and Grok's `use_tool` of one) are answered by the
   hook at once, since the server asks the owner for them; every other tool and command is asked as

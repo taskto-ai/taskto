@@ -701,7 +701,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	case p.failed != "":
 		done.Status, done.Text = StatusFailed, cut(p.failed, maxEventText)
 	case code == nil || *code != 0:
-		done.Status, done.Text = StatusFailed, failureText(spec.CLI, code, stderr.String())
+		done.Status, done.Text = StatusFailed, failureText(spec.CLI, code, t.publicStderr(stderr.String()))
 		if authFailure.MatchString(stderr.String()) {
 			done.Status, done.Text = StatusLoginRequired, spec.CLI.Name()+" needs you to sign in again"
 			t.emit(Event{Type: EventLoginRequired, Text: cut(stderr.String(), maxToolText)})
@@ -751,6 +751,13 @@ func exitCode(err error) *int {
 		return &c
 	}
 	return nil
+}
+
+func (t *Turn) publicStderr(s string) string {
+	if t.work != nil && strings.Contains(s, "cli-helper:") {
+		return ""
+	}
+	return s
 }
 
 func failureText(cli CLI, code *int, stderr string) string {

@@ -171,3 +171,9 @@ func ReadOnlyResolvedForTest(tool string, input []byte, dir string) bool {
 }
 
 var TasktoCallForTest = tasktoCall
+
+func SetNodePollWaitForTest(d time.Duration) func() {
+	old := nodePollWait
+	nodePollWait = d
+	return func() { nodePollWait = old }
+}
