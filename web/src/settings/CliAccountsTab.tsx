@@ -169,7 +169,7 @@ function AddAccount({
             name={first.name}
             label={t('settings.cliAccounts.addAnother')}
             icon="plus"
-            place={paired ? chosen : undefined}
+            place={paired ? (placed ? chosen : SERVER_PLACE) : undefined}
             onActive={setSigningIn}
             onConnected={onChanged}
           />
@@ -215,6 +215,8 @@ function AccountCard({
       ? (chosen ?? (place.kind === 'gone' ? SERVER_PLACE : place))
       : place
   const offline = where.kind === 'computer' && !where.online
+  const keepKnown = (next: Place) =>
+    setChosen(next.kind === 'computer' && place.kind === 'computer' && next.id === place.id ? place : next)
   const usable = unconnected
     ? where.kind === 'computer'
       ? !offline
@@ -306,7 +308,7 @@ function AccountCard({
           place={where}
           computers={computers}
           disabled={action.busy || signingIn}
-          onChange={unconnected ? setChosen : move}
+          onChange={unconnected ? keepKnown : move}
         />
       )}
       {a.state !== 'disconnected' && <LabelForm account={a} onChanged={onChanged} />}
@@ -452,14 +454,15 @@ export function CliLoginFlow({
   const activeRef = useRef(onActive)
   activeRef.current = onActive
   useEffect(() => {
-    activeRef.current?.(polling)
+    activeRef.current?.(polling || action.busy)
     return () => activeRef.current?.(false)
-  }, [polling])
+  }, [polling, action.busy])
   const remoteEnded = place === undefined && began !== ''
   useEffect(() => {
     if (!remoteEnded) return
     setLogin(null)
     setBegan('')
+    setPollError(null)
   }, [remoteEnded])
   const [pollError, setPollError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
