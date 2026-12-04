@@ -209,16 +209,20 @@ func uninstallOn(h nodeHost) error {
 		{"remove the copy of the program", func() error { return h.remove("copy") }},
 		{"remove the control socket", func() error { return h.remove("control") }},
 	})
-	if err == nil {
-		_, err = io.WriteString(h.out, gateAccountLeftBehind)
+	if err != nil {
+		return err
 	}
-	return err
+	if _, err = io.WriteString(h.out, gateAccountLeftBehind); err != nil {
+		return fmt.Errorf("everything was removed, but the instructions for the account and group could not be printed (run sudo userdel taskto-node, then sudo groupdel taskto-node if the group is still there): %w", err)
+	}
+	return nil
 }
 
 const gateAccountLeftBehind = `The taskto-node account and group were left in place; uninstall never removes them.
-If nothing else uses them, remove them with:
+If nothing else uses them, remove them with these two commands:
   sudo userdel taskto-node
-  sudo groupdel taskto-node    (only if the group is still there after the first)
+  sudo groupdel taskto-node
+The second is only needed if the group is still there after the first.
 `
 
 func Install(login string) error { return installOn(productionNodeHost(), login) }

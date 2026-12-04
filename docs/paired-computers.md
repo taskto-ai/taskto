@@ -1169,7 +1169,9 @@ order, each safe to repeat:
    that appears while the service stops is refused too. Then it makes the account (no home,
    `/bin/false`, a group of its own). Because an existing account is never reused, an install
    that stopped after the account was made, or a second install after a first, is refused
-   until the account and its group are removed (see uninstall below);
+   until the account and its group are removed. After a partial install, run
+   `sudo taskto node uninstall`, then the two commands it prints (see uninstall below), then
+   `sudo taskto node install` again; a re-run alone is refused once the account exists;
 3. the recorded accounts and the gate's state directory (`internal-node-setup`'s work, which
    keeps a credential that is already there);
 4. the root-owned copy of the running program (the executable file the install itself runs, not
@@ -1181,8 +1183,10 @@ order, each safe to repeat:
    failed sync makes the entry durable);
 5. the unit `/etc/systemd/system/taskto-node.service`, written the same way;
 6. `daemon-reload`, `enable` and `restart`, last, so that an install that stopped at a step
-   leaves no running or enabled supervisor and the next run finishes it; a failure of one of
-   these three disables and stops the service again.
+   leaves no running or enabled supervisor; a failure of one of these three disables and stops
+   the service again. A step that stopped before the account was made (the checks, the
+   service stop) is finished by running install again; one that stopped after it needs the
+   cleanup in step 2 first.
 
 The unit confines nothing: no `ProtectHome`, `ProtectSystem`, private mounts or inaccessible
 paths, because one setting on the supervisor's unit would also hide the person's home from the
@@ -1199,8 +1203,11 @@ failure. A state directory that is still there after its removal is an error, ne
 
 It never removes the `taskto-node` account or its group, whoever made them: nothing in it can
 tell an account this install made from one an administrator made. When it is done it prints
-the two commands to run, and says the second is only needed if the group is still there after
-the first (a computer that does not create a group per user leaves it):
+the two commands to run, each on a line of its own that a shell accepts as it is, and says the
+second is only needed if the group is still there after the first (`userdel` leaves the group
+when the computer's `/etc/login.defs` sets `USERGROUPS_ENAB no`, even for a group the install
+asked for). If writing that text fails, the error says the removals finished and names the two
+commands:
 
 ```
 sudo userdel taskto-node

@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"errors"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -305,6 +306,35 @@ func TestAnOldGateStateBlocksANewGateAccountAndNothingIsCreated(t *testing.T) {
 	}
 }
 
+func TestGateStateAlreadyOnTheComputerIsRefusedBeforeAnExistingServiceIsStopped(t *testing.T) {
+	r := newRecordingHost()
+	r.host.unitPresent = func() bool { return true }
+	r.host.statePresent = func() bool { return true }
+	err := installOn(r.host, "")
+	if err == nil || !strings.Contains(err.Error(), "uninstall") || !slices.Equal(r.calls, []string{"lock", "unlock"}) {
+		t.Fatalf("%v %v", err, r.calls)
+	}
+}
+
+func TestGateStateThatAppearsWhileTheServiceStopsIsRefusedBeforeTheAccountIsMade(t *testing.T) {
+	r := newRecordingHost()
+	r.host.unitPresent = func() bool { return true }
+	appeared := false
+	r.host.statePresent = func() bool { return appeared }
+	tool := r.host.tool
+	r.host.tool = func(name string, args ...string) error {
+		err := tool(name, args...)
+		if name == "systemctl" && args[0] == "disable" {
+			appeared = true
+		}
+		return err
+	}
+	err := installOn(r.host, "")
+	if err == nil || !strings.Contains(err.Error(), "uninstall") || !slices.Equal(r.calls, []string{"lock", "systemctl disable", "unlock"}) {
+		t.Fatalf("%v %v", err, r.calls)
+	}
+}
+
 func TestTheInstallLockIsHeldForTheWholeInstallAndReleasedAfterAFailure(t *testing.T) {
 	r := newRecordingHost()
 	r.failAt = "copy"
@@ -347,12 +377,38 @@ func TestUninstallRemovesTheServiceFirstAndLeavesTheAccountAndGroupAndPrintsTheC
 	if _, ok := r.accounts[installerGateAccount]; !ok || !r.groups[installerGateAccount] {
 		t.Fatal("uninstall removed the account or the group")
 	}
-	for _, command := range []string{"sudo userdel taskto-node\n", "sudo groupdel taskto-node "} {
-		if !strings.Contains(r.out.String(), command) {
-			t.Errorf("the commands to remove them are not printed: %q", r.out.String())
+	if got := printedCommands(r.out.String()); !slices.Equal(got, []string{"sudo userdel taskto-node", "sudo groupdel taskto-node"}) {
+		t.Errorf("the commands to remove them are not printed as two lines: %q", r.out.String())
+	}
+	for _, line := range printedCommands(r.out.String()) {
+		if out, err := exec.Command("sh", "-n", "-c", line).CombinedOutput(); err != nil {
+			t.Errorf("%q is not a command a shell accepts: %v %s", line, err, out)
 		}
 	}
 	r.everyDisableStopsToo(t)
+}
+
+func printedCommands(text string) []string {
+	var commands []string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(line, "  ") {
+			commands = append(commands, strings.TrimPrefix(line, "  "))
+		}
+	}
+	return commands
+}
+
+type brokenOutput struct{}
+
+func (brokenOutput) Write([]byte) (int, error) { return 0, errors.New("injected write") }
+
+func TestAFailedWriteOfThePrintedInstructionsSaysTheRemovalsFinished(t *testing.T) {
+	r := newRecordingHost()
+	r.host.out = brokenOutput{}
+	err := uninstallOn(r.host)
+	if err == nil || !strings.Contains(err.Error(), "everything was removed") || !strings.Contains(err.Error(), "injected write") || !slices.Contains(r.calls, "remove control") {
+		t.Fatalf("%v %v", err, r.calls)
+	}
 }
 
 func TestAFailedUninstallStepStopsBeforeTheNextOneAndARerunFinishes(t *testing.T) {

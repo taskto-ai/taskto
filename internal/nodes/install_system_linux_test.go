@@ -270,7 +270,8 @@ func TestAnInstallAfterAnUninstallAndTheTwoCommandsItPrintsWorksWhenTheComputerL
 	t.Setenv("SUDO_USER", "person")
 	var calls []string
 	host := fakeSystemctlHost(&calls)
-	host.out = io.Discard
+	var printed strings.Builder
+	host.out = &printed
 	for _, step := range []func() error{
 		func() error { return installOn(host, "") },
 		func() error { return uninstallOn(host) },
@@ -282,9 +283,13 @@ func TestAnInstallAfterAnUninstallAndTheTwoCommandsItPrintsWorksWhenTheComputerL
 	if err := installOn(host, ""); !errors.Is(err, errGateNamesTaken) {
 		t.Fatalf("an install over the account and the group left in place: %v", err)
 	}
-	for _, command := range [][]string{{"userdel", installerGateAccount}, {"groupdel", installerGateAccount}} {
-		if out, err := exec.Command(command[0], command[1:]...).CombinedOutput(); err != nil && command[0] == "userdel" {
-			t.Fatalf("%v: %v %s", command, err, out)
+	lines := printedCommands(printed.String())
+	if len(lines) != 2 {
+		t.Fatalf("printed %q", printed.String())
+	}
+	for _, line := range lines {
+		if out, err := exec.Command("sh", "-c", strings.TrimPrefix(line, "sudo ")).CombinedOutput(); err != nil {
+			t.Fatalf("%q: %v %s", line, err, out)
 		}
 	}
 	if err := installOn(host, ""); err != nil {
