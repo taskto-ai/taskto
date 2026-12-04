@@ -403,6 +403,21 @@ func TestRemovalFencesEveryEarlierAdmission(t *testing.T) {
 			t.Fatal("the removed node was admitted or recorded")
 		}
 	})
+	t.Run("a connect paused after it authenticated and before it reserved", func(t *testing.T) {
+		e := newTunnelEnv(t)
+		p := e.pauseAt("authenticated")
+		got := make(chan reply, 1)
+		go func() { got <- e.post(e.node.Credential, connectBody) }()
+		p.wait(t)
+		revoke(e)
+		e.resume("authenticated", p)
+		if r := <-got; r.status != 404 || strings.Contains(r.body, "ticket") {
+			t.Fatalf("%d %s", r.status, r.body)
+		}
+		if !e.gone(e.node.NodeID) || e.lastSeen(e.node.NodeID) != nil || e.lastAddress(e.node.NodeID) != nil {
+			t.Fatal("a connect admitted before the removal left a reservation or a record")
+		}
+	})
 	t.Run("a connect that replaces a dead tunnel and is paused", func(t *testing.T) {
 		e := newTunnelEnv(t)
 		var broken atomic.Bool
