@@ -60,6 +60,8 @@ func (h NodeHealth) Check() error {
 		return errors.New("invalid version, os or arch")
 	case h.Protocol <= 0:
 		return errors.New("invalid protocol")
+	case h.CLIs == nil:
+		return errors.New("no CLI list")
 	case !turnIDPattern.MatchString(h.Boot):
 		return errors.New("invalid boot id")
 	case len(h.CLIs) > len(CLIs):

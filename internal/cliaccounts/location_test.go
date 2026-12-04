@@ -552,6 +552,7 @@ func TestTheServersLoginDoesNotTouchAnAccountOnAComputer(t *testing.T) {
 		"code": func() *httptest.ResponseRecorder {
 			return e.owner.do(http.MethodPost, base+"/claude/login/code", map[string]string{"code": "x"})
 		},
+		"cancel": func() *httptest.ResponseRecorder { return e.owner.do(http.MethodDelete, base+"/claude/login", nil) },
 		"check":  func() *httptest.ResponseRecorder { return e.owner.do(http.MethodPost, base+"/claude/check", nil) },
 		"listed": func() *httptest.ResponseRecorder { return e.owner.do(http.MethodGet, base, nil) },
 	} {
@@ -560,8 +561,8 @@ func TestTheServersLoginDoesNotTouchAnAccountOnAComputer(t *testing.T) {
 			expect(t, rec, http.StatusOK)
 			continue
 		}
-		expect(t, rec, http.StatusConflict)
-		if got := errorCode(t, rec); got != string(apierr.CodeCLIAccountOnComputer) {
+		expect(t, rec, http.StatusServiceUnavailable)
+		if got := errorCode(t, rec); got != string(apierr.CodeCLINodeOffline) {
 			t.Fatalf("%s: code = %s", name, got)
 		}
 	}
@@ -587,7 +588,7 @@ func TestTheServersLoginDoesNotTouchAnAccountOnAComputer(t *testing.T) {
 	if err := e.svc.setConnected(ctx, user, a, "claude.ai"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.setConnectedIfKnown(ctx, e.rowOf(user, cliworker.Claude, 1).pin(), "claude.ai"); err != nil {
+	if err := e.svc.setConnectedIfKnown(ctx, e.rowOf(user, cliworker.Claude, 1).pin(), 0, "claude.ai"); err != nil {
 		t.Fatal(err)
 	}
 	if now := e.rowOf(user, cliworker.Claude, 1); now.state != Reconnect || now.authMethod != "" || now.node != node {

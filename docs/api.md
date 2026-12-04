@@ -472,7 +472,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_login_no_code` | 409 | This sign-in doesn't take a code. |
 | `cli_label_invalid` | 400 | A CLI account's name may have up to `max` characters, on one line. |
 | `cli_account_not_connected` | 404 | The CLI account isn't connected: connect it first. |
-| `cli_account_on_computer` | 409 | The account runs on the person's own computer, so this server doesn't sign it in or check it. |
+| `cli_account_elsewhere` | 409 | A sign-in named a computer that is not where the account runs: move the account first. |
+| `cli_not_on_computer` | 503 | The person's computer does not have this CLI installed (`cli` is its name). |
 | `cli_node_offline` | 503 | The person's computer, where this account runs, is not connected now. |
 | `shared_accounts_off` | 409 | Shared CLI accounts are off on this server (also a list's `reason_code`). |
 | `shared_accounts_no_proxy` | 200 | A list's `reason_code`: the server has no proxy for the CLIs, which shared accounts need. |
@@ -6573,6 +6574,32 @@ back with the next route. `state` goes `starting` → `waiting` → `connected`,
 (with a `message`), `expired` (after 15 minutes) or `cancelled`. A login that connects makes
 the account `connected`.
 
+The body is optional: `{"node_id": 7}` signs the account in on one of the caller's own paired
+computers instead of this server (a number, or `null` for this server; exact field names, a
+duplicate, case variant or unknown field is `400 invalid_json`). An account that already exists signs in where it
+runs: a body naming another place is `409 cli_account_elsewhere` (move it first with `PATCH`),
+a computer that isn't the caller's own, live one is `404 not_found`, and a computer without the
+CLI is `503 cli_not_on_computer`. A sign-in for a slot with no account yet creates it on that
+computer when it connects, only if no account has appeared for the slot meanwhile; for an
+account that exists, only if it is still the one the sign-in began on (a move or a new account
+in its place drops a late result). The sign-in runs on the computer; the server reads its
+progress through the computer's connection (`503 cli_node_offline` when it is down), takes
+the link's trust from the CLI's known sign-in host itself (`url_trusted` from the computer is
+ignored) and refuses a reply that is for another account, malformed or too large. Nothing on
+this route asks this server's worker, its installed CLIs or its single-user rule for a
+sign-in on a computer. `login/code`, `DELETE login` and `check` below go to the place the
+account runs, or to the computer a sign-in for a new slot began on. A body of `null` is
+`400`; an empty body or `{}` leaves the place to the account.
+
+A sign-in is settled only for the attempt it was read for: a later start, a move, a
+disconnect or the account's removal makes a late result change nothing, and the write
+requires the computer to still be the person's own, confirmed, not removed and serving a
+workspace. A follow-up (`login/code`, cancel, `check`) acts on the place the account has when
+it arrives, not on the screen it came from. A sign-in started on a computer is not tracked
+if the computer's reply to the start is lost; starting again returns the one in progress.
+The computer's CLI list is read from its `/health` and kept for a minute, so a computer that
+reconnects without a CLI can still be shown as having it until then.
+
 ### `GET /api/me/cli-accounts/{account}/login`
 
 The login in progress or just finished, for polling; `404` if there is none.
@@ -6658,8 +6685,10 @@ account becomes `reconnect` (its login is on the other machine), the login's `au
 `limits` are cleared, the conversations' sessions of the old place are no longer resumed (the
 account takes a new generation), the account's open turns on a computer end as `revoked`, and
 `cli_account_location_changed` is recorded (`cli`, `slot`, `node`: whether it runs on a computer now). Until the
-node worker runs turns, an account on a computer is never started on this server's worker and
-is refused here by `login`, `login/code` and `check` with `409 cli_account_on_computer`.
+node worker runs turns, an account on a computer is never started on this server's worker; its
+`login`, `login/code`, `login` (cancel) and `check` go to the computer. Moving an account to a
+computer needs neither the CLI nor the one-user rule of this server; leaving the account on
+this server, or moving it back, still does.
 
 The account has `node_id`, `node_name` and `node_online` (`null`, empty and `false` for this
 server): only the caller's own, live computer is named, and `node_online` is whether its

@@ -1,0 +1,132 @@
+package cliworker
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"taskto.ai/taskto/internal/cliowner"
+)
+
+const (
+	nodeMaxLoginURL     = 2048
+	nodeMaxLoginCode    = 256
+	nodeMaxLoginMessage = 4096
+	nodeMaxLoginMethod  = 64
+)
+
+type NodeLoginRequest struct {
+	User int64 `json:"user"`
+	CLI  CLI   `json:"cli"`
+	Slot Slot  `json:"slot"`
+}
+
+type NodeLoginCode struct {
+	Code string `json:"code"`
+}
+
+type NodeStatusReply struct {
+	LoggedIn *bool  `json:"logged_in"`
+	Method   string `json:"method,omitempty"`
+}
+
+func (s LoginState) valid() bool {
+	switch s {
+	case LoginStarting, LoginWaiting, LoginConnected, LoginFailed, LoginExpired, LoginCancelled:
+		return true
+	}
+	return false
+}
+
+func (i LoginInfo) CheckNode(cli CLI, slot Slot) error {
+	switch {
+	case i.CLI != cli || i.Slot != slot:
+		return errors.New("it describes another account")
+	case !i.State.valid():
+		return errors.New("an unknown sign-in state")
+	case i.StartedAt.IsZero():
+		return errors.New("no start time")
+	case i.NeedsCode != (cli == Claude):
+		return errors.New("a wrong need for a code")
+	case len(i.URL) > nodeMaxLoginURL || len(i.Code) > nodeMaxLoginCode || len(i.Message) > nodeMaxLoginMessage:
+		return errors.New("a sign-in field is too long")
+	}
+	if i.URL != "" {
+		u, err := url.Parse(i.URL)
+		if err != nil || u.Scheme != "https" || u.Host == "" || strings.ContainsAny(i.URL, " \t\r\n") {
+			return errors.New("the sign-in link is not an https address")
+		}
+	}
+	return nil
+}
+
+func (c *Remote) checkLoginTarget(cli CLI, slot Slot) error {
+	if !c.strict {
+		return ErrNotNodeStart
+	}
+	if !cli.Valid() || !slot.Valid() || slot.Shared() {
+		return errors.New("invalid CLI or account")
+	}
+	return nil
+}
+
+func (c *Remote) nodeLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot, method, path string, in any) (LoginInfo, error) {
+	var info LoginInfo
+	if err := c.doLimit(ctx, a, method, path, in, &info, defaultLimit, NodeMaxSmallBody); err != nil {
+		return LoginInfo{}, err
+	}
+	if err := info.CheckNode(cli, slot); err != nil {
+		return LoginInfo{}, fmt.Errorf("%w: %w", ErrBadReply, err)
+	}
+	info.URLTrusted = SignInURLTrusted(cli, info.URL)
+	return info, nil
+}
+
+func (c *Remote) NodeStartLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) (LoginInfo, error) {
+	if err := c.checkLoginTarget(cli, slot); err != nil {
+		return LoginInfo{}, err
+	}
+	return c.nodeLogin(ctx, a, cli, slot, http.MethodPost, "/logins", NodeLoginRequest{User: a.User, CLI: cli, Slot: slot})
+}
+
+func (c *Remote) NodeLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) (LoginInfo, error) {
+	if err := c.checkLoginTarget(cli, slot); err != nil {
+		return LoginInfo{}, err
+	}
+	return c.nodeLogin(ctx, a, cli, slot, http.MethodGet, accountPath("/logins/", a.User, cli, slot, ""), nil)
+}
+
+func (c *Remote) NodeSubmitLoginCode(ctx context.Context, a cliowner.Account, cli CLI, slot Slot, code string) error {
+	if err := c.checkLoginTarget(cli, slot); err != nil {
+		return err
+	}
+	code, valid := LoginCode(code)
+	if !valid {
+		return ErrBadCode
+	}
+	return c.doLimit(ctx, a, http.MethodPost, accountPath("/logins/", a.User, cli, slot, "/code"), NodeLoginCode{Code: code}, nil, defaultLimit, NodeMaxSmallBody)
+}
+
+func (c *Remote) NodeCancelLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) error {
+	if err := c.checkLoginTarget(cli, slot); err != nil {
+		return err
+	}
+	return c.doLimit(ctx, a, http.MethodDelete, accountPath("/logins/", a.User, cli, slot, ""), nil, nil, defaultLimit, 0)
+}
+
+func (c *Remote) NodeStatus(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) (AuthStatus, error) {
+	if err := c.checkLoginTarget(cli, slot); err != nil {
+		return AuthStatus{}, err
+	}
+	var st NodeStatusReply
+	if err := c.doLimit(ctx, a, http.MethodGet, accountPath("/status/", a.User, cli, slot, ""), nil, &st, defaultLimit, 0); err != nil {
+		return AuthStatus{}, err
+	}
+	if st.LoggedIn == nil || len(st.Method) > nodeMaxLoginMethod {
+		return AuthStatus{}, fmt.Errorf("%w: a status that is not one", ErrBadReply)
+	}
+	return AuthStatus{LoggedIn: *st.LoggedIn, Method: st.Method}, nil
+}
