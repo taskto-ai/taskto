@@ -17,10 +17,15 @@ type Node struct {
 	CreatedAt  string  `json:"created_at"`
 	Confirmed  bool    `json:"confirmed"`
 	Workspaces []int64 `json:"workspaces" apitypes:"nonnull"`
+
+	Online      bool    `json:"online"`
+	LastSeenAt  *string `json:"last_seen_at"`
+	LastAddress *string `json:"last_address"`
 }
 
 type NodeList struct {
-	Nodes []Node `json:"nodes" apitypes:"nonnull"`
+	Nodes         []Node  `json:"nodes" apitypes:"nonnull"`
+	WorkspacesOff []int64 `json:"workspaces_off" apitypes:"nonnull"`
 }
 
 type PairedNode struct {

@@ -108,6 +108,12 @@ func (s *Service) EndUser(user int64) {
 	}
 }
 
+func (s *Service) EndNodes(nodes []int64) {
+	for _, node := range nodes {
+		_ = s.reg.CloseNode(node)
+	}
+}
+
 func (s *Service) Recheck(user int64) {
 	for _, e := range s.reg.ForUser(user) {
 		var one int
