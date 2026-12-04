@@ -33,6 +33,7 @@ type fakeHome struct {
 	ln       net.Listener
 	status   byte
 	silent   bool
+	delay    time.Duration
 	accepted atomic.Int64
 	mu       sync.Mutex
 	prefaces [][]byte
@@ -96,6 +97,7 @@ func (h *fakeHome) serve(c net.Conn) {
 		h.conns <- c
 		return
 	}
+	time.Sleep(h.delay)
 	_, _ = c.Write([]byte{h.status})
 	if h.status == homewire.StatusOK {
 		h.conns <- c
@@ -132,9 +134,12 @@ func startRoute(t *testing.T, srv *routeServer) string {
 	return ln.Addr().String()
 }
 
-func routeTo(t *testing.T, home *fakeHome, peers routeAuthorizer) (*routeServer, string) {
+func routeTo(t *testing.T, home *fakeHome, peers routeAuthorizer, opts ...func(*routeServer)) (*routeServer, string) {
 	t.Helper()
 	srv := newRouteServer(home.path(), secretBytes(5), peers, 1)
+	for _, opt := range opts {
+		opt(srv)
+	}
 	addr := startRoute(t, srv)
 	t.Cleanup(home.closeAll)
 	return srv, addr
@@ -382,8 +387,7 @@ func TestRouteClosesBothSidesWhenOneEnds(t *testing.T) {
 func TestRouteStalledPeersAreCutOff(t *testing.T) {
 	t.Run("a head that never ends", func(t *testing.T) {
 		home := newFakeHome(t, homewire.StatusOK)
-		srv, addr := routeTo(t, home, allowAll)
-		srv.headTimeout = 100 * time.Millisecond
+		_, addr := routeTo(t, home, allowAll, func(s *routeServer) { s.headTimeout = 100 * time.Millisecond })
 		start := time.Now()
 		if got := exchange(t, addr, "CONNECT example.com:443 HTT"); got != "" || time.Since(start) > 3*time.Second {
 			t.Errorf("got %q after %s", got, time.Since(start))
@@ -395,8 +399,7 @@ func TestRouteStalledPeersAreCutOff(t *testing.T) {
 	t.Run("a home.sock that never answers", func(t *testing.T) {
 		home := newFakeHome(t, homewire.StatusOK)
 		home.silent = true
-		srv, addr := routeTo(t, home, allowAll)
-		srv.statusTimeout = 150 * time.Millisecond
+		_, addr := routeTo(t, home, allowAll, func(s *routeServer) { s.statusTimeout = 150 * time.Millisecond })
 		start := time.Now()
 		got := exchange(t, addr, "CONNECT example.com:443 HTTP/1.1\r\n\r\n")
 		if !strings.HasPrefix(got, "HTTP/1.1 502 ") || time.Since(start) > 3*time.Second {
@@ -405,10 +408,21 @@ func TestRouteStalledPeersAreCutOff(t *testing.T) {
 	})
 }
 
+func TestRouteAnswersASlowUpstreamThatSucceedsAfterTheHeadDeadline(t *testing.T) {
+	home := newFakeHome(t, homewire.StatusOK)
+	home.delay = 300 * time.Millisecond
+	_, addr := routeTo(t, home, allowAll, func(s *routeServer) {
+		s.headTimeout = 100 * time.Millisecond
+		s.statusTimeout = 5 * time.Second
+	})
+	if got := exchange2(t, addr, "CONNECT example.com:443 HTTP/1.1\r\n\r\n", home); !strings.HasPrefix(got, "HTTP/1.1 200 ") {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestRouteBounds(t *testing.T) {
 	home := newFakeHome(t, homewire.StatusOK)
-	srv, addr := routeTo(t, home, allowAll)
-	srv.slots = make(chan struct{}, 2)
+	srv, addr := routeTo(t, home, allowAll, func(s *routeServer) { s.slots = make(chan struct{}, 2) })
 	var held []net.Conn
 	for range 2 {
 		c, err := net.Dial("tcp4", addr)
@@ -562,6 +576,16 @@ func TestRoutePeersLookup(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := os.Symlink("socket:[777]", filepath.Join(p.root, "51", "fd", "3")); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		"a holder whose descriptors cannot be read": {peerHeader, []string{mine, good}, func(p fakeProc) {
+			leader(p)
+			p.process(t, 50, group, group, 1)
+			if err := os.RemoveAll(filepath.Join(p.root, "50", "fd")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(p.root, "50", "fd"), nil, 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}, false},
@@ -845,6 +869,26 @@ func TestRouteProcInspectionHasABudget(t *testing.T) {
 	}
 	if err := peers.heldOnlyBy(777, 4000, time.Now().Add(-time.Second)); err == nil {
 		t.Error("an inspection that ran out of its budget accepted")
+	}
+}
+
+func TestRouteProcInspectionStopsPartWayThroughALargeWalk(t *testing.T) {
+	p := newFakeProc(t)
+	p.process(t, 4000, 4000, 4000)
+	for pid := 5000; pid < 8000; pid++ {
+		p.process(t, pid, 4000, 4000, 1, 2, 3, 4, 5, 6, 7, 8)
+	}
+	p.process(t, 9000, 4000, 4000, 777)
+	peers := routePeers{proc: p.root, uid: 1000}
+	if err := peers.heldOnlyBy(777, 4000, time.Now().Add(time.Minute)); err != nil {
+		t.Fatalf("with time to finish: %v", err)
+	}
+	start := time.Now()
+	if err := peers.heldOnlyBy(777, 4000, time.Now().Add(time.Millisecond)); err == nil {
+		t.Error("a walk that outlived its budget accepted")
+	}
+	if time.Since(start) > time.Second {
+		t.Errorf("the walk went on for %s", time.Since(start))
 	}
 }
 

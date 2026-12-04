@@ -99,6 +99,7 @@ func (s *routeServer) handle(conn *net.TCPConn) {
 	if !ok {
 		return
 	}
+	_ = conn.SetDeadline(time.Time{})
 	if !head.connect {
 		s.reply(conn, homewire.StatusRefused)
 		return
