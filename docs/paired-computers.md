@@ -1044,8 +1044,11 @@ Settings and audited (`node_options_changed`).
   port in network byte order, a host length and the host without brackets) and nothing else is read
   until the server answers with one status byte: `0` open, `1` off (unknown or expired secret, the
   wrong Unix user as the kernel reports it, the node no longer the person's, anything malformed),
-  `2` the node is offline, `3` the node refused the target, `4` busy, `5` failed. Before any work a
-  connection takes one of 64 preface slots (8 for each Unix user) and a stream counts against 32 per
+  `2` the node is offline, `3` the node refused the target, `4` busy, `5` failed. The status byte
+  answers a preface that was admitted: a connection that finds no free preface slot (64 in all, 8 for
+  each Unix user) or whose peer credentials cannot be read is closed before anything is read or
+  written, so the relay must treat a close with no status as a refusal. Before any work a
+  connection takes one of the preface slots and a stream counts against 32 per
   person before the database is read. The node's row (the person's, confirmed, not removed, the
   account not disabled or being deleted, the identity unchanged, at least one workspace) is read on
   every stream and every five seconds while a grant has streams: a row that no longer qualifies ends

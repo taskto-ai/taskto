@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ func (e *homeEnv) routed(user int64) (HomeGrant, int64, routedStream) {
 	e.tunnel(user, node)
 	g := e.grant(user, node)
 	b, o := e.stream(g.Secret)
+	eventually(e.t, "the idle timer to be armed", func() bool { return e.clock.live() >= 2 })
 	return g, node, routedStream{b, o}
 }
 
@@ -249,14 +251,14 @@ func TestAStreamWithNoBytesEndsAfterFiveMinutesAndTrafficKeepsItOpen(t *testing.
 		t.Fatal(err)
 	}
 	readN(t, rs.origin, 1)
-	if e.clock.resets() <= resets {
-		t.Fatal("traffic did not restart the idle timer")
-	}
+	eventually(t, "traffic to restart the idle timer", func() bool { return e.clock.resets() > resets })
+	resets = e.clock.resets()
 	e.clock.advance(homeIdleTimeout - time.Second)
 	if _, err := rs.browser.Write([]byte("b")); err != nil {
 		t.Fatal(err)
 	}
 	readN(t, rs.origin, 1)
+	eventually(t, "the second byte to restart the idle timer", func() bool { return e.clock.resets() > resets })
 	e.clock.advance(homeIdleTimeout + time.Second)
 	if !ended(t, rs.browser) {
 		t.Fatal("an idle stream stayed open")
@@ -349,6 +351,8 @@ func TestRemovalRevokesTheBridgeBeforeTheRegistryCloseAndEvenWhenItFails(t *test
 	e := newHomeEnv(t)
 	node := e.node(1, 1)
 	gate := make(chan struct{})
+	var release sync.Once
+	t.Cleanup(func() { release.Do(func() { close(gate) }) })
 	e.tunnelWith(1, node, nil, func(c net.Conn) io.Closer { return blockingCloser{Conn: c, gate: gate} })
 	g := e.grant(1, node)
 	b, _ := e.stream(g.Secret)
@@ -357,7 +361,7 @@ func TestRemovalRevokesTheBridgeBeforeTheRegistryCloseAndEvenWhenItFails(t *test
 	if !ended(t, b) {
 		t.Fatal("the stream waited for the registry's close")
 	}
-	close(gate)
+	release.Do(func() { close(gate) })
 	if err := <-result; err == nil {
 		t.Fatal("the failing close was swallowed")
 	}

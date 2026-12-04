@@ -242,6 +242,18 @@ func ended(t *testing.T, c net.Conn) bool {
 	}
 }
 
+func (c *fakeHomeClock) live() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	for _, t := range c.timers {
+		if t.live {
+			n++
+		}
+	}
+	return n
+}
+
 func refusedAtOnce(c net.Conn) bool {
 	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
 	n, err := c.Read(make([]byte, 1))
