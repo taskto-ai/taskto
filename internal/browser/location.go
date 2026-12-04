@@ -14,3 +14,10 @@ type Location struct {
 	Online bool         `json:"online"`
 	Gone   bool         `json:"gone,omitempty"`
 }
+
+type Computer struct {
+	ID         int64
+	Name       string
+	Workspaces []int64
+	Online     bool
+}

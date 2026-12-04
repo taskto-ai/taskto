@@ -69,7 +69,7 @@ type scopedFileTools interface {
 }
 
 type BrowserTools interface {
-	Call(ctx context.Context, user, conversation int64, name string, args json.RawMessage) (any, error)
+	Call(ctx context.Context, workspace, user, conversation int64, name string, args json.RawMessage) (any, error)
 }
 
 type Service struct {

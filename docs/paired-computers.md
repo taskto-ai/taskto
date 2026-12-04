@@ -912,6 +912,21 @@ both run on the node, and the server's worker browser is not used for that conve
 runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/manager.go)) with a
 `LocalHost` and serves the same `/browser/…` routes the container worker serves.
 
+- **How the server reaches it.** `agentbrowser` asks `nodes.Service.BrowserNode` on every call and
+  every route (the choice is never cached): the person's choice, the computer's own checks and the
+  conversation's workspace; a tool carries the workspace of the conversation the server authorized, and
+  the status, `start` and `stop` use none. Only then does `BrowserRemote` give a client bound to that one
+  computer's tunnel (the account's pinned identity, no redirect, 45 s per call, one request per call and
+  never a retry). The client checks the choice, the computer's access to the workspace and the tunnel's
+  identity again immediately before the request is sent and once more when the reply has been read, and
+  drops the reply if any changed (`browser_location_changed`). A tunnel lost mid-call is
+  `browser_node_offline`, and for a tool that changes the page the answer says the action may or may not
+  have happened. A computer's reply is untrusted: one JSON value of the route's own shape, at most 64
+  tabs, text with control characters removed, non-web tabs reduced to their scheme, and its error text is
+  never shown (a fixed text per code). Limits: a call already running when access to a workspace is
+  revoked on a tunnel that stays up ends only at its reply or its deadline, and its result is dropped; and
+  the node's page errors (such as a page that did not load) reach the agent as a fixed "the browser
+  failed" text.
 - **The person's own Chrome, a dedicated profile.** Installed Chrome or Chromium, found on the
   node (`--chrome <path>` to choose), headed, with a profile under `<state>/browser/profile`. Never
   the everyday profile by default; Chrome itself has begun to refuse its remote-debugging switches
