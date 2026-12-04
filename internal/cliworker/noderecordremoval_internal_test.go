@@ -33,14 +33,14 @@ func TestARecordIsRemovedOnlyFromTheStateFolderUnderARecordName(t *testing.T) {
 		}
 	}
 
-	if !w.removeRecord(own, 1) {
+	if gone, removed := w.removeRecord(own, 1); !gone || !removed {
 		t.Fatal("a record in the state folder was not removed")
 	}
 	if _, err := os.Stat(own); !os.IsNotExist(err) {
 		t.Fatalf("the record is still there: %v", err)
 	}
 	for _, p := range []string{otherName, outside, nested} {
-		if w.removeRecord(p, 1) {
+		if gone, removed := w.removeRecord(p, 1); gone || removed {
 			t.Fatalf("%s was taken for a record", p)
 		}
 		if _, err := os.Stat(p); err != nil {

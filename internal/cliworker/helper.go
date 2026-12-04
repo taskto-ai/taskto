@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,6 +44,7 @@ type helperRequest struct {
 	Browser      *browser.ProcSpec `json:"browser,omitempty"`
 	HeldDir      bool              `json:"held_dir,omitempty"`
 	Record       string            `json:"record,omitempty"`
+	Probe        bool              `json:"probe,omitempty"`
 }
 
 func RunHelper() int {
@@ -94,6 +96,12 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 		dirs := layout.Home(req.Home)
 		info, err := os.Stat(filepath.Join(dirs.ConfigOf(req.CLI, req.Slot), credentials(req.CLI)))
 		return json.NewEncoder(stdout).Encode(map[string]bool{"exists": err == nil && info.Mode().IsRegular() && info.Size() > 0})
+	case "slot":
+		_, err := os.Lstat(layout.Home(req.Home).ConfigOf(req.CLI, req.Slot))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(map[string]bool{"exists": err == nil})
 	case "reset":
 		dir := layout.Home(req.Home).ConfigOf(req.CLI, req.Slot)
 		_, statErr := os.Lstat(dir)
@@ -116,11 +124,13 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	if err := unprivileged(req); err != nil {
 		return err
 	}
-	dirs, err := layout.EnsureSlot(req.Home, req.CLI, req.Slot)
-	if err != nil {
-		return err
+	dirs := layout.Home(req.Home)
+	if !req.Probe {
+		if dirs, err = layout.EnsureSlot(req.Home, req.CLI, req.Slot); err != nil {
+			return err
+		}
+		cleanTmp(dirs.Tmp)
 	}
-	cleanTmp(dirs.Tmp)
 	if req.Proxy.check(req.Slot) != nil {
 		return errors.New("invalid proxy")
 	}
@@ -133,8 +143,10 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 			return fmt.Errorf("clearing OpenCode's settings: %w", err)
 		}
 	}
-	if err := prepare(req.CLI, req.Slot, dirs, req.Overrides, req.Sandbox, req.Proxy, req.Tools, req.Approve); err != nil {
-		return fmt.Errorf("writing the CLI's settings: %w", err)
+	if !req.Probe {
+		if err := prepare(req.CLI, req.Slot, dirs, req.Overrides, req.Sandbox, req.Proxy, req.Tools, req.Approve); err != nil {
+			return fmt.Errorf("writing the CLI's settings: %w", err)
+		}
 	}
 	dir := dirs.Home
 	if req.Conversation > 0 {

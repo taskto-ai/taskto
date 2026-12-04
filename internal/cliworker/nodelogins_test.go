@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -204,20 +205,16 @@ func TestNodeCancelledLoginKeepsItsSlotUntilItIsReaped(t *testing.T) {
 	if err := n.client.NodeCancelLogin(t.Context(), nacct(1), cliworker.Claude, "", cliworker.AttemptOf(first.StartedAt)); err != nil {
 		t.Fatal(err)
 	}
-	again := n.startLogin(t, cliworker.Claude, "")
-	if !again.StartedAt.Equal(first.StartedAt) || again.State != cliworker.LoginCancelled {
-		t.Fatalf("a start while the old CLI still ran gave %+v", again)
+	oldGroup := clitest.AuthCalls(t, dir)[0].PID
+	next := n.startLogin(t, cliworker.Claude, "")
+	if next.StartedAt.Equal(first.StartedAt) || next.State != cliworker.LoginWaiting {
+		t.Fatalf("a start after a cancel gave %+v", next)
 	}
-	if calls := authCalls(t, dir); len(calls) != 1 {
-		t.Fatalf("a second helper was launched: %v", calls)
+	if err := syscall.Kill(-oldGroup, 0); !errors.Is(err, syscall.ESRCH) {
+		t.Fatalf("a second helper was launched while the old CLI's group was still there: %v", err)
 	}
-	var next cliworker.LoginInfo
-	eventually(t, "a new login once the old one was reaped", func() bool {
-		next = n.startLogin(t, cliworker.Claude, "")
-		return !next.StartedAt.Equal(first.StartedAt)
-	})
-	if next.State != cliworker.LoginWaiting || len(authCalls(t, dir)) != 2 {
-		t.Fatalf("next = %+v, calls %v", next, authCalls(t, dir))
+	if calls := authCalls(t, dir); len(calls) != 2 {
+		t.Fatalf("calls %v", calls)
 	}
 }
 

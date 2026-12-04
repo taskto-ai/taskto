@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/url"
 	"os/exec"
 	"regexp"
@@ -87,6 +88,8 @@ type Login struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	ready  chan struct{}
+
+	private bool
 }
 
 func (l *Login) attempt() int64 { return l.Info().StartedAt.UnixNano() }
@@ -118,6 +121,8 @@ const loginTimeout = 15 * time.Minute
 
 var loginClock = time.Now
 
+var errAttemptOutOfRange = errors.New("the computer's clock is out of range")
+
 type loginKey struct {
 	id   string
 	cli  CLI
@@ -140,6 +145,7 @@ func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI
 	if err != nil {
 		return nil, err
 	}
+	w.awaitFinishedLogin(request, loginKey{acct.id, cli, slot})
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
@@ -166,10 +172,14 @@ func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI
 	if !started.After(floor) {
 		started = floor.Add(time.Nanosecond)
 	}
+	if started.After(time.Unix(0, math.MaxInt64)) {
+		w.mu.Unlock()
+		return nil, errAttemptOutOfRange
+	}
 	w.lastLogin = started
 	ctx, cancel := context.WithTimeout(context.Background(), loginTimeout)
 	l := &Login{
-		acct: acct, cli: cli, slot: slot, cancel: cancel, done: make(chan struct{}), ready: make(chan struct{}),
+		acct: acct, cli: cli, slot: slot, cancel: cancel, done: make(chan struct{}), ready: make(chan struct{}), private: w.node != nil,
 		info: LoginInfo{CLI: cli, Slot: slot, State: LoginStarting, StartedAt: started, NeedsCode: cli == Claude},
 	}
 	w.logins[key] = l
@@ -252,15 +262,6 @@ func (w *Worker) CancelLogin(a cliowner.Account, cli CLI, slot Slot) {
 	if l, ok := w.Login(a, cli, slot); ok {
 		l.stop()
 	}
-}
-
-func (l *Login) unshowable() {
-	l.mu.Lock()
-	if l.info.State == LoginWaiting {
-		l.info.State, l.info.URL, l.info.Code, l.info.Message = LoginFailed, "", "", ""
-	}
-	l.mu.Unlock()
-	l.cancel()
 }
 
 func (l *Login) stop() {
@@ -410,6 +411,17 @@ func (l *Login) output(b []byte) {
 		l.info.Code = oneTimeCode(text)
 	}
 	complete := l.info.URL != "" && (l.cli == Claude || l.info.Code != "")
+	active := l.info.State == LoginStarting || l.info.State == LoginWaiting
+	if l.private && complete && active && !challengeShowable(l.info) {
+		l.info.State, l.info.URL, l.info.Code, l.info.Message = LoginFailed, "", "", ""
+		l.cancel()
+		select {
+		case <-l.ready:
+		default:
+			close(l.ready)
+		}
+		return
+	}
 	if complete && l.info.State == LoginStarting {
 		l.info.State = LoginWaiting
 		close(l.ready)
@@ -508,6 +520,10 @@ func (w *Worker) Status(ctx context.Context, a cliowner.Account, cli CLI, slot S
 }
 
 func (w *Worker) status(ctx context.Context, acct account, cli CLI, slot Slot) (AuthStatus, error) {
+	return w.statusWith(ctx, acct, cli, slot, false)
+}
+
+func (w *Worker) statusWith(ctx context.Context, acct account, cli CLI, slot Slot, probe bool) (AuthStatus, error) {
 	bin := w.cfg.Bins[cli]
 	if bin == "" {
 		return AuthStatus{}, ErrUnavailable
@@ -517,7 +533,7 @@ func (w *Worker) status(ctx context.Context, acct account, cli CLI, slot Slot) (
 	}
 	switch cli {
 	case Claude:
-		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"auth", "status", "--json"}, Record: w.loginRecord("login", cli, slot)})
+		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"auth", "status", "--json"}, Record: w.loginRecord("login", cli, slot), Probe: probe})
 		var ee *exec.ExitError
 		if err != nil && !errors.As(err, &ee) {
 			return AuthStatus{}, err
@@ -535,7 +551,7 @@ func (w *Worker) status(ctx context.Context, acct account, cli CLI, slot Slot) (
 		}
 		return AuthStatus{LoggedIn: st.LoggedIn, Method: st.AuthMethod}, nil
 	case Codex:
-		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"login", "status"}, Record: w.loginRecord("login", cli, slot)})
+		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"login", "status"}, Record: w.loginRecord("login", cli, slot), Probe: probe})
 		var ee *exec.ExitError
 		switch {
 		case err == nil:

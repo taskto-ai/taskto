@@ -1,12 +1,12 @@
 package cliworker
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
-	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"unicode"
@@ -19,6 +19,10 @@ type nodeLoginBody struct {
 	User *int64 `json:"user"`
 	CLI  *CLI   `json:"cli"`
 	Slot *Slot  `json:"slot"`
+}
+
+func challengeShowable(i LoginInfo) bool {
+	return linkShowable(i.URL) && (i.CLI == Claude || (i.Code != "" && utf8.ValidString(i.Code) && len(i.Code) <= nodeMaxLoginCode))
 }
 
 func linkShowable(raw string) bool {
@@ -70,16 +74,7 @@ func (w *Worker) NodeStartLogin(ctx context.Context, a cliowner.Account, cli CLI
 	if err != nil {
 		return LoginInfo{}, err
 	}
-	return shownLogin(l), nil
-}
-
-func shownLogin(l *Login) LoginInfo {
-	info := l.Info()
-	shown := showableLogin(info)
-	if info.State == LoginWaiting && shown.State == LoginFailed {
-		l.unshowable()
-	}
-	return shown
+	return showableLogin(l.Info()), nil
 }
 
 func (w *Worker) NodeLogin(a cliowner.Account, cli CLI, slot Slot, attempt int64) (LoginInfo, error) {
@@ -87,7 +82,7 @@ func (w *Worker) NodeLogin(a cliowner.Account, cli CLI, slot Slot, attempt int64
 	if err != nil {
 		return LoginInfo{}, err
 	}
-	return shownLogin(l), nil
+	return showableLogin(l.Info()), nil
 }
 
 func (w *Worker) NodeSubmitLoginCode(a cliowner.Account, cli CLI, slot Slot, attempt int64, code string) error {
@@ -121,10 +116,28 @@ func (w *Worker) NodeStatus(ctx context.Context, a cliowner.Account, cli CLI, sl
 	if err != nil {
 		return AuthStatus{}, err
 	}
-	if _, err := os.Lstat(w.cfg.Layout.Home(acct.home).ConfigOf(cli, slot)); errors.Is(err, fs.ErrNotExist) {
-		return AuthStatus{}, nil
+	if !slot.Valid() || slot.Shared() {
+		return AuthStatus{}, errInvalidAccount
 	}
-	return w.Status(ctx, a, cli, slot)
+	exists, err := w.slotExists(ctx, acct, cli, slot)
+	if err != nil || !exists {
+		return AuthStatus{}, err
+	}
+	return w.statusWith(ctx, acct, cli, slot, true)
+}
+
+func (w *Worker) slotExists(ctx context.Context, acct account, cli CLI, slot Slot) (bool, error) {
+	out, _, err := w.runQuick(ctx, acct, helperRequest{Op: "slot", CLI: cli, Slot: slot})
+	if err != nil {
+		return false, err
+	}
+	var st struct {
+		Exists bool `json:"exists"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(out), &st); err != nil {
+		return false, errors.New("unexpected answer from the helper")
+	}
+	return st.Exists, nil
 }
 
 func (w *Worker) NodeLogout(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) error {
@@ -219,10 +232,11 @@ func (s *nodeServer) startLogin(rw http.ResponseWriter, r *http.Request, _ strin
 	if err == nil {
 		info, err = s.w.NodeStartLogin(r.Context(), a, cli, slot)
 	}
+	if r.Context().Err() != nil {
+		return
+	}
 	if err != nil {
-		if r.Context().Err() == nil {
-			refuseNode(rw, err)
-		}
+		refuseNode(rw, err)
 		return
 	}
 	reply(rw, info)
