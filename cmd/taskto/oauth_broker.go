@@ -23,7 +23,7 @@ import (
 	"taskto.ai/taskto/internal/oauthhandoff"
 )
 
-const oauthBrokerUsage = "usage: taskto oauth-broker -origin https://broker.example.com -google-client-id-file file -google-client-secret-file file [-listen addr] [-metrics-listen addr] [-trusted-proxies list] [-capacity n] [-lifetime duration] | -health"
+const oauthBrokerUsage = "usage: taskto oauth-broker -origin https://broker.example.com -google-client-id-file file -google-client-secret-file file -instance-tokens-file file [-listen addr] [-metrics-listen addr] [-trusted-proxies list] [-capacity n] [-lifetime duration] | -health"
 
 const (
 	defaultBrokerListen   = "127.0.0.1:8090"
@@ -33,6 +33,7 @@ const (
 	brokerDrain           = 20 * time.Second
 	brokerSweepEvery      = time.Minute
 	brokerSecretLimit     = 4 << 10
+	brokerInstancesLimit  = 256 << 10
 )
 
 var (
@@ -43,11 +44,11 @@ var (
 )
 
 type oauthBrokerSettings struct {
-	listen, metricsListen, origin, idFile, secretFile string
-	trusted                                           []netip.Prefix
-	capacity                                          int
-	lifetime                                          time.Duration
-	health                                            bool
+	listen, metricsListen, origin, idFile, secretFile, instancesFile string
+	trusted                                                          []netip.Prefix
+	capacity                                                         int
+	lifetime                                                         time.Duration
+	health                                                           bool
 }
 
 func runOAuthBroker(ctx context.Context, args []string, getenv func(string) string, stderr io.Writer, listening func(net.Addr)) error {
@@ -74,7 +75,11 @@ func runOAuthBroker(ctx context.Context, args []string, getenv func(string) stri
 	if err != nil {
 		return errors.New("-capacity or -lifetime is out of range")
 	}
-	handler := oauthbroker.NewWithOptions(store, google, oauthbroker.Options{TrustedProxies: settings.trusted})
+	instances, err := readBrokerInstances(settings.instancesFile)
+	if err != nil {
+		return err
+	}
+	handler := oauthbroker.NewWithOptions(store, google, oauthbroker.Options{TrustedProxies: settings.trusted, Instances: instances})
 	ln, err := listenBroker(ctx, settings.listen)
 	if err != nil {
 		return errors.New("can't listen on the -listen address")
@@ -90,7 +95,7 @@ func runOAuthBroker(ctx context.Context, args []string, getenv func(string) stri
 		listening(ln.Addr())
 	}
 	log := slog.New(slog.NewTextHandler(stderr, nil))
-	log.Info("oauth broker started", "listen", ln.Addr().String(), "trusted_proxies", len(settings.trusted), "capacity", settings.capacity, "lifetime", settings.lifetime.String())
+	log.Info("oauth broker started", "listen", ln.Addr().String(), "trusted_proxies", len(settings.trusted), "instances", instances.Len(), "capacity", settings.capacity, "lifetime", settings.lifetime.String())
 	if metricsLn != nil {
 		stopMetrics := serveBrokerMetrics(metricsLn, handler.Metrics(), log)
 		defer stopMetrics()
@@ -118,6 +123,7 @@ func parseOAuthBroker(args []string, getenv func(string) string, stderr io.Write
 	fs.StringVar(&s.origin, "origin", "", "the broker's own https origin, which the Google callback is built on (env TASKTO_OAUTH_BROKER_ORIGIN)")
 	fs.StringVar(&s.idFile, "google-client-id-file", "", "a file holding the Google OAuth client ID (env TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE)")
 	fs.StringVar(&s.secretFile, "google-client-secret-file", "", "a file holding the Google OAuth client secret, readable by its owner only (env TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE)")
+	fs.StringVar(&s.instancesFile, "instance-tokens-file", "", "a file listing, one per line, an instance id and the SHA-256 of its secret in lowercase hex, readable by its owner only (env TASKTO_OAUTH_BROKER_INSTANCE_TOKENS_FILE)")
 	fs.StringVar(&proxies, "trusted-proxies", "", "the reverse proxy's address or addresses whose X-Forwarded-For is believed; none by default (env TASKTO_OAUTH_BROKER_TRUSTED_PROXIES)")
 	fs.IntVar(&s.capacity, "capacity", s.capacity, "how many handoffs the broker holds in memory (env TASKTO_OAUTH_BROKER_CAPACITY)")
 	fs.DurationVar(&s.lifetime, "lifetime", s.lifetime, "how long a handoff lives (env TASKTO_OAUTH_BROKER_LIFETIME)")
@@ -158,9 +164,10 @@ func parseOAuthBroker(args []string, getenv func(string) string, stderr io.Write
 	fromEnv("origin", "TASKTO_OAUTH_BROKER_ORIGIN", &s.origin)
 	fromEnv("google-client-id-file", "TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE", &s.idFile)
 	fromEnv("google-client-secret-file", "TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE", &s.secretFile)
+	fromEnv("instance-tokens-file", "TASKTO_OAUTH_BROKER_INSTANCE_TOKENS_FILE", &s.instancesFile)
 	fromEnv("trusted-proxies", "TASKTO_OAUTH_BROKER_TRUSTED_PROXIES", &proxies)
-	if s.origin == "" || s.idFile == "" || s.secretFile == "" {
-		return s, errors.New("-origin, -google-client-id-file and -google-client-secret-file are required")
+	if s.origin == "" || s.idFile == "" || s.secretFile == "" || s.instancesFile == "" {
+		return s, errors.New("-origin, -google-client-id-file, -google-client-secret-file and -instance-tokens-file are required")
 	}
 	if v := getenv("TASKTO_OAUTH_BROKER_CAPACITY"); v != "" && !flagged["capacity"] {
 		n, err := strconv.Atoi(v)
@@ -205,22 +212,30 @@ var listenBroker = func(ctx context.Context, address string) (net.Listener, erro
 
 func brokerEgress() egress.Policy { return egress.MustParse("public") }
 
-func readBrokerSecretFile(path, what string) (string, error) {
+func readBrokerFile(path, what string, limit int) ([]byte, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return "", fmt.Errorf("%s can't be opened", what)
+		return nil, fmt.Errorf("%s can't be opened", what)
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return "", fmt.Errorf("%s isn't a regular file", what)
+		return nil, fmt.Errorf("%s isn't a regular file", what)
 	}
 	if info.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("%s is readable by its group or others: make it owner-only (mode 0400)", what)
+		return nil, fmt.Errorf("%s is readable by its group or others: make it owner-only (mode 0400)", what)
 	}
-	raw, err := io.ReadAll(io.LimitReader(f, brokerSecretLimit+1))
-	if err != nil || len(raw) > brokerSecretLimit {
-		return "", fmt.Errorf("%s can't be read or is over %d bytes", what, brokerSecretLimit)
+	raw, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	if err != nil || len(raw) > limit {
+		return nil, fmt.Errorf("%s can't be read or is over %d bytes", what, limit)
+	}
+	return raw, nil
+}
+
+func readBrokerSecretFile(path, what string) (string, error) {
+	raw, err := readBrokerFile(path, what, brokerSecretLimit)
+	if err != nil {
+		return "", err
 	}
 	value := strings.TrimSuffix(string(raw), "\n")
 	if value == "" {
@@ -232,6 +247,20 @@ func readBrokerSecretFile(path, what string) (string, error) {
 		}
 	}
 	return value, nil
+}
+
+func readBrokerInstances(path string) (*oauthbroker.Instances, error) {
+	const what = "the instance tokens file"
+	raw, err := readBrokerFile(path, what, brokerInstancesLimit)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range raw {
+		if c != '\n' && (c < 0x20 || c > 0x7e) {
+			return nil, fmt.Errorf("%s holds a character that isn't printable ASCII", what)
+		}
+	}
+	return oauthbroker.ParseInstances(raw)
 }
 
 func brokerMux(next http.Handler) http.Handler {

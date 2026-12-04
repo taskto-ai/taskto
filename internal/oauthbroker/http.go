@@ -57,6 +57,7 @@ func MinCapacity(lifetime time.Duration) int {
 type Options struct {
 	TrustedProxies []netip.Prefix
 	Now            func() time.Time
+	Instances      *Instances
 }
 
 type gate struct {
@@ -114,6 +115,7 @@ type Handler struct {
 	callbackGate gate
 	resultGate   gate
 	upstream     *upstream
+	instances    *Instances
 	metrics      Metrics
 }
 
@@ -128,6 +130,7 @@ func NewWithOptions(store *oauthhandoff.Store, provider Provider, opts Options) 
 	}
 	h := newHandler(store, provider, now)
 	h.trusted = opts.TrustedProxies
+	h.instances = opts.Instances
 	return h
 }
 
@@ -163,6 +166,9 @@ func (h *Handler) refuse(w http.ResponseWriter, rt route, why reason, wait time.
 	switch why {
 	case limitedAddress, limitedTotal:
 		tooMany(w, wait)
+	case unauthorized:
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		http.Error(w, "unauthorized", reasonStatus[why])
 	case upstreamBusy:
 		w.Header().Set("Retry-After", "1")
 		http.Error(w, "unavailable", reasonStatus[why])
@@ -177,13 +183,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	switch {
 	case r.URL.Path == "/start" && r.Method == http.MethodPost:
-		h.start(w, r)
+		h.authorized(routeStart, h.start)(w, r)
 	case r.URL.Path == "/callback" && r.Method == http.MethodGet:
 		h.callback(w, r)
 	case r.URL.Path == "/result" && r.Method == http.MethodPost:
-		h.result(w, r)
+		h.authorized(routeResult, h.result)(w, r)
 	case r.URL.Path == "/refresh" && r.Method == http.MethodPost && h.refresher != nil:
-		h.refresh(w, r)
+		h.authorized(routeRefresh, h.refresh)(w, r)
 	default:
 		http.NotFound(w, r)
 	}

@@ -84,7 +84,9 @@ func TestBrokerServesItsCountersOnTheirOwnListenerAndNotOnThePublicOne(t *testin
 	metrics := freeBrokerAddress(t)
 	b := startBroker(t, "-metrics-listen", metrics)
 	for i := 0; i < 31; i++ {
-		resp, err := http.Post(b.base+"/start", "application/json", nil)
+		req, _ := http.NewRequest(http.MethodPost, b.base+"/start", nil)
+		req.Header.Set("Authorization", "Bearer test-instance."+brokerInstanceSecret)
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -93,8 +95,13 @@ func TestBrokerServesItsCountersOnTheirOwnListenerAndNotOnThePublicOne(t *testin
 			t.Fatalf("the 31st start: %d", resp.StatusCode)
 		}
 	}
+	if resp, err := http.Post(b.base+"/start", "application/json", nil); err != nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("a start with no credential: %v %v", resp, err)
+	} else {
+		resp.Body.Close()
+	}
 	code, body := httpDo(t, "GET", "http://"+metrics+"/metrics")
-	if code != 200 || !strings.Contains(body, `taskto_oauth_broker_refusals_total{route="start",reason="limited_address",status="429"} 1`+"\n") {
+	if code != 200 || !strings.Contains(body, `taskto_oauth_broker_refusals_total{route="start",reason="unauthorized",status="401"} 1`+"\n") || !strings.Contains(body, `taskto_oauth_broker_refusals_total{route="start",reason="limited_address",status="429"} 1`+"\n") {
 		t.Fatalf("metrics: %d\n%s", code, body)
 	}
 	if code, _ := httpDo(t, "GET", b.base+"/metrics"); code != http.StatusNotFound {

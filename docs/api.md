@@ -403,6 +403,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_oauth_state` | 400 or 429 | The connection attempt is invalid or expired, or too many are pending. |
 | `integration_oauth_refused` | 502 | The provider could not connect this account. |
 | `integration_managed_unavailable` | 409 | The integration limits accounts to a domain (`hosted_domain`), which a managed sign-in cannot check. |
+| `integration_managed_credential` | 409 | This server has no credential set for the managed sign-in broker, or the broker refused it ([the credential](#managed-sign-in-credential)). |
+| `managed_credential_invalid` | 400 | The managed sign-in credential isn't `<instance id>.<secret>` in the form the broker's operator issues. |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -5694,7 +5696,10 @@ members together) and the start would add one; a start that replaces the member'
 integration is still admitted at that limit, subject to the other checks.
 `403 token_refused` for an access token, `404 integration_not_found` for an integration the member cannot
 use, `409 integration_managed_unavailable` when the integration limits accounts to a domain,
-`502 integration_provider_unreachable` when the broker cannot make the start. Not cached.
+`502 integration_provider_unreachable` when the broker cannot make the start,
+`409 integration_managed_credential` when this server has no credential set for the broker or the broker
+refused it ([the credential](#managed-sign-in-credential)): nothing was started, and a start after the operator
+fixes it works. Not cached.
 
 ### `POST /api/workspaces/{workspace}/integrations/{integration}/managed-connect/{handoff}/finish`
 
@@ -5706,9 +5711,32 @@ confirmed by another request at that moment, or whose integration (its settings,
 login) changed since the start while the member can still use it; `404 integration_not_found` or
 `409 integration_managed_unavailable` when the member lost access or the integration began to limit accounts to a
 domain; `502 integration_oauth_refused` when authorization failed; `502 integration_provider_unreachable` when the
-broker cannot be reached or answers badly. A request refused because another confirmation is in progress, or
+broker cannot be reached or answers badly; `409 integration_managed_credential` when this server has no
+credential for the broker or the broker refused it, which leaves the handoff as it was (unless it expired), so
+the member confirms again once the operator has fixed it. A request refused because another confirmation is in progress, or
 because the handoff is not the caller's, changes nothing: the handoff stays for the confirmation that is running.
 Any other outcome except `202` ends the handoff, and a new start makes another. Never carries a token.
+
+### Managed sign-in credential
+
+Only when the operator set a managed sign-in broker (`managed_oauth_url`); otherwise the routes do not exist
+(`404`). One credential for the whole server, `<instance id>.<secret>` as the broker's operator issued it
+([instance credentials](oauth-broker.md#instance-credentials)); it is sent to that broker on every call and kept
+sealed. Write-only: no reply holds it, and every reply is `{"credential": "set"|"not set"}`, not cached.
+
+- `GET /api/workspaces/{workspace}/managed-oauth/credential`: whether it is set. It reads `not set` when the
+  stored value was set for another broker address than the one configured now, or can't be opened.
+- `PUT …/managed-oauth/credential` with `{"credential": "…"}` (at most 1 KiB, no other field, and none twice): sets or replaces it.
+  `400 managed_credential_invalid` when it isn't `<id>.<secret>` (the id 1 to 40 of `a-z0-9-` and not starting with `-`, the secret 32 to
+  128 of `A-Za-z0-9_-`), `400 invalid_json` for any other body; the old value is kept.
+- `DELETE …/managed-oauth/credential`: removes it (the server then makes no broker call).
+
+Operator only (an admin of the workspace the server's setup made, checked again in the same transaction as the
+write): an admin of the URL's workspace who isn't the operator, including the admin of a workspace made later, gets `403 operator_only`, a member of it `403 admin_only`, and someone who isn't a member of it `404 workspace_not_found`; and a browser session
+(`403 token_refused` for an access token, even with a session cookie). Each change that happened records
+`managed_oauth_credential_set` or `managed_oauth_credential_cleared` in the setup workspace's audit log, whatever
+workspace the URL names, with no details; a refused request records nothing. A call to the broker that began before
+a change may finish with the old value; every call that begins after it uses the new one or sends nothing.
 
 ### `GET /oauth/callback`
 

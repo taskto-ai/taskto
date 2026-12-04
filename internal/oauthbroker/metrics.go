@@ -28,10 +28,11 @@ const (
 	storeFull
 	unavailable
 	providerUnreachable
+	unauthorized
 	reasonCount
 )
 
-var reasonNames = [reasonCount]string{"limited_address", "limited_total", "upstream_busy", "store_full", "unavailable", "provider_unreachable"}
+var reasonNames = [reasonCount]string{"limited_address", "limited_total", "upstream_busy", "store_full", "unavailable", "provider_unreachable", "unauthorized"}
 
 var reasonStatus = [reasonCount]int{
 	limitedAddress:      http.StatusTooManyRequests,
@@ -40,6 +41,7 @@ var reasonStatus = [reasonCount]int{
 	storeFull:           http.StatusServiceUnavailable,
 	unavailable:         http.StatusServiceUnavailable,
 	providerUnreachable: http.StatusBadGateway,
+	unauthorized:        http.StatusUnauthorized,
 }
 
 type series struct {
@@ -48,10 +50,10 @@ type series struct {
 }
 
 var refusalSeries = []series{
-	{routeStart, limitedAddress}, {routeStart, limitedTotal}, {routeStart, storeFull}, {routeStart, unavailable},
+	{routeStart, unauthorized}, {routeStart, limitedAddress}, {routeStart, limitedTotal}, {routeStart, storeFull}, {routeStart, unavailable},
 	{routeCallback, limitedAddress}, {routeCallback, limitedTotal}, {routeCallback, upstreamBusy}, {routeCallback, unavailable},
-	{routeResult, limitedAddress}, {routeResult, limitedTotal},
-	{routeRefresh, limitedAddress}, {routeRefresh, limitedTotal}, {routeRefresh, upstreamBusy}, {routeRefresh, providerUnreachable},
+	{routeResult, unauthorized}, {routeResult, limitedAddress}, {routeResult, limitedTotal},
+	{routeRefresh, unauthorized}, {routeRefresh, limitedAddress}, {routeRefresh, limitedTotal}, {routeRefresh, upstreamBusy}, {routeRefresh, providerUnreachable},
 }
 
 type Metrics struct {
@@ -64,7 +66,7 @@ func (m *Metrics) count(rt route, why reason) {
 
 func (m *Metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var b strings.Builder
-	b.WriteString("# HELP taskto_oauth_broker_refusals_total Requests the broker refused with 429, 502 or 503, by route and reason, since it started.\n")
+	b.WriteString("# HELP taskto_oauth_broker_refusals_total Requests the broker refused with 401, 429, 502 or 503, by route and reason, since it started.\n")
 	b.WriteString("# TYPE taskto_oauth_broker_refusals_total counter\n")
 	for _, s := range refusalSeries {
 		b.WriteString("taskto_oauth_broker_refusals_total{route=\"" + routeNames[s.route] + "\",reason=\"" + reasonNames[s.reason] + "\",status=\"" + strconv.Itoa(reasonStatus[s.reason]) + "\"} ")

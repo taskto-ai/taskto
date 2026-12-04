@@ -186,8 +186,8 @@ func TestBrokerSecretsAreFilesForTheBrokerAlone(t *testing.T) {
 	if len(caddy.Secrets) != 0 {
 		t.Error("Caddy is given a secret")
 	}
-	if len(project.Secrets) != 2 {
-		t.Fatalf("the top-level secrets aren't two: %v", project.Secrets)
+	if len(project.Secrets) != 3 {
+		t.Fatalf("the top-level secrets aren't three: %v", project.Secrets)
 	}
 	for name, secret := range project.Secrets {
 		if !slices.Contains(broker.Secrets, name) {
@@ -197,7 +197,7 @@ func TestBrokerSecretsAreFilesForTheBrokerAlone(t *testing.T) {
 			t.Errorf("secret %s is read from %q", name, secret.File)
 		}
 		variable := startupPathVariable(name)
-		if name != "google_client_id" && name != "google_client_secret" || broker.Environment[variable] != "/run/secrets/"+name {
+		if name != "google_client_id" && name != "google_client_secret" && name != "instance_tokens" || broker.Environment[variable] != "/run/secrets/"+name {
 			t.Errorf("the broker isn't told the path of %s in %s", name, variable)
 		}
 	}

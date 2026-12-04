@@ -39,7 +39,7 @@ func smallStoreHandler(t *testing.T, p Provider) *Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(s, p)
+	return NewWithOptions(s, p, Options{Instances: testInstances()})
 }
 
 func repeatFrom(h http.Handler, n int, method, path, body string) {
@@ -135,7 +135,7 @@ func TestEveryRefusalIsCountedOnceUnderItsRouteAndReason(t *testing.T) {
 			t.Fatal(err)
 		}
 		p := &clockProvider{advance: func() { now = now.Add(2 * time.Minute) }}
-		h := NewWithOptions(s, p, Options{Now: func() time.Time { return now }})
+		h := NewWithOptions(s, p, Options{Instances: testInstances(), Now: func() time.Time { return now }})
 		if w := fromAddr(h, "192.0.2.1:1", "POST", "/start", ""); w.Code != 200 {
 			t.Fatal(w.Code)
 		}
@@ -246,19 +246,23 @@ func TestMetricsListEveryClosedSeriesAndNothingFromARequest(t *testing.T) {
 	h, _ := gatedHandler(t)
 	sentinelPeer := "203.0.113.77:4242"
 	for i := 0; i <= startAddressLimit; i++ {
-		r := httptest.NewRequest("POST", "/start", strings.NewReader(""))
+		r := newRequest("POST", "/start", strings.NewReader(""))
 		r.RemoteAddr = sentinelPeer
 		r.Header.Set("X-Forwarded-For", "198.51.100.99")
-		r.Header.Set("Authorization", "Bearer sentinel-header-value")
+		r.Header.Set("X-Sentinel", "sentinel-header-value")
 		h.ServeHTTP(httptest.NewRecorder(), r)
 	}
+	refused := httptest.NewRequest("POST", "/result", strings.NewReader(`{"poll":"sentinel-poll-value"}`))
+	refused.RemoteAddr = sentinelPeer
+	refused.Header.Set("Authorization", "Bearer sentinel-credential-value."+testSecret)
+	h.ServeHTTP(httptest.NewRecorder(), refused)
 	fromAddr(h, sentinelPeer, "GET", "/callback?state=sentinel-state-value&code=sentinel-code-value", "")
 	fromAddr(h, sentinelPeer, "POST", "/result", `{"poll":"sentinel-poll-value"}`)
 
 	w := httptest.NewRecorder()
 	h.Metrics().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 	text := w.Body.String()
-	for _, leaked := range []string{"203.0.113.77", "198.51.100.99", "4242", "sentinel"} {
+	for _, leaked := range []string{"203.0.113.77", "198.51.100.99", "4242", "sentinel", testSecret, testInstanceID} {
 		if strings.Contains(text, leaked) {
 			t.Fatalf("the metrics hold %q:\n%s", leaked, text)
 		}
@@ -266,7 +270,7 @@ func TestMetricsListEveryClosedSeriesAndNothingFromARequest(t *testing.T) {
 	if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("headers: %q %q", ct, w.Header().Get("Cache-Control"))
 	}
-	sample := regexp.MustCompile(`^taskto_oauth_broker_refusals_total\{route="(start|callback|result|refresh)",reason="(limited_address|limited_total|upstream_busy|store_full|unavailable|provider_unreachable)",status="(429|502|503)"\} [0-9]+$`)
+	sample := regexp.MustCompile(`^taskto_oauth_broker_refusals_total\{route="(start|callback|result|refresh)",reason="(limited_address|limited_total|upstream_busy|store_full|unavailable|provider_unreachable|unauthorized)",status="(401|429|502|503)"\} [0-9]+$`)
 	var samples []string
 	for _, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
 		if strings.HasPrefix(line, "# HELP ") || strings.HasPrefix(line, "# TYPE ") {
@@ -278,6 +282,7 @@ func TestMetricsListEveryClosedSeriesAndNothingFromARequest(t *testing.T) {
 		samples = append(samples, line)
 	}
 	wantSeries := []string{
+		`route="start",reason="unauthorized",status="401"`,
 		`route="start",reason="limited_address",status="429"`,
 		`route="start",reason="limited_total",status="429"`,
 		`route="start",reason="store_full",status="503"`,
@@ -286,8 +291,10 @@ func TestMetricsListEveryClosedSeriesAndNothingFromARequest(t *testing.T) {
 		`route="callback",reason="limited_total",status="429"`,
 		`route="callback",reason="upstream_busy",status="503"`,
 		`route="callback",reason="unavailable",status="503"`,
+		`route="result",reason="unauthorized",status="401"`,
 		`route="result",reason="limited_address",status="429"`,
 		`route="result",reason="limited_total",status="429"`,
+		`route="refresh",reason="unauthorized",status="401"`,
 		`route="refresh",reason="limited_address",status="429"`,
 		`route="refresh",reason="limited_total",status="429"`,
 		`route="refresh",reason="upstream_busy",status="503"`,
@@ -304,6 +311,8 @@ func TestMetricsListEveryClosedSeriesAndNothingFromARequest(t *testing.T) {
 	for _, want := range []string{
 		`taskto_oauth_broker_refusals_total{route="start",reason="limited_address",status="429"} 1`,
 		`taskto_oauth_broker_refusals_total{route="refresh",reason="provider_unreachable",status="502"} 0`,
+		`taskto_oauth_broker_refusals_total{route="result",reason="unauthorized",status="401"} 1`,
+		`taskto_oauth_broker_refusals_total{route="start",reason="unauthorized",status="401"} 0`,
 		`taskto_oauth_broker_refusals_total{route="callback",reason="upstream_busy",status="503"} 0`,
 	} {
 		if !strings.Contains(text, want+"\n") {
@@ -322,6 +331,17 @@ func TestEverySeriesNamesAReasonWithItsStatus(t *testing.T) {
 	}
 	for rt := route(0); rt < routeCount; rt++ {
 		for _, why := range []reason{limitedAddress, limitedTotal} {
+			if !seen[series{rt, why}] {
+				t.Errorf("%s has no %s series", routeNames[rt], reasonNames[why])
+			}
+		}
+		if rt != routeCallback && !seen[series{rt, unauthorized}] {
+			t.Errorf("%s has no unauthorized series", routeNames[rt])
+		}
+		if rt == routeCallback && seen[series{rt, unauthorized}] {
+			t.Errorf("the callback needs no credential, so it has no unauthorized series")
+		}
+		for _, why := range []reason{} {
 			if !seen[series{rt, why}] {
 				t.Errorf("%s has no %s series", routeNames[rt], reasonNames[why])
 			}

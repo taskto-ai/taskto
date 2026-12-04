@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/brokercred"
 	"taskto.ai/taskto/internal/oauthbroker"
 	"taskto.ai/taskto/internal/oauthhandoff"
 )
@@ -49,18 +50,25 @@ func brokerEnv(values map[string]string) func(string) string {
 	return func(name string) string { return values[name] }
 }
 
-type brokerFiles struct{ id, secret string }
+type brokerFiles struct{ id, secret, instances string }
+
+const brokerInstanceSecret = "instance-secret-for-the-broker-tests"
+
+func brokerInstancesContent() string {
+	return "# issued by hand\ntest-instance " + brokercred.DigestHex(brokerInstanceSecret) + "\n"
+}
 
 func newBrokerFiles(t *testing.T) brokerFiles {
 	t.Helper()
 	return brokerFiles{
-		id:     writeBrokerFile(t, "id", brokerSentinel("client-id")+"\n", 0o400),
-		secret: writeBrokerFile(t, "secret", brokerSentinel("client-secret")+"\n", 0o400),
+		id:        writeBrokerFile(t, "id", brokerSentinel("client-id")+"\n", 0o400),
+		secret:    writeBrokerFile(t, "secret", brokerSentinel("client-secret")+"\n", 0o400),
+		instances: writeBrokerFile(t, "instances", brokerInstancesContent(), 0o400),
 	}
 }
 
 func (f brokerFiles) args(extra ...string) []string {
-	return append([]string{"-origin", brokerTestOrigin, "-google-client-id-file", f.id, "-google-client-secret-file", f.secret, "-listen", "127.0.0.1:0"}, extra...)
+	return append([]string{"-origin", brokerTestOrigin, "-google-client-id-file", f.id, "-google-client-secret-file", f.secret, "-instance-tokens-file", f.instances, "-listen", "127.0.0.1:0"}, extra...)
 }
 
 type syncBuffer struct {
@@ -182,18 +190,18 @@ func TestBrokerTakesItsFilesAndSettingsFromTheEnvironment(t *testing.T) {
 	s, err := parseOAuthBroker(nil, brokerEnv(map[string]string{
 		"TASKTO_OAUTH_BROKER_ORIGIN":                    brokerTestOrigin,
 		"TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE":     f.id,
-		"TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE": f.secret,
-		"TASKTO_OAUTH_BROKER_LISTEN":                    "0.0.0.0:9000",
-		"TASKTO_OAUTH_BROKER_TRUSTED_PROXIES":           "172.29.90.10",
-		"TASKTO_OAUTH_BROKER_CAPACITY":                  "5000",
-		"TASKTO_OAUTH_BROKER_LIFETIME":                  "5m",
+		"TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE": f.secret, "TASKTO_OAUTH_BROKER_INSTANCE_TOKENS_FILE": f.instances,
+		"TASKTO_OAUTH_BROKER_LISTEN":          "0.0.0.0:9000",
+		"TASKTO_OAUTH_BROKER_TRUSTED_PROXIES": "172.29.90.10",
+		"TASKTO_OAUTH_BROKER_CAPACITY":        "5000",
+		"TASKTO_OAUTH_BROKER_LIFETIME":        "5m",
 	}), io.Discard)
 	if err != nil || s.origin != brokerTestOrigin || s.idFile != f.id || s.secretFile != f.secret || s.listen != "0.0.0.0:9000" || len(s.trusted) != 1 || s.capacity != 5000 || s.lifetime != 5*time.Minute {
 		t.Fatalf("%+v %v", s, err)
 	}
 	s, err = parseOAuthBroker([]string{"-capacity", "6000"}, brokerEnv(map[string]string{
 		"TASKTO_OAUTH_BROKER_ORIGIN": brokerTestOrigin, "TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE": f.id,
-		"TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE": f.secret, "TASKTO_OAUTH_BROKER_CAPACITY": "5000",
+		"TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE": f.secret, "TASKTO_OAUTH_BROKER_INSTANCE_TOKENS_FILE": f.instances, "TASKTO_OAUTH_BROKER_CAPACITY": "5000",
 	}), io.Discard)
 	if err != nil || s.capacity != 6000 {
 		t.Fatalf("a flag didn't win over the environment: %+v %v", s, err)
@@ -203,9 +211,10 @@ func TestBrokerTakesItsFilesAndSettingsFromTheEnvironment(t *testing.T) {
 func TestBrokerRefusesWhatItCannotRunSafely(t *testing.T) {
 	f := newBrokerFiles(t)
 	for name, args := range map[string][]string{
-		"no origin":                    {"-google-client-id-file", f.id, "-google-client-secret-file", f.secret},
-		"no id file":                   {"-origin", brokerTestOrigin, "-google-client-secret-file", f.secret},
-		"no secret file":               {"-origin", brokerTestOrigin, "-google-client-id-file", f.id},
+		"no origin":                    {"-google-client-id-file", f.id, "-google-client-secret-file", f.secret, "-instance-tokens-file", f.instances},
+		"no id file":                   {"-origin", brokerTestOrigin, "-google-client-secret-file", f.secret, "-instance-tokens-file", f.instances},
+		"no secret file":               {"-origin", brokerTestOrigin, "-google-client-id-file", f.id, "-instance-tokens-file", f.instances},
+		"no instances file":            {"-origin", brokerTestOrigin, "-google-client-id-file", f.id, "-google-client-secret-file", f.secret},
 		"trusted range too wide":       f.args("-trusted-proxies", "10.0.0.0/8"),
 		"all of IPv6 trusted":          f.args("-trusted-proxies", "::/0"),
 		"trusted not an address":       f.args("-trusted-proxies", brokerSentinel("proxy")),
@@ -240,7 +249,7 @@ func TestBrokerRefusesWhatItCannotRunSafely(t *testing.T) {
 	}
 	var out syncBuffer
 	bad := writeBrokerFile(t, "open", "x", 0o644)
-	err := runOAuthBroker(context.Background(), []string{"-origin", brokerTestOrigin, "-google-client-id-file", bad, "-google-client-secret-file", f.secret}, brokerEnv(nil), &out, nil)
+	err := runOAuthBroker(context.Background(), []string{"-origin", brokerTestOrigin, "-google-client-id-file", bad, "-google-client-secret-file", f.secret, "-instance-tokens-file", f.instances}, brokerEnv(nil), &out, nil)
 	if err == nil || strings.Contains(err.Error(), bad) {
 		t.Fatalf("a readable secret file: %v", err)
 	}
@@ -255,7 +264,7 @@ func TestBrokerMessagesNeverEchoAValue(t *testing.T) {
 		f.args("-lifetime", brokerSentinel("d")),
 		f.args("-" + brokerSentinel("e")),
 		f.args("-origin", brokerSentinel("f")),
-		{"-google-client-id-file", filepath.Join(t.TempDir(), brokerSentinel("g")), "-google-client-secret-file", f.secret, "-origin", brokerTestOrigin},
+		{"-google-client-id-file", filepath.Join(t.TempDir(), brokerSentinel("g")), "-google-client-secret-file", f.secret, "-instance-tokens-file", f.instances, "-origin", brokerTestOrigin},
 	} {
 		var out syncBuffer
 		err := runOAuthBroker(context.Background(), args, brokerEnv(nil), &out, nil)
@@ -300,7 +309,14 @@ func TestBrokerServesAndStops(t *testing.T) {
 	if err := checkBrokerHealth(ctx, strings.TrimPrefix(base, "http://")); err != nil {
 		t.Fatal(err)
 	}
-	resp, err := http.Post(base+"/start", "application/json", nil)
+	anonymous, err := http.Post(base+"/start", "application/json", nil)
+	if err != nil || anonymous.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("a start with no credential: %v %v", anonymous, err)
+	}
+	anonymous.Body.Close()
+	req, _ := http.NewRequest(http.MethodPost, base+"/start", nil)
+	req.Header.Set("Authorization", "Bearer test-instance."+brokerInstanceSecret)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +356,7 @@ func TestBrokerServesAndStops(t *testing.T) {
 	if !strings.Contains(logged, "oauth broker started") {
 		t.Fatalf("no start line: %q", logged)
 	}
-	for _, secret := range []string{brokerSentinel("client-secret"), brokerSentinel("client-id"), started.Poll, started.AuthorizationURL, "state="} {
+	for _, secret := range []string{brokerSentinel("client-secret"), brokerSentinel("client-id"), brokerInstanceSecret, brokercred.DigestHex(brokerInstanceSecret), started.Poll, started.AuthorizationURL, "state="} {
 		if strings.Contains(logged, secret) {
 			t.Fatalf("the output holds %q: %s", secret, logged)
 		}
@@ -684,9 +700,14 @@ func TestAMappedTrustedPrefixIsTreatedAsIPv4(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := oauthbroker.NewWithOptions(store, google, oauthbroker.Options{TrustedProxies: s.trusted})
+	instances, err := oauthbroker.ParseInstances([]byte(brokerInstancesContent()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := oauthbroker.NewWithOptions(store, google, oauthbroker.Options{TrustedProxies: s.trusted, Instances: instances})
 	for i := 0; i < 40; i++ {
 		r := httptest.NewRequest("POST", "/start", nil)
+		r.Header.Set("Authorization", "Bearer test-instance."+brokerInstanceSecret)
 		r.RemoteAddr = "172.29.90.10:1"
 		r.Header.Set("X-Forwarded-For", fmt.Sprintf("203.0.113.%d", i+1))
 		w := httptest.NewRecorder()
@@ -737,9 +758,9 @@ func TestBrokerFlagsOverrideAndFallBackToTheEnvironment(t *testing.T) {
 	env := brokerEnv(map[string]string{
 		"TASKTO_OAUTH_BROKER_ORIGIN":                    "https://env.example.com",
 		"TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE":     f.id,
-		"TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE": f.secret,
-		"TASKTO_OAUTH_BROKER_LISTEN":                    "127.0.0.1:9",
-		"TASKTO_OAUTH_BROKER_TRUSTED_PROXIES":           "172.30.0.2",
+		"TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE": f.secret, "TASKTO_OAUTH_BROKER_INSTANCE_TOKENS_FILE": f.instances,
+		"TASKTO_OAUTH_BROKER_LISTEN":          "127.0.0.1:9",
+		"TASKTO_OAUTH_BROKER_TRUSTED_PROXIES": "172.30.0.2",
 	})
 	var out syncBuffer
 	s, err := parseOAuthBroker(nil, env, &out)
@@ -803,6 +824,7 @@ func TestTheCommandGivesTheServerTheStoreItsSweepEmpties(t *testing.T) {
 	}
 	r := httptest.NewRequest("POST", "/start", nil)
 	r.RemoteAddr = "192.0.2.1:1"
+	r.Header.Set("Authorization", "Bearer test-instance."+brokerInstanceSecret)
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, r)
 	if w.Code != 200 || store.Len() != 1 {
@@ -812,5 +834,73 @@ func TestTheCommandGivesTheServerTheStoreItsSweepEmpties(t *testing.T) {
 	sweep()
 	if store.Len() != 0 {
 		t.Fatal("the sweep the command hands the server leaves an expired handoff in the store")
+	}
+}
+
+func TestBrokerWontStartOnABadInstanceTokensFile(t *testing.T) {
+	f := newBrokerFiles(t)
+	sentinel := brokerSentinel("line")
+	var long strings.Builder
+	for n := 0; n < 120; n++ {
+		fmt.Fprintf(&long, "# %s\ninst-%d %s\n", strings.Repeat("c", 50), n, brokercred.DigestHex(fmt.Sprint("secret-", n)))
+	}
+	if long.Len() <= brokerSecretLimit {
+		t.Fatal("the long file must be over the Google files' limit")
+	}
+	valid := writeBrokerFile(t, "long", long.String(), 0o400)
+	started := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- runOAuthBroker(ctx, f.args("-instance-tokens-file", valid), brokerEnv(nil), io.Discard, func(net.Addr) { close(started) })
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("a valid multi-line file over 4 KiB was refused: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("not listening")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("a broker with a valid long file didn't stop cleanly: %v", err)
+	}
+	good := "alpha " + brokercred.DigestHex("x") + "\n"
+	for name, tc := range map[string]struct {
+		content string
+		mode    os.FileMode
+		says    string
+	}{
+		"readable by others":      {good, 0o644, ""},
+		"empty":                   {"", 0o400, ""},
+		"bad tail after a prefix": {good + sentinel + "\n", 0o400, ""},
+		"overlong tail":           {good + "beta " + strings.Repeat("f", 5000) + "\n", 0o400, ""},
+		"not ASCII":               {good + "# \xc3\xa9\n", 0o400, ""},
+		"over the size limit":     {good + strings.Repeat("# x\n", brokerInstancesLimit/4+1), 0o400, "is over"},
+	} {
+		path := writeBrokerFile(t, "bad", tc.content, tc.mode)
+		var out syncBuffer
+		listening := false
+		ctx, stop := context.WithCancel(context.Background())
+		err := runOAuthBroker(ctx, f.args("-instance-tokens-file", path), brokerEnv(nil), &out, func(net.Addr) {
+			listening = true
+			stop()
+		})
+		stop()
+		if err == nil || listening {
+			t.Errorf("%s: the broker started (%v)", name, err)
+			continue
+		}
+		if !strings.Contains(err.Error(), tc.says) {
+			t.Errorf("%s: the refusal is %q, want it to say %q", name, err, tc.says)
+		}
+		if strings.Contains(err.Error()+out.String(), sentinel) || strings.Contains(err.Error(), path) {
+			t.Errorf("%s: the message repeats the file's content or path: %v", name, err)
+		}
+	}
+	for name, path := range map[string]string{"missing": filepath.Join(t.TempDir(), "none"), "a directory": t.TempDir()} {
+		if err := runOAuthBroker(context.Background(), f.args("-instance-tokens-file", path), brokerEnv(nil), io.Discard, nil); err == nil {
+			t.Errorf("%s: the broker started", name)
+		}
 	}
 }
