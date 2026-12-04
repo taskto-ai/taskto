@@ -11,7 +11,7 @@ import (
 
 const (
 	nodeMaxHeaderBytes = 8 << 10
-	nodeMaxStreams     = 8
+	nodeMaxStreams     = 64
 )
 
 var (

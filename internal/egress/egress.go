@@ -20,9 +20,12 @@ type Policy struct {
 	public     bool
 	hosts      []string
 	prefixes   []netip.Prefix
+	exclusions *Exclusions
 }
 
 var Any = Policy{}
+
+func (p Policy) checks() bool { return p.restricted || p.exclusions != nil }
 
 func Parse(text string) (Policy, error) {
 	text = strings.TrimSpace(text)
@@ -121,10 +124,16 @@ func (p Policy) AllowsHost(host string) bool {
 }
 
 func (p Policy) CheckAddr(host string, addr netip.Addr) error {
-	if !p.restricted {
+	if !p.checks() {
 		return nil
 	}
 	addr = addr.Unmap().WithZone("")
+	if reason := p.excluded(addr); reason != "" {
+		return &RefusedError{Host: host, Addr: addr, Reason: reason}
+	}
+	if !p.restricted {
+		return nil
+	}
 	for _, prefix := range p.prefixes {
 		if prefix.Contains(addr) {
 			return nil
@@ -172,7 +181,7 @@ func (e *RefusedError) APIError(field string) *apierr.Error {
 type Resolver func(ctx context.Context, network, host string) ([]netip.Addr, error)
 
 func (p Policy) Check(ctx context.Context, host string, resolve Resolver) error {
-	if !p.restricted || p.AllowsHost(host) {
+	if !p.checks() || (p.restricted && p.AllowsHost(host)) {
 		return nil
 	}
 	host = strings.Trim(host, "[]")
@@ -205,14 +214,14 @@ type Dialer struct {
 }
 
 func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	if !d.Policy.restricted {
+	if !d.Policy.checks() {
 		return d.connect(ctx, network, address, false)
 	}
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, err
 	}
-	if d.Policy.AllowsHost(host) {
+	if d.Policy.restricted && d.Policy.AllowsHost(host) {
 		return d.connect(ctx, network, address, false)
 	}
 	var addrs []netip.Addr
