@@ -539,8 +539,12 @@ func TestFilterConnectionLimit(t *testing.T) {
 func TestFilterHeaderCap(t *testing.T) {
 	site := newHTTPTarget(t, nil)
 	f := startTestFilter(t, FilterConfig{AllowLAN: true, ports: []int{site.port()}})
-	for name, size := range map[string]int{"far over": 4 * filterMaxHeader, "just over": filterMaxHeader + 1024} {
-		big := "X-Big: " + strings.Repeat("a", size) + "\r\n"
+	for name, big := range map[string]string{
+		"far over":              "X-Big: " + strings.Repeat("a", 4*filterMaxHeader) + "\r\n",
+		"just over":             "X-Big: " + strings.Repeat("a", filterMaxHeader+1024) + "\r\n",
+		"padding Go trims away": "X-Pad:" + strings.Repeat(" ", filterMaxHeader+300) + "a\r\n",
+		"many small headers":    strings.Repeat("X-N: a\r\n", filterMaxHeader/8+100),
+	} {
 		p := sendToFilter(t, f, getRequest("http://"+site.hostport()+"/", f.credentials(), big))
 		if p.status != http.StatusRequestHeaderFieldsTooLarge {
 			t.Fatalf("%s: status %d", name, p.status)

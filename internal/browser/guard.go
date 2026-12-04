@@ -45,15 +45,15 @@ type Guard struct {
 	answers  atomic.Int64
 
 	mu       sync.Mutex
-	answered map[string]struct{}
-	order    []string
+	answered map[string]map[string]struct{}
+	nAnswers int
 	sessions map[string]string
 	err      error
 	failOnce sync.Once
 }
 
 func NewGuard(f *Filter) *Guard {
-	return &Guard{filter: f, origin: "http://" + f.Addr(), secret: f.secret, answered: map[string]struct{}{}, sessions: map[string]string{}}
+	return &Guard{filter: f, origin: "http://" + f.Addr(), secret: f.secret, answered: map[string]map[string]struct{}{}, sessions: map[string]string{}}
 }
 
 func (g *Guard) Connect(w io.WriteCloser, r io.Reader) *cdp {
@@ -134,6 +134,11 @@ func (g *Guard) waitSession(ctx context.Context, target string) (string, error) 
 
 func (g *Guard) fail(err error) error {
 	g.failOnce.Do(func() {
+		if c := g.c.Load(); c != nil {
+			if cause := c.overflow(); cause != nil {
+				err = cause
+			}
+		}
 		g.mu.Lock()
 		g.err = err
 		g.mu.Unlock()
@@ -167,6 +172,8 @@ func (g *Guard) detached(ev cdpEvent) {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.nAnswers -= len(g.answered[p.SessionID])
+	delete(g.answered, p.SessionID)
 	for target, session := range g.sessions {
 		if session == p.SessionID {
 			delete(g.sessions, target)
@@ -243,7 +250,7 @@ func (g *Guard) challenge(ev cdpEvent) {
 		return
 	}
 	response := map[string]any{"response": "CancelAuth"}
-	if p.AuthChallenge.Source == "Proxy" && p.AuthChallenge.Origin == g.origin && strings.EqualFold(p.AuthChallenge.Scheme, "basic") && g.firstAnswer(ev.Session+"/"+p.RequestID) {
+	if p.AuthChallenge.Source == "Proxy" && p.AuthChallenge.Origin == g.origin && strings.EqualFold(p.AuthChallenge.Scheme, "basic") && g.firstAnswer(ev.Session, p.RequestID) {
 		response = map[string]any{"response": "ProvideCredentials", "username": filterUser, "password": g.secret}
 		g.answers.Add(1)
 	}
@@ -251,18 +258,17 @@ func (g *Guard) challenge(ev cdpEvent) {
 	g.continued(err, "Fetch.continueWithAuth")
 }
 
-func (g *Guard) firstAnswer(key string) bool {
+func (g *Guard) firstAnswer(session, request string) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if _, seen := g.answered[key]; seen {
+	if _, seen := g.answered[session][request]; seen || g.nAnswers >= guardAnswerKeep {
 		return false
 	}
-	if len(g.order) >= guardAnswerKeep {
-		delete(g.answered, g.order[0])
-		g.order = g.order[1:]
+	if g.answered[session] == nil {
+		g.answered[session] = map[string]struct{}{}
 	}
-	g.answered[key] = struct{}{}
-	g.order = append(g.order, key)
+	g.answered[session][request] = struct{}{}
+	g.nAnswers++
 	return true
 }
 

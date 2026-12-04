@@ -23,8 +23,10 @@ const (
 	filterUser      = "taskto"
 	filterMaxConns  = 256
 	filterMaxHeader = 16 << 10
-	filterIdle      = 2 * time.Minute
-	filterDialWait  = 20 * time.Second
+
+	serverHeaderSlack = 4096
+	filterIdle        = 2 * time.Minute
+	filterDialWait    = 20 * time.Second
 )
 
 var filterPorts = []int{80, 443}
@@ -102,7 +104,7 @@ func StartFilter(cfg FilterConfig) (*Filter, error) {
 	f.ln = &limitListener{Listener: ln, sem: make(chan struct{}, maxConns), done: f.done}
 	f.srv = &http.Server{
 		Handler:           f,
-		MaxHeaderBytes:    filterMaxHeader,
+		MaxHeaderBytes:    filterMaxHeader - serverHeaderSlack,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       f.idle,
 	}
@@ -160,21 +162,7 @@ func (f *Filter) untrack(conns ...net.Conn) {
 	f.wg.Done()
 }
 
-func headerBytes(r *http.Request) int {
-	n := len(r.Method) + len(r.RequestURI) + len(r.Proto) + len(r.Host) + 16
-	for name, values := range r.Header {
-		for _, v := range values {
-			n += len(name) + len(v) + 4
-		}
-	}
-	return n
-}
-
 func (f *Filter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if headerBytes(r) > filterMaxHeader {
-		w.WriteHeader(http.StatusRequestHeaderFieldsTooLarge)
-		return
-	}
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Proxy-Authorization")), f.want) != 1 {
 		w.Header().Set("Proxy-Authenticate", `Basic realm="taskto"`)
 		w.WriteHeader(http.StatusProxyAuthRequired)

@@ -244,16 +244,34 @@ func TestGuardAnswersEachRequestOnce(t *testing.T) {
 
 func TestGuardAnswersOnceEvenAfterManyOtherRequests(t *testing.T) {
 	g, _, _, _ := newGuarded(t, nil)
-	if !g.firstAnswer("s1/first") {
+	if !g.firstAnswer("s1", "first") {
 		t.Fatal("the first challenge was refused")
 	}
 	for i := 1; i < guardAnswerKeep; i++ {
-		if !g.firstAnswer(fmt.Sprintf("s1/other-%d", i)) {
+		if !g.firstAnswer("s1", fmt.Sprintf("other-%d", i)) {
 			t.Fatalf("challenge %d was refused", i)
 		}
 	}
-	if g.firstAnswer("s1/first") {
+	if g.firstAnswer("s1", "first") {
 		t.Fatal("a request that was answered was answered again after the bookkeeping filled")
+	}
+	if g.firstAnswer("s1", "one-more") {
+		t.Fatal("a challenge was answered with the bookkeeping full")
+	}
+	g.detached(cdpEvent{Method: "Target.detachedFromTarget", Params: json.RawMessage(`{"sessionId":"s1"}`)})
+	if !g.firstAnswer("s1", "after-detach") {
+		t.Fatal("the room of a session that went away was not given back")
+	}
+}
+
+func TestGuardKeepsTheBacklogReasonWhenAWriteFailsFirst(t *testing.T) {
+	g, _, _, c := newGuarded(t, nil)
+	c.mu.Lock()
+	c.cause = errEventBacklog
+	c.mu.Unlock()
+	_ = g.fail(errors.New("devtools: writing to the browser: io: read/write on closed pipe"))
+	if !errors.Is(g.Err(), errEventBacklog) {
+		t.Fatalf("the guard's error: %v", g.Err())
 	}
 }
 

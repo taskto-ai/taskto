@@ -227,4 +227,10 @@ func (c *cdp) closedErr() error {
 
 func (c *cdp) Done() <-chan struct{} { return c.done }
 
+func (c *cdp) overflow() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.cause
+}
+
 func (c *cdp) Close() error { return c.w.Close() }
