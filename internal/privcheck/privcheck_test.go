@@ -43,6 +43,8 @@ func TestProblems(t *testing.T) {
 		{"sudo that is not asked for a password only to list", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(root) /usr/bin/id")}, nil},
 		{"sudo whose password rule only mentions the word", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(root) PASSWD: /bin/echo NOPASSWD")}, nil},
 		{"sudo with a passwordless command after a password one", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(root) PASSWD: /bin/a, NOPASSWD: /bin/b")}, []string{"`sudo -n -l`"}},
+		{"sudo whose defaults value ends in the flag after an escaped comma", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "Matching Defaults entries for me on host:\n    lecture_file=/notice\\,!authenticate, env_reset\n\nUser me may run the following commands on host:\n    (root) PASSWD: /bin/echo")}, nil},
+		{"sudo whose password rule has an escaped comma before the word", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(root) PASSWD: /bin/echo a\\, NOPASSWD:")}, nil},
 		{"sudo with tags before NOPASSWD", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(ALL : ALL) SETENV: NOPASSWD: ALL")}, []string{"`sudo -n -l`"}},
 		{"sudo with no authentication at all", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "Matching Defaults entries for me on host:\n    env_reset, !authenticate")}, []string{"`sudo -n -l`"}},
 		{"passwordless doas", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeEscalator(t, "doas", 0)}, []string{"`doas -n true`"}},

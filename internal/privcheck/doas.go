@@ -11,7 +11,24 @@ import (
 
 var doasConfs = []string{"/etc/doas.conf", "/usr/local/etc/doas.conf"}
 
-var passwordlessSudoListing = regexp.MustCompile(`(?m)^\s*\([^)]*\)\s*(?:[A-Z_]+:\s*)*NOPASSWD:|,\s*(?:[A-Z_]+:\s*)*NOPASSWD:|(?:^|,)\s*!authenticate\b`)
+var sudoNoPasswordTag = regexp.MustCompile(`(?:^\([^)]*\)|[^\\],)\s*(?:[A-Z_]+:\s*)*NOPASSWD:`)
+
+var sudoDefaultsItem = regexp.MustCompile(`(?:\\.|"[^"]*"|[^,\\"])+`)
+
+func passwordlessSudoListing(listing string) bool {
+	for _, line := range strings.Split(listing, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "(") && sudoNoPasswordTag.MatchString(line) {
+			return true
+		}
+		for _, item := range sudoDefaultsItem.FindAllString(line, -1) {
+			if strings.TrimSpace(item) == "!authenticate" {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 var doasSetenv = regexp.MustCompile(`setenv\s*\{[^}]*\}`)
 
@@ -32,7 +49,7 @@ func accountNames() []string {
 	return names
 }
 
-func passwordlessDoasConf(names []string) string {
+func passwordlessDoas(names []string) bool {
 	for _, conf := range doasConfs {
 		raw, err := os.ReadFile(filepath.Clean(conf))
 		if err != nil {
@@ -48,9 +65,9 @@ func passwordlessDoasConf(names []string) string {
 				continue
 			}
 			if rest := tokens[i+1:]; len(rest) < 2 || rest[0] != "as" || rest[1] == "root" {
-				return conf
+				return true
 			}
 		}
 	}
-	return ""
+	return false
 }

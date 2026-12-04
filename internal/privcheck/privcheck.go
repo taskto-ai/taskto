@@ -51,16 +51,14 @@ func (p Process) Problems(ctx context.Context) []string {
 				break
 			}
 			if name == "sudo" {
-				if listing, ok := run(ctx, timeout, bin, "-n", "-l"); ok && passwordlessSudoListing.MatchString(listing) {
+				if listing, ok := run(ctx, timeout, bin, "-n", "-l"); ok && passwordlessSudoListing(listing) {
 					problems = append(problems, fmt.Sprintf("`sudo -n -l` lists rules without a password (%s): some command runs as root without one; remove the NOPASSWD rules for this user", bin))
 					break
 				}
 			}
-			if name == "doas" {
-				if conf := passwordlessDoasConf(accountNames()); conf != "" {
-					problems = append(problems, fmt.Sprintf("%s has a rule that runs a command as root without a password for this user (%s); remove its `nopass` rules", conf, bin))
-					break
-				}
+			if name == "doas" && passwordlessDoas(accountNames()) {
+				problems = append(problems, fmt.Sprintf("the doas rules have a rule that runs a command as root without a password for this user (%s); remove its `nopass` rules", bin))
+				break
 			}
 		}
 	}
