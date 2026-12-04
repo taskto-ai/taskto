@@ -221,7 +221,13 @@ func (d *DesktopHost) DownloadDir(kind Kind) (string, error) {
 
 func removeUnchanged(dir *os.Root, name string, seen fs.FileInfo) error {
 	now, err := dir.Lstat(name)
-	if err != nil || !os.SameFile(seen, now) || !seen.ModTime().Equal(now.ModTime()) {
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(seen, now) || !seen.ModTime().Equal(now.ModTime()) {
 		return nil
 	}
 	return dir.Remove(name)
