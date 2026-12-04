@@ -22,7 +22,7 @@ const healthTTL = time.Minute
 
 type healthEntry struct {
 	at   time.Time
-	clis map[cliworker.CLI]bool
+	clis map[cliworker.CLI]cliworker.NodeCLI
 }
 
 type loginAPI interface {
@@ -45,14 +45,10 @@ type loginTarget struct {
 	seen loginPin
 }
 
-type loginHandler func(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget)
-
 type nodeLogins struct {
 	s    *Service
 	node int64
 }
-
-func (s *Service) now() time.Time { return s.clock() }
 
 func (s *Service) targetFor(node int64) loginTarget {
 	if node == 0 {
@@ -62,6 +58,8 @@ func (s *Service) targetFor(node int64) loginTarget {
 }
 
 func (s *Service) loginTarget(ctx context.Context, user int64, a ref) (loginTarget, error) {
+	unlock := s.lockAccount(watchKey{user, a})
+	defer unlock()
 	known, found, err := s.load(ctx, user, a)
 	if err != nil {
 		return loginTarget{}, err
@@ -71,7 +69,7 @@ func (s *Service) loginTarget(ctx context.Context, user int64, a ref) (loginTarg
 	switch {
 	case !found:
 		node = seen.node
-	case seen.attempt == 0:
+	case seen.attempt == 0 || seen.node != known.node || seen.row != known.pin():
 		seen = loginPin{node: known.node, row: known.pin()}
 	}
 	t := s.targetFor(node)
@@ -85,7 +83,20 @@ func (s *Service) pinOf(key watchKey) loginPin {
 	return s.logins[key]
 }
 
-func (s *Service) pinnedNode(user int64, a ref) int64 { return s.pinOf(watchKey{user, a}).node }
+func (s *Service) placement(ctx context.Context, user int64, a ref) (row, bool, bool, error) {
+	key := watchKey{user, a}
+	unlock := s.lockAccount(key)
+	defer unlock()
+	known, found, err := s.load(ctx, user, a)
+	if err != nil || found {
+		return known, found, false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, attempt := s.logins[key]
+	delete(s.logins, key)
+	return known, false, attempt, nil
+}
 
 const liveNodeFrom = `FROM nodes n JOIN users u ON u.id = n.user_id AND u.cli_identity = n.identity
 	WHERE n.id = ? AND n.user_id = ? AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL
@@ -114,54 +125,52 @@ func offline(err error) error {
 	return err
 }
 
-func (n nodeLogins) StartLogin(user int64, cli cliworker.CLI, slot cliworker.Slot) (cliworker.LoginInfo, error) {
+func (n nodeLogins) call(user int64, f func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) error) error {
 	ctx := context.Background()
 	remote, acct, err := n.remote(ctx, user)
 	if err != nil {
-		return cliworker.LoginInfo{}, err
+		return err
 	}
-	info, err := remote.NodeStartLogin(ctx, acct, cli, slot)
-	return info, offline(err)
+	return offline(f(ctx, remote, acct))
 }
 
-func (n nodeLogins) LoginInfo(user int64, cli cliworker.CLI, slot cliworker.Slot) (cliworker.LoginInfo, bool, error) {
-	ctx := context.Background()
-	remote, acct, err := n.remote(ctx, user)
-	if err != nil {
-		return cliworker.LoginInfo{}, false, err
-	}
-	info, err := remote.NodeLogin(ctx, acct, cli, slot)
+func (n nodeLogins) StartLogin(user int64, cli cliworker.CLI, slot cliworker.Slot) (info cliworker.LoginInfo, err error) {
+	err = n.call(user, func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) (err error) {
+		info, err = r.NodeStartLogin(ctx, a, cli, slot)
+		return err
+	})
+	return info, err
+}
+
+func (n nodeLogins) LoginInfo(user int64, cli cliworker.CLI, slot cliworker.Slot) (info cliworker.LoginInfo, ok bool, err error) {
+	err = n.call(user, func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) (err error) {
+		info, err = r.NodeLogin(ctx, a, cli, slot)
+		return err
+	})
 	if errors.Is(err, cliworker.ErrNoLogin) || errors.Is(err, cliworker.ErrUnknownAccount) || errors.Is(err, cliworker.ErrNotFound) {
 		return cliworker.LoginInfo{}, false, nil
 	}
-	return info, err == nil, offline(err)
+	return info, err == nil, err
 }
 
 func (n nodeLogins) SubmitLoginCode(user int64, cli cliworker.CLI, slot cliworker.Slot, code string) error {
-	ctx := context.Background()
-	remote, acct, err := n.remote(ctx, user)
-	if err != nil {
-		return err
-	}
-	return offline(remote.NodeSubmitLoginCode(ctx, acct, cli, slot, code))
+	return n.call(user, func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) error {
+		return r.NodeSubmitLoginCode(ctx, a, cli, slot, code)
+	})
 }
 
 func (n nodeLogins) CancelLogin(user int64, cli cliworker.CLI, slot cliworker.Slot) error {
-	ctx := context.Background()
-	remote, acct, err := n.remote(ctx, user)
-	if err != nil {
-		return err
-	}
-	return offline(remote.NodeCancelLogin(ctx, acct, cli, slot))
+	return n.call(user, func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) error {
+		return r.NodeCancelLogin(ctx, a, cli, slot)
+	})
 }
 
-func (n nodeLogins) Status(ctx context.Context, user int64, cli cliworker.CLI, slot cliworker.Slot) (cliworker.AuthStatus, error) {
-	remote, acct, err := n.remote(ctx, user)
-	if err != nil {
-		return cliworker.AuthStatus{}, err
-	}
-	st, err := remote.NodeStatus(ctx, acct, cli, slot)
-	return st, offline(err)
+func (n nodeLogins) Status(_ context.Context, user int64, cli cliworker.CLI, slot cliworker.Slot) (st cliworker.AuthStatus, err error) {
+	err = n.call(user, func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) (err error) {
+		st, err = r.NodeStatus(ctx, a, cli, slot)
+		return err
+	})
+	return st, err
 }
 
 func (n nodeLogins) available(ctx context.Context, user int64, cli cliworker.CLI) (bool, error) {
@@ -172,21 +181,17 @@ func (n nodeLogins) available(ctx context.Context, user int64, cli cliworker.CLI
 	n.s.mu.Lock()
 	cached, ok := n.s.health[n.node]
 	n.s.mu.Unlock()
-	if ok && n.s.now().Sub(cached.at) < healthTTL {
-		return cached.clis[cli], nil
+	if ok && n.s.clock().Sub(cached.at) < healthTTL {
+		return cached.clis[cli].Found, nil
 	}
 	h, err := remote.NodeHealth(ctx)
 	if err != nil {
 		return false, offline(err)
 	}
-	entry := healthEntry{at: n.s.now(), clis: map[cliworker.CLI]bool{}}
-	for c, info := range h.CLIs {
-		entry.clis[c] = info.Found
-	}
 	n.s.mu.Lock()
-	n.s.health[n.node] = entry
+	n.s.health[n.node] = healthEntry{at: n.s.clock(), clis: h.CLIs}
 	n.s.mu.Unlock()
-	return entry.clis[cli], nil
+	return h.CLIs[cli].Found, nil
 }
 
 type rowQuerier interface {
@@ -232,7 +237,7 @@ func (s *Service) admit(w http.ResponseWriter, r *http.Request, a ref, node int6
 	return s.nodeEnabled(w)
 }
 
-func (s *Service) withLogin(h loginHandler) http.HandlerFunc {
+func (s *Service) withLogin(h func(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget)) http.HandlerFunc {
 	return s.withHandle(func(w http.ResponseWriter, r *http.Request, user int64, a ref) {
 		t, err := s.loginTarget(r.Context(), user, a)
 		if err != nil {
@@ -256,14 +261,11 @@ func readLoginStart(w http.ResponseWriter, r *http.Request) (loginStartRequest, 
 		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return req, false
 	}
-	if len(bytes.TrimSpace(data)) == 0 {
+	data = bytes.TrimSpace(data)
+	if len(data) == 0 {
 		return req, true
 	}
-	if string(bytes.TrimSpace(data)) == "null" {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
-		return req, false
-	}
-	if err := cliworker.DecodeStrict(bytes.NewReader(data), maxBody, &req); err != nil {
+	if err := cliworker.DecodeStrict(bytes.NewReader(data), maxBody, &req); err != nil || string(data) == "null" {
 		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return req, false
 	}
@@ -333,13 +335,6 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 	writeJSON(w, http.StatusOK, info)
 }
 
-func nodeArg(node int64) any {
-	if node == 0 {
-		return nil
-	}
-	return node
-}
-
 func (s *Service) connectOnNode(ctx context.Context, user int64, a ref, seen loginPin, method string) (bool, error) {
 	key := watchKey{user, a}
 	node, target := seen.node, seen.row
@@ -393,11 +388,12 @@ func (s *Service) settleNode(ctx context.Context, user int64, a ref, info cliwor
 			return nil
 		}
 		_, err := s.db.ExecContext(ctx, `UPDATE cli_accounts SET auth_method = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-			WHERE user_id = ? AND cli = ? AND slot = ? AND node_id = ? AND state = 'connected' AND auth_method <> ?`,
-			method, user, string(a.cli), a.number(), t.node, method)
+			WHERE user_id = ? AND cli = ? AND slot = ? AND node_id = ? AND state = 'connected' AND auth_method <> ?
+			AND EXISTS (SELECT 1 `+liveNodeFrom+`)`,
+			method, user, string(a.cli), a.number(), t.node, method, t.node, user)
 		return err
 	}
-	if _, err := s.connectOnNode(ctx, user, a, t.seen, method); err != nil {
+	if applied, err := s.connectOnNode(ctx, user, a, t.seen, method); err != nil || !applied {
 		return err
 	}
 	s.mu.Lock()
@@ -406,17 +402,13 @@ func (s *Service) settleNode(ctx context.Context, user int64, a ref, info cliwor
 	return nil
 }
 
-func (s *Service) loginRecent(user int64, a ref) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	at, ok := s.started[watchKey{user, a}]
-	return ok && time.Since(at) < recentLogin
-}
-
 func (s *Service) computerAccount(ctx context.Context, user int64, a ref, out Account, t loginTarget) (Account, error) {
 	nl, node := nodeLogins{s, t.node}, t.node
 	out.Available = false
-	if s.loginRecent(user, a) {
+	s.mu.Lock()
+	at, recent := s.started[watchKey{user, a}]
+	s.mu.Unlock()
+	if recent && time.Since(at) < recentLogin {
 		if info, ok, err := nl.LoginInfo(user, a.cli, a.slot); err == nil && ok {
 			if err := s.settleNode(ctx, user, a, info, t, false); err != nil {
 				return Account{}, err
@@ -427,6 +419,9 @@ func (s *Service) computerAccount(ctx context.Context, user int64, a ref, out Ac
 	if r, ok, err := s.load(ctx, user, a); err != nil {
 		return Account{}, err
 	} else if ok {
+		if r.node != node {
+			return s.account(ctx, user, a)
+		}
 		out = r.fill(out)
 	}
 	out, err := s.nodeView(ctx, user, out, node)

@@ -1095,3 +1095,209 @@ func TestALoginSettlesOnItsRowAfterTheServerLostItsPin(t *testing.T) {
 		t.Fatalf("row = %+v", got)
 	}
 }
+
+func TestASecondStartGivesTheWatcherItsOwnWindow(t *testing.T) {
+	e := newTurnEnv(t)
+	clock := e.clock()
+	e.svc.poll = 10 * time.Millisecond
+	c, node := e.computer(e.owner.id)
+	expect(t, e.startOn(e.owner, "claude-2", node), http.StatusOK)
+	clock.advance(recentLogin - time.Minute)
+	expect(t, e.startOn(e.owner, "claude-2", node), http.StatusOK)
+	clock.advance(2 * time.Minute)
+	time.Sleep(200 * time.Millisecond)
+	c.setState(cliworker.LoginConnected)
+	eventually(t, "the later start is recorded", func() bool { return e.hasRow(e.owner.id, cliworker.Claude, 2) })
+}
+
+func TestDisconnectingARowlessAttemptNeedsNoServerGate(t *testing.T) {
+	for name, tune := range map[string]func(e *turnEnv, h *hookWorker){
+		"local mode with two users": func(e *turnEnv, _ *hookWorker) { e.svc.mode = Local },
+		"no CLI on the server":      func(_ *turnEnv, h *hookWorker) { h.unavailable = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newTurnEnv(t)
+			e.quiet()
+			h := e.hooked()
+			_, a := e.computer(e.owner.id)
+			expect(t, e.startOn(e.owner, "claude-2", a), http.StatusOK)
+			tune(e, h)
+			expect(t, e.owner.do(http.MethodDelete, base+"/claude-2", nil), http.StatusNoContent)
+			if e.svc.pinnedNode(e.owner.id, ref{cli: cliworker.Claude, slot: "2"}) != 0 {
+				t.Fatal("the attempt outlived its disconnect")
+			}
+			if h.calls.Load() != 0 {
+				t.Fatalf("the server's worker was asked %d times", h.calls.Load())
+			}
+		})
+	}
+}
+
+func TestDisconnectWaitsForASettlementInProgress(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	e.hooked()
+	_, a := e.computer(e.owner.id)
+	expect(t, e.startOn(e.owner, "claude-2", a), http.StatusOK)
+	handle := ref{cli: cliworker.Claude, slot: "2"}
+	key := watchKey{e.owner.id, handle}
+	unlock := e.svc.lockAccount(key)
+	done := make(chan int, 1)
+	go func() { done <- e.owner.do(http.MethodDelete, base+"/claude-2", nil).Code }()
+	select {
+	case code := <-done:
+		t.Fatalf("a disconnect finished while a settlement held the account: %d", code)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := e.db.Exec(`INSERT INTO cli_accounts (user_id, cli, slot, state, node_id) VALUES (?, 'claude', 2, 'connected', ?)`, e.owner.id, a); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.mu.Lock()
+	delete(e.svc.logins, key)
+	e.svc.mu.Unlock()
+	unlock()
+	if code := <-done; code != http.StatusNoContent {
+		t.Fatalf("status = %d", code)
+	}
+	if e.hasRow(e.owner.id, cliworker.Claude, 2) {
+		t.Fatal("a disconnect left the account its settlement made")
+	}
+}
+
+func TestDisconnectingOnAComputerIsOffWhenCLIWorkersAre(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	_, a := e.computer(e.owner.id)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": a}), http.StatusOK)
+	e.svc.mode = Off
+	rec := e.owner.do(http.MethodDelete, base+"/claude", nil)
+	expect(t, rec, http.StatusConflict)
+	if got := errorCode(t, rec); got != string(apierr.CodeCLIWorkersOff) {
+		t.Fatalf("code = %s", got)
+	}
+	if !e.hasRow(e.owner.id, cliworker.Claude, 1) {
+		t.Fatal("the account was removed")
+	}
+}
+
+func (s *Service) pinnedNode(user int64, a ref) int64 { return s.pinOf(watchKey{user, a}).node }
+
+func TestARepeatedStartDoesNotLoseTheRowOfAnEarlierPoll(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	c, a := e.computer(e.owner.id)
+	expect(t, e.startOn(e.owner, "claude-2", a), http.StatusOK)
+	movesDuringPoll(t, c, func() { expect(t, e.startOn(e.owner, "claude-2", a), http.StatusOK) })
+	expect(t, e.owner.do(http.MethodGet, base+"/claude-2/login", nil), http.StatusOK)
+	if e.hasRow(e.owner.id, cliworker.Claude, 2) {
+		t.Fatal("a reply read under the earlier attempt made the row")
+	}
+	expect(t, e.owner.do(http.MethodGet, base+"/claude-2/login", nil), http.StatusOK)
+	if !e.hasRow(e.owner.id, cliworker.Claude, 2) {
+		t.Fatal("the later attempt never made its row")
+	}
+}
+
+func TestALateMethodNeedsTheComputerToStillServeAWorkspace(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	c, a := e.computer(e.owner.id)
+	expect(t, e.startOn(e.owner, "claude-2", a), http.StatusOK)
+	c.setState(cliworker.LoginConnected)
+	user, handle := e.owner.id, ref{cli: cliworker.Claude, slot: "2"}
+	expect(t, e.owner.do(http.MethodGet, base+"/claude-2/login", nil), http.StatusOK)
+	tgt, err := e.svc.loginTarget(context.Background(), user, handle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, _, _ := tgt.api.LoginInfo(user, handle.cli, handle.slot)
+	c.mu.Lock()
+	c.override = func(call nodeCall) (int, string, bool) {
+		if strings.HasPrefix(call.path, "/status/") {
+			if _, err := e.db.Exec(`DELETE FROM node_workspaces WHERE node_id = ?`, a); err != nil {
+				t.Error(err)
+			}
+		}
+		return 0, "", false
+	}
+	c.mu.Unlock()
+	if err := e.svc.settleNode(context.Background(), user, handle, info, tgt, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.rowOf(user, cliworker.Claude, 2); got.authMethod != "" {
+		t.Fatalf("a computer with no workspace stored a method: %q", got.authMethod)
+	}
+}
+
+func TestACheckOfAnEarlierPlacementChangesNothingOfTheCurrentOne(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	c, a := e.computer(e.owner.id)
+	_, b := e.computer(e.owner.id)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": b}), http.StatusOK)
+	if _, err := e.db.Exec(`UPDATE cli_accounts SET state = 'connected' WHERE user_id = ?`, e.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	c.mu.Lock()
+	c.loggedIn = false
+	c.mu.Unlock()
+	rec := httptest.NewRecorder()
+	e.svc.handleCheck(rec, httptest.NewRequest(http.MethodPost, base+"/claude/check", nil), e.owner.id, ref{cli: cliworker.Claude}, e.svc.targetFor(a))
+	if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.state != Connected || got.node != b {
+		t.Fatalf("a status of the earlier computer changed the account: %+v", got)
+	}
+}
+
+func TestTheTargetIsReadUnderTheAccountLock(t *testing.T) {
+	e := newTurnEnv(t)
+	unlock := e.svc.lockAccount(watchKey{e.owner.id, ref{cli: cliworker.Claude}})
+	done := make(chan struct{})
+	go func() {
+		_, _ = e.svc.loginTarget(context.Background(), e.owner.id, ref{cli: cliworker.Claude})
+		close(done)
+	}()
+	select {
+	case <-done:
+		t.Fatal("the target was read while a start or move held the account")
+	case <-time.After(300 * time.Millisecond):
+	}
+	unlock()
+	<-done
+}
+
+func TestAPinOfAnEarlierPlacementIsNotUsedForTheRowItNoLongerMatches(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	_, a := e.computer(e.owner.id)
+	cb, b := e.computer(e.owner.id)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": a}), http.StatusOK)
+	expect(t, e.owner.do(http.MethodPost, base+"/claude/login", nil), http.StatusOK)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": b}), http.StatusOK)
+	cb.setState(cliworker.LoginConnected)
+	expect(t, e.owner.do(http.MethodGet, base+"/claude/login", nil), http.StatusOK)
+	if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.state != Connected || got.node != b {
+		t.Fatalf("a sign-in on the account's computer was not recorded: %+v", got)
+	}
+}
+
+func TestAnAccountIsBuiltFromOnePlacement(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	c, a := e.computer(e.owner.id)
+	_, b := e.computer(e.owner.id)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": a}), http.StatusOK)
+	expect(t, e.owner.do(http.MethodPost, base+"/claude/login", nil), http.StatusOK)
+	movesDuringPoll(t, c, func() { expect(t, e.owner.patch("claude", map[string]any{"node_id": b}), http.StatusOK) })
+	c.setState(cliworker.LoginWaiting)
+	c.mu.Lock()
+	c.url = "https://claude.ai/from-the-earlier-computer"
+	c.mu.Unlock()
+	acct := e.owner.account(cliworker.Claude)
+	if acct.NodeID == nil || *acct.NodeID != b || (acct.Login != nil && acct.Login.URL == c.url) {
+		t.Fatalf("an account that moved mid-read is shown as %+v", acct)
+	}
+}

@@ -66,20 +66,21 @@ func (s *Service) withPlacedAccount(otherwise http.HandlerFunc) http.HandlerFunc
 			otherwise(w, r)
 			return
 		}
-		if !s.usable(w, r) {
-			return
-		}
-		known, found, err := s.load(r.Context(), caller(r), a)
+		known, found, attempt, err := s.placement(r.Context(), caller(r), a)
 		if err != nil {
 			serverError(w, r, err)
 			return
 		}
-		if !found {
-			s.mu.Lock()
-			delete(s.logins, watchKey{caller(r), a})
-			s.mu.Unlock()
+		if attempt {
+			if s.nodeEnabled(w) {
+				w.WriteHeader(http.StatusNoContent)
+			}
+			return
 		}
 		if found && known.node != 0 {
+			if !s.nodeEnabled(w) {
+				return
+			}
 			removed, err := s.removePlaced(context.WithoutCancel(r.Context()), caller(r), a, known)
 			if err != nil {
 				serverError(w, r, err)
@@ -264,7 +265,7 @@ func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64
 	}
 	unlock := s.lockAccount(watchKey{user, a})
 	switch {
-	case !placed:
+	case !placed || known.node != t.node:
 	case st.LoggedIn:
 		err = s.setConnectedIfKnown(r.Context(), known.pin(), t.node, st.Method)
 	default:

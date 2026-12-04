@@ -199,6 +199,7 @@ type Service struct {
 	logins     map[watchKey]loginPin
 	health     map[int64]healthEntry
 	attempts   int64
+	begun      map[watchKey]time.Time
 	clock      func() time.Time
 }
 
@@ -260,7 +261,7 @@ func New(sqlDB *sql.DB, mode Mode, worker Worker) *Service {
 	if mode == Off {
 		worker = nil
 	}
-	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}, pins: map[string]pin{}, pinEnds: map[string]time.Time{}, logins: map[watchKey]loginPin{}, health: map[int64]healthEntry{}, clock: time.Now}
+	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}, pins: map[string]pin{}, pinEnds: map[string]time.Time{}, logins: map[watchKey]loginPin{}, begun: map[watchKey]time.Time{}, health: map[int64]healthEntry{}, clock: time.Now}
 	if worker != nil {
 		s.worker = accountWorker{w: worker, s: s}
 	}
@@ -657,7 +658,7 @@ func (s *Service) setConnectedIfKnown(ctx context.Context, p pin, node int64, me
 	_, err := s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected',
 		auth_method = CASE WHEN ? = '' THEN auth_method ELSE ? END,
 		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE id = ? AND generation = ? AND node_id IS ?`, method, method, p.account, p.generation, nodeArg(node))
+		WHERE id = ? AND generation = ? AND node_id IS ?`, method, method, p.account, p.generation, sql.NullInt64{Int64: node, Valid: node != 0})
 	if err == nil {
 		s.notifyChanged()
 	}
@@ -799,6 +800,7 @@ func (s *Service) watch(user int64, a ref) {
 	key := watchKey{user, a}
 	s.mu.Lock()
 	s.started[key] = time.Now()
+	s.begun[key] = s.clock()
 	select {
 	case <-s.closing:
 		s.mu.Unlock()
@@ -812,12 +814,12 @@ func (s *Service) watch(user int64, a ref) {
 	s.watching[key] = true
 	s.wg.Add(1)
 	s.mu.Unlock()
-	begun := s.now()
 	go func() {
 		defer s.wg.Done()
 		defer func() {
 			s.mu.Lock()
 			delete(s.watching, key)
+			delete(s.begun, key)
 			s.mu.Unlock()
 		}()
 		tick := time.NewTicker(s.poll)
@@ -832,7 +834,10 @@ func (s *Service) watch(user int64, a ref) {
 			if err != nil {
 				continue
 			}
-			if t.node != 0 && s.now().Sub(begun) >= recentLogin {
+			s.mu.Lock()
+			begun := s.begun[key]
+			s.mu.Unlock()
+			if t.node != 0 && s.clock().Sub(begun) >= recentLogin {
 				return
 			}
 			info, ok, err := t.api.LoginInfo(user, a.cli, a.slot)

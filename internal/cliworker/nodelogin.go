@@ -33,13 +33,7 @@ type NodeStatusReply struct {
 	Method   string `json:"method,omitempty"`
 }
 
-func (s LoginState) valid() bool {
-	switch s {
-	case LoginStarting, LoginWaiting, LoginConnected, LoginFailed, LoginExpired, LoginCancelled:
-		return true
-	}
-	return false
-}
+func (s LoginState) valid() bool { return s.Final() || s == LoginStarting || s == LoginWaiting }
 
 func (i LoginInfo) CheckNode(cli CLI, slot Slot) error {
 	switch {
@@ -51,6 +45,8 @@ func (i LoginInfo) CheckNode(cli CLI, slot Slot) error {
 		return errors.New("no start time")
 	case i.NeedsCode != (cli == Claude):
 		return errors.New("a wrong need for a code")
+	case i.State == LoginWaiting && (i.URL == "" || (cli != Claude && i.Code == "")):
+		return errors.New("a waiting sign-in without its link or code")
 	case len(i.URL) > nodeMaxLoginURL || len(i.Code) > nodeMaxLoginCode || len(i.Message) > nodeMaxLoginMessage:
 		return errors.New("a sign-in field is too long")
 	}
@@ -74,6 +70,9 @@ func (c *Remote) checkLoginTarget(cli CLI, slot Slot) error {
 }
 
 func (c *Remote) nodeLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot, method, path string, in any) (LoginInfo, error) {
+	if err := c.checkLoginTarget(cli, slot); err != nil {
+		return LoginInfo{}, err
+	}
 	var info LoginInfo
 	if err := c.doLimit(ctx, a, method, path, in, &info, defaultLimit, NodeMaxSmallBody); err != nil {
 		return LoginInfo{}, err
@@ -85,36 +84,31 @@ func (c *Remote) nodeLogin(ctx context.Context, a cliowner.Account, cli CLI, slo
 	return info, nil
 }
 
-func (c *Remote) NodeStartLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) (LoginInfo, error) {
+func (c *Remote) nodeAck(ctx context.Context, a cliowner.Account, cli CLI, slot Slot, method, path string, in any) error {
 	if err := c.checkLoginTarget(cli, slot); err != nil {
-		return LoginInfo{}, err
+		return err
 	}
+	return c.doLimit(ctx, a, method, path, in, nil, defaultLimit, NodeMaxSmallBody)
+}
+
+func (c *Remote) NodeStartLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) (LoginInfo, error) {
 	return c.nodeLogin(ctx, a, cli, slot, http.MethodPost, "/logins", NodeLoginRequest{User: a.User, CLI: cli, Slot: slot})
 }
 
 func (c *Remote) NodeLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) (LoginInfo, error) {
-	if err := c.checkLoginTarget(cli, slot); err != nil {
-		return LoginInfo{}, err
-	}
 	return c.nodeLogin(ctx, a, cli, slot, http.MethodGet, accountPath("/logins/", a.User, cli, slot, ""), nil)
 }
 
 func (c *Remote) NodeSubmitLoginCode(ctx context.Context, a cliowner.Account, cli CLI, slot Slot, code string) error {
-	if err := c.checkLoginTarget(cli, slot); err != nil {
-		return err
-	}
 	code, valid := LoginCode(code)
 	if !valid {
 		return ErrBadCode
 	}
-	return c.doLimit(ctx, a, http.MethodPost, accountPath("/logins/", a.User, cli, slot, "/code"), NodeLoginCode{Code: code}, nil, defaultLimit, NodeMaxSmallBody)
+	return c.nodeAck(ctx, a, cli, slot, http.MethodPost, accountPath("/logins/", a.User, cli, slot, "/code"), NodeLoginCode{Code: code})
 }
 
 func (c *Remote) NodeCancelLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) error {
-	if err := c.checkLoginTarget(cli, slot); err != nil {
-		return err
-	}
-	return c.doLimit(ctx, a, http.MethodDelete, accountPath("/logins/", a.User, cli, slot, ""), nil, nil, defaultLimit, 0)
+	return c.nodeAck(ctx, a, cli, slot, http.MethodDelete, accountPath("/logins/", a.User, cli, slot, ""), nil)
 }
 
 func (c *Remote) NodeStatus(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) (AuthStatus, error) {

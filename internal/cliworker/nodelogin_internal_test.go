@@ -44,32 +44,37 @@ func TestANodeLoginReplyIsCheckedAgainstTheAccountAsked(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, info := range map[string]LoginInfo{
-		"another slot":  {CLI: Claude, Slot: "3", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now()},
-		"no slot":       {CLI: Claude, State: LoginWaiting, NeedsCode: true, StartedAt: time.Now()},
-		"another CLI":   {CLI: Codex, Slot: "2", State: LoginWaiting, StartedAt: time.Now()},
-		"no start time": {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true},
-		"empty state":   {CLI: Claude, Slot: "2", NeedsCode: true, StartedAt: time.Now()},
-		"unknown state": {CLI: Claude, Slot: "2", State: "done", NeedsCode: true, StartedAt: time.Now()},
-		"long link":     {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/" + strings.Repeat("a", nodeMaxLoginURL)},
-		"long code":     {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), Code: strings.Repeat("A", nodeMaxLoginCode+1)},
-		"long message":  {CLI: Claude, Slot: "2", State: LoginFailed, NeedsCode: true, StartedAt: time.Now(), Message: strings.Repeat("a", nodeMaxLoginMessage+1)},
-		"http link":     {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "http://claude.ai/x"},
-		"broken link":   {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/%zz"},
-		"no host":       {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https:///x"},
-		"a space":       {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/x y"},
-		"a tab":         {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/x\ty"},
+		"another slot":                   {CLI: Claude, Slot: "3", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now()},
+		"no slot":                        {CLI: Claude, State: LoginWaiting, NeedsCode: true, StartedAt: time.Now()},
+		"another CLI":                    {CLI: Codex, Slot: "2", State: LoginWaiting, StartedAt: time.Now()},
+		"no start time":                  {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true},
+		"empty state":                    {CLI: Claude, Slot: "2", NeedsCode: true, StartedAt: time.Now()},
+		"unknown state":                  {CLI: Claude, Slot: "2", State: "done", NeedsCode: true, StartedAt: time.Now()},
+		"long link":                      {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/" + strings.Repeat("a", nodeMaxLoginURL)},
+		"long code":                      {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), Code: strings.Repeat("A", nodeMaxLoginCode+1)},
+		"long message":                   {CLI: Claude, Slot: "2", State: LoginFailed, NeedsCode: true, StartedAt: time.Now(), Message: strings.Repeat("a", nodeMaxLoginMessage+1)},
+		"http link":                      {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "http://claude.ai/x"},
+		"broken link":                    {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/%zz"},
+		"no host":                        {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https:///x"},
+		"a waiting sign-in with no link": {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now()},
+		"a space":                        {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/x y"},
+		"a tab":                          {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/x\ty"},
 	} {
 		if err := info.CheckNode(Claude, "2"); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
 	}
-	codex := LoginInfo{CLI: Codex, Slot: "2", State: LoginWaiting, StartedAt: time.Now()}
+	codex := LoginInfo{CLI: Codex, Slot: "2", State: LoginWaiting, StartedAt: time.Now(), URL: "https://auth.openai.com/x", Code: "ABCD-EFGH"}
 	if err := codex.CheckNode(Codex, "2"); err != nil {
 		t.Fatal(err)
 	}
 	codex.NeedsCode = true
 	if err := codex.CheckNode(Codex, "2"); err == nil {
 		t.Error("a code form for a CLI that takes no code was accepted")
+	}
+	codex.NeedsCode, codex.Code = false, ""
+	if err := codex.CheckNode(Codex, "2"); err == nil {
+		t.Error("a waiting sign-in with no one-time code was accepted")
 	}
 }
 

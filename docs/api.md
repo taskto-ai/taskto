@@ -6669,6 +6669,11 @@ does nothing. If a step after the worker's removal fails, the record stays and a
 `DELETE` finishes. `204`; `409` with `cli_account_busy` when something still runs, with nothing
 removed, to try again. Recorded as `cli_account_disconnected` when something was removed.
 
+Disconnecting an account on a computer, or a sign-in that began on a computer for a slot with
+no account yet, removes the server's record and the attempt only, under the account's lock so
+a sign-in being recorded at that moment is removed too or never recorded; it needs neither the
+server's CLI nor its one-user rule, and answers `204`.
+
 ### `PATCH /api/me/cli-accounts/{account}`
 
 `{"label": "Work"}` and/or `{"node_id": 7}`: the user's name for the account, up to 40
@@ -6700,8 +6705,10 @@ Signs the CLI out of the account with its own logout command and removes everyth
 there (sessions, settings), and the account with its conversations' sessions. The user's
 other accounts aren't touched. `204`. For an account on the person's own computer it removes only
 the account's record here (nothing is sent to the server's worker or the computer, whatever their
-state; the CLI's login on the computer stays there). It deletes the account it found: one that was
-moved meanwhile is not removed. The account's open turns on a computer end as `revoked`. (OpenCode's accounts: [above](#opencode-accounts).)
+state; the CLI's login on the computer stays there; it needs neither the server's CLI nor its one-user
+rule). It deletes the account it found: one that was moved meanwhile is not removed. A sign-in that
+began on a computer for a slot with no account yet is ended the same way (`204`), under the
+account's lock, so a sign-in being recorded at that moment is removed or never recorded. The account's open turns on a computer end as `revoked`. (OpenCode's accounts: [above](#opencode-accounts).)
 
 ## Automatic switching
 
