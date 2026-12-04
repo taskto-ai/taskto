@@ -274,9 +274,10 @@ admission:
 - A grant the server refuses because of another person's revocation in the same instant is issued
   again (a bounded number of times) while the person's computer still qualifies, and is "gone" only when
   its row doesn't.
-- The computer's own side (mounting the `CONNECT` handler) and the socket the worker reaches are later
-  slices; until both are on the setting can't work, and a routed browser would fail rather than connect
-  directly.
+- The route works only where two things are on: the server serves the home connection socket (the
+  operator's switches) and the chosen computer has switched the home connection on its own
+  side (it mounts the `CONNECT` handler and reports it). Where either is missing, enabling is refused
+  with `browser_route_unavailable` or a routed browser's connections fail; none connects directly.
 
 ### The relay in the worker
 
