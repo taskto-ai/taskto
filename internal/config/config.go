@@ -48,6 +48,7 @@ type Config struct {
 	CLIProxyListen         string
 	CLIProxyURL            string
 	Browser                bool
+	PairedComputers        bool
 	BrowserChromium        string
 
 	KBMaxFileSize         int64
@@ -382,6 +383,12 @@ var settings = []setting{
 		usage: "give the agent a browser per user, with a live view and hand-over for logins (needs -cli-workers)",
 		get:   func(c Config) string { return strconv.FormatBool(c.Browser) },
 		set:   setBool(func(c *Config) *bool { return &c.Browser }),
+	},
+	{
+		flag: "paired-computers", env: "TASKTO_PAIRED_COMPUTERS", key: "paired_computers", isBool: true,
+		usage: "let members pair their own computers to this server (serves /node/pair, /node/connect, /node/tunnel and Settings > Computers; off by default; the reverse proxy must pass WebSocket upgrades on /node/tunnel)",
+		get:   func(c Config) string { return strconv.FormatBool(c.PairedComputers) },
+		set:   setBool(func(c *Config) *bool { return &c.PairedComputers }),
 	},
 	{
 		flag: "browser-chromium", env: "TASKTO_BROWSER_CHROMIUM", key: "browser_chromium",

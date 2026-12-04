@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } fr
 import { ApiError, api, type ComputerNode, forAccount, type NodeList, type NodePairing, type Workspace } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { sameLogin } from '../session'
+import { onSessionChange, sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -22,10 +22,10 @@ type Open = { kind: 'pair' } | { kind: 'review' | 'rename' | 'workspaces'; node:
 function useSubmit() {
   const action = useAction()
   const inflight = useRef(false)
+  const [mine] = useState(() => sameLogin())
   const submit = async (change: () => Promise<unknown>, forgotten?: (e: unknown) => boolean): Promise<boolean> => {
-    if (inflight.current) return false
+    if (inflight.current || !mine()) return false
     inflight.current = true
-    const mine = sameLogin()
     let dropped = false
     const quietly = (e: unknown) => {
       if (!mine()) return
@@ -84,6 +84,19 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
   const [confirmDialog, confirm] = useConfirm()
   const names = new Map(workspaces.map((w) => [w.id, w.name]))
 
+  useEffect(() => {
+    if (!open) return
+    const sameAsOpened = sameLogin()
+    const check = () => {
+      if (!sameAsOpened()) setOpen(null)
+    }
+    window.addEventListener('storage', check)
+    const stop = onSessionChange(check)
+    return () => {
+      window.removeEventListener('storage', check)
+      stop()
+    }
+  }, [open])
   const close = () => {
     setOpen(null)
     nodes.reload()

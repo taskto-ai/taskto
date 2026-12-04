@@ -9,11 +9,13 @@ import (
 
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/drain"
+	"taskto.ai/taskto/internal/nodes"
 )
 
 var (
 	handlerWait        = defaultHandlerWait
 	conversationsWait  = defaultConversationsWait
+	closeComputers     = func(svc *nodes.Service) error { return svc.Close() }
 	closeConversations = func(ctx context.Context, convs *conversations.Service) error { return convs.Close(ctx) }
 )
 
@@ -48,3 +50,24 @@ func (r *shutdownReport) note(what string, err error) {
 }
 
 func (r *shutdownReport) err() error { return errors.Join(r.errs...) }
+
+func startClosingComputers(svc *nodes.Service) <-chan error {
+	done := make(chan error, 1)
+	if svc == nil {
+		done <- nil
+		return done
+	}
+	go func() { done <- closeComputers(svc) }()
+	return done
+}
+
+func waitForComputers(done <-chan error, wait time.Duration) error {
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case err := <-done:
+		return err
+	case <-timer.C:
+		return fmt.Errorf("%w: tunnels or requests of paired computers still run after %s", drain.ErrBusy, wait)
+	}
+}

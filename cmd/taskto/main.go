@@ -41,6 +41,7 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
 	"taskto.ai/taskto/internal/lockfile"
+	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/providers"
@@ -377,6 +378,16 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := routineSvc.Reconcile(ctx); err != nil {
 		return fmt.Errorf("arming the routines: %w", err)
 	}
+	var pairedComputers *nodes.Service
+	if cfg.PairedComputers {
+		pairedComputers = nodes.New(sqlDB, key)
+		if err := pairedComputers.Attach(scheduler); err != nil {
+			return err
+		}
+		if err := pairedComputers.Reconcile(ctx); err != nil {
+			return fmt.Errorf("arming the pairing sweep: %w", err)
+		}
+	}
 	stopSchedule := scheduler.Start(ctx)
 	defer func() {
 		if !stopSchedule() {
@@ -448,6 +459,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Tools:             tools,
 		CLIAccounts:       cliAccounts,
 		Browser:           browsers,
+		Nodes:             pairedComputers,
 		Dictation:         dictationService(cfg, sqlDB, key, kb),
 		Speech:            speechService(cfg, sqlDB, key, convs),
 		Integrations:      integrationSvc,
@@ -517,6 +529,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		slog.Error("the listener failed; shutting down", "err", listenErr)
 	case <-ctx.Done():
 	}
+	computersClosed := startClosingComputers(pairedComputers)
 	err = inflight.Shutdown(srv, shutdownGrace, handlerWait)
 	if listenErr == nil {
 		if serveErr := <-errc; !errors.Is(serveErr, http.ErrServerClosed) {
@@ -524,6 +537,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}
 	stuck.note("the server's requests", err)
+	stuck.note("the paired computers' tunnels", waitForComputers(computersClosed, handlerWait))
 	if whiteboards != nil {
 		saveCtx, stopSave := context.WithTimeout(context.Background(), whiteboardWait)
 		whiteboards.Close(saveCtx)

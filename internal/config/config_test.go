@@ -728,3 +728,25 @@ func TestTheLocalVoiceIsOffUntilTheOperatorTurnsItOn(t *testing.T) {
 		t.Fatal("a voice nothing ships was accepted")
 	}
 }
+
+func TestPairedComputers(t *testing.T) {
+	cfg, err := Load(nil, env(nil), io.Discard)
+	if err != nil || cfg.PairedComputers {
+		t.Fatalf("default: %v %v", cfg.PairedComputers, err)
+	}
+	cfg, err = Load([]string{"-paired-computers"}, env(nil), io.Discard)
+	if err != nil || !cfg.PairedComputers {
+		t.Fatalf("flag: %v %v", cfg.PairedComputers, err)
+	}
+	cfg, err = Load(nil, env(map[string]string{"TASKTO_PAIRED_COMPUTERS": "true"}), io.Discard)
+	if err != nil || !cfg.PairedComputers {
+		t.Fatalf("env: %v %v", cfg.PairedComputers, err)
+	}
+	cfg, err = Load([]string{"-paired-computers=false"}, env(map[string]string{"TASKTO_PAIRED_COMPUTERS": "true"}), io.Discard)
+	if err != nil || cfg.PairedComputers {
+		t.Fatalf("flag over env: %v %v", cfg.PairedComputers, err)
+	}
+	if _, err := Load(nil, env(map[string]string{"TASKTO_PAIRED_COMPUTERS": "maybe"}), io.Discard); err == nil {
+		t.Fatal("a bad value was accepted")
+	}
+}
