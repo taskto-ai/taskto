@@ -3,6 +3,7 @@ package nodes
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,10 +29,26 @@ func btrfsSubvolumeOf(fd int) (uint64, error) {
 	if err := unix.Fstatfs(fd, &fs); err != nil {
 		return 0, fmt.Errorf("inspect the person's home filesystem: %w", err)
 	}
-	if uint32(fs.Type) != btrfsSuperMagic {
+	kind, err := bigEndianBytes(fs.Type)
+	if err != nil {
+		return 0, err
+	}
+	if binary.BigEndian.Uint32(kind[len(kind)-4:]) != btrfsSuperMagic {
 		return 0, nil
 	}
-	return uint64(uint32(fs.Fsid.Val[0]))<<32 | uint64(uint32(fs.Fsid.Val[1])), nil
+	id, err := bigEndianBytes(fs.Fsid.Val)
+	if err != nil {
+		return 0, err
+	}
+	return binary.BigEndian.Uint64(id), nil
+}
+
+func bigEndianBytes(v any) ([]byte, error) {
+	var b bytes.Buffer
+	if err := binary.Write(&b, binary.BigEndian, v); err != nil {
+		return nil, fmt.Errorf("inspect the person's home filesystem: %w", err)
+	}
+	return b.Bytes(), nil
 }
 
 type accountWitness struct {
