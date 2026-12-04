@@ -135,11 +135,15 @@ func (t checkedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := t.check(req.Context()); err != nil {
 		return nil, &browser.Withdrawn{Err: err}
 	}
+	gate := &beforeBody{check: func() error { return t.check(req.Context()) }}
 	if req.Body != nil {
-		req.Body = io.NopCloser(io.MultiReader(beforeBody(func() error { return t.check(req.Context()) }), req.Body))
+		req.Body = io.NopCloser(io.MultiReader(gate, req.Body))
 	}
 	res, err := t.to.RoundTrip(req)
 	if err != nil {
+		if !gate.passed.Load() && !errors.As(err, new(*browser.Withdrawn)) {
+			err = &browser.Withdrawn{Err: browser.ErrNodeOffline}
+		}
 		return nil, err
 	}
 	res.Body = &checkedBody{ReadCloser: res.Body, check: func() error { return t.check(req.Context()) }}
@@ -161,12 +165,16 @@ func (b *checkedBody) Read(p []byte) (int, error) {
 	return n, err
 }
 
-type beforeBody func() error
+type beforeBody struct {
+	check  func() error
+	passed atomic.Bool
+}
 
-func (g beforeBody) Read([]byte) (int, error) {
-	if err := g(); err != nil {
+func (g *beforeBody) Read([]byte) (int, error) {
+	if err := g.check(); err != nil {
 		return 0, &browser.Withdrawn{Err: err}
 	}
+	g.passed.Store(true)
 	return 0, io.EOF
 }
 

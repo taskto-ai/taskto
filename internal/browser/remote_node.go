@@ -44,8 +44,6 @@ type NodeRemote struct {
 	http *http.Client
 }
 
-var _ Browsers = (*NodeRemote)(nil)
-
 func NewRemoteWith(client *http.Client) *NodeRemote {
 	c := *client
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -174,12 +172,11 @@ func (c *NodeRemote) call(ctx context.Context, method, path string, in any, want
 }
 
 func (c *NodeRemote) transportError(ctx context.Context, err error) error {
-	var w *Withdrawn
 	switch {
-	case errors.As(err, &w):
-		return w
 	case ctx.Err() != nil:
 		return ctx.Err()
+	case errors.As(err, new(*Withdrawn)):
+		return err
 	}
 	return ErrNodeOffline
 }

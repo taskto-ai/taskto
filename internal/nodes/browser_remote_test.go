@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -275,6 +276,9 @@ func TestAReplyAfterTheSelectionChangedIsDropped(t *testing.T) {
 			if want, ok := recoveryCodes[name]; ok && (!errors.As(got.err, &coded) || coded.Code != want) {
 				t.Errorf("recovery code: %v, want %s", got.err, want)
 			}
+			if endsTheTunnel && !errors.Is(got.err, browser.ErrNodeOffline) {
+				t.Errorf("a closed tunnel: %v, want offline", got.err)
+			}
 			if got.err == nil || got.res.Snapshot != "" || (!endsTheTunnel && (!errors.As(got.err, &w) || !w.Sent)) {
 				t.Fatalf("the reply was released: %+v %v", got.res, got.err)
 			}
@@ -351,5 +355,89 @@ func TestACallWhoseGrantWentAwayWhileItWaitedForASlotIsNeverSent(t *testing.T) {
 	}
 	if calls, _ := fake.seen(); calls != 0 || checks != 2 {
 		t.Errorf("the computer was asked %d times after %d checks", calls, checks)
+	}
+}
+
+type slotHolder struct {
+	*tunnelBrowsers
+	active  atomic.Int32
+	release chan struct{}
+	once    sync.Once
+}
+
+func (h *slotHolder) free() { h.once.Do(func() { close(h.release) }) }
+
+func (h *slotHolder) Do(ctx context.Context, a cliowner.Account, act browser.Action, opts ...browser.StartOption) (browser.Result, error) {
+	h.active.Add(1)
+	select {
+	case <-h.release:
+	case <-ctx.Done():
+	}
+	return h.tunnelBrowsers.Do(ctx, a, act, opts...)
+}
+
+func saturatedTunnel(t *testing.T) (*Service, *sql.DB, int64, *slotHolder, chan error) {
+	t.Helper()
+	s, d := setup(t)
+	a := confirmed(t, s, 1, 1, 3).ID
+	if err := choose(t, s, 1, a); err != nil {
+		t.Fatal(err)
+	}
+	h := &slotHolder{tunnelBrowsers: &tunnelBrowsers{}, release: make(chan struct{})}
+	t.Cleanup(h.free)
+	joinBrowserTunnel(t, s, d, 1, a, h)
+	holders := remoteOf(t, s, 1, 3, a)
+	for range nodeMaxStreams {
+		go func() { _, _ = holders.Do(context.Background(), cliowner.Account{User: 1}, snapshot) }()
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for h.active.Load() < nodeMaxStreams {
+		if time.Now().After(deadline) {
+			t.Fatalf("only %d of %d streams are held", h.active.Load(), nodeMaxStreams)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	waiting := make(chan error, 1)
+	r := remoteOf(t, s, 1, 1, a)
+	go func() {
+		_, err := r.Do(context.Background(), cliowner.Account{User: 1}, snapshot)
+		waiting <- err
+	}()
+	time.Sleep(300 * time.Millisecond)
+	select {
+	case err := <-waiting:
+		t.Fatalf("the call did not wait for a slot: %v", err)
+	default:
+	}
+	return s, d, a, h, waiting
+}
+
+func TestACallThatWaitedForASlotIsCheckedAgainBeforeItIsSent(t *testing.T) {
+	_, d, a, h, waiting := saturatedTunnel(t)
+	mustExec(t, d, `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=1`, a)
+	h.free()
+	var w *browser.Withdrawn
+	var coded *apierr.Error
+	err := <-waiting
+	if !errors.As(err, &w) || w.Sent || !errors.As(err, &coded) || coded.Code != apierr.CodeNodeWorkspaceRemoved {
+		t.Fatalf("a call that waited: %v", err)
+	}
+	if calls, _ := h.seen(); calls != nodeMaxStreams {
+		t.Errorf("the computer took %d calls, want only the %d that held the slots", calls, nodeMaxStreams)
+	}
+}
+
+func TestACallThatLostTheTunnelWhileItWaitedForASlotWasNeverSent(t *testing.T) {
+	s, _, a, h, waiting := saturatedTunnel(t)
+	if err := s.Revoke(t.Context(), 1, a); err != nil {
+		t.Fatal(err)
+	}
+	var w *browser.Withdrawn
+	err := <-waiting
+	if !errors.As(err, &w) || w.Sent || !errors.Is(err, browser.ErrNodeOffline) {
+		t.Fatalf("a call that lost the tunnel while it waited: %v", err)
+	}
+	if calls, _ := h.seen(); calls > nodeMaxStreams {
+		t.Errorf("the computer took %d calls", calls)
 	}
 }

@@ -245,8 +245,7 @@ func (s *Service) handleStop(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r, err)
 		return
 	}
-	err = rt.b.Stop(r.Context(), rt.acct, kind)
-	if err = s.released(r.Context(), caller(r), rt, err); err != nil {
+	if err = s.released(r.Context(), caller(r), rt, rt.b.Stop(r.Context(), rt.acct, kind)); err != nil {
 		s.refuse(w, r, err)
 		return
 	}

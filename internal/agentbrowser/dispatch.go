@@ -12,14 +12,12 @@ import (
 )
 
 type Computers interface {
+	Locations
 	BrowserNode(ctx context.Context, user, workspace int64) (browser.Computer, bool, error)
 	BrowserRemote(ctx context.Context, user, workspace, node int64) (browser.Browsers, error)
 }
 
-func (s *Service) WithNodes(n interface {
-	Locations
-	Computers
-}) *Service {
+func (s *Service) WithNodes(n Computers) *Service {
 	s.locs, s.comps = n, n
 	return s
 }

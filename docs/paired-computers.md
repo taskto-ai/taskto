@@ -921,7 +921,9 @@ runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/ma
   identity again immediately before the request is sent and once more when the reply has been read, and
   drops the reply if any changed (`browser_location_changed`). A tunnel lost mid-call is
   `browser_node_offline`, and for a tool that changes the page the answer says the action may or may not
-  have happened. A computer's reply is untrusted: one JSON value of the route's own shape, at most 64
+  have happened, unless the call never reached the computer (it waited for a free slot of the tunnel and
+  the tunnel was lost first). A call that waited for a slot has its choice, workspace access and tunnel
+  checked again before its body is sent, and the computer does nothing for a call that fails that check. A computer's reply is untrusted: one JSON value of the route's own shape, at most 64
   tabs, text with control characters removed, non-web tabs reduced to their scheme, and its error text is
   never shown (a fixed text per code). Limits: a call already running when access to a workspace is
   revoked on a tunnel that stays up ends only at its reply or its deadline, and its result is dropped; and

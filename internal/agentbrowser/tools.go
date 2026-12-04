@@ -160,14 +160,14 @@ func toolError(ctx context.Context, name string, err error, computer bool) error
 	var nu notUsable
 	var moved *browser.Withdrawn
 	maybe := ""
-	if computer && name != "browser_tabs" && name != "browser_snapshot" {
+	if computer && name != "browser_tabs" && name != "browser_snapshot" && (!errors.As(err, &moved) || moved.Sent) {
 		maybe = unconfirmed
 	}
 	switch {
 	case errors.As(err, &bad):
 		return refuse(http.StatusBadRequest, "%s", err.Error())
 	case errors.As(err, &coded):
-		if !errors.As(err, &moved) || !moved.Sent {
+		if !errors.As(err, &moved) {
 			maybe = ""
 		}
 		return &agenttools.Refusal{Status: coded.Status, Message: coded.Msg + maybe, Code: coded.Code}

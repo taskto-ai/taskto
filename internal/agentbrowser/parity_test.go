@@ -103,6 +103,21 @@ func TestAClickWhoseTabVanishedAfterItIsUnconfirmed(t *testing.T) {
 	}
 }
 
+func TestACallTheComputerNeverReceivedHasNoUnconfirmedNote(t *testing.T) {
+	d := newDispatchEnv(t)
+	d.comp.doErr = &browser.Withdrawn{Err: browser.ErrNodeOffline}
+	_, err := d.call("browser_click", `{"tab":"T1","ref":"e1"}`)
+	var r *agenttools.Refusal
+	if !errors.As(err, &r) || r.Code != apierr.CodeBrowserNodeOffline || strings.Contains(r.Message, "may or may not have happened") {
+		t.Errorf("%v, want the offline answer for a call that was never sent", err)
+	}
+	d.comp.doErr = &browser.Withdrawn{Err: browser.ErrNodeOffline, Sent: true}
+	_, err = d.call("browser_click", `{"tab":"T1","ref":"e1"}`)
+	if !errors.As(err, &r) || !strings.Contains(r.Message, "may or may not have happened") {
+		t.Errorf("%v, want an unconfirmed outcome for a call that was sent", err)
+	}
+}
+
 func TestEachPageChangingToolHasTheUnconfirmedNoteWhenItFailsAfterTheSend(t *testing.T) {
 	d := newDispatchEnv(t)
 	d.comp.doErr = browser.ErrNodeFailed
