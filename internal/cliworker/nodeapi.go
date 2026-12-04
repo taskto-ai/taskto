@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 	"time"
 	"unicode"
@@ -36,6 +37,7 @@ var (
 	ErrReplyTooLarge   = fmt.Errorf("%w: too large", ErrBadReply)
 	ErrRequestTooLarge = errors.New("the request is too large to send")
 	ErrRedirect        = fmt.Errorf("%w: it redirected", ErrBadReply)
+	ErrNotNodeStart    = errors.New("a paired computer starts a turn only through StartNodeTurn")
 )
 
 type NodeCLI struct {
@@ -100,6 +102,8 @@ func (s NodeTurnSpec) TurnSpec() TurnSpec {
 
 func (s NodeTurnSpec) Check() error {
 	switch {
+	case !s.CLI.Valid():
+		return errors.New("this CLI does not run on a paired computer")
 	case s.TTLMillis <= 0 || s.TTLMillis > int64(MaxTurnTTL/time.Millisecond):
 		return errors.New("invalid time to live")
 	case s.CLI == Codex && s.FallbackSession != "":
@@ -113,7 +117,7 @@ func (s NodeTurnSpec) Check() error {
 }
 
 type NodeStartReply struct {
-	Attached bool `json:"attached"`
+	Attached *bool `json:"attached"`
 }
 
 type NodeTurnSummary struct {
@@ -139,7 +143,7 @@ type NodeEventsPage struct {
 }
 
 type NodeStopReply struct {
-	Over bool `json:"over"`
+	Over *bool `json:"over"`
 }
 
 type NodeToolsToken struct {
@@ -170,13 +174,13 @@ func DecodeStrict(r io.Reader, limit int64, v any) error {
 }
 
 func decodeStrictBytes(data []byte, v any) error {
-	if err := refuseDuplicateKeys(data); err != nil {
+	if err := checkKeys(data, reflect.TypeOf(v)); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadReply, err)
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		return fmt.Errorf("%w: %w", ErrBadReply, err)
+		return fmt.Errorf("%w: it does not match the contract", ErrBadReply)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return fmt.Errorf("%w: data after the value", ErrBadReply)
@@ -184,49 +188,110 @@ func decodeStrictBytes(data []byte, v any) error {
 	return nil
 }
 
-func refuseDuplicateKeys(data []byte) error {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	return walkKeys(dec, 0)
+var (
+	errNotJSON   = errors.New("it is not valid JSON")
+	errTooDeep   = errors.New("it is nested too deeply")
+	errDuplicate = errors.New("a field is named twice")
+	errNotNamed  = errors.New("a field the contract does not name")
+)
+
+var unmarshalerType = reflect.TypeFor[json.Unmarshaler]()
+
+func checkKeys(data []byte, t reflect.Type) error {
+	return walkKeys(json.NewDecoder(bytes.NewReader(data)), t, 0)
 }
 
-func walkKeys(dec *json.Decoder, depth int) error {
+func indirect(t reflect.Type) reflect.Type {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t
+}
+
+func exactFields(t reflect.Type, into map[string]reflect.Type) {
+	for i := range t.NumField() {
+		f := t.Field(i)
+		tag := f.Tag.Get("json")
+		name, _, _ := strings.Cut(tag, ",")
+		switch {
+		case tag == "-":
+		case f.Anonymous && name == "" && indirect(f.Type).Kind() == reflect.Struct:
+			exactFields(indirect(f.Type), into)
+		case !f.IsExported():
+		case name == "":
+			into[f.Name] = f.Type
+		default:
+			into[name] = f.Type
+		}
+	}
+}
+
+func walkKeys(dec *json.Decoder, t reflect.Type, depth int) error {
 	tok, err := dec.Token()
 	if err != nil {
-		return err
+		return errNotJSON
 	}
 	delim, ok := tok.(json.Delim)
 	if !ok {
 		return nil
 	}
 	if depth > 32 {
-		return errors.New("nested too deeply")
+		return errTooDeep
 	}
+	t = indirect(t)
 	if delim == '[' {
+		var elem reflect.Type
+		if t != nil && (t.Kind() == reflect.Slice || t.Kind() == reflect.Array) {
+			elem = t.Elem()
+		}
 		for dec.More() {
-			if err := walkKeys(dec, depth+1); err != nil {
+			if err := walkKeys(dec, elem, depth+1); err != nil {
 				return err
 			}
 		}
-		_, err = dec.Token()
-		return err
+		if _, err := dec.Token(); err != nil {
+			return errNotJSON
+		}
+		return nil
+	}
+	var fields map[string]reflect.Type
+	var elem reflect.Type
+	if t != nil {
+		switch {
+		case t.Kind() == reflect.Struct && !reflect.PointerTo(t).Implements(unmarshalerType):
+			fields = map[string]reflect.Type{}
+			exactFields(t, fields)
+		case t.Kind() == reflect.Map:
+			elem = t.Elem()
+		}
 	}
 	seen := map[string]bool{}
 	for dec.More() {
 		key, err := dec.Token()
 		if err != nil {
-			return err
+			return errNotJSON
 		}
 		name := foldKey(key.(string))
 		if seen[name] {
-			return fmt.Errorf("duplicate field %q", name)
+			return errDuplicate
 		}
 		seen[name] = true
-		if err := walkKeys(dec, depth+1); err != nil {
+		next := elem
+		if fields != nil {
+			ft, ok := fields[key.(string)]
+			if !ok {
+				return errNotNamed
+			}
+			next = ft
+		}
+		if err := walkKeys(dec, next, depth+1); err != nil {
 			return err
 		}
 	}
-	_, err = dec.Token()
-	return err
+	if _, err := dec.Token(); err != nil {
+		return errNotJSON
+	}
+	return nil
 }
 
 func foldKey(s string) string {

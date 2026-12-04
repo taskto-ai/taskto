@@ -47,7 +47,7 @@ type NodeEventGuard struct {
 	text       int
 	sessionSeq int
 	codexID    string
-	done       bool
+	doneSeq    int
 	dropped    int
 }
 
@@ -72,8 +72,9 @@ func (g *NodeEventGuard) Page(after int, p NodeEventsPage) ([]Event, error) {
 	}
 	out := make([]Event, 0, len(p.Events))
 	events, text, dropped := 0, 0, 0
+	pin := codexPin{seq: g.sessionSeq, id: g.codexID}
 	for _, e := range p.Events {
-		kept, ok, err := g.event(e)
+		kept, ok, err := g.event(e, &pin)
 		if err != nil {
 			return nil, err
 		}
@@ -96,7 +97,10 @@ func (g *NodeEventGuard) Page(after int, p NodeEventsPage) ([]Event, error) {
 		g.events += events
 		g.text += text
 		g.dropped += dropped
-		g.done = g.done || p.Done
+		g.sessionSeq, g.codexID = pin.seq, pin.id
+		if p.Done && g.doneSeq == 0 {
+			g.doneSeq = g.counted
+		}
 	}
 	return out, nil
 }
@@ -120,9 +124,17 @@ func checkPageShape(after int, p NodeEventsPage) error {
 	return nil
 }
 
-func (g *NodeEventGuard) event(e Event) (Event, bool, error) {
-	if g.done && e.Seq > g.counted {
+type codexPin struct {
+	seq int
+	id  string
+}
+
+func (g *NodeEventGuard) event(e Event, pin *codexPin) (Event, bool, error) {
+	if g.doneSeq != 0 && e.Seq > g.doneSeq {
 		return Event{}, false, fmt.Errorf("%w: events after done", ErrEventPage)
+	}
+	if g.doneSeq != 0 && (e.Type == EventDone) != (e.Seq == g.doneSeq) {
+		return Event{}, false, fmt.Errorf("%w: the finished page changed", ErrEventPage)
 	}
 	if !eventTypes[e.Type] {
 		return Event{}, false, nil
@@ -133,7 +145,7 @@ func (g *NodeEventGuard) event(e Event) (Event, bool, error) {
 	out := Event{Seq: e.Seq, Type: e.Type, Text: e.Text}
 	switch e.Type {
 	case EventSession:
-		if !g.sessionOK(e) {
+		if !g.sessionOK(e, pin) {
 			return Event{}, false, nil
 		}
 		out.Session = e.Session
@@ -165,16 +177,16 @@ func (g *NodeEventGuard) event(e Event) (Event, bool, error) {
 	return out, true, nil
 }
 
-func (g *NodeEventGuard) sessionOK(e Event) bool {
+func (g *NodeEventGuard) sessionOK(e Event, pin *codexPin) bool {
 	if !sessionPattern.MatchString(e.Session) {
 		return false
 	}
 	if g.cli == Codex {
-		if g.sessionSeq != 0 && (g.sessionSeq != e.Seq || g.codexID != e.Session) {
+		if pin.seq != 0 && (pin.seq != e.Seq || pin.id != e.Session) {
 			return false
 		}
 		if e.Seq > g.counted {
-			g.sessionSeq, g.codexID = e.Seq, e.Session
+			pin.seq, pin.id = e.Seq, e.Session
 		}
 		return true
 	}

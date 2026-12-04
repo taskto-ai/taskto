@@ -56,7 +56,10 @@ func (c *Remote) StartNodeTurn(ctx context.Context, spec NodeTurnSpec) (bool, er
 	if err := c.doLimit(ctx, acct, http.MethodPost, "/turns", spec, &out, defaultLimit, NodeMaxStartBody); err != nil {
 		return false, err
 	}
-	return out.Attached, nil
+	if out.Attached == nil {
+		return false, fmt.Errorf("%w: no answer to the start", ErrBadReply)
+	}
+	return *out.Attached, nil
 }
 
 func (c *Remote) NodeTurns(ctx context.Context, a cliowner.Account) ([]NodeTurnSummary, error) {
@@ -105,7 +108,10 @@ func (c *Remote) StopNodeTurn(ctx context.Context, a cliowner.Account, id string
 	if err := c.doLimit(ctx, a, http.MethodPost, turnPath(a, id, "/stop"), nil, &out, defaultLimit, 0); err != nil {
 		return false, err
 	}
-	return out.Over, nil
+	if out.Over == nil {
+		return false, fmt.Errorf("%w: no answer to the stop", ErrBadReply)
+	}
+	return *out.Over, nil
 }
 
 func (c *Remote) SwapToolsToken(ctx context.Context, a cliowner.Account, id string, t NodeToolsToken) error {

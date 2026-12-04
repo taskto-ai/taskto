@@ -617,6 +617,9 @@ func (c *Remote) Authority(ctx context.Context) (Authority, error) {
 }
 
 func (c *Remote) StartTurn(spec TurnSpec) (*RemoteTurn, bool, error) {
+	if c.strict {
+		return nil, false, ErrNotNodeStart
+	}
 	ctx, cancel := quick()
 	defer cancel()
 	var out struct {
