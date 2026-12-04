@@ -174,6 +174,17 @@ func NewHandler(m *Manager) http.Handler {
 			return
 		}
 		defer conn.Close()
+		bridged := make(chan struct{})
+		defer close(bridged)
+		if ended, ok := live.(interface{ Done() <-chan struct{} }); ok {
+			go func() {
+				select {
+				case <-ended.Done():
+					_ = conn.Close()
+				case <-bridged:
+				}
+			}()
+		}
 		_ = conn.SetDeadline(time.Time{})
 		if _, err := io.WriteString(conn, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: "+upgradeProtocol+"\r\n\r\n"); err != nil {
 			return

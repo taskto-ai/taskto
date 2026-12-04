@@ -207,8 +207,10 @@ host are not), and the CLI worker's own part is a later change, so a routed star
   exits: its live views are closed, a live view still dialling is cancelled, and Chromium's whole
   process group is stopped before the port is released. A start that can't do all of this fails,
   and it returns only after everything it started has stopped, so it never leaves a browser without
-  the route; a start whose relay died or that was stopped while it ran is a failure too. The errors
-  of the route's setup are closed (`the route could not start`); the detail goes to the server's log.
+  the route; a start whose relay died or that was stopped while it ran is a failure too. Whatever
+  fails in a routed start, the requester gets one closed message (`the browser could not start with
+  its route`); the detail goes to the server's log. A live view's connection to the worker is closed
+  with the session, even when its client has stopped reading.
 - The secret reaches the relay only through the host (`ProcSpec.Route`, which is never in the
   helper's JSON), and is cleared from the manager once the relay has it.
 - A worker says whether it can route (`GET /browser/route`), and the server's `Remote` asks before it

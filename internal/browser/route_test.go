@@ -59,6 +59,7 @@ type routeFake struct {
 	mode      string
 	uid       int
 	failRoute error
+	failVNC   error
 	child     bool
 	delayVNC  time.Duration
 	vncAt     chan struct{}
@@ -86,6 +87,9 @@ func (h *routeFake) DialVNC(ctx context.Context, a cliowner.Account) (io.ReadWri
 func (h *routeFake) Start(a cliowner.Account, spec ProcSpec, extra []*os.File) (*exec.Cmd, error) {
 	if spec.Program == Route && h.failRoute != nil {
 		return nil, h.failRoute
+	}
+	if spec.Program == X11vnc && h.failVNC != nil {
+		return nil, h.failVNC
 	}
 	if spec.Program == X11vnc && h.vncAt != nil {
 		h.vncOnce.Do(func() { close(h.vncAt) })
@@ -834,14 +838,105 @@ func TestAStopDuringARoutedStartIsNotASuccess(t *testing.T) {
 	m := NewManager(Config{Host: h})
 	t.Cleanup(m.Close)
 	ctx := context.Background()
-	started := make(chan error, 1)
-	go func() { started <- m.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))) }()
+	type result struct {
+		err   error
+		clean bool
+	}
+	started := make(chan result, 1)
+	go func() {
+		err := m.Start(ctx, acct(1), Personal, WithRoute(secretOf(1)))
+		started <- result{err, h.count(t, "exit") == h.count(t, "start")}
+	}()
 	<-h.vncAt
-	if err := m.Stop(ctx, acct(1), Personal); err != nil {
+	go func() { _ = m.Stop(ctx, acct(1), Personal) }()
+	waitFor(t, "the stop to take the session", func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.sessions[key{acct(1).Identity, Personal}] == nil
+	})
+	res := <-started
+	if res.err == nil {
+		t.Error("a start that was stopped reported success")
+	}
+	if !res.clean {
+		t.Errorf("Start returned with a browser still running: %v", h.logLines(t))
+	}
+}
+
+func TestAdmissionRefusesASessionWhoseRelayHasExited(t *testing.T) {
+	h := newRouteFake(t, "")
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	want, err := routeOf([]StartOption{WithRoute(secretOf(1))})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := <-started; err == nil {
-		t.Error("a start that was stopped reported success")
+	exited, ready := make(chan struct{}), make(chan struct{})
+	close(exited)
+	close(ready)
+	a := acct(1)
+	k := key{a.Identity, Personal}
+	s := &session{key: k, acct: a, ready: ready, ended: make(chan struct{}), gone: make(chan struct{}), lastUse: time.Now(), route: want, waits: []chan struct{}{exited}}
+	m.mu.Lock()
+	m.sessions[k] = s
+	m.mu.Unlock()
+	if _, err := m.session(context.Background(), a, Personal, true, want); !errors.Is(err, ErrNotRunning) {
+		t.Errorf("a session whose relay exited was admitted: %v", err)
+	}
+}
+
+func TestAPausedLiveClientDoesNotKeepAnEndedSessionOpen(t *testing.T) {
+	h := newRouteFake(t, "")
+	h.vnc = func(c io.ReadWriteCloser) {
+		_, _ = c.Write(make([]byte, 32<<20))
+		_, _ = io.Copy(io.Discard, c)
+	}
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	dir, err := os.MkdirTemp("", "rt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "w.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handled := make(chan struct{}, 1)
+	worker := NewHandler(m)
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		worker.ServeHTTP(w, r)
+		handled <- struct{}{}
+	}), ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	if err := m.Start(context.Background(), acct(1), Personal, WithRoute(secretOf(1))); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	request := "GET /browser/users/1/routed/live HTTP/1.1\r\nHost: x\r\nX-Taskto-Identity: " + acct(1).Identity + "\r\nX-Taskto-Route: " + base64.StdEncoding.EncodeToString(secretOf(1)) + "\r\nConnection: Upgrade\r\nUpgrade: taskto-rfb\r\n\r\n"
+	if _, err := io.WriteString(conn, request); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+	killRelay(t, h)
+	select {
+	case <-handled:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the live view's bridge outlived its session")
 	}
 }
 
@@ -888,8 +983,33 @@ func TestARouteSetupFailureCarriesNoDetail(t *testing.T) {
 	if strings.Contains(err.Error(), marker) {
 		t.Errorf("the error carries the host's text: %v", err)
 	}
-	if !errors.Is(err, errRouteSetup) {
+	if !errors.Is(err, errRoutedStart) {
 		t.Errorf("not the closed error: %v", err)
+	}
+}
+
+func TestAHostErrorOfALaterRoutedStartStepCarriesNoDetail(t *testing.T) {
+	const marker = "fake-host.invalid"
+	h := newRouteFake(t, "")
+	h.failVNC = errors.New("dial " + marker)
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	c, _ := serveRouteRemote(t, m)
+	for name, start := range map[string]func() error{
+		"the manager": func() error {
+			return m.Start(context.Background(), acct(1), Personal, WithRoute(secretOf(1)))
+		},
+		"the worker": func() error {
+			return c.Start(context.Background(), acct(1), Personal, WithRoute(secretOf(1)))
+		},
+	} {
+		err := start()
+		if err == nil {
+			t.Fatalf("%s: the browser started", name)
+		}
+		if strings.Contains(err.Error(), marker) {
+			t.Errorf("%s: the error carries the host's text: %v", name, err)
+		}
 	}
 }
 

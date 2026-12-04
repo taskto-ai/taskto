@@ -377,7 +377,7 @@ func (m *Manager) OpenLive(ctx context.Context, a cliowner.Account, opts ...Star
 		m.mu.Unlock()
 		return nil, fmt.Errorf("the live view: %w", err)
 	}
-	lc := &liveConn{ReadWriteCloser: conn}
+	lc := &liveConn{ReadWriteCloser: conn, closed: make(chan struct{})}
 	lc.release = func() {
 		cancelDial()
 		m.mu.Lock()
@@ -404,10 +404,16 @@ type liveConn struct {
 	io.ReadWriteCloser
 	once    sync.Once
 	release func()
+	closed  chan struct{}
 }
 
+func (c *liveConn) Done() <-chan struct{} { return c.closed }
+
 func (c *liveConn) Close() error {
-	c.once.Do(c.release)
+	c.once.Do(func() {
+		c.release()
+		close(c.closed)
+	})
 	return c.ReadWriteCloser.Close()
 }
 
@@ -503,19 +509,22 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 		return nil, ctx.Err()
 	}
 	m.mu.Lock()
+	if s.route != nil && s.err == nil && isClosed(s.routeExit()) {
+		m.endLocked(s)
+	}
 	superseded, ending := s.superseded, s.ending
 	m.mu.Unlock()
 	if superseded {
 		return nil, ErrRouteChanged
 	}
-	if s.err != nil {
-		if s.route != nil {
-			select {
-			case <-s.ended:
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			}
+	if s.route != nil && (s.err != nil || ending) {
+		select {
+		case <-s.ended:
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
+	}
+	if s.err != nil {
 		return nil, s.err
 	}
 	if s.route != nil && ending {
@@ -607,12 +616,12 @@ func (m *Manager) launch(ctx context.Context, s *session, prev []*session) {
 	if err == nil {
 		err = m.start(ctx, s)
 	}
-	if err == nil && isClosed(s.routeExit()) {
-		err = errors.New("the route exited")
-	}
 	if err != nil {
 		slog.Warn("browser: could not start", "user", s.acct.User, "browser", s.key.kind, "err", err)
 		s.err = fmt.Errorf("the browser could not start: %w", err)
+		if s.route != nil {
+			s.err = errRoutedStart
+		}
 		close(s.ready)
 		m.mu.Lock()
 		m.endLocked(s)
@@ -644,8 +653,7 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 	if s.route != nil {
 		var err error
 		if link, err = m.startRoute(s); err != nil {
-			slog.Warn("browser: the route could not start", "user", acct.User, "err", err)
-			return errRouteSetup
+			return fmt.Errorf("starting the route: %w", err)
 		}
 		defer link.close()
 		port = link.port
