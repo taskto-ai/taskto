@@ -158,6 +158,9 @@ func (s *Service) Call(ctx context.Context, user, conversation int64, name strin
 
 func toolError(ctx context.Context, name string, err error) error {
 	var bad *browser.BadAction
+	if f, ok := routeFailure(err); ok {
+		return &agenttools.Refusal{Status: f.status, Message: f.message, Code: f.code}
+	}
 	switch {
 	case errors.As(err, &bad):
 		return refuse(http.StatusBadRequest, "%s", err.Error())

@@ -94,6 +94,7 @@ var schemas = map[string]map[string]kind{
 	NodeWorkspacesChanged: {"allowed": boolean},
 
 	BrowserLocationChanged: {"on_computer": boolean},
+	BrowserRouteChanged:    {"routed": boolean},
 	SetupCompleted:         {},
 	LoginSucceeded:         {"method": oneOf("password")},
 	LoginFailed:            {"method": oneOf("password"), "reason": oneOf("unknown_account", "no_password", "wrong_password", "wrong_code", "account_disabled")},

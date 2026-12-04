@@ -317,6 +317,7 @@ ever recorded ([audit.md](audit.md)), and a refused request records none:
 | `node_removed` | a node is removed or rejected (`confirmed`: yes or no) | none |
 | `node_workspaces_changed` | the workspaces a node may serve change (`allowed`: yes or no) | each workspace that changed, so its admins see it |
 | `node_options_changed` | an option of the node changes (`home_connection`) | none |
+| `browser_route_changed` | the person sends their server-side browser's traffic through a computer's home connection or back to the server's address (`routed`: yes or no; the target is the computer chosen, or the one left) | none |
 | `browser_location_changed` | the person moves their agent browser to a computer or back to the server (`on_computer`: yes or no; the target is the computer chosen, or the one left) | none |
 
 A new target type `node` joins `audit.TargetUser` and the others, with its creation time from the
@@ -1035,8 +1036,8 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
 
 A person whose sites only work from their home address can send the **server-side** agent browser's
 traffic out through their node. It is for conversations that still run on the server's worker: a
-browser on a node is already at home. It is **off by default**, per person, per node, set in
-Settings and audited (`node_options_changed`).
+browser on a node is already at home. It is **off by default**, per person, per person (one
+computer at most), set in Settings with the password again and audited (`browser_route_changed`).
 
 - **On the node:** the same forward proxy (`CONNECT` and plain `http://` requests) and the same
   `egress` policy as the Chrome filter: public addresses only, with `--allow-lan` as the node-local

@@ -130,6 +130,7 @@ func Roots() []Root {
 		root[nodes.NodeList]("NodeList"),
 		root[nodes.Node]("ComputerNode"),
 		root[browser.Location]("BrowserLocation"),
+		root[browser.RouteStatus]("BrowserRouteStatus"),
 		root[agentbrowser.Status]("BrowserStatus"),
 
 		root[skills.Skill]("Skill"),

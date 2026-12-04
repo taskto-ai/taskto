@@ -244,7 +244,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return err
 	}
 	defer func() { stuck.note("the CLI workers' proxy", stopCLI()) }()
-	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts)
+	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, sqlDB)
 	defer stopBrowsers()
 
 	spaces := access.New(sqlDB, nil)

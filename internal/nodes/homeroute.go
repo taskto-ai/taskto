@@ -317,3 +317,13 @@ func (s *Service) RevokeHome(user int64) {
 func (s *Service) revokeHomeNode(user, node int64) {
 	s.home.revoke(func(g *homeGrant) bool { return g.user == user && g.node == node })
 }
+
+func (m *homeRoute) nodeOf(user int64) (int64, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	g := m.byUser[user]
+	if g == nil {
+		return 0, false
+	}
+	return g.node, true
+}
