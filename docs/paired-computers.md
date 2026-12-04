@@ -948,7 +948,7 @@ Settings and audited (`node_options_changed`).
   `POST /node/connect` is refused while the first tunnel answers, and taken once it does not;
   removal, a disabled account, a deletion request and the admins' switch each close it; a protocol
   mismatch is refused from both sides; a request with an `Origin` header is refused.
-- **No state change on a GET** (`TestTunnelGetChangesNothing`): a snapshot of the database **and
+- **No state change on a GET** (`TestTunnelUpgradeRefusalsChangeNothingAndTheSuccessChangesOnlyTheConnection`): a snapshot of the database **and
   of the in-memory registry and tickets** (each reservation's node, ticket hash and deadline; the
   slot's connection is the live subscription and is not part of an entry) is taken before and after
   a valid `GET /node/tunnel`, and after each refused one: without a ticket, with an expired one,
