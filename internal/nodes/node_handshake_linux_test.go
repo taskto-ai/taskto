@@ -21,7 +21,7 @@ func runHandshakeFixture() {
 		os.Exit(2)
 	}
 	switch behaviour := os.Getenv(handshakeFixtureEnv); behaviour {
-	case "gate", "bad frame", "trailing byte", "silence":
+	case "gate", "bad pin", "no pin", "bad frame", "trailing byte", "silence":
 		if err := sendAuthByte(3, gateAuthByte, time.Now().Add(5*time.Second)); err != nil {
 			os.Exit(3)
 		}
@@ -46,11 +46,24 @@ func runHandshakeFixture() {
 			os.Exit(6)
 		}
 		n, err := unix.Read(3, b[:])
+		accepted := behaviour == "gate" || behaviour == "bad pin" || behaviour == "no pin"
 		switch {
-		case behaviour == "gate" && (err != nil || n != 1 || b[0] != nodeAuthByte):
+		case accepted && (err != nil || n != 1 || b[0] != nodeAuthByte):
 			os.Exit(7)
-		case behaviour != "gate" && n > 0:
+		case !accepted && n > 0:
 			os.Exit(8)
+		}
+		pin := encodePinFrame(testAccount)
+		switch behaviour {
+		case "gate":
+			if _, err := unix.Write(3, pin); err != nil {
+				os.Exit(9)
+			}
+		case "bad pin":
+			pin[0] ^= 1
+			if _, err := unix.Write(3, pin); err != nil {
+				os.Exit(9)
+			}
 		}
 	case "reflect":
 		if err := sendAuthByte(3, nodeAuthByte, time.Now().Add(5*time.Second)); err != nil {
@@ -109,6 +122,8 @@ func TestNodeHandshake(t *testing.T) {
 		edit                  func(*gateIdentity)
 	}{
 		{name: "matching gate", behaviour: "gate", want: "the link to the gate closed"},
+		{name: "gate sends a bad pin", behaviour: "bad pin", want: "read the paired account: the gate sent a pairing pin the node cannot use"},
+		{name: "gate sends no pin", behaviour: "no pin", want: "read the paired account: EOF"},
 		{name: "wrong pid", behaviour: "silence", want: "gate identity mismatch", edit: func(id *gateIdentity) { id.PID++ }},
 		{name: "wrong uid", behaviour: "silence", want: "gate identity mismatch", edit: func(id *gateIdentity) { id.UID++ }},
 		{name: "wrong gid", behaviour: "silence", want: "gate identity mismatch", edit: func(id *gateIdentity) { id.GID++ }},

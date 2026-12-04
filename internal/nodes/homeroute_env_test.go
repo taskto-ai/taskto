@@ -154,7 +154,7 @@ func (e *homeEnv) tunnelWith(user, node int64, wrap func(http.Handler) http.Hand
 		e.t.Fatal(err)
 	}
 	current := e.s.reg.Current(node)
-	res, _, err := e.s.reg.Reserve(node, user, current)
+	res, _, err := e.s.reg.ReserveFor(node, user, e.identity(user), current)
 	if err != nil {
 		e.t.Fatal(err)
 	}

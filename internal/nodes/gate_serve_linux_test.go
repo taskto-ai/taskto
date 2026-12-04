@@ -35,10 +35,11 @@ func (discardCloser) Write(p []byte) (int, error) { return len(p), nil }
 func (discardCloser) Close() error                { return nil }
 
 func TestTheGateWaitsForTheForwardingCopiesWhenThePairingPipesEndFirst(t *testing.T) {
-	record := gateRecord{credential: testCredential(), server: "https://taskto.example"}
+	record := gateRecord{credential: testCredential(), server: "https://taskto.example", account: testAccount}
 	tunnelNear, tunnelFar := net.Pipe()
 	peerNear, peerFar := net.Pipe()
 	defer func() { _ = tunnelFar.Close(); _ = peerFar.Close() }()
+	go func() { _, _ = io.ReadFull(peerFar, make([]byte, pinFrameLen)) }()
 	hold := make(chan struct{})
 	tunnel := &heldConn{Conn: tunnelNear, hold: hold}
 	peer := &heldConn{Conn: peerNear, hold: hold}

@@ -35,6 +35,7 @@ type tunnelEnv struct {
 	*fixture
 	srv     *httptest.Server
 	node    PairedNode
+	live    *liveNode
 	pauses  sync.Map
 	elapsed atomic.Int64
 }

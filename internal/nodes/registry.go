@@ -11,7 +11,23 @@ import (
 	"time"
 )
 
+const IdentityHeader = "X-Taskto-Identity"
+
 var ErrTunnelBusy = errors.New("nodes: tunnel busy")
+
+type NodeClient struct {
+	conn     *http.ClientConn
+	identity string
+}
+
+func (c *NodeClient) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	if req.Header == nil {
+		req.Header = make(http.Header)
+	}
+	req.Header.Set(IdentityHeader, c.identity)
+	return c.conn.RoundTrip(req)
+}
 
 const tunnelTicketLifetime = 30 * time.Second
 const maxTunnelReservations = 1024
@@ -27,6 +43,7 @@ type Reservation struct {
 	registry *Registry
 	node     int64
 	user     int64
+	identity string
 	ticket   [sha256.Size]byte
 	deadline time.Time
 	conn     io.Closer
@@ -44,6 +61,10 @@ func NewRegistry() *Registry {
 }
 
 func (r *Registry) Reserve(node, user int64, replace *Reservation) (*Reservation, string, error) {
+	return r.ReserveFor(node, user, "", replace)
+}
+
+func (r *Registry) ReserveFor(node, user int64, identity string, replace *Reservation) (*Reservation, string, error) {
 	var raw [16]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		return nil, "", err
@@ -59,7 +80,7 @@ func (r *Registry) Reserve(node, user int64, replace *Reservation) (*Reservation
 		r.mu.Unlock()
 		return nil, "", ErrTunnelBusy
 	}
-	entry := &Reservation{registry: r, node: node, user: user, ticket: sha256.Sum256([]byte(ticket)), joined: make(chan struct{}), done: make(chan struct{})}
+	entry := &Reservation{registry: r, node: node, user: user, identity: identity, ticket: sha256.Sum256([]byte(ticket)), joined: make(chan struct{}), done: make(chan struct{})}
 	if old == nil {
 		r.installLocked(entry)
 		r.mu.Unlock()
@@ -85,11 +106,23 @@ func (r *Registry) Current(node int64) *Reservation {
 	return r.entries[node]
 }
 
-func (r *Registry) Client(user, node int64) *http.ClientConn {
+func (r *Registry) ForUser(user int64) []*Reservation {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if e := r.entries[node]; e != nil && e.user == user && !e.closing {
-		return e.client
+	var out []*Reservation
+	for _, e := range r.entries {
+		if e.user == user {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (r *Registry) Client(user, node int64) *NodeClient {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e := r.entries[node]; e != nil && e.user == user && !e.closing && e.client != nil {
+		return &NodeClient{conn: e.client, identity: e.identity}
 	}
 	return nil
 }
@@ -157,10 +190,13 @@ func (e *Reservation) Conn() io.Closer {
 	return e.conn
 }
 
-func (e *Reservation) Client() *http.ClientConn {
+func (e *Reservation) Client() *NodeClient {
 	e.registry.mu.Lock()
 	defer e.registry.mu.Unlock()
-	return e.client
+	if e.client == nil {
+		return nil
+	}
+	return &NodeClient{conn: e.client, identity: e.identity}
 }
 
 func (e *Reservation) SetClient(client *http.ClientConn) bool {

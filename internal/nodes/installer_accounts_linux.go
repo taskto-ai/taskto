@@ -23,7 +23,14 @@ func provisionInstallerAccountsAt(name, accountsPath, metadataPath string) error
 	if err != nil {
 		return err
 	}
-	return provisionSupervisorMetadataAt(metadataPath, selected)
+	witness, err := captureAccountWitness(name, selected.NodeHome, selected.NodeUID)
+	if err != nil {
+		return err
+	}
+	if err := provisionSupervisorMetadataAt(metadataPath, selected); err != nil {
+		return err
+	}
+	return provisionAccountWitnessAt(filepath.Join(filepath.Dir(metadataPath), filepath.Base(accountWitnessPath)), witness)
 }
 
 func resolveInstallerAccounts(name, accountsPath string) (supervisorMetadata, error) {

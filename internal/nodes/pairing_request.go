@@ -46,7 +46,7 @@ func (r pairRequest) validate() error {
 }
 
 func validPairServer(server string) error {
-	if strings.Contains(server, "#") || len(server) > gateRecordLimit-pairCredentialLength-2 {
+	if strings.Contains(server, "#") || len(server) > gateRecordLimit-pairCredentialLength-2-gateRecordAccountBytes {
 		return errPairRequest
 	}
 	u, err := url.Parse(server)

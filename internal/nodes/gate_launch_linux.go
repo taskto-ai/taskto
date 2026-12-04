@@ -30,7 +30,7 @@ func prepareGateChildAt(ctx context.Context, gateUID, gateGID, nodeUID, nodeGID 
 	if err != nil {
 		return nil, fmt.Errorf("gate launch metadata: %w", err)
 	}
-	if metadata != (supervisorMetadata{gateUID, gateGID, nodeUID, nodeGID, home}) {
+	if !metadata.launches(gateUID, gateGID, nodeUID, nodeGID, home) {
 		return nil, errors.New("gate launch metadata mismatch")
 	}
 	fd := int(socket.Fd())

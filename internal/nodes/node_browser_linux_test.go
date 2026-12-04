@@ -111,10 +111,13 @@ func TestNodeServesTheBrowserOnlyOverTheLinkForThePairedAccount(t *testing.T) {
 	probe := &factoryProbe{}
 	opts := NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, Browsers: probe.factory(b), Display: func() ([]string, error) { return nil, nil }}
 	link, _ := serveOptions(t, opts)
-	if status, _ := link.doWith(t, http.MethodGet, "/health", "", nil); status != http.StatusOK {
+	paired := map[string]string{"X-Taskto-Identity": nodeTestIdentity}
+	if status, _ := link.doWith(t, http.MethodGet, "/health", "", nil); status != http.StatusNotFound {
+		t.Fatalf("health without the identity %d", status)
+	}
+	if status, _ := link.doWith(t, http.MethodGet, "/health", "", paired); status != http.StatusOK {
 		t.Fatalf("health %d", status)
 	}
-	paired := map[string]string{"X-Taskto-Identity": nodeTestIdentity}
 	if status, body := link.doWith(t, http.MethodGet, "/browser/users/7", "", paired); status != http.StatusOK || !strings.Contains(body, `"personal"`) {
 		t.Fatalf("%d %s", status, body)
 	}
@@ -289,7 +292,7 @@ func TestBrowsersCloseOnSIGTERMWhenTheNodeWatchesSignals(t *testing.T) {
 	probe := &factoryProbe{}
 	opts := NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, Browsers: probe.factory(&countedBrowsers{}), watchSignals: true}
 	link, _ := serveOptions(t, opts)
-	if status, _ := link.doWith(t, http.MethodGet, "/health", "", nil); status != http.StatusOK {
+	if status, _ := link.doWith(t, http.MethodGet, "/health", "", map[string]string{"X-Taskto-Identity": nodeTestIdentity}); status != http.StatusOK {
 		t.Fatalf("health %d", status)
 	}
 	if err := unix.Kill(os.Getpid(), unix.SIGTERM); err != nil {

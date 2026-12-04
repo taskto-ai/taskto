@@ -166,6 +166,7 @@ func (s *Service) handleDeleteOwn(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.InfoContext(r.Context(), "an account was deleted by its person; it is purged after the grace period", "user_id", u.ID)
 	s.endLive(u.ID, "")
+	s.accountEnded(u.ID)
 	writeJSON(w, http.StatusAccepted, DeletionReply{PurgeAt: stamp(purgeAt)})
 }
 

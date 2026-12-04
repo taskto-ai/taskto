@@ -6,12 +6,14 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/cliowner"
 )
 
 func TestTheGatesDialReachesTheServersTunnelAndTheServerGetsTheNodesHealth(t *testing.T) {
 	e := newTunnelEnv(t)
 	id := e.node.NodeID
-	record := gateRecord{credential: e.node.Credential, server: e.srv.URL}
+	record := gateRecord{credential: e.node.Credential, server: e.srv.URL, account: cliowner.Account{User: e.node.UserID, Identity: e.node.Identity}}
 	g := startGate(t, always(record), tunnelIdleLimit, productionTunnelEndpoint())
 	g.serveNode()
 	g.start()
