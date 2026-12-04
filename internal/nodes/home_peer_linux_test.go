@@ -24,7 +24,7 @@ func TestTheHomeRouteReadsThePeerUIDOfARealUnixSocketAndAdmitsOnlyTheGrantsUID(t
 	go func() { _ = e.s.ServeHome(ln, e.tracker) }()
 	node := e.node(1, 1)
 	e.tunnel(1, node)
-	own := uint32(os.Getuid())
+	own := uint32(os.Getuid() & 0x7fffffff)
 	other, err := e.s.HomeGrant(t.Context(), 1, node, own+1)
 	if err != nil {
 		t.Fatal(err)
