@@ -20,6 +20,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if desktopFakeMain() {
+		return
+	}
 	switch os.Getenv("TASKTO_FAKE_PROGRAM") {
 	case "chromium":
 		fakeChromium(os.Getenv("TASKTO_FAKE_LOG"))

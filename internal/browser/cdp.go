@@ -101,6 +101,9 @@ func readMessage(br *bufio.Reader) ([]byte, error) {
 }
 
 func (c *cdp) Call(ctx context.Context, session, method string, params, out any) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	c.mu.Lock()
 	if c.err != nil {
 		err := c.err
@@ -126,11 +129,16 @@ func (c *cdp) Call(ctx context.Context, session, method string, params, out any)
 		return err
 	}
 	c.wmu.Lock()
-	_, err = c.w.Write(append(b, 0))
+	err = ctx.Err()
+	if err == nil {
+		if _, werr := c.w.Write(append(b, 0)); werr != nil {
+			err = fmt.Errorf("devtools: writing to the browser: %w", werr)
+		}
+	}
 	c.wmu.Unlock()
 	if err != nil {
 		c.forget(id)
-		return fmt.Errorf("devtools: writing to the browser: %w", err)
+		return err
 	}
 	select {
 	case rep, ok := <-ch:

@@ -116,6 +116,26 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
     Chromium or Chrome binary.
   - The sandbox stays on, so a server running as root can't start Chromium in this mode.
 
+- **Desktop host** (`browser.DesktopHost`, for a browser on a person's own computer; nothing
+  uses it yet, see [paired-computers.md](paired-computers.md#the-browser-on-a-node)). It runs one
+  Chrome or Chromium, found by `browser.FindChrome` (an absolute path that, after links, is not
+  under the working directory, not writable by group or others, and owned by root or the user;
+  the host checks it again before each launch and each version probe), with the sandbox on and no
+  Xvfb, x11vnc or live view. The personal browser is headed on the display the host's `Display`
+  function gives (a closed list of variables, of which `DISPLAY` or `WAYLAND_DISPLAY` must be one) and is
+  unavailable without one, and it leaves Chrome's own choice of where sign-ins are encrypted (the
+  desktop's keyring) alone; the testing browser is headless with a throwaway profile and the basic
+  store, as it keeps nothing. Every directory under
+  the state directory is checked (a real directory, the user's, mode 700, never a link) and the
+  files in them are opened through an `os.Root`. Password saving and autofill are turned off in
+  the profile's preferences before every start; the other settings, numbers included, are kept as
+  they were, and preferences too large to read stop the start instead of being replaced. Downloads go to a fixed folder per browser kind,
+  and files there older than 7 days are removed by `SweepDownloads`. A headed personal browser
+  stops 30 minutes after the last agent action, the testing one after 5. A tab whose page is not
+  `http`, `https` or `about:blank` (browser-internal pages, `file:`) is refused by `browser_snapshot`,
+  `browser_click`, `browser_type`, `browser_press` and `browser_help`, on every host, and
+  `browser_tabs` lists it by its scheme alone.
+
 ## Deleting an account
 
 The purge of a deleted account ([install.md](install.md#privacy-and-account-deletion)) has a step for

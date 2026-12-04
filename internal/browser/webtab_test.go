@@ -1,0 +1,249 @@
+package browser
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+type callLog struct {
+	mu    sync.Mutex
+	calls []string
+}
+
+func (l *callLog) add(method string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.calls = append(l.calls, method)
+}
+
+func (l *callLog) count(method string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := 0
+	for _, c := range l.calls {
+		if c == method {
+			n++
+		}
+	}
+	return n
+}
+
+var pageURLs = map[string]string{
+	"settings": "chrome://settings",
+	"file":     "file:///etc/hosts",
+	"source":   "view-source:https://example.com/",
+	"ext":      "chrome-extension://abc/page.html",
+	"web":      "https://example.com/a",
+	"plain":    "http://example.com/",
+	"blank":    "about:blank",
+	"fresh":    "",
+}
+
+func webTabBrowser(t *testing.T, log *callLog) *instance {
+	t.Helper()
+	c := fakeBrowser(t, func(method string, params json.RawMessage) (any, *cdpError) {
+		log.add(method)
+		var p struct {
+			TargetID string `json:"targetId"`
+		}
+		_ = json.Unmarshal(params, &p)
+		switch method {
+		case "Target.getTargetInfo":
+			return map[string]any{"targetInfo": map[string]any{"targetId": p.TargetID, "type": "page", "title": "Title of " + p.TargetID, "url": pageURLs[p.TargetID]}}, nil
+		case "Target.getTargets":
+			var infos []map[string]any
+			for id, u := range pageURLs {
+				infos = append(infos, map[string]any{"targetId": id, "type": "page", "title": "Title of " + id, "url": u})
+			}
+			return map[string]any{"targetInfos": infos}, nil
+		case "Target.attachToTarget":
+			return map[string]any{"sessionId": "s-" + p.TargetID}, nil
+		case "Runtime.evaluate":
+			return map[string]any{"result": map[string]any{"type": "string", "value": "complete"}}, nil
+		}
+		return map[string]any{}, nil
+	})
+	return newInstance(Personal, c)
+}
+
+func TestToolsRefuseNonWebTabs(t *testing.T) {
+	ctx := context.Background()
+	ops := []Action{
+		{Op: OpSnapshot, Browser: Personal},
+		{Op: OpClick, Browser: Personal, Ref: "e1"},
+		{Op: OpType, Browser: Personal, Ref: "e1", Text: "x"},
+		{Op: OpPress, Browser: Personal, Key: "Enter"},
+		{Op: OpFront, Browser: Personal},
+	}
+	for _, tab := range []string{"settings", "file", "source", "ext"} {
+		for _, a := range ops {
+			log := &callLog{}
+			b := webTabBrowser(t, log)
+			a.Tab = tab
+			if _, err := b.do(ctx, a); !errors.Is(err, ErrNoTab) {
+				t.Errorf("%s on %s: %v", a.Op, pageURLs[tab], err)
+			}
+			for _, method := range []string{"Target.attachToTarget", "Runtime.evaluate", "Input.dispatchMouseEvent", "Input.dispatchKeyEvent", "Input.insertText", "Page.bringToFront", "Target.activateTarget"} {
+				if log.count(method) != 0 {
+					t.Errorf("%s on %s still called %s", a.Op, pageURLs[tab], method)
+				}
+			}
+		}
+	}
+	for _, tab := range []string{"web", "plain", "blank", "fresh"} {
+		b := webTabBrowser(t, &callLog{})
+		if _, err := b.do(ctx, Action{Op: OpFront, Browser: Personal, Tab: tab}); err != nil {
+			t.Errorf("front on %q: %v", pageURLs[tab], err)
+		}
+	}
+	log := &callLog{}
+	b := webTabBrowser(t, log)
+	if _, err := b.do(ctx, Action{Op: OpNavigate, Browser: Personal, Tab: "settings", URL: "https://example.com/"}); err != nil {
+		t.Errorf("moving the person's page to a web address: %v", err)
+	}
+	if log.count("Page.navigate") != 1 {
+		t.Error("the navigation was not sent")
+	}
+}
+
+func TestTabsListNonWebPagesByScheme(t *testing.T) {
+	b := webTabBrowser(t, &callLog{})
+	tabs, err := b.tabs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Tab{}
+	for _, tab := range tabs {
+		got[tab.ID] = tab
+	}
+	for id, url := range map[string]string{"settings": "chrome:", "file": "file:", "source": "view-source:", "ext": "chrome-extension:"} {
+		if got[id].URL != url || got[id].Title != "" {
+			t.Errorf("%s is listed as %+v", id, got[id])
+		}
+	}
+	for _, id := range []string{"web", "plain", "blank", "fresh"} {
+		if got[id].URL != pageURLs[id] || got[id].Title != "Title of "+id {
+			t.Errorf("%s is listed as %+v", id, got[id])
+		}
+	}
+}
+
+func TestCancelledContextSendsNothing(t *testing.T) {
+	log := &callLog{}
+	c := fakeBrowser(t, func(method string, _ json.RawMessage) (any, *cdpError) {
+		log.add(method)
+		return map[string]any{}, nil
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := c.Call(ctx, "", "Browser.getVersion", nil, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	log.mu.Lock()
+	defer log.mu.Unlock()
+	if len(log.calls) != 0 {
+		t.Fatalf("a cancelled call was sent: %v", log.calls)
+	}
+}
+
+type flagContext struct {
+	context.Context
+	cancelled atomic.Bool
+}
+
+func (c *flagContext) Err() error {
+	if c.cancelled.Load() {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestCancelledActionSendsNoMoreCommands(t *testing.T) {
+	log := &callLog{}
+	ctx := &flagContext{Context: context.Background()}
+	c := fakeBrowser(t, func(method string, _ json.RawMessage) (any, *cdpError) {
+		log.add(method)
+		if method == "Input.dispatchKeyEvent" {
+			ctx.cancelled.Store(true)
+		}
+		return map[string]any{}, nil
+	})
+	b := newInstance(Personal, c)
+	if err := b.press(ctx, "session", "Enter"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("press: %v", err)
+	}
+	if n := log.count("Input.dispatchKeyEvent"); n != 1 {
+		t.Fatalf("%d key events were sent after the cancellation", n-1)
+	}
+}
+
+func TestACallCancelledWhileWaitingForTheWriterIsNeverWritten(t *testing.T) {
+	log := &callLog{}
+	c := fakeBrowser(t, func(method string, _ json.RawMessage) (any, *cdpError) {
+		log.add(method)
+		return map[string]any{}, nil
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c.wmu.Lock()
+	done := make(chan error, 1)
+	go func() { done <- c.Call(ctx, "", "Browser.getVersion", nil, nil) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		c.mu.Lock()
+		waiting := len(c.pending) == 1
+		c.mu.Unlock()
+		if waiting {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the call never reached the writer")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	c.wmu.Unlock()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := len(log.calls); n != 0 {
+		t.Fatalf("a call cancelled before its write was sent: %v", log.calls)
+	}
+}
+
+func TestATabThatBecomesNonWebBeforeTheAttachIsRefused(t *testing.T) {
+	for _, op := range []Op{OpSnapshot, OpClick, OpType, OpPress, OpFront} {
+		log := &callLog{}
+		var lookups atomic.Int32
+		c := fakeBrowser(t, func(method string, _ json.RawMessage) (any, *cdpError) {
+			log.add(method)
+			switch method {
+			case "Target.getTargetInfo":
+				url := "https://example.com/"
+				if lookups.Add(1) > 1 {
+					url = "chrome://settings"
+				}
+				return map[string]any{"targetInfo": map[string]any{"targetId": "t", "type": "page", "url": url}}, nil
+			case "Target.attachToTarget":
+				return map[string]any{"sessionId": "s"}, nil
+			}
+			return map[string]any{}, nil
+		})
+		b := newInstance(Personal, c)
+		if _, err := b.do(context.Background(), Action{Op: op, Browser: Personal, Tab: "t", Ref: "e1", Key: "Enter", Text: "x"}); !errors.Is(err, ErrNoTab) {
+			t.Errorf("%s: %v", op, err)
+		}
+		for _, method := range []string{"Target.attachToTarget", "Target.activateTarget", "Page.bringToFront", "Runtime.evaluate"} {
+			if log.count(method) != 0 {
+				t.Errorf("%s still called %s", op, method)
+			}
+		}
+	}
+}
