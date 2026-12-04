@@ -1185,8 +1185,10 @@ order, each safe to repeat:
 6. `daemon-reload`, `enable` and `restart`, last, so that an install that stopped at a step
    leaves no running or enabled supervisor; a failure of one of these three disables and stops
    the service again. A step that stopped before the account was made (the checks, the
-   service stop) is finished by running install again; one that stopped after it needs the
-   cleanup in step 2 first.
+   service stop) can be run again once the cause it reported is dealt with: gate state from an
+   earlier installation needs `sudo taskto node uninstall` first, and an account or a group
+   that is already there needs the removal in step 2. A step that stopped after the account
+   was made needs the cleanup in step 2 first.
 
 The unit confines nothing: no `ProtectHome`, `ProtectSystem`, private mounts or inaccessible
 paths, because one setting on the supervisor's unit would also hide the person's home from the
