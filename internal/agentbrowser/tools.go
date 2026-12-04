@@ -131,6 +131,9 @@ func (s *Service) Call(ctx context.Context, workspace, user, conversation int64,
 	if err := action.Check(); err != nil {
 		return nil, toolError(ctx, name, err, false)
 	}
+	if rt, err = s.bound(ctx, user, rt); err != nil {
+		return nil, toolError(ctx, name, err, false)
+	}
 	res, err := rt.b.Do(ctx, rt.acct, action)
 	if err = s.released(ctx, user, rt, err); err != nil {
 		return nil, toolError(ctx, name, err, rt.computer)
@@ -197,7 +200,7 @@ func toolError(ctx context.Context, name string, err error, computer bool) error
 		return &agenttools.Refusal{Status: http.StatusBadGateway, Code: apierr.CodeBrowserUnusable,
 			Message: "The browser on the user's computer failed: ask the user to look at it." + maybe}
 	case errors.Is(err, browser.ErrNoTab):
-		return refuse(http.StatusNotFound, "%s", err.Error())
+		return refuse(http.StatusNotFound, "%s%s", err.Error(), maybe)
 	case errors.Is(err, browser.ErrStaleRef), errors.Is(err, browser.ErrNotAgentTab):
 		return refuse(http.StatusConflict, "%s", err.Error())
 	case errors.Is(err, browser.ErrUnavailable), errors.Is(err, browser.ErrBusy), errors.Is(err, browser.ErrClosed), errors.Is(err, browser.ErrNotRunning), errors.Is(err, browser.ErrAccountClosing), errors.Is(err, cliworker.ErrForgotten):

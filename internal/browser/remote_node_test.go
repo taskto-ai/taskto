@@ -489,3 +489,45 @@ func TestTheUnavailablePersonalBrowserKeepsItsReason(t *testing.T) {
 		}
 	}
 }
+
+func TestAnOperationsReplyIsCheckedByWhatIsPresent(t *testing.T) {
+	for _, tt := range []struct {
+		op   Op
+		body string
+	}{
+		{OpClose, `null`},
+		{OpClose, `{"snapshot":""}`},
+		{OpClose, `{"tabs":null}`},
+		{OpClose, `{"tabs":[]}`},
+		{OpTabs, `{"tab":null}`},
+		{OpTabs, `{"snapshot":""}`},
+		{OpSnapshot, `{"tabs":[]}`},
+		{OpClick, `{"tab":null}`},
+	} {
+		c, _ := scripted(t, answer(200, tt.body))
+		if _, err := c.Do(t.Context(), nodeAcct, Action{Op: tt.op, Browser: Personal, Tab: "T1"}); !errors.Is(err, ErrNodeFailed) {
+			t.Errorf("%s %s: %v, want ErrNodeFailed", tt.op, tt.body, err)
+		}
+	}
+	c, _ := scripted(t, answer(200, `{}`))
+	if _, err := c.Do(t.Context(), nodeAcct, Action{Op: OpClose, Browser: Personal, Tab: "T1"}); err != nil {
+		t.Errorf("an empty close reply: %v", err)
+	}
+}
+
+func TestACancelWhileTheUnavailableReasonIsLookedUpStaysACancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	c := NewRemoteWith(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodGet {
+			cancel()
+			return nil, r.Context().Err()
+		}
+		return &http.Response{StatusCode: http.StatusConflict, Header: http.Header{},
+			Body: io.NopCloser(strings.NewReader(`{"error":"unavailable","code":"unavailable"}`))}, nil
+	})})
+	_, err := c.Do(ctx, nodeAcct, Action{Op: OpOpen, Browser: Personal, URL: "https://example.test"})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("%v, want context.Canceled", err)
+	}
+}

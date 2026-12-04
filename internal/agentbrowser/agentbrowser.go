@@ -107,15 +107,19 @@ func (s *Service) status(ctx context.Context, user int64) (Status, error) {
 
 func (s *Service) statusOf(ctx context.Context, user int64, contact bool, started *route) (Status, error) {
 	out := Status{Browsers: map[browser.Kind]browser.State{}}
+	if started != nil {
+		if s.locs != nil {
+			loc := started.loc
+			out.Location = &loc
+		}
+		return s.statusFrom(ctx, user, *started, out)
+	}
 	if s.locs != nil {
 		loc, err := s.locs.BrowserLocation(ctx, user)
 		if err != nil {
 			return out, internalError(ctx, err)
 		}
 		out.Location = &loc
-	}
-	if started != nil {
-		return s.statusFrom(ctx, user, *started, out)
 	}
 	onComputer := out.Location != nil && out.Location.Kind == browser.OnComputer
 	why := s.usableHere(ctx, user)
@@ -150,6 +154,10 @@ func (s *Service) statusOf(ctx context.Context, user int64, contact bool, starte
 
 func (s *Service) handleStatus(w http.ResponseWriter, r *http.Request) {
 	st, err := s.status(r.Context(), caller(r))
+	s.writeStatus(w, r, st, err)
+}
+
+func (s *Service) writeStatus(w http.ResponseWriter, r *http.Request, st Status, err error) {
 	var e *apierr.Error
 	if errors.As(err, &e) {
 		apierr.WriteError(w, e)
@@ -207,17 +215,21 @@ func (s *Service) handleStart(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if rt, err = s.bound(r.Context(), user, rt); err != nil {
+		s.refuse(w, r, err)
+		return
+	}
 	if err := rt.b.Start(r.Context(), rt.acct, kind); err != nil {
 		s.refuse(w, r, err)
 		return
 	}
 	slog.InfoContext(r.Context(), "browser started", "user", user, "browser", kind)
 	st, err := s.statusOf(r.Context(), user, true, &rt)
-	if err != nil {
+	if err != nil && rt.computer {
 		slog.WarnContext(r.Context(), "agent browser: status after a start failed", "err", err)
-		st.Enabled, st.Reason, st.ReasonCode = false, "the agent browser can't be used now", apierr.CodeBrowserUnusable
+		st.Enabled, st.Reason, st.ReasonCode, err = false, "the agent browser can't be used now", apierr.CodeBrowserUnusable, nil
 	}
-	writeJSON(w, http.StatusOK, st)
+	s.writeStatus(w, r, st, err)
 }
 
 func (s *Service) handleStop(w http.ResponseWriter, r *http.Request) {
@@ -228,6 +240,10 @@ func (s *Service) handleStop(w http.ResponseWriter, r *http.Request) {
 	}
 	kind, ok := readKind(w, r)
 	if !ok {
+		return
+	}
+	if rt, err = s.bound(r.Context(), caller(r), rt); err != nil {
+		s.refuse(w, r, err)
 		return
 	}
 	err = rt.b.Stop(r.Context(), rt.acct, kind)

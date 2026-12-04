@@ -399,7 +399,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `browser_node_gone` | 409 | The computer the agent browser was set to run on was removed. The choice is kept, and nothing falls back to the server's browser, until the person chooses again. |
 | `browser_node_offline` | 503 | The computer the agent browser runs on isn't connected, or didn't answer in time. Nothing falls back to the server's browser and nothing is retried; for a tool that changes the page the answer says the action may or may not have happened. |
 | `browser_no_display` | 409 | The personal browser can't open on the computer because nobody is signed in to its desktop (the testing browser still works). |
-| `browser_location_changed` | 409 | The choice of where the browser runs, or the computer's tunnel or access to the workspace, changed while a call was in flight: its result is dropped. |
+| `browser_location_changed` | 409 | The choice of where the browser runs changed while a call was in flight: its result is dropped. If the computer's access to the workspace was removed instead, the call ends with `node_workspace_removed`, and if its tunnel was replaced or closed, with `browser_node_offline`. |
 | `provider_not_found` | 404 | No such provider account of the workspace's, or of the caller's own. |
 | `provider_name_invalid` | 400 | A provider account's name must be 1 to `max` characters of `a-z`, `0-9`, `.`, `_` or `-`. |
 | `provider_name_taken` | 409 | An account with this name exists. |
@@ -7014,8 +7014,10 @@ server with more than one user, the status says why, and the other routes answer
   The live view answers `409 browser_on_computer` before anything else is done. When the server's own
   `-browser` is off the operator's switch comes first and they answer `browser_off`. The choice is read
   from the database on every call, and again before the call is sent and when its reply arrives: a reply
-  that arrives after the choice, the computer's tunnel or its access to the workspace changed is dropped
-  (`browser_location_changed`). A computer's replies are checked (one JSON value, known fields, at most 64
+  that arrives after the choice changed is dropped (`browser_location_changed`), after the computer's access
+  to the workspace was removed (`node_workspace_removed`), or after its tunnel was replaced or closed
+  (`browser_node_offline`). A call that finds every slot of the tunnel taken is not sent and is
+  `browser_node_offline`. A computer's replies are checked (one JSON value, known fields, at most 64
   tabs, text cleaned, a non-web tab shown by its scheme only) and its error text is never passed on.
 
 ### `PUT /api/me/browser/location`
