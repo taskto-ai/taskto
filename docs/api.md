@@ -472,6 +472,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_login_no_code` | 409 | This sign-in doesn't take a code. |
 | `cli_label_invalid` | 400 | A CLI account's name may have up to `max` characters, on one line. |
 | `cli_account_not_connected` | 404 | The CLI account isn't connected: connect it first. |
+| `cli_account_on_computer` | 409 | The account runs on the person's own computer, so this server doesn't sign it in or check it. |
+| `cli_node_offline` | 503 | The person's computer, where this account runs, is not connected now. |
 | `shared_accounts_off` | 409 | Shared CLI accounts are off on this server (also a list's `reason_code`). |
 | `shared_accounts_no_proxy` | 200 | A list's `reason_code`: the server has no proxy for the CLIs, which shared accounts need. |
 | `shared_account_not_found` | 404 | No such shared CLI account in the workspace. |
@@ -6642,14 +6644,35 @@ removed, to try again. Recorded as `cli_account_disconnected` when something was
 
 ### `PATCH /api/me/cli-accounts/{account}`
 
-`{"label": "Work"}`: the user's name for the account, up to 40 characters on one line (empty
-for none). `200` with the account; `404` for an account that isn't connected.
+`{"label": "Work"}` and/or `{"node_id": 7}`: the user's name for the account, up to 40
+characters on one line (empty for none), and where the account runs: `node_id` is the ID of one
+of the caller's own paired computers (Settings → Computers) that is confirmed, not removed, and
+serves at least one workspace, or `null` for this server. Field names are exact (a repeated or
+differently cased name, or an unknown one, is `400 invalid_json`); `node_id` absent leaves the
+place as it is. `200` with the account; `404` for an account that isn't connected
+(`cli_account_not_connected`) and `404 not_found` for a computer that isn't the caller's own or
+isn't live, with nothing written and nothing recorded.
+
+Naming the place the account already has changes nothing. A real move is one transaction: the
+account becomes `reconnect` (its login is on the other machine), the login's `auth_method` and
+`limits` are cleared, the conversations' sessions of the old place are no longer resumed (the
+account takes a new generation), the account's open turns on a computer end as `revoked`, and
+`cli_account_location_changed` is recorded (`cli`, `slot`, `node`: whether it runs on a computer now). Until the
+node worker runs turns, an account on a computer is never started on this server's worker and
+is refused here by `login`, `login/code` and `check` with `409 cli_account_on_computer`.
+
+The account has `node_id`, `node_name` and `node_online` (`null`, empty and `false` for this
+server): only the caller's own, live computer is named, and `node_online` is whether its
+connection is up now.
 
 ### `DELETE /api/me/cli-accounts/{account}`
 
 Signs the CLI out of the account with its own logout command and removes everything it kept
 there (sessions, settings), and the account with its conversations' sessions. The user's
-other accounts aren't touched. `204`. (OpenCode's accounts: [above](#opencode-accounts).)
+other accounts aren't touched. `204`. For an account on the person's own computer it removes only
+the account's record here (nothing is sent to the server's worker or the computer, whatever their
+state; the CLI's login on the computer stays there). It deletes the account it found: one that was
+moved meanwhile is not removed. The account's open turns on a computer end as `revoked`. (OpenCode's accounts: [above](#opencode-accounts).)
 
 ## Automatic switching
 

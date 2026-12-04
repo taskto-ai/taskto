@@ -288,7 +288,7 @@ func TestStartPastALimitedAccount(t *testing.T) {
 	e.owner.connectAccount("claude-2")
 	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"account": "claude"}, {"account": "claude-2"}}})
 	resets := time.Now().Add(2 * time.Hour)
-	if err := e.svc.recordLimits(t.Context(), e.accountID(e.owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", Status: "rejected", ResetsAt: &resets}}); err != nil {
+	if err := e.svc.recordLimits(t.Context(), e.pinOf(e.owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", Status: "rejected", ResetsAt: &resets}}); err != nil {
 		t.Fatal(err)
 	}
 	conv := e.conversation(e.owner)

@@ -46,6 +46,9 @@ const account = (cli: CliAccount['cli'], name: string, state: CliAccount['state'
   limits: [],
   limits_at: null,
   login: null,
+  node_id: null,
+  node_name: '',
+  node_online: false,
 })
 
 const accounts = (...list: CliAccount[]): CliAccounts => ({ enabled: true, mode: 'local', accounts: list })

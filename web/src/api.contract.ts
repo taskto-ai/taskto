@@ -101,4 +101,5 @@ export type Contract = [
   Is<Check<Gen.UpdateReport, Api.UpdateStatus>>,
   Is<Check<Gen.UpdateRequested, Api.UpdateRequested>>,
   Is<Check<Gen.CLIWorkerStatus, Api.CLIWorkerStatus>>,
+  Is<Check<Gen.CLIAccount, Api.CliAccount>>,
 ]

@@ -1219,6 +1219,19 @@ Each is one pull request. This note is the first.
    relay's wait), which are part of this slice and not after it**, the untrusted-reply rules, the
    node's local switches, the workspaces and the admins' switch, the CLI versions in Settings,
    Settings → CLI accounts, and the cross-user tests.
+
+   Built so far, with nothing yet running on a node: the schema (`node_turns`, an account's
+   `node_id` and generation), the node worker's contract and strict client, and **an account's
+   location**: `PATCH /api/me/cli-accounts/{account}` with `node_id` (one transaction: the
+   caller's own live computer, the account's `reconnect` state and cleared login facts, the
+   `cli_account_location_changed` audit event, and the end of the account's open `node_turns`),
+   a computer's revoke deleting its accounts, and sessions, usage and login state that belong to
+   one placement of an account (its generation), so an event of the placement an account left
+   changes nothing of the one it has now. Until turns run on a node, an account on a computer is
+   never picked, queued or started on the server's worker, and the server's own login routes
+   refuse it. A computer's row deleted for good (the purge of its person) takes its turn rows
+   with it; a computer that is only revoked keeps its turns, ended as `revoked`, with their stop
+   still owed.
 4. **Chrome on a node:** the node's `browser.Manager`, the dedicated profile, the filtering proxy,
    the routes without `live`, the per-person choice of where the browser runs, and the web app's
    "running on your computer" state.

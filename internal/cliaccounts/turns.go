@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -288,22 +289,23 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			spec.Model = c.shared.Model
 		}
 	}
-	session, found, err := s.session(ctx, p.Conversation, acct.id)
+	at := acct.pin()
+	session, found, err := s.session(ctx, p.Conversation, at)
 	if err != nil {
 		return nil, err
 	}
 	told := ""
 	if found {
-		if told, err = s.skillsTold(ctx, p.Conversation, acct.id); err != nil {
+		if told, err = s.skillsTold(ctx, p.Conversation, at); err != nil {
 			return nil, err
 		}
 	}
 	if found {
-		last, err := s.lastAccount(ctx, p.Conversation)
+		last, err := s.lastSession(ctx, p.Conversation)
 		if err != nil {
 			return nil, err
 		}
-		found = last == acct.id
+		found = last.account == at.account
 	}
 	switch {
 	case found:
@@ -312,7 +314,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		spec.Session = newUUID()
 	}
 	if spec.Session != "" {
-		if err := s.useSession(ctx, p.Conversation, acct.id, spec.Session); err != nil {
+		if err := s.useSession(ctx, p.Conversation, at, spec.Session); err != nil {
 			return nil, err
 		}
 	}
@@ -334,7 +336,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		return nil, err
 	}
 	if spec.Session != "" && !spec.Resume {
-		if err := s.recordSkills(ctx, p.Conversation, acct.id, hash); err != nil {
+		if err := s.recordSkills(ctx, p.Conversation, at, hash); err != nil {
 			return nil, err
 		}
 	} else {
@@ -346,7 +348,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if len(spec.FreshPrompt) > maxPromptBytes {
 		spec.FreshPrompt = spec.FreshPrompt[len(spec.FreshPrompt)-maxPromptBytes:]
 	}
-	if cli == cliworker.OpenCode {
+	if c.shared == nil {
 		unlock := s.lockAccount(watchKey{p.User, acct.ref})
 		defer unlock()
 		now, ok, err := s.load(ctx, p.User, acct.ref)
@@ -354,12 +356,21 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			s.endTurn(id)
 			return nil, err
 		}
-		if !ok || now.state != Connected || now.id != acct.id || now.createdAt != acct.createdAt {
+		if !ok || now.pin() != at {
+			s.endTurn(id)
+			return nil, errors.New("the account was moved or disconnected")
+		}
+		if cli == cliworker.OpenCode && (now.state != Connected || now.createdAt != acct.createdAt) {
 			s.endTurn(id)
 			return nil, errors.New("the OpenCode account was disconnected")
 		}
 	}
-	t, _, err := s.worker.StartTurn(spec)
+	claim := s.claimPin(id, at)
+	if claim.live && claim.prior != at {
+		return nil, errors.New("this turn is already running on another account")
+	}
+	t, attached, err := s.worker.StartTurn(spec)
+	s.finishStart(id, claim, attached, err)
 	if err != nil {
 		s.endTurn(id)
 		return nil, err
@@ -464,10 +475,7 @@ func (s *Service) finish(out *eventWriter, res passed, offset int) {
 func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Principal, t Turn, offset int) (passed, bool) {
 	record := context.WithoutCancel(ctx)
 	spec := t.Spec()
-	accountID := int64(0)
-	if acct, ok, err := s.accountOf(record, p.User, spec); err == nil && ok {
-		accountID = acct.id
-	}
+	at := s.turnPin(record, p.User, spec)
 	var res passed
 	for seen := 0; ; {
 		events, done, err := t.Wait(ctx, seen)
@@ -475,14 +483,14 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 			s.wg.Add(1)
 			go func() {
 				defer s.wg.Done()
-				s.drain(record, p, t, seen, accountID, res.input, res.output, res.hasUsage)
+				s.drain(record, p, t, seen, at, res.input, res.output, res.hasUsage)
 			}()
 			return res, false
 		}
 		for _, e := range events {
 			seen = e.Seq
 			e = s.seen(spec, e)
-			s.recordEvent(record, p, accountID, spec.ID, e)
+			s.recordEvent(record, p, at, spec.ID, e)
 			switch e.Type {
 			case cliworker.EventUsage:
 				if e.Tokens != nil {
@@ -718,6 +726,7 @@ func (s *Service) pick(ctx context.Context, p conversations.Principal, cli cliwo
 			return choice{}, "", err
 		}
 	}
+	own = slices.DeleteFunc(own, func(r row) bool { return r.node != 0 })
 	if err := s.byQueue(ctx, p.User, own, shared); err != nil {
 		return choice{}, "", err
 	}
@@ -826,6 +835,7 @@ func sharedView(e cliworker.Event) cliworker.Event {
 func (s *Service) seen(spec cliworker.TurnSpec, e cliworker.Event) cliworker.Event {
 	if e.Type == cliworker.EventDone {
 		s.endTurn(spec.ID)
+		s.retirePin(spec.ID)
 	}
 	if !spec.Slot.Shared() {
 		return e
@@ -833,31 +843,102 @@ func (s *Service) seen(spec cliworker.TurnSpec, e cliworker.Event) cliworker.Eve
 	return sharedView(e)
 }
 
-func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, accountID int64, turn string, e cliworker.Event) {
-	if accountID == 0 {
+type pinClaim struct {
+	prior    pin
+	had      bool
+	live     bool
+	replaced bool
+}
+
+func (s *Service) claimPin(id string, at pin) pinClaim {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prior, had := s.pins[id]
+	_, ended := s.pinEnds[id]
+	switch {
+	case !had:
+		s.pins[id] = at
+		return pinClaim{}
+	case !ended:
+		return pinClaim{prior: prior, had: true, live: true}
+	}
+	s.pins[id] = at
+	delete(s.pinEnds, id)
+	return pinClaim{prior: prior, had: true, replaced: prior != at}
+}
+
+func (s *Service) finishStart(id string, c pinClaim, attached bool, err error) {
+	if c.live {
 		return
 	}
+	clash := errors.Is(err, cliworker.ErrTurnClash)
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	switch {
-	case e.Type == cliworker.EventSession:
-		if err := s.useSession(ctx, p.Conversation, accountID, e.Session); err != nil {
-			slog.Error("cli turn: recording a session", "conversation", p.Conversation, "err", err)
-		} else if hash, ok := s.expectedSkills(turn); ok {
-			if err := s.recordSkills(ctx, p.Conversation, accountID, hash); err != nil {
-				slog.Error("cli turn: recording the skills a session was told", "conversation", p.Conversation, "err", err)
-			}
-		}
-	case e.Type == cliworker.EventUsage && len(e.Limits) > 0:
-		if err := s.recordLimits(ctx, accountID, e.Limits); err != nil {
-			slog.Error("cli turn: recording usage limits", "account", accountID, "err", err)
-		}
-	case e.Type == cliworker.EventLoginRequired:
-		if err := s.setReconnect(ctx, accountID); err != nil {
-			slog.Error("cli turn: marking a login for Reconnect", "account", accountID, "err", err)
+	case c.replaced && (attached || clash):
+		s.pins[id] = c.prior
+		s.pinEnds[id] = time.Now()
+	case !c.had && clash:
+		delete(s.pins, id)
+	case err != nil:
+		s.pinEnds[id] = time.Now()
+	}
+}
+
+func (s *Service) retirePin(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	if _, ok := s.pins[id]; ok {
+		s.pinEnds[id] = now
+	}
+	for turn, at := range s.pinEnds {
+		if now.Sub(at) > pinRetention {
+			delete(s.pinEnds, turn)
+			delete(s.pins, turn)
 		}
 	}
 }
 
-func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, accountID, input, output int64, hasUsage bool) {
+func (s *Service) turnPin(ctx context.Context, user int64, spec cliworker.TurnSpec) pin {
+	s.mu.Lock()
+	at, ok := s.pins[spec.ID]
+	s.mu.Unlock()
+	if ok {
+		return at
+	}
+	acct, found, err := s.accountOf(ctx, user, spec)
+	if err != nil || !found || acct.node != 0 {
+		return pin{}
+	}
+	return acct.pin()
+}
+
+func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, at pin, turn string, e cliworker.Event) {
+	if at.account == 0 {
+		return
+	}
+	switch {
+	case e.Type == cliworker.EventSession:
+		if err := s.useSession(ctx, p.Conversation, at, e.Session); err != nil {
+			slog.Error("cli turn: recording a session", "conversation", p.Conversation, "err", err)
+		} else if hash, ok := s.expectedSkills(turn); ok {
+			if err := s.recordSkills(ctx, p.Conversation, at, hash); err != nil {
+				slog.Error("cli turn: recording the skills a session was told", "conversation", p.Conversation, "err", err)
+			}
+		}
+	case e.Type == cliworker.EventUsage && len(e.Limits) > 0:
+		if err := s.recordLimits(ctx, at, e.Limits); err != nil {
+			slog.Error("cli turn: recording usage limits", "account", at.account, "err", err)
+		}
+	case e.Type == cliworker.EventLoginRequired:
+		if err := s.setReconnect(ctx, at); err != nil {
+			slog.Error("cli turn: marking a login for Reconnect", "account", at.account, "err", err)
+		}
+	}
+}
+
+func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, input, output int64, hasUsage bool) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
 	defer cancel()
 	go func() {
@@ -884,7 +965,7 @@ func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, 
 		for _, e := range events {
 			seen = e.Seq
 			e = s.seen(t.Spec(), e)
-			s.recordEvent(ctx, p, accountID, t.Spec().ID, e)
+			s.recordEvent(ctx, p, at, t.Spec().ID, e)
 			if e.Type == cliworker.EventUsage && e.Tokens != nil {
 				input += e.Tokens.Input
 				output += e.Tokens.Output
@@ -1017,32 +1098,35 @@ func handOff(history []historyEntry, prompt string) string {
 		strings.Join(lines, "\n") + "\n\nThe user's new message:\n\n" + prompt
 }
 
-func (s *Service) session(ctx context.Context, conversation, account int64) (string, bool, error) {
+func (s *Service) session(ctx context.Context, conversation int64, at pin) (string, bool, error) {
 	var id string
-	err := s.db.QueryRowContext(ctx, `SELECT session_id FROM cli_sessions WHERE conversation_id = ? AND account_id = ?`,
-		conversation, account).Scan(&id)
+	err := s.db.QueryRowContext(ctx, `SELECT session_id FROM cli_sessions WHERE conversation_id = ? AND account_id = ? AND generation = ?`,
+		conversation, at.account, at.generation).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
 	return id, err == nil, err
 }
 
-func (s *Service) useSession(ctx context.Context, conversation, account int64, session string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO cli_sessions (conversation_id, account_id, session_id, used)
-		VALUES (?, ?, ?, (SELECT coalesce(max(used), 0) + 1 FROM cli_sessions WHERE conversation_id = ?))
-		ON CONFLICT (conversation_id, account_id) DO UPDATE SET session_id = excluded.session_id, used = excluded.used`,
-		conversation, account, session, conversation)
+func (s *Service) useSession(ctx context.Context, conversation int64, at pin, session string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO cli_sessions (conversation_id, account_id, session_id, used, generation)
+		SELECT ?, a.id, ?, (SELECT coalesce(max(used), 0) + 1 FROM cli_sessions WHERE conversation_id = ?), a.generation
+		FROM cli_accounts a WHERE a.id = ? AND a.generation = ?
+		ON CONFLICT (conversation_id, account_id) DO UPDATE SET session_id = excluded.session_id, used = excluded.used,
+			skills_hash = CASE WHEN cli_sessions.generation = excluded.generation THEN cli_sessions.skills_hash ELSE '' END,
+			generation = excluded.generation`,
+		conversation, session, conversation, at.account, at.generation)
 	return err
 }
 
-func (s *Service) lastAccount(ctx context.Context, conversation int64) (int64, error) {
-	var id int64
-	err := s.db.QueryRowContext(ctx, `SELECT account_id FROM cli_sessions WHERE conversation_id = ?
-		ORDER BY used DESC LIMIT 1`, conversation).Scan(&id)
+func (s *Service) lastSession(ctx context.Context, conversation int64) (pin, error) {
+	var at pin
+	err := s.db.QueryRowContext(ctx, `SELECT account_id, generation FROM cli_sessions WHERE conversation_id = ?
+		ORDER BY used DESC LIMIT 1`, conversation).Scan(&at.account, &at.generation)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
+		return pin{}, nil
 	}
-	return id, err
+	return at, err
 }
 
 func newUUID() string {

@@ -368,6 +368,9 @@ func (s *Service) revokeRow(ctx context.Context, user, id int64) error {
 		if err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM cli_accounts WHERE node_id=?`, id); err != nil {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, `DELETE FROM node_workspaces WHERE node_id=? RETURNING workspace_id`, id)
 		if err != nil {
 			return err

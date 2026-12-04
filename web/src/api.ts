@@ -1125,6 +1125,9 @@ export type CliAccount = {
   limits: CliLimit[]
   limits_at: string | null
   login: CliLogin | null
+  node_id: number | null
+  node_name: string
+  node_online: boolean
 }
 
 export type CliAccounts = {
