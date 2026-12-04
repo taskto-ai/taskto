@@ -346,3 +346,39 @@ func TestTheShallowerOfTwoPromotedFieldsIsTheOneNamed(t *testing.T) {
 		t.Fatalf("the deeper field's names: %v", err)
 	}
 }
+
+type sharedLeaf struct {
+	Value shadowInner `json:"value"`
+}
+
+type sharedMiddle struct{ sharedLeaf }
+
+type sharedLeft struct{ sharedMiddle }
+
+type sharedRight struct{ sharedMiddle }
+
+type sharedBranches struct {
+	sharedLeft
+	sharedRight
+}
+
+func TestAnIntermediateEmbeddedByTwoBranchesNamesItsFieldOnce(t *testing.T) {
+	var sample sharedBranches
+	sample.sharedLeft.Value.Label = "left"
+	wire, err := json.Marshal(sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out sharedBranches
+	if err := DecodeStrict(bytes.NewReader(wire), 1<<10, &out); err != nil {
+		t.Fatalf("%s: %v", wire, err)
+	}
+	var twice struct {
+		sharedLeft
+		sharedRight
+		Value shadowInner `json:"value"`
+	}
+	if err := DecodeStrict(strings.NewReader(`{"value":{"label":"outer"}}`), 1<<10, &twice); err != nil {
+		t.Fatalf("the outer field over both branches: %v", err)
+	}
+}

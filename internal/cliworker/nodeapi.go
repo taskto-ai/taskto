@@ -215,11 +215,45 @@ type fieldCandidate struct {
 }
 
 func exactFields(t reflect.Type, into map[string]reflect.Type) {
-	found := map[string][]fieldCandidate{}
-	collectFields(t, 0, map[reflect.Type]bool{}, found)
-	for name, candidates := range found {
+	candidates := map[string][]fieldCandidate{}
+	visited := map[reflect.Type]bool{}
+	level, counts := []reflect.Type{t}, map[reflect.Type]int{t: 1}
+	for depth := 0; len(level) > 0; depth++ {
+		var next []reflect.Type
+		nextCounts := map[reflect.Type]int{}
+		for _, typ := range level {
+			if visited[typ] {
+				continue
+			}
+			visited[typ] = true
+			for i := range typ.NumField() {
+				f := typ.Field(i)
+				tag := f.Tag.Get("json")
+				name, _, _ := strings.Cut(tag, ",")
+				switch {
+				case tag == "-":
+				case f.Anonymous && name == "" && indirect(f.Type).Kind() == reflect.Struct:
+					inner := indirect(f.Type)
+					if nextCounts[inner]++; nextCounts[inner] == 1 {
+						next = append(next, inner)
+					}
+				case !f.IsExported():
+				default:
+					c := fieldCandidate{f.Type, depth, name != ""}
+					if name == "" {
+						name = f.Name
+					}
+					for range counts[typ] {
+						candidates[name] = append(candidates[name], c)
+					}
+				}
+			}
+		}
+		level, counts = next, nextCounts
+	}
+	for name, cs := range candidates {
 		var best []fieldCandidate
-		for _, c := range candidates {
+		for _, c := range cs {
 			switch {
 			case len(best) == 0 || c.depth < best[0].depth:
 				best = []fieldCandidate{c}
@@ -232,29 +266,6 @@ func exactFields(t reflect.Type, into map[string]reflect.Type) {
 		}
 		if len(best) == 1 {
 			into[name] = best[0].typ
-		}
-	}
-}
-
-func collectFields(t reflect.Type, depth int, walking map[reflect.Type]bool, found map[string][]fieldCandidate) {
-	if walking[t] {
-		return
-	}
-	walking[t] = true
-	defer delete(walking, t)
-	for i := range t.NumField() {
-		f := t.Field(i)
-		tag := f.Tag.Get("json")
-		name, _, _ := strings.Cut(tag, ",")
-		switch {
-		case tag == "-":
-		case f.Anonymous && name == "" && indirect(f.Type).Kind() == reflect.Struct:
-			collectFields(indirect(f.Type), depth+1, walking, found)
-		case !f.IsExported():
-		case name == "":
-			found[f.Name] = append(found[f.Name], fieldCandidate{f.Type, depth, false})
-		default:
-			found[name] = append(found[name], fieldCandidate{f.Type, depth, true})
 		}
 	}
 }
