@@ -110,11 +110,11 @@ func (s *Service) reapStops(ctx context.Context) {
 	}
 	start := s.reapCursor
 	for i := range nodes {
-		n := nodes[(start+i)%len(nodes)]
-		s.reapCursor = (start + i + 1) % len(nodes)
 		if ctx.Err() != nil {
 			return
 		}
+		n := nodes[(start+i)%len(nodes)]
+		s.reapCursor = (start + i + 1) % len(nodes)
 		if !s.nodeOnline(n.node) {
 			continue
 		}

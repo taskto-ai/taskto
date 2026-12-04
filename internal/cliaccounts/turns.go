@@ -484,10 +484,6 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		}
 		notice := s.switchNotice(nextID)
 		if found {
-			var ok bool
-			if next, ok = s.mendLost(ctx, out, p, req, next); !ok {
-				return
-			}
 			recorded, written := s.revisionAfter(ctx, p, nextID, rev)
 			if !written && t.Spec().CLI != next.Spec().CLI {
 				if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.Spec().CLI, rev); err != nil {
@@ -495,6 +491,10 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 					out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: modelRefusal(err)})
 					return
 				}
+			}
+			var ok bool
+			if next, ok = s.mendLost(ctx, out, p, req, next); !ok {
+				return
 			}
 			rev = recorded
 			ownsModel = ownsModel || written

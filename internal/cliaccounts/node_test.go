@@ -43,7 +43,7 @@ type realNode struct {
 	badHealth bool
 	enter     func(r *http.Request)
 	tamper    func(rw http.ResponseWriter, r *http.Request) bool
-	healthed  func()
+	healthed  func(r *http.Request)
 	boot      string
 	osName    string
 	scenario  clitest.Scenario
@@ -59,7 +59,7 @@ func (n *realNode) serve(rw http.ResponseWriter, r *http.Request) {
 	n.mu.Unlock()
 	if r.Method == http.MethodGet && r.URL.Path == "/health" {
 		if healthed != nil {
-			healthed()
+			healthed(r)
 		}
 		n.health(rw)
 		return

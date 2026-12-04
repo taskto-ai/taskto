@@ -241,8 +241,11 @@ func (s *Service) claimStoppedSlot(ctx context.Context, lost nodeRow) error {
 		SELECT ?, turn_id, attempt + 1, node_boot, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot, ?, deadline_at, ?
 		FROM node_turns WHERE execution = ? AND end_kind = 'lost' AND node_boot <> ''`, next, s.clock().UnixMilli(), newBoot(), lost.execution)
 	if err != nil {
+		if latest, found, lerr := s.nodeRowOf(ctx, lost.user, lost.turnID); lerr == nil && found && latest.execution != lost.execution {
+			return s.stopNodeRow(ctx, latest)
+		}
 		slog.WarnContext(ctx, "cli turn: a stopped, lost turn could not be recorded as stopped", "turn", lost.turnID, "err", err)
-		return nil
+		return err
 	}
 	_, err = s.endNodeTurn(ctx, next, nodeEnd{kind: "stopped", status: cliworker.StatusStopped})
 	return err
