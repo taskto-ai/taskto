@@ -776,25 +776,61 @@ runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/ma
   hand-over card says "look at your computer". A person away from the computer cannot take over
   (a limit, listed below).
 - **A filter in front of Chrome.** Chrome is started with `--proxy-server` pointing at a loopback
-  listener in the node process (with the bypass list changed so loopback does not skip it). The
-  listener is a forward proxy with two cases, **both dialled through the same `internal/egress`
-  policy**: `CONNECT host:port` for `https`, and, since Chrome sends a plain `http://` URL to an
-  HTTP proxy as an ordinary request in absolute form rather than as a `CONNECT`, that request too.
-  For the second the handler takes only the `http` scheme, refuses any other, sends the request
-  through a transport whose dialer is the egress one, never follows a redirect (the browser does,
-  and each hop comes back through the proxy and is checked again), and strips the hop-by-hop
-  headers. The policy allows public addresses only, checked on the resolved address at connect time
-  (`Dialer`'s `control` runs on the socket's real peer), so a name that resolves to a private
-  address or a DNS rebinding is refused, for a plain request as for a tunnel. A test sends both
-  forms at a private, a loopback and a rebinding name.
+  listener in the node process ([`internal/browser/filter.go`](../internal/browser/filter.go)),
+  which is listening before Chrome starts. The listener is a forward proxy with two cases, **both
+  dialled through the same `internal/egress` policy**: `CONNECT host:port` for `https`, and, since
+  Chrome sends a plain `http://` URL to an HTTP proxy as an ordinary request in absolute form rather
+  than as a `CONNECT`, that request too. For the second the handler takes only the `http` scheme,
+  refuses any other, sends the request through a transport that ignores the environment's proxies
+  and whose dialer is the egress one, never follows a redirect (the browser does, and each hop comes
+  back through the proxy and is checked again), and strips the hop-by-hop headers and the proxy
+  credentials. Only ports 80 and 443; at most 256 connections, a 16 KiB header cap and a 2-minute
+  idle timeout. The policy allows public addresses only, checked on the connected socket's real peer
+  (`Dialer`'s `control`), so a name that resolves to a private address or a DNS rebinding is refused,
+  for a plain request as for a tunnel. A test sends both forms at a private, a loopback and a
+  rebinding name, and checks that the target was never connected to.
   The refused ranges are `egress.Special`'s ([`internal/egress/special.go`](../internal/egress/special.go)):
   loopback, private, link-local, CGNAT, the cloud metadata addresses, multicast and the IPv6
   equivalents, with NAT64 and 6to4 unwrapped. Without it, a page the agent opens could be steered at
   the person's router, a service on their loopback, their company's intranet through a VPN, or the
   node's own relay. The container worker has `deploy/worker-firewall.sh` for this; a person's
-  laptop has no such firewall, so the filter is the node's. A node-local `--allow-lan` lifts it;
-  **the server cannot** (open question: it decides what private-network content can enter a
-  conversation).
+  laptop has no such firewall, so the filter is the node's. A node-local `--allow-lan` lifts the
+  address rule only (port, scheme and secret still apply); **the server cannot** (open question: it
+  decides what private-network content can enter a conversation).
+  **Limit:** the filter judges addresses, not routes. A public address that this computer routes
+  into a private network (a company that uses public ranges inside, a VPN) is not recognised, and
+  no rule can close that.
+  **Nothing but the filter.** Chrome's network flags are exactly four
+  ([`internal/browser/netflags.go`](../internal/browser/netflags.go)): the proxy; a bypass list that
+  changes Chrome's rule that loopback and link-local addresses skip a proxy
+  (`--proxy-bypass-list=<-loopback>`); `--webrtc-ip-handling-policy=disable_non_proxied_udp`, which
+  stops WebRTC sending UDP (STUN) itself; and a host resolver rule that makes Chrome resolve no name
+  of its own. With one explicit proxy Chrome has no direct fallback, so when the filter is down
+  requests fail. A real-Chrome test shows that listeners on loopback and on the machine's own address
+  receive nothing, TCP or UDP, while the filter is up and after it is closed. The WebRTC flag is
+  `--webrtc-ip-handling-policy`: Chromium also has a `--force-webrtc-ip-handling-policy` switch, and
+  with it Chrome still sent STUN packets straight to a listener (the real test failed without the
+  other). The host resolver rule has no effect a test can observe without capturing DNS; it stays as
+  the second line behind the proxy.
+  **The secret.** The filter answers `407` to anything without a per-start secret (random, kept in
+  memory, never in an argument, the environment, a file or any text it sends). Chrome sends it after
+  the node answers the proxy's challenge over DevTools: `internal/browser/guard.go` sets
+  `Target.setAutoAttach` (flatten, `waitForDebuggerOnStart`) on the browser and on every target, so a
+  tab the person opens, a window, a pop-up, a frame, a worker and a service worker are all covered,
+  and enables `Fetch` with `handleAuthRequests` on each before resuming it. It answers a challenge
+  only when its source is the proxy and its origin is exactly the filter's own address, once per
+  request (anything else is cancelled); a server's own `401` never gets the secret. Chrome raises an
+  authentication event only for requests that `Fetch` intercepts (an empty pattern list is refused,
+  and a pattern that matches nothing gets no event), so every request of a guarded target is paused
+  for an instant and continued: the guard continues each one, off the DevTools read loop through a
+  bounded queue, and a queue that overflows, a step that fails or a challenge that is not accepted
+  closes the DevTools pipe (Chrome ends with it) and the filter's open tunnels. At start the guard
+  opens a background tab on the filter's own address, which answers `200` once the secret is given;
+  Chrome then keeps the credentials and sends them with every request of every context, which is
+  what covers a service worker's own requests, a tab made with a URL and a window handed to the
+  running Chrome by a second process, none of which `Fetch` can reach. **Limit:** if Chrome's
+  network service restarts, the cached credentials are gone: pages are challenged again and
+  answered, but a service worker's requests fail (closed, never open) until the next start.
 - **Downloads** go to a folder under the state directory.
 
 ## The home connection
@@ -972,7 +1008,10 @@ Settings and audited (`node_options_changed`).
   a turn on it, and cannot use its relay (home connection) as another Unix user.
 - **The filter:** a page cannot reach loopback, a private address, a name that resolves to one, or
   the node's relay through Chrome; a public address works; `--allow-lan` is not settable from the
-  server. A real-Chrome test is opt-in, as the browser's are. The home connection keeps no log:
+  server. The real-Chrome tests are opt-in, as the browser's are, and the Browser workflow requires
+  them to pass (`TestRealChromeAnswersTheProxyChallengeInEveryTab`,
+  `TestRealChromeSendsNothingButToTheFilter`, `TestRealChromeSendsNoUDPAndNoLANTrafficDirect`,
+  `TestRealChromeNothingRunsBeforeTheChallengeIsAnswered`). The home connection keeps no log:
   after traffic, the node's state directory holds no file with a host, URL or body.
 - **Guards:** each guard has a test that fails when it is removed, as the common brief asks.
 

@@ -19,8 +19,23 @@ type cdp struct {
 	next    int64
 	pending map[int64]chan cdpReply
 	err     error
+	cause   error
 	done    chan struct{}
+	events  chan cdpEvent
 }
+
+type cdpEvent struct {
+	Session string
+	Method  string
+	Params  json.RawMessage
+}
+
+const (
+	eventQueue   = 1024
+	eventWorkers = 8
+)
+
+var errEventBacklog = errors.New("devtools: the events piled up faster than they were handled")
 
 type cdpReply struct {
 	Result json.RawMessage `json:"result"`
@@ -38,10 +53,43 @@ const maxMessage = 32 << 20
 
 var errPipeClosed = errors.New("the browser closed its DevTools pipe")
 
-func newCDP(w io.WriteCloser, r io.Reader) *cdp {
+func newCDP(w io.WriteCloser, r io.Reader) *cdp { return newCDPEvents(w, r, nil) }
+
+func newCDPEvents(w io.WriteCloser, r io.Reader, handle func(cdpEvent)) *cdp {
 	c := &cdp{w: w, pending: map[int64]chan cdpReply{}, done: make(chan struct{})}
+	if handle != nil {
+		c.events = make(chan cdpEvent, eventQueue)
+		for range eventWorkers {
+			go c.handleEvents(handle)
+		}
+	}
 	go c.read(r)
 	return c
+}
+
+func (c *cdp) handleEvents(handle func(cdpEvent)) {
+	for {
+		select {
+		case ev := <-c.events:
+			handle(ev)
+		case <-c.done:
+			return
+		}
+	}
+}
+
+func (c *cdp) dispatch(ev cdpEvent) {
+	if c.events == nil {
+		return
+	}
+	select {
+	case c.events <- ev:
+	default:
+		c.mu.Lock()
+		c.cause = errEventBacklog
+		c.mu.Unlock()
+		_ = c.w.Close()
+	}
 }
 
 func (c *cdp) read(r io.Reader) {
@@ -54,10 +102,19 @@ func (c *cdp) read(r io.Reader) {
 			break
 		}
 		var m struct {
-			ID *int64 `json:"id"`
+			ID        *int64          `json:"id"`
+			Method    string          `json:"method"`
+			Params    json.RawMessage `json:"params"`
+			SessionID string          `json:"sessionId"`
 			cdpReply
 		}
-		if json.Unmarshal(msg, &m) != nil || m.ID == nil {
+		if json.Unmarshal(msg, &m) != nil {
+			continue
+		}
+		if m.ID == nil {
+			if m.Method != "" {
+				c.dispatch(cdpEvent{Session: m.SessionID, Method: m.Method, Params: m.Params})
+			}
 			continue
 		}
 		c.mu.Lock()
@@ -72,6 +129,9 @@ func (c *cdp) read(r io.Reader) {
 		err = errPipeClosed
 	}
 	c.mu.Lock()
+	if c.cause != nil {
+		err = c.cause
+	}
 	c.err = err
 	for id, ch := range c.pending {
 		close(ch)

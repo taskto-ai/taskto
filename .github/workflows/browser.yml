@@ -1,4 +1,7 @@
-# The agent browser's tests against a real Chromium, Xvfb and x11vnc (docs/agent-browser.md).
+# The agent browser's tests against a real Chromium, Xvfb and x11vnc (docs/agent-browser.md), and
+# the filter in front of a person's own Chrome (docs/paired-computers.md): the proxy challenge in
+# every kind of tab, nothing leaving the browser but to the filter, and a failed setup leaving
+# nothing running. Each of those must pass, not skip: the job greps for it.
 # They install Debian's packages each run (a few hundred MB), so they run only when the
 # browser's code, the worker it runs in or this file change, and on demand. CI's main
 # workflow (ci.yml) runs the rest, the browser package's unit tests among them.
@@ -43,4 +46,8 @@ jobs:
               && { TASKTO_BROWSER_IT=1 go test -count=1 -v ./internal/browser/ > /tmp/out 2>&1; s=$?; \
                    TASKTO_BROWSER_IT=1 go test -count=1 -v -run IsolationBrowser ./internal/cliworker/ >> /tmp/out 2>&1; s2=$?; cat /tmp/out; \
                    [ $s -eq 0 ] && [ $s2 -eq 0 ] && grep -q -- "--- PASS: TestRealPersonalBrowser" /tmp/out \
-                     && grep -q -- "--- PASS: TestRealTestingBrowser" /tmp/out && grep -q -- "--- PASS: TestIsolationBrowser" /tmp/out; }'
+                     && grep -q -- "--- PASS: TestRealTestingBrowser" /tmp/out && grep -q -- "--- PASS: TestIsolationBrowser" /tmp/out \
+                     && grep -q -- "--- PASS: TestRealChromeAnswersTheProxyChallengeInEveryTab" /tmp/out \
+                     && grep -q -- "--- PASS: TestRealChromeSendsNothingButToTheFilter" /tmp/out \
+                     && grep -q -- "--- PASS: TestRealChromeSendsNoUDPAndNoLANTrafficDirect" /tmp/out \
+                     && grep -q -- "--- PASS: TestRealChromeNothingRunsBeforeTheChallengeIsAnswered" /tmp/out; }'
