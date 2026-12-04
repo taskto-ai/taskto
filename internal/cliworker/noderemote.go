@@ -16,10 +16,7 @@ func (c *Remote) strictReply(res *http.Response, limit replyLimit, out any) erro
 	case res.StatusCode >= 300 && res.StatusCode < 400:
 		return ErrRedirect
 	case res.StatusCode >= 300:
-		var e struct {
-			Error string `json:"error"`
-			Code  string `json:"code"`
-		}
+		var e NodeErrorReply
 		if err := DecodeStrict(res.Body, NodeMaxErrorReply, &e); err != nil {
 			return err
 		}

@@ -115,6 +115,11 @@ func (s NodeTurnSpec) Check() error {
 	return s.TurnSpec().check()
 }
 
+type NodeErrorReply struct {
+	Error string `json:"error"`
+	Code  string `json:"code"`
+}
+
 type NodeStartReply struct {
 	Attached *bool `json:"attached"`
 }
