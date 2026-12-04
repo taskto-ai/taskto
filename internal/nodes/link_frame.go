@@ -107,7 +107,7 @@ type linkWriter struct {
 	pinned bool
 }
 
-func (w *linkWriter) writePin(buf []byte) error { return w.send(buf, true) }
+func (w *linkWriter) writePin(buf []byte) error { return w.send(buf, true, nil) }
 
 func (w *linkWriter) isPinned() bool {
 	w.mu.Lock()
@@ -116,6 +116,10 @@ func (w *linkWriter) isPinned() bool {
 }
 
 func (w *linkWriter) write(kind byte, id uint32, payload []byte) error {
+	return w.writeStarting(kind, id, payload, nil)
+}
+
+func (w *linkWriter) writeStarting(kind byte, id uint32, payload []byte, started func()) error {
 	if len(payload) > linkPayloadLimit {
 		return errLinkFrame
 	}
@@ -124,16 +128,17 @@ func (w *linkWriter) write(kind byte, id uint32, payload []byte) error {
 	binary.BigEndian.PutUint32(buf[1:5], id)
 	binary.BigEndian.PutUint32(buf[5:9], uint32(int64(len(payload))&math.MaxUint32))
 	copy(buf[frameHeaderLen:], payload)
-	return w.writeRaw(buf)
+	return w.send(buf, false, started)
 }
 
-func (w *linkWriter) writeRaw(buf []byte) error { return w.send(buf, false) }
-
-func (w *linkWriter) send(buf []byte, pin bool) error {
+func (w *linkWriter) send(buf []byte, pin bool, started func()) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.err != nil {
 		return w.err
+	}
+	if started != nil {
+		started()
 	}
 	err := w.conn.SetWriteDeadline(time.Now().Add(w.limit))
 	if err == nil {

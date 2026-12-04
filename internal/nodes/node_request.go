@@ -25,9 +25,6 @@ func (n *NodeLink) Request(ctx context.Context, op byte, body []byte) ([]byte, e
 	if len(body) > requestBodyLimit {
 		return nil, ErrRequestTooLarge
 	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	select {
 	case n.sending <- struct{}{}:
 	case <-ctx.Done():
@@ -35,12 +32,16 @@ func (n *NodeLink) Request(ctx context.Context, op byte, body []byte) ([]byte, e
 	case <-n.done:
 		return nil, ErrLinkClosed
 	}
+	if err := ctx.Err(); err != nil {
+		<-n.sending
+		return nil, err
+	}
 	id, waiting, err := n.issue()
 	if err != nil {
 		<-n.sending
 		return nil, err
 	}
-	err = n.writer.write(frameRequest, id, append([]byte{op}, body...))
+	err = n.writer.writeStarting(frameRequest, id, append([]byte{op}, body...), func() { n.begin(id) })
 	<-n.sending
 	if err != nil {
 		return nil, ErrLinkClosed
@@ -82,10 +83,23 @@ func (n *NodeLink) issue() (uint32, chan requestResult, error) {
 	n.issued++
 	waiting := make(chan requestResult, 1)
 	if n.pending == nil {
-		n.pending = map[uint32]chan requestResult{}
+		n.pending = map[uint32]*pendingRequest{}
 	}
-	n.pending[n.issued] = waiting
+	n.pending[n.issued] = &pendingRequest{result: waiting}
 	return n.issued, waiting, nil
+}
+
+type pendingRequest struct {
+	result  chan requestResult
+	started bool
+}
+
+func (n *NodeLink) begin(id uint32) {
+	n.mu.Lock()
+	if p := n.pending[id]; p != nil {
+		p.started = true
+	}
+	n.mu.Unlock()
 }
 
 func (n *NodeLink) forget(id uint32) {
@@ -101,21 +115,24 @@ func (n *NodeLink) answer(f linkFrame) error {
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	waiting, known := n.pending[f.id]
+	p, known := n.pending[f.id]
 	if !known {
 		if f.id > n.issued {
 			return errLinkFrame
 		}
 		return nil
 	}
+	if !p.started {
+		return errLinkFrame
+	}
 	delete(n.pending, f.id)
-	waiting <- requestResult{status: status, body: f.payload[1:]}
+	p.result <- requestResult{status: status, body: f.payload[1:]}
 	return nil
 }
 
 func (n *NodeLink) settleRequestsLocked() {
-	for id, waiting := range n.pending {
-		waiting <- requestResult{err: ErrLinkClosed}
+	for id, p := range n.pending {
+		p.result <- requestResult{err: ErrLinkClosed}
 		delete(n.pending, id)
 	}
 }

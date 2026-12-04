@@ -1549,8 +1549,10 @@ nothing. When the reader fails the gate closes the link at once, so a dial that 
 afterwards finds nothing to send the pin on. `reply` at the gate and `request` at the node end the
 link. On the node, `NodeLink.Request(ctx, operation, body)` sends one request at a time: a caller
 waits for its turn with its context (a caller that gives up while waiting takes no number),
-then takes the next number under the node's lock, registers it, and writes the frame, so numbers
-reach the wire in order and a reply cannot name a request whose frame has not started (numbers
+then, if its context has not ended meanwhile, takes the next number under the node's lock,
+registers it, and writes the frame, marking the request started inside the writer's lock just
+before its first byte: numbers reach the wire in order, and a reply for a request whose frame has
+not started (it can only be waiting for the writer) ends the link (numbers
 are never reused on a link, and at the last one `Request` fails without a frame). At most four
 are pending (the fifth fails and writes nothing), and a body over the limit fails before any
 frame is written. The caller finishes the write of its own frame even when its context ends,

@@ -411,3 +411,21 @@ func TestAnsweredRequestsFreeTheirSlots(t *testing.T) {
 		}
 	}
 }
+
+func TestAReplyForARequestWhoseFrameHasNotStartedEndsTheLinkAndGivesTheCallerNoResult(t *testing.T) {
+	r := startNodeRig(t, idleHandler(), linkLimits{})
+	link := r.nodeLink()
+	link.writer.mu.Lock()
+	out := r.ask(t.Context(), 1, nil)
+	for link.issuedCount() != 1 {
+		time.Sleep(time.Millisecond)
+	}
+	r.harness.trySend(frameReply, 1, []byte{statusOK, 'x'})
+	if err := r.wantEnd(); err == nil {
+		t.Fatal("no error")
+	}
+	link.writer.mu.Unlock()
+	if res := wantResult(t, out); !errors.Is(res.err, ErrLinkClosed) || res.body != nil {
+		t.Fatalf("got %+v", res)
+	}
+}

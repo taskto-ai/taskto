@@ -26,7 +26,7 @@ type NodeLink struct {
 	closed  bool
 	stream  *nodeStream
 	last    uint32
-	pending map[uint32]chan requestResult
+	pending map[uint32]*pendingRequest
 	issued  uint32
 	sending chan struct{}
 }

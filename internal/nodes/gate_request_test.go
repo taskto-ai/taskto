@@ -169,9 +169,24 @@ func TestASlotIsFreeAgainOnceItsReplyIsWritten(t *testing.T) {
 	}
 	held.release <- struct{}{}
 	r.wantFrameKind(frameReply)
-	r.ask(5, 1, []byte("y"))
-	<-held.started
-	close(held.release)
+	deadline := time.Now().Add(5 * time.Second)
+	for id := uint32(5); ; id++ {
+		r.ask(id, 1, []byte("y"))
+		select {
+		case <-held.started:
+			close(held.release)
+			return
+		case f := <-r.harness.frames:
+			if f.kind != frameReply || f.id != id || f.payload[0] != statusBusy {
+				t.Fatalf("got %+v", f)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no answer")
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the slot was never freed")
+		}
+	}
 }
 
 func TestAnIdThatIsInFlightEndsTheLink(t *testing.T) {
