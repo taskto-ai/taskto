@@ -354,7 +354,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			s.endTurn(id)
 			return nil, err
 		}
-		if !ok || now.state != Connected {
+		if !ok || now.state != Connected || now.id != acct.id || now.createdAt != acct.createdAt {
 			s.endTurn(id)
 			return nil, errors.New("the OpenCode account was disconnected")
 		}
