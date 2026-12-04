@@ -86,9 +86,10 @@ program asks the worker, and the worker asks the user:
 | Codex | `approval_policy = "never"`, the sandbox as before | `PreToolUse`, in `CODEX_HOME/hooks.json` (run with `--dangerously-bypass-hook-trust`) | Every tool call, minus what the worker's read-only policy allows |
 | Grok Build | `--permission-mode bypassPermissions` | `PreToolUse`, in `GROK_HOME/config.toml`, `failClosed = true` | As for Codex |
 
-- **OpenCode** (not switched on yet) has no hook: it asks through ACP, and its own settings
-  can switch that off, so the worker sets the rules in the CLI's environment, turns off
-  project settings and empties the settings the CLI user can write before each turn. A second
+- **OpenCode** has no hook: it asks through ACP, and its own settings can switch that off,
+  so the worker sets the rules in the CLI's environment (denying its `execute` tool, which
+  asks nothing, on turns that ask), turns off project settings, empties the settings the
+  CLI user can write and deletes its saved approvals before each turn. A second
   layer watches the stream and stops the turn when a shell, edit, delete, move or fetch tool
   completes without the owner's recorded approval; it detects after the action, so the first
   such action can't be undone, and it watches only the kinds the CLI names

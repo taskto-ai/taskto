@@ -64,7 +64,7 @@ test('OpenCode is connected by importing a key: sent once, never shown again, an
   expect(calls.find((c) => c.path.endsWith('/key'))?.body).toEqual({ key: synthetic })
   expect(document.body.innerHTML).not.toContain(synthetic)
   expect((within(card).getByLabelText('OpenAI API key') as HTMLInputElement).value).toBe('')
-  expect(screen.getByText(/conversations can't run on OpenCode yet/)).toBeTruthy()
+  expect(screen.getByText(/Conversations can run on this account/)).toBeTruthy()
 })
 
 test('an import that could not be confirmed is explained, is not sent again, and can be checked or disconnected', async () => {

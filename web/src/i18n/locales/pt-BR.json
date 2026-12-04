@@ -2414,7 +2414,7 @@
         "keyOf": "Chave de API de {name}",
         "keyImported": "Chave de API importada",
         "ownKey": "Cada chave precisa ser sua. Os planos dos provedores pressupõem uso individual: chaves extras para driblar os limites de um plano podem violar os termos dele.",
-        "turnsOff": "Por enquanto, as contas do OpenCode só guardam a chave: as conversas ainda não rodam no OpenCode.",
+        "turnsOn": "As conversas podem rodar nesta conta: escolha OpenCode no seletor de modelo. Ele pergunta antes de cada ação, a menos que você permita tudo naquela conversa.",
         "disconnectQuestion": "Desconectar {name}? Isso apaga a chave importada e tudo o que o OpenCode guardou nesta conta no servidor."
       },
       "ownLogin": "Cada conta precisa ser um login seu. Os planos dos provedores pressupõem uso individual: contas extras para driblar os limites de um plano podem violar os termos dele.",
@@ -3844,7 +3844,8 @@
     "reconnect": {
       "label": "Reconectar {name}",
       "text": "{account} precisa que você entre de novo — esta conversa continua assim que você entrar.",
-      "button": "Reconectar"
+      "button": "Reconectar",
+      "settings": "Abrir Configurações → Contas de CLI"
     },
     "model": {
       "label": "Modelo",

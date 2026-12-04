@@ -87,7 +87,7 @@ export function OpenCodeCard({ account: a, onChanged }: { account: CliAccount; o
           onDone={onChanged}
         />
       )}
-      <p className="settings-muted">{t('settings.cliAccounts.opencode.turnsOff')}</p>
+      <p className="settings-muted">{t('settings.cliAccounts.opencode.turnsOn')}</p>
       {confirmDialog}
     </Panel>
   )
