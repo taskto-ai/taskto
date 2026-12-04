@@ -1427,6 +1427,8 @@
     "browser_busy": "Too many browsers are open on this server: try again in a few minutes.",
     "browser_shutting_down": "The browser is shutting down on this server.",
     "browser_account_closing": "This account is being deleted, so its browsers can't be started.",
+    "browser_on_computer": "Your agent browser runs on your computer: look at that computer's window.",
+    "browser_node_gone": "The computer your agent browser ran on was removed. Choose where it runs again.",
     "provider_not_found": "Provider account not found.",
     "provider_name_invalid": "The name needs 1 to {max} characters: lowercase letters, digits, '.', '_' or '-', starting with a letter or digit.",
     "provider_name_taken": "An account with this name already exists.",
@@ -1740,7 +1742,9 @@
     "node_name_invalid": "Enter a name of up to 200 characters, without line breaks or a pairing code in it.",
     "node_pairing_limit": "Three pairing codes are already open. Wait for one to expire, or use one.",
     "node_protocol": "This computer runs a version of taskto that this server does not speak. Update it.",
-    "node_tunnel_busy": "This computer already has a live connection to the server."
+    "node_tunnel_busy": "This computer already has a live connection to the server.",
+    "node_not_found": "That computer isn't one of yours, or it isn't paired any more.",
+    "node_workspace_removed": "This computer no longer serves this workspace."
   },
   "payment": {
     "done": {
@@ -2719,6 +2723,7 @@
         "node_paired": "Computer confirmed",
         "node_removed": "Computer removed",
         "node_workspaces_changed": "Computer workspace access changed",
+        "browser_location_changed": "Agent browser moved to another place",
         "publication_created": "Document published to a link",
         "publication_updated": "Published document updated",
         "publication_revoked": "Published link revoked",

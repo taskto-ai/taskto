@@ -638,6 +638,14 @@ export type BoardsMentionedPerson = {
   name: string
 }
 
+export type BrowserLocation = {
+  kind: string
+  node_id?: number
+  name?: string
+  online: boolean
+  gone?: boolean
+}
+
 export type CLIWorkerStatus = {
   mode: string
   reachable: boolean

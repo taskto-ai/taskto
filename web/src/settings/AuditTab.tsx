@@ -90,6 +90,7 @@ export const AUDIT_ACTIONS = [
   'node_paired',
   'node_removed',
   'node_workspaces_changed',
+  'browser_location_changed',
   'publication_access_changed',
   'publication_created',
   'publication_updated',

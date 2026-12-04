@@ -9,6 +9,7 @@ import (
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/boards"
+	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/desk"
@@ -126,6 +127,7 @@ func Roots() []Root {
 		root[nodes.NodePairing]("NodePairing"),
 		root[nodes.NodeList]("NodeList"),
 		root[nodes.Node]("ComputerNode"),
+		root[browser.Location]("BrowserLocation"),
 
 		root[skills.Skill]("Skill"),
 		root[skills.SkillList]("SkillList"),
