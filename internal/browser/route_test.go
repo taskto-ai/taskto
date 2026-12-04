@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -822,8 +823,22 @@ func TestARelayThatDiesDuringStartupFailsTheStart(t *testing.T) {
 		<-h.vncAt
 		killRelay(t, h)
 	}()
-	if err := m.Start(context.Background(), acct(1), Personal, WithRoute(secretOf(1))); err == nil {
-		t.Fatal("the browser started with its relay gone")
+	err := m.Start(context.Background(), acct(1), Personal, WithRoute(secretOf(1)))
+	if !errors.Is(err, errRoutedStart) {
+		t.Fatalf("the browser started with its relay gone, or another error: %v", err)
+	}
+	h2 := newRouteFake(t, "")
+	h2.delayVNC = 800 * time.Millisecond
+	h2.vncAt = make(chan struct{})
+	m2 := NewManager(Config{Host: h2})
+	t.Cleanup(m2.Close)
+	c2, _ := serveRouteRemote(t, m2)
+	go func() {
+		<-h2.vncAt
+		killRelay(t, h2)
+	}()
+	if err := c2.Start(context.Background(), acct(1), Personal, WithRoute(secretOf(1))); err == nil || !strings.Contains(err.Error(), errRoutedStart.Error()) {
+		t.Errorf("through the worker: %v", err)
 	}
 	st, _ := m.Status(context.Background(), acct(1))
 	if st[Personal].Running {
@@ -880,16 +895,29 @@ func TestAdmissionRefusesASessionWhoseRelayHasExited(t *testing.T) {
 	m.mu.Lock()
 	m.sessions[k] = s
 	m.mu.Unlock()
-	if _, err := m.session(context.Background(), a, Personal, true, want); !errors.Is(err, ErrNotRunning) {
-		t.Errorf("a session whose relay exited was admitted: %v", err)
+	if _, err := m.session(context.Background(), a, Personal, true, want); !errors.Is(err, errRoutedStart) {
+		t.Errorf("a session whose relay exited was admitted to a start: %v", err)
+	}
+	m.mu.Lock()
+	m.sessions[k] = &session{key: k, acct: a, ready: ready, ended: make(chan struct{}), gone: make(chan struct{}), lastUse: time.Now(), route: want, waits: []chan struct{}{exited}}
+	m.mu.Unlock()
+	if _, err := m.session(context.Background(), a, Personal, false, want); !errors.Is(err, ErrNotRunning) {
+		t.Errorf("a session whose relay exited was admitted to a request: %v", err)
 	}
 }
 
 func TestAPausedLiveClientDoesNotKeepAnEndedSessionOpen(t *testing.T) {
 	h := newRouteFake(t, "")
+	var written atomic.Int64
 	h.vnc = func(c io.ReadWriteCloser) {
-		_, _ = c.Write(make([]byte, 32<<20))
-		_, _ = io.Copy(io.Discard, c)
+		frame := make([]byte, 1<<10)
+		for {
+			n, err := c.Write(frame)
+			written.Add(int64(n))
+			if err != nil {
+				return
+			}
+		}
 	}
 	m := NewManager(Config{Host: h})
 	t.Cleanup(m.Close)
@@ -932,6 +960,11 @@ func TestAPausedLiveClientDoesNotKeepAnEndedSessionOpen(t *testing.T) {
 	if res.StatusCode != http.StatusSwitchingProtocols {
 		t.Fatalf("status %d", res.StatusCode)
 	}
+	waitFor(t, "the bridge to block on the client that doesn't read", func() bool {
+		before := written.Load()
+		time.Sleep(200 * time.Millisecond)
+		return before > 0 && before == written.Load()
+	})
 	killRelay(t, h)
 	select {
 	case <-handled:

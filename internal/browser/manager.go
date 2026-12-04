@@ -528,6 +528,9 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 		return nil, s.err
 	}
 	if s.route != nil && ending {
+		if start {
+			return nil, errRoutedStart
+		}
 		return nil, ErrNotRunning
 	}
 	return s, nil
