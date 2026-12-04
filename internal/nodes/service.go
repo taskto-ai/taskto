@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -29,15 +30,26 @@ var (
 	ErrReauthRequired = errors.New("nodes: adding a workspace asks for the password again")
 )
 
-// Service has no routes or background workers. now is replaceable by package tests.
 type Service struct {
-	db    *sql.DB
-	key   *serverkey.Key
-	now   func() time.Time
-	sched *schedule.Service
+	db       *sql.DB
+	key      *serverkey.Key
+	now      func() time.Time
+	sched    *schedule.Service
+	reg      *Registry
+	poll     time.Duration
+	health   time.Duration
+	touchGap time.Duration
+	upgrades chan struct{}
+	step     func(string)
+
+	mu     sync.Mutex
+	closed bool
+	work   sync.WaitGroup
 }
 
-func New(db *sql.DB, key *serverkey.Key) *Service { return &Service{db: db, key: key, now: time.Now} }
+func New(db *sql.DB, key *serverkey.Key) *Service {
+	return &Service{db: db, key: key, now: time.Now, reg: NewRegistry(), poll: tunnelPoll, health: tunnelHealthWait, touchGap: tunnelTouchEvery, upgrades: make(chan struct{}, maxUpgrades)}
+}
 
 func (s *Service) UsesDB(d *sql.DB) bool { return s.db == d }
 
@@ -335,6 +347,13 @@ func (s *Service) setWorkspacesIn(ctx context.Context, tx *sql.Tx, user, id int6
 }
 
 func (s *Service) Revoke(ctx context.Context, user, id int64) error {
+	if err := s.revokeRow(ctx, user, id); err != nil {
+		return err
+	}
+	return s.reg.CloseNode(id)
+}
+
+func (s *Service) revokeRow(ctx context.Context, user, id int64) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		if _, err := active(ctx, tx, user); err != nil {
 			return err

@@ -352,7 +352,8 @@ func TestARemovalBetweenTheOwnershipAndGrantReadsSpendsNoPasswordBudget(t *testi
 	f := newFixture(t)
 	n := f.granted(1)
 	rows := f.changeRows()
-	base := *f.s
+	base := New(f.s.db, f.s.key)
+	base.now = f.s.now
 	var path string
 	if err := base.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name='main'`).Scan(&path); err != nil {
 		t.Fatal(err)

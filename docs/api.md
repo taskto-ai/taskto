@@ -151,6 +151,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer, or adding a workspace to one) and the account has none. |
 | `node_name_invalid` | 400 | A computer's new name is blank, over 200 bytes, not valid text, holds a control character or holds a pairing code. |
 | `node_pairing_limit` | 409 | Three pairing codes are already open for this person. |
+| `node_protocol` | 426 | A paired computer's `POST /node/connect` names a protocol number this server does not speak; the computer stops connecting until it is updated. |
+| `node_tunnel_busy` | 409 | The computer already has a live tunnel, or one that is being set up. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
 | `two_factor_clear_elsewhere` | 403 | The member also belongs to a workspace the caller doesn't administer. |
 | `too_many_resets` | 429 | Too many reset emails asked for from this address or for this email, or the server is busy taking in requests for them; `Retry-After` says when to try again. |
@@ -6896,6 +6898,40 @@ before it is counted, even when the header is empty. Every other request is coun
 (per `/64` for IPv6), 10 every 10 minutes; past that, `429`, whatever the body. Every refusal (unknown,
 used or expired code, a disabled or being-deleted owner, a name, OS or version that holds a pairing code (any, in its eight-group shape), a
 name, OS or version past its limit) is the same `404 not_found`.
+
+### `POST /node/connect`
+
+Outside `/api`, from the gate, with `Authorization: Bearer <credential>` (exactly one header; a
+session cookie or an access token can't stand in) and a JSON body `{"protocol": 1, "version": "…"}`
+(`Content-Type: application/json`, at most 4 KiB, no other field: a body that is another media
+type, larger, not a JSON object or with another field is `400 invalid_json`; a field left out is its
+zero value, so a missing `protocol` is `426 node_protocol`). It reserves the computer's one
+tunnel and answers `201` with `{"ticket": "…"}`, which only the `GET /node/tunnel` below can use, within
+30 seconds. A request with an `Origin` header is refused before it is counted. The two tunnel routes
+share one count per client address (per `/64` for IPv6), 120 a minute, apart from `/node/pair`'s own;
+past that, `429 bad_request`. Every refusal of the credential or
+of the node (unknown, pending or removed credential; a disabled or being-deleted owner; no
+workspace left) is the same `404 not_found`, **before** the protocol or a busy tunnel is said:
+`426 node_protocol` for another protocol number, `409 node_tunnel_busy` when the computer already
+has a live or half-made tunnel (see [paired-computers.md](paired-computers.md#the-tunnel)), and also
+for a computer with no tunnel while the server already holds 1024 reservations (a tunnel that does
+not answer can still be replaced), `503` while the server shuts down. It records the connection's time and address.
+
+### `GET /node/tunnel`
+
+Outside `/api`, with the same bearer credential, `X-Taskto-Tunnel-Ticket: <ticket>` and an
+HTTP/1.1 WebSocket upgrade. The `Origin` header may be absent or empty, never a value. It joins
+the connection the `POST` reserved and writes nothing to the database or the registry apart from
+filling that slot; a missing, wrong, expired, spent or another computer's ticket is `404`, and a
+request that is no WebSocket upgrade is `400` (a plain-text answer to an HTTP/1.1 request, and `400 bad_request` for a connection that cannot be upgraded, such as HTTP/2) and leaves the ticket usable. The route shares the
+count of the `POST` above (`429 bad_request` past it) and refuses a request with an `Origin` value
+before it is counted; at most 64 upgrades are handed over at a time, and one more is
+`429 bad_request`, before its ticket is looked at and leaving it usable; `503` while the server
+shuts down. The WebSocket carries binary
+frames of at most 32 KiB holding one HTTP/2 connection with the server as its client; the server
+asks `GET /health` of the computer, which answers `{"protocol", "version", "os", "arch"}`, all four
+present and none null, `protocol` 1 and each of the others at most 100 bytes, and nothing else, at most
+4 KiB, within five seconds, and the tunnel is dropped otherwise.
 
 ## Agent browser
 

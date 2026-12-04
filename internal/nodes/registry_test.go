@@ -16,14 +16,14 @@ func (c *tunnelCloser) Close() error { c.closed.Add(1); return nil }
 func TestReservationJoin(t *testing.T) {
 	r := NewRegistry()
 	defer expectTunnelClose(t, r)
-	e, ticket, err := r.Reserve(1, nil)
+	e, ticket, err := r.Reserve(1, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Match(2, ticket) != nil || r.Match(1, ticket+"x") != nil || r.Match(1, "") != nil {
+	if r.Claim(2, ticket) != nil || r.Claim(1, ticket+"x") != nil || r.Claim(1, "") != nil {
 		t.Fatal("accepted wrong node or ticket")
 	}
-	if r.Match(1, ticket) != e {
+	if r.Claim(1, ticket) != e {
 		t.Fatal("ticket not found")
 	}
 	const count = 32
@@ -39,10 +39,10 @@ func TestReservationJoin(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if successes.Load() != 1 || r.Match(1, ticket) != nil {
+	if successes.Load() != 1 || r.Claim(1, ticket) != nil {
 		t.Fatal("slot accepted more than one join")
 	}
-	if _, _, err := r.Reserve(1, nil); !errors.Is(err, ErrTunnelBusy) {
+	if _, _, err := r.Reserve(1, 1, nil); !errors.Is(err, ErrTunnelBusy) {
 		t.Fatalf("busy: %v", err)
 	}
 }
@@ -51,7 +51,7 @@ func TestReservationExpiry(t *testing.T) {
 	r := NewRegistry()
 	r.lifetime = 20 * time.Millisecond
 	defer expectTunnelClose(t, r)
-	e, ticket, err := r.Reserve(1, nil)
+	e, ticket, err := r.Reserve(1, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,17 +60,17 @@ func TestReservationExpiry(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("expiry did not clean up")
 	}
-	if r.Match(1, ticket) != nil || e.Join(&tunnelCloser{}) || r.Current(1) != nil {
+	if r.Claim(1, ticket) != nil || e.Join(&tunnelCloser{}) || r.Current(1) != nil {
 		t.Fatal("expired reservation usable")
 	}
-	if _, _, err := r.Reserve(1, nil); err != nil {
+	if _, _, err := r.Reserve(1, 1, nil); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestReservationReplacementAndClose(t *testing.T) {
 	r := NewRegistry()
-	old, _, err := r.Reserve(1, nil)
+	old, _, err := r.Reserve(1, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestReservationReplacementAndClose(t *testing.T) {
 	if !old.Join(c) {
 		t.Fatal("join failed")
 	}
-	next, ticket, err := r.Reserve(1, old)
+	next, ticket, err := r.Reserve(1, 1, old)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,10 +86,10 @@ func TestReservationReplacementAndClose(t *testing.T) {
 		t.Fatal("replacement did not close old connection")
 	}
 	expectTunnelClose(t, old)
-	if r.Match(1, ticket) != next {
+	if r.Claim(1, ticket) != next {
 		t.Fatal("old cleanup removed replacement")
 	}
-	if _, _, err := r.Reserve(1, old); !errors.Is(err, ErrTunnelBusy) {
+	if _, _, err := r.Reserve(1, 1, old); !errors.Is(err, ErrTunnelBusy) {
 		t.Fatalf("stale replacement: %v", err)
 	}
 	c2 := &tunnelCloser{}
@@ -102,7 +102,7 @@ func TestReservationReplacementAndClose(t *testing.T) {
 		t.Fatal("revocation failed")
 	}
 	expectTunnelClose(t, r)
-	if _, _, err := r.Reserve(2, nil); !errors.Is(err, ErrRefused) {
+	if _, _, err := r.Reserve(2, 1, nil); !errors.Is(err, ErrRefused) {
 		t.Fatalf("closed registry: %v", err)
 	}
 }
@@ -110,11 +110,11 @@ func TestReservationReplacementAndClose(t *testing.T) {
 func TestRegistryCloseAndCapacity(t *testing.T) {
 	r := NewRegistry()
 	for i := int64(1); i <= maxTunnelReservations; i++ {
-		if _, _, err := r.Reserve(i, nil); err != nil {
+		if _, _, err := r.Reserve(i, 1, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, _, err := r.Reserve(maxTunnelReservations+1, nil); !errors.Is(err, ErrTunnelBusy) {
+	if _, _, err := r.Reserve(maxTunnelReservations+1, 1, nil); !errors.Is(err, ErrTunnelBusy) {
 		t.Fatalf("capacity: %v", err)
 	}
 	expectTunnelClose(t, r)
@@ -124,7 +124,7 @@ func TestRegistryCloseAndCapacity(t *testing.T) {
 func TestConcurrentReplacement(t *testing.T) {
 	r := NewRegistry()
 	defer expectTunnelClose(t, r)
-	old, _, err := r.Reserve(1, nil)
+	old, _, err := r.Reserve(1, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestConcurrentReplacement(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, _, err := r.Reserve(1, old); err == nil {
+			if _, _, err := r.Reserve(1, 1, old); err == nil {
 				wins.Add(1)
 			} else if !errors.Is(err, ErrTunnelBusy) {
 				t.Errorf("replace: %v", err)
@@ -149,7 +149,7 @@ func TestConcurrentReplacement(t *testing.T) {
 
 func TestRegistryCloseEndsConnections(t *testing.T) {
 	r := NewRegistry()
-	e, _, err := r.Reserve(1, nil)
+	e, _, err := r.Reserve(1, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func expectTunnelSignal(t *testing.T, signal <-chan struct{}) {
 func TestReplacementStartsDeadlineAfterPredecessorCloses(t *testing.T) {
 	r := NewRegistry()
 	defer expectTunnelClose(t, r)
-	old, ticket, err := r.Reserve(1, nil)
+	old, ticket, err := r.Reserve(1, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,14 +212,14 @@ func TestReplacementStartsDeadlineAfterPredecessorCloses(t *testing.T) {
 	}
 	replacement := make(chan result, 1)
 	go func() {
-		entry, ticket, err := r.Reserve(1, old)
+		entry, ticket, err := r.Reserve(1, 1, old)
 		replacement <- result{entry, ticket, err}
 	}()
 	expectTunnelSignal(t, blocked.started)
-	if r.Current(1) != old || r.Match(1, ticket) != nil || old.Join(&tunnelCloser{}) {
+	if r.Current(1) != old || r.Claim(1, ticket) != nil || old.Join(&tunnelCloser{}) {
 		t.Fatal("closing reservation released or accepted a join")
 	}
-	if _, _, err := r.Reserve(1, old); !errors.Is(err, ErrTunnelBusy) {
+	if _, _, err := r.Reserve(1, 1, old); !errors.Is(err, ErrTunnelBusy) {
 		t.Fatalf("second replacement: %v", err)
 	}
 	releasedAt := time.Now()
@@ -227,7 +227,7 @@ func TestReplacementStartsDeadlineAfterPredecessorCloses(t *testing.T) {
 	select {
 	case next := <-replacement:
 		if next.err != nil || next.reservation.deadline.Before(releasedAt.Add(r.lifetime)) ||
-			r.Match(1, next.ticket) != next.reservation {
+			r.Claim(1, next.ticket) != next.reservation {
 			t.Fatalf("replacement failed or lost its deadline: %v", next.err)
 		}
 	case <-time.After(2 * time.Second):
@@ -237,11 +237,11 @@ func TestReplacementStartsDeadlineAfterPredecessorCloses(t *testing.T) {
 
 func TestRegistryWaitsForRevocationAlreadyClosing(t *testing.T) {
 	r := NewRegistry()
-	first, _, err := r.Reserve(1, nil)
+	first, _, err := r.Reserve(1, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, _, err := r.Reserve(2, nil)
+	second, _, err := r.Reserve(2, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestRegistryWaitsForRevocationAlreadyClosing(t *testing.T) {
 		expectTunnelClose(t, first)
 	}()
 	expectTunnelSignal(t, blocked.started)
-	if _, _, err := r.Reserve(1, nil); !errors.Is(err, ErrTunnelBusy) {
+	if _, _, err := r.Reserve(1, 1, nil); !errors.Is(err, ErrTunnelBusy) {
 		t.Fatalf("reserve during revocation: %v", err)
 	}
 	shutdown := make(chan struct{})
@@ -288,7 +288,7 @@ func (c failedTunnelCloser) Close() error { return c.err }
 
 func TestFailedTunnelCloseKeepsSlotUnavailable(t *testing.T) {
 	r := NewRegistry()
-	entry, _, err := r.Reserve(1, nil)
+	entry, _, err := r.Reserve(1, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,10 +296,10 @@ func TestFailedTunnelCloseKeepsSlotUnavailable(t *testing.T) {
 	if !entry.Join(failedTunnelCloser{closeErr}) {
 		t.Fatal("join failed")
 	}
-	if _, _, err := r.Reserve(1, entry); !errors.Is(err, closeErr) {
+	if _, _, err := r.Reserve(1, 1, entry); !errors.Is(err, closeErr) {
 		t.Fatalf("replacement returned %v, want close error", err)
 	}
-	if _, _, err := r.Reserve(1, nil); !errors.Is(err, ErrTunnelBusy) {
+	if _, _, err := r.Reserve(1, 1, nil); !errors.Is(err, ErrTunnelBusy) {
 		t.Fatalf("reserve after failed close: %v", err)
 	}
 	if err := r.Close(); !errors.Is(err, closeErr) {

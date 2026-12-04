@@ -394,8 +394,12 @@ where `/cli-mcp` is deliberately on the proxy's own; that is why it needs the no
 *and* a node-bound turn token ([below](#tools-back-to-the-server)).
 
 **One tunnel per node.** A `POST /node/connect` of a node that already has a healthy tunnel is
-refused (`409`, `node_tunnel_busy`): the server pings the old one first, and takes the new one only
-if the old one does not answer within five seconds. A copy of the credential can't be on another
+refused (`409`, `node_tunnel_busy`): the server asks the old one `GET /health` first, and takes the
+new one only if the old one does not answer within five seconds. A slot that has not been joined
+yet, or that has joined and not answered its first `GET /health` yet, is never replaced (also
+`409`): it ends by its own deadline, which is 30 seconds for an unjoined ticket and five seconds
+for the first answer. Two connects against one dead tunnel make one replacement, and the other is
+`409`. A copy of the credential can't be on another
 machine in the normal course (it is the gate's), but a credential that did leak could connect only
 while the real node is offline, and the person sees the last connection's time and address in
 Settings (the server's log has each connection).
@@ -492,6 +496,23 @@ ends it when:
   account is purged (the node rows go with the user);
 - the person leaves, or is removed from, the **last** workspace the node serves (below), or the
   admins turn nodes off in it.
+
+**How the server holds to it (what is built).** Removal closes the node's reservation after its
+commit and returns when the connection is closed. Every other way in is fenced against it by
+order: a `POST /node/connect` reserves its slot **first** and only then writes the connection's
+time and address, in one `UPDATE` that carries the whole *live* predicate (a confirmed, not
+removed node whose owner is active with the node's identity, and at least one workspace), so a
+removal that commits after the reservation closes the slot, and one that commits before it makes
+the write touch no row and the connect `404`, closing the slot it just made. The keepalive's
+write is the same conditional `UPDATE`, so a keepalive that was paused across a removal writes
+nothing. The other endings are read, not signalled: each reservation's goroutine asks the
+database for the *live* predicate every five seconds (an account disabled or being deleted, the
+last workspace gone, the row gone) and closes the tunnel when it no longer holds, so those end
+**within five seconds**, not at the same instant, and an access lost and given back between two
+reads is not seen. Signalling those events from `internal/auth` and the grants, as the live
+views' `endLive` does, is left for the slice that mounts the routes. A transport that ends (the
+node hangs up, an HTTP/2 error, a missed ping) ends the reservation at once, and `Service.Close`
+refuses new connects, closes every reservation and waits for the ones in flight.
 
 **Leaving one workspace of several.** The tunnel belongs to the node and the person; the
 workspaces are what it may serve. When a person whose node serves workspaces A and B leaves A (or an
@@ -1059,7 +1080,7 @@ Settings and audited (`node_options_changed`).
   `POST /node/connect` is refused while the first tunnel answers, and taken once it does not;
   removal, a disabled account, a deletion request and the admins' switch each close it; a protocol
   mismatch is refused from both sides; a request with an `Origin` header is refused.
-- **No state change on a GET** (`TestTunnelGetChangesNothing`): a snapshot of the database **and
+- **No state change on a GET** (`TestTunnelUpgradeRefusalsChangeNothingAndTheSuccessChangesOnlyTheConnection`): a snapshot of the database **and
   of the in-memory registry and tickets** (each reservation's node, ticket hash and deadline; the
   slot's connection is the live subscription and is not part of an entry) is taken before and after
   a valid `GET /node/tunnel`, and after each refused one: without a ticket, with an expired one,
@@ -1125,7 +1146,10 @@ Each is one pull request. This note is the first.
    socketpair attachment, the node's undebuggability on each platform, the boundary test and the
    same-uid takeover test), `taskto node pair` and `run` (with the privilege checks, the boundary check and the state
    lock), Settings → Computers with the consent text, `docs/api.md` and `docs/install.md` (the
-   reverse proxy's WebSocket line, the gate's install). Nothing is routed to a node yet. **This
+   reverse proxy's WebSocket line, the gate's install). Nothing is routed to a node yet. Built so
+   far on `main`: the registry and `Service`'s tunnel (`POST /node/connect`, `GET /node/tunnel`, the
+   health probe, the replace rule, the five-second re-read, `Service.Close`), unmounted in
+   `cmd/taskto` until `doctor` and the node's side stand beside them. **This
    slice ships the gate, so it must meet [Must hold before the gate
    ships](#must-hold-before-the-gate-ships) before it merges**: the protected handoff and the
    per-child confinement on Linux, each with its test.
@@ -1314,7 +1338,7 @@ The gate then connects as the design above says: `POST /node/connect` and, with 
 loopback alone for `http`), no proxy and no redirect, the certificate checked for the saved
 host name, the credential and the ticket in headers only, no cookie and an empty `Origin` (the
 WebSocket client always writes one, so the server refuses a non-empty one), a deadline through
-the upgrade, a fresh registration for every attempt. It copies bytes between the tunnel and the
+the upgrade, a fresh registration for every attempt. The gate takes only `201` with exactly a 22-character `ticket` as the registration's answer; any other status is a refusal and is retried (`426` stops it). An end-to-end test runs this dial against the server's real routes, so a path, the ticket header or the answer's status that differs on one side keeps the connection from coming up and fails it (a header that does not change whether the connection comes up, such as `Accept`, is not covered). It copies bytes between the tunnel and the
 node without parsing them. It drops a tunnel that carries no frame for 90 seconds, and a write
 to the node that does not finish in 90 seconds ends the tunnel as well; if either
 direction ends or fails, both are closed and the gate ends, and the supervisor starts the gate

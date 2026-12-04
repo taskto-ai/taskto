@@ -1749,7 +1749,9 @@
     "publication_login_required": "Entre como membro do espaço de trabalho para ler esta página.",
     "reauth_unavailable": "Esta conta não tem senha, então não pode confirmar com uma. Parear um computador, ou adicionar um espaço de trabalho a ele, exige uma conta com senha.",
     "node_name_invalid": "Digite um nome de até 200 caracteres, sem quebras de linha e sem um código de pareamento.",
-    "node_pairing_limit": "Já há três códigos de pareamento abertos. Espere um expirar ou use um."
+    "node_pairing_limit": "Já há três códigos de pareamento abertos. Espere um expirar ou use um.",
+    "node_protocol": "Este computador usa uma versão do taskto que este servidor não entende. Atualize-o.",
+    "node_tunnel_busy": "Este computador já tem uma conexão ativa com o servidor."
   },
   "payment": {
     "done": {

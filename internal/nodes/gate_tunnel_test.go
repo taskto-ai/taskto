@@ -112,27 +112,29 @@ func (f *fakeServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.connect != nil {
-		if status, body := f.connect(attempt); status != http.StatusOK {
+		if status, body := f.connect(attempt); status != http.StatusCreated {
 			w.WriteHeader(status)
 			_, _ = io.WriteString(w, body)
 			return
 		} else if body != "" {
+			w.WriteHeader(http.StatusCreated)
 			_, _ = io.WriteString(w, body)
 			return
 		}
 	}
-	_, ticket, err := f.registry.Reserve(1, f.registry.Current(1))
+	_, ticket, err := f.registry.Reserve(1, 1, f.registry.Current(1))
 	if err != nil {
 		http.Error(w, "busy", http.StatusConflict)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(map[string]string{"ticket": ticket})
 }
 
 func (f *fakeServer) handleTunnel(w http.ResponseWriter, r *http.Request) {
 	f.record(r, "")
-	reservation := f.registry.Match(1, r.Header.Get("X-Taskto-Tunnel-Ticket"))
+	reservation := f.registry.Claim(1, r.Header.Get("X-Taskto-Tunnel-Ticket"))
 	if !f.authorized(r) || reservation == nil || len(r.Header.Values("Origin")) != 1 || r.Header.Values("Origin")[0] != "" || r.Header.Get("Cookie") != "" {
 		http.NotFound(w, r)
 		return
@@ -335,7 +337,7 @@ func TestTheGateRetriesEveryRefusalWithAGrowingCappedWaitAndConnectsOnTheSameLif
 		if attempt <= len(statuses) {
 			return statuses[attempt-1], ""
 		}
-		return http.StatusOK, ""
+		return http.StatusCreated, ""
 	}
 	g := startGate(t, always(f.record0()), tunnelIdleLimit, productionTunnelEndpoint())
 	g.tunnel.jitter = func(d time.Duration) time.Duration { return d - time.Millisecond }
@@ -460,6 +462,21 @@ func TestAnUnusableRecordIsNeverDialedAndAHeldGateConnectsOnceItIsPaired(t *test
 	}
 }
 
+func TestAValidTicketAnsweredWithAnyStatusButCreatedIsRefused(t *testing.T) {
+	ticket := strings.Repeat("a", tunnelTicketLength)
+	for _, status := range []int{http.StatusOK, http.StatusAccepted, http.StatusNoContent} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, `{"ticket":"`+ticket+`"}`)
+		}))
+		got, err := registerTunnel(t.Context(), pairLoopbackClient, gateRecord{credential: testCredential(), server: server.URL})
+		server.Close()
+		if got != "" || !errors.Is(err, errTunnelRefused) {
+			t.Fatalf("status %d: %q %v", status, got, err)
+		}
+	}
+}
+
 func TestAServerReplyThatIsNotAWellFormedTicketIsNeverUsed(t *testing.T) {
 	ticket := strings.Repeat("a", tunnelTicketLength)
 	for name, body := range map[string]string{
@@ -474,7 +491,7 @@ func TestAServerReplyThatIsNotAWellFormedTicketIsNeverUsed(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFakeServer(t, false)
-			f.connect = func(int) (int, string) { return http.StatusOK, body + " " }
+			f.connect = func(int) (int, string) { return http.StatusCreated, body + " " }
 			_, err := registerTunnel(t.Context(), pairLoopbackClient, f.record0())
 			if !errors.Is(err, errTunnelReply) {
 				t.Fatalf("got %v", err)
@@ -485,7 +502,7 @@ func TestAServerReplyThatIsNotAWellFormedTicketIsNeverUsed(t *testing.T) {
 		})
 	}
 	f := newFakeServer(t, false)
-	f.connect = func(int) (int, string) { return http.StatusOK, `{"ticket":"` + ticket + `"}` }
+	f.connect = func(int) (int, string) { return http.StatusCreated, `{"ticket":"` + ticket + `"}` }
 	if got, err := registerTunnel(t.Context(), pairLoopbackClient, f.record0()); err != nil || got != ticket {
 		t.Fatalf("a good reply: %q %v", got, err)
 	}
@@ -609,6 +626,7 @@ func TestTheUpgradeIsRefusedWithoutARedirectOrAnythingButSwitchingProtocols(t *t
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
 				case "/node/connect":
+					w.WriteHeader(http.StatusCreated)
 					_, _ = io.WriteString(w, `{"ticket":"`+strings.Repeat("a", tunnelTicketLength)+`"}`)
 				case "/node/tunnel":
 					if status == http.StatusFound {
@@ -711,7 +729,7 @@ func TestAnUpgradeResponseThatNeverEndsIsCutOffByItsSize(t *testing.T) {
 func TestCancellingAnUpgradeAfterTheTLSHandshakeClosesTheSocketWithoutARace(t *testing.T) {
 	f := newFakeServer(t, true)
 	f.connect = func(int) (int, string) {
-		return http.StatusOK, `{"ticket":"` + strings.Repeat("a", tunnelTicketLength) + `"}`
+		return http.StatusCreated, `{"ticket":"` + strings.Repeat("a", tunnelTicketLength) + `"}`
 	}
 	pool := x509.NewCertPool()
 	pool.AddCert(f.server.Certificate())
@@ -772,7 +790,7 @@ func TestAPendingNodeConnectsOnTheSameRunOnceTheServerConfirmsIt(t *testing.T) {
 		if pending.Load() {
 			return http.StatusNotFound, ""
 		}
-		return http.StatusOK, ""
+		return http.StatusCreated, ""
 	}
 	g := startGate(t, always(f.record0()), tunnelIdleLimit, productionTunnelEndpoint())
 	g.serveNode()

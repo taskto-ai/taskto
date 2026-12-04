@@ -82,7 +82,7 @@ func TestTunnelHTTP2Health(t *testing.T) {
 		}
 	})
 	registry := NewRegistry()
-	entry, _, err := registry.Reserve(1, nil)
+	entry, _, err := registry.Reserve(1, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

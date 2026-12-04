@@ -93,7 +93,7 @@ func registerTunnel(ctx context.Context, client *http.Client, record gateRecord)
 	if resp.StatusCode == http.StatusUpgradeRequired {
 		return "", errTunnelProtocol
 	}
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != http.StatusCreated {
 		return "", errTunnelRefused
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, tunnelReplyLimit+1))

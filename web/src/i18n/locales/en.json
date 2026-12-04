@@ -1738,7 +1738,9 @@
     "publication_login_required": "Sign in as a workspace member to read this page.",
     "reauth_unavailable": "This account has no password, so it cannot confirm with one. Pairing a computer, or adding a workspace to one, needs an account with a password.",
     "node_name_invalid": "Enter a name of up to 200 characters, without line breaks or a pairing code in it.",
-    "node_pairing_limit": "Three pairing codes are already open. Wait for one to expire, or use one."
+    "node_pairing_limit": "Three pairing codes are already open. Wait for one to expire, or use one.",
+    "node_protocol": "This computer runs a version of taskto that this server does not speak. Update it.",
+    "node_tunnel_busy": "This computer already has a live connection to the server."
   },
   "payment": {
     "done": {
