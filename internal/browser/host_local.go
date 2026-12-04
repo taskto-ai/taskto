@@ -61,6 +61,9 @@ func (h *LocalHost) Paths(a cliowner.Account) (Paths, error) {
 func (h *LocalHost) Bin(prog Program) string { return h.Bins[prog] }
 
 func (h *LocalHost) Start(a cliowner.Account, spec ProcSpec, extra []*os.File) (*exec.Cmd, error) {
+	if spec.Program == Route {
+		return nil, ErrRouteUnavailable
+	}
 	bin := h.Bins[spec.Program]
 	if bin == "" {
 		return nil, ErrUnavailable

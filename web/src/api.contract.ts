@@ -67,6 +67,8 @@ export type Contract = [
   Is<Check<Gen.ComputerNode, Api.ComputerNode>>,
   Is<Check<Gen.NodeList, Api.NodeList>>,
   Is<Check<Gen.NodePairing, Api.NodePairing>>,
+  Is<Check<Gen.BrowserLocation, Api.BrowserLocation>>,
+  Is<Check<Gen.BrowserStatus, Api.BrowserStatus>>,
   Is<Check<Gen.DeskLayoutWrite, Api.DeskLayoutWrite>>,
   Is<Check<Gen.DeskChanged, Api.DeskChanged>>,
   Is<Check<Gen.NewDesk, Api.NewDesk>>,
@@ -99,4 +101,5 @@ export type Contract = [
   Is<Check<Gen.UpdateReport, Api.UpdateStatus>>,
   Is<Check<Gen.UpdateRequested, Api.UpdateRequested>>,
   Is<Check<Gen.CLIWorkerStatus, Api.CLIWorkerStatus>>,
+  Is<Check<Gen.CLIAccount, Api.CliAccount>>,
 ]

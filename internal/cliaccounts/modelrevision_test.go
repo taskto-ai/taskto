@@ -80,7 +80,7 @@ func TestAStartOnAnotherCLIRefusesAModelThatAMentionChanged(t *testing.T) {
 	e.owner.connect(cliworker.Codex)
 	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"account": "claude"}, {"account": "codex"}}})
 	resets := time.Now().Add(2 * time.Hour)
-	if err := e.svc.recordLimits(t.Context(), e.accountID(e.owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", Status: "rejected", ResetsAt: &resets}}); err != nil {
+	if err := e.svc.recordLimits(t.Context(), e.pinOf(e.owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", Status: "rejected", ResetsAt: &resets}}); err != nil {
 		t.Fatal(err)
 	}
 	conv := e.conversation(e.owner)
@@ -165,7 +165,7 @@ func modelWriteRows(t *testing.T, e *turnEnv) int {
 func limitClaude(t *testing.T, e *turnEnv) {
 	t.Helper()
 	resets := time.Now().Add(2 * time.Hour)
-	if err := e.svc.recordLimits(t.Context(), e.accountID(e.owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", Status: "rejected", ResetsAt: &resets}}); err != nil {
+	if err := e.svc.recordLimits(t.Context(), e.pinOf(e.owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", Status: "rejected", ResetsAt: &resets}}); err != nil {
 		t.Fatal(err)
 	}
 }

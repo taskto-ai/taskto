@@ -112,7 +112,7 @@ func TestTurnOnAnotherAccount(t *testing.T) {
 		t.Fatalf("turns on the first account = %d", n)
 	}
 
-	if err := e.svc.setReconnect(t.Context(), e.accountID(e.owner.id, cliworker.Claude)); err != nil {
+	if err := e.svc.setReconnect(t.Context(), e.pinOf(e.owner.id, cliworker.Claude)); err != nil {
 		t.Fatal(err)
 	}
 	if d := done(e.turn(conv, turnBody{Turn: "t2", CLI: "claude", Model: "default", Prompt: "two", History: history})); d.Status != cliworker.StatusOK {

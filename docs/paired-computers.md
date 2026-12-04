@@ -196,7 +196,7 @@ that a supervisor started for it. A node is four kinds of process under **three 
   gate, because the gate has no socket, and can't become the node, because only the supervisor
   starts one. This is the idea of container mode's per-user Unix users, applied to the one secret
   that outlives a turn instead of to the CLIs.
-- **The node checks it.** At start, and in `taskto node doctor`, `taskto node run` refuses to run
+- **The node checks it.** At start, `taskto node run` refuses to run
   unless it holds the inherited socketpair (a node started by hand has none and exits), the gate's
   process runs as another account than its own, the credential's path can't be opened by it, it is
   not root, and it holds no group of the gate's. That checks the setup; it is not a defence against
@@ -317,6 +317,7 @@ ever recorded ([audit.md](audit.md)), and a refused request records none:
 | `node_removed` | a node is removed or rejected (`confirmed`: yes or no) | none |
 | `node_workspaces_changed` | the workspaces a node may serve change (`allowed`: yes or no) | each workspace that changed, so its admins see it |
 | `node_options_changed` | an option of the node changes (`home_connection`) | none |
+| `browser_location_changed` | the person moves their agent browser to a computer or back to the server (`on_computer`: yes or no; the target is the computer chosen, or the one left) | none |
 
 A new target type `node` joins `audit.TargetUser` and the others, with its creation time from the
 `nodes` table, and each action gets its label in the web app's two languages. The admins' switch
@@ -1031,10 +1032,15 @@ Settings and audited (`node_options_changed`).
   user in the worker container shares its loopback, which is why the live view's VNC is on a Unix
   socket and not a port ([agent-browser.md](agent-browser.md#processes-and-the-os-boundary)). A
   loopback port that Chromium can use would be reachable by every other user's CLI, and through it
-  their home connection. So the relay authenticates each connection as that user's browser
-  (Chromium can answer a proxy `407` over the DevTools Protocol the manager already speaks, with a
-  secret made per browser start), and the slice proves, with a test as another Unix user, that
-  one person's relay refuses everyone else.
+  their home connection. So the relay authenticates each connection as that user's browser,
+  and it does so by what the kernel knows, not by a proxy sign-in: after it reads a connection's
+  first request it finds the connecting socket in `/proc/net/tcp`, and serves it only if the socket
+  is established, belongs to the relay's own Unix user and is held only by processes of the
+  browser's own session (Chromium is started as the leader of a session of its own, so no other
+  command of the same person can join it). A proxy sign-in answered over the DevTools Protocol
+  can't do this, since the manager ignores the protocol's events and a tab opened in the live view
+  would show a sign-in box. The slice proves, with a test as another Unix user, that one person's
+  relay refuses everyone else, and with a command of the same person that it refuses that too.
 - **Status of the server bridge.** The grants and the socket server are in `internal/nodes`
   (`homeroute.go`, `homeroute_serve.go`) and **nothing issues a grant or serves the socket yet**:
   the setting, the worker side of the relay and the listener's creation come in later slices.
@@ -1229,17 +1235,30 @@ Each is one pull request. This note is the first.
    reverse proxy's WebSocket line, the gate's install). Nothing is routed to a node yet. Built so
    far on `main`: the registry and `Service`'s tunnel (`POST /node/connect`, `GET /node/tunnel`, the
    health probe, the replace rule, the five-second re-read, `Service.Close`), unmounted in
-   `cmd/taskto` until `doctor` and the node's side stand beside them. **This
+   `cmd/taskto` until the node's side stands beside them (`doctor` is built). **This
    slice ships the gate, so it must meet [Must hold before the gate
    ships](#must-hold-before-the-gate-ships) before it merges**: the protected handoff and the
    per-child confinement on Linux, each with its test.
-3. **CLI turns on a node:** an account's location, the node's worker mode, the hardened remote
+3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, and the node's worker mode (`cliworker.Config.Node`, [cli-workers.md](cli-workers.md#worker-modes)) are on `main` and nothing uses them yet; the node's routes, the server's side, `/node/mcp` and the relay follow): an account's location, the node's worker mode, the hardened remote
    client, `cli_node_offline`, node-bound tokens, **`node_turns` with its durable deadline**,
    `/node/mcp` and the relay that holds the token (with its replacement after a server restart),
    **the server-enforced approvals (`node_tool_approvals`, the owner's list and answer, the
    relay's wait), which are part of this slice and not after it**, the untrusted-reply rules, the
    node's local switches, the workspaces and the admins' switch, the CLI versions in Settings,
    Settings → CLI accounts, and the cross-user tests.
+
+   Built so far, with nothing yet running on a node: the schema (`node_turns`, an account's
+   `node_id` and generation), the node worker's contract and strict client, and **an account's
+   location**: `PATCH /api/me/cli-accounts/{account}` with `node_id` (one transaction: the
+   caller's own live computer, the account's `reconnect` state and cleared login facts, the
+   `cli_account_location_changed` audit event, and the end of the account's open `node_turns`),
+   a computer's revoke deleting its accounts, and sessions, usage and login state that belong to
+   one placement of an account (its generation), so an event of the placement an account left
+   changes nothing of the one it has now. Until turns run on a node, an account on a computer is
+   never picked, queued or started on the server's worker, and the server's own login routes
+   refuse it. A computer's row deleted for good (the purge of its person) takes its turn rows
+   with it; a computer that is only revoked keeps its turns, ended as `revoked`, with their stop
+   still owed.
 4. **Chrome on a node:** the node's `browser.Manager`, the dedicated profile, the filtering proxy,
    the routes without `live`, the per-person choice of where the browser runs, and the web app's
    "running on your computer" state.
@@ -1508,7 +1527,49 @@ server: do that in Settings.
 `taskto node supervise` is the service's command and is not for people. A control socket that
 stops serving ends the supervisor with an error, so the service manager starts it again.
 
-**Not done yet:** `taskto node doctor`; a supervisor that launches only from accounts that still
+### `taskto node doctor [--server <url>]`
+
+A read-only check of this computer, for the person to run when a paired computer does not
+behave. It changes nothing, takes no secret's content and prints one fixed line per check:
+`ok`, `failed`, `needs-root` or `not-checked`, then the check's name and what it means, and for
+a failed check the one next step (for a unit with a drop-in, removing the drop-in directory first; the install, which on a computer installed before is an
+uninstall, the two commands it prints and an install, and then pairing again; `sudo systemctl
+enable --now taskto-node`; pairing; or a look in the service's log). A line never holds a path of the person's, an account number, the server's address or
+anything read from a file; a check that fails says the same words whatever the cause. It exits
+with an error when any check failed.
+
+It runs as anyone. The checks that need no privilege are: systemd runs (its runtime directory is
+there and the computer's first process is `systemd`, so a container that only sees the host's
+directory fails); the kernel is Linux 5.11
+or later; the protected handoff policy (Yama `ptrace_scope` of 1 or more) is on; the installed
+program is a regular file of root's that nobody else can write, under directories that are root's
+and nobody else can write, and has the running program's bytes; the service file is exactly the
+one this version writes and has no drop-in directory (`taskto-node.service.d`) in any of
+systemd's unit directories, the attached ones included (so a unit that confines the node's home, or starts something else,
+is reported; a drop-in that sits under another name, or a unit of the same name earlier on
+systemd's path, is not looked for); the `taskto-node` account exists, is not root and is not the account running doctor;
+and the service is enabled and running. Run with `sudo`, it also checks what only root can look
+at: the recorded accounts are valid and match the accounts now (the gate's numbers, and the
+person's numbers and home; an account replaced by another with the same numbers and name is not
+told apart); the gate's state directory is the gate account's and
+private; the gate holds a credential, in that directory (a computer that is not paired yet
+fails here, so the exit status is not zero until it is); and the supervisor answers on its
+control socket: doctor connects, sends nothing and says `ok` only when the supervisor accepted
+the connection and closed it, which a stalled supervisor does not do. Without
+`sudo` those four lines say `needs-root` and are never `ok`. The state directory and the
+credential are checked by their owner, mode, link count and size alone: doctor never opens the
+credential, so a damaged one is the gate's to refuse, and no part of it is read.
+
+The server's address is kept in the same file as the credential, so doctor does not read it:
+with `--server <url>` it asks the address you give for `GET /healthz`, through the same egress
+rules and clients the gate uses (HTTPS to a public address, or HTTP to this computer; no
+redirect is followed, nothing is sent but the request, no credential), and without it that line
+says `not-checked`. The last tunnel state is `not-checked` always: the gate keeps no state that
+doctor can read, and the gate's last message is in the service's log
+(`journalctl -u taskto-node`). A status the gate publishes is a later slice.
+
+**Not done yet:** a status the gate publishes for doctor (the last tunnel state, the server it
+holds); a supervisor that launches only from accounts that still
 match the records (a person replaced at the old numbers, the gate account replaced at the same
 name); a test that drives the installed supervisor's real gate and node together (the gate
 cannot see a canary in the person's home while the node's CLI reads it; the node held before

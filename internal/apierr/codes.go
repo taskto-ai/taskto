@@ -75,6 +75,8 @@ const (
 	CodeNodePairingLimit        Code = "node_pairing_limit"
 	CodeNodeProtocol            Code = "node_protocol"
 	CodeNodeTunnelBusy          Code = "node_tunnel_busy"
+	CodeNodeNotFound            Code = "node_not_found"
+	CodeNodeWorkspaceRemoved    Code = "node_workspace_removed"
 	CodeTwoFactorClearOwn       Code = "two_factor_clear_own"
 	CodeTwoFactorClearElsewhere Code = "two_factor_clear_elsewhere"
 
@@ -285,6 +287,8 @@ const (
 	CodeBrowserBusy           Code = "browser_busy"
 	CodeBrowserShuttingDown   Code = "browser_shutting_down"
 	CodeBrowserAccountClosing Code = "browser_account_closing"
+	CodeBrowserOnComputer     Code = "browser_on_computer"
+	CodeBrowserNodeGone       Code = "browser_node_gone"
 
 	CodeProviderNotFound           Code = "provider_not_found"
 	CodeProviderNameInvalid        Code = "provider_name_invalid"
@@ -329,6 +333,8 @@ const (
 	CodeCLILoginNoCode         Code = "cli_login_no_code"
 	CodeCLILabelInvalid        Code = "cli_label_invalid"
 	CodeCLIAccountNotConnected Code = "cli_account_not_connected"
+	CodeCLIAccountOnComputer   Code = "cli_account_on_computer"
+	CodeCLINodeOffline         Code = "cli_node_offline"
 	CodeCLIOpenCodeKeyInvalid  Code = "cli_opencode_key_invalid"
 	CodeCLIOpenCodeUnconfirmed Code = "cli_opencode_import_unconfirmed"
 	CodeSharedAccountsOff      Code = "shared_accounts_off"

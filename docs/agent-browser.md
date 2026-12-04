@@ -136,6 +136,89 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
   `browser_click`, `browser_type`, `browser_press` and `browser_help`, on every host, and
   `browser_tabs` lists it by its scheme alone.
 
+  **Process records and leftovers.** Each browser kind has a record in the state directory's
+  `browser` folder, `personal.pid` or `testing.pid` (the process group, the leader's start time, the
+  boot id, the profile path and the identity of the lock file (device and inode); written through a temporary file, synced
+  and renamed, and read back strictly: anything else than one small regular file with those five
+  fields, each once, is a damaged record and refuses the start, nothing is signalled), and an
+  exclusive lock, `personal.lock` or `testing.lock`, that the host holds while the browser runs and
+  that the system drops when the process dies; the record carries the identity of the lock file it
+  was published under, and the running host keeps that file open, so no other file can have it:
+  a lock file that was replaced while a browser still runs, even by a copy of the same bytes, is
+  noticed. A recorded group that is still the recorded one is then not signalled and the start is
+  refused (`ErrLockReplaced`); the person stops it or removes the record. A host also refuses a
+  second claim of a kind it holds, so a refused call never replaces its bookkeeping. Record keys
+  must be exactly the five names, each once. Chrome never runs before its record is on disk: it starts as a shell that waits for a
+  byte on a private pipe, and only then replaces itself with Chrome (same process, same start time,
+  environment cleared to the closed list), so a node that dies first leaves nothing running. The
+  launch is in its own session, so no other process of the node can join its group. Before each
+  start (and in `StopLeftovers`, for the node's own start) the host takes the lock, so a record of
+  a browser that another live process owns is never touched, and then looks at the record: another
+  boot, a group that is gone, or a leader with another start time only drops the record and signals
+  nothing; the recorded group with its leader still running is stopped (`TERM`, a grace period,
+  then `KILL` only after the group is shown again to be the recorded one: a leader that is gone or
+  can't be read at that moment is not signalled, the record is kept and the start refused); a group whose leader is gone
+  but that still has members is not signalled, because nothing shows it is the recorded one, so the
+  record is kept and the start is refused until it is gone (Chrome's helpers exit with the browser
+  process); an unreadable state (a permission error) keeps the record and refuses too. Only the
+  recorded group number is ever signalled, never a name. When a browser stops, the Manager stops
+  the whole group even after the leader has exited, and the record and the lock go only once the
+  group is gone; a group that survives `KILL` keeps its record, and the lock is released all the
+  same: the kept record, not the lock, makes the next host check the group again and refuse an
+  unverified start. A record larger than the 1 KiB it may be read back at (a very long state
+  path) is never published: the start fails before Chrome is released. The boot id is the boot
+  session (`/proc/sys/kernel/random/boot_id`, `kern.bootsessionuuid`), which a change of the
+  clock does not move. The profile's `Singleton*` files are
+  removed only after that sweep, and only when `SingletonLock` names a process of this computer
+  that no longer exists (`hostname-pid`, split at the last hyphen); a live process, another
+  computer's name, a malformed value or an unknown state keep them and refuse the start
+  (`ErrProfileInUse`), for the testing profile too. The Chrome version probe runs in its own process
+  group, which is killed when the probe fails, on its deadline or when a child holds its output.
+  A real or effective user id of root, or two that differ, refuses every path that can sweep
+  (`Start`, `StopLeftovers` and `Clean`). Limits: a signal can race the death of the last group
+  member and the reuse of its number (as every process-number tool can); a record is a file the
+  person's own processes can write, and the host never runs as root, so a forged record can at most
+  stop another process of the same user; a lock file and its record both removed while the browser
+  runs leave nothing to sweep, and the profile's own `SingletonLock` still refuses a second Chrome;
+  the state directory replaced by the person's own processes between the claim and the launch
+  (Chrome opens its profile by path, as on every host); a Chrome that someone else starts on this profile, or a
+  process that leaves the session on purpose, is outside what the host can see.
+
+## Routing through a paired computer
+
+`browser.Manager` can start the personal browser with a route: `Start`, `Do` and `OpenLive` take
+`browser.WithRoute(secret)` (32 bytes), and a worker takes it as the `X-Taskto-Route` header
+(base64) on routes of their own, `/browser/users/{user}/routed/start`, `…/routed/do` and
+`…/routed/live`: the plain routes refuse the header and the routed ones require it. Nothing sets
+one yet: no host except the CLI worker's can route (`routeHost`, which `LocalHost` and the desktop
+host are not), and the CLI worker's own part is a later change, so a routed start is refused with `route_unavailable` until it lands. What the manager keeps:
+
+- Only the personal browser routes; a route on the testing browser is a bad request.
+- A route is the secret's SHA-256 on the session. A request whose route differs from the running
+  session's stops that session and starts a new one (`Start`, and `Do` other than `tabs`); `OpenLive`
+  and `Do` with `tabs` refuse with `route_changed` instead. A request that was waiting for a session
+  another route replaced gets `route_changed`, never the other route's browser.
+- A routed start starts the relay (the `route` program) first, with a listening socket on `127.0.0.1`
+  that the manager made and keeps open until the session's processes have all stopped, so no other
+  process can bind the port Chromium trusts when the relay dies. Chromium gets
+  `--proxy-server`, `--proxy-bypass-list=<-loopback>`, `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`
+  and a resolver rule that leaves the proxy as its only way to a name. The relay is told Chromium's
+  process group, must confirm it before the session is ready, and the session ends when the relay
+  exits: its live views are closed, a live view still dialling is cancelled, and Chromium's whole
+  process group is stopped before the port is released. A start that can't do all of this fails,
+  and it returns only after everything it started has stopped, so it never leaves a browser without
+  the route; a start whose relay died or that was stopped while it ran is a failure too. Whatever
+  fails in a routed start, the requester gets one closed message (`the browser could not start with
+  its route`); the detail goes to the server's log. A live view's connection to the worker is closed
+  with the session, even when its client has stopped reading.
+- The secret reaches the relay only through the host (`ProcSpec.Route`, which is never in the
+  helper's JSON), and is cleared from the manager once the relay has it.
+- A worker says whether it can route (`GET /browser/route`), and the server's `Remote` asks before it
+  sends a routed request, so a worker that doesn't know the header is never sent one; a routed
+  request also goes to a path an older worker doesn't have, so a worker replaced after the question
+  answers `404`, which is `route_unavailable`, and never runs the request as a direct one.
+  `GET /browser/users/{user}/route` gives the Unix user the relay runs as.
+
 ## Deleting an account
 
 The purge of a deleted account ([install.md](install.md#privacy-and-account-deletion)) has a step for

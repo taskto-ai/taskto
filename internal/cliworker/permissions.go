@@ -102,7 +102,9 @@ func (t *Turn) addPending(p *pending) bool {
 		t.pending = map[string]*pending{}
 	}
 	t.pending[p.req.ID] = p
-	t.push(Event{Type: EventPermission, Permission: &Permission{ID: p.req.ID, Tool: p.req.Tool, Input: p.req.Input, Status: PermissionAsked}})
+	if t.room() {
+		t.push(Event{Type: EventPermission, Permission: &Permission{ID: p.req.ID, Tool: p.req.Tool, Input: p.req.Input, Status: PermissionAsked}})
+	}
 	return true
 }
 
@@ -110,7 +112,7 @@ func (t *Turn) removePending(p *pending, allowed bool, reason string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	delete(t.pending, p.req.ID)
-	if t.done {
+	if t.done || !t.room() {
 		return
 	}
 	status := PermissionDenied

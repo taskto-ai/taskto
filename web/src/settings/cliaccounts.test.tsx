@@ -26,6 +26,9 @@ const account = (cli: CliAccount['cli'], name: string, extra: Partial<CliAccount
   limits: [],
   limits_at: null,
   login: null,
+  node_id: null,
+  node_name: '',
+  node_online: false,
   ...extra,
 })
 
