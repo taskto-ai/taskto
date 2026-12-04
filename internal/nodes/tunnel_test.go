@@ -143,7 +143,7 @@ func TestTunnelUpgradeRefusalsChangeNothingAndTheSuccessChangesOnlyTheConnection
 			_ = ws.Close()
 			t.Fatalf("%s: upgraded", tc.name)
 		}
-		if e.snapshot() != before {
+		if e.snapshot() != before || e.holdsAClaim() {
 			t.Fatalf("%s: a refused upgrade changed state", tc.name)
 		}
 	}
@@ -155,7 +155,7 @@ func TestTunnelUpgradeRefusalsChangeNothingAndTheSuccessChangesOnlyTheConnection
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest || e.snapshot() != before {
+	if resp.StatusCode != http.StatusBadRequest || e.snapshot() != before || e.holdsAClaim() {
 		t.Fatalf("a GET that is no upgrade: %d", resp.StatusCode)
 	}
 	ws, err := e.dial(e.node.Credential, ticket)
@@ -174,6 +174,45 @@ func TestTunnelUpgradeRefusalsChangeNothingAndTheSuccessChangesOnlyTheConnection
 	if n.closed() || e.s.Client(1, e.node.NodeID) == nil {
 		t.Fatal("a second join hurt the live tunnel")
 	}
+}
+
+func TestARefusalOfAnUpgradeIsNeverSeenBeforeItsClaimIsGivenBack(t *testing.T) {
+	e := newTunnelEnv(t)
+	ticket := e.ticket(e.node.Credential)
+	before := e.snapshot()
+	p := e.pauseAt("unclaiming")
+	answered := make(chan int, 1)
+	go func() {
+		req, _ := http.NewRequest(http.MethodGet, e.srv.URL+"/node/tunnel", nil)
+		req.Header.Set("Authorization", "Bearer "+e.node.Credential)
+		req.Header.Set("X-Taskto-Tunnel-Ticket", ticket)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			answered <- 0
+			return
+		}
+		_ = resp.Body.Close()
+		answered <- resp.StatusCode
+	}()
+	p.wait(t)
+	select {
+	case status := <-answered:
+		t.Fatalf("the refusal (%d) was sent while the ticket was still claimed", status)
+	case <-time.After(300 * time.Millisecond):
+	}
+	e.resume("unclaiming", p)
+	if status := <-answered; status != http.StatusBadRequest {
+		t.Fatalf("a GET that is no upgrade: %d", status)
+	}
+	if after := e.snapshot(); after != before || e.holdsAClaim() {
+		t.Fatalf("the refused upgrade left state behind:\n%s\n%s", before, after)
+	}
+	ws, err := e.dial(e.node.Credential, ticket)
+	if err != nil {
+		t.Fatalf("the ticket was still claimed when the refusal was seen: %v", err)
+	}
+	e.serveNode(ws, healthy())
+	eventually(t, "the tunnel to answer", func() bool { return e.s.Client(1, e.node.NodeID) != nil })
 }
 
 func TestTheHandoffOfUpgradesIsBoundedAndARefusedTicketStaysUsable(t *testing.T) {

@@ -312,13 +312,18 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 		}
 		s.at("claimed")
 		joined := false
+		unclaimed := false
 		stop := make(chan struct{})
 		defer close(stop)
-		defer func() {
-			if !joined {
+		refuse := func() {
+			if !joined && !unclaimed {
+				unclaimed = true
+				s.at("unclaiming")
 				entry.Unclaim()
 			}
-		}()
+			release()
+		}
+		defer refuse()
 		websocket.Server{Handler: func(ws *websocket.Conn) {
 			joined = true
 			if ws.SetDeadline(time.Time{}) != nil {
@@ -338,7 +343,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			case <-r.Context().Done():
 				_ = entry.Release()
 			}
-		}}.ServeHTTP(deadlineHijacker{ResponseWriter: w, wait: s.upgradeWait, ctx: r.Context(), ended: entry.done, stop: stop}, r)
+		}}.ServeHTTP(deadlineHijacker{ResponseWriter: w, wait: s.upgradeWait, ctx: r.Context(), ended: entry.done, stop: stop, refused: refuse}, r)
 	})
 }
 
@@ -348,16 +353,38 @@ type deadlineHijacker struct {
 	ctx   context.Context
 	ended <-chan struct{}
 	stop  <-chan struct{}
+
+	refused func()
+}
+
+var upgradeAccepted = []byte("HTTP/1.1 101 ")
+
+type refusalConn struct {
+	net.Conn
+	refused func()
+	started bool
+}
+
+func (c *refusalConn) Write(p []byte) (int, error) {
+	if !c.started {
+		c.started = true
+		if !bytes.HasPrefix(p, upgradeAccepted) {
+			c.refused()
+		}
+	}
+	return c.Conn.Write(p)
 }
 
 func (h deadlineHijacker) Hijack() (net.Conn, *bufio.ReadWriter, error) {
-	conn, rw, err := h.ResponseWriter.(http.Hijacker).Hijack()
+	hijacked, rw, err := h.ResponseWriter.(http.Hijacker).Hijack()
 	if err != nil {
 		return nil, nil, err
 	}
-	if conn.SetDeadline(time.Now().Add(h.wait)) != nil {
-		_ = conn.Close()
+	if hijacked.SetDeadline(time.Now().Add(h.wait)) != nil {
+		_ = hijacked.Close()
 	}
+	conn := &refusalConn{Conn: hijacked, refused: h.refused}
+	rw = bufio.NewReadWriter(rw.Reader, bufio.NewWriter(conn))
 	go func() {
 		select {
 		case <-h.ended:
