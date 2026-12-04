@@ -6,9 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"taskto.ai/taskto/internal/cliowner"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/cliowner"
 )
 
 func serveNodeWithPin(conn net.Conn) error {

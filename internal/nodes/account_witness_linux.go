@@ -83,19 +83,19 @@ func provisionAccountWitnessAt(path string, w accountWitness) error {
 func verifyInstalledAccountsAt(metadataPath, witnessPath, passwdPath string) (supervisorMetadata, error) {
 	metadata, err := readSupervisorMetadataAt(metadataPath)
 	if err != nil {
-		return supervisorMetadata{}, fmt.Errorf("%w (%v)", errAccountReplaced, err)
+		return supervisorMetadata{}, fmt.Errorf("%w: %w", errAccountReplaced, err)
 	}
 	data, err := readRootFileAt(witnessPath, accountWitnessLimit)
 	if err != nil {
-		return supervisorMetadata{}, fmt.Errorf("%w (%v)", errAccountReplaced, err)
+		return supervisorMetadata{}, fmt.Errorf("%w: %w", errAccountReplaced, err)
 	}
 	witness, err := decodeAccountWitness(data)
 	if err != nil {
-		return supervisorMetadata{}, fmt.Errorf("%w (%v)", errAccountReplaced, err)
+		return supervisorMetadata{}, fmt.Errorf("%w: %w", errAccountReplaced, err)
 	}
 	accounts, err := readInstallerAccounts(passwdPath)
 	if err != nil {
-		return supervisorMetadata{}, fmt.Errorf("%w (%v)", errAccountReplaced, err)
+		return supervisorMetadata{}, fmt.Errorf("%w: %w", errAccountReplaced, err)
 	}
 	node, gate := accounts[witness.NodeLogin], accounts[installerGateAccount]
 	if node.uid != metadata.NodeUID || node.gid != metadata.NodeGID || node.home != metadata.NodeHome || gate.uid != metadata.GateUID || gate.gid != metadata.GateGID {

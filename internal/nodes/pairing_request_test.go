@@ -6,8 +6,9 @@ import (
 	"errors"
 	"io"
 	"strings"
-	"taskto.ai/taskto/internal/cliowner"
 	"testing"
+
+	"taskto.ai/taskto/internal/cliowner"
 )
 
 func testPairCode() string { return strings.TrimSuffix(strings.Repeat("ABC2-", 8), "-") }
