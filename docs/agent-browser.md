@@ -138,11 +138,14 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
 
   **Process records and leftovers.** Each browser kind has a record in the state directory's
   `browser` folder, `personal.pid` or `testing.pid` (the process group, the leader's start time, the
-  boot id and the profile path; written through a temporary file, synced and renamed, and read back
-  strictly: anything else than one small regular file with those four fields is a damaged record and
-  refuses the start, nothing is signalled), and an exclusive lock, `personal.lock` or
-  `testing.lock`, that the host holds while the browser runs and that the system drops when the
-  process dies. Chrome never runs before its record is on disk: it starts as a shell that waits for a
+  boot id, the profile path and the token of the lock file; written through a temporary file, synced
+  and renamed, and read back strictly: anything else than one small regular file with those five
+  fields, each once, is a damaged record and refuses the start, nothing is signalled), and an
+  exclusive lock, `personal.lock` or `testing.lock`, that the host holds while the browser runs and
+  that the system drops when the process dies; the lock file holds a random token, and the record
+  carries the same one, so a lock file that was replaced while a browser still runs is noticed: a
+  recorded group that is still the recorded one is then not signalled and the start is refused
+  (`ErrLockReplaced`), the person stops it or removes the record. Chrome never runs before its record is on disk: it starts as a shell that waits for a
   byte on a private pipe, and only then replaces itself with Chrome (same process, same start time,
   environment cleared to the closed list), so a node that dies first leaves nothing running. The
   launch is in its own session, so no other process of the node can join its group. Before each
@@ -150,7 +153,8 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
   a browser that another live process owns is never touched, and then looks at the record: another
   boot, a group that is gone, or a leader with another start time only drops the record and signals
   nothing; the recorded group with its leader still running is stopped (`TERM`, a grace period,
-  then `KILL` after checking again that the leader was not replaced); a group whose leader is gone
+  then `KILL` only after the group is shown again to be the recorded one: a leader that is gone or
+  can't be read at that moment is not signalled, the record is kept and the start refused); a group whose leader is gone
   but that still has members is not signalled, because nothing shows it is the recorded one, so the
   record is kept and the start is refused until it is gone (Chrome's helpers exit with the browser
   process); an unreadable state (a permission error) keeps the record and refuses too. Only the
@@ -161,10 +165,14 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
   that no longer exists (`hostname-pid`, split at the last hyphen); a live process, another
   computer's name, a malformed value or an unknown state keep them and refuse the start
   (`ErrProfileInUse`), for the testing profile too. The Chrome version probe runs in its own process
-  group, which is killed on its deadline. Limits: a signal can race the death of the last group
+  group, which is killed when the probe fails, on its deadline or when a child holds its output.
+  A real or effective user id of root, or two that differ, refuses every path that can sweep
+  (`Start`, `StopLeftovers` and `Clean`). Limits: a signal can race the death of the last group
   member and the reuse of its number (as every process-number tool can); a record is a file the
   person's own processes can write, and the host never runs as root, so a forged record can at most
-  stop another process of the same user; a Chrome that someone else starts on this profile, or a
+  stop another process of the same user; a lock file and its record both removed while the browser
+  runs leave nothing to sweep, and the profile's own `SingletonLock` still refuses a second Chrome;
+  a Chrome that someone else starts on this profile, or a
   process that leaves the session on purpose, is outside what the host can see.
 
 ## Deleting an account

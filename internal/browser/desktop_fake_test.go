@@ -70,10 +70,12 @@ func desktopFakeMain() bool {
 
 func fakeDesktopChrome() {
 	var open []int
+	var files []string
 	for fd := 0; fd < 64; fd++ {
 		var st syscall.Stat_t
 		if syscall.Fstat(fd, &st) == nil {
 			open = append(open, fd)
+			files = append(files, fmt.Sprintf("%d:%d", st.Dev, st.Ino))
 		}
 	}
 	var profile string
@@ -84,7 +86,7 @@ func fakeDesktopChrome() {
 	}
 	dir := filepath.Dir(profile)
 	spawnHelper(dir)
-	launch, _ := json.Marshal(launchReport{Argv: os.Args[1:], Env: os.Environ(), Fds: open, Pid: os.Getpid()})
+	launch, _ := json.Marshal(launchReport{Argv: os.Args[1:], Env: os.Environ(), Fds: open, Files: files, Pid: os.Getpid()})
 	_ = os.WriteFile(filepath.Join(dir, "launch-"+filepath.Base(profile)+".json"), launch, 0o600)
 	methods, _ := os.OpenFile(filepath.Join(dir, "methods.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	in, out := os.NewFile(3, "devtools-in"), os.NewFile(4, "devtools-out")
@@ -113,8 +115,9 @@ func fakeDesktopChrome() {
 }
 
 type launchReport struct {
-	Argv []string `json:"argv"`
-	Env  []string `json:"env"`
-	Fds  []int    `json:"fds"`
-	Pid  int      `json:"pid"`
+	Argv  []string `json:"argv"`
+	Env   []string `json:"env"`
+	Fds   []int    `json:"fds"`
+	Files []string `json:"files"`
+	Pid   int      `json:"pid"`
 }

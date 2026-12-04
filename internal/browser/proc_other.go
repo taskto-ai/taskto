@@ -19,7 +19,7 @@ func NewGroup(*exec.Cmd) {}
 
 func NewSession(*exec.Cmd) {}
 
-func processGone(int) bool { return false }
+var processGone = func(int) bool { return false }
 
 func lockExclusive(*os.File) error { return errors.New("browsers need a Unix system") }
 

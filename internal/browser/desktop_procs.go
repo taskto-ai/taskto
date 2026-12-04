@@ -3,6 +3,8 @@ package browser
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,6 +31,7 @@ var (
 	ErrRecordDamaged      = errors.New("the record of an earlier browser is damaged: remove it to start a browser")
 	ErrLeftoverUnverified = errors.New("a process of an earlier browser still runs and can't be shown to be this computer's: try again, or stop it")
 	ErrBrowserInUse       = errors.New("this browser is in use by another process of this computer")
+	ErrLockReplaced       = errors.New("the lock of an earlier browser was replaced while it may still run: stop it, or remove its record")
 	ErrProfileInUse       = errors.New("another process uses the browser's profile: stop it, or remove the Singleton files in the profile")
 	errNoProcess          = errors.New("no such process")
 )
@@ -47,12 +50,14 @@ type procRecord struct {
 	Start   string `json:"start"`
 	Boot    string `json:"boot"`
 	Profile string `json:"profile"`
+	Lock    string `json:"lock"`
 }
 
 type launch struct {
-	lock *os.File
-	root *os.Root
-	pgid int
+	lock  *os.File
+	root  *os.Root
+	token string
+	pgid  int
 }
 
 func recordName(kind Kind) string { return string(kind) + ".pid" }
@@ -75,14 +80,65 @@ func decodeRecord(raw []byte) (procRecord, bool) {
 	var rec procRecord
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&rec) != nil {
+	if dec.Decode(&rec) != nil || hasDuplicateKey(raw) {
 		return rec, false
 	}
 	if _, err := dec.Token(); err != io.EOF {
 		return rec, false
 	}
-	ok := rec.PGID > 1 && rec.PGID <= maxPID && rec.Start != "" && rec.Boot != ""
+	ok := rec.PGID > 1 && rec.PGID <= maxPID && rec.Start != "" && rec.Boot != "" && validToken(rec.Lock)
 	return rec, ok
+}
+
+func hasDuplicateKey(raw []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if _, err := dec.Token(); err != nil {
+		return false
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		key, err := dec.Token()
+		name, isName := key.(string)
+		if err != nil || !isName || seen[name] {
+			return true
+		}
+		seen[name] = true
+		var value json.RawMessage
+		if dec.Decode(&value) != nil {
+			return false
+		}
+	}
+	return false
+}
+
+const tokenSize = 32
+
+func validToken(s string) bool {
+	b, err := hex.DecodeString(s)
+	return err == nil && len(b) == tokenSize/2 && len(s) == tokenSize
+}
+
+func lockToken(f *os.File) (string, error) {
+	buf := make([]byte, tokenSize+1)
+	n, err := f.ReadAt(buf, 0)
+	if err != nil && err != io.EOF {
+		return "", err
+	}
+	if token := string(buf[:n]); validToken(token) {
+		return token, nil
+	}
+	raw := make([]byte, tokenSize/2)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	token := hex.EncodeToString(raw)
+	if err := f.Truncate(0); err != nil {
+		return "", err
+	}
+	if _, err := f.WriteAt([]byte(token), 0); err != nil {
+		return "", err
+	}
+	return token, nil
 }
 
 func readRecord(root *os.Root, kind Kind) (procRecord, bool, error) {
@@ -165,19 +221,17 @@ func (r procRecord) verdict() verdict {
 	return verdictOurs
 }
 
-func (r procRecord) replaced() bool {
-	start, err := processStartOf(r.PGID)
-	return err == nil && start != r.Start
-}
-
 func (r procRecord) reap(grace time.Duration) error {
 	_ = sendSignal(r.PGID, sigTerm)
 	afterTerm()
 	if waitGroupGone(r.PGID, grace) {
 		return nil
 	}
-	if r.replaced() {
+	switch r.verdict() {
+	case verdictStale:
 		return nil
+	case verdictLeaderless, verdictUnknown:
+		return fmt.Errorf("%w: its identity could not be shown again before KILL", ErrLeftoverUnverified)
 	}
 	_ = sendSignal(r.PGID, sigKill)
 	if !waitGroupGone(r.PGID, killWait) {
@@ -189,9 +243,6 @@ func (r procRecord) reap(grace time.Duration) error {
 func (d *DesktopHost) acquire(kind Kind) (*launch, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.held[kind] != nil {
-		return nil, ErrBrowserInUse
-	}
 	root, err := d.openBase()
 	if err != nil {
 		return nil, err
@@ -215,7 +266,13 @@ func (d *DesktopHost) acquire(kind Kind) (*launch, error) {
 		root.Close()
 		return nil, fmt.Errorf("%s was replaced while it was locked", name)
 	}
-	l := &launch{lock: f, root: root}
+	token, err := lockToken(f)
+	if err != nil {
+		f.Close()
+		root.Close()
+		return nil, err
+	}
+	l := &launch{lock: f, root: root, token: token}
 	if d.held == nil {
 		d.held = map[Kind]*launch{}
 	}
@@ -234,6 +291,9 @@ func (d *DesktopHost) release(kind Kind) {
 }
 
 func (d *DesktopHost) claim(kind Kind) (*launch, error) {
+	if runningAsRoot() {
+		return nil, ErrRoot
+	}
 	l, err := d.acquire(kind)
 	if err != nil {
 		return nil, err
@@ -259,6 +319,9 @@ func (d *DesktopHost) sweep(l *launch, kind Kind) error {
 	case verdictUnknown:
 		return fmt.Errorf("%w: its state can't be read", ErrLeftoverUnverified)
 	case verdictOurs:
+		if rec.Lock != l.token {
+			return ErrLockReplaced
+		}
 		if err := rec.reap(d.grace()); err != nil {
 			return err
 		}
@@ -325,9 +388,9 @@ func profileLockStale(root *os.Root, dir string) (bool, error) {
 		return false, ErrProfileInUse
 	}
 	i := strings.LastIndexByte(target, '-')
-	pid, perr := strconv.Atoi(target[i+1:])
-	host, herr := hostName()
-	if i <= 0 || perr != nil || pid <= 1 || pid > maxPID || herr != nil || target[:i] != host {
+	pid, _ := strconv.Atoi(target[i+1:])
+	host, _ := hostName()
+	if i <= 0 || pid <= 1 || pid > maxPID || target[:i] != host {
 		return false, ErrProfileInUse
 	}
 	if !processGone(pid) {
@@ -394,7 +457,7 @@ func (d *DesktopHost) publish(l *launch, kind Kind, pgid int, gate *os.File) err
 	if err != nil {
 		return err
 	}
-	b, err := json.Marshal(procRecord{PGID: pgid, Start: start, Boot: boot, Profile: d.profileOf(kind)})
+	b, err := json.Marshal(procRecord{PGID: pgid, Start: start, Boot: boot, Profile: d.profileOf(kind), Lock: l.token})
 	if err != nil {
 		return err
 	}

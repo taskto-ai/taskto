@@ -11,25 +11,45 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"taskto.ai/taskto/internal/cliowner"
 )
 
 type signalLog struct {
-	mu   sync.Mutex
-	sent []string
+	mu        sync.Mutex
+	sent      []string
+	firstKill time.Time
 }
 
 func (l *signalLog) add(pgid int, sig signal) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.sent = append(l.sent, fmt.Sprintf("%d:%d", pgid, sig))
+	if sig == sigKill && l.firstKill.IsZero() {
+		l.firstKill = time.Now()
+	}
+}
+
+func (l *signalLog) terms() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := 0
+	for _, s := range l.sent {
+		if strings.HasSuffix(s, fmt.Sprintf(":%d", sigTerm)) {
+			n++
+		}
+	}
+	return n
 }
 
 func (l *signalLog) count() int {
@@ -164,7 +184,26 @@ func recordOf(t *testing.T, h *DesktopHost, kind Kind, pgid int) procRecord {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return procRecord{PGID: pgid, Start: start, Boot: boot, Profile: h.profileOf(kind)}
+	return procRecord{PGID: pgid, Start: start, Boot: boot, Profile: h.profileOf(kind), Lock: lockTokenOf(t, h, kind)}
+}
+
+func lockTokenOf(t *testing.T, h *DesktopHost, kind Kind) string {
+	t.Helper()
+	root, err := h.openBase()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	f, err := root.OpenFile(string(kind)+".lock", os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	token, err := lockToken(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token
 }
 
 func recordPath(h *DesktopHost, kind Kind) string {
@@ -481,19 +520,33 @@ func TestTermComesBeforeKillAndTheProfileIsUntouchedBetween(t *testing.T) {
 	if err := os.Symlink(fmt.Sprintf("%s-%d", host, run.leader), lock); err != nil {
 		t.Fatal(err)
 	}
+	var termAt time.Time
 	setSeam(t, &afterTerm, func() {
-		if _, err := os.Lstat(lock); err != nil {
-			t.Errorf("the profile's lock was removed while the earlier run was still stopping: %v", err)
+		termAt = time.Now()
+		if signals.terms() != 1 {
+			t.Errorf("TERM was not the first signal: %d sent", signals.terms())
 		}
 		if signals.kills() != 0 {
 			t.Error("KILL came before the grace")
 		}
+	})
+	old := sendSignal
+	setSeam(t, &sendSignal, func(pgid int, sig signal) error {
+		if sig == sigKill {
+			if _, err := os.Lstat(lock); err != nil {
+				t.Errorf("the profile's lock was removed before KILL: %v", err)
+			}
+		}
+		return old(pgid, sig)
 	})
 	if err := m.Start(context.Background(), acct(1), Personal); err != nil {
 		t.Fatal(err)
 	}
 	if signals.kills() == 0 {
 		t.Fatal("a process that ignores TERM was never killed")
+	}
+	if waited := signals.firstKill.Sub(termAt); waited < h.Grace*9/10 {
+		t.Fatalf("KILL came %v after TERM, inside the %v grace", waited, h.Grace)
 	}
 	if _, err := os.Lstat(lock); err == nil {
 		t.Fatal("the lock of the swept browser was not removed")
@@ -907,9 +960,21 @@ func TestProfileLocks(t *testing.T) {
 				if err := os.WriteFile(marker, nil, 0o600); err != nil {
 					t.Fatal(err)
 				}
+				sidecars := []string{filepath.Join(h.profileOf(kind), "SingletonSocket"), filepath.Join(h.profileOf(kind), "SingletonCookie")}
+				for _, sidecar := range sidecars {
+					if err := os.Symlink("/nowhere", sidecar); err != nil {
+						t.Fatal(err)
+					}
+				}
 				err := m.Start(context.Background(), acct(1), kind)
 				_, lerr := os.Lstat(lock)
 				_, merr := os.Stat(marker)
+				for _, sidecar := range sidecars {
+					_, serr := os.Lstat(sidecar)
+					if kept := serr == nil; kept != tc.kept {
+						t.Errorf("%s: kept %v, want %v", filepath.Base(sidecar), kept, tc.kept)
+					}
+				}
 				if tc.kept {
 					if !errors.Is(err, ErrProfileInUse) {
 						t.Fatalf("start: %v", err)
@@ -1032,5 +1097,298 @@ func TestTheGateDoesNotReleaseWhenItsWriterIsLost(t *testing.T) {
 	}
 	if _, err := os.Stat(ran); err == nil {
 		t.Fatal("the program ran")
+	}
+}
+
+func TestKillIsNotSentWhenTheGroupLosesItsIdentityDuringTheGrace(t *testing.T) {
+	for name, lookup := range map[string]func(int) (string, error){
+		"the leader is gone":        func(int) (string, error) { return "", errNoProcess },
+		"the leader can't be read":  func(int) (string, error) { return "", syscall.EPERM },
+		"the leader has another id": func(int) (string, error) { return "someone-else", nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := procHost(t)
+			signals := recordSignals(t)
+			run := spawnEarlierRun(t, true)
+			putRecord(t, h, Personal, recordOf(t, h, Personal, run.leader))
+			setSeam(t, &afterTerm, func() { processStartOf = lookup })
+			t.Cleanup(func() { processStartOf = processStart })
+			err := h.StopLeftovers()
+			if signals.kills() != 0 || !pidAlive(run.leader) {
+				t.Fatalf("KILL went to a group that could not be shown again: %d", signals.kills())
+			}
+			if name == "the leader has another id" {
+				if err != nil || hasRecord(h, Personal) {
+					t.Fatalf("a replaced group: %v, record kept %v", err, hasRecord(h, Personal))
+				}
+				return
+			}
+			if !errors.Is(err, ErrLeftoverUnverified) || !hasRecord(h, Personal) {
+				t.Fatalf("an unverified group: %v, record kept %v", err, hasRecord(h, Personal))
+			}
+		})
+	}
+}
+
+func TestReplacingAHeldLockFileDoesNotLetASecondHostSweep(t *testing.T) {
+	h, m := procHost(t)
+	if err := m.Start(context.Background(), acct(1), Personal); err != nil {
+		t.Fatal(err)
+	}
+	pid := readLaunch(t, h, Personal).Pid
+	root := DesktopPaths(h.State).Root
+	lock := filepath.Join(root, "personal.lock")
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	signals := recordSignals(t)
+	other := &DesktopHost{State: h.State, Chrome: h.Chrome, Display: fakeDisplay, Grace: 300 * time.Millisecond}
+	if err := other.StopLeftovers(); !errors.Is(err, ErrLockReplaced) {
+		t.Fatalf("a second host after the lock file was replaced: %v", err)
+	}
+	m2 := NewManager(Config{Host: other, Tick: time.Hour})
+	defer m2.Close()
+	if err := m2.Start(context.Background(), acct(1), Personal); !errors.Is(err, ErrLockReplaced) {
+		t.Fatalf("a second manager: %v", err)
+	}
+	if signals.count() != 0 || !pidAlive(pid) || !hasRecord(h, Personal) {
+		t.Fatalf("a live browser was touched: %d signals, alive %v, record %v", signals.count(), pidAlive(pid), hasRecord(h, Personal))
+	}
+}
+
+func TestALockFileGetsAToken(t *testing.T) {
+	h, _ := procHost(t)
+	root, err := h.openBase()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root.Close()
+	lock := filepath.Join(DesktopPaths(h.State).Root, "personal.lock")
+	if err := os.WriteFile(lock, []byte("not a token, and longer than a token is allowed to be"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := h.acquire(Personal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.release(Personal)
+	b, err := os.ReadFile(lock)
+	if err != nil || !validToken(string(b)) || string(b) != l.token {
+		t.Fatalf("the lock file holds %q, the host %q: %v", b, l.token, err)
+	}
+	again, err := h.acquire(Personal)
+	if err != nil || again.token != l.token {
+		t.Fatalf("a token that was kept changed: %v", err)
+	}
+	h.release(Personal)
+}
+
+func TestCleanRefusesRoot(t *testing.T) {
+	h, m := procHost(t)
+	signals := recordSignals(t)
+	run := spawnEarlierRun(t, false)
+	putRecord(t, h, Testing, recordOf(t, h, Testing, run.leader))
+	asUser(t, m, 0)
+	if err := h.Clean(acct(1)); !errors.Is(err, ErrRoot) {
+		t.Fatalf("Clean as root: %v", err)
+	}
+	if signals.count() != 0 || !pidAlive(run.leader) {
+		t.Fatal("Clean as root swept")
+	}
+}
+
+func TestElevatedCredentialsAreRefused(t *testing.T) {
+	for _, tc := range []struct {
+		uid, euid int
+		elevated  bool
+	}{
+		{1000, 1000, false},
+		{0, 0, true},
+		{1000, 0, true},
+		{0, 1000, true},
+		{1000, 1001, true},
+	} {
+		if got := elevatedCredentials(tc.uid, tc.euid); got != tc.elevated {
+			t.Errorf("uid %d, euid %d: %v", tc.uid, tc.euid, got)
+		}
+	}
+}
+
+func TestARecordWithTheSameFieldTwiceRefusesTheStart(t *testing.T) {
+	h, _ := procHost(t)
+	run := spawnEarlierRun(t, false)
+	signals := recordSignals(t)
+	valid, err := json.Marshal(recordOf(t, h, Personal, run.leader))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, field := range map[string]string{
+		"pgid":    fmt.Sprintf(`"pgid":%d`, run.helper),
+		"start":   `"start":"x"`,
+		"boot":    `"boot":"x"`,
+		"profile": `"profile":"x"`,
+		"lock":    `"lock":"x"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			putRaw(t, h, Personal, append(append([]byte(nil), valid[:len(valid)-1]...), []byte(","+field+"}")...))
+			if err := h.StopLeftovers(); !errors.Is(err, ErrRecordDamaged) {
+				t.Fatalf("a repeated %s: %v", name, err)
+			}
+			if signals.count() != 0 || !pidAlive(run.leader) || !hasRecord(h, Personal) {
+				t.Fatal("an ambiguous record was acted on")
+			}
+		})
+	}
+}
+
+func TestARecordWithoutAValidLockTokenRefusesTheStart(t *testing.T) {
+	h, _ := procHost(t)
+	run := spawnEarlierRun(t, false)
+	signals := recordSignals(t)
+	for name, token := range map[string]string{"none": "", "short": "abcd", "not hex": strings.Repeat("z", tokenSize), "long": strings.Repeat("a", tokenSize+2)} {
+		t.Run(name, func(t *testing.T) {
+			rec := recordOf(t, h, Personal, run.leader)
+			rec.Lock = token
+			putRecord(t, h, Personal, rec)
+			if err := h.StopLeftovers(); !errors.Is(err, ErrRecordDamaged) {
+				t.Fatalf("a record with the lock %q: %v", token, err)
+			}
+			if signals.count() != 0 || !pidAlive(run.leader) {
+				t.Fatal("a damaged record stopped a process")
+			}
+		})
+	}
+}
+
+func TestAFifoInPlaceOfTheRecordRefusesTheStart(t *testing.T) {
+	h, _ := procHost(t)
+	root, err := h.openBase()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root.Close()
+	if err := syscall.Mkfifo(recordPath(h, Personal), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if f, err := os.OpenFile(recordPath(h, Personal), os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+			f.Close()
+		}
+	})
+	done := make(chan error, 1)
+	go func() { done <- h.StopLeftovers() }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrRecordDamaged) {
+			t.Fatalf("a pipe in place of the record: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("reading a pipe in place of the record blocks")
+	}
+}
+
+func TestProfileLockBoundaries(t *testing.T) {
+	setSeam(t, &processGone, func(int) bool { return true })
+	for name, tc := range map[string]struct {
+		host   string
+		target string
+	}{
+		"no separator before the number": {"", "-12345"},
+		"a number of one":                {"box", "box-1"},
+		"a number of zero":               {"box", "box-0"},
+		"a number too large":             {"box", fmt.Sprintf("box-%d", maxPID+1)},
+		"another computer":               {"box", "elsewhere-12345"},
+		"not a number":                   {"box", "box-abc"},
+		"a host name that can't be read": {"", "box-12345"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := procHost(t)
+			setSeam(t, &hostName, func() (string, error) {
+				if name == "a host name that can't be read" {
+					return "", errors.New("no name")
+				}
+				return tc.host, nil
+			})
+			lock := lockTarget(t, h, Personal, tc.target)
+			root, err := h.openBase()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			rel, err := filepath.Rel(DesktopPaths(h.State).Root, h.profileOf(Personal))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := clearProfileLocks(root, rel); !errors.Is(err, ErrProfileInUse) {
+				t.Fatalf("clearProfileLocks: %v", err)
+			}
+			if _, err := os.Lstat(lock); err != nil {
+				t.Fatalf("the lock was removed: %v", err)
+			}
+		})
+	}
+	t.Run("a number in range of this computer", func(t *testing.T) {
+		h, _ := procHost(t)
+		setSeam(t, &hostName, func() (string, error) { return "box", nil })
+		lock := lockTarget(t, h, Personal, "box-12345")
+		root, err := h.openBase()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer root.Close()
+		rel, _ := filepath.Rel(DesktopPaths(h.State).Root, h.profileOf(Personal))
+		if err := clearProfileLocks(root, rel); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Lstat(lock); err == nil {
+			t.Fatal("a stale lock was kept")
+		}
+	})
+}
+
+type countingCleaner struct {
+	*DesktopHost
+	cleans atomic.Int32
+}
+
+func (c *countingCleaner) Clean(a cliowner.Account) error {
+	c.cleans.Add(1)
+	return c.DesktopHost.Clean(a)
+}
+
+func TestAFailedStartDoesNotCleanTheTestingProfile(t *testing.T) {
+	h, _ := procHost(t)
+	h.Chrome = filepath.Join(h.State, "a=b")
+	host := &countingCleaner{DesktopHost: h}
+	m := NewManager(Config{Host: host, Tick: time.Hour, StopGrace: time.Second})
+	if err := m.Start(context.Background(), acct(1), Testing); err == nil {
+		t.Fatal("a start with an unusable Chrome succeeded")
+	}
+	m.Close()
+	if n := host.cleans.Load(); n != 0 {
+		t.Fatalf("a start that failed cleaned the testing profile %d times", n)
+	}
+}
+
+func TestTheLaunchedBrowserHoldsNoDescriptorOfTheLock(t *testing.T) {
+	h, m := procHost(t)
+	if err := m.Start(context.Background(), acct(1), Personal); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(filepath.Join(DesktopPaths(h.State).Root, "personal.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := fi.Sys().(*syscall.Stat_t)
+	lock := fmt.Sprintf("%d:%d", st.Dev, st.Ino)
+	report := readLaunch(t, h, Personal)
+	if len(report.Files) == 0 {
+		t.Fatal("the fake browser reported no descriptors")
+	}
+	if slices.Contains(report.Files, lock) {
+		t.Fatalf("the launched browser inherited the lock: %v", report.Files)
 	}
 }

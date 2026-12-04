@@ -311,3 +311,18 @@ func TestVersionProbeKillsAChildThatHoldsItsOutput(t *testing.T) {
 		t.Fatal("the probe's child outlived the probe")
 	}
 }
+
+func TestVersionProbeKillsAChildThatHoldsItsOutputAfterAFailure(t *testing.T) {
+	dir := resolved(t, t.TempDir())
+	pidFile := filepath.Join(dir, "child.pid")
+	bin := filepath.Join(dir, "launcher")
+	writeProgram(t, bin, "#!/bin/sh\nsleep 300 &\necho $! > '"+pidFile+"'\nexit 3\n", 0o755)
+	if _, err := ChromeVersion(bin, "/usr/bin:/bin"); err == nil {
+		t.Fatal("a probe that failed succeeded")
+	}
+	child := childPid(t, pidFile)
+	t.Cleanup(func() { _ = syscall.Kill(child, syscall.SIGKILL) })
+	if !waitDead(t, child) {
+		t.Fatal("the probe's child outlived a failed probe")
+	}
+}

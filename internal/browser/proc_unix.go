@@ -32,7 +32,7 @@ func NewSession(cmd *exec.Cmd) {
 	dieWithParent(cmd.SysProcAttr)
 }
 
-func processGone(pid int) bool {
+var processGone = func(pid int) bool {
 	return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
 }
 

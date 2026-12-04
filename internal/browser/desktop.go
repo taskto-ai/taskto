@@ -26,7 +26,9 @@ var (
 	ErrRoot       = errors.New("a browser is never started as root")
 )
 
-var runningAsRoot = func() bool { return os.Getuid() == 0 }
+func elevatedCredentials(uid, euid int) bool { return uid == 0 || euid == 0 || uid != euid }
+
+var runningAsRoot = func() bool { return elevatedCredentials(os.Getuid(), os.Geteuid()) }
 
 var displayVariables = []string{"DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"}
 
