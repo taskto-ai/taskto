@@ -2429,6 +2429,24 @@
         "turnsOn": "As conversas podem rodar nesta conta: escolha OpenCode no seletor de modelo. Ele pergunta antes de cada ação, a menos que você permita tudo naquela conversa.",
         "disconnectQuestion": "Desconectar {name}? Isso apaga a chave importada e tudo o que o OpenCode guardou nesta conta no servidor."
       },
+      "place": {
+        "label": "Roda em",
+        "hint": "Onde a CLI desta conta roda e guarda o login.",
+        "server": "Este servidor",
+        "gone": "Um computador que não está mais pareado",
+        "goneNotice": "O computador em que esta conta rodava não está mais pareado. Escolha de novo onde ela roda.",
+        "online": "{name} está online",
+        "offline": "{name} está offline",
+        "offlineHelp": "Ligue-o e deixe-o conectar para entrar, verificar ou rodar conversas aqui.",
+        "refresh": "Verificar de novo",
+        "notInstalled": "Esta CLI não está instalada em {name}.",
+        "moveQuestion": "Rodar {name} em {place}?",
+        "moveBody": "O login está na outra máquina, então você vai precisar entrar de novo lá. As conversas começam sessões novas.",
+        "moveConfirm": "Sim, mover",
+        "disconnectQuestion": "Desconectar {name}? Isso remove a conta aqui e apaga as sessões dela. O login continua em {computer}.",
+        "ownSubscription": "A CLI roda na sua própria assinatura, e o login dela fica em {name}.",
+        "signingInOn": "O login roda em {name}. Deixe-o ligado e conectado até terminar."
+      },
       "ownLogin": "Cada conta precisa ser um login seu. Os planos dos provedores pressupõem uso individual: contas extras para driblar os limites de um plano podem violar os termos dele.",
       "state": {
         "connected": "Conectada",
