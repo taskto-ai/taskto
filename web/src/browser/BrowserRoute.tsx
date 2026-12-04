@@ -32,15 +32,17 @@ export function BrowserRoute({
   const nodes = useLoad(() => {
     const mine = sameLogin()
     const user = sessionUser()
-    const none = { nodes: [], workspaces_off: [] }
-    return api<NodeList>('/api/me/nodes', user === null ? {} : { headers: forAccount(user) }).then(
-      (r) => (mine() ? r : none),
+    return api<NodeList | null>('/api/me/nodes', user === null ? {} : { headers: forAccount(user) }).then(
+      (r) => (mine() ? r : null),
       (e: unknown) => {
         if (mine()) throw e
-        return none
+        return null
       },
     )
   }, [])
+  const list = nodes.data ?? undefined
+  const ignored = nodes.data === null
+  const reloadList = nodes.reload
   const reauth = useReauth()
   const [target, setTarget] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
@@ -48,12 +50,16 @@ export function BrowserRoute({
   const inflight = useRef(false)
   const epoch = useRef(0)
   const chosen = route.state === 'direct' ? undefined : route.node_id
-  const listed = (nodes.data?.nodes ?? []).filter(offered).filter((n) => !offOnly || n.id === chosen)
+  const listed = (list?.nodes ?? []).filter(offered).filter((n) => !offOnly || n.id === chosen)
   const kept = chosen !== undefined && !listed.some((n) => n.id === chosen)
   const closed = route.state === 'direct' && !route.available
   const clear = reauth.clear
   const picked = target === null ? undefined : listed.find((n) => n.id === target)
-  const dropped = target !== null && picked === undefined && nodes.data !== undefined
+  const dropped = target !== null && picked === undefined && list !== undefined
+
+  useEffect(() => {
+    if (ignored) reloadList()
+  }, [ignored, reloadList])
 
   useEffect(() => {
     if (!dropped) return
@@ -132,7 +138,7 @@ export function BrowserRoute({
 
   const name = route.name ?? t('browser.route.unknownComputer')
   const value = target !== null ? String(target) : chosen === undefined ? SERVER : String(chosen)
-  const nothingServing = route.state === 'direct' && nodes.data !== undefined && listed.length === 0
+  const nothingServing = route.state === 'direct' && list !== undefined && listed.length === 0
   return (
     <div className="ui-browser-route">
       <Field label={t('browser.route.label')} hint={t('browser.route.hint')}>

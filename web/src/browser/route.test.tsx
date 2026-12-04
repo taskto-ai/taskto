@@ -353,28 +353,42 @@ test('a failed list of computers says so and can be tried again', async () => {
   expect(screen.queryByText("Your computers couldn't be listed, so none can be offered here.")).toBeNull()
 })
 
-test('a list of computers that arrives after the login changed offers none', async () => {
-  let release: () => void = () => {}
-  const held = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  const calls = fakeFetch({
-    'GET /api/me/nodes': async () => {
+test('a list of computers that arrives after a newer login is not used, and is asked for again', async () => {
+  const key = 'taskto:login'
+  const before = window.localStorage.getItem(key)
+  rememberLogin(1, 'first-login', 1)
+  try {
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let asked = 0
+    const calls = fakeFetch({
+      'GET /api/me/nodes': async () => {
+        asked += 1
+        if (asked > 2) return { body: { nodes: NODES, workspaces_off: [] } }
+        await held
+        return { body: { nodes: [node(7, 'Stale PC')], workspaces_off: [] } }
+      },
+    })
+    mount(status(DIRECT))
+    await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(2))
+    expect(rememberLogin(1, 'second-login', 2)).toBe('ok')
+    await act(async () => {
+      release()
       await held
-      return { body: { nodes: NODES, workspaces_off: [] } }
-    },
-  })
-  mount(status(DIRECT))
-  await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/nodes').length).toBeGreaterThan(0))
-  act(() => {
-    resetSession()
-    beginSession(2)
-  })
-  await act(async () => {
-    release()
-    await held
-  })
-  expect(options()).toEqual(["This server's address"])
+    })
+    await ready(3)
+    expect(options()).toEqual([
+      "This server's address",
+      'Studio Mac, your home connection',
+      'Desk PC, your home connection',
+    ])
+    expect(screen.queryByText(/Stale PC/)).toBeNull()
+  } finally {
+    if (before === null) window.localStorage.removeItem(key)
+    else window.localStorage.setItem(key, before)
+  }
 })
 
 const STATES: [string, BrowserRouteStatus, ComputerNode[], string, boolean][] = [
@@ -601,7 +615,7 @@ test.each([
   },
 )
 
-test('a failed list of computers that comes after a newer login of the same account shows nothing', async () => {
+test('a failed list of computers that comes after a newer login of the same account shows nothing and is asked for again', async () => {
   const key = 'taskto:login'
   const before = window.localStorage.getItem(key)
   rememberLogin(1, 'first-login', 1)
@@ -610,22 +624,26 @@ test('a failed list of computers that comes after a newer login of the same acco
     const held = new Promise<void>((resolve) => {
       release = resolve
     })
+    let asked = 0
     const calls = fakeFetch({
       'GET /api/me/nodes': async () => {
+        asked += 1
+        if (asked > 2) return { body: { nodes: NODES, workspaces_off: [] } }
         await held
         return { status: 500, body: { code: 'internal' } }
       },
     })
     mount(status(DIRECT))
-    await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/nodes').length).toBeGreaterThan(0))
+    await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(2))
     expect(rememberLogin(1, 'second-login', 2)).toBe('ok')
     await act(async () => {
       release()
       await held
     })
-    await act(async () => {})
+    await ready(3)
     expect(screen.queryByText("Your computers couldn't be listed, so none can be offered here.")).toBeNull()
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.queryByText(/None of your computers is serving a workspace/)).toBeNull()
   } finally {
     if (before === null) window.localStorage.removeItem(key)
     else window.localStorage.setItem(key, before)
