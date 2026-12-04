@@ -1470,7 +1470,7 @@ export type BrowserStatus = {
   enabled: boolean
   reason?: string
   reason_code?: string
-  browsers: Partial<Record<BrowserKind, BrowserState>>
+  browsers: Partial<Record<BrowserKind, BrowserState>> | null
   location?: BrowserLocation
 }
 export const BROWSER = '/api/me/browser'

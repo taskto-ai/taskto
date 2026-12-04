@@ -6969,14 +6969,16 @@ server with more than one user, the status says why, and the other routes answer
 - `live` says a live view is open.
 - `stops_at` is when an unused browser stops; it is absent while a live view is open.
 - `agent` marks the tabs the agent opened, which are the only ones it may close.
-- `location` says where the browser runs, when the server has paired computers on: `{"kind": "server"}`,
-  or `{"kind": "computer", "node_id": 3, "name": "desk", "online": false, "gone": false}` for a computer
-  the person chose. `gone` is true once that computer was removed or no longer belongs to the person's
+- `location` says where the browser runs, when the server has paired computers on: `{"kind": "server", "online": false}`,
+  or `{"kind": "computer", "node_id": 3, "name": "desk", "online": false}` for a computer the person
+  chose. `gone` (sent only when true) is true once that computer was removed or no longer belongs to the person's
   account; the choice is kept, the status is `enabled: false` with `reason_code` `browser_node_gone`, and
   nothing moves to the server. While a computer is chosen the status never contacts it and never reads
   the server's browsers: `enabled` is false with `reason_code` `browser_on_computer`, and `start`,
-  `stop`, `live` and the agent's browser tools answer `409 browser_on_computer`. The choice is read from
-  the database on every call.
+  `stop`, `live` and the agent's browser tools answer `409 browser_on_computer`, except that when the
+  server's own `-browser` is off the operator's switch comes first and they answer `browser_off`, with
+  `location` still in the status. The choice is read from the database on every call, once per status
+  reply, and again before a live view opens.
 
 ### `PUT /api/me/browser/location`
 

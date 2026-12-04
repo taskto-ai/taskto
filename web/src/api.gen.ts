@@ -646,6 +646,29 @@ export type BrowserLocation = {
   gone?: boolean
 }
 
+export type BrowserState = {
+  available: boolean
+  running: boolean
+  live: boolean
+  stops_at?: string
+  tabs?: BrowserTab[]
+}
+
+export type BrowserStatus = {
+  enabled: boolean
+  reason?: string
+  reason_code?: string
+  browsers: Record<string, BrowserState> | null
+  location?: BrowserLocation
+}
+
+export type BrowserTab = {
+  id: string
+  title: string
+  url: string
+  agent: boolean
+}
+
 export type CLIWorkerStatus = {
   mode: string
   reachable: boolean

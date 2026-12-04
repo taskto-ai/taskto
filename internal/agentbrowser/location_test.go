@@ -17,6 +17,7 @@ import (
 	"taskto.ai/taskto/internal/audit/audittest"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/serverkey"
@@ -625,5 +626,68 @@ func TestALiveViewIsRefusedWhenTheChoiceMovesBeforeItOpens(t *testing.T) {
 	}
 	if l.serverTouched() || len(l.b.lives) != 0 {
 		t.Fatal("the server's browser was reached")
+	}
+}
+
+func TestALiveViewIsRefusedWhenTheChoiceMovesDuringTheAccountLookup(t *testing.T) {
+	l := newLocEnv(t)
+	n := l.node(l.owner.id, l.ws)
+	l.svc.account = func(ctx context.Context, user int64) (cliowner.Account, error) {
+		l.choose(n)
+		return testAccount(ctx, user)
+	}
+	rec := l.owner.do(http.MethodGet, base+"/live", nil)
+	if rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_on_computer" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if len(l.b.lives) != 0 {
+		t.Fatal("the live view of the server's browser was opened after the choice committed")
+	}
+}
+
+type movesBackAfterTheFirstRead struct {
+	Locations
+	once sync.Once
+}
+
+func (m *movesBackAfterTheFirstRead) BrowserLocation(ctx context.Context, user int64) (browser.Location, error) {
+	loc, err := m.Locations.BrowserLocation(ctx, user)
+	m.once.Do(func() { _ = m.ChooseBrowserServer(ctx, user) })
+	return loc, err
+}
+
+func TestStatusIsOneReadOfTheChoice(t *testing.T) {
+	l := newLocEnv(t)
+	n := l.node(l.owner.id, l.ws)
+	l.choose(n)
+	l.svc.WithLocations(&movesBackAfterTheFirstRead{Locations: l.nodes})
+	st := decode[Status](t, l.owner.do(http.MethodGet, base, nil))
+	if st.Location == nil || st.Location.Kind != browser.OnComputer {
+		t.Fatalf("status %+v", st)
+	}
+	if st.Enabled || len(st.Browsers) != 0 || st.ReasonCode != apierr.CodeBrowserOnComputer {
+		t.Fatalf("a computer choice was reported beside the server's browsers: %+v", st)
+	}
+	if l.serverTouched() {
+		t.Fatal("the server's browser was reached")
+	}
+}
+
+func TestTheOperatorsSwitchComesBeforeAComputerChoice(t *testing.T) {
+	l := newLocEnv(t)
+	n := l.node(l.owner.id, l.ws)
+	l.choose(n)
+	l.svc.b = nil
+	st := decode[Status](t, l.owner.do(http.MethodGet, base, nil))
+	if st.ReasonCode != apierr.CodeBrowserOff || st.Location == nil || st.Location.Kind != browser.OnComputer {
+		t.Fatalf("status %+v", st)
+	}
+	for _, path := range []string{"/start", "/stop"} {
+		if rec := l.owner.do(http.MethodPost, base+path, map[string]string{}); rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_off" {
+			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+	if rec := l.owner.do(http.MethodGet, base+"/live", nil); rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_off" {
+		t.Errorf("live: %d %s", rec.Code, rec.Body)
 	}
 }

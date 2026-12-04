@@ -43,15 +43,20 @@ func (s *Service) acct(ctx context.Context, user int64) (cliowner.Account, error
 }
 
 func (s *Service) Usable(ctx context.Context, user int64) error {
+	if err := s.usableHere(ctx, user); err != nil {
+		return err
+	}
+	return s.onComputer(ctx, user)
+}
+
+func (s *Service) usableHere(ctx context.Context, user int64) error {
 	if s == nil || s.b == nil {
 		return ErrOff
 	}
 	if s.usable != nil {
-		if err := s.usable(ctx, user); err != nil {
-			return err
-		}
+		return s.usable(ctx, user)
 	}
-	return s.onComputer(ctx, user)
+	return nil
 }
 
 func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
@@ -104,7 +109,10 @@ func (s *Service) status(ctx context.Context, user int64) (Status, error) {
 		}
 		out.Location = &loc
 	}
-	why := s.Usable(ctx, user)
+	why := s.usableHere(ctx, user)
+	if why == nil && out.Location != nil {
+		why = computerRefusal(*out.Location)
+	}
 	var e *apierr.Error
 	if errors.As(why, &e) && e.Status >= http.StatusInternalServerError {
 		return out, why
@@ -247,10 +255,14 @@ func (s *Service) live(a *auth.Service, w http.ResponseWriter, r *http.Request) 
 		locationError(w, r, err)
 		return
 	}
-	go s.endLiveOnComputer(ctx, end, user)
+	go s.endLiveOnComputer(ctx, end, user, liveRecheck)
 	acct, err := s.acct(ctx, user)
 	if err != nil {
 		browserError(w, r, err)
+		return
+	}
+	if err := s.onComputer(ctx, user); err != nil {
+		locationError(w, r, err)
 		return
 	}
 	live, err := s.b.OpenLive(ctx, acct)

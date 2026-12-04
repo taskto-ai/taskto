@@ -36,6 +36,10 @@ func (s *Service) onComputer(ctx context.Context, user int64) error {
 	if err != nil {
 		return internalError(ctx, err)
 	}
+	return computerRefusal(loc)
+}
+
+func computerRefusal(loc browser.Location) error {
 	switch {
 	case loc.Kind != browser.OnComputer:
 		return nil
@@ -45,8 +49,8 @@ func (s *Service) onComputer(ctx context.Context, user int64) error {
 	return apierr.New(http.StatusConflict, apierr.CodeBrowserOnComputer, "the agent browser runs on your computer: look at that computer")
 }
 
-func (s *Service) endLiveOnComputer(ctx context.Context, end context.CancelFunc, user int64) {
-	tick := time.NewTicker(liveRecheck)
+func (s *Service) endLiveOnComputer(ctx context.Context, end context.CancelFunc, user int64, every time.Duration) {
+	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
 		select {
