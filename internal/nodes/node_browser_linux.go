@@ -13,6 +13,7 @@ import (
 
 	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/cliworker"
 )
 
 const nodeStopLimit = 10 * time.Second
@@ -35,6 +36,7 @@ type NodeOptions struct {
 	Display  func() ([]string, error)
 	Turns    http.Handler
 	Link     func(*NodeLink)
+	Health   func(context.Context) cliworker.NodeHealth
 
 	watchSignals bool
 	stopLimit    time.Duration
@@ -62,7 +64,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 			_ = link.Close()
 			return errNodeBrowserHost
 		}
-		return o.serveTunnels(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(o.turnMounts()...)))
+		return o.serveTunnels(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(o.Health, o.turnMounts()...)))
 	}
 	display := o.Display
 	if display == nil {
@@ -83,7 +85,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		_ = link.Close()
 		return err
 	}
-	return o.serveTunnels(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...)))
+	return o.serveTunnels(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(o.Health, append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...)))
 }
 
 func (o NodeOptions) turnMounts() []nodeMount {

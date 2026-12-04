@@ -1,6 +1,7 @@
 package privcheck
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -45,12 +46,18 @@ func (p Process) Problems(ctx context.Context) []string {
 	var problems []string
 	for _, name := range escalators {
 		for _, bin := range candidates(name, path) {
-			if run(ctx, timeout, bin, "-n", "true") {
+			if _, ok := run(ctx, timeout, bin, "-n", "true"); ok {
 				problems = append(problems, fmt.Sprintf("`%s -n true` runs as root without a password (%s); if that is a cached password, run `%s -k`", name, bin, name))
 				break
 			}
-			if name == "sudo" && run(ctx, timeout, bin, "-n", "-l") {
-				problems = append(problems, fmt.Sprintf("`sudo -n -l` lists rules without a password (%s): some command runs as root without one; remove the NOPASSWD rules for this user", bin))
+			if name == "sudo" {
+				if listing, ok := run(ctx, timeout, bin, "-n", "-l"); ok && passwordlessSudoListing(listing) {
+					problems = append(problems, fmt.Sprintf("`sudo -n -l` lists rules without a password (%s): some command runs as root without one; remove the NOPASSWD rules for this user", bin))
+					break
+				}
+			}
+			if name == "doas" && passwordlessDoas(accountNames()) {
+				problems = append(problems, fmt.Sprintf("the doas rules have a rule that runs a command as root without a password for this user (%s); remove its `nopass` rules", bin))
 				break
 			}
 		}
@@ -58,12 +65,15 @@ func (p Process) Problems(ctx context.Context) []string {
 	return problems
 }
 
-func run(ctx context.Context, timeout time.Duration, bin string, args ...string) bool {
+func run(ctx context.Context, timeout time.Duration, bin string, args ...string) (string, bool) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
-	return cmd.Run() == nil
+	var out bytes.Buffer
+	cmd.Stdout, cmd.WaitDelay = &out, 100*time.Millisecond
+	err := cmd.Run()
+	return out.String(), err == nil
 }
 
 var standardDirs = []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/usr/local/sbin", "/opt/homebrew/bin"}

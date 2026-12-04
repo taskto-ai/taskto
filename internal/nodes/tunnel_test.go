@@ -591,30 +591,75 @@ func TestARepliesThatIsNotAHealthAnswerDropsTheTunnel(t *testing.T) {
 			_, _ = io.WriteString(w, goodHealth+strings.Repeat(" ", 5000))
 		},
 		"long field": func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.WriteString(w, `{"protocol":1,"version":"`+strings.Repeat("a", 101)+`","os":"linux","arch":"amd64"}`)
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"`+strings.Repeat("a", 101)+`","os":"linux","arch":"amd64","boot":"b1","clis":{},"allow_unprompted":false}`)
 		},
 		"failing status": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500); _, _ = io.WriteString(w, goodHealth) },
 		"other protocol": func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.WriteString(w, `{"protocol":2,"version":"1","os":"linux","arch":"amd64"}`)
+			_, _ = io.WriteString(w, `{"protocol":2,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{},"allow_unprompted":false}`)
 		},
 		"wrong case": func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.WriteString(w, `{"Protocol":1,"version":"1","os":"linux","arch":"amd64"}`)
+			_, _ = io.WriteString(w, `{"Protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{},"allow_unprompted":false}`)
 		},
 		"duplicate field": func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.WriteString(w, `{"protocol":2,"protocol":1,"version":"1","os":"linux","arch":"amd64"}`)
+			_, _ = io.WriteString(w, `{"protocol":2,"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{},"allow_unprompted":false}`)
 		},
 		"wrong type": func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.WriteString(w, `{"protocol":1,"version":1,"os":"linux","arch":"amd64"}`)
+			_, _ = io.WriteString(w, `{"protocol":1,"version":1,"os":"linux","arch":"amd64","boot":"b1","clis":{},"allow_unprompted":false}`)
 		},
 		"missing fields": func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, `{"protocol":1}`) },
 		"null field": func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.WriteString(w, `{"protocol":1,"version":null,"os":"linux","arch":"amd64"}`)
+			_, _ = io.WriteString(w, `{"protocol":1,"version":null,"os":"linux","arch":"amd64","boot":"b1","clis":{},"allow_unprompted":false}`)
 		},
 		"null protocol": func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.WriteString(w, `{"protocol":null,"version":"1","os":"linux","arch":"amd64"}`)
+			_, _ = io.WriteString(w, `{"protocol":null,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{},"allow_unprompted":false}`)
 		},
 		"unknown field": func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","path":"/home"}`)
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{},"allow_unprompted":false,"path":"/home"}`)
+		},
+		"unknown key in place of a known one": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{},"path":"/home"}`)
+		},
+		"missing boot": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","clis":{},"allow_unprompted":false}`)
+		},
+		"missing unprompted": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{}}`)
+		},
+		"missing clis": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","allow_unprompted":false}`)
+		},
+		"null clis": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":null,"allow_unprompted":false}`)
+		},
+		"array clis": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":[],"allow_unprompted":false}`)
+		},
+		"null cli entry": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{"claude":null},"allow_unprompted":false}`)
+		},
+		"entry without found": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{"claude":{"version":"1"}},"allow_unprompted":false}`)
+		},
+		"unknown field in an entry": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{"claude":{"found":true,"path":"/x"}},"allow_unprompted":false}`)
+		},
+		"duplicate cli": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{"claude":{"found":true},"claude":{"found":false}},"allow_unprompted":false}`)
+		},
+		"unknown cli": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{"opencode":{"found":true}},"allow_unprompted":false}`)
+		},
+		"long cli version": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{"claude":{"found":true,"version":"`+strings.Repeat("1", 65)+`"}},"allow_unprompted":false}`)
+		},
+		"bad boot": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b 1","clis":{},"allow_unprompted":false}`)
+		},
+		"empty boot": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"","clis":{},"allow_unprompted":false}`)
+		},
+		"string unprompted": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{},"allow_unprompted":"no"}`)
 		},
 		"trailing data": func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, goodHealth+`{}`) },
 		"not json":      func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, `healthy`) },

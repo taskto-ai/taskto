@@ -42,6 +42,7 @@ type helperRequest struct {
 	AllowRoot    bool              `json:"allow_root,omitempty"`
 	Browser      *browser.ProcSpec `json:"browser,omitempty"`
 	HeldDir      bool              `json:"held_dir,omitempty"`
+	Record       string            `json:"record,omitempty"`
 }
 
 func RunHelper() int {
@@ -64,6 +65,9 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	var req helperRequest
 	if err := json.Unmarshal(line, &req); err != nil {
 		return fmt.Errorf("reading the request: %w", err)
+	}
+	if req.Op == "version" {
+		return runVersion(req)
 	}
 	if req.Home < firstHome || req.Home >= maxHome || !filepath.IsAbs(req.LayoutRoot) {
 		return errors.New("invalid request")
@@ -178,6 +182,9 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 		return err
 	}
 	start := func() error {
+		if err := publishRecord(req); err != nil {
+			return fmt.Errorf("recording the process group: %w", err)
+		}
 		return execve(bin, append([]string{bin}, args...), env(req.CLI, req.Slot, dirs, req.Path, req.Overrides, req.Proxy, req.Tools, req.Permissions))
 	}
 	if settings == nil {
@@ -255,10 +262,7 @@ func (w *Worker) helperCommand(acct account, req helperRequest) (*exec.Cmd, []by
 	if err != nil {
 		return nil, nil, err
 	}
-	cmd := exec.CommandContext(context.Background(), w.cfg.Helper, HelperArg)
-	cmd.Dir = "/"
-	cmd.Env = []string{"PATH=" + w.cfg.Path}
-	newGroup(cmd)
+	cmd := w.helperProcess()
 	if err := w.asUser(cmd, acct.home); err != nil {
 		return nil, nil, err
 	}
@@ -268,6 +272,14 @@ func (w *Worker) helperCommand(acct account, req helperRequest) (*exec.Cmd, []by
 func (w *Worker) routeHelperCommand() *exec.Cmd {
 	cmd := exec.CommandContext(context.Background(), w.cfg.Helper, HelperArg)
 	cmd.Args = append(cmd.Args, RouteArg)
+	return cmd
+}
+
+func (w *Worker) helperProcess() *exec.Cmd {
+	cmd := exec.CommandContext(context.Background(), w.cfg.Helper, HelperArg)
+	cmd.Dir = "/"
+	cmd.Env = []string{"PATH=" + w.cfg.Path}
+	newGroup(cmd)
 	return cmd
 }
 

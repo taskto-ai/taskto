@@ -1245,7 +1245,10 @@ Settings and audited (`node_options_changed`).
   events and the answer stream through; `cli_node_offline` when away; the node stops its turns
   after the grace period (with an injected clock), and at start by the recorded groups; the node
   refuses root, a passwordless `sudo`, an unknown CLI, a path in a spec, a foreign identity and
-  `allow_all`.
+  `allow_all` (the entry's refusal of root and of a passwordless `sudo` or `doas` is
+  `TestTheNodeEntryRefusesRootBeforeItTouchesADescriptor` and
+  `TestTheNodeRefusesAPasswordlessEscalationBeforeItSignalsReadiness`; `doas` is asked as
+  `doas -n true`, so a rule for another command is not seen).
 - **Untrusted replies:** an oversized event, a huge reply, an unknown event type, a `saved` for an app
   the turn did not make, a claim that a finished turn is still running and a token after the
   deadline are each refused or dropped.
@@ -1300,7 +1303,7 @@ Each is one pull request. This note is the first.
    slice ships the gate, so it must meet [Must hold before the gate
    ships](#must-hold-before-the-gate-ships) before it merges**: the protected handoff and the
    per-child confinement on Linux, each with its test.
-3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, the node's worker mode (`cliworker.Config.Node`) and its routes (`cliworker.NewNodeHandler`, mounted by `nodes.NodeOptions.Turns`; [cli-workers.md](cli-workers.md#worker-modes)) are on `main` and nothing uses them yet (`/health` with the CLI versions and the boot id comes with the slice that builds the worker in the binary); the server's side, `/node/mcp` and the relay follow): an account's location, the node's worker mode, the hardened remote
+3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, the node's worker mode (`cliworker.Config.Node`) and its routes (`cliworker.NewNodeHandler`, mounted by `nodes.NodeOptions.Turns`; [cli-workers.md](cli-workers.md#worker-modes)) are on `main` and nothing uses them yet, as are the node worker's process lifetime (the deadline from admission, one turn per conversation, the record the helper publishes before it execs, the sweep at start, the grace stop on a `TunnelState`) and its `/health` with the CLI versions and the boot id; the node's login and status routes and the building of the worker in the binary follow, and so does the server's side, `/node/mcp` and the relay follow): an account's location, the node's worker mode, the hardened remote
    client, `cli_node_offline`, node-bound tokens, **`node_turns` with its durable deadline**,
    `/node/mcp` and the relay that holds the token (with its replacement after a server restart),
    **the server-enforced approvals (`node_tool_approvals`, the owner's list and answer, the

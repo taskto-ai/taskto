@@ -50,6 +50,8 @@ type NodeMode struct {
 	WorkDir         string
 	AllowUnprompted bool
 	Now             func() time.Time
+	Grace           time.Duration
+	Timer           func(time.Duration) (<-chan time.Time, func())
 }
 
 type nodePair struct {
@@ -96,6 +98,10 @@ type nodeState struct {
 	tombs    map[tombKey]time.Time
 	allow    bool
 	now      func() time.Time
+	boot     string
+	versions versionState
+	grace    time.Duration
+	timer    func(time.Duration) (<-chan time.Time, func())
 }
 
 func openNodeState(m NodeMode) (*nodeState, error) {
@@ -116,9 +122,15 @@ func openNodeState(m NodeMode) (*nodeState, error) {
 	if err != nil {
 		return nil, err
 	}
-	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, now: m.Now}
+	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, now: m.Now, grace: m.Grace, timer: m.Timer, boot: randomBoot()}
 	if ns.now == nil {
 		ns.now = time.Now
+	}
+	if ns.grace <= 0 {
+		ns.grace = defaultGrace
+	}
+	if ns.timer == nil {
+		ns.timer = realTimer
 	}
 	if ns.pairing, err = ns.loadPairing(); err != nil {
 		_ = root.Close()
@@ -136,6 +148,12 @@ func openNodeState(m NodeMode) (*nodeState, error) {
 		ns.broken = true
 	}
 	return ns, nil
+}
+
+func randomBoot() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 func (ns *nodeState) identityFile() string { return filepath.Join(ns.state, "identity") }

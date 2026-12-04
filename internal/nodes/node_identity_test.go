@@ -13,7 +13,7 @@ import (
 )
 
 func serveNodeWithPin(conn net.Conn) error {
-	return serveNodeWithPinHook(conn, nil, linkLimits{}, nodeWorkerAPI())
+	return serveNodeWithPinHook(conn, nil, linkLimits{}, nodeWorkerAPI(nil))
 }
 
 func serveNodeWithPinHook(conn net.Conn, hook func(*NodeLink), limits linkLimits, api http.Handler) error {

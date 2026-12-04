@@ -18,6 +18,14 @@ var procFS = os.DirFS("/proc")
 
 func dieWithParent(a *syscall.SysProcAttr) { a.Pdeathsig = syscall.SIGKILL }
 
+func bootID() string {
+	b, err := fs.ReadFile(procFS, "sys/kernel/random/boot_id")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
 func startTime(pid int) (string, error) {
 	b, err := fs.ReadFile(procFS, strconv.Itoa(pid)+"/stat")
 	if err != nil {

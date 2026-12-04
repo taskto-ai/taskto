@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/cliworker"
 )
 
 type nodeRig struct {
@@ -474,4 +476,9 @@ func TestAStreamThatEndedWritesNothingToTheLink(t *testing.T) {
 		t.Fatalf("a frame went out for an ended stream: %+v %v", f, ok)
 	case <-time.After(200 * time.Millisecond):
 	}
+}
+
+func TestTheNodeLinkIsTheTunnelStateTheWorkersGraceStopWatches(t *testing.T) {
+	var state cliworker.TunnelState = (*NodeLink)(nil)
+	_ = state
 }
