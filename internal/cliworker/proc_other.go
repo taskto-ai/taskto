@@ -26,6 +26,10 @@ func waitLeader(int) bool { return false }
 
 func groupLive(int) bool { return false }
 
+func groupExists(int) bool { return false }
+
+func bootID() string { return "" }
+
 func execve(string, []string, []string) error { return errUnsupported }
 func closeStdin() error                       { return errUnsupported }
 func closeFd(int) error                       { return errUnsupported }

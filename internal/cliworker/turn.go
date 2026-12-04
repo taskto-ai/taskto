@@ -5,6 +5,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"time"
 )
 
 const maxLogBytes = 4 << 20
@@ -31,6 +32,9 @@ type Turn struct {
 	fallback string
 	pgid     int
 	reported int
+	ttl      time.Duration
+	timed    bool
+	stopping bool
 }
 
 type turnOpts struct {
@@ -39,6 +43,8 @@ type turnOpts struct {
 	fallback string
 	notice   string
 	bind     func() error
+	deadline time.Time
+	ttl      time.Duration
 }
 
 func (t *Turn) setGroup(pgid int) {
@@ -125,6 +131,25 @@ func (t *Turn) revoke() {
 }
 
 func (t *Turn) stop() { t.cancel() }
+
+func (t *Turn) markStopping() {
+	t.mu.Lock()
+	t.stopping = true
+	t.mu.Unlock()
+}
+
+func (t *Turn) isStopping() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.stopping
+}
+
+func (t *Turn) limit(def time.Duration) time.Duration {
+	if t.timed {
+		return t.ttl
+	}
+	return def
+}
 
 func (t *Turn) emit(e Event) {
 	t.mu.Lock()

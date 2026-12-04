@@ -91,6 +91,7 @@ type Worker struct {
 	adoptHookForTest     func() error
 	browsers             Browsers
 	node                 *nodeState
+	recordSeq            atomic.Uint64
 
 	approvals     net.Listener
 	approveSocket string
@@ -233,6 +234,15 @@ func (w *Worker) browserStopper() Browsers {
 func (w *Worker) Available(cli CLI) bool { return w.cfg.Bins[cli] != "" }
 
 func (w *Worker) sweep() error {
+	if w.cfg.Node != nil {
+		if err := w.sweepDetached(); err != nil {
+			return err
+		}
+		if err := w.sweepProvisioning(); err != nil {
+			return err
+		}
+		return w.sweepNodeRecords()
+	}
 	if iso := w.cfg.Isolation; iso != nil {
 		n, err := killUIDs(iso.UIDBase)
 		if n > 0 {
@@ -334,13 +344,23 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 		}
 		return old, true, nil
 	}
+	if w.node != nil {
+		for _, other := range w.turns {
+			if other.spec.Conversation == spec.Conversation && !other.Over() {
+				return nil, false, ErrTurnClash
+			}
+		}
+	}
 	if opts.bind != nil {
 		if err := opts.bind(); err != nil {
 			return nil, false, err
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	t = &Turn{spec: spec, acct: acct, cancel: cancel, changed: make(chan struct{}), ended: make(chan struct{}), work: opts.work, dir: opts.dir, fallback: opts.fallback}
+	if !opts.deadline.IsZero() {
+		ctx, cancel = context.WithDeadline(context.Background(), opts.deadline)
+	}
+	t = &Turn{spec: spec, acct: acct, cancel: cancel, changed: make(chan struct{}), ended: make(chan struct{}), work: opts.work, dir: opts.dir, fallback: opts.fallback, ttl: opts.ttl, timed: !opts.deadline.IsZero()}
 	if opts.notice != "" {
 		t.push(Event{Type: EventNotice, Text: opts.notice})
 	}
@@ -483,6 +503,10 @@ func (w *Worker) sessionNamed() {
 func (w *Worker) run(ctx context.Context, t *Turn, bin string) {
 	defer t.closeWork()
 	if err := w.acquire(ctx, t); err != nil {
+		if t.timed && errors.Is(err, context.DeadlineExceeded) {
+			t.finish(Event{Type: EventDone, Status: StatusFailed, Text: fmt.Sprintf("the turn ran out of its %s before it started", t.ttl)})
+			return
+		}
 		t.finish(Event{Type: EventDone, Status: StatusStopped, Text: "stopped before it started"})
 		return
 	}
@@ -525,6 +549,8 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	if t.work != nil {
 		req.Conversation, req.HeldDir = 0, true
 	}
+	record := w.nodeRecord("turn", spec.ID)
+	req.Record = record
 	cmd, header, err := w.helperCommand(t.acct, req)
 	if err != nil {
 		return failed("%v", err)
@@ -555,13 +581,17 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	pgid := cmd.Process.Pid
 	t.setGroup(pgid)
 	defer w.trackGroup(pgid, t.acct.id, spec.CLI, spec.Slot)()
-	record := filepath.Join(w.stateDir(), spec.ID+".pid")
-	if start, err := startTime(pgid); err == nil {
-		if err := os.WriteFile(record, []byte(strconv.Itoa(pgid)+" "+start+"\n"), 0o600); err != nil {
-			slog.Warn("cliworker: recording a turn's process group", "turn", spec.ID, "err", err)
+	if record == "" {
+		record = filepath.Join(w.stateDir(), spec.ID+".pid")
+		if start, err := startTime(pgid); err == nil {
+			if err := os.WriteFile(record, []byte(strconv.Itoa(pgid)+" "+start+"\n"), 0o600); err != nil {
+				slog.Warn("cliworker: recording a turn's process group", "turn", spec.ID, "err", err)
+			}
 		}
+		defer os.Remove(record)
+	} else {
+		defer w.dropRecord(record, pgid)
 	}
-	defer os.Remove(record)
 
 	exchangeCtx, cancelExchange := context.WithCancel(ctx)
 	defer cancelExchange()
@@ -573,12 +603,18 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		defer close(stopperDone)
 		timeout := time.NewTimer(w.cfg.TurnTimeout)
 		defer timeout.Stop()
+		if t.timed {
+			timeout.Stop()
+		}
 		var why stopReason
 		select {
 		case <-exited:
 			return
 		case <-ctx.Done():
 			why = stopByUser
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				why = stopByTimeout
+			}
 		case <-timeout.C:
 			why = stopByTimeout
 		case why = <-stopCh:
@@ -589,6 +625,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		default:
 		}
 		stopped = why
+		t.markStopping()
 		cancelExchange()
 		_ = signalGroup(pgid, sigTerm)
 		grace := time.NewTimer(w.cfg.StopGrace)
@@ -691,7 +728,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	shown := t.publicStderr(stderr.String())
 	code := exitCode(waitErr)
 	done := Event{Type: EventDone, Exit: code}
-	completed := code != nil && *code == 0 && p.failed == "" && (p.result || (spec.CLI == Codex && p.answer != ""))
+	completed := code != nil && *code == 0 && p.failed == "" && (p.result || (spec.CLI == Codex && p.answer != "")) && (t.work == nil || why == stopNone)
 	switch {
 	case p.login || why == stopLogin:
 		done.Status, done.Text = StatusLoginRequired, spec.CLI.Name()+" needs you to sign in again"
@@ -700,7 +737,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	case why == stopByUser:
 		done.Status, done.Text = StatusStopped, "stopped"
 	case why == stopByTimeout:
-		done.Status, done.Text = StatusFailed, fmt.Sprintf("the CLI ran longer than %s and was stopped", w.cfg.TurnTimeout)
+		done.Status, done.Text = StatusFailed, fmt.Sprintf("the CLI ran longer than %s and was stopped", t.limit(w.cfg.TurnTimeout))
 	case p.failed != "" && (code == nil || *code != 0) && authFailure.MatchString(shown):
 		done.Status, done.Text = StatusLoginRequired, spec.CLI.Name()+" needs you to sign in again"
 		t.emit(Event{Type: EventLoginRequired, Text: cut(shown, maxToolText)})

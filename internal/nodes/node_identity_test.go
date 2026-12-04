@@ -18,7 +18,7 @@ func serveNodeWithPin(conn net.Conn) error {
 		_ = conn.Close()
 		return err
 	}
-	return serveNodeLink(conn, requireIdentity(account, nodeWorkerAPI()))
+	return serveNodeLink(conn, requireIdentity(account, nodeWorkerAPI(nil)))
 }
 
 func writeSlowly(c net.Conn, data []byte, gap time.Duration) {

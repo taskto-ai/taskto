@@ -51,6 +51,10 @@ func (w *Worker) StartNode(spec NodeTurnSpec) (bool, error) {
 }
 
 func (w *Worker) StartNodeContext(ctx context.Context, spec NodeTurnSpec) (bool, error) {
+	return w.startNodeAt(ctx, time.Now(), spec)
+}
+
+func (w *Worker) startNodeAt(ctx context.Context, arrived time.Time, spec NodeTurnSpec) (bool, error) {
 	ns := w.node
 	if ns == nil {
 		return false, ErrNotNode
@@ -75,7 +79,11 @@ func (w *Worker) StartNodeContext(ctx context.Context, spec NodeTurnSpec) (bool,
 	if ns.stoppedBefore(tombKey{spec.User, spec.ID}) {
 		return false, ErrStopped
 	}
-	opts := turnOpts{fallback: spec.FallbackSession}
+	ttl := time.Duration(spec.TTLMillis) * time.Millisecond
+	opts := turnOpts{fallback: spec.FallbackSession, deadline: arrived.Add(ttl), ttl: ttl}
+	if !opts.deadline.After(time.Now()) {
+		return false, badRequest{errors.New("the time to live has already passed")}
+	}
 	if _, running := w.Turn(spec.ID); !running {
 		f, dir, err := ns.openConversation(spec.Conversation)
 		if err != nil {

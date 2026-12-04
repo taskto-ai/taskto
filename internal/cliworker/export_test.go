@@ -1,6 +1,7 @@
 package cliworker
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"time"
@@ -151,6 +152,11 @@ func SetGroupLiveForTest(f func(int) bool) func() {
 
 func (t *Turn) GroupForTest() int { return t.group() }
 
+func (w *Worker) StoppingForTest(id string) bool {
+	t, ok := w.Turn(id)
+	return ok && t.isStopping()
+}
+
 func (t *Turn) WorkClosedForTest() bool {
 	if t.work == nil {
 		return false
@@ -163,6 +169,24 @@ func SetFaultForTest(f func(op, path string) error) func() {
 	faultForTest = f
 	return func() { faultForTest = nil }
 }
+
+func (w *Worker) StartNodeAtForTest(ctx context.Context, arrived time.Time, spec NodeTurnSpec) (bool, error) {
+	return w.startNodeAt(ctx, arrived, spec)
+}
+
+func SetRecordWaitForTest(d time.Duration) func() {
+	old := recordWait
+	recordWait = d
+	return func() { recordWait = old }
+}
+
+func SetGroupExistsForTest(f func(int) bool) func() {
+	old := groupExistsNow
+	groupExistsNow = f
+	return func() { groupExistsNow = old }
+}
+
+func (w *Worker) StateDirForTest() string { return w.stateDir() }
 
 func SetStartPauseForTest(f func()) func() {
 	startPauseForTest = f

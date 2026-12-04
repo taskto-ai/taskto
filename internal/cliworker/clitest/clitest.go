@@ -30,6 +30,8 @@ type Scenario struct {
 	Answer           string    `json:"answer,omitempty"`
 	SleepMS          int       `json:"sleep_ms,omitempty"`
 	TermWriteMS      int       `json:"term_write_ms,omitempty"`
+	SucceedOnTerm    bool      `json:"succeed_on_term,omitempty"`
+	HoldSignals      bool      `json:"hold_signals,omitempty"`
 	StatusSleepMS    int       `json:"status_sleep_ms,omitempty"`
 	LogoutSleepMS    int       `json:"logout_sleep_ms,omitempty"`
 	Background       bool      `json:"background,omitempty"`
@@ -167,6 +169,10 @@ type fake struct {
 }
 
 func run(name string, args []string) int {
+	if len(args) == 1 && args[0] == "--version" {
+		fmt.Println(name + " 1.2.3 (fake)")
+		return 0
+	}
 	config := os.Getenv(names[name])
 	if config == "" {
 		fmt.Fprintf(os.Stderr, "%s: %s is not set\n", name, names[name])
@@ -176,7 +182,7 @@ func run(name string, args []string) int {
 	if b, err := os.ReadFile(filepath.Join(config, "scenario.json")); err == nil {
 		_ = json.Unmarshal(b, &f.scenario)
 	}
-	if f.scenario.SleepMS > 0 {
+	if f.scenario.SleepMS > 0 || f.scenario.HoldSignals {
 		f.term = make(chan os.Signal, 1)
 		signal.Notify(f.term, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	}
@@ -250,6 +256,9 @@ func (f *fake) work() error {
 		select {
 		case <-timer.C:
 		case sig := <-f.term:
+			if f.scenario.SucceedOnTerm {
+				return nil
+			}
 			f.writeOnTerm()
 			return fmt.Errorf("the tool was interrupted by %v", sig)
 		}
@@ -360,6 +369,39 @@ func probe(p string) string {
 			}
 		}
 		return "ok " + strings.Join(open, ",")
+	case "sockfds":
+		var open []string
+		for fd := 3; fd < 64; fd++ {
+			var st syscall.Stat_t
+			if syscall.Fstat(fd, &st) == nil && st.Mode&syscall.S_IFMT == syscall.S_IFSOCK {
+				open = append(open, fmt.Sprint(fd))
+			}
+		}
+		return "ok " + strings.Join(open, ",")
+	case "leak":
+		haystack := strings.Join(append(os.Environ(), os.Args...), "\x00")
+		if entries, err := os.ReadDir("/proc/self/fd"); err == nil {
+			for _, e := range entries {
+				target, _ := os.Readlink(filepath.Join("/proc/self/fd", e.Name()))
+				haystack += "\x00" + target
+			}
+		}
+		if dir := os.Getenv(names[filepath.Base(os.Args[0])]); dir != "" {
+			_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+				if err == nil && d.Type().IsRegular() && d.Name() != "scenario.json" {
+					if b, rerr := os.ReadFile(path); rerr == nil {
+						haystack += "\x00" + string(b)
+					}
+				}
+				return nil
+			})
+		}
+		for _, needle := range strings.Split(arg, ",") {
+			if needle != "" && strings.Contains(haystack, needle) {
+				return "found " + needle[:min(len(needle), 4)]
+			}
+		}
+		return "ok clean"
 	case "self":
 		cwd, _ := os.Getwd()
 		return "ok " + strings.Join(append(append(os.Environ(), os.Args...), cwd), " ")

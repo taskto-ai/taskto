@@ -1,0 +1,181 @@
+package cliworker
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const defaultGrace = 10 * time.Minute
+
+var recordWait = 5 * time.Second
+
+var recordNamePattern = regexp.MustCompile(`^(turn|login)-[A-Za-z0-9_-]{1,80}-[0-9]+\.pid$`)
+
+type TunnelState interface {
+	State() (up bool, seq uint64)
+	Changed() <-chan struct{}
+}
+
+func realTimer(d time.Duration) (<-chan time.Time, func()) {
+	t := time.NewTimer(d)
+	return t.C, func() { t.Stop() }
+}
+
+func (w *Worker) nodeRecord(kind, name string) string {
+	if w.node == nil {
+		return ""
+	}
+	return filepath.Join(w.stateDir(), fmt.Sprintf("%s-%s-%d.pid", kind, name, w.recordSeq.Add(1)))
+}
+
+func publishRecord(req helperRequest) error {
+	if req.Record == "" {
+		return nil
+	}
+	if !recordNamePattern.MatchString(filepath.Base(req.Record)) || filepath.Dir(req.Record) != filepath.Join(req.LayoutRoot, ".worker") {
+		return errors.New("invalid record")
+	}
+	pid := os.Getpid()
+	start, err := startTime(pid)
+	if err != nil {
+		return fmt.Errorf("reading the process start time: %w", err)
+	}
+	boot := bootID()
+	if boot == "" {
+		boot = "-"
+	}
+	return createExclusive(req.Record, []byte(boot+" "+strconv.Itoa(pid)+" "+start+"\n"))
+}
+
+func waitGroupGone(pgid int, limit time.Duration) bool {
+	deadline := time.Now().Add(limit)
+	for groupExistsNow(pgid) {
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return true
+}
+
+var groupExistsNow = groupExists
+
+func (w *Worker) dropRecord(record string, pgid int) {
+	if record == "" {
+		return
+	}
+	if waitGroupGone(pgid, recordWait) {
+		_ = os.Remove(record)
+		return
+	}
+	slog.Error("cliworker: a CLI's process group outlived its turn; its record stays for the next start", "record", filepath.Base(record))
+}
+
+func (w *Worker) sweepNodeRecords() error {
+	dir := w.stateDir()
+	temps, err := entriesMatching(dir, func(name string) bool { return strings.HasPrefix(name, ".new-") })
+	if err != nil {
+		return fmt.Errorf("cliworker: looking for the CLIs an earlier worker left running: %w", err)
+	}
+	for _, t := range temps {
+		_ = os.Remove(t)
+	}
+	records, err := entriesWithSuffix(dir, ".pid")
+	if err != nil {
+		return fmt.Errorf("cliworker: looking for the CLIs an earlier worker left running: %w", err)
+	}
+	boot := bootID()
+	for _, rec := range records {
+		pgid := readNodeRecord(rec, boot)
+		if pgid == 0 {
+			_ = os.Remove(rec)
+			continue
+		}
+		slog.Warn("cliworker: stopping a CLI left running by an earlier worker", "pgid", pgid, "record", filepath.Base(rec))
+		if err := signalGroup(pgid, sigKill); err != nil {
+			return fmt.Errorf("cliworker: stopping what an earlier worker left running: %w", err)
+		}
+		if !waitGroupGone(pgid, recordWait) {
+			return errors.New("cliworker: a CLI an earlier worker left running did not stop")
+		}
+		_ = os.Remove(rec)
+	}
+	return nil
+}
+
+func readNodeRecord(path, boot string) int {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return 0
+	}
+	b, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		return 0
+	}
+	recBoot, rest, ok := strings.Cut(strings.TrimSpace(string(b)), " ")
+	pgid, start, valid := parseRecord(rest)
+	if !ok || !valid || (recBoot != "-" && boot != "" && recBoot != boot) {
+		return 0
+	}
+	if now, err := startTime(pgid); err == nil && now != start {
+		return 0
+	}
+	return pgid
+}
+
+func (w *Worker) StopAll() {
+	w.mu.Lock()
+	turns := make([]*Turn, 0, len(w.turns))
+	for _, t := range w.turns {
+		turns = append(turns, t)
+	}
+	logins := make([]*Login, 0, len(w.logins))
+	for _, l := range w.logins {
+		logins = append(logins, l)
+	}
+	w.mu.Unlock()
+	for _, l := range logins {
+		l.stop()
+	}
+	for _, t := range turns {
+		t.stop()
+	}
+}
+
+func (w *Worker) WatchTunnel(ctx context.Context, ts TunnelState) error {
+	ns := w.node
+	if ns == nil {
+		return ErrNotNode
+	}
+	for {
+		changed := ts.Changed()
+		up, seq := ts.State()
+		if !up {
+			fire, stop := ns.timer(ns.grace)
+			select {
+			case <-fire:
+				if _, now := ts.State(); now == seq {
+					w.StopAll()
+				}
+			case <-changed:
+			case <-ctx.Done():
+				stop()
+				return nil
+			}
+			stop()
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return nil
+		}
+	}
+}

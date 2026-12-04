@@ -91,12 +91,15 @@ type nodeAccept func(socketFD, readinessFD, identityFD int, protect func() error
 type nodeRun func(ctx context.Context, opts NodeOptions, socket, identity *os.File, own func() (gateIdentity, error), deadline time.Time) error
 
 func NodeEntryWith(opts NodeOptions) error {
+	if err := refuseRoot(); err != nil {
+		return err
+	}
 	return enterNode(inheritedNodeChild.accept, runNodeEntryWith, opts)
 }
 
 func enterNode(accept nodeAccept, run nodeRun, opts NodeOptions) error {
 	var deadline time.Time
-	socket, identity, err := accept(nodeSocketFD, nodeReadinessFD, nodeIdentityFD, ProtectNodeForHandoff, func() {
+	socket, identity, err := accept(nodeSocketFD, nodeReadinessFD, nodeIdentityFD, protectAfterPrivilegeCheck, func() {
 		deadline = time.Now().Add(nodeHandshakeTimeout)
 	})
 	if err != nil {

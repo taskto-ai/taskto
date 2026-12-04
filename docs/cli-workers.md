@@ -420,7 +420,7 @@ A paired computer's worker is a fourth way to build the same worker, `cliworker.
   `GET /turns/{id}/events`, `POST /turns/{id}/stop`, `GET /permissions` and `POST /permissions/answer`.
   Any other path, an empty segment or a trailing `/` is `404 not_found`; a served path with another
   method, `HEAD` included, is `405 method_not_allowed` with `Allow`, and no body is read for either.
-  `/health` stays the node mux's, and the tools-token swap, logins and status are not served yet. Every
+  `/health` stays the node mux's (below), and the tools-token swap, logins and status are not served yet. Every
   request names its account as exactly one `X-Taskto-Identity` value plus a canonical user number
   (`user` in the query, or in the body of a start and an answer; a repeated, signed or padded number or
   a query key a route does not name is refused), and a start's header must equal its body's identity.
@@ -442,6 +442,45 @@ A paired computer's worker is a fourth way to build the same worker, `cliworker.
 - At most three turns run at once. A start for a turn id that was stopped while the node did not
   know it is refused `stopped` for 15 minutes (held in memory, at most 1024). A stop answers
   `over: true` only after the turn's own process group is gone, or `false` after ten seconds.
+- **How long a node's processes live** (`nodelifetime.go`). The wall-clock limit is the start's
+  `ttl_ms`, counted from the moment the request reaches the node (before its body is read), and
+  covers waiting for a place, the missing-session retry and the run: it is one context deadline, so
+  the container worker's per-launch timer is not used, and an attach of the same id never moves it.
+  A turn still waiting at its deadline ends `failed` without launching the CLI, and a start whose
+  time has already passed is refused. A turn that was stopped, by its owner, its deadline or the
+  grace below, never ends `ok`, even when the CLI prints a result while it handles `TERM`, and from
+  then on every hook of it is denied, a pending question included. One conversation has one open
+  turn: a start under another id for a conversation with an open turn is `turn_clash`, and the
+  conversation is free again only once the turn's process group is confirmed gone (up to 5 s after
+  the kill), so the folder is never shared by two. When two running turns of one CLI have the hook's
+  session string, the hook is denied instead of choosing one.
+- **What an earlier run left.** The helper itself publishes `<state>/cli/.worker/turn-<id>-<n>.pid`
+  (`login-…` for a sign-in) as the last step before it execs the CLI: written whole to a temporary
+  file, synced and linked into place, holding the boot id, its pid and its start time, so there is
+  no moment between launch and record, and a CLI is not launched if the record cannot be published.
+  The worker removes its own record once the group is gone, or leaves it for the next start. At
+  start, before the worker serves anything, every record is read (only a regular file) and a group
+  whose leader is gone or has the recorded start time is killed with all its members, and the start
+  waits until the group no longer exists; a group that survives makes the start fail. A record of
+  another boot, or whose pid belongs to a process that started at another time, kills nothing. Limit: on macOS
+  a helper cut off between its fork and its record is not killed with its worker (Linux has the
+  parent-death signal), and the signal of the sweep goes by the recorded group number.
+- **When the connection is gone.** `WatchTunnel(ctx, TunnelState)` stops every open turn and sign-in (`TERM`, then
+  `KILL` after the stop grace) once the tunnel has been down for the grace (10 minutes, `NodeMode.Grace`)
+  without a break. The state carries a number that grows with every change, and the grace is
+  spent only on the outage it was armed for, so an outage that ended unseen does not stop the
+  next one's work; a tunnel that returns first stops nothing, and the next outage gets a full
+  grace. `StopAll` is the same stop for the later `node_revoked`. The tunnel state is the
+  interface's, which the connection layer implements: the worker and its watcher must outlive an
+  upstream reconnect for the grace to mean anything.
+- `/health` is `cliworker.NodeHealth`: `version`, `protocol`, `os`, `arch`, `boot`, `clis`
+  (for each of claude, codex and grok: `found`, and the first line of `<cli> --version`, at most 64 plain
+  characters) and `allow_unprompted`. `boot` is drawn at each worker start after the sweep
+  above, so a different value means everything the earlier run left is gone. The versions come
+  from the helper's `version` op (clean environment, a scratch home, refused as root, `no_new_privs`), 2 s each,
+  in parallel, one refresh at a time and kept for 60 s; a slow or failing probe is `found: true` with no version. The
+  server's tunnel check and the node's client both decode it strictly: all seven keys, no null, no
+  unknown key anywhere, `found` present for each CLI.
 - A node turn retries a missing session only with the server's `fallback_session` (Claude and Grok)
   or, for Codex, only if it hadn't yet reported a session. Its `done` text is cut to 64 KiB and
   its events to 20 000, so the server's strict client accepts what the worker made.

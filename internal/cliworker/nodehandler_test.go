@@ -649,6 +649,7 @@ func TestNodeQuietPollIsBudgetedFromRequestEntryLookupsIncluded(t *testing.T) {
 	})
 	defer restorePause()
 	spec := nspec("held", 1, cliworker.Codex, "go")
+	spec.Conversation = 8
 	started := make(chan error, 1)
 	go func() {
 		_, err := h.w.StartNode(spec)
@@ -914,7 +915,9 @@ func TestNodePollBehindALongStartStillAnswersWithinItsBudget(t *testing.T) {
 	defer restorePause()
 	started := make(chan error, 1)
 	go func() {
-		_, err := h.w.StartNode(nspec("held", 1, cliworker.Codex, "go"))
+		held := nspec("held", 1, cliworker.Codex, "go")
+		held.Conversation = 8
+		_, err := h.w.StartNode(held)
 		started <- err
 	}()
 	<-entered

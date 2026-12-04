@@ -1,6 +1,9 @@
 package nodes
 
 import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net"
@@ -8,6 +11,8 @@ import (
 	"path"
 	"runtime"
 	"sync"
+
+	"taskto.ai/taskto/internal/cliworker"
 )
 
 const (
@@ -20,16 +25,26 @@ var (
 	errNodeLinkClosed = errors.New("the link to the gate closed")
 )
 
-type nodeHealth struct {
-	Version  string `json:"version"`
-	Protocol int    `json:"protocol"`
-	OS       string `json:"os"`
-	Arch     string `json:"arch"`
-}
-
 type nodeMount func(mux *http.ServeMux)
 
-func nodeWorkerAPI(mounts ...nodeMount) http.Handler {
+type nodeInfo func(context.Context) cliworker.NodeHealth
+
+var processBoot = func() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}()
+
+func healthReply(ctx context.Context, info nodeInfo) cliworker.NodeHealth {
+	h := cliworker.NodeHealth{Boot: processBoot, CLIs: map[cliworker.CLI]cliworker.NodeCLI{}}
+	if info != nil {
+		h = info(ctx)
+	}
+	h.Version, h.Protocol, h.OS, h.Arch = NodeVersion, pairProtocol, runtime.GOOS, runtime.GOARCH
+	return h
+}
+
+func nodeWorkerAPI(info nodeInfo, mounts ...nodeMount) http.Handler {
 	mux := http.NewServeMux()
 	for _, mount := range mounts {
 		mount(mux)
@@ -42,7 +57,7 @@ func nodeWorkerAPI(mounts ...nodeMount) http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(nodeHealth{Version: NodeVersion, Protocol: pairProtocol, OS: runtime.GOOS, Arch: runtime.GOARCH})
+		_ = json.NewEncoder(w).Encode(healthReply(r.Context(), info))
 	})
 	mux.HandleFunc("/", writeNodeNotFound)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
