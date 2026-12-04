@@ -3,6 +3,7 @@ package nodes
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"time"
 
@@ -10,32 +11,35 @@ import (
 )
 
 func GateEntry() error {
-	return gateEntryFrom(time.Now(), verifiedGateSocket, productionGateExchange)
+	return gateEntryFrom(time.Now(), verifiedGateSocket, productionGateExchange, func(file *os.File, metadata gateMetadata) error {
+		return handOffGateLink(file, metadata, gateServe)
+	})
 }
 
 func productionGateExchange(fd int, metadata gateMetadata, deadline time.Time) error {
-	if err := runGateExchange(fd, metadata, deadline, checkNodeThreadsUntraced); err != nil {
-		return err
-	}
-	dup, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 3)
-	if err != nil {
-		return fmt.Errorf("duplicate gate socket: %w", err)
-	}
-	peer, err := newPeerConn(os.NewFile(uintptr(dup), "gate link"), metadata.NodePID, metadata.NodeUID, metadata.NodeGID)
-	if err != nil {
-		return err
-	}
-	return gateServe(peer, metadata)
+	return runGateExchange(fd, metadata, deadline, checkNodeThreadsUntraced)
 }
 
-func gateEntryFrom(start time.Time, verify func() (*os.File, gateMetadata, error), exchange func(int, gateMetadata, time.Time) error) error {
+func handOffGateLink(file *os.File, metadata gateMetadata, serve func(net.Conn, gateMetadata) error) error {
+	peer, err := newPeerConn(file, metadata.NodePID, metadata.NodeUID, metadata.NodeGID)
+	if err != nil {
+		_ = file.Close()
+		return err
+	}
+	return serve(peer, metadata)
+}
+
+func gateEntryFrom(start time.Time, verify func() (*os.File, gateMetadata, error), exchange func(int, gateMetadata, time.Time) error, serve func(*os.File, gateMetadata) error) error {
 	deadline := start.Add(gateExchangeTimeout)
 	file, metadata, err := verify()
 	if err != nil {
 		return err
 	}
-	defer func() { _ = file.Close() }()
-	return exchange(int(file.Fd()), metadata, deadline)
+	if err := exchange(int(file.Fd()), metadata, deadline); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return serve(file, metadata)
 }
 
 func runGateExchange(fd int, metadata gateMetadata, deadline time.Time, untraced func(int32, time.Time) error) error {

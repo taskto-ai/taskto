@@ -243,7 +243,7 @@ func pipeTunnel(ctx context.Context, tunnel, peer net.Conn, idle time.Duration) 
 	return errors.Join(errTunnelEnded, first, <-ends)
 }
 
-func copyFromTunnel(dst io.Writer, tunnel net.Conn, idle time.Duration) error {
+func copyFromTunnel(dst, tunnel net.Conn, idle time.Duration) error {
 	buf := make([]byte, tunnelFrameLimit)
 	for {
 		if err := tunnel.SetReadDeadline(time.Now().Add(idle)); err != nil {
@@ -251,6 +251,9 @@ func copyFromTunnel(dst io.Writer, tunnel net.Conn, idle time.Duration) error {
 		}
 		n, err := tunnel.Read(buf)
 		if n > 0 {
+			if werr := dst.SetWriteDeadline(time.Now().Add(idle)); werr != nil {
+				return werr
+			}
 			if _, werr := dst.Write(buf[:n]); werr != nil {
 				return werr
 			}

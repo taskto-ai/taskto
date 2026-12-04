@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -337,6 +338,7 @@ func TestTheGateRetriesEveryRefusalWithAGrowingCappedWaitAndConnectsOnTheSameLif
 		return http.StatusOK, ""
 	}
 	g := startGate(t, always(f.record0()), tunnelIdleLimit, productionTunnelEndpoint())
+	g.tunnel.jitter = func(d time.Duration) time.Duration { return d - time.Millisecond }
 	g.serveNode()
 	g.start()
 	if result := f.waitProbe(); result.err != nil || result.status != http.StatusOK {
@@ -344,6 +346,9 @@ func TestTheGateRetriesEveryRefusalWithAGrowingCappedWaitAndConnectsOnTheSameLif
 	}
 	got := g.sleeps.durations()
 	want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 32 * time.Second, time.Minute, time.Minute, time.Minute}
+	for i := range want {
+		want[i] -= time.Millisecond
+	}
 	if len(got) != len(want) {
 		t.Fatalf("waits %v", got)
 	}
@@ -359,10 +364,16 @@ func TestTheGateRetriesEveryRefusalWithAGrowingCappedWaitAndConnectsOnTheSameLif
 
 func TestTheJitterNeverExceedsTheBackoffAndKeepsMostOfIt(t *testing.T) {
 	for _, d := range []time.Duration{time.Second, 7 * time.Second, tunnelBackoffMax} {
+		seen := map[time.Duration]bool{}
 		for range 500 {
-			if got := tunnelJitter(d); got > d || got < d-d/5 {
+			got := tunnelJitter(d)
+			if got > d || got < d-d/5 {
 				t.Fatalf("%v became %v", d, got)
 			}
+			seen[got] = true
+		}
+		if len(seen) < 100 {
+			t.Fatalf("%v gave only %d different waits in 500 draws", d, len(seen))
 		}
 	}
 }
@@ -734,4 +745,106 @@ func TestCancellingAnUpgradeAfterTheTLSHandshakeClosesTheSocketWithoutARace(t *t
 	case <-time.After(3 * time.Second):
 		t.Fatal("cancelling did not end the upgrade")
 	}
+}
+
+func TestAForwardingWriteThatNeverCompletesEndsAtTheIdleLimit(t *testing.T) {
+	tunnelNear, tunnelFar := net.Pipe()
+	peerNear, peerFar := net.Pipe()
+	defer func() { _ = tunnelFar.Close(); _ = peerFar.Close() }()
+	go func() { _, _ = tunnelFar.Write([]byte("x")) }()
+	ended := make(chan error, 1)
+	go func() { ended <- pipeTunnel(t.Context(), tunnelNear, peerNear, 200*time.Millisecond) }()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, errTunnelEnded) {
+			t.Fatalf("got %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("a stalled write to the node kept the tunnel open past the idle limit")
+	}
+}
+
+func TestAPendingNodeConnectsOnTheSameRunOnceTheServerConfirmsIt(t *testing.T) {
+	f := newFakeServer(t, false)
+	var pending atomic.Bool
+	pending.Store(true)
+	f.connect = func(int) (int, string) {
+		if pending.Load() {
+			return http.StatusNotFound, ""
+		}
+		return http.StatusOK, ""
+	}
+	g := startGate(t, always(f.record0()), tunnelIdleLimit, productionTunnelEndpoint())
+	g.serveNode()
+	g.start()
+	deadline := time.Now().Add(5 * time.Second)
+	for len(g.sleeps.durations()) < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if len(g.sleeps.durations()) < 2 {
+		t.Fatal("the gate did not back off from a pending node")
+	}
+	select {
+	case result := <-f.probes:
+		t.Fatalf("a pending node was reached: %+v", result)
+	default:
+	}
+	if len(g.report.all()) != 0 {
+		t.Fatalf("a pending node was reported as a failure: %v", g.report.all())
+	}
+	pending.Store(false)
+	if result := f.waitProbe(); result.err != nil || result.status != http.StatusOK {
+		t.Fatalf("the same gate did not answer the probe after the confirmation: %+v", result)
+	}
+}
+
+func TestTheCleartextUpgradeCanOnlyReachLoopbackAndTheSecureOneOnlyWhatItsPolicyAllows(t *testing.T) {
+	endpoint := productionTunnelEndpoint()
+	for _, address := range []string{"8.8.8.8:80", "10.0.0.5:80", "169.254.169.254:80", "[2001:4860:4860::8888]:80"} {
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		conn, err := endpoint.loopDialer.DialContext(ctx, "tcp", address)
+		cancel()
+		if conn != nil || !errors.Is(err, egress.ErrRefused) {
+			t.Errorf("the cleartext dialer for %s: %v, %v", address, conn, err)
+		}
+	}
+	for _, address := range []string{"10.0.0.5:443", "169.254.169.254:443", "[fd00::1]:443"} {
+		conn, err := endpoint.secureDialer.DialContext(t.Context(), "tcp", address)
+		if conn != nil || !errors.Is(err, egress.ErrRefused) {
+			t.Errorf("the secure dialer for %s: %v, %v", address, conn, err)
+		}
+	}
+}
+
+func TestEachSchemeUsesItsOwnDialerForTheSecondConnection(t *testing.T) {
+	closed := egress.MustParse("203.0.113.1")
+	t.Run("cleartext", func(t *testing.T) {
+		f := newFakeServer(t, false)
+		endpoint := tunnelEndpoint{
+			secure: pairLoopbackClient, loopback: pairLoopbackClient,
+			secureDialer: &egress.Dialer{Policy: closed},
+			loopDialer:   &egress.Dialer{Policy: pairLoopbackPolicy},
+		}
+		conn, err := endpoint.dial(t.Context(), f.record0())
+		if err != nil {
+			t.Fatalf("the cleartext upgrade did not use the loopback dialer: %v", err)
+		}
+		_ = conn.Close()
+	})
+	t.Run("secure", func(t *testing.T) {
+		f := newFakeServer(t, true)
+		pool := x509.NewCertPool()
+		pool.AddCert(f.server.Certificate())
+		endpoint := tunnelEndpoint{
+			secure: f.server.Client(), loopback: pairLoopbackClient,
+			secureDialer: &egress.Dialer{Policy: pairLoopbackPolicy},
+			loopDialer:   &egress.Dialer{Policy: closed},
+			tlsConfig:    &tls.Config{RootCAs: pool},
+		}
+		conn, err := endpoint.dial(t.Context(), f.record0())
+		if err != nil {
+			t.Fatalf("the secure upgrade did not use the secure dialer: %v", err)
+		}
+		_ = conn.Close()
+	})
 }

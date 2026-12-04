@@ -101,6 +101,7 @@ func TestTheNodeServesOnlyAFixedHealthAnswer(t *testing.T) {
 		body         string
 		want         int
 	}{
+		{http.MethodHead, "/health", "", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/health", "x", http.StatusMethodNotAllowed},
 		{http.MethodPut, "/health", strings.Repeat("x", 1<<20), http.StatusMethodNotAllowed},
 		{http.MethodDelete, "/health", "", http.StatusMethodNotAllowed},

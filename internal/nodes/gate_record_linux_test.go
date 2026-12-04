@@ -150,3 +150,31 @@ func TestAWriterWhoseDirectorySyncFailsIsNeverSeenByTheReader(t *testing.T) {
 		t.Fatalf("state %d after the writer retracted the record", got)
 	}
 }
+
+func TestARecordWhoseDirectoryEntryWasNeverSyncedIsNotUsedByTheNextGate(t *testing.T) {
+	state, dir, uid, gid := unprivilegedState(t)
+	other, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Close() }()
+	defer restoreCredentialSeams()
+	syncDirectory = func(int) error { return unix.EIO }
+	unlinkCredential = func(int) error { return unix.EIO }
+	status, _ := redeemAndKeep(context.Background(), gateCredentials{other}, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
+		return pairedNode{testCredential(), "amber moon river"}, nil
+	})
+	if status != pairFailed {
+		t.Fatalf("status %d", status)
+	}
+	if _, err := os.Stat(filepath.Join(dir, gateCredentialName)); err != nil {
+		t.Fatalf("the record did not survive the writer's end: %v", err)
+	}
+	if record, got := readGateRecord(state, uid, gid); got == recordPaired || record != (gateRecord{}) {
+		t.Fatalf("a restarted gate used a record whose directory entry was never synced: state %d, %+v", got, record)
+	}
+	syncDirectory = unix.Fsync
+	if _, got := readGateRecord(state, uid, gid); got != recordPaired {
+		t.Fatalf("state %d once the directory could be synced", got)
+	}
+}

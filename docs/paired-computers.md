@@ -1161,15 +1161,19 @@ off), one connection, at most 8 streams and 8 KiB of headers, with no read, head
 timer: an idle node waiting for a pairing or for the gate's backoff must not end by a timer, and
 the tunnel's liveness is the gate's 90-second no-frame drop. The only route is `GET /health`
 (version, protocol, operating system and architecture, nothing else); every other path is `404`
-and every other method `405`, and no body is read. The node ends when the socket does.
+and every other method, `HEAD` included, `405`, and no body is read. The node ends when the socket does.
 
 The gate keeps the server address with the credential, as one file of two lines
 (`<credential>`, `<server>`), written by the same temporary file, sync, rename and directory
 sync as before. An absent file is "unpaired". A file that is there but does not parse (empty,
 one line, three lines, a bad credential or address, another mode, a link) is "unknown": the gate
 dials nothing and accepts no pairing (it says so once in its log), and only
-`sudo taskto node uninstall` clears it. The gate reads the file only under the pairing lock, so
-it never reads one whose directory sync has not completed.
+`sudo taskto node uninstall` clears it. The gate reads the file only under the pairing lock and
+syncs the directory before it trusts what it read, so it never uses a record whose directory
+entry may not be on disk, even after a restart that cut the writer short (until the sync
+succeeds the gate waits like a held gate). The server address is limited so that the whole
+record fits the gate's size limit (979 bytes), and a longer one is refused before the pairing
+code is spent.
 
 The gate then connects as the design above says: `POST /node/connect` and, with the ticket,
 `GET /node/tunnel`, through `internal/egress` (public and loopback addresses for `https`,
@@ -1177,7 +1181,8 @@ loopback alone for `http`), no proxy and no redirect, the certificate checked fo
 host name, the credential and the ticket in headers only, no cookie and an empty `Origin` (the
 WebSocket client always writes one, so the server refuses a non-empty one), a deadline through
 the upgrade, a fresh registration for every attempt. It copies bytes between the tunnel and the
-node without parsing them. It drops a tunnel that carries no frame for 90 seconds; if either
+node without parsing them. It drops a tunnel that carries no frame for 90 seconds, and a write
+to the node that does not finish in 90 seconds ends the tunnel as well; if either
 direction ends or fails, both are closed and the gate ends, and the supervisor starts the gate
 and the node again. A refusal is retried after a wait that doubles from one second to a minute
 with jitter (a pending node therefore connects within a minute of its confirmation), except
