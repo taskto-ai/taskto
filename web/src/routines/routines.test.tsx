@@ -562,7 +562,7 @@ test('a saved edit leaves the form clean until the next change', async () => {
   render(<Page />)
   await renameAndSave()
   expect(await screen.findByText('Saved.')).toBeTruthy()
-  expect(closeTabCancelled()).toBe(false)
+  await waitFor(() => expect(closeTabCancelled()).toBe(false))
   fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
   expect(screen.queryByRole('alertdialog')).toBeNull()

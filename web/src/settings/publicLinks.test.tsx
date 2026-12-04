@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Publication } from '../api'
 import { rememberLogin } from '../offline/pendingSignOut'
@@ -30,6 +30,15 @@ const pub = (id: number, space: number, title: string): Publication => ({
   updated_at: '2026-11-29T10:00:00Z',
   views: 3,
 })
+const LIMIT = 'Submissions a form takes a day'
+async function typeLimit(value: string) {
+  await screen.findByLabelText(LIMIT)
+  await act(async () => {})
+  fireEvent.change(screen.getByLabelText(LIMIT), { target: { value } })
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement).disabled).toBe(false),
+  )
+}
 const reads = (calls: { method: string; path: string }[]) =>
   calls.filter((c) => c.method === 'GET' && c.path === LIST).length
 
@@ -147,7 +156,7 @@ test('the daily limit of a form shows what the server holds, saves a whole numbe
     fireEvent.change(input, { target: { value: bad } })
     expect(save.disabled).toBe(true)
   }
-  fireEvent.change(input, { target: { value: '25' } })
+  await typeLimit('25')
   expect(save.disabled).toBe(false)
   fireEvent.click(save)
   fireEvent.click(save)
@@ -166,7 +175,7 @@ test('a refused daily limit shows the refusal and keeps what was typed', async (
   })
   render(<PublicLinksPanel workspace={1} />)
   const input = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
-  fireEvent.change(input, { target: { value: '25' } })
+  await typeLimit('25')
   fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
   expect(await screen.findByText('The daily limit is a whole number from 1 to 10,000.')).toBeTruthy()
   expect(input.value).toBe('25')
@@ -180,7 +189,7 @@ test('a daily limit answered after the session ended reads nothing', async () =>
     'PATCH /api/workspaces/1': () => new Promise((resolve) => (release = () => resolve({ body: {} }))),
   })
   const { unmount } = render(<PublicLinksPanel workspace={1} />)
-  fireEvent.change(await screen.findByLabelText('Submissions a form takes a day'), { target: { value: '25' } })
+  await typeLimit('25')
   fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
   endSession()
@@ -217,7 +226,7 @@ test('the limit cannot be edited while its save is pending, so the reload never 
   })
   render(<PublicLinksPanel workspace={1} />)
   const input = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
-  fireEvent.change(input, { target: { value: '25' } })
+  await typeLimit('25')
   fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
   await waitFor(() => expect(input.disabled).toBe(true))
   release()
@@ -242,7 +251,7 @@ test('the limit and its button stay shut until the read-back answers, so a newer
   render(<PublicLinksPanel workspace={1} />)
   const input = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
   const save = screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement
-  fireEvent.change(input, { target: { value: '25' } })
+  await typeLimit('25')
   fireEvent.click(save)
   await waitFor(() => expect(reads(calls)).toBe(2))
   expect(input.disabled).toBe(true)
@@ -262,7 +271,7 @@ test('a daily limit answered after the same account signed in again elsewhere re
     'PATCH /api/workspaces/1': () => new Promise((resolve) => (release = () => resolve({ body: {} }))),
   })
   render(<PublicLinksPanel workspace={1} />)
-  fireEvent.change(await screen.findByLabelText('Submissions a form takes a day'), { target: { value: '25' } })
+  await typeLimit('25')
   fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
   rememberLogin(1, 'second', 2)
