@@ -15,6 +15,7 @@ import (
 const (
 	guardStepWait   = 20 * time.Second
 	guardAnswerKeep = 8192
+	guardGoneKeep   = 65536
 	codeNoMethod    = -32601
 	codeNoSession   = -32001
 )
@@ -47,13 +48,15 @@ type Guard struct {
 	mu       sync.Mutex
 	answered map[string]map[string]struct{}
 	nAnswers int
+	gone     map[string]struct{}
+	goneList []string
 	sessions map[string]string
 	err      error
 	failOnce sync.Once
 }
 
 func NewGuard(f *Filter) *Guard {
-	return &Guard{filter: f, origin: "http://" + f.Addr(), secret: f.secret, answered: map[string]map[string]struct{}{}, sessions: map[string]string{}}
+	return &Guard{filter: f, origin: "http://" + f.Addr(), secret: f.secret, answered: map[string]map[string]struct{}{}, gone: map[string]struct{}{}, sessions: map[string]string{}}
 }
 
 func (g *Guard) Connect(w io.WriteCloser, r io.Reader) *cdp {
@@ -174,6 +177,12 @@ func (g *Guard) detached(ev cdpEvent) {
 	defer g.mu.Unlock()
 	g.nAnswers -= len(g.answered[p.SessionID])
 	delete(g.answered, p.SessionID)
+	if len(g.goneList) >= guardGoneKeep {
+		delete(g.gone, g.goneList[0])
+		g.goneList = g.goneList[1:]
+	}
+	g.gone[p.SessionID] = struct{}{}
+	g.goneList = append(g.goneList, p.SessionID)
 	for target, session := range g.sessions {
 		if session == p.SessionID {
 			delete(g.sessions, target)
@@ -261,6 +270,9 @@ func (g *Guard) challenge(ev cdpEvent) {
 func (g *Guard) firstAnswer(session, request string) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if _, away := g.gone[session]; away {
+		return false
+	}
 	if _, seen := g.answered[session][request]; seen || g.nAnswers >= guardAnswerKeep {
 		return false
 	}

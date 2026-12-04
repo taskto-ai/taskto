@@ -259,7 +259,7 @@ func TestGuardAnswersOnceEvenAfterManyOtherRequests(t *testing.T) {
 		t.Fatal("a challenge was answered with the bookkeeping full")
 	}
 	g.detached(cdpEvent{Method: "Target.detachedFromTarget", Params: json.RawMessage(`{"sessionId":"s1"}`)})
-	if !g.firstAnswer("s1", "after-detach") {
+	if !g.firstAnswer("s2", "after-detach") {
 		t.Fatal("the room of a session that went away was not given back")
 	}
 }
@@ -640,5 +640,19 @@ func TestGuardWarmUpFailureFailsTheStart(t *testing.T) {
 				t.Fatal("the filter still listens")
 			}
 		})
+	}
+}
+
+func TestGuardDoesNotAnswerForASessionThatWentAway(t *testing.T) {
+	g, _, _, _ := newGuarded(t, nil)
+	g.detached(cdpEvent{Method: "Target.detachedFromTarget", Params: json.RawMessage(`{"sessionId":"gone"}`)})
+	if g.firstAnswer("gone", "late") {
+		t.Fatal("a challenge of a session that had detached was answered")
+	}
+	if g.nAnswers != 0 {
+		t.Fatalf("a session that went away holds %d answers", g.nAnswers)
+	}
+	if !g.firstAnswer("alive", "r") {
+		t.Fatal("a live session was refused")
 	}
 }

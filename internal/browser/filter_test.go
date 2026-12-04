@@ -780,3 +780,43 @@ func TestFilterEndsAnUploadThatStalls(t *testing.T) {
 		t.Fatalf("a stalled upload held the connection for %v (%v)", time.Since(start), err)
 	}
 }
+
+func TestFilterServesOneRequestPerConnection(t *testing.T) {
+	site := newHTTPTarget(t, nil)
+	f := startTestFilter(t, FilterConfig{AllowLAN: true, ports: []int{site.port()}})
+	target := "http://" + site.hostport() + "/"
+	small := getRequest(target, f.credentials())
+	big := getRequest(target, f.credentials(), "X-Pad:"+strings.Repeat(" ", filterMaxHeader+300)+"a\r\n")
+	p := sendToFilter(t, f, small+big)
+	if p.status != http.StatusOK {
+		t.Fatalf("the first request: %d", p.status)
+	}
+	if resp, err := http.ReadResponse(p.br, &http.Request{Method: http.MethodGet}); err == nil {
+		_ = resp.Body.Close()
+		t.Fatalf("a second request on the same connection was answered with %d", resp.StatusCode)
+	}
+	if site.requests() != 1 {
+		t.Fatalf("%d requests reached the origin", site.requests())
+	}
+}
+
+func TestFilterReleasesAnUploadTheOriginAnsweredEarly(t *testing.T) {
+	port := rawOrigin(t, func(c net.Conn) {
+		_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+		time.Sleep(10 * time.Second)
+	})
+	f := startTestFilter(t, FilterConfig{AllowLAN: true, ports: []int{port}, idle: 200 * time.Millisecond})
+	target := fmt.Sprintf("http://127.0.0.1:%d/", port)
+	conn, br := askFilter(t, f, "POST "+target+" HTTP/1.1\r\nHost: x\r\n"+proxyHeader(f.credentials())+"Content-Length: 1000\r\n\r\nabcde")
+	resp, err := http.ReadResponse(br, &http.Request{Method: http.MethodPost})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	start := time.Now()
+	_ = conn.SetReadDeadline(time.Now().Add(4 * time.Second))
+	_, err = io.Copy(io.Discard, br)
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("the connection of a stalled upload stayed open for %v (%v)", time.Since(start), err)
+	}
+}

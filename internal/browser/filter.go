@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"taskto.ai/taskto/internal/egress"
@@ -107,7 +108,11 @@ func StartFilter(cfg FilterConfig) (*Filter, error) {
 		MaxHeaderBytes:    filterMaxHeader - serverHeaderSlack,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       f.idle,
+		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+			return context.WithValue(ctx, connKey{}, c)
+		},
 	}
+	f.srv.SetKeepAlivesEnabled(false)
 	f.wg.Add(1)
 	go func() {
 		defer f.wg.Done()
@@ -292,9 +297,16 @@ func (f *Filter) forward(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	rc := http.NewResponseController(w)
+	_ = rc.EnableFullDuplex()
+	abandon := func() {
+		if c, ok := r.Context().Value(connKey{}).(*limitConn); ok {
+			c.abandon()
+		}
+	}
+	defer abandon()
 	stalled := time.AfterFunc(f.idle, func() {
 		cancel()
-		_ = rc.SetReadDeadline(time.Now())
+		abandon()
 	})
 	defer stalled.Stop()
 	progress := func() { stalled.Reset(f.idle) }
@@ -367,9 +379,24 @@ func (l *limitListener) Accept() (net.Conn, error) {
 	return &limitConn{Conn: c, release: sync.OnceFunc(func() { <-l.sem })}, nil
 }
 
+type connKey struct{}
+
 type limitConn struct {
 	net.Conn
 	release func()
+	dead    atomic.Bool
+}
+
+func (c *limitConn) abandon() {
+	c.dead.Store(true)
+	_ = c.Conn.SetReadDeadline(time.Unix(1, 0))
+}
+
+func (c *limitConn) SetReadDeadline(t time.Time) error {
+	if c.dead.Load() {
+		t = time.Unix(1, 0)
+	}
+	return c.Conn.SetReadDeadline(t)
 }
 
 func (c *limitConn) Close() error {
