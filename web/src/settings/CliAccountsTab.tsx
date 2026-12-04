@@ -18,6 +18,7 @@ import {
 } from '../api'
 import { type Key, t as translate, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -68,12 +69,19 @@ export function CliAccountsTab({
         : Promise.resolve(null),
     [computers, user],
   )
-  const places = computers ? (nodes.data ?? null) : null
+  const places = computers ? (nodes.data ?? []) : []
   const t = useT()
   return (
     <SettingsTab title={t('settings.tabs.cliAccounts')} help={t('settings.help.cliAccounts')}>
       <Section title={t('settings.cliAccounts.title')} help={t('settings.cliAccounts.intro')}>
         <Alert error={list.error ?? nodes.error} />
+        {computers && nodes.error && (
+          <FormActions>
+            <Button size="sm" onClick={nodes.reload}>
+              {t('app.tryAgain')}
+            </Button>
+          </FormActions>
+        )}
         {!list.data && !list.error && <Loading />}
         {list.data && !list.data.enabled && (
           <Notice tone="neutral">
@@ -88,7 +96,7 @@ export function CliAccountsTab({
               {a.cli === 'opencode' ? (
                 <OpenCodeCard account={a} onChanged={list.reload} />
               ) : (
-                <AccountCard account={a} computers={places} onChanged={list.reload} />
+                <AccountCard account={a} paired={computers} computers={places} onChanged={list.reload} />
               )}
               {all[i + 1]?.cli !== a.cli && (
                 <AddAccount accounts={all.filter((b) => b.cli === a.cli)} computers={places} onChanged={list.reload} />
@@ -108,13 +116,19 @@ function AddAccount({
   onChanged,
 }: {
   accounts: CliAccount[]
-  computers: ComputerNode[] | null
+  computers: ComputerNode[]
   onChanged: () => void
 }) {
   const t = useT()
   const [chosen, setChosen] = useState<Place>(SERVER_PLACE)
   const first = accounts[0]
-  if (!first?.available || accounts.some((a) => a.state === 'disconnected') || accounts.length >= MAX_CLI_ACCOUNTS) {
+  const placed = computers.length > 0
+  if (
+    !first ||
+    (!first.available && !placed) ||
+    accounts.some((a) => a.state === 'disconnected') ||
+    accounts.length >= MAX_CLI_ACCOUNTS
+  ) {
     return null
   }
   const used = new Set(accounts.map((a) => a.slot))
@@ -132,15 +146,13 @@ function AddAccount({
         />
       ) : (
         <>
-          {computers && computers.length > 0 && (
-            <RunsOn quiet name={first.name} place={chosen} computers={computers} onChange={setChosen} />
-          )}
+          {placed && <RunsOn quiet name={first.name} place={chosen} computers={computers} onChange={setChosen} />}
           <CliLoginFlow
             account={`${first.cli}-${next}`}
             name={first.name}
             label={t('settings.cliAccounts.addAnother')}
             icon="plus"
-            place={computers && computers.length > 0 ? chosen : undefined}
+            place={placed ? chosen : undefined}
             onConnected={onChanged}
           />
         </>
@@ -160,29 +172,36 @@ const STATE_TONE: Record<CliAccount['state'], 'success' | 'warning' | 'neutral'>
 
 function AccountCard({
   account: a,
+  paired,
   computers,
   onChanged,
 }: {
   account: CliAccount
-  computers: ComputerNode[] | null
+  paired: boolean
+  computers: ComputerNode[]
   onChanged: () => void
 }) {
   const action = useAction()
   const [confirmDialog, confirm] = useConfirm()
   const t = useT()
-  const [chosen, setChosen] = useState<Place>(SERVER_PLACE)
+  const [chosen, setChosen] = useState<Place | null>(null)
   const title = cliAccountTitle(a)
-  const place = computers ? accountPlace(a) : SERVER_PLACE
-  const where = a.state === 'disconnected' ? chosen : place
+  const place = paired ? accountPlace(a) : SERVER_PLACE
+  const unconnected = a.state === 'disconnected'
+  const where = !paired
+    ? SERVER_PLACE
+    : unconnected
+      ? (chosen ?? (place.kind === 'gone' ? SERVER_PLACE : place))
+      : place
   const offline = place.kind === 'computer' && !place.online
-  const usable =
-    a.state === 'disconnected'
-      ? chosen.kind === 'computer' || a.available
-      : place.kind !== 'gone' && !offline && a.available
-  const canCheck = usable && !(a.state === 'disconnected' && chosen.kind === 'computer')
+  const usable = unconnected
+    ? where.kind === 'computer' || a.available
+    : place.kind !== 'gone' && !offline && a.available
+  const canCheck = usable && !(unconnected && where.kind === 'computer')
   const check = () =>
     action.run(() => api(`${CLI_ACCOUNTS}/${a.id}/check`, { method: 'POST', body: {} })).then(onChanged)
   const disconnect = async () => {
+    const mine = sameLogin()
     const yes = await confirm({
       title:
         place.kind === 'computer'
@@ -191,9 +210,12 @@ function AccountCard({
       confirmLabel: t('settings.cliAccounts.disconnectConfirm'),
       tone: 'danger',
     })
-    if (yes) action.run(() => api(`${CLI_ACCOUNTS}/${a.id}`, { method: 'DELETE' })).then((ok) => ok && onChanged())
+    if (yes && mine()) {
+      action.run(() => api(`${CLI_ACCOUNTS}/${a.id}`, { method: 'DELETE' })).then((ok) => ok && mine() && onChanged())
+    }
   }
   const move = async (next: Place) => {
+    const mine = sameLogin()
     const yes = await confirm({
       title: t('settings.cliAccounts.place.moveQuestion', {
         name: title,
@@ -202,11 +224,11 @@ function AccountCard({
       body: t('settings.cliAccounts.place.moveBody'),
       confirmLabel: t('settings.cliAccounts.place.moveConfirm'),
     })
-    if (!yes) return
+    if (!yes || !mine()) return
     const moved = await action.run(() =>
       api(`${CLI_ACCOUNTS}/${a.id}`, { method: 'PATCH', body: { node_id: placeNodeId(next) } }),
     )
-    if (moved) onChanged()
+    if (moved && mine()) onChanged()
   }
 
   return (
@@ -249,19 +271,19 @@ function AccountCard({
           </div>
         )}
       </header>
-      {computers && a.state !== 'disconnected' && <PlaceStatus place={place} name={title} onRefresh={onChanged} />}
+      {paired && !unconnected && <PlaceStatus place={place} name={title} onRefresh={onChanged} />}
       {!usable && place.kind === 'server' && <Notice tone="neutral">{t('settings.cliAccounts.notInstalled')}</Notice>}
       {!usable && place.kind === 'computer' && place.online && (
         <Notice tone="neutral">{t('settings.cliAccounts.place.notInstalled', { name: place.name })}</Notice>
       )}
       <Alert error={action.error} />
-      {computers && (computers.length > 0 || place.kind !== 'server') && (
+      {paired && (computers.length > 0 || where.kind !== 'server') && (
         <RunsOn
           name={title}
           place={where}
           computers={computers}
           disabled={action.busy}
-          onChange={a.state === 'disconnected' ? setChosen : move}
+          onChange={unconnected ? setChosen : move}
         />
       )}
       {a.state !== 'disconnected' && <LabelForm account={a} onChanged={onChanged} />}
@@ -273,7 +295,7 @@ function AccountCard({
             offer={a.state !== 'connected'}
             label={a.state === 'reconnect' ? t('settings.cliAccounts.reconnect') : t('settings.cliAccounts.connect')}
             initial={a.login}
-            place={computers ? where : undefined}
+            place={paired ? where : undefined}
             onConnected={onChanged}
           />
           <p className="settings-muted">
@@ -380,8 +402,10 @@ export function CliLoginFlow({
     setConnected(false)
     setPollError(null)
     const body = place ? { node_id: placeNodeId(place) } : {}
+    const mine = sameLogin()
     action.run(async () => {
       const next = await api<CliLogin>(base, { method: 'POST', body })
+      if (!mine()) return
       setBegan(place?.kind === 'computer' ? place.name : '')
       update(next)
     })
@@ -426,7 +450,7 @@ export function CliLoginFlow({
         if (stopped) return
         if (e instanceof ApiError && e.status === 404) {
           setLogin(null)
-          setPollError(translate('settings.cliAccounts.endedOnServer'))
+          setPollError(e.code === 'not_found' ? errorText(e) : translate('settings.cliAccounts.endedOnServer'))
           return
         }
         failures.current++

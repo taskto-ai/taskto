@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { CliAccount, CliAccounts, CliLogin, ComputerNode, Me, Workspace } from '../api'
+import { rememberLogin } from '../offline/pendingSignOut'
+import { beginSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { CliAccountsTab } from './CliAccountsTab'
 import { SettingsPage } from './SettingsPage'
@@ -10,6 +14,8 @@ import { SettingsPage } from './SettingsPage'
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  resetSession()
+  window.localStorage.clear()
 })
 
 const account = (cli: CliAccount['cli'], name: string, extra: Partial<CliAccount> = {}): CliAccount => ({
@@ -377,4 +383,206 @@ test('another account can be added on a computer', async () => {
   fireEvent.click(within(add).getByRole('button', { name: 'Add another account Claude Code' }))
   await within(add).findByRole('link', { name: 'https://claude.ai/oauth/authorize?x=1' })
   expect(sent(calls, 'POST', '/api/me/cli-accounts/claude-2/login')).toEqual([{ node_id: 7 }])
+})
+
+const settle = () => new Promise((r) => setTimeout(r, 20))
+
+test('a sign-in restored for a computer after a reload shows that computer and names it', async () => {
+  fake({
+    'GET /api/me/cli-accounts': list(
+      account('claude', 'Claude Code', { node_id: 7, node_name: 'Studio laptop', node_online: true, login: login() }),
+    ),
+  })
+  open()
+  const claude = await card('Claude Code')
+  await waitFor(() => expect(picker(claude, 'Claude Code').value).toBe('7'))
+  expect(
+    within(claude).getByText('The sign-in runs on Studio laptop. Keep it on and connected until you finish.'),
+  ).toBeTruthy()
+})
+
+test.each([
+  ['still loading', () => new Promise<never>(() => {})],
+  ['refused', () => ({ status: 500, body: { error: 'x' } })],
+])('while the computers list is %s, an account on an offline computer stays offline there', async (_, nodes) => {
+  fake(
+    {
+      'GET /api/me/cli-accounts': list(onLaptop(false, { available: false, state: 'reconnect' })),
+      'GET /api/me/nodes': nodes,
+    },
+    [],
+  )
+  open()
+  const claude = await card('Claude Code')
+  expect(await within(claude).findByText('Studio laptop is offline')).toBeTruthy()
+  expect(within(claude).queryByText('Not installed on this server.')).toBeNull()
+  expect(within(claude).getByRole('button', { name: 'Disconnect Claude Code' })).toBeTruthy()
+  expect(within(claude).queryByRole('button', { name: 'Check Claude Code' })).toBeNull()
+})
+
+test('while the computers list is loading, an offline account with a stale available flag offers no check or sign-in', async () => {
+  fake({
+    'GET /api/me/cli-accounts': list(onLaptop(false, { available: true, state: 'reconnect' })),
+    'GET /api/me/nodes': () => new Promise<never>(() => {}),
+  })
+  open()
+  const claude = await card('Claude Code')
+  expect(await within(claude).findByText('Studio laptop is offline')).toBeTruthy()
+  expect(within(claude).queryByRole('button', { name: 'Check Claude Code' })).toBeNull()
+  expect(within(claude).queryByRole('button', { name: 'Reconnect Claude Code' })).toBeNull()
+})
+
+test('a computers list that failed can be asked for again', async () => {
+  let asked = 0
+  fake({
+    'GET /api/me/cli-accounts': list(account('claude', 'Claude Code', { state: 'connected' })),
+    'GET /api/me/nodes': () =>
+      asked++ === 0 ? { status: 500, body: { error: 'x' } } : { body: { nodes: [computer()] } },
+  })
+  open()
+  const claude = await card('Claude Code')
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+  await waitFor(() => expect(picker(claude, 'Claude Code').options.length).toBe(2))
+})
+
+test('a move confirmed after the same account signed in again elsewhere is not sent', async () => {
+  const calls = fake({
+    'GET /api/me/cli-accounts': list(account('claude', 'Claude Code', { state: 'connected' })),
+    'PATCH /api/me/cli-accounts/claude': { body: onLaptop(true) },
+  })
+  beginSession(1)
+  rememberLogin(1, 'first-login')
+  open()
+  const claude = await card('Claude Code')
+  await waitFor(() => expect(picker(claude, 'Claude Code').options.length).toBe(2))
+  fireEvent.change(picker(claude, 'Claude Code'), { target: { value: '7' } })
+  await screen.findByText('Run Claude Code on Studio laptop?')
+  rememberLogin(1, 'second-login', Date.now() + 1000)
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, move it' }))
+  await settle()
+  expect(sent(calls, 'PATCH', '/api/me/cli-accounts/claude')).toEqual([])
+})
+
+test('a disconnect confirmed after the same account signed in again elsewhere is not sent', async () => {
+  const calls = fake({
+    'GET /api/me/cli-accounts': list(onLaptop(true)),
+    'DELETE /api/me/cli-accounts/claude': { status: 204 },
+  })
+  beginSession(1)
+  rememberLogin(1, 'first-login')
+  open()
+  const claude = await card('Claude Code')
+  fireEvent.click(await within(claude).findByRole('button', { name: 'Disconnect Claude Code' }))
+  await screen.findByText(/The sign-in stays on Studio laptop/)
+  rememberLogin(1, 'second-login', Date.now() + 1000)
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, disconnect' }))
+  await settle()
+  expect(sent(calls, 'DELETE', '/api/me/cli-accounts/claude')).toEqual([])
+})
+
+test('a sign-in start answered after the same account signed in again elsewhere opens nothing', async () => {
+  let release: () => void = () => {}
+  fake({
+    'GET /api/me/cli-accounts': list(account('claude', 'Claude Code')),
+    'POST /api/me/cli-accounts/claude/login': () =>
+      new Promise((done) => {
+        release = () => done({ body: login() })
+      }),
+  })
+  beginSession(1)
+  rememberLogin(1, 'first-login')
+  open()
+  const claude = await card('Claude Code')
+  await waitFor(() => expect(picker(claude, 'Claude Code').options.length).toBe(2))
+  fireEvent.change(picker(claude, 'Claude Code'), { target: { value: '7' } })
+  fireEvent.click(within(claude).getByRole('button', { name: 'Connect Claude Code' }))
+  rememberLogin(1, 'second-login', Date.now() + 1000)
+  await act(async () => release())
+  await settle()
+  expect(within(claude).queryByLabelText('Signing in to Claude Code')).toBeNull()
+  expect(within(claude).queryByRole('link', { name: 'https://claude.ai/oauth/authorize?x=1' })).toBeNull()
+})
+
+test('another account can be added on another computer while the first account is on one that is offline', async () => {
+  const calls = fake(
+    {
+      'GET /api/me/cli-accounts': list(onLaptop(false, { available: false })),
+      'POST /api/me/cli-accounts/claude-2/login': { body: login() },
+    },
+    [computer(), computer({ id: 8, name: 'Desk machine' })],
+  )
+  open()
+  const add = (await screen.findByRole('button', { name: 'Add another account Claude Code' })).closest(
+    '.settings-cli-add',
+  ) as HTMLElement
+  fireEvent.change(within(add).getByLabelText('Runs on Claude Code'), { target: { value: '8' } })
+  fireEvent.click(within(add).getByRole('button', { name: 'Add another account Claude Code' }))
+  await within(add).findByRole('link', { name: 'https://claude.ai/oauth/authorize?x=1' })
+  expect(sent(calls, 'POST', '/api/me/cli-accounts/claude-2/login')).toEqual([{ node_id: 8 }])
+})
+
+test('no add button when the first account is unavailable and there is no computer to add one on', async () => {
+  fake(
+    { 'GET /api/me/cli-accounts': list(account('claude', 'Claude Code', { available: false, state: 'connected' })) },
+    [],
+  )
+  open()
+  await card('Claude Code')
+  await settle()
+  expect(screen.queryByRole('button', { name: 'Add another account Claude Code' })).toBeNull()
+})
+
+test('when the server stops offering computers, a chosen computer is no longer shown or used', async () => {
+  const calls = fake({
+    'GET /api/me/cli-accounts': list(account('claude', 'Claude Code')),
+    'POST /api/me/cli-accounts/claude/login': { body: login() },
+  })
+  const view = open()
+  const claude = await card('Claude Code')
+  await waitFor(() => expect(picker(claude, 'Claude Code').options.length).toBe(2))
+  fireEvent.change(picker(claude, 'Claude Code'), { target: { value: '7' } })
+  expect(within(claude).getByText(/its sign-in stays on Studio laptop/)).toBeTruthy()
+  view.rerender(<CliAccountsTab user={1} />)
+  await waitFor(() => expect(within(claude).queryByText('Runs on')).toBeNull())
+  expect(within(claude).queryByText(/Studio laptop/)).toBeNull()
+  fireEvent.click(within(claude).getByRole('button', { name: 'Connect Claude Code' }))
+  await within(claude).findByRole('link', { name: 'https://claude.ai/oauth/authorize?x=1' })
+  expect(sent(calls, 'POST', '/api/me/cli-accounts/claude/login')).toEqual([{}])
+})
+
+test.each([
+  ['not_found', 'Not found.'],
+  ['cli_no_login', 'The sign-in ended on the server. Start it again.'],
+])(
+  'a sign-in that is waiting and then answered with 404 %s shows the matching message',
+  async (code, text) => {
+    fake({
+      'GET /api/me/cli-accounts': list(account('claude', 'Claude Code', { login: login() })),
+      'GET /api/me/cli-accounts/claude/login': { status: 404, body: { error: 'x', code } },
+    })
+    open()
+    const claude = await card('Claude Code')
+    expect(await within(claude).findByText(text, {}, { timeout: 6000 })).toBeTruthy()
+    expect(within(claude).queryByLabelText('Signing in to Claude Code')).toBeNull()
+  },
+  10_000,
+)
+
+test('an unused slot whose computer is chosen offers no check', async () => {
+  fake({ 'GET /api/me/cli-accounts': list(account('claude', 'Claude Code')) })
+  open()
+  const claude = await card('Claude Code')
+  await waitFor(() => expect(picker(claude, 'Claude Code').options.length).toBe(2))
+  expect(within(claude).getByRole('button', { name: 'Check Claude Code' })).toBeTruthy()
+  fireEvent.change(picker(claude, 'Claude Code'), { target: { value: '7' } })
+  expect(within(claude).queryByRole('button', { name: 'Check Claude Code' })).toBeNull()
+})
+
+test('the status of a computer with a long unbroken name wraps inside its card', () => {
+  const css = readFileSync(resolve(__dirname, 'CliPlace.css'), 'utf8')
+  const rule = css.match(/\.cli-place-status \.ui-badge\s*\{([^}]*)\}/)?.[1] ?? ''
+  expect(rule).toMatch(/white-space:\s*normal/)
+  expect(rule).toMatch(/overflow-wrap:\s*anywhere/)
+  expect(rule).toMatch(/max-inline-size:\s*100%/)
+  expect(rule).toMatch(/block-size:\s*auto/)
 })

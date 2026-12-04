@@ -7,6 +7,15 @@
     min-inline-size: 0;
   }
 
+  .cli-place-status .ui-badge {
+    max-inline-size: 100%;
+    block-size: auto;
+    min-block-size: calc(var(--space-5) + var(--space-1) / 2);
+    padding-block: var(--space-1);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .cli-place-status .settings-muted {
     overflow-wrap: anywhere;
   }
