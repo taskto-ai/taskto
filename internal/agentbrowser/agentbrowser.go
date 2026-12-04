@@ -271,6 +271,10 @@ func (s *Service) live(a *auth.Service, w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer live.Close()
+	if err := s.onComputer(ctx, user); err != nil {
+		locationError(w, r, err)
+		return
+	}
 	srv := websocket.Server{
 		Handshake: func(cfg *websocket.Config, _ *http.Request) error {
 			for _, p := range cfg.Protocol {

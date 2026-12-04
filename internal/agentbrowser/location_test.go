@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -689,5 +690,29 @@ func TestTheOperatorsSwitchComesBeforeAComputerChoice(t *testing.T) {
 	}
 	if rec := l.owner.do(http.MethodGet, base+"/live", nil); rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_off" {
 		t.Errorf("live: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := l.svc.Call(context.Background(), l.owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); !refusedWith(err, http.StatusConflict, "") || refusalCode(err) != apierr.CodeBrowserOff {
+		t.Errorf("a tool: %v (code %q)", err, refusalCode(err))
+	}
+}
+
+type commitsWhileOpening struct {
+	browser.Browsers
+	during func()
+}
+
+func (c commitsWhileOpening) OpenLive(ctx context.Context, a cliowner.Account) (io.ReadWriteCloser, error) {
+	c.during()
+	return c.Browsers.OpenLive(ctx, a)
+}
+
+func TestALiveViewIsRefusedWhenTheChoiceMovesWhileTheConnectionOpens(t *testing.T) {
+	l := newLocEnv(t)
+	n := l.node(l.owner.id, l.ws)
+	expect(t, l.owner.do(http.MethodPost, base+"/start", map[string]string{}), http.StatusOK)
+	l.svc.b = commitsWhileOpening{Browsers: l.b, during: func() { l.choose(n) }}
+	rec := l.owner.do(http.MethodGet, base+"/live", nil)
+	if rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_on_computer" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 }
