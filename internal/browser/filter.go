@@ -311,7 +311,9 @@ func (f *Filter) forward(w http.ResponseWriter, r *http.Request) {
 	defer stalled.Stop()
 	progress := func() { stalled.Reset(f.idle) }
 	out := r.Clone(ctx)
-	out.Body = &progressBody{ReadCloser: r.Body, progress: progress}
+	if r.Body != http.NoBody {
+		out.Body = &progressBody{ReadCloser: r.Body, progress: progress}
+	}
 	out.RequestURI = ""
 	out.URL = &url.URL{Scheme: "http", Host: r.URL.Host, Path: r.URL.Path, RawPath: r.URL.RawPath, RawQuery: r.URL.RawQuery}
 	stripHopByHop(out.Header)
@@ -338,6 +340,7 @@ func (f *Filter) forward(w http.ResponseWriter, r *http.Request) {
 			_ = rc.Flush()
 		}
 		if errors.Is(err, io.EOF) {
+			_ = rc.SetWriteDeadline(time.Now().Add(f.idle))
 			return
 		}
 		if err != nil {

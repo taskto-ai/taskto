@@ -820,3 +820,120 @@ func TestFilterReleasesAnUploadTheOriginAnsweredEarly(t *testing.T) {
 		t.Fatalf("the connection of a stalled upload stayed open for %v (%v)", time.Since(start), err)
 	}
 }
+
+func TestFilterServesOnlyOneSmallRequestPerConnection(t *testing.T) {
+	site := newHTTPTarget(t, nil)
+	f := startTestFilter(t, FilterConfig{AllowLAN: true, ports: []int{site.port()}})
+	target := "http://" + site.hostport() + "/"
+	small := getRequest(target, f.credentials())
+	p := sendToFilter(t, f, small+small)
+	if p.status != http.StatusOK {
+		t.Fatalf("the first request: %d", p.status)
+	}
+	if resp, err := http.ReadResponse(p.br, &http.Request{Method: http.MethodGet}); err == nil {
+		_ = resp.Body.Close()
+		t.Fatalf("a second request on the same connection was answered with %d", resp.StatusCode)
+	}
+	if site.requests() != 1 {
+		t.Fatalf("%d requests reached the origin", site.requests())
+	}
+}
+
+func TestFilterPreservesAnEmptyPost(t *testing.T) {
+	port := rawOrigin(t, func(c net.Conn) {
+		br := bufio.NewReader(c)
+		chunked := false
+		for {
+			line, err := br.ReadString('\n')
+			if err != nil {
+				return
+			}
+			if strings.HasPrefix(strings.ToLower(line), "transfer-encoding:") {
+				chunked = true
+			}
+			if line == "\r\n" {
+				break
+			}
+		}
+		if chunked {
+			_, _ = io.WriteString(c, "HTTP/1.1 411 Length Required\r\nContent-Length: 0\r\n\r\n")
+			return
+		}
+		_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+	})
+	f := startTestFilter(t, FilterConfig{AllowLAN: true, ports: []int{port}})
+	target := fmt.Sprintf("http://127.0.0.1:%d/", port)
+	p := sendToFilter(t, f, "POST "+target+" HTTP/1.1\r\nHost: x\r\n"+proxyHeader(f.credentials())+"Content-Length: 0\r\n\r\n")
+	if p.status != http.StatusOK {
+		t.Fatalf("an empty POST reached the origin with chunked framing: %d", p.status)
+	}
+}
+
+func TestFilterCompletesAResponseWhileTheUploadIsActive(t *testing.T) {
+	port := rawOrigin(t, func(c net.Conn) {
+		br := bufio.NewReader(c)
+		for {
+			line, err := br.ReadString('\n')
+			if err != nil {
+				return
+			}
+			if line == "\r\n" {
+				break
+			}
+		}
+		if _, err := br.ReadByte(); err != nil {
+			return
+		}
+		_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n")
+		if _, err := io.ReadFull(br, make([]byte, 8)); err != nil {
+			return
+		}
+		_, _ = io.WriteString(c, "0\r\n\r\n")
+	})
+	f := startTestFilter(t, FilterConfig{AllowLAN: true, ports: []int{port}, idle: 250 * time.Millisecond})
+	target := fmt.Sprintf("http://127.0.0.1:%d/", port)
+	conn, br := askFilter(t, f, "POST "+target+" HTTP/1.1\r\nHost: x\r\n"+proxyHeader(f.credentials())+"Content-Length: 9\r\n\r\na")
+	for range 8 {
+		time.Sleep(60 * time.Millisecond)
+		if _, err := conn.Write([]byte("b")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resp, err := http.ReadResponse(br, &http.Request{Method: http.MethodPost})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if string(body) != "hello" || err != nil {
+		t.Fatalf("a complete response arrived as %q, %v", body, err)
+	}
+}
+
+func TestFilterReleasesAClientThatStopsReading(t *testing.T) {
+	chunk := make([]byte, 1<<20)
+	site := newHTTPTarget(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/big" {
+			return
+		}
+		for range 256 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	})
+	f := startTestFilter(t, FilterConfig{AllowLAN: true, ports: []int{site.port()}, idle: 200 * time.Millisecond, maxConns: 1})
+	conn, err := net.DialTimeout("tcp", f.Addr(), 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := io.WriteString(conn, getRequest("http://"+site.hostport()+"/big", f.credentials())); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	p := sendToFilter(t, f, getRequest("http://"+site.hostport()+"/", f.credentials()))
+	if p.status != http.StatusOK {
+		t.Fatalf("a request after a client stopped reading: %d", p.status)
+	}
+}

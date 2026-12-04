@@ -49,7 +49,6 @@ type Guard struct {
 	answered map[string]map[string]struct{}
 	nAnswers int
 	gone     map[string]struct{}
-	goneList []string
 	sessions map[string]string
 	err      error
 	failOnce sync.Once
@@ -177,12 +176,10 @@ func (g *Guard) detached(ev cdpEvent) {
 	defer g.mu.Unlock()
 	g.nAnswers -= len(g.answered[p.SessionID])
 	delete(g.answered, p.SessionID)
-	if len(g.goneList) >= guardGoneKeep {
-		delete(g.gone, g.goneList[0])
-		g.goneList = g.goneList[1:]
+	if len(g.gone) >= guardGoneKeep {
+		g.gone = map[string]struct{}{}
 	}
 	g.gone[p.SessionID] = struct{}{}
-	g.goneList = append(g.goneList, p.SessionID)
 	for target, session := range g.sessions {
 		if session == p.SessionID {
 			delete(g.sessions, target)
