@@ -1203,7 +1203,7 @@ The gate then connects as the design above says: `POST /node/connect` and, with 
 loopback alone for `http`), no proxy and no redirect, the certificate checked for the saved
 host name, the credential and the ticket in headers only, no cookie and an empty `Origin` (the
 WebSocket client always writes one, so the server refuses a non-empty one), a deadline through
-the upgrade, a fresh registration for every attempt. It copies bytes between the tunnel and the
+the upgrade, a fresh registration for every attempt. The gate takes only `201` with exactly a 22-character `ticket` as the registration's answer; any other status is a refusal and is retried (`426` stops it). An end-to-end test runs this dial against the server's real routes, so a path, a header or the answer's status that differs on one side fails it. It copies bytes between the tunnel and the
 node without parsing them. It drops a tunnel that carries no frame for 90 seconds, and a write
 to the node that does not finish in 90 seconds ends the tunnel as well; if either
 direction ends or fails, both are closed and the gate ends, and the supervisor starts the gate

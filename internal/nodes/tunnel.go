@@ -21,7 +21,6 @@ import (
 )
 
 const (
-	nodeProtocol      = 1
 	tunnelHealthLimit = 4 << 10
 	tunnelHealthWait  = 5 * time.Second
 	tunnelPoll        = 5 * time.Second
@@ -40,23 +39,8 @@ type TunnelTicket struct {
 	Ticket string `json:"ticket"`
 }
 
-type nodeHealth struct {
-	Protocol *int    `json:"protocol"`
-	Version  *string `json:"version"`
-	OS       *string `json:"os"`
-	Arch     *string `json:"arch"`
-}
-
 func (h nodeHealth) valid() bool {
-	if h.Protocol == nil || *h.Protocol != nodeProtocol {
-		return false
-	}
-	for _, field := range []*string{h.Version, h.OS, h.Arch} {
-		if field == nil || len(*field) > 100 {
-			return false
-		}
-	}
-	return true
+	return h.Protocol == pairProtocol && len(h.Version) <= 100 && len(h.OS) <= 100 && len(h.Arch) <= 100
 }
 
 func (s *Service) at(name string) {
@@ -176,7 +160,8 @@ func parseHealth(body []byte) bool {
 		default:
 			return false
 		}
-		if d.Decode(target) != nil {
+		var raw json.RawMessage
+		if d.Decode(&raw) != nil || bytes.Equal(raw, []byte("null")) || json.Unmarshal(raw, target) != nil {
 			return false
 		}
 	}
@@ -184,7 +169,7 @@ func parseHealth(body []byte) bool {
 		return false
 	}
 	_, err := d.Token()
-	return errors.Is(err, io.EOF) && h.valid()
+	return errors.Is(err, io.EOF) && len(seen) == 4 && h.valid()
 }
 
 func (s *Service) tunnelRoutes(mux *http.ServeMux) {
@@ -210,7 +195,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 		if !nodeDecode(w, r, &req, 4096) {
 			return
 		}
-		if req.Protocol != nodeProtocol {
+		if req.Protocol != pairProtocol {
 			apierr.Write(w, http.StatusUpgradeRequired, apierr.CodeNodeProtocol, "unsupported protocol")
 			return
 		}
