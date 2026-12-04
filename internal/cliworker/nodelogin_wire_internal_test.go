@@ -148,16 +148,17 @@ func TestAComputersMissingCLIIsNotTheServers(t *testing.T) {
 
 func TestANodeLoginReplyIsStrictOnTheWire(t *testing.T) {
 	bodies := map[string]string{
-		"an unknown field":   strings.Replace(validLogin, `"slot":"2"`, `"slot":"2","extra":1`, 1),
-		"a duplicate key":    strings.Replace(validLogin, `"slot":"2"`, `"slot":"2","slot":"2"`, 1),
-		"a case variant key": strings.Replace(validLogin, `"slot":"2"`, `"slot":"2","Slot":"2"`, 1),
-		"data after it":      validLogin + ` {}`,
-		"another CLI":        strings.Replace(validLogin, `"cli":"claude"`, `"cli":"codex"`, 1),
-		"another slot":       strings.Replace(validLogin, `"slot":"2"`, `"slot":"3"`, 1),
-		"no start time":      strings.Replace(validLogin, `,"started_at":"2026-12-01T10:00:00Z"`, ``, 1),
-		"a zero start time":  strings.Replace(validLogin, `2026-12-01T10:00:00Z`, `0001-01-01T00:00:00Z`, 1),
-		"no code form":       strings.Replace(validLogin, `"needs_code":true`, `"needs_code":false`, 1),
-		"a long code":        strings.Replace(validLogin, `"needs_code":true`, `"needs_code":true,"code":"`+strings.Repeat("A", nodeMaxLoginCode+1)+`"`, 1),
+		"an unknown field":      strings.Replace(validLogin, `"slot":"2"`, `"slot":"2","extra":1`, 1),
+		"a duplicate key":       strings.Replace(validLogin, `"slot":"2"`, `"slot":"2","slot":"2"`, 1),
+		"a case variant dup":    strings.Replace(validLogin, `"slot":"2"`, `"slot":"2","Slot":"2"`, 1),
+		"a key in another case": strings.Replace(validLogin, `"slot":"2"`, `"Slot":"2"`, 1),
+		"data after it":         validLogin + ` {}`,
+		"another CLI":           strings.Replace(validLogin, `"cli":"claude"`, `"cli":"codex"`, 1),
+		"another slot":          strings.Replace(validLogin, `"slot":"2"`, `"slot":"3"`, 1),
+		"no start time":         strings.Replace(validLogin, `,"started_at":"2026-12-01T10:00:00Z"`, ``, 1),
+		"a zero start time":     strings.Replace(validLogin, `2026-12-01T10:00:00Z`, `0001-01-01T00:00:00Z`, 1),
+		"no code form":          strings.Replace(validLogin, `"needs_code":true`, `"needs_code":false`, 1),
+		"a long code":           strings.Replace(validLogin, `"needs_code":true`, `"needs_code":true,"code":"`+strings.Repeat("A", nodeMaxLoginCode+1)+`"`, 1),
 	}
 	for name, body := range bodies {
 		c := nodeClient(t, http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { writeJSON(rw, 200, body) }))
@@ -191,6 +192,24 @@ func TestANodeLoginNeverFollowsARedirect(t *testing.T) {
 			target.Close()
 			if !errors.Is(err, ErrRedirect) || hits.Load() != 0 {
 				t.Errorf("%s %d: err %v, %d requests reached the target", call.name, status, err, hits.Load())
+			}
+		}
+	}
+}
+
+func TestANodeLoginReplacesTheTrustTheComputerClaims(t *testing.T) {
+	for url, trusted := range map[string]bool{"https://claude.ai/x": true, "https://claude.ai.evil.example/x": false} {
+		for _, claimed := range []string{"true", "false"} {
+			body := strings.Replace(strings.Replace(validLogin, `https://claude.ai/x`, url, 1), `"url_trusted":false`, `"url_trusted":`+claimed, 1)
+			c := nodeClient(t, http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { writeJSON(rw, 200, body) }))
+			for name, call := range map[string]func() (LoginInfo, error){
+				"start": func() (LoginInfo, error) { return c.NodeStartLogin(context.Background(), nodeAccount(), Claude, "2") },
+				"poll":  func() (LoginInfo, error) { return c.NodeLogin(context.Background(), nodeAccount(), Claude, "2") },
+			} {
+				info, err := call()
+				if err != nil || info.URLTrusted != trusted {
+					t.Errorf("%s %s claimed %s: trusted = %v, %v", name, url, claimed, info.URLTrusted, err)
+				}
 			}
 		}
 	}
