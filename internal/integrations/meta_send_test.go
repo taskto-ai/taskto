@@ -20,7 +20,7 @@ func TestMetaSendSynthetic(t *testing.T) {
 	status, response := http.StatusOK, `{"messages":[{"id":"wamid.synthetic"}]}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		if r.Method != http.MethodPost || r.URL.Path != "/"+MetaGraphVersion+"/12345/messages" || r.Header.Get("Authorization") != "Bearer synthetic" {
+		if r.Method != http.MethodPost || r.URL.Path != "/"+MetaGraphVersion+"/12345/messages" || r.Header.Get("Authorization") != "Bearer credential" {
 			t.Errorf("wrong request: %s %s", r.Method, r.URL.Path)
 		}
 		var body map[string]any
@@ -35,7 +35,7 @@ func TestMetaSendSynthetic(t *testing.T) {
 	}))
 	defer server.Close()
 	client := NewClient(meta{}, nil, egress.Policy{}, WithTestEndpoint(strings.TrimPrefix(server.URL, "http://")))
-	creds := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "synthetic"}}
+	creds := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "credential"}}
 	req := msgsend.Request{Channel: inbound.ChannelWhatsApp, To: "+15551234567", Text: "hello"}
 	sent, err := sendMeta(context.Background(), client, creds, req)
 	if err != nil || sent.ProviderID != "wamid.synthetic" {
@@ -123,7 +123,7 @@ func businessScopedFake(t *testing.T) (*Client, *[]map[string]any, *int, *string
 	status := http.StatusOK
 	response := `{"messages":[{"id":"wamid.synthetic"}]}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/"+MetaGraphVersion+"/12345/messages" || r.Header.Get("Authorization") != "Bearer synthetic" {
+		if r.Method != http.MethodPost || r.URL.Path != "/"+MetaGraphVersion+"/12345/messages" || r.Header.Get("Authorization") != "Bearer credential" {
 			t.Errorf("wrong request: %s %s", r.Method, r.URL.Path)
 		}
 		var body map[string]any
@@ -140,7 +140,7 @@ func businessScopedFake(t *testing.T) (*Client, *[]map[string]any, *int, *string
 
 func TestMetaSendToABusinessScopedIDUsesRecipientAndNoPhoneField(t *testing.T) {
 	client, bodies, _, _ := businessScopedFake(t)
-	creds := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "synthetic"}}
+	creds := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "credential"}}
 	for _, id := range []string{"US.13491208655302741918", "BR.abc123", "US.ENT.11815799212886844830", "US." + strings.Repeat("a", 128)} {
 		before := len(*bodies)
 		sent, err := sendMeta(context.Background(), client, creds, msgsend.Request{Channel: inbound.ChannelWhatsApp, To: "bsuid:" + id, Text: "hello"})
@@ -156,7 +156,7 @@ func TestMetaSendToABusinessScopedIDUsesRecipientAndNoPhoneField(t *testing.T) {
 
 func TestMetaSendRefusesABusinessScopedIDOfAnotherFormBeforeAnyRequest(t *testing.T) {
 	client, bodies, _, _ := businessScopedFake(t)
-	creds := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "synthetic"}}
+	creds := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "credential"}}
 	for _, id := range []string{"", "abc", "US.", "us.123", "USA.123", "US.12 3", "US.123/4", "US.12.34", "US.ENT.", "US.ENT.ENT.1", "US.ENT.1.2", "US." + strings.Repeat("a", 129), "15551234567", "+15551234567", "US.12\n3", "US.é1"} {
 		_, err := sendMeta(context.Background(), client, creds, msgsend.Request{Channel: inbound.ChannelWhatsApp, To: "bsuid:" + id, Text: "hello"})
 		var failure *msgsend.Error
@@ -171,7 +171,7 @@ func TestMetaSendRefusesABusinessScopedIDOfAnotherFormBeforeAnyRequest(t *testin
 
 func TestMetaSendAnswersAClosedWindowAndAnUnacceptedBusinessScopedIDOnlyOnA4xx(t *testing.T) {
 	client, bodies, status, response := businessScopedFake(t)
-	creds := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "synthetic"}}
+	creds := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "credential"}}
 	req := msgsend.Request{Channel: inbound.ChannelWhatsApp, To: "bsuid:US.13491208655302741918", Text: "hello"}
 	for _, tc := range []struct {
 		status   int
@@ -200,8 +200,8 @@ func TestMetaSendAnswersAClosedWindowAndAnUnacceptedBusinessScopedIDOnlyOnA4xx(t
 
 func TestMetaSendAppliesTheSharedRequestChecksToABusinessScopedRecipient(t *testing.T) {
 	client, bodies, _, _ := businessScopedFake(t)
-	good := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "synthetic"}}
-	noNumber := Credentials{Settings: map[string]string{}, Extra: map[string]Secret{"access_token": "synthetic"}}
+	good := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "credential"}}
+	noNumber := Credentials{Settings: map[string]string{}, Extra: map[string]Secret{"access_token": "credential"}}
 	for name, tc := range map[string]struct {
 		creds Credentials
 		text  string

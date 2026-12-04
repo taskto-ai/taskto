@@ -483,6 +483,9 @@ func (s *Service) prepareCheck(ctx context.Context, tx *sql.Tx, workspace int64,
 		}
 		return CheckResult{}, nil, err
 	}
+	if len(creds.unreadable) > 0 {
+		return CheckResult{Code: apierr.CodeIntegrationSecretUnreadable, Params: apierr.Params{"secret": creds.unreadable[0]}}, nil, nil
+	}
 	if rec.Provider == "email_imap" {
 		check := s.imapCheck
 		if check == nil {

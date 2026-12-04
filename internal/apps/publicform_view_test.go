@@ -94,3 +94,25 @@ func TestPublicFormViewRefusesWhatIsNotAPublishedForm(t *testing.T) {
 		t.Errorf("an app through another space: %v", err)
 	}
 }
+
+func TestThePublicFormListRefusesASpaceThatWasReplacedAfterTheRequestWasAdmitted(t *testing.T) {
+	w := newWorld(t)
+	a := w.formApp(w.alice, w.shared, true)
+	current, err := w.e.s.access.Check(context.Background(), w.alice.id, w.shared.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list, err := w.e.s.PublicForms(context.Background(), current, Actor{UserID: w.alice.id}, a.ID); err != nil || len(list.Screens) != 1 {
+		t.Fatalf("the current space: %+v, %v", list, err)
+	}
+	older := current
+	older.Generation--
+	if _, err := w.e.s.PublicForms(context.Background(), older, Actor{UserID: w.alice.id}, a.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a space from before its replacement: %v", err)
+	}
+	other := current
+	other.WorkspaceID++
+	if _, err := w.e.s.PublicForms(context.Background(), other, Actor{UserID: w.alice.id}, a.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a space of another workspace: %v", err)
+	}
+}

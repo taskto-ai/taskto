@@ -15,6 +15,7 @@ import {
 import { byPlace } from '../byPlace'
 import { has, type Key, t as translate, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { PublishFormDialog } from '../publish/PublishFormDialog'
 import { spaceLabel } from '../spaces'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -280,6 +281,7 @@ export function PublishPanel({
   const [migration, setMigration] = useState<{ changes: SchemaChange[]; version: number } | null>(null)
   const [published, setPublished] = useState<number | null>(null)
   const [moved, setMoved] = useState(false)
+  const [forming, setForming] = useState(false)
   const [granted, setGranted] = useState<string[]>([])
   const standing = granted.filter((name) =>
     [...(slots.data?.slots ?? []), ...(sources.data?.slots ?? [])].some(
@@ -437,6 +439,14 @@ export function PublishPanel({
         <dd>
           <Capabilities app={app} />
         </dd>
+        {mayPublish && app.live && (
+          <>
+            <dt>{t('publish.form.title')}</dt>
+            <dd>
+              <Button onClick={() => setForming(true)}>{t('publish.form.open')}</Button>
+            </dd>
+          </>
+        )}
         {declares && (
           <>
             <dt>{t('apps.integrations.title')}</dt>
@@ -484,6 +494,7 @@ export function PublishPanel({
         <Notice tone="warning">{t('apps.integrations.approve.kept', { slots: f.list(standing) })}</Notice>
       )}
       {action}
+      {forming && <PublishFormDialog base={base} spaceBase={spaceBase} app={app} onClose={() => setForming(false)} />}
       {migration && mayPublish && (
         <MigrationDialog
           changes={migration.changes}

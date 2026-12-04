@@ -43,6 +43,14 @@
     text-align: center;
   }
 
+  .pub-trap {
+    position: absolute;
+    inset-inline-start: -10000px;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+  }
+
   .pub-dialog {
     display: flex;
     flex-direction: column;

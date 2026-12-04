@@ -134,7 +134,7 @@ export function SpacePublications({ workspace, space }: { workspace: number; spa
             {list.data.map((p) => (
               <Row
                 key={p.id}
-                title={p.title}
+                title={p.title || t('publish.form.hidden')}
                 detail={t('settings.spaces.publicationDetail', {
                   path: p.subject,
                   views: f.number(p.views),
@@ -144,7 +144,10 @@ export function SpacePublications({ workspace, space }: { workspace: number; spa
                   <Button
                     variant="ghost"
                     size="sm"
-                    aria-label={t('common.labelFor', { label: t('publish.withdraw'), name: p.title })}
+                    aria-label={t('common.labelFor', {
+                      label: t('publish.withdraw'),
+                      name: p.title || t('publish.form.hidden'),
+                    })}
                     disabled={action.busy}
                     onClick={() => withdraw(p)}
                   >

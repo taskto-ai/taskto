@@ -68,6 +68,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("GET "+apps+"/{app}/data-sources/values", tokenRead(s.appHandler(func(req request, r *http.Request) (any, error) {
 		return s.sourceMessages(r.Context(), req.space, req.actor, req.app, r.URL.Query().Get("release"))
 	})))
+	mux.Handle("GET "+apps+"/{app}/public-forms", read(s.handlePublicForms))
 	mux.Handle("GET "+apps+"/{app}/roles", read(s.handleRoles))
 	mux.Handle("PUT "+apps+"/{app}/roles", write(s.handleSetRoles))
 	if s.dataDir != "" {

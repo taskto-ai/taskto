@@ -69,6 +69,9 @@ func (s *Service) changeAccess(ctx context.Context, actor int64, sp access.Space
 		if err != nil {
 			return err
 		}
+		if err := formManagedBy(ctx, s.spaces.On(tx), actor, p, access.CapPublish); err != nil {
+			return err
+		}
 		if req.Access == "password" && req.Password == nil {
 			if p.Access != "password" {
 				return errInvalid

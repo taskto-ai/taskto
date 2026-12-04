@@ -339,6 +339,9 @@ func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id i
 	if err != nil {
 		return err
 	}
+	if p.Kind == KindAppForm {
+		return ErrNotFound
+	}
 	snap, err := s.snapshot(ctx, sp, p.Subject)
 	if err != nil {
 		return err
@@ -432,7 +435,7 @@ const liveRows = `SELECT ` + columns + ` FROM publications WHERE workspace_id = 
 const sharedLive = `EXISTS (SELECT 1 FROM spaces s WHERE s.id = publications.space_id AND s.generation = publications.space_generation AND s.kind = 'shared')`
 
 func (s *Service) Detail(ctx context.Context, actor int64, sp access.Space, id int64) (created PublicationCreated, err error) {
-	err = s.spaces.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
+	err = s.spaces.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
 		if err := s.mayWrite(ctx, tx, actor, sp); err != nil {
 			return err
 		}
@@ -440,6 +443,9 @@ func (s *Service) Detail(ctx context.Context, actor int64, sp access.Space, id i
 		var sealed []byte
 		p, err := live(ctx, tx, id, sp, `, token_hash, token_sealed`, &hash, &sealed)
 		if err != nil {
+			return err
+		}
+		if err := formManagedBy(ctx, snap, actor, p, access.CapPublish); err != nil {
 			return err
 		}
 		if p.CreatedBy == nil || *p.CreatedBy != actor {
@@ -457,33 +463,64 @@ func (s *Service) Detail(ctx context.Context, actor int64, sp access.Space, id i
 	return created, err
 }
 
-func (s *Service) list(ctx context.Context, workspace int64, query string, args ...any) (on string, all []Publication, err error) {
-	if on, err = publicLinks(ctx, s.db, workspace); err != nil {
-		return "", nil, err
-	}
-	rows, err := s.db.QueryContext(ctx, query, append([]any{workspace}, args...)...)
-	if err != nil {
-		return "", nil, err
-	}
-	defer rows.Close()
-	all = []Publication{}
-	for rows.Next() {
-		p, err := scan(rows)
-		if err != nil {
-			return "", nil, err
+func (s *Service) list(ctx context.Context, actor, workspace int64, redact bool, query string, args ...any) (on string, all []Publication, err error) {
+	err = s.spaces.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
+		if on, err = publicLinks(ctx, tx, workspace); err != nil {
+			return err
 		}
-		all = append(all, p)
-	}
-	return on, all, rows.Err()
+		rows, err := tx.QueryContext(ctx, query, append([]any{workspace}, args...)...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		all = []Publication{}
+		for rows.Next() {
+			p, err := scan(rows)
+			if err != nil {
+				return err
+			}
+			if p.Kind == KindAppForm {
+				switch err := formManagedBy(ctx, snap, actor, p, access.CapView); {
+				case errors.Is(err, ErrNotFound) && !redact:
+					continue
+				case errors.Is(err, ErrNotFound):
+					p.Subject, p.Title, p.TokenHint = "", "", ""
+				case err != nil:
+					return err
+				}
+			}
+			all = append(all, p)
+		}
+		return rows.Err()
+	})
+	return on, all, err
 }
 
-func (s *Service) List(ctx context.Context, sp access.Space) (PublicationList, error) {
-	on, all, err := s.list(ctx, sp.WorkspaceID, liveRows+`space_id = ? AND space_generation = ? ORDER BY id`, sp.ID, sp.Generation)
+func formManagedBy(ctx context.Context, snap *access.Checker, actor int64, p Publication, need access.Capability) error {
+	if p.Kind != KindAppForm {
+		return nil
+	}
+	appID, _, ok := parseFormSubject(p.Subject)
+	if !ok {
+		return ErrNotFound
+	}
+	acc, err := snap.App(ctx, actor, p.SpaceID, appID)
+	if err != nil {
+		return notFoundIfGone(err)
+	}
+	if !acc.Has(need) {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Service) List(ctx context.Context, actor int64, sp access.Space) (PublicationList, error) {
+	on, all, err := s.list(ctx, actor, sp.WorkspaceID, false, liveRows+`space_id = ? AND space_generation = ? ORDER BY id`, sp.ID, sp.Generation)
 	return PublicationList{Enabled: s.publicURL != "" && on == "on", Available: s.publicURL != "", Publications: all}, err
 }
 
-func (s *Service) ListWorkspace(ctx context.Context, workspace int64) (WorkspacePublications, error) {
-	on, all, err := s.list(ctx, workspace, liveRows+sharedLive+` ORDER BY id`)
+func (s *Service) ListWorkspace(ctx context.Context, actor, workspace int64) (WorkspacePublications, error) {
+	on, all, err := s.list(ctx, actor, workspace, true, liveRows+sharedLive+` ORDER BY id`)
 	if err != nil {
 		return WorkspacePublications{}, err
 	}
