@@ -617,3 +617,19 @@ func inFlight(g *gateLink, id uint32) bool {
 	_, running := g.inflight[id]
 	return running
 }
+
+func TestTheRejectionOfARequestBeforeThePinRefusesThePinAtOnce(t *testing.T) {
+	link, node := newUnitGateLink(t, productionGateOperations())
+	written := make(chan int, 1)
+	go func() { n, _ := io.Copy(io.Discard, node); written <- int(n) }()
+	if err := link.request(t.Context(), requestFrame(1, 1, "x")); !errors.Is(err, errLinkFrame) {
+		t.Fatalf("got %v", err)
+	}
+	if err := link.sendPin(testAccount); err == nil {
+		t.Fatal("the pin was sent after the request was rejected")
+	}
+	_ = link.writer.conn.Close()
+	if n := <-written; n != 0 {
+		t.Fatalf("%d bytes were written after the rejection", n)
+	}
+}

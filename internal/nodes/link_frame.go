@@ -114,9 +114,12 @@ func (w *linkWriter) refuse() { w.refused.Store(true) }
 
 func (w *linkWriter) writePin(buf []byte) error { return w.send(buf, true, nil) }
 
-func (w *linkWriter) isPinned() bool {
+func (w *linkWriter) admitsRequests() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if !w.pinned {
+		w.refused.Store(true)
+	}
 	return w.pinned
 }
 
