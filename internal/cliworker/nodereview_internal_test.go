@@ -1,16 +1,16 @@
 package cliworker
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestASingleCaseVariantFieldIsRefused(t *testing.T) {
@@ -285,100 +285,64 @@ func TestAnExactFieldNameIsRequiredInsideAnEventsArray(t *testing.T) {
 	}
 }
 
-type shadowInner struct {
+type embeddedInner struct {
 	Label string `json:"label"`
 }
 
-type shadowPromoted struct {
-	Note string `json:"note"`
+type embeddedReply struct {
+	embeddedInner
+	Own string `json:"own"`
 }
 
-type shadowBase struct {
-	Value shadowPromoted `json:"value"`
+type embeddedExported struct {
+	EmbeddedInner
+	Own string `json:"own"`
 }
 
-type shadowReply struct {
-	Value shadowInner `json:"value"`
-	shadowBase
+type EmbeddedInner struct {
+	Label string `json:"label"`
 }
 
-func TestAnOuterFieldShadowsAnEmbeddedOneAsGoDecodesIt(t *testing.T) {
-	var out shadowReply
-	if err := DecodeStrict(strings.NewReader(`{"value":{"label":"fine"}}`), 1<<10, &out); err != nil || out.Value.Label != "fine" {
-		t.Fatalf("out = %+v err = %v", out, err)
+func TestAFieldPromotedFromAnEmbeddedStructIsNotNamedByTheContract(t *testing.T) {
+	var plain embeddedReply
+	if err := DecodeStrict(strings.NewReader(`{"own":"x"}`), 1<<10, &plain); err != nil {
+		t.Fatalf("an own field: %v", err)
 	}
-	if err := DecodeStrict(strings.NewReader(`{"value":{"note":"x"}}`), 1<<10, &out); !errors.Is(err, ErrBadReply) {
-		t.Fatalf("the shadowed field's own names: %v", err)
+	if err := DecodeStrict(strings.NewReader(`{"own":"x","label":"y"}`), 1<<10, &plain); !errors.Is(err, ErrBadReply) {
+		t.Fatalf("a promoted field of an unexported embedded struct: %v", err)
 	}
-}
-
-type deepNote struct {
-	Value shadowPromoted `json:"value"`
-}
-
-type deepOne struct{ deepNote }
-
-type deepTwo struct{ deepOne }
-
-type shallowLabel struct {
-	Value shadowInner `json:"value"`
-}
-
-type shallowOne struct{ shallowLabel }
-
-type promotedBranches struct {
-	deepTwo
-	shallowOne
-}
-
-func TestTheShallowerOfTwoPromotedFieldsIsTheOneNamed(t *testing.T) {
-	var sample promotedBranches
-	sample.Value.Label = "fine"
-	wire, err := json.Marshal(sample)
-	if err != nil || string(wire) != `{"value":{"label":"fine"}}` {
-		t.Fatalf("wire = %s err = %v", wire, err)
-	}
-	var out promotedBranches
-	if err := DecodeStrict(bytes.NewReader(wire), 1<<10, &out); err != nil || out.Value.Label != "fine" {
-		t.Fatalf("out = %+v err = %v", out, err)
-	}
-	if err := DecodeStrict(strings.NewReader(`{"value":{"note":"x"}}`), 1<<10, &out); !errors.Is(err, ErrBadReply) {
-		t.Fatalf("the deeper field's names: %v", err)
+	var exported embeddedExported
+	if err := DecodeStrict(strings.NewReader(`{"own":"x","label":"y"}`), 1<<10, &exported); !errors.Is(err, ErrBadReply) {
+		t.Fatalf("a promoted field of an exported embedded struct: %v", err)
 	}
 }
 
-type sharedLeaf struct {
-	Value shadowInner `json:"value"`
-}
-
-type sharedMiddle struct{ sharedLeaf }
-
-type sharedLeft struct{ sharedMiddle }
-
-type sharedRight struct{ sharedMiddle }
-
-type sharedBranches struct {
-	sharedLeft
-	sharedRight
-}
-
-func TestAnIntermediateEmbeddedByTwoBranchesNamesItsFieldOnce(t *testing.T) {
-	var sample sharedBranches
-	sample.sharedLeft.Value.Label = "left"
-	wire, err := json.Marshal(sample)
-	if err != nil {
-		t.Fatal(err)
+func TestNoTypeOfTheNodeContractEmbeds(t *testing.T) {
+	roots := []any{
+		NodeHealth{}, NodeStartReply{}, NodeTurnList{}, NodeTurnInfo{}, NodeEventsPage{}, NodeStopReply{},
+		NodeToolsToken{}, NodePermissionList{}, NodeTurnSpec{},
 	}
-	var out sharedBranches
-	if err := DecodeStrict(bytes.NewReader(wire), 1<<10, &out); err != nil {
-		t.Fatalf("%s: %v", wire, err)
+	seen := map[reflect.Type]bool{}
+	var walk func(reflect.Type)
+	walk = func(typ reflect.Type) {
+		for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Map {
+			typ = typ.Elem()
+		}
+		if typ.Kind() != reflect.Struct || seen[typ] || typ == reflect.TypeFor[time.Time]() {
+			return
+		}
+		seen[typ] = true
+		for i := range typ.NumField() {
+			if typ.Field(i).Anonymous {
+				t.Errorf("%s embeds %s", typ, typ.Field(i).Type)
+			}
+			walk(typ.Field(i).Type)
+		}
 	}
-	var twice struct {
-		sharedLeft
-		sharedRight
-		Value shadowInner `json:"value"`
+	for _, r := range roots {
+		walk(reflect.TypeOf(r))
 	}
-	if err := DecodeStrict(strings.NewReader(`{"value":{"label":"outer"}}`), 1<<10, &twice); err != nil {
-		t.Fatalf("the outer field over both branches: %v", err)
+	if len(seen) < 10 {
+		t.Fatalf("only %d types walked", len(seen))
 	}
 }

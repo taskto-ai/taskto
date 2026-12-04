@@ -748,9 +748,10 @@ The contract and the strict client are in `internal/cliworker` and are not calle
   poll (`TestStrictClientGivesEveryCallADeadline`); no request body over its cap is sent
   (`TestStrictClientNeverSendsAnOversizedBody`); a reply, success or error, is read at most to its
   cap, is one JSON value with no unknown field, no field spelled in another case, in an object, a map or an array
-  (`TestASingleCaseVariantFieldIsRefused`, `TestAnExactFieldNameIsRequiredInsideAnEventsArray`), the
-  shallowest of fields of one name winning as in Go's decoder (`TestAnOuterFieldShadowsAnEmbeddedOneAsGoDecodesIt`,
-  `TestTheShallowerOfTwoPromotedFieldsIsTheOneNamed`), no duplicate field (compared as Go's decoder folds
+  (`TestASingleCaseVariantFieldIsRefused`, `TestAnExactFieldNameIsRequiredInsideAnEventsArray`), no
+  field promoted from an embedded struct (the contract's types embed nothing,
+  `TestNoTypeOfTheNodeContractEmbeds`, and a decode that names one is refused,
+  `TestAFieldPromotedFromAnEmbeddedStructIsNotNamedByTheContract`), no duplicate field (compared as Go's decoder folds
   names, so `os` and `o\u017f` are one) and nothing after it
   (`TestStrictClientRefusesWhatItShouldNotRead`), a start or stop reply must say yes or no
   (`TestStartAndStopRepliesMustAnswerBeforeTheyAreBelieved`), and a reply that should have no body has none

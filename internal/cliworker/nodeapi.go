@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"reflect"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -208,64 +207,17 @@ func indirect(t reflect.Type) reflect.Type {
 	return t
 }
 
-type fieldCandidate struct {
-	typ    reflect.Type
-	depth  int
-	tagged bool
-}
-
 func exactFields(t reflect.Type, into map[string]reflect.Type) {
-	candidates := map[string][]fieldCandidate{}
-	visited := map[reflect.Type]bool{}
-	level, counts := []reflect.Type{t}, map[reflect.Type]int{t: 1}
-	for depth := 0; len(level) > 0; depth++ {
-		var next []reflect.Type
-		nextCounts := map[reflect.Type]int{}
-		for _, typ := range level {
-			if visited[typ] {
-				continue
-			}
-			visited[typ] = true
-			for i := range typ.NumField() {
-				f := typ.Field(i)
-				tag := f.Tag.Get("json")
-				name, _, _ := strings.Cut(tag, ",")
-				switch {
-				case tag == "-":
-				case f.Anonymous && name == "" && indirect(f.Type).Kind() == reflect.Struct:
-					inner := indirect(f.Type)
-					if nextCounts[inner]++; nextCounts[inner] == 1 {
-						next = append(next, inner)
-					}
-				case !f.IsExported():
-				default:
-					c := fieldCandidate{f.Type, depth, name != ""}
-					if name == "" {
-						name = f.Name
-					}
-					for range counts[typ] {
-						candidates[name] = append(candidates[name], c)
-					}
-				}
-			}
-		}
-		level, counts = next, nextCounts
-	}
-	for name, cs := range candidates {
-		var best []fieldCandidate
-		for _, c := range cs {
-			switch {
-			case len(best) == 0 || c.depth < best[0].depth:
-				best = []fieldCandidate{c}
-			case c.depth == best[0].depth:
-				best = append(best, c)
-			}
-		}
-		if len(best) > 1 {
-			best = slices.DeleteFunc(best, func(c fieldCandidate) bool { return !c.tagged })
-		}
-		if len(best) == 1 {
-			into[name] = best[0].typ
+	for i := range t.NumField() {
+		f := t.Field(i)
+		tag := f.Tag.Get("json")
+		name, _, _ := strings.Cut(tag, ",")
+		switch {
+		case tag == "-" || !f.IsExported() || f.Anonymous && name == "":
+		case name == "":
+			into[f.Name] = f.Type
+		default:
+			into[name] = f.Type
 		}
 	}
 }
