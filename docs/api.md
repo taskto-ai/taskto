@@ -6922,7 +6922,7 @@ Outside `/api`, with the same bearer credential, `X-Taskto-Tunnel-Ticket: <ticke
 HTTP/1.1 WebSocket upgrade. The `Origin` header may be absent or empty, never a value. It joins
 the connection the `POST` reserved and writes nothing to the database or the registry apart from
 filling that slot; a missing, wrong, expired, spent or another computer's ticket is `404`, and a
-request that is no WebSocket upgrade is a plain-text `400` and leaves the ticket usable. The route shares the
+request that is no WebSocket upgrade is `400` (a plain-text answer to an HTTP/1.1 request, and `400 bad_request` for a connection that cannot be upgraded, such as HTTP/2) and leaves the ticket usable. The route shares the
 count of the `POST` above (`429 bad_request` past it) and refuses a request with an `Origin` value
 before it is counted; at most 64 upgrades are handed over at a time, and one more is
 `429 bad_request`, before its ticket is looked at and leaving it usable; `503` while the server
