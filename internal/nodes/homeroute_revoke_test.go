@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -410,15 +411,97 @@ func TestATunnelDyingWhileTheBrowserSideReadsNothingEndsTheStream(t *testing.T) 
 func TestTheNumberOfGrantsIsBounded(t *testing.T) {
 	e := newHomeEnv(t)
 	node := e.node(1, 1)
+	placeholders := make([][32]byte, 0, homeMaxGrants)
 	e.s.home.mu.Lock()
 	for i := range homeMaxGrants {
-		e.s.home.grants[[32]byte{byte(i), byte(i >> 8), 1}] = &homeGrant{}
+		key := [32]byte{byte(i), byte(i >> 8), 1}
+		placeholders = append(placeholders, key)
+		e.s.home.grants[key] = &homeGrant{}
 	}
 	e.s.home.mu.Unlock()
+	t.Cleanup(func() {
+		e.s.home.mu.Lock()
+		defer e.s.home.mu.Unlock()
+		for _, key := range placeholders {
+			delete(e.s.home.grants, key)
+		}
+	})
 	if _, err := e.s.HomeGrant(t.Context(), 1, node, homeTestUID); err == nil {
 		t.Fatal("a grant was made past the cap")
 	}
+}
+
+func TestTheNodesRefusalsReachTheWorkerAsTheirStatus(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	var code atomic.Int32
+	e.tunnelWith(1, node, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if c := code.Load(); c != 0 {
+				w.WriteHeader(int(c))
+				return
+			}
+			h.ServeHTTP(w, r)
+		})
+	}, nil)
+	g := e.grant(1, node)
+	for want, answer := range map[byte]int32{homeStatusRefused: 403, homeStatusBusy: 503, homeStatusFailed: 418} {
+		code.Store(answer)
+		if _, status := e.openOrigin(g.Secret); status != int(want) {
+			t.Errorf("the node answered %d: status %d, want %d", answer, status, want)
+		}
+	}
+	code.Store(0)
+	if _, status := e.openOrigin(g.Secret); status != 0 {
+		t.Fatalf("a refusal ended the grant: %d", status)
+	}
+}
+
+func TestAGrantEndedBetweenTheNodesAnswerAndTheStatusGetsNoSuccess(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	g := e.grant(1, node)
+	p := e.pause("home-opened")
+	c := e.dial()
+	_, _ = c.Write(homePreface(g.Secret, e.origin.port(), "127.0.0.1"))
+	e.wait(p)
 	e.s.home.mu.Lock()
-	clear(e.s.home.grants)
+	e.s.home.endLocked(e.s.home.byUser[1])
 	e.s.home.mu.Unlock()
+	e.resume("home-opened", p)
+	if status := readStatus(t, c); status == 0 {
+		t.Fatal("the browser was told the stream is open after its grant ended")
+	}
+}
+
+type lateClient struct {
+	wait time.Duration
+	body *closeWatch
+}
+
+type closeWatch struct {
+	io.Reader
+	closed atomic.Bool
+}
+
+func (c *closeWatch) Close() error { c.closed.Store(true); return nil }
+
+func (l lateClient) RoundTrip(*http.Request) (*http.Response, error) {
+	time.Sleep(l.wait)
+	return &http.Response{StatusCode: http.StatusOK, Body: l.body}, nil
+}
+
+func TestAnAnswerThatArrivesAfterTheOpenTimerFiredIsClosedAndFails(t *testing.T) {
+	e := newHomeEnv(t, withOpenWait(30*time.Millisecond))
+	conn, _ := net.Pipe()
+	st := &homeSession{conn: conn}
+	st.ctx, st.cancel = context.WithCancel(t.Context())
+	st.pr, st.pw = io.Pipe()
+	res := &Reservation{done: make(chan struct{})}
+	body := &closeWatch{Reader: strings.NewReader("")}
+	got, code := e.s.openHome(st, res, lateClient{wait: 200 * time.Millisecond, body: body}, "127.0.0.1:80", "id")
+	if got != nil || code != homeStatusFailed || !body.closed.Load() {
+		t.Fatalf("body %v code %d closed %v", got, code, body.closed.Load())
+	}
 }

@@ -129,7 +129,7 @@ func TestThePrefaceSlotIsHeldUntilRegistrationAndTheDeadlineIsClearedAfterIt(t *
 }
 
 func TestShutdownEndsAnEmptyListenerAHalfOpenConnectionAndAnOpenStream(t *testing.T) {
-	e := newHomeEnv(t)
+	e := newHomeEnv(t, withPreface(time.Minute))
 	g, _, rs := e.routed(1)
 	half := e.dial()
 	_, _ = half.Write([]byte("TT"))
@@ -137,7 +137,7 @@ func TestShutdownEndsAnEmptyListenerAHalfOpenConnectionAndAnOpenStream(t *testin
 	if err := <-e.served; err != nil {
 		t.Fatal(err)
 	}
-	if err := e.tracker.Wait(5 * time.Second); err != nil {
+	if err := e.tracker.Wait(3 * time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if !ended(t, rs.browser) || !ended(t, half) {

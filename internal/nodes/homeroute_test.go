@@ -328,7 +328,8 @@ func TestAPersonsStreamCapCountsStreamsOfAGrantThatIsLeaving(t *testing.T) {
 			e.s.home.leave(st)
 		}
 	})
-	renewed, err := e.s.HomeRenew(t.Context(), 1, node, homeTestUID)
+	e.s.home.retire(old, false)
+	renewed, err := e.s.HomeGrant(t.Context(), 1, node, homeTestUID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,5 +372,32 @@ func TestAnExpiredGrantWhoseTimerHasNotRunIsReplacedNotReused(t *testing.T) {
 	again, err := e.s.HomeGrant(t.Context(), 1, node, homeTestUID)
 	if err != nil || again.Secret == nil || again.Fingerprint == first.Fingerprint {
 		t.Fatalf("an expired grant was reused: %v", err)
+	}
+}
+
+func TestRenewingWaitsForTheOldGrantsStreamsToLeave(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.grant(1, node)
+	e.s.home.mu.Lock()
+	old := e.s.home.byUser[1]
+	a, _ := net.Pipe()
+	st := &homeSession{g: old, conn: a}
+	st.ctx, st.cancel = context.WithCancel(t.Context())
+	st.pr, st.pw = io.Pipe()
+	old.streams[st] = struct{}{}
+	e.s.home.open[1]++
+	e.s.home.mu.Unlock()
+	t.Cleanup(func() { e.s.home.leave(st) })
+	returned := make(chan error, 1)
+	go func() { _, err := e.s.HomeRenew(t.Context(), 1, node, homeTestUID); returned <- err }()
+	select {
+	case err := <-returned:
+		t.Fatalf("the renew returned (%v) while the old stream was still there", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	e.s.home.leave(st)
+	if err := <-returned; err != nil {
+		t.Fatal(err)
 	}
 }

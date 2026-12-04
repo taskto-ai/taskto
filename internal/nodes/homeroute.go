@@ -159,6 +159,7 @@ func (s *Service) issueHome(ctx context.Context, user, node int64, uid uint32, r
 	if cur != nil {
 		old = m.endLocked(cur)
 	}
+	prior := cur
 	g := &homeGrant{
 		user: user, node: node, uid: uid, hash: sha256.Sum256(secret[:]), expires: now.Add(homeGrantLife),
 		streams: make(map[*homeSession]struct{}), stopped: make(chan struct{}), drained: make(chan struct{}),
@@ -171,6 +172,9 @@ func (s *Service) issueHome(ctx context.Context, user, node int64, uid uint32, r
 	out := HomeGrant{Secret: secret[:], Fingerprint: g.hash, Expires: g.expires}
 	m.mu.Unlock()
 	abortAll(old)
+	if prior != nil {
+		<-prior.drained
+	}
 	return out, nil
 }
 
@@ -201,6 +205,12 @@ func (s *Service) watchHome(ctx context.Context, g *homeGrant) {
 			m.abortStreams(g)
 		}
 	}
+}
+
+func (m *homeRoute) grantEnded(g *homeGrant) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return g.ended
 }
 
 func (m *homeRoute) hasStreams(g *homeGrant) bool {

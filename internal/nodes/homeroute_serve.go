@@ -230,6 +230,7 @@ func homeReply(conn net.Conn, status byte) {
 
 func (s *Service) serveHomeConn(ctx context.Context, conn net.Conn, uid uint32, give func()) {
 	m := s.home
+	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
 	_ = conn.SetReadDeadline(time.Now().Add(m.preface))
 	s.at("home-preface-start")
 	hash, target, ok := readHomePreface(conn)
@@ -269,6 +270,9 @@ func (s *Service) serveHomeConn(ctx context.Context, conn net.Conn, uid uint32, 
 		return
 	}
 	s.at("home-opened")
+	if m.grantEnded(st.g) {
+		return
+	}
 	_ = conn.SetWriteDeadline(time.Now().Add(homeStatusWait))
 	if _, err := conn.Write([]byte{homeStatusOK}); err != nil {
 		return
@@ -306,7 +310,12 @@ func (s *Service) openHome(st *homeSession, res *Reservation, client homeRoundTr
 		_ = st.pr.Close()
 	})
 	resp, err := client.RoundTrip(req)
-	timer.Stop()
+	if !timer.Stop() {
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		return nil, homeStatusFailed
+	}
 	if err != nil {
 		select {
 		case <-res.done:
@@ -317,7 +326,6 @@ func (s *Service) openHome(st *homeSession, res *Reservation, client homeRoundTr
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		st.abort()
 		switch resp.StatusCode {
 		case http.StatusForbidden:
 			return nil, homeStatusRefused
