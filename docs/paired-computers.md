@@ -1131,8 +1131,8 @@ the whole request. It refuses (without sending the code) when anything is named 
 in the state directory, posts the code through `internal/egress` (public addresses and
 loopback for `https`, loopback alone for `http`, no redirect, no proxy, 15 seconds), accepts
 only a `201` with a body of at most 4 KiB that has exactly the node's number, a 43-character
-credential and a phrase of three words of the server's list, and writes the credential as a
-new file of mode 0600 that is synced and renamed into the directory without replacing one, and
+credential and a phrase of three words of the server's list, and writes the credential and the
+server address (two lines) as a new file of mode 0600 that is synced and renamed into the directory without replacing one, and
 only then syncs the directory. Only the status and the phrase go back. A reply that is lost
 after the server accepted the code leaves a pending node that expires in ten minutes: remove
 the waiting computer in Settings and make a new code. If the credential was kept and the
@@ -1142,10 +1142,51 @@ phrase was lost, `sudo taskto node uninstall` clears it before pairing again.
 argument) and starts the node and the gate again, with a wait that doubles from one second to
 thirty and starts over after a run of a minute, whenever either ends; a signal ends it and
 kills both. Between two runs no gate is attached, so a request is answered "not running".
-The node still ends after the compatibility exchange, so a running system has the gate for
-only a moment in each run, and `taskto node pair` usually finds none until the node's own
-runtime stays up. `/node/pair` is not mounted by the server either, so nothing can pair a
-computer end to end on `main`.
+The node stays up after the compatibility exchange (see [The link between the gate and the
+node](#the-link-between-the-gate-and-the-node)), so a running system keeps the gate until either
+ends. `/node/pair` is not mounted by the server yet, so nothing can pair a computer end to end
+on `main`.
+
+### The link between the gate and the node
+
+After the compatibility exchange the node sends one more authenticated byte, only once it has
+validated the gate's frame, and the gate waits for it before it puts any tunnel byte on the
+socket. From then on every read, on both ends, is one `recvmsg` whose credentials (process,
+user and group) must be those recorded for the peer, with exactly one credentials message and no
+descriptor: any descriptor that arrives is closed and the link ends. The socket has one owner
+on each side, a wrapper that the HTTP server and the gate's copy loops use.
+
+The node serves the worker API on that socket as HTTP/2 without TLS and nothing else (HTTP/1 is
+off), one connection, at most 8 streams and 8 KiB of headers, with no read, header or idle
+timer: an idle node waiting for a pairing or for the gate's backoff must not end by a timer, and
+the tunnel's liveness is the gate's 90-second no-frame drop. The only route is `GET /health`
+(version, protocol, operating system and architecture, nothing else); every other path is `404`
+and every other method `405`, and no body is read. The node ends when the socket does.
+
+The gate keeps the server address with the credential, as one file of two lines
+(`<credential>`, `<server>`), written by the same temporary file, sync, rename and directory
+sync as before. An absent file is "unpaired". A file that is there but does not parse (empty,
+one line, three lines, a bad credential or address, another mode, a link) is "unknown": the gate
+dials nothing and accepts no pairing (it says so once in its log), and only
+`sudo taskto node uninstall` clears it. The gate reads the file only under the pairing lock, so
+it never reads one whose directory sync has not completed.
+
+The gate then connects as the design above says: `POST /node/connect` and, with the ticket,
+`GET /node/tunnel`, through `internal/egress` (public and loopback addresses for `https`,
+loopback alone for `http`), no proxy and no redirect, the certificate checked for the saved
+host name, the credential and the ticket in headers only, no cookie and an empty `Origin` (the
+WebSocket client always writes one, so the server refuses a non-empty one), a deadline through
+the upgrade, a fresh registration for every attempt. It copies bytes between the tunnel and the
+node without parsing them. It drops a tunnel that carries no frame for 90 seconds; if either
+direction ends or fails, both are closed and the gate ends, and the supervisor starts the gate
+and the node again. A refusal is retried after a wait that doubles from one second to a minute
+with jitter (a pending node therefore connects within a minute of its confirmation), except
+`426`, which stops the dialing for that run and is logged once (`taskto node install` restarts
+it).
+
+**Limit of this slice.** One tunnel per run: when a tunnel that was up ends, the gate and the
+node restart together, so the node runs nothing that a restart could lose. Per-tunnel session
+framing must replace this before a turn runs on a node.
 
 ### Install and uninstall (Linux, systemd)
 

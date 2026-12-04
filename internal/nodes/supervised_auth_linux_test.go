@@ -66,7 +66,7 @@ func TestSupervisedAuthentication(t *testing.T) {
 		}
 	case "gate":
 		err := GateEntry()
-		want := "gate runtime is not yet available"
+		want := "gate stopped"
 		if os.Getenv("TASKTO_AUTH_MISMATCH") == "node" {
 			want = "node identity mismatch"
 		}
@@ -88,8 +88,8 @@ func TestSupervisedAuthentication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const notYet = "node runtime is not yet available"
-	const gateNotYet = "gate runtime is not yet available"
+	const notYet = "the link to the gate closed"
+	const gateNotYet = "gate stopped"
 	const gateRefused = "node closed before completing its frame: unexpected EOF"
 	for _, tc := range []struct {
 		mismatch, nodeWant, gateWant string
@@ -216,11 +216,6 @@ func TestSupervisedAuthentication(t *testing.T) {
 
 func pairThroughTheRunningGate(t *testing.T, pipes *pairPipes, gate *exec.Cmd, nodeDone <-chan struct{}) {
 	t.Helper()
-	select {
-	case <-nodeDone:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the node had not finished its exchange when the first request was sent: the gate must read no request before the compatibility exchange is complete")
-	}
 	if err := os.MkdirAll(filepath.Dir(GateStatePath), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -233,6 +228,10 @@ func pairThroughTheRunningGate(t *testing.T, pipes *pairPipes, gate *exec.Cmd, n
 	}
 	var hits atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/node/pair" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		hits.Add(1)
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte(pairReplyBody(t, 7, testCredential(), "amber moon river")))
@@ -253,7 +252,7 @@ func pairThroughTheRunningGate(t *testing.T, pipes *pairPipes, gate *exec.Cmd, n
 	path := filepath.Join(GateStatePath, gateCredentialName)
 	var st unix.Stat_t
 	data, err := os.ReadFile(path)
-	if err != nil || string(data) != testCredential() || unix.Stat(path, &st) != nil || st.Uid != 12345 || st.Gid != 12346 || st.Mode&07777 != 0600 || st.Nlink != 1 {
+	if err != nil || string(data) != testCredential()+"\n"+server.URL+"\n" || unix.Stat(path, &st) != nil || st.Uid != 12345 || st.Gid != 12346 || st.Mode&07777 != 0600 || st.Nlink != 1 {
 		t.Fatalf("credential file: %q %v uid %d gid %d mode %o", data, err, st.Uid, st.Gid, st.Mode)
 	}
 	if status, _ := relay.submit(body); status != pairAlreadyPaired || hits.Load() != 1 {

@@ -19,6 +19,7 @@ var gateEntry = nodes.GateEntry
 
 func runNodeGate(args []string) error {
 	if len(args) == 1 && args[0] == "run" {
+		nodes.NodeVersion = version
 		return nodes.NodeEntry()
 	}
 	if len(args) == 1 && args[0] == "supervise" {

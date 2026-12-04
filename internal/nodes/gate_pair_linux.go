@@ -78,21 +78,15 @@ func servePairRequests(ctx context.Context, request io.Reader, reply io.Writer, 
 	}
 }
 
-func gatePairIntake(metadata gateMetadata) error {
-	request, reply, err := claimGatePairPipes()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = request.Close() }()
-	defer func() { _ = reply.Close() }()
-	return servePairRequests(context.Background(), request, reply, func(ctx context.Context, req pairRequest) (pairStatus, string) {
+func gatePairHandler(metadata gateMetadata) pairHandler {
+	return func(ctx context.Context, req pairRequest) (pairStatus, string) {
 		state, err := openGateStateAt(GateStatePath, metadata.GateUID, metadata.GateGID)
 		if err != nil {
 			return pairFailed, ""
 		}
 		defer func() { _ = state.Close() }()
 		return redeemAndKeep(ctx, gateCredentials{state}, req, redeemPairing)
-	})
+	}
 }
 
 func encodeGateReply(seq uint64, status pairStatus, phrase string) ([]byte, error) {

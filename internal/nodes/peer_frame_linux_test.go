@@ -541,7 +541,7 @@ func TestGateDeadlineStartsBeforeItsChecks(t *testing.T) {
 		return file, gateMetadata{}, err
 	}
 	exchange := func(_ int, _ gateMetadata, deadline time.Time) error { got = deadline; return nil }
-	if err := gateEntryFrom(start, verify, exchange); err == nil || err.Error() != "gate runtime is not yet available" {
+	if err := gateEntryFrom(start, verify, exchange); err != nil {
 		t.Fatalf("got %v", err)
 	}
 	if want := start.Add(gateExchangeTimeout); !got.Equal(want) {

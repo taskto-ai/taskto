@@ -42,10 +42,14 @@ func (r pairRequest) validate() error {
 	if !validPairCode(r.Code) || !validPairName(r.Name) {
 		return errPairRequest
 	}
-	if strings.Contains(r.Server, "#") {
+	return validPairServer(r.Server)
+}
+
+func validPairServer(server string) error {
+	if strings.Contains(server, "#") {
 		return errPairRequest
 	}
-	u, err := url.Parse(r.Server)
+	u, err := url.Parse(server)
 	if err != nil || u.User != nil || u.Host == "" || u.Hostname() == "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" || (u.Path != "" && u.Path != "/") {
 		return errPairRequest
 	}
