@@ -823,12 +823,17 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   `/tmp/.X11-unix` is root's with the sticky bit, the socket `X<n>` is the person's or root's, and
   an `Xauthority` file (`$XDG_RUNTIME_DIR/gdm/Xauthority`, `.mutter-Xwaylandauth.*`,
   `~/.Xauthority`) is the person's own regular file, not writable by others, and read without
-  following a link at its end or in any directory below the runtime directory or home. The socket
-  and the cookie are taken together only when the X server accepts that cookie in its connection
-  setup, so a stale socket, or a cookie left from another login, is not taken. Nothing found is
+  following a link at its end or in any directory below the runtime directory or home, and
+  checked again on the open file (regular, the person's, not writable by others). The cookie is
+  the first record of the file that an X client on this computer would pick for the display (the
+  same host name or any host, the display's number or none, `MIT-MAGIC-COOKIE-1`, 1 to 256 bytes).
+  The socket and the cookie are taken together only when the X server, whose owner is the person
+  or root as the kernel reports it on the connection before anything is sent, answers the
+  connection setup with that cookie by a complete success reply, so a stale socket, or a cookie
+  left from another login, is not taken. Nothing found is
   `no_display`: there is no headless fallback for the personal browser.
 - `taskto node run [--chrome <absolute path>] [--allow-lan]` are the person's options; the node
-  program takes them and nothing the server says; an explicit empty `--chrome=` is refused. A build without the desktop browser refuses
+  program takes them and nothing the server says; an empty `--chrome=`, or `--chrome` given more than once, is refused. A build without the desktop browser refuses
   them rather than ignoring them. When the link ends, or the node gets `SIGTERM` or `SIGINT`, the
   node closes its browsers (bounded to 10 seconds).
 

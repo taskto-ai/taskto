@@ -308,13 +308,10 @@ func TestNodeEntryWatchesSignalsOnlyWhileServing(t *testing.T) {
 }
 
 func TestAStopHookThatNeverEndsDoesNotHoldTheNode(t *testing.T) {
-	old := nodeStopLimit
-	nodeStopLimit = 200 * time.Millisecond
-	t.Cleanup(func() { nodeStopLimit = old })
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	probe := &factoryProbe{stop: func() { <-release }}
-	link, _ := serveOptions(t, NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, Browsers: probe.factory(&countedBrowsers{})})
+	link, _ := serveOptions(t, NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, Browsers: probe.factory(&countedBrowsers{}), stopLimit: 200 * time.Millisecond})
 	_ = link.conn.Close()
 	_ = waitEnded(t, link.ended)
 }
@@ -360,15 +357,12 @@ func TestNodeEntryTurnsSignalWatchingOn(t *testing.T) {
 }
 
 func TestTheStopLimitStartsWhenTheLinkEnds(t *testing.T) {
-	old := nodeStopLimit
-	nodeStopLimit = 300 * time.Millisecond
-	t.Cleanup(func() { nodeStopLimit = old })
 	var finished atomic.Bool
 	probe := &factoryProbe{stop: func() {
 		time.Sleep(100 * time.Millisecond)
 		finished.Store(true)
 	}}
-	link, _ := serveOptions(t, NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, Browsers: probe.factory(&countedBrowsers{})})
+	link, _ := serveOptions(t, NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, Browsers: probe.factory(&countedBrowsers{}), stopLimit: 300 * time.Millisecond})
 	time.Sleep(500 * time.Millisecond)
 	_ = link.conn.Close()
 	_ = waitEnded(t, link.ended)
