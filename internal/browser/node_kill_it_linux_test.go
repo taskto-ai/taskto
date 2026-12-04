@@ -215,19 +215,18 @@ func TestChromeEndsWhenTheNodeIsKilledAsSoonAsItIsRecorded(t *testing.T) {
 }
 
 func TestChromeEndsWhenTheNodeIsKilledWhileChromeIsSuspended(t *testing.T) {
-	for name, suspend := range map[string]func(members []int) []int{
-		"one helper": func(members []int) []int { return members[len(members)-1:] },
-		"all of it":  func(members []int) []int { return members },
+	for name, suspend := range map[string]func(members, helpers []int) []int{
+		"one helper": func(_, helpers []int) []int { return helpers[:1] },
+		"all of it":  func(members, _ []int) []int { return members },
 	} {
 		t.Run(name, func(t *testing.T) {
 			exe, state, chrome, display := killFixture(t)
 			node := startKillHelper(t, exe, state, chrome, display)
 			node.waitReady(t)
 			pgid := node.group(t)
-			var chromes []int
+			var chromes, helpers []int
 			within(t, 30*time.Second, "a helper process of Chrome", func() bool {
-				chromes = chromes[:0]
-				helpers := 0
+				chromes, helpers = chromes[:0], helpers[:0]
 				for _, pid := range liveGroupMembers(t, pgid) {
 					raw, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "cmdline"))
 					if err != nil || strings.Contains(string(raw), "kill -9 0") {
@@ -235,12 +234,12 @@ func TestChromeEndsWhenTheNodeIsKilledWhileChromeIsSuspended(t *testing.T) {
 					}
 					chromes = append(chromes, pid)
 					if strings.Contains(string(raw), "--type=") {
-						helpers++
+						helpers = append(helpers, pid)
 					}
 				}
-				return helpers > 0
+				return len(helpers) > 0
 			})
-			for _, pid := range suspend(chromes) {
+			for _, pid := range suspend(chromes, helpers) {
 				if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
 					t.Fatal(err)
 				}
