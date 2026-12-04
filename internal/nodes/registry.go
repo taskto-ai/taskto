@@ -202,14 +202,20 @@ func (e *Reservation) end(replacement *Reservation) error {
 	return nil
 }
 
-func (e *Reservation) Close() error {
+func (e *Reservation) Close() error { return e.finish(true) }
+
+func (e *Reservation) Release() error { return e.finish(false) }
+
+func (e *Reservation) finish(revoke bool) error {
 	r := e.registry
 	r.mu.Lock()
 	if r.entries[e.node] != e {
 		r.mu.Unlock()
 		return nil
 	}
-	e.revoked = true
+	if revoke {
+		e.revoked = true
+	}
 	if e.closing {
 		r.mu.Unlock()
 		<-e.done

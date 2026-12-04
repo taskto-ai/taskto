@@ -549,3 +549,29 @@ func TestAConnectionThatEndsOnItsOwnIsSeenWithoutTheRequestEnding(t *testing.T) 
 	}
 	_ = ctx
 }
+
+type selfReleasingCloser struct{ entry *Reservation }
+
+func (c *selfReleasingCloser) Close() error {
+	go func() { _ = c.entry.Release() }()
+	time.Sleep(50 * time.Millisecond)
+	return nil
+}
+
+func TestAWorkerEndingItsOwnTunnelDoesNotRefuseTheReplacementBeingMade(t *testing.T) {
+	r := NewRegistry()
+	defer func() { _ = r.Close() }()
+	old, _, err := r.Reserve(1, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !old.Join(&selfReleasingCloser{entry: old}) {
+		t.Fatal("join failed")
+	}
+	if _, _, err := r.Reserve(1, 1, old); err != nil {
+		t.Fatalf("the replacement was refused: %v", err)
+	}
+	if r.Current(1) == nil || r.Current(1) == old {
+		t.Fatal("the replacement was not installed")
+	}
+}

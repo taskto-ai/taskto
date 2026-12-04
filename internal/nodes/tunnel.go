@@ -233,7 +233,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			select {
 			case <-entry.done:
 			case <-r.Context().Done():
-				_ = entry.Close()
+				_ = entry.Release()
 			}
 		}}.ServeHTTP(w, r)
 		if !joined {
@@ -286,7 +286,7 @@ func (s *Service) reserve(ctx context.Context, node, user int64) (*Reservation, 
 
 func (s *Service) serve(base context.Context, e *Reservation) {
 	defer s.work.Done()
-	defer func() { _ = e.Close() }()
+	defer func() { _ = e.Release() }()
 	select {
 	case <-e.joined:
 	case <-e.done:
