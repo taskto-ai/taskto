@@ -25,6 +25,8 @@ type NodeList struct {
 
 type PairedNode struct {
 	NodeID     int64  `json:"node_id"`
+	UserID     int64  `json:"user_id"`
+	Identity   string `json:"identity"`
 	Credential string `json:"credential"`
 	Phrase     string `json:"phrase"`
 }

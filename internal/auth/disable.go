@@ -155,6 +155,7 @@ func (s *Service) setDisabled(ctx context.Context, workspaceID, by, userID int64
 	})
 	if err == nil && disable {
 		s.endLive(userID, "")
+		s.accountEnded(userID)
 	}
 	return err
 }

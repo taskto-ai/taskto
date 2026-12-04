@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"database/sql"
@@ -27,6 +28,7 @@ const (
 	tunnelTouchEvery  = time.Minute
 	tunnelPingAfter   = 30 * time.Second
 	tunnelPingWait    = 10 * time.Second
+	tunnelUpgradeWait = 15 * time.Second
 	maxUpgrades       = 64
 	credentialLength  = 43
 )
@@ -68,7 +70,7 @@ func (s *Service) Close() error {
 	return err
 }
 
-func (s *Service) Client(user, node int64) *http.ClientConn { return s.reg.Client(user, node) }
+func (s *Service) Client(user, node int64) *NodeClient { return s.reg.Client(user, node) }
 
 func nodeCredential(r *http.Request) (string, bool) {
 	values := r.Header.Values("Authorization")
@@ -85,19 +87,36 @@ func nodeCredential(r *http.Request) (string, bool) {
 	return value, true
 }
 
-func (s *Service) connectable(ctx context.Context, credential string) (int64, int64, error) {
+func (s *Service) connectable(ctx context.Context, credential string) (int64, int64, string, error) {
 	var id, user int64
-	err := s.db.QueryRowContext(ctx, `SELECT id,user_id FROM nodes WHERE credential_hash=? AND `+nodeLive, s.key.MAC("node credential v1", []byte(credential))).Scan(&id, &user)
+	var identity string
+	err := s.db.QueryRowContext(ctx, `SELECT id,user_id,identity FROM nodes WHERE credential_hash=? AND `+nodeLive, s.key.MAC("node credential v1", []byte(credential))).Scan(&id, &user, &identity)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, ErrRefused
+		return 0, 0, "", ErrRefused
 	}
-	return id, user, err
+	return id, user, identity, err
 }
 
 func (s *Service) alive(ctx context.Context, node, user int64) bool {
 	var one int
 	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE id=? AND user_id=? AND `+nodeLive, node, user).Scan(&one)
 	return !errors.Is(err, sql.ErrNoRows)
+}
+
+func (s *Service) EndUser(user int64) {
+	for _, e := range s.reg.ForUser(user) {
+		_ = e.Close()
+	}
+}
+
+func (s *Service) Recheck(user int64) {
+	for _, e := range s.reg.ForUser(user) {
+		var one int
+		err := s.db.QueryRowContext(context.Background(), `SELECT 1 FROM nodes WHERE id=? AND user_id=? AND `+nodeLive, e.node, e.user).Scan(&one)
+		if err != nil {
+			_ = e.Close()
+		}
+	}
 }
 
 func (s *Service) touch(ctx context.Context, node, user int64, address string) error {
@@ -108,7 +127,11 @@ func (s *Service) touch(ctx context.Context, node, user int64, address string) e
 	return exactlyOne(s.db.ExecContext(ctx, query, args...))
 }
 
-func fetchHealth(ctx context.Context, cc *http.ClientConn, wait time.Duration) error {
+type roundTripper interface {
+	RoundTrip(*http.Request) (*http.Response, error)
+}
+
+func fetchHealth(ctx context.Context, cc roundTripper, wait time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://node/health", nil)
@@ -180,7 +203,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			return
 		}
 		defer s.work.Done()
-		node, user, ok := s.nodeRequest(w, r, limit)
+		node, user, identity, ok := s.nodeRequest(w, r, limit)
 		if !ok {
 			return
 		}
@@ -199,7 +222,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			apierr.Write(w, http.StatusUpgradeRequired, apierr.CodeNodeProtocol, "unsupported protocol")
 			return
 		}
-		entry, ticket, err := s.reserve(r.Context(), node, user)
+		entry, ticket, err := s.reserve(r.Context(), node, user, identity)
 		if err != nil {
 			nodeFail(w, err)
 			return
@@ -226,7 +249,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			return
 		}
 		defer s.work.Done()
-		node, _, ok := s.nodeRequest(w, r, limit)
+		node, _, _, ok := s.nodeRequest(w, r, limit)
 		if !ok {
 			return
 		}
@@ -255,8 +278,20 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 		}
 		s.at("claimed")
 		joined := false
+		stop := make(chan struct{})
+		defer close(stop)
+		defer func() {
+			if !joined {
+				entry.Unclaim()
+			}
+		}()
 		websocket.Server{Handler: func(ws *websocket.Conn) {
 			joined = true
+			if ws.SetDeadline(time.Time{}) != nil {
+				_ = ws.Close()
+				joined = false
+				return
+			}
 			conn := newTunnelConn(ws)
 			ok := entry.Join(conn)
 			release()
@@ -269,11 +304,36 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			case <-r.Context().Done():
 				_ = entry.Release()
 			}
-		}}.ServeHTTP(w, r)
-		if !joined {
-			entry.Unclaim()
-		}
+		}}.ServeHTTP(deadlineHijacker{ResponseWriter: w, wait: s.upgradeWait, ctx: r.Context(), ended: entry.done, stop: stop}, r)
 	})
+}
+
+type deadlineHijacker struct {
+	http.ResponseWriter
+	wait  time.Duration
+	ctx   context.Context
+	ended <-chan struct{}
+	stop  <-chan struct{}
+}
+
+func (h deadlineHijacker) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := h.ResponseWriter.(http.Hijacker).Hijack()
+	if err != nil {
+		return nil, nil, err
+	}
+	if conn.SetDeadline(time.Now().Add(h.wait)) != nil {
+		_ = conn.Close()
+	}
+	go func() {
+		select {
+		case <-h.ended:
+		case <-h.ctx.Done():
+		case <-h.stop:
+			return
+		}
+		_ = conn.SetDeadline(time.Now())
+	}()
+	return conn, rw, nil
 }
 
 func shuttingDown(w http.ResponseWriter) {
@@ -281,32 +341,32 @@ func shuttingDown(w http.ResponseWriter) {
 	http.Error(w, "shutting down", http.StatusServiceUnavailable)
 }
 
-func (s *Service) nodeRequest(w http.ResponseWriter, r *http.Request, limit *ratelimit.Limiter) (int64, int64, bool) {
+func (s *Service) nodeRequest(w http.ResponseWriter, r *http.Request, limit *ratelimit.Limiter) (int64, int64, string, bool) {
 	for _, origin := range r.Header.Values("Origin") {
 		if r.Method == http.MethodPost || origin != "" {
 			nodeFail(w, ErrRefused)
-			return 0, 0, false
+			return 0, 0, "", false
 		}
 	}
 	if _, key := clientAddr(r); !takeSlot(limit, key) {
 		apierr.Write(w, http.StatusTooManyRequests, apierr.CodeBadRequest, "too many requests")
-		return 0, 0, false
+		return 0, 0, "", false
 	}
 	credential, ok := nodeCredential(r)
 	if !ok {
 		nodeFail(w, ErrRefused)
-		return 0, 0, false
+		return 0, 0, "", false
 	}
-	node, user, err := s.connectable(r.Context(), credential)
+	node, user, identity, err := s.connectable(r.Context(), credential)
 	if err != nil {
 		nodeFail(w, err)
-		return 0, 0, false
+		return 0, 0, "", false
 	}
 	s.at("authenticated")
-	return node, user, true
+	return node, user, identity, true
 }
 
-func (s *Service) reserve(ctx context.Context, node, user int64) (*Reservation, string, error) {
+func (s *Service) reserve(ctx context.Context, node, user int64, identity string) (*Reservation, string, error) {
 	var replace *Reservation
 	if current := s.reg.Current(node); current != nil {
 		cc := current.Client()
@@ -315,7 +375,7 @@ func (s *Service) reserve(ctx context.Context, node, user int64) (*Reservation, 
 		}
 		replace = current
 	}
-	return s.reg.Reserve(node, user, replace)
+	return s.reg.ReserveFor(node, user, identity, replace)
 }
 
 func (s *Service) serve(base context.Context, e *Reservation) {
@@ -352,7 +412,7 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 	}
 	defer cc.Close()
 	health := make(chan error, 1)
-	go func() { health <- fetchHealth(ctx, cc, s.health) }()
+	go func() { health <- fetchHealth(ctx, &NodeClient{conn: cc, identity: e.identity}, s.health) }()
 	tick := time.NewTicker(s.poll)
 	defer tick.Stop()
 	lastTouch := s.now()

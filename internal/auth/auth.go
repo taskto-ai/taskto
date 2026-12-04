@@ -93,6 +93,8 @@ type Service struct {
 	memberHooks  []MemberHook
 	zoneHooks    []TimeZoneHook
 	enabledHooks []TimeZoneHook
+	endedHooks   []func(userID int64)
+	removedHooks []func(userID int64)
 }
 
 func (s *Service) at(point string) {
@@ -104,6 +106,24 @@ func (s *Service) at(point string) {
 type MemberHook func(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) error
 
 func (s *Service) OnMemberAdded(h MemberHook) { s.memberHooks = append(s.memberHooks, h) }
+
+func (s *Service) OnAccountEnded(h func(userID int64)) { s.endedHooks = append(s.endedHooks, h) }
+
+func (s *Service) OnMembershipRemoved(h func(userID int64)) {
+	s.removedHooks = append(s.removedHooks, h)
+}
+
+func (s *Service) accountEnded(userID int64) {
+	for _, h := range s.endedHooks {
+		h(userID)
+	}
+}
+
+func (s *Service) membershipRemoved(userID int64) {
+	for _, h := range s.removedHooks {
+		h(userID)
+	}
+}
 
 func New(sqlDB *sql.DB, opts Options) *Service {
 	if opts.SessionTTL == 0 {

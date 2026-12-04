@@ -31,7 +31,15 @@ func (m supervisorMetadata) fingerprint() string {
 }
 
 func readSupervisorMetadataAt(path string) (supervisorMetadata, error) {
-	var result supervisorMetadata
+	data, err := readRootFileAt(path, supervisorMetadataLimit)
+	if err != nil {
+		return supervisorMetadata{}, err
+	}
+	return decodeSupervisorMetadata(data)
+}
+
+func readRootFileAt(path string, limit int) ([]byte, error) {
+	var result []byte
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
 		return result, errors.New("invalid supervisor metadata path")
 	}
@@ -65,14 +73,14 @@ func readSupervisorMetadataAt(path string) (supervisorMetadata, error) {
 	if err := unix.Fstat(fd, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != 0 || st.Mode&0022 != 0 {
 		return result, errors.New("untrusted supervisor metadata file")
 	}
-	data, err := io.ReadAll(io.LimitReader(file, supervisorMetadataLimit+1))
+	data, err := io.ReadAll(io.LimitReader(file, int64(limit)+1))
 	if err != nil {
 		return result, fmt.Errorf("read supervisor metadata: %w", err)
 	}
-	if len(data) > supervisorMetadataLimit {
+	if len(data) > limit {
 		return result, errors.New("supervisor metadata too large")
 	}
-	return decodeSupervisorMetadata(data)
+	return data, nil
 }
 
 func decodeSupervisorMetadata(data []byte) (supervisorMetadata, error) {

@@ -484,7 +484,7 @@ func (s *Service) setRole(ctx context.Context, workspaceID, userID int64, role R
 }
 
 func (s *Service) removeMember(ctx context.Context, workspaceID, userID int64) error {
-	return s.write(ctx, func(tx *sql.Tx) error {
+	err := s.write(ctx, func(tx *sql.Tx) error {
 		if err := EnsureActorEnabled(ctx, tx); err != nil {
 			return err
 		}
@@ -538,6 +538,10 @@ func (s *Service) removeMember(ctx context.Context, workspaceID, userID int64) e
 		}
 		return nil
 	})
+	if err == nil {
+		s.membershipRemoved(userID)
+	}
+	return err
 }
 
 type cascaded struct {
