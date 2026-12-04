@@ -440,10 +440,10 @@ A paired computer's worker is a fourth way to build the same worker, `cliworker.
   or a missing key is refused) answers `200` with the sign-in; `GET /logins/{user}/{cli}` answers `200` with it;
   `DELETE /logins/{user}/{cli}` and `POST /logins/{user}/{cli}/code` (body `{code}`) answer `204`;
   `GET /status/{user}/{cli}` answers `200` with `{logged_in, method}` (an account the node does not know
-  yet is signed out, and nothing is created); `POST /logout` (the start's body) answers `204`. The CLI is
+  yet is signed out, and so is a slot that has no folder yet: nothing is created); `POST /logout` (the start's body) answers `204`. The CLI is
   claude, codex or grok and the slot a personal one; `slot` is a query key that is absent for the default
   slot. **The attempt:** a sign-in's number is its start time in nanoseconds, never given twice by one worker
-  (a later start is at least one nanosecond after the last one, whatever the clock does). A code or a
+  (a later start is at least one nanosecond after the last one, and after the Unix epoch, whatever the clock does). A code or a
   cancel names it (`attempt=` in the query, required, a canonical positive number), so one that was
   delayed on the way cannot reach a newer sign-in of the same slot: it finds no sign-in (`404 no_login`)
   and touches nothing. A poll may leave it out (it reads the slot's current sign-in, so a finished
@@ -451,8 +451,9 @@ A paired computer's worker is a fourth way to build the same worker, `cliworker.
   `404 no_login` for any other. The strict client sends the attempt it pinned at the start, sends no code
   or cancel without one, and refuses a poll reply that describes another attempt. **What 204 means:**
   for a code, the whole line was written to that attempt's pipe; for a cancel, the stop is committed and
-  no more input is admitted. The slot stays that sign-in's until its process group is gone (a start
-  meanwhile gets the same sign-in back, so no second helper runs for the slot). A code is checked on the
+  no more input is admitted. The slot stays that sign-in's until its process group is gone and its record
+  is removed (a start meanwhile gets the same sign-in back, so no second helper runs for the slot); a
+  start whose request ended while it waited for the node starts nothing and answers nothing. A code is checked on the
   node (1 to 512 printable characters) before it is written, and the write holds no lock a poll, a
   stop or `StopAll` needs. **Processes:** the helper publishes `login-<cli>-<slot>-<n>.pid` before it
   execs the login CLI, and the same for the status run after a sign-in, `GET /status` and a logout CLI,
@@ -460,10 +461,9 @@ A paired computer's worker is a fourth way to build the same worker, `cliworker.
   be published means no CLI. The post-login status run ends with a cancel or the grace stop. **What is
   shown:** every reply is made showable (a link of at most 2048 bytes, `https`, with a host and no
   space; a code of at most 256; a message of at most 4096; a method of at most 64, all valid text),
-  a waiting sign-in that cannot show its link or code is `failed` with fixed words, and the helper's
-  own message (which can hold a path) never reaches the server. A sign-in before any turn works for the
-  paired account and binds nothing. Limits: `GET /status` provisions the slot's folders and settings as the
-  container worker's does; a CLI that prints `{}` for its status reads as signed out (the same on
+  a waiting sign-in that cannot show its link or code is `failed` with no words (the web app has its own) and is stopped, so a new start makes a new sign-in, and the helper's
+  own message (which can hold a path) never reaches the server. A logout also drops the slot's finished sign-in, so a poll after it finds `404 no_login`. A sign-in before any turn works for the
+  paired account and binds nothing. Limits: a CLI that prints `{}` for its status reads as signed out (the same on
   `main`); a link or code cut at a read boundary is kept as it was read (the same on `main`);
   a status or logout helper is not stopped by `StopAll`, and `Close` does not wait for it.
 - `allow_all` runs as `ask` with a notice unless the person turned "never ask" on at that computer.

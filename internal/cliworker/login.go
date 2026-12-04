@@ -125,6 +125,10 @@ type loginKey struct {
 }
 
 func (w *Worker) StartLogin(a cliowner.Account, cli CLI, slot Slot) (*Login, error) {
+	return w.startLogin(context.Background(), a, cli, slot)
+}
+
+func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI, slot Slot) (*Login, error) {
 	if !cli.Valid() || !slot.Valid() || slot.Shared() {
 		return nil, fmt.Errorf("invalid CLI or account")
 	}
@@ -150,9 +154,17 @@ func (w *Worker) StartLogin(a cliowner.Account, cli CLI, slot Slot) (*Login, err
 		w.mu.Unlock()
 		return old, nil
 	}
+	if err := request.Err(); err != nil {
+		w.mu.Unlock()
+		return nil, err
+	}
 	started := loginClock().UTC()
-	if !started.After(w.lastLogin) {
-		started = w.lastLogin.Add(time.Nanosecond)
+	floor := w.lastLogin
+	if floor.Before(time.Unix(0, 0)) {
+		floor = time.Unix(0, 0)
+	}
+	if !started.After(floor) {
+		started = floor.Add(time.Nanosecond)
 	}
 	w.lastLogin = started
 	ctx, cancel := context.WithTimeout(context.Background(), loginTimeout)
@@ -242,6 +254,15 @@ func (w *Worker) CancelLogin(a cliowner.Account, cli CLI, slot Slot) {
 	}
 }
 
+func (l *Login) unshowable() {
+	l.mu.Lock()
+	if l.info.State == LoginWaiting {
+		l.info.State, l.info.URL, l.info.Code, l.info.Message = LoginFailed, "", "", ""
+	}
+	l.mu.Unlock()
+	l.cancel()
+}
+
 func (l *Login) stop() {
 	l.mu.Lock()
 	if !l.info.State.Final() {
@@ -293,7 +314,7 @@ func (w *Worker) runLogin(ctx context.Context, l *Login, bin string) {
 		return
 	}
 	defer w.trackGroup(cmd.Process.Pid, l.acct.id, l.cli, l.slot)()
-	defer w.removeRecord(record, cmd.Process.Pid)
+	defer w.holdUntilRecordGone(record, cmd.Process.Pid)
 	if _, err := stdin.Write(header); err != nil {
 		finish(LoginFailed, w.loginFailure("the CLI could not start", err))
 		_ = signalGroup(cmd.Process.Pid, sigKill)
@@ -689,6 +710,9 @@ func (w *Worker) removeSlot(ctx context.Context, a cliowner.Account, cli CLI, sl
 	}
 	if err := json.Unmarshal(bytes.TrimSpace(out), &done); err != nil {
 		return false, errors.New("invalid removal output")
+	}
+	if w.node != nil && signOut {
+		w.forgetLogin(loginKey{acct.id, cli, slot})
 	}
 	return done.Removed, nil
 }

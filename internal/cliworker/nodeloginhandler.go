@@ -3,8 +3,10 @@ package cliworker
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"unicode"
@@ -12,8 +14,6 @@ import (
 
 	"taskto.ai/taskto/internal/cliowner"
 )
-
-const loginNotShown = "the sign-in link or code could not be shown"
 
 type nodeLoginBody struct {
 	User *int64 `json:"user"`
@@ -35,7 +35,7 @@ func showableLogin(i LoginInfo) LoginInfo {
 		i.Code = ""
 	}
 	if i.State == LoginWaiting && (i.URL == "" || (i.CLI != Claude && i.Code == "")) {
-		i.State, i.URL, i.Code, i.Message = LoginFailed, "", "", loginNotShown
+		i.State, i.URL, i.Code, i.Message = LoginFailed, "", "", ""
 	}
 	return i
 }
@@ -62,15 +62,24 @@ func (w *Worker) nodeLoginOf(a cliowner.Account, cli CLI, slot Slot, attempt int
 	return l, nil
 }
 
-func (w *Worker) NodeStartLogin(a cliowner.Account, cli CLI, slot Slot) (LoginInfo, error) {
+func (w *Worker) NodeStartLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) (LoginInfo, error) {
 	if err := w.nodeLoginAccess(a); err != nil {
 		return LoginInfo{}, err
 	}
-	l, err := w.StartLogin(a, cli, slot)
+	l, err := w.startLogin(ctx, a, cli, slot)
 	if err != nil {
 		return LoginInfo{}, err
 	}
-	return showableLogin(l.Info()), nil
+	return shownLogin(l), nil
+}
+
+func shownLogin(l *Login) LoginInfo {
+	info := l.Info()
+	shown := showableLogin(info)
+	if info.State == LoginWaiting && shown.State == LoginFailed {
+		l.unshowable()
+	}
+	return shown
 }
 
 func (w *Worker) NodeLogin(a cliowner.Account, cli CLI, slot Slot, attempt int64) (LoginInfo, error) {
@@ -78,7 +87,7 @@ func (w *Worker) NodeLogin(a cliowner.Account, cli CLI, slot Slot, attempt int64
 	if err != nil {
 		return LoginInfo{}, err
 	}
-	return showableLogin(l.Info()), nil
+	return shownLogin(l), nil
 }
 
 func (w *Worker) NodeSubmitLoginCode(a cliowner.Account, cli CLI, slot Slot, attempt int64, code string) error {
@@ -105,7 +114,14 @@ func (w *Worker) NodeStatus(ctx context.Context, a cliowner.Account, cli CLI, sl
 	if w.cfg.Bins[cli] == "" {
 		return AuthStatus{}, ErrUnavailable
 	}
-	if _, err := w.resolve(a, false); errors.Is(err, ErrUnknownAccount) {
+	acct, err := w.resolve(a, false)
+	if errors.Is(err, ErrUnknownAccount) {
+		return AuthStatus{}, nil
+	}
+	if err != nil {
+		return AuthStatus{}, err
+	}
+	if _, err := os.Lstat(w.cfg.Layout.Home(acct.home).ConfigOf(cli, slot)); errors.Is(err, fs.ErrNotExist) {
 		return AuthStatus{}, nil
 	}
 	return w.Status(ctx, a, cli, slot)
@@ -201,10 +217,12 @@ func (s *nodeServer) startLogin(rw http.ResponseWriter, r *http.Request, _ strin
 	}
 	var info LoginInfo
 	if err == nil {
-		info, err = s.w.NodeStartLogin(a, cli, slot)
+		info, err = s.w.NodeStartLogin(r.Context(), a, cli, slot)
 	}
 	if err != nil {
-		refuseNode(rw, err)
+		if r.Context().Err() == nil {
+			refuseNode(rw, err)
+		}
 		return
 	}
 	reply(rw, info)

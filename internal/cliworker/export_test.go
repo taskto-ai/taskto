@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"sync"
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
@@ -233,4 +234,28 @@ func (l *Login) CloseInputForTest() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	_ = l.stdin.Close()
+}
+
+type blockedInput struct {
+	real    io.WriteCloser
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (b *blockedInput) Write(p []byte) (int, error) {
+	b.once.Do(func() { close(b.entered) })
+	<-b.release
+	return len(p), nil
+}
+
+func (b *blockedInput) Close() error { return b.real.Close() }
+
+func (l *Login) BlockInputForTest() (entered <-chan struct{}, release func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b := &blockedInput{real: l.stdin, entered: make(chan struct{}), release: make(chan struct{})}
+	l.stdin = b
+	var once sync.Once
+	return b.entered, func() { once.Do(func() { close(b.release) }) }
 }

@@ -304,3 +304,26 @@ func TestAContainerWorkersLoginsAndStatusRunsLeaveNoNodeRecords(t *testing.T) {
 		t.Fatalf("message %q", info.Message)
 	}
 }
+
+func TestAContainerWorkersHelpersSeeNoNodeRecordWhileTheyRun(t *testing.T) {
+	h := newHarness(t, nil)
+	dirs := h.user(t, 1, cliworker.Claude, clitest.Scenario{RecordsDir: filepath.Join(h.layout.Root, ".worker")}, false)
+	l, err := h.w.StartLogin(acct(1), cliworker.Claude, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.w.Status(context.Background(), acct(1), cliworker.Claude, ""); err != nil {
+		t.Fatal(err)
+	}
+	calls := clitest.AuthCalls(t, dirs.Config(cliworker.Claude))
+	if len(calls) < 2 {
+		t.Fatalf("calls = %+v", calls)
+	}
+	for _, c := range calls {
+		if len(c.Records) != 0 {
+			t.Fatalf("a container helper saw the records %v", c.Records)
+		}
+	}
+	h.w.CancelLogin(acct(1), cliworker.Claude, "")
+	waitLogin(t, l)
+}

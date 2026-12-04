@@ -393,7 +393,7 @@ func TestNodeBoundToAnotherAccountRefusesItsLogins(t *testing.T) {
 	if _, err := h.w.StartNode(nspec("t", 1, cliworker.Codex, "go")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.w.NodeStartLogin(nacct(2), cliworker.Claude, ""); !errors.Is(err, cliworker.ErrUnknownAccount) {
+	if _, err := h.w.NodeStartLogin(t.Context(), nacct(2), cliworker.Claude, ""); !errors.Is(err, cliworker.ErrUnknownAccount) {
 		t.Fatalf("a login of another account: %v", err)
 	}
 }

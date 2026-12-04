@@ -66,3 +66,31 @@ func TestNodeMountedLoginRoutesAnswerTheStrictClient(t *testing.T) {
 		})
 	}
 }
+
+func TestNodeMountedLoginRoutesNeverReachTheWorkerForAnotherIdentity(t *testing.T) {
+	paths := []struct{ method, path string }{
+		{http.MethodPost, "/logins"},
+		{http.MethodGet, "/logins/7/claude"},
+		{http.MethodDelete, "/logins/7/claude"},
+		{http.MethodPost, "/logins/7/claude/code"},
+		{http.MethodGet, "/status/7/claude"},
+		{http.MethodPost, "/logout"},
+	}
+	stranger := map[string]string{"X-Taskto-Identity": "fedcba9876543210fedcba9876543210"}
+	for name := range turnOptionVariants(nil) {
+		t.Run(name, func(t *testing.T) {
+			turns := &recordingTurns{}
+			link, _ := serveOptions(t, turnOptionVariants(turns)[name])
+			for _, p := range paths {
+				for who, headers := range map[string]map[string]string{"another identity": stranger, "no identity": nil} {
+					if status, _ := link.doWith(t, p.method, p.path, "", headers); status == http.StatusNoContent || turns.count() != 0 {
+						t.Errorf("%s %s with %s: %d, reached the worker %d times", p.method, p.path, who, status, turns.count())
+					}
+				}
+			}
+			if status, _ := link.doWith(t, http.MethodPost, "/logout", "", pairedHeaders); status != http.StatusNoContent || turns.count() != 1 {
+				t.Errorf("the paired identity: %d, reached the worker %d times", status, turns.count())
+			}
+		})
+	}
+}

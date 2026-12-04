@@ -46,7 +46,7 @@ func TestEveryReplyOfANodeLoginIsShowable(t *testing.T) {
 			if got.State != tc.state || got.URL != tc.url || got.Code != tc.code {
 				t.Fatalf("got %+v", got)
 			}
-			if tc.failed && got.Message != loginNotShown {
+			if tc.failed && got.Message != "" {
 				t.Fatalf("message = %q", got.Message)
 			}
 			if err := got.CheckNode(tc.in.CLI, tc.in.Slot); err != nil {
