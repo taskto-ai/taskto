@@ -30,7 +30,7 @@ var limitWindows = map[string]bool{
 
 var eventTypes = map[EventType]bool{
 	EventSession: true, EventText: true, EventThinking: true, EventTool: true, EventUsage: true,
-	EventNotice: true, EventPermission: true, EventLoginRequired: true, EventInterrupted: true, EventDone: true,
+	EventNotice: true, EventPermission: true, EventLoginRequired: true, EventDone: true,
 }
 
 var doneStatuses = map[Status]bool{StatusOK: true, StatusFailed: true, StatusLoginRequired: true, StatusStopped: true}

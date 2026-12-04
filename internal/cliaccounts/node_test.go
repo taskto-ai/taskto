@@ -43,6 +43,10 @@ type realNode struct {
 	badHealth bool
 	enter     func(r *http.Request)
 	tamper    func(rw http.ResponseWriter, r *http.Request) bool
+	boot      string
+	osName    string
+	scenario  clitest.Scenario
+	bins      map[cliworker.CLI]string
 }
 
 func (n *realNode) serve(rw http.ResponseWriter, r *http.Request) {
@@ -50,7 +54,7 @@ func (n *realNode) serve(rw http.ResponseWriter, r *http.Request) {
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	n.mu.Lock()
 	n.seen = append(n.seen, seenRequest{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Clone(), body})
-	enter, tamper := n.enter, n.tamper
+	enter, tamper, handler := n.enter, n.tamper, n.handler
 	n.mu.Unlock()
 	if r.Method == http.MethodGet && r.URL.Path == "/health" {
 		n.health(rw)
@@ -62,7 +66,7 @@ func (n *realNode) serve(rw http.ResponseWriter, r *http.Request) {
 	if tamper != nil && tamper(rw, r) {
 		return
 	}
-	n.handler.ServeHTTP(rw, r)
+	handler.ServeHTTP(rw, r)
 }
 
 func (n *realNode) health(rw http.ResponseWriter) {
@@ -78,7 +82,9 @@ func (n *realNode) health(rw http.ResponseWriter) {
 	}
 	n.mu.Unlock()
 	rw.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(rw).Encode(cliworker.NodeHealth{Version: "v1", Protocol: 1, OS: "linux", Arch: "amd64", Boot: "boot1", CLIs: clis})
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	_ = json.NewEncoder(rw).Encode(cliworker.NodeHealth{Version: "v1", Protocol: 1, OS: n.osName, Arch: "amd64", Boot: n.boot, CLIs: clis})
 }
 
 func (n *realNode) requests() []seenRequest {
@@ -112,35 +118,56 @@ func (n *realNode) remote() *cliworker.Remote {
 	}})
 }
 
-func (e *turnEnv) realNode(user int64, scenario clitest.Scenario) *realNode {
-	e.t.Helper()
-	n := &realNode{e: e, t: e.t, user: user, dirs: map[cliworker.CLI]cliworker.Dirs{}}
-	cfg := cliworker.Config{Bins: map[cliworker.CLI]string{}, Path: "/usr/bin:/bin", StopGrace: time.Second}
-	for name, path := range clitest.Install(e.t, e.t.TempDir()) {
-		cfg.Bins[cliworker.CLI(name)] = path
-	}
-	cfg.Node = &cliworker.NodeMode{StateDir: e.t.TempDir(), WorkDir: e.t.TempDir()}
+func (n *realNode) spawn() {
+	n.t.Helper()
+	cfg := cliworker.Config{Bins: n.bins, Path: "/usr/bin:/bin", StopGrace: time.Second}
+	cfg.Node = &cliworker.NodeMode{StateDir: n.t.TempDir(), WorkDir: n.t.TempDir()}
 	w, err := cliworker.New(cfg)
 	if err != nil {
-		e.t.Fatal(err)
+		n.t.Fatal(err)
 	}
-	e.t.Cleanup(w.Close)
+	n.t.Cleanup(w.Close)
 	n.w = w
-	n.acct = cliowner.Account{User: user, Identity: e.identity(user)}
 	for _, cli := range []cliworker.CLI{cliworker.Claude, cliworker.Codex} {
 		d, err := w.AccountDirs(n.acct, cli, "")
 		if err != nil {
-			e.t.Fatal(err)
+			n.t.Fatal(err)
 		}
-		clitest.SignIn(e.t, string(cli), d.Config(cli))
-		clitest.WriteScenario(e.t, d.Config(cli), scenario)
+		clitest.SignIn(n.t, string(cli), d.Config(cli))
+		clitest.WriteScenario(n.t, d.Config(cli), n.scenario)
 		n.dirs[cli] = d
 	}
 	h, err := cliworker.NewNodeHandler(w, n.acct)
 	if err != nil {
-		e.t.Fatal(err)
+		n.t.Fatal(err)
 	}
+	n.mu.Lock()
 	n.handler = h
+	n.mu.Unlock()
+}
+
+func (n *realNode) restart(boot string) {
+	n.t.Helper()
+	n.spawn()
+	n.mu.Lock()
+	n.boot = boot
+	n.mu.Unlock()
+}
+
+func (n *realNode) setBoot(boot, osName string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.boot, n.osName = boot, osName
+}
+
+func (e *turnEnv) realNode(user int64, scenario clitest.Scenario) *realNode {
+	e.t.Helper()
+	n := &realNode{e: e, t: e.t, user: user, dirs: map[cliworker.CLI]cliworker.Dirs{}, boot: "boot1", osName: "linux", scenario: scenario, bins: map[cliworker.CLI]string{}}
+	for name, path := range clitest.Install(e.t, e.t.TempDir()) {
+		n.bins[cliworker.CLI(name)] = path
+	}
+	n.acct = cliowner.Account{User: user, Identity: e.identity(user)}
+	n.spawn()
 	n.srv = httptest.NewServer(http.HandlerFunc(n.serve))
 	e.t.Cleanup(n.srv.Close)
 	n.id = e.addNode(user, e.ws, "Laptop")

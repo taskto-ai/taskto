@@ -191,8 +191,12 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		return
 	}
 	if found {
+		var ok bool
 		if sp := t.Spec(); sp.User != p.User || sp.Conversation != p.Conversation || sp.CLI != req.CLI {
 			fail(cliworker.StatusFailed, "this turn belongs to another conversation")
+			return
+		}
+		if t, ok = s.mendLost(r.Context(), out, p, req, t); !ok {
 			return
 		}
 		rev, owned := s.revisionAfter(r.Context(), p, id, *req.ModelRevision)
@@ -270,6 +274,29 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		out.write(cliworker.Event{Type: cliworker.EventNotice, Text: notice})
 	}
 	s.chain(r.Context(), out, p, req, id, t, rev, false, true)
+}
+
+func (s *Service) mendLost(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, t Turn) (Turn, bool) {
+	lost, ok := lostRow(t)
+	if !ok {
+		return t, true
+	}
+	next, err := s.replaceLost(ctx, p, req, lost)
+	switch {
+	case err == nil:
+		out.write(cliworker.Event{Type: cliworker.EventInterrupted, Text: "the previous run of this turn was interrupted by a restart; resuming"})
+		return next, true
+	case errors.Is(err, errTurnStopped):
+		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusStopped})
+	case errors.Is(err, errNoReplacement):
+		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: lostText})
+	case errors.Is(err, ErrNodeOffline), errors.Is(err, errNodeGone), errors.Is(err, errNodeRefused):
+		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: err.Error()})
+	default:
+		slog.ErrorContext(ctx, "cli turn: a lost turn could not be replaced", "turn", lost.turnID, "err", err)
+		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: "the turn could not be resumed on your computer"})
+	}
+	return nil, false
 }
 
 func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, id string, spec cliworker.TurnSpec) (Turn, bool, error) {
@@ -465,6 +492,10 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		}
 		notice := s.switchNotice(nextID)
 		if found {
+			var ok bool
+			if next, ok = s.mendLost(ctx, out, p, req, next); !ok {
+				return
+			}
 			recorded, written := s.revisionAfter(ctx, p, nextID, rev)
 			if !written && t.Spec().CLI != next.Spec().CLI {
 				if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.Spec().CLI, rev); err != nil {
@@ -748,8 +779,9 @@ func modelRefusal(err error) string {
 }
 
 type choice struct {
-	row    row
-	shared *sharedRow
+	row      row
+	shared   *sharedRow
+	replaces *nodeRow
 }
 
 func (s *Service) pick(ctx context.Context, p conversations.Principal, cli cliworker.CLI) (choice, string, error) {
@@ -1004,6 +1036,9 @@ func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, 
 	for failures := 0; ; {
 		events, done, err := t.Wait(ctx, seen)
 		if err != nil {
+			if errors.Is(err, errTurnLost) {
+				return
+			}
 			if failures++; failures > 5 || ctx.Err() != nil {
 				return
 			}

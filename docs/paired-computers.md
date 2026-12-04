@@ -721,8 +721,8 @@ nowhere else:
   its one-user rule (`TestAComputerTurnNeedsNoServerCLI`).
 - Reading a turn goes by its row, not the node's word: an ended row replays its recorded end and
   asks no one (`TestReplayOfAnEndedTurnStartsNothing`, `TestAnEndedRowReplaysWithTheDirectoryGone...`);
-  an open row whose computer is offline answers `503 cli_node_offline` and starts nothing
-  (`TestReplayWithTheComputerOfflineIs503`); past its deadline it ends `expired` first
+  an open row whose computer is offline is held for the wait budget below and starts nothing
+  (`TestReplayWithTheComputerOfflineWaitsForIt`, `TestAnOpenRowWithNoDirectoryIsFoundAndWaitsForIt`); past its deadline it ends `expired` first
   (`TestAnExpiredRowEndsEvenWithTheComputerOffline`); a computer that does not know the turn, or a page
   the server refuses, ends it terminally with the stop still owed (`TestAnUnknownTurnEndsTheRowTerminally`,
   `TestAForgedPageEndsTheTurn`); a page that arrives after the row ended is dropped
@@ -746,14 +746,80 @@ nowhere else:
 - Every method of the strict client accepts only its own status and only a strict client
   (`TestEachNodeMethodAcceptsOnlyItsOwnStatus`, `TestEveryNodeMethodRefusesAContainerRemote`).
 
-Limits of this part, for the slices after it: a replay after the server restarted ends a computer's open
-turn only at its deadline or by the computer's answer (a replacement execution and the node's boot id are
-the durability slice's); a stop that could not be sent is not retried until the reaper of that slice; the
-session a guard checks is the one in `cli_sessions` and a crash after the final page was recorded loses
-that page's session, usage and Reconnect; a computer that answers with a 404 of its own is read as not
-having the turn; a root turn named `x-s1` shares its worker id with the first successor of `x`, as it
-does for the server's worker; and the health cache is not tied to a connection. There are no taskto tools
-on a computer yet.
+**Durability (built; reachable only with the rest).** A computer that goes away or restarts in the
+middle of a turn does not lose it silently, and no turn runs twice by accident.
+
+- *The boot id.* Before the row is written the server reads the computer's `/health` and records its
+  `boot` in the row (`node_boot`, which the schema never lets change); no health, no row and nothing
+  sent (`TestNoHealthNoRowAndNothingSent`, `TestTheBootIsReadFreshAtStart`). After the start reply it
+  reads the boot again: a different one means the start may have landed on another worker, so the stop
+  is sent at once, the row ends `failed_start` with the start unknown and nothing is replayed
+  (`TestARestartDuringTheStartIsNotReplayedAndIsStopped`). A computer that answers 404 for a turn is read
+  as having restarted, and the row ends `lost`, only when both boots are non-empty and different and the
+  computer says it is `linux`; anything else ends the row `revoked` with the stop owed
+  (`TestOnlyAChangedBootEndsALostRow`). macOS has no parent-death signal for a helper cut off before it
+  wrote its record, so a macOS computer's restart is a terminal failure, not a replay.
+- *The replacement.* A `lost` first attempt is replaced once, by the next replay of the turn, with a
+  second row (`attempt` 2) that keeps the original deadline, on the same computer under the same
+  account pin, while the turn is not stopped and the deadline has not passed. The prompt carries a note
+  that the previous run was interrupted and may have run some steps already. A second loss is final, and
+  so is a `lost` row with no recorded boot (`TestALostTurnIsReplacedOnceAtTheSameDeadline`,
+  `TestASecondLossIsFinal`, `TestALostRowWithNoBootIsNeverReplaced`, `TestNoReplacementPastTheDeadline`,
+  `TestNoReplacementWhenTheAccountMovedOrWasRepinned`, `TestTwoReplaysStartOneReplacement`). The unique
+  `(turn_id, attempt)` orders two replays: the loser follows the winner's row. A stop of a lost,
+  unreplaced turn claims the second slot, ended `stopped`, so a stop beats a replacement even after the
+  server forgot it (`TestAStoppedLostTurnIsNotReplaced`). Another user's replay finds no row
+  (`TestAnotherUsersReplayFindsNoRow`).
+- *What the reader sees.* Usage, events and the pin are those of the turn id; the computer's own name for
+  an execution is `<turn>-r2` (the row keeps `<turn>~r2`), a valid node turn id. The reader drops events
+  at or below the last sequence number it saw, so a replacement's events sit above the first attempt's
+  (`attempt - 1` times 20002) and a recorded end's `done` has a fixed number above any real one; the
+  server's own `interrupted` event resets the reader once, and a computer's is dropped
+  (`TestAReplacementsEventsAndEndSitAboveTheFirstAttempts`, `TestAComputersInterruptedEventIsDropped`).
+- *The wait budget.* While the tunnel is down, a turn holds its stream, polling, for 11 minutes from the
+  first failure and never past the row's deadline; then it ends `revoked` with the stop owed
+  (`TestAnOfflineComputerEndsTheWaitAtTheBudget`, `TestTheDeadlineBeatsTheWaitBudget`). A dropped tunnel
+  resumes at the same cursor with no second start (`TestADroppedTunnelResumesWithoutAnotherStart`),
+  removing the computer ends the wait at once (`TestRemovingTheComputerEndsAWaitAtOnce`), and a page that
+  arrives at or after the deadline is discarded (`TestAPageAfterTheDeadlineIsDiscarded`). This replaces
+  the `503` that an open row on an offline computer used to answer: the agent runtime reads any non-2xx
+  as a final failure, so only a held stream lets it come back. A new turn on an offline computer still
+  fails plainly.
+- *The stop reaper.* A stop that could not be sent stays owed (a row that ended other than `done`, or
+  whose start is unknown, with no confirmation) and `StartStopReaper` sends it again every 15 seconds,
+  choosing the computers first and rotating between them, 16 rows per computer, one minute a pass, ten
+  seconds a stop, and leaving a computer after its first transport failure of the pass. It selects by the
+  row's own computer and user, never through an account's current placement, so the stop of a slot that
+  moved goes to the old computer; it asks the link for exactly that user's own computer; and it writes
+  nothing but `stop_confirmed_at`, only when the computer says the turn is over
+  (`TestTheReaperStopsWhatIsOwedAndNothingElse`, `TestTheReapersStopThatIsNotOverStaysOwed`,
+  `TestTheReaperWaitsForAnOfflineComputer`, `TestTheReaperNeverCrossesUsers`,
+  `TestAMovedSlotsOldTurnIsStoppedOnTheOldComputer`, `TestAStopOwedAfterTheLastGrantIsRemovedIsStillSent`,
+  `TestOneFailingComputerIsTriedOncePerPassAndOthersAreServed`, `TestTheReaperRunsOnItsOwnAndEndsAtClose`).
+  When the last grant is gone the link may be too: the reaper skips it and the computer's own revoke and
+  grace apply.
+- *The session fallback.* For Claude and Grok the start carries a `fallback_session` that is a function of
+  the row (its execution and start time), never of anything that rotates; the guard built when the server
+  attaches again, even after a restart, accepts the recorded session or that one and drops any other
+  (`TestSessionFallbackIsSentForClaudeAndGrokOnly`, `TestTheFallbackSessionIsFixedByTheRowAlone`,
+  `TestAnAttachAfterAServiceRestartAcceptsTheFallbackSession`). Codex and OpenCode have none.
+- Server accounts are untouched (`TestServerTurnPathsAreUnchanged`).
+
+Limits of this part: a crash between the row's insert and the start request, or a second replay that
+polls before the first start left, reads a healthy computer's 404 with the same boot as "does not have
+the turn": the turn ends failed with the stop owed and the person sends the message again; no second
+execution starts. A verified restart may repeat a prompt that had already finished its work, which is
+why the replacement carries the note. Two concurrent starts of one fresh turn id can record the loser's
+session before its insert fails. The last page's session, usage and Reconnect are written after the row
+commits `done`, so a crash between them loses those side effects; usage is recorded once per turn id, by
+the attempt that finishes. The wait holds the conversation's shared gate as a running turn does. A start
+a computer receives late counts its time from arrival, so its turn may outlive the server's row by one
+transit; the reaper stops it. The reaper runs on its timer; its start on a computer's connect belongs to
+the slice that activates the directory, and that slice must make `/health` and the turn routes the same
+worker, which the boot check assumes. A root turn named `x-s1` shares its worker id with the first
+successor of `x`, as it does for the server's worker; the health cache is not tied to a connection; a
+computer that answers with a 404 of its own is read as not having the turn; the session a guard checks is
+the one in `cli_sessions`. There are no taskto tools on a computer yet.
 
 **The server's seam.** `cliaccounts.Worker` ([`internal/cliaccounts/cliaccounts.go`](../internal/cliaccounts/cliaccounts.go))
 is the interface a node implements through the tunnel's client, next to `localWorker` and the

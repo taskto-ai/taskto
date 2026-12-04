@@ -2,8 +2,10 @@ package cliaccounts
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -24,6 +26,8 @@ const maxDoneText = 2048
 type nodeRow struct {
 	execution    string
 	turnID       string
+	attempt      int
+	nodeBoot     string
 	node         int64
 	user         int64
 	workspace    int64
@@ -40,19 +44,47 @@ type nodeRow struct {
 	doneText     sql.NullString
 }
 
-const nodeRowColumns = `execution, turn_id, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot,
+const nodeRowColumns = `execution, turn_id, attempt, node_boot, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot,
 	started_at, deadline_at, ended_at, end_kind, done_status, done_text`
 
 func scanNodeRow(sc interface{ Scan(...any) error }) (nodeRow, error) {
 	var r nodeRow
 	var cli string
-	err := sc.Scan(&r.execution, &r.turnID, &r.node, &r.user, &r.workspace, &r.conversation, &r.account, &r.generation, &cli, &r.slot,
+	err := sc.Scan(&r.execution, &r.turnID, &r.attempt, &r.nodeBoot, &r.node, &r.user, &r.workspace, &r.conversation, &r.account, &r.generation, &cli, &r.slot,
 		&r.startedAt, &r.deadlineAt, &r.endedAt, &r.endKind, &r.doneStatus, &r.doneText)
 	r.cli = cliworker.CLI(cli)
 	return r, err
 }
 
 func (r nodeRow) ended() bool { return r.endedAt.Valid }
+
+func (r nodeRow) lost() bool { return r.endKind.String == "lost" }
+
+func (r nodeRow) replaceable() bool { return r.attempt == 1 && r.lost() && r.nodeBoot != "" }
+
+func (r nodeRow) wire() string { return strings.Replace(r.execution, "~r", "-r", 1) }
+
+const seqStride = cliworker.NodeMaxTurnEvents + 2
+
+func (r nodeRow) seqBase() int { return (r.attempt - 1) * seqStride }
+
+func executionOf(turn string, attempt int) string {
+	if attempt == 1 {
+		return turn
+	}
+	return fmt.Sprintf("%s~r%d", turn, attempt)
+}
+
+func fallbackFor(r nodeRow) string {
+	if r.cli == cliworker.Codex || r.cli == cliworker.OpenCode {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(fmt.Sprintf("fallback-session\x00%s\x00%d", r.execution, r.startedAt)))
+	b := sum[:16]
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
 
 func (r nodeRow) pin() pin { return pin{r.account, r.generation} }
 
@@ -89,16 +121,23 @@ func (s *Service) openNodeTurns(ctx context.Context, user, conversation int64) (
 	return out, rows.Err()
 }
 
-func (s *Service) insertNodeTurn(ctx context.Context, p conversations.Principal, c choice, id string) (nodeRow, error) {
+func (s *Service) insertNodeTurn(ctx context.Context, p conversations.Principal, c choice, id, boot string) (nodeRow, error) {
 	now := s.clock().UnixMilli()
+	attempt, deadline := 1, now+cliworker.DefaultTurnTimeout.Milliseconds()
+	if r := c.replaces; r != nil {
+		if !r.replaceable() {
+			return nodeRow{}, errNodeRefused
+		}
+		attempt, deadline = r.attempt+1, r.deadlineAt
+	}
 	if _, err := s.db.ExecContext(ctx, `UPDATE node_turns SET ended_at = max(started_at, ?), end_kind = 'expired', done_status = 'failed', done_text = ?
 		WHERE node_id = ? AND ended_at IS NULL AND deadline_at <= ?`, now, endText("expired"), c.row.node, now); err != nil {
 		return nodeRow{}, err
 	}
-	row, err := scanNodeRow(s.db.QueryRowContext(ctx, `INSERT INTO node_turns (execution, turn_id, node_id, user_id, workspace_id, conversation_id, account_id, generation,
-		cli, slot, started_at, deadline_at, tools_nonce) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+nodeRowColumns,
-		id, id, c.row.node, p.User, p.Workspace, p.Conversation, c.row.id, c.row.generation, string(c.cli()), c.row.ref.number(),
-		now, now+cliworker.DefaultTurnTimeout.Milliseconds(), newBoot()))
+	row, err := scanNodeRow(s.db.QueryRowContext(ctx, `INSERT INTO node_turns (execution, turn_id, attempt, node_boot, node_id, user_id, workspace_id, conversation_id, account_id, generation,
+		cli, slot, started_at, deadline_at, tools_nonce) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+nodeRowColumns,
+		executionOf(id, attempt), id, attempt, boot, c.row.node, p.User, p.Workspace, p.Conversation, c.row.id, c.row.generation, string(c.cli()), c.row.ref.number(),
+		now, deadline, newBoot()))
 	if err != nil {
 		slog.WarnContext(ctx, "cli turn: the computer's turn was not recorded", "turn", id, "err", err)
 		return nodeRow{}, errNodeRefused
