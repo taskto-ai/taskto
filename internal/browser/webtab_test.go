@@ -182,3 +182,68 @@ func TestCancelledActionSendsNoMoreCommands(t *testing.T) {
 		t.Fatalf("%d key events were sent after the cancellation", n-1)
 	}
 }
+
+func TestACallCancelledWhileWaitingForTheWriterIsNeverWritten(t *testing.T) {
+	log := &callLog{}
+	c := fakeBrowser(t, func(method string, _ json.RawMessage) (any, *cdpError) {
+		log.add(method)
+		return map[string]any{}, nil
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c.wmu.Lock()
+	done := make(chan error, 1)
+	go func() { done <- c.Call(ctx, "", "Browser.getVersion", nil, nil) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		c.mu.Lock()
+		waiting := len(c.pending) == 1
+		c.mu.Unlock()
+		if waiting {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the call never reached the writer")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	c.wmu.Unlock()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := len(log.calls); n != 0 {
+		t.Fatalf("a call cancelled before its write was sent: %v", log.calls)
+	}
+}
+
+func TestATabThatBecomesNonWebBeforeTheAttachIsRefused(t *testing.T) {
+	for _, op := range []Op{OpSnapshot, OpClick, OpType, OpPress, OpFront} {
+		log := &callLog{}
+		var lookups atomic.Int32
+		c := fakeBrowser(t, func(method string, _ json.RawMessage) (any, *cdpError) {
+			log.add(method)
+			switch method {
+			case "Target.getTargetInfo":
+				url := "https://example.com/"
+				if lookups.Add(1) > 1 {
+					url = "chrome://settings"
+				}
+				return map[string]any{"targetInfo": map[string]any{"targetId": "t", "type": "page", "url": url}}, nil
+			case "Target.attachToTarget":
+				return map[string]any{"sessionId": "s"}, nil
+			}
+			return map[string]any{}, nil
+		})
+		b := newInstance(Personal, c)
+		if _, err := b.do(context.Background(), Action{Op: op, Browser: Personal, Tab: "t", Ref: "e1", Key: "Enter", Text: "x"}); !errors.Is(err, ErrNoTab) {
+			t.Errorf("%s: %v", op, err)
+		}
+		for _, method := range []string{"Target.attachToTarget", "Target.activateTarget", "Page.bringToFront", "Runtime.evaluate"} {
+			if log.count(method) != 0 {
+				t.Errorf("%s still called %s", op, method)
+			}
+		}
+	}
+}

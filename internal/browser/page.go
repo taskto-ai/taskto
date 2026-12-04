@@ -103,7 +103,7 @@ func (b *instance) do(ctx context.Context, a Action) (Result, error) {
 			return Result{}, err
 		}
 	}
-	session, err := b.attach(ctx, a.Tab)
+	session, err := b.attach(ctx, a.Tab, a.Op != OpNavigate)
 	if err != nil {
 		return Result{}, err
 	}
@@ -190,7 +190,7 @@ func (b *instance) open(ctx context.Context, url string) (Result, error) {
 	b.mu.Lock()
 	b.agent[out.TargetID] = true
 	b.mu.Unlock()
-	session, err := b.attach(ctx, out.TargetID)
+	session, err := b.attach(ctx, out.TargetID, false)
 	if err != nil {
 		return Result{}, err
 	}
@@ -204,7 +204,7 @@ func (b *instance) open(ctx context.Context, url string) (Result, error) {
 	return Result{Tab: &tab}, err
 }
 
-func (b *instance) attach(ctx context.Context, tab string) (string, error) {
+func (b *instance) attach(ctx context.Context, tab string, web bool) (string, error) {
 	b.mu.Lock()
 	s, ok := b.sessions[tab]
 	b.mu.Unlock()
@@ -217,7 +217,7 @@ func (b *instance) attach(ctx context.Context, tab string) (string, error) {
 	if err := b.cdp.Call(ctx, "", "Target.getTargetInfo", map[string]any{"targetId": tab}, &info); err != nil {
 		return "", noTab(err)
 	}
-	if info.TargetInfo.Type != "page" {
+	if info.TargetInfo.Type != "page" || (web && !webURL(info.TargetInfo.URL)) {
 		return "", ErrNoTab
 	}
 	var out struct {

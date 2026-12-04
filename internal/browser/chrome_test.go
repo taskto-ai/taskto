@@ -228,3 +228,37 @@ func TestVersionProbeIsBounded(t *testing.T) {
 		t.Fatalf("a long answer: %d bytes, %v", len(got), err)
 	}
 }
+
+func TestChromeLookupResolvesTheWorkingDirectoryAlias(t *testing.T) {
+	base := resolved(t, t.TempDir())
+	real := filepath.Join(base, "real")
+	alias := filepath.Join(base, "alias")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, alias); err != nil {
+		t.Fatal(err)
+	}
+	prog := filepath.Join(real, "chromium")
+	writeProgram(t, prog, "#!/bin/sh\n", 0o755)
+	t.Chdir(alias)
+	if got, err := FindChrome(prog, ""); err == nil {
+		t.Fatalf("a program in the working directory, reached through its alias, was accepted: %q", got)
+	}
+}
+
+func TestChromeIsCheckedAgainWhereItIsUsed(t *testing.T) {
+	base := resolved(t, t.TempDir())
+	t.Chdir(resolved(t, t.TempDir()))
+	loose := filepath.Join(base, "loose")
+	writeProgram(t, loose, "#!/bin/sh\n", 0o777)
+	for _, bin := range []string{loose, "chromium", ""} {
+		if v, err := ChromeVersion(bin, base); err == nil {
+			t.Errorf("a version was asked of %q: %q", bin, v)
+		}
+		h := &DesktopHost{State: shortState(t), Chrome: bin, Display: fakeDisplay}
+		if _, err := h.Start(acct(1), ProcSpec{Program: Chromium, Kind: Testing}, nil); err == nil {
+			t.Errorf("%q was started", bin)
+		}
+	}
+}

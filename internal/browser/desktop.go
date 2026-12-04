@@ -29,6 +29,8 @@ var runningAsRoot = func() bool { return os.Getuid() == 0 }
 
 var displayVariables = []string{"DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"}
 
+var displaySelectors = []string{"DISPLAY", "WAYLAND_DISPLAY"}
+
 type DesktopHost struct {
 	State   string
 	Chrome  string
@@ -66,11 +68,16 @@ func (d *DesktopHost) displayEnv() ([]string, error) {
 	if len(env) == 0 {
 		return nil, ErrNoDisplay
 	}
+	selected := false
 	for _, kv := range env {
 		name, value, ok := strings.Cut(kv, "=")
 		if !ok || !slices.Contains(displayVariables, name) || value == "" || strings.ContainsRune(value, 0) {
 			return nil, fmt.Errorf("%w: unexpected variable", ErrNoDisplay)
 		}
+		selected = selected || slices.Contains(displaySelectors, name)
+	}
+	if !selected {
+		return nil, fmt.Errorf("%w: no display is named", ErrNoDisplay)
 	}
 	return env, nil
 }
@@ -86,11 +93,10 @@ func DesktopCommand(p Paths, kind Kind, bin, path string, display []string) (arg
 		"--remote-debugging-pipe",
 		"--no-first-run",
 		"--no-default-browser-check",
-		"--password-store=basic",
 		fmt.Sprintf("--window-size=%d,%d", ScreenWidth, ScreenHeight),
 	}
 	if kind == Testing {
-		argv = append(argv, "--headless")
+		argv = append(argv, "--password-store=basic", "--headless")
 	} else {
 		argv = append(argv, "--window-position=0,0")
 		env = append(env, display...)
@@ -144,6 +150,10 @@ func (d *DesktopHost) Start(a cliowner.Account, spec ProcSpec, extra []*os.File)
 	case runningAsRoot():
 		return nil, ErrRoot
 	}
+	chrome, err := trustedChrome(d.Chrome)
+	if err != nil {
+		return nil, err
+	}
 	var display []string
 	if spec.Kind == Personal {
 		var err error
@@ -156,7 +166,7 @@ func (d *DesktopHost) Start(a cliowner.Account, spec ProcSpec, extra []*os.File)
 		return nil, err
 	}
 	defer br.Close()
-	argv, env := DesktopCommand(p, spec.Kind, d.Chrome, d.path(), display)
+	argv, env := DesktopCommand(p, spec.Kind, chrome, d.path(), display)
 	cmd := exec.CommandContext(context.Background(), argv[0], argv[1:]...)
 	cmd.Env = env
 	cmd.Dir = p.Home()

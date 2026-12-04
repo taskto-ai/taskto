@@ -68,6 +68,9 @@ func trustedChrome(path string) (string, error) {
 
 func underWorkingDirectory(path string) bool {
 	cwd, err := os.Getwd()
+	if err == nil {
+		cwd, err = filepath.EvalSymlinks(cwd)
+	}
 	if err != nil || cwd == filepath.Dir(cwd) {
 		return false
 	}
@@ -89,6 +92,10 @@ func (w *capWriter) Write(p []byte) (int, error) {
 }
 
 func ChromeVersion(bin, path string) (string, error) {
+	bin, err := trustedChrome(bin)
+	if err != nil {
+		return "", err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), versionTimeout)
 	defer cancel()
 	out := &capWriter{}

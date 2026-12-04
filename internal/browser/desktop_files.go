@@ -1,9 +1,11 @@
 package browser
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -19,6 +21,8 @@ const (
 )
 
 var processUID = os.Getuid
+
+var syncFile = func(f *os.File) error { return f.Sync() }
 
 func DesktopPaths(state string) Paths {
 	p := HomePaths(state)
@@ -125,7 +129,7 @@ func atomicWrite(root *os.Root, rel string, data []byte) error {
 	}
 	_, err = f.Write(data)
 	if err == nil {
-		err = f.Sync()
+		err = syncFile(f)
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
@@ -143,7 +147,7 @@ func atomicWrite(root *os.Root, rel string, data []byte) error {
 		return err
 	}
 	defer dir.Close()
-	return dir.Sync()
+	return syncFile(dir)
 }
 
 func readRegular(root *os.Root, rel string, limit int64) ([]byte, bool, error) {
@@ -158,7 +162,7 @@ func readRegular(root *os.Root, rel string, limit int64) ([]byte, bool, error) {
 		return nil, true, fmt.Errorf("%s is not a regular file", rel)
 	}
 	if fi.Size() > limit {
-		return nil, true, nil
+		return nil, true, fmt.Errorf("%s is larger than %d bytes", rel, limit)
 	}
 	b, err := root.ReadFile(rel)
 	return b, true, err
@@ -176,13 +180,23 @@ func setPreference(prefs map[string]any, value any, keys ...string) {
 	prefs[keys[len(keys)-1]] = value
 }
 
+func decodePreferences(raw []byte, prefs *map[string]any) bool {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if dec.Decode(prefs) != nil || *prefs == nil {
+		return false
+	}
+	_, err := dec.Token()
+	return err == io.EOF
+}
+
 func writePreferences(profile *os.Root) error {
 	prefs := map[string]any{}
 	raw, _, err := readRegular(profile, "Default/Preferences", maxPreferences)
 	if err != nil {
 		return err
 	}
-	if json.Unmarshal(raw, &prefs) != nil || prefs == nil {
+	if !decodePreferences(raw, &prefs) {
 		prefs = map[string]any{}
 	}
 	setPreference(prefs, false, "credentials_enable_service")
@@ -205,6 +219,14 @@ func (d *DesktopHost) DownloadDir(kind Kind) (string, error) {
 	return filepath.Join(p.Root, "downloads", string(kind)), nil
 }
 
+func removeUnchanged(dir *os.Root, name string, seen fs.FileInfo) error {
+	now, err := dir.Lstat(name)
+	if err != nil || !os.SameFile(seen, now) || !seen.ModTime().Equal(now.ModTime()) {
+		return nil
+	}
+	return dir.Remove(name)
+}
+
 func (d *DesktopHost) SweepDownloads(now time.Time) error {
 	for _, kind := range []Kind{Personal, Testing} {
 		br, _, err := d.openState(kind)
@@ -220,7 +242,7 @@ func (d *DesktopHost) SweepDownloads(now time.Time) error {
 		for _, e := range entries {
 			fi, lerr := dir.Lstat(e.Name())
 			if lerr == nil && fi.Mode().IsRegular() && now.Sub(fi.ModTime()) > downloadRetention {
-				err = errors.Join(err, dir.Remove(e.Name()))
+				err = errors.Join(err, removeUnchanged(dir, e.Name(), fi))
 			}
 		}
 		dir.Close()

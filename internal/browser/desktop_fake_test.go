@@ -11,7 +11,13 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 )
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
 
 func desktopFakeMain() bool {
 	switch {
@@ -57,6 +63,9 @@ func fakeDesktopChrome() {
 		}
 		_ = json.Unmarshal(msg, &m)
 		fmt.Fprintf(methods, "%s %s\n", m.Method, m.Params)
+		for m.Method == "Target.getTargets" && fileExists(filepath.Join(dir, "hold")) {
+			time.Sleep(2 * time.Millisecond)
+		}
 		b, _ := json.Marshal(map[string]any{"id": m.ID, "result": map[string]any{}})
 		_, _ = out.Write(append(b, 0))
 		if m.Method == "Browser.close" {

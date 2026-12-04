@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -121,9 +123,9 @@ func TestDesktopLaunchModesAreClosed(t *testing.T) {
 		argv    []string
 		env     []string
 	}{
-		{Personal, p.Profile(), []string{"--user-data-dir=" + p.Profile(), "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check", "--password-store=basic", size, "--window-position=0,0", "about:blank"},
+		{Personal, p.Profile(), []string{"--user-data-dir=" + p.Profile(), "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check", size, "--window-position=0,0", "about:blank"},
 			[]string{"PATH=" + defaultDesktopPath, "HOME=" + p.Home(), "TMPDIR=" + p.Tmp(), "LANG=C.UTF-8", "DISPLAY=:9", "XAUTHORITY=/run/user/1000/gdm/Xauthority"}},
-		{Testing, p.Testing(), []string{"--user-data-dir=" + p.Testing(), "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check", "--password-store=basic", size, "--headless", "about:blank"},
+		{Testing, p.Testing(), []string{"--user-data-dir=" + p.Testing(), "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check", size, "--password-store=basic", "--headless", "about:blank"},
 			[]string{"PATH=" + defaultDesktopPath, "HOME=" + p.Home(), "TMPDIR=" + p.Tmp(), "LANG=C.UTF-8"}},
 	} {
 		t.Run(string(tc.kind), func(t *testing.T) {
@@ -242,6 +244,8 @@ func TestDisplayEnvironmentIsClosed(t *testing.T) {
 		{"DISPLAY="},
 		{"DISPLAY"},
 		{"DISPLAY=:0\x00x"},
+		{"XAUTHORITY=/home/person/.Xauthority"},
+		{"XDG_RUNTIME_DIR=/run/user/1000", "XAUTHORITY=/home/person/.Xauthority"},
 	} {
 		h, _ := desktopFixture(t)
 		h.Display = func() ([]string, error) { return env, nil }
@@ -304,14 +308,14 @@ func TestPreferencesAreRewrittenAtEveryStart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for name, content := range map[string]string{"damaged": "{not json", "empty": "", "null": "null"} {
+	for name, content := range map[string]string{"damaged": "{not json", "empty": "", "null": "null", "trailing": `{"homepage":"gone"} {}`} {
 		if err := os.WriteFile(prefs, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := m.Start(ctx, acct(1), Personal); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if out := read(); out["credentials_enable_service"] != false {
+		if out := read(); out["credentials_enable_service"] != false || out["homepage"] != nil {
 			t.Errorf("%s preferences were not replaced: %v", name, out)
 		}
 		_ = m.Stop(ctx, acct(1), Personal)
@@ -330,16 +334,9 @@ func TestPreferencesAreRewrittenAtEveryStart(t *testing.T) {
 	}
 }
 
-func TestDownloadsStayPerKind(t *testing.T) {
-	h, m := desktopFixture(t)
-	p := DesktopPaths(h.State)
-	ctx := context.Background()
-	for _, kind := range []Kind{Personal, Testing} {
-		if err := m.Start(ctx, acct(1), kind); err != nil {
-			t.Fatal(err)
-		}
-	}
-	b, err := os.ReadFile(filepath.Join(p.Root, "methods.log"))
+func downloadPaths(t *testing.T, root string) []string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(root, "methods.log"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,12 +353,23 @@ func TestDownloadsStayPerKind(t *testing.T) {
 			paths = append(paths, v.DownloadPath)
 		}
 	}
-	slices.Sort(paths)
-	want := []string{filepath.Join(p.Root, "downloads", "personal"), filepath.Join(p.Root, "downloads", "testing")}
-	if !slices.Equal(paths, want) {
-		t.Fatalf("download folders %q, want %q", paths, want)
-	}
-	for _, dir := range want {
+	return paths
+}
+
+func TestDownloadsStayPerKind(t *testing.T) {
+	h, m := desktopFixture(t)
+	p := DesktopPaths(h.State)
+	ctx := context.Background()
+	var want []string
+	for _, kind := range []Kind{Personal, Testing} {
+		if err := m.Start(ctx, acct(1), kind); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(p.Root, "downloads", string(kind))
+		want = append(want, dir)
+		if got := downloadPaths(t, p.Root); !slices.Equal(got, want) {
+			t.Fatalf("after starting the %s browser the download folders are %q, want %q", kind, got, want)
+		}
 		if fi, err := os.Stat(dir); err != nil || fi.Mode().Perm() != 0o700 {
 			t.Errorf("%s: %v %v", dir, fi, err)
 		}
@@ -383,7 +391,8 @@ func TestDownloadSweepTouchesOnlyEligibleFiles(t *testing.T) {
 		filepath.Join(p.Root, "downloads", "personal", "old.pdf"):         old,
 		filepath.Join(p.Root, "downloads", "personal", "new.pdf"):         now.Add(-24 * time.Hour),
 		filepath.Join(p.Root, "downloads", "testing", "old.zip"):          old,
-		filepath.Join(p.Root, "downloads", "testing", "edge.zip"):         now.Add(-6 * 24 * time.Hour),
+		filepath.Join(p.Root, "downloads", "testing", "edge.zip"):         now.Add(-downloadRetention + time.Minute),
+		filepath.Join(p.Root, "downloads", "testing", "just-over.zip"):    now.Add(-downloadRetention - time.Minute),
 		filepath.Join(p.Root, "downloads", "old-in-the-root.txt"):         old,
 		filepath.Join(p.Root, "home", "old-elsewhere.txt"):                old,
 		filepath.Join(p.Root, "downloads", "personal", "dir", "old.file"): old,
@@ -408,10 +417,14 @@ func TestDownloadSweepTouchesOnlyEligibleFiles(t *testing.T) {
 	if err := os.Symlink(outside, link); err != nil {
 		t.Fatal(err)
 	}
+	inside := filepath.Join(p.Root, "downloads", "personal", "a-link-to-an-old-file")
+	if err := os.Symlink("old.pdf", inside); err != nil {
+		t.Fatal(err)
+	}
 	if err := h.SweepDownloads(now); err != nil {
 		t.Fatal(err)
 	}
-	gone := []string{"downloads/personal/old.pdf", "downloads/testing/old.zip"}
+	gone := []string{"downloads/personal/old.pdf", "downloads/testing/old.zip", "downloads/testing/just-over.zip"}
 	for name := range files {
 		rel, err := filepath.Rel(p.Root, name)
 		if err != nil || strings.HasPrefix(rel, "..") {
@@ -422,8 +435,10 @@ func TestDownloadSweepTouchesOnlyEligibleFiles(t *testing.T) {
 			t.Errorf("%s: removed=%v, want %v", rel, err != nil, slices.Contains(gone, rel))
 		}
 	}
-	if _, err := os.Lstat(link); err != nil {
-		t.Errorf("a link was removed: %v", err)
+	for _, l := range []string{link, inside} {
+		if _, err := os.Lstat(l); err != nil {
+			t.Errorf("a link was removed: %v", err)
+		}
 	}
 }
 
@@ -508,7 +523,7 @@ func TestADirectoryOfAnotherUserIsRefused(t *testing.T) {
 	}
 	_ = m.Stop(context.Background(), acct(1), Testing)
 	asUser(t, m, os.Getuid()+1)
-	err := m.Start(context.Background(), acct(1), Testing)
+	_, _, err := h.openState(Testing)
 	if err == nil || !strings.Contains(err.Error(), "is not a directory of this user") {
 		t.Fatalf("a state directory of another user: %v", err)
 	}
@@ -577,6 +592,13 @@ func TestRunDirectoryFallsBackToTheSystemTempDirectory(t *testing.T) {
 	if short := DesktopPaths("/tmp/d1234"); short.Short != "/tmp/d1234/r" {
 		t.Fatalf("a short state has the run directory %s", short.Short)
 	}
+	for _, uid := range []int{os.Getuid(), 4242} {
+		processUID = func() int { return uid }
+		if got, want := filepath.Base(DesktopPaths(long).Short), "taskto-"+strconv.Itoa(uid); got != want {
+			t.Fatalf("the run directory of user %d is %s, want %s", uid, got, want)
+		}
+	}
+	processUID = os.Getuid
 	exe, _ := os.Executable()
 	h := &DesktopHost{State: long, Chrome: exe, Display: fakeDisplay}
 	m := NewManager(Config{Host: h, Tick: time.Hour})
@@ -714,5 +736,170 @@ func TestCancelledStartLeavesAUsableBrowser(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(DesktopPaths(h.State).Root, "methods.log"))
 	if strings.Count(string(b), "Browser.getVersion") != 1 {
 		t.Fatalf("the browser was started more than once:\n%s", b)
+	}
+}
+
+func TestTestingPreferencesAreWrittenAndMadeDurable(t *testing.T) {
+	h, m := desktopFixture(t)
+	var synced []string
+	syncFile = func(f *os.File) error {
+		synced = append(synced, f.Name())
+		return f.Sync()
+	}
+	t.Cleanup(func() { syncFile = func(f *os.File) error { return f.Sync() } })
+	if err := m.Start(context.Background(), acct(1), Testing); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(DesktopPaths(h.State).Testing(), "Default", "Preferences"))
+	if err != nil {
+		t.Fatalf("the testing profile has no preferences: %v", err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(b, &out); err != nil || out["credentials_enable_service"] != false {
+		t.Fatalf("testing preferences: %s %v", b, err)
+	}
+	testing := DesktopPaths(h.State).Testing()
+	if want := []string{filepath.Join(testing, "Default", "Preferences.tmp"), filepath.Join(testing, "Default")}; !slices.Equal(synced, want) {
+		t.Fatalf("synced %q, want the file and then its folder %q", synced, want)
+	}
+}
+
+func TestValidPreferencesAreNeverChangedOrDropped(t *testing.T) {
+	h, m := desktopFixture(t)
+	prefs := filepath.Join(DesktopPaths(h.State).Profile(), "Default", "Preferences")
+	if err := os.MkdirAll(filepath.Dir(prefs), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(prefs, []byte(`{"big":9007199254740993,"ratio":0.10}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(context.Background(), acct(1), Personal); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(prefs)
+	if !strings.Contains(string(b), `"big":9007199254740993`) || !strings.Contains(string(b), `"ratio":0.10`) {
+		t.Fatalf("a number was changed: %s", b)
+	}
+	_ = m.Stop(context.Background(), acct(1), Personal)
+	huge := `{"keep":"` + strings.Repeat("x", maxPreferences) + `"}`
+	if err := os.WriteFile(prefs, []byte(huge), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(context.Background(), acct(1), Personal); err == nil {
+		t.Fatal("preferences too large to read were replaced")
+	}
+	if b, _ := os.ReadFile(prefs); string(b) != huge {
+		t.Fatalf("the preferences were rewritten (%d bytes)", len(b))
+	}
+}
+
+func TestADownloadThatChangesWhileSweptIsKept(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	write := func(name, body string, at time.Time) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(dir, name), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seen := func(name string) fs.FileInfo {
+		fi, err := root.Lstat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi
+	}
+	write("replaced", "old", old)
+	was := seen("replaced")
+	write("incoming", "new", time.Now())
+	if err := os.Rename(filepath.Join(dir, "incoming"), filepath.Join(dir, "replaced")); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeUnchanged(root, "replaced", was); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "replaced")); err != nil || string(b) != "new" {
+		t.Fatalf("the replacement was removed: %q %v", b, err)
+	}
+	write("touched", "old", old)
+	was = seen("touched")
+	if err := os.Chtimes(filepath.Join(dir, "touched"), time.Now(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeUnchanged(root, "touched", was); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "touched")); err != nil {
+		t.Fatalf("a file written to meanwhile was removed: %v", err)
+	}
+	write("moved-in", "old", old)
+	was = seen("moved-in")
+	write("incoming", "new", old)
+	if err := os.Rename(filepath.Join(dir, "incoming"), filepath.Join(dir, "moved-in")); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeUnchanged(root, "moved-in", was); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "moved-in")); err != nil || string(b) != "new" {
+		t.Fatalf("a different file with the same time was removed: %q %v", b, err)
+	}
+	write("same", "old", old)
+	if err := removeUnchanged(root, "same", seen("same")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "same")); err == nil {
+		t.Fatal("an unchanged old download was kept")
+	}
+}
+
+func TestIdleTimeRunsFromTheEndOfTheAction(t *testing.T) {
+	start := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	c := &clock{at: start}
+	exe, _ := os.Executable()
+	h := &DesktopHost{State: shortState(t), Chrome: exe, Display: fakeDisplay}
+	m := NewManager(Config{Host: h, Tick: time.Hour, Now: c.now})
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	if err := m.Start(ctx, acct(1), Personal); err != nil {
+		t.Fatal(err)
+	}
+	p := DesktopPaths(h.State)
+	hold := filepath.Join(p.Root, "hold")
+	if err := os.WriteFile(hold, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := m.Do(ctx, acct(1), Action{Op: OpTabs, Browser: Personal})
+		done <- err
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if b, _ := os.ReadFile(filepath.Join(p.Root, "methods.log")); strings.Contains(string(b), "Target.getTargets") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the action never reached the browser")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	c.set(20*time.Minute, start)
+	if err := os.Remove(hold); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	st, _ := m.Status(ctx, acct(1))
+	if at, want := st[Personal].StopsAt, c.now().Add(DesktopPersonalIdle); at == nil || !at.Equal(want) {
+		t.Fatalf("the personal browser stops at %v, want %v: 30 minutes after the action ended", at, want)
 	}
 }
