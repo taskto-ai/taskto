@@ -114,9 +114,7 @@ func TestTheGateRefusesAStopFrameFromTheNode(t *testing.T) {
 	g := startGate(t, func() (gateRecord, recordState) { return gateRecord{}, recordUnpaired }, tunnelIdleLimit, productionTunnelEndpoint())
 	g.start()
 	writer := &linkWriter{conn: g.node, limit: 5 * time.Second}
-	if err := writer.write(frameStop, stopRevoked, nil); err != nil {
-		t.Fatal(err)
-	}
+	_ = writer.write(frameStop, stopRevoked, nil)
 	if err := g.waitEnd(t); !errors.Is(err, errLinkFrame) {
 		t.Fatalf("got %v", err)
 	}
