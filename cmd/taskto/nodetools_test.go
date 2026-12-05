@@ -16,36 +16,42 @@ func TestTheComputersToolsAreServedOnlyWithTheComputersOnTheCLIOnAndAKey(t *test
 	tools := agenttools.New(agenttools.Options{DB: sqlDB, Key: key})
 	computers := nodes.New(sqlDB, key)
 	t.Cleanup(func() { _ = computers.Close() })
-	on := cliaccounts.New(sqlDB, cliaccounts.Local, nil)
-	off := cliaccounts.New(sqlDB, cliaccounts.Off, nil)
 	for name, c := range map[string]struct {
-		cli       *cliaccounts.Service
+		mode      cliaccounts.Mode
 		computers *nodes.Service
 		withKey   bool
 		want      bool
 	}{
-		"everything on":         {on, computers, true, true},
-		"the computers off":     {on, nil, true, false},
-		"the CLI workers off":   {off, computers, true, false},
-		"no server key":         {on, computers, false, false},
-		"the computers and CLI": {off, nil, true, false},
+		"everything on":         {cliaccounts.Local, computers, true, true},
+		"the computers off":     {cliaccounts.Local, nil, true, false},
+		"the CLI workers off":   {cliaccounts.Off, computers, true, false},
+		"no server key":         {cliaccounts.Local, computers, false, false},
+		"the computers and CLI": {cliaccounts.Off, nil, true, false},
 	} {
+		cli := cliaccounts.New(sqlDB, c.mode, nil)
+		t.Cleanup(cli.Close)
 		k := key
 		if !c.withKey {
 			k = nil
 		}
-		if got := enableNodeTools(c.cli, c.computers, tools, k); got != c.want {
+		if got := enableNodeTools(cli, c.computers, tools, k); got != c.want {
 			t.Errorf("%s: enabled = %v, want %v", name, got, c.want)
 		}
-		if c.want && (!c.cli.MintsNodeTools() || !c.computers.ServesTools()) {
-			t.Errorf("%s: the key is installed %v and the route is served %v", name, c.cli.MintsNodeTools(), c.computers.ServesTools())
+		if c.want && (!cli.MintsNodeTools() || !c.computers.ServesTools()) {
+			t.Errorf("%s: the key is installed %v and the route is served %v", name, cli.MintsNodeTools(), c.computers.ServesTools())
+		}
+		if cli.Placing() != c.want {
+			t.Errorf("%s: placing on computers = %v, want %v", name, cli.Placing(), c.want)
+		}
+		if cli.Reaping() != c.want {
+			t.Errorf("%s: reaping owed stops = %v, want %v", name, cli.Reaping(), c.want)
 		}
 	}
 }
 
 type activation struct {
-	computers, enabled, keyed, served bool
-	called                            int
+	computers, enabled, keyed, served, placing, reaping bool
+	called                                              int
 }
 
 func recordActivation(t *testing.T) (*activation, *sync.Mutex) {
@@ -61,6 +67,7 @@ func recordActivation(t *testing.T) (*activation, *sync.Mutex) {
 		got.called++
 		got.computers, got.enabled, got.keyed = computers != nil, enabled, cli.MintsNodeTools()
 		got.served = computers != nil && computers.ServesTools()
+		got.placing, got.reaping = cli.Placing(), cli.Reaping()
 		return enabled
 	}
 	return got, &mu
@@ -88,7 +95,7 @@ func TestARunActivatesTheComputersToolsOnlyWithTheComputersAndTheCLIWorkersOn(t 
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			if got.called != 1 || got.computers != c.computers || got.enabled != c.want || got.keyed != c.want || got.served != c.want {
+			if got.called != 1 || got.computers != c.computers || got.enabled != c.want || got.keyed != c.want || got.served != c.want || got.placing != c.want || got.reaping != c.want {
 				t.Fatalf("activation = %+v, want enabled %v", *got, c.want)
 			}
 		})

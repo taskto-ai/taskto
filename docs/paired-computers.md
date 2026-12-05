@@ -589,9 +589,9 @@ the 101 accepted by its TCP buffer.
   process group (`TERM`, then `KILL` after 5 seconds). A node whose reconnect is refused with
   `node_revoked` stops everything at once: the gate tells the node on the link (the `stop`
   frame, below), and the worker's tunnel watcher, `Worker.WatchTunnel`, ends every turn and
-  login on it without the grace and admits none afterwards. Nothing in the production binary builds
-  the worker or starts that watcher yet, so until a later slice does, the grace period is what
-  applies to the CLI turns of a removed computer;
+  login on it without the grace and admits none afterwards. `taskto node run` builds the worker and
+  starts that watcher for the life of each link, so a revoke ends the CLI turns of a removed computer
+  at once; a tunnel that is only lost, with no refusal, keeps the grace period;
 - **at start the node stops what an earlier run left**, by the recorded group and the leader's
   start time, as `local` mode does (`<state>/turns/<turn>.pid`, [cli-workers.md](cli-workers.md#stopping-and-resuming));
 - **removal does not erase the computer.** The conversation text the CLI saw, its session files and
@@ -703,8 +703,8 @@ the unique `(turn_id, attempt)`) are also implied by those triggers and by the e
 those tests check that a row with such a value is refused, not that each of those clauses refuses it
 alone. The primary key's refusal of a NULL `execution` is its own guard and has its own case.
 
-**Turns on a computer, server side (built; reachable only once a node directory is set, and nothing in
-`cmd/taskto` sets one yet).** A conversation's turn on a computer account runs on that computer and
+**Turns on a computer, server side (built; reachable once the node directory is set, which
+`-paired-computers` with the CLI workers on and a server key does).** A conversation's turn on a computer account runs on that computer and
 nowhere else:
 
 - `pick` keeps a computer's account only if the computer is the caller's own live one and serves the
@@ -831,9 +831,8 @@ session before its insert fails. The last page's session, usage and Reconnect ar
 commits `done`, so a crash between them loses those side effects; usage is recorded once per turn id, by
 the attempt that finishes. The wait holds the conversation's shared gate as a running turn does. A start
 a computer receives late counts its time from arrival, so its turn may outlive the server's row by one
-transit; the reaper stops it. The reaper runs on its timer; its start on a computer's connect belongs to
-the slice that activates the directory, and that slice must make `/health` and the turn routes the same
-worker, which the boot check assumes. A root turn named `x-s1` shares its worker id with the first
+transit; the reaper stops it. The reaper runs on its timer, started with the activation below; `/health` and the turn routes are
+the same worker, which the boot check assumes. A root turn named `x-s1` shares its worker id with the first
 successor of `x`, as it does for the server's worker; the health cache is not tied to a connection; a
 computer that answers with a 404 of its own is read as not having the turn; the session a guard checks is
 the one in `cli_sessions`. There are no taskto tools on a computer yet.
@@ -1204,7 +1203,7 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   connection setup with that cookie by a complete success reply, so a stale socket, or a cookie
   left from another login, is not taken. Nothing found is
   `no_display`: there is no headless fallback for the personal browser.
-- `taskto node run [--chrome <absolute path>] [--allow-lan]` are the person's options; the node
+- `taskto node run [--chrome <absolute path>] [--allow-lan] [--workdir <absolute path>] [--allow-unprompted]` are the person's options; the node
   program takes them and nothing the server says; an empty `--chrome=`, or `--chrome` given more than once, is refused. A build without the desktop browser refuses
   them rather than ignoring them. When the link ends, or the node gets `SIGTERM` or `SIGINT`, the
   node closes its browsers (bounded to 10 seconds; the browser's own TERM and KILL grace is 2
@@ -1507,7 +1506,7 @@ Each is one pull request. This note is the first.
    slice ships the gate, so it must meet [Must hold before the gate
    ships](#must-hold-before-the-gate-ships) before it merges**: the protected handoff and the
    per-child confinement on Linux, each with its test.
-3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, the node's worker mode (`cliworker.Config.Node`) and its routes (`cliworker.NewNodeHandler`, mounted by `nodes.NodeOptions.Turns`; [cli-workers.md](cli-workers.md#worker-modes)), the node worker's process lifetime (the deadline from admission, one turn per conversation, the record the helper publishes before it execs, the sweep at start, the grace stop on a `TunnelState`) and its `/health` with the CLI versions and the boot id, and the server's turns on a computer (above) are on `main`, switched off; the node's login and status routes, with the sign-in's attempt on the wire, are built the same way and the building of the worker in the binary follows, and so do `/node/mcp` and the relay): an account's location, the node's worker mode, the hardened remote
+3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, the node's worker mode (`cliworker.Config.Node`) and its routes (`cliworker.NewNodeHandler`, mounted by `nodes.NodeOptions.Turns`; [cli-workers.md](cli-workers.md#worker-modes)), the node worker's process lifetime (the deadline from admission, one turn per conversation, the record the helper publishes before it execs, the sweep at start, the grace stop on a `TunnelState`) and its `/health` with the CLI versions and the boot id, and the server's turns on a computer (above) are on `main`, switched off; the node's login and status routes, with the sign-in's attempt on the wire, are built the same way, and `taskto node run` builds the worker, with `/node/mcp` and the relay): an account's location, the node's worker mode, the hardened remote
    client, `cli_node_offline`, node-bound tokens, **`node_turns` with its durable deadline**,
    `/node/mcp` and the relay that holds the token (with its replacement after a server restart),
    **the server-enforced approvals (`node_tool_approvals`, the owner's list and answer, the
@@ -1520,9 +1519,9 @@ Each is one pull request. This note is the first.
    paired credential, one uniform refusal, a cap of eight calls per computer, read and call windows,
    a closed JSON-RPC method list with strict decoding, and a token kind of its own (`ttn1.`, sealed
    with the server key and bound to the execution, computer, person, workspace, conversation, the
-   person's identity, the row's nonce and its deadline in milliseconds). It is **switched off**:
-   nothing in `cmd/taskto` serves it or gives the server a key for it, so no turn mints a token and
-   the route answers `404`. Decisions of this part: this part never rotates the token while a turn
+   person's identity, the row's nonce and its deadline in milliseconds). It is on only
+   with `-paired-computers`, the CLI workers and a server key (see Activation below); otherwise
+   nothing serves it, no turn mints a token and the route answers `404`. Decisions of this part: this part never rotates the token while a turn
    runs (it lives as long as the row it names is open and is read against the row at every call, so a
    server restart changes nothing here); the replacement the replay rule above mints, and the swap into
    the relay with `tools_seq`, belong to the relay's slice, and until then the one token is the only
@@ -1569,14 +1568,30 @@ Each is one pull request. This note is the first.
 
    **Activation.** With `-paired-computers` on and the CLI workers on, `cmd/taskto` gives the CLI
    accounts the server key for the node's tokens and the nodes service the handler of `/node/mcp`;
-   with either off, or no key, neither is set and the route answers as before. No node directory is set
-   in `cmd/taskto` and `taskto node run` does not build a worker yet, so no turn is placed on a
-   computer, no token is minted and no relay is made: the route can only be reached with a token
-   that an earlier build minted. The tests: the relay's refusals, caps, windows and mapping
+   with either off, or no key, neither is set and the route answers as before. The same switch sets the
+   node directory (`cliaccounts.Service.SetNodes`, answered by `nodes.Service.Online` and `Remote`: a
+   computer is online only with a joined tunnel that is not closing, and a person gets a client only for
+   a tunnel that is theirs) and starts the reaper of owed stops, so a person's turn is placed on their
+   computer whenever the account's location says so. On the computer, `taskto node run` builds the
+   worker in node mode with the relay, serves its turn, login and health routes behind the identity
+   check, and gives the link to the relay and to `WatchTunnel` before the first request is read
+   (`nodes.NewNodeCLIFactory`, `nodes.NodeOptions.CLI`). Its own settings come only from the person's
+   flags and `<state>/cli.json`, never from the server: `--workdir` (the folder the CLIs' working
+   folders live under, default `<state>/work`) and `--allow-unprompted` (the local switch above); the
+   file is strict (two keys, no link, owner-only, 4 KiB) and a flag wins over it. The CLIs are found
+   only in the account's `~/.local/bin` (the home taken from the effective uid, never `$HOME`),
+   `/usr/local/bin`, `/usr/bin` and `/bin`, and only if the program and the folder it really is in
+   belong to root or the person and are closed to group and others. A working folder is
+   `<workdir>/<pairing id>/c<conversation>`. A turn's CLI runs as the person, with the relay's
+   node-local token and never the server's. A killed node leaves its CLI groups to the next start's
+   sweep. The tests: the relay's refusals, caps, windows and mapping
    (`internal/nodes/toolrelay_test.go`), the real link (`toolrelay_link_test.go`), the gate refusing a
    reply that reflects the turn's token (`gate_relay_test.go`), the worker's registration, release and
    leaks, and a fake CLI's calls through the real relay (`internal/cliworker/node_relay_test.go`), and
-   the activation (`cmd/taskto/nodetools_test.go`).
+   the activation (`cmd/taskto/nodetools_test.go`, `cmd/taskto/node_cli_linux_test.go`,
+   `internal/nodes/directory_test.go`, `internal/nodes/node_cli_linux_test.go`, and, end to end through
+   the real tunnel, gate relay, factory and a fake CLI, `internal/nodes/node_cli_e2e_linux_test.go`:
+   a turn's tool call reaches the server once and a revoke ends a running turn at once).
 
    Built so far, with nothing yet running on a node: the schema (`node_turns`, an account's
    `node_id` and generation), the node worker's contract and strict client, and **an account's
@@ -1589,13 +1604,13 @@ Each is one pull request. This note is the first.
    worker (`TestAnAccountOnAComputerIsNeverPickedForTheServersWorker`). **Signing in on a computer, server
    side** (`POST …/login` with `node_id`, then the poll, code, cancel and `check` routes): the
    place of a sign-in is the account's `node_id`, or, for a slot with no account yet, the
-   computer pinned in memory when it began; it goes through `cliaccounts.NodeLink` (nothing in
-   `cmd/taskto` sets it, so no computer is reachable yet), to the routes of the worker's login
+   computer pinned in memory when it began; it goes through `cliaccounts.NodeLink` (the node
+   directory, `nodes.Service`, is one), to the routes of the worker's login
    API with the paired identity in the header, and never to the server's worker, its installed
    CLIs or its one-user rule. The computer's reply is checked against the account asked for, its
    `url_trusted` is replaced by the server's own, and a late result is written only for the
-   account and generation the sign-in began on. The node's side of these routes is not built
-   yet. A CLI's availability for a computer's account is the computer's own `/health`, kept for a
+   account and generation the sign-in began on. The node's side of these routes is
+   `cliworker.NewNodeHandler`, mounted by `taskto node run`. A CLI's availability for a computer's account is the computer's own `/health`, kept for a
    minute. A computer's row deleted for good (the purge of its person) takes its turn rows
    with it; a computer that is only revoked keeps its turns, ended as `revoked`, with their stop
    still owed.
@@ -1910,7 +1925,7 @@ starts both again, which stops what the node ran (the start sweep, below); that 
 The private exchange's compatibility frame is version 4, so a node and a gate of the earlier
 wires (unframed, framed without requests, or without the `stop` frame) refuse each other at the exchange instead of
 misreading each other's bytes. The node's request channel to the gate carries the relay's two
-operations and nothing else, and nothing in the node calls them yet.
+operations and nothing else, and the node's relay is what calls them, for a turn's tool call.
 
 #### The relay operations
 

@@ -18,6 +18,8 @@ func enableNodeTools(cli *cliaccounts.Service, computers *nodes.Service, tools *
 		return false
 	}
 	cli.SetNodeTools(key)
+	cli.SetNodes(computers)
+	cli.StartStopReaper()
 	server := mcpserver.ForNodes(version, tools)
 	computers.SetTools(func(ctx context.Context, node int64, token string) (http.Handler, error) {
 		admit, err := cli.NodeTools(ctx, node, token)
