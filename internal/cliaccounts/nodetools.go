@@ -67,18 +67,15 @@ type nodeAdmission struct {
 }
 
 const (
-	nodeAdmissionJoins = `FROM node_turn_live t
-	JOIN conversations c ON c.id = t.conversation_id
-	JOIN users u ON u.id = t.user_id
-	JOIN cli_accounts a ON a.generation = t.generation`
-	nodeAdmissionWhere = `t.execution = ? AND t.node_id = ? AND t.tools_nonce = ? AND t.deadline_at > ? AND t.deadline_at = ?
-		AND t.user_id = ? AND t.workspace_id = ? AND t.conversation_id = ? AND u.cli_identity = ?`
-	nodeAdmissionQuery = `SELECT c.cli_permissions ` + nodeAdmissionJoins + ` WHERE ` + nodeAdmissionWhere
+	nodeAdmissionClaims = ` AND t.node_id = ? AND t.tools_nonce = ? AND t.deadline_at = ?
+	AND t.user_id = ? AND t.workspace_id = ? AND t.conversation_id = ?
+	AND EXISTS (SELECT 1 FROM users u WHERE u.id = t.user_id AND u.cli_identity = ?)`
+	nodeAdmissionQuery = `SELECT c.cli_permissions ` + dispatchFrom + nodeAdmissionClaims
 )
 
 func (s *Service) admitNodeCall(ctx context.Context, q conversations.Querier, c nodeToolsClaims, now int64) (nodeAdmission, error) {
 	var a nodeAdmission
-	err := q.QueryRowContext(ctx, nodeAdmissionQuery, c.Execution, c.Node, c.Nonce, now, c.Deadline,
+	err := q.QueryRowContext(ctx, nodeAdmissionQuery, c.Execution, now, c.Node, c.Nonce, c.Deadline,
 		c.User, c.Workspace, c.Conversation, c.Identity).Scan(&a.permissions)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, errToolsToken
@@ -97,14 +94,24 @@ func (s *Service) admitNodeCall(ctx context.Context, q conversations.Querier, c 
 	return a, nil
 }
 
+func (s *Service) endRefusedCall(ctx context.Context, c nodeToolsClaims, refusal error) {
+	if errors.Is(refusal, errToolsToken) {
+		_, _ = s.dispatchable(ctx, nodeRow{execution: c.Execution, deadlineAt: c.Deadline})
+	}
+}
+
 type NodeAdmit = func(ctx context.Context, name string, args json.RawMessage) (agenttools.Caller, error)
 
 func (s *Service) NodeTools(ctx context.Context, node int64, token string) (NodeAdmit, error) {
 	c, ok := s.readNodeToolsToken(token)
+	if c.Execution != "" && c.Node == node && !ok {
+		s.endRefusedCall(ctx, c, errToolsToken)
+	}
 	if !ok || c.Node != node {
 		return nil, errNodeToolsRefused
 	}
 	if _, err := s.admitNodeCall(ctx, s.db, c, s.clock().UnixMilli()); err != nil {
+		s.endRefusedCall(ctx, c, err)
 		return nil, errNodeToolsRefused
 	}
 	return func(ctx context.Context, name string, args json.RawMessage) (agenttools.Caller, error) {
@@ -121,6 +128,7 @@ func (s *Service) NodeTools(ctx context.Context, node int64, token string) (Node
 			a, err := s.admitNodeCall(ctx, tx, c, s.clock().UnixMilli())
 			_ = tx.Rollback()
 			if err != nil {
+				s.endRefusedCall(ctx, c, err)
 				return agenttools.Caller{}, err
 			}
 			if def.ReadOnly {

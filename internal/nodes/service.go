@@ -44,6 +44,7 @@ type Service struct {
 	health      time.Duration
 	touchGap    time.Duration
 	upgradeWait time.Duration
+	bodyWait    time.Duration
 	upgrades    chan struct{}
 	step        func(string)
 	choices     choiceEpochs
@@ -57,7 +58,7 @@ type Service struct {
 }
 
 func New(db *sql.DB, key *serverkey.Key) *Service {
-	return &Service{db: db, key: key, now: time.Now, reg: NewRegistry(), home: newHomeRoute(), poll: tunnelPoll, health: tunnelHealthWait, touchGap: tunnelTouchEvery, upgradeWait: tunnelUpgradeWait, upgrades: make(chan struct{}, maxUpgrades)}
+	return &Service{db: db, key: key, now: time.Now, reg: NewRegistry(), home: newHomeRoute(), poll: tunnelPoll, health: tunnelHealthWait, touchGap: tunnelTouchEvery, upgradeWait: tunnelUpgradeWait, bodyWait: connectBodyWait, upgrades: make(chan struct{}, maxUpgrades)}
 }
 
 func (s *Service) UsesDB(d *sql.DB) bool { return s.db == d }
@@ -342,9 +343,9 @@ func adds(granted, workspaces []int64) bool {
 	return false
 }
 
-func (s *Service) setWorkspacesIn(ctx context.Context, tx *sql.Tx, user, id int64, workspaces []int64, mayAdd bool) error {
+func (s *Service) setWorkspacesIn(ctx context.Context, tx *sql.Tx, user, id int64, workspaces []int64, mayAdd bool) (lost bool, err error) {
 	if duplicated(workspaces) {
-		return ErrRefused
+		return false, ErrRefused
 	}
 	want := make(map[int64]bool, len(workspaces))
 	for _, ws := range workspaces {
@@ -352,33 +353,33 @@ func (s *Service) setWorkspacesIn(ctx context.Context, tx *sql.Tx, user, id int6
 	}
 	identity, err := active(ctx, tx, user)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var owned int
 	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM nodes WHERE id=? AND user_id=? AND identity=? AND confirmed_at IS NOT NULL AND removed_at IS NULL`, id, user, identity).Scan(&owned); err != nil {
-		return err
+		return false, err
 	}
 	if owned != 1 {
-		return ErrRefused
+		return false, ErrRefused
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT workspace_id FROM node_workspaces WHERE node_id=? ORDER BY workspace_id`, id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer rows.Close()
 	have := map[int64]bool{}
 	for rows.Next() {
 		var ws int64
 		if err = rows.Scan(&ws); err != nil {
-			return err
+			return false, err
 		}
 		have[ws] = true
 	}
 	if err = rows.Err(); err != nil {
-		return err
+		return false, err
 	}
 	if err = rows.Close(); err != nil {
-		return err
+		return false, err
 	}
 	if !mayAdd {
 		asksForPassword := false
@@ -388,16 +389,16 @@ func (s *Service) setWorkspacesIn(ctx context.Context, tx *sql.Tx, user, id int6
 			}
 			state, err := workspaceGrantState(ctx, tx, ws, user)
 			if err != nil {
-				return err
+				return false, err
 			}
 			if state == grantAllowed {
 				asksForPassword = true
 				continue
 			}
-			return state.refusal()
+			return false, state.refusal()
 		}
 		if asksForPassword {
-			return ErrReauthRequired
+			return false, ErrReauthRequired
 		}
 	}
 	for _, change := range []struct {
@@ -415,25 +416,36 @@ func (s *Service) setWorkspacesIn(ctx context.Context, tx *sql.Tx, user, id int6
 		for _, ws := range ids {
 			if change.allowed {
 				if err = grant(ctx, tx, id, ws, user); err != nil {
-					return err
+					return false, err
 				}
 			} else if err = exactlyOne(tx.ExecContext(ctx, `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=?`, id, ws)); err != nil {
-				return err
+				return false, err
 			}
 			if err = audit.Record(ctx, tx, audit.Event{Workspace: ws, Actor: user, Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"allowed": change.allowed}}); err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
-	return nil
+	if len(have) > 0 && len(want) == 0 {
+		if _, err = tx.ExecContext(ctx, `UPDATE nodes SET loss_epoch=loss_epoch+1 WHERE id=?`, id); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+	return false, nil
 }
 
 func (s *Service) Revoke(ctx context.Context, user, id int64) error {
 	if err := s.revokeRow(ctx, user, id); err != nil {
 		return err
 	}
+	lost := s.reg.loseWhere(func(e *Reservation) bool { return e.node == id })
 	s.revokeHomeNode(user, id)
-	return s.reg.CloseNode(id)
+	var err error
+	for _, e := range lost {
+		err = errors.Join(err, e.Close())
+	}
+	return err
 }
 
 func (s *Service) revokeRow(ctx context.Context, user, id int64) error {
@@ -442,7 +454,7 @@ func (s *Service) revokeRow(ctx context.Context, user, id int64) error {
 			return err
 		}
 		var confirmed sql.NullInt64
-		err := tx.QueryRowContext(ctx, `UPDATE nodes SET removed_at=? WHERE id=? AND user_id=? AND removed_at IS NULL RETURNING confirmed_at`, s.now().UnixMilli(), id, user).Scan(&confirmed)
+		err := tx.QueryRowContext(ctx, `UPDATE nodes SET removed_at=?, loss_epoch=loss_epoch+1 WHERE id=? AND user_id=? AND removed_at IS NULL RETURNING confirmed_at`, s.now().UnixMilli(), id, user).Scan(&confirmed)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrRefused
 		}

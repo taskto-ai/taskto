@@ -165,6 +165,8 @@ func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name strin
 	now := s.clock().UnixMilli()
 	a, err := s.admitNodeCall(ctx, tx, c, now)
 	if err != nil {
+		_ = tx.Rollback()
+		s.endRefusedCall(ctx, c, err)
 		return agenttools.Caller{}, err
 	}
 	object, shaped := argumentObject(args)
@@ -246,10 +248,10 @@ func (k *changeCheck) Recheck(ctx context.Context) error {
 const claimApprovalQuery = `UPDATE node_tool_approvals SET state = 'used'
 	WHERE id = ? AND state = 'allowed' AND execution = ? AND user_id = ? AND conversation_id = ? AND tool = ?
 		AND args_hash = ? AND targets = ? AND expires_at > ?
-		AND EXISTS (SELECT 1 FROM node_turn_live t WHERE t.execution = node_tool_approvals.execution AND t.tools_nonce = ?)`
+		AND EXISTS (SELECT 1 ` + dispatchFrom + ` AND t.tools_nonce = ?)`
 
 func claimApproval(ctx context.Context, tx *sql.Tx, c nodeToolsClaims, id, name, hash, targets string, now int64) error {
-	res, err := tx.ExecContext(ctx, claimApprovalQuery, id, c.Execution, c.User, c.Conversation, name, hash, targets, now, c.Nonce)
+	res, err := tx.ExecContext(ctx, claimApprovalQuery, id, c.Execution, c.User, c.Conversation, name, hash, targets, now, c.Execution, now, c.Nonce)
 	return exactlyOne(res, err, errApprovalNotValid)
 }
 
@@ -276,8 +278,8 @@ const (
 	askApprovalQuery = `INSERT INTO node_tool_approvals
 		(id, execution, user_id, conversation_id, tool, args_hash, targets, summary, state, created_at, expires_at)
 		SELECT ?, t.execution, t.user_id, t.conversation_id, ?, ?, ?, ?, 'pending', ?, min(?, t.deadline_at)
-		FROM node_turn_live t
-		WHERE t.execution = ? AND t.node_id = ? AND t.tools_nonce = ? AND t.deadline_at > ? AND t.user_id = ?
+		` + dispatchJoins + `
+		WHERE ` + dispatchWhere + ` AND t.node_id = ? AND t.tools_nonce = ? AND t.user_id = ?
 			AND t.workspace_id = ? AND t.conversation_id = ?
 			AND (SELECT count(*) FROM node_tool_approvals WHERE execution = t.execution AND state = 'pending' AND expires_at > ?) < ?
 			AND (SELECT count(*) FROM node_tool_approvals WHERE user_id = t.user_id AND state = 'pending' AND expires_at > ?) < ?
@@ -307,7 +309,7 @@ func askApproval(ctx context.Context, tx *sql.Tx, c nodeToolsClaims, name, hash,
 		return "", err
 	}
 	res, err := tx.ExecContext(ctx, askApprovalQuery, id, name, hash, targets, summary, now, now+approvalLife.Milliseconds(),
-		c.Execution, c.Node, c.Nonce, now, c.User, c.Workspace, c.Conversation,
+		c.Execution, now, c.Node, c.Nonce, c.User, c.Workspace, c.Conversation,
 		now, maxPendingPerTurn, now, maxPendingPerUser, maxQuestionsPerTurn)
 	if err := exactlyOne(res, err, errApprovalBusy); err != nil {
 		return "", err
@@ -330,10 +332,10 @@ func (s *Service) NodeApproval(ctx context.Context, node int64, token, id string
 	var state string
 	var expires int64
 	now := s.clock().UnixMilli()
-	err := s.db.QueryRowContext(ctx, `SELECT p.state, p.expires_at `+nodeAdmissionJoins+`
+	err := s.db.QueryRowContext(ctx, `SELECT p.state, p.expires_at `+dispatchJoins+`
 		JOIN node_tool_approvals p ON p.execution = t.execution AND p.user_id = t.user_id
-		WHERE p.id = ? AND `+nodeAdmissionWhere,
-		id, c.Execution, c.Node, c.Nonce, now, c.Deadline, c.User, c.Workspace, c.Conversation, c.Identity).Scan(&state, &expires)
+		WHERE p.id = ? AND `+dispatchWhere+nodeAdmissionClaims,
+		id, c.Execution, now, c.Node, c.Nonce, c.Deadline, c.User, c.Workspace, c.Conversation, c.Identity).Scan(&state, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", errNodeToolsRefused
 	}

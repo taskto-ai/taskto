@@ -198,30 +198,35 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 			nodeFail(w, err)
 			return
 		}
+		lost := false
 		if adds(granted, *req.Workspaces) {
 			ok, err := accounts.ReauthenticateWhen(w, r, req.Password, req.Code,
 				func(ctx context.Context, tx *sql.Tx, user int64) (bool, error) {
 					return s.addsIn(ctx, tx, user, id, *req.Workspaces)
 				},
-				func(ctx context.Context, tx *sql.Tx, user int64) error {
-					return s.setWorkspacesIn(ctx, tx, user, id, *req.Workspaces, true)
+				func(ctx context.Context, tx *sql.Tx, user int64) (err error) {
+					lost, err = s.setWorkspacesIn(ctx, tx, user, id, *req.Workspaces, true)
+					return err
 				})
 			if err != nil {
 				nodeFail(w, err)
 				return
 			}
 			if ok {
+				s.endLostNode(id, lost)
 				s.Recheck(u.ID)
 				w.WriteHeader(http.StatusNoContent)
 			}
 			return
 		}
-		if err := s.write(r.Context(), func(tx *sql.Tx) error {
-			return s.setWorkspacesIn(r.Context(), tx, u.ID, id, *req.Workspaces, false)
+		if err := s.write(r.Context(), func(tx *sql.Tx) (err error) {
+			lost, err = s.setWorkspacesIn(r.Context(), tx, u.ID, id, *req.Workspaces, false)
+			return err
 		}); err != nil {
 			nodeFail(w, err)
 			return
 		}
+		s.endLostNode(id, lost)
 		s.Recheck(u.ID)
 		w.WriteHeader(http.StatusNoContent)
 	}))

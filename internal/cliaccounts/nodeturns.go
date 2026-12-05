@@ -189,3 +189,37 @@ func (s *Service) placeable(ctx context.Context, user, workspace, node int64) bo
 	err := s.db.QueryRowContext(ctx, `SELECT 1 `+liveNodeFrom+placeableNode, node, user, workspace).Scan(&one)
 	return err == nil
 }
+
+const (
+	dispatchJoins = `FROM node_turn_live t
+	JOIN memberships m ON m.workspace_id = t.workspace_id AND m.user_id = t.user_id
+	JOIN workspaces w ON w.id = t.workspace_id AND w.nodes = 'allowed'
+	JOIN cli_accounts a ON a.id = t.account_id AND a.generation = t.generation AND a.node_id = t.node_id
+	JOIN conversations c ON c.id = t.conversation_id`
+	dispatchWhere = `t.execution = ? AND t.deadline_at > ?`
+	dispatchFrom  = dispatchJoins + ` WHERE ` + dispatchWhere
+)
+
+func (s *Service) dispatchReadable(ctx context.Context, execution string) (bool, error) {
+	var one int
+	err := s.db.QueryRowContext(ctx, `SELECT 1 `+dispatchFrom, execution, s.clock().UnixMilli()).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (s *Service) dispatchable(ctx context.Context, row nodeRow) (bool, error) {
+	ok, err := s.dispatchReadable(ctx, row.execution)
+	if ok || err != nil {
+		return ok, err
+	}
+	end := nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: endText("revoked")}
+	if s.clock().UnixMilli() >= row.deadlineAt {
+		end = nodeEnd{kind: "expired", status: cliworker.StatusFailed, text: endText("expired")}
+	}
+	if _, err := s.endNodeTurn(context.WithoutCancel(ctx), row.execution, end); err != nil {
+		slog.WarnContext(ctx, "cli turn: a turn that lost its access was not ended", "turn", row.execution, "err", err)
+	}
+	return false, nil
+}

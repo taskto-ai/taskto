@@ -544,19 +544,54 @@ refuses new connects, closes every reservation and waits for the ones in flight.
 
 **Ending the tunnel when the account is lost.** `internal/auth` tells the nodes service after the
 commit, never before and never for a refused change, when an account is disabled or a deletion is
-requested (`auth.OnAccountEnded`: every tunnel of that person ends, whatever the database says by the
-time the hook runs, so an account that was enabled again at once still loses them and its computers
-reconnect), and when a person leaves or is removed from a workspace (`auth.OnMembershipRemoved`). A
+requested (`auth.OnAccountEnded`: every tunnel of that person that began before the loss ends, whatever the
+database says by the time the hook runs, so an account that was enabled again at once still loses
+them and its computers reconnect; a tunnel that began after the loss is never ended by a late hook,
+see the counts below), and when a person leaves or is removed from a workspace (`auth.OnMembershipRemoved`). A
 person who takes a workspace off a computer in Settings does the same by `PUT
 /api/me/nodes/{node}/workspaces`. The membership events and that route make the service read each of
 that person's tunnels again from the database (`Service.Recheck`) and close the ones whose
 node no longer serves any workspace, whose owner is disabled or being deleted or whose row is gone;
 a read that fails closes the tunnel too, since a failed read gives no evidence of access. A
 password change, a sign-in or a refused request calls nothing. These ends are at once; the five-second
-read stays as the backstop. What is **not** covered: an access lost and given back between the commit and
-the hook's read, for a membership or a grant (the account events end the tunnel anyway), and a
-`POST /node/connect` or `GET /node/tunnel` authenticated just before a loss, which the conditional write
-after the reservation and the join's registry checks already fence.
+read stays as the backstop.
+
+**A connection that started before a loss is never usable after it.** Two counts live in the
+database and go up **in the transaction that causes a loss**, so a change that rolls back or is
+refused counts nothing: `users.node_loss_epoch` for a person (an account disabled, or a deletion
+requested: every computer of theirs) and `nodes.loss_epoch` for a computer (it is removed, or it
+loses its **last** workspace: the owner's own change that leaves it nothing, a member's removal and the
+admins' switch, computers that are not connected included; leaving one of several workspaces, or an
+empty set on a computer that had nothing, counts nothing). `POST /node/connect` reads both counts in the
+same statement that authenticates the credential and the reservation keeps them. They are compared
+again, against the database, at each step that makes the connection usable: before the reservation is
+made (before the tunnel it would replace is touched), in the one `UPDATE` that writes the connection's
+time and address (the count is in its `WHERE`, so the check and the write are one statement), when the
+ticket is joined, before the health answer publishes the tunnel, and at every five-second read of a
+published tunnel. A count that moved refuses there, even when the access came back since (an account
+enabled again, a workspace granted again), and the gate retries; a count that cannot be read is
+no evidence of access and refuses too (apart from the five-second read of a published tunnel, which
+keeps the tunnel). A connect that starts after the loss reads the new counts and is never stale. The
+registry orders reservations of one computer by their counts: a reservation whose counts are behind the
+one that holds the computer's place is refused (it never asks the occupant for its health or ends
+it), and one whose counts are ahead of a stale occupant replaces it without asking whether it still
+answers, so a request that passed its check before a loss and resumed after the access came back can
+neither end nor outlast a newer tunnel. A connect answered before the commit of a loss is ordered
+before it: its ticket cannot be joined after it, and the hooks below end its reservation.
+
+After the commit the hooks mark the entries of the lost scope **lost** (a client taken earlier refuses
+to dispatch, and `Client` and the home route see the computer offline) **before** the home
+connection's grants are removed, which can wait for a stream to drain, and close them after, by object,
+so a slow close never ends a newer reservation. A hook only takes the entries whose own count is behind
+the database's, so a hook that runs late, after the access came back and the computer connected again,
+ends the older connection and never the new one, and a hook's close of an older entry never refuses a
+replacement that began after the loss. A computer's removal counts too (its row is already not live).
+What is **not** covered: the instant between a loss's commit and its hook, in which a tunnel that had
+passed its last check before the commit (published, being joined or being published, or a connect
+whose answer is on its way) still serves or answers (the five-second read and the hooks end it, and the
+ticket of such an answer cannot be joined), a home connection's stream that is already waiting on its grant when the last
+workspace goes and comes back (the home connection's own check), and the account events that end the
+tunnel anyway.
 
 **Leaving one workspace of several.** The tunnel belongs to the node and the person; the
 workspaces are what it may serve. When a person whose node serves workspaces A and B leaves A (or an
@@ -1574,6 +1609,44 @@ Each is one pull request. This note is the first.
    windows (`internal/nodes/mcp_route_test.go`), the closed message list and the status of an approval
    refusal (`internal/mcpserver/nodes_test.go`), and the token's claims, kinds, the admission table
    and the permission rule (`internal/cliaccounts/nodetools_test.go`). The approvals are described below.
+
+   **Checked again when work is dispatched** (`dispatchable` and `dispatchFrom` in
+   `internal/cliaccounts/nodeturns.go`). Admission is not enough: a grant, a membership, the admins'
+   switch or the computer itself can be lost between admitting a turn and sending it. So the server
+   reads the turn's own row once more, in one statement, right before each request that carries work
+   or a person's decision to a computer: a turn's start, the owner's answer to a question the
+   computer asked (and the request that reads that question), the read of a turn's events (asked after
+   the computer's link is found, so a loss during the lookup is seen), and every tool call at
+   `/node/mcp` (the same statement is the call's admission). The statement holds only
+   when the turn is open and before its deadline, the computer is paired and not removed, the person
+   is not disabled or being deleted and the computer still has their identity, the computer holds a
+   grant for **that turn's workspace** (a grant of another workspace does not count), the person is
+   still a member of it, the workspace's computers switch is `allowed`, the conversation is the
+   person's own and not archived, and the account is still the pinned placement on this computer. The
+   schema's triggers already end a turn's row when most of these are lost; the dispatch asks the
+   loss itself as well, so a loss that no trigger turns into an ended row (the person's identity
+   changing, a trigger missing) still sends nothing. When the answer is no, nothing is sent, and the
+   exact execution is ended (`revoked`, or `expired` past its deadline), a refused tool call included,
+   so that it stops counting against the computer's three turns, and no other execution is touched;
+   listing a conversation's questions is a `GET` and only refuses, it ends nothing; a turn that ended another way keeps its end, and a database
+   error refuses the dispatch without ending anything. Not gated, on purpose: the node-wide health
+   probe and the stop for an execution, which only ends a turn. What stays open: a read of the
+   database cannot be ordered with the bytes leaving, so a loss that commits between the read and the
+   write, and a tool call already running when the loss lands, are finished or refused by the
+   tunnel's loss cutoff and by the next dispatch, not by this check. The tests are
+   `internal/cliaccounts/node_dispatch_test.go`: one table of losses (the computer revoked, the
+   person removed from the workspace, disabled, their deletion requested, the switch off, the grant
+   lost with another still held, a grant moved, the identity changed, the account removed or moved
+   with its generation kept, the conversation archived or replaced by another person's with the same ID, the computer's
+   pairing cleared), each run with the schema's triggers and with
+   the end-triggers dropped, through the start, the answer (before the question is read and between
+   reading it and sending the answer), the question list, the events read and a tool call, plus a loss
+   of another person, workspace or computer that leaves the turn alone, an established end that is
+   kept, a refused tool call that ends only its own execution
+   (`node_dispatch_refusal_test.go`), a list of questions that writes nothing, and a wait that pauses
+   when it cannot end a row. The approvals (`node_tool_approvals`) use
+   the same statement for the creation of a question, the claim of an allowed approval and the
+   computer's poll of it (`TestAnApprovalsClaimCreationAndPollStandOnTheDispatchStatement`).
 
    **The node's relay and the server's activation** (`internal/nodes/toolrelay.go`,
    `cliworker.NodeMode.Relay`, `cmd/taskto/nodetools.go`). The relay is one listener on

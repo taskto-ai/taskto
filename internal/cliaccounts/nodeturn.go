@@ -168,6 +168,21 @@ func (t *nodeTurn) restarted(ctx context.Context, remote *cliworker.Remote, row 
 	return row.nodeBoot != "" && h.Boot != "" && h.Boot != row.nodeBoot && h.OS == "linux", nil
 }
 
+func (t *nodeTurn) dispatchOpen(ctx context.Context, row nodeRow) (bool, error) {
+	ok, err := t.s.dispatchable(ctx, row)
+	if ok || err != nil {
+		return ok, err
+	}
+	if again, rerr := t.s.nodeRowByExecution(ctx, row.execution); rerr == nil && !again.ended() {
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(minPoll):
+		}
+	}
+	return false, nil
+}
+
 func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool, error) {
 	var down time.Time
 	for {
@@ -193,6 +208,11 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 			t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: backText})
 			continue
 		}
+		if ok, err := t.dispatchOpen(ctx, row); err != nil {
+			return nil, false, err
+		} else if !ok {
+			continue
+		}
 		remote, acct, err := nodeLogins{s: t.s, node: row.node}.remote(ctx, row.user)
 		if errors.Is(err, errNoNode) {
 			t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: endText("revoked")})
@@ -206,6 +226,11 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 		}
 		if err != nil {
 			return nil, false, err
+		}
+		if ok, err := t.dispatchOpen(ctx, row); err != nil {
+			return nil, false, err
+		} else if !ok {
+			continue
 		}
 		base := row.seqBase()
 		started, from := time.Now(), max(after-base, t.wire, 0)

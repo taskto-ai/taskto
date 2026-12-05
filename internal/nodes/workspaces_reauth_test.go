@@ -385,14 +385,14 @@ func TestTheWriteChecksAgainThatNothingIsAddedWhenThePasswordWasNotAsked(t *test
 	rows := f.changeRows()
 	mustExec(t, f.s.db, `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=3`, n.NodeID)
 	err := f.s.write(t.Context(), func(tx *sql.Tx) error {
-		return f.s.setWorkspacesIn(t.Context(), tx, 1, n.NodeID, []int64{1, 3}, false)
+		return discardLost(f.s.setWorkspacesIn(t.Context(), tx, 1, n.NodeID, []int64{1, 3}, false))
 	})
 	if !errors.Is(err, ErrReauthRequired) {
 		t.Fatalf("want a refusal asking for the password, got %v", err)
 	}
 	f.unchanged(n.NodeID, []int64{1}, rows)
 	err = f.s.write(t.Context(), func(tx *sql.Tx) error {
-		return f.s.setWorkspacesIn(t.Context(), tx, 1, n.NodeID, []int64{}, false)
+		return discardLost(f.s.setWorkspacesIn(t.Context(), tx, 1, n.NodeID, []int64{}, false))
 	})
 	if err != nil {
 		t.Fatalf("a removal: %v", err)
