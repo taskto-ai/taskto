@@ -134,6 +134,9 @@ func useBootstrapAccounts(t *testing.T, change string, gateUID, gateGID, nodeUID
 	if home == "" {
 		return
 	}
+	if _, err := os.Lstat(home); err != nil {
+		return
+	}
 	dir, err := os.MkdirTemp("/", "taskto-gate-accounts-")
 	if err != nil {
 		t.Fatal(err)
