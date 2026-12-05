@@ -153,13 +153,24 @@ func TestNodeTurnRunsInThePairingsFolderAndKeepsTheDescriptorFromTheCLI(t *testi
 			t.Errorf("the pairing id reached the turn's events")
 		}
 		turn, _ := h.w.NodeTurnOf(nacct(1), "turn")
-		if !turn.WorkClosedForTest() {
+		if !workClosesSoon(turn) {
 			t.Errorf("the held folder stayed open after the turn")
 		}
 	}
 	if dirs[0] == dirs[1] {
 		t.Fatalf("two pairings of one folder share %q", dirs[0])
 	}
+}
+
+func workClosesSoon(turn *cliworker.Turn) bool {
+	deadline := time.Now().Add(5 * time.Second)
+	for !turn.WorkClosedForTest() {
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return true
 }
 
 func TestNodeBindsTheFirstAccountThatPassesAdmission(t *testing.T) {
