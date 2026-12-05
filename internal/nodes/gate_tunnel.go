@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"math/big"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 
 	"golang.org/x/net/websocket"
 
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/egress"
 )
@@ -33,6 +35,7 @@ const (
 	tunnelStableRun            = time.Minute
 	tunnelUpgradeResponseLimit = 16 << 10
 	tunnelTicketLength         = 22
+	tunnelRefusalLimit         = 512
 )
 
 var (
@@ -41,6 +44,10 @@ var (
 	errTunnelReply       = errors.New("invalid server reply")
 	errTunnelEnded       = errors.New("the tunnel ended")
 	errTunnelCertificate = errors.New("the server's certificate was refused")
+
+	errTunnelRevoked      = errors.New("the server says this computer was removed")
+	errTunnelAccountOff   = errors.New("the server says this computer's account is disabled")
+	errTunnelNoWorkspaces = errors.New("the server says this computer serves no workspace")
 )
 
 type tunnelEndpoint struct {
@@ -95,6 +102,9 @@ func registerTunnel(ctx context.Context, client *http.Client, record gateRecord)
 	if resp.StatusCode == http.StatusUpgradeRequired {
 		return "", errTunnelProtocol
 	}
+	if resp.StatusCode == http.StatusForbidden {
+		return "", typedRefusal(resp)
+	}
 	if resp.StatusCode != http.StatusCreated {
 		return "", errTunnelRefused
 	}
@@ -114,6 +124,38 @@ func registerTunnel(ctx context.Context, client *http.Client, record gateRecord)
 		return "", errTunnelReply
 	}
 	return reply.Ticket, nil
+}
+
+func typedRefusal(resp *http.Response) error {
+	if mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
+		return errTunnelRefused
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, tunnelRefusalLimit+1))
+	if err != nil || len(data) > tunnelRefusalLimit {
+		return errTunnelRefused
+	}
+	var reply struct {
+		Error  string          `json:"error"`
+		Code   string          `json:"code"`
+		Params json.RawMessage `json:"params"`
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if d.Decode(&reply) != nil {
+		return errTunnelRefused
+	}
+	if _, err := d.Token(); !errors.Is(err, io.EOF) {
+		return errTunnelRefused
+	}
+	switch reply.Code {
+	case string(apierr.CodeNodeRevoked):
+		return errTunnelRevoked
+	case string(apierr.CodeNodesDisabled):
+		return errTunnelAccountOff
+	case string(apierr.CodeNodeNoWorkspaces):
+		return errTunnelNoWorkspaces
+	}
+	return errTunnelRefused
 }
 
 func (e tunnelEndpoint) upgrade(ctx context.Context, dialer *egress.Dialer, target *url.URL, credential, ticket string) (net.Conn, error) {
@@ -228,6 +270,7 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 	}
 	delay := tunnelBackoffMin
 	var pinned *cliowner.Account
+	var told error
 	for {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
@@ -252,10 +295,20 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 				<-ctx.Done()
 				return context.Cause(ctx)
 			}
+			if errors.Is(err, errTunnelRevoked) {
+				g.report("the server says this computer was removed: run taskto node uninstall, then install and pair again")
+				<-ctx.Done()
+				return context.Cause(ctx)
+			}
+			if (errors.Is(err, errTunnelAccountOff) || errors.Is(err, errTunnelNoWorkspaces)) && !errors.Is(err, told) {
+				told = err
+				g.report(err.Error() + "; it connects by itself once that changes")
+			}
 			g.sleep(ctx, g.jitter(delay))
 			delay = min(delay*2, tunnelBackoffMax)
 			continue
 		}
+		told = nil
 		if pinned == nil {
 			if err := link.sendPin(record.account); err != nil {
 				_ = tunnel.Close()

@@ -410,9 +410,16 @@ Settings (the server's log has each connection).
 `ReadIdleTimeout` and `PingTimeout`), and its own keepalive loop, not a request, records
 `last_seen_at` on the node's row at most once a minute. A node that sees no frame for 90 seconds
 drops the connection and reconnects with backoff and jitter, capped at a minute: a new `POST`, then
-a new `GET`. A refusal that means *stop* (`node_revoked`, `node_protocol`, `nodes_disabled`,
-`node_no_workspaces`) ends the retries and the node says why in its log and exits non-zero. A
-sleeping computer is an offline node.
+a new `GET`. Two refusals end the retries: `node_protocol` and `node_revoked`. The gate says why
+once in its log and stays up without dialling, because exiting would only make the supervisor
+start it again to be refused again; `taskto node install` (a newer program) or `sudo taskto node
+uninstall` and a new pairing (a removed computer) is what the person does next. `nodes_disabled`
+(the account is disabled or has a deletion requested) and `node_no_workspaces` (the computer
+serves no workspace, which is how a newly confirmed computer starts) do **not** end the retries:
+the person fixes both from the web app, and the same gate has to connect by itself afterwards.
+The gate keeps its capped, jittered wait, says each of the two once (again only when the reason
+changes, or when a tunnel came up since), and connects within one wait of the change. A sleeping
+computer is an offline node.
 
 **Versions.** The node and the server each send a protocol number and their release. The protocol
 is the gate: a server answers a node with another number `426` with the code `node_protocol`, and
@@ -580,7 +587,8 @@ the 101 accepted by its TCP buffer.
   server can read on by turn id after it reconnects, as it re-attaches to a container worker's
   turn. After a grace period (10 minutes by default) with no tunnel, the node stops every turn's
   process group (`TERM`, then `KILL` after 5 seconds). A node whose reconnect is refused with
-  `node_revoked` stops everything at once;
+  `node_revoked` stops everything at once (not built: the gate stops dialling on that answer, but
+  the link has no message that tells the node, so the grace period is what applies today);
 - **at start the node stops what an earlier run left**, by the recorded group and the leader's
   start time, as `local` mode does (`<state>/turns/<turn>.pid`, [cli-workers.md](cli-workers.md#stopping-and-resuming));
 - **removal does not erase the computer.** The conversation text the CLI saw, its session files and
@@ -976,9 +984,9 @@ While it is `off`, confirming a computer with the workspace and adding it to one
 `nodes_off`, and the schema refuses such a grant from any writer. The person's Settings show the
 workspace as unavailable, and the admins' switch is on the workspace's settings page when the
 server has computers on. The change is audited as a field of `workspace_updated` and each dropped
-grant as `node_workspaces_changed` ([audit.md](audit.md)). Stopping a running turn's process on the
-computer, and the answers `node_revoked`, `nodes_disabled` and `node_no_workspaces` of the connect
-route that make the gate stop dialling, are not built yet.
+grant as `node_workspaces_changed` ([audit.md](audit.md)). A computer left with no workspace is
+told `node_no_workspaces` when it connects again (the gate keeps trying and connects once a
+workspace is chosen). Stopping a running turn's process on the computer is not built yet.
 
 ## The browser on a node
 
@@ -1723,7 +1731,7 @@ The gate then connects as the design above says: `POST /node/connect` and, with 
 loopback alone for `http`), no proxy and no redirect, the certificate checked for the saved
 host name, the credential and the ticket in headers only, no cookie and an empty `Origin` (the
 WebSocket client always writes one, so the server refuses a non-empty one), a deadline through
-the upgrade, a fresh registration for every attempt. The gate takes only `201` with exactly a 22-character `ticket` as the registration's answer; any other status is a refusal and is retried (`426` stops it). An end-to-end test runs this dial against the server's real routes, so a path, the ticket header or the answer's status that differs on one side keeps the connection from coming up and fails it (a header that does not change whether the connection comes up, such as `Accept`, is not covered). It copies bytes between the tunnel and the
+the upgrade, a fresh registration for every attempt. The gate takes only `201` with exactly a 22-character `ticket` as the registration's answer; any other status is a refusal and is retried, except `426`, which stops it, and a `403` whose body is a JSON envelope of at most 512 bytes (exactly `error`, `code` and optionally `params`, one object, `application/json`) naming `node_revoked`, which stops it too, `nodes_disabled` or `node_no_workspaces`, which are retried with the same wait and told once. An end-to-end test runs this dial against the server's real routes, so a path, the ticket header or the answer's status that differs on one side keeps the connection from coming up and fails it (a header that does not change whether the connection comes up, such as `Accept`, is not covered). It copies bytes between the tunnel and the
 node, cut into frames, without parsing them. It drops a tunnel that carries no frame for 90
 seconds; a tunnel that ends for any cause, the node's own close included, is closed at both ends
 and the gate dials again, on the same link, after the wait below. The gate ends, and the

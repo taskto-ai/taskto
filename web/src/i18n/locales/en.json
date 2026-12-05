@@ -1753,6 +1753,9 @@
     "nodes_off": "The admins of this workspace turned computers off, so it cannot be used with a computer.",
     "node_protocol": "This computer runs a version of taskto that this server does not speak. Update it.",
     "node_tunnel_busy": "This computer already has a live connection to the server.",
+    "node_revoked": "This computer was removed, so the server refuses its connection. Pair it again to use it.",
+    "nodes_disabled": "The account this computer belongs to is disabled or being deleted, so the server refuses its connection for now.",
+    "node_no_workspaces": "This computer serves no workspace yet, so the server refuses its connection until one is chosen.",
     "node_not_found": "That computer isn't one of yours, or it isn't paired any more.",
     "node_workspace_removed": "This computer no longer serves this workspace."
   },

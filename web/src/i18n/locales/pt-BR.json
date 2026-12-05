@@ -1764,6 +1764,9 @@
     "nodes_off": "Os administradores deste workspace desativaram os computadores, então ele não pode ser usado com um computador.",
     "node_protocol": "Este computador usa uma versão do taskto que este servidor não entende. Atualize-o.",
     "node_tunnel_busy": "Este computador já tem uma conexão ativa com o servidor.",
+    "node_revoked": "Este computador foi removido, então o servidor recusa a conexão dele. Pareie-o de novo para usá-lo.",
+    "nodes_disabled": "A conta deste computador está desativada ou sendo excluída, então o servidor recusa a conexão dele por enquanto.",
+    "node_no_workspaces": "Este computador ainda não atende nenhum espaço de trabalho, então o servidor recusa a conexão dele até que um seja escolhido.",
     "node_not_found": "Esse computador não é um dos seus, ou não está mais pareado.",
     "node_workspace_removed": "Este computador não atende mais este espaço de trabalho."
   },

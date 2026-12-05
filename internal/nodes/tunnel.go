@@ -95,6 +95,27 @@ func (s *Service) connectable(ctx context.Context, credential string) (int64, in
 	return id, user, identity, err
 }
 
+func (s *Service) refusal(ctx context.Context, credential string) error {
+	var removed, confirmed, sameAccount, accountOff, granted bool
+	err := s.db.QueryRowContext(ctx, `SELECT n.removed_at IS NOT NULL, n.confirmed_at IS NOT NULL, n.identity=u.cli_identity,
+		u.disabled_at IS NOT NULL OR EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id=u.id),
+		EXISTS (SELECT 1 FROM node_workspaces w WHERE w.node_id=n.id AND w.user_id=n.user_id)
+		FROM nodes n JOIN users u ON u.id=n.user_id WHERE n.credential_hash=?`, s.key.MAC("node credential v1", []byte(credential))).Scan(&removed, &confirmed, &sameAccount, &accountOff, &granted)
+	switch {
+	case err != nil, !sameAccount:
+		return ErrRefused
+	case removed:
+		return errNodeRevoked
+	case !confirmed:
+		return ErrRefused
+	case accountOff:
+		return errNodeAccountOff
+	case !granted:
+		return errNodeNoWorkspaces
+	}
+	return ErrRefused
+}
+
 func (s *Service) alive(ctx context.Context, node, user int64) bool {
 	var one int
 	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE id=? AND user_id=? AND `+nodeLive, node, user).Scan(&one)
@@ -251,7 +272,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			return
 		}
 		defer s.work.Done()
-		node, user, identity, ok := s.nodeRequest(w, r, limit)
+		node, user, identity, ok := s.nodeRequest(w, r, limit, true)
 		if !ok {
 			return
 		}
@@ -297,7 +318,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			return
 		}
 		defer s.work.Done()
-		node, _, _, ok := s.nodeRequest(w, r, limit)
+		node, _, _, ok := s.nodeRequest(w, r, limit, false)
 		if !ok {
 			return
 		}
@@ -420,7 +441,7 @@ func shuttingDown(w http.ResponseWriter) {
 	http.Error(w, "shutting down", http.StatusServiceUnavailable)
 }
 
-func (s *Service) nodeRequest(w http.ResponseWriter, r *http.Request, limit *ratelimit.Limiter) (int64, int64, string, bool) {
+func (s *Service) nodeRequest(w http.ResponseWriter, r *http.Request, limit *ratelimit.Limiter, typed bool) (int64, int64, string, bool) {
 	for _, origin := range r.Header.Values("Origin") {
 		if r.Method == http.MethodPost || origin != "" {
 			nodeFail(w, ErrRefused)
@@ -438,6 +459,9 @@ func (s *Service) nodeRequest(w http.ResponseWriter, r *http.Request, limit *rat
 	}
 	node, user, identity, err := s.connectable(r.Context(), credential)
 	if err != nil {
+		if typed && errors.Is(err, ErrRefused) {
+			err = s.refusal(r.Context(), credential)
+		}
 		nodeFail(w, err)
 		return 0, 0, "", false
 	}

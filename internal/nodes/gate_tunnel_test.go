@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -40,6 +41,8 @@ type fakeServer struct {
 	registry   *Registry
 	credential string
 	connect    func(attempt int) (int, string)
+	stall      func(attempt int) bool
+	media      string
 	mode       string
 	server     *httptest.Server
 
@@ -114,8 +117,18 @@ func (f *fakeServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if f.stall != nil && f.stall(attempt) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+		return
+	}
 	if f.connect != nil {
 		if status, body := f.connect(attempt); status != http.StatusCreated {
+			if body != "" {
+				w.Header().Set("Content-Type", cmp.Or(f.media, "application/json"))
+			}
 			w.WriteHeader(status)
 			_, _ = io.WriteString(w, body)
 			return
