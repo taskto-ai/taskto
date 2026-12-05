@@ -341,6 +341,7 @@ func TestEndNodesClosesWhateverTheDatabaseSaysByThen(t *testing.T) {
 	mustExec(t, e.s.db, `UPDATE workspaces SET nodes='off' WHERE id=1`)
 	mustExec(t, e.s.db, `UPDATE workspaces SET nodes='off' WHERE id=3`)
 	mustExec(t, e.s.db, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) VALUES(?,2,1)`, node)
+	mustExec(t, e.s.db, `UPDATE nodes SET loss_epoch=loss_epoch+1 WHERE id=?`, node)
 	e.s.EndNodes([]int64{node})
 	eventually(t, "the tunnel to close although the node was granted another workspace meanwhile", func() bool { return e.gone(node) })
 	eventually(t, "the node's side to close", n.closed)

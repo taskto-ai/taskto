@@ -178,6 +178,7 @@ func TestAnEndedAccountEndsItsTunnelsEvenWhenAccessIsAlreadyGivenBack(t *testing
 	n := e.upHealthy(1, e.node.NodeID, e.node.Credential, healthy())
 	other := e.secondNode()
 	otherLive := e.upHealthy(2, other.NodeID, other.Credential, healthy())
+	mustExec(t, e.s.db, `UPDATE users SET node_loss_epoch=node_loss_epoch+1 WHERE id=1`)
 	e.s.EndUser(1)
 	if !e.gone(e.node.NodeID) {
 		t.Fatal("a tunnel of an account that was disabled survived because it was enabled again")

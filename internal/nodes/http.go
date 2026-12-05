@@ -90,7 +90,6 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	accounts.OnAccountEnded(s.EndUser)
 	accounts.OnMembershipRemoved(s.Recheck)
 	accounts.OnNodesEnded(s.EndNodes)
-	accounts.OnNodesLosing(func(user int64, nodes []int64) { s.reg.NoteLoss(user, nodes...) })
 	limit := ratelimit.New(10, 10*time.Minute, time.Now)
 	manage := func(f http.HandlerFunc) http.Handler {
 		return auth.CSRF(refuseBearer(accounts.RequireUser(f)))

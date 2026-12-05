@@ -219,6 +219,7 @@ func TestAccountLossRevokesTheGrant(t *testing.T) {
 	e.tunnel(2, n2)
 	a := e.grant(1, n1)
 	b := e.grant(2, n2)
+	mustExec(t, e.d, `UPDATE users SET node_loss_epoch=node_loss_epoch+1 WHERE id=1`)
 	e.s.EndUser(1)
 	if _, ok := e.s.home.nodeOf(1); ok {
 		t.Fatal("the grant of an account that ended is still live")

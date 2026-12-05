@@ -553,36 +553,33 @@ a read that fails closes the tunnel too, since a failed read gives no evidence o
 password change, a sign-in or a refused request calls nothing. These ends are at once; the five-second
 read stays as the backstop.
 
-**The loss cutoff: a connection that started before a loss is never usable after it.** The
-registry numbers the losses it is told of. A `POST /node/connect` takes a *stamp* (the current
-number) before it reads the database, and its reservation keeps the stamp through the ticket, the
-join and the first health answer. The stamp is checked under the registry's lock when the reservation
-is made (before the tunnel it would replace is touched, and again after that one closed), before the
-connect writes the connection's time and before it answers, when the ticket is joined and when the
-health answer would publish the tunnel; a stamp older than a loss of its person or its computer
-refuses there, even when the access came back in between (an account enabled again, a workspace
-granted again), and the gate retries. The stamp is released exactly once, by whichever comes first: the
-publication, the end or expiry of the reservation, the shutdown, or the connect that reserved nothing.
-The loss is recorded **inside the transaction that causes it**, before its commit
-(`auth.OnNodesLosing`), so no gap between the commit and the hook lets an older stamp through, and
-**again right after the commit**, so a connect that took its stamp between the two and read the
-database before the commit is stale too; a transaction that rolls back, or a connect that started in
-that gap, costs one spurious retry and nothing else. A stamp that was released (its tunnel is
-published) is never stale: later losses of others, and the bound below, do not touch a published
-tunnel; the hooks end it when its own person or computer loses access. Its scope is the
-transaction's: a disabled account or a requested deletion is the person's (every computer of theirs);
-a removed computer, the computers that lost their **last** workspace (member removal and the admins'
-switch carry their ids from the transaction, computers that are not connected included) and the
-owner's own change that leaves a computer nothing (a committed change from some workspace to none,
-never a second empty one) are those computers'. After the commit the entries of that scope are
-marked lost under the same lock, so a tunnel being closed is already offline and a client taken
-before refuses to dispatch, and are then closed by object, so a slow close never ends a newer
-reservation. At most 4096 stamps are open (a connect past it is `429`; a connect has 10 seconds to send
-its body, the `429` included) and at most 4096 cutoffs are kept (they are dropped once no older stamp is open); past that
-bound the table is emptied and every older stamp is refused, the one case that is not scoped to the
-loss, which costs those connects one retry. What is **not** covered: a home connection's stream
-that is already waiting on its grant when the last workspace goes and comes back (the home
-connection's own check), and the account events that end the tunnel anyway.
+**A connection that started before a loss is never usable after it.** Two counts live in the
+database and go up **in the transaction that causes a loss**, so a change that rolls back or is
+refused counts nothing: `users.node_loss_epoch` for a person (an account disabled, or a deletion
+requested: every computer of theirs) and `nodes.loss_epoch` for a computer (it is removed, or it
+loses its **last** workspace: the owner's own change that leaves it nothing, a member's removal and the
+admins' switch, computers that are not connected included; leaving one of several workspaces, or an
+empty set on a computer that had nothing, counts nothing). `POST /node/connect` reads both counts in the
+same statement that authenticates the credential and the reservation keeps them. They are compared
+again, against the database, at each step that makes the connection usable: before the reservation is
+made (before the tunnel it would replace is touched), in the one `UPDATE` that writes the connection's
+time and address (the count is in its `WHERE`, so the check and the write are one statement), when the
+ticket is joined, before the health answer publishes the tunnel, and at every five-second read of a
+published tunnel. A count that moved refuses there, even when the access came back since (an account
+enabled again, a workspace granted again), and the gate retries; a connect that starts after the loss
+reads the new counts and is never stale. A connect answered before the commit of a loss is ordered
+before it: its ticket cannot be joined after it, and the hooks below end its reservation.
+
+After the commit the hooks mark the entries of the lost scope **lost** (a client taken earlier refuses
+to dispatch, and `Client` and the home route see the computer offline) **before** the home
+connection's grants are removed, which can wait for a stream to drain, and close them after, by object,
+so a slow close never ends a newer reservation. A hook only takes the entries whose own count is behind
+the database's, so a hook that runs late, after the access came back and the computer connected again,
+ends the older connection and never the new one. What is **not** covered: the instant between a loss's
+commit and its hook, in which an already published tunnel still serves (the five-second read
+and the hooks end it), a home connection's stream that is already waiting on its grant when the last
+workspace goes and comes back (the home connection's own check), and the account events that end the
+tunnel anyway.
 
 **Leaving one workspace of several.** The tunnel belongs to the node and the person; the
 workspaces are what it may serve. When a person whose node serves workspaces A and B leaves A (or an

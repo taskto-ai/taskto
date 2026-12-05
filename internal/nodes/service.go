@@ -426,7 +426,9 @@ func (s *Service) setWorkspacesIn(ctx context.Context, tx *sql.Tx, user, id int6
 		}
 	}
 	if len(have) > 0 && len(want) == 0 {
-		s.reg.NoteLoss(0, id)
+		if _, err = tx.ExecContext(ctx, `UPDATE nodes SET loss_epoch=loss_epoch+1 WHERE id=?`, id); err != nil {
+			return false, err
+		}
 		return true, nil
 	}
 	return false, nil
@@ -436,9 +438,10 @@ func (s *Service) Revoke(ctx context.Context, user, id int64) error {
 	if err := s.revokeRow(ctx, user, id); err != nil {
 		return err
 	}
+	lost := s.reg.loseWhere(func(e *Reservation) bool { return e.node == id })
 	s.revokeHomeNode(user, id)
 	var err error
-	for _, e := range s.reg.LoseNodes([]int64{id}) {
+	for _, e := range lost {
 		err = errors.Join(err, e.Close())
 	}
 	return err
@@ -457,7 +460,6 @@ func (s *Service) revokeRow(ctx context.Context, user, id int64) error {
 		if err != nil {
 			return err
 		}
-		s.reg.NoteLoss(0, id)
 		if _, err := tx.ExecContext(ctx, `DELETE FROM cli_accounts WHERE node_id=?`, id); err != nil {
 			return err
 		}

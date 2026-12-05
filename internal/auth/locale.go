@@ -131,7 +131,6 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 				if ended, err = dropNodes(r.Context(), tx, m.WorkspaceID, u.ID); err != nil {
 					return err
 				}
-				s.nodesLosing(0, ended)
 			}
 			if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET locale = COALESCE(?, locale), public_links = COALESCE(?, public_links), nodes = COALESCE(?, nodes), public_form_daily_cap = COALESCE(?, public_form_daily_cap) WHERE id = ?`,
 				req.Locale, req.PublicLinks, nodes, capArg, m.WorkspaceID); err != nil {

@@ -51,6 +51,9 @@ func dropNodes(ctx context.Context, tx *sql.Tx, workspace, admin int64) ([]int64
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
+	if err := loseNodes(ctx, tx, ended); err != nil {
+		return nil, err
+	}
 	for _, node := range dropped {
 		if err := audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: admin, Action: audit.NodeWorkspacesChanged,
 			TargetType: audit.TargetNode, Target: node, Details: audit.Details{"allowed": false}}); err != nil {
@@ -58,6 +61,20 @@ func dropNodes(ctx context.Context, tx *sql.Tx, workspace, admin int64) ([]int64
 		}
 	}
 	return ended, nil
+}
+
+func loseUserNodes(ctx context.Context, tx *sql.Tx, user int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE users SET node_loss_epoch = node_loss_epoch + 1 WHERE id = ?`, user)
+	return err
+}
+
+func loseNodes(ctx context.Context, tx *sql.Tx, nodes []int64) error {
+	for _, node := range nodes {
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET loss_epoch = loss_epoch + 1 WHERE id = ?`, node); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func lastGrants(ctx context.Context, tx *sql.Tx, workspace, user int64) ([]int64, error) {

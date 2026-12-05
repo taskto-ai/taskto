@@ -7020,7 +7020,7 @@ zero value, so a missing `protocol` is `426 node_protocol`). It reserves the com
 tunnel and answers `201` with `{"ticket": "…"}`, which only the `GET /node/tunnel` below can use, within
 30 seconds. A request with an `Origin` header is refused before it is counted. The two tunnel routes
 share one count per client address (per `/64` for IPv6), 120 a minute, apart from `/node/pair`'s own;
-past that, `429 bad_request` (also when 4096 connects are in flight at once; a body that is not sent within 10 seconds ends the request). A connect that started before a loss of its person or of that computer, even one given back since, is the plain `404` (see [the loss cutoff](paired-computers.md#authentication-and-revocation)). Every refusal of the credential
+past that, `429 bad_request` (a body that is not sent within 10 seconds ends the request). A connect that read the database before a loss of its person or of that computer, even one given back since, is the plain `404`, said before any `409` for a tunnel that answers (see [the loss counts](paired-computers.md#authentication-and-revocation)). Every refusal of the credential
 that does not come from a node row the credential names is the same `404 not_found` (a credential
 that matches no row, a malformed or repeated `Authorization`, a pending computer, a computer whose
 account identity is not its owner's, a request with an `Origin`), **before** the protocol or a busy

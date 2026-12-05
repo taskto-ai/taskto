@@ -513,7 +513,9 @@ func (s *Service) removeMember(ctx context.Context, workspaceID, userID int64) e
 		if ended, err = lastGrants(ctx, tx, workspaceID, userID); err != nil {
 			return err
 		}
-		s.nodesLosing(0, ended)
+		if err = loseNodes(ctx, tx, ended); err != nil {
+			return err
+		}
 		if _, err = tx.ExecContext(ctx, `DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`,
 			workspaceID, userID); err != nil {
 			return err

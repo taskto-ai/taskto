@@ -280,7 +280,9 @@ func (s *Service) requestDeletion(ctx context.Context, tx *sql.Tx, userID int64)
 		VALUES (?, ?, ?, ?)`, userID, stamp(now), stamp(purgeAt), disabled); err != nil {
 		return time.Time{}, err
 	}
-	s.nodesLosing(userID, nil)
+	if err := loseUserNodes(ctx, tx, userID); err != nil {
+		return time.Time{}, err
+	}
 	if !disabled {
 		if _, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = ?, disabled_by = NULL WHERE id = ?`,
 			stamp(now), userID); err != nil {
