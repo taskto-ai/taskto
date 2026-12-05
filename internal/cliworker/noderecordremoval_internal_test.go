@@ -16,9 +16,8 @@ func TestARecordIsRemovedOnlyFromTheStateFolderUnderARecordName(t *testing.T) {
 		t.Fatal(err)
 	}
 	elsewhere := t.TempDir()
-	old := groupExistsNow
-	groupExistsNow = func(int) bool { return false }
-	t.Cleanup(func() { groupExistsNow = old })
+	old := swapGroupChecker(func(int) bool { return false })
+	t.Cleanup(func() { swapGroupChecker(old) })
 
 	own := filepath.Join(state, "login-claude-main-1.pid")
 	otherName := filepath.Join(state, "notes.pid")

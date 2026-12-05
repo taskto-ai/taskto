@@ -207,9 +207,8 @@ func TestAStartRefusesToServeWhileAGroupOfAnEarlierRunIsNotConfirmedGone(t *test
 	_ = exited(cmd)
 	rec := r.plant(t, "turn-old-1.pid", recordFor(t, bootID(), cmd.Process.Pid))
 	defer SetRecordWaitForTest(200 * time.Millisecond)()
-	old := groupExistsNow
-	groupExistsNow = func(int) bool { return true }
-	defer func() { groupExistsNow = old }()
+	old := swapGroupChecker(func(int) bool { return true })
+	defer func() { swapGroupChecker(old) }()
 	if w, err := r.start(); err == nil {
 		w.Close()
 		t.Fatal("a worker started with a group of an earlier run still there")
