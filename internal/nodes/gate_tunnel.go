@@ -19,7 +19,6 @@ import (
 
 	"golang.org/x/net/websocket"
 
-	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/egress"
 )
 
@@ -201,11 +200,15 @@ type gateTunnel struct {
 	idle   time.Duration
 	limits linkLimits
 	ops    gateOperations
+	relay  *gateRelay
 }
 
 func (g gateTunnel) run(ctx context.Context, peer net.Conn) error {
 	link := newGateLink(peer, g.idle, g.limits)
 	link.ops = g.ops
+	if g.relay != nil {
+		link.ops = g.relay.operations(link.pinned)
+	}
 	linkCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	readEnd := make(chan error, 1)
@@ -218,7 +221,9 @@ func (g gateTunnel) run(ctx context.Context, peer net.Conn) error {
 	}()
 	err := g.loop(linkCtx, link)
 	_ = peer.Close()
-	return errors.Join(err, <-readEnd)
+	err = errors.Join(err, <-readEnd)
+	link.workers.Wait()
+	return err
 }
 
 func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
@@ -227,7 +232,7 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 		now = time.Now
 	}
 	delay := tunnelBackoffMin
-	var pinned *cliowner.Account
+	var pinned *gatePin
 	for {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
@@ -242,7 +247,7 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 			g.sleep(ctx, tunnelPollInterval)
 			continue
 		}
-		if pinned != nil && *pinned != record.account {
+		if pinned != nil && *pinned != pinOf(record) {
 			return errGateAccountChanged
 		}
 		tunnel, err := g.dial(ctx, record)
@@ -257,12 +262,12 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 			continue
 		}
 		if pinned == nil {
-			if err := link.sendPin(record.account); err != nil {
+			pin := pinOf(record)
+			if err := link.sendPin(pin); err != nil {
 				_ = tunnel.Close()
 				return err
 			}
-			account := record.account
-			pinned = &account
+			pinned = &pin
 		}
 		lived, err := link.carry(ctx, tunnel, now)
 		if ctx.Err() != nil {

@@ -6,8 +6,6 @@ type gateOperation func(ctx context.Context, body []byte) ([]byte, error)
 
 type gateOperations map[byte]gateOperation
 
-func productionGateOperations() gateOperations { return gateOperations{} }
-
 func (g *gateLink) request(ctx context.Context, f linkFrame) error {
 	if g.isRunning(f.id) || !g.writer.admitsRequests() || ctx.Err() != nil {
 		return errLinkFrame
@@ -19,7 +17,11 @@ func (g *gateLink) request(ctx context.Context, f linkFrame) error {
 	if run == nil {
 		return g.reply(f.id, status, nil)
 	}
-	go g.perform(ctx, f.id, run, f.payload[1:])
+	g.workers.Add(1)
+	go func() {
+		defer g.workers.Done()
+		g.perform(ctx, f.id, run, f.payload[1:])
+	}()
 	return nil
 }
 
@@ -56,7 +58,9 @@ func (g *gateLink) perform(ctx context.Context, id uint32, run gateOperation, bo
 	if err != nil || len(result) > requestBodyLimit {
 		status, result = statusFailed, nil
 	}
-	_ = g.reply(id, status, result)
+	if ctx.Err() == nil {
+		_ = g.reply(id, status, result)
+	}
 	g.mu.Lock()
 	delete(g.inflight, id)
 	g.mu.Unlock()

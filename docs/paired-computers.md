@@ -142,7 +142,7 @@ that a supervisor started for it. A node is four kinds of process under **three 
   process, which is the one that needs the person's files); forwards the relay's tool calls and
   approval polls to the server's `/node/mcp`, adding the credential; and answers `taskto node
   doctor`. It sends nothing else to the server and never returns the credential to anyone. A test
-  pins the paths it forwards.
+  pins the paths it forwards (`TestTheRelayRequestsAreBuiltFromTypedFieldsOnly`).
 - **Who may talk to the gate: one node, the one the supervisor started.** The gate **listens on no
   socket and no port**, and has no path in the filesystem that the person's uid can connect to. It
   has exactly one peer, the other end of the socketpair, which only the supervisor held when it
@@ -1639,11 +1639,14 @@ The link also carries requests from the node to the gate: `request` (node to gat
 operation, or the status) and a body, so a body is at most 32 KiB less one byte; an empty
 payload or a length over the limit ends the link, read from the header. The statuses are `ok`,
 `unsupported`, `failed` and `busy`. The gate has a table of operations that its own code builds,
-and **it is empty**: every operation byte, all 256 of them, is answered `unsupported` with that one
-byte, nothing runs and the gate makes no call to the server or anyone else
-(`TestEveryOperationByteIsUnsupportedAndTheGateCallsNobody`). Nothing read from the link, the
-record or the server can add an entry; a later slice adds the entries it needs, on purpose, and
-`TestTheProductionTableHasNoOperation` changes with it. The gate looks the operation up before it
+and **it has exactly two entries**, the relay's ([below](#the-relay-operations)): every other
+operation byte, 254 of the 256, is answered `unsupported` with that one byte, nothing runs and the
+gate makes no call to the server or anyone else
+(`TestEveryOperationByteButTheTwoIsUnsupportedAndTheServerSeesOnlyTheTwo`,
+`TestTheProductionGateTunnelRunsOnlyTheTwoRelayOperationsAndNothingLeavesItForAnyOtherByte`).
+Nothing read from the link, the record or the server can add an entry; a later slice adds the
+entries it needs, on purpose, and `TestTheProductionRelayHasExactlyTheTwoOperations` changes with
+it. The gate looks the operation up before it
 admits the request, so an operation it does not have is `unsupported` even when four are running;
 a known one takes one of four slots, held until its reply is written (a fifth is `busy`), an
 operation's error crosses as `failed`
@@ -1743,8 +1746,57 @@ next tunnel reaches them. A crash of the gate or of the node ends the link and t
 starts both again, which stops what the node ran (the start sweep, below); that is unchanged.
 The private exchange's compatibility frame is version 3, so a node and a gate of the earlier
 wires (unframed, or framed without requests) refuse each other at the exchange instead of
-misreading each other's bytes. The node's request channel to the gate exists but carries nothing:
-no operation is enabled, and nothing in the node calls `Request` yet.
+misreading each other's bytes. The node's request channel to the gate carries the relay's two
+operations and nothing else, and nothing in the node calls them yet.
+
+#### The relay operations
+
+Operation `1` posts one MCP message and operation `2` polls one approval; the node asks for them
+with `NodeLink.PostMCP(ctx, token, approval, message)` and `NodeLink.PollApproval(ctx, token,
+approval)`, which return the server's HTTP status and body (`RelayReply`) or one of `Request`'s
+errors. Their bytes are one shape that the node's encoder and the gate's parser share
+(`relay_wire.go`, `TestTheEncodersAndTheGatesParsersAgreeOnEveryFixture`): a two-byte token length,
+the turn's token (1 to 2048 bytes of letters, digits, `.`, `_` and `-`), then for a post one byte
+that is 0 or 35 and the approval (`na_` and 32 lowercase hex digits), then the message, which is
+one JSON object with only JSON white space around it and valid UTF-8, passed to the server byte
+for byte; for a poll the approval is the rest and is exactly 35 bytes. A body that is anything
+else is `failed` and nothing is sent (`TestABodyThatIsNotWellFormedIsFailedAndMakesNoRequest`), and
+the node's calls refuse the same bodies before a frame is written, without taking a request number
+(`TestACallWithABadArgumentWritesNoFrameAndTakesNoNumber`). A message that makes the frame over
+32 KiB fails before any frame, so the relay's messages are under that size.
+
+The gate builds the request from those fields and nothing else: `POST <server>/node/mcp`, or
+`POST <server>/node/mcp/approvals/<approval>`, on the origin of the pairing record, with
+`Authorization: Bearer <credential>` from the record, `X-Taskto-Tools-Token`, for a post with an
+approval `X-Taskto-Approval`, and the JSON content and accept types; no other header, no query
+(`TestTheRelayRequestsAreBuiltFromTypedFieldsOnly`). It reads the record again for every call and
+acts only when the record is paired and names the account **and the origin** that the link
+pinned at its first successful dial (`TestTheGateActsOnlyForTheRecordThatMatchesItsPin`); the
+tunnel's dial refuses a record of another account or origin too
+(`TestARecordOnAnotherOriginEndsTheLinkAtTheNextDialBeforeAnyCall`). A credential rewritten on the
+same account and origin is the one used next (`TestACredentialRewrittenOnTheSameOriginIsReadFreshForTheNextCall`).
+The clients are the pairing's own (the egress policy of public and loopback addresses, `http` only
+for loopback, no redirect followed, `TestARedirectIsNotFollowedAndNothingIsSentToItsTarget`,
+`TestTheProductionClientsRefuseADestinationThePolicyDeniesAndReachLoopbackOverHTTP`), the whole
+exchange including the body is bounded (60 seconds for a post, 15 for a poll,
+`TestTheWholeExchangeIsBoundedAndAFailedCallFreesItsSlot`), and the call lives as long as the link:
+the link's end cancels it and the gate returns only after every admitted operation has ended
+(`TestTheLinkEndingCancelsACallInFlightAndTheGateJoinsItsWorkers`,
+`TestTheGateDoesNotReturnBeforeAnAdmittedOperationHasEnded`), and an operation that ends after the
+link wrote no reply (`TestNoReplyIsWrittenForAnOperationThatEndedAfterTheLink`).
+
+What crosses back is the final status, two bytes, and the body, and only for a status from 200 to
+299 or 400 to 599 (the relay needs the `409` that names an approval); the node checks the same
+predicate on the reply (`TestEveryStatusTheGateMayRelayReachesTheCallerAndAnyOtherIsAReplyError`).
+No response header ever crosses, and a response whose body contains the credential is `failed`, so
+a server or a proxy that reflects the `Authorization` header cannot hand the credential to the node
+(`TestAResponseBodyThatReflectsTheCredentialIsFailedWhateverItsStatus`; a transformed or split
+copy is beyond this check and rests on trusting the paired origin). A body over the limit, an
+exchange that ends early, an error and any other status are `failed` with no text. The gate
+sends one attempt: it does not retry a request whose reply was lost
+(`TestADroppedReplyIsNotRetriedByTheGate`); the HTTP client's own retry applies only to a request
+it never wrote. Until the server's `/node/mcp` routes exist, a valid call gets the server's `404`,
+which crosses as a `404`.
 
 ### Install and uninstall (Linux, systemd)
 

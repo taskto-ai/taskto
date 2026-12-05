@@ -8,13 +8,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"taskto.ai/taskto/internal/cliowner"
 )
 
 var (
 	errLinkTunnelNumbers  = errors.New("the link has no tunnel numbers left")
-	errGateAccountChanged = errors.New("the pairing record names another account than the one pinned")
+	errGateAccountChanged = errors.New("the pairing record names another account or server than the one pinned")
 )
 
 type gateTunnelState struct {
@@ -73,7 +71,10 @@ type gateLink struct {
 
 	ops gateOperations
 
+	workers sync.WaitGroup
+
 	mu       sync.Mutex
+	pin      gatePin
 	current  *gateTunnelState
 	last     uint32
 	inflight map[uint32]struct{}
@@ -89,8 +90,17 @@ func newGateLink(peer net.Conn, idle time.Duration, limits linkLimits) *gateLink
 	}
 }
 
-func (g *gateLink) sendPin(account cliowner.Account) error {
-	return g.writer.writePin(encodePinFrame(account))
+func (g *gateLink) sendPin(pin gatePin) error {
+	g.mu.Lock()
+	g.pin = pin
+	g.mu.Unlock()
+	return g.writer.writePin(encodePinFrame(pin.account))
+}
+
+func (g *gateLink) pinned() gatePin {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.pin
 }
 
 func (g *gateLink) readLoop(ctx context.Context) error {
