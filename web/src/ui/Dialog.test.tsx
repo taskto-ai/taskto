@@ -56,25 +56,44 @@ describe('Dialog', () => {
     expect(document.activeElement).toBe(dialog())
   })
 
-  test('a dialog asked not to focus its first field never lets a field or button take the focus, opening or reopening', async () => {
-    const taken: string[] = []
-    const watch = (e: FocusEvent) => taken.push((e.target as HTMLElement).tagName)
+  test('a dialog asked not to focus its first field lets nothing inside it take the focus but itself, opening or reopening', async () => {
+    const taken: HTMLElement[] = []
+    const watch = (e: FocusEvent) => taken.push(e.target as HTMLElement)
     document.addEventListener('focusin', watch, true)
+    const inside = () => taken.filter((el) => dialog().contains(el) && el !== dialog())
     try {
-      render(
-        <Dialog open onClose={() => {}} title="Busy" dismissible={false} focusFirstField={false}>
+      const { unmount } = render(
+        <Dialog open onClose={() => {}} title="Ready" focusFirstField={false} actions={<Button>Save</Button>}>
           <input aria-label="Name" data-autofocus />
         </Dialog>,
       )
       expect(document.activeElement).toBe(dialog())
-      expect(taken).not.toContain('INPUT')
+      expect(inside()).toEqual([])
+      expect(dialog().querySelector('[inert]')).toBeNull()
+      unmount()
+      render(
+        <Dialog
+          open
+          onClose={() => {}}
+          title="Busy"
+          dismissible={false}
+          focusFirstField={false}
+          actions={<Button>Save</Button>}
+        >
+          <input aria-label="Name" data-autofocus />
+        </Dialog>,
+      )
+      expect(document.activeElement).toBe(dialog())
+      expect(inside()).toEqual([])
+      taken.length = 0
       await act(async () => {
         dialog().close()
         await new Promise((r) => setTimeout(r))
       })
       expect(dialog().open).toBe(true)
       expect(document.activeElement).toBe(dialog())
-      expect(taken).not.toContain('INPUT')
+      expect(inside()).toEqual([])
+      expect(dialog().querySelector('[inert]')).toBeNull()
     } finally {
       document.removeEventListener('focusin', watch, true)
     }

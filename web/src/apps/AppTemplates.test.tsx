@@ -248,6 +248,7 @@ test('on a touch screen the busy install dialog, reopened by the browser, never 
     expect((form as HTMLDialogElement).open).toBe(true)
     expect(document.activeElement).toBe(form)
     expect(taken).not.toContain('INPUT')
+    expect(form.querySelector('[inert]')).toBeNull()
   } finally {
     document.removeEventListener('focusin', watch, true)
   }
