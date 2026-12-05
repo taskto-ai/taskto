@@ -12,7 +12,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var setGateResgid = syscall.Setresgid
+var (
+	setGateResgid  = syscall.Setresgid
+	gatePasswdPath = "/etc/passwd"
+)
 
 func bootstrapGate(metadata supervisorMetadata, nodePID int32) error {
 	return bootstrapGateWith(metadata, nodePID, func() error {
@@ -68,6 +71,9 @@ func bootstrapGateWith(metadata supervisorMetadata, nodePID int32, execGate func
 	}
 	defer func() { _ = unix.Close(homeFD) }()
 	if err := checkGateHome(home, homeFD); err != nil {
+		return err
+	}
+	if err := verifyAccountsOnHome(metadata, accountWitnessPath, gatePasswdPath, homeFD); err != nil {
 		return err
 	}
 	if err := unix.Mount("tmpfs", fmt.Sprintf("/proc/self/fd/%d", homeFD), "tmpfs", unix.MS_NOSUID|unix.MS_NODEV|unix.MS_NOEXEC, "mode=000,size=4096"); err != nil {

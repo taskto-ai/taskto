@@ -240,6 +240,32 @@ func TestAnAccountIsBoundOnlyByAStartThatTheRelayAdmitted(t *testing.T) {
 	}
 }
 
+func TestABindThatFailsAfterTheRegistrationReleasesItAndTheRetryRegistersAgain(t *testing.T) {
+	relay := &fakeRelay{}
+	h := relayNode(t, relay)
+	h.dirs(t, 1, cliworker.Claude, clitest.Scenario{})
+	restore := cliworker.SetFaultForTest(func(op, path string) error {
+		if op == "filesync" && filepath.Base(path) == "paired" {
+			return errors.New("disk")
+		}
+		return nil
+	})
+	spec := tokenSpec("c7-1", 1, cliworker.Claude, serverTurnToken())
+	if _, err := h.w.StartNode(spec); err == nil {
+		t.Fatal("the start went on")
+	}
+	restore()
+	if got := relay.releases(); len(got) != 1 {
+		t.Fatalf("released %v after the failed bind", got)
+	}
+	if done := last(waitDone(t, h.start(t, spec), 30*time.Second)); done.Status != cliworker.StatusOK {
+		t.Fatalf("the retry: %+v", done)
+	}
+	if got := relay.registrations(); len(got) != 2 {
+		t.Fatalf("registrations %v", got)
+	}
+}
+
 func TestAnAttachToARunningTurnRegistersNothingNew(t *testing.T) {
 	relay := &fakeRelay{}
 	h := relayNode(t, relay)

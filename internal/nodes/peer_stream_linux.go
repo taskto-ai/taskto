@@ -49,20 +49,28 @@ func (c *peerConn) Read(p []byte) (int, error) {
 		return 0, nil
 	}
 	oob := make([]byte, unix.CmsgSpace(unix.SizeofUcred)+unix.CmsgSpace(4*frameRightsRoom))
-	n, oobn, _, _, err := c.conn.ReadMsgUnix(p, oob)
-	messages, parseErr := unix.ParseSocketControlMessage(oob[:oobn])
-	closeReceivedRights(messages)
+	n, oobn, flags, _, err := c.conn.ReadMsgUnix(p, oob)
+	verdict := c.verify(oob[:oobn], flags)
 	if err != nil {
 		return 0, err
 	}
-	if parseErr != nil || len(messages) != 1 {
-		return 0, errors.New("invalid peer message")
+	if verdict != nil {
+		return 0, verdict
+	}
+	return n, nil
+}
+
+func (c *peerConn) verify(oob []byte, flags int) error {
+	messages, parseErr := unix.ParseSocketControlMessage(oob)
+	closeReceivedRights(messages)
+	if flags&(unix.MSG_CTRUNC|unix.MSG_TRUNC) != 0 || parseErr != nil || len(messages) != 1 {
+		return errors.New("invalid peer message")
 	}
 	cred, err := unix.ParseUnixCredentials(&messages[0])
 	if err != nil || cred.Pid != c.pid || cred.Uid != c.uid || cred.Gid != c.gid {
-		return 0, errors.New("peer identity mismatch")
+		return errors.New("peer identity mismatch")
 	}
-	return n, nil
+	return nil
 }
 
 func (c *peerConn) Write(p []byte) (int, error)        { return c.conn.Write(p) }

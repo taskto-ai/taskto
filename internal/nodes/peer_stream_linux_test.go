@@ -176,3 +176,17 @@ func TestANewPeerStreamNeedsCredentialsAndTakesTheDescriptor(t *testing.T) {
 		}
 	}
 }
+
+func TestAPeerStreamRefusesATruncatedMessageThatOtherwiseCarriesTheRightCredentials(t *testing.T) {
+	pid, uid, gid := unprivilegedPeer(t)
+	conn, _ := peerPair(t, pid, uid, gid)
+	oob := unix.UnixCredentials(&unix.Ucred{Pid: pid, Uid: uid, Gid: gid})
+	if err := conn.verify(oob, 0); err != nil {
+		t.Fatalf("the intact message was refused: %v", err)
+	}
+	for name, flag := range map[string]int{"control data": unix.MSG_CTRUNC, "data": unix.MSG_TRUNC} {
+		if err := conn.verify(oob, flag); err == nil || err.Error() != "invalid peer message" {
+			t.Errorf("a message with truncated %s: %v", name, err)
+		}
+	}
+}

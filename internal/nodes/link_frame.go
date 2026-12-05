@@ -18,6 +18,7 @@ const (
 	frameClose
 	frameRequest
 	frameReply
+	frameStop
 
 	requestSlots     = 4
 	requestBodyLimit = tunnelFrameLimit - 1
@@ -27,6 +28,8 @@ const (
 	linkFrameWithin  = 20 * time.Second
 	linkInboxLimit   = 256 << 10
 )
+
+const stopRevoked uint32 = 1
 
 const (
 	statusOK byte = iota + 1
@@ -54,11 +57,11 @@ func (l linkLimits) filled() linkLimits {
 }
 
 func checkFrameShape(kind byte, id uint32, length int) error {
-	if id == 0 {
+	if id == 0 || (kind == frameStop && id != stopRevoked) {
 		return errLinkFrame
 	}
 	switch kind {
-	case frameOpen, frameClose:
+	case frameOpen, frameClose, frameStop:
 		if length != 0 {
 			return errLinkFrame
 		}
@@ -100,6 +103,8 @@ func (r linkReader) next() (linkFrame, error) {
 	return frame, r.conn.SetReadDeadline(time.Time{})
 }
 
+var writePauseForTest func(kind byte)
+
 type linkWriter struct {
 	conn   net.Conn
 	limit  time.Duration
@@ -111,6 +116,12 @@ type linkWriter struct {
 }
 
 func (w *linkWriter) refuse() { w.refused.Store(true) }
+
+func (w *linkWriter) exclusive(f func()) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	f()
+}
 
 func (w *linkWriter) writePin(buf []byte) error { return w.send(buf, true, nil) }
 
@@ -152,6 +163,9 @@ func (w *linkWriter) send(buf []byte, pin bool, started func() error) error {
 		if err := started(); err != nil {
 			return err
 		}
+	}
+	if pause := writePauseForTest; pause != nil {
+		pause(buf[0])
 	}
 	err := w.conn.SetWriteDeadline(time.Now().Add(w.limit))
 	if err == nil {

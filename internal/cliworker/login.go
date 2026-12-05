@@ -151,6 +151,10 @@ func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI
 		w.mu.Unlock()
 		return nil, ErrClosed
 	}
+	if w.revoked {
+		w.mu.Unlock()
+		return nil, ErrRevoked
+	}
 	if err := w.admissible(acct, cli, slot); err != nil {
 		w.mu.Unlock()
 		return nil, err
@@ -310,7 +314,11 @@ func (w *Worker) runLogin(ctx context.Context, l *Login, bin string) {
 	}
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
-	if err := cmd.Start(); err != nil {
+	if err := w.launch(cmd); err != nil {
+		if errors.Is(err, ErrRevoked) {
+			finish(LoginCancelled, "")
+			return
+		}
 		finish(LoginFailed, w.loginFailure("the CLI could not start", err))
 		return
 	}

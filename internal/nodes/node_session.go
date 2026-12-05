@@ -24,6 +24,8 @@ type NodeLink struct {
 	changed chan struct{}
 	done    chan struct{}
 	closed  bool
+	halted  bool
+	stopped chan struct{}
 	stream  *nodeStream
 	last    uint32
 	pending map[uint32]*pendingRequest
@@ -39,6 +41,7 @@ func newNodeLink(conn net.Conn, limits linkLimits) *NodeLink {
 		limits:  limits,
 		changed: make(chan struct{}),
 		done:    make(chan struct{}),
+		stopped: make(chan struct{}),
 		sending: make(chan struct{}, 1),
 	}
 }
@@ -56,6 +59,8 @@ func (n *NodeLink) Changed() <-chan struct{} {
 }
 
 func (n *NodeLink) Done() <-chan struct{} { return n.done }
+
+func (n *NodeLink) Stopped() <-chan struct{} { return n.stopped }
 
 func (n *NodeLink) transitionLocked(up bool) {
 	n.up = up
@@ -95,6 +100,8 @@ func (n *NodeLink) readLoop(handler http.Handler, servers *sync.WaitGroup) error
 			if err := n.answer(f); err != nil {
 				return err
 			}
+		case frameStop:
+			n.halt()
 		default:
 			return errLinkFrame
 		}
@@ -103,7 +110,7 @@ func (n *NodeLink) readLoop(handler http.Handler, servers *sync.WaitGroup) error
 
 func (n *NodeLink) open(id uint32, handler http.Handler, servers *sync.WaitGroup) error {
 	n.mu.Lock()
-	if n.stream != nil || id != n.last+1 {
+	if n.halted || n.stream != nil || id != n.last+1 {
 		n.mu.Unlock()
 		return errLinkFrame
 	}
@@ -119,6 +126,25 @@ func (n *NodeLink) open(id uint32, handler http.Handler, servers *sync.WaitGroup
 		<-s.inbox.done
 	}()
 	return nil
+}
+
+func (n *NodeLink) halt() {
+	n.mu.Lock()
+	first := !n.halted
+	n.halted = true
+	s := n.stream
+	n.mu.Unlock()
+	if first {
+		n.writer.exclusive(func() {
+			n.mu.Lock()
+			close(n.stopped)
+			n.settleRequestsLocked()
+			n.mu.Unlock()
+		})
+	}
+	if s != nil {
+		s.end(true)
+	}
 }
 
 func (n *NodeLink) target(id uint32) (*nodeStream, error) {

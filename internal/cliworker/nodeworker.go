@@ -3,6 +3,7 @@ package cliworker
 import (
 	"context"
 	"errors"
+	"os/exec"
 	"sort"
 	"time"
 
@@ -13,9 +14,27 @@ var groupLiveNow = groupLive
 
 var startPauseForTest func()
 
+var launchPauseForTest func()
+
 var reapPauseForTest func()
 
 var exitPauseForTest func()
+
+func (w *Worker) launch(cmd *exec.Cmd) error {
+	if pause := launchPauseForTest; pause != nil {
+		pause()
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.revoked {
+		return ErrRevoked
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	w.processesStarted.Add(1)
+	return nil
+}
 
 func expired(t *time.Timer) bool {
 	select {

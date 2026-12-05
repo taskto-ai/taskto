@@ -7031,7 +7031,7 @@ is `nodes_disabled`, and one that serves no workspace is `node_no_workspaces`. O
 so (`GET /node/tunnel` and the rest keep the one `404`), the answer is read once from the row as it is
 at that moment (a computer that became live in between gets the `404` and connects on its next
 try), and it ends with the row (a purged account's or a pruned pending row is the `404`). Nothing
-is written. The gate stops dialling on `node_revoked` and keeps trying on the other two; an older
+is written. The gate stops dialling on `node_revoked`, tells its node to stop what it runs (the answer must be the exact envelope: one JSON object of `error`, `code` and optionally `params`, with no field twice and none in another case) and keeps trying on the other two; an older
 gate retries all three, and a newer gate retries an older server's `404`. A loss of access after the credential was
 accepted stays the answer it was: the `404` when it comes between the reservation and the answer,
 and, when the computer is removed while the probe of its old tunnel is still answering, the

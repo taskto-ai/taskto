@@ -10,8 +10,8 @@ import (
 )
 
 var (
-	nodeCompatibility = []byte("taskto-node\x00\x00\x00\x03")
-	gateCompatibility = []byte("taskto-gate\x00\x00\x00\x03")
+	nodeCompatibility = []byte("taskto-node\x00\x00\x00\x04")
+	gateCompatibility = []byte("taskto-gate\x00\x00\x00\x04")
 )
 
 func exchangeCompatibility(conn net.Conn, node bool, deadline time.Time) (err error) {

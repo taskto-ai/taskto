@@ -22,6 +22,7 @@ var remoteErrors = map[string]error{
 	"unavailable":           ErrUnavailable,
 	"turn_clash":            ErrTurnClash,
 	"closed":                ErrClosed,
+	"revoked":               ErrRevoked,
 	"stopped":               ErrStopped,
 	"node_state":            ErrNodeState,
 	"no_login":              ErrNoLogin,
@@ -370,7 +371,7 @@ func sentinelStatus(sentinel error) int {
 	switch {
 	case errors.Is(sentinel, ErrOpenCodeImportUnconfirmed):
 		return http.StatusBadGateway
-	case errors.Is(sentinel, ErrUnavailable), errors.Is(sentinel, ErrClosed), errors.Is(sentinel, ErrFull), errors.Is(sentinel, ErrNodeState):
+	case errors.Is(sentinel, ErrUnavailable), errors.Is(sentinel, ErrClosed), errors.Is(sentinel, ErrRevoked), errors.Is(sentinel, ErrFull), errors.Is(sentinel, ErrNodeState):
 		return http.StatusServiceUnavailable
 	case errors.Is(sentinel, ErrNoLogin), errors.Is(sentinel, ErrNoPermission):
 		return http.StatusNotFound
