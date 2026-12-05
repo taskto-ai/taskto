@@ -197,14 +197,19 @@ const dispatchFrom = `FROM node_turn_live t
 	JOIN conversations c ON c.id = t.conversation_id
 	WHERE t.execution = ? AND t.deadline_at > ?`
 
-func (s *Service) dispatchable(ctx context.Context, row nodeRow) (bool, error) {
+func (s *Service) dispatchReadable(ctx context.Context, execution string) (bool, error) {
 	var one int
-	err := s.db.QueryRowContext(ctx, `SELECT 1 `+dispatchFrom, row.execution, s.clock().UnixMilli()).Scan(&one)
-	if err == nil {
-		return true, nil
+	err := s.db.QueryRowContext(ctx, `SELECT 1 `+dispatchFrom, execution, s.clock().UnixMilli()).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
 	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return false, err
+	return err == nil, err
+}
+
+func (s *Service) dispatchable(ctx context.Context, row nodeRow) (bool, error) {
+	ok, err := s.dispatchReadable(ctx, row.execution)
+	if ok || err != nil {
+		return ok, err
 	}
 	end := nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: endText("revoked")}
 	if s.clock().UnixMilli() >= row.deadlineAt {

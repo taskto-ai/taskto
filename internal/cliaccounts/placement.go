@@ -158,7 +158,7 @@ func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cl
 		if err != nil {
 			continue
 		}
-		if ok, derr := s.dispatchable(ctx, row); derr != nil || !ok {
+		if ok, derr := s.dispatchReadable(ctx, row.execution); derr != nil || !ok {
 			continue
 		}
 		theirs, err := remote.NodePermissions(ctx, acct, conversation)

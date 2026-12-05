@@ -96,6 +96,12 @@ func (s *Service) admitNodeCall(ctx context.Context, q conversations.Querier, c 
 	return a, nil
 }
 
+func (s *Service) endRefusedCall(ctx context.Context, c nodeToolsClaims, refusal error) {
+	if errors.Is(refusal, errToolsToken) {
+		_, _ = s.dispatchable(ctx, nodeRow{execution: c.Execution, deadlineAt: c.Deadline})
+	}
+}
+
 type NodeAdmit = func(ctx context.Context, name string, args json.RawMessage) (agenttools.Caller, error)
 
 func (s *Service) NodeTools(ctx context.Context, node int64, token string) (NodeAdmit, error) {
@@ -104,6 +110,7 @@ func (s *Service) NodeTools(ctx context.Context, node int64, token string) (Node
 		return nil, errNodeToolsRefused
 	}
 	if _, err := s.admitNodeCall(ctx, s.db, c); err != nil {
+		s.endRefusedCall(ctx, c, err)
 		return nil, errNodeToolsRefused
 	}
 	return func(ctx context.Context, name string, _ json.RawMessage) (agenttools.Caller, error) {
@@ -118,6 +125,8 @@ func (s *Service) NodeTools(ctx context.Context, node int64, token string) (Node
 		defer func() { _ = tx.Rollback() }()
 		a, err := s.admitNodeCall(ctx, tx, c)
 		if err != nil {
+			_ = tx.Rollback()
+			s.endRefusedCall(ctx, c, err)
 			return agenttools.Caller{}, err
 		}
 		if a.permissions != "allow_all" && !def.ReadOnly {

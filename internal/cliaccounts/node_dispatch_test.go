@@ -20,6 +20,7 @@ type lossFixture struct {
 	n       *realNode
 	account row
 	conv    int64
+	conv2   int64
 	ws2     int64
 	node2   int64
 }
@@ -36,6 +37,7 @@ func newLossFixture(t *testing.T, scenario clitest.Scenario) *lossFixture {
 
 func (f *lossFixture) extras() {
 	f.e.t.Helper()
+	f.conv2 = f.e.conversation(f.e.owner)
 	f.ws2 = f.e.secondWorkspace(f.e.owner)
 	if _, err := f.e.db.Exec(`INSERT INTO node_workspaces (node_id, workspace_id, user_id) VALUES (?, ?, ?)`, f.n.id, f.ws2, f.e.owner.id); err != nil {
 		f.e.t.Fatal(err)
@@ -121,6 +123,18 @@ var losses = []loss{
 	}},
 	{"the conversation is archived", []string{"node_turns_end_conversation_archived"}, func(f *lossFixture, _ bool) {
 		f.exec(`UPDATE conversations SET archived_at = datetime('now') WHERE id = ?`, f.conv)
+	}},
+	{"the computer's pairing is cleared", nil, func(f *lossFixture, _ bool) {
+		f.exec(`UPDATE nodes SET confirmed_at = NULL WHERE id = ?`, f.n.id)
+	}},
+	{"the conversation is replaced by another person's with the same ID", []string{"node_turns_end_conversation_deleted"}, func(f *lossFixture, _ bool) {
+		var agent int64
+		if err := f.e.db.QueryRow(`SELECT agent_id FROM conversations WHERE id = ?`, f.conv).Scan(&agent); err != nil {
+			f.e.t.Fatal(err)
+		}
+		f.exec(`DELETE FROM search_conversation_revisions WHERE conversation_id = ?`, f.conv)
+		f.withoutForeignKeys(`DELETE FROM conversations WHERE id = ?`, f.conv)
+		f.exec(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id) VALUES (?, ?, ?, ?)`, f.conv, f.e.ws, f.e.other.id, agent)
 	}},
 }
 
@@ -225,6 +239,9 @@ func TestNoQuestionIsAskedOfAComputerAfterALoss(t *testing.T) {
 		l.apply(f, bare)
 		if qs, err := f.e.svc.Questions(context.Background(), f.e.owner.id, f.conv); err != nil || len(qs) != 0 {
 			t.Fatalf("questions = %v, err = %v", qs, err)
+		}
+		if bare && f.e.endKind(id) != "" {
+			t.Fatalf("listing questions ended the row as %q", f.e.endKind(id))
 		}
 		if got := f.n.count(http.MethodGet, "/permissions"); got != 0 {
 			t.Fatalf("the computer was asked for its questions %d times after the loss", got)
@@ -378,8 +395,9 @@ func TestAWaitOnATurnThatCannotBeEndedPausesInsteadOfSpinning(t *testing.T) {
 	id := fmtID(f.conv, "t1")
 	e.openNodeTurn(e.owner.id, e.ws, f.conv, f.n.id, f.account, id)
 	turn := e.svc.placed().mustTurn(t, e.owner.id, id)
+	f.dropTriggers("workspaces_nodes_off", "node_turns_end_workspace_lost")
 	f.exec(`CREATE TRIGGER block_node_turn_updates BEFORE UPDATE ON node_turns BEGIN SELECT RAISE(ABORT, 'blocked'); END`)
-	f.exec(`UPDATE nodes SET identity = 'someone-else' WHERE id = ?`, f.n.id)
+	f.exec(`UPDATE workspaces SET nodes = 'off' WHERE id = ?`, e.ws)
 	var calls atomic.Int64
 	e.svc.clock = func() time.Time {
 		calls.Add(1)
