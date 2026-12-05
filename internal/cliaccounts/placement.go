@@ -95,10 +95,16 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "expired", status: cliworker.StatusFailed, text: endText("expired")})
 		return nil, false, errNodeRefused
 	}
+	token, err := s.nodeToolsTokenFor(row, acct.Identity)
+	if err != nil {
+		slog.ErrorContext(ctx, "cli turn: a token for a computer's turn was not made", "turn", row.execution, "err", err)
+		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "failed_start", status: cliworker.StatusFailed})
+		return nil, false, errNodeRefused
+	}
 	start := cliworker.NodeTurnSpec{
 		ID: row.wire(), User: p.User, Identity: acct.Identity, CLI: spec.CLI, Slot: spec.Slot, Model: spec.Model, Conversation: p.Conversation,
 		Session: spec.Session, FallbackSession: fallbackFor(row), Resume: spec.Resume, Prompt: spec.Prompt, FreshPrompt: spec.FreshPrompt, Permissions: spec.Permissions,
-		TTLMillis: ttl,
+		TTLMillis: ttl, ToolsToken: token,
 	}
 	attached, err := remote.StartNodeTurn(ctx, start)
 	if err == nil && attached {

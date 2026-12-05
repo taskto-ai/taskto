@@ -42,16 +42,17 @@ type nodeRow struct {
 	endKind      sql.NullString
 	doneStatus   sql.NullString
 	doneText     sql.NullString
+	nonce        string
 }
 
 const nodeRowColumns = `execution, turn_id, attempt, node_boot, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot,
-	started_at, deadline_at, ended_at, end_kind, done_status, done_text`
+	started_at, deadline_at, ended_at, end_kind, done_status, done_text, tools_nonce`
 
 func scanNodeRow(sc interface{ Scan(...any) error }) (nodeRow, error) {
 	var r nodeRow
 	var cli string
 	err := sc.Scan(&r.execution, &r.turnID, &r.attempt, &r.nodeBoot, &r.node, &r.user, &r.workspace, &r.conversation, &r.account, &r.generation, &cli, &r.slot,
-		&r.startedAt, &r.deadlineAt, &r.endedAt, &r.endKind, &r.doneStatus, &r.doneText)
+		&r.startedAt, &r.deadlineAt, &r.endedAt, &r.endKind, &r.doneStatus, &r.doneText, &r.nonce)
 	r.cli = cliworker.CLI(cli)
 	return r, err
 }

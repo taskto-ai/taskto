@@ -347,6 +347,7 @@ const (
 	CodeCLIAccountElsewhere    Code = "cli_account_elsewhere"
 	CodeCLINotOnComputer       Code = "cli_not_on_computer"
 	CodeCLINodeOffline         Code = "cli_node_offline"
+	CodeNodeToolApproval       Code = "node_tool_approval_required"
 	CodeCLIOpenCodeKeyInvalid  Code = "cli_opencode_key_invalid"
 	CodeCLIOpenCodeUnconfirmed Code = "cli_opencode_import_unconfirmed"
 	CodeSharedAccountsOff      Code = "shared_accounts_off"

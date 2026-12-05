@@ -29,6 +29,12 @@ import (
 
 func newToolsEnv(t *testing.T) *turnEnv {
 	t.Helper()
+	e, _ := newToolsEnvWith(t)
+	return e
+}
+
+func newToolsEnvWith(t *testing.T) (*turnEnv, *agenttools.Service) {
+	t.Helper()
 	e := newTurnEnv(t)
 	key, err := serverkey.Load(t.TempDir())
 	if err != nil {
@@ -46,7 +52,7 @@ func newToolsEnv(t *testing.T) *turnEnv {
 		}
 	}
 	e.svc.SetTools(Tools{Handler: mcpserver.ForTurns("test", e.svc.ToolsCaller, tools, false), ReadOnly: readOnly})
-	return e
+	return e, tools
 }
 
 func (e *turnEnv) privateSpace(c *client) int64 {

@@ -485,6 +485,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_account_elsewhere` | 409 | A sign-in named a computer that is not where the account runs: move the account first. |
 | `cli_not_on_computer` | 503 | The person's computer does not have this CLI installed (`cli` is its name). |
 | `cli_node_offline` | 503 | The person's computer, where this account runs, is not connected now. |
+| `node_tool_approval_required` | 409 | A tool call of a CLI turn on a person's computer would change something, and the conversation isn't set to allow everything: the call did not run. The answer is a readable tool result, with the status `409` on the transport. |
 | `shared_accounts_off` | 409 | Shared CLI accounts are off on this server (also a list's `reason_code`). |
 | `shared_accounts_no_proxy` | 200 | A list's `reason_code`: the server has no proxy for the CLIs, which shared accounts need. |
 | `shared_account_not_found` | 404 | No such shared CLI account in the workspace. |
@@ -7058,6 +7059,43 @@ node process's boot id, 1 to 64 letters, digits, `_` or `-`), `clis` (an object 
 answered `--version`) and `allow_unprompted` (bool); nothing else, at most 4 KiB, within five seconds, and
 the tunnel is dropped otherwise (an older node build that answers four keys is dropped until it is
 updated).
+
+### `POST /node/mcp`
+
+Outside `/api`, for the tools of a CLI turn that runs on a person's computer. It needs the computer's
+bearer credential and `X-Taskto-Tools-Token: <token>`, exactly one of each; the token is the one the
+server sealed for the turn when it started it (a kind of its own, never accepted at `/cli-mcp`, and a
+server turn's token is never accepted here). The route exists only where the operator's
+`-paired-computers` is on (without it a `POST` is the server's `405`; a `GET` is always the web app's
+page, which answers `200` for any path it does not know), and until the server gives it tools to
+serve, every request that passes the client's limit is the `404` below.
+
+- A request is `404` with one JSON reply, `{"error":"not found","code":"not_found"}`, the same body and
+  headers every time, so nothing says why, when the `Origin` header is present, the credential is
+  missing, unknown or of a computer that was removed, the token header is missing, repeated, empty, too
+  long or not made of token characters, the token is not the server's, is another computer's, is past
+  the turn's deadline, or its turn is not open any more, or there are no tools to serve yet. The
+  `Origin` check comes first; then a client address that sends more than 600 requests in a minute gets
+  `429 bad_request`, before the credential is looked at, and a computer with eight calls in flight gets
+  `429 bad_request` for the ninth. A body over the limit or a message the route does not know is
+  `400 bad_request`. The request is read within 30 seconds. A call's context ends after two minutes
+  or when the client goes away, whichever is first: a tool that waits on its context stops then, and a
+  write that is already inside the knowledge base finishes and keeps its slot until it does.
+  `tools/list` comes in pages of six, with `nextCursor`, so that each reply is smaller than the
+  relay's limit of 32 KiB.
+- The body is one JSON-RPC message (no batch, no duplicate key at any depth, a closed list of methods:
+  `initialize`, `notifications/initialized`, `ping`, `tools/list` and `tools/call`). The tools are the
+  ones that make sense on a computer: those a turn on the server has, without `search_conversations`,
+  `routine_notify` and the browser's.
+- Every call is admitted again when it is dispatched, from the database: the turn's row is open and
+  before its deadline, its nonce is the token's, the account is still the one the turn started on, the
+  person is still who it names, and the conversation is still theirs, active and not shared. A call of
+  a read-only tool runs as the conversation's owner. A call of any other tool runs only when the
+  conversation's `cli_permissions` is `allow_all`; otherwise it does not run and answers `409`
+  with the readable result `node_tool_approval_required`.
+  The decision is made when the call is dispatched, as for a turn on the server: a call that is
+  already running when the owner takes the turn back or sets the conversation to ask finishes, and
+  the next call is refused.
 
 ## Agent browser
 

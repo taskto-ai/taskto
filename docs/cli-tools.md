@@ -230,6 +230,14 @@ directory, which is the account's and shared by all its conversations.
   (no account, no network), and checks that they read the settings, ask their hook, and call a
   tool with the token.
 
+## Tools of a turn on a person's computer
+
+A turn that runs on a paired computer reaches the same tools at `POST /node/mcp` instead of
+`/cli-mcp`, with the computer's credential and its own kind of token, and without the tools that make
+no sense there. Every call is admitted again when it is dispatched, and a tool that changes something
+runs only for a conversation that allows everything
+([paired-computers.md](paired-computers.md#tools-back-to-the-server), [api.md](api.md#post-nodemcp)).
+
 ## Slices
 
 1. This note.

@@ -1,0 +1,88 @@
+package nodes
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/ratelimit"
+)
+
+const (
+	toolsTurnHeader = "X-Taskto-Tools-Token"
+	maxToolCalls    = 8
+)
+
+var (
+	toolsReadWindow = 30 * time.Second
+	toolsCallWindow = 2 * time.Minute
+)
+
+type ToolsAccess func(ctx context.Context, node int64, token string) (http.Handler, error)
+
+func (s *Service) SetTools(access ToolsAccess) { s.tools.Store(&access) }
+
+func toolsToken(r *http.Request) (string, bool) {
+	values := r.Header.Values(toolsTurnHeader)
+	if len(values) != 1 || !validRelayToken(values[0]) {
+		return "", false
+	}
+	return values[0], true
+}
+
+func (s *Service) takeToolCall(node int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.toolCalls == nil {
+		s.toolCalls = map[int64]int{}
+	}
+	if s.toolCalls[node] >= maxToolCalls {
+		return false
+	}
+	s.toolCalls[node]++
+	return true
+}
+
+func (s *Service) releaseToolCall(node int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.toolCalls[node]--; s.toolCalls[node] <= 0 {
+		delete(s.toolCalls, node)
+	}
+}
+
+func (s *Service) toolsRoute(mux *http.ServeMux) {
+	limit := ratelimit.New(600, time.Minute, time.Now)
+	mux.HandleFunc("POST /node/mcp", func(w http.ResponseWriter, r *http.Request) {
+		if !s.admit() {
+			shuttingDown(w)
+			return
+		}
+		defer s.work.Done()
+		node, _, _, ok := s.nodeRequest(w, r, limit, false)
+		if !ok {
+			return
+		}
+		token, tokenOK := toolsToken(r)
+		access := s.tools.Load()
+		if !tokenOK || access == nil {
+			nodeFail(w, ErrRefused)
+			return
+		}
+		if !s.takeToolCall(node) {
+			apierr.Write(w, http.StatusTooManyRequests, apierr.CodeBadRequest, "too many requests")
+			return
+		}
+		defer s.releaseToolCall(node)
+		ctx, cancel := context.WithTimeout(r.Context(), toolsCallWindow)
+		defer cancel()
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(toolsReadWindow))
+		h, err := (*access)(ctx, node, token)
+		if err != nil {
+			nodeFail(w, ErrRefused)
+			return
+		}
+		h.ServeHTTP(w, r.WithContext(ctx))
+	})
+}

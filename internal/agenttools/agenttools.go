@@ -95,6 +95,21 @@ type Definition struct {
 	NoToken          bool            `json:"no_token,omitempty"`
 }
 
+func (d Definition) Offered(withBrowser, tokens bool) bool {
+	return !d.NoMCP && (withBrowser || !d.ConversationOnly) && (!tokens || !d.NoToken)
+}
+
+func (d Definition) OnComputers() bool { return d.Offered(false, true) }
+
+func ComputerTool(name string) (Definition, bool) {
+	for _, d := range Definitions() {
+		if d.Name == name {
+			return d, d.OnComputers()
+		}
+	}
+	return Definition{}, false
+}
+
 func Definitions() []Definition {
 	var defs []Definition
 	if err := json.Unmarshal(definitionsJSON, &defs); err != nil {
