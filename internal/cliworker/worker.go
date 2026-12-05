@@ -501,13 +501,12 @@ func (w *Worker) sessionNamed() {
 }
 
 func (w *Worker) run(ctx context.Context, t *Turn, bin string) {
-	defer t.closeWork()
 	if err := w.acquire(ctx, t); err != nil {
 		if t.timed && errors.Is(err, context.DeadlineExceeded) {
-			t.finish(Event{Type: EventDone, Status: StatusFailed, Text: fmt.Sprintf("the turn ran out of its %s before it started", t.ttl)})
+			t.end(Event{Type: EventDone, Status: StatusFailed, Text: fmt.Sprintf("the turn ran out of its %s before it started", t.ttl)})
 			return
 		}
-		t.finish(Event{Type: EventDone, Status: StatusStopped, Text: "stopped before it started"})
+		t.end(Event{Type: EventDone, Status: StatusStopped, Text: "stopped before it started"})
 		return
 	}
 	defer w.release(t)
@@ -527,7 +526,7 @@ func (w *Worker) run(ctx context.Context, t *Turn, bin string) {
 	if t.work != nil {
 		done.Text = cut(done.Text, maxEventText)
 	}
-	t.finish(done)
+	t.end(done)
 }
 
 func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec) (Event, bool) {
