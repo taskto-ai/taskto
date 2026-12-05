@@ -46,7 +46,7 @@ func (c *computerTools) changeAfterAdmission(admit NodeAdmit, at int, change fun
 
 func (c *computerTools) refusedAfterCheck(w *httptest.ResponseRecorder) bool {
 	code, _ := structured(w)
-	return !ran(w) && (code == string(apierr.CodeNodeToolApprovalRefused) || strings.Contains(w.Body.String(), errToolsToken.Message) || strings.Contains(w.Body.String(), errToolsConversation.Message))
+	return !ran(w) && code == string(apierr.CodeNodeToolApprovalRefused)
 }
 
 func (c *computerTools) docCall(name string, arguments map[string]any) string {

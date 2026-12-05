@@ -50,6 +50,9 @@ var (
 	errApprovalNotValid = approvalRefused("the owner's approval for this call is not valid any more: the call did not run")
 	errApprovalBusy     = approvalRefused("too many questions are waiting for the owner: the call did not run")
 	errApprovalShape    = approvalRefused("the arguments of this call are not one object the owner can be shown: the call did not run")
+	errApprovalBase     = approvalRefused("deleting a document needs base_version, the version you read: the call did not run")
+	errApprovalOff      = &agenttools.Refusal{Status: http.StatusConflict, Code: apierr.CodeNodeToolApproval,
+		Message: "this tool changes something, and a change made from a computer's turn waits for its owner's approval, which isn't available yet"}
 )
 
 func approvalHash(name string, args json.RawMessage) string {
@@ -81,22 +84,40 @@ func argumentObject(args json.RawMessage) (map[string]json.RawMessage, bool) {
 	return object, true
 }
 
-var targetKeys = []string{"destination_space_id", "space_id"}
+var targetPaths = [][]string{{"board", "space_id"}, {"destination_space_id"}, {"space_id"}}
 
 type rower interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-func approvalTargets(ctx context.Context, q rower, object map[string]json.RawMessage) (string, error) {
+func member(raw json.RawMessage, key string) (json.RawMessage, bool) {
+	var object map[string]json.RawMessage
+	if json.Unmarshal(raw, &object) != nil {
+		return nil, false
+	}
+	for name, value := range object {
+		if strings.EqualFold(name, key) {
+			return value, true
+		}
+	}
+	return nil, false
+}
+
+func approvalTargets(ctx context.Context, q rower, args json.RawMessage) (string, error) {
 	var parts []string
-	for _, key := range targetKeys {
-		raw, ok := object[key]
+	for _, path := range targetPaths {
+		raw, ok := args, true
+		for _, key := range path {
+			if raw, ok = member(raw, key); !ok {
+				break
+			}
+		}
 		if !ok {
 			continue
 		}
 		var id int64
 		if json.Unmarshal(raw, &id) != nil {
-			parts = append(parts, key+"=?")
+			parts = append(parts, strings.Join(path, ".")+"=?")
 			continue
 		}
 		var generation int64
@@ -104,7 +125,7 @@ func approvalTargets(ctx context.Context, q rower, object map[string]json.RawMes
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return "", err
 		}
-		parts = append(parts, fmt.Sprintf("%s=%d:%d", key, id, generation))
+		parts = append(parts, fmt.Sprintf("%s=%d:%d", strings.Join(path, "."), id, generation))
 	}
 	return strings.Join(parts, ";"), nil
 }
@@ -122,13 +143,16 @@ func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name strin
 	}
 	object, shaped := argumentObject(args)
 	if approval == "" && a.permissions == "allow_all" {
-		a.caller.Last = s.recheckChange(c, "", "")
+		a.caller.Last = s.recheckChange(c, "", "", "", nil)
 		return a.caller, nil
 	}
 	if !shaped {
 		return agenttools.Caller{}, errApprovalShape
 	}
-	targets, err := approvalTargets(ctx, tx, object)
+	if approval == "" && !s.approvals.Load() {
+		return agenttools.Caller{}, errApprovalOff
+	}
+	targets, err := approvalTargets(ctx, tx, args)
 	if err != nil {
 		return agenttools.Caller{}, err
 	}
@@ -140,8 +164,11 @@ func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name strin
 		if err := tx.Commit(); err != nil {
 			return agenttools.Caller{}, err
 		}
-		a.caller.Last = s.recheckChange(c, approval, hash)
+		a.caller.Last = s.recheckChange(c, approval, hash, targets, args)
 		return a.caller, nil
+	}
+	if base, _ := member(args, "base_version"); name == "delete_doc" && (len(base) == 0 || string(base) == "null" || string(base) == `""`) {
+		return agenttools.Caller{}, errApprovalBase
 	}
 	id, err := askApproval(ctx, tx, c, name, hash, targets, object, now)
 	if err != nil {
@@ -158,10 +185,12 @@ type changeCheck struct {
 	c        nodeToolsClaims
 	approval string
 	hash     string
+	args     json.RawMessage
+	targets  string
 }
 
-func (s *Service) recheckChange(c nodeToolsClaims, approval, hash string) *changeCheck {
-	return &changeCheck{s: s, c: c, approval: approval, hash: hash}
+func (s *Service) recheckChange(c nodeToolsClaims, approval, hash, targets string, args json.RawMessage) *changeCheck {
+	return &changeCheck{s: s, c: c, approval: approval, hash: hash, targets: targets, args: args}
 }
 
 func (k *changeCheck) Recheck(ctx context.Context) error {
@@ -171,6 +200,9 @@ func (k *changeCheck) Recheck(ctx context.Context) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	a, err := k.s.admitNodeCall(ctx, tx, k.c, k.s.clock().UnixMilli())
+	if refusal := (*agenttools.Refusal)(nil); errors.As(err, &refusal) {
+		return errApprovalNotValid
+	}
 	if err != nil {
 		return err
 	}
@@ -180,8 +212,12 @@ func (k *changeCheck) Recheck(ctx context.Context) error {
 		}
 		return nil
 	}
-	err = tx.QueryRowContext(ctx, `SELECT 1 FROM node_tool_approvals WHERE id = ? AND execution = ? AND args_hash = ? AND state = 'used'`,
-		k.approval, k.c.Execution, k.hash).Scan(new(int))
+	targets, err := approvalTargets(ctx, tx, k.args)
+	if err != nil {
+		return err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM node_tool_approvals WHERE id = ? AND execution = ? AND args_hash = ? AND targets = ? AND state = 'used'`,
+		k.approval, k.c.Execution, k.hash, targets).Scan(new(int))
 	if errors.Is(err, sql.ErrNoRows) {
 		return errApprovalNotValid
 	}
@@ -191,11 +227,10 @@ func (k *changeCheck) Recheck(ctx context.Context) error {
 const claimApprovalQuery = `UPDATE node_tool_approvals SET state = 'used'
 	WHERE id = ? AND state = 'allowed' AND execution = ? AND user_id = ? AND conversation_id = ? AND tool = ?
 		AND args_hash = ? AND targets = ? AND expires_at > ?
-		AND EXISTS (SELECT 1 FROM node_turn_live t WHERE t.execution = node_tool_approvals.execution
-			AND t.deadline_at > ? AND t.tools_nonce = ?)`
+		AND EXISTS (SELECT 1 FROM node_turn_live t WHERE t.execution = node_tool_approvals.execution AND t.tools_nonce = ?)`
 
 func claimApproval(ctx context.Context, tx *sql.Tx, c nodeToolsClaims, id, name, hash, targets string, now int64) error {
-	res, err := tx.ExecContext(ctx, claimApprovalQuery, id, c.Execution, c.User, c.Conversation, name, hash, targets, now, now, c.Nonce)
+	res, err := tx.ExecContext(ctx, claimApprovalQuery, id, c.Execution, c.User, c.Conversation, name, hash, targets, now, c.Nonce)
 	if err != nil {
 		return err
 	}
@@ -260,6 +295,11 @@ func askApproval(ctx context.Context, tx *sql.Tx, c nodeToolsClaims, name, hash,
 		return "", errApprovalBusy
 	}
 	return id, nil
+}
+
+func (s *Service) ServeNodeApprovals() func(ctx context.Context, node int64, token, id string) (string, error) {
+	s.approvals.Store(true)
+	return s.NodeApproval
 }
 
 func (s *Service) NodeApproval(ctx context.Context, node int64, token, id string) (string, error) {
@@ -375,9 +415,11 @@ func approvalSummary(object map[string]json.RawMessage, hash string) (string, bo
 	}
 	var b strings.Builder
 	hidden := 0
-	line := func(key string, raw json.RawMessage, limit int) {
+	cutTarget := false
+	line := func(key string, raw json.RawMessage, limit int, whole bool) {
 		name, _ := fit(key, keyShare)
 		value, cut := shown(raw, limit)
+		cutTarget = cutTarget || (whole && cut > 0)
 		text := name + ": " + value
 		if cut > 0 {
 			text += fmt.Sprintf("…(+%d bytes)", cut)
@@ -390,11 +432,14 @@ func approvalSummary(object map[string]json.RawMessage, hash string) (string, bo
 		b.WriteString(text)
 	}
 	for _, key := range scalars {
-		line(key, object[key], share)
+		line(key, object[key], share, true)
 	}
 	for i, key := range content {
 		left := budget - b.Len()
-		line(key, object[key], max(left/(len(content)-i)-keyShare-lineOverhead, minValueShare))
+		line(key, object[key], max(left/(len(content)-i)-keyShare-lineOverhead, minValueShare), false)
+	}
+	if cutTarget {
+		return "", false
 	}
 	if hidden > 0 {
 		fmt.Fprintf(&b, "(%d more bytes of arguments not shown)\n", hidden)
@@ -423,10 +468,12 @@ func shown(raw json.RawMessage, limit int) (string, int) {
 		return fit("?", limit)
 	}
 	text := string(out)
-	if len(text) > limit {
-		return strconv.QuoteToGraphic(text[:limit]), len(text) - limit
+	cut := max(len(text)-limit, 0)
+	text = text[:len(text)-cut]
+	if !isScalar(raw) {
+		text = strconv.QuoteToGraphic(text)
 	}
-	return text, 0
+	return text, cut
 }
 
 func fit(text string, limit int) (string, int) {

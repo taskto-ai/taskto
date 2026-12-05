@@ -112,7 +112,7 @@ func TestAQuestionsStateOnlyMovesForwardAndNothingElseChanges(t *testing.T) {
 }
 
 func TestTheSummaryShowsTheTargetsBeforeTheContentAndStaysInItsBudget(t *testing.T) {
-	long := strings.Repeat("long/", 100)
+	long := strings.Repeat("long/", 17)
 	args := map[string]any{"space_id": 7, "from": long + "a.md", "to": long + "b.md", "content": strings.Repeat("x", 100000), "base_version": "v1"}
 	raw, _ := json.Marshal(args)
 	object, _ := argumentObject(raw)
@@ -166,7 +166,7 @@ func TestTwoTargetsThatShareALongPrefixStayApart(t *testing.T) {
 	}
 	many := map[string]json.RawMessage{}
 	for _, k := range wide {
-		many[k] = json.RawMessage(`"` + strings.Repeat("v", 400) + `"`)
+		many[k] = json.RawMessage(`"` + strings.Repeat("v", 20) + `"`)
 	}
 	summary, ok := approvalSummary(many, hexOf(64, "a"))
 	if !ok || len(summary) > summaryBudget {

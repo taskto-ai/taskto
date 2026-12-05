@@ -323,28 +323,34 @@ func TestACallThatIsNotAnObjectMakesNoQuestion(t *testing.T) {
 	}
 }
 
-func TestAnAllowIsForTheSpacesAsTheyWere(t *testing.T) {
-	c := newComputerTools(t)
-	admit := c.admit(c.token, c.n.id)
-	call := c.writeCall("space.md")
-	id := c.allowed(admit, call)
+func (c *computerTools) remakeSpace(id int64) {
+	c.t.Helper()
 	rows, err := c.db.Query(`SELECT name FROM pragma_table_info('spaces') WHERE name <> 'generation'`)
 	if err != nil {
-		t.Fatal(err)
+		c.t.Fatal(err)
 	}
 	var columns []string
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
-			t.Fatal(err)
+			c.t.Fatal(err)
 		}
 		columns = append(columns, name)
 	}
 	_ = rows.Close()
 	list := strings.Join(columns, ", ")
-	c.exec(`CREATE TEMP TABLE kept_space AS SELECT * FROM spaces WHERE id = ?`, c.space)
-	c.exec(`DELETE FROM spaces WHERE id = ?`, c.space)
+	c.exec(`DROP TABLE IF EXISTS kept_space`)
+	c.exec(`CREATE TEMP TABLE kept_space AS SELECT * FROM spaces WHERE id = ?`, id)
+	c.exec(`DELETE FROM spaces WHERE id = ?`, id)
 	c.exec(`INSERT INTO spaces (` + list + `) SELECT ` + list + ` FROM kept_space`)
+}
+
+func TestAnAllowIsForTheSpacesAsTheyWere(t *testing.T) {
+	c := newComputerTools(t)
+	admit := c.admit(c.token, c.n.id)
+	call := c.writeCall("space.md")
+	id := c.allowed(admit, call)
+	c.remakeSpace(c.space)
 	if c.runWith(admit, call, id) {
 		t.Fatal("an Allow ran on a space that was made again under the same id")
 	}

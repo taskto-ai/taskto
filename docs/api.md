@@ -7100,7 +7100,8 @@ serve, every request that passes the client's limit is the `404` below.
   `POST …/cli-permissions/{id}` (the conversation's owner only; ids that start `na_` are the
   server's and never reach a worker or a computer).
   The decision is made when the call is dispatched and again at the last point before the tool
-  changes anything (for a document, right before the knowledge base is written, after the lookups):
+  changes anything (for a document, right before the knowledge base is written, after the lookups),
+  where the spaces the call names must also still be the ones that were approved:
   a change that the owner has stopped allowing since, by taking the turn back, ending it, sharing the
   conversation, or setting it to ask when no approval was given for the call, is refused with
   `node_tool_approval_refused` and nothing is written. A write that is already inside the knowledge

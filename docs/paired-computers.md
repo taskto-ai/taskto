@@ -944,14 +944,21 @@ hardening: without it a modified node could post `write_doc` or `create_card` st
   result whose `structuredContent` is `{"code": "node_tool_approval_required", "approval": "na_…"}`
   (no response header crosses the gate, so that is the one place the relay reads the id). The tool
   does not run. An identical live call (same tool, arguments and target spaces, pending or allowed)
-  gets the same row; at most 8 questions wait per turn and 32 per person, and a turn keeps at most
-  128 rows. A row whose time ran out is marked `expired` before a new question is made, so the old
+  gets the same row (the spaces an argument names are `space_id`, `destination_space_id` and a
+  `board`'s `space_id`, found the way the tool reads its arguments, whatever the capitals of the
+  key); at most 8 questions wait per turn and 32 per person, and a turn keeps at most
+  128 rows. Until the server's activation serves the poll
+  (`cliaccounts.Service.ServeNodeApprovals`), a change is refused with `node_tool_approval_required` and
+  no id and no row is written. A `delete_doc` is asked only with the `base_version` the model read, so
+  an approval can't delete a document that another person has put at the same path since. A row whose time ran out is marked `expired` before a new question is made, so the old
   id never runs and the 128 count is not reset.
 - **What the owner is shown** is the summary: every argument that is not free content first (key
   and value JSON-escaped, with control and bidirectional characters written as escapes, each cut
   at its own share with its cut marked), then the content fields with what is left, then the
-  hash's first 8 digits, all within 2 KiB. A call with more than 16 arguments, or arguments that are
-  not one object, makes no question. The summary is the call's arguments of the owner's own turn: it
+  hash's first 8 digits, all within 2 KiB. A value that is not content (a path, an id, a version)
+  is shown whole or the call makes no question, and an object or list is shown as one quoted,
+  escaped text, so a control character inside it is an escape too. A call with more than 16
+  arguments, or arguments that are not one object, makes no question. The summary is the call's arguments of the owner's own turn: it
   is kept until the turn ends or an hour after it expires, shown only to that owner, and never sent
   back to a computer (the poll answers a state word); the worker's own permission events already
   carry the same kind of input to the owner. Nothing is scrubbed for secret-looking text.

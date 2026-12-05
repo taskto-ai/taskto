@@ -245,7 +245,7 @@ func TestAnApprovalIsClaimedOnlyForTheCallItWasGivenFor(t *testing.T) {
 	claims := nodeToolsClaims{Node: c.n.id, Execution: c.execution, User: c.owner.id, Workspace: c.ws, Conversation: c.conv,
 		Identity: c.identity(c.owner.id), Nonce: c.row.nonce, Deadline: c.row.deadlineAt}
 	hash := approvalHash("write_doc", args)
-	targets, _ := approvalTargets(context.Background(), c.db, mustObject(t, args))
+	targets, _ := approvalTargets(context.Background(), c.db, args)
 	now := time.Now().UnixMilli()
 	violations := map[string]func(*nodeToolsClaims, *string, *string, *string, *int64){
 		"another tool": func(_ *nodeToolsClaims, name, _, _ *string, _ *int64) { *name = "delete_doc" },
@@ -302,13 +302,4 @@ func TestAnApprovalIsClaimedOnlyForTheCallItWasGivenFor(t *testing.T) {
 			}
 		})
 	}
-}
-
-func mustObject(t *testing.T, args json.RawMessage) map[string]json.RawMessage {
-	t.Helper()
-	object, ok := argumentObject(args)
-	if !ok {
-		t.Fatal("not an object")
-	}
-	return object
 }
