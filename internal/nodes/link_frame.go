@@ -18,6 +18,7 @@ const (
 	frameClose
 	frameRequest
 	frameReply
+	frameStop
 
 	requestSlots     = 4
 	requestBodyLimit = tunnelFrameLimit - 1
@@ -27,6 +28,8 @@ const (
 	linkFrameWithin  = 20 * time.Second
 	linkInboxLimit   = 256 << 10
 )
+
+const stopRevoked uint32 = 1
 
 const (
 	statusOK byte = iota + 1
@@ -54,11 +57,11 @@ func (l linkLimits) filled() linkLimits {
 }
 
 func checkFrameShape(kind byte, id uint32, length int) error {
-	if id == 0 {
+	if id == 0 || (kind == frameStop && id != stopRevoked) {
 		return errLinkFrame
 	}
 	switch kind {
-	case frameOpen, frameClose:
+	case frameOpen, frameClose, frameStop:
 		if length != 0 {
 			return errLinkFrame
 		}

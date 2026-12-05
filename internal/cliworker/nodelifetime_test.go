@@ -303,12 +303,17 @@ type fakeTunnel struct {
 	up         bool
 	seq        uint64
 	changed    chan struct{}
+	stopped    chan struct{}
 	afterState func()
 }
 
 func newFakeTunnel(up bool) *fakeTunnel {
-	return &fakeTunnel{up: up, seq: 1, changed: make(chan struct{})}
+	return &fakeTunnel{up: up, seq: 1, changed: make(chan struct{}), stopped: make(chan struct{})}
 }
+
+func (f *fakeTunnel) Stopped() <-chan struct{} { return f.stopped }
+
+func (f *fakeTunnel) stop() { close(f.stopped) }
 
 func (f *fakeTunnel) State() (bool, uint64) {
 	f.mu.Lock()

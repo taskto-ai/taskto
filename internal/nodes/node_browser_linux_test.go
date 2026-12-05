@@ -241,6 +241,35 @@ func TestBrowsersCloseWhenTheNodeIsToldToStop(t *testing.T) {
 	}
 }
 
+func TestBrowsersCloseOnceWhenTheGateSaysTheComputerWasRemovedAndTheNodeStaysUp(t *testing.T) {
+	probe := &factoryProbe{}
+	link, cancel := serveOptions(t, NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, Browsers: probe.factory(&countedBrowsers{})})
+	writer := &linkWriter{conn: link.conn, limit: 5 * time.Second}
+	if err := writer.write(frameStop, stopRevoked, nil); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for probe.stopped.Load() != 1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the browsers were stopped %d times", probe.stopped.Load())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	select {
+	case err := <-link.ended:
+		t.Fatalf("the node ended with the stop: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := writer.write(frameStop, stopRevoked, nil); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	_ = waitEnded(t, link.ended)
+	if probe.stopped.Load() != 1 {
+		t.Fatalf("stopped %d times", probe.stopped.Load())
+	}
+}
+
 func TestStopHookIsBounded(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)

@@ -151,6 +151,10 @@ func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI
 		w.mu.Unlock()
 		return nil, ErrClosed
 	}
+	if w.revoked {
+		w.mu.Unlock()
+		return nil, ErrRevoked
+	}
 	if err := w.admissible(acct, cli, slot); err != nil {
 		w.mu.Unlock()
 		return nil, err

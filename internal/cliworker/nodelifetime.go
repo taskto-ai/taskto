@@ -30,6 +30,7 @@ var recordNamePattern = regexp.MustCompile(`^(turn|login)-[A-Za-z0-9_-]{1,80}-[0
 type TunnelState interface {
 	State() (up bool, seq uint64)
 	Changed() <-chan struct{}
+	Stopped() <-chan struct{}
 }
 
 func realTimer(d time.Duration) (<-chan time.Time, func()) {
@@ -235,6 +236,13 @@ func parseNodeRecord(r io.Reader, boot string) (int, error) {
 
 func (w *Worker) StopAll() { w.stopAllIf(func() bool { return true }) }
 
+func (w *Worker) Revoke() {
+	w.mu.Lock()
+	w.revoked = true
+	w.mu.Unlock()
+	w.StopAll()
+}
+
 func (w *Worker) stopAllIf(still func() bool) {
 	w.mu.Lock()
 	turns := make([]*Turn, 0, len(w.turns))
@@ -262,7 +270,11 @@ func (w *Worker) WatchTunnel(ctx context.Context, ts TunnelState) error {
 	if ns == nil {
 		return ErrNotNode
 	}
+	stopped := ts.Stopped()
 	for {
+		if w.revokedBy(stopped) {
+			return nil
+		}
 		changed := ts.Changed()
 		up, seq := ts.State()
 		if !up {
@@ -271,15 +283,19 @@ func (w *Worker) WatchTunnel(ctx context.Context, ts TunnelState) error {
 			case <-fire:
 				w.stopAllIf(func() bool { _, now := ts.State(); return now == seq })
 			case <-changed:
+			case <-stopped:
 			case <-ctx.Done():
 				stop()
+				w.revokedBy(stopped)
 				return nil
 			}
 			stop()
 		}
 		select {
 		case <-changed:
+		case <-stopped:
 		case <-ctx.Done():
+			w.revokedBy(stopped)
 			return nil
 		}
 	}
@@ -290,5 +306,15 @@ func (w *Worker) forgetLogin(key loginKey) {
 	defer w.mu.Unlock()
 	if l := w.logins[key]; l != nil && l.ended() {
 		delete(w.logins, key)
+	}
+}
+
+func (w *Worker) revokedBy(stopped <-chan struct{}) bool {
+	select {
+	case <-stopped:
+		w.Revoke()
+		return true
+	default:
+		return false
 	}
 }

@@ -73,7 +73,7 @@ func (n *NodeLink) issue() (uint32, chan requestResult, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	switch {
-	case n.closed:
+	case n.closed, n.halted:
 		return 0, nil, ErrLinkClosed
 	case len(n.pending) >= requestSlots:
 		return 0, nil, ErrTooManyRequests
