@@ -77,7 +77,7 @@ func (r *gateRelay) send(ctx context.Context, pinned func() gatePin, call relayC
 		req.Header.Set("X-Taskto-Approval", call.approval)
 	}
 	client := r.secure
-	if strings.HasPrefix(pin.origin, "http://") {
+	if req.URL.Scheme == "http" {
 		client = r.loopback
 	}
 	unbounded := *client

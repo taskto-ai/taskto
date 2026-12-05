@@ -605,7 +605,9 @@ func TestAtMostFourServerCallsRunAndTheFifthIsBusyWhileAnUnknownByteIsUnsupporte
 	r.ask(5, relayOpMCP, mustMCP(t, "", goodMessage))
 	r.wantReply5(statusBusy)
 	r.ask(6, 9, nil)
-	r.wantFrame(frameReply, 6)
+	if f := r.wantFrame(frameReply, 6); !bytes.Equal(f.payload, []byte{statusUnsupported}) {
+		t.Fatalf("an unknown byte on a full gate answered %v", f.payload)
+	}
 	if server.count() != 4 {
 		t.Fatalf("the server saw %d", server.count())
 	}
