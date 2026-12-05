@@ -13,7 +13,12 @@ import (
 
 const IdentityHeader = "X-Taskto-Identity"
 
-var ErrTunnelBusy = errors.New("nodes: tunnel busy")
+var (
+	ErrTunnelBusy       = errors.New("nodes: tunnel busy")
+	errNodeRevoked      = errors.New("nodes: removed")
+	errNodeAccountOff   = errors.New("nodes: account disabled")
+	errNodeNoWorkspaces = errors.New("nodes: no workspace")
+)
 
 type NodeClient struct {
 	conn     *http.ClientConn

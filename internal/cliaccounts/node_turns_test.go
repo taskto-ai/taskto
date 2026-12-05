@@ -208,9 +208,11 @@ func TestAChainLookupOnAnOfflineComputerEndsTheReply(t *testing.T) {
 	conv := e.conversation(e.owner)
 	e.openNodeTurn(e.owner.id, e.ws, conv, n.id, computer, fmtID(conv, "t1")+"-s1")
 	e.svc.SetNodes(&offlineLink{fakeNodes: fakeNodes{}})
+	e.svc.poll = time.Millisecond
+	e.stepping(30 * time.Second)
 	server := e.counting()
 	d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"}))
-	if d.Status != cliworker.StatusFailed || d.Text != ErrNodeOffline.Error() {
+	if d.Status != cliworker.StatusFailed || d.Text != backText {
 		t.Fatalf("done = %+v", d)
 	}
 	if server.starts.Load() != 1 {
@@ -326,7 +328,7 @@ func TestTheComputerGetsOnlyTheContract(t *testing.T) {
 			if err := cliworker.DecodeStrict(bytes.NewReader(r.body), cliworker.NodeMaxStartBody, &spec); err != nil {
 				t.Fatalf("the start does not decode into the contract: %v", err)
 			}
-			if spec.User != e.owner.id || spec.Identity != identity || spec.ToolsToken != "" || spec.FallbackSession != "" {
+			if spec.User != e.owner.id || spec.Identity != identity || spec.ToolsToken != "" || spec.FallbackSession == spec.Session {
 				t.Errorf("spec = %+v", spec)
 			}
 		}
@@ -487,18 +489,26 @@ func TestReplayOfAnEndedTurnStartsNothing(t *testing.T) {
 	}
 }
 
-func TestReplayWithTheComputerOfflineIs503(t *testing.T) {
+func TestReplayWithTheComputerOfflineWaitsForIt(t *testing.T) {
 	e := newTurnEnv(t)
 	n := e.realNode(e.owner.id, clitest.Scenario{})
 	r := e.accountOnNode(n, "claude", cliworker.Claude, 1)
 	conv := e.conversation(e.owner)
 	e.openNodeTurn(e.owner.id, e.ws, conv, n.id, r, fmtID(conv, "t1"))
 	e.svc.SetNodes(&offlineLink{fakeNodes: fakeNodes{}})
-	code, _, body := e.post(conv, "/cli/turn", turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"})
-	if code != http.StatusServiceUnavailable || !strings.Contains(body, string(apierr.CodeCLINodeOffline)) {
-		t.Fatalf("replay = %d %s", code, body)
+	e.svc.poll = 5 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	code, events, body := e.postWith(ctx, conv, "/cli/turn", turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"})
+	if code == http.StatusServiceUnavailable || strings.Contains(body, string(apierr.CodeCLINodeOffline)) {
+		t.Fatalf("replay = %d %s: the sidecar reads any non-2xx as the end of the turn", code, body)
 	}
-	if e.rows() != 1 || len(n.requests()) != 0 {
+	for _, ev := range events {
+		if ev.Type == cliworker.EventDone {
+			t.Fatalf("a done was sent while the computer was away: %+v", ev)
+		}
+	}
+	if e.rows() != 1 || len(n.requests()) != 0 || e.endKind(fmtID(conv, "t1")) != "" {
 		t.Fatalf("rows = %d requests = %d", e.rows(), len(n.requests()))
 	}
 }
@@ -711,10 +721,12 @@ func TestAnOfflineComputerAddsNoQuestionsAndNoError(t *testing.T) {
 	finish := e.askingTurn(n, conv)
 	defer finish()
 	questionOf(t, e, e.owner.id, conv)
+	e.svc.poll = 10 * time.Millisecond
 	e.link().drop(n.id)
 	if qs, err := e.svc.Questions(context.Background(), e.owner.id, conv); err != nil || len(qs) != 0 {
 		t.Fatalf("questions = %+v, %v", qs, err)
 	}
+	e.link().set(n.id, n.remote())
 }
 
 func TestProvidersListsANodeOnlyCLIOnlyWithADirectory(t *testing.T) {

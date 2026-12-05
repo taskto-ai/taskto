@@ -410,9 +410,16 @@ Settings (the server's log has each connection).
 `ReadIdleTimeout` and `PingTimeout`), and its own keepalive loop, not a request, records
 `last_seen_at` on the node's row at most once a minute. A node that sees no frame for 90 seconds
 drops the connection and reconnects with backoff and jitter, capped at a minute: a new `POST`, then
-a new `GET`. A refusal that means *stop* (`node_revoked`, `node_protocol`, `nodes_disabled`,
-`node_no_workspaces`) ends the retries and the node says why in its log and exits non-zero. A
-sleeping computer is an offline node.
+a new `GET`. Two refusals end the retries: `node_protocol` and `node_revoked`. The gate says why
+once in its log and stays up without dialling, because exiting would only make the supervisor
+start it again to be refused again; `taskto node install` (a newer program) or `sudo taskto node
+uninstall` and a new pairing (a removed computer) is what the person does next. `nodes_disabled`
+(the account is disabled or has a deletion requested) and `node_no_workspaces` (the computer
+serves no workspace, which is how a newly confirmed computer starts) do **not** end the retries:
+the person fixes both from the web app, and the same gate has to connect by itself afterwards.
+The gate keeps its capped, jittered wait, says each of the two once (again only after a tunnel
+came up since), and connects within one wait of the change. A sleeping
+computer is an offline node.
 
 **Versions.** The node and the server each send a protocol number and their release. The protocol
 is the gate: a server answers a node with another number `426` with the code `node_protocol`, and
@@ -432,7 +439,7 @@ like the worker's `decodeBody`):
 | `POST /turns`, `GET /turns/{id}`, `GET /turns/{id}/events`, `POST /turns/{id}/stop` | a turn's spec (below), its events, a stop |
 | `POST /turns/{id}/tools-token` | a new server turn token for the relay, after the server re-attached the turn |
 | `GET /permissions`, `POST /permissions/answer` | the CLI's permission questions, and the owner's answer |
-| `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker |
+| `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker; a code, a cancel and (when it names one) a poll carry the sign-in's attempt in the query, so a delayed one cannot reach a newer sign-in of the slot ([cli-workers.md](cli-workers.md#worker-modes)); built, mounted behind the identity check and switched off |
 | `GET /browser/users/{user}`, `POST /browser/users/{user}/{start,stop,do}` | the browser's routes: no `live`, no `forget`, no `available` ([below](#the-browser-on-a-node)) |
 | `CONNECT host:port` | the home connection, when it is on |
 
@@ -580,7 +587,8 @@ the 101 accepted by its TCP buffer.
   server can read on by turn id after it reconnects, as it re-attaches to a container worker's
   turn. After a grace period (10 minutes by default) with no tunnel, the node stops every turn's
   process group (`TERM`, then `KILL` after 5 seconds). A node whose reconnect is refused with
-  `node_revoked` stops everything at once;
+  `node_revoked` stops everything at once (not built: the gate stops dialling on that answer, but
+  the link has no message that tells the node, so the grace period is what applies today);
 - **at start the node stops what an earlier run left**, by the recorded group and the leader's
   start time, as `local` mode does (`<state>/turns/<turn>.pid`, [cli-workers.md](cli-workers.md#stopping-and-resuming));
 - **removal does not erase the computer.** The conversation text the CLI saw, its session files and
@@ -721,8 +729,8 @@ nowhere else:
   its one-user rule (`TestAComputerTurnNeedsNoServerCLI`).
 - Reading a turn goes by its row, not the node's word: an ended row replays its recorded end and
   asks no one (`TestReplayOfAnEndedTurnStartsNothing`, `TestAnEndedRowReplaysWithTheDirectoryGone...`);
-  an open row whose computer is offline answers `503 cli_node_offline` and starts nothing
-  (`TestReplayWithTheComputerOfflineIs503`); past its deadline it ends `expired` first
+  an open row whose computer is offline is held for the wait budget below and starts nothing
+  (`TestReplayWithTheComputerOfflineWaitsForIt`, `TestAnOpenRowWithNoDirectoryIsFoundAndWaitsForIt`); past its deadline it ends `expired` first
   (`TestAnExpiredRowEndsEvenWithTheComputerOffline`); a computer that does not know the turn, or a page
   the server refuses, ends it terminally with the stop still owed (`TestAnUnknownTurnEndsTheRowTerminally`,
   `TestAForgedPageEndsTheTurn`); a page that arrives after the row ended is dropped
@@ -746,14 +754,86 @@ nowhere else:
 - Every method of the strict client accepts only its own status and only a strict client
   (`TestEachNodeMethodAcceptsOnlyItsOwnStatus`, `TestEveryNodeMethodRefusesAContainerRemote`).
 
-Limits of this part, for the slices after it: a replay after the server restarted ends a computer's open
-turn only at its deadline or by the computer's answer (a replacement execution and the node's boot id are
-the durability slice's); a stop that could not be sent is not retried until the reaper of that slice; the
-session a guard checks is the one in `cli_sessions` and a crash after the final page was recorded loses
-that page's session, usage and Reconnect; a computer that answers with a 404 of its own is read as not
-having the turn; a root turn named `x-s1` shares its worker id with the first successor of `x`, as it
-does for the server's worker; and the health cache is not tied to a connection. There are no taskto tools
-on a computer yet.
+**Durability (built; reachable only with the rest).** A computer that goes away or restarts in the
+middle of a turn does not lose it silently, and no turn runs twice by accident.
+
+- *The boot id.* Before the row is written the server reads the computer's `/health` and records its
+  `boot` in the row (`node_boot`, which the schema never lets change); no health, no row and nothing
+  sent (`TestNoHealthNoRowAndNothingSent`, `TestTheBootIsReadFreshAtStart`). After the start reply it
+  reads the boot again: a different one means the start may have landed on another worker, so the stop
+  is sent at once, the row ends `failed_start` with the start unknown and nothing is replayed
+  (`TestARestartDuringTheStartIsNotReplayedAndIsStopped`). A computer that answers 404 for a turn is read
+  as having restarted, and the row ends `lost`, only when both boots are non-empty and different and the
+  computer says it is `linux`; anything else ends the row `revoked` with the stop owed
+  (`TestOnlyAChangedBootEndsALostRow`). macOS has no parent-death signal for a helper cut off before it
+  wrote its record, so a macOS computer's restart is a terminal failure, not a replay.
+- *The replacement.* A `lost` first attempt is replaced once, by the next replay of the turn, with a
+  second row (`attempt` 2) that keeps the original deadline, on the same computer under the same
+  account pin, while the turn is not stopped and the deadline has not passed. The prompt carries a note
+  that the previous run was interrupted and may have run some steps already; the note comes first and a
+  prompt at the size limit is cut to make room for it (`TestTheInterruptionNoteSurvivesAPromptAtTheLimit`). A second loss is final, and
+  so is a `lost` row with no recorded boot (`TestALostTurnIsReplacedOnceAtTheSameDeadline`,
+  `TestASecondLossIsFinal`, `TestALostRowWithNoBootIsNeverReplaced`, `TestNoReplacementPastTheDeadline`,
+  `TestNoReplacementWhenTheAccountMovedOrWasRepinned`, `TestTwoReplaysStartOneReplacement`). The unique
+  `(turn_id, attempt)` orders two replays: the loser follows the winner's row. A stop of a lost,
+  unreplaced turn claims the second slot, ended `stopped`, so a stop beats a replacement even after the
+  server forgot it (`TestAStoppedLostTurnIsNotReplaced`). Another user's replay finds no row
+  (`TestAnotherUsersReplayFindsNoRow`).
+- *What the reader sees.* Usage, events and the pin are those of the turn id; the computer's own name for
+  an execution is `r2-<turn>` (the row keeps `<turn>~r2`), a valid node turn id that no ordinary
+  turn's name can equal, since an ordinary one starts with `c` and a digit
+  (`TestAReplacementsWireIdIsNeverAnOrdinaryTurnsId`, `TestAReplacementIsNotMistakenForAnOrdinaryTurnOfTheSameName`). The reader drops events
+  at or below the last sequence number it saw, so a replacement's events sit above the first attempt's
+  (`attempt - 1` times 20002), in strictly increasing order, and a recorded end's `done` has a fixed number above any real one; the
+  server's own `interrupted` event resets the reader once, and a computer's is dropped
+  (`TestAReplacementsEventsAndEndSitAboveTheFirstAttempts`, `TestAComputersInterruptedEventIsDropped`).
+- *The wait budget.* While the tunnel is down, a turn holds its stream, polling, for 11 minutes from the
+  first failure and never past the row's deadline; then it ends `revoked` with the stop owed
+  (`TestAnOfflineComputerEndsTheWaitAtTheBudget`, `TestTheDeadlineBeatsTheWaitBudget`). A read of the
+  computer started in that time is cut at the earlier of the two, and a page that arrives after the
+  budget is discarded even if the computer is back (`TestAStalledReadEndsAtTheDeadline`,
+  `TestAPageThatComesAfterTheWaitBudgetIsDiscarded`). A dropped tunnel
+  resumes at the same cursor with no second start (`TestADroppedTunnelResumesWithoutAnotherStart`),
+  removing the computer ends the wait at once (`TestRemovingTheComputerEndsAWaitAtOnce`), and a page that
+  arrives at or after the deadline is discarded (`TestAPageAfterTheDeadlineIsDiscarded`). This replaces
+  the `503` that an open row on an offline computer used to answer: the agent runtime reads any non-2xx
+  as a final failure, so only a held stream lets it come back. A new turn on an offline computer still
+  fails plainly.
+- *The stop reaper.* A stop that could not be sent stays owed (a row that ended other than `done`, or
+  whose start is unknown, with no confirmation) and `StartStopReaper` sends it again every 15 seconds,
+  choosing the computers first and rotating between them, 16 rows per computer, one minute a pass, ten
+  seconds a stop, and leaving a computer after its first transport failure of the pass. It selects by the
+  row's own computer and user, never through an account's current placement, so the stop of a slot that
+  moved goes to the old computer; it asks the link for exactly that user's own computer; and it writes
+  nothing but `stop_confirmed_at`, only when the computer says the turn is over
+  (`TestTheReaperStopsWhatIsOwedAndNothingElse`, `TestTheReapersStopThatIsNotOverStaysOwed`,
+  `TestTheReaperWaitsForAnOfflineComputer`, `TestTheReaperNeverCrossesUsers`,
+  `TestAMovedSlotsOldTurnIsStoppedOnTheOldComputer`, `TestAStopOwedAfterTheLastGrantIsRemovedIsStillSent`,
+  `TestOneFailingComputerIsTriedOncePerPassAndOthersAreServed`, `TestTheReaperRunsOnItsOwnAndEndsAtClose`).
+  When the last grant is gone the link may be too: the reaper skips it and the computer's own revoke and
+  grace apply.
+- *The session fallback.* For Claude and Grok the start carries a `fallback_session` that is a function of
+  the row (its execution and start time), never of anything that rotates; the guard built when the server
+  attaches again, even after a restart, accepts the recorded session or that one and drops any other
+  (`TestSessionFallbackIsSentForClaudeAndGrokOnly`, `TestTheFallbackSessionIsFixedByTheRowAlone`,
+  `TestAnAttachAfterAServiceRestartAcceptsTheFallbackSession`). Codex and OpenCode have none.
+- Server accounts are untouched (`TestServerTurnPathsAreUnchanged`).
+
+Limits of this part: a crash between the row's insert and the start request, or a second replay that
+polls before the first start left, reads a healthy computer's 404 with the same boot as "does not have
+the turn": the turn ends failed with the stop owed and the person sends the message again; no second
+execution starts. A verified restart may repeat a prompt that had already finished its work, which is
+why the replacement carries the note. Two concurrent starts of one fresh turn id can record the loser's
+session before its insert fails. The last page's session, usage and Reconnect are written after the row
+commits `done`, so a crash between them loses those side effects; usage is recorded once per turn id, by
+the attempt that finishes. The wait holds the conversation's shared gate as a running turn does. A start
+a computer receives late counts its time from arrival, so its turn may outlive the server's row by one
+transit; the reaper stops it. The reaper runs on its timer; its start on a computer's connect belongs to
+the slice that activates the directory, and that slice must make `/health` and the turn routes the same
+worker, which the boot check assumes. A root turn named `x-s1` shares its worker id with the first
+successor of `x`, as it does for the server's worker; the health cache is not tied to a connection; a
+computer that answers with a 404 of its own is read as not having the turn; the session a guard checks is
+the one in `cli_sessions`. There are no taskto tools on a computer yet.
 
 **The server's seam.** `cliaccounts.Worker` ([`internal/cliaccounts/cliaccounts.go`](../internal/cliaccounts/cliaccounts.go))
 is the interface a node implements through the tunnel's client, next to `localWorker` and the
@@ -976,9 +1056,9 @@ While it is `off`, confirming a computer with the workspace and adding it to one
 `nodes_off`, and the schema refuses such a grant from any writer. The person's Settings show the
 workspace as unavailable, and the admins' switch is on the workspace's settings page when the
 server has computers on. The change is audited as a field of `workspace_updated` and each dropped
-grant as `node_workspaces_changed` ([audit.md](audit.md)). Stopping a running turn's process on the
-computer, and the answers `node_revoked`, `nodes_disabled` and `node_no_workspaces` of the connect
-route that make the gate stop dialling, are not built yet.
+grant as `node_workspaces_changed` ([audit.md](audit.md)). A computer left with no workspace is
+told `node_no_workspaces` when it connects again (the gate keeps trying and connects once a
+workspace is chosen). Stopping a running turn's process on the computer is not built yet.
 
 ## The browser on a node
 
@@ -1424,7 +1504,7 @@ Each is one pull request. This note is the first.
    slice ships the gate, so it must meet [Must hold before the gate
    ships](#must-hold-before-the-gate-ships) before it merges**: the protected handoff and the
    per-child confinement on Linux, each with its test.
-3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, the node's worker mode (`cliworker.Config.Node`) and its routes (`cliworker.NewNodeHandler`, mounted by `nodes.NodeOptions.Turns`; [cli-workers.md](cli-workers.md#worker-modes)), the node worker's process lifetime (the deadline from admission, one turn per conversation, the record the helper publishes before it execs, the sweep at start, the grace stop on a `TunnelState`) and its `/health` with the CLI versions and the boot id, and the server's turns on a computer (above) are on `main`, switched off; the node's login and status routes and the building of the worker in the binary follow, and so do `/node/mcp` and the relay): an account's location, the node's worker mode, the hardened remote
+3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, the node's worker mode (`cliworker.Config.Node`) and its routes (`cliworker.NewNodeHandler`, mounted by `nodes.NodeOptions.Turns`; [cli-workers.md](cli-workers.md#worker-modes)), the node worker's process lifetime (the deadline from admission, one turn per conversation, the record the helper publishes before it execs, the sweep at start, the grace stop on a `TunnelState`) and its `/health` with the CLI versions and the boot id, and the server's turns on a computer (above) are on `main`, switched off; the node's login and status routes, with the sign-in's attempt on the wire, are built the same way and the building of the worker in the binary follows, and so do `/node/mcp` and the relay): an account's location, the node's worker mode, the hardened remote
    client, `cli_node_offline`, node-bound tokens, **`node_turns` with its durable deadline**,
    `/node/mcp` and the relay that holds the token (with its replacement after a server restart),
    **the server-enforced approvals (`node_tool_approvals`, the owner's list and answer, the
@@ -1726,7 +1806,7 @@ The gate then connects as the design above says: `POST /node/connect` and, with 
 loopback alone for `http`), no proxy and no redirect, the certificate checked for the saved
 host name, the credential and the ticket in headers only, no cookie and an empty `Origin` (the
 WebSocket client always writes one, so the server refuses a non-empty one), a deadline through
-the upgrade, a fresh registration for every attempt. The gate takes only `201` with exactly a 22-character `ticket` as the registration's answer; any other status is a refusal and is retried (`426` stops it). An end-to-end test runs this dial against the server's real routes, so a path, the ticket header or the answer's status that differs on one side keeps the connection from coming up and fails it (a header that does not change whether the connection comes up, such as `Accept`, is not covered). It copies bytes between the tunnel and the
+the upgrade, a fresh registration for every attempt. The gate takes only `201` with exactly a 22-character `ticket` as the registration's answer; any other status is a refusal and is retried, except `426`, which stops it, and a `403` whose body is a JSON envelope of at most 512 bytes (exactly one object of `application/json` with a string `error`, a string `code` and optionally an object `params`, each once, no other field) naming `node_revoked`, which stops it too, `nodes_disabled` or `node_no_workspaces`, which are retried with the same wait and told once. An end-to-end test runs this dial against the server's real routes, so a path, the ticket header or the answer's status that differs on one side keeps the connection from coming up and fails it (a header that does not change whether the connection comes up, such as `Accept`, is not covered). It copies bytes between the tunnel and the
 node, cut into frames, without parsing them. It drops a tunnel that carries no frame for 90
 seconds; a tunnel that ends for any cause, the node's own close included, is closed at both ends
 and the gate dials again, on the same link, after the wait below. The gate ends, and the

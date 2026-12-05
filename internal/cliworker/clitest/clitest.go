@@ -139,9 +139,13 @@ func SignIn(t testing.TB, cli, configDir string) {
 	}
 }
 
-func Calls(t testing.TB, configDir string) []Call {
+func Calls(t testing.TB, configDir string) []Call { return callsIn(t, configDir, "calls.jsonl") }
+
+func AuthCalls(t testing.TB, configDir string) []Call { return callsIn(t, configDir, "auth.jsonl") }
+
+func callsIn(t testing.TB, configDir, name string) []Call {
 	t.Helper()
-	f, err := os.Open(filepath.Join(configDir, "calls.jsonl"))
+	f, err := os.Open(filepath.Join(configDir, name))
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -191,8 +195,10 @@ func run(name string, args []string) int {
 	}
 	switch {
 	case name == "claude" && len(args) >= 2 && args[0] == "auth":
+		f.recordTo("auth.jsonl", args[1])
 		return f.claudeAuth(args[1])
 	case name != "claude" && len(args) >= 1 && (args[0] == "login" || args[0] == "logout"):
+		f.recordTo("auth.jsonl", args[0])
 		return f.deviceAuth(args)
 	}
 	switch name {
@@ -209,7 +215,9 @@ func run(name string, args []string) int {
 	return 2
 }
 
-func (f *fake) record(prompt string) {
+func (f *fake) record(prompt string) { f.recordTo("calls.jsonl", prompt) }
+
+func (f *fake) recordTo(name, prompt string) {
 	dir, _ := os.Getwd()
 	var records []string
 	if files, err := filepath.Glob(filepath.Join(f.scenario.RecordsDir, "*.pid")); err == nil && f.scenario.RecordsDir != "" {
@@ -219,7 +227,7 @@ func (f *fake) record(prompt string) {
 		}
 	}
 	b, _ := json.Marshal(Call{UID: os.Getuid(), Args: f.args, Env: os.Environ(), Dir: dir, Prompt: prompt, PID: os.Getpid(), Records: records})
-	file, err := os.OpenFile(filepath.Join(f.config, "calls.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	file, err := os.OpenFile(filepath.Join(f.config, name), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err == nil {
 		_, _ = file.Write(append(b, '\n'))
 		_ = file.Close()

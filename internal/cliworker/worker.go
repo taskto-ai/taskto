@@ -92,6 +92,7 @@ type Worker struct {
 	browsers             Browsers
 	node                 *nodeState
 	recordSeq            atomic.Uint64
+	lastLogin            time.Time
 
 	approvals     net.Listener
 	approveSocket string

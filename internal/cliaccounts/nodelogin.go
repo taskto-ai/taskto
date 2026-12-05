@@ -47,15 +47,16 @@ type loginTarget struct {
 }
 
 type nodeLogins struct {
-	s    *Service
-	node int64
+	s       *Service
+	node    int64
+	started time.Time
 }
 
 func (s *Service) targetFor(node int64) loginTarget {
 	if node == 0 {
 		return loginTarget{api: s.worker}
 	}
-	return loginTarget{api: nodeLogins{s, node}, node: node}
+	return loginTarget{api: nodeLogins{s: s, node: node}, node: node}
 }
 
 func (s *Service) placeOf(ctx context.Context, user int64, a ref) (row, int64, error) {
@@ -86,6 +87,10 @@ func (s *Service) loginTarget(ctx context.Context, user int64, a ref) (loginTarg
 	}
 	t := s.targetFor(node)
 	t.seen = seen
+	if nl, ok := t.api.(nodeLogins); ok {
+		nl.started = seen.started
+		t.api = nl
+	}
 	return t, nil
 }
 
@@ -147,7 +152,7 @@ func (n nodeLogins) StartLogin(user int64, cli cliworker.CLI, slot cliworker.Slo
 
 func (n nodeLogins) LoginInfo(user int64, cli cliworker.CLI, slot cliworker.Slot) (info cliworker.LoginInfo, ok bool, err error) {
 	err = n.call(user, func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) (err error) {
-		info, err = r.NodeLogin(ctx, a, cli, slot)
+		info, err = r.NodeLogin(ctx, a, cli, slot, cliworker.AttemptOf(n.started))
 		return err
 	})
 	if errors.Is(err, cliworker.ErrNoLogin) || errors.Is(err, cliworker.ErrUnknownAccount) || errors.Is(err, cliworker.ErrNotFound) {
@@ -158,13 +163,13 @@ func (n nodeLogins) LoginInfo(user int64, cli cliworker.CLI, slot cliworker.Slot
 
 func (n nodeLogins) SubmitLoginCode(user int64, cli cliworker.CLI, slot cliworker.Slot, code string) error {
 	return n.call(user, func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) error {
-		return r.NodeSubmitLoginCode(ctx, a, cli, slot, code)
+		return r.NodeSubmitLoginCode(ctx, a, cli, slot, cliworker.AttemptOf(n.started), code)
 	})
 }
 
 func (n nodeLogins) CancelLogin(user int64, cli cliworker.CLI, slot cliworker.Slot) error {
 	return n.call(user, func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) error {
-		return r.NodeCancelLogin(ctx, a, cli, slot)
+		return r.NodeCancelLogin(ctx, a, cli, slot, cliworker.AttemptOf(n.started))
 	})
 }
 
@@ -428,7 +433,7 @@ func (s *Service) settleNode(ctx context.Context, user int64, a ref, info cliwor
 }
 
 func (s *Service) computerAccount(ctx context.Context, user int64, a ref, out Account, t loginTarget) (Account, error) {
-	nl, node := nodeLogins{s, t.node}, t.node
+	nl, node := nodeLogins{s: s, node: t.node, started: t.seen.started}, t.node
 	out.Available = false
 	s.mu.Lock()
 	at, recent := s.started[watchKey{user, a}]

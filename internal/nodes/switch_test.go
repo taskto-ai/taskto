@@ -363,7 +363,7 @@ func TestTheLastWorkspaceOffEndsTheTunnelAndAComputerWithAnotherKeepsIt(t *testi
 	}
 	eventually(t, "the tunnel to end", func() bool { return e.gone(node) })
 	eventually(t, "the node's side to close", n.closed)
-	if got := e.post(e.node.Credential, connectBody); got.status != 404 {
+	if got := e.post(e.node.Credential, connectBody); got.status != 403 || !strings.Contains(got.body, "node_no_workspaces") {
 		t.Fatalf("a reconnect with nothing to serve: %d %s", got.status, got.body)
 	}
 }

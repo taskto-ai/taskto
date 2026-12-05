@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +25,17 @@ type nodeCall struct {
 	method, path, query string
 	header              http.Header
 	body                []byte
+}
+
+func (c nodeCall) values() url.Values {
+	v, _ := url.ParseQuery(c.query)
+	return v
+}
+
+func (c nodeCall) slotOnly() string {
+	v := c.values()
+	v.Del("attempt")
+	return v.Encode()
 }
 
 type fakeComputer struct {
@@ -94,7 +107,7 @@ func (c *fakeComputer) reply(call nodeCall) (int, string) {
 		_ = json.Unmarshal(call.body, &req)
 		return 200, c.loginJSON(req.CLI, req.Slot, cliworker.LoginWaiting)
 	case call.method == http.MethodGet && strings.HasPrefix(call.path, "/logins/"):
-		slot, _ := strings.CutPrefix(call.query, "slot=")
+		slot := call.values().Get("slot")
 		return 200, c.loginJSON(cliworker.CLI(parts[3]), cliworker.Slot(slot), c.state)
 	case call.method == http.MethodPost && strings.HasSuffix(call.path, "/code"), call.method == http.MethodDelete:
 		return 204, ""
@@ -361,7 +374,7 @@ func TestNodeLoginSendsOnlyTheContract(t *testing.T) {
 	user := fmt.Sprint(e.owner.id)
 	seen := map[string]bool{}
 	for _, call := range c.all() {
-		seen[call.method+" "+call.path+"?"+call.query] = true
+		seen[call.method+" "+call.path+"?"+call.slotOnly()] = true
 		for name := range call.header {
 			if strings.HasPrefix(name, "X-Taskto-") && name != identityHeaderName {
 				t.Fatalf("a header beyond the contract: %s", name)
@@ -377,12 +390,12 @@ func TestNodeLoginSendsOnlyTheContract(t *testing.T) {
 				t.Fatalf("start body = %s (%v)", call.body, err)
 			}
 		case "/logins/" + user + "/claude":
-			if call.query != "slot=2" || len(call.body) != 0 {
+			if call.slotOnly() != "slot=2" || len(call.body) != 0 {
 				t.Fatalf("%s %s?%s %s", call.method, call.path, call.query, call.body)
 			}
 		case "/logins/" + user + "/claude/code":
 			var req cliworker.NodeLoginCode
-			if err := cliworker.DecodeStrict(strings.NewReader(string(call.body)), 1<<10, &req); err != nil || req.Code != "abc" || call.query != "slot=2" {
+			if err := cliworker.DecodeStrict(strings.NewReader(string(call.body)), 1<<10, &req); err != nil || req.Code != "abc" || call.slotOnly() != "slot=2" {
 				t.Fatalf("code body = %s (%v)", call.body, err)
 			}
 		case "/status/" + user + "/claude", "/health":
@@ -1267,4 +1280,54 @@ func (e *turnEnv) tick(user int64, a ref) bool {
 	b := e.svc.begun[key]
 	e.svc.mu.Unlock()
 	return e.svc.watchTick(user, a, b)
+}
+
+func TestNodeLoginRequestsCarryThePinnedAttempt(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	e.hooked()
+	c, node := e.computer(e.owner.id)
+	expect(t, e.startOn(e.owner, "claude-2", node), http.StatusOK)
+	expect(t, e.owner.do(http.MethodGet, base+"/claude-2/login", nil), http.StatusOK)
+	expect(t, e.owner.do(http.MethodPost, base+"/claude-2/login/code", map[string]string{"code": "abc"}), http.StatusAccepted)
+	polls := c.count(http.MethodGet, "/logins/")
+	expect(t, e.owner.do(http.MethodGet, base, nil), http.StatusOK)
+	if c.count(http.MethodGet, "/logins/") == polls {
+		t.Fatal("the list did not read the sign-in in flight")
+	}
+	expect(t, e.owner.do(http.MethodDelete, base+"/claude-2/login", nil), http.StatusNoContent)
+	want := strconv.FormatInt(cliworker.AttemptOf(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), 10)
+	asked := 0
+	for _, call := range c.all() {
+		switch {
+		case strings.HasPrefix(call.path, "/logins/"):
+			asked++
+			if got := call.values().Get("attempt"); got != want {
+				t.Fatalf("%s %s?%s carried attempt %q", call.method, call.path, call.query, got)
+			}
+		case call.values().Has("attempt"):
+			t.Fatalf("%s %s?%s carried an attempt", call.method, call.path, call.query)
+		}
+	}
+	if asked < 4 {
+		t.Fatalf("only %d requests carried an attempt", asked)
+	}
+}
+
+func TestNodeLoginMutationsWithoutAPinNeverLeave(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	e.hooked()
+	c, _ := e.onComputer("claude-3", 3)
+	expect(t, e.owner.do(http.MethodDelete, base+"/claude-3/login", nil), http.StatusNotFound)
+	expect(t, e.owner.do(http.MethodPost, base+"/claude-3/login/code", map[string]string{"code": "abc"}), http.StatusNotFound)
+	if n := c.count(http.MethodDelete, "/logins/") + c.count(http.MethodPost, "/logins/"); n != 0 {
+		t.Fatalf("%d mutations reached the computer with no attempt to name", n)
+	}
+	expect(t, e.owner.do(http.MethodGet, base+"/claude-3/login", nil), http.StatusOK)
+	for _, call := range c.all() {
+		if strings.HasPrefix(call.path, "/logins/") && call.values().Has("attempt") {
+			t.Fatalf("a poll with no pin named an attempt: %s", call.query)
+		}
+	}
 }

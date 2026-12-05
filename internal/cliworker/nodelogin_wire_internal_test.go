@@ -23,10 +23,10 @@ func loginCalls() []loginCall {
 	a := nodeAccount()
 	return []loginCall{
 		{"start", http.StatusOK, func(c *Remote) error { _, err := c.NodeStartLogin(ctx, a, Claude, "2"); return err }},
-		{"poll", http.StatusOK, func(c *Remote) error { _, err := c.NodeLogin(ctx, a, Claude, "2"); return err }},
+		{"poll", http.StatusOK, func(c *Remote) error { _, err := c.NodeLogin(ctx, a, Claude, "2", 0); return err }},
 		{"status", http.StatusOK, func(c *Remote) error { _, err := c.NodeStatus(ctx, a, Claude, "2"); return err }},
-		{"code", http.StatusNoContent, func(c *Remote) error { return c.NodeSubmitLoginCode(ctx, a, Claude, "2", "abc") }},
-		{"cancel", http.StatusNoContent, func(c *Remote) error { return c.NodeCancelLogin(ctx, a, Claude, "2") }},
+		{"code", http.StatusNoContent, func(c *Remote) error { return c.NodeSubmitLoginCode(ctx, a, Claude, "2", 1, "abc") }},
+		{"cancel", http.StatusNoContent, func(c *Remote) error { return c.NodeCancelLogin(ctx, a, Claude, "2", 1) }},
 	}
 }
 
@@ -100,7 +100,7 @@ func TestANodeLoginKeepsAnUnknownErrorAndAMissingRouteApart(t *testing.T) {
 	c := nodeClient(t, http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		writeJSON(rw, 404, `{"error":"x"}`)
 	}))
-	if _, err := c.NodeLogin(context.Background(), nodeAccount(), Claude, "2"); !errors.Is(err, ErrNotFound) {
+	if _, err := c.NodeLogin(context.Background(), nodeAccount(), Claude, "2", 0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -123,7 +123,7 @@ func TestANodeLoginCutOffInTheBodyIsUnreachable(t *testing.T) {
 		}
 	}
 	c := nodeClient(t, cut("application/json", `{"error":"x","co`, http.StatusNotFound))
-	if _, err := c.NodeLogin(context.Background(), nodeAccount(), Claude, "2"); !errors.Is(err, ErrUnreachable) || errors.Is(err, ErrNoLogin) {
+	if _, err := c.NodeLogin(context.Background(), nodeAccount(), Claude, "2", 0); !errors.Is(err, ErrUnreachable) || errors.Is(err, ErrNoLogin) {
 		t.Fatalf("an error reply cut off: %v", err)
 	}
 }
@@ -162,7 +162,7 @@ func TestANodeLoginReplyIsStrictOnTheWire(t *testing.T) {
 	}
 	for name, body := range bodies {
 		c := nodeClient(t, http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { writeJSON(rw, 200, body) }))
-		if _, err := c.NodeLogin(context.Background(), nodeAccount(), Claude, "2"); !errors.Is(err, ErrBadReply) {
+		if _, err := c.NodeLogin(context.Background(), nodeAccount(), Claude, "2", 0); !errors.Is(err, ErrBadReply) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -172,7 +172,7 @@ func TestANodeLoginReplyHasItsOwnSizeLimit(t *testing.T) {
 	c := nodeClient(t, http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		writeJSON(rw, 200, strings.Replace(validLogin, `"url_trusted":false`, `"url_trusted":false,"message":"`+strings.Repeat("a", NodeMaxSmallReply)+`"`, 1))
 	}))
-	if _, err := c.NodeLogin(context.Background(), nodeAccount(), Claude, "2"); !errors.Is(err, ErrReplyTooLarge) {
+	if _, err := c.NodeLogin(context.Background(), nodeAccount(), Claude, "2", 0); !errors.Is(err, ErrReplyTooLarge) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -204,7 +204,7 @@ func TestANodeLoginReplacesTheTrustTheComputerClaims(t *testing.T) {
 			c := nodeClient(t, http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { writeJSON(rw, 200, body) }))
 			for name, call := range map[string]func() (LoginInfo, error){
 				"start": func() (LoginInfo, error) { return c.NodeStartLogin(context.Background(), nodeAccount(), Claude, "2") },
-				"poll":  func() (LoginInfo, error) { return c.NodeLogin(context.Background(), nodeAccount(), Claude, "2") },
+				"poll":  func() (LoginInfo, error) { return c.NodeLogin(context.Background(), nodeAccount(), Claude, "2", 0) },
 			} {
 				info, err := call()
 				if err != nil || info.URLTrusted != trusted {

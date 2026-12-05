@@ -231,9 +231,25 @@ func TestOnePageReadByTwoPollersCountsOnce(t *testing.T) {
 }
 
 func TestEveryEventTypeTheWorkerEmitsIsKnown(t *testing.T) {
-	for _, typ := range []EventType{EventSession, EventText, EventThinking, EventTool, EventUsage, EventNotice, EventPermission, EventLoginRequired, EventInterrupted, EventDone} {
+	for _, typ := range []EventType{EventSession, EventText, EventThinking, EventTool, EventUsage, EventNotice, EventPermission, EventLoginRequired, EventDone} {
 		if !eventTypes[typ] {
 			t.Fatalf("%s is not known", typ)
+		}
+	}
+}
+
+func TestAComputersInterruptedEventIsDropped(t *testing.T) {
+	g := newGuard(Claude)
+	out, err := g.Page(0, page(0, false, text("a"), Event{Type: EventInterrupted, Text: "reset your cursor"}, text("b")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 2 || g.Dropped() != 1 {
+		t.Fatalf("kept %d events, dropped %d: only the server may reset a reader's place", len(out), g.Dropped())
+	}
+	for _, e := range out {
+		if e.Type == EventInterrupted {
+			t.Fatal("an interrupted event from a computer reached the reader")
 		}
 	}
 }

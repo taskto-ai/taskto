@@ -201,6 +201,9 @@ type Service struct {
 	attempts   int64
 	begun      map[watchKey]begin
 	clock      func() time.Time
+	reaping    bool
+	reapCursor int
+	reapEvery  time.Duration
 
 	beforeNodeSend func()
 	afterNodePage  func(done bool)
@@ -265,7 +268,7 @@ func New(sqlDB *sql.DB, mode Mode, worker Worker) *Service {
 	if mode == Off {
 		worker = nil
 	}
-	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}, pins: map[string]pin{}, pinEnds: map[string]time.Time{}, logins: map[watchKey]loginPin{}, begun: map[watchKey]begin{}, health: map[int64]healthEntry{}, clock: time.Now}
+	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}, pins: map[string]pin{}, pinEnds: map[string]time.Time{}, logins: map[watchKey]loginPin{}, begun: map[watchKey]begin{}, health: map[int64]healthEntry{}, clock: time.Now, reapEvery: reapEvery}
 	if worker != nil {
 		s.worker = accountWorker{w: worker, s: s}
 	}

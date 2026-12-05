@@ -335,6 +335,15 @@ func nodeFail(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrTunnelBusy):
 		apierr.Write(w, http.StatusConflict, apierr.CodeNodeTunnelBusy, "this computer already has a live connection")
 		return
+	case errors.Is(err, errNodeRevoked):
+		apierr.Write(w, http.StatusForbidden, apierr.CodeNodeRevoked, "this computer was removed")
+		return
+	case errors.Is(err, errNodeAccountOff):
+		apierr.Write(w, http.StatusForbidden, apierr.CodeNodesDisabled, "this computer's account is disabled")
+		return
+	case errors.Is(err, errNodeNoWorkspaces):
+		apierr.Write(w, http.StatusForbidden, apierr.CodeNodeNoWorkspaces, "this computer serves no workspace")
+		return
 	case errors.Is(err, ErrInvalidName):
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeNodeNameInvalid, "invalid computer name")
 		return

@@ -94,9 +94,9 @@ func TestNodeLoginCallsRefuseWhatNeverRuns(t *testing.T) {
 	for name, call := range map[string]func() error{
 		"start OpenCode": func() error { _, err := c.NodeStartLogin(ctx, a, OpenCode, ""); return err },
 		"start shared":   func() error { _, err := c.NodeStartLogin(ctx, a, Claude, "s1"); return err },
-		"poll bad slot":  func() error { _, err := c.NodeLogin(ctx, a, Claude, "x"); return err },
-		"code":           func() error { return c.NodeSubmitLoginCode(ctx, a, "", "", "x") },
-		"cancel":         func() error { return c.NodeCancelLogin(ctx, a, OpenCode, "") },
+		"poll bad slot":  func() error { _, err := c.NodeLogin(ctx, a, Claude, "x", 0); return err },
+		"code":           func() error { return c.NodeSubmitLoginCode(ctx, a, "", "", 1, "x") },
+		"cancel":         func() error { return c.NodeCancelLogin(ctx, a, OpenCode, "", 1) },
 		"status":         func() error { _, err := c.NodeStatus(ctx, a, Claude, "s1"); return err },
 	} {
 		if err := call(); err == nil {
@@ -163,14 +163,14 @@ func TestANodeLoginCodeIsCheckedBeforeItIsSent(t *testing.T) {
 	c.host = strings.TrimPrefix(srv.URL, "http://")
 	a := cliowner.Account{User: 1, Identity: "id"}
 	for _, bad := range []string{"", "   ", "two words", "tab\there", strings.Repeat("a", 513), "café"} {
-		if err := c.NodeSubmitLoginCode(context.Background(), a, Claude, "", bad); !errors.Is(err, ErrBadCode) {
+		if err := c.NodeSubmitLoginCode(context.Background(), a, Claude, "", 1, bad); !errors.Is(err, ErrBadCode) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
 	if hits != 0 {
 		t.Fatalf("%d bad codes were sent", hits)
 	}
-	if err := c.NodeSubmitLoginCode(context.Background(), a, Claude, "", " good-code "); err != nil || hits != 1 {
+	if err := c.NodeSubmitLoginCode(context.Background(), a, Claude, "", 1, " good-code "); err != nil || hits != 1 {
 		t.Fatalf("%v, %d", err, hits)
 	}
 }

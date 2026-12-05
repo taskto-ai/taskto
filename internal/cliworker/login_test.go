@@ -5,6 +5,7 @@ package cliworker_test
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -202,7 +203,7 @@ func TestLogout(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, e := range entries {
-				if !slices.Contains([]string{"config.toml", "settings.json", "hooks.json"}, e.Name()) {
+				if !slices.Contains([]string{"config.toml", "settings.json", "hooks.json", "auth.jsonl"}, e.Name()) {
 					t.Errorf("the config directory wasn't emptied: %s is left", e.Name())
 				}
 			}
@@ -277,4 +278,67 @@ func TestStderrWarningsAreNotAnswers(t *testing.T) {
 			t.Error("no limits")
 		}
 	})
+}
+
+func TestAContainerWorkersLoginsAndStatusRunsLeaveNoNodeRecords(t *testing.T) {
+	h := newHarness(t, nil)
+	h.introduce(t, 1, 2)
+	l, err := h.w.StartLogin(acct(1), cliworker.Claude, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.w.Status(context.Background(), acct(1), cliworker.Claude, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.w.SubmitLoginCode(acct(1), cliworker.Claude, "", clitest.GoodCode); err != nil {
+		t.Fatal(err)
+	}
+	waitLogin(t, l)
+	if err := h.w.Logout(context.Background(), acct(1), cliworker.Claude, ""); err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob(filepath.Join(h.layout.Root, ".worker", "login-*"))
+	if err != nil || len(files) != 0 {
+		t.Fatalf("records %v, %v", files, err)
+	}
+	if info := l.Info(); info.Message != "" && strings.Contains(info.Message, "cli-helper") {
+		t.Fatalf("message %q", info.Message)
+	}
+}
+
+func TestAContainerWorkersHelpersSeeNoNodeRecordWhileTheyRun(t *testing.T) {
+	h := newHarness(t, nil)
+	dirs := h.user(t, 1, cliworker.Claude, clitest.Scenario{RecordsDir: filepath.Join(h.layout.Root, ".worker")}, false)
+	l, err := h.w.StartLogin(acct(1), cliworker.Claude, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.w.Status(context.Background(), acct(1), cliworker.Claude, ""); err != nil {
+		t.Fatal(err)
+	}
+	calls := clitest.AuthCalls(t, dirs.Config(cliworker.Claude))
+	if len(calls) < 2 {
+		t.Fatalf("calls = %+v", calls)
+	}
+	for _, c := range calls {
+		if len(c.Records) != 0 {
+			t.Fatalf("a container helper saw the records %v", c.Records)
+		}
+	}
+	h.w.CancelLogin(acct(1), cliworker.Claude, "")
+	waitLogin(t, l)
+}
+
+func TestAContainerWorkersLoginsIgnoreTheNodeClockRange(t *testing.T) {
+	h := newHarness(t, nil)
+	h.introduce(t, 1, 2)
+	defer cliworker.SetLoginClockForTest(func() time.Time { return time.Unix(0, math.MaxInt64) })()
+	for _, slot := range []cliworker.Slot{"", "2"} {
+		l, err := h.w.StartLogin(acct(1), cliworker.Claude, slot)
+		if err != nil {
+			t.Fatalf("slot %q: %v", slot, err)
+		}
+		h.w.CancelLogin(acct(1), cliworker.Claude, slot)
+		waitLogin(t, l)
+	}
 }

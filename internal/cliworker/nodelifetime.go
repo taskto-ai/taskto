@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -19,6 +20,10 @@ const defaultGrace = 10 * time.Minute
 const maxRecordBytes = 512
 
 var recordWait = 5 * time.Second
+
+var recordRetry = 250 * time.Millisecond
+
+const loginRetryWait = time.Second
 
 var recordNamePattern = regexp.MustCompile(`^(turn|login)-[A-Za-z0-9_-]{1,80}-[0-9]+\.pid$`)
 
@@ -72,15 +77,78 @@ func waitGroupGone(pgid int, limit time.Duration) bool {
 var groupExistsNow = groupExists
 
 func (w *Worker) dropRecord(t *Turn, record string, pgid int) {
-	if record == "" {
-		return
-	}
-	if waitGroupGone(pgid, recordWait) {
-		_ = os.Remove(record)
+	if gone, _ := w.removeRecord(record, pgid); gone {
 		t.releaseGroup()
+	}
+}
+
+func (w *Worker) awaitFinishedLogin(ctx context.Context, key loginKey) {
+	if w.node == nil {
 		return
 	}
-	slog.Error("cliworker: a CLI's process group outlived its turn; its record stays for the next start", "record", filepath.Base(record))
+	w.mu.Lock()
+	old := w.logins[key]
+	w.mu.Unlock()
+	if old == nil || !old.Info().State.Final() || old.ended() {
+		return
+	}
+	select {
+	case <-old.Done():
+	case <-ctx.Done():
+	case <-time.After(w.cfg.StopGrace + loginRetryWait):
+	}
+}
+
+func (w *Worker) recordName(record string) (string, bool) {
+	name := filepath.Base(record)
+	return name, recordNamePattern.MatchString(name) && filepath.Dir(record) == w.stateDir()
+}
+
+type holdsRecord struct{}
+
+func (w *Worker) holdRecord(ctx context.Context, record string, pgid int) {
+	if w.node != nil && ctx.Value(holdsRecord{}) != nil {
+		w.holdUntilRecordGone(record, pgid)
+		return
+	}
+	w.removeRecord(record, pgid)
+}
+
+func (w *Worker) holdUntilRecordGone(record string, pgid int) {
+	for {
+		_, removed := w.removeRecord(record, pgid)
+		if removed || w.node == nil {
+			return
+		}
+		if _, ok := w.recordName(record); !ok || w.shuttingDown() {
+			return
+		}
+		time.Sleep(recordRetry)
+	}
+}
+
+func (w *Worker) shuttingDown() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.closed
+}
+
+func (w *Worker) removeRecord(record string, pgid int) (groupGone, removed bool) {
+	name, ok := w.recordName(record)
+	if !ok {
+		return false, false
+	}
+	if !waitGroupGone(pgid, recordWait) {
+		slog.Error("cliworker: a CLI's process group outlived its run; its record stays for the next start", "record", filepath.Base(record))
+		return false, false
+	}
+	root, err := os.OpenRoot(w.stateDir())
+	if err != nil {
+		return true, errors.Is(err, fs.ErrNotExist)
+	}
+	defer root.Close()
+	err = root.Remove(name)
+	return true, err == nil || errors.Is(err, fs.ErrNotExist)
 }
 
 func (w *Worker) forgetAfterKeep(id string, t *Turn) {
@@ -214,5 +282,13 @@ func (w *Worker) WatchTunnel(ctx context.Context, ts TunnelState) error {
 		case <-ctx.Done():
 			return nil
 		}
+	}
+}
+
+func (w *Worker) forgetLogin(key loginKey) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if l := w.logins[key]; l != nil && l.ended() {
+		delete(w.logins, key)
 	}
 }

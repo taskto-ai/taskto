@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"sync"
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
@@ -208,4 +209,59 @@ func SetNodePollWaitForTest(d time.Duration) func() {
 	old := nodePollWait
 	nodePollWait = d
 	return func() { nodePollWait = old }
+}
+
+func (w *Worker) InstallationForTest() string {
+	w.bootsMu.Lock()
+	defer w.bootsMu.Unlock()
+	return w.installation
+}
+
+func (l *Login) HoldCodeWriteForTest() func() {
+	l.wmu.Lock()
+	return l.wmu.Unlock
+}
+
+func (l *Login) AttemptForTest() int64 { return l.attempt() }
+
+func SetLoginClockForTest(f func() time.Time) func() {
+	old := loginClock
+	loginClock = f
+	return func() { loginClock = old }
+}
+
+type blockedInput struct {
+	real    io.WriteCloser
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (b *blockedInput) Write(p []byte) (int, error) {
+	b.once.Do(func() { close(b.entered) })
+	<-b.release
+	return len(p), nil
+}
+
+func (b *blockedInput) Close() error { return b.real.Close() }
+
+func (l *Login) BlockInputForTest() (entered <-chan struct{}, release func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b := &blockedInput{real: l.stdin, entered: make(chan struct{}), release: make(chan struct{})}
+	l.stdin = b
+	var once sync.Once
+	return b.entered, func() { once.Do(func() { close(b.release) }) }
+}
+
+type brokenInput struct{ real io.WriteCloser }
+
+func (b *brokenInput) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+func (b *brokenInput) Close() error { return b.real.Close() }
+
+func (l *Login) BreakInputForTest() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.stdin = &brokenInput{real: l.stdin}
 }
