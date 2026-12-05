@@ -970,31 +970,69 @@ hardening: without it a modified node could post `write_doc` or `create_card` st
   endpoint. The server reads that flag from its own `tools.json`, never from the node's word. So
   does any call of a conversation whose `cli_permissions` is `allow_all`: the owner's choice, read
   from the server's database.
-- Any other call (`write_doc`, `create_card`, `browser_open`, …) needs an **approval** of that exact
-  call. With none, the server stores a pending row in `node_tool_approvals` (an id of 128 random
-  bits, the turn, user, conversation and tool, a SHA-256 of the tool's name and canonical
-  arguments, a short form of the call that the server makes from the arguments it received, capped
-  like the worker's permission event, the state, and an `expires_at` that is the sooner of 20
-  minutes and the turn's deadline) and answers the call with a refusal that names the approval id.
-  The tool does not run.
+- Any other call (`write_doc`, `create_card`, …) needs an **approval** of that exact call. With none,
+  the server stores a pending row in `node_tool_approvals` (migration 0125: an id `na_` and 128
+  random bits, the execution of the turn, user, conversation and tool, a SHA-256 over the tool's name
+  and the call's canonical arguments, the generations of the spaces the arguments name, a summary
+  the server makes from the arguments it received, the state, and an `expires_at` that is the
+  sooner of 20 minutes and the turn's deadline) and refuses the call with status `409` and a tool
+  result whose `structuredContent` is `{"code": "node_tool_approval_required", "approval": "na_…"}`
+  (no response header crosses the gate, so that is the one place the relay reads the id). The tool
+  does not run. An identical live call (same tool, arguments and target spaces, pending or allowed)
+  gets the same row (the spaces an argument names are `space_id`, `destination_space_id` and a
+  `board`'s `space_id`, found the way the tool reads its arguments, whatever the capitals of the
+  key); at most 8 questions wait per turn and 32 per person, and a turn keeps at most
+  128 rows. Until the server's activation serves the poll
+  (`cliaccounts.Service.ServeNodeApprovals`), a change is refused with `node_tool_approval_required` and
+  no id and no row is written. A `delete_doc` is asked only with a `base_version` that is a string, and
+  the targets of a call that names a `path` or `from` include the newest removal of that path in the
+  space (`document_removals`), so an approval is for the document as it was and not for one made again
+  at the same path, even with the same bytes. A row whose time ran out is marked `expired` before a new question is made, so the old
+  id never runs and the 128 count is not reset.
+- **What the owner is shown** is the summary: every argument that is not free content first (key
+  and value JSON-escaped, with control and bidirectional characters written as escapes, each cut
+  at its own share with its cut marked), then the content fields with what is left, then the
+  hash's first 8 digits, all within 2 KiB. A value that is not content (a path, an id, a version)
+  is shown whole or the call makes no question, and an object or list is shown as one quoted,
+  escaped text, so a control character inside it is an escape too. A call with more than 16
+  arguments, or arguments that are not one object, makes no question. The summary is the call's arguments of the owner's own turn: it
+  is kept until the turn ends or an hour after it expires, shown only to that owner, and never sent
+  back to a computer (the poll answers a state word); the worker's own permission events already
+  carry the same kind of input to the owner. Nothing is scrubbed for secret-looking text.
 - **The owner sees it where they see the others.** The conversation's list of questions
   (`GET …/conversations/{conversation}/cli-permissions`) gives, for a turn on a node, the server's own
   pending rows beside the worker's, and the owner answers with `POST …/cli-permissions/{id}`
   (Allow or Deny), which is the conversation's owner's alone (another person gets `404`) and is
-  CSRF-guarded like every answer. **No node route can set an answer.**
+  CSRF-guarded like every answer. **No node route can set an answer.** The whole `na_` prefix is
+  the server's: an id that starts with it goes only to this table and never to a worker or a
+  computer, and a question a worker or a computer reports with such an id is dropped. A computer
+  that doesn't answer within five seconds doesn't hold the list, and the server's rows are read
+  after those waits, from the live turn.
 - **The relay waits for it.** It holds the CLI's call open and polls the row's state with
-  `POST /node/mcp/approvals/{id}` (credential and token as always). On Allow it sends the same call
-  again with the approval id. The server runs it only if the row is allowed, not expired, not used,
-  and names this turn, user, tool and arguments' hash; it marks the row used in the same statement
-  that checks it, **before** the tool runs, so one answer runs a call at most once (a crash in
-  between costs the agent a retry and a new question, never a repeat). On Deny or expiry the relay
-  answers the CLI with a refusal it can read. A modified node that skips the relay gets the same
-  refusal from the server.
+  `POST /node/mcp/approvals/{id}` (credential and token as always; the reply is `{"state": …}` with
+  `pending`, `allowed`, `denied`, `used` or `expired`, read in one statement with the turn's own
+  admission, and the same uniform refusal for an id that is not this turn's). On Allow it sends the
+  same call again with `X-Taskto-Approval: <id>`. The server runs it only if one statement succeeds:
+  the row is allowed, not expired, and names this execution, user, conversation, tool, arguments'
+  hash and spaces as they are now, and the turn is still open; that statement marks the row used,
+  and the tool runs **after** it commits, so one answer runs a call at most once (a crash in
+  between costs the agent a retry and a new question, never a repeat). A call that carries an id
+  needs that claim even when the conversation allows everything now. Anything else is the tool
+  result `node_tool_approval_refused`. The relay has no way to withdraw a question (the wire has no
+  such operation): one left behind by a closed call stays until it expires or the turn ends, and its
+  Allow runs nothing unless a call carrying it arrives. A modified node that skips the relay gets
+  the same refusals from the server.
 - **No double question.** For a turn on a node the node's hook answers a taskto tool's question at
   once, as it does for a read-only one, since the server asks. A node that asks anyway, or does
   not, changes nothing: the server decides.
-- Rows are deleted when the turn ends, when the person leaves the workspace, and after an hour.
-  They hold what the owner's own conversation already shows them. The tests are named under
+- **Rows go with the turn.** A trigger deletes an execution's rows in the statement that ends it
+  (every ending sets `ended_at`: a finish, a stop, the person leaving a workspace, the computer
+  removed, the person disabled or deleted, the conversation archived or deleted, the account removed
+  or moved), the foreign key deletes them with their turn row, and a question made after that hour
+  deletes the person's rows that expired more than an hour before (a turn that passed its deadline
+  without anything recording its end leaves them until then). A restored grant or membership brings
+  nothing back. The audit log has no event for an answer, as the worker's permission answers have
+  none: it is the owner's own conversation's question for one call. The tests are named under
   [Testing](#testing).
 
 **What the token is worth on a node.** A node, or a command on it, can use a live turn's token to
@@ -1564,13 +1602,11 @@ Each is one pull request. This note is the first.
    one, and an earlier token stays valid while its row is open, as the replay rule says;
    a call is admitted again when it is dispatched, inside one read-only transaction, and a call already running when the permission, the turn or the conversation changes finishes (the next call is refused), as a turn on the server does; the tools
    offered are those with no `no_token`, `conversation_only` or `no_mcp` flag; a call that
-   changes something runs only when the conversation's `cli_permissions` is `allow_all`; otherwise it waits
-   for the approval below, which is not built, so for now it is refused with
-   `node_tool_approval_required` and nothing is asked. The list of tools comes in pages of six, and a call's context ends with its request's deadline or
+   changes something waits for the owner's approval below. The list of tools comes in pages of six, and a call's context ends with its request's deadline or
    cancellation (checked again between admission and the tool); a write already inside the knowledge base finishes. The tests: the refusal matrix, the cap and the
    windows (`internal/nodes/mcp_route_test.go`), the closed message list and the status of an approval
    refusal (`internal/mcpserver/nodes_test.go`), and the token's claims, kinds, the admission table
-   and the permission rule (`internal/cliaccounts/nodetools_test.go`). The approvals follow.
+   and the permission rule (`internal/cliaccounts/nodetools_test.go`). The approvals are described below.
 
    **The node's relay and the server's activation** (`internal/nodes/toolrelay.go`,
    `cliworker.NodeMode.Relay`, `cmd/taskto/nodetools.go`). The relay is one listener on
@@ -1612,6 +1648,36 @@ Each is one pull request. This note is the first.
    reply that reflects the turn's token (`gate_relay_test.go`), the worker's registration, release and
    leaks, and a fake CLI's calls through the real relay (`internal/cliworker/node_relay_test.go`), and
    the activation (`cmd/taskto/nodetools_test.go`).
+
+   **The approvals** (`internal/db/migrations/0125_node_tool_approvals.sql`,
+   `internal/cliaccounts/nodeapprovals.go`, `POST /node/mcp/approvals/{id}` in
+   `internal/nodes/mcp_route.go`, [docs/api.md](api.md#post-nodemcp)): still switched off, so no row
+   is written until the activation sets `nodes.Service.SetApprovals(cliaccounts.Service.NodeApproval)`
+   beside `SetTools`. The tests: the whole sequence through the real SDK
+   (`TestNodeMCPNeverRunsAChangeWithoutTheOwnersAllow`), one Allow and many racers
+   (`TestAnAllowRunsExactlyOneCallEvenWhenRaced`), each predicate of the claim
+   (`TestAnApprovalIsClaimedOnlyForTheCallItWasGivenFor`), `allow_all` and a used approval
+   (`TestAnApprovalIsNeededEvenWhenTheConversationNowAllowsEverything`), expiry and a retry
+   (`TestAnExpiredQuestionIsReplacedAndNeverClaimed`, `TestConcurrentIdenticalRetriesAfterExpiryMakeOneQuestion`),
+   a space made again under its id (`TestAnAllowIsForTheSpacesAsTheyWere`), the live turn
+   (`TestEveryLiveChangeRefusesTheClaimTheQuestionAndTheAnswer`), every ending
+   (`TestQuestionsGoWithTheirTurnAtEveryEnding`), the caps (`TestACapOfPendingQuestionsHoldsPerTurnAndPerPerson`,
+   `TestATurnKeepsAtMostAHundredAndTwentyEightQuestions`), the owner and the namespace
+   (`TestTheOwnerSeesAndAnswersOnlyTheirOwnQuestions`, `TestTheServersIDsAreNeverTheWorkersAndTheWorkersNeverTheServers`,
+   `TestAHangingComputerDoesNotHideTheServersQuestions`, `TestARacedAllowAndDenyAreOneTransition`), the
+   poll (`TestThePollGivesTheStateOfOnlyThisTurnsQuestions`, `internal/nodes/mcp_approvals_test.go`), the
+   header and the canonical text (`internal/mcpserver/nodes_approval_test.go`), the schema
+   (`TestTheApprovalsTableRefusesWhatTheStatementsNeverWrite`, `TestAQuestionsStateOnlyMovesForwardAndNothingElseChanges`)
+   and the summary (`TestTheSummaryShowsTheTargetsBeforeTheContentAndStaysInItsBudget`,
+   `TestTheSummaryEscapesWhatCouldMislead`). A call that changes something is checked again at the last
+   point before the tool writes (`agenttools.Caller.Last`, called at dispatch and right before the
+   knowledge base's four writes): the turn is still open and the conversation still the owner's, not
+   shared, and either its approval is still the used one or the conversation still allows everything
+   (`TestAnApprovedWriteIsCheckedAgainBeforeTheStoreAndNothingIsWrittenWhenItFails`,
+   `TestAChangeUnderAllowAllIsCheckedAgainBeforeTheStoreWhenTheOwnerResetsToAsk`,
+   `TestAChangeOfAnotherKindOfToolIsCheckedAgainWhenItIsDispatched`). Limits: ids inside a space
+   (boards, cards, apps) are not bound to a generation by this part, and a write that is already
+   inside the knowledge base finishes.
 
    Built so far, with nothing yet running on a node: the schema (`node_turns`, an account's
    `node_id` and generation), the node worker's contract and strict client, and **an account's

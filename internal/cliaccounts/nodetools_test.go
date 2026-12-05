@@ -41,6 +41,7 @@ func newComputerTools(t *testing.T) *computerTools {
 		t.Fatal(err)
 	}
 	e.svc.SetNodeTools(key)
+	e.svc.ServeNodeApprovals()
 	n := e.realNode(e.owner.id, clitest.Scenario{})
 	acct := e.accountOnNode(n, "claude", cliworker.Claude, 1)
 	c := &computerTools{turnEnv: e, key: key, mcp: mcpserver.ForNodes("test", tools), n: n, acct: acct, conv: e.conversation(e.owner), space: e.privateSpace(e.owner)}
@@ -423,7 +424,7 @@ func TestAChangeWaitsForTheOwnersApprovalAndAllowAllLetsItRun(t *testing.T) {
 	}
 }
 
-func TestACallAlreadyAdmittedFinishesAndTheNextOneIsRefused(t *testing.T) {
+func TestAReadAlreadyAdmittedFinishesAndAChangeIsRefusedAtTheLastPoint(t *testing.T) {
 	c := newComputerTools(t)
 	c.allowAll()
 	admit := c.admit(c.token, c.n.id)
@@ -432,13 +433,17 @@ func TestACallAlreadyAdmittedFinishesAndTheNextOneIsRefused(t *testing.T) {
 		c.exec(`UPDATE conversations SET cli_permissions = 'ask' WHERE id = ?`, c.conv)
 		return caller, err
 	}
-	if w := c.post(reset, c.writeCall("admitted.md")); !ran(w) {
-		t.Fatalf("a call admitted under allow all: %d %s", w.Code, w.Body)
+	if w := c.post(reset, listSpacesCall()); !ran(w) {
+		t.Fatalf("a read admitted under allow all: %d %s", w.Code, w.Body)
+	}
+	c.allowAll()
+	if w := c.post(reset, c.writeCall("admitted.md")); ran(w) || !strings.Contains(w.Body.String(), string(apierr.CodeNodeToolApprovalRefused)) {
+		t.Fatalf("a change admitted under allow all and reset before it wrote: %d %s", w.Code, w.Body)
 	}
 	if w := c.post(c.admit(c.token, c.n.id), c.writeCall("next.md")); w.Code != http.StatusConflict || ran(w) {
 		t.Fatalf("the next change after the reset: %d %s", w.Code, w.Body)
 	}
-	if r := c.post(c.admit(c.token, c.n.id), c.readCall("next.md")); !strings.Contains(r.Body.String(), "not found") {
+	if r := c.post(c.admit(c.token, c.n.id), c.readCall("admitted.md")); !strings.Contains(r.Body.String(), "not found") {
 		t.Fatalf("the refused change left a document: %s", r.Body)
 	}
 }

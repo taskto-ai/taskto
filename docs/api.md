@@ -485,7 +485,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_account_elsewhere` | 409 | A sign-in named a computer that is not where the account runs: move the account first. |
 | `cli_not_on_computer` | 503 | The person's computer does not have this CLI installed (`cli` is its name). |
 | `cli_node_offline` | 503 | The person's computer, where this account runs, is not connected now. |
-| `node_tool_approval_required` | 409 | A tool call of a CLI turn on a person's computer would change something, and the conversation isn't set to allow everything: the call did not run. The answer is a readable tool result, with the status `409` on the transport. |
+| `node_tool_approval_required` | 409 | A tool call of a CLI turn on a person's computer would change something, and the conversation isn't set to allow everything: the call did not run, and a question for the owner was made (its id is `structuredContent.approval` of the tool result, which has the status `409` on the transport). Until the server serves approvals, no question is made and the result has no `approval`. |
+| `node_tool_approval_refused` | 200 | A call of a CLI turn on a person's computer carried an approval that is no longer valid (denied, not answered, used, expired, for another call, or its turn ended), or too many questions are waiting, or its arguments are not one object that can be shown: the call did not run. A tool result with `isError`, with the code in `structuredContent`. |
 | `shared_accounts_off` | 409 | Shared CLI accounts are off on this server (also a list's `reason_code`). |
 | `shared_accounts_no_proxy` | 200 | A list's `reason_code`: the server has no proxy for the CLIs, which shared accounts need. |
 | `shared_account_not_found` | 404 | No such shared CLI account in the workspace. |
@@ -7091,11 +7092,40 @@ serve, every request that passes the client's limit is the `404` below.
   before its deadline, its nonce is the token's, the account is still the one the turn started on, the
   person is still who it names, and the conversation is still theirs, active and not shared. A call of
   a read-only tool runs as the conversation's owner. A call of any other tool runs only when the
-  conversation's `cli_permissions` is `allow_all`; otherwise it does not run and answers `409`
-  with the readable result `node_tool_approval_required`.
-  The decision is made when the call is dispatched, as for a turn on the server: a call that is
-  already running when the owner takes the turn back or sets the conversation to ask finishes, and
-  the next call is refused.
+  conversation's `cli_permissions` is `allow_all`; otherwise it does not run: the server stores a
+  question for the conversation's owner (`node_tool_approvals`), and the call answers `409` with the
+  tool result `node_tool_approval_required` whose `structuredContent` is
+  `{"code": "node_tool_approval_required", "approval": "na_<32 hex>"}` (until the server serves
+  approvals, which a later part switches on, no question is stored and `approval` is absent). The owner sees the question in
+  `GET …/conversations/{conversation}/cli-permissions` beside the others and answers it with
+  `POST …/cli-permissions/{id}` (the conversation's owner only; ids that start `na_` are the
+  server's and never reach a worker or a computer).
+  The decision is made when the call is dispatched and again at the last point before the tool
+  changes anything (for a document, right before the knowledge base is written, after the lookups),
+  where the spaces the call names must also still be the ones that were approved:
+  a change that the owner has stopped allowing since, by taking the turn back, ending it, sharing the
+  conversation, or setting it to ask when no approval was given for the call, is refused with
+  `node_tool_approval_refused` and nothing is written. A write that is already inside the knowledge
+  base when that happens finishes, as for a turn on the server, and the next call is refused.
+- The same call sent again with exactly one `X-Taskto-Approval: na_<32 hex>` header runs only when
+  that question was allowed, has not expired or been used, is for this turn, tool and arguments
+  (and the spaces they name, as they were), and the turn is still open: one statement marks it used
+  before the tool runs, so an Allow runs a call at most once. A header with a call of a read-only tool
+  changes nothing. A call that carries an approval needs it even when the conversation allows
+  everything now. A header that is repeated, malformed, or on another method is `400`. Anything not
+  valid is the tool result `node_tool_approval_refused`, and nothing runs.
+- The server reads the arguments as one canonical JSON text (keys sorted, numbers as written) and hands
+  that same text to the tool, so what was approved is what runs.
+
+### `POST /node/mcp/approvals/{id}`
+
+The state of one question, for the relay: the same credential and `X-Taskto-Tools-Token` as `POST
+/node/mcp`, the same refusals (`404` for all of them, which include an id that is not `na_` and 32
+lowercase hex, an id of another turn or person, and one the server doesn't have), the same limits
+(per address, and eight calls in flight per computer, shared with `/node/mcp`). The body is empty.
+The reply is `{"state": "pending" | "allowed" | "denied" | "used" | "expired"}`, read in one statement
+with the turn's own admission, and changes nothing. A question lasts 20 minutes or until the turn's
+deadline; it is deleted when its turn ends, and the next question of that person deletes the rows that expired more than an hour before.
 
 ## Agent browser
 
@@ -7422,7 +7452,7 @@ the turn ends.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/cli-permissions`
 
-The questions waiting, oldest first:
+The questions waiting, oldest first within each source (the CLI's own questions, then the server's `na_` ones of a turn on a computer):
 
 ```json
 {"requests": [{"id": "9f2c…", "turn": "c7-…", "cli": "claude", "tool": "Bash", "input": "npm test", "asked_at": "…"}]}

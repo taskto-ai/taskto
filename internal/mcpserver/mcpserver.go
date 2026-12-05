@@ -148,7 +148,15 @@ func handler(tools *agenttools.Service, resolve callerFunc) mcp.ToolHandler {
 			if refused.Code != "" {
 				text += " (code: " + string(refused.Code) + ")"
 			}
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil
+			result := &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+			if refused.Code == apierr.CodeNodeToolApproval || refused.Code == apierr.CodeNodeToolApprovalRefused {
+				structured := map[string]any{"code": refused.Code}
+				for k, v := range refused.Params {
+					structured[k] = v
+				}
+				result.StructuredContent = structured
+			}
+			return result, nil
 		}
 		if err != nil {
 			return nil, err

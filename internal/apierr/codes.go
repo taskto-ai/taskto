@@ -360,6 +360,8 @@ const (
 	CodeQueueTooLong           Code = "queue_too_long"
 	CodeQueueAccountNotFound   Code = "queue_account_not_found"
 
+	CodeNodeToolApprovalRefused Code = "node_tool_approval_refused"
+
 	CodeDictationLanguageInvalid    Code = "dictation_language_invalid"
 	CodeDictationModelInvalid       Code = "dictation_model_invalid"
 	CodeDictationKeyRequired        Code = "dictation_key_required"
