@@ -45,7 +45,7 @@ func (w *Worker) cliVersions() map[CLI]NodeCLI {
 			go func() {
 				defer wg.Done()
 				var info NodeCLI
-				if _, err := os.Stat(bin); bin != "" && err == nil {
+				if _, err := os.Stat(bin); bin != "" && err == nil && w.bin(cli) == bin {
 					info = NodeCLI{Found: true, Version: w.probeVersion(cli, bin)}
 				}
 				mu.Lock()

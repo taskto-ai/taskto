@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -81,6 +82,31 @@ func TestTheProgramRunIsTheOneTheTrustCheckReturned(t *testing.T) {
 	for cli, info := range health.CLIs {
 		if info.Found {
 			t.Errorf("%s was found at its first path, not the checked one", cli)
+		}
+	}
+}
+
+func TestAProgramThatStopsBeingTrustedBeforeItsVersionIsProbedIsNotProbed(t *testing.T) {
+	var mu sync.Mutex
+	seen := map[string]bool{}
+	h := newNode(t, func(m *cliworker.NodeMode, _ *cliworker.Config) {
+		m.Trust = func(path string) string {
+			mu.Lock()
+			defer mu.Unlock()
+			if seen[path] {
+				return ""
+			}
+			seen[path] = true
+			return path
+		}
+	})
+	health, err := h.w.NodeHealth()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cli, info := range health.CLIs {
+		if info.Found || info.Version != "" {
+			t.Errorf("%s was probed although the check no longer passed at the launch: %+v", cli, info)
 		}
 	}
 }

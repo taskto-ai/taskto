@@ -133,7 +133,7 @@ func TestNodeRunSuppliesTheSweepThatStopsWhatAnEarlierRunLeft(t *testing.T) {
 		close(gone)
 	}()
 	t.Cleanup(func() {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = cmd.Process.Kill()
 		<-gone
 	})
 	stat, err := os.ReadFile("/proc/" + strconv.Itoa(cmd.Process.Pid) + "/stat")

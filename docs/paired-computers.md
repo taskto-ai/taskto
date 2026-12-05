@@ -1693,7 +1693,10 @@ Each is one pull request. This note is the first.
    folders live under, default `<state>/work`) and `--allow-unprompted` (the local switch above); the
    file is strict (two keys, no link, owned by the person, owner-only, 4 KiB) and a flag wins over it,
    `--allow-unprompted=false` included. The program found is checked again each time it is used, and what runs is the file the check
-   resolved to (a link is followed once, by the check), never the link a later update could retarget. The CLIs are found
+   resolved to (a link is followed once, by the check), never the link a later update could retarget. The check is made again right before a version probe.
+   What stays open: the program is started by its path, not opened by a descriptor, so a person or root
+   who replaces the file in the instant between the check and the start is not stopped; nobody else can,
+   since the file and its folder are closed to group and others. The CLIs are found
    only in the account's `~/.local/bin` (the home taken from the effective uid, never `$HOME`),
    `/usr/local/bin`, `/usr/bin` and `/bin`, and only if the program and the folder it really is in
    belong to root or the person and are closed to group and others. A working folder is

@@ -13,8 +13,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 func processStartTime(t *testing.T, pid int) string {
@@ -41,7 +39,7 @@ func TestTheSweepStopsAGroupAnEarlierRunRecordedAndNeedsNoServer(t *testing.T) {
 		close(gone)
 	}()
 	t.Cleanup(func() {
-		_ = unix.Kill(-cmd.Process.Pid, unix.SIGKILL)
+		_ = cmd.Process.Kill()
 		<-gone
 	})
 	records := filepath.Join(state, "cli", ".worker")
