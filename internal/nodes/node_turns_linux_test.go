@@ -49,6 +49,13 @@ func TestNodeServesTheTurnRoutesOnlyWhenTheyAreSet(t *testing.T) {
 		{http.MethodPost, "/turns/t1/stop"},
 		{http.MethodGet, "/permissions"},
 		{http.MethodPost, "/permissions/answer"},
+		{http.MethodPost, "/logins"},
+		{http.MethodGet, "/logins/7/claude"},
+		{http.MethodDelete, "/logins/7/claude"},
+		{http.MethodPost, "/logins/7/claude/code"},
+		{http.MethodGet, "/status/7/claude"},
+		{http.MethodGet, "/status"},
+		{http.MethodPost, "/logout"},
 	}
 	for name := range turnOptionVariants(nil) {
 		t.Run(name, func(t *testing.T) {
@@ -66,7 +73,7 @@ func TestNodeServesTheTurnRoutesOnlyWhenTheyAreSet(t *testing.T) {
 				}
 			}
 			before := turns.count()
-			for _, path := range []string{"/", "/browser/users/7", "/logins", "/turn", "/turnsx", "/permission"} {
+			for _, path := range []string{"/", "/browser/users/7", "/loginsx", "/logoutx", "/statusx", "/turn", "/turnsx", "/permission"} {
 				if status, _ := on.doWith(t, http.MethodGet, path, "", pairedHeaders); status == http.StatusNoContent || turns.count() != before {
 					t.Errorf("GET %s reached the turns handler: %d", path, status)
 				}
@@ -88,7 +95,7 @@ func TestNodeAnswersEveryUnservedPathWithACodedNotFound(t *testing.T) {
 					handler = turns
 				}
 				link, _ := serveOptions(t, turnOptionVariants(handler)[name])
-				for _, path := range []string{"/turns%2Ft", "/turns%2Ft%2Fevents", "/permissions%2Fanswer", "/logins", "/forget", "/available", "/reconcile", "/nothing", "/healthz", "/"} {
+				for _, path := range []string{"/turns%2Ft", "/turns%2Ft%2Fevents", "/permissions%2Fanswer", "/logins%2F7", "/status%2F7%2Fclaude", "/loginsx", "/forget", "/available", "/reconcile", "/nothing", "/healthz", "/"} {
 					status, body := link.doWith(t, http.MethodGet, path, "", pairedHeaders)
 					if status != http.StatusNotFound || !strings.Contains(body, `"code":"not_found"`) || turns.count() != 0 {
 						t.Errorf("GET %s: %d %q, reached the handler %d times", path, status, body, turns.count())
@@ -113,7 +120,7 @@ func TestNodeAnswersAnUncleanPathWithACoded404InsteadOfARedirect(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			turns := &recordingTurns{}
 			link, _ := serveOptions(t, build(turns))
-			for _, path := range []string{"//turns", "/turns//t", "/turns/./t", "/turns/x/../t/events", "//health", "/permissions//answer", "/turns/t//"} {
+			for _, path := range []string{"//turns", "/turns//t", "/turns/./t", "/turns/x/../t/events", "//health", "/permissions//answer", "/turns/t//", "//logins", "/logins//7", "/status/./7/claude", "/status//", "//logout"} {
 				status, body := link.doWith(t, http.MethodGet, path, "", pairedHeaders)
 				if status != http.StatusNotFound || !strings.Contains(body, `"code":"not_found"`) || turns.count() != 0 {
 					t.Errorf("GET %s: %d %q, reached the handler %d times", path, status, body, turns.count())
@@ -135,6 +142,13 @@ func TestNodeTurnRoutesSitBehindTheIdentityCheck(t *testing.T) {
 		{http.MethodPost, "/turns/t1/stop"},
 		{http.MethodGet, "/permissions"},
 		{http.MethodPost, "/permissions/answer"},
+		{http.MethodPost, "/logins"},
+		{http.MethodGet, "/logins/7/claude"},
+		{http.MethodDelete, "/logins/7/claude"},
+		{http.MethodPost, "/logins/7/claude/code"},
+		{http.MethodGet, "/status/7/claude"},
+		{http.MethodGet, "/status"},
+		{http.MethodPost, "/logout"},
 	}
 	other := map[string]string{"X-Taskto-Identity": "fedcba9876543210fedcba9876543210"}
 	for name := range turnOptionVariants(nil) {

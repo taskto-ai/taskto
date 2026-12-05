@@ -94,7 +94,7 @@ func (t *nodeTurn) finish(ctx context.Context, e nodeEnd) error {
 func (t *nodeTurn) end(ctx context.Context, e nodeEnd) { t.endErr = t.finish(ctx, e) }
 
 func (s *Service) sendStop(ctx context.Context, row nodeRow) {
-	remote, acct, err := nodeLogins{s, row.node}.remote(ctx, row.user)
+	remote, acct, err := nodeLogins{s: s, node: row.node}.remote(ctx, row.user)
 	if err != nil {
 		return
 	}
@@ -193,7 +193,7 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 			t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: backText})
 			continue
 		}
-		remote, acct, err := nodeLogins{t.s, row.node}.remote(ctx, row.user)
+		remote, acct, err := nodeLogins{s: t.s, node: row.node}.remote(ctx, row.user)
 		if errors.Is(err, errNoNode) {
 			t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: endText("revoked")})
 			continue

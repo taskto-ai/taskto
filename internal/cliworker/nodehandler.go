@@ -57,12 +57,28 @@ func NewNodeHandler(w *Worker, paired cliowner.Account) (http.Handler, error) {
 		newRoute("turns/{id}/stop", map[string]nodeFunc{http.MethodPost: s.stop}),
 		newRoute("permissions", map[string]nodeFunc{http.MethodGet: s.questions}),
 		newRoute("permissions/answer", map[string]nodeFunc{http.MethodPost: s.answer}),
+		newRoute("logins", map[string]nodeFunc{http.MethodPost: s.startLogin}),
+		newRoute("logins/{user}/{cli}", map[string]nodeFunc{http.MethodGet: s.pollLogin, http.MethodDelete: s.cancelLogin}),
+		newRoute("logins/{user}/{cli}/code", map[string]nodeFunc{http.MethodPost: s.loginCode}),
+		newRoute("status/{user}/{cli}", map[string]nodeFunc{http.MethodGet: s.status}),
+		newRoute("logout", map[string]nodeFunc{http.MethodPost: s.logout}),
 	}
 	return s, nil
 }
 
-func (s *nodeServer) match(escaped string) (*nodeRoute, string) {
-	rest, ok := strings.CutPrefix(escaped, "/")
+func placeholderFits(kind, value string) bool {
+	switch kind {
+	case "{id}":
+		return turnIDPattern.MatchString(value)
+	case "{user}":
+		n, err := strconv.ParseInt(value, 10, 64)
+		return err == nil && n > 0 && strconv.FormatInt(n, 10) == value
+	}
+	return CLI(value).Valid()
+}
+
+func (s *nodeServer) match(r *http.Request) (*nodeRoute, string) {
+	rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/")
 	if !ok {
 		return nil, ""
 	}
@@ -72,25 +88,28 @@ func (s *nodeServer) match(escaped string) (*nodeRoute, string) {
 		if len(rt.segments) != len(parts) {
 			continue
 		}
-		id, fits := "", true
+		values, fits := map[string]string{}, true
 		for j, want := range rt.segments {
-			if want != "{id}" {
+			if !strings.HasPrefix(want, "{") {
 				fits = fits && want == parts[j]
 				continue
 			}
 			name, err := url.PathUnescape(parts[j])
-			fits = fits && err == nil && turnIDPattern.MatchString(name)
-			id = name
+			fits = fits && err == nil && placeholderFits(want, name)
+			values[strings.Trim(want, "{}")] = name
 		}
 		if fits {
-			return rt, id
+			for k, v := range values {
+				r.SetPathValue(k, v)
+			}
+			return rt, values["id"]
 		}
 	}
 	return nil, ""
 }
 
 func (s *nodeServer) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
-	rt, id := s.match(r.URL.EscapedPath())
+	rt, id := s.match(r)
 	if rt == nil {
 		writeNodeError(rw, http.StatusNotFound, "not_found", "unknown route")
 		return

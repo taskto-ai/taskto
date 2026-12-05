@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
 )
@@ -108,20 +110,53 @@ func (c *Remote) NodeStartLogin(ctx context.Context, a cliowner.Account, cli CLI
 	return c.nodeLogin(ctx, a, cli, slot, http.MethodPost, "/logins", NodeLoginRequest{User: a.User, CLI: cli, Slot: slot})
 }
 
-func (c *Remote) NodeLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) (LoginInfo, error) {
-	return c.nodeLogin(ctx, a, cli, slot, http.MethodGet, accountPath("/logins/", a.User, cli, slot, ""), nil)
+func AttemptOf(started time.Time) int64 {
+	if started.IsZero() {
+		return 0
+	}
+	return started.UnixNano()
 }
 
-func (c *Remote) NodeSubmitLoginCode(ctx context.Context, a cliowner.Account, cli CLI, slot Slot, code string) error {
+func loginPath(user int64, cli CLI, slot Slot, suffix string, attempt int64) string {
+	p := accountPath("/logins/", user, cli, slot, suffix)
+	if attempt == 0 {
+		return p
+	}
+	sep := "?"
+	if slot != "" {
+		sep = "&"
+	}
+	return p + sep + "attempt=" + strconv.FormatInt(attempt, 10)
+}
+
+func (c *Remote) NodeLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot, attempt int64) (LoginInfo, error) {
+	info, err := c.nodeLogin(ctx, a, cli, slot, http.MethodGet, loginPath(a.User, cli, slot, "", attempt), nil)
+	if err == nil && attempt != 0 && AttemptOf(info.StartedAt) != attempt {
+		return LoginInfo{}, fmt.Errorf("%w: it describes another sign-in", ErrBadReply)
+	}
+	return info, err
+}
+
+func (c *Remote) NodeSubmitLoginCode(ctx context.Context, a cliowner.Account, cli CLI, slot Slot, attempt int64, code string) error {
 	code, valid := LoginCode(code)
 	if !valid {
 		return ErrBadCode
 	}
-	return c.nodeAck(ctx, a, cli, slot, http.MethodPost, accountPath("/logins/", a.User, cli, slot, "/code"), NodeLoginCode{Code: code})
+	if attempt <= 0 {
+		return ErrNoLogin
+	}
+	return c.nodeAck(ctx, a, cli, slot, http.MethodPost, loginPath(a.User, cli, slot, "/code", attempt), NodeLoginCode{Code: code})
 }
 
-func (c *Remote) NodeCancelLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) error {
-	return c.nodeAck(ctx, a, cli, slot, http.MethodDelete, accountPath("/logins/", a.User, cli, slot, ""), nil)
+func (c *Remote) NodeCancelLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot, attempt int64) error {
+	if attempt <= 0 {
+		return ErrNoLogin
+	}
+	return c.nodeAck(ctx, a, cli, slot, http.MethodDelete, loginPath(a.User, cli, slot, "", attempt), nil)
+}
+
+func (c *Remote) NodeLogout(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) error {
+	return c.nodeAck(ctx, a, cli, slot, http.MethodPost, "/logout", NodeLoginRequest{User: a.User, CLI: cli, Slot: slot})
 }
 
 func (c *Remote) NodeStatus(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) (AuthStatus, error) {
