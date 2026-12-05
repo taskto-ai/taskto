@@ -23,6 +23,10 @@ type admitKey struct{}
 
 type approvalKey struct{}
 
+type requestKey struct{}
+
+const nodePageSize = 6
+
 type NodeServer struct{ h http.Handler }
 
 func ForNodes(version string, tools *agenttools.Service) *NodeServer {
@@ -33,7 +37,7 @@ func ForNodes(version string, tools *agenttools.Service) *NodeServer {
 		}
 		return admit(ctx, name, args)
 	}
-	return &NodeServer{h: serve(version, nodeInstructions, tools, false, true, resolve, func(next http.Handler) http.Handler { return next })}
+	return &NodeServer{h: serve(version, nodeInstructions, tools, false, true, nodePageSize, resolve, func(next http.Handler) http.Handler { return next })}
 }
 
 func (n *NodeServer) Bind(admit NodeAdmit) http.Handler {
@@ -52,7 +56,7 @@ func (n *NodeServer) Bind(admit NodeAdmit) http.Handler {
 		r.ContentLength = int64(len(body))
 		r.Header.Set("Accept", "application/json, text/event-stream")
 		waiting := new(atomic.Bool)
-		ctx := context.WithValue(context.WithValue(r.Context(), admitKey{}, admit), approvalKey{}, waiting)
+		ctx := context.WithValue(context.WithValue(context.WithValue(r.Context(), admitKey{}, admit), approvalKey{}, waiting), requestKey{}, r.Context())
 		n.h.ServeHTTP(&approvalWriter{ResponseWriter: w, waiting: waiting}, r.WithContext(ctx))
 	})
 }
@@ -68,6 +72,10 @@ func (a *approvalWriter) WriteHeader(code int) {
 		return
 	}
 	a.sent = true
+	if a.Header().Get("Content-Type") == "" {
+		a.Header().Set("Content-Type", "application/json")
+	}
+	a.Header().Set("X-Content-Type-Options", "nosniff")
 	if code == http.StatusOK && a.waiting.Load() {
 		code = http.StatusConflict
 	}
@@ -75,10 +83,6 @@ func (a *approvalWriter) WriteHeader(code int) {
 }
 
 func (a *approvalWriter) Write(b []byte) (int, error) {
-	if !a.sent && a.Header().Get("Content-Type") == "" {
-		a.Header().Set("Content-Type", "application/json")
-	}
-	a.Header().Set("X-Content-Type-Options", "nosniff")
 	a.WriteHeader(http.StatusOK)
 	return a.ResponseWriter.Write(b)
 }
@@ -190,4 +194,20 @@ func checkKeys(d *json.Decoder, depth int) error {
 	}
 	_, err = d.Token()
 	return err
+}
+
+func withRequestEnd(ctx context.Context) (context.Context, context.CancelFunc) {
+	request, ok := ctx.Value(requestKey{}).(context.Context)
+	if !ok {
+		return ctx, func() {}
+	}
+	bounded, cancel := context.WithCancelCause(ctx)
+	if deadline, has := request.Deadline(); has {
+		var stop context.CancelFunc
+		bounded, stop = context.WithDeadline(bounded, deadline)
+		prev := cancel
+		cancel = func(err error) { stop(); prev(err) }
+	}
+	release := context.AfterFunc(request, func() { cancel(request.Err()) })
+	return bounded, func() { release(); cancel(context.Canceled) }
 }

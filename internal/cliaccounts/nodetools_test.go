@@ -96,11 +96,12 @@ func (c *computerTools) admit(token string, node int64) NodeAdmit {
 
 func ran(w *httptest.ResponseRecorder) bool {
 	var out struct {
-		Result struct {
+		Error  json.RawMessage `json:"error"`
+		Result *struct {
 			IsError bool `json:"isError"`
 		} `json:"result"`
 	}
-	return w.Code == http.StatusOK && json.Unmarshal(w.Body.Bytes(), &out) == nil && !out.Result.IsError
+	return w.Code == http.StatusOK && json.Unmarshal(w.Body.Bytes(), &out) == nil && out.Error == nil && out.Result != nil && !out.Result.IsError
 }
 
 func listSpacesCall() string {

@@ -7066,19 +7066,23 @@ Outside `/api`, for the tools of a CLI turn that runs on a person's computer. It
 bearer credential and `X-Taskto-Tools-Token: <token>`, exactly one of each; the token is the one the
 server sealed for the turn when it started it (a kind of its own, never accepted at `/cli-mcp`, and a
 server turn's token is never accepted here). The route exists only where the operator's
-`-paired-computers` is on (without it a `POST` is the server's `405` and a `GET` is the web app's page),
-and until the server gives it tools to serve, every request that passes the client's limit is the
-`404` below.
+`-paired-computers` is on (without it a `POST` is the server's `405`; a `GET` is always the web app's
+page, which answers `200` for any path it does not know), and until the server gives it tools to
+serve, every request that passes the client's limit is the `404` below.
 
 - A request is `404` with one JSON reply, `{"error":"not found","code":"not_found"}`, the same body and
   headers every time, so nothing says why, when the `Origin` header is present, the credential is
   missing, unknown or of a computer that was removed, the token header is missing, repeated, empty, too
   long or not made of token characters, the token is not the server's, is another computer's, is past
-  the turn's deadline, or its turn is not open any more, or there are no tools to serve yet. A client
-  address that sends more than 600 requests in a minute gets `429 bad_request` first, before any of
-  that is looked at, and a computer with eight calls in flight gets `429 bad_request` for the ninth.
-  `GET` is the mux's `405`. A body over the limit or a message the route does not know is
-  `400 bad_request`. The request is read within 30 seconds and a call ends within two minutes.
+  the turn's deadline, or its turn is not open any more, or there are no tools to serve yet. The
+  `Origin` check comes first; then a client address that sends more than 600 requests in a minute gets
+  `429 bad_request`, before the credential is looked at, and a computer with eight calls in flight gets
+  `429 bad_request` for the ninth. A body over the limit or a message the route does not know is
+  `400 bad_request`. The request is read within 30 seconds. A call's context ends after two minutes
+  or when the client goes away, whichever is first: a tool that waits on its context stops then, and a
+  write that is already inside the knowledge base finishes and keeps its slot until it does.
+  `tools/list` comes in pages of six, with `nextCursor`, so that each reply is smaller than the
+  relay's limit of 32 KiB.
 - The body is one JSON-RPC message (no batch, no duplicate key at any depth, a closed list of methods:
   `initialize`, `notifications/initialized`, `ping`, `tools/list` and `tools/call`). The tools are the
   ones that make sense on a computer: those a turn on the server has, without `search_conversations`,

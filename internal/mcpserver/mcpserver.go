@@ -24,7 +24,7 @@ const instructions = `taskto.ai: the knowledge base (Markdown documents in space
 type callerKey struct{}
 
 func New(version string, accounts *auth.Service, tools *agenttools.Service) http.Handler {
-	return serve(version, instructions, tools, false, true, contextCaller, authenticate(accounts))
+	return serve(version, instructions, tools, false, true, 0, contextCaller, authenticate(accounts))
 }
 
 const turnInstructions = `taskto.ai: the knowledge base (Markdown documents in spaces), the boards (cards in columns) and the personal apps of the workspace this conversation is in, as the user whose conversation it is, with exactly their access; and, when the server has it on, the user's own browser. Start with list_spaces: every other knowledge-base, board and app tool takes a space_id from it. Documents are read with read_doc and changed with write_doc, move_doc, delete_doc and restore_doc (doc_history lists a document's commits), passing the version read; cards are changed with the version last read. After browser_help, end your turn: the user answers in the conversation.`
@@ -32,7 +32,7 @@ const turnInstructions = `taskto.ai: the knowledge base (Markdown documents in s
 type Authorize func(*http.Request) (agenttools.Caller, error)
 
 func ForTurns(version string, authorize Authorize, tools *agenttools.Service, browser bool) http.Handler {
-	return serve(version, turnInstructions, tools, browser, false, contextCaller, func(next http.Handler) http.Handler {
+	return serve(version, turnInstructions, tools, browser, false, 0, contextCaller, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			c, err := authorize(r)
 			var refused *agenttools.Refusal
@@ -65,9 +65,9 @@ func contextCaller(ctx context.Context, _ string, _ json.RawMessage) (agenttools
 	return c, nil
 }
 
-func serve(version, instructions string, tools *agenttools.Service, withBrowser, tokens bool, resolve callerFunc, auth func(http.Handler) http.Handler) http.Handler {
+func serve(version, instructions string, tools *agenttools.Service, withBrowser, tokens bool, pageSize int, resolve callerFunc, auth func(http.Handler) http.Handler) http.Handler {
 	s := mcp.NewServer(&mcp.Implementation{Name: "taskto", Title: "taskto.ai", Version: version},
-		&mcp.ServerOptions{Instructions: instructions})
+		&mcp.ServerOptions{Instructions: instructions, PageSize: pageSize})
 	closed := false
 	for _, d := range agenttools.Definitions() {
 		if !d.Offered(withBrowser, tokens) {
@@ -127,6 +127,8 @@ func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
 
 func handler(tools *agenttools.Service, resolve callerFunc) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		ctx, end := withRequestEnd(ctx)
+		defer end()
 		var out json.RawMessage
 		c, err := resolve(ctx, req.Params.Name, req.Params.Arguments)
 		if err == nil {

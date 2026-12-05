@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
@@ -153,21 +154,8 @@ func TestANodeSpeaksTheWholeHandshakeWithOnlyJSONAccepted(t *testing.T) {
 
 func TestANodeListsExactlyWhatItMayCall(t *testing.T) {
 	r := newNodeRig(t)
-	w := r.post(t, `{"jsonrpc":"2.0","id":3,"method":"tools/list"}`, "application/json")
-	var out struct {
-		Result struct {
-			Tools []struct {
-				Name string `json:"name"`
-			} `json:"tools"`
-		} `json:"result"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
-		t.Fatalf("%v: %s", err, w.Body)
-	}
-	var listed, want []string
-	for _, tool := range out.Result.Tools {
-		listed = append(listed, tool.Name)
-	}
+	listed, _ := r.listed(t)
+	var want []string
 	for _, d := range agenttools.Definitions() {
 		if d.OnComputers() {
 			want = append(want, d.Name)
@@ -210,18 +198,22 @@ func resultText(t *testing.T, w *httptest.ResponseRecorder) (string, bool) {
 
 func TestTheAdmissionSeesTheNameAndArgumentsThatRun(t *testing.T) {
 	r := newNodeRig(t)
-	boardsCall := toolCall(5, "list_boards", fmt.Sprintf(`{"space_id":%d,"archived":true}`, r.f.spaceA))
-	text, isError := resultText(t, r.post(t, boardsCall, "application/json"))
-	if isError || !strings.Contains(text, "boards") {
-		t.Fatalf("list_boards with its arguments: %v %s", isError, text)
+	all := fmt.Sprintf(`{"space_id":%d}`, r.f.spaceA)
+	after := fmt.Sprintf(`{"space_id":%d,"after":1}`, r.f.spaceA)
+	text, isError := resultText(t, r.post(t, toolCall(4, "list_boards", all), "application/json"))
+	if isError || !strings.Contains(text, `"name":"Personal"`) {
+		t.Fatalf("list_boards with no cursor: %v %s", isError, text)
+	}
+	text, isError = resultText(t, r.post(t, toolCall(5, "list_boards", after), "application/json"))
+	if isError || text != `{"boards":[]}` {
+		t.Fatalf("list_boards past the only board: %v %s", isError, text)
 	}
 	spaces, isError := resultText(t, r.post(t, toolCall(6, "list_spaces", `{}`), "application/json"))
 	if isError || strings.Contains(spaces, "boards") || !strings.Contains(spaces, `"spaces"`) {
 		t.Fatalf("list_spaces: %v %s", isError, spaces)
 	}
 	got := r.calls()
-	if len(got) != 2 || got[0].name != "list_boards" || got[0].args != fmt.Sprintf(`{"space_id":%d,"archived":true}`, r.f.spaceA) ||
-		got[1].name != "list_spaces" || got[1].args != `{}` {
+	if len(got) != 3 || got[0] != (admitted{"list_boards", all}) || got[1] != (admitted{"list_boards", after}) || got[2] != (admitted{"list_spaces", `{}`}) {
 		t.Fatalf("admission saw %v", got)
 	}
 }
@@ -356,5 +348,100 @@ func TestAnApprovalWriterNeverLeavesTheTypeOfWhatItWritesToTheBrowser(t *testing
 		if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
 			t.Errorf("%s: nosniff %q", name, got)
 		}
+	}
+}
+
+func TestACallEndsWhenItsRequestsDeadlineOrCancellationDoes(t *testing.T) {
+	for name, end := range map[string]func() (context.Context, context.CancelFunc){
+		"a deadline": func() (context.Context, context.CancelFunc) {
+			return context.WithTimeout(context.Background(), 300*time.Millisecond)
+		},
+		"a cancellation": func() (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(context.Background())
+			time.AfterFunc(300*time.Millisecond, cancel)
+			return ctx, cancel
+		},
+	} {
+		f := newFixture(t)
+		h := ForNodes("test", f.tools).Bind(func(ctx context.Context, _ string, _ json.RawMessage) (agenttools.Caller, error) {
+			select {
+			case <-ctx.Done():
+			case <-time.After(10 * time.Second):
+			}
+			return agenttools.Caller{}, ctx.Err()
+		})
+		ctx, cancel := end()
+		r := httptest.NewRequest(http.MethodPost, "/node/mcp", strings.NewReader(toolCall(1, "list_spaces", `{}`))).WithContext(ctx)
+		r.Header.Set("Content-Type", "application/json")
+		start := time.Now()
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		cancel()
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("%s: the call ran %v", name, took)
+		}
+	}
+}
+
+func (r *nodeRig) listed(t *testing.T) ([]string, []int) {
+	t.Helper()
+	var names []string
+	var sizes []int
+	cursor := ""
+	for page := 0; ; page++ {
+		params := ""
+		if cursor != "" {
+			params = `,"params":{"cursor":"` + cursor + `"}`
+		}
+		w := r.post(t, `{"jsonrpc":"2.0","id":3,"method":"tools/list"`+params+`}`, "application/json")
+		sizes = append(sizes, w.Body.Len())
+		var out struct {
+			Result struct {
+				Tools      []struct{ Name string } `json:"tools"`
+				NextCursor string                  `json:"nextCursor"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatalf("%v: %s", err, w.Body)
+		}
+		for _, tool := range out.Result.Tools {
+			names = append(names, tool.Name)
+		}
+		if cursor = out.Result.NextCursor; cursor == "" {
+			return names, sizes
+		}
+		if page > 100 {
+			t.Fatal("the list does not end")
+		}
+	}
+}
+
+func TestTheToolListComesInPagesThatFitTheRelay(t *testing.T) {
+	const relayReplyLimit = 32<<10 - 1
+	_, sizes := newNodeRig(t).listed(t)
+	if len(sizes) < 2 {
+		t.Fatalf("the list came in %d page", len(sizes))
+	}
+	for i, size := range sizes {
+		if size > relayReplyLimit {
+			t.Errorf("page %d is %d bytes", i, size)
+		}
+	}
+}
+
+func TestAReplyTheSDKRefusesBeforeAnyToolStillCarriesNosniffWhenItsStatusIsSent(t *testing.T) {
+	r := newNodeRig(t)
+	req := httptest.NewRequest(http.MethodPost, "/node/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Mcp-Protocol-Version", "2026-07-28")
+	req.Header.Set("Mcp-Method", "tools/list")
+	w := httptest.NewRecorder()
+	r.h.ServeHTTP(w, req)
+	res := w.Result()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("the SDK did not refuse the mismatched header: %d %s", res.StatusCode, w.Body)
+	}
+	if got := res.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("a reply the SDK sent with its status first: nosniff %q, type %q", got, res.Header.Get("Content-Type"))
 	}
 }
