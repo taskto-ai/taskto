@@ -33,12 +33,23 @@ func (l *changingLink) Remote(user, node int64) (*cliworker.Remote, error) {
 	return l.fakeLink.Remote(user, node)
 }
 
+func eachLossWithoutTriggers(t *testing.T, scenario clitest.Scenario, run func(t *testing.T, f *lossFixture, l loss)) {
+	t.Helper()
+	for _, l := range losses {
+		t.Run(l.name, func(t *testing.T) {
+			f := newLossFixture(t, scenario)
+			f.dropTriggers(l.triggers...)
+			run(t, f, l)
+		})
+	}
+}
+
 func TestNoEventsAreReadFromAComputerAfterALossWhileItsLinkIsResolved(t *testing.T) {
-	eachLoss(t, clitest.Scenario{}, func(t *testing.T, f *lossFixture, l loss, bare bool) {
+	eachLossWithoutTriggers(t, clitest.Scenario{}, func(t *testing.T, f *lossFixture, l loss) {
 		id := fmtID(f.conv, "t1")
 		f.e.openNodeTurn(f.e.owner.id, f.e.ws, f.conv, f.n.id, f.account, id)
 		turn := f.e.svc.placed().mustTurn(t, f.e.owner.id, id)
-		link := &changingLink{fakeLink: f.e.link(), before: func() { l.apply(f, bare) }}
+		link := &changingLink{fakeLink: f.e.link(), before: func() { l.apply(f, true) }}
 		f.e.svc.SetNodes(link)
 		events, finished, err := turn.Wait(context.Background(), 0)
 		if err != nil || !finished || len(events) != 1 || events[0].Status != cliworker.StatusFailed {
@@ -159,12 +170,12 @@ func TestAWriteCallFollowsThePermissionsOfItsOwnConversationOnly(t *testing.T) {
 }
 
 func TestAnOfflineComputerStillHasItsLostTurnEnded(t *testing.T) {
-	eachLoss(t, clitest.Scenario{}, func(t *testing.T, f *lossFixture, l loss, bare bool) {
+	eachLossWithoutTriggers(t, clitest.Scenario{}, func(t *testing.T, f *lossFixture, l loss) {
 		id := fmtID(f.conv, "t1")
 		f.e.openNodeTurn(f.e.owner.id, f.e.ws, f.conv, f.n.id, f.account, id)
 		turn := f.e.svc.placed().mustTurn(t, f.e.owner.id, id)
 		f.e.svc.SetNodes(&offlineLink{fakeNodes: fakeNodes{}})
-		l.apply(f, bare)
+		l.apply(f, true)
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		events, finished, err := turn.Wait(ctx, 0)
