@@ -152,7 +152,13 @@ func (r *Registry) NoteLoss(user int64, nodes ...int64) {
 }
 
 func (r *Registry) staleLocked(st *Stamp, node, user int64) bool {
-	return st != nil && (r.floor > st.seq || r.cutUser[user] > st.seq || r.cutNode[node] > st.seq)
+	if st == nil {
+		return false
+	}
+	if _, held := r.open[st]; !held {
+		return false
+	}
+	return r.floor > st.seq || r.cutUser[user] > st.seq || r.cutNode[node] > st.seq
 }
 
 func (r *Registry) loseLocked(match func(*Reservation) bool) []*Reservation {

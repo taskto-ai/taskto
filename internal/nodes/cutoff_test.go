@@ -1,12 +1,14 @@
 package nodes
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -445,16 +447,28 @@ func TestAConnectIsBusyWhileEveryStampIsHeld(t *testing.T) {
 }
 
 func TestAConnectStalledInItsBodyGivesItsStampBackAtTheBodyDeadline(t *testing.T) {
-	e := newTunnelEnv(t, envOptions{tweak: func(s *Service) { s.bodyWait = 150 * time.Millisecond }})
+	e := newTunnelEnv(t, envOptions{tweak: func(s *Service) { s.bodyWait = time.Second }})
 	conn, err := net.Dial("tcp", e.srv.Listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if _, err := fmt.Fprintf(conn, "POST /node/connect HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Type: application/json\r\nContent-Length: 40\r\n\r\n{\"protocol\":", e.node.Credential); err != nil {
+	if _, err := fmt.Fprintf(conn, "POST /node/connect HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Type: application/json\r\nContent-Length: 40\r\nExpect: 100-continue\r\n\r\n", e.node.Credential); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "the stalled connect to hold a stamp", func() bool { return e.s.reg.openStamps() == 1 })
+	if err := conn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(conn)
+	if status, err := reader.ReadString('\n'); err != nil || !strings.HasPrefix(status, "HTTP/1.1 100 ") {
+		t.Fatalf("the handler never started reading the body: %q, %v", status, err)
+	}
+	if e.s.reg.openStamps() != 1 {
+		t.Fatalf("the stalled connect holds %d stamps, want 1", e.s.reg.openStamps())
+	}
+	if _, err := fmt.Fprint(conn, "{\"protocol\":"); err != nil {
+		t.Fatal(err)
+	}
 	eventually(t, "the stalled connect to give its stamp back", func() bool { return e.s.reg.openStamps() == 0 })
 }
 
@@ -610,5 +624,53 @@ func TestAnAccountThatAsksToBeDeletedIsALossOfThePerson(t *testing.T) {
 	}
 	if !slices.Equal(users, []int64{1}) || !f.s.reg.isStale(st, 0, 1) {
 		t.Fatalf("the loss was carried as %v", users)
+	}
+}
+
+func TestAPublishedTunnelIsNotRefusedByLossesOfOthersAfterItsStampWasReleased(t *testing.T) {
+	e := newTunnelEnv(t)
+	n := e.upHealthy(1, e.node.NodeID, e.node.Credential, healthy())
+	held := e.s.reg.Stamp()
+	for i := range maxCutoffs + 1 {
+		e.s.reg.NoteLoss(0, int64(1000+i))
+	}
+	if n.closed() || e.s.Client(1, e.node.NodeID) == nil || !e.s.reg.Current(e.node.NodeID).Open() {
+		t.Fatal("a loss of other computers refused a tunnel that had been published")
+	}
+	held.Release()
+}
+
+func TestAConnectWhoseStampWasTakenBetweenTheRecordAndTheCommitIsStaleToo(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		record func(*tunnelEnv)
+		commit func(*tunnelEnv)
+		regain func(*tunnelEnv)
+	}{
+		{"a person", func(e *tunnelEnv) { e.s.reg.NoteLoss(1) }, func(e *tunnelEnv) {
+			mustExec(t, e.s.db, `UPDATE users SET disabled_at='2026-01-01T00:00:00Z' WHERE id=1`)
+			e.s.EndUser(1)
+		}, func(e *tunnelEnv) { e.regainUser(1) }},
+		{"a computer", func(e *tunnelEnv) { e.s.reg.NoteLoss(0, e.node.NodeID) }, func(e *tunnelEnv) {
+			mustExec(t, e.s.db, `DELETE FROM node_workspaces WHERE node_id=?`, e.node.NodeID)
+			e.s.EndNodes([]int64{e.node.NodeID})
+		}, func(e *tunnelEnv) { e.regrant(e.node.NodeID, 1, 1) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTunnelEnv(t)
+			tc.record(e)
+			p := e.pauseAt("authenticated")
+			got := e.postAsync(e.node.Credential)
+			p.wait(t)
+			tc.commit(e)
+			tc.regain(e)
+			e.resume("authenticated", p)
+			if r := <-got; r.status != 404 || containsTicket(r.body) {
+				t.Fatalf("%d %s", r.status, r.body)
+			}
+			if !e.gone(e.node.NodeID) {
+				t.Fatal("a connect that read the database before the commit was admitted after it")
+			}
+		})
 	}
 }

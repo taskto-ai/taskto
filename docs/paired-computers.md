@@ -564,8 +564,12 @@ refuses there, even when the access came back in between (an account enabled aga
 granted again), and the gate retries. The stamp is released exactly once, by whichever comes first: the
 publication, the end or expiry of the reservation, the shutdown, or the connect that reserved nothing.
 The loss is recorded **inside the transaction that causes it**, before its commit
-(`auth.OnNodesLosing`), so no gap between the commit and the hook lets an older stamp through; a
-transaction that rolls back costs one spurious retry and nothing else. Its scope is the
+(`auth.OnNodesLosing`), so no gap between the commit and the hook lets an older stamp through, and
+**again right after the commit**, so a connect that took its stamp between the two and read the
+database before the commit is stale too; a transaction that rolls back, or a connect that started in
+that gap, costs one spurious retry and nothing else. A stamp that was released (its tunnel is
+published) is never stale: later losses of others, and the bound below, do not touch a published
+tunnel; the hooks end it when its own person or computer loses access. Its scope is the
 transaction's: a disabled account or a requested deletion is the person's (every computer of theirs);
 a removed computer, the computers that lost their **last** workspace (member removal and the admins'
 switch carry their ids from the transaction, computers that are not connected included) and the
@@ -574,7 +578,7 @@ never a second empty one) are those computers'. After the commit the entries of 
 marked lost under the same lock, so a tunnel being closed is already offline and a client taken
 before refuses to dispatch, and are then closed by object, so a slow close never ends a newer
 reservation. At most 4096 stamps are open (a connect past it is `429`; a connect has 10 seconds to send
-its body) and at most 4096 cutoffs are kept (they are dropped once no older stamp is open); past that
+its body, the `429` included) and at most 4096 cutoffs are kept (they are dropped once no older stamp is open); past that
 bound the table is emptied and every older stamp is refused, the one case that is not scoped to the
 loss, which costs those connects one retry. What is **not** covered: a home connection's stream
 that is already waiting on its grant when the last workspace goes and comes back (the home

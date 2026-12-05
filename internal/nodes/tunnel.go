@@ -124,11 +124,13 @@ func (s *Service) alive(ctx context.Context, node, user int64) bool {
 }
 
 func (s *Service) EndUser(user int64) {
+	s.reg.NoteLoss(user)
 	s.RevokeHome(user)
 	closeAll(s.reg.LoseUser(user))
 }
 
 func (s *Service) EndNodes(nodes []int64) {
+	s.reg.NoteLoss(0, nodes...)
 	closeAll(s.reg.LoseNodes(nodes))
 }
 
@@ -281,6 +283,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			return
 		}
 		defer s.work.Done()
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(s.bodyWait))
 		stamp := s.reg.Stamp()
 		if stamp == nil {
 			apierr.Write(w, http.StatusTooManyRequests, apierr.CodeBadRequest, "busy")
@@ -292,7 +295,6 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 				stamp.Release()
 			}
 		}()
-		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(s.bodyWait))
 		node, user, identity, ok := s.nodeRequest(w, r, limit, true)
 		if !ok {
 			return
