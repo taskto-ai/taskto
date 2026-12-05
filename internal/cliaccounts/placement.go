@@ -87,9 +87,6 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "stopped", status: cliworker.StatusStopped})
 		return nil, false, errTurnStopped
 	}
-	if now, err := s.nodeRowByExecution(ctx, row.execution); err != nil || now.ended() {
-		return nil, false, errNodeGone
-	}
 	ttl := row.deadlineAt - s.clock().UnixMilli()
 	if ttl <= 0 {
 		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "expired", status: cliworker.StatusFailed, text: endText("expired")})
@@ -105,6 +102,14 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 		ID: row.wire(), User: p.User, Identity: acct.Identity, CLI: spec.CLI, Slot: spec.Slot, Model: spec.Model, Conversation: p.Conversation,
 		Session: spec.Session, FallbackSession: fallbackFor(row), Resume: spec.Resume, Prompt: spec.Prompt, FreshPrompt: spec.FreshPrompt, Permissions: spec.Permissions,
 		TTLMillis: ttl, ToolsToken: token,
+	}
+	ok, err := s.dispatchable(ctx, row)
+	if err != nil {
+		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "failed_start", status: cliworker.StatusFailed})
+		return nil, false, fmt.Errorf("%w: %w", errNodeRow, err)
+	}
+	if !ok {
+		return nil, false, errNodeGone
 	}
 	attached, err := remote.StartNodeTurn(ctx, start)
 	if err == nil && attached {
@@ -153,6 +158,9 @@ func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cl
 		if err != nil {
 			continue
 		}
+		if ok, derr := s.dispatchable(ctx, row); derr != nil || !ok {
+			continue
+		}
 		theirs, err := remote.NodePermissions(ctx, acct, conversation)
 		if err != nil {
 			slog.WarnContext(ctx, "cli turn: a computer's questions could not be read", "node", row.node, "err", err)
@@ -188,12 +196,18 @@ func (s *Service) Answer(ctx context.Context, user, conversation int64, id strin
 			}
 			continue
 		}
+		if ok, derr := s.dispatchable(ctx, row); derr != nil || !ok {
+			continue
+		}
 		asked, aerr := remote.NodePermissions(ctx, acct, conversation)
 		if aerr == nil {
 			if !slices.ContainsFunc(asked, func(q cliworker.PermissionRequest) bool { return q.ID == id && q.Turn == row.wire() }) {
 				continue
 			}
-			if now, rerr := s.nodeRowByExecution(ctx, row.execution); rerr != nil || now.ended() {
+			if s.beforeNodeAnswer != nil {
+				s.beforeNodeAnswer()
+			}
+			if ok, derr := s.dispatchable(ctx, row); derr != nil || !ok {
 				continue
 			}
 			aerr = remote.NodeAnswer(ctx, acct, conversation, id, allow)

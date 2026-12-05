@@ -70,17 +70,14 @@ type nodeAdmission struct {
 	caller      agenttools.Caller
 }
 
-const nodeAdmissionQuery = `SELECT c.cli_permissions
-	FROM node_turn_live t
-	JOIN conversations c ON c.id = t.conversation_id
-	JOIN users u ON u.id = t.user_id
-	JOIN cli_accounts a ON a.generation = t.generation
-	WHERE t.execution = ? AND t.node_id = ? AND t.tools_nonce = ? AND t.deadline_at > ? AND t.deadline_at = ?
-		AND t.user_id = ? AND t.workspace_id = ? AND t.conversation_id = ? AND u.cli_identity = ?`
+const nodeAdmissionQuery = `SELECT c.cli_permissions ` + dispatchFrom + `
+	AND t.node_id = ? AND t.tools_nonce = ? AND t.deadline_at = ?
+	AND t.user_id = ? AND t.workspace_id = ? AND t.conversation_id = ?
+	AND EXISTS (SELECT 1 FROM users u WHERE u.id = t.user_id AND u.cli_identity = ?)`
 
 func (s *Service) admitNodeCall(ctx context.Context, q conversations.Querier, c nodeToolsClaims) (nodeAdmission, error) {
 	var a nodeAdmission
-	err := q.QueryRowContext(ctx, nodeAdmissionQuery, c.Execution, c.Node, c.Nonce, s.clock().UnixMilli(), c.Deadline,
+	err := q.QueryRowContext(ctx, nodeAdmissionQuery, c.Execution, s.clock().UnixMilli(), c.Node, c.Nonce, c.Deadline,
 		c.User, c.Workspace, c.Conversation, c.Identity).Scan(&a.permissions)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, errToolsToken

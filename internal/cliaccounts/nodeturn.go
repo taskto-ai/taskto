@@ -193,6 +193,18 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 			t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: backText})
 			continue
 		}
+		if ok, err := t.s.dispatchable(ctx, row); err != nil {
+			return nil, false, err
+		} else if !ok {
+			if again, rerr := t.s.nodeRowByExecution(ctx, row.execution); rerr == nil && !again.ended() {
+				select {
+				case <-ctx.Done():
+					return nil, false, ctx.Err()
+				case <-time.After(minPoll):
+				}
+			}
+			continue
+		}
 		remote, acct, err := nodeLogins{s: t.s, node: row.node}.remote(ctx, row.user)
 		if errors.Is(err, errNoNode) {
 			t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: endText("revoked")})
