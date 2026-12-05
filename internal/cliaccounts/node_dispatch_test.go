@@ -397,3 +397,22 @@ func TestAWaitOnATurnThatCannotBeEndedPausesInsteadOfSpinning(t *testing.T) {
 		t.Fatalf("the computer was sent %v", f.n.paths())
 	}
 }
+
+func TestAStartWhoseDispatchCheckCannotBeReadSendsNothingAndLeavesNoOpenRow(t *testing.T) {
+	f := newLossFixture(t, clitest.Scenario{})
+	f.e.svc.beforeNodeSend = func() { f.exec(`DROP VIEW node_turn_live`) }
+	id := fmtID(f.conv, "t1")
+	d := done(f.e.turn(f.conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"}))
+	if d.Status != cliworker.StatusFailed {
+		t.Fatalf("done = %+v", d)
+	}
+	if got := f.n.paths(); len(got) != 0 {
+		t.Fatalf("the computer was sent %v", got)
+	}
+	if kind := f.e.endKind(id); kind != "failed_start" {
+		t.Fatalf("the row ended as %q", kind)
+	}
+	if f.openRows() != 0 {
+		t.Fatal("the refused start left an open row")
+	}
+}
