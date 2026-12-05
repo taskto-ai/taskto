@@ -272,3 +272,9 @@ func SetLaunchPauseForTest(f func()) func() {
 }
 
 func (w *Worker) ProcessesStartedForTest() int64 { return w.processesStarted.Load() }
+
+func (w *Worker) RevokedForTest() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.revoked
+}

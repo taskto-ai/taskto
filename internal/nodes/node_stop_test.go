@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -298,6 +299,58 @@ func TestARequestIssuedBeforeTheStopNeverReachesTheWire(t *testing.T) {
 	select {
 	case f := <-r.harness.frames:
 		t.Fatalf("a settled request reached the gate: %+v", f)
+	case <-time.After(300 * time.Millisecond):
+	}
+	r.wantRunning()
+}
+
+func TestTheNodeReportsStoppedOnlyAfterAWriteThatHadBegunIsDone(t *testing.T) {
+	handler, _ := counterHandler()
+	r := startNodeRig(t, handler, linkLimits{})
+	link := r.nodeLink()
+	reached := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	writePauseForTest = func(kind byte) {
+		if kind != frameRequest {
+			return
+		}
+		once.Do(func() {
+			close(reached)
+			<-release
+		})
+	}
+	defer func() { writePauseForTest = nil }()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, err := link.Request(ctx, 7, []byte("x"))
+		result <- err
+	}()
+	select {
+	case <-reached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the request did not reach its write")
+	}
+	r.harness.send(frameStop, stopRevoked, nil)
+	wantNotStopped(t, link, 300*time.Millisecond)
+	close(release)
+	wantStopped(t, link)
+	if err := <-result; !errors.Is(err, ErrLinkClosed) {
+		t.Fatalf("the request: %v", err)
+	}
+	select {
+	case f := <-r.harness.frames:
+		if f.kind != frameRequest {
+			t.Fatalf("unexpected frame: %+v", f)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the write that had begun did not complete")
+	}
+	select {
+	case f := <-r.harness.frames:
+		t.Fatalf("a frame was written after the node stopped: %+v", f)
 	case <-time.After(300 * time.Millisecond):
 	}
 	r.wantRunning()

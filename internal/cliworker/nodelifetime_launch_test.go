@@ -3,7 +3,6 @@
 package cliworker_test
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -36,10 +35,7 @@ func pauseNextLaunch(t *testing.T) (reached <-chan struct{}, release func()) {
 
 func awaitRevoked(t *testing.T, h *nodeHarness) {
 	t.Helper()
-	eventually(t, "the worker to refuse new turns", func() bool {
-		_, err := h.w.StartNode(inConversation(nspec("probe", 1, cliworker.Claude, "x"), 9))
-		return errors.Is(err, cliworker.ErrRevoked)
-	})
+	eventually(t, "the worker to be revoked", h.w.RevokedForTest)
 }
 
 func TestNodeRevocationLaunchesNoProcessForATurnThatWasAdmittedButNotStarted(t *testing.T) {
@@ -110,7 +106,11 @@ func TestNodeRevocationEndsALoginThatIsRunningAtOnceWithoutTheGrace(t *testing.T
 		t.Fatalf("the login was not waiting for its code: %+v", info)
 	}
 	tunnel.stop()
-	eventually(t, "the login to end", func() bool { return l.Info().State.Final() })
+	select {
+	case <-l.Done():
+	case <-time.After(20 * time.Second):
+		t.Fatalf("the login's process was not ended: %+v", l.Info())
+	}
 	timers.mu.Lock()
 	defer timers.mu.Unlock()
 	for _, c := range timers.armed {

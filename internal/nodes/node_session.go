@@ -130,13 +130,18 @@ func (n *NodeLink) open(id uint32, handler http.Handler, servers *sync.WaitGroup
 
 func (n *NodeLink) halt() {
 	n.mu.Lock()
-	if !n.halted {
-		n.halted = true
-		close(n.stopped)
-		n.settleRequestsLocked()
-	}
+	first := !n.halted
+	n.halted = true
 	s := n.stream
 	n.mu.Unlock()
+	if first {
+		n.writer.exclusive(func() {
+			n.mu.Lock()
+			close(n.stopped)
+			n.settleRequestsLocked()
+			n.mu.Unlock()
+		})
+	}
 	if s != nil {
 		s.end(true)
 	}
