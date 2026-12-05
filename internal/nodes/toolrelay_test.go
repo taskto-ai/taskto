@@ -131,6 +131,9 @@ func TestOnlyTheRegisteredLocalTokenIsAcceptedAndEveryRefusalLooksAlike(t *testi
 	b, _, _ := r.Register("c8-1", relayServerToken+"b")
 	_, _, _ = r.Register("c9-1", relayServerToken+"c")
 	releaseA()
+	if reg, status := r.take(a.Token); reg != nil || status != http.StatusUnauthorized {
+		t.Fatalf("a released token still finds its registration: %v %d", reg, status)
+	}
 	cases := map[string]map[string][]string{
 		"no header":          {"Content-Type": {"application/json"}},
 		"a wrong token":      jsonHeaders(strings.Repeat("0", 64)),
@@ -248,6 +251,9 @@ func TestTheServersStatusesAndBodiesReachTheCLIAndAnApprovalRefusalIsItsReadable
 		{409, 409, `{"jsonrpc":"2.0","id":3,"result":{"isError":true}}`},
 		{409, 409, `{"jsonrpc":"2.0","id":3,"result":{"isError":true,"content":[{"text":"node_tool_approval_required"},{"text":"x"}]}}`},
 		{500, 500, `{"error":"z"}`},
+		{500, 500, `{"jsonrpc":"2.0","id":3,"result":{"isError":true,"content":[{"type":"text","text":"waits (node_tool_approval_required)"}]}}`},
+		{400, 400, `{"jsonrpc":"2.0","id":3,"result":{"isError":true,"content":[{"type":"text","text":"waits (node_tool_approval_required)"}]}}`},
+		{409, 409, `{"jsonrpc":"2.0","id":null,"result":{"isError":true,"content":[{"type":"text","text":"waits (node_tool_approval_required)"}]}}`},
 	} {
 		p.reply = func(context.Context, int) (RelayReply, error) {
 			return RelayReply{Status: c.status, Body: []byte(c.body)}, nil
@@ -420,17 +426,20 @@ func TestNothingIsRegisteredBeforeTheGateIsAttached(t *testing.T) {
 }
 
 func TestABusyGateIsATemporaryRefusalAndAnUnknownOutcomeIsNot(t *testing.T) {
-	for failure, want := range map[error]int{
-		ErrRequestBusy:     http.StatusServiceUnavailable,
-		ErrTooManyRequests: http.StatusServiceUnavailable,
-		ErrRequestFailed:   http.StatusBadGateway,
-		ErrLinkClosed:      http.StatusBadGateway,
+	for failure, want := range map[error]struct {
+		status int
+		body   string
+	}{
+		ErrRequestBusy:     {http.StatusServiceUnavailable, "the gate is busy and the call was not made"},
+		ErrTooManyRequests: {http.StatusServiceUnavailable, "the gate is busy and the call was not made"},
+		ErrRequestFailed:   {http.StatusBadGateway, "the outcome of this call is unknown"},
+		ErrLinkClosed:      {http.StatusBadGateway, "the outcome of this call is unknown"},
 	} {
 		r, p := newTestRelay(t)
 		p.reply = func(context.Context, int) (RelayReply, error) { return RelayReply{}, failure }
 		tools, _, _ := r.Register("c7-1", relayServerToken)
-		if status, _, _ := (relayRequest{url: tools.URL, headers: jsonHeaders(tools.Token), body: relayMessage}).do(t); status != want {
-			t.Errorf("%v: %d, want %d", failure, status, want)
+		if status, body, _ := (relayRequest{url: tools.URL, headers: jsonHeaders(tools.Token), body: relayMessage}).do(t); status != want.status || body != want.body {
+			t.Errorf("%v: %d %q, want %d %q", failure, status, body, want.status, want.body)
 		}
 	}
 }
@@ -454,6 +463,34 @@ func TestAReplyThatArrivesAfterTheReleaseIsDiscarded(t *testing.T) {
 	close(proceed)
 	if got := <-out; strings.Contains(got, "late") || !strings.HasPrefix(got, "Bad Gateway") {
 		t.Fatalf("the late reply reached the CLI: %q", got)
+	}
+}
+
+func TestTheContextOfACallIsEndedWhenTheReleaseReturns(t *testing.T) {
+	for i := range 100 {
+		r, p := newTestRelay(t)
+		entered, released := make(chan context.Context, 1), make(chan struct{})
+		p.reply = func(ctx context.Context, _ int) (RelayReply, error) {
+			entered <- ctx
+			<-released
+			return RelayReply{Status: 200, Body: []byte(`{}`)}, nil
+		}
+		tools, release, _ := r.Register("c7-1", relayServerToken)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			relayRequest{url: tools.URL, headers: jsonHeaders(tools.Token), body: relayMessage}.do(t)
+		}()
+		ctx := <-entered
+		release()
+		if ctx.Err() == nil {
+			t.Errorf("round %d: the call's context was still live when the release returned", i)
+		}
+		close(released)
+		<-done
+		if t.Failed() {
+			return
+		}
 	}
 }
 

@@ -324,7 +324,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Gallery: gallerySvc, Gate: sharingGate,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
-	enableNodeTools(cliAccounts, pairedComputers, tools, key)
+	activateNodeTools(cliAccounts, pairedComputers, tools, key)
 
 	var agent agentRuntime
 	var convAgent conversations.Agent

@@ -11,6 +11,8 @@ import (
 	"taskto.ai/taskto/internal/serverkey"
 )
 
+var activateNodeTools = enableNodeTools
+
 func enableNodeTools(cli *cliaccounts.Service, computers *nodes.Service, tools *agenttools.Service, key *serverkey.Key) bool {
 	if computers == nil || key == nil || cli.Mode() == "off" {
 		return false

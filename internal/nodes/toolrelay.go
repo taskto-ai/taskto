@@ -238,11 +238,11 @@ func (r *ToolRelay) serve(w http.ResponseWriter, req *http.Request) {
 		relayText(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	ctx, cancel := context.WithCancel(req.Context())
+	base, cancel := context.WithCancel(req.Context())
 	defer cancel()
 	stop := context.AfterFunc(reg.ctx, cancel)
 	defer stop()
-	reply, err := (*p).PostMCP(ctx, reg.server, "", body)
+	reply, err := (*p).PostMCP(registrationContext{Context: base, reg: reg}, reg.server, "", body)
 	switch {
 	case errors.Is(err, ErrRelayArgument):
 		relayText(w, http.StatusBadRequest, "this message is not accepted")
@@ -267,6 +267,18 @@ func (r *ToolRelay) serve(w http.ResponseWriter, req *http.Request) {
 	}
 	w.WriteHeader(status)
 	_, _ = w.Write(reply.Body)
+}
+
+type registrationContext struct {
+	context.Context
+	reg *toolRegistration
+}
+
+func (c registrationContext) Err() error {
+	if err := c.reg.ctx.Err(); err != nil {
+		return err
+	}
+	return c.Context.Err()
 }
 
 func approvalRefusal(body []byte) bool {

@@ -308,8 +308,17 @@ func TestTheDeadlineRevokesTheRegistration(t *testing.T) {
 	h.dirs(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60000})
 	spec := tokenSpec("c7-1", 1, cliworker.Claude, serverTurnToken())
 	spec.TTLMillis = 700
+	hold := make(chan struct{})
+	var once sync.Once
+	open := func() { once.Do(func() { close(hold) }) }
+	defer cliworker.SetExitPauseForTest(func() { <-hold })()
+	defer open()
 	turn := h.start(t, spec)
 	relay.waitReleased(t, 1)
+	if _, ended, _ := turn.Events(0); ended {
+		t.Fatal("the turn had already ended: the test proves nothing")
+	}
+	open()
 	waitDone(t, turn, 30*time.Second)
 }
 
