@@ -300,7 +300,7 @@ export function RecordDetail({
               text={textOf(field.name)}
               raw={base0[field.name]}
               editable={editable}
-              gone={deleted || !!record.deleted_at}
+              gone={!!record.deleted_at}
               onChange={(v) => setEdits((cur) => ({ ...cur, [field.name]: v }))}
             />
           ))}

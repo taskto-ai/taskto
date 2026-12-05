@@ -79,6 +79,32 @@ test('what it can read names a field by the label its screen gives it, and by it
   expect(keyed).toContain('Site or item (')
 })
 
+test('what it can read puts a form label on the field the form stores it in, not on the draft path’s name', () => {
+  const draft = {
+    components: [
+      { id: 'who', component: 'TextField', label: 'Customer name', value: { path: '/draft/note' } },
+      {
+        id: 'save',
+        component: 'Button',
+        child: 'who',
+        action: { event: { name: 'add', context: { customer: { path: '/draft/note' } } } },
+      },
+    ],
+    collection: {
+      fields: [
+        { name: 'customer', type: 'string' },
+        { name: 'note', type: 'string' },
+      ],
+    },
+    actions: { add: { kind: 'insert' } },
+  } as unknown as AppDraft
+  panel(draft)
+  const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(read).toContain('Customer name (text)')
+  expect(read).toContain('note (text)')
+  expect(read).not.toContain('customer (text)')
+})
+
 test('an app with effects lists each, and doesn’t say it reaches nothing else', () => {
   panel(inspections(), [{ space_id: 7, space: 'Field team', space_kind: 'shared', board_id: 12, board: 'Maintenance' }])
   expect(screen.getByText('Creates a card on Maintenance (Field team), only when result is “fail”.')).toBeTruthy()
