@@ -1,0 +1,14 @@
+{
+  "definition_version": 2,
+  "entry": "snap",
+  "collection": {"fields": [{"name": "receipt", "type": "attachment"}]},
+  "screens": [
+    {"name": "snap", "root": "snap-form", "components": [
+      {"id": "snap-form", "component": "Column", "children": ["snap-photo", "snap-save"]},
+      {"id": "snap-photo", "component": "PhotoInput", "field": "receipt", "label": "Receipt photo", "value": []},
+      {"id": "snap-save-label", "component": "Text", "text": "Save"},
+      {"id": "snap-save", "component": "Button", "child": "snap-save-label", "action": {"event": {"name": "add", "context": {}}}}
+    ]}
+  ],
+  "actions": {"add": {"kind": "insert", "writes": ["receipt"]}}
+}

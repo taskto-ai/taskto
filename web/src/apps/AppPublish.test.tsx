@@ -6,6 +6,7 @@ import expenses from '../../../internal/apps/templates/expense-tracker.json'
 import inspection from '../../../internal/apps/templates/inspection.json'
 import teamTasks from '../../../internal/apps/templates/team-tasks.json'
 import fallbackAndSubmit from '../../../internal/apps/testdata/publish-labels/fallback-and-submit.json'
+import literalPhoto from '../../../internal/apps/testdata/publish-labels/literal-photo-input.json'
 import twoScreens from '../../../internal/apps/testdata/publish-labels/two-screens-same-path.json'
 import type { App, AppDraft, EffectTarget, Space } from '../api'
 import { setPreferences } from '../i18n'
@@ -95,6 +96,13 @@ test('what it can read puts a form label on the field the form submits it as, wh
   expect(read).toContain('Task title (text)')
   expect(read).toContain('External reference (text)')
   expect(read).not.toContain('Search tasks')
+})
+
+test('what it can read labels a capture field by its input even when the input has no value path', () => {
+  panel(structuredClone(literalPhoto) as unknown as AppDraft)
+  const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(read).toContain('Receipt photo (')
+  expect(read).not.toContain('receipt (')
 })
 
 test('what it can read never takes a board’s heading for a field’s label', () => {

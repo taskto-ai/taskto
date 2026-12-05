@@ -1,6 +1,8 @@
 import type { AppDraft } from '../api'
 
-type Raw = { label?: unknown; field?: unknown; value?: unknown; action?: unknown }
+type Raw = { component?: unknown; label?: unknown; field?: unknown; value?: unknown; action?: unknown }
+
+const FIELD_INPUTS = new Set(['PhotoInput', 'LocationInput', 'SignatureInput', 'BarcodeInput', 'MarkdownInput'])
 
 function pathOf(value: unknown): string | undefined {
   const path = (value as { path?: unknown } | null | undefined)?.path
@@ -31,9 +33,11 @@ function collect(components: Raw[], into: Labels) {
   const submitted = submittedKeys(components)
   for (const c of components) {
     if (typeof c.label !== 'string' || c.label === '') continue
+    if (typeof c.field === 'string' && typeof c.component === 'string' && FIELD_INPUTS.has(c.component)) {
+      firstLabel(into.explicit, c.field, c.label)
+    }
     const path = pathOf(c.value)
     if (path === undefined) continue
-    if (typeof c.field === 'string') firstLabel(into.explicit, c.field, c.label)
     if (path.startsWith('/draft/')) {
       const keys = submitted.get(path)
       if (keys) for (const name of keys) firstLabel(into.explicit, name, c.label)
