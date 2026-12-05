@@ -1527,6 +1527,7 @@
     "cli_not_on_computer": "{cli} is not installed on your computer.",
     "cli_node_offline": "Your computer is offline: open it and try again.",
     "node_tool_approval_required": "This change needs your approval before it can run.",
+    "node_tool_approval_refused": "This approval is no longer valid, so the change did not run. Ask again to get a new question.",
     "shared_accounts_off": "Shared accounts are off on this server.",
     "shared_accounts_no_proxy": "This server has no proxy for the CLIs, which shared accounts need. The server's docs/install.md says how to set one up.",
     "shared_account_not_found": "Shared account not found.",

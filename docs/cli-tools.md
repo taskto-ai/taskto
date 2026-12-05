@@ -235,7 +235,7 @@ directory, which is the account's and shared by all its conversations.
 A turn that runs on a paired computer reaches the same tools at `POST /node/mcp` instead of
 `/cli-mcp`, with the computer's credential and its own kind of token, and without the tools that make
 no sense there. Every call is admitted again when it is dispatched, and a tool that changes something
-runs only for a conversation that allows everything
+runs only for a conversation that allows everything or with the owner's one-use Allow of that exact call
 ([paired-computers.md](paired-computers.md#tools-back-to-the-server), [api.md](api.md#post-nodemcp)).
 The CLI there holds a token of the computer's own relay (`127.0.0.1`), which sends the call on with the
 server's token, which the CLI never holds.

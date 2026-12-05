@@ -95,6 +95,17 @@ type Definition struct {
 	NoToken          bool            `json:"no_token,omitempty"`
 }
 
+type approvalKey struct{}
+
+func WithApproval(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, approvalKey{}, id)
+}
+
+func ApprovalOf(ctx context.Context) string {
+	id, _ := ctx.Value(approvalKey{}).(string)
+	return id
+}
+
 func (d Definition) Offered(withBrowser, tokens bool) bool {
 	return !d.NoMCP && (withBrowser || !d.ConversationOnly) && (!tokens || !d.NoToken)
 }
@@ -222,6 +233,18 @@ type Caller struct {
 	User         int64
 	Token        string
 	Conversation int64
+	Last         Rechecker
+}
+
+type Rechecker interface {
+	Recheck(ctx context.Context) error
+}
+
+func (c *call) last(ctx context.Context) error {
+	if c.Last == nil {
+		return nil
+	}
+	return c.Last.Recheck(ctx)
 }
 
 type call struct {
@@ -322,7 +345,11 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 	if t == nil {
 		return nil, &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
 	}
-	res, err := t(ctx, &call{Caller: c}, args)
+	k := &call{Caller: c}
+	if err := k.last(ctx); err != nil {
+		return nil, s.refusal(ctx, name, err)
+	}
+	res, err := t(ctx, k, args)
 	if err != nil {
 		return nil, s.refusal(ctx, name, err)
 	}

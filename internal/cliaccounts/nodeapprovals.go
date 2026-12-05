@@ -1,0 +1,447 @@
+package cliaccounts
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"taskto.ai/taskto/internal/agenttools"
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/cliworker"
+)
+
+const (
+	approvalPrefix    = "na_"
+	approvalLife      = 20 * time.Minute
+	approvalKeep      = time.Hour
+	maxPendingPerTurn = 8
+
+	maxQuestionsPerTurn  = 128
+	maxQuestionsToReturn = 32
+)
+
+var (
+	nodeQuestionWindow = 5 * time.Second
+	maxPendingPerUser  = 32
+)
+
+func approvalRequired(id string) *agenttools.Refusal {
+	return &agenttools.Refusal{Status: http.StatusConflict, Code: apierr.CodeNodeToolApproval, Params: apierr.Params{"approval": id},
+		Message: "this tool changes something, and a change made from a computer's turn waits for its owner's approval (approval: " + id + ")"}
+}
+
+func approvalRefused(message string) *agenttools.Refusal {
+	return &agenttools.Refusal{Status: http.StatusForbidden, Code: apierr.CodeNodeToolApprovalRefused, Message: message}
+}
+
+var (
+	errApprovalNotValid = approvalRefused("the owner's approval for this call is not valid any more: the call did not run")
+	errApprovalBusy     = approvalRefused("too many questions are waiting for the owner: the call did not run")
+	errApprovalShape    = approvalRefused("the arguments of this call are not one object the owner can be shown: the call did not run")
+)
+
+func approvalHash(name string, args json.RawMessage) string {
+	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "%d|%s|", len(name), name)
+	_, _ = h.Write(args)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func newApprovalID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return approvalPrefix + hex.EncodeToString(b[:]), nil
+}
+
+func isApprovalID(id string) bool { return strings.HasPrefix(id, approvalPrefix) }
+
+func argumentObject(args json.RawMessage) (map[string]json.RawMessage, bool) {
+	if len(bytes.TrimSpace(args)) == 0 {
+		return map[string]json.RawMessage{}, true
+	}
+	d := json.NewDecoder(bytes.NewReader(args))
+	var object map[string]json.RawMessage
+	if d.Decode(&object) != nil || object == nil {
+		return nil, false
+	}
+	return object, true
+}
+
+var targetKeys = []string{"destination_space_id", "space_id"}
+
+type rower interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func approvalTargets(ctx context.Context, q rower, object map[string]json.RawMessage) (string, error) {
+	var parts []string
+	for _, key := range targetKeys {
+		raw, ok := object[key]
+		if !ok {
+			continue
+		}
+		var id int64
+		if json.Unmarshal(raw, &id) != nil {
+			parts = append(parts, key+"=?")
+			continue
+		}
+		var generation int64
+		err := q.QueryRowContext(ctx, `SELECT generation FROM spaces WHERE id = ?`, id).Scan(&generation)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return "", err
+		}
+		parts = append(parts, fmt.Sprintf("%s=%d:%d", key, id, generation))
+	}
+	return strings.Join(parts, ";"), nil
+}
+
+func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name string, args json.RawMessage, approval string) (agenttools.Caller, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return agenttools.Caller{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := s.clock().UnixMilli()
+	a, err := s.admitNodeCall(ctx, tx, c, now)
+	if err != nil {
+		return agenttools.Caller{}, err
+	}
+	object, shaped := argumentObject(args)
+	if approval == "" && a.permissions == "allow_all" {
+		a.caller.Last = s.recheckChange(c, "", "")
+		return a.caller, nil
+	}
+	if !shaped {
+		return agenttools.Caller{}, errApprovalShape
+	}
+	targets, err := approvalTargets(ctx, tx, object)
+	if err != nil {
+		return agenttools.Caller{}, err
+	}
+	hash := approvalHash(name, args)
+	if approval != "" {
+		if err := claimApproval(ctx, tx, c, approval, name, hash, targets, now); err != nil {
+			return agenttools.Caller{}, err
+		}
+		if err := tx.Commit(); err != nil {
+			return agenttools.Caller{}, err
+		}
+		a.caller.Last = s.recheckChange(c, approval, hash)
+		return a.caller, nil
+	}
+	id, err := askApproval(ctx, tx, c, name, hash, targets, object, now)
+	if err != nil {
+		return agenttools.Caller{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return agenttools.Caller{}, err
+	}
+	return agenttools.Caller{}, approvalRequired(id)
+}
+
+type changeCheck struct {
+	s        *Service
+	c        nodeToolsClaims
+	approval string
+	hash     string
+}
+
+func (s *Service) recheckChange(c nodeToolsClaims, approval, hash string) *changeCheck {
+	return &changeCheck{s: s, c: c, approval: approval, hash: hash}
+}
+
+func (k *changeCheck) Recheck(ctx context.Context) error {
+	tx, err := k.s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	a, err := k.s.admitNodeCall(ctx, tx, k.c, k.s.clock().UnixMilli())
+	if err != nil {
+		return err
+	}
+	if k.approval == "" {
+		if a.permissions != "allow_all" {
+			return errApprovalNotValid
+		}
+		return nil
+	}
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM node_tool_approvals WHERE id = ? AND execution = ? AND args_hash = ? AND state = 'used'`,
+		k.approval, k.c.Execution, k.hash).Scan(new(int))
+	if errors.Is(err, sql.ErrNoRows) {
+		return errApprovalNotValid
+	}
+	return err
+}
+
+const claimApprovalQuery = `UPDATE node_tool_approvals SET state = 'used'
+	WHERE id = ? AND state = 'allowed' AND execution = ? AND user_id = ? AND conversation_id = ? AND tool = ?
+		AND args_hash = ? AND targets = ? AND expires_at > ?
+		AND EXISTS (SELECT 1 FROM node_turn_live t WHERE t.execution = node_tool_approvals.execution
+			AND t.deadline_at > ? AND t.tools_nonce = ?)`
+
+func claimApproval(ctx context.Context, tx *sql.Tx, c nodeToolsClaims, id, name, hash, targets string, now int64) error {
+	res, err := tx.ExecContext(ctx, claimApprovalQuery, id, c.Execution, c.User, c.Conversation, name, hash, targets, now, now, c.Nonce)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		if err != nil {
+			return err
+		}
+		return errApprovalNotValid
+	}
+	return nil
+}
+
+const (
+	retireExpiredQuery = `UPDATE node_tool_approvals SET state = 'expired'
+		WHERE execution = ? AND state IN ('pending', 'allowed') AND expires_at <= ?`
+	pruneApprovalsQuery = `DELETE FROM node_tool_approvals WHERE user_id = ? AND expires_at < ?`
+	liveQuestionQuery   = `SELECT id FROM node_tool_approvals
+		WHERE execution = ? AND args_hash = ? AND targets = ? AND state IN ('pending', 'allowed') AND expires_at > ?`
+	askApprovalQuery = `INSERT INTO node_tool_approvals
+		(id, execution, user_id, conversation_id, tool, args_hash, targets, summary, state, created_at, expires_at)
+		SELECT ?, t.execution, t.user_id, t.conversation_id, ?, ?, ?, ?, 'pending', ?, min(?, t.deadline_at)
+		FROM node_turn_live t
+		WHERE t.execution = ? AND t.node_id = ? AND t.tools_nonce = ? AND t.deadline_at > ? AND t.user_id = ?
+			AND t.workspace_id = ? AND t.conversation_id = ?
+			AND (SELECT count(*) FROM node_tool_approvals WHERE execution = t.execution AND state = 'pending' AND expires_at > ?) < ?
+			AND (SELECT count(*) FROM node_tool_approvals WHERE user_id = t.user_id AND state = 'pending' AND expires_at > ?) < ?
+			AND (SELECT count(*) FROM node_tool_approvals WHERE execution = t.execution) < ?`
+)
+
+func askApproval(ctx context.Context, tx *sql.Tx, c nodeToolsClaims, name, hash, targets string, object map[string]json.RawMessage, now int64) (string, error) {
+	if _, err := tx.ExecContext(ctx, retireExpiredQuery, c.Execution, now); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, pruneApprovalsQuery, c.User, now-approvalKeep.Milliseconds()); err != nil {
+		return "", err
+	}
+	var id string
+	err := tx.QueryRowContext(ctx, liveQuestionQuery, c.Execution, hash, targets, now).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	summary, shown := approvalSummary(object, hash)
+	if !shown {
+		return "", errApprovalShape
+	}
+	if id, err = newApprovalID(); err != nil {
+		return "", err
+	}
+	res, err := tx.ExecContext(ctx, askApprovalQuery, id, name, hash, targets, summary, now, now+approvalLife.Milliseconds(),
+		c.Execution, c.Node, c.Nonce, now, c.User, c.Workspace, c.Conversation,
+		now, maxPendingPerTurn, now, maxPendingPerUser, maxQuestionsPerTurn)
+	if err != nil {
+		return "", err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		if err != nil {
+			return "", err
+		}
+		return "", errApprovalBusy
+	}
+	return id, nil
+}
+
+func (s *Service) NodeApproval(ctx context.Context, node int64, token, id string) (string, error) {
+	c, ok := s.readNodeToolsToken(token)
+	if !ok || c.Node != node || !isApprovalID(id) {
+		return "", errNodeToolsRefused
+	}
+	var state string
+	var expires int64
+	now := s.clock().UnixMilli()
+	err := s.db.QueryRowContext(ctx, `SELECT p.state, p.expires_at `+nodeAdmissionJoins+`
+		JOIN node_tool_approvals p ON p.execution = t.execution AND p.user_id = t.user_id
+		WHERE p.id = ? AND `+nodeAdmissionWhere,
+		id, c.Execution, c.Node, c.Nonce, now, c.Deadline, c.User, c.Workspace, c.Conversation, c.Identity).Scan(&state, &expires)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errNodeToolsRefused
+	}
+	if err != nil {
+		return "", err
+	}
+	if (state == "pending" || state == "allowed") && expires <= now {
+		return "expired", nil
+	}
+	return state, nil
+}
+
+const serverQuestionsQuery = `SELECT a.id, a.tool, a.summary, a.created_at, t.turn_id, t.attempt, t.cli
+	FROM node_tool_approvals a JOIN node_turn_live t ON t.execution = a.execution
+	WHERE a.user_id = ? AND a.conversation_id = ? AND a.state = 'pending' AND a.expires_at > ? AND t.deadline_at > ?
+	ORDER BY a.created_at, a.id LIMIT ?`
+
+func (s *Service) serverQuestions(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, error) {
+	now := s.clock().UnixMilli()
+	rows, err := s.db.QueryContext(ctx, serverQuestionsQuery, user, conversation, now, now, maxQuestionsToReturn)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []cliworker.PermissionRequest
+	for rows.Next() {
+		var q cliworker.PermissionRequest
+		var cli string
+		var asked int64
+		var turn nodeRow
+		if err := rows.Scan(&q.ID, &q.Tool, &q.Input, &asked, &turn.turnID, &turn.attempt, &cli); err != nil {
+			return nil, err
+		}
+		turn.execution = executionOf(turn.turnID, turn.attempt)
+		q.Turn, q.CLI, q.AskedAt = turn.wire(), cliworker.CLI(cli), time.UnixMilli(asked)
+		out = append(out, q)
+	}
+	return out, rows.Err()
+}
+
+const answerApprovalQuery = `UPDATE node_tool_approvals SET state = ?
+	WHERE id = ? AND user_id = ? AND conversation_id = ? AND state = 'pending' AND expires_at > ?
+		AND EXISTS (SELECT 1 FROM node_turn_live t WHERE t.execution = node_tool_approvals.execution AND t.deadline_at > ?)`
+
+func (s *Service) answerApproval(ctx context.Context, user, conversation int64, id string, allow bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := s.clock().UnixMilli()
+	state := "denied"
+	if allow {
+		state = "allowed"
+	}
+	res, err := tx.ExecContext(ctx, answerApprovalQuery, state, id, user, conversation, now, now)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		if err != nil {
+			return err
+		}
+		return cliworker.ErrNoPermission
+	}
+	return tx.Commit()
+}
+
+const (
+	summaryBudget = 2048
+	summaryTail   = 80
+	maxShownKeys  = 16
+	maxValueShare = 200
+	minValueShare = 24
+	keyShare      = 48
+	lineOverhead  = 72
+)
+
+var contentKeys = map[string]bool{"content": true, "body": true, "prompt": true, "message": true, "definition": true, "board": true, "context": true}
+
+func approvalSummary(object map[string]json.RawMessage, hash string) (string, bool) {
+	if len(object) > maxShownKeys {
+		return "", false
+	}
+	var scalars, content []string
+	for key, raw := range object {
+		if isScalar(raw) && !contentKeys[key] {
+			scalars = append(scalars, key)
+		} else {
+			content = append(content, key)
+		}
+	}
+	sort.Strings(scalars)
+	sort.Strings(content)
+	budget := summaryBudget - summaryTail
+	share := maxValueShare
+	if len(scalars) > 0 {
+		share = min(max(budget/2/len(scalars)-lineOverhead, minValueShare), maxValueShare)
+	}
+	var b strings.Builder
+	hidden := 0
+	line := func(key string, raw json.RawMessage, limit int) {
+		name, _ := fit(key, keyShare)
+		value, cut := shown(raw, limit)
+		text := name + ": " + value
+		if cut > 0 {
+			text += fmt.Sprintf("…(+%d bytes)", cut)
+		}
+		text += "\n"
+		if b.Len()+len(text) > budget {
+			hidden += len(raw)
+			return
+		}
+		b.WriteString(text)
+	}
+	for _, key := range scalars {
+		line(key, object[key], share)
+	}
+	for i, key := range content {
+		left := budget - b.Len()
+		line(key, object[key], max(left/(len(content)-i)-keyShare-lineOverhead, minValueShare))
+	}
+	if hidden > 0 {
+		fmt.Fprintf(&b, "(%d more bytes of arguments not shown)\n", hidden)
+	}
+	b.WriteString("args sha256: " + hash[:8])
+	return b.String(), true
+}
+
+func isScalar(raw json.RawMessage) bool {
+	t := bytes.TrimSpace(raw)
+	return len(t) > 0 && t[0] != '{' && t[0] != '['
+}
+
+func shown(raw json.RawMessage, limit int) (string, int) {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var v any
+	if d.Decode(&v) != nil {
+		return fit("?", limit)
+	}
+	if text, ok := v.(string); ok {
+		return fit(text, limit)
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		return fit("?", limit)
+	}
+	text := string(out)
+	if len(text) > limit {
+		return strconv.QuoteToGraphic(text[:limit]), len(text) - limit
+	}
+	return text, 0
+}
+
+func fit(text string, limit int) (string, int) {
+	var b strings.Builder
+	b.WriteByte('"')
+	used := 0
+	for _, r := range text {
+		piece := strconv.QuoteToGraphic(string(r))
+		piece = piece[1 : len(piece)-1]
+		if b.Len()-1+len(piece) > limit {
+			break
+		}
+		b.WriteString(piece)
+		used += utf8.RuneLen(r)
+	}
+	b.WriteByte('"')
+	return b.String(), len(text) - used
+}
