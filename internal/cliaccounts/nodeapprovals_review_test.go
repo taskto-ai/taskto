@@ -200,3 +200,45 @@ func TestAnApprovalIsForTheDocumentAsItWasNotOneRemovedAndMadeAgain(t *testing.T
 		})
 	}
 }
+
+func (c *computerTools) recordRemoval(path string) {
+	c.t.Helper()
+	c.exec(`INSERT INTO document_removals (space_id, space_generation, path) SELECT id, generation, ? FROM spaces WHERE id = ?`, path, c.space)
+}
+
+func TestEveryRemovalOfAPathChangesWhatAnApprovalIsFor(t *testing.T) {
+	version := strings.Repeat("0", 40)
+	t.Run("the source of a move", func(t *testing.T) {
+		c := newComputerTools(t)
+		admit := c.admit(c.token, c.n.id)
+		call := c.docCall("move_doc", map[string]any{"space_id": c.space, "from": "src.md", "to": "dst.md", "base_version": version})
+		id := c.allowed(admit, call)
+		c.recordRemoval("src.md")
+		c.runWith(admit, call, id)
+		if c.state(id) == "used" {
+			t.Fatal("an approval was used after its source was removed")
+		}
+	})
+	t.Run("a second removal", func(t *testing.T) {
+		c := newComputerTools(t)
+		admit := c.admit(c.token, c.n.id)
+		call := c.docCall("delete_doc", map[string]any{"space_id": c.space, "path": "twice.md", "base_version": version})
+		c.recordRemoval("twice.md")
+		id := c.allowed(admit, call)
+		c.recordRemoval("twice.md")
+		c.runWith(admit, call, id)
+		if c.state(id) == "used" {
+			t.Fatal("an approval was used after a second removal of its path")
+		}
+	})
+	t.Run("a removal after the claim", func(t *testing.T) {
+		c := newComputerTools(t)
+		plain := c.admit(c.token, c.n.id)
+		call := c.docCall("delete_doc", map[string]any{"space_id": c.space, "path": "late.md", "base_version": version})
+		id := c.allowed(plain, call)
+		admit, _ := c.changeAfterAdmission(plain, 1, func() { c.recordRemoval("late.md") })
+		if w := c.postApproved(admit, call, id); !c.refusedAfterCheck(w) {
+			t.Fatalf("the call ran after its path was removed: %d %s", w.Code, w.Body)
+		}
+	})
+}
