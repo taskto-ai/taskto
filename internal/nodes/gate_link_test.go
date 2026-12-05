@@ -369,7 +369,7 @@ func TestTheGatePinsOnceAndAChangedRecordEndsItBeforeAnyCallToTheServer(t *testi
 	}
 }
 
-func TestTheWaitGrowsAcrossShortTunnelsAndResetsOnlyAfterAStableOneMeasuredToTheEndOfTheCopy(t *testing.T) {
+func TestTheWaitAfterATunnelEndsIsTheShortestWhateverTheEarlierWaitsWere(t *testing.T) {
 	r := newGateRig(t, time.Hour, linkLimits{})
 	r.dials <- dialResult{err: errTunnelRefused}
 	r.start()
@@ -404,7 +404,7 @@ func TestTheWaitGrowsAcrossShortTunnelsAndResetsOnlyAfterAStableOneMeasuredToThe
 	waitFor(4)
 	endAfter(10*time.Second, 0)
 	waitFor(5)
-	want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, time.Second, 2 * time.Second}
+	want := []time.Duration{time.Second, time.Second, time.Second, time.Second, time.Second}
 	got := r.waits.durations()
 	if len(got) < len(want) {
 		t.Fatalf("waits %v", got)

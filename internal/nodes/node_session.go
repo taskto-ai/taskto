@@ -248,7 +248,14 @@ func (s *nodeStream) end(announce bool) {
 }
 
 func serveNodeTunnels(ctx context.Context, link net.Conn, handler http.Handler, hook func(*NodeLink), limits linkLimits) error {
+	return serveNodeTunnelsWith(ctx, link, handler, nil, hook, limits)
+}
+
+func serveNodeTunnelsWith(ctx context.Context, link net.Conn, handler http.Handler, attach, hook func(*NodeLink), limits linkLimits) error {
 	n := newNodeLink(link, limits)
+	if attach != nil {
+		attach(n)
+	}
 	var servers sync.WaitGroup
 	readEnd := make(chan error, 1)
 	go func() { readEnd <- n.readLoop(handler, &servers) }()

@@ -50,6 +50,7 @@ type NodeMode struct {
 	WorkDir         string
 	AllowUnprompted bool
 	Relay           ToolRelay
+	Trust           func(path string) string
 	Now             func() time.Time
 	Grace           time.Duration
 	Timer           func(time.Duration) (<-chan time.Time, func())

@@ -30,6 +30,9 @@ func runNodeGate(args []string) error {
 		if opts, err = withNodeBrowser(opts, nodeStateDir); err != nil {
 			return err
 		}
+		if opts, err = withNodeCLI(opts, nodeStateDir); err != nil {
+			return err
+		}
 		nodes.NodeVersion = version
 		return nodeRunEntry(opts)
 	}
@@ -61,11 +64,24 @@ func parseNodeRun(args []string) (nodes.NodeOptions, error) {
 	var chromes chromePaths
 	flags.Var(&chromes, "chrome", "the Chrome to drive")
 	lan := flags.Bool("allow-lan", false, "let the browser reach private addresses")
+	var workdirs chromePaths
+	flags.Var(&workdirs, "workdir", "the folder the conversations' working folders are made in")
+	unprompted := flags.Bool("allow-unprompted", false, "let a conversation's CLI run without asking")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
-		return nodes.NodeOptions{}, errors.New("usage: taskto node run [--chrome <path>] [--allow-lan]")
+		return nodes.NodeOptions{}, errors.New("usage: taskto node run [--chrome <path>] [--allow-lan] [--workdir <path>] [--allow-unprompted]")
 	}
 	if len(chromes) > 1 {
 		return nodes.NodeOptions{}, errors.New("--chrome is given once")
+	}
+	if len(workdirs) > 1 || (len(workdirs) == 1 && workdirs[0] == "") {
+		return nodes.NodeOptions{}, errors.New("--workdir is given once, with a path")
+	}
+	workdir := ""
+	for _, given := range workdirs {
+		if err := nodes.ValidNodeWorkDir(given); err != nil {
+			return nodes.NodeOptions{}, err
+		}
+		workdir = given
 	}
 	chrome := ""
 	for _, given := range chromes {
@@ -77,7 +93,9 @@ func parseNodeRun(args []string) (nodes.NodeOptions, error) {
 		}
 		chrome = given
 	}
-	return nodes.NodeOptions{Chrome: chrome, AllowLAN: *lan}, nil
+	given := false
+	flags.Visit(func(f *flag.Flag) { given = given || f.Name == "allow-unprompted" })
+	return nodes.NodeOptions{Chrome: chrome, AllowLAN: *lan, WorkDir: workdir, AllowUnprompted: *unprompted, UnpromptedGiven: given}, nil
 }
 
 type chromePaths []string

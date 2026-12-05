@@ -516,6 +516,14 @@ type NodeDirectory interface {
 
 func (s *Service) SetNodes(d NodeDirectory) { s.nodes = d }
 
+func (s *Service) Placing() bool { return s.nodes != nil }
+
+func (s *Service) Reaping() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reaping
+}
+
 const rowColumns = `id, cli, slot, label, state, auth_method, limits, limits_at, shared_account_id, created_at, node_id, generation`
 
 func scanRow(sc interface{ Scan(...any) error }) (row, error) {

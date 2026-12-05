@@ -100,7 +100,7 @@ func (w *Worker) startNodeAt(ctx context.Context, arrived time.Time, spec NodeTu
 	if err := ns.access(a); err != nil && !errors.Is(err, errUnbound) {
 		return false, err
 	}
-	if w.cfg.Bins[spec.CLI] == "" {
+	if w.bin(spec.CLI) == "" {
 		return false, ErrUnavailable
 	}
 	if ns.stoppedBefore(tombKey{spec.User, spec.ID}) {

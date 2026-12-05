@@ -34,14 +34,22 @@ type NodeOptions struct {
 	State    string
 	Chrome   string
 	AllowLAN bool
+
+	WorkDir         string
+	AllowUnprompted bool
+	UnpromptedGiven bool
+
 	Browsers NodeBrowserFactory
 	Display  func() ([]string, error)
 	Turns    http.Handler
 	Link     func(*NodeLink)
 	Health   func(context.Context) cliworker.NodeHealth
+	CLI      NodeCLIFactory
+	Sweep    func() error
 
 	HomeState string
 
+	attach       func(*NodeLink)
 	watchSignals bool
 	stopLimit    time.Duration
 	linkLimits   linkLimits
@@ -67,6 +75,15 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 	if err != nil {
 		_ = link.Close()
 		return err
+	}
+	if o.CLI != nil && o.Account.Valid() {
+		cli, err := o.CLI(o.Account)
+		if err != nil {
+			_ = link.Close()
+			return err
+		}
+		defer cli.Close()
+		o.Turns, o.Health, o.attach = cli.Handler, cli.Health, cli.Attach
 	}
 	if o.Browsers == nil || !o.Account.Valid() {
 		if o.Chrome != "" || o.AllowLAN {
@@ -130,7 +147,7 @@ func (o NodeOptions) serveTunnels(ctx context.Context, link net.Conn, handler ht
 			}
 		}
 	}
-	return serveNodeTunnels(ctx, link, handler, hook, o.linkLimits)
+	return serveNodeTunnelsWith(ctx, link, handler, o.attach, hook, o.linkLimits)
 }
 
 func nodeReason(b browser.Browsers, display func() ([]string, error)) func(context.Context, browser.Kind) string {
