@@ -23,6 +23,7 @@ import (
 )
 
 const (
+	connectBodyWait   = 10 * time.Second
 	tunnelHealthLimit = 4 << 10
 	tunnelHealthWait  = 5 * time.Second
 	tunnelPoll        = 5 * time.Second
@@ -124,14 +125,22 @@ func (s *Service) alive(ctx context.Context, node, user int64) bool {
 
 func (s *Service) EndUser(user int64) {
 	s.RevokeHome(user)
-	for _, e := range s.reg.ForUser(user) {
-		_ = e.Close()
-	}
+	closeAll(s.reg.LoseUser(user))
 }
 
 func (s *Service) EndNodes(nodes []int64) {
-	for _, node := range nodes {
-		_ = s.reg.CloseNode(node)
+	closeAll(s.reg.LoseNodes(nodes))
+}
+
+func (s *Service) endLostNode(node int64, lost bool) {
+	if lost {
+		s.EndNodes([]int64{node})
+	}
+}
+
+func closeAll(entries []*Reservation) {
+	for _, e := range entries {
+		_ = e.Close()
 	}
 }
 
@@ -272,6 +281,18 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			return
 		}
 		defer s.work.Done()
+		stamp := s.reg.Stamp()
+		if stamp == nil {
+			apierr.Write(w, http.StatusTooManyRequests, apierr.CodeBadRequest, "busy")
+			return
+		}
+		owned := false
+		defer func() {
+			if !owned {
+				stamp.Release()
+			}
+		}()
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(s.bodyWait))
 		node, user, identity, ok := s.nodeRequest(w, r, limit, true)
 		if !ok {
 			return
@@ -291,12 +312,18 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			apierr.Write(w, http.StatusUpgradeRequired, apierr.CodeNodeProtocol, "unsupported protocol")
 			return
 		}
-		entry, ticket, err := s.reserve(r.Context(), node, user, identity)
+		entry, ticket, err := s.reserve(r.Context(), node, user, identity, stamp)
 		if err != nil {
 			nodeFail(w, err)
 			return
 		}
+		owned = true
 		s.at("reserved")
+		if !entry.Open() {
+			_ = entry.Release()
+			nodeFail(w, ErrRefused)
+			return
+		}
 		addr, _ := clientAddr(r)
 		if err := s.touch(r.Context(), node, user, addr); err != nil {
 			_ = entry.Close()
@@ -305,6 +332,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 		}
 		s.at("touched")
 		if !entry.Open() {
+			_ = entry.Release()
 			nodeFail(w, ErrRefused)
 			return
 		}
@@ -375,6 +403,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			release()
 			if !ok {
 				_ = conn.Close()
+				_ = entry.Release()
 				return
 			}
 			select {
@@ -469,7 +498,7 @@ func (s *Service) nodeRequest(w http.ResponseWriter, r *http.Request, limit *rat
 	return node, user, identity, true
 }
 
-func (s *Service) reserve(ctx context.Context, node, user int64, identity string) (*Reservation, string, error) {
+func (s *Service) reserve(ctx context.Context, node, user int64, identity string, stamp *Stamp) (*Reservation, string, error) {
 	var replace *Reservation
 	if current := s.reg.Current(node); current != nil {
 		cc := current.Client()
@@ -478,7 +507,7 @@ func (s *Service) reserve(ctx context.Context, node, user int64, identity string
 		}
 		replace = current
 	}
-	return s.reg.ReserveFor(node, user, identity, replace)
+	return s.reg.ReserveStamped(node, user, identity, replace, stamp)
 }
 
 func (s *Service) serve(base context.Context, e *Reservation) {
@@ -520,7 +549,7 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 	}
 	health := make(chan healthResult, 1)
 	go func() {
-		home, err := fetchNodeHealth(ctx, &NodeClient{conn: cc, identity: e.identity}, s.health)
+		home, err := fetchNodeHealth(ctx, &NodeClient{conn: cc, identity: e.identity, res: e}, s.health)
 		health <- healthResult{home, err}
 	}()
 	tick := time.NewTicker(s.poll)
@@ -529,6 +558,7 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 	for {
 		select {
 		case result := <-health:
+			s.at("publishing")
 			if result.err != nil || !e.setClient(cc, result.home) {
 				return
 			}

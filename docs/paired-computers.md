@@ -551,10 +551,34 @@ that person's tunnels again from the database (`Service.Recheck`) and close the 
 node no longer serves any workspace, whose owner is disabled or being deleted or whose row is gone;
 a read that fails closes the tunnel too, since a failed read gives no evidence of access. A
 password change, a sign-in or a refused request calls nothing. These ends are at once; the five-second
-read stays as the backstop. What is **not** covered: an access lost and given back between the commit and
-the hook's read, for a membership or a grant (the account events end the tunnel anyway), and a
-`POST /node/connect` or `GET /node/tunnel` authenticated just before a loss, which the conditional write
-after the reservation and the join's registry checks already fence.
+read stays as the backstop.
+
+**The loss cutoff: a connection that started before a loss is never usable after it.** The
+registry numbers the losses it is told of. A `POST /node/connect` takes a *stamp* (the current
+number) before it reads the database, and its reservation keeps the stamp through the ticket, the
+join and the first health answer. The stamp is checked under the registry's lock when the reservation
+is made (before the tunnel it would replace is touched, and again after that one closed), before the
+connect writes the connection's time and before it answers, when the ticket is joined and when the
+health answer would publish the tunnel; a stamp older than a loss of its person or its computer
+refuses there, even when the access came back in between (an account enabled again, a workspace
+granted again), and the gate retries. The stamp is released exactly once, by whichever comes first: the
+publication, the end or expiry of the reservation, the shutdown, or the connect that reserved nothing.
+The loss is recorded **inside the transaction that causes it**, before its commit
+(`auth.OnNodesLosing`), so no gap between the commit and the hook lets an older stamp through; a
+transaction that rolls back costs one spurious retry and nothing else. Its scope is the
+transaction's: a disabled account or a requested deletion is the person's (every computer of theirs);
+a removed computer, the computers that lost their **last** workspace (member removal and the admins'
+switch carry their ids from the transaction, computers that are not connected included) and the
+owner's own change that leaves a computer nothing (a committed change from some workspace to none,
+never a second empty one) are those computers'. After the commit the entries of that scope are
+marked lost under the same lock, so a tunnel being closed is already offline and a client taken
+before refuses to dispatch, and are then closed by object, so a slow close never ends a newer
+reservation. At most 4096 stamps are open (a connect past it is `429`; a connect has 10 seconds to send
+its body) and at most 4096 cutoffs are kept (they are dropped once no older stamp is open); past that
+bound the table is emptied and every older stamp is refused, the one case that is not scoped to the
+loss, which costs those connects one retry. What is **not** covered: a home connection's stream
+that is already waiting on its grant when the last workspace goes and comes back (the home
+connection's own check), and the account events that end the tunnel anyway.
 
 **Leaving one workspace of several.** The tunnel belongs to the node and the person; the
 workspaces are what it may serve. When a person whose node serves workspaces A and B leaves A (or an

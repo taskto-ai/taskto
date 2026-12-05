@@ -243,7 +243,7 @@ func TestASetReadAsNoAdditionThatMeetsAnOffWorkspaceIsTheSwitchNotThePassword(t 
 				mustExec(t, f.raw, `UPDATE workspaces SET nodes='off' WHERE id=2`)
 			}
 			err := f.s.write(t.Context(), func(tx *sql.Tx) error {
-				return f.s.setWorkspacesIn(t.Context(), tx, 1, n.NodeID, []int64{1, 2, 3}, false)
+				return discardLost(f.s.setWorkspacesIn(t.Context(), tx, 1, n.NodeID, []int64{1, 2, 3}, false))
 			})
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err %v, want %v", err, tc.want)
@@ -272,7 +272,7 @@ func TestASetReadAsNoAdditionIsRefusedForTheFirstWorkspaceThatCannotBeAddedWhate
 			mustExec(t, f.raw, `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=1`, n.NodeID)
 			tc.setup(t, f)
 			err := f.s.write(t.Context(), func(tx *sql.Tx) error {
-				return f.s.setWorkspacesIn(t.Context(), tx, 1, n.NodeID, []int64{1, 2, 3}, false)
+				return discardLost(f.s.setWorkspacesIn(t.Context(), tx, 1, n.NodeID, []int64{1, 2, 3}, false))
 			})
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err %v, want %v", err, tc.want)

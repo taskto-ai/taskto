@@ -59,3 +59,23 @@ func dropNodes(ctx context.Context, tx *sql.Tx, workspace, admin int64) ([]int64
 	}
 	return ended, nil
 }
+
+func lastGrants(ctx context.Context, tx *sql.Tx, workspace, user int64) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT g.node_id FROM node_workspaces g
+		WHERE g.workspace_id = ? AND g.user_id = ?
+		AND NOT EXISTS (SELECT 1 FROM node_workspaces o WHERE o.node_id = g.node_id AND o.workspace_id <> g.workspace_id)
+		ORDER BY g.node_id`, workspace, user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var nodes []int64
+	for rows.Next() {
+		var node int64
+		if err := rows.Scan(&node); err != nil {
+			return nil, err
+		}
+		nodes = append(nodes, node)
+	}
+	return nodes, rows.Err()
+}

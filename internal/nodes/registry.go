@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 )
@@ -20,12 +21,18 @@ var (
 	errNodeNoWorkspaces = errors.New("nodes: no workspace")
 )
 
+var errNodeLost = errors.New("nodes: the computer lost its access")
+
 type NodeClient struct {
 	conn     *http.ClientConn
 	identity string
+	res      *Reservation
 }
 
 func (c *NodeClient) RoundTrip(req *http.Request) (*http.Response, error) {
+	if c.res != nil && c.res.isLost() {
+		return nil, errNodeLost
+	}
 	req = req.Clone(req.Context())
 	if req.Header == nil {
 		req.Header = make(http.Header)
@@ -36,16 +43,30 @@ func (c *NodeClient) RoundTrip(req *http.Request) (*http.Response, error) {
 
 const tunnelTicketLifetime = 30 * time.Second
 const maxTunnelReservations = 1024
+const maxOpenStamps = 4096
+const maxCutoffs = 4096
 
 type Registry struct {
 	mu       sync.Mutex
 	entries  map[int64]*Reservation
 	closed   bool
 	lifetime time.Duration
+	seq      uint64
+	floor    uint64
+	open     map[*Stamp]struct{}
+	cutUser  map[int64]uint64
+	cutNode  map[int64]uint64
+}
+
+type Stamp struct {
+	registry *Registry
+	seq      uint64
 }
 
 type Reservation struct {
 	registry *Registry
+	stamp    *Stamp
+	lost     bool
 	node     int64
 	user     int64
 	identity string
@@ -63,7 +84,104 @@ type Reservation struct {
 }
 
 func NewRegistry() *Registry {
-	return &Registry{entries: make(map[int64]*Reservation), lifetime: tunnelTicketLifetime}
+	return &Registry{entries: make(map[int64]*Reservation), lifetime: tunnelTicketLifetime,
+		open: make(map[*Stamp]struct{}), cutUser: make(map[int64]uint64), cutNode: make(map[int64]uint64)}
+}
+
+func (r *Registry) Stamp() *Stamp {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed || len(r.open) >= maxOpenStamps {
+		return nil
+	}
+	st := &Stamp{registry: r, seq: r.seq}
+	r.open[st] = struct{}{}
+	return st
+}
+
+func (st *Stamp) Release() {
+	if st == nil {
+		return
+	}
+	st.registry.mu.Lock()
+	defer st.registry.mu.Unlock()
+	st.registry.releaseLocked(st)
+}
+
+func (r *Registry) releaseLocked(st *Stamp) {
+	if st == nil {
+		return
+	}
+	delete(r.open, st)
+	if len(r.open) == 0 {
+		clear(r.cutUser)
+		clear(r.cutNode)
+		return
+	}
+	oldest := ^uint64(0)
+	for open := range r.open {
+		oldest = min(oldest, open.seq)
+	}
+	for _, cuts := range []map[int64]uint64{r.cutUser, r.cutNode} {
+		for key, at := range cuts {
+			if at <= oldest {
+				delete(cuts, key)
+			}
+		}
+	}
+}
+
+func (r *Registry) NoteLoss(user int64, nodes ...int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.open) == 0 {
+		return
+	}
+	r.seq++
+	if user != 0 {
+		r.cutUser[user] = r.seq
+	}
+	for _, node := range nodes {
+		r.cutNode[node] = r.seq
+	}
+	if len(r.cutUser)+len(r.cutNode) > maxCutoffs {
+		clear(r.cutUser)
+		clear(r.cutNode)
+		r.floor = r.seq
+	}
+}
+
+func (r *Registry) staleLocked(st *Stamp, node, user int64) bool {
+	return st != nil && (r.floor > st.seq || r.cutUser[user] > st.seq || r.cutNode[node] > st.seq)
+}
+
+func (r *Registry) loseLocked(match func(*Reservation) bool) []*Reservation {
+	var out []*Reservation
+	for _, e := range r.entries {
+		if match(e) {
+			e.lost = true
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (r *Registry) LoseUser(user int64) []*Reservation {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.loseLocked(func(e *Reservation) bool { return e.user == user })
+}
+
+func (r *Registry) LoseNodes(nodes []int64) []*Reservation {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.loseLocked(func(e *Reservation) bool { return slices.Contains(nodes, e.node) })
+}
+
+func (e *Reservation) isLost() bool {
+	e.registry.mu.Lock()
+	defer e.registry.mu.Unlock()
+	return e.lost
 }
 
 func (r *Registry) Reserve(node, user int64, replace *Reservation) (*Reservation, string, error) {
@@ -71,6 +189,10 @@ func (r *Registry) Reserve(node, user int64, replace *Reservation) (*Reservation
 }
 
 func (r *Registry) ReserveFor(node, user int64, identity string, replace *Reservation) (*Reservation, string, error) {
+	return r.ReserveStamped(node, user, identity, replace, nil)
+}
+
+func (r *Registry) ReserveStamped(node, user int64, identity string, replace *Reservation, stamp *Stamp) (*Reservation, string, error) {
 	var raw [16]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		return nil, "", err
@@ -86,7 +208,11 @@ func (r *Registry) ReserveFor(node, user int64, identity string, replace *Reserv
 		r.mu.Unlock()
 		return nil, "", ErrTunnelBusy
 	}
-	entry := &Reservation{registry: r, node: node, user: user, identity: identity, ticket: sha256.Sum256([]byte(ticket)), joined: make(chan struct{}), done: make(chan struct{})}
+	if r.staleLocked(stamp, node, user) {
+		r.mu.Unlock()
+		return nil, "", ErrRefused
+	}
+	entry := &Reservation{registry: r, stamp: stamp, node: node, user: user, identity: identity, ticket: sha256.Sum256([]byte(ticket)), joined: make(chan struct{}), done: make(chan struct{})}
 	if old == nil {
 		r.installLocked(entry)
 		r.mu.Unlock()
@@ -127,8 +253,8 @@ func (r *Registry) ForUser(user int64) []*Reservation {
 func (r *Registry) Client(user, node int64) *NodeClient {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if e := r.entries[node]; e != nil && e.user == user && !e.closing && e.client != nil {
-		return &NodeClient{conn: e.client, identity: e.identity}
+	if e := r.entries[node]; e != nil && e.user == user && !e.closing && !e.lost && e.client != nil {
+		return &NodeClient{conn: e.client, identity: e.identity, res: e}
 	}
 	return nil
 }
@@ -137,7 +263,7 @@ func (r *Registry) HomeRoute(user, node int64) (online, home bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	e := r.entries[node]
-	online = e != nil && e.user == user && !e.closing && e.client != nil
+	online = e != nil && e.user == user && !e.closing && !e.lost && e.client != nil
 	return online, online && e.home
 }
 
@@ -183,7 +309,7 @@ func (e *Reservation) Join(conn io.Closer) bool {
 	r := e.registry
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed || r.entries[e.node] != e || e.closing || e.conn != nil || !time.Now().Before(e.deadline) {
+	if r.closed || r.entries[e.node] != e || e.closing || e.lost || e.conn != nil || !time.Now().Before(e.deadline) || r.staleLocked(e.stamp, e.node, e.user) {
 		return false
 	}
 	e.conn = conn
@@ -200,7 +326,7 @@ func (e *Reservation) whileOpen(f func() bool) bool {
 	r := e.registry
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.entries[e.node] == e && !e.closing && f()
+	return r.entries[e.node] == e && !e.closing && !e.lost && !r.staleLocked(e.stamp, e.node, e.user) && f()
 }
 
 func (e *Reservation) Conn() io.Closer {
@@ -212,10 +338,10 @@ func (e *Reservation) Conn() io.Closer {
 func (e *Reservation) Client() *NodeClient {
 	e.registry.mu.Lock()
 	defer e.registry.mu.Unlock()
-	if e.client == nil {
+	if e.client == nil || e.lost {
 		return nil
 	}
-	return &NodeClient{conn: e.client, identity: e.identity}
+	return &NodeClient{conn: e.client, identity: e.identity, res: e}
 }
 
 func (e *Reservation) SetClient(client *http.ClientConn) bool { return e.setClient(client, false) }
@@ -230,11 +356,12 @@ func (e *Reservation) setClient(client *http.ClientConn, home bool) bool {
 	r := e.registry
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.entries[e.node] != e || e.closing || e.conn == nil {
+	if r.entries[e.node] != e || e.closing || e.lost || e.conn == nil || r.staleLocked(e.stamp, e.node, e.user) {
 		return false
 	}
 	e.client = client
 	e.home = home
+	r.releaseLocked(e.stamp)
 	return true
 }
 
@@ -248,6 +375,7 @@ func (e *Reservation) expire() {
 		if r.entries[e.node] == e && !e.closing && e.conn == nil {
 			delete(r.entries, e.node)
 			close(e.done)
+			r.releaseLocked(e.stamp)
 		}
 		r.mu.Unlock()
 	case <-e.done:
@@ -264,12 +392,13 @@ func (e *Reservation) end(replacement *Reservation) error {
 	defer r.mu.Unlock()
 	e.closeErr = err
 	close(e.done)
+	r.releaseLocked(e.stamp)
 	if err != nil {
 		return err
 	}
 	delete(r.entries, e.node)
 	if replacement != nil {
-		if r.closed || e.revoked {
+		if r.closed || e.revoked || r.staleLocked(replacement.stamp, replacement.node, replacement.user) {
 			return ErrRefused
 		}
 		r.installLocked(replacement)
