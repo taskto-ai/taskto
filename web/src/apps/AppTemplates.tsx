@@ -395,7 +395,7 @@ export function InstalledApp({ workspace, space, app }: { workspace: number; spa
       {!info.data && !info.error && <LoadingRows count={1} />}
       {info.data && (
         <>
-          {info.data.origin && <p>{t('apps.gallery.origin', { origin: info.data.origin })}</p>}
+          {info.data.origin?.startsWith('gallery:') && <p>{t('apps.gallery.origin', { origin: info.data.origin })}</p>}
           {mayReview ? (
             <AppStage key={base} base={base} app={info.data} builder />
           ) : (

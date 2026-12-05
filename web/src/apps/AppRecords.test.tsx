@@ -188,6 +188,35 @@ test('restores a deleted record from the explorer with the revision it saw, and 
   await screen.findByText('No deleted records.')
 })
 
+const photoId = 'a1'.repeat(16)
+const receipts: AppDefinition = {
+  collection: { fields: [{ name: 'receipt', type: 'attachment' }] },
+  actions: { add: { kind: 'insert' }, edit: { kind: 'update' }, remove: { kind: 'delete' } },
+}
+
+test('a deleted record shows a note, never an image the server will not send, and a live one still shows its photo', async () => {
+  const gone = record(4, 3, { receipt: [photoId] }, { deleted_at: '2026-11-03T10:00:00.000Z', deleted_by: ana })
+  const live = record(5, 1, { receipt: [photoId] })
+  fakeFetch({
+    [`GET ${base}/records/query`]: (call) => ({
+      body: page(params(call.path).get('state') === 'deleted' ? [gone] : [live]),
+    }),
+    [`GET ${base}/records/4/history`]: { body: { record: gone, history: [], truncated: false } },
+    [`GET ${base}/records/5/history`]: { body: { record: live, history: [], truncated: false } },
+  })
+  renderRecords({ definition: receipts })
+  openExplorer()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Deleted' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Open record 4' }))
+  await within(await screen.findByRole('region', { name: 'Record 4' })).findByText(/file of a deleted record/)
+  expect(within(drawer(4)).queryByRole('img')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  fireEvent.click(await screen.findByRole('tab', { name: 'Records' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Open record 5' }))
+  const img = await within(await screen.findByRole('region', { name: 'Record 5' })).findByRole('img')
+  expect(img.getAttribute('src')).toBe(`${base}/attachments/${photoId}/thumbnail`)
+})
+
 test('a restore the server refuses is told, translated', async () => {
   fakeFetch({
     [`GET ${base}/records/query`]: {

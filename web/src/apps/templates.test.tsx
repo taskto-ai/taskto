@@ -83,6 +83,40 @@ test('the expense detail shows the category by its label and the receipt as a th
   expect(img.getAttribute('src')).toBe(`${base}/attachments/${receipt}/thumbnail`)
 })
 
+test('the expense detail and list show an amount with two decimals, as the month’s total does', async () => {
+  detail(expense, {
+    id: 4,
+    _revision: 1,
+    description: 'Lunch',
+    amount: 42.5,
+    spent_on: '2026-11-02',
+    category: 'food',
+    _labels: { category: 'Food' },
+    receipt: [],
+  })
+  await screen.findByText('Lunch')
+  expect(stat('Amount')).toBe('42.50')
+  cleanup()
+  const input = messages(expense, 'list', {})
+  const model = input[2].updateDataModel
+  if (!model) throw new Error('no data model')
+  const data = input.map((message, index) =>
+    index === 2
+      ? {
+          ...message,
+          updateDataModel: {
+            ...model,
+            value: { ...model.value, items: [{ id: 4, description: 'Lunch', amount: 42.5, spent_on: '2026-11-02' }] },
+          },
+        }
+      : message,
+  )
+  render(<AppView surfaceId="app-9" label="Expenses" transport={{ load: async () => data, act: async () => [] }} />)
+  await screen.findByText('Lunch')
+  expect(screen.getByText('42.50')).toBeTruthy()
+  expect(screen.queryByText('42.5')).toBeNull()
+})
+
 test('the inspection detail shows the result by its label and the signature as a thumbnail', async () => {
   detail(inspection, {
     id: 4,

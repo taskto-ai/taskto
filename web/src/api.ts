@@ -393,6 +393,8 @@ export type SchemaChange = { change: string; field: string }
 
 export type AppActionKind = 'insert' | 'update' | 'delete' | 'navigate'
 export type AppDraft = DefinitionNeeds & {
+  components?: unknown[]
+  screens?: { name: string; components: unknown[] | null }[]
   collection?: { fields: AppField[] }
   actions?: Record<string, { kind: AppActionKind; effects?: DraftEffect[] }>
   integrations?: Record<string, { kind: string }>

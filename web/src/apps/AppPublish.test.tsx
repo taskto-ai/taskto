@@ -2,6 +2,7 @@
 
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import expenses from '../../../internal/apps/templates/expense-tracker.json'
 import inspection from '../../../internal/apps/templates/inspection.json'
 import type { App, AppDraft, EffectTarget, Space } from '../api'
 import { setPreferences } from '../i18n'
@@ -63,6 +64,20 @@ function panel(draft: AppDraft, targets?: EffectTarget[]) {
 }
 
 const NOTHING_ELSE = 'It can’t reach anything else: no other app, document or account.'
+
+test('what it can read names a field by the label its screen gives it, and by its key when none does', () => {
+  panel(structuredClone(expenses.definition) as unknown as AppDraft)
+  const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(read).toContain('What was it for? (text)')
+  expect(read).toContain('Date (date)')
+  expect(read).toContain('Photo of the receipt (')
+  expect(read).not.toContain('spent_on')
+  cleanup()
+  panel(inspections())
+  const keyed = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(keyed).toContain('status (')
+  expect(keyed).toContain('Site or item (')
+})
 
 test('an app with effects lists each, and doesn’t say it reaches nothing else', () => {
   panel(inspections(), [{ space_id: 7, space: 'Field team', space_kind: 'shared', board_id: 12, board: 'Maintenance' }])

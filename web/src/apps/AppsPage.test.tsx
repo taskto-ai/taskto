@@ -89,7 +89,9 @@ test("lists every space's apps, and changes only the ones the user may", async (
     'GET /api/workspaces/1/spaces': { body: spaces },
     'GET /api/workspaces/1/spaces/2/apps?archived=true': () => ({ body: { apps: [expenses] } }),
     'GET /api/workspaces/1/spaces/3/apps?archived=true': {
-      body: { apps: [app({ id: 7, space_id: 3, name: 'Team tracker', rows: 3 })] },
+      body: {
+        apps: [app({ id: 7, space_id: 3, name: 'Team tracker', rows: 3, origin: 'template:expense-tracker@2' })],
+      },
     },
     'PATCH /api/workspaces/1/spaces/2/apps/1': (call) => {
       const body = call.body as { version: number; name?: string; archived?: boolean }
