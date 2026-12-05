@@ -63,6 +63,19 @@ func TestTheDrainAndThePairedComputersShareOneShutdownDeadline(t *testing.T) {
 	}
 }
 
+func TestWithNoPairedComputersTheShutdownTakesNoComputerHelpers(t *testing.T) {
+	oldClose := closeComputers
+	called := false
+	closeComputers = func(*nodes.Service) error { called = true; return nil }
+	t.Cleanup(func() { closeComputers = oldClose })
+	inflight := drain.New()
+	srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: inflight.Handler(http.NotFoundHandler())}
+	serverErr, computersErr := stopServing(inflight, srv, nil, 20*time.Millisecond, time.Second)
+	if serverErr != nil || computersErr != nil || called {
+		t.Fatalf("with no paired computers: server %v, computers %v, close called %v", serverErr, computersErr, called)
+	}
+}
+
 func TestWaitingForThePairedComputersIsUntilTheDeadlineAndNoLonger(t *testing.T) {
 	done := make(chan error, 1)
 	done <- nil

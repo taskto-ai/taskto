@@ -80,6 +80,9 @@ func waitForComputers(done <-chan error, deadline time.Time) error {
 }
 
 func stopServing(inflight *drain.Tracker, srv *http.Server, computers *nodes.Service, grace, wait time.Duration) (serverErr, computersErr error) {
+	if computers == nil {
+		return inflight.Shutdown(srv, grace, wait), nil
+	}
 	deadline := time.Now().Add(grace + wait)
 	closed := startClosingComputers(computers)
 	serverErr = inflight.Shutdown(srv, grace, wait)
