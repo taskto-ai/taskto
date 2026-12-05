@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import expenses from '../../../internal/apps/templates/expense-tracker.json'
@@ -106,4 +108,74 @@ test('a filter shows its field by label and still sends the key', async () => {
   fireEvent.click(within(form).getByRole('button', { name: 'Add filter' }))
   await waitFor(() => expect(params(calls.at(-1)?.path ?? '').getAll('filter')).toEqual(['amount:gt:10']))
   expect(screen.getByRole('list', { name: 'Filters in use' }).textContent).toContain('Amount is more than 10')
+})
+
+const withTables = (...tables: Record<string, unknown>[]): AppDefinition => ({
+  ...unlabelled,
+  components: tables.map((t, i) => ({ id: `t${i}`, component: 'Table', ...t })),
+})
+
+test('a field an app table labels in its columns is shown by that label', async () => {
+  const columns = [
+    { field: 'spent_on', label: 'Day' },
+    { field: 'description', label: 'Note' },
+  ]
+  explore(withTables({ items: { path: '/items' }, columns }))
+  await screen.findByText('Lunch')
+  const headers = screen
+    .getAllByRole('columnheader')
+    .map((h) => h.textContent ?? '')
+    .join('|')
+  expect(headers).toContain('Day')
+  expect(headers).toContain('Note')
+  expect(headers).not.toContain('spent_on')
+  const form = screen.getByRole('form', { name: 'Filter the records' })
+  expect(options(within(form).getByLabelText('Field'))).toContain('Day')
+})
+
+test('a table over a data source gives no record field its label', async () => {
+  explore(withTables({ items: { path: '/_sources/storage/list' }, columns: [{ field: 'spent_on', label: 'Day' }] }))
+  await screen.findByText('Lunch')
+  const headers = screen
+    .getAllByRole('columnheader')
+    .map((h) => h.textContent ?? '')
+    .join('|')
+  expect(headers).toContain('spent_on')
+  expect(headers).not.toContain('Day')
+})
+
+test('an input that labels a field wins over a table column that labels it', async () => {
+  const input = { id: 'in', component: 'TextField', label: 'Date', value: { path: '/draft/spent_on' } }
+  const send = {
+    id: 'go',
+    component: 'Button',
+    action: { event: { name: 'add', context: { spent_on: { path: '/draft/spent_on' } } } },
+  }
+  const table = {
+    id: 't',
+    component: 'Table',
+    items: { path: '/items' },
+    columns: [{ field: 'spent_on', label: 'Day' }],
+  }
+  explore({ ...unlabelled, components: [table, input, send] })
+  await screen.findByText('Lunch')
+  const headers = screen
+    .getAllByRole('columnheader')
+    .map((h) => h.textContent ?? '')
+    .join('|')
+  expect(headers).toContain('Date')
+  expect(headers).not.toContain('Day')
+})
+
+test('a long label wraps inside its filter chip and the chip stays inside its list', () => {
+  const css = readFileSync(resolve(__dirname, 'AppExplorer.css'), 'utf8')
+  const rule = (selector: string) => {
+    const at = css.indexOf(`${selector} {`)
+    return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
+  }
+  expect(rule('.ui-explorer-chip')).toContain('max-inline-size: 100%')
+  expect(rule('.ui-explorer-chip')).toContain('min-inline-size: 0')
+  expect(rule('.ui-explorer-chip > span')).toContain('overflow-wrap: anywhere')
+  expect(rule('.ui-explorer-chip > span')).toContain('min-inline-size: 0')
+  expect(rule('.ui-explorer-chip > button')).toContain('flex: none')
 })

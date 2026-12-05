@@ -1,6 +1,14 @@
 import type { AppDraft } from '../api'
 
-type Raw = { component?: unknown; label?: unknown; field?: unknown; value?: unknown; action?: unknown }
+type Raw = {
+  component?: unknown
+  label?: unknown
+  field?: unknown
+  value?: unknown
+  action?: unknown
+  items?: unknown
+  columns?: unknown
+}
 
 const FIELD_INPUTS = new Set(['PhotoInput', 'LocationInput', 'SignatureInput', 'BarcodeInput', 'MarkdownInput'])
 
@@ -29,9 +37,19 @@ function firstLabel(into: Map<string, string>, name: string, label: string) {
 
 type Labels = { explicit: Map<string, string>; fallback: Map<string, string>; shown: Map<string, string> }
 
+function collectColumns(c: Raw, into: Labels) {
+  if (c.component !== 'Table' || pathOf(c.items) !== '/items' || !Array.isArray(c.columns)) return
+  for (const column of c.columns as ({ field?: unknown; label?: unknown } | null)[]) {
+    if (typeof column?.field === 'string' && typeof column.label === 'string' && column.label !== '') {
+      firstLabel(into.shown, column.field, column.label)
+    }
+  }
+}
+
 function collect(components: Raw[], into: Labels) {
   const submitted = submittedKeys(components)
   for (const c of components) {
+    collectColumns(c, into)
     if (typeof c.label !== 'string' || c.label === '') continue
     if (typeof c.field === 'string' && typeof c.component === 'string' && FIELD_INPUTS.has(c.component)) {
       firstLabel(into.explicit, c.field, c.label)
