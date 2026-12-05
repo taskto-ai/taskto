@@ -22,3 +22,15 @@ test('the sections, panels and forms that hold a table or a long row may shrink 
     expect(rule?.body).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/)
   }
 })
+
+test('the section picker on a narrow screen has a line under it, room before it and a background, so the page that scrolls under it is not cut at its edge', () => {
+  const shown = rules.find((r) => r.selector === '.settings-picker' && /display:\s*block/.test(r.body))
+  expect(shown?.body).toMatch(/padding:\s*var\(--space-4\) var\(--space-4\) var\(--space-3\)/)
+  expect(shown?.body).toMatch(/border-block-end:\s*var\(--line-thin\) solid var\(--color-border\)/)
+  expect(shown?.body).toMatch(/background:\s*var\(--color-bg\)/)
+})
+
+test('on a touch screen the links in the settings text are as tall as a finger', () => {
+  const links = rules.find((r) => r.selector === '.settings-page a:not([class])')
+  expect(links?.body).toMatch(/min-block-size:\s*var\(--control-touch\)/)
+})

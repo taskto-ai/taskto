@@ -7,6 +7,7 @@
 
   @media (max-width: 40rem) {
     .approvals-filters .ui-segmented {
+      --segment-reach: 0px;
       flex-wrap: wrap;
       block-size: auto;
       max-inline-size: 100%;
@@ -20,7 +21,7 @@
 
   @media (max-width: 40rem) and (pointer: coarse) {
     .approvals-filters .ui-segment-face {
-      min-block-size: calc(var(--control-touch) - var(--space-2));
+      min-block-size: var(--control-touch);
     }
   }
 

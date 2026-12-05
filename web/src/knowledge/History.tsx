@@ -264,6 +264,7 @@ export function History({
                 <Row
                   key={c.commit}
                   current={c === open?.commit}
+                  actionsBelow
                   title={c.message || t(c.change ? CHANGE_LABEL[c.change] : 'knowledge.history.changed')}
                   detail={
                     <>

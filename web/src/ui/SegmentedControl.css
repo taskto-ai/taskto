@@ -4,6 +4,7 @@
     display: inline-flex;
     vertical-align: middle;
     gap: var(--space-1);
+    --segment-reach: var(--space-1);
     block-size: var(--control-md);
     padding: var(--space-1);
     border-radius: var(--radius-pill);
@@ -11,6 +12,7 @@
   }
 
   .ui-segmented-sm {
+    --segment-reach: calc(var(--space-1) / 2);
     block-size: var(--control-sm);
     padding: calc(var(--space-1) / 2);
     gap: calc(var(--space-1) / 2);
@@ -81,6 +83,11 @@
     .ui-segmented,
     .ui-segmented-sm {
       block-size: var(--control-touch);
+    }
+
+    .ui-segment {
+      margin-block: calc(-1 * var(--segment-reach));
+      padding-block: var(--segment-reach);
     }
   }
 
