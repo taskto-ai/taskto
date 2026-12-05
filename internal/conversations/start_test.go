@@ -143,6 +143,31 @@ func TestStartFailsWhenAgentRuntimeIsOff(t *testing.T) {
 	}
 }
 
+func TestStartWithTheRuntimeOffKeepsARunWhoseTurnWasAlreadySubmittedRecoverable(t *testing.T) {
+	e := newEnv(t, false)
+	owner, workspace := e.setup()
+	st := Start{Workspace: workspace, User: owner.id, Prompt: "Do work", Origin: Origin{Kind: "routine", Key: "routine-run:41"}}
+	started, err := e.svc.Start(context.Background(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.svc.agent = nil
+	_, err = e.svc.Start(context.Background(), st)
+	if !errors.Is(err, ErrRuntimeDown) || errors.Is(err, ErrRuntimeOff) {
+		t.Fatalf("a submitted turn with the runtime off: error = %v", err)
+	}
+	fresh := st
+	fresh.Origin.Key = "routine-run:42"
+	if _, err := e.svc.Start(context.Background(), fresh); !errors.Is(err, ErrRuntimeOff) {
+		t.Fatalf("a fresh run with the runtime off: error = %v", err)
+	}
+	e.svc.agent = func(context.Context) (Runtime, error) { return e.rt, nil }
+	again, err := e.svc.Start(context.Background(), st)
+	if err != nil || again.Conversation.ID != started.Conversation.ID || again.Submission != started.Submission {
+		t.Fatalf("after the runtime came back: %+v, %v (first %+v)", again, err, started)
+	}
+}
+
 func TestOutcomeWaitsAndReturnsLastAssistantReply(t *testing.T) {
 	e := newEnv(t, false)
 	owner, workspace := e.setup()

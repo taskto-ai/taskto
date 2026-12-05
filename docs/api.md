@@ -1815,7 +1815,8 @@ How a routine runs:
 - A run that cannot start is recorded as failed with its code (`routine_start_failed`, or
   `routine_model_unknown` when the agent no longer has the model) and the schedule goes on. A server that runs
   without the agent runtime has nothing that could answer later, so a run, scheduled or manual, is `failed` at
-  once with `routine_agent_unavailable` and is never left `starting`. When the agent runtime is on but doesn't
+  once with `routine_agent_unavailable` and is never left `starting`, unless its turn was already sent before the
+  server stopped: that run waits for the runtime like the next case. When the agent runtime is on but doesn't
   answer, the run stays `starting` and is tried again every 30 seconds: the same conversation and the
   same turn are found, never a second one; after 30 minutes without an answer it is `failed` with
   `routine_agent_unavailable`. The routine's run history shows a failed run's `error_code` as its translated
