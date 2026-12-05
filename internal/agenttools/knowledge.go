@@ -322,6 +322,9 @@ func (s *Service) moveDoc(ctx context.Context, c *call, args json.RawMessage) (a
 	if err != nil {
 		return nil, err
 	}
+	if err := c.last(ctx); err != nil {
+		return nil, err
+	}
 	return s.o.Knowledge.MoveKept(ctx, sp, a.From, a.To, a.BaseVersion, by, a.Message)
 }
 
@@ -341,6 +344,9 @@ func (s *Service) deleteDoc(ctx context.Context, c *call, args json.RawMessage) 
 	}
 	by, err := s.author(ctx, c)
 	if err != nil {
+		return nil, err
+	}
+	if err := c.last(ctx); err != nil {
 		return nil, err
 	}
 	return s.o.Knowledge.DeleteKept(ctx, sp, a.Path, a.BaseVersion, by, a.Message)
@@ -363,6 +369,9 @@ func (s *Service) restoreDoc(ctx context.Context, c *call, args json.RawMessage)
 	}
 	by, err := s.author(ctx, c)
 	if err != nil {
+		return nil, err
+	}
+	if err := c.last(ctx); err != nil {
 		return nil, err
 	}
 	return s.o.Knowledge.RestoreKept(ctx, sp, a.Path, a.Commit, a.BaseVersion, by, a.Message)
@@ -388,6 +397,9 @@ func (s *Service) writeDoc(ctx context.Context, c *call, args json.RawMessage) (
 	}
 	by, err := s.author(ctx, c)
 	if err != nil {
+		return nil, err
+	}
+	if err := c.last(ctx); err != nil {
 		return nil, err
 	}
 	return s.o.Knowledge.Put(ctx, sp, a.Path, []byte(a.Content), a.BaseVersion, by, a.Message)

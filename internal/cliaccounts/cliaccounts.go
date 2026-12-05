@@ -185,6 +185,7 @@ type Service struct {
 	tokens        map[string]string
 	ended         map[string]time.Time
 	tools         atomic.Pointer[Tools]
+	approvals     atomic.Bool
 	models        ModelWriter
 	switches      map[string]string
 	hops          map[string]*hopClaim

@@ -53,11 +53,20 @@ func (n *NodeServer) Bind(admit NodeAdmit) http.Handler {
 			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "this message is not accepted")
 			return
 		}
+		body, err = canonicalJSON(body)
+		approval, approvalOK := approvalHeader(r, body)
+		if err != nil || !approvalOK {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "this message is not accepted")
+			return
+		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		r.ContentLength = int64(len(body))
 		r.Header.Set("Accept", "application/json, text/event-stream")
 		waiting := new(atomic.Bool)
 		ctx := context.WithValue(context.WithValue(context.WithValue(r.Context(), admitKey{}, admit), approvalKey{}, waiting), requestKey{}, r.Context())
+		if approval != "" {
+			ctx = agenttools.WithApproval(ctx, approval)
+		}
 		reply := &bufferedReply{header: http.Header{}}
 		n.h.ServeHTTP(reply, r.WithContext(ctx))
 		status := reply.status
@@ -72,6 +81,53 @@ func (n *NodeServer) Bind(admit NodeAdmit) http.Handler {
 		w.WriteHeader(status)
 		_, _ = w.Write(reply.body.Bytes())
 	})
+}
+
+const approvalHeaderName = "X-Taskto-Approval"
+
+func approvalHeader(r *http.Request, body []byte) (string, bool) {
+	values := r.Header.Values(approvalHeaderName)
+	if len(values) == 0 {
+		return "", true
+	}
+	if len(values) != 1 || !validApproval(values[0]) {
+		return "", false
+	}
+	var call struct {
+		Method string `json:"method"`
+	}
+	if json.Unmarshal(body, &call) != nil || call.Method != "tools/call" {
+		return "", false
+	}
+	return values[0], true
+}
+
+func validApproval(id string) bool {
+	if len(id) != 35 || id[:3] != "na_" {
+		return false
+	}
+	for i := 3; i < len(id); i++ {
+		if c := id[i]; (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func canonicalJSON(body []byte) ([]byte, error) {
+	d := json.NewDecoder(bytes.NewReader(body))
+	d.UseNumber()
+	var v any
+	if err := d.Decode(&v); err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	e := json.NewEncoder(&out)
+	e.SetEscapeHTML(false)
+	if err := e.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(out.Bytes(), "\n"), nil
 }
 
 type bufferedReply struct {

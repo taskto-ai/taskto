@@ -48,6 +48,7 @@ type Service struct {
 	step        func(string)
 	choices     choiceEpochs
 	tools       atomic.Pointer[ToolsAccess]
+	approvals   atomic.Pointer[ApprovalAccess]
 	toolCalls   map[int64]int
 
 	mu     sync.Mutex

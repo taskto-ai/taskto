@@ -9,7 +9,6 @@ import (
 	"net/http"
 
 	"taskto.ai/taskto/internal/agenttools"
-	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -60,9 +59,6 @@ func (s *Service) readNodeToolsToken(token string) (nodeToolsClaims, bool) {
 
 var errNodeToolsRefused = errors.New("a computer's tools token is not accepted")
 
-var errNodeApproval = &agenttools.Refusal{Status: http.StatusConflict, Code: apierr.CodeNodeToolApproval,
-	Message: "this tool changes something, and a change made from a computer's turn waits for its owner's approval, which isn't available yet"}
-
 var errNodeUnknownTool = &agenttools.Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
 
 type nodeAdmission struct {
@@ -70,17 +66,19 @@ type nodeAdmission struct {
 	caller      agenttools.Caller
 }
 
-const nodeAdmissionQuery = `SELECT c.cli_permissions
-	FROM node_turn_live t
+const (
+	nodeAdmissionJoins = `FROM node_turn_live t
 	JOIN conversations c ON c.id = t.conversation_id
 	JOIN users u ON u.id = t.user_id
-	JOIN cli_accounts a ON a.generation = t.generation
-	WHERE t.execution = ? AND t.node_id = ? AND t.tools_nonce = ? AND t.deadline_at > ? AND t.deadline_at = ?
+	JOIN cli_accounts a ON a.generation = t.generation`
+	nodeAdmissionWhere = `t.execution = ? AND t.node_id = ? AND t.tools_nonce = ? AND t.deadline_at > ? AND t.deadline_at = ?
 		AND t.user_id = ? AND t.workspace_id = ? AND t.conversation_id = ? AND u.cli_identity = ?`
+	nodeAdmissionQuery = `SELECT c.cli_permissions ` + nodeAdmissionJoins + ` WHERE ` + nodeAdmissionWhere
+)
 
-func (s *Service) admitNodeCall(ctx context.Context, q conversations.Querier, c nodeToolsClaims) (nodeAdmission, error) {
+func (s *Service) admitNodeCall(ctx context.Context, q conversations.Querier, c nodeToolsClaims, now int64) (nodeAdmission, error) {
 	var a nodeAdmission
-	err := q.QueryRowContext(ctx, nodeAdmissionQuery, c.Execution, c.Node, c.Nonce, s.clock().UnixMilli(), c.Deadline,
+	err := q.QueryRowContext(ctx, nodeAdmissionQuery, c.Execution, c.Node, c.Nonce, now, c.Deadline,
 		c.User, c.Workspace, c.Conversation, c.Identity).Scan(&a.permissions)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, errToolsToken
@@ -106,26 +104,33 @@ func (s *Service) NodeTools(ctx context.Context, node int64, token string) (Node
 	if !ok || c.Node != node {
 		return nil, errNodeToolsRefused
 	}
-	if _, err := s.admitNodeCall(ctx, s.db, c); err != nil {
+	if _, err := s.admitNodeCall(ctx, s.db, c, s.clock().UnixMilli()); err != nil {
 		return nil, errNodeToolsRefused
 	}
-	return func(ctx context.Context, name string, _ json.RawMessage) (agenttools.Caller, error) {
+	return func(ctx context.Context, name string, args json.RawMessage) (agenttools.Caller, error) {
 		def, ok := agenttools.ComputerTool(name)
 		if !ok {
 			return agenttools.Caller{}, errNodeUnknownTool
 		}
-		tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-		if err != nil {
-			return agenttools.Caller{}, err
+		approval := agenttools.ApprovalOf(ctx)
+		if def.ReadOnly || approval == "" {
+			tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+			if err != nil {
+				return agenttools.Caller{}, err
+			}
+			a, err := s.admitNodeCall(ctx, tx, c, s.clock().UnixMilli())
+			_ = tx.Rollback()
+			if err != nil {
+				return agenttools.Caller{}, err
+			}
+			if def.ReadOnly {
+				return a.caller, nil
+			}
+			if a.permissions == "allow_all" {
+				a.caller.Last = &changeCheck{s: s, c: c}
+				return a.caller, nil
+			}
 		}
-		defer func() { _ = tx.Rollback() }()
-		a, err := s.admitNodeCall(ctx, tx, c)
-		if err != nil {
-			return agenttools.Caller{}, err
-		}
-		if a.permissions != "allow_all" && !def.ReadOnly {
-			return agenttools.Caller{}, errNodeApproval
-		}
-		return a.caller, nil
+		return s.admitChange(ctx, c, name, args, approval)
 	}, nil
 }
