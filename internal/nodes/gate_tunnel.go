@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/net/websocket"
 
@@ -132,6 +133,9 @@ func typedRefusal(resp *http.Response) error {
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, tunnelRefusalLimit+1))
 	if err != nil || len(data) > tunnelRefusalLimit {
+		return errTunnelRefused
+	}
+	if !utf8.Valid(data) {
 		return errTunnelRefused
 	}
 	code, ok := refusalCode(data)

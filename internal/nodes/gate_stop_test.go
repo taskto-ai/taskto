@@ -184,6 +184,8 @@ func TestOnlyAnExactTypedRefusalIsReadAndEverythingElseIsRetried(t *testing.T) {
 		{"the error twice", 403, `{"error":"x","error":"y","code":"node_revoked"}`, "", false},
 		{"capitalised field names", 403, `{"Error":"x","Code":"node_revoked"}`, "", false},
 		{"an upper case code field", 403, `{"error":"x","CODE":"node_revoked"}`, "", false},
+		{"invalid utf-8 in the error", 403, "{\"error\":\"\xff\",\"code\":\"node_revoked\"}", "", false},
+		{"invalid utf-8 in the code", 403, "{\"error\":\"x\",\"code\":\"node_revoked\xff\"}", "", false},
 		{"params allowed", 403, `{"error":"x","code":"node_revoked","params":{"a":1}}`, "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
