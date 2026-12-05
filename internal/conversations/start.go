@@ -61,7 +61,7 @@ var (
 
 func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	if s.agent == nil {
-		return Started{}, ErrRuntimeDown
+		return Started{}, ErrRuntimeOff
 	}
 	if err := validOrigin(st.Origin); err != nil {
 		return Started{}, err

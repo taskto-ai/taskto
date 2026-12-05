@@ -138,7 +138,7 @@ func TestStartFailsWhenAgentRuntimeIsOff(t *testing.T) {
 	_, err := e.svc.Start(context.Background(), Start{
 		Workspace: workspace, User: owner.id, Prompt: "Do work", Origin: Origin{Kind: "app", Key: "app-effect:19"},
 	})
-	if !errors.Is(err, ErrRuntimeDown) {
+	if !errors.Is(err, ErrRuntimeOff) || !errors.Is(err, ErrRuntimeDown) {
 		t.Fatalf("runtime-off error = %v", err)
 	}
 }
