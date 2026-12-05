@@ -431,6 +431,11 @@ scenario(
       button.x >= panel.x && button.x + button.width <= panel.x + panel.width,
       `Remove is outside the panel: ${JSON.stringify({ button, panel })}`,
     )
+    const text = await remove.locator('xpath=ancestor::li[1]/span[1]').evaluate((el) => ({
+      needed: el.scrollWidth,
+      shown: el.clientWidth,
+    }))
+    assert.ok(text.needed <= text.shown, `the filter's label is clipped, not wrapped: ${JSON.stringify(text)}`)
     const field = await form.getByLabel('Field').boundingBox()
     assert.ok(
       field.x >= panel.x && field.x + field.width <= panel.x + panel.width,
