@@ -2127,7 +2127,8 @@ exchange that ends early, an error and any other status are `failed` with no tex
 sends one attempt: it does not retry a request whose reply was lost
 (`TestADroppedReplyIsNotRetriedByTheGate`); the HTTP client's own retry applies only to a request
 it never wrote, or, over HTTP/2, to one whose stream the peer refused before it processed it
-(`REFUSED_STREAM`, or a `GOAWAY` naming the stream), which was never handled either. Until the server's `/node/mcp` routes exist, a valid call gets the server's `404`,
+(`REFUSED_STREAM`, or a `GOAWAY` whose last stream ID is below the request's), which was never
+handled either. Until the server's `/node/mcp` routes exist, a valid call gets the server's `404`,
 which crosses as a `404`.
 
 ### Install and uninstall (Linux, systemd)

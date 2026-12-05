@@ -280,6 +280,30 @@ func TestAGrantIssuedBeforeALossDoesNotServeAfterTheAccessCameBack(t *testing.T)
 	e.origin.next(t)
 }
 
+func TestAGrantWhoseEpochsMovedIsReplacedRatherThanReportedReusable(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	g := e.grant(1, node)
+	mustExec(t, e.d, `DELETE FROM node_workspaces WHERE node_id=?`, node)
+	mustExec(t, e.d, `UPDATE nodes SET loss_epoch=loss_epoch+1 WHERE id=?`, node)
+	mustExec(t, e.d, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) VALUES(?,?,?)`, node, 1, 1)
+	again, err := e.s.HomeGrant(t.Context(), 1, node, homeTestUID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Secret == nil || again.Fingerprint == g.Fingerprint {
+		t.Fatalf("a grant whose epochs moved was reported reusable: %+v", again)
+	}
+	if _, status := e.openOrigin(g.Secret); status != int(homeStatusOff) {
+		t.Fatalf("the old secret got %d", status)
+	}
+	if _, status := e.openOrigin(again.Secret); status != int(homeStatusOK) {
+		t.Fatalf("the replacement got %d", status)
+	}
+	e.origin.next(t)
+}
+
 func TestARevokeBetweenTheRowReadAndTheInstallRefusesTheIssue(t *testing.T) {
 	e := newHomeEnv(t)
 	node := e.node(1, 1)

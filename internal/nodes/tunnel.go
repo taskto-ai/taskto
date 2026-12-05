@@ -195,14 +195,14 @@ func (s *Service) Recheck(user int64) {
 		}
 	}
 	for _, target := range s.home.targetsOf(user) {
-		var err error
-		if target.grant {
-			_, err = s.boundedHomeRowAt(context.Background(), target.node, user, target.epochs)
-		} else {
-			_, _, err = s.boundedHomeRow(context.Background(), target.node, user)
+		if target.grant != nil {
+			if _, err := s.boundedHomeRowAt(context.Background(), target.node, user, target.epochs); err != nil {
+				s.home.revokeGrant(target.grant)
+			}
+			continue
 		}
-		if err != nil {
-			s.revokeHomeNode(user, target.node)
+		if _, _, err := s.boundedHomeRow(context.Background(), target.node, user); err != nil {
+			s.home.refuseIssuing()
 		}
 	}
 }
@@ -604,7 +604,10 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 			}
 			health = nil
 		case <-tick.C:
-			if live, err := s.liveAt(ctx, e.node, e.user, e.epochs); err == nil && !live {
+			live, err := s.liveAt(ctx, e.node, e.user, e.epochs)
+			if err != nil {
+				s.at("poll-read-failed")
+			} else if !live {
 				return
 			}
 			if s.now().Sub(lastTouch) >= s.touchGap {

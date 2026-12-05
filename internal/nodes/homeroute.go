@@ -173,7 +173,7 @@ func (s *Service) issueHome(ctx context.Context, user, node int64, uid uint32, r
 	}
 	now := m.clock.now()
 	cur := m.byUser[user]
-	if cur != nil && !renew && cur.node == node && cur.uid == uid && now.Before(cur.expires) {
+	if cur != nil && !renew && cur.node == node && cur.uid == uid && now.Before(cur.expires) && cur.epochs == epochs {
 		out := HomeGrant{Fingerprint: cur.hash, Expires: cur.expires}
 		m.mu.Unlock()
 		return out, nil
@@ -365,7 +365,7 @@ func (m *homeRoute) nodeOf(user int64) (int64, bool) {
 type homeTarget struct {
 	node   int64
 	epochs lossEpochs
-	grant  bool
+	grant  *homeGrant
 }
 
 func (m *homeRoute) targetsOf(user int64) []homeTarget {
@@ -373,7 +373,7 @@ func (m *homeRoute) targetsOf(user int64) []homeTarget {
 	defer m.mu.Unlock()
 	var out []homeTarget
 	if g := m.byUser[user]; g != nil {
-		out = append(out, homeTarget{node: g.node, epochs: g.epochs, grant: true})
+		out = append(out, homeTarget{node: g.node, epochs: g.epochs, grant: g})
 	}
 	for key := range m.issuing {
 		if key[0] == user && (len(out) == 0 || out[0].node != key[1]) {
@@ -381,4 +381,21 @@ func (m *homeRoute) targetsOf(user int64) []homeTarget {
 		}
 	}
 	return out
+}
+
+func (m *homeRoute) revokeGrant(g *homeGrant) {
+	m.mu.Lock()
+	m.epoch++
+	var streams []*homeSession
+	if m.byUser[g.user] == g {
+		streams = m.endLocked(g)
+	}
+	m.mu.Unlock()
+	abortAll(streams)
+}
+
+func (m *homeRoute) refuseIssuing() {
+	m.mu.Lock()
+	m.epoch++
+	m.mu.Unlock()
 }
