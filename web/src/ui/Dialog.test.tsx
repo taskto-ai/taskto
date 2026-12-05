@@ -13,7 +13,7 @@ afterEach(cleanup)
 
 const dialog = () => document.querySelector('dialog') as HTMLDialogElement
 
-function Harness({ onClose }: { onClose?: () => void }) {
+function Harness({ onClose, focusFirstField }: { onClose?: () => void; focusFirstField?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -28,6 +28,7 @@ function Harness({ onClose }: { onClose?: () => void }) {
         }}
         title="Rename the app"
         description="The new name shows in the menu."
+        focusFirstField={focusFirstField}
         actions={<Button>Save</Button>}
       >
         <input aria-label="Name" />
@@ -47,6 +48,12 @@ describe('Dialog', () => {
   test('is not there while closed', () => {
     render(<Harness />)
     expect(dialog()).toBeNull()
+  })
+
+  test('takes the focus itself, leaving its fields alone, when asked not to focus the first one', () => {
+    render(<Harness focusFirstField={false} />)
+    open()
+    expect(document.activeElement).toBe(dialog())
   })
 
   test('opens modal, named by its title and described by its line', () => {

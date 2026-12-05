@@ -15,6 +15,7 @@ export interface DialogProps {
   role?: 'dialog' | 'alertdialog'
   dismissible?: boolean
   closeOnOutsidePress?: boolean
+  focusFirstField?: boolean
 }
 
 export function Dialog(props: DialogProps) {
@@ -22,7 +23,11 @@ export function Dialog(props: DialogProps) {
   return <OpenDialog {...props} />
 }
 
-function focusFirst(dialog: HTMLDialogElement) {
+function focusFirst(dialog: HTMLDialogElement, fields: boolean) {
+  if (!fields) {
+    dialog.focus()
+    return
+  }
   const within = (selector: string) => {
     const part = dialog.querySelector(selector)
     return part ? focusables(part) : []
@@ -49,6 +54,7 @@ function OpenDialog({
   role,
   dismissible = true,
   closeOnOutsidePress = false,
+  focusFirstField = true,
 }: DialogProps) {
   const t = useT()
   const ref = useRef<HTMLDialogElement>(null)
@@ -56,10 +62,12 @@ function OpenDialog({
   const close = useRef(onClose)
   const canClose = useRef(dismissible)
   const closesOnOutsidePress = useRef(closeOnOutsidePress)
+  const focusFields = useRef(focusFirstField)
   useLayoutEffect(() => {
     close.current = onClose
     canClose.current = dismissible
     closesOnOutsidePress.current = closeOnOutsidePress
+    focusFields.current = focusFirstField
   })
 
   useLayoutEffect(() => {
@@ -68,7 +76,7 @@ function OpenDialog({
     const before = document.activeElement
     dialog.showModal()
     modalOpened(dialog)
-    focusFirst(dialog)
+    focusFirst(dialog, focusFields.current)
     return () => {
       if (dialog.open) dialog.close()
       modalClosed(dialog)
@@ -88,7 +96,7 @@ function OpenDialog({
     const reopen = () => {
       if (!mounted || dialog.open || !dialog.isConnected) return
       dialog.showModal()
-      focusFirst(dialog)
+      focusFirst(dialog, focusFields.current)
       modalReopened(dialog)
     }
     const closed = () => {

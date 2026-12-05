@@ -767,6 +767,54 @@ test('the drawer takes focus, makes the page inert, and Escape closes it back to
   expect(main.hasAttribute('inert')).toBe(false)
 })
 
+test('with the drawer open only the menu button and the drawer are reachable: the skip link, search and tabs slot are inert too', async () => {
+  window.history.replaceState(null, '', '/w/1/conversations')
+  fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
+  const { container } = render(<App />)
+  await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
+  await screen.findByText('Pick a conversation, or start a new one.')
+  const skip = screen.getByRole('button', { name: 'Skip to the content' })
+  const bar = container.querySelector('.ui-shell-bar') as HTMLElement
+  const search = bar.querySelector('.ui-shell-bar-search') as HTMLElement
+  const trailing = bar.querySelector('.ui-shell-bar-trailing') as HTMLElement
+  const menu = screen.getByRole('button', { name: 'Open the menu' })
+  const sidebar = container.querySelector('.ui-shell-sidebar') as HTMLElement
+  const outside = [skip, search, trailing, container.querySelector('main') as HTMLElement]
+  for (const el of outside) expect(el.closest('[inert]')).toBeNull()
+
+  fireEvent.click(menu)
+  for (const el of outside) expect(el.closest('[inert]')).not.toBeNull()
+  expect(menu.closest('[inert]')).toBeNull()
+  expect(sidebar.closest('[inert]')).toBeNull()
+
+  fireEvent.keyDown(document, { key: 'Escape' })
+  for (const el of outside) expect(el.closest('[inert]')).toBeNull()
+})
+
+test('the search button shows the shortcut of the platform, and none on a device with no keyboard', async () => {
+  window.history.replaceState(null, '', '/w/1/conversations')
+  fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
+  vi.stubGlobal('navigator', { platform: 'iPhone', language: 'en' })
+  const hover = (none: boolean) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: none && query === '(hover: none) and (pointer: coarse)',
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+  hover(false)
+  const keyboard = render(<App />)
+  await screen.findByText('Pick a conversation, or start a new one.')
+  const hints = () => [...keyboard.container.querySelectorAll('.ui-shell-search-keys')].map((k) => k.textContent)
+  expect(hints()).toEqual(['⌘K', '⌘K'])
+  keyboard.unmount()
+
+  hover(true)
+  const touch = render(<App />)
+  await screen.findByText('Pick a conversation, or start a new one.')
+  expect(touch.container.querySelectorAll('.ui-shell-search-keys')).toHaveLength(0)
+})
+
 test('with a tooltip showing in the drawer, the first Escape closes only the tooltip, the next one the drawer', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })

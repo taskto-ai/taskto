@@ -196,6 +196,41 @@ test('installs into the private space by default and opens the draft with its au
   await within(panel).findByText(/Published as release 1/)
 })
 
+const install = async () => {
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  fakeFetch(base)
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Use the template Expense tracker' }))
+  return screen.findByRole('dialog', { name: 'Use the template Expense tracker' })
+}
+
+const pointer = (coarse: boolean) =>
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: coarse && query === '(pointer: coarse)',
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }))
+
+test('the install dialog puts the cursor in the name where there is a keyboard', async () => {
+  pointer(false)
+  const form = await install()
+  expect(document.activeElement).toBe(within(form).getByLabelText('Name'))
+})
+
+test('on a touch screen the install dialog leaves the name alone, so the keyboard stays down', async () => {
+  pointer(true)
+  const form = await install()
+  expect(document.activeElement).toBe(form)
+  expect(document.activeElement).not.toBe(within(form).getByLabelText('Name'))
+})
+
+test('the name of an app is not offered for autofill', async () => {
+  pointer(false)
+  const form = await install()
+  expect(within(form).getByLabelText('Name').getAttribute('autocomplete')).toBe('off')
+})
+
 test('once published, the install page shows the live app and no longer offers to publish', async () => {
   let published = false
   const live = { ...needs, number: 1, published_at: 'x', published_by: null, live: true }
