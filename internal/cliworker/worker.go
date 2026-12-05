@@ -65,6 +65,7 @@ type Worker struct {
 	groupSeq             uint64
 	helperLaunches       atomic.Int64
 	helpersBuilt         atomic.Int64
+	processesStarted     atomic.Int64
 	dialHookForTest      func()
 	detachHookForTest    func() error
 	retiredHookForTest   func(identity string)
@@ -580,7 +581,10 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	}
 	stderr := &tailBuffer{max: 4 << 10}
 	cmd.Stderr = stderr
-	if err := cmd.Start(); err != nil {
+	if err := w.launch(cmd); err != nil {
+		if errors.Is(err, ErrRevoked) {
+			return Event{Type: EventDone, Status: StatusStopped, Text: "stopped before it started"}, false
+		}
 		return failed("%v", err)
 	}
 	pgid := cmd.Process.Pid

@@ -15,6 +15,8 @@ var (
 	ErrRequestBusy        = errors.New("the gate is busy")
 )
 
+var issuedPauseForTest func()
+
 type requestResult struct {
 	status byte
 	body   []byte
@@ -41,7 +43,10 @@ func (n *NodeLink) Request(ctx context.Context, op byte, body []byte) ([]byte, e
 		<-n.sending
 		return nil, err
 	}
-	err = n.writer.writeStarting(frameRequest, id, append([]byte{op}, body...), func() { n.begin(id) })
+	if pause := issuedPauseForTest; pause != nil {
+		pause()
+	}
+	err = n.writer.writeStarting(frameRequest, id, append([]byte{op}, body...), func() error { return n.begin(id) })
 	<-n.sending
 	if err != nil {
 		return nil, ErrLinkClosed
@@ -94,12 +99,15 @@ type pendingRequest struct {
 	started bool
 }
 
-func (n *NodeLink) begin(id uint32) {
+func (n *NodeLink) begin(id uint32) error {
 	n.mu.Lock()
-	if p := n.pending[id]; p != nil {
-		p.started = true
+	defer n.mu.Unlock()
+	p := n.pending[id]
+	if p == nil {
+		return ErrLinkClosed
 	}
-	n.mu.Unlock()
+	p.started = true
+	return nil
 }
 
 func (n *NodeLink) forget(id uint32) {

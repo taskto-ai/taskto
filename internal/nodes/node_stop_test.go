@@ -265,3 +265,40 @@ func TestOnlyTheExactRevokedEnvelopeSendsAStop(t *testing.T) {
 		wantNotStopped(t, r.link(t), 50*time.Millisecond)
 	})
 }
+
+func TestARequestIssuedBeforeTheStopNeverReachesTheWire(t *testing.T) {
+	handler, _ := counterHandler()
+	r := startNodeRig(t, handler, linkLimits{})
+	link := r.nodeLink()
+	reached := make(chan struct{})
+	release := make(chan struct{})
+	issuedPauseForTest = func() {
+		close(reached)
+		<-release
+	}
+	defer func() { issuedPauseForTest = nil }()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, err := link.Request(ctx, 7, []byte("x"))
+		result <- err
+	}()
+	select {
+	case <-reached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the request was not issued")
+	}
+	r.harness.send(frameStop, stopRevoked, nil)
+	wantStopped(t, link)
+	close(release)
+	if err := <-result; !errors.Is(err, ErrLinkClosed) {
+		t.Fatalf("the settled request: %v", err)
+	}
+	select {
+	case f := <-r.harness.frames:
+		t.Fatalf("a settled request reached the gate: %+v", f)
+	case <-time.After(300 * time.Millisecond):
+	}
+	r.wantRunning()
+}

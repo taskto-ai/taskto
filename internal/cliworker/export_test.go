@@ -265,3 +265,10 @@ func (l *Login) BreakInputForTest() {
 	defer l.mu.Unlock()
 	l.stdin = &brokenInput{real: l.stdin}
 }
+
+func SetLaunchPauseForTest(f func()) func() {
+	launchPauseForTest = f
+	return func() { launchPauseForTest = nil }
+}
+
+func (w *Worker) ProcessesStartedForTest() int64 { return w.processesStarted.Load() }
