@@ -485,6 +485,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_account_elsewhere` | 409 | A sign-in named a computer that is not where the account runs: move the account first. |
 | `cli_not_on_computer` | 503 | The person's computer does not have this CLI installed (`cli` is its name). |
 | `cli_node_offline` | 503 | The person's computer, where this account runs, is not connected now. |
+| `node_tool_approval_required` | 409 | A tool call of a CLI turn on a person's computer would change something, and the conversation isn't set to allow everything: the call did not run. The answer is a readable tool result, with the status `409` on the transport. |
 | `shared_accounts_off` | 409 | Shared CLI accounts are off on this server (also a list's `reason_code`). |
 | `shared_accounts_no_proxy` | 200 | A list's `reason_code`: the server has no proxy for the CLIs, which shared accounts need. |
 | `shared_account_not_found` | 404 | No such shared CLI account in the workspace. |
@@ -7058,6 +7059,32 @@ node process's boot id, 1 to 64 letters, digits, `_` or `-`), `clis` (an object 
 answered `--version`) and `allow_unprompted` (bool); nothing else, at most 4 KiB, within five seconds, and
 the tunnel is dropped otherwise (an older node build that answers four keys is dropped until it is
 updated).
+
+### `POST /node/mcp`
+
+Outside `/api`, for the tools of a CLI turn that runs on a person's computer. It needs the computer's
+bearer credential and `X-Taskto-Tools-Token: <token>`, exactly one of each; the token is the one the
+server sealed for the turn when it started it (a kind of its own, never accepted at `/cli-mcp`, and a
+server turn's token is never accepted here). Nothing is mounted until the operator's `-paired-computers`
+is on and the server serves it, and until then every request is `404`.
+
+- A request is `404` (the same empty body and headers every time, so nothing says why) when the
+  `Origin` header is present, the credential is missing or unknown, the token header is missing,
+  repeated, empty, too long or not made of token characters, the token is not the server's, is another
+  computer's, is past the turn's deadline, or its turn is not open any more. `GET` is `405`, a body over
+  the limit or a message the route does not know is `400 bad_request`, and a computer with eight calls in
+  flight gets `429` for the ninth. The request is read within 30 seconds and a call ends within two
+  minutes.
+- The body is one JSON-RPC message (no batch, no duplicate key at any depth, a closed list of methods:
+  `initialize`, `notifications/initialized`, `ping`, `tools/list` and `tools/call`). The tools are the
+  ones that make sense on a computer: those a turn on the server has, without `search_conversations`,
+  `routine_notify` and the browser's.
+- Every call is admitted again when it is dispatched, from the database: the turn's row is open and
+  before its deadline, its nonce is the token's, the account is still the one the turn started on, the
+  person is still who it names, and the conversation is still theirs, active and not shared. A call of
+  a read-only tool runs as the conversation's owner. A call of any other tool runs only when the
+  conversation's `cli_permissions` is `allow_all`; otherwise it does not run and answers `409`
+  with the readable result `node_tool_approval_required`.
 
 ## Agent browser
 

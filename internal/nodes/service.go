@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -46,6 +47,8 @@ type Service struct {
 	upgrades    chan struct{}
 	step        func(string)
 	choices     choiceEpochs
+	tools       atomic.Pointer[ToolsAccess]
+	toolCalls   map[int64]int
 
 	mu     sync.Mutex
 	closed bool

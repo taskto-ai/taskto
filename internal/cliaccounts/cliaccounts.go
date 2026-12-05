@@ -19,6 +19,7 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/serverkey"
 )
 
 type Mode string
@@ -178,32 +179,34 @@ type Service struct {
 	closing    chan struct{}
 	poll       time.Duration
 
-	shared     *Shared
-	upstream   http.RoundTripper
-	testClient *http.Client
-	tokens     map[string]string
-	ended      map[string]time.Time
-	tools      atomic.Pointer[Tools]
-	models     ModelWriter
-	switches   map[string]string
-	hops       map[string]*hopClaim
-	modelWait  time.Duration
-	catalog    ModelCatalog
-	stops      map[string]time.Time
-	skillIndex SkillIndex
-	gate       *conversations.Gate
-	skillsSent map[string]string
-	pins       map[string]pin
-	pinEnds    map[string]time.Time
-	nodes      NodeDirectory
-	logins     map[watchKey]loginPin
-	health     map[int64]healthEntry
-	attempts   int64
-	begun      map[watchKey]begin
-	clock      func() time.Time
-	reaping    bool
-	reapCursor int
-	reapEvery  time.Duration
+	shared        *Shared
+	upstream      http.RoundTripper
+	testClient    *http.Client
+	tokens        map[string]string
+	ended         map[string]time.Time
+	tools         atomic.Pointer[Tools]
+	models        ModelWriter
+	switches      map[string]string
+	hops          map[string]*hopClaim
+	modelWait     time.Duration
+	catalog       ModelCatalog
+	stops         map[string]time.Time
+	skillIndex    SkillIndex
+	gate          *conversations.Gate
+	skillsSent    map[string]string
+	pins          map[string]pin
+	pinEnds       map[string]time.Time
+	nodes         NodeDirectory
+	nodeKey       *serverkey.Key
+	mintNodeTools func(nodeRow, string) (string, error)
+	logins        map[watchKey]loginPin
+	health        map[int64]healthEntry
+	attempts      int64
+	begun         map[watchKey]begin
+	clock         func() time.Time
+	reaping       bool
+	reapCursor    int
+	reapEvery     time.Duration
 
 	beforeNodeSend func()
 	afterNodePage  func(done bool)

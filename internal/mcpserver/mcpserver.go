@@ -6,10 +6,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"taskto.ai/taskto/internal/agenttools"
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 )
 
@@ -22,7 +24,7 @@ const instructions = `taskto.ai: the knowledge base (Markdown documents in space
 type callerKey struct{}
 
 func New(version string, accounts *auth.Service, tools *agenttools.Service) http.Handler {
-	return serve(version, instructions, tools, false, true, authenticate(accounts))
+	return serve(version, instructions, tools, false, true, contextCaller, authenticate(accounts))
 }
 
 const turnInstructions = `taskto.ai: the knowledge base (Markdown documents in spaces), the boards (cards in columns) and the personal apps of the workspace this conversation is in, as the user whose conversation it is, with exactly their access; and, when the server has it on, the user's own browser. Start with list_spaces: every other knowledge-base, board and app tool takes a space_id from it. Documents are read with read_doc and changed with write_doc, move_doc, delete_doc and restore_doc (doc_history lists a document's commits), passing the version read; cards are changed with the version last read. After browser_help, end your turn: the user answers in the conversation.`
@@ -30,7 +32,7 @@ const turnInstructions = `taskto.ai: the knowledge base (Markdown documents in s
 type Authorize func(*http.Request) (agenttools.Caller, error)
 
 func ForTurns(version string, authorize Authorize, tools *agenttools.Service, browser bool) http.Handler {
-	return serve(version, turnInstructions, tools, browser, false, func(next http.Handler) http.Handler {
+	return serve(version, turnInstructions, tools, browser, false, contextCaller, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			c, err := authorize(r)
 			var refused *agenttools.Refusal
@@ -53,7 +55,17 @@ func ForTurns(version string, authorize Authorize, tools *agenttools.Service, br
 	})
 }
 
-func serve(version, instructions string, tools *agenttools.Service, withBrowser, tokens bool, auth func(http.Handler) http.Handler) http.Handler {
+type callerFunc func(ctx context.Context, name string, args json.RawMessage) (agenttools.Caller, error)
+
+func contextCaller(ctx context.Context, _ string, _ json.RawMessage) (agenttools.Caller, error) {
+	c, ok := ctx.Value(callerKey{}).(agenttools.Caller)
+	if !ok {
+		return agenttools.Caller{}, errors.New("no caller")
+	}
+	return c, nil
+}
+
+func serve(version, instructions string, tools *agenttools.Service, withBrowser, tokens bool, resolve callerFunc, auth func(http.Handler) http.Handler) http.Handler {
 	s := mcp.NewServer(&mcp.Implementation{Name: "taskto", Title: "taskto.ai", Version: version},
 		&mcp.ServerOptions{Instructions: instructions})
 	closed := false
@@ -66,7 +78,7 @@ func serve(version, instructions string, tools *agenttools.Service, withBrowser,
 			Description: d.Description,
 			InputSchema: d.InputSchema,
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: d.ReadOnly, OpenWorldHint: &closed},
-		}, handler(tools))
+		}, handler(tools, resolve))
 	}
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{
 		Stateless:                  true,
@@ -113,15 +125,20 @@ func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
 	})
 }
 
-func handler(tools *agenttools.Service) mcp.ToolHandler {
+func handler(tools *agenttools.Service, resolve callerFunc) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		c, ok := ctx.Value(callerKey{}).(agenttools.Caller)
-		if !ok {
-			return nil, errors.New("no caller")
+		var out json.RawMessage
+		c, err := resolve(ctx, req.Params.Name, req.Params.Arguments)
+		if err == nil {
+			out, err = tools.Call(ctx, c, req.Params.Name, req.Params.Arguments)
 		}
-		out, err := tools.Call(ctx, c, req.Params.Name, req.Params.Arguments)
 		var refused *agenttools.Refusal
 		if errors.As(err, &refused) {
+			if refused.Code == apierr.CodeNodeToolApproval {
+				if wait, ok := ctx.Value(approvalKey{}).(*atomic.Bool); ok {
+					wait.Store(true)
+				}
+			}
 			text := "error: " + refused.Message
 			if refused.Code != "" {
 				text += " (code: " + string(refused.Code) + ")"

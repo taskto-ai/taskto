@@ -1512,6 +1512,25 @@ Each is one pull request. This note is the first.
    node's local switches, the workspaces and the admins' switch, the CLI versions in Settings,
    Settings → CLI accounts, and the cross-user tests.
 
+   **`/node/mcp`, the server's half** (`internal/nodes/mcp_route.go`, `internal/mcpserver/nodes.go`,
+   `internal/cliaccounts/nodetools.go`, [docs/api.md](api.md#post-nodemcp)): the route behind the
+   paired credential, one uniform refusal, a cap of eight calls per computer, read and call windows,
+   a closed JSON-RPC method list with strict decoding, and a token kind of its own (`ttn1.`, sealed
+   with the server key and bound to the execution, computer, person, workspace, conversation, the
+   person's identity, the row's nonce and its deadline in milliseconds). It is **switched off**:
+   nothing in `cmd/taskto` serves it or gives the server a key for it, so no turn mints a token and
+   the route answers `404`. Decisions of this part: the token is not rotated while a turn runs (it
+   lives as long as the row it names is open and is read against the row at every call, so a server
+   restart changes nothing, and `tools_seq` and the token swap stay unused until a slice needs them);
+   a call is admitted again when it is dispatched, inside one read-only transaction; the tools
+   offered are those with no `no_token`, `conversation_only` or `no_mcp` flag; a call that
+   changes something waits for the approval below, which is not built, so for now it is refused with
+   `node_tool_approval_required` and nothing is asked. The tests: the refusal matrix, the cap and the
+   windows (`internal/nodes/mcp_route_test.go`), the closed message list and the status of an approval
+   refusal (`internal/mcpserver/nodes_test.go`), and the token's claims, kinds, the admission table
+   and the permission rule (`internal/cliaccounts/nodetools_test.go`). The node's relay, its local
+   token and the activation, then the approvals, follow.
+
    Built so far, with nothing yet running on a node: the schema (`node_turns`, an account's
    `node_id` and generation), the node worker's contract and strict client, and **an account's
    location**: `PATCH /api/me/cli-accounts/{account}` with `node_id` (one transaction: the

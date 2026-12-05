@@ -254,6 +254,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 		nodeJSON(w, http.StatusCreated, PairedNode{NodeID: n.ID, UserID: n.User, Identity: n.Identity, Credential: n.Credential, Phrase: n.Phrase})
 	})
 	s.tunnelRoutes(mux)
+	s.toolsRoute(mux)
 }
 
 func clientAddr(r *http.Request) (string, string) {
