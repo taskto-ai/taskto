@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import expenses from '../../../internal/apps/templates/expense-tracker.json'
 import inspection from '../../../internal/apps/templates/inspection.json'
+import teamTasks from '../../../internal/apps/templates/team-tasks.json'
 import type { App, AppDraft, EffectTarget, Space } from '../api'
 import { setPreferences } from '../i18n'
 import { PublishPanel } from './AppPublish'
@@ -103,6 +104,45 @@ test('what it can read puts a form label on the field the form stores it in, not
   expect(read).toContain('Customer name (text)')
   expect(read).toContain('note (text)')
   expect(read).not.toContain('customer (text)')
+})
+
+test('what it can read keeps each screen’s form labels with that screen’s own submissions', () => {
+  const form = (id: string, label: string, key: string) => ({
+    name: id,
+    components: [
+      { id: `${id}-in`, component: 'TextField', label, value: { path: '/draft/shared' } },
+      {
+        id: `${id}-save`,
+        component: 'Button',
+        child: `${id}-in`,
+        action: { event: { name: 'add', context: { [key]: { path: '/draft/shared' } } } },
+      },
+    ],
+  })
+  const draft = {
+    screens: [
+      form('first', 'Customer name', 'customer'),
+      form('second', 'Delivery instructions', 'delivery_instructions'),
+    ],
+    collection: {
+      fields: [
+        { name: 'customer', type: 'string' },
+        { name: 'delivery_instructions', type: 'string' },
+      ],
+    },
+    actions: { add: { kind: 'insert' } },
+  } as unknown as AppDraft
+  panel(draft)
+  const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(read).toContain('Customer name (text)')
+  expect(read).toContain('Delivery instructions (text)')
+})
+
+test('what it can read never takes a board’s heading for a field’s label', () => {
+  panel(structuredClone(teamTasks.definition) as unknown as AppDraft)
+  const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(read).toContain('Status (')
+  expect(read).not.toContain('Tasks (')
 })
 
 test('an app with effects lists each, and doesn’t say it reaches nothing else', () => {

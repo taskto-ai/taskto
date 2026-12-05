@@ -10,7 +10,7 @@ function pathOf(value: unknown): string | undefined {
 function submittedKeys(components: Raw[]): Map<string, string[]> {
   const keys = new Map<string, string[]>()
   for (const c of components) {
-    const context = (c?.action as { event?: { context?: unknown } } | null | undefined)?.event?.context
+    const context = (c.action as { event?: { context?: unknown } } | null | undefined)?.event?.context
     if (!context || typeof context !== 'object') continue
     for (const [key, value] of Object.entries(context)) {
       const path = pathOf(value)
@@ -21,29 +21,36 @@ function submittedKeys(components: Raw[]): Map<string, string[]> {
   return keys
 }
 
-export function draftFieldLabels(draft: AppDraft): Map<string, string> {
-  const inputs = new Map<string, string>()
-  const shown = new Map<string, string>()
-  const components = (
-    [...(draft.components ?? []), ...(draft.screens ?? []).flatMap((s) => s.components ?? [])] as (Raw | null)[]
-  ).filter((c): c is Raw => !!c)
+function firstLabel(into: Map<string, string>, name: string, label: string) {
+  if (!into.has(name)) into.set(name, label)
+}
+
+function collect(components: Raw[], inputs: Map<string, string>, shown: Map<string, string>) {
   const submitted = submittedKeys(components)
-  const nameInputs = (path: string, label: string, root: string) => {
-    for (const name of submitted.get(path) ?? [path.slice(root.length)]) {
-      if (!inputs.has(name)) inputs.set(name, label)
-    }
-  }
   for (const c of components) {
     if (typeof c.label !== 'string' || c.label === '') continue
     const path = pathOf(c.value)
-    if (typeof c.field === 'string' && !inputs.has(c.field)) inputs.set(c.field, c.label)
-    if (path?.startsWith('/draft/')) {
-      nameInputs(path, c.label, '/draft/')
-    } else if (path?.startsWith('/record/') && !path.startsWith('/record/_')) {
-      const name = path.slice('/record/'.length)
-      if (!shown.has(name)) shown.set(name, c.label)
+    if (path === undefined) continue
+    if (typeof c.field === 'string') firstLabel(inputs, c.field, c.label)
+    if (path.startsWith('/draft/')) {
+      for (const name of submitted.get(path) ?? [path.slice('/draft/'.length)]) firstLabel(inputs, name, c.label)
+    } else if (path.startsWith('/record/') && !path.startsWith('/record/_')) {
+      firstLabel(shown, path.slice('/record/'.length), c.label)
     }
   }
-  for (const [name, label] of shown) if (!inputs.has(name)) inputs.set(name, label)
+}
+
+export function draftFieldLabels(draft: AppDraft): Map<string, string> {
+  const inputs = new Map<string, string>()
+  const shown = new Map<string, string>()
+  const groups = [draft.components ?? [], ...(draft.screens ?? []).map((s) => s.components ?? [])]
+  for (const group of groups) {
+    collect(
+      (group as (Raw | null)[]).filter((c): c is Raw => !!c),
+      inputs,
+      shown,
+    )
+  }
+  for (const [name, label] of shown) firstLabel(inputs, name, label)
   return inputs
 }

@@ -223,8 +223,8 @@ const signed: AppDefinition = {
 }
 
 test('a deleted record’s signature shows the note, never an image, and a live record’s signature still shows', async () => {
-  const gone = record(4, 3, { sign_off: [photoId] }, { deleted_at: '2026-11-03T10:00:00.000Z', deleted_by: ana })
-  const live = record(5, 1, { sign_off: [photoId] })
+  const gone = record(4, 3, { sign_off: photoId }, { deleted_at: '2026-11-03T10:00:00.000Z', deleted_by: ana })
+  const live = record(5, 1, { sign_off: photoId })
   fakeFetch({
     [`GET ${base}/records/query`]: (call) => ({
       body: page(params(call.path).get('state') === 'deleted' ? [gone] : [live]),
