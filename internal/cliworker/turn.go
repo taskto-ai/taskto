@@ -79,11 +79,6 @@ func (t *Turn) markReported() {
 	t.mu.Unlock()
 }
 
-func (t *Turn) end(done Event) {
-	t.closeWork()
-	t.finish(done)
-}
-
 func (t *Turn) closeWork() {
 	if t.work != nil {
 		_ = t.work.Close()
