@@ -61,14 +61,14 @@ func TestConnectRefusesEveryoneButAConfirmedActiveNodeWithAWorkspace(t *testing.
 			if err := e.s.Revoke(t.Context(), 1, e.node.NodeID); err != nil {
 				t.Fatal(err)
 			}
-		}, status: 404},
+		}, status: 403, code: "node_revoked"},
 		{name: "disabled owner", prepare: func(e *tunnelEnv) {
 			mustExec(t, e.s.db, `UPDATE users SET disabled_at='2026-01-01T00:00:00Z' WHERE id=1`)
-		}, status: 404},
+		}, status: 403, code: "nodes_disabled"},
 		{name: "owner being deleted", prepare: func(e *tunnelEnv) {
 			mustExec(t, e.s.db, `INSERT INTO account_deletions(user_id,requested_at,purge_at) VALUES(1,'2026-01-01T00:00:00Z','2026-02-01T00:00:00Z')`)
-		}, status: 404},
-		{name: "no workspace", prepare: func(e *tunnelEnv) { mustExec(t, e.s.db, `DELETE FROM node_workspaces`) }, status: 404},
+		}, status: 403, code: "nodes_disabled"},
+		{name: "no workspace", prepare: func(e *tunnelEnv) { mustExec(t, e.s.db, `DELETE FROM node_workspaces`) }, status: 403, code: "node_no_workspaces"},
 		{name: "origin", headers: []string{"Origin", "https://example.test"}, status: 404},
 		{name: "empty origin", headers: []string{"Origin", ""}, status: 404},
 		{name: "form content type", headers: []string{"Content-Type", "application/x-www-form-urlencoded"}, status: 400, code: "invalid_json"},
@@ -81,14 +81,61 @@ func TestConnectRefusesEveryoneButAConfirmedActiveNodeWithAWorkspace(t *testing.
 			if err := e.s.Revoke(t.Context(), 1, e.node.NodeID); err != nil {
 				t.Fatal(err)
 			}
-		}, body: `{"protocol":2,"version":"1"}`, status: 404},
+		}, body: `{"protocol":2,"version":"1"}`, status: 403, code: "node_revoked"},
 		{name: "another protocol, disabled owner", prepare: func(e *tunnelEnv) {
 			mustExec(t, e.s.db, `UPDATE users SET disabled_at='2026-01-01T00:00:00Z' WHERE id=1`)
-		}, body: `{"protocol":2,"version":"1"}`, status: 404},
+		}, body: `{"protocol":2,"version":"1"}`, status: 403, code: "nodes_disabled"},
 		{name: "another protocol, owner being deleted", prepare: func(e *tunnelEnv) {
 			mustExec(t, e.s.db, `INSERT INTO account_deletions(user_id,requested_at,purge_at) VALUES(1,'2026-01-01T00:00:00Z','2026-02-01T00:00:00Z')`)
-		}, body: `{"protocol":2,"version":"1"}`, status: 404},
-		{name: "another protocol, no workspace", prepare: func(e *tunnelEnv) { mustExec(t, e.s.db, `DELETE FROM node_workspaces`) }, body: `{"protocol":2,"version":"1"}`, status: 404},
+		}, body: `{"protocol":2,"version":"1"}`, status: 403, code: "nodes_disabled"},
+		{name: "another protocol, no workspace", prepare: func(e *tunnelEnv) { mustExec(t, e.s.db, `DELETE FROM node_workspaces`) }, body: `{"protocol":2,"version":"1"}`, status: 403, code: "node_no_workspaces"},
+		{name: "bad media type, removed node", prepare: func(e *tunnelEnv) {
+			if err := e.s.Revoke(t.Context(), 1, e.node.NodeID); err != nil {
+				t.Fatal(err)
+			}
+		}, headers: []string{"Content-Type", "text/plain"}, status: 403, code: "node_revoked"},
+		{name: "origin, removed node", prepare: func(e *tunnelEnv) {
+			if err := e.s.Revoke(t.Context(), 1, e.node.NodeID); err != nil {
+				t.Fatal(err)
+			}
+		}, headers: []string{"Origin", "https://example.test"}, status: 404},
+		{name: "empty origin, removed node", prepare: func(e *tunnelEnv) {
+			if err := e.s.Revoke(t.Context(), 1, e.node.NodeID); err != nil {
+				t.Fatal(err)
+			}
+		}, headers: []string{"Origin", ""}, status: 404},
+		{name: "removed node with another account's identity", prepare: func(e *tunnelEnv) {
+			if err := e.s.Revoke(t.Context(), 1, e.node.NodeID); err != nil {
+				t.Fatal(err)
+			}
+			mustExec(t, e.s.db, `UPDATE nodes SET identity=(SELECT cli_identity FROM users WHERE id=2) WHERE id=?`, e.node.NodeID)
+		}, status: 404},
+		{name: "removed node of a disabled owner", prepare: func(e *tunnelEnv) {
+			if err := e.s.Revoke(t.Context(), 1, e.node.NodeID); err != nil {
+				t.Fatal(err)
+			}
+			mustExec(t, e.s.db, `UPDATE users SET disabled_at='2026-01-01T00:00:00Z' WHERE id=1`)
+		}, status: 403, code: "node_revoked"},
+		{name: "rejected pending node", credential: func(e *tunnelEnv) string {
+			p := e.pair(1, "192.0.2.9:1")
+			if err := e.s.Revoke(t.Context(), 1, p.NodeID); err != nil {
+				t.Fatal(err)
+			}
+			return p.Credential
+		}, status: 403, code: "node_revoked"},
+		{name: "pending node of a disabled owner", credential: func(e *tunnelEnv) string {
+			p := e.pair(1, "192.0.2.9:1")
+			mustExec(t, e.s.db, `UPDATE users SET disabled_at='2026-01-01T00:00:00Z' WHERE id=1`)
+			return p.Credential
+		}, status: 404},
+		{name: "disabled owner and no workspace", prepare: func(e *tunnelEnv) {
+			mustExec(t, e.s.db, `UPDATE users SET disabled_at='2026-01-01T00:00:00Z' WHERE id=1`)
+			mustExec(t, e.s.db, `DELETE FROM node_workspaces`)
+		}, status: 403, code: "nodes_disabled"},
+		{name: "disabled owner with another account's identity", prepare: func(e *tunnelEnv) {
+			mustExec(t, e.s.db, `UPDATE users SET disabled_at='2026-01-01T00:00:00Z' WHERE id=1`)
+			mustExec(t, e.s.db, `UPDATE nodes SET identity=(SELECT cli_identity FROM users WHERE id=2) WHERE id=?`, e.node.NodeID)
+		}, status: 404},
 		{name: "identity of another account", prepare: func(e *tunnelEnv) {
 			mustExec(t, e.s.db, `UPDATE nodes SET identity=(SELECT cli_identity FROM users WHERE id=2) WHERE id=?`, e.node.NodeID)
 		}, status: 404},
@@ -462,14 +509,14 @@ func TestEveryEndOfAccessEndsTheTunnelAndAReconnectIsRefusedOrWorks(t *testing.T
 			if !e.gone(e.node.NodeID) {
 				t.Fatal("removal returned before the tunnel closed")
 			}
-		}, 404},
+		}, 403},
 		{"the owner is disabled", func(e *tunnelEnv, n *liveNode) {
 			mustExec(t, e.s.db, `UPDATE users SET disabled_at='2026-01-01T00:00:00Z' WHERE id=1`)
-		}, 404},
+		}, 403},
 		{"the owner asks to be deleted", func(e *tunnelEnv, n *liveNode) {
 			mustExec(t, e.s.db, `INSERT INTO account_deletions(user_id,requested_at,purge_at) VALUES(1,'2026-01-01T00:00:00Z','2026-02-01T00:00:00Z')`)
-		}, 404},
-		{"the last workspace goes", func(e *tunnelEnv, n *liveNode) { mustExec(t, e.s.db, `DELETE FROM node_workspaces`) }, 404},
+		}, 403},
+		{"the last workspace goes", func(e *tunnelEnv, n *liveNode) { mustExec(t, e.s.db, `DELETE FROM node_workspaces`) }, 403},
 		{"the row is gone", func(e *tunnelEnv, n *liveNode) { mustExec(t, e.s.db, `DELETE FROM nodes`) }, 404},
 		{"the node hangs up", func(e *tunnelEnv, n *liveNode) { _ = n.ws.Close() }, 201},
 		{"the service closes", func(e *tunnelEnv, n *liveNode) {

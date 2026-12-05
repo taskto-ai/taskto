@@ -154,6 +154,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `nodes_off` | 409 | The workspace's admins turned paired computers off, so a computer can't be confirmed with it or given it. |
 | `node_protocol` | 426 | A paired computer's `POST /node/connect` names a protocol number this server does not speak; the computer stops connecting until it is updated. |
 | `node_tunnel_busy` | 409 | The computer already has a live tunnel, or one that is being set up. |
+| `node_revoked` | 403 | `POST /node/connect` with the credential of a computer that was removed (or a pending one that was rejected): the computer stops connecting for good. |
+| `nodes_disabled` | 403 | `POST /node/connect` with the credential of a confirmed computer whose account is disabled or has a deletion requested: the computer keeps trying and connects again once the account is back. |
+| `node_no_workspaces` | 403 | `POST /node/connect` with the credential of a confirmed computer that serves no workspace: the computer keeps trying and connects once the person chooses one. |
 | `node_not_found` | 404 | The computer chosen for the agent browser isn't the caller's own confirmed, paired computer with a workspace, or doesn't exist: the same answer for each. |
 | `node_workspace_removed` | 409 | The caller's computer no longer serves the workspace of the conversation that used it. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
@@ -7016,10 +7019,22 @@ zero value, so a missing `protocol` is `426 node_protocol`). It reserves the com
 tunnel and answers `201` with `{"ticket": "…"}`, which only the `GET /node/tunnel` below can use, within
 30 seconds. A request with an `Origin` header is refused before it is counted. The two tunnel routes
 share one count per client address (per `/64` for IPv6), 120 a minute, apart from `/node/pair`'s own;
-past that, `429 bad_request`. Every refusal of the credential or
-of the node (unknown, pending or removed credential; a disabled or being-deleted owner; no
-workspace left) is the same `404 not_found`, **before** the protocol or a busy tunnel is said:
-`426 node_protocol` for another protocol number, `409 node_tunnel_busy` when the computer already
+past that, `429 bad_request`. Every refusal of the credential
+that does not come from a node row the credential names is the same `404 not_found` (a credential
+that matches no row, a malformed or repeated `Authorization`, a pending computer, a computer whose
+account identity is not its owner's, a request with an `Origin`), **before** the protocol or a busy
+tunnel is said. A credential that does name a row, of a computer that is not live, is told apart
+by a `403` with the usual error envelope, in this order: a removed computer (or a pending one that
+was rejected) is `node_revoked`, a confirmed one whose owner is disabled or has asked to be deleted
+is `nodes_disabled`, and one that serves no workspace is `node_no_workspaces`. Only this route says
+so (`GET /node/tunnel` and the rest keep the one `404`), the answer is read once from the row as it is
+at that moment (a computer that became live in between gets the `404` and connects on its next
+try), and it ends with the row (a purged account's or a pruned pending row is the `404`). Nothing
+is written. The gate stops dialling on `node_revoked` and keeps trying on the other two; an older
+gate retries all three, and a newer gate retries an older server's `404`. A loss of access after the credential was
+accepted stays the answer it was: the `404` when it comes between the reservation and the answer,
+and, when the computer is removed while the probe of its old tunnel is still answering, the
+`409 node_tunnel_busy` that probe gives (the removal closes that tunnel right after). Then `426 node_protocol` for another protocol number, `409 node_tunnel_busy` when the computer already
 has a live or half-made tunnel (see [paired-computers.md](paired-computers.md#the-tunnel)), and also
 for a computer with no tunnel while the server already holds 1024 reservations (a tunnel that does
 not answer can still be replaced), `503` while the server shuts down. It records the connection's time and address.

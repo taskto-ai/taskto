@@ -10,15 +10,18 @@ import (
 	"errors"
 	"io"
 	"math/big"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/net/websocket"
 
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/egress"
 )
@@ -33,6 +36,7 @@ const (
 	tunnelStableRun            = time.Minute
 	tunnelUpgradeResponseLimit = 16 << 10
 	tunnelTicketLength         = 22
+	tunnelRefusalLimit         = 512
 )
 
 var (
@@ -41,6 +45,10 @@ var (
 	errTunnelReply       = errors.New("invalid server reply")
 	errTunnelEnded       = errors.New("the tunnel ended")
 	errTunnelCertificate = errors.New("the server's certificate was refused")
+
+	errTunnelRevoked      = errors.New("the server says this computer was removed")
+	errTunnelAccountOff   = errors.New("the server says this computer's account is disabled")
+	errTunnelNoWorkspaces = errors.New("the server says this computer serves no workspace")
 )
 
 type tunnelEndpoint struct {
@@ -95,6 +103,9 @@ func registerTunnel(ctx context.Context, client *http.Client, record gateRecord)
 	if resp.StatusCode == http.StatusUpgradeRequired {
 		return "", errTunnelProtocol
 	}
+	if resp.StatusCode == http.StatusForbidden {
+		return "", typedRefusal(resp)
+	}
 	if resp.StatusCode != http.StatusCreated {
 		return "", errTunnelRefused
 	}
@@ -114,6 +125,79 @@ func registerTunnel(ctx context.Context, client *http.Client, record gateRecord)
 		return "", errTunnelReply
 	}
 	return reply.Ticket, nil
+}
+
+func typedRefusal(resp *http.Response) error {
+	if mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
+		return errTunnelRefused
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, tunnelRefusalLimit+1))
+	if err != nil || len(data) > tunnelRefusalLimit {
+		return errTunnelRefused
+	}
+	if !utf8.Valid(data) {
+		return errTunnelRefused
+	}
+	code, ok := refusalCode(data)
+	if !ok {
+		return errTunnelRefused
+	}
+	switch code {
+	case string(apierr.CodeNodeRevoked):
+		return errTunnelRevoked
+	case string(apierr.CodeNodesDisabled):
+		return errTunnelAccountOff
+	case string(apierr.CodeNodeNoWorkspaces):
+		return errTunnelNoWorkspaces
+	}
+	return errTunnelRefused
+}
+
+func refusalCode(data []byte) (string, bool) {
+	d := json.NewDecoder(bytes.NewReader(data))
+	if open, err := d.Token(); err != nil || open != json.Delim('{') {
+		return "", false
+	}
+	seen := map[string]bool{}
+	var code string
+	for d.More() {
+		keyToken, err := d.Token()
+		key, isKey := keyToken.(string)
+		if err != nil || !isKey || seen[key] {
+			return "", false
+		}
+		seen[key] = true
+		var value json.RawMessage
+		if d.Decode(&value) != nil {
+			return "", false
+		}
+		switch key {
+		case "error", "code":
+			var text string
+			if len(value) == 0 || value[0] != '"' || json.Unmarshal(value, &text) != nil {
+				return "", false
+			}
+			if key == "code" {
+				code = text
+			}
+		case "params":
+			if len(value) == 0 || value[0] != '{' {
+				return "", false
+			}
+		default:
+			return "", false
+		}
+	}
+	if closing, err := d.Token(); err != nil || closing != json.Delim('}') {
+		return "", false
+	}
+	if _, err := d.Token(); !errors.Is(err, io.EOF) {
+		return "", false
+	}
+	if !seen["error"] || !seen["code"] {
+		return "", false
+	}
+	return code, true
 }
 
 func (e tunnelEndpoint) upgrade(ctx context.Context, dialer *egress.Dialer, target *url.URL, credential, ticket string) (net.Conn, error) {
@@ -228,6 +312,7 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 	}
 	delay := tunnelBackoffMin
 	var pinned *cliowner.Account
+	told := map[error]bool{}
 	for {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
@@ -252,10 +337,20 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 				<-ctx.Done()
 				return context.Cause(ctx)
 			}
+			if errors.Is(err, errTunnelRevoked) {
+				g.report("the server says this computer was removed: run taskto node uninstall, then install and pair again")
+				<-ctx.Done()
+				return context.Cause(ctx)
+			}
+			if (errors.Is(err, errTunnelAccountOff) || errors.Is(err, errTunnelNoWorkspaces)) && !told[err] {
+				told[err] = true
+				g.report(err.Error() + "; it connects by itself once that changes")
+			}
 			g.sleep(ctx, g.jitter(delay))
 			delay = min(delay*2, tunnelBackoffMax)
 			continue
 		}
+		clear(told)
 		if pinned == nil {
 			if err := link.sendPin(record.account); err != nil {
 				_ = tunnel.Close()
