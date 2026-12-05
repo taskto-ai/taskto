@@ -138,7 +138,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
                   ? routePath({ workspace, section: 'conversations', item: String(run.conversation_id) })
                   : undefined
               }
-              detail={codeText(run.error_code, undefined, '') || run.note || undefined}
+              detail={(run.state === 'failed' && codeText(run.error_code, undefined, '')) || run.note || undefined}
               status={
                 <Badge tone={run.state === 'failed' ? 'danger' : run.state === 'done' ? 'success' : 'info'}>
                   {t(`routines.runs.state.${run.state}` as Key)}

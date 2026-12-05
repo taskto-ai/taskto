@@ -746,6 +746,21 @@ test("a run that failed shows the reason in the person's words, and an unknown c
   expect(screen.queryByText('not_a_known_code')).toBeNull()
 })
 
+test('a run still being stopped does not say it was stopped', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5) },
+    'GET /api/workspaces/1/routines/5/runs': {
+      body: { runs: [run(1, { state: 'running', error_code: 'routine_timed_out' })] },
+    },
+    'GET /api/workspaces/1/models': { body: models },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  expect(await screen.findByText('Running')).toBeTruthy()
+  expect(screen.queryByText(/was stopped/)).toBeNull()
+})
+
 test('run history refreshes until the run settles and then stops polling', async () => {
   let current = run(1, { state: 'starting', conversation_id: null })
   const path = '/api/workspaces/1/routines/5/runs'
