@@ -1692,7 +1692,8 @@ Each is one pull request. This note is the first.
    flags and `<state>/cli.json`, never from the server: `--workdir` (the folder the CLIs' working
    folders live under, default `<state>/work`) and `--allow-unprompted` (the local switch above); the
    file is strict (two keys, no link, owned by the person, owner-only, 4 KiB) and a flag wins over it,
-   `--allow-unprompted=false` included. The program found is checked again each time it is used. The CLIs are found
+   `--allow-unprompted=false` included. The program found is checked again each time it is used, and what runs is the file the check
+   resolved to (a link is followed once, by the check), never the link a later update could retarget. The CLIs are found
    only in the account's `~/.local/bin` (the home taken from the effective uid, never `$HOME`),
    `/usr/local/bin`, `/usr/bin` and `/bin`, and only if the program and the folder it really is in
    belong to root or the person and are closed to group and others. A working folder is

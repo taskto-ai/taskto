@@ -101,6 +101,7 @@ func newActivation(t *testing.T, scenario clitest.Scenario) *activation {
 	mustExec(t, db, `INSERT INTO cli_accounts (user_id, cli, slot, state, auth_method, node_id) VALUES (?, 'claude', 1, 'connected', 'claude.ai', ?)`, e.node.UserID, e.node.NodeID)
 
 	bins := clitest.Install(t, t.TempDir())
+	replaceLinksWithPrograms(t, bins)
 	var dirs []string
 	seen := map[string]bool{}
 	for _, path := range bins {
@@ -327,5 +328,28 @@ func TestARevokeEndsARunningTurnOnTheComputerAtOnce(t *testing.T) {
 	})
 	if _, err := a.worker.StartNode(cliworker.NodeTurnSpec{ID: "c1-t2", User: a.account.User, Identity: a.account.Identity, CLI: cliworker.Claude, Conversation: 1, Prompt: "again", Model: "default"}); err == nil {
 		t.Error("a revoked computer started another turn")
+	}
+}
+
+func replaceLinksWithPrograms(t *testing.T, bins map[string]string) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range bins {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Link(exe, path); err == nil {
+			continue
+		}
+		data, err := os.ReadFile(exe)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

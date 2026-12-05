@@ -2,9 +2,15 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/nodes"
 )
@@ -107,5 +113,63 @@ func TestNodeRunBuildsTheCLIFactoryFromTheStateAndThePersonsSettings(t *testing.
 	}
 	if got.CLI == nil || got.WorkDir != "/home/p/work" || !got.AllowUnprompted {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestNodeRunSuppliesTheSweepThatStopsWhatAnEarlierRunLeft(t *testing.T) {
+	state := cliStateFixture(t, "")
+	dir, err := state()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("/bin/sh", "-c", "exec sleep 60")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	gone := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(gone)
+	}()
+	t.Cleanup(func() {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		<-gone
+	})
+	stat, err := os.ReadFile("/proc/" + strconv.Itoa(cmd.Process.Pid) + "/stat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := strings.Fields(string(stat)[strings.LastIndexByte(string(stat), ')')+1:])
+	records := filepath.Join(dir, "cli", ".worker")
+	if err := os.MkdirAll(records, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	record := fmt.Sprintf("- %d %s\n", cmd.Process.Pid, fields[19])
+	if err := os.WriteFile(filepath.Join(records, "turn-old-1.pid"), []byte(record), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	was, wasEntry := nodeStateDir, nodeRunEntry
+	t.Cleanup(func() { nodeStateDir, nodeRunEntry = was, wasEntry })
+	nodeStateDir = state
+	var got nodes.NodeOptions
+	nodeRunEntry = func(opts nodes.NodeOptions) error {
+		got = opts
+		return nil
+	}
+	if err := runNodeGate([]string{"run"}); err != nil {
+		t.Fatal(err)
+	}
+	if got.Sweep == nil {
+		t.Fatal("the node is started with no sweep of what an earlier run left")
+	}
+	if err := got.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-gone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the sweep the node run supplies left the earlier group running")
 	}
 }

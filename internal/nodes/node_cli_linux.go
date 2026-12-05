@@ -60,7 +60,7 @@ func (c NodeCLIConfig) workerConfig(dirs []string, relay cliworker.ToolRelay) cl
 		Bins:   findNodeCLIs(dirs),
 		Path:   strings.Join(dirs, ":"),
 		Helper: c.Helper,
-		Node:   &cliworker.NodeMode{StateDir: c.State, WorkDir: workdir, AllowUnprompted: c.AllowUnprompted, Relay: relay, Trust: func(path string) string { trusted, _ := trustedNodeCLI(path); return trusted }, Grace: c.grace, Timer: c.timer},
+		Node:   &cliworker.NodeMode{StateDir: c.State, WorkDir: workdir, AllowUnprompted: c.AllowUnprompted, Relay: relay, Trust: func(path string) string { real, _ := resolveTrustedNodeCLI(path); return real }, Grace: c.grace, Timer: c.timer},
 	}
 }
 
@@ -151,6 +151,13 @@ func findNodeCLIs(dirs []string) map[cliworker.CLI]string {
 }
 
 func trustedNodeCLI(path string) (string, bool) {
+	if _, ok := resolveTrustedNodeCLI(path); !ok {
+		return "", false
+	}
+	return path, true
+}
+
+func resolveTrustedNodeCLI(path string) (string, bool) {
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return "", false
@@ -163,7 +170,7 @@ func trustedNodeCLI(path string) (string, bool) {
 	if err != nil || !dir.IsDir() || !ownedAndClosed(dir) {
 		return "", false
 	}
-	return path, true
+	return real, true
 }
 
 func ownedAndClosed(info os.FileInfo) bool {

@@ -305,3 +305,25 @@ func TestTheAccountsHomeIsLookedUpByTheEffectiveUID(t *testing.T) {
 		t.Errorf("the home of user %d was looked up, not the effective user's", asked)
 	}
 }
+
+func TestTheProgramRunIsTheResolvedOneAndNotALinkThatCouldBeRetargeted(t *testing.T) {
+	closed := t.TempDir()
+	target := writeProgram(t, closed, "claude-real", 0o755)
+	links := t.TempDir()
+	link := filepath.Join(links, "claude")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	trust := NodeCLIConfig{State: t.TempDir(), Dirs: []string{links}}.workerConfig([]string{links}, nil).Node.Trust
+	got := trust(link)
+	want, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("the checked program is %q, want the resolved %q", got, want)
+	}
+	if info, err := os.Lstat(got); err != nil || info.Mode()&os.ModeSymlink != 0 {
+		t.Errorf("the program to run is still a link: %v %v", info, err)
+	}
+}
