@@ -20,6 +20,8 @@ var ErrGone = errors.New("the agent runtime doesn't have this conversation")
 
 var ErrRuntimeDown = errors.New("the agent runtime isn't answering")
 
+var ErrRuntimeOff = fmt.Errorf("%w: the agent runtime is off", ErrRuntimeDown)
+
 const settleWait = time.Hour
 
 func (s *Service) Transcript(ctx context.Context, agentID int64) (string, error) {

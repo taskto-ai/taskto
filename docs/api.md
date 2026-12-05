@@ -1813,10 +1813,14 @@ How a routine runs:
   is no longer usable, or a command-line one, makes a **failed run** (`routine_model_unknown`,
   `routine_model_cli`), and the next time is still scheduled.
 - A run that cannot start is recorded as failed with its code (`routine_start_failed`, or
-  `routine_model_unknown` when the agent no longer has the model) and the schedule goes on. When the agent
-  doesn't answer, the run stays `starting` and is tried again every 30 seconds: the same conversation and the
+  `routine_model_unknown` when the agent no longer has the model) and the schedule goes on. A server that runs
+  without the agent runtime has nothing that could answer later, so a run, scheduled or manual, is `failed` at
+  once with `routine_agent_unavailable` and is never left `starting`, unless it already has its conversation (its turn may have been sent before the
+  server stopped): that run waits for the runtime like the next case. When the agent runtime is on but doesn't
+  answer, the run stays `starting` and is tried again every 30 seconds: the same conversation and the
   same turn are found, never a second one; after 30 minutes without an answer it is `failed` with
-  `routine_agent_unavailable`. A run the scheduler has no room to follow is `failed` with
+  `routine_agent_unavailable`. The routine's run history shows a failed run's `error_code` as its translated
+  reason. A run the scheduler has no room to follow is `failed` with
   `routine_start_failed` and sends nothing. A server that was off at the time starts the routine once when it is
   back, not once per missed time, and then keeps to the calendar; a turn sent late has its own 30 minutes.
 - Nothing is written for a run, and no turn is sent, once the owner is disabled or has left the workspace, or the

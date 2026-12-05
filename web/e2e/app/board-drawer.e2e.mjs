@@ -3,6 +3,39 @@ import { api, scenario, setUp } from '../support.mjs'
 
 const COLUMNS = ['backlog', 'todo', 'doing', 'review', 'done']
 
+scenario(
+  'a card opened after a reload fits the window once it has slid in',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const base = `/api/workspaces/1/spaces/${space.id}/boards`
+    const { boards } = await api(context, 'GET', base)
+    await api(context, 'POST', `${base}/${boards[0].id}/cards`, { title: 'After a reload', column: 'todo' })
+    await page.goto('/w/1/boards')
+    await page.getByRole('button', { name: /^After a reload/ }).waitFor()
+    await page.reload()
+    await page.getByRole('button', { name: /^After a reload/ }).click()
+    const drawer = page.getByRole('region', { name: 'After a reload' })
+    await drawer.waitFor()
+    await drawer.evaluate((el) =>
+      Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))),
+    )
+    const width = page.viewportSize().width
+    for (const name of ['Close', 'Comment']) {
+      const box = await drawer.getByRole('button', { name, exact: true }).boundingBox()
+      assert.ok(
+        box.x >= 0 && box.x + box.width <= width,
+        `${name} (${box.x}..${box.x + box.width}) is inside ${width}px`,
+      )
+    }
+    const edge = await drawer.boundingBox()
+    assert.ok(edge.x + edge.width <= width, `the drawer ends at ${edge.x + edge.width} of ${width}px`)
+  },
+  { viewport: { width: 1440, height: 900 } },
+)
+
 for (const width of [1100, 1440, 1920]) {
   scenario(
     `an open card lies over a ${width}px board, which keeps its width and its reach`,

@@ -61,7 +61,7 @@ var (
 
 func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	if s.agent == nil {
-		return Started{}, ErrRuntimeDown
+		return Started{}, s.runtimeOffError(ctx, st)
 	}
 	if err := validOrigin(st.Origin); err != nil {
 		return Started{}, err
@@ -116,6 +116,18 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	}
 	s.markWhenSettled(rt, Principal{Conversation: conversation.ID, AgentConversation: conversation.agentID, Workspace: conversation.WorkspaceID, User: st.User}, model.Provider, submission)
 	return Started{Conversation: conversation, Submission: submission}, nil
+}
+
+func (s *Service) runtimeOffError(ctx context.Context, st Start) error {
+	var claimed bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversations WHERE origin = ?)`, st.Origin.Key).Scan(&claimed)
+	if err != nil {
+		return errors.Join(ErrRuntimeDown, err)
+	}
+	if claimed {
+		return ErrRuntimeDown
+	}
+	return ErrRuntimeOff
 }
 
 func (s *Service) claimOrigin(ctx context.Context, st Start) (Conversation, Runtime, error) {

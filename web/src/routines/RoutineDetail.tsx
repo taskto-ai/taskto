@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, errorText, type Routine, type RoutineRuns, ws } from '../api'
+import { api, codeText, errorText, type Routine, type RoutineRuns, ws } from '../api'
 import { scheduleWhen } from '../apps/scheduleLines'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -138,7 +138,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
                   ? routePath({ workspace, section: 'conversations', item: String(run.conversation_id) })
                   : undefined
               }
-              detail={run.note || undefined}
+              detail={(run.state === 'failed' && codeText(run.error_code, undefined, '')) || run.note || undefined}
               status={
                 <Badge tone={run.state === 'failed' ? 'danger' : run.state === 'done' ? 'success' : 'info'}>
                   {t(`routines.runs.state.${run.state}` as Key)}

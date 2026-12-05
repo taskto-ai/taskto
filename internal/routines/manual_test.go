@@ -6,8 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/schedule"
 )
 
 func TestManualRunIsPrivateRateLimitedAndStartsWhilePaused(t *testing.T) {
@@ -34,6 +36,41 @@ func TestManualRunIsPrivateRateLimitedAndStartsWhilePaused(t *testing.T) {
 	w.now = w.now.Add(time.Minute)
 	if _, err := w.svc.RunNow(context.Background(), w.ws, w.ann, r.ID); err != nil {
 		t.Fatalf("after a minute: %v", err)
+	}
+}
+
+func TestAManualRunWithTheAgentRuntimeOffFailsAtOnceAsUnavailable(t *testing.T) {
+	w := newRunWorld(t)
+	r := w.create(w.ann, "No runtime")
+	w.st.startErr = conversations.ErrRuntimeOff
+	run, err := w.svc.RunNow(t.Context(), w.ws, w.ann, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.runDue()
+	got := w.onlyRun(r.ID)
+	if got.state != RunFailed || got.code != string(apierr.CodeRoutineAgentUnavailable) || got.finished == nil || got.conversation != nil {
+		t.Fatalf("run = %+v", got)
+	}
+	if n := w.scalar(`SELECT count(*) FROM scheduled_jobs WHERE kind = ? AND state IN (?, ?)`, string(KindFinish), schedule.StatePending, schedule.StateRunning); n != 0 {
+		t.Fatalf("%d open finish jobs for a run that ended", n)
+	}
+	if n := w.scalar(`SELECT count(*) FROM notifications WHERE user_id = ? AND kind = ? AND dedupe_key = ?`, w.ann, notifications.KindRoutineFailed, finishKey(run.ID)); n != 1 {
+		t.Fatalf("owner failure notices: %d", n)
+	}
+}
+
+func TestAScheduledRunWithTheAgentRuntimeOffFailsAtOnce(t *testing.T) {
+	w := newRunWorld(t)
+	r := w.create(w.ann, "No runtime")
+	w.st.startErr = conversations.ErrRuntimeOff
+	w.at(firstDue)
+	w.runDue()
+	if got := w.onlyRun(r.ID); got.state != RunFailed || got.code != string(apierr.CodeRoutineAgentUnavailable) {
+		t.Fatalf("run = %+v", got)
+	}
+	if j := w.runJob(r, w.ann); runAt(j) != "2026-12-02T11:00:00Z" {
+		t.Fatalf("next = %+v", j)
 	}
 }
 

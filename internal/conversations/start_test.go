@@ -138,8 +138,50 @@ func TestStartFailsWhenAgentRuntimeIsOff(t *testing.T) {
 	_, err := e.svc.Start(context.Background(), Start{
 		Workspace: workspace, User: owner.id, Prompt: "Do work", Origin: Origin{Kind: "app", Key: "app-effect:19"},
 	})
-	if !errors.Is(err, ErrRuntimeDown) {
+	if !errors.Is(err, ErrRuntimeOff) || !errors.Is(err, ErrRuntimeDown) {
 		t.Fatalf("runtime-off error = %v", err)
+	}
+}
+
+func TestStartWithTheRuntimeOffKeepsARunWhoseTurnWasAlreadySubmittedRecoverable(t *testing.T) {
+	e := newEnv(t, false)
+	owner, workspace := e.setup()
+	st := Start{Workspace: workspace, User: owner.id, Prompt: "Do work", Origin: Origin{Kind: "routine", Key: "routine-run:41"}}
+	started, err := e.svc.Start(context.Background(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.svc.agent = nil
+	_, err = e.svc.Start(context.Background(), st)
+	if !errors.Is(err, ErrRuntimeDown) || errors.Is(err, ErrRuntimeOff) {
+		t.Fatalf("a submitted turn with the runtime off: error = %v", err)
+	}
+	fresh := st
+	fresh.Origin.Key = "routine-run:42"
+	if _, err := e.svc.Start(context.Background(), fresh); !errors.Is(err, ErrRuntimeOff) {
+		t.Fatalf("a fresh run with the runtime off: error = %v", err)
+	}
+	e.svc.agent = func(context.Context) (Runtime, error) { return e.rt, nil }
+	again, err := e.svc.Start(context.Background(), st)
+	if err != nil || again.Conversation.ID != started.Conversation.ID || again.Submission != started.Submission {
+		t.Fatalf("after the runtime came back: %+v, %v (first %+v)", again, err, started)
+	}
+}
+
+func TestStartWithTheRuntimeOffKeepsARunWhoseConversationExistsBeforeTheSubmissionWasSaved(t *testing.T) {
+	e := newEnv(t, false)
+	owner, workspace := e.setup()
+	st := Start{Workspace: workspace, User: owner.id, Prompt: "Do work", Origin: Origin{Kind: "routine", Key: "routine-run:51"}}
+	started, err := e.svc.Start(context.Background(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`UPDATE conversations SET origin_submission = NULL WHERE id = ?`, started.Conversation.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.agent = nil
+	if _, err := e.svc.Start(context.Background(), st); !errors.Is(err, ErrRuntimeDown) || errors.Is(err, ErrRuntimeOff) {
+		t.Fatalf("a turn sent before its submission was saved, with the runtime off: error = %v", err)
 	}
 }
 

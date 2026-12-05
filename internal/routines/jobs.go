@@ -361,6 +361,8 @@ func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run ru
 		return nil, "", err
 	case errors.Is(err, conversations.ErrModelUnknown):
 		return nil, string(apierr.CodeRoutineModelUnknown), nil
+	case errors.Is(err, conversations.ErrRuntimeOff):
+		return nil, string(apierr.CodeRoutineAgentUnavailable), nil
 	case errors.Is(err, conversations.ErrRuntimeDown):
 		return nil, "", nil
 	}
