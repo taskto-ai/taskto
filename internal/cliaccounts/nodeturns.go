@@ -190,12 +190,15 @@ func (s *Service) placeable(ctx context.Context, user, workspace, node int64) bo
 	return err == nil
 }
 
-const dispatchFrom = `FROM node_turn_live t
+const (
+	dispatchJoins = `FROM node_turn_live t
 	JOIN memberships m ON m.workspace_id = t.workspace_id AND m.user_id = t.user_id
 	JOIN workspaces w ON w.id = t.workspace_id AND w.nodes = 'allowed'
 	JOIN cli_accounts a ON a.id = t.account_id AND a.generation = t.generation AND a.node_id = t.node_id
-	JOIN conversations c ON c.id = t.conversation_id
-	WHERE t.execution = ? AND t.deadline_at > ?`
+	JOIN conversations c ON c.id = t.conversation_id`
+	dispatchWhere = `t.execution = ? AND t.deadline_at > ?`
+	dispatchFrom  = dispatchJoins + ` WHERE ` + dispatchWhere
+)
 
 func (s *Service) dispatchReadable(ctx context.Context, execution string) (bool, error) {
 	var one int

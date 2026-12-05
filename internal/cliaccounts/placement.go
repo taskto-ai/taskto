@@ -138,6 +138,22 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 }
 
 func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, error) {
+	asked, err := s.workerQuestions(ctx, user, conversation)
+	if err != nil {
+		return nil, err
+	}
+	mine, err := s.serverQuestions(ctx, user, conversation)
+	if err != nil {
+		return nil, err
+	}
+	return append(asked, mine...), nil
+}
+
+func withoutServerIDs(list []cliworker.PermissionRequest) []cliworker.PermissionRequest {
+	return slices.DeleteFunc(list, func(q cliworker.PermissionRequest) bool { return isApprovalID(q.ID) })
+}
+
+func (s *Service) workerQuestions(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, error) {
 	if s.worker == nil {
 		return nil, nil
 	}
@@ -149,6 +165,7 @@ func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cl
 	if nodeErr != nil {
 		return nil, nodeErr
 	}
+	asked = withoutServerIDs(asked)
 	known := map[string]bool{}
 	for _, q := range asked {
 		known[q.ID] = true
@@ -161,12 +178,14 @@ func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cl
 		if ok, derr := s.dispatchReadable(ctx, row.execution); derr != nil || !ok {
 			continue
 		}
-		theirs, err := remote.NodePermissions(ctx, acct, conversation)
+		window, cancel := context.WithTimeout(ctx, nodeQuestionWindow)
+		theirs, err := remote.NodePermissions(window, acct, conversation)
+		cancel()
 		if err != nil {
 			slog.WarnContext(ctx, "cli turn: a computer's questions could not be read", "node", row.node, "err", err)
 			continue
 		}
-		for _, q := range theirs {
+		for _, q := range withoutServerIDs(theirs) {
 			if q.Turn == row.wire() && !known[q.ID] {
 				known[q.ID] = true
 				asked = append(asked, q)
@@ -177,6 +196,9 @@ func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cl
 }
 
 func (s *Service) Answer(ctx context.Context, user, conversation int64, id string, allow bool) error {
+	if isApprovalID(id) {
+		return s.answerApproval(ctx, user, conversation, id, allow)
+	}
 	if s.worker == nil {
 		return cliworker.ErrNoPermission
 	}

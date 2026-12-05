@@ -4,6 +4,9 @@ package cliaccounts
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -150,6 +153,87 @@ func TestAWriteCallFollowsThePermissionsOfItsOwnConversationOnly(t *testing.T) {
 			w := c.post(c.admit(token, c.n.id), c.writeCall("note.md"))
 			if got := ran(w); got != (own == "allow_all") {
 				t.Fatalf("a write with the turn's conversation on %q ran = %v: %s", own, got, w.Body)
+			}
+		})
+	}
+}
+
+func TestAnOfflineComputerStillHasItsLostTurnEnded(t *testing.T) {
+	eachLoss(t, clitest.Scenario{}, func(t *testing.T, f *lossFixture, l loss, bare bool) {
+		id := fmtID(f.conv, "t1")
+		f.e.openNodeTurn(f.e.owner.id, f.e.ws, f.conv, f.n.id, f.account, id)
+		turn := f.e.svc.placed().mustTurn(t, f.e.owner.id, id)
+		f.e.svc.SetNodes(&offlineLink{fakeNodes: fakeNodes{}})
+		l.apply(f, bare)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		events, finished, err := turn.Wait(ctx, 0)
+		if err != nil || !finished || len(events) != 1 || events[0].Status != cliworker.StatusFailed {
+			t.Fatalf("events = %+v finished = %v err = %v", events, finished, err)
+		}
+		if kind := f.e.endKind(id); kind != "revoked" {
+			t.Fatalf("the row ended as %q", kind)
+		}
+	})
+}
+
+func TestASignedTokenAtItsDeadlineEndsItsExecutionAtTheRouteAndNoOther(t *testing.T) {
+	c := newComputerTools(t)
+	sibling := c.sibling()
+	clock := &testClock{t: time.UnixMilli(c.row.deadlineAt)}
+	c.svc.clock = clock.now
+	if _, err := c.svc.NodeTools(context.Background(), c.n.id, c.token); err == nil {
+		t.Fatal("a token at its deadline is accepted")
+	}
+	if kind := c.endKind(c.execution); kind != "expired" {
+		t.Fatalf("the execution ended as %q", kind)
+	}
+	if kind := c.endKind(sibling); kind != "" {
+		t.Fatalf("another execution ended as %q", kind)
+	}
+}
+
+func TestAnApprovalsClaimCreationAndPollStandOnTheDispatchStatement(t *testing.T) {
+	for _, l := range losses {
+		if len(l.triggers) == 0 {
+			continue
+		}
+		t.Run(l.name, func(t *testing.T) {
+			c := newComputerTools(t)
+			f := &lossFixture{e: c.turnEnv, n: c.n, account: c.acct, conv: c.conv}
+			f.extras()
+			admit := c.admit(c.token, c.n.id)
+			allowed := c.allowed(admit, c.writeCall("kept.md"))
+			f.dropTriggers(l.triggers...)
+			c.exec(`DROP TRIGGER node_tool_approvals_turn_ended`)
+			l.apply(f, true)
+			claims := nodeToolsClaims{Node: c.n.id, Execution: c.execution, User: c.owner.id, Workspace: c.ws, Conversation: c.conv,
+				Identity: c.identity(c.owner.id), Nonce: c.row.nonce, Deadline: c.row.deadlineAt}
+			kept := json.RawMessage(`{"content":"# From the computer\n","path":"kept.md","space_id":` + fmt.Sprint(c.space) + `}`)
+			fresh := json.RawMessage(`{"content":"# From the computer\n","path":"fresh.md","space_id":` + fmt.Sprint(c.space) + `}`)
+			keptTargets, err := approvalTargets(context.Background(), c.db, kept)
+			if err != nil {
+				t.Fatal(err)
+			}
+			freshTargets, err := approvalTargets(context.Background(), c.db, fresh)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := c.svc.clock().UnixMilli()
+			tx, err := c.db.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			if err := claimApproval(context.Background(), tx, claims, allowed, "write_doc", approvalHash("write_doc", kept), keptTargets, now); !errors.Is(err, errApprovalNotValid) {
+				t.Fatalf("an approval was claimed after the loss: %v", err)
+			}
+			object, _ := argumentObject(fresh)
+			if _, err := askApproval(context.Background(), tx, claims, "write_doc", approvalHash("write_doc", fresh), freshTargets, object, now); !errors.Is(err, errApprovalBusy) {
+				t.Fatalf("a question was created after the loss: %v", err)
+			}
+			if state, err := c.svc.NodeApproval(context.Background(), c.n.id, c.token, allowed); err == nil {
+				t.Fatalf("the poll answered %q after the loss", state)
 			}
 		})
 	}

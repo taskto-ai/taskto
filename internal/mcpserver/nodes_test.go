@@ -199,6 +199,7 @@ func TestTheAdmissionSeesTheNameAndArgumentsThatRun(t *testing.T) {
 	r := newNodeRig(t)
 	all := fmt.Sprintf(`{"space_id":%d}`, r.f.spaceA)
 	after := fmt.Sprintf(`{"space_id":%d,"after":1}`, r.f.spaceA)
+	canonicalAfter := fmt.Sprintf(`{"after":1,"space_id":%d}`, r.f.spaceA)
 	text, isError := resultText(t, r.post(t, toolCall(4, "list_boards", all), "application/json"))
 	if isError || !strings.Contains(text, `"name":"Personal"`) {
 		t.Fatalf("list_boards with no cursor: %v %s", isError, text)
@@ -212,7 +213,7 @@ func TestTheAdmissionSeesTheNameAndArgumentsThatRun(t *testing.T) {
 		t.Fatalf("list_spaces: %v %s", isError, spaces)
 	}
 	got := r.calls()
-	if len(got) != 3 || got[0] != (admitted{"list_boards", all}) || got[1] != (admitted{"list_boards", after}) || got[2] != (admitted{"list_spaces", `{}`}) {
+	if len(got) != 3 || got[0] != (admitted{"list_boards", all}) || got[1] != (admitted{"list_boards", canonicalAfter}) || got[2] != (admitted{"list_spaces", `{}`}) {
 		t.Fatalf("admission saw %v", got)
 	}
 }
