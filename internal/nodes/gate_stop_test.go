@@ -109,7 +109,7 @@ func TestADisabledAccountAndNoWorkspaceKeepTheGateDialingAndEachIsToldOncePerRun
 		t.Fatalf("the gate did not connect on the same lifecycle: %+v", result)
 	}
 	reports := g.report.all()
-	if len(reports) != 3 || !strings.Contains(reports[0], "no workspace") || !strings.Contains(reports[1], "disabled") || !strings.Contains(reports[2], "no workspace") {
+	if len(reports) != 2 || !strings.Contains(reports[0], "no workspace") || !strings.Contains(reports[1], "disabled") {
 		t.Fatalf("reports %q", reports)
 	}
 	got := g.sleeps.durations()
@@ -159,8 +159,8 @@ func TestOnlyAnExactTypedRefusalIsReadAndEverythingElseIsRetried(t *testing.T) {
 		stops  bool
 	}{
 		{"the real envelope", 403, func() string { _, b := envelope(403, apierr.CodeNodeRevoked); return b }(), "", true},
-		{"exactly the limit", 403, padded(tunnelRefusalLimit), "", true},
-		{"one byte over the limit", 403, padded(tunnelRefusalLimit + 1), "", false},
+		{"exactly 512 bytes", 403, padded(512), "", true},
+		{"513 bytes", 403, padded(513), "", false},
 		{"not found with the code", 404, `{"error":"x","code":"node_revoked"}`, "", false},
 		{"conflict with the code", 409, `{"error":"x","code":"node_revoked"}`, "", false},
 		{"server error with the code", 500, `{"error":"x","code":"node_revoked"}`, "", false},
@@ -173,6 +173,17 @@ func TestOnlyAnExactTypedRefusalIsReadAndEverythingElseIsRetried(t *testing.T) {
 		{"not json", 403, `node_revoked`, "", false},
 		{"an array", 403, `["node_revoked"]`, "", false},
 		{"text media type", 403, `{"error":"x","code":"node_revoked"}`, "text/plain", false},
+		{"no error field", 403, `{"code":"node_revoked"}`, "", false},
+		{"a null error", 403, `{"error":null,"code":"node_revoked"}`, "", false},
+		{"a number as the error", 403, `{"error":1,"code":"node_revoked"}`, "", false},
+		{"a null code", 403, `{"error":"x","code":null}`, "", false},
+		{"params as a string", 403, `{"error":"x","code":"node_revoked","params":"a"}`, "", false},
+		{"params as null", 403, `{"error":"x","code":"node_revoked","params":null}`, "", false},
+		{"params as an array", 403, `{"error":"x","code":"node_revoked","params":[]}`, "", false},
+		{"the code twice", 403, `{"error":"x","code":"node_revoked","code":"node_revoked"}`, "", false},
+		{"the error twice", 403, `{"error":"x","error":"y","code":"node_revoked"}`, "", false},
+		{"capitalised field names", 403, `{"Error":"x","Code":"node_revoked"}`, "", false},
+		{"an upper case code field", 403, `{"error":"x","CODE":"node_revoked"}`, "", false},
 		{"params allowed", 403, `{"error":"x","code":"node_revoked","params":{"a":1}}`, "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

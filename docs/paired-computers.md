@@ -417,8 +417,8 @@ uninstall` and a new pairing (a removed computer) is what the person does next. 
 (the account is disabled or has a deletion requested) and `node_no_workspaces` (the computer
 serves no workspace, which is how a newly confirmed computer starts) do **not** end the retries:
 the person fixes both from the web app, and the same gate has to connect by itself afterwards.
-The gate keeps its capped, jittered wait, says each of the two once (again only when the reason
-changes, or when a tunnel came up since), and connects within one wait of the change. A sleeping
+The gate keeps its capped, jittered wait, says each of the two once (again only after a tunnel
+came up since), and connects within one wait of the change. A sleeping
 computer is an offline node.
 
 **Versions.** The node and the server each send a protocol number and their release. The protocol
@@ -1731,7 +1731,7 @@ The gate then connects as the design above says: `POST /node/connect` and, with 
 loopback alone for `http`), no proxy and no redirect, the certificate checked for the saved
 host name, the credential and the ticket in headers only, no cookie and an empty `Origin` (the
 WebSocket client always writes one, so the server refuses a non-empty one), a deadline through
-the upgrade, a fresh registration for every attempt. The gate takes only `201` with exactly a 22-character `ticket` as the registration's answer; any other status is a refusal and is retried, except `426`, which stops it, and a `403` whose body is a JSON envelope of at most 512 bytes (exactly `error`, `code` and optionally `params`, one object, `application/json`) naming `node_revoked`, which stops it too, `nodes_disabled` or `node_no_workspaces`, which are retried with the same wait and told once. An end-to-end test runs this dial against the server's real routes, so a path, the ticket header or the answer's status that differs on one side keeps the connection from coming up and fails it (a header that does not change whether the connection comes up, such as `Accept`, is not covered). It copies bytes between the tunnel and the
+the upgrade, a fresh registration for every attempt. The gate takes only `201` with exactly a 22-character `ticket` as the registration's answer; any other status is a refusal and is retried, except `426`, which stops it, and a `403` whose body is a JSON envelope of at most 512 bytes (exactly one object of `application/json` with a string `error`, a string `code` and optionally an object `params`, each once, no other field) naming `node_revoked`, which stops it too, `nodes_disabled` or `node_no_workspaces`, which are retried with the same wait and told once. An end-to-end test runs this dial against the server's real routes, so a path, the ticket header or the answer's status that differs on one side keeps the connection from coming up and fails it (a header that does not change whether the connection comes up, such as `Accept`, is not covered). It copies bytes between the tunnel and the
 node, cut into frames, without parsing them. It drops a tunnel that carries no frame for 90
 seconds; a tunnel that ends for any cause, the node's own close included, is closed at both ends
 and the gate dials again, on the same link, after the wait below. The gate ends, and the

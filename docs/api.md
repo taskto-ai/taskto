@@ -7032,8 +7032,9 @@ at that moment (a computer that became live in between gets the `404` and connec
 try), and it ends with the row (a purged account's or a pruned pending row is the `404`). Nothing
 is written. The gate stops dialling on `node_revoked` and keeps trying on the other two; an older
 gate retries all three, and a newer gate retries an older server's `404`. A loss of access after the credential was
-accepted (during the probe of an old tunnel, or between the reservation and the answer) stays the
-`404` it was. Then `426 node_protocol` for another protocol number, `409 node_tunnel_busy` when the computer already
+accepted stays the answer it was: the `404` when it comes between the reservation and the answer,
+and, when the computer is removed while the probe of its old tunnel is still answering, the
+`409 node_tunnel_busy` that probe gives (the removal closes that tunnel right after). Then `426 node_protocol` for another protocol number, `409 node_tunnel_busy` when the computer already
 has a live or half-made tunnel (see [paired-computers.md](paired-computers.md#the-tunnel)), and also
 for a computer with no tunnel while the server already holds 1024 reservations (a tunnel that does
 not answer can still be replaced), `503` while the server shuts down. It records the connection's time and address.

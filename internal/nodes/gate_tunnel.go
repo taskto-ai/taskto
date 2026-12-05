@@ -134,20 +134,11 @@ func typedRefusal(resp *http.Response) error {
 	if err != nil || len(data) > tunnelRefusalLimit {
 		return errTunnelRefused
 	}
-	var reply struct {
-		Error  string          `json:"error"`
-		Code   string          `json:"code"`
-		Params json.RawMessage `json:"params"`
-	}
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.DisallowUnknownFields()
-	if d.Decode(&reply) != nil {
+	code, ok := refusalCode(data)
+	if !ok {
 		return errTunnelRefused
 	}
-	if _, err := d.Token(); !errors.Is(err, io.EOF) {
-		return errTunnelRefused
-	}
-	switch reply.Code {
+	switch code {
 	case string(apierr.CodeNodeRevoked):
 		return errTunnelRevoked
 	case string(apierr.CodeNodesDisabled):
@@ -156,6 +147,53 @@ func typedRefusal(resp *http.Response) error {
 		return errTunnelNoWorkspaces
 	}
 	return errTunnelRefused
+}
+
+func refusalCode(data []byte) (string, bool) {
+	d := json.NewDecoder(bytes.NewReader(data))
+	if open, err := d.Token(); err != nil || open != json.Delim('{') {
+		return "", false
+	}
+	seen := map[string]bool{}
+	var code string
+	for d.More() {
+		keyToken, err := d.Token()
+		key, isKey := keyToken.(string)
+		if err != nil || !isKey || seen[key] {
+			return "", false
+		}
+		seen[key] = true
+		var value json.RawMessage
+		if d.Decode(&value) != nil {
+			return "", false
+		}
+		switch key {
+		case "error", "code":
+			var text string
+			if len(value) == 0 || value[0] != '"' || json.Unmarshal(value, &text) != nil {
+				return "", false
+			}
+			if key == "code" {
+				code = text
+			}
+		case "params":
+			if len(value) == 0 || value[0] != '{' {
+				return "", false
+			}
+		default:
+			return "", false
+		}
+	}
+	if closing, err := d.Token(); err != nil || closing != json.Delim('}') {
+		return "", false
+	}
+	if _, err := d.Token(); !errors.Is(err, io.EOF) {
+		return "", false
+	}
+	if !seen["error"] || !seen["code"] {
+		return "", false
+	}
+	return code, true
 }
 
 func (e tunnelEndpoint) upgrade(ctx context.Context, dialer *egress.Dialer, target *url.URL, credential, ticket string) (net.Conn, error) {
@@ -270,7 +308,7 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 	}
 	delay := tunnelBackoffMin
 	var pinned *cliowner.Account
-	var told error
+	told := map[error]bool{}
 	for {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
@@ -300,15 +338,15 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 				<-ctx.Done()
 				return context.Cause(ctx)
 			}
-			if (errors.Is(err, errTunnelAccountOff) || errors.Is(err, errTunnelNoWorkspaces)) && !errors.Is(err, told) {
-				told = err
+			if (errors.Is(err, errTunnelAccountOff) || errors.Is(err, errTunnelNoWorkspaces)) && !told[err] {
+				told[err] = true
 				g.report(err.Error() + "; it connects by itself once that changes")
 			}
 			g.sleep(ctx, g.jitter(delay))
 			delay = min(delay*2, tunnelBackoffMax)
 			continue
 		}
-		told = nil
+		clear(told)
 		if pinned == nil {
 			if err := link.sendPin(record.account); err != nil {
 				_ = tunnel.Close()
