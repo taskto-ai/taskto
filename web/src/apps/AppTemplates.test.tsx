@@ -225,6 +225,34 @@ test('on a touch screen the install dialog leaves the name alone, so the keyboar
   expect(document.activeElement).not.toBe(within(form).getByLabelText('Name'))
 })
 
+test('on a touch screen the busy install dialog, reopened by the browser, never gives the name the focus', async () => {
+  pointer(true)
+  fakeFetch({
+    ...base,
+    'POST /api/workspaces/1/spaces/2/app-templates/expense-tracker/install': () => new Promise(() => {}),
+  })
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Use the template Expense tracker' }))
+  const form = await screen.findByRole('dialog', { name: 'Use the template Expense tracker' })
+  fireEvent.click(within(form).getByRole('button', { name: 'Install as a draft' }))
+  await within(form).findByRole('button', { name: 'Cancel' })
+  const taken: string[] = []
+  const watch = (e: FocusEvent) => taken.push((e.target as HTMLElement).tagName)
+  document.addEventListener('focusin', watch, true)
+  try {
+    await act(async () => {
+      ;(form as HTMLDialogElement).close()
+      await new Promise((r) => setTimeout(r))
+    })
+    expect((form as HTMLDialogElement).open).toBe(true)
+    expect(document.activeElement).toBe(form)
+    expect(taken).not.toContain('INPUT')
+  } finally {
+    document.removeEventListener('focusin', watch, true)
+  }
+})
+
 test('the name of an app is not offered for autofill', async () => {
   pointer(false)
   const form = await install()

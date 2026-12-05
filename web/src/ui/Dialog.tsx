@@ -23,6 +23,17 @@ export function Dialog(props: DialogProps) {
   return <OpenDialog {...props} />
 }
 
+function showModal(dialog: HTMLDialogElement, fields: boolean) {
+  if (fields) return dialog.showModal()
+  const parts = [...dialog.children]
+  for (const part of parts) part.setAttribute('inert', '')
+  try {
+    dialog.showModal()
+  } finally {
+    for (const part of parts) part.removeAttribute('inert')
+  }
+}
+
 function focusFirst(dialog: HTMLDialogElement, fields: boolean) {
   if (!fields) {
     dialog.focus()
@@ -74,7 +85,7 @@ function OpenDialog({
     const dialog = ref.current
     if (!dialog) return
     const before = document.activeElement
-    dialog.showModal()
+    showModal(dialog, focusFields.current)
     modalOpened(dialog)
     focusFirst(dialog, focusFields.current)
     return () => {
@@ -95,7 +106,7 @@ function OpenDialog({
     }
     const reopen = () => {
       if (!mounted || dialog.open || !dialog.isConnected) return
-      dialog.showModal()
+      showModal(dialog, focusFields.current)
       focusFirst(dialog, focusFields.current)
       modalReopened(dialog)
     }

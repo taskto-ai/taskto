@@ -1,6 +1,7 @@
 import { act, configure } from '@testing-library/react'
 import { afterEach, beforeEach } from 'vitest'
 import { resetSession } from '../session'
+import { focusables } from '../ui/layers'
 import { closeQueued, resetCloses } from './dialogEvents'
 
 configure({ asyncUtilTimeout: 4000 })
@@ -19,6 +20,9 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
     this.setAttribute('open', '')
     this.dataset.modal = ''
     modals.push(this)
+    const first = focusables(this)[0]
+    if (first) first.focus()
+    else this.focus()
   }
   HTMLDialogElement.prototype.show = function (this: HTMLDialogElement) {
     this.setAttribute('open', '')

@@ -56,6 +56,30 @@ describe('Dialog', () => {
     expect(document.activeElement).toBe(dialog())
   })
 
+  test('a dialog asked not to focus its first field never lets a field or button take the focus, opening or reopening', async () => {
+    const taken: string[] = []
+    const watch = (e: FocusEvent) => taken.push((e.target as HTMLElement).tagName)
+    document.addEventListener('focusin', watch, true)
+    try {
+      render(
+        <Dialog open onClose={() => {}} title="Busy" dismissible={false} focusFirstField={false}>
+          <input aria-label="Name" data-autofocus />
+        </Dialog>,
+      )
+      expect(document.activeElement).toBe(dialog())
+      expect(taken).not.toContain('INPUT')
+      await act(async () => {
+        dialog().close()
+        await new Promise((r) => setTimeout(r))
+      })
+      expect(dialog().open).toBe(true)
+      expect(document.activeElement).toBe(dialog())
+      expect(taken).not.toContain('INPUT')
+    } finally {
+      document.removeEventListener('focusin', watch, true)
+    }
+  })
+
   test('opens modal, named by its title and described by its line', () => {
     render(<Harness />)
     open()
