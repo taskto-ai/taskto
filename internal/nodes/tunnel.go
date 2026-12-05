@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 )
 
 const (
+	connectBodyWait   = 10 * time.Second
 	tunnelHealthLimit = 4 << 10
 	tunnelHealthWait  = 5 * time.Second
 	tunnelPoll        = 5 * time.Second
@@ -85,14 +87,24 @@ func nodeCredential(r *http.Request) (string, bool) {
 	return value, true
 }
 
-func (s *Service) connectable(ctx context.Context, credential string) (int64, int64, string, error) {
-	var id, user int64
-	var identity string
-	err := s.db.QueryRowContext(ctx, `SELECT id,user_id,identity FROM nodes WHERE credential_hash=? AND `+nodeLive, s.key.MAC("node credential v1", []byte(credential))).Scan(&id, &user, &identity)
+type nodePeer struct {
+	node     int64
+	user     int64
+	identity string
+	epochs   lossEpochs
+}
+
+const userLossEpoch = `(SELECT u.node_loss_epoch FROM users u WHERE u.id=nodes.user_id)`
+
+const sameEpochs = ` AND loss_epoch=? AND ` + userLossEpoch + `=?`
+
+func (s *Service) connectable(ctx context.Context, credential string) (nodePeer, error) {
+	var p nodePeer
+	err := s.db.QueryRowContext(ctx, `SELECT id,user_id,identity,loss_epoch,`+userLossEpoch+` FROM nodes WHERE credential_hash=? AND `+nodeLive, s.key.MAC("node credential v1", []byte(credential))).Scan(&p.node, &p.user, &p.identity, &p.epochs.node, &p.epochs.user)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, "", ErrRefused
+		return nodePeer{}, ErrRefused
 	}
-	return id, user, identity, err
+	return p, err
 }
 
 func (s *Service) refusal(ctx context.Context, credential string) error {
@@ -116,22 +128,61 @@ func (s *Service) refusal(ctx context.Context, credential string) error {
 	return ErrRefused
 }
 
-func (s *Service) alive(ctx context.Context, node, user int64) bool {
+func (s *Service) liveAt(ctx context.Context, node, user int64, epochs lossEpochs) (bool, error) {
 	var one int
-	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE id=? AND user_id=? AND `+nodeLive, node, user).Scan(&one)
-	return !errors.Is(err, sql.ErrNoRows)
+	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE id=? AND user_id=? AND `+nodeLive+sameEpochs, node, user, epochs.node, epochs.user).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (s *Service) holds(ctx context.Context, node, user int64, epochs lossEpochs) bool {
+	live, err := s.liveAt(ctx, node, user, epochs)
+	return live && err == nil
+}
+
+func (s *Service) userEpoch(user int64) (int64, bool) {
+	var epoch int64
+	err := s.db.QueryRowContext(context.Background(), `SELECT node_loss_epoch FROM users WHERE id=?`, user).Scan(&epoch)
+	return epoch, err == nil
+}
+
+func (s *Service) nodeEpochs(nodes []int64) map[int64]int64 {
+	out := make(map[int64]int64, len(nodes))
+	for _, node := range nodes {
+		var epoch int64
+		if s.db.QueryRowContext(context.Background(), `SELECT loss_epoch FROM nodes WHERE id=?`, node).Scan(&epoch) == nil {
+			out[node] = epoch
+		}
+	}
+	return out
 }
 
 func (s *Service) EndUser(user int64) {
+	epoch, found := s.userEpoch(user)
+	lost := s.reg.loseWhere(func(e *Reservation) bool { return e.user == user && (!found || e.epochs.user < epoch) })
 	s.RevokeHome(user)
-	for _, e := range s.reg.ForUser(user) {
-		_ = e.Close()
-	}
+	closeAll(lost)
 }
 
 func (s *Service) EndNodes(nodes []int64) {
-	for _, node := range nodes {
-		_ = s.reg.CloseNode(node)
+	epochs := s.nodeEpochs(nodes)
+	closeAll(s.reg.loseWhere(func(e *Reservation) bool {
+		epoch, found := epochs[e.node]
+		return slices.Contains(nodes, e.node) && (!found || e.epochs.node < epoch)
+	}))
+}
+
+func (s *Service) endLostNode(node int64, lost bool) {
+	if lost {
+		s.EndNodes([]int64{node})
+	}
+}
+
+func closeAll(entries []*Reservation) {
+	for _, e := range entries {
+		_ = e.Close()
 	}
 }
 
@@ -150,10 +201,10 @@ func (s *Service) Recheck(user int64) {
 	}
 }
 
-func (s *Service) touch(ctx context.Context, node, user int64, address string) error {
-	query, args := `UPDATE nodes SET last_seen_at=? WHERE id=? AND user_id=? AND `+nodeLive, []any{s.now().UnixMilli(), node, user}
+func (s *Service) touch(ctx context.Context, node, user int64, epochs lossEpochs, address string) error {
+	query, args := `UPDATE nodes SET last_seen_at=? WHERE id=? AND user_id=? AND `+nodeLive+sameEpochs, []any{s.now().UnixMilli(), node, user, epochs.node, epochs.user}
 	if address != "" {
-		query, args = `UPDATE nodes SET last_seen_at=?, last_address=? WHERE id=? AND user_id=? AND `+nodeLive, []any{s.now().UnixMilli(), address, node, user}
+		query, args = `UPDATE nodes SET last_seen_at=?, last_address=? WHERE id=? AND user_id=? AND `+nodeLive+sameEpochs, []any{s.now().UnixMilli(), address, node, user, epochs.node, epochs.user}
 	}
 	return exactlyOne(s.db.ExecContext(ctx, query, args...))
 }
@@ -272,7 +323,8 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			return
 		}
 		defer s.work.Done()
-		node, user, identity, ok := s.nodeRequest(w, r, limit, true)
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(s.bodyWait))
+		peer, ok := s.nodeRequest(w, r, limit, true)
 		if !ok {
 			return
 		}
@@ -291,14 +343,14 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			apierr.Write(w, http.StatusUpgradeRequired, apierr.CodeNodeProtocol, "unsupported protocol")
 			return
 		}
-		entry, ticket, err := s.reserve(r.Context(), node, user, identity)
+		entry, ticket, err := s.reserve(r.Context(), peer)
 		if err != nil {
 			nodeFail(w, err)
 			return
 		}
 		s.at("reserved")
 		addr, _ := clientAddr(r)
-		if err := s.touch(r.Context(), node, user, addr); err != nil {
+		if err := s.touch(r.Context(), peer.node, peer.user, peer.epochs, addr); err != nil {
 			_ = entry.Close()
 			nodeFail(w, err)
 			return
@@ -318,7 +370,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			return
 		}
 		defer s.work.Done()
-		node, _, _, ok := s.nodeRequest(w, r, limit, false)
+		peer, ok := s.nodeRequest(w, r, limit, false)
 		if !ok {
 			return
 		}
@@ -340,7 +392,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			}
 		}
 		defer release()
-		entry := s.reg.Claim(node, r.Header.Get("X-Taskto-Tunnel-Ticket"))
+		entry := s.reg.Claim(peer.node, r.Header.Get("X-Taskto-Tunnel-Ticket"))
 		if entry == nil {
 			nodeFail(w, ErrRefused)
 			return
@@ -371,12 +423,14 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 				return
 			}
 			conn := newTunnelConn(ws)
-			ok := entry.Join(conn)
+			ok := s.holds(r.Context(), entry.node, entry.user, entry.epochs) && entry.Join(conn)
 			release()
 			if !ok {
 				_ = conn.Close()
+				_ = entry.Release()
 				return
 			}
+			s.at("joined")
 			select {
 			case <-entry.done:
 			case <-r.Context().Done():
@@ -441,44 +495,53 @@ func shuttingDown(w http.ResponseWriter) {
 	http.Error(w, "shutting down", http.StatusServiceUnavailable)
 }
 
-func (s *Service) nodeRequest(w http.ResponseWriter, r *http.Request, limit *ratelimit.Limiter, typed bool) (int64, int64, string, bool) {
+func (s *Service) nodeRequest(w http.ResponseWriter, r *http.Request, limit *ratelimit.Limiter, typed bool) (nodePeer, bool) {
 	for _, origin := range r.Header.Values("Origin") {
 		if r.Method == http.MethodPost || origin != "" {
 			nodeFail(w, ErrRefused)
-			return 0, 0, "", false
+			return nodePeer{}, false
 		}
 	}
 	if _, key := clientAddr(r); !takeSlot(limit, key) {
 		apierr.Write(w, http.StatusTooManyRequests, apierr.CodeBadRequest, "too many requests")
-		return 0, 0, "", false
+		return nodePeer{}, false
 	}
 	credential, ok := nodeCredential(r)
 	if !ok {
 		nodeFail(w, ErrRefused)
-		return 0, 0, "", false
+		return nodePeer{}, false
 	}
-	node, user, identity, err := s.connectable(r.Context(), credential)
+	peer, err := s.connectable(r.Context(), credential)
 	if err != nil {
 		if typed && errors.Is(err, ErrRefused) {
 			err = s.refusal(r.Context(), credential)
 		}
 		nodeFail(w, err)
-		return 0, 0, "", false
+		return nodePeer{}, false
 	}
 	s.at("authenticated")
-	return node, user, identity, true
+	return peer, true
 }
 
-func (s *Service) reserve(ctx context.Context, node, user int64, identity string) (*Reservation, string, error) {
+func (s *Service) reserve(ctx context.Context, peer nodePeer) (*Reservation, string, error) {
+	if !s.holds(ctx, peer.node, peer.user, peer.epochs) {
+		return nil, "", ErrRefused
+	}
+	s.at("checked")
 	var replace *Reservation
-	if current := s.reg.Current(node); current != nil {
-		cc := current.Client()
-		if cc == nil || fetchHealth(ctx, cc, s.health) == nil || ctx.Err() != nil {
-			return nil, "", ErrTunnelBusy
+	if current := s.reg.Current(peer.node); current != nil {
+		if peer.epochs.behind(current.epochs) {
+			return nil, "", ErrRefused
+		}
+		if !current.epochs.behind(peer.epochs) {
+			cc := current.Client()
+			if cc == nil || fetchHealth(ctx, cc, s.health) == nil || ctx.Err() != nil {
+				return nil, "", ErrTunnelBusy
+			}
 		}
 		replace = current
 	}
-	return s.reg.ReserveFor(node, user, identity, replace)
+	return s.reg.reserveAt(peer.node, peer.user, peer.identity, peer.epochs, replace)
 }
 
 func (s *Service) serve(base context.Context, e *Reservation) {
@@ -520,7 +583,7 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 	}
 	health := make(chan healthResult, 1)
 	go func() {
-		home, err := fetchNodeHealth(ctx, &NodeClient{conn: cc, identity: e.identity}, s.health)
+		home, err := fetchNodeHealth(ctx, &NodeClient{conn: cc, identity: e.identity, res: e}, s.health)
 		health <- healthResult{home, err}
 	}()
 	tick := time.NewTicker(s.poll)
@@ -529,17 +592,18 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 	for {
 		select {
 		case result := <-health:
-			if result.err != nil || !e.setClient(cc, result.home) {
+			s.at("publishing")
+			if result.err != nil || !s.holds(ctx, e.node, e.user, e.epochs) || !e.setClient(cc, result.home) {
 				return
 			}
 			health = nil
 		case <-tick.C:
-			if !s.alive(ctx, e.node, e.user) {
+			if live, err := s.liveAt(ctx, e.node, e.user, e.epochs); err == nil && !live {
 				return
 			}
 			if s.now().Sub(lastTouch) >= s.touchGap {
 				s.at("keepalive")
-				if err := s.touch(ctx, e.node, e.user, ""); errors.Is(err, ErrRefused) {
+				if err := s.touch(ctx, e.node, e.user, e.epochs, ""); errors.Is(err, ErrRefused) {
 					return
 				}
 				lastTouch = s.now()

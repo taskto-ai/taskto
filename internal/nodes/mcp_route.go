@@ -73,10 +73,11 @@ func (s *Service) toolsRoute(mux *http.ServeMux) {
 			return
 		}
 		defer s.work.Done()
-		node, _, _, ok := s.nodeRequest(w, r, limit, false)
+		peer, ok := s.nodeRequest(w, r, limit, false)
 		if !ok {
 			return
 		}
+		node := peer.node
 		token, tokenOK := toolsToken(r)
 		access := s.approvals.Load()
 		id := r.PathValue("id")
@@ -106,10 +107,11 @@ func (s *Service) toolsRoute(mux *http.ServeMux) {
 			return
 		}
 		defer s.work.Done()
-		node, _, _, ok := s.nodeRequest(w, r, limit, false)
+		peer, ok := s.nodeRequest(w, r, limit, false)
 		if !ok {
 			return
 		}
+		node := peer.node
 		token, tokenOK := toolsToken(r)
 		access := s.tools.Load()
 		if !tokenOK || access == nil {

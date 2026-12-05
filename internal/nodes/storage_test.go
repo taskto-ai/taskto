@@ -21,9 +21,11 @@ func (s *Service) Confirm(ctx context.Context, user, id int64, workspaces []int6
 }
 
 func (s *Service) SetWorkspaces(ctx context.Context, user, id int64, workspaces []int64) error {
-	return s.write(ctx, func(tx *sql.Tx) error { return s.setWorkspacesIn(ctx, tx, user, id, workspaces, true) })
+	return s.write(ctx, func(tx *sql.Tx) error { return discardLost(s.setWorkspacesIn(ctx, tx, user, id, workspaces, true)) })
 }
 
 func authOptions(s *Service) auth.Options {
 	return auth.Options{Key: s.key, HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}}
 }
+
+func discardLost(_ bool, err error) error { return err }

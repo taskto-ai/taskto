@@ -668,7 +668,7 @@ func TestRemovalFencesEveryEarlierAdmission(t *testing.T) {
 		if got := *e.lastSeen(e.node.NodeID); got != before {
 			t.Fatalf("a keepalive after the removal wrote %d", got)
 		}
-		if err := e.s.touch(context.Background(), e.node.NodeID, 1, ""); !errors.Is(err, ErrRefused) {
+		if err := e.s.touch(context.Background(), e.node.NodeID, 1, lossEpochs{}, ""); !errors.Is(err, ErrRefused) {
 			t.Fatalf("a write for a removed node was not refused: %v", err)
 		}
 		if got := *e.lastSeen(e.node.NodeID); got != before {

@@ -484,6 +484,7 @@ func (s *Service) setRole(ctx context.Context, workspaceID, userID int64, role R
 }
 
 func (s *Service) removeMember(ctx context.Context, workspaceID, userID int64) error {
+	var ended []int64
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		if err := EnsureActorEnabled(ctx, tx); err != nil {
 			return err
@@ -507,6 +508,12 @@ func (s *Service) removeMember(ctx context.Context, workspaceID, userID int64) e
 		}
 		conversations, err := leftConversations(ctx, tx, workspaceID, userID)
 		if err != nil {
+			return err
+		}
+		if ended, err = lastGrants(ctx, tx, workspaceID, userID); err != nil {
+			return err
+		}
+		if err = loseNodes(ctx, tx, ended); err != nil {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, `DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`,
@@ -539,6 +546,7 @@ func (s *Service) removeMember(ctx context.Context, workspaceID, userID int64) e
 		return nil
 	})
 	if err == nil {
+		s.nodesEnded(ended)
 		s.membershipRemoved(userID)
 	}
 	return err

@@ -141,6 +141,9 @@ func (s *Service) setDisabled(ctx context.Context, workspaceID, by, userID int64
 			return err
 		}
 		transitioned = true
+		if err := loseUserNodes(ctx, tx, userID); err != nil {
+			return err
+		}
 		ended, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
 		if err != nil {
 			return err

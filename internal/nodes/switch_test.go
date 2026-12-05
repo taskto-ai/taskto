@@ -243,7 +243,7 @@ func TestASetReadAsNoAdditionThatMeetsAnOffWorkspaceIsTheSwitchNotThePassword(t 
 				mustExec(t, f.raw, `UPDATE workspaces SET nodes='off' WHERE id=2`)
 			}
 			err := f.s.write(t.Context(), func(tx *sql.Tx) error {
-				return f.s.setWorkspacesIn(t.Context(), tx, 1, n.NodeID, []int64{1, 2, 3}, false)
+				return discardLost(f.s.setWorkspacesIn(t.Context(), tx, 1, n.NodeID, []int64{1, 2, 3}, false))
 			})
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err %v, want %v", err, tc.want)
@@ -272,7 +272,7 @@ func TestASetReadAsNoAdditionIsRefusedForTheFirstWorkspaceThatCannotBeAddedWhate
 			mustExec(t, f.raw, `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=1`, n.NodeID)
 			tc.setup(t, f)
 			err := f.s.write(t.Context(), func(tx *sql.Tx) error {
-				return f.s.setWorkspacesIn(t.Context(), tx, 1, n.NodeID, []int64{1, 2, 3}, false)
+				return discardLost(f.s.setWorkspacesIn(t.Context(), tx, 1, n.NodeID, []int64{1, 2, 3}, false))
 			})
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err %v, want %v", err, tc.want)
@@ -341,6 +341,7 @@ func TestEndNodesClosesWhateverTheDatabaseSaysByThen(t *testing.T) {
 	mustExec(t, e.s.db, `UPDATE workspaces SET nodes='off' WHERE id=1`)
 	mustExec(t, e.s.db, `UPDATE workspaces SET nodes='off' WHERE id=3`)
 	mustExec(t, e.s.db, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) VALUES(?,2,1)`, node)
+	mustExec(t, e.s.db, `UPDATE nodes SET loss_epoch=loss_epoch+1 WHERE id=?`, node)
 	e.s.EndNodes([]int64{node})
 	eventually(t, "the tunnel to close although the node was granted another workspace meanwhile", func() bool { return e.gone(node) })
 	eventually(t, "the node's side to close", n.closed)
