@@ -358,7 +358,7 @@ func TestNoToolsTokenGoesToAComputer(t *testing.T) {
 	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"})
 	for _, r := range n.requests() {
 		raw := string(r.body)
-		for _, banned := range []string{"tools_token", "fallback_session", "proxy", "boot", "installation"} {
+		for _, banned := range []string{"tools_token", "proxy", "boot", "installation"} {
 			if strings.Contains(raw, banned) {
 				t.Errorf("%s %s sends %q: %s", r.method, r.path, banned, raw)
 			}
@@ -676,15 +676,25 @@ func TestAForgedSessionIsNotRecorded(t *testing.T) {
 	}
 }
 
-func TestAnOpenRowWithNoDirectoryIsOffline(t *testing.T) {
+func TestAnOpenRowWithNoDirectoryIsFoundAndWaitsForIt(t *testing.T) {
 	e := newTurnEnv(t)
 	n := e.realNode(e.owner.id, clitest.Scenario{})
 	r := e.accountOnNode(n, "claude", cliworker.Claude, 1)
 	conv := e.conversation(e.owner)
 	e.openNodeTurn(e.owner.id, e.ws, conv, n.id, r, fmtID(conv, "t1"))
 	e.svc.SetNodes(nil)
-	if _, _, err := e.svc.placed().FindTurn(context.Background(), e.owner.id, fmtID(conv, "t1"), true); !errors.Is(err, ErrNodeOffline) {
-		t.Fatalf("err = %v", err)
+	e.svc.poll = 5 * time.Millisecond
+	turn, found, err := e.svc.placed().FindTurn(context.Background(), e.owner.id, fmtID(conv, "t1"), true)
+	if err != nil || !found {
+		t.Fatalf("found = %v, err = %v", found, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if _, _, err := turn.Wait(ctx, 0); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Wait = %v: a turn whose computer is offline must be held, not failed", err)
+	}
+	if e.endKind(fmtID(conv, "t1")) != "" {
+		t.Fatal("the row ended while its computer was away")
 	}
 }
 

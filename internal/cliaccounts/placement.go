@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"regexp"
 	"slices"
+	"time"
 
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
@@ -29,13 +30,9 @@ func (p placementWorker) FindTurn(ctx context.Context, user int64, id string, se
 		}
 		return p.s.worker.FindTurn(user, id)
 	}
-	t := p.s.newNodeTurn(row, "")
-	switch {
-	case row.ended():
-	case p.s.clock().UnixMilli() >= row.deadlineAt:
+	t := p.s.attachedTurn(ctx, row)
+	if !row.ended() && p.s.clock().UnixMilli() >= row.deadlineAt {
 		t.end(ctx, nodeEnd{kind: "expired", status: cliworker.StatusFailed, text: endText("expired")})
-	case !p.s.nodeOnline(row.node):
-		return nil, false, ErrNodeOffline
 	}
 	return t, true, nil
 }
@@ -52,6 +49,9 @@ func (p placementWorker) StopTurn(ctx context.Context, user int64, id string) er
 }
 
 func (s *Service) stopNodeRow(ctx context.Context, row nodeRow) error {
+	if row.replaceable() {
+		return s.claimStoppedSlot(ctx, row)
+	}
 	if _, err := s.endNodeTurn(ctx, row.execution, nodeEnd{kind: "stopped", status: cliworker.StatusStopped}); err != nil {
 		return err
 	}
@@ -69,7 +69,14 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 	if err != nil {
 		return nil, false, err
 	}
-	row, err := s.insertNodeTurn(ctx, p, c, id)
+	health, err := remote.NodeHealth(ctx)
+	if err != nil {
+		if errors.Is(err, cliworker.ErrBadReply) {
+			return nil, false, errNodeRefused
+		}
+		return nil, false, offline(err)
+	}
+	row, err := s.insertNodeTurn(ctx, p, c, id, health.Boot)
 	if err != nil {
 		return nil, false, err
 	}
@@ -77,20 +84,20 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 		s.beforeNodeSend()
 	}
 	if s.isStopped(id) || s.isStopped(segmentSuffix.ReplaceAllString(id, "")) {
-		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), id, nodeEnd{kind: "stopped", status: cliworker.StatusStopped})
+		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "stopped", status: cliworker.StatusStopped})
 		return nil, false, errTurnStopped
 	}
-	if now, err := s.nodeRowByExecution(ctx, id); err != nil || now.ended() {
+	if now, err := s.nodeRowByExecution(ctx, row.execution); err != nil || now.ended() {
 		return nil, false, errNodeGone
 	}
 	ttl := row.deadlineAt - s.clock().UnixMilli()
 	if ttl <= 0 {
-		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), id, nodeEnd{kind: "expired", status: cliworker.StatusFailed, text: endText("expired")})
+		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "expired", status: cliworker.StatusFailed, text: endText("expired")})
 		return nil, false, errNodeRefused
 	}
 	start := cliworker.NodeTurnSpec{
-		ID: id, User: p.User, Identity: acct.Identity, CLI: spec.CLI, Slot: spec.Slot, Model: spec.Model, Conversation: p.Conversation,
-		Session: spec.Session, Resume: spec.Resume, Prompt: spec.Prompt, FreshPrompt: spec.FreshPrompt, Permissions: spec.Permissions,
+		ID: row.wire(), User: p.User, Identity: acct.Identity, CLI: spec.CLI, Slot: spec.Slot, Model: spec.Model, Conversation: p.Conversation,
+		Session: spec.Session, FallbackSession: fallbackFor(row), Resume: spec.Resume, Prompt: spec.Prompt, FreshPrompt: spec.FreshPrompt, Permissions: spec.Permissions,
 		TTLMillis: ttl,
 	}
 	attached, err := remote.StartNodeTurn(ctx, start)
@@ -99,13 +106,22 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 	}
 	if err != nil {
 		unknown := errors.Is(err, cliworker.ErrUnreachable) || errors.Is(err, cliworker.ErrBadReply)
-		if _, endErr := s.endNodeTurn(context.WithoutCancel(ctx), id, nodeEnd{kind: "failed_start", status: cliworker.StatusFailed, unknown: unknown}); endErr != nil {
-			slog.ErrorContext(ctx, "cli turn: ending a computer's turn that did not start", "turn", id, "err", endErr)
+		if _, endErr := s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "failed_start", status: cliworker.StatusFailed, unknown: unknown}); endErr != nil {
+			slog.ErrorContext(ctx, "cli turn: ending a computer's turn that did not start", "turn", row.execution, "err", endErr)
+		}
+		if errors.Is(err, cliworker.ErrStopped) {
+			return nil, false, errTurnStopped
 		}
 		if errors.Is(err, cliworker.ErrBadReply) {
 			return nil, false, errNodeRefused
 		}
 		return nil, false, offline(err)
+	}
+	if after, herr := remote.NodeHealth(ctx); herr == nil && after.Boot != health.Boot {
+		slog.WarnContext(ctx, "cli turn: a computer restarted while a turn was starting", "turn", row.execution)
+		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "failed_start", status: cliworker.StatusFailed, unknown: true})
+		_, _ = s.stopOn(context.WithoutCancel(ctx), remote, acct, row)
+		return nil, false, errNodeRefused
 	}
 	return s.newNodeTurn(row, spec.Session), false, nil
 }
@@ -137,7 +153,7 @@ func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cl
 			continue
 		}
 		for _, q := range theirs {
-			if q.Turn == row.execution && !known[q.ID] {
+			if q.Turn == row.wire() && !known[q.ID] {
 				known[q.ID] = true
 				asked = append(asked, q)
 			}
@@ -168,7 +184,7 @@ func (s *Service) Answer(ctx context.Context, user, conversation int64, id strin
 		}
 		asked, aerr := remote.NodePermissions(ctx, acct, conversation)
 		if aerr == nil {
-			if !slices.ContainsFunc(asked, func(q cliworker.PermissionRequest) bool { return q.ID == id && q.Turn == row.execution }) {
+			if !slices.ContainsFunc(asked, func(q cliworker.PermissionRequest) bool { return q.ID == id && q.Turn == row.wire() }) {
 				continue
 			}
 			if now, rerr := s.nodeRowByExecution(ctx, row.execution); rerr != nil || now.ended() {
@@ -203,4 +219,79 @@ func (s *Service) computerHas(ctx context.Context, user, node int64, cli cliwork
 	}
 	has, err := nodeLogins{s, node}.available(ctx, user, cli)
 	return err != nil || has
+}
+
+var errNoReplacement = errors.New("the turn cannot be replaced")
+
+const interruptedNote = "Your previous turn was interrupted by a restart, so some of its steps may already have run: " +
+	"check before you repeat anything. Continue the task:\n\n"
+
+func lostRow(t Turn) (nodeRow, bool) {
+	nt, ok := t.(*nodeTurn)
+	if !ok || !nt.row.replaceable() {
+		return nodeRow{}, false
+	}
+	return nt.row, true
+}
+
+func (s *Service) claimStoppedSlot(ctx context.Context, lost nodeRow) error {
+	next := executionOf(lost.turnID, lost.attempt+1)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO node_turns (execution, turn_id, attempt, node_boot, node_id, user_id, workspace_id, conversation_id, account_id, generation,
+		cli, slot, started_at, deadline_at, tools_nonce)
+		SELECT ?, turn_id, attempt + 1, node_boot, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot, ?, deadline_at, ?
+		FROM node_turns WHERE execution = ? AND end_kind = 'lost' AND node_boot <> ''`, next, s.clock().UnixMilli(), newBoot(), lost.execution)
+	if err != nil {
+		if latest, found, lerr := s.nodeRowOf(ctx, lost.user, lost.turnID); lerr == nil && found && latest.execution != lost.execution {
+			return s.stopNodeRow(ctx, latest)
+		}
+		slog.WarnContext(ctx, "cli turn: a stopped, lost turn could not be recorded as stopped", "turn", lost.turnID, "err", err)
+		return err
+	}
+	_, err = s.endNodeTurn(ctx, next, nodeEnd{kind: "stopped", status: cliworker.StatusStopped})
+	return err
+}
+
+func (s *Service) replaceLost(ctx context.Context, p conversations.Principal, req turnRequest, lost nodeRow) (Turn, error) {
+	id := lost.turnID
+	if s.isStopped(id) || s.isStopped(segmentSuffix.ReplaceAllString(id, "")) {
+		return nil, errors.Join(s.claimStoppedSlot(ctx, lost), errTurnStopped)
+	}
+	if s.clock().UnixMilli() >= lost.deadlineAt {
+		return nil, errNoReplacement
+	}
+	acct, ok, err := s.load(ctx, p.User, lost.ref())
+	if err != nil {
+		return nil, err
+	}
+	if !ok || acct.pin() != lost.pin() || acct.node != lost.node || acct.state != Connected {
+		return nil, errNoReplacement
+	}
+	req.Replay = true
+	var since time.Time
+	for {
+		t, err := s.start(ctx, p, req, id, choice{row: acct, replaces: &lost}, interruptedNote)
+		if err == nil {
+			return t, nil
+		}
+		if errors.Is(err, ErrNodeOffline) {
+			now := s.clock()
+			if since.IsZero() {
+				since = now
+			}
+			if now.Sub(since) < nodeWaitBudget && now.UnixMilli() < lost.deadlineAt {
+				select {
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-time.After(s.poll):
+				}
+				continue
+			}
+		}
+		if next, found, ferr := s.placed().FindTurn(ctx, p.User, id, false); ferr == nil && found {
+			if nt, ok := next.(*nodeTurn); ok && nt.row.attempt > lost.attempt {
+				return next, nil
+			}
+		}
+		return nil, err
+	}
 }
