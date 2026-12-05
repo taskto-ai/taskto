@@ -5,6 +5,7 @@ package cliworker_test
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -326,4 +327,18 @@ func TestAContainerWorkersHelpersSeeNoNodeRecordWhileTheyRun(t *testing.T) {
 	}
 	h.w.CancelLogin(acct(1), cliworker.Claude, "")
 	waitLogin(t, l)
+}
+
+func TestAContainerWorkersLoginsIgnoreTheNodeClockRange(t *testing.T) {
+	h := newHarness(t, nil)
+	h.introduce(t, 1, 2)
+	defer cliworker.SetLoginClockForTest(func() time.Time { return time.Unix(0, math.MaxInt64) })()
+	for _, slot := range []cliworker.Slot{"", "2"} {
+		l, err := h.w.StartLogin(acct(1), cliworker.Claude, slot)
+		if err != nil {
+			t.Fatalf("slot %q: %v", slot, err)
+		}
+		h.w.CancelLogin(acct(1), cliworker.Claude, slot)
+		waitLogin(t, l)
+	}
 }

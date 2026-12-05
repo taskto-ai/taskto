@@ -708,7 +708,7 @@ func TestNodeCodeForAClosedInputIsAMissingLoginAndTheContainersIsUnchanged(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	l.CloseInputForTest()
+	l.BreakInputForTest()
 	if err := h.w.NodeSubmitLoginCode(nacct(1), cliworker.Claude, "", l.AttemptForTest(), clitest.GoodCode); !errors.Is(err, cliworker.ErrNoLogin) {
 		t.Fatalf("a code written to a closed pipe: %v", err)
 	}
@@ -718,7 +718,7 @@ func TestNodeCodeForAClosedInputIsAMissingLoginAndTheContainersIsUnchanged(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	cl.CloseInputForTest()
+	cl.BreakInputForTest()
 	if err := c.w.SubmitLoginCode(acct(1), cliworker.Claude, "", clitest.GoodCode); err == nil || errors.Is(err, cliworker.ErrNoLogin) {
 		t.Fatalf("the container worker's error for a closed pipe changed: %v", err)
 	}

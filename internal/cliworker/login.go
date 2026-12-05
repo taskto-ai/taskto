@@ -172,7 +172,7 @@ func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI
 	if !started.After(floor) {
 		started = floor.Add(time.Nanosecond)
 	}
-	if started.After(time.Unix(0, math.MaxInt64)) {
+	if w.node != nil && started.After(time.Unix(0, math.MaxInt64)) {
 		w.mu.Unlock()
 		return nil, errAttemptOutOfRange
 	}
@@ -398,6 +398,9 @@ func (w *Worker) runLogin(ctx context.Context, l *Login, bin string) {
 func (l *Login) output(b []byte) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.private && l.info.State.Final() {
+		return
+	}
 	if len(l.out) < 16<<10 {
 		l.out = append(l.out, b...)
 	}
@@ -786,7 +789,7 @@ func (w *Worker) runHelperInput(ctx context.Context, acct account, req helperReq
 		return nil, nil, err
 	}
 	defer w.trackGroup(cmd.Process.Pid, acct.id, req.CLI, req.Slot)()
-	defer w.removeRecord(req.Record, cmd.Process.Pid)
+	defer w.holdUntilRecordGone(req.Record, cmd.Process.Pid)
 	done := make(chan struct{})
 	go func() {
 		select {

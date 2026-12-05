@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -205,5 +206,65 @@ func TestNodeLoginKeepsItsSlotWhileItsRecordCannotBeRemoved(t *testing.T) {
 	}
 	if _, err := os.Stat(state); errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("the state folder is gone")
+	}
+}
+
+func TestNodeLaterOutputNeverRestoresAFailedChallenge(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "codex-fixture")
+	program := "#!/bin/sh\ntrap '' TERM\nprintf '%s\\n' 'Visit https://auth.openai.com/" + strings.Repeat("a", 2100) + "' 'Enter this one-time code:' 'ABCD-12345'\nsleep 0.4\nprintf '%s\\n' 'still waiting'\nsleep 30\n"
+	if err := os.WriteFile(bin, []byte(program), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h := newNode(t, func(_ *cliworker.NodeMode, cfg *cliworker.Config) {
+		cfg.Bins[cliworker.Codex] = bin
+		cfg.StopGrace = 3 * time.Second
+	})
+	l, err := h.w.StartLogin(nacct(1), cliworker.Codex, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info := l.Info(); info.State != cliworker.LoginFailed || info.URL != "" || info.Code != "" {
+		t.Fatalf("info = %+v", info)
+	}
+	time.Sleep(900 * time.Millisecond)
+	if info := l.Info(); info.State != cliworker.LoginFailed || info.URL != "" || info.Code != "" {
+		t.Fatalf("later output restored the challenge: %+v", info)
+	}
+}
+
+func TestNodeLoginKeepsItsSlotWhileItsStatusRecordRemains(t *testing.T) {
+	h := newNode(t, nil)
+	dir := h.prep(t, cliworker.Claude, "", clitest.Scenario{})
+	a := nacct(1)
+	l, err := h.w.StartLogin(a, cliworker.Claude, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginPID := clitest.AuthCalls(t, dir)[0].PID
+	defer cliworker.SetRecordWaitForTest(25 * time.Millisecond)()
+	var present atomic.Bool
+	present.Store(true)
+	defer cliworker.SetGroupExistsForTest(func(pid int) bool { return pid != loginPID && present.Load() })()
+	if err := h.w.NodeSubmitLoginCode(a, cliworker.Claude, "", l.AttemptForTest(), clitest.GoodCode); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the post-login status run to start", func() bool { return len(clitest.AuthCalls(t, dir)) == 2 })
+	select {
+	case <-l.Done():
+		t.Fatal("the login released its slot while its status run's group was still there")
+	case <-time.After(700 * time.Millisecond):
+	}
+	present.Store(false)
+	select {
+	case <-l.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the login did not end once the status run's group was gone")
+	}
+	if info := l.Info(); info.State != cliworker.LoginConnected {
+		t.Fatalf("info = %+v", info)
+	}
+	files, err := filepath.Glob(filepath.Join(h.w.StateDirForTest(), "login-*.pid"))
+	if err != nil || len(files) != 0 {
+		t.Fatalf("records %v, %v", files, err)
 	}
 }
