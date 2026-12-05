@@ -385,6 +385,8 @@ export type AppField = {
 }
 
 export type AppDefinition = {
+  components?: unknown[]
+  screens?: { name: string; components: unknown[] | null }[]
   collection: { fields: AppField[] }
   actions: Record<string, { kind: string; effects?: DraftEffect[] }>
 }

@@ -48,7 +48,7 @@ function collect(components: Raw[], into: Labels) {
   }
 }
 
-export function draftFieldLabels(draft: AppDraft): Map<string, string> {
+export function draftFieldLabels(draft: Pick<AppDraft, 'components' | 'screens'>): Map<string, string> {
   const into: Labels = { explicit: new Map(), fallback: new Map(), shown: new Map() }
   const groups = [draft.components ?? [], ...(draft.screens ?? []).map((s) => s.components ?? [])]
   for (const group of groups) {

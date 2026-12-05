@@ -16,6 +16,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { type Column, Table } from '../ui/Table'
 import { Tabs, tabPanelProps } from '../ui/Tabs'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { draftFieldLabels } from './draftLabels'
 import {
   actionOf,
   defaultSort,
@@ -77,6 +78,8 @@ export function AppExplorer({
   const narrow = useNarrow()
   const tabsId = useId()
   const fields = definition?.collection.fields ?? []
+  const labels = useMemo(() => (definition ? draftFieldLabels(definition) : new Map<string, string>()), [definition])
+  const labelOf = (name: string) => labels.get(name) ?? name
   const [tab, setTab] = useState<Tab>('live')
   const [filters, setFilters] = useState<Filter[]>([])
   const [search, setSearch] = useState('')
@@ -199,6 +202,7 @@ export function AppExplorer({
 
         <FilterBar
           fields={filterable(fields)}
+          labelOf={labelOf}
           filters={filters}
           onChange={(next, applied) =>
             ask(() => {
@@ -223,7 +227,7 @@ export function AppExplorer({
                 </option>
                 {sortable(fields).map((field) => (
                   <option key={field.name} value={field.name}>
-                    {field.name}
+                    {labelOf(field.name)}
                   </option>
                 ))}
               </Select>
@@ -261,6 +265,7 @@ export function AppExplorer({
           <RecordTable
             records={page.records}
             fields={fields}
+            labelOf={labelOf}
             sort={sort}
             deleted={deleted}
             onSort={sortBy}
@@ -268,7 +273,7 @@ export function AppExplorer({
           />
         )}
         {page && page.records.length > 0 && narrow && (
-          <RecordCards records={page.records} fields={fields} onOpen={openRecord} />
+          <RecordCards records={page.records} fields={fields} labelOf={labelOf} onOpen={openRecord} />
         )}
 
         {page && (
@@ -307,6 +312,7 @@ export function AppExplorer({
             <Totals
               page={page}
               numbers={numbers}
+              labelOf={labelOf}
               field={totalsField}
               onField={(name) => ask(() => setTotalsField(name))}
             />
@@ -341,11 +347,13 @@ export function AppExplorer({
 function Totals({
   page,
   numbers,
+  labelOf,
   field,
   onField,
 }: {
   page: RecordPage
   numbers: AppField[]
+  labelOf: (name: string) => string
   field: string | null
   onField: (name: string | null) => void
 }) {
@@ -365,7 +373,7 @@ function Totals({
             <option value="">{t('apps.explorer.totalsNone')}</option>
             {numbers.map((n) => (
               <option key={n.name} value={n.name}>
-                {n.name}
+                {labelOf(n.name)}
               </option>
             ))}
           </Select>
@@ -388,10 +396,12 @@ function Totals({
 
 function FilterBar({
   fields,
+  labelOf,
   filters,
   onChange,
 }: {
   fields: AppField[]
+  labelOf: (name: string) => string
   filters: Filter[]
   onChange: (next: Filter[], applied?: () => void) => void
 }) {
@@ -417,7 +427,7 @@ function FilterBar({
         <Select aria-label={t('apps.explorer.filterField')} value={field} onChange={(e) => setField(e.target.value)}>
           {fields.map((x) => (
             <option key={x.name} value={x.name}>
-              {x.name}
+              {labelOf(x.name)}
             </option>
           ))}
         </Select>
@@ -436,7 +446,7 @@ function FilterBar({
       {filters.length > 0 && (
         <ul className="ui-explorer-chips" aria-label={t('apps.explorer.activeFilters')}>
           {byPlace(filters).map(({ key, item: fl, place: i }) => {
-            const text = `${fl.field} ${opLabel(fl.op)} ${chipValue(fl, fields, f, t)}`
+            const text = `${labelOf(fl.field)} ${opLabel(fl.op)} ${chipValue(fl, fields, f, t)}`
             return (
               <li key={key} className="ui-explorer-chip">
                 <span>{text}</span>
@@ -512,6 +522,7 @@ function FilterValue({
 function RecordTable({
   records,
   fields,
+  labelOf,
   sort,
   deleted,
   onSort,
@@ -519,6 +530,7 @@ function RecordTable({
 }: {
   records: AppRecord[]
   fields: AppField[]
+  labelOf: (name: string) => string
   sort: Sort
   deleted: boolean
   onSort: (by: string) => void
@@ -551,7 +563,7 @@ function RecordTable({
     ...fields.map(
       (field): Column<AppRecord> => ({
         key: field.name,
-        header: field.name,
+        header: labelOf(field.name),
         numeric: field.type === 'number',
         sort: sortable([field]).length > 0 ? sortOf(field.name) : undefined,
         cell: (rec) => shown(rec.data[field.name], field.type, f, t, field),
@@ -574,10 +586,12 @@ function RecordTable({
 function RecordCards({
   records,
   fields,
+  labelOf,
   onOpen,
 }: {
   records: AppRecord[]
   fields: AppField[]
+  labelOf: (name: string) => string
   onOpen: (id: number) => void
 }) {
   const t = useT()
@@ -588,7 +602,7 @@ function RecordCards({
         const [lead, ...rest] = fields
         const title = lead ? shown(rec.data[lead.name], lead.type, f, t, lead) : ''
         const values = rest
-          .map((field) => [field.name, shown(rec.data[field.name], field.type, f, t, field)] as const)
+          .map((field) => [labelOf(field.name), shown(rec.data[field.name], field.type, f, t, field)] as const)
           .filter(([, v]) => v !== '')
         return (
           <Row

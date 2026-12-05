@@ -10,11 +10,17 @@ import { Notice } from '../ui/Notice'
 import { Spinner } from '../ui/Spinner'
 import { type Change, encodePath, isConflict, isMarkdown, useMounted } from './docs'
 
-async function markdownText(file: File, notUtf8: string): Promise<string> {
+async function markdownText(file: File, messages: { notUtf8: string; unreadable: string }): Promise<string> {
+  let bytes: ArrayBuffer
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+    bytes = await file.arrayBuffer()
   } catch {
-    throw new Error(notUtf8)
+    throw new Error(messages.unreadable)
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    throw new Error(messages.notUtf8)
   }
 }
 
@@ -56,7 +62,12 @@ export function Upload({
     try {
       const url = `${base}/docs/${encodePath(target)}`
       const text = s.check(
-        isMarkdown(target) ? await markdownText(file, t('knowledge.uploadForm.notUtf8', { name: file.name })) : null,
+        isMarkdown(target)
+          ? await markdownText(file, {
+              notUtf8: t('knowledge.uploadForm.notUtf8', { name: file.name }),
+              unreadable: t('knowledge.uploadForm.unreadable', { name: file.name }),
+            })
+          : null,
       )
       const current = s.check(
         replace
