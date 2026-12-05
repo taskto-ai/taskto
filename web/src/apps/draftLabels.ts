@@ -25,32 +25,37 @@ function firstLabel(into: Map<string, string>, name: string, label: string) {
   if (!into.has(name)) into.set(name, label)
 }
 
-function collect(components: Raw[], inputs: Map<string, string>, shown: Map<string, string>) {
+type Labels = { explicit: Map<string, string>; fallback: Map<string, string>; shown: Map<string, string> }
+
+function collect(components: Raw[], into: Labels) {
   const submitted = submittedKeys(components)
   for (const c of components) {
     if (typeof c.label !== 'string' || c.label === '') continue
     const path = pathOf(c.value)
     if (path === undefined) continue
-    if (typeof c.field === 'string') firstLabel(inputs, c.field, c.label)
+    if (typeof c.field === 'string') firstLabel(into.explicit, c.field, c.label)
     if (path.startsWith('/draft/')) {
-      for (const name of submitted.get(path) ?? [path.slice('/draft/'.length)]) firstLabel(inputs, name, c.label)
+      const keys = submitted.get(path)
+      if (keys) for (const name of keys) firstLabel(into.explicit, name, c.label)
+      else firstLabel(into.fallback, path.slice('/draft/'.length), c.label)
     } else if (path.startsWith('/record/') && !path.startsWith('/record/_')) {
-      firstLabel(shown, path.slice('/record/'.length), c.label)
+      firstLabel(into.shown, path.slice('/record/'.length), c.label)
     }
   }
 }
 
 export function draftFieldLabels(draft: AppDraft): Map<string, string> {
-  const inputs = new Map<string, string>()
-  const shown = new Map<string, string>()
+  const into: Labels = { explicit: new Map(), fallback: new Map(), shown: new Map() }
   const groups = [draft.components ?? [], ...(draft.screens ?? []).map((s) => s.components ?? [])]
   for (const group of groups) {
     collect(
       (group as (Raw | null)[]).filter((c): c is Raw => !!c),
-      inputs,
-      shown,
+      into,
     )
   }
-  for (const [name, label] of shown) firstLabel(inputs, name, label)
-  return inputs
+  const labels = new Map(into.explicit)
+  for (const rest of [into.fallback, into.shown]) {
+    for (const [name, label] of rest) firstLabel(labels, name, label)
+  }
+  return labels
 }

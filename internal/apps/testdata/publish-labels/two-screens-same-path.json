@@ -1,0 +1,30 @@
+{
+  "definition_version": 2,
+  "entry": "customer",
+  "collection": {"fields": [
+    {"name": "customer", "type": "string"},
+    {"name": "delivery_instructions", "type": "string"}
+  ]},
+  "screens": [
+    {"name": "customer", "root": "customer-form", "components": [
+      {"id": "customer-form", "component": "Column", "children": ["customer-input", "save-customer"]},
+      {"id": "customer-input", "component": "TextField", "label": "Customer name", "value": {"path": "/draft/customer"}},
+      {"id": "save-customer-label", "component": "Text", "text": "Save customer"},
+      {"id": "save-customer", "component": "Button", "child": "save-customer-label", "action": {"event": {
+        "name": "save_customer", "context": {"customer": {"path": "/draft/customer"}}
+      }}}
+    ]},
+    {"name": "delivery", "root": "delivery-form", "components": [
+      {"id": "delivery-form", "component": "Column", "children": ["delivery-input", "save-delivery"]},
+      {"id": "delivery-input", "component": "TextField", "label": "Delivery instructions", "value": {"path": "/draft/customer"}},
+      {"id": "save-delivery-label", "component": "Text", "text": "Save delivery instructions"},
+      {"id": "save-delivery", "component": "Button", "child": "save-delivery-label", "action": {"event": {
+        "name": "save_delivery", "context": {"delivery_instructions": {"path": "/draft/customer"}}
+      }}}
+    ]}
+  ],
+  "actions": {
+    "save_customer": {"kind": "insert", "then": "delivery", "writes": ["customer"]},
+    "save_delivery": {"kind": "insert", "writes": ["delivery_instructions"]}
+  }
+}

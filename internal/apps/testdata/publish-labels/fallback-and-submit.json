@@ -1,0 +1,123 @@
+{
+  "definition_version": 2,
+  "entry": "search",
+  "screens": [
+    {
+      "name": "search",
+      "root": "search-screen",
+      "components": [
+        {
+          "id": "search-screen",
+          "component": "Column",
+          "children": [
+            "search-title",
+            "new"
+          ]
+        },
+        {
+          "id": "search-title",
+          "component": "TextField",
+          "label": "Search tasks",
+          "value": {
+            "path": "/draft/title"
+          }
+        },
+        {
+          "id": "new-label",
+          "component": "Text",
+          "text": "New task"
+        },
+        {
+          "id": "new",
+          "component": "Button",
+          "child": "new-label",
+          "action": {
+            "event": {
+              "name": "open_create",
+              "context": {}
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "create",
+      "root": "create-screen",
+      "components": [
+        {
+          "id": "create-screen",
+          "component": "Column",
+          "children": [
+            "new-ref",
+            "new-title",
+            "store"
+          ]
+        },
+        {
+          "id": "new-ref",
+          "component": "TextField",
+          "label": "External reference",
+          "value": {
+            "path": "/draft/title"
+          }
+        },
+        {
+          "id": "new-title",
+          "component": "TextField",
+          "label": "Task title",
+          "value": {
+            "path": "/draft/new_title"
+          }
+        },
+        {
+          "id": "store-label",
+          "component": "Text",
+          "text": "Save"
+        },
+        {
+          "id": "store",
+          "component": "Button",
+          "child": "store-label",
+          "action": {
+            "event": {
+              "name": "save_task",
+              "context": {
+                "reference": {
+                  "path": "/draft/title"
+                },
+                "title": {
+                  "path": "/draft/new_title"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "collection": {
+    "fields": [
+      {
+        "name": "title",
+        "type": "string"
+      },
+      {
+        "name": "reference",
+        "type": "string"
+      }
+    ]
+  },
+  "actions": {
+    "open_create": {
+      "kind": "navigate",
+      "screen": "create"
+    },
+    "save_task": {
+      "kind": "insert",
+      "writes": [
+        "title",
+        "reference"
+      ]
+    }
+  }
+}

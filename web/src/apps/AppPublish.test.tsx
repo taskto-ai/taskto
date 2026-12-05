@@ -5,6 +5,8 @@ import { afterEach, expect, test, vi } from 'vitest'
 import expenses from '../../../internal/apps/templates/expense-tracker.json'
 import inspection from '../../../internal/apps/templates/inspection.json'
 import teamTasks from '../../../internal/apps/templates/team-tasks.json'
+import fallbackAndSubmit from '../../../internal/apps/testdata/publish-labels/fallback-and-submit.json'
+import twoScreens from '../../../internal/apps/testdata/publish-labels/two-screens-same-path.json'
 import type { App, AppDraft, EffectTarget, Space } from '../api'
 import { setPreferences } from '../i18n'
 import { PublishPanel } from './AppPublish'
@@ -80,62 +82,19 @@ test('what it can read names a field by the label its screen gives it, and by it
   expect(keyed).toContain('Site or item (')
 })
 
-test('what it can read puts a form label on the field the form stores it in, not on the draft path’s name', () => {
-  const draft = {
-    components: [
-      { id: 'who', component: 'TextField', label: 'Customer name', value: { path: '/draft/note' } },
-      {
-        id: 'save',
-        component: 'Button',
-        child: 'who',
-        action: { event: { name: 'add', context: { customer: { path: '/draft/note' } } } },
-      },
-    ],
-    collection: {
-      fields: [
-        { name: 'customer', type: 'string' },
-        { name: 'note', type: 'string' },
-      ],
-    },
-    actions: { add: { kind: 'insert' } },
-  } as unknown as AppDraft
-  panel(draft)
-  const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
-  expect(read).toContain('Customer name (text)')
-  expect(read).toContain('note (text)')
-  expect(read).not.toContain('customer (text)')
-})
-
 test('what it can read keeps each screen’s form labels with that screen’s own submissions', () => {
-  const form = (id: string, label: string, key: string) => ({
-    name: id,
-    components: [
-      { id: `${id}-in`, component: 'TextField', label, value: { path: '/draft/shared' } },
-      {
-        id: `${id}-save`,
-        component: 'Button',
-        child: `${id}-in`,
-        action: { event: { name: 'add', context: { [key]: { path: '/draft/shared' } } } },
-      },
-    ],
-  })
-  const draft = {
-    screens: [
-      form('first', 'Customer name', 'customer'),
-      form('second', 'Delivery instructions', 'delivery_instructions'),
-    ],
-    collection: {
-      fields: [
-        { name: 'customer', type: 'string' },
-        { name: 'delivery_instructions', type: 'string' },
-      ],
-    },
-    actions: { add: { kind: 'insert' } },
-  } as unknown as AppDraft
-  panel(draft)
+  panel(structuredClone(twoScreens) as unknown as AppDraft)
   const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
   expect(read).toContain('Customer name (text)')
   expect(read).toContain('Delivery instructions (text)')
+})
+
+test('what it can read puts a form label on the field the form submits it as, whichever screen labels the same path first', () => {
+  panel(structuredClone(fallbackAndSubmit) as unknown as AppDraft)
+  const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(read).toContain('Task title (text)')
+  expect(read).toContain('External reference (text)')
+  expect(read).not.toContain('Search tasks')
 })
 
 test('what it can read never takes a board’s heading for a field’s label', () => {
