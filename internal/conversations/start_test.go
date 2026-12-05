@@ -168,6 +168,23 @@ func TestStartWithTheRuntimeOffKeepsARunWhoseTurnWasAlreadySubmittedRecoverable(
 	}
 }
 
+func TestStartWithTheRuntimeOffKeepsARunWhoseConversationExistsBeforeTheSubmissionWasSaved(t *testing.T) {
+	e := newEnv(t, false)
+	owner, workspace := e.setup()
+	st := Start{Workspace: workspace, User: owner.id, Prompt: "Do work", Origin: Origin{Kind: "routine", Key: "routine-run:51"}}
+	started, err := e.svc.Start(context.Background(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`UPDATE conversations SET origin_submission = NULL WHERE id = ?`, started.Conversation.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.agent = nil
+	if _, err := e.svc.Start(context.Background(), st); !errors.Is(err, ErrRuntimeDown) || errors.Is(err, ErrRuntimeOff) {
+		t.Fatalf("a turn sent before its submission was saved, with the runtime off: error = %v", err)
+	}
+}
+
 func TestOutcomeWaitsAndReturnsLastAssistantReply(t *testing.T) {
 	e := newEnv(t, false)
 	owner, workspace := e.setup()

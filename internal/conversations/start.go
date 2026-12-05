@@ -119,12 +119,12 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 }
 
 func (s *Service) runtimeOffError(ctx context.Context, st Start) error {
-	var submitted bool
-	err := s.db.QueryRowContext(ctx, `SELECT origin_submission IS NOT NULL FROM conversations WHERE origin = ?`, st.Origin.Key).Scan(&submitted)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	var claimed bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversations WHERE origin = ?)`, st.Origin.Key).Scan(&claimed)
+	if err != nil {
 		return errors.Join(ErrRuntimeDown, err)
 	}
-	if submitted {
+	if claimed {
 		return ErrRuntimeDown
 	}
 	return ErrRuntimeOff
