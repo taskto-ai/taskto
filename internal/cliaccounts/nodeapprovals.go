@@ -165,6 +165,8 @@ func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name strin
 	now := s.clock().UnixMilli()
 	a, err := s.admitNodeCall(ctx, tx, c, now)
 	if err != nil {
+		_ = tx.Rollback()
+		s.endRefusedCall(ctx, c, err)
 		return agenttools.Caller{}, err
 	}
 	object, shaped := argumentObject(args)

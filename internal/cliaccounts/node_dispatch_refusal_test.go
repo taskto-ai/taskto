@@ -238,3 +238,22 @@ func TestAnApprovalsClaimCreationAndPollStandOnTheDispatchStatement(t *testing.T
 		})
 	}
 }
+
+func TestAnApprovedWriteRefusedAtTheDeadlineEndsItsExecutionAndNoOther(t *testing.T) {
+	c := newComputerTools(t)
+	sibling := c.sibling()
+	admit := c.admit(c.token, c.n.id)
+	call := c.writeCall("kept.md")
+	approval := c.allowed(admit, call)
+	clock := &testClock{t: time.UnixMilli(c.row.deadlineAt)}
+	c.svc.clock = clock.now
+	if c.runWith(admit, call, approval) {
+		t.Fatal("an approved write ran at the deadline")
+	}
+	if kind := c.endKind(c.execution); kind != "expired" {
+		t.Fatalf("the execution ended as %q", kind)
+	}
+	if kind := c.endKind(sibling); kind != "" {
+		t.Fatalf("another execution ended as %q", kind)
+	}
+}
