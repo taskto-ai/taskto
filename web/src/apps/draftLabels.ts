@@ -35,13 +35,18 @@ function firstLabel(into: Map<string, string>, name: string, label: string) {
   if (!into.has(name)) into.set(name, label)
 }
 
-type Labels = { explicit: Map<string, string>; fallback: Map<string, string>; shown: Map<string, string> }
+type Labels = {
+  explicit: Map<string, string>
+  fallback: Map<string, string>
+  shown: Map<string, string>
+  columns: Map<string, string>
+}
 
 function collectColumns(c: Raw, into: Labels) {
   if (c.component !== 'Table' || pathOf(c.items) !== '/items' || !Array.isArray(c.columns)) return
   for (const column of c.columns as ({ field?: unknown; label?: unknown } | null)[]) {
     if (typeof column?.field === 'string' && typeof column.label === 'string' && column.label !== '') {
-      firstLabel(into.shown, column.field, column.label)
+      firstLabel(into.columns, column.field, column.label)
     }
   }
 }
@@ -67,7 +72,7 @@ function collect(components: Raw[], into: Labels) {
 }
 
 export function draftFieldLabels(draft: Pick<AppDraft, 'components' | 'screens'>): Map<string, string> {
-  const into: Labels = { explicit: new Map(), fallback: new Map(), shown: new Map() }
+  const into: Labels = { explicit: new Map(), fallback: new Map(), shown: new Map(), columns: new Map() }
   const groups = [draft.components ?? [], ...(draft.screens ?? []).map((s) => s.components ?? [])]
   for (const group of groups) {
     collect(
@@ -76,7 +81,7 @@ export function draftFieldLabels(draft: Pick<AppDraft, 'components' | 'screens'>
     )
   }
   const labels = new Map(into.explicit)
-  for (const rest of [into.fallback, into.shown]) {
+  for (const rest of [into.fallback, into.shown, into.columns]) {
     for (const [name, label] of rest) firstLabel(labels, name, label)
   }
   return labels

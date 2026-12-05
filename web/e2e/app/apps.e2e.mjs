@@ -378,3 +378,65 @@ scenario(
     assert.equal(approvals.approvals[0].kind, 'storage_usage')
   },
 )
+
+scenario(
+  'a filter chip with a very long field label wraps and keeps its Remove button inside the records panel on a phone',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const spacePath = `/api/workspaces/1/spaces/${space.id}`
+    const { templates } = await api(context, 'GET', '/api/workspaces/1/app-templates')
+    const template = templates.find((t) => t.name === 'Expense tracker')
+    const installed = await api(context, 'POST', `${spacePath}/app-templates/${template.id}/install`, {})
+    const long = 'W'.repeat(160)
+    const definition = JSON.parse(JSON.stringify(installed.draft))
+    const date = definition.screens.flatMap((x) => x.components).find((c) => c.id === 'new-date')
+    date.label = long
+    const edited = await api(context, 'PATCH', `${spacePath}/apps/${installed.id}`, {
+      version: installed.version,
+      definition,
+    })
+    await api(context, 'POST', `${spacePath}/apps/${installed.id}/publish`, {
+      version: edited.version,
+      acknowledge: [],
+    })
+    await page.setViewportSize({ width: 320, height: 700 })
+    await page.goto(`/w/1/apps/${space.id}-${installed.id}`)
+    await page.getByRole('button', { name: 'New expense' }).click()
+    await page.getByRole('textbox', { name: 'What was it for?' }).fill('Team lunch')
+    await page.getByLabel('Amount').fill('42')
+    await page.getByLabel(long).fill('2026-11-20')
+    await page.getByRole('button', { name: 'Food', exact: true }).click()
+    await page.getByRole('button', { name: 'Save expense' }).click()
+    await page.getByText('Team lunch').waitFor()
+
+    await page.getByRole('button', { name: 'Records and history' }).click()
+    const form = page.getByRole('form', { name: 'Filter the records' })
+    await form.getByLabel('Field').selectOption('spent_on')
+    await form.getByLabel('Value').fill('2026-11-20')
+    await form.getByRole('button', { name: 'Add filter' }).click()
+    const remove = page.getByRole('list', { name: 'Filters in use' }).getByRole('button', { name: /^Remove filter/ })
+    await remove.waitFor()
+
+    const button = await remove.boundingBox()
+    const panel = await page.locator('.ui-records').boundingBox()
+    const viewport = page.viewportSize()
+    assert.ok(
+      button.x >= 0 && button.x + button.width <= viewport.width,
+      `Remove is outside the screen: ${JSON.stringify(button)}`,
+    )
+    assert.ok(
+      button.x >= panel.x && button.x + button.width <= panel.x + panel.width,
+      `Remove is outside the panel: ${JSON.stringify({ button, panel })}`,
+    )
+    const field = await form.getByLabel('Field').boundingBox()
+    assert.ok(
+      field.x >= panel.x && field.x + field.width <= panel.x + panel.width,
+      `the Field list is outside the panel: ${JSON.stringify({ field, panel })}`,
+    )
+    await remove.click()
+    await page.getByRole('list', { name: 'Filters in use' }).waitFor({ state: 'detached' })
+  },
+)

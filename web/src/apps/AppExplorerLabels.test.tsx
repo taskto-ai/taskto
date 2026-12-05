@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import expenses from '../../../internal/apps/templates/expense-tracker.json'
@@ -167,15 +165,20 @@ test('an input that labels a field wins over a table column that labels it', asy
   expect(headers).not.toContain('Day')
 })
 
-test('a long label wraps inside its filter chip and the chip stays inside its list', () => {
-  const css = readFileSync(resolve(__dirname, 'AppExplorer.css'), 'utf8')
-  const rule = (selector: string) => {
-    const at = css.indexOf(`${selector} {`)
-    return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
+test('an input that edits a record keeps its label over a table column that labels the same field', async () => {
+  const input = { id: 'in', component: 'TextField', label: 'Reply', value: { path: '/record/spent_on' } }
+  const table = {
+    id: 't',
+    component: 'Table',
+    items: { path: '/items' },
+    columns: [{ field: 'spent_on', label: 'Day' }],
   }
-  expect(rule('.ui-explorer-chip')).toContain('max-inline-size: 100%')
-  expect(rule('.ui-explorer-chip')).toContain('min-inline-size: 0')
-  expect(rule('.ui-explorer-chip > span')).toContain('overflow-wrap: anywhere')
-  expect(rule('.ui-explorer-chip > span')).toContain('min-inline-size: 0')
-  expect(rule('.ui-explorer-chip > button')).toContain('flex: none')
+  explore({ ...unlabelled, components: [table, input] })
+  await screen.findByText('Lunch')
+  const headers = screen
+    .getAllByRole('columnheader')
+    .map((h) => h.textContent ?? '')
+    .join('|')
+  expect(headers).toContain('Reply')
+  expect(headers).not.toContain('Day')
 })
