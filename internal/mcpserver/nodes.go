@@ -42,6 +42,7 @@ func ForNodes(version string, tools *agenttools.Service) *NodeServer {
 
 func (n *NodeServer) Bind(admit NodeAdmit) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)
 			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -57,37 +58,40 @@ func (n *NodeServer) Bind(admit NodeAdmit) http.Handler {
 		r.Header.Set("Accept", "application/json, text/event-stream")
 		waiting := new(atomic.Bool)
 		ctx := context.WithValue(context.WithValue(context.WithValue(r.Context(), admitKey{}, admit), approvalKey{}, waiting), requestKey{}, r.Context())
-		n.h.ServeHTTP(&approvalWriter{ResponseWriter: w, waiting: waiting}, r.WithContext(ctx))
+		reply := &bufferedReply{header: http.Header{}}
+		n.h.ServeHTTP(reply, r.WithContext(ctx))
+		status := reply.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		if status == http.StatusOK && waiting.Load() {
+			status = http.StatusConflict
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(status)
+		_, _ = w.Write(reply.body.Bytes())
 	})
 }
 
-type approvalWriter struct {
-	http.ResponseWriter
-	waiting *atomic.Bool
-	sent    bool
+type bufferedReply struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
 }
 
-func (a *approvalWriter) WriteHeader(code int) {
-	if a.sent {
-		return
+func (b *bufferedReply) Header() http.Header { return b.header }
+
+func (b *bufferedReply) WriteHeader(code int) {
+	if b.status == 0 {
+		b.status = code
 	}
-	a.sent = true
-	if a.Header().Get("Content-Type") == "" {
-		a.Header().Set("Content-Type", "application/json")
-	}
-	a.Header().Set("X-Content-Type-Options", "nosniff")
-	if code == http.StatusOK && a.waiting.Load() {
-		code = http.StatusConflict
-	}
-	a.ResponseWriter.WriteHeader(code)
 }
 
-func (a *approvalWriter) Write(b []byte) (int, error) {
-	a.WriteHeader(http.StatusOK)
-	return a.ResponseWriter.Write(b)
+func (b *bufferedReply) Write(p []byte) (int, error) {
+	b.WriteHeader(http.StatusOK)
+	return b.body.Write(p)
 }
-
-func (a *approvalWriter) Unwrap() http.ResponseWriter { return a.ResponseWriter }
 
 var errNodeMessage = errors.New("a message the paired computer's endpoint does not take")
 
@@ -208,6 +212,18 @@ func withRequestEnd(ctx context.Context) (context.Context, context.CancelFunc) {
 		prev := cancel
 		cancel = func(err error) { stop(); prev(err) }
 	}
-	release := context.AfterFunc(request, func() { cancel(request.Err()) })
+	if err := request.Err(); err != nil {
+		cancel(err)
+	}
+	release := afterRequest(request, func() { cancel(request.Err()) })
 	return bounded, func() { release(); cancel(context.Canceled) }
+}
+
+var afterRequest = context.AfterFunc
+
+func requestEnded(ctx context.Context) error {
+	if request, ok := ctx.Value(requestKey{}).(context.Context); ok {
+		return request.Err()
+	}
+	return nil
 }

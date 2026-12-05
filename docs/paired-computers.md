@@ -1528,8 +1528,8 @@ Each is one pull request. This note is the first.
    offered are those with no `no_token`, `conversation_only` or `no_mcp` flag; a call that
    changes something runs only when the conversation's `cli_permissions` is `allow_all`; otherwise it waits
    for the approval below, which is not built, so for now it is refused with
-   `node_tool_approval_required` and nothing is asked. A response's list of tools comes in pages of six
-   and a call ends with its request's deadline or cancellation. The tests: the refusal matrix, the cap and the
+   `node_tool_approval_required` and nothing is asked. The list of tools comes in pages of six, and a call's context ends with its request's deadline or
+   cancellation (checked again between admission and the tool); a write already inside the knowledge base finishes. The tests: the refusal matrix, the cap and the
    windows (`internal/nodes/mcp_route_test.go`), the closed message list and the status of an approval
    refusal (`internal/mcpserver/nodes_test.go`), and the token's claims, kinds, the admission table
    and the permission rule (`internal/cliaccounts/nodetools_test.go`). The node's relay, its local

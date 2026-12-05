@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -287,35 +286,6 @@ func TestOnlyTheFiveMessagesOfAComputerReachTheSDK(t *testing.T) {
 	}
 }
 
-type countingWriter struct {
-	http.ResponseWriter
-	statuses []int
-}
-
-func (c *countingWriter) WriteHeader(code int) {
-	c.statuses = append(c.statuses, code)
-	c.ResponseWriter.WriteHeader(code)
-}
-
-func TestAnApprovalWriterSendsOneStatusHoweverManyTimesItWrites(t *testing.T) {
-	for name, waiting := range map[string]bool{"waiting": true, "not waiting": false} {
-		inner := &countingWriter{ResponseWriter: httptest.NewRecorder()}
-		flag := new(atomic.Bool)
-		flag.Store(waiting)
-		w := &approvalWriter{ResponseWriter: inner, waiting: flag}
-		_, _ = w.Write([]byte("a"))
-		_, _ = w.Write([]byte("b"))
-		w.WriteHeader(http.StatusTeapot)
-		want := http.StatusOK
-		if waiting {
-			want = http.StatusConflict
-		}
-		if len(inner.statuses) != 1 || inner.statuses[0] != want {
-			t.Errorf("%s: statuses %v, want one %d", name, inner.statuses, want)
-		}
-	}
-}
-
 func TestAMessageTheRouteDoesNotKnowIsA400WithTheDocumentedCode(t *testing.T) {
 	r := newNodeRig(t)
 	w := r.post(t, `{"jsonrpc":"2.0","id":1,"method":"resources/list"}`, "application/json")
@@ -327,27 +297,6 @@ func TestAMessageTheRouteDoesNotKnowIsA400WithTheDocumentedCode(t *testing.T) {
 	}
 	if len(r.calls()) != 0 {
 		t.Fatalf("a refused message reached admission: %v", r.calls())
-	}
-}
-
-func TestAnApprovalWriterNeverLeavesTheTypeOfWhatItWritesToTheBrowser(t *testing.T) {
-	for name, set := range map[string]string{"none": "", "json": "application/json", "stream": "text/event-stream"} {
-		rec := httptest.NewRecorder()
-		if set != "" {
-			rec.Header().Set("Content-Type", set)
-		}
-		w := &approvalWriter{ResponseWriter: rec, waiting: new(atomic.Bool)}
-		_, _ = w.Write([]byte("{}"))
-		want := set
-		if want == "" {
-			want = "application/json"
-		}
-		if got := rec.Header().Get("Content-Type"); got != want {
-			t.Errorf("%s: content type %q, want %q", name, got, want)
-		}
-		if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
-			t.Errorf("%s: nosniff %q", name, got)
-		}
 	}
 }
 
@@ -363,7 +312,11 @@ func TestACallEndsWhenItsRequestsDeadlineOrCancellationDoes(t *testing.T) {
 		},
 	} {
 		f := newFixture(t)
+		wantDeadline := name == "a deadline"
 		h := ForNodes("test", f.tools).Bind(func(ctx context.Context, _ string, _ json.RawMessage) (agenttools.Caller, error) {
+			if _, has := ctx.Deadline(); has != wantDeadline {
+				t.Errorf("%s: the deadline is visible to admission: %v", name, has)
+			}
 			select {
 			case <-ctx.Done():
 			case <-time.After(10 * time.Second):
@@ -428,20 +381,81 @@ func TestTheToolListComesInPagesThatFitTheRelay(t *testing.T) {
 	}
 }
 
-func TestAReplyTheSDKRefusesBeforeAnyToolStillCarriesNosniffWhenItsStatusIsSent(t *testing.T) {
-	r := newNodeRig(t)
-	req := httptest.NewRequest(http.MethodPost, "/node/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json, text/event-stream")
-	req.Header.Set("Mcp-Protocol-Version", "2026-07-28")
-	req.Header.Set("Mcp-Method", "tools/list")
-	w := httptest.NewRecorder()
-	r.h.ServeHTTP(w, req)
-	res := w.Result()
-	if res.StatusCode != http.StatusBadRequest {
-		t.Fatalf("the SDK did not refuse the mismatched header: %d %s", res.StatusCode, w.Body)
+type countingWriter struct {
+	http.ResponseWriter
+	statuses []int
+}
+
+func (c *countingWriter) WriteHeader(code int) {
+	c.statuses = append(c.statuses, code)
+	c.ResponseWriter.WriteHeader(code)
+}
+
+func TestEveryReplyCarriesItsTypeAndNosniffAndOneStatus(t *testing.T) {
+	approval := func(string) error {
+		return &agenttools.Refusal{Status: http.StatusConflict, Code: apierr.CodeNodeToolApproval, Message: "waits"}
 	}
-	if got := res.Header.Get("X-Content-Type-Options"); got != "nosniff" {
-		t.Fatalf("a reply the SDK sent with its status first: nosniff %q, type %q", got, res.Header.Get("Content-Type"))
+	for name, tc := range map[string]struct {
+		body    string
+		headers map[string]string
+		verdict func(string) error
+		status  int
+	}{
+		"a result":              {body: toolCall(1, "list_spaces", `{}`), status: http.StatusOK},
+		"a handshake":           {body: `{"jsonrpc":"2.0","id":1,"method":"ping"}`, status: http.StatusOK},
+		"a notification":        {body: `{"jsonrpc":"2.0","method":"notifications/initialized"}`, status: http.StatusAccepted},
+		"an approval refusal":   {body: toolCall(1, "list_spaces", `{}`), verdict: approval, status: http.StatusConflict},
+		"a refusal of the SDK":  {body: `{"jsonrpc":"2.0","id":1,"method":"ping"}`, headers: map[string]string{"Mcp-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list"}, status: http.StatusBadRequest},
+		"a message not allowed": {body: `{"jsonrpc":"2.0","id":1,"method":"resources/list"}`, status: http.StatusBadRequest},
+	} {
+		r := newNodeRig(t)
+		r.verdict = tc.verdict
+		req := httptest.NewRequest(http.MethodPost, "/node/mcp", strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		for k, v := range tc.headers {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		w := &countingWriter{ResponseWriter: rec}
+		r.h.ServeHTTP(w, req)
+		res := rec.Result()
+		if res.StatusCode != tc.status || len(w.statuses) != 1 {
+			t.Errorf("%s: status %d sent as %v, want one %d: %s", name, res.StatusCode, w.statuses, tc.status, rec.Body)
+		}
+		if got := res.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Errorf("%s: nosniff %q", name, got)
+		}
+		if got := res.Header.Get("Content-Type"); got != "application/json" {
+			t.Errorf("%s: content type %q", name, got)
+		}
+	}
+}
+
+func TestARequestCancelledRightAfterAdmissionNeverReachesTheTool(t *testing.T) {
+	afterRequest = func(context.Context, func()) func() bool { return func() bool { return true } }
+	t.Cleanup(func() { afterRequest = context.AfterFunc })
+	f := newFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h := ForNodes("test", f.tools).Bind(func(context.Context, string, json.RawMessage) (agenttools.Caller, error) {
+		cancel()
+		return agenttools.Caller{Workspace: f.wsA, User: f.userA}, nil
+	})
+	card := toolCall(1, "create_card", fmt.Sprintf(`{"space_id":%d,"board_id":1,"title":"from a cancelled request"}`, f.spaceA))
+	r := httptest.NewRequest(http.MethodPost, "/node/mcp", strings.NewReader(card)).WithContext(ctx)
+	r.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	var cards int
+	if err := f.db.QueryRow(`SELECT count(*) FROM cards WHERE title = 'from a cancelled request'`).Scan(&cards); err != nil || cards != 0 {
+		t.Fatalf("%d cards were made after the request was cancelled: %v", cards, err)
+	}
+	r = httptest.NewRequest(http.MethodPost, "/node/mcp", strings.NewReader(card))
+	r.Header.Set("Content-Type", "application/json")
+	ForNodes("test", f.tools).Bind(func(context.Context, string, json.RawMessage) (agenttools.Caller, error) {
+		return agenttools.Caller{Workspace: f.wsA, User: f.userA}, nil
+	}).ServeHTTP(httptest.NewRecorder(), r)
+	if err := f.db.QueryRow(`SELECT count(*) FROM cards WHERE title = 'from a cancelled request'`).Scan(&cards); err != nil || cards != 1 {
+		t.Fatalf("the control request made %d cards: %v", cards, err)
 	}
 }

@@ -132,6 +132,9 @@ func handler(tools *agenttools.Service, resolve callerFunc) mcp.ToolHandler {
 		var out json.RawMessage
 		c, err := resolve(ctx, req.Params.Name, req.Params.Arguments)
 		if err == nil {
+			err = requestEnded(ctx)
+		}
+		if err == nil {
 			out, err = tools.Call(ctx, c, req.Params.Name, req.Params.Arguments)
 		}
 		var refused *agenttools.Refusal
