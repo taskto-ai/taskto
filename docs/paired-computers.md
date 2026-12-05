@@ -1629,7 +1629,7 @@ Each is one pull request. This note is the first.
    exact execution is ended (`revoked`, or `expired` past its deadline), a refused tool call included,
    so that it stops counting against the computer's three turns, and no other execution is touched;
    listing a conversation's questions is a `GET` and only refuses, it ends nothing; a turn that ended another way keeps its end, and a database
-   error refuses the dispatch without ending anything. Not gated, on purpose: the node-wide health
+   error refuses the dispatch without ending anything, except that a turn's start that fails this way closes its new row as `failed_start`. Not gated, on purpose: the node-wide health
    probe and the stop for an execution, which only ends a turn. What stays open: a read of the
    database cannot be ordered with the bytes leaving, so a loss that commits between the read and the
    write, and a tool call already running when the loss lands, are finished or refused by the
