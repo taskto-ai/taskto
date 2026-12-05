@@ -1285,8 +1285,9 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   node closes its browsers (bounded to 10 seconds; the browser's own TERM and KILL grace is 2
   seconds, so forced cleanup fits inside the bound).
 - **Where the person's choice is kept.** The supervisor starts `node run` with no options, so the
-  node itself, which runs as the person, reads them from `browser.json` in its own state
-  directory, `~/.local/state/taskto/node` (the home is the account database's for the node's
+  node itself, which runs as the person, reads the browser's options from `browser.json` in its own
+  state directory (the CLI's `workdir` and `allow_unprompted` are in `cli.json` beside it, never in
+  `browser.json`), `~/.local/state/taskto/node` (the home is the account database's for the node's
   user, never `$HOME`, which the supervisor's environment does not set; `.local` and `.local/state`
   are real directories of the person that others cannot write, `taskto` and `node` are real
   directories of the person with mode 0700, none a link). The file is read once at start, strictly:
@@ -1736,7 +1737,8 @@ Each is one pull request. This note is the first.
    (boards, cards, apps) are not bound to a generation by this part, and a write that is already
    inside the knowledge base finishes.
 
-   Built so far, with nothing yet running on a node: the schema (`node_turns`, an account's
+   Built so far (`taskto node run` now serves the node's turn, login and health routes, see the
+   activation above): the schema (`node_turns`, an account's
    `node_id` and generation), the node worker's contract and strict client, and **an account's
    location**: `PATCH /api/me/cli-accounts/{account}` with `node_id` (one transaction: the
    caller's own live computer, the account's `reconnect` state and cleared login facts, the
@@ -2068,7 +2070,8 @@ starts both again, which stops what the node ran (the start sweep, below); that 
 The private exchange's compatibility frame is version 4, so a node and a gate of the earlier
 wires (unframed, framed without requests, or without the `stop` frame) refuse each other at the exchange instead of
 misreading each other's bytes. The node's request channel to the gate carries the relay's two
-operations and nothing else, and the node's relay is what calls them, for a turn's tool call.
+operations and nothing else, and the node's relay calls the first for a turn's tool call; nothing calls the second yet, so a
+tool call that needs an approval is refused with that as its final answer.
 
 #### The relay operations
 
