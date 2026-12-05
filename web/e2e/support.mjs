@@ -188,3 +188,20 @@ export async function addExpense(page, { what, amount }) {
   await page.getByRole('button', { name: 'Food', exact: true }).click()
   await page.getByRole('button', { name: 'Save expense' }).click()
 }
+
+export const TOUCH_TARGET = 44
+
+export async function smallTargets(page, selector) {
+  return page.locator(selector).evaluateAll(
+    (els, min) =>
+      els
+        .map((el) => {
+          const target = el.type === 'file' ? el : (el.closest('label') ?? el)
+          const r = target.getBoundingClientRect()
+          const name = (el.getAttribute('aria-label') || el.textContent || el.className || '').trim().slice(0, 40)
+          return { name, w: Math.round(r.width), h: Math.round(r.height) }
+        })
+        .filter((b) => b.w > 0 && b.h > 0 && b.h < min - 0.5),
+    TOUCH_TARGET,
+  )
+}

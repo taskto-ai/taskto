@@ -48,4 +48,12 @@
   .ui-inbox-skeleton-row:last-child {
     border-block-end: 0;
   }
+
+  @media (pointer: coarse) {
+    .inbox-settings-link {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: var(--control-touch);
+    }
+  }
 }

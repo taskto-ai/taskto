@@ -273,9 +273,9 @@
 
   .ui-photo-file {
     position: absolute;
-    inset: 0;
-    inline-size: 100%;
-    block-size: 100%;
+    inset: calc(-1 * var(--line-thin));
+    inline-size: calc(100% + 2 * var(--line-thin));
+    block-size: calc(100% + 2 * var(--line-thin));
     margin: 0;
     opacity: 0;
     cursor: pointer;

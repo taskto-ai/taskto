@@ -127,6 +127,7 @@
     flex-wrap: wrap;
     block-size: auto;
     padding: 0;
+    --segment-reach: 0px;
     border-radius: var(--radius-lg);
   }
 

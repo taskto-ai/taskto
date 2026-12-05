@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { scenario, setUp } from '../support.mjs'
+import { api, scenario, setUp, smallTargets } from '../support.mjs'
 
 for (const [label, viewport] of [
   ['wide', { width: 1440, height: 900 }],
@@ -40,3 +40,88 @@ for (const [label, viewport] of [
     assert.equal(await form.getByRole('checkbox', { name: 'EUR' }).isChecked(), true)
   })
 }
+
+const CONTROLS =
+  'main a, main button, main input:not([type=hidden]), main select, main textarea, main summary, main [role=switch]'
+
+scenario(
+  'on a phone every control of the settings tabs that held small ones, and the inbox link to them, is 44px high',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await api(context, 'POST', '/api/workspaces/1/integrations', {
+      provider: 'stripe',
+      name: 'shop',
+      secrets: { api_key: `${['sk', 'test'].join('_')}_${'a'.repeat(24)}` },
+      settings: {},
+      max_amount_minor: 50000,
+      currencies: ['EUR'],
+    })
+    for (const [width, path, heading] of [
+      [390, '/w/1/notifications', 'Notifications'],
+      [390, '/w/1/settings/general', 'General'],
+      [390, '/w/1/settings/integration-approvals', 'Integration approvals'],
+      [390, '/w/1/settings/integration-events', 'Integration events'],
+      [390, '/w/1/settings/cli-accounts', 'CLI accounts'],
+      [390, '/w/1/settings/about', 'About taskto.ai'],
+      [320, '/w/1/settings/integration-approvals', 'Integration approvals'],
+      [320, '/w/1/settings/integration-events', 'Integration events'],
+    ]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto(path)
+      await page.getByRole('heading', { name: heading, level: 1 }).waitFor()
+      await page.waitForTimeout(500)
+      assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true)
+      assert.deepEqual(await smallTargets(page, CONTROLS), [], `${path} at ${width}`)
+      const choices = await page.locator('.ui-segment').evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect()
+          return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
+        }),
+      )
+      if (path.endsWith('integration-approvals') || path.endsWith('integration-events')) {
+        assert.ok(choices.length > 1, `no filter choices on ${path} at ${width}`)
+        if (width === 320) {
+          const rows = new Set(choices.map((c) => Math.round(c.top)))
+          assert.ok(rows.size > 1, `the filter on ${path} does not wrap at ${width}`)
+        }
+      }
+      for (const a of choices)
+        for (const b of choices)
+          if (a !== b && a.left < b.right && b.left < a.right) {
+            assert.ok(
+              a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5,
+              `two choices of a filter overlap on ${path} at ${width}`,
+            )
+          }
+    }
+  },
+  { touch: true },
+)
+
+scenario(
+  'on a phone the settings section picker is set off from the page that scrolls under it by a line and its own background',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/w/1/settings/general')
+    const picker = page.locator('.settings-picker')
+    await picker.waitFor()
+    const look = await picker.evaluate((el) => {
+      const cs = getComputedStyle(el)
+      const page = document.querySelector('.settings-page').getBoundingClientRect()
+      return {
+        line: parseFloat(cs.borderBlockEndWidth),
+        background: cs.backgroundColor,
+        gap: parseFloat(cs.paddingBlockEnd),
+        gapToPage: Math.round(page.top - el.getBoundingClientRect().bottom),
+      }
+    })
+    assert.ok(look.line > 0, 'no line under the picker')
+    assert.ok(look.gap > 0, 'the picker touches the page under it')
+    assert.notEqual(look.background, 'rgba(0, 0, 0, 0)', 'the picker has no background of its own')
+    assert.equal(look.gapToPage, 0)
+  },
+  { contextOptions: { hasTouch: true } },
+)

@@ -126,7 +126,10 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
         help={
           <>
             {t('notifications.intro')}{' '}
-            <Link href={routePath({ workspace, section: 'settings', item: 'notifications' })}>
+            <Link
+              className="inbox-settings-link"
+              href={routePath({ workspace, section: 'settings', item: 'notifications' })}
+            >
               {t('notifications.pushSettings')}
             </Link>
           </>

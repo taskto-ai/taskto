@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { addExpense, api, installExpenseTracker, owner, scenario, setUp } from '../support.mjs'
+import { addExpense, api, installExpenseTracker, owner, scenario, setUp, smallTargets } from '../support.mjs'
 
 const kanbanDefinition = {
   components: [
@@ -377,4 +377,88 @@ scenario(
     assert.equal(approvals.approvals.length, 1)
     assert.equal(approvals.approvals[0].kind, 'storage_usage')
   },
+)
+
+scenario(
+  'on a phone the photo buttons and the signature’s way of signing are 44px high',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((sp) => sp.kind === 'private').id
+    const text = (id, value) => ({ id, component: 'Text', text: value })
+    const app = await api(context, 'POST', `/api/workspaces/1/spaces/${space}/apps`, {
+      name: 'Site visit',
+      definition: {
+        screens: [
+          {
+            name: 'main',
+            root: 'main-root',
+            components: [
+              { id: 'main-root', component: 'Column', children: ['photos', 'signed', 'save'] },
+              {
+                id: 'photos',
+                component: 'PhotoInput',
+                field: 'photos',
+                label: 'Photos of the site',
+                value: { path: '/draft/photos' },
+              },
+              {
+                id: 'signed',
+                component: 'SignatureInput',
+                field: 'signed',
+                label: 'Your signature',
+                value: { path: '/draft/signed' },
+              },
+              {
+                id: 'save',
+                component: 'Button',
+                variant: 'primary',
+                child: 'save-label',
+                action: {
+                  event: {
+                    name: 'add',
+                    context: { photos: { path: '/draft/photos' }, signed: { path: '/draft/signed' } },
+                  },
+                },
+              },
+              text('save-label', 'Save the visit'),
+            ],
+          },
+        ],
+        entry: 'main',
+        collection: {
+          fields: [
+            { name: 'photos', type: 'attachment', max_files: 3 },
+            { name: 'signed', type: 'signature' },
+          ],
+        },
+        actions: { add: { kind: 'insert' } },
+      },
+    })
+    await api(context, 'POST', `/api/workspaces/1/spaces/${space}/apps/${app.id}/publish`, {
+      version: app.version,
+      acknowledge: [],
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/w/1/apps/${space}-${app.id}`)
+    await page.getByText('Take a photo', { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true)
+    assert.deepEqual(await smallTargets(page, '.ui-capture input, .ui-capture button, .ui-capture label'), [])
+    const faces = await page.locator('.ui-capture .ui-segmented').evaluateAll((groups) =>
+      groups.flatMap((group) => {
+        const cs = getComputedStyle(group)
+        const inner =
+          group.getBoundingClientRect().height - parseFloat(cs.paddingBlockStart) - parseFloat(cs.paddingBlockEnd)
+        return [...group.querySelectorAll('.ui-segment-face')].map((face) => ({
+          face: Math.round(face.getBoundingClientRect().height),
+          inner: Math.round(inner),
+        }))
+      }),
+    )
+    assert.ok(faces.length >= 2, 'the signature choices are drawn')
+    for (const f of faces)
+      assert.equal(f.face, f.inner, 'a choice’s visible face is the control’s inner height, not its hit area')
+  },
+  { touch: true },
 )

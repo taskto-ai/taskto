@@ -95,7 +95,9 @@
 
     .settings-picker {
       display: block;
-      padding: var(--space-4) var(--space-4) 0;
+      padding: var(--space-4) var(--space-4) var(--space-3);
+      border-block-end: var(--line-thin) solid var(--color-border);
+      background: var(--color-bg);
     }
 
     .settings-page .ui-page-header-path:has(> .settings-path) {
@@ -105,6 +107,12 @@
 
   @media (pointer: coarse) {
     .settings-nav-link {
+      min-block-size: var(--control-touch);
+    }
+
+    .settings-page a:not([class]) {
+      display: inline-flex;
+      align-items: center;
       min-block-size: var(--control-touch);
     }
   }

@@ -411,6 +411,15 @@ test('a changed line highlights the words that differ', async () => {
   expect(within(diff).getAllByText(/The/)).toHaveLength(2)
 })
 
+test('each version’s buttons go on a line of the row’s own that wraps, so none runs past the screen', async () => {
+  kb('write', versions())
+  render(<KnowledgePage workspace={1} />)
+  const doc = await openHistory()
+  const rows = within(doc).getAllByRole('list', { name: 'History' })[0].querySelectorAll(':scope > li')
+  expect(rows.length).toBeGreaterThan(1)
+  for (const row of rows) expect((row as HTMLElement).dataset.actionsBelow).toBe('true')
+})
+
 test('comparing an old version with the current one reads only the old one besides the current', async () => {
   const calls = kb('write', versions())
   render(<KnowledgePage workspace={1} />)
