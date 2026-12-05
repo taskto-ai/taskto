@@ -137,7 +137,7 @@ func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI
 	if !cli.Valid() || !slot.Valid() || slot.Shared() {
 		return nil, fmt.Errorf("invalid CLI or account")
 	}
-	bin := w.cfg.Bins[cli]
+	bin := w.bin(cli)
 	if bin == "" {
 		return nil, ErrUnavailable
 	}
@@ -535,7 +535,7 @@ func (w *Worker) status(ctx context.Context, acct account, cli CLI, slot Slot) (
 }
 
 func (w *Worker) statusWith(ctx context.Context, acct account, cli CLI, slot Slot, probe bool) (AuthStatus, error) {
-	bin := w.cfg.Bins[cli]
+	bin := w.bin(cli)
 	if bin == "" {
 		return AuthStatus{}, ErrUnavailable
 	}
@@ -598,7 +598,7 @@ func (w *Worker) OpenCodeStatus(ctx context.Context, a cliowner.Account, slot Sl
 	if !slot.Valid() || slot.Shared() {
 		return AuthStatus{}, badRequest{errors.New("invalid account")}
 	}
-	bin := w.cfg.Bins[openCode]
+	bin := w.bin(openCode)
 	if bin == "" {
 		return AuthStatus{}, ErrUnavailable
 	}
@@ -650,7 +650,7 @@ func (w *Worker) ImportOpenCodeKey(ctx context.Context, a cliowner.Account, slot
 	if !slot.Valid() || slot.Shared() || len(key) == 0 || len(key) > 4096 {
 		return badRequest{errors.New("invalid OpenCode import")}
 	}
-	bin := w.cfg.Bins[openCode]
+	bin := w.bin(openCode)
 	if bin == "" {
 		return ErrUnavailable
 	}
@@ -688,7 +688,7 @@ func (w *Worker) Logout(ctx context.Context, a cliowner.Account, cli CLI, slot S
 	return err
 }
 
-func (w *Worker) OpenCodeInstalled() (bool, error) { return w.cfg.Bins[openCode] != "", nil }
+func (w *Worker) OpenCodeInstalled() (bool, error) { return w.bin(openCode) != "", nil }
 
 func (w *Worker) RemoveOpenCodeSlot(ctx context.Context, a cliowner.Account, slot Slot) (bool, error) {
 	if !slot.Valid() || slot.Shared() {
@@ -717,7 +717,7 @@ func (w *Worker) removeSlot(ctx context.Context, a cliowner.Account, cli CLI, sl
 	if err := w.quiesce(ctx, sc); err != nil {
 		return false, err
 	}
-	if bin := w.cfg.Bins[cli]; signOut && bin != "" && !slot.Shared() {
+	if bin := w.bin(cli); signOut && bin != "" && !slot.Shared() {
 		if _, _, err := w.runHelper(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: logoutCommand(cli), Record: w.loginRecord("login", cli, slot)}); err != nil {
 			var ee *exec.ExitError
 			if !errors.As(err, &ee) {

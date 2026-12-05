@@ -109,3 +109,20 @@ func TestCLISettingsAreNotTheBrowsers(t *testing.T) {
 		t.Errorf("the CLI's file changed the browser settings: %+v %v", b, err)
 	}
 }
+
+func TestCLISettingsFileMustBeOwnedByTheNodesUser(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("a file of root's is the node's own when it runs as root")
+	}
+	dir := t.TempDir()
+	writeCLISettings(t, dir, `{"allow_unprompted":true}`, 0o600)
+	if got, err := LoadNodeCLISettings(dir); err != nil || !got.AllowUnprompted {
+		t.Fatalf("the node's own file: %+v %v", got, err)
+	}
+	was := thisUserID
+	t.Cleanup(func() { thisUserID = was })
+	thisUserID = func() int { return os.Getuid() + 1 }
+	if got, err := LoadNodeCLISettings(dir); err == nil {
+		t.Errorf("a file of another user was read as %+v", got)
+	}
+}

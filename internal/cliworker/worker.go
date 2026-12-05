@@ -235,7 +235,15 @@ func (w *Worker) browserStopper() Browsers {
 	return w.browsers
 }
 
-func (w *Worker) Available(cli CLI) bool { return w.cfg.Bins[cli] != "" }
+func (w *Worker) bin(cli CLI) string {
+	bin := w.cfg.Bins[cli]
+	if bin == "" || w.cfg.Node == nil || w.cfg.Node.Trust == nil {
+		return bin
+	}
+	return w.cfg.Node.Trust(bin)
+}
+
+func (w *Worker) Available(cli CLI) bool { return w.bin(cli) != "" }
 
 func (w *Worker) sweep() error {
 	if w.cfg.Node != nil {
@@ -325,7 +333,7 @@ func (w *Worker) start(spec TurnSpec) (t *Turn, attached bool, err error) {
 var errTimePassed = badRequest{errors.New("the time to live has already passed")}
 
 func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool, err error) {
-	bin := w.cfg.Bins[spec.CLI]
+	bin := w.bin(spec.CLI)
 	if bin == "" {
 		return nil, false, ErrUnavailable
 	}

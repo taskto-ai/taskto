@@ -37,6 +37,7 @@ func TestNodeRunTakesTheFolderAndTheSwitchOnlyFromThePersonsFlagsAndFile(t *test
 		"the switch flag alone":      {args: []string{"--allow-unprompted"}, allow: true},
 		"the switch flag and a file": {args: []string{"--allow-unprompted"}, settings: `{"allow_unprompted":false}`, allow: true},
 		"the file's switch only":     {settings: `{"allow_unprompted":true}`, allow: true},
+		"the switch flag off wins":   {args: []string{"--allow-unprompted=false"}, settings: `{"allow_unprompted":true}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			given, err := parseNodeRun(tc.args)
@@ -88,5 +89,23 @@ func TestNodeRunRefusesABadFolderFlag(t *testing.T) {
 		if _, err := parseNodeRun(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+func TestNodeRunBuildsTheCLIFactoryFromTheStateAndThePersonsSettings(t *testing.T) {
+	state := cliStateFixture(t, `{"workdir":"/home/p/work","allow_unprompted":true}`)
+	was, wasEntry := nodeStateDir, nodeRunEntry
+	t.Cleanup(func() { nodeStateDir, nodeRunEntry = was, wasEntry })
+	nodeStateDir = state
+	var got nodes.NodeOptions
+	nodeRunEntry = func(opts nodes.NodeOptions) error {
+		got = opts
+		return nil
+	}
+	if err := runNodeGate([]string{"run"}); err != nil {
+		t.Fatal(err)
+	}
+	if got.CLI == nil || got.WorkDir != "/home/p/work" || !got.AllowUnprompted {
+		t.Errorf("%+v", got)
 	}
 }

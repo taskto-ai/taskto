@@ -16,7 +16,11 @@ func withNodeCLI(opts nodes.NodeOptions, stateDir func() (string, error)) (nodes
 	if opts.WorkDir == "" {
 		opts.WorkDir = settings.WorkDir
 	}
-	opts.AllowUnprompted = opts.AllowUnprompted || settings.AllowUnprompted
-	opts.CLI = nodes.NewNodeCLIFactory(nodes.NodeCLIConfig{State: state, WorkDir: opts.WorkDir, AllowUnprompted: opts.AllowUnprompted})
+	if !opts.UnpromptedGiven {
+		opts.AllowUnprompted = settings.AllowUnprompted
+	}
+	config := nodes.NodeCLIConfig{State: state, WorkDir: opts.WorkDir, AllowUnprompted: opts.AllowUnprompted}
+	opts.CLI = nodes.NewNodeCLIFactory(config)
+	opts.Sweep = config.Sweep
 	return opts, nil
 }

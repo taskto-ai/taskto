@@ -382,7 +382,7 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 		if lived >= tunnelStableRun {
 			delay = tunnelBackoffMin
 		}
-		g.sleep(ctx, g.jitter(delay))
+		g.sleep(ctx, g.jitter(tunnelBackoffMin))
 		delay = min(delay*2, tunnelBackoffMax)
 	}
 }

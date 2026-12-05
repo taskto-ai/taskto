@@ -51,6 +51,32 @@ func (c NodeCLIConfig) searchDirs() ([]string, error) {
 	return []string{filepath.Join(home, ".local", "bin"), "/usr/local/bin", "/usr/bin", "/bin"}, nil
 }
 
+func (c NodeCLIConfig) workerConfig(dirs []string, relay cliworker.ToolRelay) cliworker.Config {
+	workdir := c.WorkDir
+	if workdir == "" {
+		workdir = filepath.Join(c.State, "work")
+	}
+	return cliworker.Config{
+		Bins:   findNodeCLIs(dirs),
+		Path:   strings.Join(dirs, ":"),
+		Helper: c.Helper,
+		Node:   &cliworker.NodeMode{StateDir: c.State, WorkDir: workdir, AllowUnprompted: c.AllowUnprompted, Relay: relay, Trust: func(path string) string { trusted, _ := trustedNodeCLI(path); return trusted }, Grace: c.grace, Timer: c.timer},
+	}
+}
+
+func (c NodeCLIConfig) Sweep() error {
+	dirs, err := c.searchDirs()
+	if err != nil {
+		return err
+	}
+	w, err := cliworker.New(c.workerConfig(dirs, nil))
+	if err != nil {
+		return err
+	}
+	w.Close()
+	return nil
+}
+
 func NewNodeCLIFactory(c NodeCLIConfig) NodeCLIFactory {
 	return func(account cliowner.Account) (NodeCLIWorker, error) { return buildNodeCLI(c, account) }
 }
@@ -64,16 +90,7 @@ func buildNodeCLI(c NodeCLIConfig, account cliowner.Account) (NodeCLIWorker, err
 	if err != nil {
 		return NodeCLIWorker{}, err
 	}
-	workdir := c.WorkDir
-	if workdir == "" {
-		workdir = filepath.Join(c.State, "work")
-	}
-	w, err := cliworker.New(cliworker.Config{
-		Bins:   findNodeCLIs(dirs),
-		Path:   strings.Join(dirs, ":"),
-		Helper: c.Helper,
-		Node:   &cliworker.NodeMode{StateDir: c.State, WorkDir: workdir, AllowUnprompted: c.AllowUnprompted, Relay: relay, Grace: c.grace, Timer: c.timer},
-	})
+	w, err := cliworker.New(c.workerConfig(dirs, relay))
 	if err != nil {
 		_ = relay.Close()
 		return NodeCLIWorker{}, err

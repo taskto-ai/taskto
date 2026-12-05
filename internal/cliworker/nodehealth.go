@@ -40,7 +40,7 @@ func (w *Worker) cliVersions() map[CLI]NodeCLI {
 		var mu sync.Mutex
 		var wg sync.WaitGroup
 		for _, cli := range CLIs {
-			bin := w.cfg.Bins[cli]
+			bin := w.bin(cli)
 			wg.Add(1)
 			go func() {
 				defer wg.Done()

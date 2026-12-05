@@ -220,3 +220,88 @@ func TestTheWorkersFolderDefaultsUnderItsStateAndABadHomeRefusesTheWorker(t *tes
 		t.Error("a worker was built for a relative home")
 	}
 }
+
+func TestAProgramReplacedAfterTheNodeStartedIsNotRunOrReported(t *testing.T) {
+	dir := t.TempDir()
+	program := writeProgram(t, dir, "claude", 0o755)
+	built, err := NewNodeCLIFactory(NodeCLIConfig{State: t.TempDir(), Dirs: []string{dir}})(testAccount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer built.Close()
+	if !built.worker.Available(cliworker.Claude) {
+		t.Fatal("a closed program in a closed folder is not available")
+	}
+	if err := os.Chmod(program, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if built.worker.Available(cliworker.Claude) {
+		t.Fatal("a program that became writable by others is still run")
+	}
+}
+
+func TestALinkRetargetedAfterTheNodeStartedIsNotRunOrReported(t *testing.T) {
+	closed := t.TempDir()
+	loose := t.TempDir()
+	if err := os.Chmod(loose, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(loose, 0o700) })
+	target := writeProgram(t, closed, "claude-real", 0o755)
+	looseTarget := writeProgram(t, loose, "claude-real", 0o755)
+	links := t.TempDir()
+	link := filepath.Join(links, "claude")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	built, err := NewNodeCLIFactory(NodeCLIConfig{State: t.TempDir(), Dirs: []string{links}})(testAccount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer built.Close()
+	if !built.worker.Available(cliworker.Claude) {
+		t.Fatal("a link to a closed program is not available")
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(looseTarget, link); err != nil {
+		t.Fatal(err)
+	}
+	if built.worker.Available(cliworker.Claude) {
+		t.Fatal("a link retargeted into a folder others can write is still run")
+	}
+}
+
+func TestAProgramOfAnotherUserIsNotTrusted(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root's own files are trusted whoever the node runs as")
+	}
+	path := writeProgram(t, t.TempDir(), "claude", 0o755)
+	if _, ok := trustedNodeCLI(path); !ok {
+		t.Fatal("the node's own program is not trusted")
+	}
+	was := effectiveUID
+	t.Cleanup(func() { effectiveUID = was })
+	effectiveUID = func() int { return os.Geteuid() + 1 }
+	if _, ok := trustedNodeCLI(path); ok {
+		t.Error("a program of a user who is neither root nor the node's is trusted")
+	}
+}
+
+func TestTheAccountsHomeIsLookedUpByTheEffectiveUID(t *testing.T) {
+	was, wasHome := effectiveUID, lookupHome
+	t.Cleanup(func() { effectiveUID, lookupHome = was, wasHome })
+	effectiveUID = func() int { return 4242 }
+	asked := -1
+	lookupHome = func(uid int) (string, error) {
+		asked = uid
+		return t.TempDir(), nil
+	}
+	if _, err := (NodeCLIConfig{}).searchDirs(); err != nil {
+		t.Fatal(err)
+	}
+	if asked != 4242 {
+		t.Errorf("the home of user %d was looked up, not the effective user's", asked)
+	}
+}

@@ -37,6 +37,7 @@ type NodeOptions struct {
 
 	WorkDir         string
 	AllowUnprompted bool
+	UnpromptedGiven bool
 
 	Browsers NodeBrowserFactory
 	Display  func() ([]string, error)
@@ -44,6 +45,7 @@ type NodeOptions struct {
 	Link     func(*NodeLink)
 	Health   func(context.Context) cliworker.NodeHealth
 	CLI      NodeCLIFactory
+	Sweep    func() error
 
 	HomeState string
 

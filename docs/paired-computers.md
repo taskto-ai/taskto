@@ -418,7 +418,9 @@ uninstall` and a new pairing (a removed computer) is what the person does next. 
 serves no workspace, which is how a newly confirmed computer starts) do **not** end the retries:
 the person fixes both from the web app, and the same gate has to connect by itself afterwards.
 The gate keeps its capped, jittered wait, says each of the two once (again only after a tunnel
-came up since), and connects within one wait of the change. A sleeping
+came up since), and connects within one wait of the change. After a tunnel that was up ends, the
+gate redials after the shortest wait, whatever the earlier refusals made it wait, so a removal is
+heard within about a second and the node's turns and logins end then. A sleeping
 computer is an offline node.
 
 **Versions.** The node and the server each send a protocol number and their release. The protocol
@@ -592,7 +594,8 @@ the 101 accepted by its TCP buffer.
   login on it without the grace and admits none afterwards. `taskto node run` builds the worker and
   starts that watcher for the life of each link, so a revoke ends the CLI turns of a removed computer
   at once; a tunnel that is only lost, with no refusal, keeps the grace period;
-- **at start the node stops what an earlier run left**, by the recorded group and the leader's
+- **at start the node stops what an earlier run left**, before it waits for the gate to say whom it
+  serves, so a server that cannot be reached does not keep it running, by the recorded group and the leader's
   start time, as `local` mode does (`<state>/turns/<turn>.pid`, [cli-workers.md](cli-workers.md#stopping-and-resuming));
 - **removal does not erase the computer.** The conversation text the CLI saw, its session files and
   the working folders stay on the person's disk: they are theirs. `taskto node forget` removes the
@@ -1578,7 +1581,8 @@ Each is one pull request. This note is the first.
    (`nodes.NewNodeCLIFactory`, `nodes.NodeOptions.CLI`). Its own settings come only from the person's
    flags and `<state>/cli.json`, never from the server: `--workdir` (the folder the CLIs' working
    folders live under, default `<state>/work`) and `--allow-unprompted` (the local switch above); the
-   file is strict (two keys, no link, owner-only, 4 KiB) and a flag wins over it. The CLIs are found
+   file is strict (two keys, no link, owned by the person, owner-only, 4 KiB) and a flag wins over it,
+   `--allow-unprompted=false` included. The program found is checked again each time it is used. The CLIs are found
    only in the account's `~/.local/bin` (the home taken from the effective uid, never `$HOME`),
    `/usr/local/bin`, `/usr/bin` and `/bin`, and only if the program and the folder it really is in
    belong to root or the person and are closed to group and others. A working folder is

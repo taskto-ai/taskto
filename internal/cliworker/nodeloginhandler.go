@@ -106,7 +106,7 @@ func (w *Worker) NodeStatus(ctx context.Context, a cliowner.Account, cli CLI, sl
 	if err := w.nodeLoginAccess(a); err != nil {
 		return AuthStatus{}, err
 	}
-	if w.cfg.Bins[cli] == "" {
+	if w.bin(cli) == "" {
 		return AuthStatus{}, ErrUnavailable
 	}
 	acct, err := w.resolve(a, false)

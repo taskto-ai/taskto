@@ -93,7 +93,9 @@ func parseNodeRun(args []string) (nodes.NodeOptions, error) {
 		}
 		chrome = given
 	}
-	return nodes.NodeOptions{Chrome: chrome, AllowLAN: *lan, WorkDir: workdir, AllowUnprompted: *unprompted}, nil
+	given := false
+	flags.Visit(func(f *flag.Flag) { given = given || f.Name == "allow-unprompted" })
+	return nodes.NodeOptions{Chrome: chrome, AllowLAN: *lan, WorkDir: workdir, AllowUnprompted: *unprompted, UnpromptedGiven: given}, nil
 }
 
 type chromePaths []string
