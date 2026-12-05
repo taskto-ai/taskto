@@ -67,6 +67,10 @@ func TestEveryRefusalOfTheToolsRouteIsOneReply(t *testing.T) {
 	f := newFixture(t)
 	n := f.granted(1)
 	seen := f.recordTools()
+	gone := f.granted(1)
+	if err := f.s.Revoke(t.Context(), 1, gone.NodeID); err != nil {
+		t.Fatal(err)
+	}
 	refusal := f.toolsCall(owner, "x"+n.Credential[1:], toolsTurnHeader, goodTurnValue)
 	if refusal.Code != http.StatusNotFound {
 		t.Fatalf("an unknown credential: %d %s", refusal.Code, refusal.Body)
@@ -81,13 +85,8 @@ func TestEveryRefusalOfTheToolsRouteIsOneReply(t *testing.T) {
 		"an oversized token":     f.toolsCall(owner, n.Credential, toolsTurnHeader, strings.Repeat("a", relayTokenMax+1)),
 		"an Origin header":       f.toolsCall(owner, n.Credential, toolsTurnHeader, goodTurnValue, "Origin", "https://evil.example"),
 		"an empty Origin header": f.toolsCall(owner, n.Credential, toolsTurnHeader, goodTurnValue, "Origin", ""),
+		"a removed computer":     f.toolsCall(owner, gone.Credential, toolsTurnHeader, goodTurnValue),
 	} {
-		if name == "an Origin header" || name == "an empty Origin header" {
-			if got.Code != http.StatusNotFound {
-				t.Errorf("%s: %d", name, got.Code)
-			}
-			continue
-		}
 		sameReply(t, name, got, refusal)
 	}
 	if len(*seen) != 0 {
@@ -141,23 +140,34 @@ func TestTheToolsRouteAdmitsEightCallsPerComputer(t *testing.T) {
 			w.WriteHeader(http.StatusAccepted)
 		}), nil
 	})
+	const promised = 8
 	var wg sync.WaitGroup
-	for i := range maxToolCalls {
+	for i := range promised {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			f.toolsCall(fmt.Sprintf("192.0.2.%d:1", 10+i), first.Credential, toolsTurnHeader, goodTurnValue)
 		}()
 	}
-	for range maxToolCalls {
+	for range promised {
 		select {
 		case <-entered:
 		case <-time.After(5 * time.Second):
 			t.Fatal("eight calls were not admitted")
 		}
 	}
-	if w := f.toolsCall("192.0.2.99:1", first.Credential, toolsTurnHeader, goodTurnValue); w.Code != http.StatusTooManyRequests {
-		t.Fatalf("the ninth call: %d", w.Code)
+	ninth := make(chan int, 1)
+	go func() { ninth <- f.toolsCall("192.0.2.99:1", first.Credential, toolsTurnHeader, goodTurnValue).Code }()
+	select {
+	case code := <-ninth:
+		if code != http.StatusTooManyRequests {
+			t.Fatalf("the ninth call: %d", code)
+		}
+	case <-entered:
+		close(release)
+		t.Fatal("a ninth call was admitted")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the ninth call was neither refused nor admitted")
 	}
 	done := make(chan int, 1)
 	go func() { done <- f.toolsCall("192.0.2.98:1", second.Credential, toolsTurnHeader, goodTurnValue).Code }()

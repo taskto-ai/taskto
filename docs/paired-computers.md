@@ -1522,7 +1522,7 @@ Each is one pull request. This note is the first.
    the route answers `404`. Decisions of this part: the token is not rotated while a turn runs (it
    lives as long as the row it names is open and is read against the row at every call, so a server
    restart changes nothing, and `tools_seq` and the token swap stay unused until a slice needs them);
-   a call is admitted again when it is dispatched, inside one read-only transaction; the tools
+   a call is admitted again when it is dispatched, inside one read-only transaction, and a call already running when the permission, the turn or the conversation changes finishes (the next call is refused), as a turn on the server does; the tools
    offered are those with no `no_token`, `conversation_only` or `no_mcp` flag; a call that
    changes something waits for the approval below, which is not built, so for now it is refused with
    `node_tool_approval_required` and nothing is asked. The tests: the refusal matrix, the cap and the

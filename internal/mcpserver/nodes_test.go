@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -191,15 +192,36 @@ func TestANodeListsExactlyWhatItMayCall(t *testing.T) {
 	}
 }
 
+func resultText(t *testing.T, w *httptest.ResponseRecorder) (string, bool) {
+	t.Helper()
+	var out struct {
+		Result struct {
+			IsError bool `json:"isError"`
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || len(out.Result.Content) != 1 {
+		t.Fatalf("%v: %d %s", err, w.Code, w.Body)
+	}
+	return out.Result.Content[0].Text, out.Result.IsError
+}
+
 func TestTheAdmissionSeesTheNameAndArgumentsThatRun(t *testing.T) {
 	r := newNodeRig(t)
-	args := `{"limit":7,"note":"distinct"}`
-	w := r.post(t, toolCall(5, "list_spaces", args), "application/json")
-	if w.Code != http.StatusOK {
-		t.Fatalf("%d %s", w.Code, w.Body)
+	boardsCall := toolCall(5, "list_boards", fmt.Sprintf(`{"space_id":%d,"archived":true}`, r.f.spaceA))
+	text, isError := resultText(t, r.post(t, boardsCall, "application/json"))
+	if isError || !strings.Contains(text, "boards") {
+		t.Fatalf("list_boards with its arguments: %v %s", isError, text)
+	}
+	spaces, isError := resultText(t, r.post(t, toolCall(6, "list_spaces", `{}`), "application/json"))
+	if isError || strings.Contains(spaces, "boards") || !strings.Contains(spaces, `"spaces"`) {
+		t.Fatalf("list_spaces: %v %s", isError, spaces)
 	}
 	got := r.calls()
-	if len(got) != 1 || got[0].name != "list_spaces" || got[0].args != args {
+	if len(got) != 2 || got[0].name != "list_boards" || got[0].args != fmt.Sprintf(`{"space_id":%d,"archived":true}`, r.f.spaceA) ||
+		got[1].name != "list_spaces" || got[1].args != `{}` {
 		t.Fatalf("admission saw %v", got)
 	}
 }
@@ -298,6 +320,41 @@ func TestAnApprovalWriterSendsOneStatusHoweverManyTimesItWrites(t *testing.T) {
 		}
 		if len(inner.statuses) != 1 || inner.statuses[0] != want {
 			t.Errorf("%s: statuses %v, want one %d", name, inner.statuses, want)
+		}
+	}
+}
+
+func TestAMessageTheRouteDoesNotKnowIsA400WithTheDocumentedCode(t *testing.T) {
+	r := newNodeRig(t)
+	w := r.post(t, `{"jsonrpc":"2.0","id":1,"method":"resources/list"}`, "application/json")
+	var out struct {
+		Code apierr.Code `json:"code"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != http.StatusBadRequest || out.Code != apierr.CodeBadRequest {
+		t.Fatalf("%v: %d %s", err, w.Code, w.Body)
+	}
+	if len(r.calls()) != 0 {
+		t.Fatalf("a refused message reached admission: %v", r.calls())
+	}
+}
+
+func TestAnApprovalWriterNeverLeavesTheTypeOfWhatItWritesToTheBrowser(t *testing.T) {
+	for name, set := range map[string]string{"none": "", "json": "application/json", "stream": "text/event-stream"} {
+		rec := httptest.NewRecorder()
+		if set != "" {
+			rec.Header().Set("Content-Type", set)
+		}
+		w := &approvalWriter{ResponseWriter: rec, waiting: new(atomic.Bool)}
+		_, _ = w.Write([]byte("{}"))
+		want := set
+		if want == "" {
+			want = "application/json"
+		}
+		if got := rec.Header().Get("Content-Type"); got != want {
+			t.Errorf("%s: content type %q, want %q", name, got, want)
+		}
+		if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Errorf("%s: nosniff %q", name, got)
 		}
 	}
 }

@@ -187,15 +187,17 @@ func TestEveryClaimOfATokenMustMatchTheRow(t *testing.T) {
 	good := nodeToolsClaims{Node: c.n.id, Execution: c.execution, User: c.owner.id, Workspace: c.ws, Conversation: c.conv,
 		Identity: c.identity(c.owner.id), Nonce: c.row.nonce, Deadline: c.row.deadlineAt}
 	tweaks := map[string]func(*nodeToolsClaims){
-		"another node":              func(k *nodeToolsClaims) { k.Node++ },
-		"another execution":         func(k *nodeToolsClaims) { k.Execution = fmtID(c.conv, "t2") },
-		"another user":              func(k *nodeToolsClaims) { k.User = c.other.id },
-		"another workspace":         func(k *nodeToolsClaims) { k.Workspace++ },
-		"another conversation":      func(k *nodeToolsClaims) { k.Conversation = sibling },
-		"another identity":          func(k *nodeToolsClaims) { k.Identity = "someone-else" },
-		"another person's identity": func(k *nodeToolsClaims) { k.Identity = c.identity(c.other.id) },
-		"another nonce":             func(k *nodeToolsClaims) { k.Nonce = strings.Repeat("0", 32) },
-		"a passed deadline":         func(k *nodeToolsClaims) { k.Deadline = time.Now().Add(-time.Millisecond).UnixMilli() },
+		"another node":                     func(k *nodeToolsClaims) { k.Node++ },
+		"another execution":                func(k *nodeToolsClaims) { k.Execution = fmtID(c.conv, "t2") },
+		"another user":                     func(k *nodeToolsClaims) { k.User = c.other.id },
+		"another workspace":                func(k *nodeToolsClaims) { k.Workspace++ },
+		"another conversation":             func(k *nodeToolsClaims) { k.Conversation = sibling },
+		"another identity":                 func(k *nodeToolsClaims) { k.Identity = "someone-else" },
+		"another person's identity":        func(k *nodeToolsClaims) { k.Identity = c.identity(c.other.id) },
+		"another nonce":                    func(k *nodeToolsClaims) { k.Nonce = strings.Repeat("0", 32) },
+		"a passed deadline":                func(k *nodeToolsClaims) { k.Deadline = time.Now().Add(-time.Millisecond).UnixMilli() },
+		"a deadline a millisecond later":   func(k *nodeToolsClaims) { k.Deadline++ },
+		"a deadline a millisecond earlier": func(k *nodeToolsClaims) { k.Deadline-- },
 	}
 	for name, tweak := range tweaks {
 		k := good
@@ -275,6 +277,31 @@ func TestATokenOfOneKindIsWorthNothingAsTheOther(t *testing.T) {
 	}
 	if _, err := c.svc.NodeTools(context.Background(), c.n.id, serverToken); err == nil {
 		t.Fatal("a server turn's token was accepted for the same id on a computer")
+	}
+	claims := nodeToolsClaims{Node: c.n.id, Execution: c.execution, User: c.owner.id, Workspace: c.ws, Conversation: c.conv,
+		Identity: c.identity(c.owner.id), Nonce: c.row.nonce, Deadline: c.row.deadlineAt}
+	wrongPrefix, err := sealToken(c.key, toolsTokenPrefix, nodeToolsPurpose, claims)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.svc.readNodeToolsToken(wrongPrefix); ok {
+		t.Fatal("a token sealed for a computer's purpose under the server kind's prefix was read")
+	}
+	server := toolsClaims{Nonce: "n", User: c.owner.id, Identity: c.identity(c.owner.id), Workspace: c.ws, Conversation: c.conv, Turn: c.execution,
+		Expires: time.Now().Add(time.Minute).Unix()}
+	proper, err := sealToken(c.svc.shared.Key, toolsTokenPrefix, toolsTokenPurpose, server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.svc.readToolsToken(proper); !ok {
+		t.Fatal("the control server token was not read")
+	}
+	asNode, err := sealToken(c.svc.shared.Key, nodeToolsPrefix, toolsTokenPurpose, server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.svc.readToolsToken(asNode); ok {
+		t.Fatal("a token sealed for a server turn's purpose under a computer kind's prefix was read")
 	}
 	for _, junk := range []string{"", "ttn1.", "ttn1.a.b", "Bearer " + c.token, c.token + "x", strings.ToUpper(c.token)} {
 		if _, err := c.svc.NodeTools(context.Background(), c.n.id, junk); err == nil {
@@ -392,6 +419,26 @@ func TestAChangeWaitsForTheOwnersApprovalAndAllowAllLetsItRun(t *testing.T) {
 	c.exec(`UPDATE conversations SET cli_permissions = 'ask' WHERE id = ?`, c.conv)
 	if w := c.post(admit, c.writeCall("later.md")); w.Code != http.StatusConflict {
 		t.Fatalf("a change after allow all was switched off: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestACallAlreadyAdmittedFinishesAndTheNextOneIsRefused(t *testing.T) {
+	c := newComputerTools(t)
+	c.allowAll()
+	admit := c.admit(c.token, c.n.id)
+	reset := func(ctx context.Context, name string, args json.RawMessage) (agenttools.Caller, error) {
+		caller, err := admit(ctx, name, args)
+		c.exec(`UPDATE conversations SET cli_permissions = 'ask' WHERE id = ?`, c.conv)
+		return caller, err
+	}
+	if w := c.post(reset, c.writeCall("admitted.md")); !ran(w) {
+		t.Fatalf("a call admitted under allow all: %d %s", w.Code, w.Body)
+	}
+	if w := c.post(c.admit(c.token, c.n.id), c.writeCall("next.md")); w.Code != http.StatusConflict || ran(w) {
+		t.Fatalf("the next change after the reset: %d %s", w.Code, w.Body)
+	}
+	if r := c.post(c.admit(c.token, c.n.id), c.readCall("next.md")); !strings.Contains(r.Body.String(), "not found") {
+		t.Fatalf("the refused change left a document: %s", r.Body)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/agenttools"
+	"taskto.ai/taskto/internal/apierr"
 )
 
 const nodeInstructions = `taskto.ai: the knowledge base (Markdown documents in spaces), the boards (cards in columns) and the personal apps of the workspace this conversation is in, as the user whose conversation it is, with exactly their access. Start with list_spaces: every other tool takes a space_id from it. Documents are read with read_doc and changed with write_doc, move_doc, delete_doc and restore_doc (doc_history lists a document's commits), passing the version read; cards are changed with the version last read. A change waits for the user's approval.`
@@ -44,7 +45,7 @@ func (n *NodeServer) Bind(admit NodeAdmit) http.Handler {
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 		if err != nil || checkNodeMessage(body) != nil {
-			writeError(w, http.StatusBadRequest, "this message is not accepted")
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "this message is not accepted")
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
@@ -74,6 +75,10 @@ func (a *approvalWriter) WriteHeader(code int) {
 }
 
 func (a *approvalWriter) Write(b []byte) (int, error) {
+	if !a.sent && a.Header().Get("Content-Type") == "" {
+		a.Header().Set("Content-Type", "application/json")
+	}
+	a.Header().Set("X-Content-Type-Options", "nosniff")
 	a.WriteHeader(http.StatusOK)
 	return a.ResponseWriter.Write(b)
 }
