@@ -721,8 +721,8 @@ nowhere else:
   its one-user rule (`TestAComputerTurnNeedsNoServerCLI`).
 - Reading a turn goes by its row, not the node's word: an ended row replays its recorded end and
   asks no one (`TestReplayOfAnEndedTurnStartsNothing`, `TestAnEndedRowReplaysWithTheDirectoryGone...`);
-  an open row whose computer is offline answers `503 cli_node_offline` and starts nothing
-  (`TestReplayWithTheComputerOfflineIs503`); past its deadline it ends `expired` first
+  an open row whose computer is offline is held for the wait budget below and starts nothing
+  (`TestReplayWithTheComputerOfflineWaitsForIt`, `TestAnOpenRowWithNoDirectoryIsFoundAndWaitsForIt`); past its deadline it ends `expired` first
   (`TestAnExpiredRowEndsEvenWithTheComputerOffline`); a computer that does not know the turn, or a page
   the server refuses, ends it terminally with the stop still owed (`TestAnUnknownTurnEndsTheRowTerminally`,
   `TestAForgedPageEndsTheTurn`); a page that arrives after the row ended is dropped
@@ -746,14 +746,86 @@ nowhere else:
 - Every method of the strict client accepts only its own status and only a strict client
   (`TestEachNodeMethodAcceptsOnlyItsOwnStatus`, `TestEveryNodeMethodRefusesAContainerRemote`).
 
-Limits of this part, for the slices after it: a replay after the server restarted ends a computer's open
-turn only at its deadline or by the computer's answer (a replacement execution and the node's boot id are
-the durability slice's); a stop that could not be sent is not retried until the reaper of that slice; the
-session a guard checks is the one in `cli_sessions` and a crash after the final page was recorded loses
-that page's session, usage and Reconnect; a computer that answers with a 404 of its own is read as not
-having the turn; a root turn named `x-s1` shares its worker id with the first successor of `x`, as it
-does for the server's worker; and the health cache is not tied to a connection. There are no taskto tools
-on a computer yet.
+**Durability (built; reachable only with the rest).** A computer that goes away or restarts in the
+middle of a turn does not lose it silently, and no turn runs twice by accident.
+
+- *The boot id.* Before the row is written the server reads the computer's `/health` and records its
+  `boot` in the row (`node_boot`, which the schema never lets change); no health, no row and nothing
+  sent (`TestNoHealthNoRowAndNothingSent`, `TestTheBootIsReadFreshAtStart`). After the start reply it
+  reads the boot again: a different one means the start may have landed on another worker, so the stop
+  is sent at once, the row ends `failed_start` with the start unknown and nothing is replayed
+  (`TestARestartDuringTheStartIsNotReplayedAndIsStopped`). A computer that answers 404 for a turn is read
+  as having restarted, and the row ends `lost`, only when both boots are non-empty and different and the
+  computer says it is `linux`; anything else ends the row `revoked` with the stop owed
+  (`TestOnlyAChangedBootEndsALostRow`). macOS has no parent-death signal for a helper cut off before it
+  wrote its record, so a macOS computer's restart is a terminal failure, not a replay.
+- *The replacement.* A `lost` first attempt is replaced once, by the next replay of the turn, with a
+  second row (`attempt` 2) that keeps the original deadline, on the same computer under the same
+  account pin, while the turn is not stopped and the deadline has not passed. The prompt carries a note
+  that the previous run was interrupted and may have run some steps already; the note comes first and a
+  prompt at the size limit is cut to make room for it (`TestTheInterruptionNoteSurvivesAPromptAtTheLimit`). A second loss is final, and
+  so is a `lost` row with no recorded boot (`TestALostTurnIsReplacedOnceAtTheSameDeadline`,
+  `TestASecondLossIsFinal`, `TestALostRowWithNoBootIsNeverReplaced`, `TestNoReplacementPastTheDeadline`,
+  `TestNoReplacementWhenTheAccountMovedOrWasRepinned`, `TestTwoReplaysStartOneReplacement`). The unique
+  `(turn_id, attempt)` orders two replays: the loser follows the winner's row. A stop of a lost,
+  unreplaced turn claims the second slot, ended `stopped`, so a stop beats a replacement even after the
+  server forgot it (`TestAStoppedLostTurnIsNotReplaced`). Another user's replay finds no row
+  (`TestAnotherUsersReplayFindsNoRow`).
+- *What the reader sees.* Usage, events and the pin are those of the turn id; the computer's own name for
+  an execution is `r2-<turn>` (the row keeps `<turn>~r2`), a valid node turn id that no ordinary
+  turn's name can equal, since an ordinary one starts with `c` and a digit
+  (`TestAReplacementsWireIdIsNeverAnOrdinaryTurnsId`, `TestAReplacementIsNotMistakenForAnOrdinaryTurnOfTheSameName`). The reader drops events
+  at or below the last sequence number it saw, so a replacement's events sit above the first attempt's
+  (`attempt - 1` times 20002), in strictly increasing order, and a recorded end's `done` has a fixed number above any real one; the
+  server's own `interrupted` event resets the reader once, and a computer's is dropped
+  (`TestAReplacementsEventsAndEndSitAboveTheFirstAttempts`, `TestAComputersInterruptedEventIsDropped`).
+- *The wait budget.* While the tunnel is down, a turn holds its stream, polling, for 11 minutes from the
+  first failure and never past the row's deadline; then it ends `revoked` with the stop owed
+  (`TestAnOfflineComputerEndsTheWaitAtTheBudget`, `TestTheDeadlineBeatsTheWaitBudget`). A read of the
+  computer started in that time is cut at the earlier of the two, and a page that arrives after the
+  budget is discarded even if the computer is back (`TestAStalledReadEndsAtTheDeadline`,
+  `TestAPageThatComesAfterTheWaitBudgetIsDiscarded`). A dropped tunnel
+  resumes at the same cursor with no second start (`TestADroppedTunnelResumesWithoutAnotherStart`),
+  removing the computer ends the wait at once (`TestRemovingTheComputerEndsAWaitAtOnce`), and a page that
+  arrives at or after the deadline is discarded (`TestAPageAfterTheDeadlineIsDiscarded`). This replaces
+  the `503` that an open row on an offline computer used to answer: the agent runtime reads any non-2xx
+  as a final failure, so only a held stream lets it come back. A new turn on an offline computer still
+  fails plainly.
+- *The stop reaper.* A stop that could not be sent stays owed (a row that ended other than `done`, or
+  whose start is unknown, with no confirmation) and `StartStopReaper` sends it again every 15 seconds,
+  choosing the computers first and rotating between them, 16 rows per computer, one minute a pass, ten
+  seconds a stop, and leaving a computer after its first transport failure of the pass. It selects by the
+  row's own computer and user, never through an account's current placement, so the stop of a slot that
+  moved goes to the old computer; it asks the link for exactly that user's own computer; and it writes
+  nothing but `stop_confirmed_at`, only when the computer says the turn is over
+  (`TestTheReaperStopsWhatIsOwedAndNothingElse`, `TestTheReapersStopThatIsNotOverStaysOwed`,
+  `TestTheReaperWaitsForAnOfflineComputer`, `TestTheReaperNeverCrossesUsers`,
+  `TestAMovedSlotsOldTurnIsStoppedOnTheOldComputer`, `TestAStopOwedAfterTheLastGrantIsRemovedIsStillSent`,
+  `TestOneFailingComputerIsTriedOncePerPassAndOthersAreServed`, `TestTheReaperRunsOnItsOwnAndEndsAtClose`).
+  When the last grant is gone the link may be too: the reaper skips it and the computer's own revoke and
+  grace apply.
+- *The session fallback.* For Claude and Grok the start carries a `fallback_session` that is a function of
+  the row (its execution and start time), never of anything that rotates; the guard built when the server
+  attaches again, even after a restart, accepts the recorded session or that one and drops any other
+  (`TestSessionFallbackIsSentForClaudeAndGrokOnly`, `TestTheFallbackSessionIsFixedByTheRowAlone`,
+  `TestAnAttachAfterAServiceRestartAcceptsTheFallbackSession`). Codex and OpenCode have none.
+- Server accounts are untouched (`TestServerTurnPathsAreUnchanged`).
+
+Limits of this part: a crash between the row's insert and the start request, or a second replay that
+polls before the first start left, reads a healthy computer's 404 with the same boot as "does not have
+the turn": the turn ends failed with the stop owed and the person sends the message again; no second
+execution starts. A verified restart may repeat a prompt that had already finished its work, which is
+why the replacement carries the note. Two concurrent starts of one fresh turn id can record the loser's
+session before its insert fails. The last page's session, usage and Reconnect are written after the row
+commits `done`, so a crash between them loses those side effects; usage is recorded once per turn id, by
+the attempt that finishes. The wait holds the conversation's shared gate as a running turn does. A start
+a computer receives late counts its time from arrival, so its turn may outlive the server's row by one
+transit; the reaper stops it. The reaper runs on its timer; its start on a computer's connect belongs to
+the slice that activates the directory, and that slice must make `/health` and the turn routes the same
+worker, which the boot check assumes. A root turn named `x-s1` shares its worker id with the first
+successor of `x`, as it does for the server's worker; the health cache is not tied to a connection; a
+computer that answers with a 404 of its own is read as not having the turn; the session a guard checks is
+the one in `cli_sessions`. There are no taskto tools on a computer yet.
 
 **The server's seam.** `cliaccounts.Worker` ([`internal/cliaccounts/cliaccounts.go`](../internal/cliaccounts/cliaccounts.go))
 is the interface a node implements through the tunnel's client, next to `localWorker` and the
@@ -1004,9 +1076,9 @@ runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/ma
   never shown (a fixed text per code). Limits: a call already running when access to a workspace is
   revoked on a tunnel that stays up ends only at its reply or its deadline, and its result is dropped; and
   the node's page errors (such as a page that did not load) reach the agent as a fixed "the browser
-  failed" text. All of this applies once the binary gives `agentbrowser.Service` the nodes service
-  (`WithNodes`); until then a saved choice reads as the server's browser, and nothing can have saved one
-  without the service's route.
+  failed" text. All of this applies when the operator has turned `-paired-computers` on: the binary then
+  gives `agentbrowser.Service` the nodes service (`WithNodes`) before the service is published to the
+  routes or the agent's tools; with it off no choice can be saved and the browser stays on the server.
 - **The person's own Chrome, a dedicated profile.** Installed Chrome or Chromium, found on the
   node (`--chrome <path>` to choose), headed, with a profile under `<state>/browser/profile`. Never
   the everyday profile by default; Chrome itself has begun to refuse its remote-debugging switches
@@ -1124,14 +1196,44 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
 - `taskto node run [--chrome <absolute path>] [--allow-lan]` are the person's options; the node
   program takes them and nothing the server says; an empty `--chrome=`, or `--chrome` given more than once, is refused. A build without the desktop browser refuses
   them rather than ignoring them. When the link ends, or the node gets `SIGTERM` or `SIGINT`, the
-  node closes its browsers (bounded to 10 seconds).
+  node closes its browsers (bounded to 10 seconds; the browser's own TERM and KILL grace is 2
+  seconds, so forced cleanup fits inside the bound).
+- **Where the person's choice is kept.** The supervisor starts `node run` with no options, so the
+  node itself, which runs as the person, reads them from `browser.json` in its own state
+  directory, `~/.local/state/taskto/node` (the home is the account database's for the node's
+  user, never `$HOME`, which the supervisor's environment does not set; `.local` and `.local/state`
+  are real directories of the person that others cannot write, `taskto` and `node` are real
+  directories of the person with mode 0700, none a link). The file is read once at start, strictly:
+  a regular file of the person's with mode no wider than 0600, no link (a dangling one included),
+  at most 4 KiB, valid UTF-8, one object with only `chrome` (an absolute, clean path) and
+  `allow_lan` (`true` or `false`), exact key names, no duplicate keys, no `null`, no trailing data.
+  A missing file means the defaults; a damaged one stops the node with a message, it is never read as
+  absent. A flag on the command line wins for `chrome`; the filter's LAN switch is on when the flag
+  or the file says so. The supervisor reads none of it, and nothing the server sends reaches it. With
+  no `chrome` anywhere the node looks on its fixed `PATH` (`google-chrome`, `google-chrome-stable`,
+  `chromium`, `chromium-browser`) when it starts, and reports `no_chrome` when none is there, so a
+  Chrome installed later needs a node restart. The file is writable by the person's own processes,
+  so it keeps a remote adversary (the server) from lifting the filter, not a command already running
+  as the person.
+- **A killed node leaves no Chrome.** The supervisor stops a node with `SIGKILL`, which runs no hook.
+  Chrome ends because the node holds the only write end of its DevTools pipe (nothing else is
+  inherited), so Chrome reads end of file and exits with its helpers; on Linux the launched process
+  also dies with its parent. The real-Chrome test `TestChromeEndsWhenTheNodeIsKilledWithSIGKILL`
+  kills a node running as an unprivileged user with Chrome's sandbox on and requires the recorded
+  process group to have no live member within 10 seconds, twice from the same profile. At the next
+  start the record and the sweep of an earlier run (`StopLeftovers`, and the downloads older than
+  7 days) run first; a failed sweep is logged and the start refuses by itself.
+- **Every start goes through the filter.** The node's Manager starts the filter before Chrome and
+  closes it with the browser, passes the four network flags the filter gives, connects the DevTools
+  pipe through the guard and installs it before the first use; the desktop host refuses a launch
+  whose flags are not exactly those four. Both kinds, personal and testing, are filtered.
 
 ## The home connection
 
 A person whose sites only work from their home address can send the **server-side** agent browser's
 traffic out through their node. It is for conversations that still run on the server's worker: a
-browser on a node is already at home. It is **off by default**, per person, per person (one
-computer at most), set in Settings with the password again and audited (`browser_route_changed`).
+browser on a node is already at home. It is **off by default**, per person (one
+computer at most), set in the browser panel with the password again and audited (`browser_route_changed`).
 
 - **On the node:** the same forward proxy (`CONNECT` and plain `http://` requests) and the same
   `egress` policy as the Chrome filter: public addresses only, with `--allow-lan` as the node-local
@@ -1143,9 +1245,18 @@ computer at most), set in Settings with the password again and audited (`browser
   the streams open, and the streams and bytes since it started, in total and per port (80 or 443).
   There is **no durable log**, and nothing per host, URL or plaintext, until the owner answers
   [what may be kept](#open-questions-for-the-owner).
-- **Status of the node side.** The `CONNECT` handler is in `internal/nodes` (`home_connect.go`) and
-  is **not mounted**: the worker API still serves `GET /health` and nothing else until the slice that
-  makes the route reachable. Only `CONNECT` is carried; a plain `http://` request is left out for now.
+- **Status of the node side.** The `CONNECT` handler is in `internal/nodes` (`home_connect.go`).
+  The node mounts it only when it is given the directory of `home-connection.json`
+  (`NodeOptions.HomeState`; `taskto node run` gives it the node's own state directory, the same
+  one the node's browser settings are read from, so a paired node offers the home connection with
+  no settings file at all): a
+  damaged file stops the node from serving, and a node with no such directory serves `GET /health`
+  and the rest of the closed API and no `CONNECT`. When it is mounted, `GET /health` carries the header
+  `X-Taskto-Home-Connection: 1`, and nothing else about the reply changes, so a server that
+  doesn't know the header keeps the tunnel and a node that doesn't send it is one the server
+  never routes through: the server reads the header on each tunnel (`fetchHealth`), keeps it with
+  that tunnel only, refuses to start a routed browser for a node that doesn't report it
+  (`browser_route_unavailable`) and refuses the stream of a tunnel that doesn't. Only `CONNECT` is carried; a plain `http://` request is left out for now.
   The handler checks `X-Taskto-Identity` against the identity the node was paired with and parses
   the target strictly (`host:port`, no userinfo, zone or numeric last label). It dials through an
   `internal/egress` policy with **hard exclusions** that are checked before the allowlist and before
@@ -1199,9 +1310,15 @@ computer at most), set in Settings with the password again and audited (`browser
   grant and wait for them. The bridge writes and logs nothing durable: grants and counters (numbers
   only) are in memory, and no host, address or secret is logged.
 - **What it exposes.** The person's public address is used for what a prompt-injectable browser
-  does. Settings says so. What the proxy carries is the person's own browsing for their own agent:
+  does. The browser panel says so beside the control. What the proxy carries is the person's own browsing for their own agent:
   the node process sees hostnames and, for port 80, plaintext, while it relays them, and keeps none
   of it beyond the counters above.
+- **In the web app.** The browser panel of a conversation has the control, beside the choice of where
+  the browser runs: a person's own computers, the password and second-step code again to turn it on,
+  nothing to turn it off, and the state the server reports (`routed`, `offline`, `gone`, and whether
+  it is available at all). The text says what the computer sees and that the browser is set to use the
+  home connection; it never promises more. It is not drawn without `computers` or without `route` in the
+  status ([agent-browser.md](agent-browser.md#in-the-web-app)).
 
 ## How the rules of AGENTS.md hold
 
@@ -1420,7 +1537,7 @@ Each is one pull request. This note is the first.
    the routes without `live`, the per-person choice of where the browser runs, and the web app's
    "running on your computer" state.
 5. **The home connection:** the node's `CONNECT` handler, the per-user authenticated relay in the
-   worker, the setting and its audit event, and the Settings text.
+   worker, the setting and its audit event, and the browser panel's control and text.
 
 Held until the owner answers the open questions that touch them: shared accounts on a node, the
 spaces that keep data off devices, the browser on the local network, the everyday profile and
@@ -1430,8 +1547,8 @@ login, what the home connection's node may keep, and the hardenings.
 
 The compatibility exchange is the first thing on the inherited stream after the two sides
 have authenticated each other (below); it is not the stream's first bytes. The node sends
-the 11 ASCII bytes `taskto-node` followed by the four bytes `00 00 00 02` (three zero bytes,
-then the version byte 2; 15 bytes in all); the gate checks that exact frame and replies with
+the 11 ASCII bytes `taskto-node` followed by the four bytes `00 00 00 03` (three zero bytes,
+then the version byte 3; 15 bytes in all); the gate checks that exact frame and replies with
 the 11 ASCII bytes `taskto-gate` and the same four bytes. The exchange checks protocol
 compatibility only and carries nothing else. Both sides require a deadline, refuse any other
 frame, a short frame, a closed stream or a byte after the frame, and close the stream on
@@ -1589,6 +1706,49 @@ another frame: what the server sends is `data` and nothing else
 its deadline, is one step under one lock, so no other frame is written inside it, and a write
 that does not finish within 90 seconds ends the link.
 
+The link also carries requests from the node to the gate: `request` (node to gate) and `reply`
+(gate to node), each with a number other than zero and a payload of one control byte (the
+operation, or the status) and a body, so a body is at most 32 KiB less one byte; an empty
+payload or a length over the limit ends the link, read from the header. The statuses are `ok`,
+`unsupported`, `failed` and `busy`. The gate has a table of operations that its own code builds,
+and **it is empty**: every operation byte, all 256 of them, is answered `unsupported` with that one
+byte, nothing runs and the gate makes no call to the server or anyone else
+(`TestEveryOperationByteIsUnsupportedAndTheGateCallsNobody`). Nothing read from the link, the
+record or the server can add an entry; a later slice adds the entries it needs, on purpose, and
+`TestTheProductionTableHasNoOperation` changes with it. The gate looks the operation up before it
+admits the request, so an operation it does not have is `unsupported` even when four are running;
+a known one takes one of four slots, held until its reply is written (a fifth is `busy`), an
+operation's error crosses as `failed`
+with no text, a result over the limit is `failed`, and a request number that is already running
+ends the link; the duplicate is refused before any reply, so it never settles the call that is
+running. A `request` that arrives before the gate has written the pin ends the link and nothing
+is written back, so a reply never precedes the pin: the gate marks the pin as written, under the
+writer's lock and only after the write succeeded, and the reader asks under the same lock, so a
+request that arrives while the pin is being written waits for it, and a pin that failed admits
+nothing. When the reader fails the gate closes the link at once, so a dial that completes
+afterwards finds nothing to send the pin on. `reply` at the gate and `request` at the node end the
+link. On the node, `NodeLink.Request(ctx, operation, body)` sends one request at a time: a caller
+waits for its turn with its context (a caller that gives up while waiting takes no number),
+then, if its context has not ended meanwhile, takes the next number under the node's lock,
+registers it, and writes the frame, marking the request started inside the writer's lock just
+before its first byte: numbers reach the wire in order, and a reply for a request whose frame has
+not started (it can only be waiting for the writer) ends the link (numbers
+are never reused on a link, and at the last one `Request` fails without a frame). At most four
+are pending (the fifth fails and writes nothing), and a body over the limit fails before any
+frame is written. The caller finishes the write of its own frame even when its context ends,
+bounded by the same write limit as every frame of the link: the context ends the wait and frees
+the slot, never a frame half written. A reply is checked in full before it is matched: its status
+must be known and, but for `ok`, it carries no body; a reply for a request given up or already
+answered is then dropped (no history is kept), and a reply for a number the node never issued,
+or an invalid one, ends the link. When a reply, the caller's context and the link's end meet,
+the caller sees one of them, and a request still pending at the end of the link is always
+`ErrLinkClosed`. Requests and operations belong to the link,
+not to a tunnel: a tunnel that ends ends neither, and a reply that arrives between two tunnels is
+delivered. When the link ends every pending request fails with `ErrLinkClosed`, a later one fails
+at once, and the context of every running operation ends. What a request carries is never a
+tunnel's bytes: what the server sends is `data` and nothing else, so a payload that looks like a
+`request` runs nothing (`TestBytesThatLookLikeARequestAreOnlyDataBothWays`).
+
 The node serves the worker API as HTTP/2 without TLS and nothing else (HTTP/1 is off) on each
 tunnel: one connection per tunnel, at most 64 streams and 8 KiB of headers, with no read, header
 or idle timer: an idle node waiting for a pairing or for the gate's backoff must not end by a
@@ -1653,9 +1813,10 @@ it).
 end a tunnel and nothing else: the node, its handler and anything it started carry on, and the
 next tunnel reaches them. A crash of the gate or of the node ends the link and the supervisor
 starts both again, which stops what the node ran (the start sweep, below); that is unchanged.
-The private exchange's compatibility frame is version 2, so a node and a gate of the earlier,
-unframed wire refuse each other at the exchange instead of misreading each other's bytes. The
-node's request channel to the gate, which carries nothing yet, is a later slice.
+The private exchange's compatibility frame is version 3, so a node and a gate of the earlier
+wires (unframed, or framed without requests) refuse each other at the exchange instead of
+misreading each other's bytes. The node's request channel to the gate exists but carries nothing:
+no operation is enabled, and nothing in the node calls `Request` yet.
 
 ### Install and uninstall (Linux, systemd)
 

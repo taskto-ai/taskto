@@ -7,6 +7,7 @@ import { Heading } from '../ui/Heading'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import { BrowserLocation } from './BrowserLocation'
+import { BrowserRoute } from './BrowserRoute'
 import './Browser.css'
 import { useComputers, whereOf } from './computers'
 import { LiveView } from './LiveView'
@@ -43,6 +44,7 @@ export function BrowserPanel({
   const personal = st?.browsers?.personal
   const onServer = where?.kind === 'server'
   const onComputer = where?.kind === 'computer'
+  const pinnedToComputer = computers && st?.location?.kind === 'computer'
   const personalReason = onComputer ? personal?.reason : undefined
   const noChromeHere =
     personalReason === 'no_chrome' && (st?.enabled === true || st?.reason_code === 'browser_not_installed')
@@ -87,6 +89,19 @@ export function BrowserPanel({
           onBusy={setLocating}
           onRefresh={status.reload}
           locked={locating}
+          onChanged={() => {
+            onInteractive(false)
+            status.reload()
+          }}
+        />
+      )}
+      {computers && st?.route && !status.error && (!pinnedToComputer || st.route.state !== 'direct') && (
+        <BrowserRoute
+          route={st.route}
+          offOnly={pinnedToComputer}
+          onBusy={setLocating}
+          onRefresh={status.reload}
+          locked={locating || status.loading === true}
           onChanged={() => {
             onInteractive(false)
             status.reload()

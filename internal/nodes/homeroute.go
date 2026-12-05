@@ -67,6 +67,7 @@ type homeRoute struct {
 	issuing   map[[2]int64]int
 	epoch     uint64
 	listeners map[net.Listener]struct{}
+	pending   map[net.Conn]struct{}
 	closed    bool
 	prefaces  int
 	perUID    map[uint32]int
@@ -88,6 +89,7 @@ func newHomeRoute() *homeRoute {
 		open:      make(map[int64]int),
 		issuing:   make(map[[2]int64]int),
 		listeners: make(map[net.Listener]struct{}),
+		pending:   make(map[net.Conn]struct{}),
 		perUID:    make(map[uint32]int),
 		idle:      homeIdleTimeout,
 		recheck:   homeRecheck,
@@ -314,9 +316,16 @@ func (m *homeRoute) shutdown() {
 	for ln := range m.listeners {
 		listeners = append(listeners, ln)
 	}
+	waiting := make([]net.Conn, 0, len(m.pending))
+	for conn := range m.pending {
+		waiting = append(waiting, conn)
+	}
 	m.mu.Unlock()
 	for _, ln := range listeners {
 		_ = ln.Close()
+	}
+	for _, conn := range waiting {
+		_ = conn.Close()
 	}
 	m.revoke(func(*homeGrant) bool { return true })
 }

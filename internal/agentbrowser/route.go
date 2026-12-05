@@ -27,6 +27,8 @@ type Routes interface {
 	RestoreBrowserRoute(ctx context.Context, user, node int64) error
 	BrowserRouteGrant(ctx context.Context, user, node int64, uid uint32, renew bool) (browser.RouteGrant, error)
 	RevokeHome(user int64)
+	HomeReady() bool
+	CanRoute(user, node int64) error
 }
 
 type issued struct {
@@ -115,6 +117,10 @@ func (savedRoutes) BrowserRouteGrant(context.Context, int64, int64, uint32, bool
 
 func (savedRoutes) RevokeHome(int64) {}
 
+func (savedRoutes) HomeReady() bool { return false }
+
+func (savedRoutes) CanRoute(int64, int64) error { return errNoRouteBackend }
+
 func (r *routed) person(user int64) *person {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -173,14 +179,23 @@ func (r *routed) admit(ctx context.Context, p *person, a cliowner.Account, maySt
 	if err != nil {
 		return nil, err
 	}
+	if adm, ok := ctx.Value(admissionKey{}).(*admission); ok {
+		adm.remember(choice)
+	}
 	if !choice.Chosen {
 		return nil, nil
 	}
 	if !choice.Live {
 		return nil, browser.ErrRouteNodeGone
 	}
+	if mayStart && !r.routes.HomeReady() {
+		return nil, browser.ErrRouteUnavailable
+	}
 	if mayStart && !choice.Online {
 		return nil, browser.ErrRouteNodeOffline
+	}
+	if mayStart && !choice.HomeConnection {
+		return nil, browser.ErrRouteUnavailable
 	}
 	secret, err := r.secret(ctx, p, a, choice.NodeID)
 	if err != nil {
@@ -266,10 +281,16 @@ func (r *routed) enable(ctx context.Context, a cliowner.Account, node int64, rea
 	if choice.Chosen && choice.Live && choice.NodeID == node {
 		return true, nil
 	}
+	if err := r.routes.CanRoute(a.User, node); err != nil {
+		return false, err
+	}
 	if _, err := r.RouteUID(ctx, a); err != nil {
 		return false, err
 	}
 	done, err := reauth(func(ctx context.Context, tx *sql.Tx, user int64) error {
+		if err := r.routes.CanRoute(user, node); err != nil {
+			return err
+		}
 		return r.routes.ChooseBrowserRoute(ctx, tx, user, node)
 	})
 	if err != nil || !done {
@@ -314,14 +335,41 @@ func (r *routed) disable(ctx context.Context, a cliowner.Account, inSession func
 	return true, nil
 }
 
+type admissionKey struct{}
+
+type admission struct {
+	mu     sync.Mutex
+	choice browser.RouteChoice
+	seen   bool
+}
+
+func (a *admission) remember(c browser.RouteChoice) {
+	a.mu.Lock()
+	a.choice, a.seen = c, true
+	a.mu.Unlock()
+}
+
+func (a *admission) last() (browser.RouteChoice, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.choice, a.seen
+}
+
 func (r *routed) status(ctx context.Context, user int64) (browser.RouteStatus, error) {
 	choice, err := r.routes.BrowserRoute(ctx, user)
 	if err != nil {
 		return browser.RouteStatus{}, err
 	}
-	st := browser.RouteStatus{State: browser.RouteDirect, Available: browser.RouteSupported(ctx, r.Browsers)}
+	return r.statusOf(ctx, choice), nil
+}
+
+func (r *routed) statusOf(ctx context.Context, choice browser.RouteChoice) browser.RouteStatus {
+	st := browser.RouteStatus{State: browser.RouteDirect, Available: browser.RouteSupported(ctx, r.Browsers) && r.routes.HomeReady()}
 	if !choice.Chosen {
-		return st, nil
+		return st
+	}
+	if choice.Live && choice.Online && !choice.HomeConnection {
+		st.Available = false
 	}
 	st.NodeID, st.Name, st.State = choice.NodeID, choice.Name, browser.RouteRouted
 	switch {
@@ -330,7 +378,19 @@ func (r *routed) status(ctx context.Context, user int64) (browser.RouteStatus, e
 	case !choice.Online:
 		st.State = browser.RouteOffline
 	}
-	return st, nil
+	return st
+}
+
+func (s *Service) withAdmittedRoute(ctx context.Context, user int64, st *Status, adm *admission) {
+	err := s.withRoute(ctx, user, st)
+	if err == nil {
+		return
+	}
+	slog.WarnContext(ctx, "agent browser: the route's status after a start failed", "err", err)
+	if choice, ok := adm.last(); ok && s.rt != nil && s.rt.settable {
+		rs := s.rt.statusOf(ctx, choice)
+		st.Route = &rs
+	}
 }
 
 func (s *Service) withRoute(ctx context.Context, user int64, st *Status) error {

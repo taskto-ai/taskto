@@ -294,7 +294,6 @@ func TestAFrameTheGateMustNotReceiveEndsTheLinkAndNothingOfItIsApplied(t *testin
 		"data for a tunnel not yet":  func(h *gateHarness) { h.trySend(frameData, 2, []byte("x")) },
 		"close for a tunnel not yet": func(h *gateHarness) { h.trySend(frameClose, 2, nil) },
 		"a kind nobody sends":        func(h *gateHarness) { h.trySend(7, 1, []byte("x")) },
-		"a request":                  func(h *gateHarness) { h.trySend(4, 1, []byte{1}) },
 		"a reply":                    func(h *gateHarness) { h.trySend(5, 1, []byte{0}) },
 		"data with nothing in it":    func(h *gateHarness) { h.trySend(frameData, 1, nil) },
 	}
@@ -754,7 +753,7 @@ func TestADeliveryThatStartsAfterTheTunnelBeganToCloseSetsNoDeadlineAndWritesNot
 			t.Cleanup(func() { _ = peer.Close(); _ = node.Close() })
 			h := newGateHarness(t, node)
 			link := newGateLink(peer, time.Hour, linkLimits{})
-			go func() { _ = link.readLoop() }()
+			go func() { _ = link.readLoop(t.Context()) }()
 			near, far := net.Pipe()
 			t.Cleanup(func() { _ = near.Close(); _ = far.Close() })
 			spy := &closeSpy{Conn: near, closeStarted: make(chan struct{}), entered: make(chan struct{})}

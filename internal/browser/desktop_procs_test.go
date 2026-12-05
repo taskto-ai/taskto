@@ -835,6 +835,14 @@ func TestTheRecordOfASurvivingGroupIsKept(t *testing.T) {
 	}
 	helper := helperPid(t, h)
 	t.Cleanup(func() { _ = syscall.Kill(helper, syscall.SIGKILL) })
+	h.mu.Lock()
+	fd, err := syscall.Dup(int(h.held[Personal].life.Fd()))
+	h.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keep := os.NewFile(uintptr(fd), "lifetime pipe held open")
+	t.Cleanup(func() { keep.Close() })
 	if err := m.Stop(context.Background(), acct(1), Personal); err != nil {
 		t.Fatal(err)
 	}
@@ -905,7 +913,7 @@ func TestOtherHostsStopOnlyTheLeader(t *testing.T) {
 			close(exited)
 		}()
 		<-exited
-		stopGroup(cmd, exited, 0, 300*time.Millisecond, whole)
+		stopGroup(cmd, exited, 0, 300*time.Millisecond, whole, nil)
 		if whole && !waitDead(t, helper) {
 			t.Error("the whole group was not stopped")
 		}
@@ -1085,8 +1093,8 @@ func TestTheGateDoesNotReleaseWhenItsWriterIsLost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("/bin/sh", "-c", gateScript(3), "sh", "/usr/bin/touch", ran)
-	cmd.ExtraFiles = []*os.File{r}
+	cmd := exec.Command("/bin/sh", "-c", gateScript(3, 4), "sh", "/usr/bin/touch", ran)
+	cmd.ExtraFiles = []*os.File{r, r}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -1517,5 +1525,26 @@ func TestATestingLinkToThePersonalProfileDoesNotRemoveItsFiles(t *testing.T) {
 	}
 	if _, err := os.Lstat(cookie); err != nil {
 		t.Fatalf("a file of the personal profile was removed: %v", err)
+	}
+}
+
+func TestCleanDoesNotNeedTheDownloadFolders(t *testing.T) {
+	h, m := desktopFixture(t)
+	_ = m
+	root := DesktopPaths(h.State).Root
+	if err := os.MkdirAll(filepath.Join(root, "testing", "Default"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "testing", "Default", "Cookies"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/", filepath.Join(root, "downloads")); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Clean(acct(1)); err != nil {
+		t.Fatalf("Clean: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "testing")); err == nil {
+		t.Error("the testing profile was kept")
 	}
 }

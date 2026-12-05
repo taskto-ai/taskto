@@ -21,6 +21,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/accountdeletion"
+	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apps"
@@ -245,7 +246,15 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return err
 	}
 	defer func() { stuck.note("the CLI workers' proxy", stopCLI()) }()
-	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, sqlDB)
+	var pairedComputers *nodes.Service
+	var browserComputers agentbrowser.Computers
+	var browserRoutes agentbrowser.Routes
+	if cfg.PairedComputers {
+		pairedComputers = nodes.New(sqlDB, key)
+		browserComputers = pairedComputers
+		browserRoutes = pairedComputers
+	}
+	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, sqlDB, browserComputers, browserRoutes)
 	defer stopBrowsers()
 
 	spaces := access.New(sqlDB, nil)
@@ -378,9 +387,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := routineSvc.Reconcile(ctx); err != nil {
 		return fmt.Errorf("arming the routines: %w", err)
 	}
-	var pairedComputers *nodes.Service
-	if cfg.PairedComputers {
-		pairedComputers = nodes.New(sqlDB, key)
+	if pairedComputers != nil {
 		if err := pairedComputers.Attach(scheduler); err != nil {
 			return err
 		}
@@ -511,6 +518,13 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	ln, err := listen(ctx, cfg.Addr)
 	if err != nil {
 		return err
+	}
+	if path := homeSocketPath(cfg); path != "" {
+		maintaining.Add(1)
+		go func() {
+			defer maintaining.Done()
+			serveHomeSocket(maintainCtx, path, pairedComputers, inflight)
+		}()
 	}
 
 	errc := make(chan error, 1)

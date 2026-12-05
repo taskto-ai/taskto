@@ -253,6 +253,24 @@ func (e *tunnelEnv) snapshot() string {
 	return out.String()
 }
 
+func (e *tunnelEnv) claimed(node int64) bool {
+	e.s.reg.mu.Lock()
+	defer e.s.reg.mu.Unlock()
+	entry := e.s.reg.entries[node]
+	return entry != nil && entry.claimed
+}
+
+func (e *tunnelEnv) holdsAClaim() bool {
+	e.s.reg.mu.Lock()
+	defer e.s.reg.mu.Unlock()
+	for _, entry := range e.s.reg.entries {
+		if entry.claimed {
+			return true
+		}
+	}
+	return len(e.s.upgrades) > 0
+}
+
 func (e *tunnelEnv) lastAddress(node int64) (address *string) {
 	e.t.Helper()
 	if err := e.s.db.QueryRow(`SELECT last_address FROM nodes WHERE id=?`, node).Scan(&address); err != nil {

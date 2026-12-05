@@ -18,7 +18,11 @@ func gateServe(peer net.Conn, metadata gateMetadata) error {
 		_ = peer.Close()
 		return err
 	}
-	tunnel := gateTunnel{
+	return serveGate(peer, request, reply, gatePairHandler(metadata), productionGateTunnel(metadata))
+}
+
+func productionGateTunnel(metadata gateMetadata) gateTunnel {
+	return gateTunnel{
 		load:   func() (gateRecord, recordState) { return loadGateRecord(metadata.GateUID, metadata.GateGID) },
 		dial:   productionTunnelEndpoint().dial,
 		sleep:  realSuperviseClock().sleep,
@@ -26,8 +30,8 @@ func gateServe(peer net.Conn, metadata gateMetadata) error {
 		report: func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node gate: %s\n", message) },
 		idle:   tunnelIdleLimit,
 		now:    time.Now,
+		ops:    productionGateOperations(),
 	}
-	return serveGate(peer, request, reply, gatePairHandler(metadata), tunnel)
 }
 
 func serveGate(peer net.Conn, request io.ReadCloser, reply io.WriteCloser, handle pairHandler, tunnel gateTunnel) error {

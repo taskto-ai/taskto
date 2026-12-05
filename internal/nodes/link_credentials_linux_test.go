@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"io"
 	"math"
 	"net"
@@ -143,7 +144,7 @@ func TestAFramesBodyFromAnotherProcessEndsTheGatesLinkAndTheTunnelGetsNothing(t 
 		t.Fatal(err)
 	}
 	ended := make(chan error, 1)
-	go func() { ended <- link.readLoop() }()
+	go func() { ended <- link.readLoop(t.Context()) }()
 	rawSend(t, fd, rawHeader(frameData, 1, 3))
 	sendFromAChild(t, fd, "abc")
 	select {
@@ -188,7 +189,7 @@ func TestAFramesBodyCarryingARightEndsBothLinks(t *testing.T) {
 			t.Fatal(err)
 		}
 		ended := make(chan error, 1)
-		go func() { ended <- link.readLoop() }()
+		go func() { ended <- link.readLoop(t.Context()) }()
 		rawSend(t, fd, rawHeader(frameData, 1, 3))
 		sendRights(t, fd, []byte("abc"))
 		select {
@@ -237,7 +238,7 @@ func TestEachOfPidUidAndGidIsCheckedOnEveryFrameOfBothLinks(t *testing.T) {
 				t.Fatal(err)
 			}
 			ended := make(chan error, 1)
-			go func() { ended <- link.readLoop() }()
+			go func() { ended <- link.readLoop(t.Context()) }()
 			rawSend(t, fd, frameBytes(frameData, 1, []byte("abc")))
 			select {
 			case err := <-ended:
@@ -246,6 +247,90 @@ func TestEachOfPidUidAndGidIsCheckedOnEveryFrameOfBothLinks(t *testing.T) {
 				}
 			case <-time.After(5 * time.Second):
 				t.Fatal("the gate accepted a frame from another identity")
+			}
+		})
+	}
+}
+
+func TestARequestBodyFromAnotherProcessOrCarryingARightRunsNothingAndEndsTheGatesLink(t *testing.T) {
+	pid, uid, gid := unprivilegedPeer(t)
+	for name, send := range map[string]func(t *testing.T, fd int){
+		"another process": func(t *testing.T, fd int) { sendFromAChild(t, fd, "ab") },
+		"a right":         func(t *testing.T, fd int) { sendRights(t, fd, []byte("ab")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			conn, fd := peerPair(t, pid, uid, gid)
+			var calls atomic.Int32
+			link := newGateLink(conn, time.Hour, linkLimits{})
+			link.writer.pinned = true
+			link.ops = gateOperations{'a': func(context.Context, []byte) ([]byte, error) { calls.Add(1); return nil, nil }}
+			ended := make(chan error, 1)
+			go func() { ended <- link.readLoop(t.Context()) }()
+			rawSend(t, fd, rawHeader(frameRequest, 1, 2))
+			send(t, fd)
+			select {
+			case err := <-ended:
+				if err == nil {
+					t.Fatal("no error")
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the gate kept a link that carried a request it must not trust")
+			}
+			if calls.Load() != 0 {
+				t.Fatal("an operation ran")
+			}
+		})
+	}
+	t.Run("the right process", func(t *testing.T) {
+		conn, fd := peerPair(t, pid, uid, gid)
+		ran := make(chan struct{})
+		link := newGateLink(conn, time.Hour, linkLimits{})
+		link.writer.pinned = true
+		link.ops = gateOperations{'a': func(context.Context, []byte) ([]byte, error) { close(ran); return nil, nil }}
+		go func() { _ = link.readLoop(t.Context()) }()
+		rawSend(t, fd, frameBytes(frameRequest, 1, []byte("ab")))
+		select {
+		case <-ran:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a request of the right process did not run")
+		}
+	})
+}
+
+func TestAReplyBodyFromAnotherProcessOrCarryingARightEndsTheNodesLinkAndFailsThePendingRequest(t *testing.T) {
+	pid, uid, gid := unprivilegedPeer(t)
+	for name, send := range map[string]func(t *testing.T, fd int){
+		"another process": func(t *testing.T, fd int) { sendFromAChild(t, fd, "\001x") },
+		"a right":         func(t *testing.T, fd int) { sendRights(t, fd, []byte{statusOK, 'x'}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			conn, fd := peerPair(t, pid, uid, gid)
+			links := make(chan *NodeLink, 1)
+			ended := make(chan error, 1)
+			go func() {
+				ended <- serveNodeTunnels(t.Context(), conn, idleHandler(), func(l *NodeLink) { links <- l }, linkLimits{})
+			}()
+			link := <-links
+			out := make(chan askResult, 1)
+			go func() {
+				b, err := link.Request(t.Context(), 1, nil)
+				out <- askResult{b, err}
+			}()
+			for link.issuedCount() != 1 {
+				time.Sleep(time.Millisecond)
+			}
+			rawSend(t, fd, rawHeader(frameReply, 1, 2))
+			send(t, fd)
+			if res := wantResult(t, out); !errors.Is(res.err, ErrLinkClosed) {
+				t.Fatalf("got %+v", res)
+			}
+			select {
+			case err := <-ended:
+				if err == nil {
+					t.Fatal("no error")
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the node kept the link")
 			}
 		})
 	}

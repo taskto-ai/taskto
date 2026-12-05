@@ -310,3 +310,5 @@ func (d *DesktopHost) sweepDownloads(kind Kind, now time.Time) error {
 	}
 	return err
 }
+
+func PrivateDir(root *os.Root, rel string) error { return privateDir(root, rel) }

@@ -29,6 +29,7 @@ type desktopHost interface {
 	CanShow() bool
 	DownloadDir(kind Kind) (string, error)
 	Stopped(kind Kind, pgid int)
+	LeaderGone(kind Kind, pgid int)
 }
 
 type Config struct {
@@ -42,6 +43,7 @@ type Config struct {
 	Tick                    time.Duration
 	Allow                   func(a cliowner.Account) error
 	Fence                   func(ctx context.Context, a cliowner.Account, do func() error) error
+	Filter                  *FilterConfig
 }
 
 func (m *Manager) allowed(a cliowner.Account) error {
@@ -626,9 +628,10 @@ func (m *Manager) launch(ctx context.Context, s *session, prev []*session) {
 		if s.route != nil {
 			s.err = errRoutedStart
 		}
-		close(s.ready)
 		m.mu.Lock()
 		m.endLocked(s)
+		failedStartRegistered()
+		close(s.ready)
 		m.mu.Unlock()
 		return
 	}
@@ -652,6 +655,17 @@ func (m *Manager) launch(ctx context.Context, s *session, prev []*session) {
 
 func (m *Manager) start(ctx context.Context, s *session) error {
 	h, acct := m.cfg.Host, s.acct
+	spec := ProcSpec{Program: Chromium, Kind: s.key.kind, NoSandbox: m.cfg.NoSandbox}
+	var guard *Guard
+	if m.desk != nil && m.cfg.Filter != nil {
+		f, ferr := StartFilter(*m.cfg.Filter)
+		if ferr != nil {
+			return fmt.Errorf("starting the network filter: %w", ferr)
+		}
+		s.closers = append(s.closers, f)
+		guard = NewGuard(f)
+		spec.NetFlags = f.ChromeFlags()
+	}
 	display, port := 0, 0
 	var link *routeLink
 	if s.route != nil {
@@ -689,7 +703,8 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 		cmdW.Close()
 		return err
 	}
-	err = m.add(s, h, acct, ProcSpec{Program: Chromium, Kind: s.key.kind, Display: display, NoSandbox: m.cfg.NoSandbox, ProxyPort: port}, cmdR, outW)
+	spec.Display, spec.ProxyPort = display, port
+	err = m.add(s, h, acct, spec, cmdR, outW)
 	cmdR.Close()
 	outW.Close()
 	if err != nil {
@@ -699,7 +714,12 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 	}
 	s.chromium = s.procs[len(s.procs)-1]
 	s.leader = s.waits[len(s.waits)-1]
-	c := newCDP(cmdW, outR)
+	var c *cdp
+	if guard != nil {
+		c = guard.Connect(cmdW, outR)
+	} else {
+		c = newCDP(cmdW, outR)
+	}
 	s.inst = newInstance(s.key.kind, c)
 	if link != nil {
 		if err := link.handOff(ctx, s.chromium.Process.Pid, s.routeExit()); err != nil {
@@ -708,6 +728,11 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 	}
 	if err := c.Call(ctx, "", "Browser.getVersion", nil, nil); err != nil {
 		return fmt.Errorf("the browser didn't answer: %w", err)
+	}
+	if guard != nil {
+		if err := guard.Install(ctx); err != nil {
+			return fmt.Errorf("the network guard: %w", err)
+		}
 	}
 	if m.desk != nil {
 		return m.setDownloads(ctx, s)
@@ -771,6 +796,8 @@ func readLineWithin(ctx context.Context, r *os.File, exited <-chan struct{}) (in
 	}
 }
 
+var failedStartRegistered = func() {}
+
 func (m *Manager) stop(s *session) {
 	defer close(s.ended)
 	m.mu.Lock()
@@ -794,7 +821,12 @@ func (m *Manager) stop(s *session) {
 		if s.procs[i] == s.chromium {
 			wait = m.cfg.StopGrace / 2
 		}
-		stopGroup(s.procs[i], s.waits[i], wait, m.cfg.StopGrace, whole)
+		var leaderGone func()
+		if m.desk != nil && s.procs[i] == s.chromium {
+			pgid := s.procs[i].Process.Pid
+			leaderGone = func() { m.desk.LeaderGone(s.key.kind, pgid) }
+		}
+		stopGroup(s.procs[i], s.waits[i], wait, m.cfg.StopGrace, whole, leaderGone)
 	}
 	for _, c := range s.closers {
 		_ = c.Close()
@@ -811,11 +843,8 @@ func (m *Manager) stop(s *session) {
 	}
 }
 
-func stopGroup(cmd *exec.Cmd, exited <-chan struct{}, wait, grace time.Duration, whole bool) {
+func stopGroup(cmd *exec.Cmd, exited <-chan struct{}, wait, grace time.Duration, whole bool, leaderGone func()) {
 	pgid := cmd.Process.Pid
-	if whole {
-		defer reapWholeGroup(pgid, grace)
-	}
 	running := func() bool {
 		select {
 		case <-exited:
@@ -823,6 +852,14 @@ func stopGroup(cmd *exec.Cmd, exited <-chan struct{}, wait, grace time.Duration,
 		default:
 			return true
 		}
+	}
+	if whole {
+		defer func() {
+			if leaderGone != nil && !running() {
+				leaderGone()
+			}
+			reapWholeGroup(pgid, grace)
+		}()
 	}
 	select {
 	case <-exited:

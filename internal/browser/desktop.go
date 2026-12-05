@@ -24,6 +24,7 @@ var (
 	ErrNoLiveView = errors.New("this browser runs on the person's own screen: there is no live view")
 	ErrNoDisplay  = errors.New("no desktop session was found on this computer")
 	ErrRoot       = errors.New("a browser is never started as root")
+	ErrUnfiltered = errors.New("this browser starts only behind the network filter")
 )
 
 func elevatedCredentials(uid, euid int) bool { return uid == 0 || euid == 0 || uid != euid }
@@ -39,11 +40,12 @@ var displayVariables = []string{"DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG
 var displaySelectors = []string{"DISPLAY", "WAYLAND_DISPLAY"}
 
 type DesktopHost struct {
-	State   string
-	Chrome  string
-	Path    string
-	Grace   time.Duration
-	Display func() ([]string, error)
+	State    string
+	Chrome   string
+	Path     string
+	Grace    time.Duration
+	Display  func() ([]string, error)
+	Filtered bool
 
 	mu   sync.Mutex
 	held map[Kind]*launch
@@ -93,7 +95,7 @@ func (d *DesktopHost) displayEnv() ([]string, error) {
 	return env, nil
 }
 
-func DesktopCommand(p Paths, kind Kind, bin, path string, display []string) (argv, env []string) {
+func DesktopCommand(p Paths, kind Kind, bin, path string, display, netFlags []string) (argv, env []string) {
 	profile := p.Profile()
 	if kind == Testing {
 		profile = p.Testing()
@@ -112,6 +114,7 @@ func DesktopCommand(p Paths, kind Kind, bin, path string, display []string) (arg
 		argv = append(argv, "--window-position=0,0")
 		env = append(env, display...)
 	}
+	argv = append(argv, netFlags...)
 	return append(argv, "about:blank"), env
 }
 
@@ -157,6 +160,8 @@ func (d *DesktopHost) Start(a cliowner.Account, spec ProcSpec, extra []*os.File)
 		return nil, errors.New("invalid account")
 	case runningAsRoot():
 		return nil, ErrRoot
+	case d.Filtered && !ClosedNetFlags(spec.NetFlags):
+		return nil, ErrUnfiltered
 	}
 	var display []string
 	if spec.Kind == Personal {
@@ -169,14 +174,14 @@ func (d *DesktopHost) Start(a cliowner.Account, spec ProcSpec, extra []*os.File)
 	if err != nil {
 		return nil, err
 	}
-	cmd, err := d.launch(l, spec.Kind, display, extra)
+	cmd, err := d.launch(l, spec.Kind, display, spec.NetFlags, extra)
 	if err != nil {
 		d.release(spec.Kind)
 	}
 	return cmd, err
 }
 
-func (d *DesktopHost) launch(l *launch, kind Kind, display []string, extra []*os.File) (*exec.Cmd, error) {
+func (d *DesktopHost) launch(l *launch, kind Kind, display, netFlags []string, extra []*os.File) (*exec.Cmd, error) {
 	br, p, err := d.prepare(kind)
 	if err != nil {
 		return nil, err
@@ -189,7 +194,7 @@ func (d *DesktopHost) launch(l *launch, kind Kind, display []string, extra []*os
 	if strings.Contains(chrome, "=") {
 		return nil, fmt.Errorf("%s has an equals sign in its path", chrome)
 	}
-	argv, env := DesktopCommand(p, kind, chrome, d.path(), display)
+	argv, env := DesktopCommand(p, kind, chrome, d.path(), display, netFlags)
 	return d.run(l, kind, p, argv, env, extra)
 }
 

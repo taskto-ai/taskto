@@ -88,6 +88,9 @@ type routeFake struct {
 
 	stopHold    chan struct{}
 	stopEntered chan struct{}
+
+	onUID      func()
+	afterStart func()
 }
 
 func newRouteFake(log *eventLog) *routeFake {
@@ -95,6 +98,9 @@ func newRouteFake(log *eventLog) *routeFake {
 }
 
 func (f *routeFake) RouteUID(context.Context, cliowner.Account) (int, error) {
+	if f.onUID != nil {
+		f.onUID()
+	}
 	f.mu2.Lock()
 	defer f.mu2.Unlock()
 	f.uidCalls++
@@ -146,7 +152,11 @@ func (f *routeFake) Start(ctx context.Context, a cliowner.Account, kind browser.
 	f.mu2.Lock()
 	defer f.mu2.Unlock()
 	f.log.add(fmt.Sprintf("start-personal routed=%v", secretOf(opts) != nil))
-	return f.admit(a.User, opts, true)
+	err := f.admit(a.User, opts, true)
+	if f.afterStart != nil {
+		f.afterStart()
+	}
+	return err
 }
 
 func (f *routeFake) Do(ctx context.Context, a cliowner.Account, act browser.Action, opts ...browser.StartOption) (browser.Result, error) {
@@ -216,6 +226,8 @@ type routeNodes struct {
 	log        *eventLog
 	mu         sync.Mutex
 	online     bool
+	home       bool
+	bridge     bool
 	readErr    error
 	grantErr   error
 	pauseFirst bool
@@ -225,7 +237,7 @@ type routeNodes struct {
 
 func (r *routeNodes) BrowserRoute(ctx context.Context, user int64) (browser.RouteChoice, error) {
 	r.mu.Lock()
-	err, online := r.readErr, r.online
+	err, online, home := r.readErr, r.online, r.home
 	r.mu.Unlock()
 	if err != nil {
 		return browser.RouteChoice{}, err
@@ -233,8 +245,24 @@ func (r *routeNodes) BrowserRoute(ctx context.Context, user int64) (browser.Rout
 	c, err := r.Service.BrowserRoute(ctx, user)
 	if err == nil && c.Chosen && c.Live {
 		c.Online = online
+		c.HomeConnection = online && home
 	}
 	return c, err
+}
+
+func (r *routeNodes) CanRoute(int64, int64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.bridge || (r.online && !r.home) {
+		return browser.ErrRouteUnavailable
+	}
+	return nil
+}
+
+func (r *routeNodes) HomeReady() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.bridge
 }
 
 func (r *routeNodes) BrowserRouteGrant(ctx context.Context, user, node int64, uid uint32, renew bool) (browser.RouteGrant, error) {
@@ -318,7 +346,7 @@ func newRouteEnvWith(t *testing.T, wire func(svc *Service, rn *routeNodes, sqlDB
 	rf := newRouteFake(log)
 	ns := nodes.New(sqlDB, key)
 	t.Cleanup(func() { _ = ns.Close() })
-	rn := &routeNodes{Service: ns, log: log, online: true}
+	rn := &routeNodes{Service: ns, log: log, online: true, home: true, bridge: true}
 	svc := New(rf, nil, testAccount).WithLocations(ns)
 	wire(svc, rn, sqlDB)
 	e := &env{t: t, db: sqlDB, b: rf.fakeBrowsers, svc: svc}
@@ -682,10 +710,11 @@ func TestARoutedPersonNeverStartsDirect(t *testing.T) {
 		"the account is disabled": {func(r *routeEnv, _ int64) {
 			r.mustExec(`UPDATE users SET disabled_at='2026-01-01T00:00:00Z' WHERE id=?`, r.owner.id)
 		}, "browser_route_node_gone", http.StatusConflict},
-		"the computer is offline":   {func(r *routeEnv, _ int64) { r.rn.online = false }, "browser_route_node_offline", http.StatusServiceUnavailable},
-		"the worker is unreachable": {func(r *routeEnv, _ int64) { r.rf.uidErr = fmt.Errorf("%w: down", browser.ErrUnreachable) }, string(apierr.CodeCLIWorkerNotReady), http.StatusServiceUnavailable},
-		"the worker cannot route":   {func(r *routeEnv, _ int64) { r.rf.uidErr = browser.ErrRouteUnavailable }, "browser_route_unavailable", http.StatusServiceUnavailable},
-		"the grant is refused":      {func(r *routeEnv, _ int64) { r.rn.grantErr = browser.ErrRouteNodeGone }, "browser_route_node_gone", http.StatusConflict},
+		"the computer is offline":                         {func(r *routeEnv, _ int64) { r.rn.online = false }, "browser_route_node_offline", http.StatusServiceUnavailable},
+		"the worker is unreachable":                       {func(r *routeEnv, _ int64) { r.rf.uidErr = fmt.Errorf("%w: down", browser.ErrUnreachable) }, string(apierr.CodeCLIWorkerNotReady), http.StatusServiceUnavailable},
+		"the worker cannot route":                         {func(r *routeEnv, _ int64) { r.rf.uidErr = browser.ErrRouteUnavailable }, "browser_route_unavailable", http.StatusServiceUnavailable},
+		"the computer doesn't report the home connection": {func(r *routeEnv, _ int64) { r.rn.home = false }, "browser_route_unavailable", http.StatusServiceUnavailable},
+		"the grant is refused":                            {func(r *routeEnv, _ int64) { r.rn.grantErr = browser.ErrRouteNodeGone }, "browser_route_node_gone", http.StatusConflict},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -742,6 +771,29 @@ func TestOfflineRefusesAStartButNotTheTabsOrTheLiveView(t *testing.T) {
 	}
 	if _, err := r.tool(r.owner.id, "browser_navigate", `{"tab":"T1","url":"https://example.com"}`); refusalCode(err) != "browser_route_node_offline" {
 		t.Fatalf("an action that can start a browser: %v", err)
+	}
+}
+
+func TestAComputerThatDoesNotReportTheHomeConnectionGetsNoGrantAndNoBrowser(t *testing.T) {
+	r := newRouteEnv(t, true)
+	n := r.node(r.owner.id, r.ws)
+	r.enable(r.owner, n)
+	r.rn.home = false
+	grants, uids, before := r.log.count("grant"), r.rf.uidCalls, len(r.log.all())
+	if rec := r.start(r.owner); rec.Code != http.StatusServiceUnavailable || codeOf(t, rec) != "browser_route_unavailable" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if _, err := r.tool(r.owner.id, "browser_open", `{"url":"https://example.com"}`); refusalCode(err) != "browser_route_unavailable" {
+		t.Fatalf("a tool: %v", err)
+	}
+	if r.log.count("grant") != grants || r.rf.uidCalls != uids || len(r.log.all()) != before {
+		t.Fatalf("a grant, the worker's uid or the browser was asked: %v", r.log.all()[before:])
+	}
+	r.rn.home = true
+	routedStart(t, r)
+	r.rn.home = false
+	if _, err := r.tool(r.owner.id, "browser_tabs", `{}`); err != nil {
+		t.Fatalf("tabs need no report: %v", err)
 	}
 }
 
@@ -1342,5 +1394,159 @@ func TestASwitchThatSavedTheChoiceSaysSoEvenWhenTheBrowserStatusCannotBeRead(t *
 	}
 	if r.count(`SELECT count(*) FROM browser_routes WHERE node_id=?`, b) != 1 {
 		t.Fatal("the new choice is not saved")
+	}
+}
+
+func TestEnablingNeedsABridgeAndAComputerThatCanServeItAndChangesNothingOtherwise(t *testing.T) {
+	for name, arrange := range map[string]func(*routeEnv){
+		"no bridge is serving": func(r *routeEnv) { r.rn.bridge = false },
+		"the computer is online and doesn't report the home connection": func(r *routeEnv) { r.rn.home = false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRouteEnv(t, true)
+			n := r.node(r.owner.id, r.ws)
+			routedStart(t, r)
+			arrange(r)
+			if rec := r.enable(r.owner, n); rec.Code != http.StatusServiceUnavailable || codeOf(t, rec) != "browser_route_unavailable" {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+			r.untouchedRoute()
+			if _, running := r.rf.running(r.owner.id); !running {
+				t.Fatal("the direct browser was stopped for a choice that wasn't made")
+			}
+		})
+	}
+	r := newRouteEnv(t, true)
+	n := r.node(r.owner.id, r.ws)
+	r.rn.online, r.rn.home = false, false
+	if rec := r.enable(r.owner, n); rec.Code != http.StatusOK {
+		t.Fatalf("a computer that is offline can be chosen: %d %s", rec.Code, rec.Body)
+	}
+	if rec := r.start(r.owner); codeOf(t, rec) != "browser_route_node_offline" {
+		t.Fatalf("and then the start says it is offline: %d %s", rec.Code, rec.Body)
+	}
+	r.rn.online = true
+	if rec := r.start(r.owner); codeOf(t, rec) != "browser_route_unavailable" {
+		t.Fatalf("online without the report: %d %s", rec.Code, rec.Body)
+	}
+	r.rn.home = true
+	routedStart(t, r)
+}
+
+func TestWithoutABridgeNoRoutedBrowserStartsButAttachingToARunningOneStillWorks(t *testing.T) {
+	r := newRouteEnv(t, true)
+	n := r.node(r.owner.id, r.ws)
+	r.enable(r.owner, n)
+	routedStart(t, r)
+	r.rn.bridge = false
+	grants, before := r.log.count("grant"), len(r.log.all())
+	if rec := r.start(r.owner); codeOf(t, rec) != "browser_route_unavailable" {
+		t.Fatalf("start: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := r.tool(r.owner.id, "browser_navigate", `{"tab":"T1","url":"https://example.com"}`); refusalCode(err) != "browser_route_unavailable" {
+		t.Fatalf("an action that can start a browser: %v", err)
+	}
+	if r.log.count("grant") != grants || len(r.log.all()) != before {
+		t.Fatalf("a grant or the browser was asked: %v", r.log.all()[before:])
+	}
+	if _, err := r.tool(r.owner.id, "browser_tabs", `{}`); err != nil {
+		t.Fatalf("tabs: %v", err)
+	}
+	if _, err := r.svc.b.OpenLive(context.Background(), cliowner.Account{User: r.owner.id, Identity: fmt.Sprintf("%032x", r.owner.id)}); err != nil {
+		t.Fatalf("the live view: %v", err)
+	}
+	r.rn.bridge = true
+	routedStart(t, r)
+}
+
+func TestTheStatusSaysWhetherTheChosenRouteCanBeUsed(t *testing.T) {
+	r := newRouteEnv(t, true)
+	n := r.node(r.owner.id, r.ws)
+	get := func() Status { return decode[Status](t, r.owner.do(http.MethodGet, base, nil)) }
+	if st := get(); st.Route == nil || !st.Route.Available || st.Route.State != browser.RouteDirect {
+		t.Fatalf("direct: %+v", st.Route)
+	}
+	r.rn.bridge = false
+	if st := get(); st.Route == nil || st.Route.Available {
+		t.Fatalf("no bridge: %+v", st.Route)
+	}
+	r.rn.bridge = true
+	r.enable(r.owner, n)
+	if st := get(); st.Route == nil || !st.Route.Available || st.Route.State != browser.RouteRouted {
+		t.Fatalf("routed: %+v", st.Route)
+	}
+	r.rn.home = false
+	if st := get(); st.Route == nil || st.Route.Available || st.Route.State != browser.RouteRouted {
+		t.Fatalf("online and not reporting: %+v", st.Route)
+	}
+	r.rn.online = false
+	if st := get(); st.Route == nil || st.Route.State != browser.RouteOffline {
+		t.Fatalf("offline: %+v", st.Route)
+	}
+	r.rn.online, r.rn.home = true, true
+	rec := r.start(r.owner)
+	if st := decode[Status](t, rec); rec.Code != http.StatusOK || st.Route == nil || st.Route.State != browser.RouteRouted || st.Route.NodeID != n {
+		t.Fatalf("the start's own answer: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestAComputerThatLosesTheHomeConnectionWhileEnablingIsRefusedAndNothingChanges(t *testing.T) {
+	r := newRouteEnv(t, true)
+	n := r.node(r.owner.id, r.ws)
+	routedStart(t, r)
+	r.rf.onUID = func() {
+		r.rn.mu.Lock()
+		r.rn.home = false
+		r.rn.mu.Unlock()
+	}
+	if rec := r.enable(r.owner, n); rec.Code != http.StatusServiceUnavailable || codeOf(t, rec) != "browser_route_unavailable" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if r.routeRows() != 0 || r.routeEvents() != 0 {
+		t.Fatal("a choice was saved for a computer that stopped reporting the home connection")
+	}
+	if _, running := r.rf.running(r.owner.id); !running {
+		t.Fatal("the direct browser was stopped for a choice that wasn't made")
+	}
+}
+
+func TestADirectStartStaysSuccessfulWhenReadingTheRouteForItsReplyFails(t *testing.T) {
+	r := newRouteEnv(t, true)
+	r.rf.afterStart = func() {
+		r.rn.mu.Lock()
+		r.rn.readErr = errors.New("a transient read error")
+		r.rn.mu.Unlock()
+	}
+	rec := r.start(r.owner)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if _, running := r.rf.running(r.owner.id); !running {
+		t.Fatal("the browser did not start")
+	}
+	if route, _ := decode[map[string]any](t, rec)["route"].(map[string]any); route == nil || route["state"] != "direct" {
+		t.Fatalf("the reply does not say the browser is direct: %s", rec.Body)
+	}
+}
+
+func TestARoutedStartStillCarriesItsRouteWhenReadingTheRouteForItsReplyFails(t *testing.T) {
+	r := newRouteEnv(t, true)
+	n := r.node(r.owner.id, r.ws)
+	r.enable(r.owner, n)
+	r.rf.afterStart = func() {
+		r.rn.mu.Lock()
+		r.rn.readErr = errors.New("a transient read error")
+		r.rn.mu.Unlock()
+	}
+	rec := r.start(r.owner)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if sess, running := r.rf.running(r.owner.id); !running || sess == nil {
+		t.Fatal("no routed browser is running")
+	}
+	route, _ := decode[map[string]any](t, rec)["route"].(map[string]any)
+	if route == nil || route["state"] != "routed" || route["node_id"] != float64(n) {
+		t.Fatalf("the reply lost the route the browser was started with: %s", rec.Body)
 	}
 }

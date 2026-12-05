@@ -17,6 +17,8 @@ type RouteChoice struct {
 	Name   string
 	Live   bool
 	Online bool
+
+	HomeConnection bool
 }
 
 type RouteState string

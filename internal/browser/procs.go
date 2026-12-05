@@ -69,6 +69,7 @@ type ProcSpec struct {
 	NoSandbox bool                   `json:"no_sandbox,omitempty"`
 	ProxyPort int                    `json:"proxy_port,omitempty"`
 	Route     *[RouteSecretSize]byte `json:"-"`
+	NetFlags  []string               `json:"-"`
 }
 
 func (s ProcSpec) check() error {

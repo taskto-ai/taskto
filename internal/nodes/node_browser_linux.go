@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -21,15 +22,15 @@ const nodeStopLimit = 10 * time.Second
 var errNodeBrowserHost = errors.New("--chrome and --allow-lan need a build that has the desktop browser")
 
 type NodeBrowserSpec struct {
-	Chrome   string
-	AllowLAN bool
-	Display  func() ([]string, error)
+	Host   *browser.DesktopHost
+	Filter browser.FilterConfig
 }
 
 type NodeBrowserFactory func(NodeBrowserSpec) (browser.Browsers, func(), error)
 
 type NodeOptions struct {
 	Account  cliowner.Account
+	State    string
 	Chrome   string
 	AllowLAN bool
 	Browsers NodeBrowserFactory
@@ -37,6 +38,8 @@ type NodeOptions struct {
 	Turns    http.Handler
 	Link     func(*NodeLink)
 	Health   func(context.Context) cliworker.NodeHealth
+
+	HomeState string
 
 	watchSignals bool
 	stopLimit    time.Duration
@@ -59,18 +62,28 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		ctx, stop = signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 		defer stop()
 	}
+	home, err := o.homeConnection()
+	if err != nil {
+		_ = link.Close()
+		return err
+	}
 	if o.Browsers == nil || !o.Account.Valid() {
 		if o.Chrome != "" || o.AllowLAN {
 			_ = link.Close()
 			return errNodeBrowserHost
 		}
-		return o.serveTunnels(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(o.Health, o.turnMounts()...)))
+		return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, o.turnMounts()...))))
 	}
 	display := o.Display
 	if display == nil {
 		display = DiscoverDisplay
 	}
-	b, stop, err := o.Browsers(NodeBrowserSpec{Chrome: o.Chrome, AllowLAN: o.AllowLAN, Display: display})
+	chrome := o.Chrome
+	if chrome == "" {
+		chrome, _ = browser.FindChrome("", os.Getenv("PATH"))
+	}
+	host := &browser.DesktopHost{State: o.State, Chrome: chrome, Display: display, Filtered: true}
+	b, stop, err := o.Browsers(NodeBrowserSpec{Host: host, Filter: browser.FilterConfig{AllowLAN: o.AllowLAN}})
 	if err != nil {
 		_ = link.Close()
 		return err
@@ -85,7 +98,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		_ = link.Close()
 		return err
 	}
-	return o.serveTunnels(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(o.Health, append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...)))
+	return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...))))
 }
 
 func (o NodeOptions) turnMounts() []nodeMount {
