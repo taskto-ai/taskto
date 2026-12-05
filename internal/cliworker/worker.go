@@ -357,11 +357,6 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	if !opts.deadline.IsZero() && !opts.deadline.After(time.Now()) {
 		return nil, false, errTimePassed
 	}
-	if opts.bind != nil {
-		if err := opts.bind(); err != nil {
-			return nil, false, err
-		}
-	}
 	var release func()
 	if opts.tools != nil {
 		tools, rel, err := opts.tools()
@@ -369,6 +364,14 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 			return nil, false, err
 		}
 		spec.Tools, release = &tools, rel
+	}
+	if opts.bind != nil {
+		if err := opts.bind(); err != nil {
+			if release != nil {
+				release()
+			}
+			return nil, false, err
+		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	if !opts.deadline.IsZero() {

@@ -217,6 +217,27 @@ func TestARegistrationThatFailsRefusesTheStart(t *testing.T) {
 	if len(relay.releases()) != 0 {
 		t.Fatalf("released %v", relay.releases())
 	}
+	for _, name := range []string{"identity", "paired"} {
+		if _, err := os.Stat(filepath.Join(h.state, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("a start the relay refused left %s behind: %v", name, err)
+		}
+	}
+}
+
+func TestAnAccountIsBoundOnlyByAStartThatTheRelayAdmitted(t *testing.T) {
+	relay := &fakeRelay{fail: errors.New("no listener")}
+	h := relayNode(t, relay)
+	h.dirs(t, 1, cliworker.Claude, clitest.Scenario{})
+	h.dirs(t, 2, cliworker.Claude, clitest.Scenario{})
+	if _, err := h.w.StartNode(tokenSpec("c7-1", 1, cliworker.Claude, serverTurnToken())); err == nil {
+		t.Fatal("the start went on")
+	}
+	relay.mu.Lock()
+	relay.fail = nil
+	relay.mu.Unlock()
+	if done := last(waitDone(t, h.start(t, tokenSpec("c7-2", 2, cliworker.Claude, serverTurnToken())), 30*time.Second)); done.Status != cliworker.StatusOK {
+		t.Fatalf("another account's start after the relay came back: %+v", done)
+	}
 }
 
 func TestAnAttachToARunningTurnRegistersNothingNew(t *testing.T) {
