@@ -80,7 +80,15 @@ func newHomeEnv(t *testing.T, opts ...homeOption) *homeEnv {
 		e.tracker.Stop()
 		_ = s.Close()
 	})
+	waitHomeServing(s)
 	return e
+}
+
+func waitHomeServing(s *Service) {
+	deadline := time.Now().Add(5 * time.Second)
+	for !s.HomeReady() && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
 }
 
 func (e *homeEnv) pause(name string) *homeStep {
