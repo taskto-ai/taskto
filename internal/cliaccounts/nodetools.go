@@ -127,7 +127,7 @@ func (s *Service) NodeTools(ctx context.Context, node int64, token string) (Node
 				return a.caller, nil
 			}
 			if a.permissions == "allow_all" {
-				a.caller.Last = s.recheckChange(c, "", "", "", nil)
+				a.caller.Last = &changeCheck{s: s, c: c}
 				return a.caller, nil
 			}
 		}

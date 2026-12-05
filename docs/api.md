@@ -485,7 +485,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_account_elsewhere` | 409 | A sign-in named a computer that is not where the account runs: move the account first. |
 | `cli_not_on_computer` | 503 | The person's computer does not have this CLI installed (`cli` is its name). |
 | `cli_node_offline` | 503 | The person's computer, where this account runs, is not connected now. |
-| `node_tool_approval_required` | 409 | A tool call of a CLI turn on a person's computer would change something, and the conversation isn't set to allow everything: the call did not run, and a question for the owner was made (its id is `structuredContent.approval` of the tool result, which has the status `409` on the transport). |
+| `node_tool_approval_required` | 409 | A tool call of a CLI turn on a person's computer would change something, and the conversation isn't set to allow everything: the call did not run, and a question for the owner was made (its id is `structuredContent.approval` of the tool result, which has the status `409` on the transport). Until the server serves approvals, no question is made and the result has no `approval`. |
 | `node_tool_approval_refused` | 200 | A call of a CLI turn on a person's computer carried an approval that is no longer valid (denied, not answered, used, expired, for another call, or its turn ended), or too many questions are waiting, or its arguments are not one object that can be shown: the call did not run. A tool result with `isError`, with the code in `structuredContent`. |
 | `shared_accounts_off` | 409 | Shared CLI accounts are off on this server (also a list's `reason_code`). |
 | `shared_accounts_no_proxy` | 200 | A list's `reason_code`: the server has no proxy for the CLIs, which shared accounts need. |
@@ -7095,7 +7095,8 @@ serve, every request that passes the client's limit is the `404` below.
   conversation's `cli_permissions` is `allow_all`; otherwise it does not run: the server stores a
   question for the conversation's owner (`node_tool_approvals`), and the call answers `409` with the
   tool result `node_tool_approval_required` whose `structuredContent` is
-  `{"code": "node_tool_approval_required", "approval": "na_<32 hex>"}`. The owner sees the question in
+  `{"code": "node_tool_approval_required", "approval": "na_<32 hex>"}` (until the server serves
+  approvals, which a later part switches on, no question is stored and `approval` is absent). The owner sees the question in
   `GET …/conversations/{conversation}/cli-permissions` beside the others and answers it with
   `POST …/cli-permissions/{id}` (the conversation's owner only; ids that start `na_` are the
   server's and never reach a worker or a computer).

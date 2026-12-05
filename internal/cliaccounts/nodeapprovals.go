@@ -103,6 +103,13 @@ func member(raw json.RawMessage, key string) (json.RawMessage, bool) {
 	return nil, false
 }
 
+func stringMember(args json.RawMessage, key string) string {
+	raw, _ := member(args, key)
+	var text string
+	_ = json.Unmarshal(raw, &text)
+	return text
+}
+
 func approvalTargets(ctx context.Context, q rower, args json.RawMessage) (string, error) {
 	var parts []string
 	for _, path := range targetPaths {
@@ -127,6 +134,25 @@ func approvalTargets(ctx context.Context, q rower, args json.RawMessage) (string
 		}
 		parts = append(parts, fmt.Sprintf("%s=%d:%d", strings.Join(path, "."), id, generation))
 	}
+	var space int64
+	if raw, ok := member(args, "space_id"); ok {
+		_ = json.Unmarshal(raw, &space)
+	}
+	for _, key := range []string{"path", "from"} {
+		name := stringMember(args, key)
+		if name == "" {
+			continue
+		}
+		var removed int64
+		err := q.QueryRowContext(ctx, `SELECT COALESCE(max(r.id), 0) FROM document_removals r JOIN spaces s ON s.id = r.space_id AND s.generation = r.space_generation
+			WHERE r.space_id = ? AND r.path = ?`, space, name).Scan(&removed)
+		if err != nil {
+			return "", err
+		}
+		if removed > 0 {
+			parts = append(parts, fmt.Sprintf("%s.removed=%d", key, removed))
+		}
+	}
 	return strings.Join(parts, ";"), nil
 }
 
@@ -143,7 +169,7 @@ func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name strin
 	}
 	object, shaped := argumentObject(args)
 	if approval == "" && a.permissions == "allow_all" {
-		a.caller.Last = s.recheckChange(c, "", "", "", nil)
+		a.caller.Last = &changeCheck{s: s, c: c}
 		return a.caller, nil
 	}
 	if !shaped {
@@ -164,10 +190,10 @@ func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name strin
 		if err := tx.Commit(); err != nil {
 			return agenttools.Caller{}, err
 		}
-		a.caller.Last = s.recheckChange(c, approval, hash, targets, args)
+		a.caller.Last = &changeCheck{s: s, c: c, approval: approval, hash: hash, targets: targets, args: args}
 		return a.caller, nil
 	}
-	if base, _ := member(args, "base_version"); name == "delete_doc" && (len(base) == 0 || string(base) == "null" || string(base) == `""`) {
+	if name == "delete_doc" && stringMember(args, "base_version") == "" {
 		return agenttools.Caller{}, errApprovalBase
 	}
 	id, err := askApproval(ctx, tx, c, name, hash, targets, object, now)
@@ -189,10 +215,6 @@ type changeCheck struct {
 	targets  string
 }
 
-func (s *Service) recheckChange(c nodeToolsClaims, approval, hash, targets string, args json.RawMessage) *changeCheck {
-	return &changeCheck{s: s, c: c, approval: approval, hash: hash, targets: targets, args: args}
-}
-
 func (k *changeCheck) Recheck(ctx context.Context) error {
 	tx, err := k.s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -206,10 +228,7 @@ func (k *changeCheck) Recheck(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if k.approval == "" {
-		if a.permissions != "allow_all" {
-			return errApprovalNotValid
-		}
+	if k.approval == "" && a.permissions == "allow_all" {
 		return nil
 	}
 	targets, err := approvalTargets(ctx, tx, k.args)
@@ -231,14 +250,19 @@ const claimApprovalQuery = `UPDATE node_tool_approvals SET state = 'used'
 
 func claimApproval(ctx context.Context, tx *sql.Tx, c nodeToolsClaims, id, name, hash, targets string, now int64) error {
 	res, err := tx.ExecContext(ctx, claimApprovalQuery, id, c.Execution, c.User, c.Conversation, name, hash, targets, now, c.Nonce)
+	return exactlyOne(res, err, errApprovalNotValid)
+}
+
+func exactlyOne(res sql.Result, err, otherwise error) error {
 	if err != nil {
 		return err
 	}
-	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		if err != nil {
-			return err
-		}
-		return errApprovalNotValid
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return otherwise
 	}
 	return nil
 }
@@ -285,14 +309,8 @@ func askApproval(ctx context.Context, tx *sql.Tx, c nodeToolsClaims, name, hash,
 	res, err := tx.ExecContext(ctx, askApprovalQuery, id, name, hash, targets, summary, now, now+approvalLife.Milliseconds(),
 		c.Execution, c.Node, c.Nonce, now, c.User, c.Workspace, c.Conversation,
 		now, maxPendingPerTurn, now, maxPendingPerUser, maxQuestionsPerTurn)
-	if err != nil {
+	if err := exactlyOne(res, err, errApprovalBusy); err != nil {
 		return "", err
-	}
-	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		if err != nil {
-			return "", err
-		}
-		return "", errApprovalBusy
 	}
 	return id, nil
 }
@@ -370,14 +388,8 @@ func (s *Service) answerApproval(ctx context.Context, user, conversation int64, 
 		state = "allowed"
 	}
 	res, err := tx.ExecContext(ctx, answerApprovalQuery, state, id, user, conversation, now, now)
-	if err != nil {
+	if err := exactlyOne(res, err, cliworker.ErrNoPermission); err != nil {
 		return err
-	}
-	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		if err != nil {
-			return err
-		}
-		return cliworker.ErrNoPermission
 	}
 	return tx.Commit()
 }
@@ -400,7 +412,7 @@ func approvalSummary(object map[string]json.RawMessage, hash string) (string, bo
 	}
 	var scalars, content []string
 	for key, raw := range object {
-		if isScalar(raw) && !contentKeys[key] {
+		if isScalar(raw) && !contentKeys[strings.ToLower(key)] {
 			scalars = append(scalars, key)
 		} else {
 			content = append(content, key)

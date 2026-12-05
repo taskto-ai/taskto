@@ -949,8 +949,10 @@ hardening: without it a modified node could post `write_doc` or `create_card` st
   key); at most 8 questions wait per turn and 32 per person, and a turn keeps at most
   128 rows. Until the server's activation serves the poll
   (`cliaccounts.Service.ServeNodeApprovals`), a change is refused with `node_tool_approval_required` and
-  no id and no row is written. A `delete_doc` is asked only with the `base_version` the model read, so
-  an approval can't delete a document that another person has put at the same path since. A row whose time ran out is marked `expired` before a new question is made, so the old
+  no id and no row is written. A `delete_doc` is asked only with a `base_version` that is a string, and
+  the targets of a call that names a `path` or `from` include the newest removal of that path in the
+  space (`document_removals`), so an approval is for the document as it was and not for one made again
+  at the same path, even with the same bytes. A row whose time ran out is marked `expired` before a new question is made, so the old
   id never runs and the 128 count is not reset.
 - **What the owner is shown** is the summary: every argument that is not free content first (key
   and value JSON-escaped, with control and bidirectional characters written as escapes, each cut

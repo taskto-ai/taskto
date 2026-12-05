@@ -1,7 +1,5 @@
--- The owner's questions about a taskto tool that a CLI turn on a paired computer wants to call and
--- that changes something (docs/paired-computers.md). A row is one exact call of one execution of
--- a turn: the server asks, the owner answers, and the call runs once with the answer, decided by
--- the server alone. WITHOUT ROWID so the id is the only key a replacement could go through.
+-- The owner's questions about a change a CLI turn on a paired computer asks of taskto's tools: one
+-- row per exact call of one execution (docs/paired-computers.md). WITHOUT ROWID: the id is the only key.
 CREATE TABLE node_tool_approvals (
     id              TEXT PRIMARY KEY,
     execution       TEXT NOT NULL REFERENCES node_turns (execution) ON DELETE CASCADE,
@@ -28,9 +26,7 @@ CREATE UNIQUE INDEX node_tool_approvals_live_call ON node_tool_approvals (execut
 CREATE INDEX node_tool_approvals_by_conversation ON node_tool_approvals (user_id, conversation_id, state);
 CREATE INDEX node_tool_approvals_by_expiry ON node_tool_approvals (expires_at);
 
--- A question is only ever made pending, for an open turn of the same person and conversation, that
--- lasts at least as long as the question, and never takes the place of another row: INSERT OR
--- REPLACE would delete the old row without its UPDATE guards seeing it.
+-- A question is a new pending row for an open turn and takes no other row's place (docs/paired-computers.md).
 CREATE TRIGGER node_tool_approvals_insert BEFORE INSERT ON node_tool_approvals
 WHEN NEW.state IS NOT 'pending'
     OR NOT EXISTS (SELECT 1 FROM node_turn_live t WHERE t.execution = NEW.execution AND t.user_id = NEW.user_id
@@ -41,8 +37,7 @@ BEGIN
     SELECT RAISE(ABORT, 'a question is a new pending row for an open turn and takes no other row''s place');
 END;
 
--- Only the state moves, and only forward: the owner's answer, the claim that uses an Allow once,
--- and the end of a question's time.
+-- Only the state moves, and only forward: answer, claim, expiry.
 CREATE TRIGGER node_tool_approvals_fixed BEFORE UPDATE ON node_tool_approvals
 WHEN NEW.id IS NOT OLD.id OR NEW.execution IS NOT OLD.execution OR NEW.user_id IS NOT OLD.user_id
     OR NEW.conversation_id IS NOT OLD.conversation_id OR NEW.tool IS NOT OLD.tool OR NEW.args_hash IS NOT OLD.args_hash
@@ -55,8 +50,7 @@ BEGIN
     SELECT RAISE(ABORT, 'a question''s state only moves forward and nothing else of it changes');
 END;
 
--- Every path that ends a turn sets ended_at (migrations 0120 and 0122), so the questions of that
--- execution go in the same statement.
+-- Every path that ends a turn sets ended_at, so its questions go with it.
 CREATE TRIGGER node_tool_approvals_turn_ended AFTER UPDATE OF ended_at ON node_turns
 WHEN NEW.ended_at IS NOT NULL
 BEGIN

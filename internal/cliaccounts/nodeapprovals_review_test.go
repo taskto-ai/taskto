@@ -74,6 +74,7 @@ func TestADeleteIsOnlyAskedForTheVersionTheModelRead(t *testing.T) {
 		"an empty one":    {"space_id": c.space, "path": "gone.md", "base_version": ""},
 		"a null one":      {"space_id": c.space, "path": "gone.md", "base_version": nil},
 		"another spelled": {"space_id": c.space, "path": "gone.md", "Base_Version": ""},
+		"a number":        {"space_id": c.space, "path": "gone.md", "base_version": 123},
 	} {
 		raw, _ := json.Marshal(args)
 		if _, err := admit(context.Background(), "delete_doc", raw); !errors.Is(err, errApprovalBase) || c.rows(c.execution) != 0 {
@@ -155,8 +156,10 @@ func TestAQuestionIsRefusedWhenATargetDoesNotFitWhole(t *testing.T) {
 			t.Fatalf("a target was cut and the question was made:\n%s", summary)
 		}
 	}
-	if _, ok := summaryOf(map[string]any{"space_id": 1, "path": prefix[:100] + "one.md", "content": strings.Repeat("c", 5000)}); !ok {
-		t.Fatal("a long content, which is not a target, made the question refused")
+	for _, key := range []string{"content", "Content", "CONTENT"} {
+		if _, ok := summaryOf(map[string]any{"space_id": 1, "path": prefix[:100] + "one.md", key: strings.Repeat("c", 5000)}); !ok {
+			t.Fatalf("a long %s, which is not a target, made the question refused", key)
+		}
 	}
 }
 
@@ -174,5 +177,26 @@ func TestTheSummaryEscapesANestedString(t *testing.T) {
 	}
 	if !strings.Contains(summary, "\\"+"u202e") || !strings.Contains(summary, "\\"+"u2066") {
 		t.Fatalf("the control is not shown as an escape: %q", summary)
+	}
+}
+
+func TestAnApprovalIsForTheDocumentAsItWasNotOneRemovedAndMadeAgain(t *testing.T) {
+	for _, removed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("removed %v", removed), func(t *testing.T) {
+			c := newComputerTools(t)
+			admit := c.admit(c.token, c.n.id)
+			call := c.docCall("delete_doc", map[string]any{"space_id": c.space, "path": "again.md", "base_version": strings.Repeat("0", 40)})
+			id := c.allowed(admit, call)
+			if removed {
+				c.exec(`INSERT INTO document_removals (space_id, space_generation, path) SELECT id, generation, 'again.md' FROM spaces WHERE id = ?`, c.space)
+			}
+			c.runWith(admit, call, id)
+			if used := c.state(id) == "used"; used == removed {
+				t.Fatalf("removed %v, and the approval is %q", removed, c.state(id))
+			}
+			if removed && c.ask(admit, call) == id {
+				t.Fatal("a new question was not made for the document made again")
+			}
+		})
 	}
 }
