@@ -2,6 +2,7 @@ import { type FormEvent, useId, useState } from 'react'
 import { type App, type AppRole, type AppTemplate, api, type Board, errorText, type Space, ws } from '../api'
 import { has, type Key, useT } from '../i18n'
 import { useLoad } from '../load'
+import { COARSE, useMediaQuery } from '../media'
 import { useMounted } from '../mounted'
 import { routePath, useNavigate } from '../router'
 import { steps } from '../session'
@@ -225,6 +226,7 @@ function InstallDialog({
   const t = useT()
   const go = useNavigate()
   const formId = useId()
+  const touch = useMediaQuery(COARSE)
   const { mine, shared: sharedSpaces } = writableSpaces(spaces)
   const [name, setName] = useState(gallery ? template.name : templateText(template, 'name', t))
   const [where, setWhere] = useState<Where>('private')
@@ -271,6 +273,7 @@ function InstallDialog({
       dismissible={!busy}
       title={t('apps.templates.useNamed', { name: gallery ? template.name : templateText(template, 'name', t) })}
       description={t('apps.templates.draftNote')}
+      focusFirstField={!touch}
       actions={
         <>
           <Button disabled={busy} onClick={onClose}>
@@ -284,7 +287,14 @@ function InstallDialog({
     >
       <form id={formId} className="apps-form" onSubmit={install}>
         <Field label={t('apps.name')}>
-          <Input value={name} maxLength={100} required onChange={(e) => setName(e.target.value)} data-autofocus />
+          <Input
+            value={name}
+            maxLength={100}
+            required
+            autoComplete="off"
+            onChange={(e) => setName(e.target.value)}
+            data-autofocus
+          />
         </Field>
         <WhereChoice spaces={spaces} where={where} onWhere={setWhere} shared={shared} onShared={setShared}>
           {where === 'shared' && template.roles && <RolesNote roles={template.roles} />}

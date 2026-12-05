@@ -15,6 +15,7 @@ export interface DialogProps {
   role?: 'dialog' | 'alertdialog'
   dismissible?: boolean
   closeOnOutsidePress?: boolean
+  focusFirstField?: boolean
 }
 
 export function Dialog(props: DialogProps) {
@@ -22,7 +23,22 @@ export function Dialog(props: DialogProps) {
   return <OpenDialog {...props} />
 }
 
-function focusFirst(dialog: HTMLDialogElement) {
+function showModal(dialog: HTMLDialogElement, fields: boolean) {
+  if (fields) return dialog.showModal()
+  const parts = [...dialog.children]
+  for (const part of parts) part.setAttribute('inert', '')
+  try {
+    dialog.showModal()
+  } finally {
+    for (const part of parts) part.removeAttribute('inert')
+  }
+}
+
+function focusFirst(dialog: HTMLDialogElement, fields: boolean) {
+  if (!fields) {
+    dialog.focus()
+    return
+  }
   const within = (selector: string) => {
     const part = dialog.querySelector(selector)
     return part ? focusables(part) : []
@@ -49,6 +65,7 @@ function OpenDialog({
   role,
   dismissible = true,
   closeOnOutsidePress = false,
+  focusFirstField = true,
 }: DialogProps) {
   const t = useT()
   const ref = useRef<HTMLDialogElement>(null)
@@ -56,19 +73,21 @@ function OpenDialog({
   const close = useRef(onClose)
   const canClose = useRef(dismissible)
   const closesOnOutsidePress = useRef(closeOnOutsidePress)
+  const focusFields = useRef(focusFirstField)
   useLayoutEffect(() => {
     close.current = onClose
     canClose.current = dismissible
     closesOnOutsidePress.current = closeOnOutsidePress
+    focusFields.current = focusFirstField
   })
 
   useLayoutEffect(() => {
     const dialog = ref.current
     if (!dialog) return
     const before = document.activeElement
-    dialog.showModal()
+    showModal(dialog, focusFields.current)
     modalOpened(dialog)
-    focusFirst(dialog)
+    focusFirst(dialog, focusFields.current)
     return () => {
       if (dialog.open) dialog.close()
       modalClosed(dialog)
@@ -87,8 +106,8 @@ function OpenDialog({
     }
     const reopen = () => {
       if (!mounted || dialog.open || !dialog.isConnected) return
-      dialog.showModal()
-      focusFirst(dialog)
+      showModal(dialog, focusFields.current)
+      focusFirst(dialog, focusFields.current)
       modalReopened(dialog)
     }
     const closed = () => {

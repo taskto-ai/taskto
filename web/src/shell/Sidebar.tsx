@@ -26,7 +26,7 @@ export interface SidebarProps {
   onMe?: StartWorkspace
   sidebarRef: Ref<HTMLDivElement>
   t: T
-  shortcut: string
+  shortcut: string | null
   onSearch: () => void
   theme: Theme
   setTheme: (theme: Theme) => void
@@ -56,7 +56,7 @@ export function Sidebar({
       <Tooltip content={t('palette.open')} describes={false} side="inline-end">
         <Button variant="secondary" icon="search" className="ui-shell-search" onClick={onSearch}>
           <span className="ui-shell-search-label">{t('palette.open')}</span>
-          <kbd className="ui-shell-search-keys">{t('palette.shortcut', { keys: shortcut })}</kbd>
+          {shortcut && <kbd className="ui-shell-search-keys">{t('palette.shortcut', { keys: shortcut })}</kbd>}
         </Button>
       </Tooltip>
       <nav className="ui-shell-nav" aria-label={t('shell.sectionsNav')}>

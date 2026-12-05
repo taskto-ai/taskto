@@ -9,7 +9,7 @@ import { ConfirmEmail } from '../notifications/ConfirmEmail'
 import { OpenNotification } from '../notifications/NotificationsPage'
 import { usePushSync } from '../notifications/usePushSync'
 import { Palette } from '../palette/Palette'
-import { shortcutKeys } from '../palette/shortcut'
+import { useShortcutHint } from '../palette/shortcut'
 import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath, whenNoGuards } from '../router'
 import { useTheme } from '../theme'
 import { Button } from '../ui/Button'
@@ -127,7 +127,7 @@ function Frame({
   const [drawer, setDrawer] = useState(false)
   const [palette, setPalette] = useState(false)
   const [theme, setTheme] = useTheme()
-  const keys = shortcutKeys()
+  const keys = useShortcutHint()
   const drawerOpen = useRef(false)
   drawerOpen.current = drawer
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -221,7 +221,7 @@ function Frame({
   const desk = !special
   return (
     <div className="ui-shell" data-drawer={drawer ? 'open' : 'closed'}>
-      <Button className="ui-shell-skip" onClick={() => main.current?.focus()}>
+      <Button className="ui-shell-skip" onClick={() => main.current?.focus()} inert={drawer || undefined}>
         {t('shell.skipToContent')}
       </Button>
       <PhoneBar
@@ -231,7 +231,7 @@ function Frame({
         t={t}
         shortcut={keys}
         onSearch={() => setPalette(true)}
-        trailing={<span ref={setBarSlot} className="ui-shell-bar-trailing" />}
+        trailing={<span ref={setBarSlot} className="ui-shell-bar-trailing" inert={drawer || undefined} />}
       />
       <Sidebar
         me={me}

@@ -13,7 +13,7 @@ afterEach(cleanup)
 
 const dialog = () => document.querySelector('dialog') as HTMLDialogElement
 
-function Harness({ onClose }: { onClose?: () => void }) {
+function Harness({ onClose, focusFirstField }: { onClose?: () => void; focusFirstField?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -28,6 +28,7 @@ function Harness({ onClose }: { onClose?: () => void }) {
         }}
         title="Rename the app"
         description="The new name shows in the menu."
+        focusFirstField={focusFirstField}
         actions={<Button>Save</Button>}
       >
         <input aria-label="Name" />
@@ -47,6 +48,55 @@ describe('Dialog', () => {
   test('is not there while closed', () => {
     render(<Harness />)
     expect(dialog()).toBeNull()
+  })
+
+  test('takes the focus itself, leaving its fields alone, when asked not to focus the first one', () => {
+    render(<Harness focusFirstField={false} />)
+    open()
+    expect(document.activeElement).toBe(dialog())
+  })
+
+  test('a dialog asked not to focus its first field lets nothing inside it take the focus but itself, opening or reopening', async () => {
+    const taken: HTMLElement[] = []
+    const watch = (e: FocusEvent) => taken.push(e.target as HTMLElement)
+    document.addEventListener('focusin', watch, true)
+    const inside = () => taken.filter((el) => dialog().contains(el) && el !== dialog())
+    try {
+      const { unmount } = render(
+        <Dialog open onClose={() => {}} title="Ready" focusFirstField={false} actions={<Button>Save</Button>}>
+          <input aria-label="Name" data-autofocus />
+        </Dialog>,
+      )
+      expect(document.activeElement).toBe(dialog())
+      expect(inside()).toEqual([])
+      expect(dialog().querySelector('[inert]')).toBeNull()
+      unmount()
+      render(
+        <Dialog
+          open
+          onClose={() => {}}
+          title="Busy"
+          dismissible={false}
+          focusFirstField={false}
+          actions={<Button>Save</Button>}
+        >
+          <input aria-label="Name" data-autofocus />
+        </Dialog>,
+      )
+      expect(document.activeElement).toBe(dialog())
+      expect(inside()).toEqual([])
+      taken.length = 0
+      await act(async () => {
+        dialog().close()
+        await new Promise((r) => setTimeout(r))
+      })
+      expect(dialog().open).toBe(true)
+      expect(document.activeElement).toBe(dialog())
+      expect(inside()).toEqual([])
+      expect(dialog().querySelector('[inert]')).toBeNull()
+    } finally {
+      document.removeEventListener('focusin', watch, true)
+    }
   })
 
   test('opens modal, named by its title and described by its line', () => {
