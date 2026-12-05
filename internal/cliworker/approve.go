@@ -232,7 +232,7 @@ func (w *Worker) decide(t *Turn, h hookInput) (bool, string) {
 		return true, ""
 	}
 	if t.work != nil {
-		if tasktoCall(t.spec.CLI, h.Tool, h.Input) {
+		if t.spec.Tools != nil && tasktoCall(t.spec.CLI, h.Tool, h.Input) {
 			return true, ""
 		}
 		if r, held := t.heldReach(); held && h.Event == hookPreToolUse && readOnlyIn(h.Tool, h.Input, r) {

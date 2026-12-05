@@ -32,6 +32,8 @@ type nodeToolsClaims struct {
 
 func (s *Service) SetNodeTools(key *serverkey.Key) { s.nodeKey = key }
 
+func (s *Service) MintsNodeTools() bool { return s.nodeKey != nil }
+
 func (s *Service) nodeToolsTokenFor(row nodeRow, identity string) (string, error) {
 	if s.nodeKey == nil {
 		return "", nil

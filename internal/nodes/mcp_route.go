@@ -23,6 +23,8 @@ type ToolsAccess func(ctx context.Context, node int64, token string) (http.Handl
 
 func (s *Service) SetTools(access ToolsAccess) { s.tools.Store(&access) }
 
+func (s *Service) ServesTools() bool { return s.tools.Load() != nil }
+
 func toolsToken(r *http.Request) (string, bool) {
 	values := r.Header.Values(toolsTurnHeader)
 	if len(values) != 1 || !validRelayToken(values[0]) {

@@ -363,8 +363,19 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	if !opts.deadline.IsZero() && !opts.deadline.After(time.Now()) {
 		return nil, false, errTimePassed
 	}
+	var release func()
+	if opts.tools != nil {
+		tools, rel, err := opts.tools()
+		if err != nil {
+			return nil, false, err
+		}
+		spec.Tools, release = &tools, rel
+	}
 	if opts.bind != nil {
 		if err := opts.bind(); err != nil {
+			if release != nil {
+				release()
+			}
 			return nil, false, err
 		}
 	}
@@ -372,10 +383,11 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	if !opts.deadline.IsZero() {
 		ctx, cancel = context.WithDeadline(context.Background(), opts.deadline)
 	}
-	t = &Turn{spec: spec, acct: acct, cancel: cancel, changed: make(chan struct{}), ended: make(chan struct{}), work: opts.work, dir: opts.dir, fallback: opts.fallback, ttl: opts.ttl, timed: !opts.deadline.IsZero()}
+	t = &Turn{toolsRelease: release, spec: spec, acct: acct, cancel: cancel, changed: make(chan struct{}), ended: make(chan struct{}), work: opts.work, dir: opts.dir, fallback: opts.fallback, ttl: opts.ttl, timed: !opts.deadline.IsZero()}
 	if opts.notice != "" {
 		t.push(Event{Type: EventNotice, Text: opts.notice})
 	}
+	context.AfterFunc(ctx, t.revokeTools)
 	w.turns[spec.ID] = t
 	w.wg.Add(1)
 	go func() {

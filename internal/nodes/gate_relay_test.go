@@ -281,6 +281,18 @@ func TestAResponseBodyThatReflectsTheCredentialIsFailedWhateverItsStatus(t *test
 	}
 }
 
+func TestAResponseBodyThatReflectsTheTurnsTokenIsFailedWhateverItsStatus(t *testing.T) {
+	for _, code := range []int{200, 409, 500} {
+		server := newRelayServer(t, func(w http.ResponseWriter, req *http.Request) {
+			w.WriteHeader(code)
+			_ = json.NewEncoder(w).Encode(map[string]string{"seen": req.Header.Get(toolsTurnHeader)})
+		})
+		r := startRelayRig(t, server.URL, nil)
+		r.wantFailed(relayOpMCP, mustMCP(t, "", goodMessage))
+		r.wantFailed(relayOpApproval, mustPoll(t))
+	}
+}
+
 func TestAnOrdinaryRefusalWithAnApprovalIdCrossesIntact(t *testing.T) {
 	refusal := `{"error":"ask","code":"node_tool_approval_required","params":{"approval":"` + goodApproval + `"}}`
 	server := newRelayServer(t, func(w http.ResponseWriter, _ *http.Request) {

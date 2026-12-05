@@ -509,6 +509,12 @@ A paired computer's worker is a fourth way to build the same worker, `cliworker.
   grace. `StopAll` is the same stop for the later `node_revoked`. The tunnel state is the
   interface's, which the connection layer implements: the worker and its watcher must outlive an
   upstream reconnect for the grace to mean anything.
+- **Taskto's tools.** `NodeMode.Relay` is the `ToolRelay` of the node process (`internal/nodes.ToolRelay`). A start
+  whose spec carries a `tools_token` is registered with it while the turn is created, which gives the
+  CLI the relay's URL and a node-local token (and nothing of the server's token); the registration ends
+  when the turn is stopped, passes its deadline or finishes, before its end is visible. A start with a
+  token and no relay is refused, a start without one gets no tools, and the hook answers a taskto tool
+  at once only for a turn that has a registration ([paired-computers.md](paired-computers.md#tools-back-to-the-server)).
 - `/health` is `cliworker.NodeHealth`: `version`, `protocol`, `os`, `arch`, `boot`, `clis`
   (for each of claude, codex and grok: `found`, and the first line of `<cli> --version`, at most 64 plain
   characters) and `allow_unprompted`. `boot` is drawn at each worker start after the sweep
