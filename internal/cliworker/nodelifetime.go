@@ -104,6 +104,16 @@ func (w *Worker) recordName(record string) (string, bool) {
 	return name, recordNamePattern.MatchString(name) && filepath.Dir(record) == w.stateDir()
 }
 
+type holdsRecord struct{}
+
+func (w *Worker) holdRecord(ctx context.Context, record string, pgid int) {
+	if w.node != nil && ctx.Value(holdsRecord{}) != nil {
+		w.holdUntilRecordGone(record, pgid)
+		return
+	}
+	w.removeRecord(record, pgid)
+}
+
 func (w *Worker) holdUntilRecordGone(record string, pgid int) {
 	for {
 		_, removed := w.removeRecord(record, pgid)

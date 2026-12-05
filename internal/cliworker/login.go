@@ -384,7 +384,7 @@ func (w *Worker) runLogin(ctx context.Context, l *Login, bin string) {
 	}
 	statusCtx, cancel := context.WithTimeout(base, 30*time.Second)
 	defer cancel()
-	st, err := w.status(statusCtx, l.acct, l.cli, l.slot)
+	st, err := w.status(context.WithValue(statusCtx, holdsRecord{}, true), l.acct, l.cli, l.slot)
 	switch {
 	case err != nil:
 		finish(LoginFailed, w.loginFailure("the CLI finished, but its status could not be read", err))
@@ -789,7 +789,7 @@ func (w *Worker) runHelperInput(ctx context.Context, acct account, req helperReq
 		return nil, nil, err
 	}
 	defer w.trackGroup(cmd.Process.Pid, acct.id, req.CLI, req.Slot)()
-	defer w.holdUntilRecordGone(req.Record, cmd.Process.Pid)
+	defer w.holdRecord(ctx, req.Record, cmd.Process.Pid)
 	done := make(chan struct{})
 	go func() {
 		select {

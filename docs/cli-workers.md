@@ -454,8 +454,8 @@ A paired computer's worker is a fourth way to build the same worker, `cliworker.
   no more input is admitted. The slot stays that sign-in's until its process group is gone and its record
   is removed (the post-login status run's record too), and a record that cannot be removed keeps the slot until it can (a start meanwhile gets the
   same sign-in back, so no second helper runs for the slot, except that a start after a failed or
-  cancelled sign-in waits for its group to go, up to the stop grace and five seconds more, and then makes
-  a new one); a start whose request ended while it waited for the node starts nothing and answers nothing,
+  cancelled sign-in waits for its group to go, up to the stop grace and a second more, and then makes
+  a new one; when that time ends with the group still there, the start gets the held sign-in back); a start whose request ended while it waited for the node starts nothing and answers nothing,
   even when the slot already had a sign-in. A code is checked on the
   node (1 to 512 printable characters) before it is written, and the write holds no lock a poll, a
   stop or `StopAll` needs. **Processes:** the helper publishes `login-<cli>-<slot>-<n>.pid` before it

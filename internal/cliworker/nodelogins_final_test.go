@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"math"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -267,4 +268,93 @@ func TestNodeLoginKeepsItsSlotWhileItsStatusRecordRemains(t *testing.T) {
 	if err != nil || len(files) != 0 {
 		t.Fatalf("records %v, %v", files, err)
 	}
+}
+
+func TestNodeStatusOfAnExistingSlotProvisionsNothing(t *testing.T) {
+	h := newNode(t, nil)
+	n := newNodeAPI(t, h)
+	h.prep(t, cliworker.Claude, "", clitest.Scenario{})
+	tmp := h.w.LayoutForTest().Home(h.w.NodeHomeForTest(1)).Tmp
+	if err := os.Remove(tmp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.client.NodeStatus(t.Context(), nacct(1), cliworker.Claude, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(tmp); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a status recreated the missing tmp folder: %v", err)
+	}
+}
+
+func TestNodeStatusOfAnUnusedSlotRunsNoCLI(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "claude-fixture")
+	script := "#!/bin/sh\nprintf '%s\\n' ran > \"$HOME/probe-ran\"\nprintf '%s\\n' '{\"loggedIn\":false}'\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h := newNode(t, func(_ *cliworker.NodeMode, cfg *cliworker.Config) { cfg.Bins[cliworker.Claude] = bin })
+	n := newNodeAPI(t, h)
+	h.prep(t, cliworker.Claude, "", clitest.Scenario{})
+	st, err := n.client.NodeStatus(t.Context(), nacct(1), cliworker.Claude, "2")
+	if err != nil || st.LoggedIn {
+		t.Fatalf("status = %+v, %v", st, err)
+	}
+	home := h.w.LayoutForTest().Home(h.w.NodeHomeForTest(1)).Home
+	if _, err := os.Stat(filepath.Join(home, "probe-ran")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the status CLI ran for an unused slot: %v", err)
+	}
+}
+
+func cancelledWhileRecordCannotBeRemoved(t *testing.T, method, path, body string, scenario clitest.Scenario, started string) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("a root process ignores folder modes")
+	}
+	h := newNode(t, nil)
+	n := newNodeAPI(t, h)
+	dir := h.prep(t, cliworker.Claude, "", scenario)
+	state := h.w.StateDirForTest()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+	req.Header.Set("X-Taskto-Identity", cliworker.IdentityForTest(1))
+	response := httptest.NewRecorder()
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		n.handler.ServeHTTP(response, req)
+	}()
+	defer func() {
+		cancel()
+		_ = os.Chmod(state, 0o700)
+		select {
+		case <-finished:
+		case <-time.After(5 * time.Second):
+			t.Error("the handler was still running after the record could be removed")
+		}
+	}()
+	eventually(t, "the CLI to start", func() bool {
+		_, err := os.Stat(filepath.Join(dir, started))
+		return err == nil
+	})
+	if err := os.Chmod(state, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case <-finished:
+		if response.Body.Len() != 0 {
+			t.Errorf("a cancelled request wrote a response")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a cancelled request still holds its handler while the record cannot be removed")
+	}
+}
+
+func TestNodeCancelledStatusReturnsWhileItsRecordCannotBeRemoved(t *testing.T) {
+	cancelledWhileRecordCannotBeRemoved(t, http.MethodGet, "/status/1/claude", "", clitest.Scenario{StatusSleepMS: 30000}, clitest.StatusStarted)
+}
+
+func TestNodeCancelledLogoutReturnsWhileItsRecordCannotBeRemoved(t *testing.T) {
+	cancelledWhileRecordCannotBeRemoved(t, http.MethodPost, "/logout", `{"user":1,"cli":"claude","slot":""}`, clitest.Scenario{LogoutSleepMS: 30000}, clitest.LogoutStarted)
 }
