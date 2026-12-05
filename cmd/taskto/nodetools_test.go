@@ -40,6 +40,12 @@ func TestTheComputersToolsAreServedOnlyWithTheComputersOnTheCLIOnAndAKey(t *test
 		if c.want && (!cli.MintsNodeTools() || !c.computers.ServesTools()) {
 			t.Errorf("%s: the key is installed %v and the route is served %v", name, cli.MintsNodeTools(), c.computers.ServesTools())
 		}
+		if c.want && (!cli.AsksNodeApprovals() || !c.computers.ServesApprovals()) {
+			t.Errorf("%s: approvals asked %v and served %v", name, cli.AsksNodeApprovals(), c.computers.ServesApprovals())
+		}
+		if !c.want && cli.AsksNodeApprovals() {
+			t.Errorf("%s: approvals are asked with the switches off", name)
+		}
 		if cli.Placing() != c.want {
 			t.Errorf("%s: placing on computers = %v, want %v", name, cli.Placing(), c.want)
 		}

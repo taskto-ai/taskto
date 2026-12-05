@@ -320,6 +320,8 @@ func (s *Service) ServeNodeApprovals() func(ctx context.Context, node int64, tok
 	return s.NodeApproval
 }
 
+func (s *Service) AsksNodeApprovals() bool { return s.approvals.Load() }
+
 func (s *Service) NodeApproval(ctx context.Context, node int64, token, id string) (string, error) {
 	c, ok := s.readNodeToolsToken(token)
 	if !ok || c.Node != node || !isApprovalID(id) {

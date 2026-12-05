@@ -28,5 +28,6 @@ func enableNodeTools(cli *cliaccounts.Service, computers *nodes.Service, tools *
 		}
 		return server.Bind(mcpserver.NodeAdmit(admit)), nil
 	})
+	computers.SetApprovals(cli.ServeNodeApprovals())
 	return true
 }

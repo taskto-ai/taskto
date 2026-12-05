@@ -36,6 +36,8 @@ var approvalPollWindow = 15 * time.Second
 
 func (s *Service) ServesTools() bool { return s.tools.Load() != nil }
 
+func (s *Service) ServesApprovals() bool { return s.approvals.Load() != nil }
+
 func toolsToken(r *http.Request) (string, bool) {
 	values := r.Header.Values(toolsTurnHeader)
 	if len(values) != 1 || !validRelayToken(values[0]) {
