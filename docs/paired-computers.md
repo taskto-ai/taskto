@@ -1544,12 +1544,14 @@ Each is one pull request. This note is the first.
    settings; the server's token stays in the node process and is never in the CLI's environment,
    arguments, settings or the helper's request. The relay serves only `POST /mcp` on its own
    `127.0.0.1:<port>` host, with no `Origin`, one JSON `Content-Type` and one `Bearer` token it knows;
-   every other request is refused alike. It sends the CLI's message through the gate with the
+   a request with no token, a wrong one or one that has ended is refused alike, and a request of the
+   wrong shape (path, method, host, `Origin` or type) gets its own status. It sends the CLI's message through the gate with the
    registration's server token, **once**: a call that fails after it was written is answered `502 the
    outcome of this call is unknown` and never sent again, and a gate that is busy is a `503` that says
    nothing was made. It allows four calls at once per execution and eight in all, checks the
-   registration again after the body is read and discards a reply that comes after the end. What it
-   cannot do is cancel a call the gate already sent: the server decides whether to run a call that
+   registration again after the body is read, again as the link's writer takes the call (a call still
+   waiting for the writer when the registration ends writes no frame) and discards a reply that comes
+   after the end. What it cannot do is cancel a call whose frame has begun to be written: the server decides whether to run a call that
    arrives after its row ended (it refuses it), and a call it admitted just before may have finished.
    A `409` that is the server's own approval refusal (a JSON-RPC error result that names
    `node_tool_approval_required`) is given to the CLI as a `200` with that result, which is its final

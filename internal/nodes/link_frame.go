@@ -127,7 +127,7 @@ func (w *linkWriter) write(kind byte, id uint32, payload []byte) error {
 	return w.writeStarting(kind, id, payload, nil)
 }
 
-func (w *linkWriter) writeStarting(kind byte, id uint32, payload []byte, started func()) error {
+func (w *linkWriter) writeStarting(kind byte, id uint32, payload []byte, started func() error) error {
 	if len(payload) > linkPayloadLimit {
 		return errLinkFrame
 	}
@@ -139,7 +139,7 @@ func (w *linkWriter) writeStarting(kind byte, id uint32, payload []byte, started
 	return w.send(buf, false, started)
 }
 
-func (w *linkWriter) send(buf []byte, pin bool, started func()) error {
+func (w *linkWriter) send(buf []byte, pin bool, started func() error) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.err != nil {
@@ -149,7 +149,9 @@ func (w *linkWriter) send(buf []byte, pin bool, started func()) error {
 		return net.ErrClosed
 	}
 	if started != nil {
-		started()
+		if err := started(); err != nil {
+			return err
+		}
 	}
 	err := w.conn.SetWriteDeadline(time.Now().Add(w.limit))
 	if err == nil {

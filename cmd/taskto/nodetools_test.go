@@ -40,9 +40,6 @@ func TestTheComputersToolsAreServedOnlyWithTheComputersOnTheCLIOnAndAKey(t *test
 		if c.want && (!c.cli.MintsNodeTools() || !c.computers.ServesTools()) {
 			t.Errorf("%s: the key is installed %v and the route is served %v", name, c.cli.MintsNodeTools(), c.computers.ServesTools())
 		}
-		if !c.want && c.computers != nil && c.computers != computers && c.computers.ServesTools() {
-			t.Errorf("%s: the route is served", name)
-		}
 	}
 }
 

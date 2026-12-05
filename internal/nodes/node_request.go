@@ -41,7 +41,19 @@ func (n *NodeLink) Request(ctx context.Context, op byte, body []byte) ([]byte, e
 		<-n.sending
 		return nil, err
 	}
-	err = n.writer.writeStarting(frameRequest, id, append([]byte{op}, body...), func() { n.begin(id) })
+	var refused error
+	err = n.writer.writeStarting(frameRequest, id, append([]byte{op}, body...), func() error {
+		if refused = ctx.Err(); refused != nil {
+			return refused
+		}
+		n.begin(id)
+		return nil
+	})
+	if refused != nil {
+		n.unissue(id)
+		<-n.sending
+		return nil, refused
+	}
 	<-n.sending
 	if err != nil {
 		return nil, ErrLinkClosed
@@ -98,6 +110,15 @@ func (n *NodeLink) begin(id uint32) {
 	n.mu.Lock()
 	if p := n.pending[id]; p != nil {
 		p.started = true
+	}
+	n.mu.Unlock()
+}
+
+func (n *NodeLink) unissue(id uint32) {
+	n.mu.Lock()
+	delete(n.pending, id)
+	if n.issued == id {
+		n.issued--
 	}
 	n.mu.Unlock()
 }

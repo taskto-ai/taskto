@@ -97,3 +97,58 @@ func TestAMessageAtTheLimitCrossesAndOneByteMoreWritesNoFrame(t *testing.T) {
 		t.Fatalf("the gate saw %d calls", n)
 	}
 }
+
+func TestACallWaitingForTheLinksWriterWritesNoFrameOnceItsRegistrationEnds(t *testing.T) {
+	rig := startNodeRig(t, idleHandler(), linkLimits{})
+	gate := serveRelayGate(t, rig, func(relayCall) (int, []byte) { return http.StatusOK, []byte(`{}`) })
+	relay, err := NewToolRelay()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = relay.Close() })
+	link := rig.nodeLink()
+	relay.Use(link)
+	tools, release, _ := relay.Register("c7-1", relayServerToken)
+	link.writer.mu.Lock()
+	unlocked := false
+	unlock := func() {
+		if !unlocked {
+			unlocked = true
+			link.writer.mu.Unlock()
+		}
+	}
+	defer unlock()
+	done := make(chan int, 1)
+	go func() {
+		status, _, _ := relayRequest{url: tools.URL, headers: jsonHeaders(tools.Token), body: relayMessage}.do(t)
+		done <- status
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		link.mu.Lock()
+		waiting := len(link.pending)
+		link.mu.Unlock()
+		if waiting == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the call never reached the writer")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	release()
+	unlock()
+	if status := <-done; status != http.StatusBadGateway {
+		t.Fatalf("the call's answer: %d", status)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if calls := gate.seen(); len(calls) != 0 {
+		t.Fatalf("the gate received %d calls after the release", len(calls))
+	}
+	link.mu.Lock()
+	pending, issued := len(link.pending), link.issued
+	link.mu.Unlock()
+	if pending != 0 || issued != 0 {
+		t.Fatalf("the refused call left %d pending and used %d numbers", pending, issued)
+	}
+}
