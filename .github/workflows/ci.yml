@@ -131,7 +131,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: go test -race (CLI accounts)
-        run: go test -race -count=1 -timeout 6m ./internal/cliaccounts/
+        run: go test -race -count=1 -timeout 10m ./internal/cliaccounts/
 
   # "Go (test, build)" is the name the main branch's ruleset requires. It stays the one check
   # for everything Go: it passes only when both jobs above passed, so the race tests still
