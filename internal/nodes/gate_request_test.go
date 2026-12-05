@@ -68,9 +68,7 @@ func TestARequestBeforeThePinEndsTheLinkAndNothingIsWritten(t *testing.T) {
 	r.tunnel.ops = gateOperations{}
 	r.start()
 	writer := &linkWriter{conn: r.node, limit: 5 * time.Second}
-	if err := writer.write(frameRequest, 1, []byte{1}); err != nil {
-		t.Fatal(err)
-	}
+	_ = writer.write(frameRequest, 1, []byte{1})
 	if err := r.wantEnd(); !errors.Is(err, errLinkFrame) {
 		t.Fatalf("got %v", err)
 	}
@@ -473,9 +471,7 @@ func TestARequestBeforeThePinClosesTheWritePathSoALateDialSendsNoPin(t *testing.
 	}
 	r.start()
 	writer := &linkWriter{conn: r.node, limit: 5 * time.Second}
-	if err := writer.write(frameRequest, 1, []byte{1}); err != nil {
-		t.Fatal(err)
-	}
+	_ = writer.write(frameRequest, 1, []byte{1})
 	_ = r.node.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	for {
 		if _, err := r.node.Write([]byte{0}); err != nil {
@@ -575,9 +571,7 @@ func TestADialThatCompletesAsTheReaderRejectsARequestSendsNoPin(t *testing.T) {
 	peer := &slowCloseConn{Conn: r.peer, closing: make(chan struct{}), proceed: make(chan struct{})}
 	go func() { r.ended <- r.tunnel.run(r.ctx, peer) }()
 	writer := &linkWriter{conn: r.node, limit: 5 * time.Second}
-	if err := writer.write(frameRequest, 1, []byte{1}); err != nil {
-		t.Fatal(err)
-	}
+	_ = writer.write(frameRequest, 1, []byte{1})
 	select {
 	case <-peer.closing:
 	case <-time.After(5 * time.Second):

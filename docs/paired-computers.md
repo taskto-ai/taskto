@@ -587,8 +587,11 @@ the 101 accepted by its TCP buffer.
   server can read on by turn id after it reconnects, as it re-attaches to a container worker's
   turn. After a grace period (10 minutes by default) with no tunnel, the node stops every turn's
   process group (`TERM`, then `KILL` after 5 seconds). A node whose reconnect is refused with
-  `node_revoked` stops everything at once (not built: the gate stops dialling on that answer, but
-  the link has no message that tells the node, so the grace period is what applies today);
+  `node_revoked` stops everything at once: the gate tells the node on the link (the `stop`
+  frame, below), and the worker's tunnel watcher, `Worker.WatchTunnel`, ends every turn and
+  login on it without the grace and admits none afterwards. Nothing in the production binary builds
+  the worker or starts that watcher yet, so until a later slice does, the grace period is what
+  applies to the CLI turns of a removed computer;
 - **at start the node stops what an earlier run left**, by the recorded group and the leader's
   start time, as `local` mode does (`<state>/turns/<turn>.pid`, [cli-workers.md](cli-workers.md#stopping-and-resuming));
 - **removal does not erase the computer.** The conversation text the CLI saw, its session files and
@@ -1716,7 +1719,8 @@ After the compatibility exchange the node sends one more authenticated byte, onl
 validated the gate's frame, and the gate waits for it before it puts anything but the pin on the
 socket. From then on every read, on both ends, is one `recvmsg` whose credentials (process,
 user and group) must be those recorded for the peer, with exactly one credentials message and no
-descriptor: any descriptor that arrives is closed and the link ends. The socket has one owner
+descriptor: any descriptor that arrives is closed and the link ends, and so does a message whose
+control data or data the kernel reports as truncated, as at the handshake. The socket has one owner
 on each side, a wrapper that the frame reader of that side uses.
 
 After the pin the link carries frames, and a tunnel is one span of them: the node and the gate
@@ -1783,6 +1787,22 @@ at once, and the context of every running operation ends. What a request carries
 tunnel's bytes: what the server sends is `data` and nothing else, so a payload that looks like a
 `request` runs nothing (`TestBytesThatLookLikeARequestAreOnlyDataBothWays`).
 
+**The stop frame.** When the server answers the gate's registration with `node_revoked`, the gate
+tells the node before it reports and waits: it sends the pin first when no tunnel has come up on
+this link yet (the node reads the pin before anything else), then one `stop` frame, which only the
+gate sends. Its number is the reason, and the only reason is `1`, removed; it has no payload.
+Another reason, a number of zero or a payload ends the link on the node, and a `stop` that
+reaches the gate ends the link on the gate. A failed write ends the gate, so the supervisor starts
+the pair again and the next run sends it again. On a valid `stop` the node does not exit
+(exiting would make the supervisor start the pair again, the gate dial again and be refused again,
+which is what the gate staying up without dialling avoids): it closes the open tunnel, if any,
+settles every pending request with `ErrLinkClosed` and refuses new ones, opens no tunnel (an `open`
+afterwards ends the link), runs the browsers' stop hook once and closes the channel
+`NodeLink.Stopped()`, which `Worker.WatchTunnel` reads to stop every turn and login at once
+and refuse new ones (`ErrRevoked`); a repeated `stop` changes nothing, and a reply that was in
+flight is dropped. The node ends when the link does, as before. `nodes_disabled`,
+`node_no_workspaces`, `426` and every refusal that is not the exact envelope send nothing.
+
 The node serves the worker API as HTTP/2 without TLS and nothing else (HTTP/1 is off) on each
 tunnel: one connection per tunnel, at most 64 streams and 8 KiB of headers, with no read, header
 or idle timer: an idle node waiting for a pairing or for the gate's backoff must not end by a
@@ -1847,8 +1867,8 @@ it).
 end a tunnel and nothing else: the node, its handler and anything it started carry on, and the
 next tunnel reaches them. A crash of the gate or of the node ends the link and the supervisor
 starts both again, which stops what the node ran (the start sweep, below); that is unchanged.
-The private exchange's compatibility frame is version 3, so a node and a gate of the earlier
-wires (unframed, or framed without requests) refuse each other at the exchange instead of
+The private exchange's compatibility frame is version 4, so a node and a gate of the earlier
+wires (unframed, framed without requests, or without the `stop` frame) refuse each other at the exchange instead of
 misreading each other's bytes. The node's request channel to the gate carries the relay's two
 operations and nothing else, and nothing in the node calls them yet.
 
@@ -1989,7 +2009,10 @@ beside `supervisor.json`, and refuses a computer whose filesystem does not repor
 trusted `/etc/passwd` again and starts neither unless the person's login still has the recorded user
 and group numbers and home, the home is the same directory (the witness, read on the descriptor of
 the symlink-free path that is checked for ownership) and the gate's login `taskto-node` still has the
-recorded numbers. A refusal says to run `sudo taskto node uninstall`, then install and pair again, which
+recorded numbers. The gate's bootstrap, which runs as root and opens the home again to hide it,
+reads the witness file and `/etc/passwd` again and compares both with the launch numbers and with
+the descriptor it is about to mount over, and ends before the mount, the change of user and the exec when
+the login or the numbers changed or the directory is another one. A refusal says to run `sudo taskto node uninstall`, then install and pair again, which
 also removes the credential. What this proves and what it does not: an account that was deleted and made
 again with a new home, or at other numbers, is refused. An account made again with the same login,
 numbers and home directory kept is **not** told from the original (Linux has no per-account

@@ -34,7 +34,8 @@ func TestCompatibilityRefuses(t *testing.T) {
 		frame []byte
 	}{
 		{"wrong role", gateCompatibility},
-		{"wrong version", append(bytes.Clone(nodeCompatibility[:len(nodeCompatibility)-1]), 4)},
+		{"wrong version", append(bytes.Clone(nodeCompatibility[:len(nodeCompatibility)-1]), 5)},
+		{"the wire without the stop frame", append(bytes.Clone(nodeCompatibility[:len(nodeCompatibility)-1]), 3)},
 		{"the framing-only wire's version", append(bytes.Clone(nodeCompatibility[:len(nodeCompatibility)-1]), 2)},
 		{"the unframed wire's version", append(bytes.Clone(nodeCompatibility[:len(nodeCompatibility)-1]), 1)},
 		{"truncated", nodeCompatibility[:3]},
@@ -95,7 +96,8 @@ func TestCompatibilityNodeRejectsReply(t *testing.T) {
 func TestTheNodeRefusesAGateFrameOfAnotherVersion(t *testing.T) {
 	for name, frame := range map[string][]byte{
 		"the unframed wire's version":     append(bytes.Clone(gateCompatibility[:len(gateCompatibility)-1]), 1),
-		"a later version":                 append(bytes.Clone(gateCompatibility[:len(gateCompatibility)-1]), 4),
+		"a later version":                 append(bytes.Clone(gateCompatibility[:len(gateCompatibility)-1]), 5),
+		"the wire without the stop frame": append(bytes.Clone(gateCompatibility[:len(gateCompatibility)-1]), 3),
 		"the framing-only wire's version": append(bytes.Clone(gateCompatibility[:len(gateCompatibility)-1]), 2),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -118,8 +120,8 @@ func TestTheNodeRefusesAGateFrameOfAnotherVersion(t *testing.T) {
 	}
 }
 
-func TestTheMarkersAreVersionThreeOnBothSides(t *testing.T) {
-	nodeMarker, gateMarker := []byte("taskto-node\x00\x00\x00\x03"), []byte("taskto-gate\x00\x00\x00\x03")
+func TestTheMarkersAreVersionFourOnBothSides(t *testing.T) {
+	nodeMarker, gateMarker := []byte("taskto-node\x00\x00\x00\x04"), []byte("taskto-gate\x00\x00\x00\x04")
 	if !bytes.Equal(nodeCompatibility, nodeMarker) || !bytes.Equal(gateCompatibility, gateMarker) {
 		t.Fatalf("%q %q", nodeCompatibility, gateCompatibility)
 	}

@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -72,7 +73,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 			_ = link.Close()
 			return errNodeBrowserHost
 		}
-		return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, o.turnMounts()...))))
+		return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, o.turnMounts()...))), nil)
 	}
 	display := o.Display
 	if display == nil {
@@ -92,13 +93,14 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 	if limit == 0 {
 		limit = nodeStopLimit
 	}
-	defer func() { runStopHook(stop, time.After(limit)) }()
+	cleanup := sync.OnceFunc(func() { runStopHook(stop, time.After(limit)) })
+	defer cleanup()
 	handler, err := browser.NewNodeHandler(b, o.Account, nodeReason(b, display))
 	if err != nil {
 		_ = link.Close()
 		return err
 	}
-	return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...))))
+	return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...))), cleanup)
 }
 
 func (o NodeOptions) turnMounts() []nodeMount {
@@ -112,8 +114,23 @@ func (o NodeOptions) turnMounts() []nodeMount {
 	}}
 }
 
-func (o NodeOptions) serveTunnels(ctx context.Context, link net.Conn, handler http.Handler) error {
-	return serveNodeTunnels(ctx, link, handler, o.Link, o.linkLimits)
+func (o NodeOptions) serveTunnels(ctx context.Context, link net.Conn, handler http.Handler, cleanup func()) error {
+	hook := o.Link
+	if cleanup != nil {
+		hook = func(l *NodeLink) {
+			go func() {
+				select {
+				case <-l.Stopped():
+					cleanup()
+				case <-l.Done():
+				}
+			}()
+			if o.Link != nil {
+				o.Link(l)
+			}
+		}
+	}
+	return serveNodeTunnels(ctx, link, handler, hook, o.linkLimits)
 }
 
 func nodeReason(b browser.Browsers, display func() ([]string, error)) func(context.Context, browser.Kind) string {

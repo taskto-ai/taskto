@@ -343,6 +343,14 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 				return context.Cause(ctx)
 			}
 			if errors.Is(err, errTunnelRevoked) {
+				if pinned == nil {
+					if err := link.sendPin(pinOf(record)); err != nil {
+						return err
+					}
+				}
+				if err := link.sendStop(); err != nil {
+					return err
+				}
 				g.report("the server says this computer was removed: run taskto node uninstall, then install and pair again")
 				<-ctx.Done()
 				return context.Cause(ctx)
