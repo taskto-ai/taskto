@@ -7452,7 +7452,7 @@ the turn ends.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/cli-permissions`
 
-The questions waiting, oldest first:
+The questions waiting, oldest first within each source (the CLI's own questions, then the server's `na_` ones of a turn on a computer):
 
 ```json
 {"requests": [{"id": "9f2c…", "turn": "c7-…", "cli": "claude", "tool": "Bash", "input": "npm test", "asked_at": "…"}]}
