@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { scenario, setUp, smallTargets } from '../support.mjs'
+import { api, scenario, setUp, smallTargets } from '../support.mjs'
 
 for (const [label, viewport] of [
   ['wide', { width: 1440, height: 900 }],
@@ -47,8 +47,16 @@ const CONTROLS =
 scenario(
   'on a phone every control of the settings tabs that held small ones, and the inbox link to them, is 44px high',
   async (s) => {
-    const { page } = s
+    const { page, context } = s
     await setUp(s)
+    await api(context, 'POST', '/api/workspaces/1/integrations', {
+      provider: 'stripe',
+      name: 'shop',
+      secrets: { api_key: `${['sk', 'test'].join('_')}_${'a'.repeat(24)}` },
+      settings: {},
+      max_amount_minor: 50000,
+      currencies: ['EUR'],
+    })
     for (const [width, path, heading] of [
       [390, '/w/1/notifications', 'Notifications'],
       [390, '/w/1/settings/general', 'General'],
@@ -71,6 +79,13 @@ scenario(
           return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
         }),
       )
+      if (path.endsWith('integration-approvals') || path.endsWith('integration-events')) {
+        assert.ok(choices.length > 1, `no filter choices on ${path} at ${width}`)
+        if (width === 320) {
+          const rows = new Set(choices.map((c) => Math.round(c.top)))
+          assert.ok(rows.size > 1, `the filter on ${path} does not wrap at ${width}`)
+        }
+      }
       for (const a of choices)
         for (const b of choices)
           if (a !== b && a.left < b.right && b.left < a.right) {

@@ -445,6 +445,20 @@ scenario(
     await page.getByText('Take a photo', { exact: true }).waitFor()
     assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true)
     assert.deepEqual(await smallTargets(page, '.ui-capture input, .ui-capture button, .ui-capture label'), [])
+    const faces = await page.locator('.ui-capture .ui-segmented').evaluateAll((groups) =>
+      groups.flatMap((group) => {
+        const cs = getComputedStyle(group)
+        const inner =
+          group.getBoundingClientRect().height - parseFloat(cs.paddingBlockStart) - parseFloat(cs.paddingBlockEnd)
+        return [...group.querySelectorAll('.ui-segment-face')].map((face) => ({
+          face: Math.round(face.getBoundingClientRect().height),
+          inner: Math.round(inner),
+        }))
+      }),
+    )
+    assert.ok(faces.length >= 2, 'the signature choices are drawn')
+    for (const f of faces)
+      assert.equal(f.face, f.inner, 'a choice’s visible face is the control’s inner height, not its hit area')
   },
   { touch: true },
 )
