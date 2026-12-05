@@ -453,7 +453,7 @@ func (s *Service) revokeRow(ctx context.Context, user, id int64) error {
 			return err
 		}
 		var confirmed sql.NullInt64
-		err := tx.QueryRowContext(ctx, `UPDATE nodes SET removed_at=? WHERE id=? AND user_id=? AND removed_at IS NULL RETURNING confirmed_at`, s.now().UnixMilli(), id, user).Scan(&confirmed)
+		err := tx.QueryRowContext(ctx, `UPDATE nodes SET removed_at=?, loss_epoch=loss_epoch+1 WHERE id=? AND user_id=? AND removed_at IS NULL RETURNING confirmed_at`, s.now().UnixMilli(), id, user).Scan(&confirmed)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrRefused
 		}

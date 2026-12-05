@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -669,5 +670,202 @@ func TestAnAccountThatAsksToBeDeletedIsALossOfThePerson(t *testing.T) {
 	}
 	if f.userEpoch(1) != 1 {
 		t.Fatalf("the loss counted %d", f.userEpoch(1))
+	}
+}
+
+type heldCloser struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (c *heldCloser) Close() error {
+	c.entered <- struct{}{}
+	<-c.release
+	return nil
+}
+
+func TestAReservationBehindTheOccupantIsRefusedAndOneAheadReplacesAStaleOccupant(t *testing.T) {
+	t.Run("behind", func(t *testing.T) {
+		r := NewRegistry()
+		fresh, _, err := r.reserveAt(1, 1, "", lossEpochs{node: 1}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := r.reserveAt(1, 1, "", lossEpochs{}, fresh); !errors.Is(err, ErrRefused) {
+			t.Fatalf("a reservation behind the one it would replace: %v", err)
+		}
+		if _, _, err := r.reserveAt(1, 1, "", lossEpochs{}, nil); !errors.Is(err, ErrRefused) {
+			t.Fatalf("a reservation behind the occupant of an empty-handed request: %v", err)
+		}
+		if r.Current(1) != fresh {
+			t.Fatal("a reservation that was behind removed the occupant")
+		}
+	})
+	t.Run("ahead", func(t *testing.T) {
+		r := NewRegistry()
+		stale, _, err := r.reserveAt(1, 1, "", lossEpochs{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fresh, _, err := r.reserveAt(1, 1, "", lossEpochs{user: 1}, nil)
+		if err != nil || r.Current(1) != fresh {
+			t.Fatalf("a reservation ahead of a stale occupant was not installed: %v", err)
+		}
+		select {
+		case <-stale.done:
+		default:
+			t.Fatal("the stale occupant was not ended")
+		}
+	})
+	t.Run("equal", func(t *testing.T) {
+		r := NewRegistry()
+		if _, _, err := r.reserveAt(1, 1, "", lossEpochs{}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := r.reserveAt(1, 1, "", lossEpochs{}, nil); !errors.Is(err, ErrTunnelBusy) {
+			t.Fatalf("an equal reservation with no replacement named: %v", err)
+		}
+	})
+}
+
+func TestALateHookNeverRefusesAReplacementThatIsAheadOfTheEntryItCloses(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		ahead  lossEpochs
+		wantOK bool
+	}{
+		{"a replacement that started after the loss", lossEpochs{node: 1}, true},
+		{"a replacement of the same count", lossEpochs{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := NewRegistry()
+			old, _, err := r.reserveAt(1, 1, "", lossEpochs{}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			closer := &heldCloser{entered: make(chan struct{}, 1), release: make(chan struct{})}
+			if !old.Join(closer) {
+				t.Fatal("join")
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, _, err := r.reserveAt(1, 1, "", tc.ahead, old)
+				done <- err
+			}()
+			<-closer.entered
+			hooked := make(chan struct{})
+			go func() { _ = old.Close(); close(hooked) }()
+			eventually(t, "the hook's close to be recorded", func() bool {
+				r.mu.Lock()
+				defer r.mu.Unlock()
+				return old.revoked
+			})
+			close(closer.release)
+			err = <-done
+			<-hooked
+			if tc.wantOK && (err != nil || r.Current(1) == nil || r.Current(1) == old) {
+				t.Fatalf("the late hook refused a replacement that is ahead of the entry it closed: %v", err)
+			}
+			if !tc.wantOK && !errors.Is(err, ErrRefused) {
+				t.Fatalf("a close of the same generation did not refuse the replacement: %v", err)
+			}
+		})
+	}
+}
+
+func TestAConnectThatPassedItsCheckNeverReplacesOrOutlastsAFreshTunnel(t *testing.T) {
+	for _, brokenFresh := range []bool{false, true} {
+		t.Run(fmt.Sprintf("the fresh tunnel is unhealthy: %v", brokenFresh), func(t *testing.T) {
+			e := newTunnelEnv(t, envOptions{tweak: func(s *Service) { s.poll = time.Hour }})
+			var broken atomic.Bool
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if broken.Load() {
+					http.Error(w, "no", 500)
+					return
+				}
+				healthy().ServeHTTP(w, r)
+			})
+			old := e.upHealthy(1, e.node.NodeID, e.node.Credential, healthy())
+			p := e.pauseAt("checked")
+			got := e.postAsync(e.node.Credential)
+			p.wait(t)
+			e.pauses.Delete("checked")
+			e.loseGrants(e.node.NodeID, true)
+			eventually(t, "the old tunnel to end", old.closed)
+			e.regrant(e.node.NodeID, 1, 1)
+			fresh := e.upHealthy(1, e.node.NodeID, e.node.Credential, handler)
+			entry := e.s.reg.Current(e.node.NodeID)
+			broken.Store(brokenFresh)
+			p.open()
+			if r := <-got; r.status != 404 {
+				t.Fatalf("a connect that was stale got %d %s", r.status, r.body)
+			}
+			if fresh.closed() || e.s.reg.Current(e.node.NodeID) != entry {
+				t.Fatal("a connect that was stale replaced or ended a tunnel that started after the loss")
+			}
+		})
+	}
+}
+
+func TestAConnectThatReadTheLossCountsBeforeALossNeverReachesTheRegistry(t *testing.T) {
+	for _, kind := range lossKinds() {
+		t.Run(kind.name, func(t *testing.T) {
+			e := newTunnelEnv(t)
+			authenticated := e.pauseAt("authenticated")
+			got := e.postAsync(e.node.Credential)
+			authenticated.wait(t)
+			kind.lose(e, false)
+			kind.regain(e)
+			reached := e.pauseAt("reserved")
+			e.resume("authenticated", authenticated)
+			select {
+			case r := <-got:
+				if r.status != 404 {
+					t.Fatalf("%d %s", r.status, r.body)
+				}
+			case <-reached.hit:
+				t.Fatal("a connect that read the counts before the loss was installed in the registry")
+			case <-time.After(5 * time.Second):
+				t.Fatal("the connect never answered")
+			}
+		})
+	}
+}
+
+func TestACountThatCannotBeReadIsNotEvidenceOfAccess(t *testing.T) {
+	e := newTunnelEnv(t)
+	if !e.s.holds(t.Context(), e.node.NodeID, 1, lossEpochs{}) {
+		t.Fatal("the counts of a live computer were refused")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if e.s.holds(ctx, e.node.NodeID, 1, lossEpochs{}) {
+		t.Fatal("a read that failed was taken as proof that access was kept")
+	}
+}
+
+func TestTheRemovalOfAComputerCountsAsALossOfThatComputerOnly(t *testing.T) {
+	e := newTunnelEnv(t)
+	other := e.secondNode()
+	if err := e.s.Revoke(t.Context(), 1, e.node.NodeID); err != nil {
+		t.Fatal(err)
+	}
+	if e.nodeEpoch(e.node.NodeID) != 1 || e.nodeEpoch(other.NodeID) != 0 || e.userEpoch(1) != 0 {
+		t.Fatalf("epochs after a removal: computer %d, another computer %d, person %d", e.nodeEpoch(e.node.NodeID), e.nodeEpoch(other.NodeID), e.userEpoch(1))
+	}
+}
+
+func TestAConnectThatStartedAfterALossReplacesTheStaleTunnelWithoutAskingIfItAnswers(t *testing.T) {
+	for _, kind := range lossKinds() {
+		t.Run(kind.name, func(t *testing.T) {
+			e := newTunnelEnv(t, envOptions{tweak: func(s *Service) { s.poll = time.Hour }})
+			old := e.upHealthy(1, e.node.NodeID, e.node.Credential, healthy())
+			kind.lose(e, false)
+			kind.regain(e)
+			if r := e.post(e.node.Credential, connectBody); r.status != 201 {
+				t.Fatalf("a connect that started after the loss was told %d %s while the older tunnel still answered", r.status, r.body)
+			}
+			eventually(t, "the older tunnel to end", old.closed)
+		})
 	}
 }

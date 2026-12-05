@@ -128,10 +128,18 @@ func (s *Service) refusal(ctx context.Context, credential string) error {
 	return ErrRefused
 }
 
-func (s *Service) holds(ctx context.Context, node, user int64, epochs lossEpochs) bool {
+func (s *Service) liveAt(ctx context.Context, node, user int64, epochs lossEpochs) (bool, error) {
 	var one int
 	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE id=? AND user_id=? AND `+nodeLive+sameEpochs, node, user, epochs.node, epochs.user).Scan(&one)
-	return !errors.Is(err, sql.ErrNoRows)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (s *Service) holds(ctx context.Context, node, user int64, epochs lossEpochs) bool {
+	live, err := s.liveAt(ctx, node, user, epochs)
+	return live && err == nil
 }
 
 func (s *Service) userEpoch(user int64) (int64, bool) {
@@ -519,11 +527,17 @@ func (s *Service) reserve(ctx context.Context, peer nodePeer) (*Reservation, str
 	if !s.holds(ctx, peer.node, peer.user, peer.epochs) {
 		return nil, "", ErrRefused
 	}
+	s.at("checked")
 	var replace *Reservation
 	if current := s.reg.Current(peer.node); current != nil {
-		cc := current.Client()
-		if cc == nil || fetchHealth(ctx, cc, s.health) == nil || ctx.Err() != nil {
-			return nil, "", ErrTunnelBusy
+		if peer.epochs.behind(current.epochs) {
+			return nil, "", ErrRefused
+		}
+		if !current.epochs.behind(peer.epochs) {
+			cc := current.Client()
+			if cc == nil || fetchHealth(ctx, cc, s.health) == nil || ctx.Err() != nil {
+				return nil, "", ErrTunnelBusy
+			}
 		}
 		replace = current
 	}
@@ -584,7 +598,7 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 			}
 			health = nil
 		case <-tick.C:
-			if !s.holds(ctx, e.node, e.user, e.epochs) {
+			if live, err := s.liveAt(ctx, e.node, e.user, e.epochs); err == nil && !live {
 				return
 			}
 			if s.now().Sub(lastTouch) >= s.touchGap {

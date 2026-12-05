@@ -27,6 +27,10 @@ type lossEpochs struct {
 	user int64
 }
 
+func (e lossEpochs) behind(other lossEpochs) bool {
+	return e.node < other.node || e.user < other.user
+}
+
 type NodeClient struct {
 	conn     *http.ClientConn
 	identity string
@@ -118,6 +122,13 @@ func (r *Registry) reserveAt(node, user int64, identity string, epochs lossEpoch
 		return nil, "", ErrRefused
 	}
 	old := r.entries[node]
+	if old != nil && epochs.behind(old.epochs) {
+		r.mu.Unlock()
+		return nil, "", ErrRefused
+	}
+	if old != nil && old.epochs.behind(epochs) {
+		replace = old
+	}
 	if old != replace || (old != nil && old.closing) || (old == nil && len(r.entries) >= maxTunnelReservations) {
 		r.mu.Unlock()
 		return nil, "", ErrTunnelBusy
@@ -305,7 +316,7 @@ func (e *Reservation) end(replacement *Reservation) error {
 	}
 	delete(r.entries, e.node)
 	if replacement != nil {
-		if r.closed || e.revoked {
+		if r.closed || (e.revoked && !e.epochs.behind(replacement.epochs)) {
 			return ErrRefused
 		}
 		r.installLocked(replacement)
