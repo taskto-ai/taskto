@@ -1573,6 +1573,44 @@ Each is one pull request. This note is the first.
    refusal (`internal/mcpserver/nodes_test.go`), and the token's claims, kinds, the admission table
    and the permission rule (`internal/cliaccounts/nodetools_test.go`). The approvals are described below.
 
+   **Checked again when work is dispatched** (`dispatchable` and `dispatchFrom` in
+   `internal/cliaccounts/nodeturns.go`). Admission is not enough: a grant, a membership, the admins'
+   switch or the computer itself can be lost between admitting a turn and sending it. So the server
+   reads the turn's own row once more, in one statement, right before each request that carries work
+   or a person's decision to a computer: a turn's start, the owner's answer to a question the
+   computer asked (and the request that reads that question), the read of a turn's events (asked after
+   the computer's link is found, so a loss during the lookup is seen), and every tool call at
+   `/node/mcp` (the same statement is the call's admission). The statement holds only
+   when the turn is open and before its deadline, the computer is paired and not removed, the person
+   is not disabled or being deleted and the computer still has their identity, the computer holds a
+   grant for **that turn's workspace** (a grant of another workspace does not count), the person is
+   still a member of it, the workspace's computers switch is `allowed`, the conversation is the
+   person's own and not archived, and the account is still the pinned placement on this computer. The
+   schema's triggers already end a turn's row when most of these are lost; the dispatch asks the
+   loss itself as well, so a loss that no trigger turns into an ended row (the person's identity
+   changing, a trigger missing) still sends nothing. When the answer is no, nothing is sent, and the
+   exact execution is ended (`revoked`, or `expired` past its deadline), a refused tool call included,
+   so that it stops counting against the computer's three turns, and no other execution is touched;
+   listing a conversation's questions is a `GET` and only refuses, it ends nothing; a turn that ended another way keeps its end, and a database
+   error refuses the dispatch without ending anything. Not gated, on purpose: the node-wide health
+   probe and the stop for an execution, which only ends a turn. What stays open: a read of the
+   database cannot be ordered with the bytes leaving, so a loss that commits between the read and the
+   write, and a tool call already running when the loss lands, are finished or refused by the
+   tunnel's loss cutoff and by the next dispatch, not by this check. The tests are
+   `internal/cliaccounts/node_dispatch_test.go`: one table of losses (the computer revoked, the
+   person removed from the workspace, disabled, their deletion requested, the switch off, the grant
+   lost with another still held, a grant moved, the identity changed, the account removed or moved
+   with its generation kept, the conversation archived or replaced by another person's with the same ID, the computer's
+   pairing cleared), each run with the schema's triggers and with
+   the end-triggers dropped, through the start, the answer (before the question is read and between
+   reading it and sending the answer), the question list, the events read and a tool call, plus a loss
+   of another person, workspace or computer that leaves the turn alone, an established end that is
+   kept, a refused tool call that ends only its own execution
+   (`node_dispatch_refusal_test.go`), a list of questions that writes nothing, and a wait that pauses
+   when it cannot end a row. The approvals (`node_tool_approvals`) use
+   the same statement for the creation of a question, the claim of an allowed approval and the
+   computer's poll of it (`TestAnApprovalsClaimCreationAndPollStandOnTheDispatchStatement`).
+
    **The node's relay and the server's activation** (`internal/nodes/toolrelay.go`,
    `cliworker.NodeMode.Relay`, `cmd/taskto/nodetools.go`). The relay is one listener on
    `127.0.0.1:<port>` that a node process makes once and keeps, and a turn that comes with a tools

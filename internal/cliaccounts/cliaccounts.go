@@ -209,9 +209,10 @@ type Service struct {
 	reapCursor    int
 	reapEvery     time.Duration
 
-	beforeNodeSend func()
-	afterNodePage  func(done bool)
-	afterReread    func(done bool)
+	beforeNodeSend   func()
+	beforeNodeAnswer func()
+	afterNodePage    func(done bool)
+	afterReread      func(done bool)
 }
 
 type watchKey struct {
