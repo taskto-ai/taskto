@@ -166,9 +166,11 @@ test('installs into the private space by default and opens the draft with its au
     ...base,
     'POST /api/workspaces/1/spaces/2/app-templates/expense-tracker/install': () => {
       installed = true
-      return { status: 201, body: app() }
+      return { status: 201, body: app({ origin: 'template:expense-tracker@2' }) }
     },
-    'GET /api/workspaces/1/spaces/2/apps/9': () => ({ body: installed ? app() : app({ id: 0 }) }),
+    'GET /api/workspaces/1/spaces/2/apps/9': () => ({
+      body: installed ? app({ origin: 'template:expense-tracker@2' }) : app({ id: 0 }),
+    }),
     'POST /api/workspaces/1/spaces/2/apps/9/preview': { body: { messages: surface, rows: [] } },
     'POST /api/workspaces/1/spaces/2/apps/9/publish': {
       body: app({
@@ -190,6 +192,7 @@ test('installs into the private space by default and opens the draft with its au
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Expense tracker' })
   await screen.findByRole('heading', { name: 'Expense tracker', level: 1 })
   expect(screen.getByText(/This is a draft: nothing is live yet/)).toBeTruthy()
+  expect(screen.queryByText(/Origin:/)).toBeNull()
   const panel = await screen.findByRole('region', { name: 'Publish' })
   expect(within(panel).getByText('Only you: it is in your private space.')).toBeTruthy()
   fireEvent.click(within(panel).getByRole('button', { name: 'Publish' }))

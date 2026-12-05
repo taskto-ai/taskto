@@ -172,7 +172,7 @@ func TestInstallingMakesAnIndependentDraftWithNoData(t *testing.T) {
 		t.Fatalf("ordinary app origin = %q", got.Origin)
 	}
 	a := w.mustInstall(w.alice, s, "expense-tracker", nil)
-	if a.Origin != "template:expense-tracker@2" || a.Name != "Expense tracker" || a.Live != nil || a.Rows != 0 || !a.UnpublishedChanges || a.NeedsBoard {
+	if a.Origin != "template:expense-tracker@3" || a.Name != "Expense tracker" || a.Live != nil || a.Rows != 0 || !a.UnpublishedChanges || a.NeedsBoard {
 		t.Fatalf("installed = %+v", a)
 	}
 	if a.Draft == nil && a.Access.Design {

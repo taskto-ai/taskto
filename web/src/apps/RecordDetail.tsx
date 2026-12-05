@@ -300,6 +300,7 @@ export function RecordDetail({
               text={textOf(field.name)}
               raw={base0[field.name]}
               editable={editable}
+              gone={!!record.deleted_at}
               onChange={(v) => setEdits((cur) => ({ ...cur, [field.name]: v }))}
             />
           ))}
@@ -334,6 +335,7 @@ function FieldRow({
   text,
   raw,
   editable,
+  gone,
   onChange,
 }: {
   idPrefix: string
@@ -342,12 +344,25 @@ function FieldRow({
   text: string
   raw: unknown
   editable: boolean
+  gone: boolean
   onChange: (v: string) => void
 }) {
   const t = useT()
   const f = useFormat()
   const id = `${idPrefix}-${field.name}`
   const known = ['string', 'number', 'boolean', 'date', 'time', 'choice', 'barcode'].includes(field.type)
+  const hasFile =
+    field.type === 'signature'
+      ? signatureId(raw) !== undefined
+      : field.type === 'attachment' && photoIds(text.split(',')).length > 0
+  if (gone && hasFile) {
+    return (
+      <div className="ui-record-readonly">
+        <span className="ui-record-label">{field.name}</span>
+        <p className="ui-record-value">{t('apps.records.deletedFile')}</p>
+      </div>
+    )
+  }
   if (field.type === 'location' || field.type === 'signature') {
     return (
       <div className="ui-record-readonly">

@@ -28,6 +28,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { approved, DataSourcesSection, useDataSources } from './AppDataSources'
 import { ApproveAndPublishDialog, SlotsSection, undecided, usable, useSlots } from './AppIntegrations'
 import { useIsAdmin } from './admin'
+import { draftFieldLabels } from './draftLabels'
 import { effectLines } from './effectLines'
 import { scheduleLines } from './scheduleLines'
 
@@ -174,6 +175,7 @@ function Capabilities({ app }: { app: App }) {
   const f = useFormat()
   if (!app.draft) return <p className="apps-note">{t('apps.templates.noReview')}</p>
   const fields = app.draft?.collection?.fields ?? []
+  const labels = draftFieldLabels(app.draft)
   const kinds = new Set(Object.values(app.draft?.actions ?? {}).map((a) => a.kind))
   const changes = (Object.keys(CHANGES) as AppActionKind[]).filter((k) => kinds.has(k))
   const effects = effectLines(app, app.draft, f)
@@ -184,7 +186,9 @@ function Capabilities({ app }: { app: App }) {
         <p>
           {t('apps.builder.can.read', {
             fields: f.list(
-              fields.map((fl) => t('apps.builder.field', { name: fl.name, type: t(`apps.fieldType.${fl.type}`) })),
+              fields.map((fl) =>
+                t('apps.builder.field', { name: labels.get(fl.name) ?? fl.name, type: t(`apps.fieldType.${fl.type}`) }),
+              ),
             ),
           })}
         </p>

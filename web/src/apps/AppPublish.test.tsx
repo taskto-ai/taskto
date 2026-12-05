@@ -2,7 +2,12 @@
 
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import expenses from '../../../internal/apps/templates/expense-tracker.json'
 import inspection from '../../../internal/apps/templates/inspection.json'
+import teamTasks from '../../../internal/apps/templates/team-tasks.json'
+import fallbackAndSubmit from '../../../internal/apps/testdata/publish-labels/fallback-and-submit.json'
+import literalPhoto from '../../../internal/apps/testdata/publish-labels/literal-photo-input.json'
+import twoScreens from '../../../internal/apps/testdata/publish-labels/two-screens-same-path.json'
 import type { App, AppDraft, EffectTarget, Space } from '../api'
 import { setPreferences } from '../i18n'
 import { PublishPanel } from './AppPublish'
@@ -63,6 +68,49 @@ function panel(draft: AppDraft, targets?: EffectTarget[]) {
 }
 
 const NOTHING_ELSE = 'It can’t reach anything else: no other app, document or account.'
+
+test('what it can read names a field by the label its screen gives it, and by its key when none does', () => {
+  panel(structuredClone(expenses.definition) as unknown as AppDraft)
+  const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(read).toContain('What was it for? (text)')
+  expect(read).toContain('Date (date)')
+  expect(read).toContain('Photo of the receipt (')
+  expect(read).not.toContain('spent_on')
+  cleanup()
+  panel(inspections())
+  const keyed = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(keyed).toContain('status (')
+  expect(keyed).toContain('Site or item (')
+})
+
+test('what it can read keeps each screen’s form labels with that screen’s own submissions', () => {
+  panel(structuredClone(twoScreens) as unknown as AppDraft)
+  const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(read).toContain('Customer name (text)')
+  expect(read).toContain('Delivery instructions (text)')
+})
+
+test('what it can read puts a form label on the field the form submits it as, whichever screen labels the same path first', () => {
+  panel(structuredClone(fallbackAndSubmit) as unknown as AppDraft)
+  const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(read).toContain('Task title (text)')
+  expect(read).toContain('External reference (text)')
+  expect(read).not.toContain('Search tasks')
+})
+
+test('what it can read labels a capture field by its input even when the input has no value path', () => {
+  panel(structuredClone(literalPhoto) as unknown as AppDraft)
+  const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(read).toContain('Receipt photo (')
+  expect(read).not.toContain('receipt (')
+})
+
+test('what it can read never takes a board’s heading for a field’s label', () => {
+  panel(structuredClone(teamTasks.definition) as unknown as AppDraft)
+  const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(read).toContain('Status (')
+  expect(read).not.toContain('Tasks (')
+})
 
 test('an app with effects lists each, and doesn’t say it reaches nothing else', () => {
   panel(inspections(), [{ space_id: 7, space: 'Field team', space_kind: 'shared', board_id: 12, board: 'Maintenance' }])

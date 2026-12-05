@@ -323,7 +323,7 @@ func TestGalleryToolsRespectWriteAccessAndCreateDraft(t *testing.T) {
 	w.status(http.StatusNotFound, w.aliceConv, "install_gallery_app", map[string]any{"space_id": w.alicePrivate, "gallery_id": "missing"})
 	w.status(http.StatusForbidden, w.bobConv, "install_gallery_app", map[string]any{"space_id": w.shared, "gallery_id": "expense-tracker"})
 	got := w.ok(w.aliceConv, "install_gallery_app", map[string]any{"space_id": w.alicePrivate, "gallery_id": "expense-tracker"})
-	if got["live"] != nil || got["draft"] == nil || got["origin"] != "gallery:expense-tracker@2" {
+	if got["live"] != nil || got["draft"] == nil || got["origin"] != "gallery:expense-tracker@3" {
 		t.Fatalf("installed = %v", got)
 	}
 }

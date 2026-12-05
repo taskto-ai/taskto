@@ -137,6 +137,7 @@
       "changed": "Alterado {when} por {name}",
       "received": "Recebido {when} por {name}",
       "deletedBy": "Excluído {when} por {name}",
+      "deletedFile": "O arquivo de um registro excluído não é exibido. Restaure o registro para vê-lo de novo.",
       "yes": "sim",
       "no": "não",
       "empty": "sem dados",
