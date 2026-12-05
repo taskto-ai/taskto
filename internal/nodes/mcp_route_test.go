@@ -71,7 +71,11 @@ func TestEveryRefusalOfTheToolsRouteIsOneReply(t *testing.T) {
 	if err := f.s.Revoke(t.Context(), 1, gone.NodeID); err != nil {
 		t.Fatal(err)
 	}
-	refusal := f.toolsCall(owner, "x"+n.Credential[1:], toolsTurnHeader, goodTurnValue)
+	last := "a"
+	if strings.HasSuffix(n.Credential, last) {
+		last = "b"
+	}
+	refusal := f.toolsCall(owner, n.Credential[:len(n.Credential)-1]+last, toolsTurnHeader, goodTurnValue)
 	if refusal.Code != http.StatusNotFound {
 		t.Fatalf("an unknown credential: %d %s", refusal.Code, refusal.Body)
 	}
