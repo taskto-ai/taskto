@@ -194,9 +194,15 @@ func (s *Service) Recheck(user int64) {
 			_ = e.Close()
 		}
 	}
-	for _, node := range s.home.nodesOf(user) {
-		if _, err := s.boundedHomeRow(context.Background(), node, user); err != nil {
-			s.revokeHomeNode(user, node)
+	for _, target := range s.home.targetsOf(user) {
+		var err error
+		if target.grant {
+			_, err = s.boundedHomeRowAt(context.Background(), target.node, user, target.epochs)
+		} else {
+			_, _, err = s.boundedHomeRow(context.Background(), target.node, user)
+		}
+		if err != nil {
+			s.revokeHomeNode(user, target.node)
 		}
 	}
 }

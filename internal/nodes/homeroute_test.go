@@ -98,7 +98,10 @@ func TestEarlyBytesAfterThePrefaceAreNotReadBeforeTheStatus(t *testing.T) {
 func TestWithNoGrantOrAnUnknownSecretEveryoneIsOffAndTheDatabaseIsNotRead(t *testing.T) {
 	e := newHomeEnv(t)
 	var reads atomic.Int64
-	e.s.home.row = func(context.Context, int64, int64) (string, error) { reads.Add(1); return "", ErrRefused }
+	e.s.home.row = func(context.Context, int64, int64) (string, lossEpochs, error) {
+		reads.Add(1)
+		return "", lossEpochs{}, ErrRefused
+	}
 	for _, secret := range [][]byte{bytes.Repeat([]byte{1}, 32), make([]byte, 32)} {
 		if _, status := e.openOrigin(secret); status != int(homeStatusOff) {
 			t.Fatalf("status %d", status)
@@ -157,7 +160,10 @@ func TestAnotherUidWithAValidSecretIsOffAndTheNodeIsNotAsked(t *testing.T) {
 	e.tunnel(1, node)
 	g := e.grant(1, node)
 	var reads atomic.Int64
-	e.s.home.row = func(context.Context, int64, int64) (string, error) { reads.Add(1); return e.identity(1), nil }
+	e.s.home.row = func(context.Context, int64, int64) (string, lossEpochs, error) {
+		reads.Add(1)
+		return e.identity(1), e.epochs(node, 1), nil
+	}
 	e.uid.Store(homeTestUID + 1)
 	if _, status := e.openOrigin(g.Secret); status != int(homeStatusOff) {
 		t.Fatalf("status %d", status)
@@ -248,6 +254,30 @@ func TestRepeatAndConcurrentIssuesShareOneSecretAndAChangeReplacesIt(t *testing.
 	if err != nil || other.Secret == nil || other.Fingerprint == renewed.Fingerprint {
 		t.Fatalf("a different uid reused the grant: %v", err)
 	}
+}
+
+func TestAGrantIssuedBeforeALossDoesNotServeAfterTheAccessCameBack(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	g := e.grant(1, node)
+	mustExec(t, e.d, `DELETE FROM node_workspaces WHERE node_id=?`, node)
+	mustExec(t, e.d, `UPDATE nodes SET loss_epoch=loss_epoch+1 WHERE id=?`, node)
+	mustExec(t, e.d, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) VALUES(?,?,?)`, node, 1, 1)
+	if _, status := e.openOrigin(g.Secret); status != int(homeStatusOff) {
+		t.Fatalf("a grant from before the loss served after it: %d", status)
+	}
+	if e.asked.Load() != 0 {
+		t.Fatal("the node was asked for a stream whose grant was from before the loss")
+	}
+	renewed, err := e.s.HomeRenew(t.Context(), 1, node, homeTestUID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, status := e.openOrigin(renewed.Secret); status != int(homeStatusOK) {
+		t.Fatalf("a grant issued after the loss got %d", status)
+	}
+	e.origin.next(t)
 }
 
 func TestARevokeBetweenTheRowReadAndTheInstallRefusesTheIssue(t *testing.T) {

@@ -570,8 +570,8 @@ time and address (the count is in its `WHERE`, so the check and the write are on
 ticket is joined, before the health answer publishes the tunnel, and at every five-second read of a
 published tunnel. A count that moved refuses there, even when the access came back since (an account
 enabled again, a workspace granted again), and the gate retries; a count that cannot be read is
-no evidence of access and refuses too (apart from the five-second read of a published tunnel, which
-keeps the tunnel). A connect that starts after the loss reads the new counts and is never stale. The
+no evidence of access and refuses too, and so does a loss hook that cannot read it (apart from the
+five-second read of a published tunnel, which keeps the tunnel). A connect that starts after the loss reads the new counts and is never stale. The
 registry orders reservations of one computer by their counts: a reservation whose counts are behind the
 one that holds the computer's place is refused (it never asks the occupant for its health or ends
 it), and one whose counts are ahead of a stale occupant replaces it without asking whether it still
@@ -586,12 +586,15 @@ so a slow close never ends a newer reservation. A hook only takes the entries wh
 the database's, so a hook that runs late, after the access came back and the computer connected again,
 ends the older connection and never the new one, and a hook's close of an older entry never refuses a
 replacement that began after the loss. A computer's removal counts too (its row is already not live).
+A home connection's grant keeps the counts of the row it was issued for, and every step that makes a
+stream usable compares them: a stream that was waiting on its grant when the last workspace went and came
+back is refused, and so is one whose five-second recheck reads a count that moved, while a grant issued
+after the loss serves.
+
 What is **not** covered: the instant between a loss's commit and its hook, in which a tunnel that had
 passed its last check before the commit (published, being joined or being published, or a connect
 whose answer is on its way) still serves or answers (the five-second read and the hooks end it, and the
-ticket of such an answer cannot be joined), a home connection's stream that is already waiting on its grant when the last
-workspace goes and comes back (the home connection's own check), and the account events that end the
-tunnel anyway.
+ticket of such an answer cannot be joined), and the account events that end the tunnel anyway.
 
 **Leaving one workspace of several.** The tunnel belongs to the node and the person; the
 workspaces are what it may serve. When a person whose node serves workspaces A and B leaves A (or an
@@ -2123,7 +2126,8 @@ copy is beyond this check and rests on trusting the paired origin). A body over 
 exchange that ends early, an error and any other status are `failed` with no text. The gate
 sends one attempt: it does not retry a request whose reply was lost
 (`TestADroppedReplyIsNotRetriedByTheGate`); the HTTP client's own retry applies only to a request
-it never wrote. Until the server's `/node/mcp` routes exist, a valid call gets the server's `404`,
+it never wrote, or, over HTTP/2, to one whose stream the peer refused before it processed it
+(`REFUSED_STREAM`, or a `GOAWAY` naming the stream), which was never handled either. Until the server's `/node/mcp` routes exist, a valid call gets the server's `404`,
 which crosses as a `404`.
 
 ### Install and uninstall (Linux, systemd)

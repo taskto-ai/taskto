@@ -127,6 +127,15 @@ func (h countingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.next.ServeHTTP(w, r)
 }
 
+func (e *homeEnv) epochs(node, user int64) lossEpochs {
+	e.t.Helper()
+	var epochs lossEpochs
+	if err := e.d.QueryRow(`SELECT loss_epoch, (SELECT u.node_loss_epoch FROM users u WHERE u.id=nodes.user_id) FROM nodes WHERE id=? AND user_id=?`, node, user).Scan(&epochs.node, &epochs.user); err != nil {
+		e.t.Fatal(err)
+	}
+	return epochs
+}
+
 func (e *homeEnv) identity(user int64) string {
 	e.t.Helper()
 	var identity string
