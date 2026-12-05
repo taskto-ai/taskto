@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"sync"
 )
 
 func loadGateRecord(uid, gid uint32) (gateRecord, recordState) {
@@ -15,7 +16,11 @@ func loadGateRecord(uid, gid uint32) (gateRecord, recordState) {
 	return readGateRecord(state, uid, gid)
 }
 
+var gateRecordReads sync.Mutex
+
 func readGateRecord(state *os.File, uid, gid uint32) (gateRecord, recordState) {
+	gateRecordReads.Lock()
+	defer gateRecordReads.Unlock()
 	credentials := gateCredentials{state}
 	unlock, err := credentials.lock()
 	if errors.Is(err, errGatePairBusy) {

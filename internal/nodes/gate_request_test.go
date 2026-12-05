@@ -48,14 +48,8 @@ func (r *gateRig) wantNoFrame() {
 	}
 }
 
-func TestTheProductionTableHasNoOperation(t *testing.T) {
-	if n := len(productionGateOperations()); n != 0 {
-		t.Fatalf("the table has %d operations", n)
-	}
-}
-
 func TestEveryOperationByteIsUnsupportedAndTheGateCallsNobody(t *testing.T) {
-	r, _ := startRequestRig(t, productionGateOperations())
+	r, _ := startRequestRig(t, gateOperations{})
 	dialed := r.dialed.Load()
 	for op := 0; op < 256; op++ {
 		id := uint32(op + 1)
@@ -71,7 +65,7 @@ func TestEveryOperationByteIsUnsupportedAndTheGateCallsNobody(t *testing.T) {
 
 func TestARequestBeforeThePinEndsTheLinkAndNothingIsWritten(t *testing.T) {
 	r := newGateRig(t, time.Hour, linkLimits{})
-	r.tunnel.ops = productionGateOperations()
+	r.tunnel.ops = gateOperations{}
 	r.start()
 	writer := &linkWriter{conn: r.node, limit: 5 * time.Second}
 	if err := writer.write(frameRequest, 1, []byte{1}); err != nil {
@@ -88,7 +82,7 @@ func TestARequestBeforeThePinEndsTheLinkAndNothingIsWritten(t *testing.T) {
 
 func TestARequestRightAfterThePinIsAnswered(t *testing.T) {
 	for range 50 {
-		r, _ := startRequestRig(t, productionGateOperations())
+		r, _ := startRequestRig(t, gateOperations{})
 		r.ask(1, 7, nil)
 		r.wantReply(1, statusUnsupported, "")
 	}
@@ -236,7 +230,7 @@ func TestAnOperationsErrorCrossesAsFailedWithNoTextAndABigResultIsFailed(t *test
 func TestAHeaderThatDeclaresAnEmptyOrTooBigRequestEndsTheLinkBeforeItsPayloadIsRead(t *testing.T) {
 	for name, length := range map[string]uint32{"empty": 0, "too big": linkPayloadLimit + 1} {
 		t.Run(name, func(t *testing.T) {
-			r, _ := startRequestRig(t, productionGateOperations())
+			r, _ := startRequestRig(t, gateOperations{})
 			if _, err := r.node.Write(rawHeader(frameRequest, 1, length)); err != nil {
 				t.Fatal(err)
 			}
@@ -248,7 +242,7 @@ func TestAHeaderThatDeclaresAnEmptyOrTooBigRequestEndsTheLinkBeforeItsPayloadIsR
 }
 
 func TestAReplyAtTheGateEndsTheLink(t *testing.T) {
-	r, _ := startRequestRig(t, productionGateOperations())
+	r, _ := startRequestRig(t, gateOperations{})
 	r.harness.trySend(frameReply, 1, []byte{statusOK})
 	if err := r.wantEnd(); !errors.Is(err, errLinkFrame) {
 		t.Fatalf("got %v", err)
@@ -318,7 +312,7 @@ func TestBytesThatLookLikeARequestAreOnlyDataBothWays(t *testing.T) {
 
 func TestTheRealNodeLinkIsRefusedEveryOperationByTheRealGateAndNothingLeavesIt(t *testing.T) {
 	r := newGateRig(t, time.Hour, linkLimits{})
-	r.tunnel.ops = productionGateOperations()
+	r.tunnel.ops = gateOperations{}
 	r.offer()
 	r.start()
 	_ = r.node.SetReadDeadline(time.Now().Add(5 * time.Second))
@@ -360,7 +354,7 @@ func TestAFailedPinAdmitsNoRequest(t *testing.T) {
 	var calls atomic.Int32
 	link, node := newUnitGateLink(t, gateOperations{1: func(context.Context, []byte) ([]byte, error) { calls.Add(1); return nil, nil }})
 	_ = node.Close()
-	if err := link.sendPin(testAccount); err == nil {
+	if err := link.sendPin(gatePin{account: testAccount}); err == nil {
 		t.Fatal("the pin was written to a closed link")
 	}
 	if err := link.request(t.Context(), requestFrame(1, 1, "x")); !errors.Is(err, errLinkFrame) {
@@ -374,7 +368,7 @@ func TestAFailedPinAdmitsNoRequest(t *testing.T) {
 func TestARequestReceivedWhileThePinIsBeingWrittenWaitsForTheWriteAndThenRuns(t *testing.T) {
 	var calls atomic.Int32
 	link, node := newUnitGateLink(t, gateOperations{1: func(context.Context, []byte) ([]byte, error) { calls.Add(1); return nil, nil }})
-	go func() { _ = link.sendPin(testAccount) }()
+	go func() { _ = link.sendPin(gatePin{account: testAccount}) }()
 	for link.writer.mu.TryLock() {
 		link.writer.mu.Unlock()
 		time.Sleep(time.Millisecond)
@@ -469,7 +463,7 @@ func TestARequestAfterTheLinkContextEndedRunsNothing(t *testing.T) {
 
 func TestARequestBeforeThePinClosesTheWritePathSoALateDialSendsNoPin(t *testing.T) {
 	r := newGateRig(t, time.Hour, linkLimits{})
-	r.tunnel.ops = productionGateOperations()
+	r.tunnel.ops = gateOperations{}
 	release := make(chan struct{})
 	near, far := net.Pipe()
 	t.Cleanup(func() { _ = near.Close(); _ = far.Close() })
@@ -570,7 +564,7 @@ func (c *slowCloseConn) Close() error {
 
 func TestADialThatCompletesAsTheReaderRejectsARequestSendsNoPin(t *testing.T) {
 	r := newGateRig(t, time.Hour, linkLimits{})
-	r.tunnel.ops = productionGateOperations()
+	r.tunnel.ops = gateOperations{}
 	release := make(chan struct{})
 	near, far := net.Pipe()
 	t.Cleanup(func() { _ = near.Close(); _ = far.Close() })
@@ -619,13 +613,13 @@ func inFlight(g *gateLink, id uint32) bool {
 }
 
 func TestTheRejectionOfARequestBeforeThePinRefusesThePinAtOnce(t *testing.T) {
-	link, node := newUnitGateLink(t, productionGateOperations())
+	link, node := newUnitGateLink(t, gateOperations{})
 	written := make(chan int, 1)
 	go func() { n, _ := io.Copy(io.Discard, node); written <- int(n) }()
 	if err := link.request(t.Context(), requestFrame(1, 1, "x")); !errors.Is(err, errLinkFrame) {
 		t.Fatalf("got %v", err)
 	}
-	if err := link.sendPin(testAccount); err == nil {
+	if err := link.sendPin(gatePin{account: testAccount}); err == nil {
 		t.Fatal("the pin was sent after the request was rejected")
 	}
 	_ = link.writer.conn.Close()

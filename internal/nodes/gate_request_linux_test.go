@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-func TestTheProductionGateTunnelAnswersEveryOperationByteUnsupportedAndNothingLeavesIt(t *testing.T) {
+func TestTheProductionGateTunnelRunsOnlyTheTwoRelayOperationsAndNothingLeavesItForAnyOtherByte(t *testing.T) {
 	tunnel := productionGateTunnel(gateMetadata{})
-	if len(tunnel.ops) != 0 {
-		t.Fatalf("the production table has %d operations", len(tunnel.ops))
+	if len(tunnel.ops) != 0 || tunnel.relay == nil {
+		t.Fatalf("the production tunnel has %d operations and a relay of %v", len(tunnel.ops), tunnel.relay)
 	}
 	record := gateRecord{credential: testCredential(), server: "https://taskto.example", account: testAccount}
 	near, far := net.Pipe()
@@ -45,7 +45,11 @@ func TestTheProductionGateTunnelAnswersEveryOperationByteUnsupportedAndNothingLe
 		id := uint32(op + 1)
 		h.send(frameRequest, id, append([]byte{byte(op)}, body...))
 		f, ok := h.next(5 * time.Second)
-		if !ok || f.kind != frameReply || f.id != id || !bytes.Equal(f.payload, []byte{statusUnsupported}) {
+		want := statusUnsupported
+		if byte(op) == relayOpMCP || byte(op) == relayOpApproval {
+			want = statusFailed
+		}
+		if !ok || f.kind != frameReply || f.id != id || !bytes.Equal(f.payload, []byte{want}) {
 			t.Fatalf("operation %d: %+v %v", op, f, ok)
 		}
 	}
