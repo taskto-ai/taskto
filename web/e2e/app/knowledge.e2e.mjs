@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
-import { api, scenario, setUp } from '../support.mjs'
+import { api, scenario, setUp, smallTargets } from '../support.mjs'
 
 scenario('a document is created, edited, shown in its history and restored', async (s) => {
   const { page } = s
@@ -372,3 +372,50 @@ scenario('a Word preview stays inside the page at phone widths and in both writi
     }
   }
 })
+
+scenario(
+  'on a phone a document’s history keeps every version’s buttons inside its row and the screen, at 44px',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    await page.getByRole('link', { name: 'Knowledge base' }).click()
+    await page.getByRole('button', { name: 'New', exact: true }).first().click()
+    await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await page.getByLabel('Edit the document').getByLabel('Text').fill('# Plan\n\nFirst version of the plan.')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByText('First version of the plan.').waitFor()
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.getByLabel('Edit the document').getByLabel('Text').fill('# Plan\n\nSecond version of the plan.')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByText('Second version of the plan.').waitFor()
+    await page.getByRole('button', { name: 'History', exact: true }).click()
+    await page.getByRole('list', { name: 'History' }).waitFor()
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    const tree = page.getByRole('list', { name: 'Documents' })
+    await tree.getByRole('button', { name: /^notes/ }).click()
+    await tree.getByRole('button', { name: /^plan\.md/ }).click()
+    await page.getByRole('button', { name: 'History', exact: true }).click()
+    const versions = page.getByRole('list', { name: 'History' }).getByRole('listitem')
+    await versions.nth(1).getByRole('button', { name: 'Restore this version' }).waitFor()
+
+    const width = 390
+    for (const row of await versions.all()) {
+      const rowBox = await row.boundingBox()
+      assert.ok(rowBox.x >= 0 && rowBox.x + rowBox.width <= width + 0.5, `a version’s row is wider than the screen`)
+      for (const button of await row.getByRole('button').all()) {
+        const box = await button.boundingBox()
+        const name = await button.textContent()
+        assert.ok(
+          box.x >= rowBox.x - 0.5 && box.x + box.width <= rowBox.x + rowBox.width + 0.5,
+          `${name} runs past its row (${Math.round(box.x + box.width)} > ${Math.round(rowBox.x + rowBox.width)})`,
+        )
+      }
+    }
+    assert.deepEqual(await smallTargets(page, '[aria-label="History"] button'), [])
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px`)
+  },
+  { touch: true },
+)
