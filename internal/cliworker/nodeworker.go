@@ -28,7 +28,13 @@ func expired(t *time.Timer) bool {
 
 var errNoTurn = errors.New("unknown turn")
 
-const downgradeNotice = "this computer asks before it acts, whatever the conversation allows, until its owner turns that off here"
+type ToolRelay interface {
+	Register(execution, serverToken string) (Tools, func(), error)
+}
+
+var errNoRelay = badRequest{errors.New("this computer cannot relay taskto's tools")}
+
+const downgradeNotice = "this computer asks before it acts on the CLI's own tools and commands, whatever the conversation allows, until its owner turns that off here"
 
 func (w *Worker) nodeAccess(a cliowner.Account) error {
 	return w.nodeAccessContext(context.Background(), a)
@@ -109,6 +115,13 @@ func (w *Worker) startNodeAt(ctx context.Context, arrived time.Time, spec NodeTu
 			return errTimePassed
 		}
 		return ctx.Err()
+	}
+	if spec.ToolsToken != "" {
+		if ns.relay == nil {
+			closeFile(opts)
+			return false, errNoRelay
+		}
+		opts.tools = func() (Tools, func(), error) { return ns.relay.Register(spec.ID, spec.ToolsToken) }
 	}
 	_, attached, err := w.startWith(ts, opts)
 	if err != nil || attached {

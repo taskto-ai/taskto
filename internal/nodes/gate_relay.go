@@ -91,7 +91,7 @@ func (r *gateRelay) send(ctx context.Context, pinned func() gatePin, call relayC
 		return nil, errRelayRefused
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, relayReplyLimit+1))
-	if err != nil || bytes.Contains(data, []byte(record.credential)) {
+	if err != nil || bytes.Contains(data, []byte(record.credential)) || bytes.Contains(data, []byte(call.token)) {
 		return nil, errRelayRefused
 	}
 	return encodeRelayReply(resp.StatusCode, data), nil

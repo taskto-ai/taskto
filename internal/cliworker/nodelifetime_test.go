@@ -562,7 +562,7 @@ func TestNodeCLISeesNoCredentialOfTheNodeOrTheServer(t *testing.T) {
 	t.Setenv("TASKTO_SERVER_TOKEN", serverToken)
 	for _, cli := range cliworker.CLIs {
 		t.Run(string(cli), func(t *testing.T) {
-			h := newNode(t, nil)
+			h := relayNode(t, &fakeRelay{})
 			h.dirs(t, 1, cli, clitest.Scenario{Probes: []string{"leak:" + nodeCredential + "," + serverToken, "sockfds", "self"}})
 			s := nspec("secret", 1, cli, "go")
 			s.ToolsToken = serverToken

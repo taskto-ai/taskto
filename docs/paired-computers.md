@@ -1532,8 +1532,46 @@ Each is one pull request. This note is the first.
    cancellation (checked again between admission and the tool); a write already inside the knowledge base finishes. The tests: the refusal matrix, the cap and the
    windows (`internal/nodes/mcp_route_test.go`), the closed message list and the status of an approval
    refusal (`internal/mcpserver/nodes_test.go`), and the token's claims, kinds, the admission table
-   and the permission rule (`internal/cliaccounts/nodetools_test.go`). The node's relay, its local
-   token and the activation, then the approvals, follow.
+   and the permission rule (`internal/cliaccounts/nodetools_test.go`). The approvals follow.
+
+   **The node's relay and the server's activation** (`internal/nodes/toolrelay.go`,
+   `cliworker.NodeMode.Relay`, `cmd/taskto/nodetools.go`). The relay is one listener on
+   `127.0.0.1:<port>` that a node process makes once and keeps, and a turn that comes with a tools
+   token gets one registration in it, made while the turn is created (after the checks that can
+   refuse it, so a refused or attached start registers nothing) and ended before the turn's end is
+   visible, when it is stopped or reaches its deadline, and with the worker. A registration is a
+   random node-local token that the CLI holds in `TASKTO_TOOLS_TOKEN` and the relay's URL in the CLI's
+   settings; the server's token stays in the node process and is never in the CLI's environment,
+   arguments, settings or the helper's request. The relay serves only `POST /mcp` on its own
+   `127.0.0.1:<port>` host, with no `Origin`, one JSON `Content-Type` and one `Bearer` token it knows;
+   every other request is refused alike. It sends the CLI's message through the gate with the
+   registration's server token, **once**: a call that fails after it was written is answered `502 the
+   outcome of this call is unknown` and never sent again, and a gate that is busy is a `503` that says
+   nothing was made. It allows four calls at once per execution and eight in all, checks the
+   registration again after the body is read and discards a reply that comes after the end. What it
+   cannot do is cancel a call the gate already sent: the server decides whether to run a call that
+   arrives after its row ended (it refuses it), and a call it admitted just before may have finished.
+   A `409` that is the server's own approval refusal (a JSON-RPC error result that names
+   `node_tool_approval_required`) is given to the CLI as a `200` with that result, which is its final
+   answer in this slice (the wait for an Allow is the approvals' slice); any other `409` stays one. A
+   turn that carries a token on a worker with no relay is refused and a turn with no token gets no
+   tools. The hook answers a taskto tool at once only for a turn that has a registration; on any
+   other turn the name asks like any tool.
+
+   The local switch ("this computer asks before it acts", `allow_unprompted`) governs the CLI's own
+   tools and commands on the computer. For taskto's tools the owner's setting for the conversation
+   decides, at the server, as before. The notice says so.
+
+   **Activation.** With `-paired-computers` on and the CLI workers on, `cmd/taskto` gives the CLI
+   accounts the server key for the node's tokens and the nodes service the handler of `/node/mcp`;
+   with either off, or no key, neither is set and the route answers as before. No node directory is set
+   in `cmd/taskto` and `taskto node run` does not build a worker yet, so no turn is placed on a
+   computer, no token is minted and no relay is made: the route can only be reached with a token
+   that an earlier build minted. The tests: the relay's refusals, caps, windows and mapping
+   (`internal/nodes/toolrelay_test.go`), the real link (`toolrelay_link_test.go`), the gate refusing a
+   reply that reflects the turn's token (`gate_relay_test.go`), the worker's registration, release and
+   leaks, and a fake CLI's calls through the real relay (`internal/cliworker/node_relay_test.go`), and
+   the activation (`cmd/taskto/nodetools_test.go`).
 
    Built so far, with nothing yet running on a node: the schema (`node_turns`, an account's
    `node_id` and generation), the node worker's contract and strict client, and **an account's

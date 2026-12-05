@@ -425,14 +425,14 @@ func TestNodeAnswersTasktoToolsAtOnceAndAsksTheRest(t *testing.T) {
 		"grok wrapped with extra":     {cliworker.Grok, clitest.ToolUse{Name: "use_tool", Input: map[string]any{"tool_name": "taskto__read_doc", "tool_input": read, "extra": 1}}, true},
 		"grok claude's name":          {cliworker.Grok, clitest.ToolUse{Name: "mcp__taskto__read_doc", Input: read}, true},
 		"claude grok's name":          {cliworker.Claude, clitest.ToolUse{Name: "taskto__read_doc", Input: read}, true},
-		"grok search tool":            {cliworker.Grok, clitest.ToolUse{Name: "search_tool", Input: read}, true},
+		"grok search tool":            {cliworker.Grok, clitest.ToolUse{Name: "search_tool", Input: read}, false},
 		"grok wrapped without a tool": {cliworker.Grok, clitest.ToolUse{Name: "use_tool", Input: map[string]any{"tool_name": "taskto__", "tool_input": read}}, true},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			h := newNode(t, nil)
+			h := relayNode(t, &fakeRelay{})
 			h.dirs(t, 1, c.cli, clitest.Scenario{Tool: &clitest.ToolUse{Name: c.tool.Name, Input: c.tool.Input}})
-			turn := h.start(t, nspec("t", 1, c.cli, "go"))
+			turn := h.start(t, tokenSpec("t", 1, c.cli, serverTurnToken()))
 			if c.asked {
 				q := nodeQuestion(t, h, 1)
 				if err := h.w.NodeAnswerQuestion(nacct(1), 7, q.ID, false); err != nil {
@@ -450,6 +450,27 @@ func TestNodeAnswersTasktoToolsAtOnceAndAsksTheRest(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestATurnWithNoRelayAsksEvenForATasktoToolName(t *testing.T) {
+	for _, c := range []struct {
+		cli  cliworker.CLI
+		tool clitest.ToolUse
+	}{
+		{cliworker.Claude, clitest.ToolUse{Name: "mcp__taskto__update_doc", Input: map[string]any{"id": 1}}},
+		{cliworker.Grok, clitest.ToolUse{Name: "taskto__update_doc", Input: map[string]any{"id": 1}}},
+	} {
+		h := relayNode(t, &fakeRelay{})
+		h.dirs(t, 1, c.cli, clitest.Scenario{Tool: &c.tool})
+		turn := h.start(t, nspec("t", 1, c.cli, "go"))
+		q := nodeQuestion(t, h, 1)
+		if err := h.w.NodeAnswerQuestion(nacct(1), 7, q.ID, false); err != nil {
+			t.Fatal(err)
+		}
+		if outcome := toolOutcome(last(waitDone(t, turn, 30*time.Second)).Text); !strings.HasPrefix(outcome, "denied") {
+			t.Fatalf("%s: outcome %q", c.cli, outcome)
+		}
 	}
 }
 

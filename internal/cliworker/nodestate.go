@@ -49,6 +49,7 @@ type NodeMode struct {
 	StateDir        string
 	WorkDir         string
 	AllowUnprompted bool
+	Relay           ToolRelay
 	Now             func() time.Time
 	Grace           time.Duration
 	Timer           func(time.Duration) (<-chan time.Time, func())
@@ -97,6 +98,7 @@ type nodeState struct {
 	broken   bool
 	tombs    map[tombKey]time.Time
 	allow    bool
+	relay    ToolRelay
 	now      func() time.Time
 	boot     string
 	versions versionState
@@ -122,7 +124,7 @@ func openNodeState(m NodeMode) (*nodeState, error) {
 	if err != nil {
 		return nil, err
 	}
-	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, now: m.Now, grace: m.Grace, timer: m.Timer, boot: randomBoot()}
+	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, relay: m.Relay, now: m.Now, grace: m.Grace, timer: m.Timer, boot: randomBoot()}
 	if ns.now == nil {
 		ns.now = time.Now
 	}

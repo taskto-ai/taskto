@@ -15,6 +15,9 @@ type Turn struct {
 	acct   account
 	cancel context.CancelFunc
 
+	toolsRelease func()
+	toolsOnce    sync.Once
+
 	mu       sync.Mutex
 	events   []Event
 	size     int
@@ -44,6 +47,7 @@ type turnOpts struct {
 	fallback string
 	notice   string
 	bind     func() error
+	tools    func() (Tools, func(), error)
 	deadline time.Time
 	ttl      time.Duration
 }
@@ -242,7 +246,16 @@ func (t *Turn) push(e Event) {
 	t.changed = make(chan struct{})
 }
 
+func (t *Turn) revokeTools() {
+	t.toolsOnce.Do(func() {
+		if t.toolsRelease != nil {
+			t.toolsRelease()
+		}
+	})
+}
+
 func (t *Turn) finish(done Event) {
+	t.revokeTools()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.done {
