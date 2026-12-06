@@ -1,0 +1,85 @@
+@layer screens {
+  .server-settings {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+  }
+
+  .server-setting {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1) var(--space-4);
+    min-inline-size: 0;
+    padding: var(--space-3) var(--space-4);
+    font: var(--type-ui);
+  }
+
+  .server-setting + .server-setting {
+    border-block-start: var(--line-thin) solid var(--color-border);
+  }
+
+  .server-setting-name {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .server-setting-label {
+    color: var(--color-text);
+    font: var(--type-ui-strong);
+    overflow-wrap: anywhere;
+  }
+
+  .server-setting-key {
+    font: var(--type-code);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .server-setting-value {
+    color: var(--color-text);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .server-setting-text,
+  .server-setting-raw {
+    overflow-wrap: anywhere;
+  }
+
+  .server-setting-raw {
+    color: var(--color-text-muted);
+  }
+
+  .server-setting-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    min-inline-size: 0;
+  }
+
+  .server-setting-source {
+    max-inline-size: 100%;
+    block-size: auto;
+    min-block-size: calc(var(--space-5) + var(--space-1) / 2);
+    padding-block: var(--space-1);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+
+  @media (min-width: 40.0625rem) {
+    .server-setting {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .server-setting-meta {
+      grid-column: 1 / -1;
+    }
+  }
+}

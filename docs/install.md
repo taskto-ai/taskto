@@ -688,18 +688,21 @@ What to know as the operator:
 
 Every setting in the README's settings table is a flag, an environment variable or a config-file
 line. The server settings screen is meant to be where an operator sees them and, setting by setting
-as releases switch them on, changes them. **This release has the storage, the read API and the route that saves a value**
-([`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings)):
-the Settings → Server page and the switching on of each group of settings come in later releases, so
-for now the route answers `server_setting_not_editable` for every setting and no setting can be changed
-from the screen yet. Only the server's operator (an admin of the workspace
-setup made) can read the list, with a login and never an access token, and nothing about it is per
-workspace:
+as releases switch them on, changes them. **The screen, Settings → Server → Server settings, is
+read-only in this release.** The route that saves a value is there
+([`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings)),
+but no group of settings is switched on yet, so it answers `server_setting_not_editable` for every
+setting and no setting can be changed from the screen yet. Only the server's operator (an admin of the
+workspace setup made) sees the page and its entry in the navigation, and can read the list, with a
+login and never an access token, and nothing about it is per workspace:
 [`GET /api/workspaces/{workspace}/server-settings`](api.md#get-apiworkspacesworkspaceserver-settings)
 lists every setting with its value, where the value comes from and whether the screen could change
-it. The settings are in five groups: email and address, sign-in, limits and retention, network, and
-host. The README's table says, for each setting, whether the screen can change it: `yes`, `not
-yet`, or `never`.
+it, and the page shows each one so. The settings are in five groups: email and address, sign-in,
+limits and retention, network, and host. A setting that has no fixed value shows a word in place
+of one: *Unlimited* for the two storage quotas, *Found at start* for what the server looks up
+when it starts (the agent runtime's entry point, Chromium, the CLI proxy's address and URL),
+*Off* where blank means the feature is off, *None* and *Not set* otherwise. The README's table
+says, for each setting, whether the screen can change it: `yes`, `not yet`, or `never`.
 
 **The host wins.** A value set by a flag, an environment variable or the config file is pinned: the
 screen shows it as set on the host, with which of the three set it, and can't change it. A value
