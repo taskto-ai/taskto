@@ -38,6 +38,14 @@ goes through the egress policy of the workspace's provider endpoints
 the manifest names for that file (the release's own host and GitHub's asset host), so a pinned
 URL can't send the download anywhere else.
 
+- **From the screen.** An operator changes `speech_local` in Settings → Server unless the host pins it, and
+  the save applies to the next request. It follows the same rules as the dictation model
+  ([dictation.md](dictation.md#the-local-model-from-the-screen)): choosing `supertonic` starts the pinned,
+  sha256-checked download once (the server keeps one engine for the voice for as long as it runs, so choosing
+  it again, `off` and then it again, or any other save never starts a second one); `off` removes nothing and
+  leaves a running download alone; a saved choice whose download was unfinished resumes at the next start; the
+  settings list says the voice's size for this platform and its state, and shows an unsupported build as
+  unavailable with the platform. <a id="the-local-voice-from-the-screen"></a>
 - **Why not Piper voices.** The first plan was Piper voices. sherpa-onnx 2.0 dropped the
   espeak-ng phonemizer that they need (`--vits-data-dir` is ignored), so the runtime can't speak
   them; Supertonic needs no phonemizer and no GPL data.

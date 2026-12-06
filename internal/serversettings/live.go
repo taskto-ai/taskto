@@ -1,8 +1,11 @@
 package serversettings
 
 import (
+	"context"
+
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/localmodel"
 	"taskto.ai/taskto/internal/quota"
 )
 
@@ -11,9 +14,20 @@ type Consumers struct {
 	Quota         interface{ SetLimits(quota.Limits) }
 	Notifications interface{ SetContact(string) }
 	Accounts      interface{ SetWorkspaceCreation(string) }
+	Dictation     localmodel.Selector
+	Speech        localmodel.Selector
 }
 
 func (s *Service) BindLive(c Consumers) {
+	s.mu.Lock()
+	s.selectors = map[string]localmodel.Selector{}
+	if c.Dictation != nil {
+		s.selectors["dictation_local"] = c.Dictation
+	}
+	if c.Speech != nil {
+		s.selectors["speech_local"] = c.Speech
+	}
+	s.mu.Unlock()
 	s.Subscribe(func(cfg config.Config) {
 		if c.Knowledge != nil {
 			c.Knowledge.SetLimits(knowledge.Options{
@@ -30,5 +44,32 @@ func (s *Service) BindLive(c Consumers) {
 		if c.Accounts != nil {
 			c.Accounts.SetWorkspaceCreation(cfg.WorkspaceCreationMode())
 		}
+		if c.Dictation != nil {
+			c.Dictation.SetLocal(cfg.LocalDictation())
+		}
+		if c.Speech != nil {
+			c.Speech.SetLocal(cfg.LocalSpeech())
+		}
 	})
+}
+
+func (s *Service) ResumeSaved(ctx context.Context, c Consumers) {
+	for name, sel := range map[string]localmodel.Selector{"dictation_local": c.Dictation, "speech_local": c.Speech} {
+		if sel != nil && s.chosenOnScreen(ctx, name) {
+			sel.WarmLocal()
+		}
+	}
+}
+
+func (s *Service) chosenOnScreen(ctx context.Context, name string) bool {
+	list, err := s.Settings(ctx)
+	if err != nil {
+		return false
+	}
+	for _, item := range list.Settings {
+		if item.Name == name {
+			return item.Source == SourceScreen
+		}
+	}
+	return false
 }

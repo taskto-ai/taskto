@@ -93,10 +93,11 @@ func (s *Service) status(ctx context.Context, workspaceID int64) (statusReply, e
 		_, installed := s.addons[a.ID]
 		reply.Addons = append(reply.Addons, addonReply{Addon: a, Installed: installed})
 	}
-	if s.local != nil {
-		reply.Local = &localReply{Model: s.local.Model(), LocalState: s.local.State()}
+	local := s.selected()
+	if local != nil {
+		reply.Local = &localReply{Model: local.Model(), LocalState: local.State()}
 	}
-	name, _, err := s.engine(workspaceID, st)
+	name, _, err := s.engineWith(workspaceID, st, local)
 	if u, ok := unavailable(err); ok {
 		reply.Reason, reply.ReasonCode, reply.ReasonParams = u.Reason, u.Code, u.Params
 		return reply, nil
@@ -109,7 +110,7 @@ func (s *Service) status(ctx context.Context, workspaceID int64) (statusReply, e
 		reply.Credits = append(reply.Credits, a.Attribution)
 	}
 	if name == EngineLocal {
-		reply.Credits = append(reply.Credits, s.local.Credits()...)
+		reply.Credits = append(reply.Credits, local.Credits()...)
 		if ls := reply.Local.LocalState; ls.State != LocalReady {
 			u := localReason(ls)
 			reply.Reason, reply.ReasonCode, reply.ReasonParams = u.Reason, u.Code, u.Params
@@ -282,7 +283,7 @@ func (s *Service) apply(ctx context.Context, st *settings, req updateRequest) (*
 		switch e := *req.Engine; e {
 		case EngineAPI:
 		case EngineLocal:
-			if s.local == nil && st.engine != EngineLocal {
+			if s.selected() == nil && st.engine != EngineLocal {
 				return nil, false, badRequest(apierr.CodeDictationLocalOff, "engine: the server's local speech model is off (dictation_local)")
 			}
 		default:
@@ -325,8 +326,10 @@ func (s *Service) handleWarm(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	if name, _, err := s.engine(m.WorkspaceID, st); err == nil && name == EngineLocal {
-		s.local.Warm()
+	if name, engine, err := s.engine(m.WorkspaceID, st); err == nil && name == EngineLocal {
+		if local, ok := engine.(Local); ok {
+			local.Warm()
+		}
 	}
 	reply, err := s.status(r.Context(), m.WorkspaceID)
 	if err != nil {

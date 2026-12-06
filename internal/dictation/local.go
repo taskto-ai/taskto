@@ -82,6 +82,7 @@ func newLocal(s spec, dir, platform string, client *http.Client) *localEngine {
 	return e
 }
 
+func (e *localEngine) Size() int64       { return e.total }
 func (e *localEngine) Model() string     { return e.spec.id }
 func (e *localEngine) Credits() []Credit { return slices.Clone(e.spec.credits) }
 

@@ -722,7 +722,7 @@ that names the setting and never its value, and the screen marks it. If the save
 fail the checks, none of them is used.
 
 **Most limits apply at once, without a restart**: who may create a workspace, the push contact, the
-knowledge base's four size limits and the two storage quotas are handed to the part of the server that
+knowledge base's four size limits, the two storage quotas and the two local speech models are handed to the part of the server that
 uses them the moment the save commits, and the next request, upload or push sees them. `search_vector_cache`
 is saved and waits for a restart ("takes effect after a restart"). **Lowering a limit or a quota removes
 nothing**: what is already stored stays and stays readable. A lower storage quota refuses only a write that
@@ -734,6 +734,18 @@ from the screen**: a file of a versioned kind that is between the new size and t
 at its next upload, and its old versions with it, so a lower size (or a lower maximum file size that lowers
 it, or clearing it to a lower default) is refused with `would_shorten_history`; the host's own flag is not
 held to this. A size saved from the screen is at most 1 PiB.
+
+**Choosing a local speech model** (`dictation_local`, `speech_local`) applies to the next request. A model
+that isn't downloaded yet starts its download when the save commits, the same pinned, sha256-checked download
+a first use starts ([dictation](dictation.md#the-local-model-from-the-screen),
+[speech](speech.md#the-local-voice-from-the-screen)), and the list says the model's size for this
+platform and where its download is, so the operator sees what the choice costs. Each model has one engine
+for as long as the server runs: choosing it again, choosing `off` and then it again, or saving anything else
+never starts a second download. **`off` removes nothing**: the files stay in the cache and a download that
+is running goes on; it only stops the server using the model. A choice saved on the screen whose download
+had not finished when the server stopped is resumed when it starts again (files already checked are kept); a
+model chosen by the host or left at its default is downloaded on first use, as before. A model with no build
+for the server's platform can be chosen and is listed as unavailable, with the platform.
 
 **A change waits for a restart** unless the setting says otherwise. The screen marks a setting
 whose saved value is not the one the running server uses until the server starts again, and a

@@ -3,12 +3,14 @@ package serversettings
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/localmodel"
 	"taskto.ai/taskto/internal/quota"
 )
 
@@ -75,6 +77,7 @@ func TestEverySettingSwitchedOnSaysWhetherItWaitsForARestart(t *testing.T) {
 		Set("workspace_creation", "anyone"), Set("push_contact", "mailto:ops@example.org"), Set("kb_max_file_size", "3GiB"),
 		Set("kb_large_file_size", "60MiB"), Set("kb_max_repo_size", "2GiB"), Set("kb_max_unversioned_size", "30GiB"),
 		Set("storage_quota_workspace", "100GiB"), Set("storage_quota_user", "10GiB"), Set("search_vector_cache", "2GiB"),
+		Set("dictation_local", "whistle"), Set("speech_local", "supertonic"),
 	}
 	if err := s.Update(ctx, w.op, saves); err != nil {
 		t.Fatal(err)
@@ -201,7 +204,8 @@ func TestEverySettingSwitchedOnIsPinnedByTheHostWhateverTheSource(t *testing.T) 
 		"kb_max_file_size": {"-kb-max-file-size", "5GiB"}, "kb_large_file_size": {"-kb-large-file-size", "40MiB"},
 		"kb_max_repo_size": {"-kb-max-repo-size", "3GiB"}, "kb_max_unversioned_size": {"-kb-max-unversioned-size", "40GiB"},
 		"storage_quota_workspace": {"-storage-quota-workspace", "9GiB"}, "storage_quota_user": {"-storage-quota-user", "2GiB"},
-		"search_vector_cache": {"-search-vector-cache", "off"},
+		"search_vector_cache": {"-search-vector-cache", "off"}, "dictation_local": {"-dictation-local", "whistle"},
+		"speech_local": {"-speech-local", "supertonic"},
 	}
 	for name, flag := range flags {
 		w := newWorld(t)
@@ -309,4 +313,123 @@ func TestSubscribersHearOfSavesInTheOrderTheyCommitted(t *testing.T) {
 	if !slices.Equal(heard, []string{"anyone", "off"}) {
 		t.Fatalf("subscribers heard %v", heard)
 	}
+}
+
+type fakeSelector struct {
+	chosen []string
+	models []localmodel.Info
+	warms  int
+}
+
+func (f *fakeSelector) WarmLocal() { f.warms++ }
+
+func (f *fakeSelector) SetLocal(model string)          { f.chosen = append(f.chosen, model) }
+func (f *fakeSelector) LocalModels() []localmodel.Info { return f.models }
+
+func TestASavedSpeechModelReachesItsEngineAndAClearedOneTheDefault(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	dictation, speech := &fakeSelector{}, &fakeSelector{}
+	s.BindLive(Consumers{Dictation: dictation, Speech: speech})
+	ctx := context.Background()
+	if err := s.Update(ctx, w.op, []Change{Set("dictation_local", "whistle"), Set("speech_local", "supertonic")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Update(ctx, w.op, []Change{Set("workspace_creation", "anyone")}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(dictation.chosen, []string{"whistle", "whistle"}) || !slices.Equal(speech.chosen, []string{"supertonic", "supertonic"}) {
+		t.Fatalf("dictation %v speech %v", dictation.chosen, speech.chosen)
+	}
+	if err := s.Update(ctx, w.op, []Change{Clear("dictation_local"), Clear("speech_local")}); err != nil {
+		t.Fatal(err)
+	}
+	if last := dictation.chosen[len(dictation.chosen)-1]; last != "parakeet-v3" {
+		t.Fatalf("a cleared dictation model reached the engine as %q", last)
+	}
+	if last := speech.chosen[len(speech.chosen)-1]; last != "off" {
+		t.Fatalf("a cleared voice reached the engine as %q", last)
+	}
+	if err := s.Update(ctx, w.op, []Change{Set("dictation_local", "off")}); err != nil {
+		t.Fatal(err)
+	}
+	if last := dictation.chosen[len(dictation.chosen)-1]; last != "off" {
+		t.Fatalf("off reached the engine as %q", last)
+	}
+}
+
+func TestAnUnknownSpeechModelOrAPinnedOneNeverReachesAnEngine(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, []string{"-speech-local", "off"}, nil))
+	dictation, speech := &fakeSelector{}, &fakeSelector{}
+	s.BindLive(Consumers{Dictation: dictation, Speech: speech})
+	ctx := context.Background()
+	rows, events := w.rows(), w.events()
+	wantReason(t, s.Update(ctx, w.op, []Change{Set("dictation_local", "parakeet-v4")}), ReasonRejected)
+	wantReason(t, s.Update(ctx, w.op, []Change{Set("dictation_local", "")}), ReasonRejected)
+	wantKind(t, s.Update(ctx, w.op, []Change{Set("speech_local", "supertonic")}), KindPinned)
+	if err := s.Update(ctx, w.member, []Change{Set("dictation_local", "off")}); !errors.Is(err, ErrNotOperator) {
+		t.Fatalf("a member's change: %v", err)
+	}
+	if w.rows() != rows || w.events() != events || len(dictation.chosen) != 0 || len(speech.chosen) != 0 {
+		t.Fatalf("a refused change wrote or reached an engine: %d rows, %d events, %v %v", w.rows(), w.events(), dictation.chosen, speech.chosen)
+	}
+}
+
+func TestTheListSaysEachSpeechModelsSizeAndStateAndNoOtherSettingDoes(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	info := []localmodel.Info{{Model: "whistle", SizeBytes: 16919407, State: "not_downloaded"}, {Model: "parakeet-v3", SizeBytes: 697, State: "ready"}}
+	s.BindLive(Consumers{Dictation: &fakeSelector{models: info}, Speech: &fakeSelector{}})
+	list, err := s.Settings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range list.Settings {
+		switch item.Name {
+		case "dictation_local":
+			if !reflect.DeepEqual(item.Models, info) {
+				t.Fatalf("models = %+v", item.Models)
+			}
+		default:
+			if item.Models != nil {
+				t.Fatalf("%s lists models", item.Name)
+			}
+		}
+	}
+}
+
+func TestOnlyAChoiceTheScreenSavedIsResumedAtStart(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	s := w.production(host(t, nil, nil))
+	dictation, speech := &fakeSelector{}, &fakeSelector{}
+	consumers := Consumers{Dictation: dictation, Speech: speech}
+	s.ResumeSaved(ctx, consumers)
+	if dictation.warms != 0 || speech.warms != 0 {
+		t.Fatal("a default choice was resumed")
+	}
+	if err := s.Update(ctx, w.op, []Change{Set("dictation_local", "whistle")}); err != nil {
+		t.Fatal(err)
+	}
+	s.ResumeSaved(ctx, consumers)
+	if dictation.warms != 1 || speech.warms != 0 {
+		t.Fatalf("a saved choice: %d and %d resumed", dictation.warms, speech.warms)
+	}
+	if err := s.Update(ctx, w.op, []Change{Clear("dictation_local")}); err != nil {
+		t.Fatal(err)
+	}
+	s.ResumeSaved(ctx, consumers)
+	if dictation.warms != 1 {
+		t.Fatal("a cleared choice was resumed")
+	}
+	if err := s.Update(ctx, w.op, []Change{Set("dictation_local", "whistle")}); err != nil {
+		t.Fatal(err)
+	}
+	pinned := w.production(host(t, []string{"-dictation-local", "parakeet-v3"}, nil))
+	pinned.ResumeSaved(ctx, consumers)
+	if dictation.warms != 1 {
+		t.Fatal("a value the host pins, with a saved row under it, was resumed")
+	}
+	s.ResumeSaved(ctx, Consumers{})
 }

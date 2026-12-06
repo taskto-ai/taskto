@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/localmodel"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -35,6 +36,8 @@ type Setting struct {
 	RestartRequired bool   `json:"restart_required"`
 	PendingRestart  bool   `json:"pending_restart"`
 	SavedIgnored    bool   `json:"saved_ignored"`
+
+	Models []localmodel.Info `json:"models,omitempty"`
 }
 
 type List struct {
@@ -59,6 +62,7 @@ type Service struct {
 	mu             sync.RWMutex
 	running        config.Config
 	runningSecrets map[string][]byte
+	selectors      map[string]localmodel.Selector
 }
 
 func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Service, error) {
@@ -216,7 +220,7 @@ func (s *Service) Settings(ctx context.Context) (List, error) {
 func (s *Service) render(rows map[string]row, st state) List {
 	applied := s.appliedSecrets(rows, st)
 	s.mu.RLock()
-	running, runningSecrets := s.running, s.runningSecrets
+	running, runningSecrets, selectors := s.running, s.runningSecrets, s.selectors
 	s.mu.RUnlock()
 
 	out := List{Settings: make([]Setting, 0, len(s.descs))}
@@ -241,6 +245,9 @@ func (s *Service) render(rows map[string]row, st state) List {
 		} else {
 			item.Value = effective(d, st.cfg)
 			item.PendingRestart = d.RestartRequired && effective(d, running) != item.Value
+		}
+		if sel, ok := selectors[d.Name]; ok {
+			item.Models = sel.LocalModels()
 		}
 		out.Settings = append(out.Settings, item)
 	}

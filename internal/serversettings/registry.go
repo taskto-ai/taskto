@@ -22,7 +22,7 @@ const (
 const maxScreenBytes = knowledge.MaxLimit
 
 var liveSettings = strings.Fields(`workspace_creation push_contact kb_max_file_size kb_large_file_size kb_max_repo_size
-	kb_max_unversioned_size storage_quota_workspace storage_quota_user`)
+	kb_max_unversioned_size storage_quota_workspace storage_quota_user dictation_local speech_local`)
 
 var screenSettings = append(slices.Clone(liveSettings), "search_vector_cache")
 

@@ -459,11 +459,17 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer stopIntegrationMessages()
 	var accounts *auth.Service
 	var whiteboards *whiteboard.Service
+	dictationSvc := dictationService(cfg, sqlDB, key, kb)
+	speechSvc := speechService(cfg, sqlDB, key, convs)
+	liveConsumers := serversettings.Consumers{Dictation: dictationSvc, Speech: speechSvc}
+	settings.ResumeSaved(ctx, liveConsumers)
 	handler, err := server.New(version, sqlDB, server.Options{
 		AccountsReady: func(svc *auth.Service) {
 			accounts = svc
 			svc.SetDeletionScheduler(deletions)
-			settings.BindLive(serversettings.Consumers{Knowledge: kb, Quota: quotas, Notifications: notifier, Accounts: svc})
+			consumers := liveConsumers
+			consumers.Knowledge, consumers.Quota, consumers.Notifications, consumers.Accounts = kb, quotas, notifier, svc
+			settings.BindLive(consumers)
 		},
 		Notifications:     notifier,
 		Routines:          routineSvc,
@@ -479,8 +485,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		CLIAccounts:       cliAccounts,
 		Browser:           browsers,
 		Nodes:             pairedComputers,
-		Dictation:         dictationService(cfg, sqlDB, key, kb),
-		Speech:            speechService(cfg, sqlDB, key, convs),
+		Dictation:         dictationSvc,
+		Speech:            speechSvc,
 		Integrations:      integrationSvc,
 		ManagedCredential: managedCredential,
 		ServerSettings:    settings,
@@ -635,8 +641,9 @@ func providerAPI(store *providers.Store, feed *providers.Feed, e providers.Egres
 
 func speechService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, replies speech.Replies) *speech.Service {
 	c := speech.Config{DB: sqlDB, Key: key, Egress: egressOf(cfg).Workspace, Replies: replies}
+	c.NewLocal = func(string) (speech.Engine, error) { return speech.NewLocal(cfg.SpeechCacheDir(), c.Egress), nil }
 	if cfg.LocalSpeech() != "off" {
-		c.Local = speech.NewLocal(cfg.SpeechCacheDir(), c.Egress)
+		c.Local, _ = c.NewLocal(cfg.LocalSpeech())
 	}
 	return speech.New(c)
 }
@@ -646,8 +653,9 @@ func dictationService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, kb *
 		DB: sqlDB, Key: key, Docs: kb, Egress: egressOf(cfg).Workspace,
 		Addons: dictation.DetectAddons(cfg.AddonsDirectory()), Scratch: cfg.DictationCacheDir(),
 	}
+	c.NewLocal = func(model string) (dictation.Local, error) { return dictation.NewLocal(model, cfg.DictationCacheDir()) }
 	if model := cfg.LocalDictation(); model != "off" {
-		local, err := dictation.NewLocal(model, cfg.DictationCacheDir())
+		local, err := c.NewLocal(model)
 		if err != nil {
 			slog.Error("dictation: no local speech model", "err", err)
 		} else {
