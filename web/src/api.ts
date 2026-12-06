@@ -1379,8 +1379,16 @@ export type ServerSetting = {
   restart_required: boolean
   pending_restart: boolean
   saved_ignored: boolean
+  guarded: boolean
 }
 export type ServerSettings = { settings: ServerSetting[] }
+export type ServerSettingsSave = {
+  changes: { name: string; value: string | null }[]
+  password?: string
+  code?: string
+  confirm?: string
+}
+export type MailTestResult = { sent_to: string }
 export type ServerSettingsProxyPreview = {
   peer: string
   address: string

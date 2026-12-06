@@ -6413,6 +6413,7 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas, and the email settings and the SMTP password): their `pending_restart` is never `true` |
 | `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret with `restart_required`, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing. A live secret (the SMTP password) is used at once and is never pending |
 | `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then only the saved network restrictions that pass on their own are used), or a secret's sealed value can't be opened |
+| `guarded` | a change needs the operator's own password and, for a widening, a typed phrase ([guarded settings](#patch-apiworkspacesworkspaceserver-settings)): the screen asks for them before it saves |
 
 The web app's Settings → Server → Server settings draws this list for operators, grouped, with a
 translated word in place of a blank value (*Unlimited*, *Found at start*, *Off*, *None*,
