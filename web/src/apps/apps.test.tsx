@@ -245,7 +245,7 @@ test('an input bound to the list of questions cannot make a delete skip the ques
   expect(sent).toEqual([])
 })
 
-test('after Escape the Delete button has focus again, and pressing it asks again and sends nothing', async () => {
+test('after Escape focus is on the screen, not on the Delete button, and the delete is not sent', async () => {
   const sent: ActionPayload[] = []
   render(<AppView surfaceId="app-1" label="Expenses" transport={deletingTransport(sent)} />)
   await screen.findByText('Coffee')
@@ -254,9 +254,7 @@ test('after Escape the Delete button has focus again, and pressing it asks again
   fireEvent.click(button)
   fireEvent.keyDown(await screen.findByRole('alertdialog'), { key: 'Escape' })
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(document.activeElement).toBe(button)
-  fireEvent.click(button)
-  await screen.findByRole('alertdialog')
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Expenses' })))
   expect(sent).toEqual([])
 })
 
@@ -296,6 +294,66 @@ test('a delete names the revision of the row the person saw, and an add names no
   await waitFor(() => expect(sent).toHaveLength(2))
   expect(sent[0]).toMatchObject({ name: 'delete_expense', expectedRevision: 1 })
   expect(sent[1]).not.toHaveProperty('expectedRevision')
+})
+
+test('an action is sent with the list of questions its screen had when it was pressed', async () => {
+  const asked: (string[] | undefined)[] = []
+  const bare = JSON.parse(JSON.stringify(surface).replace('"_confirm":["delete_expense"],', ''))
+  render(
+    <AppView
+      surfaceId="app-1"
+      label="Expenses"
+      transport={{
+        load: async () => bare,
+        act: async (_action, confirm) => {
+          asked.push(confirm)
+          return afterAdd
+        },
+      }}
+    />,
+  )
+  await screen.findByText('Coffee')
+  const add = async (text: string) => {
+    fireEvent.input(field('Description'), { target: { value: text } })
+    fireEvent.input(field('Amount'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(asked.length).toBeGreaterThan(0))
+  }
+  await add('one')
+  await waitFor(() => expect(asked).toHaveLength(1))
+  await screen.findByText('Lunch')
+  await add('two')
+  await waitFor(() => expect(asked).toHaveLength(2))
+  expect(asked).toEqual([[], ['delete_expense']])
+})
+
+test('a screen told that the app changed meanwhile draws it again and does not send the action twice', async () => {
+  let loads = 0
+  let acts = 0
+  render(
+    <AppView
+      surfaceId="app-1"
+      label="Expenses"
+      transport={{
+        load: async () => {
+          loads++
+          return loads === 1 ? surface : afterAdd
+        },
+        act: async () => {
+          acts++
+          throw new ApiError(409, 'it changed since you read it', { code: 'app_changed' })
+        },
+        asksBefore: () => false,
+      }}
+    />,
+  )
+  await screen.findByText('Coffee')
+  fireEvent.input(field('Description'), { target: { value: 'Lunch' } })
+  fireEvent.input(field('Amount'), { target: { value: '1' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+  await screen.findByRole('alert')
+  await waitFor(() => expect(loads).toBe(2))
+  expect(acts).toBe(1)
 })
 
 test("a conflict is told in the user's language and the screen shows the record as it is now", async () => {
@@ -478,8 +536,8 @@ test("a draft is tried on sample rows the server makes, and its actions never re
   const preview = httpTransport(base, 'draft')
   expect(await preview.load()).toEqual(surface)
   const action = { name: 'add_expense', surfaceId: 'app-1', sourceComponentId: 'add', timestamp: 't', context: {} }
-  expect(await preview.act(action)).toEqual(afterAdd)
-  await preview.act(action)
+  expect(await preview.act(action, ['delete_expense'])).toEqual(afterAdd)
+  await preview.act(action, ['delete_expense'])
   expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
     `POST ${base}/preview`,
     `POST ${base}/preview`,
@@ -490,6 +548,23 @@ test("a draft is tried on sample rows the server makes, and its actions never re
   expect(calls[2].body).toEqual({ rows: grown, action, confirm: ['delete_expense'] })
   await preview.load()
   expect(calls[3].body).toEqual({})
+})
+
+test('each queued tap on a preview carries the list its screen had when it was pressed, whatever an earlier reply says', async () => {
+  const base = '/api/workspaces/1/spaces/2/apps/1'
+  const calls = fakeFetch({
+    [`POST ${base}/preview`]: (call) => ({
+      body: {
+        messages: (call.body as { action?: unknown }).action ? afterAdd : surface,
+        rows: [{ id: 1, revision: 1, data: {} }],
+      },
+    }),
+  })
+  const preview = httpTransport(base, 'draft')
+  const tap = (name: string) => ({ name, surfaceId: 'app-1', sourceComponentId: 'b', timestamp: 't', context: {} })
+  await preview.load()
+  await Promise.all([preview.act(tap('one'), []), preview.act(tap('two'), ['delete_expense'])])
+  expect(calls.slice(1).map((c) => (c.body as { confirm: string[] }).confirm)).toEqual([[], ['delete_expense']])
 })
 
 test('two taps on a preview in quick succession each go on from the rows the other left', async () => {

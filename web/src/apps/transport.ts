@@ -1,6 +1,5 @@
 import type { MessageProcessor } from '@a2ui/web_core/v0_9'
 import { type AppEffect, api, type PreviewReply, type PreviewRow } from '../api'
-import { confirmedBy } from './confirmList'
 import { withOperation } from './operations'
 import type { AppFiles } from './PhotoInput'
 
@@ -8,7 +7,7 @@ export type ActionPayload = Parameters<NonNullable<ConstructorParameters<typeof 
 
 export type AppTransport = {
   load(): Promise<unknown[]>
-  act(action: ActionPayload): Promise<unknown[]>
+  act(action: ActionPayload, confirm?: string[]): Promise<unknown[]>
   asksBefore?(name: string): boolean
   files?: AppFiles
   simulate?(action: ActionPayload): Promise<AppEffect[]>
@@ -18,9 +17,8 @@ export type AppTransport = {
 export function previewTransport(base: string): AppTransport {
   let rows: PreviewRow[] | undefined
   let effects: AppEffect[] = []
-  let confirm: string[] = []
   let queue: Promise<unknown> = Promise.resolve()
-  const step = (action?: ActionPayload, fresh = false): Promise<unknown[]> => {
+  const step = (action?: ActionPayload, fresh = false, confirm: string[] = []): Promise<unknown[]> => {
     const run = queue.then(async () => {
       if (fresh) rows = undefined
       const reply = await api<PreviewReply>(`${base}/preview`, {
@@ -28,7 +26,6 @@ export function previewTransport(base: string): AppTransport {
         body: action && rows ? { rows, action, confirm } : {},
       })
       rows = reply.rows
-      confirm = confirmedBy(reply.messages) ?? confirm
       effects = reply.effects ?? []
       return reply.messages
     })
@@ -37,7 +34,7 @@ export function previewTransport(base: string): AppTransport {
   }
   return {
     load: () => step(undefined, true),
-    act: (action) => step(action),
+    act: (action, confirm) => step(action, false, confirm),
     simulate: async () => effects,
   }
 }

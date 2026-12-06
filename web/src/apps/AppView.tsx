@@ -22,7 +22,7 @@ import './AppView.css'
 import { sameLogin, steps } from '../session'
 import type { ActionPayload, AppTransport } from './transport'
 
-const RECORD_CONFLICT = 'app_record_conflict'
+const RELOADING_CODES = ['app_record_conflict', 'offline_record_changed', 'app_changed']
 
 export function AppView({
   surfaceId,
@@ -60,6 +60,8 @@ export function AppView({
   const unsupported = release ? unsupportedBy(release) : []
   const blocked = unsupported.length > 0
   const [section, setSection] = useState<HTMLElement | null>(null)
+  const sectionRef = useRef<HTMLElement | null>(null)
+  sectionRef.current = section
   const captures = useRef(new SubmitCaptures())
   const dictation = transport.files?.uploads ? workspaceOf(transport.files.base) : null
   const [busy, setBusy] = useState(false)
@@ -108,23 +110,27 @@ export function AppView({
     const askFirst = async (action: ActionPayload) => {
       if (!asksBefore(action)) return true
       const same = sameLogin()
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       const yes = await confirmRef.current({
         title: translate('apps.screen.deleteQuestion'),
         body: translate('apps.explorer.deleteBody'),
         confirmLabel: translate('apps.explorer.deleteConfirm'),
         tone: 'danger',
       })
-      return yes && same()
+      const go = yes && same()
+      if (!go) setTimeout(() => sectionRef.current?.focus(), 0)
+      return go
     }
     const processor = new MessageProcessor<ReactCatalogComponent>(
       [appsCatalog],
       async (action) => {
+        const asked = confirmed
         if (!(await askFirst(action))) return
-        return run(action)
+        return run(action, asked)
       },
       { validationConfig: STRICT_VALIDATION },
     )
-    const run = (action: ActionPayload) =>
+    const run = (action: ActionPayload, asked: string[]) =>
       captures.current.once(action, async () => {
         const s = steps()
         try {
@@ -138,11 +144,11 @@ export function AppView({
           const pressed = withRevision({ ...action, context: prepared.context ?? action.context })
           const at = ask()
           const transport = transportRef.current
-          const answer = await transport.act(pressed).catch(async (e: unknown) => {
+          const answer = await transport.act(pressed, asked).catch(async (e: unknown) => {
             const allow = onAgentConsentRequiredRef.current
             if (!(e instanceof ApiError) || e.code !== 'app_agent_no_consent' || !allow) throw e
             if (!live || !s.ok() || !(await allow()) || !live || !s.ok()) return null
-            return transport.act(pressed)
+            return transport.act(pressed, asked)
           })
           if (answer === null) return
           if (!s.ok()) return
@@ -153,7 +159,7 @@ export function AppView({
         } catch (e) {
           if (!s.ok()) return
           setSimulated(null)
-          if (e instanceof ApiError && (e.code === RECORD_CONFLICT || e.code === 'offline_record_changed')) {
+          if (e instanceof ApiError && RELOADING_CODES.includes(e.code ?? '')) {
             try {
               const at = ask()
               apply(await transportRef.current.load(), at)
@@ -206,7 +212,14 @@ export function AppView({
   return (
     <>
       {confirmDialog}
-      <section className="ui-app" data-frame={frame} aria-label={label} aria-busy={busy || undefined} ref={setSection}>
+      <section
+        className="ui-app"
+        data-frame={frame}
+        aria-label={label}
+        aria-busy={busy || undefined}
+        tabIndex={-1}
+        ref={setSection}
+      >
         <SurfaceSession key={reloadKey} surfaceId={surfaceId} start={startSurface} />
         {error && <Notice tone="danger">{error}</Notice>}
         <AppFilesContext.Provider value={transport.files ?? null}>

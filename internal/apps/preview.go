@@ -163,12 +163,12 @@ func (s *Service) preview(ctx context.Context, sp access.Space, actor Actor, app
 		return PreviewReply{Messages: Surface(surfaceID, def, rows), Rows: previewReply(rows)}, nil
 	}
 
+	if named, ok := def.Actions[req.Action.Name]; ok && named.Kind == ActionDelete && !slices.Contains(req.Confirm, req.Action.Name) {
+		return PreviewReply{}, ErrStale
+	}
 	ch, err := Plan(surfaceID, previewDefinition(def), *req.Action)
 	if err != nil {
 		return PreviewReply{}, err
-	}
-	if ch.Kind == ActionDelete && !slices.Contains(req.Confirm, req.Action.Name) {
-		return PreviewReply{}, ErrStale
 	}
 	if ch.Kind == ActionNavigate {
 		record := map[string]any{}

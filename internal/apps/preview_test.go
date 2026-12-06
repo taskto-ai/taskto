@@ -470,3 +470,15 @@ func TestAPreviewRunsNoDeleteThatItsScreenDidNotAskFor(t *testing.T) {
 	insert := &ClientAction{Name: "add_expense", SurfaceID: SurfaceID(a.ID), Context: map[string]any{"description": "Tea", "amount": "3"}}
 	w.mustPreview(w.alice, s, a, PreviewRequest{Rows: rows, Action: insert})
 }
+
+func TestAPreviewTellsAStaleDeleteBeforeItChecksItsPayload(t *testing.T) {
+	w := newWorld(t)
+	s, a := w.alicePrivate, w.aliceApp
+	rows := w.mustPreview(w.alice, s, a, PreviewRequest{}).Rows
+	remove := &ClientAction{Name: "delete_expense", SurfaceID: SurfaceID(a.ID), Context: map[string]any{"id": float64(1), "amount": "3"}}
+	rec := w.preview(w.alice, s, a, PreviewRequest{Rows: rows, Action: remove})
+	expect(t, rec, http.StatusConflict)
+	if errorCode(t, rec) != "app_changed" {
+		t.Fatalf("a stale delete with the payload of an update = %s", rec.Body)
+	}
+}
