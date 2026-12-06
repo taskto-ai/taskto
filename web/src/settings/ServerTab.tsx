@@ -72,6 +72,14 @@ export function ServerTab({ workspace }: { workspace: number }) {
                       companions={(COMPANIONS[s.name] ?? [])
                         .map((name) => list.find((x) => x.name === name))
                         .filter((x): x is ServerSetting => x?.editable === true)}
+                      ignoredWith={list.filter(
+                        (x) =>
+                          x.group === s.group &&
+                          x.name !== s.name &&
+                          x.saved_ignored &&
+                          x.editable &&
+                          !(COMPANIONS[s.name] ?? []).includes(x.name),
+                      )}
                       workspace={workspace}
                       locked={saving}
                       note={note?.name === s.name ? note : null}
@@ -94,6 +102,7 @@ export function ServerTab({ workspace }: { workspace: number }) {
 function SettingRow({
   setting: s,
   companions,
+  ignoredWith,
   workspace,
   locked,
   note,
@@ -102,6 +111,7 @@ function SettingRow({
 }: {
   setting: ServerSetting
   companions: ServerSetting[]
+  ignoredWith: ServerSetting[]
   workspace: number
   locked: boolean
   note: Note | null
@@ -128,6 +138,7 @@ function SettingRow({
           <SettingEditor
             setting={s}
             companions={companions}
+            ignoredWith={ignoredWith}
             workspace={workspace}
             locked={locked}
             onBusy={onBusy}

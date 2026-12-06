@@ -32,7 +32,8 @@ export function refusalText(e: unknown): string {
 type Failure = { code?: string; text: string; setting?: string }
 
 const draftOf = (m: ServerSetting) => (m.secret ? '' : m.value)
-const changedIn = (m: ServerSetting, draft: string, opened: string) => (m.secret ? draft !== '' : draft !== opened)
+const changedIn = (m: ServerSetting, draft: string, opened: string) =>
+  m.secret ? draft !== '' : draft !== opened && draft.trim() !== opened
 const clearable = (m: ServerSetting) => (m.secret ? m.value === 'set' : m.source === 'screen') || m.saved_ignored
 const nameOf = (t: ReturnType<typeof useT>, m: ServerSetting) =>
   isSettingName(m.name) ? t(`settings.server.names.${m.name}`) : m.name
@@ -97,6 +98,7 @@ function Control({
 export function SettingEditor({
   setting: s,
   companions,
+  ignoredWith,
   workspace,
   locked,
   onBusy,
@@ -105,6 +107,7 @@ export function SettingEditor({
 }: {
   setting: ServerSetting
   companions: ServerSetting[]
+  ignoredWith: ServerSetting[]
   workspace: number
   locked: boolean
   onBusy: (busy: boolean) => void
@@ -127,6 +130,8 @@ export function SettingEditor({
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<Failure | null>(null)
   const guarded = members.some((m) => m.guarded)
+  const withIgnored = members.some((m) => m.saved_ignored)
+  const clearing = withIgnored ? [...members, ...ignoredWith] : members
 
   useEffect(() => {
     form.current?.querySelector<HTMLElement>('select, input')?.focus()
@@ -137,7 +142,7 @@ export function SettingEditor({
     inflight.current = true
     const mine = sameLogin()
     try {
-      const changes = members
+      const changes = (clear ? clearing : members)
         .filter((m) => (clear ? clearable(m) : changedIn(m, drafts[m.name] ?? '', opened[m.name] ?? '')))
         .map((m) => ({
           name: m.name,
@@ -204,6 +209,7 @@ export function SettingEditor({
   const changed = members.some((m) => changedIn(m, drafts[m.name] ?? '', opened[m.name] ?? ''))
   const proven = !guarded || reauth.ready
   const canClear = members.some(clearable)
+  const alsoCleared = withIgnored ? ignoredWith.map((m) => nameOf(t, m)).join(', ') : ''
 
   return (
     <>
@@ -217,6 +223,9 @@ export function SettingEditor({
             onChange={(value) => setDrafts((was) => ({ ...was, [m.name]: value }))}
           />
         ))}
+        {alsoCleared && (
+          <p className="settings-muted">{t('settings.server.clearIgnoredHint', { names: alsoCleared })}</p>
+        )}
         {guarded && (
           <div className="server-edit-prove">
             <p className="settings-muted">{t('settings.server.proveHint')}</p>

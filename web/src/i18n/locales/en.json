@@ -3427,6 +3427,7 @@
       "save": "Save",
       "useDefault": "Use the default",
       "clearSecret": "Remove it",
+      "clearIgnoredHint": "These saved email settings are ignored together, so they are removed together: {names}.",
       "saved": "Saved. It is in use now.",
       "savedRestart": "Saved. It takes effect after the server restarts.",
       "secretHint": "The saved value is never shown. Saving replaces it.",

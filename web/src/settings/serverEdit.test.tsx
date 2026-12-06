@@ -589,6 +589,55 @@ test('an SMTP user and password the server ignores can be cleared together', asy
   })
 })
 
+test('padding a value with spaces is not a change when the server already has that value', async () => {
+  const calls = fakeFetch({ [get]: { body: { settings: [setting({ value: '2GiB' })] } } })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('SMTP server')
+  const row = edit('smtp_host')
+  typeInto(row, 'SMTP server', ' 2GiB ')
+  expect((within(row).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(bodies(calls)).toHaveLength(0)
+})
+
+test('ignored saved email settings are removed together, whichever row clears them', async () => {
+  const ignored = () => ({
+    settings: [
+      setting({ name: 'smtp_username', saved_ignored: true }),
+      setting({ name: 'smtp_password', secret: true, value: 'not set', saved_ignored: true }),
+      setting({ name: 'smtp_port', saved_ignored: true }),
+    ],
+  })
+  for (const [name, button] of [
+    ['smtp_username', 'Remove it'],
+    ['smtp_port', 'Use the default'],
+  ] as const) {
+    const calls = fakeFetch({ [get]: { body: ignored() }, [patch]: { body: { settings: [] } } })
+    render(<ServerTab workspace={1} />)
+    await screen.findByText('SMTP user')
+    const row = edit(name)
+    expect(within(row).getByText(/removed together/)).toBeTruthy()
+    fireEvent.click(within(row).getByRole('button', { name: button }))
+    await waitFor(() => expect(bodies(calls)).toHaveLength(1))
+    expect(bodies(calls)[0]).toEqual({
+      changes: [
+        ...(name === 'smtp_username'
+          ? [
+              { name: 'smtp_username', value: null },
+              { name: 'smtp_password', value: null },
+            ]
+          : [{ name: 'smtp_port', value: null }]),
+        ...(name === 'smtp_username'
+          ? [{ name: 'smtp_port', value: null }]
+          : [
+              { name: 'smtp_username', value: null },
+              { name: 'smtp_password', value: null },
+            ]),
+      ],
+    })
+    cleanup()
+  }
+})
+
 test('while one save is in flight no other row can start one', async () => {
   let answer: (v: { body: unknown }) => void = () => {}
   fakeFetch({

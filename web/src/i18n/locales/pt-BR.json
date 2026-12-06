@@ -3450,6 +3450,7 @@
       "save": "Salvar",
       "useDefault": "Usar o padrão",
       "clearSecret": "Remover",
+      "clearIgnoredHint": "Estas configurações de e-mail salvas são ignoradas em conjunto, então são removidas em conjunto: {names}.",
       "saved": "Salvo. Já está em uso.",
       "savedRestart": "Salvo. Vale depois que o servidor reiniciar.",
       "secretHint": "O valor salvo nunca é mostrado. Salvar o substitui.",
