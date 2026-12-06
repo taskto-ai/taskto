@@ -57,6 +57,17 @@
     padding: var(--space-5) var(--space-4) var(--space-3) var(--space-6);
   }
 
+  .ui-dialog[data-bare] .ui-dialog-header {
+    position: absolute;
+    inset-block-start: var(--space-4);
+    inset-inline-end: var(--space-6);
+    padding: 0;
+  }
+
+  .ui-dialog[data-bare] .ui-dialog-body {
+    padding-block-start: var(--space-4);
+  }
+
   .ui-dialog-titles {
     flex: 1;
     min-inline-size: 0;

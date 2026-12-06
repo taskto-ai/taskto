@@ -12,7 +12,18 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { Content } from './Content'
-import { authorName, type Change, type Commit, encodePath, isMarkdown, isStale, useDoc, useLatest } from './docs'
+import {
+  authorName,
+  type Change,
+  type Commit,
+  type DefaultMessage,
+  defaultMessage,
+  encodePath,
+  isMarkdown,
+  isStale,
+  useDoc,
+  useLatest,
+} from './docs'
 import { useLoadingStatus } from './loading'
 import { Problem } from './Problem'
 import { type DiffAgainst, VersionDiff } from './VersionDiff'
@@ -26,6 +37,21 @@ const CHANGE_LABEL = {
   update: 'knowledge.history.update',
   delete: 'knowledge.history.delete',
 } as const
+
+const DEFAULT_TITLE: Record<
+  DefaultMessage,
+  | 'knowledge.history.created'
+  | 'knowledge.history.edited'
+  | 'knowledge.history.deleted'
+  | 'knowledge.history.restored'
+  | 'knowledge.history.moved'
+> = {
+  create: 'knowledge.history.created',
+  update: 'knowledge.history.edited',
+  delete: 'knowledge.history.deleted',
+  restore: 'knowledge.history.restored',
+  move: 'knowledge.history.moved',
+}
 
 export function History({
   base,
@@ -259,19 +285,18 @@ export function History({
                     time: f.dateTime(c.time),
                   })
                 : t('knowledge.history.by', { name: authorName(c.author, t), time: f.dateTime(c.time) })
+              const changeLabel = t(c.change ? CHANGE_LABEL[c.change] : 'knowledge.history.changed')
+              const standard = c.message ? defaultMessage(c.message, current.path) : null
               const removedVersion = !!c.version && !unversioned && !kept(c) && !isCurrent
               return (
                 <Row
                   key={c.commit}
                   current={c === open?.commit}
                   actionsBelow
-                  title={c.message || t(c.change ? CHANGE_LABEL[c.change] : 'knowledge.history.changed')}
+                  title={standard ? t(DEFAULT_TITLE[standard]) : c.message || changeLabel}
                   detail={
                     <>
-                      {t('knowledge.history.changeBy', {
-                        change: t(c.change ? CHANGE_LABEL[c.change] : 'knowledge.history.changed'),
-                        by,
-                      })}
+                      {standard ? by : t('knowledge.history.changeBy', { change: changeLabel, by })}
                       {removedVersion && (
                         <>
                           <br />

@@ -419,3 +419,44 @@ scenario(
   },
   { touch: true },
 )
+
+scenario(
+  'on a 320px phone the editor’s save-conflict notice keeps both of its buttons inside the screen',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const doc = `/api/workspaces/1/spaces/${space.id}/docs/notes/plan.md`
+    await api(context, 'PUT', doc, { content: '# Plan\n\nFirst version of the plan.' })
+
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.goto('/w/1/knowledge')
+    const tree = page.getByRole('list', { name: 'Documents' })
+    await tree.getByRole('button', { name: /^notes/ }).click()
+    await tree.getByRole('button', { name: /^plan\.md/ }).click()
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    const editor = page.getByLabel('Edit the document')
+    await editor.getByLabel('Text').fill('# Plan\n\nMy version of the plan.')
+
+    const current = await api(context, 'GET', doc)
+    await api(context, 'PUT', doc, { content: '# Plan\n\nTheir version.', base_version: current.version })
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+
+    const overwrite = page.getByRole('button', { name: 'Overwrite with mine' })
+    await overwrite.waitFor()
+    const edges = await page.evaluate(() =>
+      [...document.querySelectorAll('.ui-notice, .ui-notice button')].map((el) => {
+        const r = el.getBoundingClientRect()
+        return { name: el.textContent.trim().slice(0, 20), left: r.left, right: r.right }
+      }),
+    )
+    assert.ok(edges.length >= 3, `the notice and its two buttons were expected: ${JSON.stringify(edges)}`)
+    for (const edge of edges) {
+      assert.ok(edge.left >= 0 && edge.right <= 320 + 0.5, `${edge.name} leaves the screen: ${JSON.stringify(edge)}`)
+    }
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px`)
+  },
+  { touch: true },
+)

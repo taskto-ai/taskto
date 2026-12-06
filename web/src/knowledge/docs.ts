@@ -20,6 +20,22 @@ export type Commit = {
   versioned?: boolean
 }
 
+export type DefaultMessage = 'create' | 'update' | 'delete' | 'restore' | 'move'
+
+export function defaultMessage(message: string, path: string): DefaultMessage | null {
+  if (message === `Create ${path}`) return 'create'
+  if (message === `Update ${path}`) return 'update'
+  if (message === `Delete ${path}`) return 'delete'
+  if (
+    message.startsWith(`Restore ${path} from `) &&
+    /^[0-9a-f]{7}$/.test(message.slice(`Restore ${path} from `.length))
+  )
+    return 'restore'
+  if (message.startsWith(`Move ${path} to `) || (message.startsWith('Move ') && message.endsWith(` to ${path}`)))
+    return 'move'
+  return null
+}
+
 export const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/')
 
 export const isConflict = (e: unknown) => e instanceof ApiError && e.status === 409

@@ -4,6 +4,10 @@
     gap: var(--space-3);
   }
 
+  .palette-input {
+    padding-inline-end: calc(var(--control-md) + var(--space-3));
+  }
+
   .palette-list {
     display: grid;
     gap: var(--space-3);
