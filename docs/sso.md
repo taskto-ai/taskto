@@ -146,6 +146,7 @@ They have the same fields and checks as the file's, with these differences:
   (redirects included) refuse a loopback, private or link-local address. The token endpoint must be on the issuer's origin, apart from
   Google's (`https://oauth2.googleapis.com` for `https://accounts.google.com`). A provider that needs more (a private network, or a token
   endpoint on another host) belongs in the host's file.
+- **The public URL is part of sign-in.** It sets every provider's redirect URI, so once any provider is configured (a providers file, or one saved this way) changing `public_url` takes the operator's password, like saving a provider.
 - **A public URL is needed**, set by the host, to save one; without it at start, saved providers aren't used and the log says so.
 - **Passwords can't be left with no way in:** removing the last provider that opens is refused while passwords are turned off.
 

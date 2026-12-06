@@ -252,3 +252,18 @@ func (s *Service) handleProviderChange(remove bool) http.HandlerFunc {
 		}
 	}
 }
+
+func guardsNow(d Descriptor, providers bool) bool {
+	return d.Guarded || (d.Name == "public_url" && providers)
+}
+
+func (s *Service) providersConfigured(ctx context.Context, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}) (bool, error) {
+	if s.host.SSOProviders != "" {
+		return true, nil
+	}
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM sso_providers`).Scan(&n)
+	return n > 0, err
+}

@@ -158,7 +158,12 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := auth.UserFrom(r.Context())
-	if !s.anyGuarded(req.changes) {
+	guarded, err := s.anyGuarded(r.Context(), req.changes)
+	if err != nil {
+		writeFailure(w, r, err)
+		return
+	}
+	if !guarded {
 		list, err := s.Apply(r.Context(), u.ID, req.changes)
 		if err != nil {
 			writeFailure(w, r, err)
@@ -174,29 +179,34 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var list List
+	var finish func()
 	proof := Proof{Confirm: req.confirm, ConfirmAddress: req.confirmAddress, Request: r}
 	done, err := s.accounts.Reauthenticate(w, r, req.password, req.code, func(ctx context.Context, tx *sql.Tx, user int64) (err error) {
-		list, err = s.ApplyProven(ctx, tx, user, req.changes, proof)
+		list, finish, err = s.ApplyProven(ctx, tx, user, req.changes, proof)
 		return err
 	})
 	switch {
 	case err != nil:
 		writeFailure(w, r, err)
 	case done:
-		s.publishSaved(r.Context())
+		finish()
 		writeList(w, list)
 	}
 }
 
-func (s *Service) anyGuarded(changes []Change) bool {
+func (s *Service) anyGuarded(ctx context.Context, changes []Change) (bool, error) {
+	configured, err := s.providersConfigured(ctx, s.db)
+	if err != nil {
+		return false, err
+	}
 	for _, c := range changes {
 		for _, d := range s.descs {
-			if d.Name == c.Name && d.Guarded {
-				return true
+			if d.Name == c.Name && guardsNow(d, configured) {
+				return true, nil
 			}
 		}
 	}
-	return false
+	return false, nil
 }
 
 func (s *Service) handlePreviewProxies(w http.ResponseWriter, r *http.Request) {

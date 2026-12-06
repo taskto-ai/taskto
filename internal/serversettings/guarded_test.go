@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/config"
 )
 
 func (w *world) proven(s *Service, actor int64, proof Proof, changes ...Change) (List, error) {
@@ -17,13 +19,14 @@ func (w *world) proven(s *Service, actor int64, proof Proof, changes ...Change) 
 		w.t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	list, err := s.ApplyProven(context.Background(), tx, actor, changes, proof)
+	list, finish, err := s.ApplyProven(context.Background(), tx, actor, changes, proof)
 	if err != nil {
 		return List{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		w.t.Fatal(err)
 	}
+	finish()
 	return list, nil
 }
 
@@ -507,5 +510,37 @@ func TestAReservedWordSpelledAsAHostNameIsRefusedAndTheSavedPolicyHolds(t *testi
 	workspace, personal := cfg.Egress()
 	if workspace.IsAny() || personal.IsAny() || workspace.String() != "public" || personal.String() != "public" {
 		t.Fatalf("after the restart: %q %q", workspace, personal)
+	}
+}
+
+func TestAProvenGuardedSaveInstallsAndPublishesOnlyAfterItsCommit(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	var events []string
+	s.OnApply(func(Resolved) (func(), error) {
+		events = append(events, "prepare")
+		return func() { events = append(events, "install") }, nil
+	})
+	s.Subscribe(func(config.Config) { events = append(events, "publish") })
+
+	ctx := context.Background()
+	tx, err := w.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, finish, err := s.ApplyProven(ctx, tx, w.op, []Change{Set("provider_egress_workspace", "public")}, Proof{Request: viaProxy()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(events, ","); got != "prepare" {
+		t.Fatalf("before the commit: %s", got)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	finish()
+	if got := strings.Join(events, ","); got != "prepare,install,publish" {
+		t.Fatalf("after the commit: %s", got)
 	}
 }

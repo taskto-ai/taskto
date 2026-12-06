@@ -324,3 +324,27 @@ func TestEachProviderEventNamesItsActorWorkspaceAndTarget(t *testing.T) {
 		t.Fatalf("%d events", n)
 	}
 }
+
+func TestChangingThePublicURLTakesThePasswordOnceProvidersAreConfigured(t *testing.T) {
+	s, _ := settingsStackWith(t, nil, "public_url")
+	change := changes("public_url", "https://taskto.example.com")
+	if code, got := s.patchSettings(s.alice.cookie, s.one, change); code != http.StatusOK {
+		t.Fatalf("with no providers it needs no password: %d %v", code, got)
+	}
+	s.exec(`DELETE FROM server_settings`)
+	s.exec(`INSERT INTO sso_providers (id, name, issuer, client_id, client_secret, scopes, trust_email, revision, updated_at)
+		VALUES ('idp', 'Idp', 'https://idp.example.com', 'c', x'00', '["openid"]', 0, '00000000000000000000000000000000', 'x')`)
+	rows, events := s.settingRows(), s.settingEvents()
+	if code, got := s.patchSettings(s.alice.cookie, s.one, change); code != http.StatusBadRequest || got["code"] != "current_password_required" {
+		t.Fatalf("%d %v", code, got)
+	}
+	if code, got := s.browser(s.alice.cookie, http.MethodPatch, settingsPath(s.one), withPassword(change, "password", "fake-wrong-password")); code != http.StatusForbidden || got["code"] != "wrong_password" {
+		t.Fatalf("%d %v", code, got)
+	}
+	if s.settingRows() != rows || s.settingEvents() != events {
+		t.Fatal("a refused change wrote")
+	}
+	if code, got := s.browser(s.alice.cookie, http.MethodPatch, settingsPath(s.one), withPassword(change)); code != http.StatusOK {
+		t.Fatalf("with the password: %d %v", code, got)
+	}
+}

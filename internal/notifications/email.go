@@ -508,6 +508,34 @@ func (s *Service) digestPlanIn(ctx context.Context, tx *sql.Tx, job schedule.Job
 	return p, err == nil, err
 }
 
+func (s *Service) finishSubmittedDigest(ctx context.Context, job schedule.Job) error {
+	key := "digest:" + job.Occurrence()
+	var upto int64
+	found := false
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		var state string
+		err := tx.QueryRowContext(ctx, `SELECT state, upto FROM notification_email_ledger WHERE key = ?`, key).Scan(&state, &upto)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		switch state {
+		case ledgerSending:
+			_, err = tx.ExecContext(ctx, `UPDATE notification_email_ledger SET state = ?, updated_at = ? WHERE key = ?`, ledgerUnknown, s.now(), key)
+			found = err == nil
+		case ledgerSent, ledgerUnknown:
+			found = true
+		}
+		return err
+	})
+	if err != nil || !found {
+		return err
+	}
+	return s.advanceDigest(ctx, job, upto)
+}
+
 func (s *Service) advanceDigest(ctx context.Context, job schedule.Job, upto int64) error {
 	return advanceDigestIn(context.WithoutCancel(ctx), s.db, job, upto)
 }
@@ -559,8 +587,11 @@ func (s *Service) digestNext(ctx context.Context, job schedule.Job) error {
 
 func (s *Service) digestOnce(ctx context.Context, job schedule.Job) error {
 	plan, ok, err := s.digestPlanFor(ctx, job)
-	if err != nil || !ok {
+	if err != nil {
 		return err
+	}
+	if !ok {
+		return s.finishSubmittedDigest(ctx, job)
 	}
 	key := "digest:" + job.Occurrence()
 	got, covered, err := s.reserve(ctx, job.UserID, key, "digest", plan.upto)
@@ -601,6 +632,9 @@ func (s *Service) digestOnce(ctx context.Context, job schedule.Job) error {
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, emailSendTimeout)
 	defer cancel()
+	if s.beforeSend != nil {
+		s.beforeSend()
+	}
 	res := submitted(s.mail.SendTemplate(sendCtx, plan.address, plan.locale, "digest", map[string]string{
 		"count":      strconv.Itoa(plan.count),
 		"action_url": s.publicURL + "/w/" + strconv.FormatInt(job.WorkspaceID, 10) + "/notifications",
@@ -765,6 +799,9 @@ func (s *Service) runEmail(ctx context.Context, d emailDelivery) error {
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, emailSendTimeout)
 	defer cancel()
+	if s.beforeSend != nil {
+		s.beforeSend()
+	}
 	res := submitted(s.mail.SendTemplate(sendCtx, target.address, target.locale, "notification_"+target.kind, map[string]string{
 		"action_url": s.publicURL + "/notification/" + strconv.FormatInt(d.notificationID, 10),
 	}))
