@@ -132,7 +132,7 @@ export function Editor({
         </Notice>
       )}
       {error && <Notice tone="danger">{error}</Notice>}
-      <div className="kb-actions">
+      <div className="kb-actions kb-editor-actions">
         <Button type="submit" variant="primary" loading={busy} disabled={busy || conflict !== null}>
           {t('knowledge.editor.save')}
         </Button>

@@ -419,3 +419,56 @@ scenario(
   },
   { touch: true },
 )
+
+scenario(
+  'on a phone the editor’s Save and Cancel stay inside the screen and the list keeps the page gutter',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    await page.getByRole('link', { name: 'Knowledge base' }).click()
+    await page.getByText('No documents in this space yet.').waitFor()
+    await page.getByRole('button', { name: 'New', exact: true }).first().click()
+    await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await page.getByLabel('Edit the document').getByLabel('Text').fill('# Plan\n\nFirst version of the plan.')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByText('First version of the plan.').waitFor()
+
+    await page.setViewportSize({ width: 390, height: 664 })
+    await page.goto('/w/1/knowledge')
+    const gutter = 16
+    const width = 390
+    for (const control of [
+      page.getByRole('heading', { name: 'Knowledge base' }),
+      page.getByRole('button', { name: 'New', exact: true }).first(),
+      page.getByRole('searchbox').first(),
+    ]) {
+      const box = await control.boundingBox()
+      assert.ok(box, 'a control of the document list has no box')
+      assert.ok(box.x >= gutter - 0.5, `a control of the list starts ${box.x}px from the edge, not ${gutter}`)
+      assert.ok(
+        box.x + box.width <= width - gutter + 0.5,
+        `a control of the list ends ${width - box.x - box.width}px from the edge, not ${gutter}`,
+      )
+    }
+
+    const tree = page.getByRole('list', { name: 'Documents' })
+    await tree.getByRole('button', { name: /^notes/ }).click()
+    await tree.getByRole('button', { name: /^plan\.md/ }).click()
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    const editor = page.getByLabel('Edit the document')
+    await editor.getByLabel('Text').fill(Array.from({ length: 80 }, (_, i) => `line ${i}`).join('\n'))
+    const height = page.viewportSize().height
+    for (const name of ['Save', 'Cancel']) {
+      const button = editor.getByRole('button', { name, exact: true })
+      await button.waitFor()
+      const box = await button.boundingBox()
+      assert.ok(box, `${name} has no box`)
+      assert.ok(
+        box.y >= 0 && box.y + box.height <= height + 0.5,
+        `${name} is out of the screen: ${Math.round(box.y + box.height)} of ${height}`,
+      )
+    }
+  },
+  { touch: true },
+)
