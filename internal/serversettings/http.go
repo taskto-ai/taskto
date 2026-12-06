@@ -197,7 +197,7 @@ func (s *Service) handlePreviewProxies(w http.ResponseWriter, r *http.Request) {
 	}
 	top, err := exactObject(data, "value")
 	var value string
-	if err != nil || json.Unmarshal(top["value"], &value) != nil {
+	if err != nil || bytes.Equal(top["value"], []byte("null")) || json.Unmarshal(top["value"], &value) != nil {
 		badBody(w)
 		return
 	}

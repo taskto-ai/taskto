@@ -366,3 +366,23 @@ func TestAGuardedChangeNeedsTheSecondStepOfAnOperatorWhoHasOne(t *testing.T) {
 		t.Errorf("a recovery code used twice: %d %v", code, got)
 	}
 }
+
+func TestThePreviewBodyIsAnObjectWithOneStringValue(t *testing.T) {
+	s, _ := settingsStackWith(t, nil, writableSettings...)
+	path := settingsPath(s.one) + "/preview/trusted-proxies"
+	for name, body := range map[string]any{
+		"null":         map[string]any{"value": nil},
+		"a number":     map[string]any{"value": 7},
+		"a list":       map[string]any{"value": []string{"192.0.2.0/24"}},
+		"no value":     map[string]any{},
+		"another name": map[string]any{"value": "", "extra": 1},
+	} {
+		rec := s.request(http.MethodPost, path, body, sameOrigin(s.alice.cookie))
+		if got := decode(rec); rec.Code != http.StatusBadRequest || got["code"] != "invalid_json" {
+			t.Errorf("%s: %d %v", name, rec.Code, got)
+		}
+	}
+	if rec := s.request(http.MethodPost, path, map[string]any{"value": ""}, sameOrigin(s.alice.cookie)); rec.Code != http.StatusOK {
+		t.Errorf("an empty list: %d %s", rec.Code, rec.Body)
+	}
+}

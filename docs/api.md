@@ -6421,9 +6421,10 @@ a batch that holds one of them also carries, at the top level of the body:
 - `confirm_address` is the address the server would read for this very request under the new `trusted_proxies`
   ([the preview](#post-apiworkspacesworkspaceserver-settingspreviewtrusted-proxies)); a different one is
   refused, and so is a list that trusts the request's peer but finds no forwarded address behind it.
-  Clearing the list carries it too: with no proxy trusted the address is the peer's own. A list's
-  ranges that together cover what the old list covered (two adjoining halves saved as the whole) trust
-  nothing new and need no phrase.
+  Clearing the list carries it too: with no proxy trusted the address is the peer's own. The phrase is
+  needed only when the new list trusts an address the old list, taken as a whole, did not cover: a list
+  whose every address the old one already covered (two adjoining halves saved as the whole, or a part of
+  the old list) needs none, and a wider one does.
 - A provider egress policy (`provider_egress_workspace`, `provider_egress_personal`) holds at most 256
   entries, the most the agent runtime reads; a longer one is `server_setting_invalid` `rejected`.
 

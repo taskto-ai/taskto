@@ -43,7 +43,7 @@ func TestWidensMeasuresNewlyReachableDestinations(t *testing.T) {
 		{"two ends of a unique-local range to the whole range", "fc00::/10,fdc0::/10", "fc00::/7", true},
 		{"two ends of a range to both ends again", "10.0.0.0/10,10.192.0.0/10", "10.0.0.0/10,10.192.0.0/10", false},
 		{"a gap inside a private range closed from a larger old list", "10.0.0.0/9,10.192.0.0/10", "10.0.0.0/9,10.128.0.0/10,10.192.0.0/10", true},
-		{"a gap inside the NAT64 form of a private range", "64:ff9b::a00:0/106,64:ff9b::a00:c000/106", "64:ff9b::a00:0/104", true},
+		{"a gap inside the NAT64 form of a private range", "64:ff9b::a00:0/106,64:ff9b::ac0:0/106", "64:ff9b::a00:0/104", true},
 	}
 	for _, tt := range tests {
 		if got := Widens(MustParse(tt.old), MustParse(tt.next)); got != tt.want {
