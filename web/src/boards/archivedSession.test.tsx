@@ -153,3 +153,46 @@ test('an archived list asked under the previous login is not shown when another 
   await waitFor(() => expect(within(archived).getByText('No archived cards.')).toBeTruthy())
   expect(within(archived).queryByText('First private plan')).toBeNull()
 })
+
+test('an archived list asked again after a newer login never carries another account’s list before this tab hears the switch', async () => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let me: Me = first
+  let archivedAsked = 0
+  const calls = fakeFetch({
+    'GET /api/setup': { body: { needed: false } },
+    'GET /api/me': () => ({ body: me }),
+    'GET /api/workspaces/1/spaces': { body: { spaces: [space] } },
+    [`GET ${B}`]: { body: { boards: [board] } },
+    [`GET ${C}`]: { body: { cards: [] } },
+    [`GET ${C}?column=archived`]: async (call) => {
+      if (++archivedAsked === 1) {
+        await gate
+        return { body: { cards: [archivedCard] } }
+      }
+      const expected = call.headers['x-taskto-expected-user']
+      if (expected && expected !== String(me.user.id)) {
+        return { status: 409, body: { code: 'session_account_changed' } }
+      }
+      return { body: { cards: [{ ...archivedCard, id: 8, title: 'Second session plan' }] } }
+    },
+  })
+  render(<App />)
+  const filters = await screen.findByRole('group', { name: 'Filter the cards' })
+  expect(browserLogin()).toMatchObject({ user: 1, session: 's1' })
+  fireEvent.click(within(filters).getByRole('checkbox', { name: 'Show archived cards' }))
+  const asked = () => calls.find((call) => call.path === `${C}?column=archived`)
+  await waitFor(() => expect(asked()).toBeDefined())
+  me = second
+  expect(rememberLogin(2, 's2')).toBe('ok')
+  expect(browserLogin()).toMatchObject({ user: 2, session: 's2' })
+  expect(screen.getByRole('button', { name: /^Account: First/ })).toBeTruthy()
+  await act(async () => {
+    release()
+    await asked()?.read
+  })
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.queryByText('Second session plan')).toBeNull()
+})

@@ -1,9 +1,9 @@
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { api, type Card, type Space } from '../api'
+import { api, type Card, forAccount, type Space } from '../api'
 import { placeholders } from '../byPlace'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { sameLogin } from '../session'
+import { sameLogin, sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { focusables } from '../ui/layers'
 import { Notice } from '../ui/Notice'
@@ -19,9 +19,12 @@ import { useToday } from './due'
 import { boardFilter } from './filters'
 import { focusLost } from './focus'
 
-function readArchived(url: string): Promise<Card[]> {
+function readArchived(url: string, account = sessionUser()): Promise<Card[]> {
   const same = sameLogin()
-  return api<{ cards: Card[] }>(`${url}?column=archived`).then((r) => (same() ? r.cards : readArchived(url)))
+  const headers = account === null ? undefined : forAccount(account)
+  return api<{ cards: Card[] }>(`${url}?column=archived`, { headers }).then((r) =>
+    same() ? r.cards : readArchived(url, account),
+  )
 }
 
 export function BoardView({
