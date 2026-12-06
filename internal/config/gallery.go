@@ -31,7 +31,11 @@ func setAppGalleryURL(c *Config, v string) error {
 	if u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" {
 		return errors.New("want an https URL with no credentials, query or fragment")
 	}
-	c.AppGalleryURL = strings.TrimRight(u.String(), "/")
+	stored := strings.TrimRight(u.String(), "/")
+	if len(stored) > MaxAppGalleryURLLength {
+		return errors.New("want an https URL of at most 2048 characters once escaped")
+	}
+	c.AppGalleryURL = stored
 	return nil
 }
 

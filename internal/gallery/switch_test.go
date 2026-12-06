@@ -197,3 +197,35 @@ func TestAnAddressKeepsItsFloorWhateverItsSpelling(t *testing.T) {
 		t.Fatalf("a service for the same address spelled another way: %v", err)
 	}
 }
+
+func TestACanonicalAddressKeepsWhatIsCaseSensitive(t *testing.T) {
+	for address, want := range map[string]string{
+		"https://Gallery.Example.org/Apps/./Core/":     "https://gallery.example.org/Apps/Core",
+		"HTTPS://gallery.example.org:8443/a/../b":      "https://gallery.example.org:8443/b",
+		"https://[fe80::1%25GalleryLan]:8443/Gallery/": "https://[fe80::1%25GalleryLan]:8443/Gallery",
+		"https://[FE80::1%25GalleryLan]/g":             "https://[fe80::1%25GalleryLan]/g",
+	} {
+		if got := canonicalAddress(address); got != want {
+			t.Errorf("%s: %s, want %s", address, got, want)
+		}
+	}
+}
+
+func TestACatalogStoredUnderAnotherSpellingOfTheAddressKeepsItsFloor(t *testing.T) {
+	f := newFixture(t)
+	f.publish(10, "crm")
+	f.mustRefresh()
+	lower := Verified{Sequence: 4, SHA256: strings.Repeat("c", 64)}
+	for name, tt := range map[string]struct{ stored, candidate string }{
+		"a dot segment kept in the stored address": {f.srv.URL + "/gallery/.", f.srv.URL + "/gallery"},
+		"capitals in the stored host":              {"https://Gallery.Example.org/g/", "https://gallery.example.org/g"},
+		"capitals in the candidate host":           {"https://gallery.example.org/g", "https://GALLERY.example.org/g/."},
+	} {
+		if _, err := f.db.Exec(`UPDATE gallery_state SET gallery_url = ?`, tt.stored); err != nil {
+			t.Fatal(err)
+		}
+		if err := CheckSwitchFloor(context.Background(), f.db, tt.candidate, lower); CodeOf(err) != CodeRollback {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

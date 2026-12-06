@@ -264,3 +264,14 @@ func TestAGalleryAddressTooLongToStageIsRefusedBeforeAnyRequest(t *testing.T) {
 		t.Fatalf("a gallery address of 2078 characters: HTTP %d %v, %d probes", code, body, p.calls.Load())
 	}
 }
+
+func TestAGalleryAddressThatGrowsPastTheLimitOnceEscapedIsRefusedBeforeAnyRequest(t *testing.T) {
+	p := &probes{}
+	s := settingsGalleryStack(t, nil, p)
+	address := "https://gallery.example.org/" + strings.Repeat("a ", 566)
+	patch := changes("app_gallery_url", address, "app_gallery_key", settingsGalleryKey(t))
+	code, body := s.browser(s.alice.cookie, http.MethodPatch, settingsPath(s.one), withPassword(patch))
+	if code != http.StatusBadRequest || body["code"] != "server_setting_invalid" || p.calls.Load() != 0 {
+		t.Fatalf("a gallery address that is 1160 characters and 2292 once escaped: HTTP %d %v, %d probes", code, body, p.calls.Load())
+	}
+}

@@ -102,13 +102,21 @@ func (s *Service) consumeActivated(ctx context.Context, x execer) error {
 	return err
 }
 
+func lowerHost(host string) string {
+	name, zone, scoped := strings.Cut(host, "%")
+	if !scoped {
+		return strings.ToLower(host)
+	}
+	return strings.ToLower(name) + "%" + zone
+}
+
 func canonicalAddress(address string) string {
 	u, err := url.Parse(strings.TrimSpace(address))
 	if err != nil || u.Host == "" {
 		return strings.TrimRight(address, "/")
 	}
 	u.Scheme = strings.ToLower(u.Scheme)
-	u.Host = strings.ToLower(u.Host)
+	u.Host = lowerHost(u.Host)
 	cleaned := u.JoinPath()
 	return strings.TrimRight(cleaned.String(), "/")
 }

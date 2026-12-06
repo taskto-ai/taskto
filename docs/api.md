@@ -6492,7 +6492,10 @@ not verify is `400` `server_setting_gallery_unverified` and nothing is saved, so
 use stay as they were. The write then checks again, inside its transaction, the operator, the pins, the
 phrase, that the three settings are the ones that were checked, that the catalog has not expired and
 that it is not older than the catalog the server already trusts from **the same gallery**
-(the same address, with other keys or another policy included): a different address may start from a lower
+(the same address, with other keys or another policy included; a trailing slash, a `.` or `..` segment and
+capitals in the host name are the same address, while an IPv6 zone name keeps its case, and an address is
+at most 2048 characters as the server stores it, with its escapes, or it is `server_setting_invalid`
+`rejected` before anything is fetched): a different address may start from a lower
 sequence, and the lower number applies from then on. The password and a second-step code are used for both
 steps; a code that runs out while the catalog is fetched is refused as any wrong one, and the same request
 can be sent again. The checked catalog (its sequence, hash and expiry, not its files) is staged with the
