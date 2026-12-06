@@ -131,7 +131,7 @@ func TestASizeFromTheScreenHasACeilingAndAHostValueDoesNot(t *testing.T) {
 	w := newWorld(t)
 	s := w.production(host(t, nil, nil))
 	ctx := context.Background()
-	for _, name := range sizeSettings {
+	for _, name := range append(slices.Clone(sizeSettings), "search_vector_cache") {
 		rows := w.rows()
 		wantReason(t, s.Update(ctx, w.op, []Change{Set(name, "1025TiB")}), ReasonRejected)
 		wantReason(t, s.Update(ctx, w.op, []Change{Set(name, "1048577GiB")}), ReasonTooBig)
@@ -146,6 +146,52 @@ func TestASizeFromTheScreenHasACeilingAndAHostValueDoesNot(t *testing.T) {
 	pinned := w.production(host(t, []string{"-kb-max-repo-size", "9223372036854775807"}, nil))
 	if got := find(t, pinned, "kb_max_repo_size"); got.Source != SourceHost || got.Editable {
 		t.Fatalf("a host's own value: %+v", got)
+	}
+}
+
+func TestAPinnedKnowledgeLimitIsShownAsTheServerWillUseIt(t *testing.T) {
+	w := newWorld(t)
+	flags := []string{"-kb-max-file-size", "9223372036854775807", "-kb-large-file-size", "9223372036854775807",
+		"-kb-max-repo-size", "9223372036854775807", "-kb-max-unversioned-size", "9223372036854775807"}
+	s := w.production(host(t, flags, nil))
+	ceiling := config.FormatSize(knowledge.MaxLimit)
+	for _, name := range []string{"kb_max_file_size", "kb_large_file_size", "kb_max_repo_size", "kb_max_unversioned_size"} {
+		if got := find(t, s, name); got.Value != ceiling {
+			t.Fatalf("%s shows %q, the store uses %q", name, got.Value, ceiling)
+		}
+	}
+}
+
+func TestACanceledSaveEndsWhileAnEarlierSaveIsStillBeingAnnounced(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	inFirst, releaseFirst := make(chan struct{}), make(chan struct{})
+	calls := 0
+	s.Subscribe(func(config.Config) {
+		calls++
+		if calls == 1 {
+			close(inFirst)
+			<-releaseFirst
+		}
+	})
+	first := make(chan error, 1)
+	go func() { first <- s.Update(context.Background(), w.op, []Change{Set("workspace_creation", "anyone")}) }()
+	<-inFirst
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	second := make(chan error, 1)
+	go func() { second <- s.Update(ctx, w.op, []Change{Set("workspace_creation", "off")}) }()
+	select {
+	case err := <-second:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("a canceled save ended with %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("a canceled save was still waiting behind an earlier one")
+	}
+	close(releaseFirst)
+	if err := <-first; err != nil {
+		t.Fatal(err)
 	}
 }
 

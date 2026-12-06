@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -101,4 +103,19 @@ func TestLimitsChangeSafelyBesideWrites(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+func TestARawUploadRefusedAtItsCapNamesThatCapWhenTheLimitIsRaisedWhileItIsRead(t *testing.T) {
+	w := newWorld(t, Options{MaxFileSize: 100})
+	raise := &raisesOnRead{
+		r:     strings.NewReader(strings.Repeat("x", 200)),
+		raise: func() { w.e.store.SetLimits(Options{MaxFileSize: 1000}) },
+	}
+	r := httptest.NewRequest(http.MethodPut, spacePath(w.team, "/docs/board.whiteboard.json"), raise)
+	r.Header.Set("Content-Type", "application/octet-stream")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.AddCookie(w.alice.cookie)
+	rec := httptest.NewRecorder()
+	w.e.h.ServeHTTP(rec, r)
+	expectCode(t, rec, http.StatusRequestEntityTooLarge, "file_too_large", map[string]any{"path": "board.whiteboard.json", "max": float64(100)})
 }

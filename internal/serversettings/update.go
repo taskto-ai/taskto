@@ -71,8 +71,12 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 }
 
 func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (List, error) {
-	s.applyMu.Lock()
-	defer s.applyMu.Unlock()
+	select {
+	case s.apply <- struct{}{}:
+		defer func() { <-s.apply }()
+	case <-ctx.Done():
+		return List{}, ctx.Err()
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return List{}, err

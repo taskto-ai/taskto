@@ -182,11 +182,12 @@ func (s *Store) handlePutRaw(w http.ResponseWriter, r *http.Request, sp access.S
 			return
 		}
 	}
-	body := http.MaxBytesReader(w, r.Body, s.limits().MaxFileSize+1)
+	maxFile := s.limits().MaxFileSize
+	body := http.MaxBytesReader(w, r.Body, maxFile+1)
 	res, err := s.PutFile(r.Context(), sp, name, body, q.Get("base_version"), who, q.Get("message"))
 	if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
-		err = errorf(apierr.CodeFileTooLarge, apierr.Params{"path": name, "max": s.limits().MaxFileSize},
-			"%w: %s is over %d bytes", ErrTooLarge, name, s.limits().MaxFileSize)
+		err = errorf(apierr.CodeFileTooLarge, apierr.Params{"path": name, "max": maxFile},
+			"%w: %s is over %d bytes", ErrTooLarge, name, maxFile)
 	}
 	if err != nil {
 		fail(w, r, err)

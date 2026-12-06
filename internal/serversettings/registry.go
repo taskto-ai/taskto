@@ -26,8 +26,10 @@ var liveSettings = strings.Fields(`workspace_creation push_contact kb_max_file_s
 
 var screenSettings = append(slices.Clone(liveSettings), "search_vector_cache")
 
-var sizeSettings = strings.Fields(`kb_max_file_size kb_large_file_size kb_max_repo_size kb_max_unversioned_size
-	storage_quota_workspace storage_quota_user`)
+var knowledgeSizeSettings = strings.Fields(`kb_max_file_size kb_large_file_size kb_max_repo_size kb_max_unversioned_size`)
+
+var sizeSettings = append(slices.Clone(knowledgeSizeSettings), strings.Fields(`storage_quota_workspace storage_quota_user
+	search_vector_cache`)...)
 
 type Descriptor struct {
 	Name            string

@@ -2,6 +2,7 @@ package serversettings
 
 import (
 	"cmp"
+	"slices"
 
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/knowledge"
@@ -30,7 +31,7 @@ var consumerValues = map[string]func(config.Config) string{
 }
 
 func largeFileThreshold(c config.Config) int64 {
-	return min(cmp.Or(c.KBLargeFileSize, knowledge.DefaultLargeFileSize), cmp.Or(c.KBMaxFileSize, knowledge.DefaultMaxFileSize))
+	return min(cmp.Or(c.KBLargeFileSize, knowledge.DefaultLargeFileSize), cmp.Or(c.KBMaxFileSize, knowledge.DefaultMaxFileSize), knowledge.MaxLimit)
 }
 
 func sizeSetting(c config.Config, name string) int64 {
@@ -47,6 +48,8 @@ func sizeSetting(c config.Config, name string) int64 {
 		return c.StorageQuotaWorkspace
 	case "storage_quota_user":
 		return c.StorageQuotaUser
+	case "search_vector_cache":
+		return c.SearchVectorCache
 	}
 	return 0
 }
@@ -54,6 +57,9 @@ func sizeSetting(c config.Config, name string) int64 {
 func effective(d Descriptor, cfg config.Config) string {
 	if value, ok := consumerValues[d.Name]; ok {
 		return value(cfg)
+	}
+	if slices.Contains(knowledgeSizeSettings, d.Name) && sizeSetting(cfg, d.Name) > knowledge.MaxLimit {
+		return config.FormatSize(knowledge.MaxLimit)
 	}
 	value, _ := cfg.Value(d.Flag)
 	return cmp.Or(value, consumerDefaults[d.Name])
