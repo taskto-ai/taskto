@@ -471,3 +471,54 @@ test('a saved name for the same account but another login is ignored by the shel
   expect(delivered).not.toHaveBeenCalled()
   expect(menuName().getByText('Maria')).toBeTruthy()
 })
+
+test('an older answer held back until after a read showed the newer name does not bring the older name back', async () => {
+  window.history.replaceState(null, '', '/w/1/settings/profile')
+  const releases: (() => void)[] = []
+  const names = ['Maria Silva', 'Maria Santos']
+  let calls = 0
+  fakeFetch({
+    ...quiet,
+    'PUT /api/workspaces/1/search/settings': adminRefusal,
+    'GET /api/me': { body: { ...demotedMe, user: { ...demotedMe.user, name: 'Maria Santos' } } },
+    'PATCH /api/me': async () => {
+      const mine = names[calls]
+      calls += 1
+      await new Promise<void>((resolve) => releases.push(resolve))
+      return { body: { ...adminMe, user: { ...adminMe.user, name: mine } } }
+    },
+  })
+  render(<Holder first={adminMe} onMe={() => undefined} />)
+  fireEvent.change(await screen.findByLabelText(/Display name/), { target: { value: 'Maria Silva' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await waitFor(() => expect(calls).toBe(1))
+  fireEvent.click(screen.getByRole('link', { name: 'Password' }))
+  await screen.findByLabelText('Current password')
+  fireEvent.click(screen.getByRole('link', { name: 'Profile' }))
+  fireEvent.change(await screen.findByLabelText(/Display name/), { target: { value: 'Maria Santos' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await waitFor(() => expect(calls).toBe(2))
+  await act(async () => {
+    await refuseOnce()
+  })
+  await waitFor(() => expect(menuName().getByText('Maria Santos')).toBeTruthy())
+
+  await act(async () => releases[0]())
+  await act(async () => {})
+
+  expect(menuName().getByText('Maria Santos')).toBeTruthy()
+})
+
+test('a reply made under another login than the form was opened with is not applied to the shell', async () => {
+  rememberLogin(1, 'first', 1)
+  window.history.replaceState(null, '', '/w/1/settings/profile')
+  fakeFetch({ ...quiet, 'PATCH /api/me': { body: { ...signedInRenamed, session: 'replacement-login' } } })
+  const delivered = vi.fn()
+  render(<Holder first={signedIn} onMe={delivered} />)
+  fireEvent.change(await screen.findByLabelText(/Display name/), { target: { value: 'Maria Silva' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await screen.findByText('Your name is saved.')
+
+  expect(delivered).not.toHaveBeenCalled()
+  expect(menuName().getByText('Maria')).toBeTruthy()
+})

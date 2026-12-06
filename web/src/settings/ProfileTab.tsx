@@ -46,7 +46,7 @@ export function ProfileTab({ user, session, name: current }: { user: number; ses
       const me = await api<Me>('/api/me', { method: 'PATCH', body: { name: sent } })
       stored = me.user.name
       if (same() && loginIsCurrent(user, session)) {
-        const change: NameChange = { user, session, name: stored, stamp }
+        const change: NameChange = { user, session: me.session, name: stored, stamp }
         window.dispatchEvent(new CustomEvent(ME_CHANGED, { detail: change }))
       }
     })

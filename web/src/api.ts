@@ -46,6 +46,7 @@ export type NameChange = { user: number; session?: string; name: string; stamp: 
 
 let nameStamps = 0
 export const nextNameStamp = () => ++nameStamps
+export const newestNameStamp = () => nameStamps
 
 const WORKSPACE_CHANGE = /^\/api\/workspaces\/(\d+)(?:\/(?!spaces\/)[^?]*)?(?:\?.*)?$/
 
