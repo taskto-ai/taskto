@@ -43,6 +43,7 @@ func Roots() []Root {
 	return []Root{
 		root[speech.Status]("SpeechStatus"),
 		root[serversettings.List]("ServerSettings"),
+		root[serversettings.Preview]("ServerSettingsProxyPreview"),
 		root[auth.Me]("Me"),
 		root[auth.Membership]("Workspace"),
 		root[auth.Member]("Member"),

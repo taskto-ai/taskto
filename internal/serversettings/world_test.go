@@ -92,7 +92,7 @@ func host(t *testing.T, args []string, env map[string]string) config.Config {
 func editable(names ...string) []Descriptor {
 	descs := Registry()
 	for i := range descs {
-		descs[i].Editable = slices.Contains(names, descs[i].Name)
+		descs[i].Editable = descs[i].Guarded || slices.Contains(names, descs[i].Name)
 		descs[i].RestartRequired = true
 	}
 	return descs

@@ -703,7 +703,7 @@ limits and retention, network, and host. A setting that has no fixed value shows
 of one: *Unlimited* for the two storage quotas, *Found at start* for what the server looks up
 when it starts (the agent runtime's entry point, Chromium, the CLI proxy's address and URL),
 *Off* where blank means the feature is off, *None* and *Not set* otherwise. The README's table
-says, for each setting, whether the screen can change it: `yes`, `not yet`, or `never`.
+says, for each setting, whether the screen can change it: `yes`, `not yet`, or `never`. Until the screen's controls arrive, the guarded ones are changed through [the API](api.md#patch-apiworkspacesworkspaceserver-settings).
 
 **The host wins.** A value set by a flag, an environment variable or the config file is pinned: the
 screen shows it as set on the host, with which of the three set it, and can't change it. A value
@@ -766,6 +766,22 @@ its value. A secret whose sealed value can't be opened (a restored database with
 **Every change is an [audit event](audit.md)**, `server_setting_changed`, in the setup workspace:
 who, which setting and, for a setting whose values are numbers, sizes or words of a fixed list,
 the value before and after; for text a person types and for a secret, only that it changed.
+
+**The network group is guarded.** `trusted_proxies`, `provider_egress_workspace`,
+`provider_egress_personal` and `integration_egress` can be changed from the screen by the operator
+only, and each change asks for the operator's own password (and second-step code) again, checked in
+the write itself, so a left-open browser can't change them. An operator with no password (a provider-only
+account) can't change them yet; the host's flags stay the way. They apply after a restart. The host
+still wins: a setting set by flag, variable or file stays as the host set it, which is how
+an install pins `integration_egress` to `public`. Two changes ask for more. Widening an egress policy
+(`any`, a listed host name, or a private, loopback, link-local or cloud metadata address or range) means
+accounts and integrations can reach the host's private network, so the server asks for the typed phrase
+`allow private network`. A wrong `trusted_proxies` makes every client look like one address and breaks
+the login limits, so a preview route tells the operator what address the server would read for the current request,
+and the server checks that same address again when it saves, and trusting an address the list did not
+cover needs the phrase `trust these addresses`. If a later start finds the saved values don't pass
+the checks together, the saved network restrictions that pass on their own still apply, so an unrelated
+bad value never turns provider egress back to `any`.
 
 When a release switches a setting on, the part of the server that reads it is built after the saved
 values are laid over the host's, so the setting really applies, and where it can change while the server

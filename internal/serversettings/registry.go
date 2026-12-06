@@ -40,6 +40,7 @@ type Descriptor struct {
 	Closed          bool
 	Bootstrap       bool
 	Editable        bool
+	Guarded         bool
 	RestartRequired bool
 	ScreenOnly      bool
 	PinnedWith      string
@@ -60,6 +61,8 @@ var layout = []struct {
 var closedValues = strings.Fields(`smtp_port smtp_security workspace_creation disable_password_login kb_max_file_size kb_large_file_size
 	kb_max_repo_size kb_max_unversioned_size storage_quota_workspace storage_quota_user account_deletion_days search_vector_cache
 	audit_retention app_deleted_retention paired_computers dictation_local speech_local`)
+
+var guardedValues = strings.Fields(`trusted_proxies provider_egress_workspace provider_egress_personal integration_egress`)
 
 func isBootstrap(flag string) bool {
 	switch flag {
@@ -91,8 +94,12 @@ func Registry() []Descriptor {
 		if !ok {
 			group = GroupHost
 		}
-		out = append(out, Descriptor{Name: name, Flag: c.Flag, Env: c.Env, Group: group, Bootstrap: isBootstrap(c.Flag),
-			Closed: slices.Contains(closedValues, name), Editable: slices.Contains(screenSettings, name), RestartRequired: !slices.Contains(liveSettings, name)})
+		d := Descriptor{Name: name, Flag: c.Flag, Env: c.Env, Group: group, Bootstrap: isBootstrap(c.Flag),
+			Closed: slices.Contains(closedValues, name), Editable: slices.Contains(screenSettings, name), RestartRequired: !slices.Contains(liveSettings, name)}
+		if slices.Contains(guardedValues, name) {
+			d.Editable, d.Guarded = true, true
+		}
+		out = append(out, d)
 	}
 	return append(out, Descriptor{
 		Name: "smtp_password", Group: GroupEmail, Secret: true, ScreenOnly: true, PinnedWith: "smtp-password-file", RestartRequired: true,

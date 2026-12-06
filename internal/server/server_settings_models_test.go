@@ -54,6 +54,7 @@ func TestASavedSpeechModelReachesTheRealServicesThroughTheRoute(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		o.Auth.Key = key
 		host, err := config.Load(nil, func(string) string { return "" }, io.Discard)
 		if err != nil {
 			t.Fatal(err)
@@ -97,6 +98,13 @@ func TestASavedSpeechModelReachesTheRealServicesThroughTheRoute(t *testing.T) {
 	}
 	if made["whistle"].warms != 1 || voice.warms != 1 {
 		t.Fatalf("an unrelated save or the same choice started another download: %d, %d", made["whistle"].warms, voice.warms)
+	}
+	if code, body := s.browser(s.alice.cookie, http.MethodPatch, settingsPath(s.one),
+		withPassword(changes("provider_egress_workspace", "public", "dictation_local", "parakeet-v3"))); code != http.StatusOK {
+		t.Fatalf("a batch with a guarded setting: %d %v", code, body)
+	}
+	if made["parakeet-v3"] == nil || made["parakeet-v3"].warms != 1 || made["whistle"].warms != 1 {
+		t.Fatalf("a model saved with a guarded setting started %v downloads", made["parakeet-v3"])
 	}
 	models, _ := listed("dictation_local")["models"].([]any)
 	if len(models) != 2 || models[0].(map[string]any)["model"] != "parakeet-v3" || models[1].(map[string]any)["model"] != "whistle" {

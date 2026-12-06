@@ -1427,6 +1427,16 @@ export type ServerSettings = {
   settings: ServersettingsSetting[]
 }
 
+export type ServerSettingsProxyPreview = {
+  peer: string
+  address: string
+  limit_key: string
+  forwarded: string
+  current_address: string
+  widens: boolean
+  phrase: string
+}
+
 export type ServersettingsSetting = {
   name: string
   flag?: string

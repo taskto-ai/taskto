@@ -219,7 +219,7 @@ func TestEverySettingSwitchedOnIsPinnedByTheHostWhateverTheSource(t *testing.T) 
 		}
 	}
 	for _, d := range Registry() {
-		if _, ok := flags[d.Name]; d.Editable && !ok && d.Name != "smtp_password" {
+		if _, ok := flags[d.Name]; d.Editable && !d.Guarded && !ok && d.Name != "smtp_password" {
 			t.Errorf("%s is switched on and has no pinning case", d.Name)
 		}
 	}

@@ -159,7 +159,7 @@ var schemas = map[string]map[string]kind{
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 	AppGalleryRefreshed:   {"sequence": number},
 
-	ServerSettingChanged: {"setting": settingName, "sealed": boolean, "from": settingValue, "to": settingValue},
+	ServerSettingChanged: {"setting": settingName, "sealed": boolean, "from": settingValue, "to": settingValue, "widened": boolean},
 
 	ManagedBrokerAccessSet:     {},
 	ManagedBrokerAccessCleared: {},
