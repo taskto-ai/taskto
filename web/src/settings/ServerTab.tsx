@@ -15,6 +15,7 @@ import {
   CHOICES,
   COMPANIONS,
   groupOf,
+  ignoredTogether,
   isSettingName,
   NEEDS_PREVIEW,
   parseSize,
@@ -74,7 +75,7 @@ export function ServerTab({ workspace }: { workspace: number }) {
                         .filter((x): x is ServerSetting => x?.editable === true)}
                       ignoredWith={list.filter(
                         (x) =>
-                          x.group === s.group &&
+                          ignoredTogether(x.name) === ignoredTogether(s.name) &&
                           x.name !== s.name &&
                           x.saved_ignored &&
                           x.editable &&

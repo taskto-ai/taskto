@@ -605,11 +605,14 @@ test('ignored saved email settings are removed together, whichever row clears th
       setting({ name: 'smtp_username', saved_ignored: true }),
       setting({ name: 'smtp_password', secret: true, value: 'not set', saved_ignored: true }),
       setting({ name: 'smtp_port', saved_ignored: true }),
+      setting({ name: 'smtp_egress', group: 'network', saved_ignored: true }),
+      setting({ name: 'public_url', saved_ignored: true }),
     ],
   })
   for (const [name, button] of [
     ['smtp_username', 'Remove it'],
     ['smtp_port', 'Use the default'],
+    ['smtp_egress', 'Use the default'],
   ] as const) {
     const calls = fakeFetch({ [get]: { body: ignored() }, [patch]: { body: { settings: [] } } })
     render(<ServerTab workspace={1} />)
@@ -618,22 +621,9 @@ test('ignored saved email settings are removed together, whichever row clears th
     expect(within(row).getByText(/removed together/)).toBeTruthy()
     fireEvent.click(within(row).getByRole('button', { name: button }))
     await waitFor(() => expect(bodies(calls)).toHaveLength(1))
-    expect(bodies(calls)[0]).toEqual({
-      changes: [
-        ...(name === 'smtp_username'
-          ? [
-              { name: 'smtp_username', value: null },
-              { name: 'smtp_password', value: null },
-            ]
-          : [{ name: 'smtp_port', value: null }]),
-        ...(name === 'smtp_username'
-          ? [{ name: 'smtp_port', value: null }]
-          : [
-              { name: 'smtp_username', value: null },
-              { name: 'smtp_password', value: null },
-            ]),
-      ],
-    })
+    const cleared = (bodies(calls)[0] as { changes: { name: string; value: null }[] }).changes
+    expect(cleared.map((c) => c.name).sort()).toEqual(['smtp_egress', 'smtp_password', 'smtp_port', 'smtp_username'])
+    expect(cleared.every((c) => c.value === null)).toBe(true)
     cleanup()
   }
 })

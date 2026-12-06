@@ -131,6 +131,8 @@ export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
   smtp_password: ['smtp_username'],
 }
 
+export const ignoredTogether = (name: string): string => (name.startsWith('smtp_') ? 'smtp' : name)
+
 export const PHRASE = 'allow private network'
 
 export const NEEDS_PREVIEW: readonly string[] = ['trusted_proxies']
