@@ -103,3 +103,20 @@ func TestOverEndsWithTheContextAndNamesAnUnreadableSpace(t *testing.T) {
 		t.Fatalf("an unreadable space: %v", err)
 	}
 }
+
+func TestOverNamesAFailedDatabaseReadAsUnavailable(t *testing.T) {
+	for name, table := range map[string]string{"the attachments": "app_attachments", "the spaces": "spaces", "the workspaces": "workspaces"} {
+		sqlDB := twoWorkspaces(t)
+		if _, err := sqlDB.Exec(`PRAGMA foreign_keys = OFF`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.Exec(`ALTER TABLE ` + table + ` RENAME TO gone`); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		_, err := New(sqlDB, Limits{}, measuredFiles{}).Over(context.Background(), Thresholds{Repo: 1})
+		var un *UnavailableError
+		if !errors.As(err, &un) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

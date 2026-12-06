@@ -419,16 +419,16 @@ func (s *Service) Over(ctx context.Context, t Thresholds) (Overage, error) {
 	var out Overage
 	ids, err := s.workspaceIDs(ctx)
 	if err != nil {
-		return Overage{}, err
+		return Overage{}, &UnavailableError{Err: err}
 	}
 	for _, id := range ids {
 		spaces, err := s.spaces(ctx, s.db, id)
 		if err != nil {
-			return Overage{}, err
+			return Overage{}, &UnavailableError{Err: err}
 		}
 		photos, err := attachments(ctx, s.db, id)
 		if err != nil {
-			return Overage{}, err
+			return Overage{}, &UnavailableError{Err: err}
 		}
 		var total int64
 		for _, r := range spaces {
