@@ -12,6 +12,8 @@ import (
 )
 
 func TestTheRegistryHasEverySettingOfTheHostAndOnlyTheSwitchedOnOnesAreEditable(t *testing.T) {
+	emailAndAddress := strings.Fields(`public_url smtp_host smtp_port smtp_security smtp_from smtp_username smtp_egress smtp_password`)
+	live := strings.Fields(`smtp_host smtp_port smtp_security smtp_from smtp_username smtp_egress smtp_password`)
 	var names []string
 	for _, d := range Registry() {
 		names = append(names, d.Name)
@@ -27,6 +29,9 @@ func TestTheRegistryHasEverySettingOfTheHostAndOnlyTheSwitchedOnOnesAreEditable(
 		}
 		if d.Editable && d.RestartRequired == slices.Contains(liveSettings, d.Name) {
 			t.Errorf("%s: restart_required %v disagrees with the list of live settings", d.Name, d.RestartRequired)
+		}
+		if slices.Contains(emailAndAddress, d.Name) && (!d.Editable || d.Guarded || d.RestartRequired == slices.Contains(live, d.Name)) {
+			t.Errorf("%s: editable %v, guarded %v, restart_required %v, the live email settings are %v", d.Name, d.Editable, d.Guarded, d.RestartRequired, live)
 		}
 	}
 	var want []string

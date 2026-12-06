@@ -3,7 +3,10 @@ package serversettings
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -202,10 +205,29 @@ func TestEverySettingSwitchedOnIsPinnedByTheHostWhateverTheSource(t *testing.T) 
 		"kb_max_repo_size": {"-kb-max-repo-size", "3GiB"}, "kb_max_unversioned_size": {"-kb-max-unversioned-size", "40GiB"},
 		"storage_quota_workspace": {"-storage-quota-workspace", "9GiB"}, "storage_quota_user": {"-storage-quota-user", "2GiB"},
 		"search_vector_cache": {"-search-vector-cache", "off"},
+		"public_url":          {"-public-url", "https://taskto.example.org"}, "smtp_port": {"-smtp-port", "2525"},
+		"smtp_security": {"-smtp-security", "tls"}, "smtp_from": {"-smtp-from", "taskto@example.org"},
+		"smtp_egress": {"-smtp-egress", "public"}, "smtp_host": {"-smtp-host", "mail.example.org"}, "smtp_username": {"-smtp-username", "taskto"},
 	}
 	for name, flag := range flags {
 		w := newWorld(t)
-		s := w.production(host(t, flag[:], nil))
+		args := flag[:]
+		if strings.HasPrefix(name, "smtp_") {
+			if name != "smtp_host" {
+				args = append(args, "-smtp-host", "mail.example.org")
+			}
+			if name == "smtp_username" {
+				file := filepath.Join(t.TempDir(), "smtp-password")
+				if err := os.WriteFile(file, []byte("fake-smtp-password\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				args = append(args, "-smtp-password-file", file)
+			}
+			if name != "smtp_from" {
+				args = append(args, "-smtp-from", "taskto@example.org")
+			}
+		}
+		s := w.production(host(t, args, nil))
 		if got := find(t, s, name); got.Editable || got.Source != SourceHost {
 			t.Errorf("%s pinned by a flag: %+v", name, got)
 		}

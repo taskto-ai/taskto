@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 )
 
 type Message struct {
@@ -58,23 +59,69 @@ type Info struct {
 	SignsIn  bool   `json:"-"`
 }
 
+type current struct {
+	sender Sender
+	info   Info
+}
+
 type Service struct {
-	sender  Sender
-	info    Info
+	cur     atomic.Pointer[current]
+	catalog *Catalog
+}
+
+type Handle struct {
+	cur     *current
 	catalog *Catalog
 }
 
 func NewService(sender Sender, info Info) *Service {
-	return &Service{sender: sender, info: info, catalog: DefaultCatalog()}
+	s := &Service{catalog: DefaultCatalog()}
+	s.Replace(sender, info)
+	return s
 }
 
-func (s *Service) Configured() bool { return s != nil && s.sender != nil }
+func (s *Service) Replace(sender Sender, info Info) {
+	if sender == nil {
+		s.cur.Store(nil)
+		return
+	}
+	s.cur.Store(&current{sender: sender, info: info})
+}
+
+func (s *Service) Acquire() (*Handle, bool) {
+	if s == nil {
+		return nil, false
+	}
+	c := s.cur.Load()
+	if c == nil {
+		return nil, false
+	}
+	return &Handle{cur: c, catalog: s.Catalog()}, true
+}
+
+func (s *Service) Configured() bool {
+	_, ok := s.Acquire()
+	return ok
+}
 
 func (s *Service) Info() Info {
-	if !s.Configured() {
+	h, ok := s.Acquire()
+	if !ok {
 		return Info{}
 	}
-	return s.info
+	return h.Info()
+}
+
+func (h *Handle) Info() Info { return h.cur.info }
+
+func (h *Handle) Send(ctx context.Context, m Message) error { return h.cur.sender.Send(ctx, m) }
+
+func (h *Handle) SendTemplate(ctx context.Context, to, locale, name string, params map[string]string) error {
+	c, err := h.catalog.Render(locale, name, params)
+	if err != nil {
+		return err
+	}
+	return h.cur.sender.Send(ctx, Message{To: []string{to}, Subject: c.Subject, Text: c.Text, HTML: c.HTML})
 }
 
 func (s *Service) Catalog() *Catalog {
@@ -85,19 +132,17 @@ func (s *Service) Catalog() *Catalog {
 }
 
 func (s *Service) Send(ctx context.Context, m Message) error {
-	if !s.Configured() {
+	h, ok := s.Acquire()
+	if !ok {
 		return ErrNotConfigured
 	}
-	return s.sender.Send(ctx, m)
+	return h.Send(ctx, m)
 }
 
 func (s *Service) SendTemplate(ctx context.Context, to, locale, name string, params map[string]string) error {
-	if !s.Configured() {
+	h, ok := s.Acquire()
+	if !ok {
 		return ErrNotConfigured
 	}
-	c, err := s.Catalog().Render(locale, name, params)
-	if err != nil {
-		return err
-	}
-	return s.sender.Send(ctx, Message{To: []string{to}, Subject: c.Subject, Text: c.Text, HTML: c.HTML})
+	return h.SendTemplate(ctx, to, locale, name, params)
 }

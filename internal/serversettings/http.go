@@ -176,8 +176,9 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 	proof := Proof{Confirm: req.confirm, ConfirmAddress: req.confirmAddress, Request: r}
 	for {
 		var list List
+		var finish func()
 		done, err := s.accounts.Reauthenticate(w, r, req.password, req.code, func(ctx context.Context, tx *sql.Tx, user int64) (err error) {
-			list, err = s.ApplyProven(ctx, tx, user, req.changes, proof)
+			list, finish, err = s.ApplyProven(ctx, tx, user, req.changes, proof)
 			return err
 		})
 		var need *needsProbe
@@ -199,7 +200,7 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 		case err != nil:
 			writeFailure(w, r, err)
 		case done:
-			s.publishSaved(r.Context())
+			finish()
 			writeList(w, list)
 		}
 		return

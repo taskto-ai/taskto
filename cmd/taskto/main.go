@@ -165,17 +165,10 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err != nil {
 		return err
 	}
-	mailer, err := loadMail(cfg, os.Unsetenv)
+	scrubSMTPEnv(os.Unsetenv)
+	hostMailPassword, err := readSMTPPasswordFile(cfg)
 	if err != nil {
 		return err
-	}
-	if mailer.Configured() {
-		info := mailer.Info()
-		slog.Info("outgoing email is on", "host", info.Host, "port", info.Port, "security", info.Security,
-			"sign_in", info.SignsIn, "egress", cfg.SMTPEgressPolicy().String())
-		if cfg.PublicURL == "" {
-			slog.Warn("reset and invite links aren't emailed: set public_url, the server's external address, which the links are built on")
-		}
 	}
 	lock, err := lockfile.DataDir(cfg.DataDir)
 	if err != nil {
@@ -218,6 +211,10 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return err
 	}
 	if cfg, err = settings.Overlay(ctx); err != nil {
+		return err
+	}
+	mailer, err := startMail(ctx, settings, hostMailPassword, cfg.PublicURL)
+	if err != nil {
 		return err
 	}
 	store := providers.NewStore(sqlDB, key)

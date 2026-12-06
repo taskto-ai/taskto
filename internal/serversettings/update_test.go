@@ -46,7 +46,7 @@ func TestOnlyTheOperatorWhoIsStillEnabledMayWrite(t *testing.T) {
 func TestAWriteIsRefusedForWhatTheScreenMayNotChange(t *testing.T) {
 	w := newWorld(t)
 	pinned := host(t, []string{"-push-contact", "mailto:host@example.org", "-public-url", "https://taskto.example.com"}, nil)
-	s := w.service(pinned, "push_contact", "smtp_port", "sso_providers", "smtp_password")
+	s := w.service(pinned, "push_contact", "smtp_port", "sso_providers", "test_secret")
 	ctx := context.Background()
 	for _, tt := range []struct {
 		name   string
@@ -61,10 +61,10 @@ func TestAWriteIsRefusedForWhatTheScreenMayNotChange(t *testing.T) {
 		{"a plain value with a NUL", Set("sso_providers", "/etc/a\x00b"), KindInvalid},
 		{"a plain value with a control character", Set("sso_providers", "/etc/a\nb"), KindInvalid},
 		{"a plain value too long", Set("sso_providers", "/"+strings.Repeat("a", maxValueBytes)), KindInvalid},
-		{"a secret with a NUL", Set("smtp_password", "a\x00b"), KindInvalid},
-		{"an empty secret", Set("smtp_password", ""), KindInvalid},
-		{"a secret with a line break", Set("smtp_password", "a\nb"), KindInvalid},
-		{"a secret too long", Set("smtp_password", strings.Repeat("a", maxSecretBytes+1)), KindInvalid},
+		{"a secret with a NUL", Set("test_secret", "a\x00b"), KindInvalid},
+		{"an empty secret", Set("test_secret", ""), KindInvalid},
+		{"a secret with a line break", Set("test_secret", "a\nb"), KindInvalid},
+		{"a secret too long", Set("test_secret", strings.Repeat("a", maxSecretBytes+1)), KindInvalid},
 	} {
 		wantKind(t, s.Update(ctx, w.op, []Change{tt.change}), tt.kind)
 		if w.rows() != 0 {
@@ -149,10 +149,10 @@ func TestWritersAtTheSameTimeNeverLeaveAnInvalidCombination(t *testing.T) {
 
 func TestEachChangeIsOneAuditEventInTheSetupWorkspaceAndOnlyClosedValuesAreRecorded(t *testing.T) {
 	w := newWorld(t)
-	s := w.service(host(t, nil, nil), "push_contact", "smtp_password", "audit_retention")
+	s := w.service(host(t, nil, nil), "push_contact", "test_secret", "audit_retention")
 	ctx := context.Background()
 	contact := "https://example.org/?" + strings.Repeat("&", 220)
-	if err := s.Update(ctx, w.op, []Change{Set("push_contact", contact), Set("smtp_password", "hunter-two"), Set("audit_retention", "30")}); err != nil {
+	if err := s.Update(ctx, w.op, []Change{Set("push_contact", contact), Set("test_secret", "hunter-two"), Set("audit_retention", "30")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Update(ctx, w.op, []Change{Set("push_contact", contact)}); err != nil {
@@ -161,7 +161,7 @@ func TestEachChangeIsOneAuditEventInTheSetupWorkspaceAndOnlyClosedValuesAreRecor
 	if err := s.Update(ctx, w.op, []Change{Set("push_contact", "https://example.org/?"+strings.Repeat("&", 219)+"x")}); err != nil {
 		t.Fatalf("a valid replacement whose escaped form is long: %v", err)
 	}
-	if err := s.Update(ctx, w.op, []Change{Clear("smtp_password"), Clear("smtp_password_file_nonexistent")}); err == nil {
+	if err := s.Update(ctx, w.op, []Change{Clear("test_secret"), Clear("smtp_password_file_nonexistent")}); err == nil {
 		t.Fatal("an unknown name in a batch was accepted")
 	}
 	if w.events() != 4 {
@@ -195,7 +195,7 @@ func TestEachChangeIsOneAuditEventInTheSetupWorkspaceAndOnlyClosedValuesAreRecor
 			t.Fatalf("a free-text setting's event says more than that it changed: %v", got)
 		}
 	}
-	if secret := details["smtp_password"][0]; len(secret) != 2 || secret["sealed"] != true {
+	if secret := details["test_secret"][0]; len(secret) != 2 || secret["sealed"] != true {
 		t.Fatalf("a secret's event says more than that it changed: %v", secret)
 	}
 }
