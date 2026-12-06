@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { api, forAccount, type Me, WORKSPACE_REFUSED, type WorkspaceRefusal } from '../api'
+import {
+  api,
+  forAccount,
+  ME_CHANGED,
+  type Me,
+  type NameChange,
+  newestNameStamp,
+  WORKSPACE_REFUSED,
+  type WorkspaceRefusal,
+} from '../api'
 import { loginIsCurrent } from '../offline/pendingSignOut'
 import { sameSession } from '../session'
 import type { StartWorkspace } from './NewWorkspace'
@@ -27,6 +36,7 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
     const idle: (() => void)[] = []
     let unclaimed: Waiter[] = []
     let bound: () => boolean = () => false
+    let namesApplied = 0
 
     const ticket = () => {
       const held = latest.current
@@ -40,6 +50,7 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
 
     const readOnce = async (): Promise<Read> => {
       const mine = ticket()
+      const namesBefore = namesApplied
       let next: Me
       try {
         next = await api<Me>('/api/me', { headers: forAccount(mine.user) })
@@ -48,6 +59,7 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
       }
       if (!alive || !mine.current()) return { kind: 'replaced' }
       if (next.user.id !== mine.user || next.session !== mine.session) return { kind: 'replaced' }
+      if (namesApplied !== namesBefore) next = { ...next, user: { ...next.user, name: latest.current.user.name } }
       if (JSON.stringify(next) !== JSON.stringify(latest.current)) {
         latest.current = next
         deliver.current?.(next)
@@ -96,6 +108,19 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
       admit(sameSession())
     }
 
+    const changed = (e: Event) => {
+      const change = (e as CustomEvent<NameChange | undefined>).detail
+      const held = latest.current
+      if (!alive || !deliver.current || !change) return
+      if (change.user !== held.user.id || change.session !== held.session) return
+      if (change.stamp < newestNameStamp()) return
+      if (change.name === held.user.name) return
+      const next = { ...held, user: { ...held.user, name: change.name } }
+      namesApplied += 1
+      latest.current = next
+      deliver.current(next)
+    }
+
     begin.current = () => {
       const mine = ticket()
       return async (workspace) => {
@@ -113,9 +138,11 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
     }
 
     window.addEventListener(WORKSPACE_REFUSED, refused)
+    window.addEventListener(ME_CHANGED, changed)
     return () => {
       alive = false
       window.removeEventListener(WORKSPACE_REFUSED, refused)
+      window.removeEventListener(ME_CHANGED, changed)
       for (const done of idle.splice(0)) done()
     }
   }, [])

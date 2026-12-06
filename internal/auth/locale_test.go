@@ -57,11 +57,11 @@ func TestLocales(t *testing.T) {
 		map[string]string{"locale": "pt_BR"},
 		map[string]string{"locale": "<script>"},
 		map[string]any{"locale": 1},
-		map[string]string{"name": "Renamed"},
 	} {
 		expect(t, member.do(http.MethodPatch, "/api/me", body), http.StatusBadRequest)
 		expect(t, owner.do(http.MethodPatch, fmt.Sprintf("/api/workspaces/%d", ws), body), http.StatusBadRequest)
 	}
+	expect(t, owner.do(http.MethodPatch, fmt.Sprintf("/api/workspaces/%d", ws), map[string]string{"name": "Renamed"}), http.StatusBadRequest)
 
 	path := fmt.Sprintf("/api/workspaces/%d", ws)
 	expect(t, member.do(http.MethodPatch, path, map[string]string{"locale": "pt-BR"}), http.StatusForbidden)

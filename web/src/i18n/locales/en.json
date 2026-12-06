@@ -1791,6 +1791,7 @@
       "skills": "Skills",
       "search": "Search",
       "dictation": "Dictation",
+      "profile": "Profile",
       "password": "Password",
       "sessions": "Sessions",
       "data": "Your data",
@@ -1932,6 +1933,14 @@
       "cancelDeletion": "Cancel deletion",
       "cancelDeletionQuestion": "Cancel the deletion of {name}’s account? It is switched on again (unless an admin had disabled it before, which stays), and they sign in as before.",
       "cancelDeletionConfirm": "Yes, cancel it"
+    },
+    "profile": {
+      "title": "Your name",
+      "intro": "This is the name other people see on cards, comments, conversations and in the member list. Past edits in a space's history keep the name they were made with.",
+      "name": "Display name",
+      "hint": "1 to {max} characters.",
+      "save": "Save the name",
+      "saved": "Your name is saved."
     },
     "password": {
       "intro": "Changing your password signs you out everywhere else. This browser stays signed in. Your access tokens keep working: revoke them under Access tokens.",
@@ -2965,6 +2974,7 @@
       "audit": "Who did what in this workspace, and when.",
       "data": "Download what you keep in this workspace.",
       "tokens": "Tokens for your own agents and scripts.",
+      "profile": "The name other people see.",
       "password": "Your password and two-factor login.",
       "cliAccounts": "The Claude Code, Codex and Grok Build logins your conversations run on.",
       "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",

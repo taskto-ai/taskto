@@ -929,6 +929,18 @@ and a region, in canonical case (`pt-BR`, `zh-Hant-TW`, `sr-Latn`, `es-419`), or
 none; anything else, variants and extensions included (`de-CH-1901`), is a `400`. Such a
 tag is stored also when the web app has no translation for it. Requires a login (a session, not an access token).
 
+`{"name": "Maria Silva"}` sets the caller's own display name, the one they chose at setup or when
+accepting an invitation. It is trimmed and follows setup's and invitations' rule: 1 to 100 characters, with no
+control character (NUL, a newline), line or paragraph separator, or bidirectional override or isolate; anything
+else is a `400` `name_length` (with `params.max`), and nothing in the same request is changed. A person changes
+only their own name: the route takes no user, an access token is refused (`403` `token_refused`), and a disabled
+account has no session left, so a new request is `401` `not_logged_in`; a request already in flight when the account
+was disabled is refused `403` `account_disabled` (checked again in the write's transaction). Every read takes the name
+from the account when it is read (members, boards, comments, conversations, notifications), so the new name shows
+as soon as other people's views next load; the author of a commit already made in a space's history keeps the name
+it was made with. A name change is not in the [audit log](audit.md): it changes nobody's access, and the log
+records no free text.
+
 `{"time_zone": "Europe/Lisbon"}` sets the caller's time zone: an IANA name that the server's time zone
 database knows (`America/Sao_Paulo`, `Asia/Kolkata`, `UTC`), or `""` to clear it (UTC again). Anything
 else, `Local` and names longer than 64 bytes included, is a `400` `time_zone_invalid`, and nothing in

@@ -1,0 +1,96 @@
+import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { api, ME_CHANGED, type Me, type NameChange, nextNameStamp } from '../api'
+import { useT } from '../i18n'
+import { loginIsCurrent } from '../offline/pendingSignOut'
+import { sameSession } from '../session'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
+import { Input } from '../ui/Input'
+import { Panel } from '../ui/Panel'
+import { toast } from '../ui/Toast'
+import { Alert, FormActions, Section, SettingsTab, useAction } from './parts'
+
+const MAX_NAME = 100
+const EDGE_SPACE = /^\p{White_Space}+|\p{White_Space}+$/gu
+
+const trimName = (value: string) => value.replace(EDGE_SPACE, '')
+
+export function ProfileTab({ user, session, name: current }: { user: number; session?: string; name: string }) {
+  const t = useT()
+  const [name, setName] = useState(current)
+  const [saved, setSaved] = useState(current)
+  const action = useAction()
+  const trimmed = trimName(name)
+  const unchanged = trimmed === saved
+  const tooLong = Array.from(trimmed).length > MAX_NAME
+
+  const known = useRef(current)
+  const edits = useRef(0)
+
+  useEffect(() => {
+    const before = known.current
+    known.current = current
+    setName((draft) => (draft === before ? current : draft))
+    setSaved(current)
+  }, [current])
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (trimmed === '' || unchanged || tooLong) return
+    const sent = trimmed
+    const typed = edits.current
+    const stamp = nextNameStamp()
+    const same = sameSession()
+    let stored = ''
+    const ok = await action.run(async () => {
+      const me = await api<Me>('/api/me', { method: 'PATCH', body: { name: sent } })
+      stored = me.user.name
+      if (same() && loginIsCurrent(user, session)) {
+        const change: NameChange = { user, session: me.session, name: stored, stamp }
+        window.dispatchEvent(new CustomEvent(ME_CHANGED, { detail: change }))
+      }
+    })
+    if (!ok || !loginIsCurrent(user, session)) return
+    if (edits.current === typed) setName(stored)
+    known.current = stored
+    setSaved(stored)
+    toast({ message: t('settings.profile.saved'), tone: 'success' })
+  }
+
+  return (
+    <SettingsTab title={t('settings.tabs.profile')} help={t('settings.help.profile')}>
+      <Section title={t('settings.profile.title')} help={t('settings.profile.intro')}>
+        <Panel padded>
+          <form className="settings-form" onSubmit={submit}>
+            <Field
+              label={t('settings.profile.name')}
+              hint={t('settings.profile.hint', { max: MAX_NAME })}
+              error={tooLong ? t('errors.name_length', { max: MAX_NAME }) : undefined}
+              required
+            >
+              <Input
+                value={name}
+                onChange={(e) => {
+                  edits.current += 1
+                  setName(e.target.value)
+                }}
+                autoComplete="name"
+              />
+            </Field>
+            <Alert error={action.error} />
+            <FormActions>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={action.busy}
+                disabled={trimmed === '' || unchanged || tooLong}
+              >
+                {t('settings.profile.save')}
+              </Button>
+            </FormActions>
+          </form>
+        </Panel>
+      </Section>
+    </SettingsTab>
+  )
+}
