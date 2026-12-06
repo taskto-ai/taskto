@@ -201,7 +201,7 @@ function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace 
     case 'notifications':
       return <NotificationsTab me={me.user.id} workspace={workspace.id} timeZone={me.user.time_zone ?? ''} />
     case 'profile':
-      return <ProfileTab key={`${me.user.id}:${me.user.name}`} name={me.user.name} />
+      return <ProfileTab key={me.user.id} name={me.user.name} />
     case 'password':
       return <PasswordTab />
     case 'sessions':

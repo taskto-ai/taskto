@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api, ME_CHANGED, type Me } from '../api'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
@@ -17,18 +17,32 @@ export function ProfileTab({ name: current }: { name: string }) {
   const action = useAction()
   const trimmed = name.trim()
   const unchanged = trimmed === saved
+  const tooLong = Array.from(trimmed).length > MAX_NAME
+
+  const known = useRef(current)
+  const remember = (next: string) => {
+    known.current = next
+    setSaved(next)
+  }
+
+  useEffect(() => {
+    const before = known.current
+    setName((draft) => (draft.trim() === before ? current : draft))
+    remember(current)
+  }, [current])
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (trimmed === '' || unchanged) return
+    if (trimmed === '' || unchanged || tooLong) return
+    const sent = trimmed
     let stored = ''
     const ok = await action.run(async () => {
-      const me = await api<Me>('/api/me', { method: 'PATCH', body: { name: trimmed } })
+      const me = await api<Me>('/api/me', { method: 'PATCH', body: { name: sent } })
       stored = me.user.name
     })
     if (!ok) return
-    setName(stored)
-    setSaved(stored)
+    setName((draft) => (draft.trim() === sent ? stored : draft))
+    remember(stored)
     window.dispatchEvent(new CustomEvent(ME_CHANGED))
     toast({ message: t('settings.profile.saved'), tone: 'success' })
   }
@@ -38,12 +52,22 @@ export function ProfileTab({ name: current }: { name: string }) {
       <Section title={t('settings.profile.title')} help={t('settings.profile.intro')}>
         <Panel padded>
           <form className="settings-form" onSubmit={submit}>
-            <Field label={t('settings.profile.name')} hint={t('settings.profile.hint', { max: MAX_NAME })} required>
-              <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_NAME} autoComplete="name" />
+            <Field
+              label={t('settings.profile.name')}
+              hint={t('settings.profile.hint', { max: MAX_NAME })}
+              error={tooLong ? t('errors.name_length', { max: MAX_NAME }) : undefined}
+              required
+            >
+              <Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
             </Field>
             <Alert error={action.error} />
             <FormActions>
-              <Button type="submit" variant="primary" loading={action.busy} disabled={trimmed === '' || unchanged}>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={action.busy}
+                disabled={trimmed === '' || unchanged || tooLong}
+              >
                 {t('settings.profile.save')}
               </Button>
             </FormActions>

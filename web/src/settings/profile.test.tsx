@@ -145,3 +145,67 @@ test('after the rename the account menu shows the new name from one read of the 
   expect(delivered).toHaveBeenCalledTimes(1)
   expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/me')).toHaveLength(1)
 })
+
+test('text typed while the save is pending stays in the field when the answer lands', async () => {
+  let release: () => void = () => undefined
+  const calls = fakeFetch({
+    'PATCH /api/me': async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return { body: renamed }
+    },
+  })
+  render(<SettingsPage me={me} workspace={me.workspaces[0]} tab="profile" />)
+  const field = (await screen.findByLabelText(/Display name/)) as HTMLInputElement
+  fireEvent.change(field, { target: { value: 'Maria Silva' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await waitFor(() => expect(patches(calls)).toHaveLength(1))
+
+  fireEvent.change(field, { target: { value: 'Maria Silva Santos' } })
+  await act(async () => release())
+  await act(async () => {})
+
+  expect(field.value).toBe('Maria Silva Santos')
+})
+
+test('a draft typed after a save survives the account being read again with the saved name', async () => {
+  const calls = fakeFetch({ 'PATCH /api/me': { body: renamed } })
+  const view = render(<SettingsPage me={me} workspace={me.workspaces[0]} tab="profile" />)
+  const field = (await screen.findByLabelText(/Display name/)) as HTMLInputElement
+  fireEvent.change(field, { target: { value: 'Maria Silva' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await screen.findByText('Your name is saved.')
+  expect(patches(calls)).toHaveLength(1)
+
+  fireEvent.change(field, { target: { value: 'Maria Silva Santos' } })
+  view.rerender(<SettingsPage me={renamed} workspace={me.workspaces[0]} tab="profile" />)
+  await act(async () => {})
+
+  expect((screen.getByLabelText(/Display name/) as HTMLInputElement).value).toBe('Maria Silva Santos')
+})
+
+test('an untouched field follows the name the account is read with', async () => {
+  fakeFetch({})
+  const view = render(<SettingsPage me={me} workspace={me.workspaces[0]} tab="profile" />)
+  await screen.findByLabelText(/Display name/)
+  view.rerender(<SettingsPage me={renamed} workspace={me.workspaces[0]} tab="profile" />)
+  await waitFor(() => expect((screen.getByLabelText(/Display name/) as HTMLInputElement).value).toBe('Maria Silva'))
+})
+
+test('the limit counts characters, not UTF-16 units: 100 emoji are accepted and 101 are refused before any request', async () => {
+  const calls = fakeFetch({ 'PATCH /api/me': { body: renamed } })
+  render(<SettingsPage me={me} workspace={me.workspaces[0]} tab="profile" />)
+  const field = await screen.findByLabelText(/Display name/)
+  const save = screen.getByRole('button', { name: 'Save the name' }) as HTMLButtonElement
+
+  fireEvent.change(field, { target: { value: '😀'.repeat(101) } })
+  expect(save.disabled).toBe(true)
+  expect(screen.getByText('A name needs 1 to 100 characters.')).toBeTruthy()
+  fireEvent.submit(field.closest('form') as HTMLFormElement)
+  await act(async () => {})
+  expect(patches(calls)).toHaveLength(0)
+
+  fireEvent.change(field, { target: { value: '😀'.repeat(100) } })
+  expect(save.disabled).toBe(false)
+  fireEvent.click(save)
+  await waitFor(() => expect(patches(calls)).toHaveLength(1))
+})
