@@ -18,8 +18,12 @@ func TestTheRegistryHasEverySettingOfTheHostAndOnlyTheSwitchedOnOnesAreEditable(
 		if d.Group == "" {
 			t.Errorf("%s has no group", d.Name)
 		}
-		if d.Editable != slices.Contains(screenSettings, d.Name) {
-			t.Errorf("%s is editable = %v, but the list of switched-on settings says otherwise", d.Name, d.Editable)
+		guarded := slices.Contains(guardedValues, d.Name)
+		if d.Editable != (slices.Contains(screenSettings, d.Name) || guarded) {
+			t.Errorf("%s is editable = %v, but the lists of switched-on settings say otherwise", d.Name, d.Editable)
+		}
+		if d.Guarded != guarded {
+			t.Errorf("%s: guarded %v, but the list of guarded settings says %v", d.Name, d.Guarded, guarded)
 		}
 		if d.Editable && d.RestartRequired == slices.Contains(liveSettings, d.Name) {
 			t.Errorf("%s: restart_required %v disagrees with the list of live settings", d.Name, d.RestartRequired)

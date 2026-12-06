@@ -252,13 +252,13 @@ var settings = []setting{
 		flag: "provider-egress-workspace", env: "TASKTO_PROVIDER_EGRESS_WORKSPACE", key: "provider_egress_workspace",
 		usage: "where workspaces' provider accounts may connect: any, public, or a comma-separated list of public, hosts and CIDR prefixes (default any)",
 		get:   func(c Config) string { return c.ProviderEgressWorkspace },
-		set:   setEgress(func(c *Config) *string { return &c.ProviderEgressWorkspace }),
+		set:   setProviderEgress(func(c *Config) *string { return &c.ProviderEgressWorkspace }),
 	},
 	{
 		flag: "provider-egress-personal", env: "TASKTO_PROVIDER_EGRESS_PERSONAL", key: "provider_egress_personal",
 		usage: "where members' personal provider accounts may connect: any, public, or a comma-separated list of public, hosts and CIDR prefixes (default any)",
 		get:   func(c Config) string { return c.ProviderEgressPersonal },
-		set:   setEgress(func(c *Config) *string { return &c.ProviderEgressPersonal }),
+		set:   setProviderEgress(func(c *Config) *string { return &c.ProviderEgressPersonal }),
 	},
 	{
 		flag: "smtp-host", env: "TASKTO_SMTP_HOST", key: "smtp_host",
@@ -756,10 +756,24 @@ func (c Config) Egress() (workspace, personal egress.Policy) {
 }
 
 func setEgress(field func(*Config) *string) func(*Config, string) error {
+	return setEgressUpTo(field, 0)
+}
+
+func setProviderEgress(field func(*Config) *string) func(*Config, string) error {
+	return setEgressUpTo(field, egress.MaxProviderEntries)
+}
+
+func setEgressUpTo(field func(*Config) *string, limit int) func(*Config, string) error {
 	return func(c *Config, v string) error {
 		p, err := egress.Parse(v)
 		if err != nil {
 			return fmt.Errorf("egress policy: %w", err)
+		}
+		if limit > 0 && len(p.Entries()) > limit {
+			return fmt.Errorf("egress policy: more than %d entries", limit)
+		}
+		if !p.RoundTrips() {
+			return fmt.Errorf("egress policy: %q can't be kept as written", v)
 		}
 		*field(c) = p.String()
 		return nil

@@ -202,6 +202,7 @@ export const AUDIT_DETAILS = [
   'user_id',
   'webhook_secret_changed',
   'webhook_secret_set',
+  'widened',
 ] as const
 
 const PAGE = 50

@@ -424,6 +424,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `server_setting_unknown` | 404 | The change names a setting the server doesn't have ([server settings](#patch-apiworkspacesworkspaceserver-settings)). |
 | `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
+| `server_setting_confirmation` | 400 | A guarded change lacks the confirmation the server checks: `params.reason` is `phrase` (the fixed phrase for widening egress or trust), `address` (the address the server reads for this request under the new trusted proxies) or `chain` (a trusted proxy that sent no usable forwarded address). Nothing was saved. |
 | `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big` or `would_shorten_history`. |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
@@ -6447,6 +6448,40 @@ at most 512 KiB. The changes are all-or-nothing and the whole combination is che
 leaves a setting as it is (the same value, clearing what isn't saved, the same secret again) is not an
 error and records nothing.
 
+**Guarded settings.** `trusted_proxies`, `provider_egress_workspace`, `provider_egress_personal` and
+`integration_egress` (`editable: true` in the list unless the host pins them) are security boundaries, so
+a batch that holds one of them also carries, at the top level of the body:
+
+```json
+{"changes": [{"name": "provider_egress_personal", "value": "public,10.0.0.0/8"}],
+ "password": "…", "code": "123456", "confirm": "allow private network", "confirm_address": "198.51.100.7"}
+```
+
+- `password` (and `code`, the second-step code or a recovery code, when the account has two-factor
+  login) is the operator's own, checked in the same transaction as the write with the limits every
+  re-authentication has. Without it the answer is `400` `current_password_required`, a wrong one `403`
+  `wrong_password`, and an operator whose account has no password `403` `reauth_unavailable`. A batch with one guarded setting is guarded as
+  a whole and rolls back as a whole. A change to other settings needs none of these members, and they
+  are ignored for it.
+- `confirm` is a fixed phrase the server compares, never the screen's word for it: `allow private network`
+  when an egress policy would reach more than before (a move to `any`, a listed host name, or
+  a private, loopback, link-local, metadata or other special address or range that the old policy
+  did not allow, including the same address written as NAT64 or 6to4), `trust these addresses` when `trusted_proxies`
+  trusts an address the old list did not cover. Moving to a narrower policy or list, and clearing to a narrower default, needs neither. A batch
+  that needs both phrases is two requests. The old value is read in the write's own transaction.
+- `confirm_address` is the address the server would read for this very request under the new `trusted_proxies`
+  ([the preview](#post-apiworkspacesworkspaceserver-settingspreviewtrusted-proxies)); a different one is
+  refused, and so is a list that trusts the request's peer but finds no forwarded address behind it.
+  Clearing the list carries it too: with no proxy trusted the address is the peer's own. The phrase is
+  needed only when the new list trusts an address the old list, taken as a whole, did not cover: a list
+  whose every address the old one already covered (two adjoining halves saved as the whole, or a part of
+  the old list) needs none, and a wider one does.
+- A provider egress policy (`provider_egress_workspace`, `provider_egress_personal`) holds at most 256
+  entries, the most the agent runtime reads; a longer one is `server_setting_invalid` `rejected`.
+
+Nothing of this applies before the next start: the server builds its client addresses, provider
+connections and integration traffic once.
+
 The reply is `200` and the same `{"settings": [...]}` as the `GET`, as it stands in the write's own
 transaction, so a secret is `set` or `not set`, a saved value has the source `screen` and a setting that
 needs a restart has `pending_restart`. Nothing is read after the commit.
@@ -6455,10 +6490,36 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 |---|---|---|
 | `400` | `invalid_json` | the body isn't `{"changes": [...]}` as above: not JSON, a member given twice or one that isn't known, no `name` or `value`, none or more than 64 changes, more than 512 KiB or anything after the JSON |
 | `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB) or `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do) |
+| `400` | `server_setting_confirmation` | a guarded change without the confirmation the server checks: `params.reason` is `phrase`, `address` or `chain` (see above) |
+| `400` | `current_password_required` | a guarded change with no `password` |
+| `403` | `wrong_password`, `wrong_two_factor_code`, `reauth_unavailable` | the operator's own check of a guarded change failed |
+| `401` | `not_logged_in` | the session ended while the change was checked |
+| `409` | `password_changed` | the operator's password changed between the check and the write |
+| `429` | `too_many_passwords`, `too_many_two_factor_codes` | the re-authentication's limits are used up; `Retry-After` says when to try again |
 | `403` | `operator_only` | not the operator, or not any more when the write ran |
 | `404` | `server_setting_unknown` | no such setting; the reply never repeats the name |
 | `409` | `server_setting_not_editable` | a `bootstrap` setting, or one no release has switched on for the screen yet (`editable` is `false` in the list) |
 | `409` | `server_setting_pinned` | the host's flag, environment variable or config file sets it |
+
+### `POST /api/workspaces/{workspace}/server-settings/preview/trusted-proxies`
+
+The same access as the `GET`. Saves no setting and records no audit event (the session's last use is
+renewed, as for every request it makes). The body is `{"value": "192.0.2.0/24"}`, at most 8 KiB, a candidate list
+of `trusted_proxies` (empty means none), which must pass the same checks as a saved value; the reply says what the server would read for this request
+under it:
+
+```json
+{"peer": "192.0.2.10", "address": "198.51.100.7", "limit_key": "198.51.100.7", "forwarded": "read",
+ "current_address": "192.0.2.10", "widens": true, "phrase": "trust these addresses"}
+```
+
+`peer` is the connection's address, `address` the client address the server would read, `limit_key` what the
+login limits would count (an IPv6 address is counted by its `/64`), `current_address` the one it reads now,
+`forwarded` is `ignored` (the peer isn't trusted, so `X-Forwarded-For` is not read), `read`, or `unusable`
+(the peer is trusted and the header is missing, malformed or holds only trusted hops: saving is refused,
+since every client would look like the proxy), and `widens` whether the list trusts an address the saved one
+did not, which needs `phrase`. A list that isn't one, or that a save would refuse for its text (a line break, a control
+character, more than 4 KiB), is `400` `server_setting_invalid`, and a body that isn't `{"value": "…"}` is `400` `invalid_json`.
 
 Every change that changed something is one `server_setting_changed` [audit event](audit.md) in the
 setup workspace, in the same transaction as the write; a refused request records none. The agent's tools
