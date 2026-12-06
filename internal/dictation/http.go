@@ -71,14 +71,14 @@ type statusReply struct {
 }
 
 func (s *Service) status(ctx context.Context, workspaceID int64) (statusReply, error) {
-	return s.statusWith(ctx, workspaceID, s.selected())
-}
-
-func (s *Service) statusWith(ctx context.Context, workspaceID int64, local Local) (statusReply, error) {
 	st, err := s.load(ctx, workspaceID)
 	if err != nil {
 		return statusReply{}, err
 	}
+	return s.statusWith(workspaceID, st, s.selected())
+}
+
+func (s *Service) statusWith(workspaceID int64, st settings, local Local) (statusReply, error) {
 	keyState := "not set"
 	if st.sealed != nil {
 		keyState = "set"
@@ -335,7 +335,7 @@ func (s *Service) handleWarm(w http.ResponseWriter, r *http.Request) {
 			local.Warm()
 		}
 	}
-	reply, err := s.statusWith(r.Context(), m.WorkspaceID, selected)
+	reply, err := s.statusWith(m.WorkspaceID, st, selected)
 	if err != nil {
 		serverError(w, r, err)
 		return

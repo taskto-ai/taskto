@@ -289,3 +289,21 @@ func TestTheWarmRouteAnswersForTheEngineItWarmed(t *testing.T) {
 		t.Fatalf("the reply is for %+v, the engine warmed was first", reply.Local)
 	}
 }
+
+func TestTheWarmRouteAnswersForTheWorkspaceSettingsItWarmedUnder(t *testing.T) {
+	local := &namedLocal{fakeLocal: &fakeLocal{state: LocalState{State: LocalDownloading}}, model: "first"}
+	e := newEnv(t, nil, egress.Policy{}, func(c *Config) { c.Local = local })
+	owner, ws := e.setup()
+	local.onWarm = func() {
+		expect(t, owner.do(http.MethodPatch, route(ws, ""), map[string]any{"engine": "api"}), http.StatusOK)
+	}
+	rec := owner.do(http.MethodPost, route(ws, "warm"), nil)
+	expect(t, rec, http.StatusOK)
+	reply := decode[statusReply](t, rec)
+	if local.warms != 1 {
+		t.Fatalf("warms = %d", local.warms)
+	}
+	if reply.Engine != EngineLocal || reply.Settings.Engine != EngineLocal || reply.Local == nil || reply.ReasonCode != apierr.CodeDictationLocalDownloading {
+		t.Fatalf("the reply is for %q (settings %q), local %+v, reason %q; the workspace was on the local engine when it warmed", reply.Engine, reply.Settings.Engine, reply.Local, reply.ReasonCode)
+	}
+}
