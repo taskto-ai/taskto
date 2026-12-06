@@ -396,3 +396,29 @@ test('every setting text the web app has in English is in Portuguese too', () =>
       : [prefix]
   expect(keys(read('pt-BR')).sort()).toEqual(keys(read('en')).sort())
 })
+
+test('a refusal held while the login was replaced is never shown: the answer of the new login is', async () => {
+  rememberLogin(1, 's1', Date.now() - 1000)
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let asked = 0
+  fakeFetch({
+    [route]: async () => {
+      asked += 1
+      if (asked === 1) {
+        await held
+        return { status: 403, body: { error: 'operators only', code: 'operator_only' } }
+      }
+      return { body: { settings: [setting({ name: 'smtp_host', value: 'new-login.example.com' })] } }
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await waitFor(() => expect(asked).toBe(1))
+  rememberLogin(1, 's2', Date.now() + 1)
+  release()
+  await screen.findByText('new-login.example.com')
+  expect(screen.queryByText("Only the server's operators can see these settings.")).toBeNull()
+  expect(asked).toBe(2)
+})
