@@ -61,10 +61,16 @@ export function shown(
   return String(v)
 }
 
-export function preview(data: Record<string, unknown>, f: Format, t: T, fields?: AppField[]): string {
+export function preview(
+  data: Record<string, unknown>,
+  f: Format,
+  t: T,
+  fields?: AppField[],
+  labelOf?: (name: string) => string,
+): string {
   const parts = Object.entries(data).map(([name, v]) => {
     const field = fields?.find((x) => x.name === name)
-    return `${name}: ${shown(v, field?.type, f, t, field)}`
+    return `${labelOf?.(name) ?? name}: ${shown(v, field?.type, f, t, field)}`
   })
   return parts.length > 0 ? parts.join(' · ') : t('apps.records.empty')
 }
@@ -74,11 +80,13 @@ export function HistoryList({
   versions,
   truncated,
   fields,
+  labelOf,
 }: {
   id: number
   versions: RecordVersion[]
   truncated: boolean
   fields?: AppField[]
+  labelOf?: (name: string) => string
 }) {
   const t = useT()
   const f = useFormat()
@@ -97,7 +105,7 @@ export function HistoryList({
                 name: who(v.by, t),
               })}
             </p>
-            <p className="ui-timeline-detail">{preview(v.data, f, t, fields)}</p>
+            <p className="ui-timeline-detail">{preview(v.data, f, t, fields, labelOf)}</p>
             {v.synthetic && <p className="ui-timeline-detail">{t('apps.records.synthetic')}</p>}
           </li>
         ))}
