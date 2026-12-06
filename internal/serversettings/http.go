@@ -114,6 +114,7 @@ type request struct {
 	code           string
 	confirm        string
 	confirmAddress string
+	hasProof       bool
 }
 
 func decodeRequest(w http.ResponseWriter, r *http.Request) (request, bool) {
@@ -131,7 +132,12 @@ func decodeRequest(w http.ResponseWriter, r *http.Request) (request, bool) {
 	}
 	var req request
 	for member, into := range map[string]*string{"password": &req.password, "code": &req.code, "confirm": &req.confirm, "confirm_address": &req.confirmAddress} {
-		if raw, ok := top[member]; ok && json.Unmarshal(raw, into) != nil {
+		raw, ok := top[member]
+		if !ok {
+			continue
+		}
+		req.hasProof = true
+		if json.Unmarshal(raw, into) != nil {
 			return request{}, badBody(w)
 		}
 	}
@@ -230,7 +236,7 @@ func (s *Service) handleImpact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if req.password != "" || req.code != "" || req.confirm != "" || req.confirmAddress != "" {
+	if req.hasProof {
 		badBody(w)
 		return
 	}

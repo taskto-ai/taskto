@@ -204,6 +204,26 @@ func TestAPreviewAndTheSaveAgree(t *testing.T) {
 	}
 }
 
+func TestAPreviewRefusesACombinationThatNoStartWouldTakeAsTheSaveDoes(t *testing.T) {
+	w := newWorld(t)
+	s := w.service(host(t, nil, nil), "smtp_host", "smtp_from", "smtp_port")
+	ctx := context.Background()
+	for name, batch := range map[string][]Change{
+		"a host with no sender": {Set("smtp_host", "smtp.example.org")},
+		"a port no start takes": {Set("smtp_from", "a@example.org"), Set("smtp_port", "99999")},
+	} {
+		_, previewed := s.Impact(ctx, w.op, batch)
+		saved := s.Update(ctx, w.op, batch)
+		var a, b *Error
+		if !errors.As(previewed, &a) || !errors.As(saved, &b) || *a != *b || a.Kind != KindInvalid {
+			t.Errorf("%s: the preview said %v, the save %v", name, previewed, saved)
+		}
+	}
+	if w.rows() != 0 || w.events() != 0 {
+		t.Fatalf("a refused batch left %d rows and %d events", w.rows(), w.events())
+	}
+}
+
 func TestAPreviewOfAPinnedSettingIsRefusedAsTheSaveIs(t *testing.T) {
 	w := newWorld(t)
 	s, usage := w.previewing("-storage-quota-user", "2GiB")

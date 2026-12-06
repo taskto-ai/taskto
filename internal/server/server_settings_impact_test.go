@@ -198,3 +198,77 @@ func TestAPreviewThatCannotMeasureAsksToTryAgainAndNamesNothing(t *testing.T) {
 		t.Fatalf("a preview that counts nothing: %d %v", code, body)
 	}
 }
+
+func TestAPreviewRefusesAProofMemberWhateverItsValueAndAGuardedSettingNeedsNone(t *testing.T) {
+	s, _ := settingsStackFrom(t, nil, func([]serversettings.Descriptor) {})
+	valid, _ := json.Marshal(changes("storage_quota_user", "1GiB")["changes"])
+	for _, member := range []string{"pass" + "word", "code", "confirm", "confirm_address"} {
+		for _, value := range []string{`""`, `null`, `"x"`} {
+			raw := fmt.Sprintf(`{"changes":%s,%q:%s}`, valid, member, value)
+			if rec := s.rawPostSettings(s.alice.cookie, s.one, []byte(raw)); rec.Code != http.StatusBadRequest || decode(rec)["code"] != "invalid_json" {
+				t.Errorf("%s=%s: %d %s", member, value, rec.Code, rec.Body)
+			}
+		}
+	}
+	code, body := s.previewSettings(s.alice.cookie, s.one, changes("trusted_proxies", "192.0.2.0/24"))
+	if code != http.StatusBadRequest || body["code"] != "current_password_required" {
+		t.Errorf("a guarded setting: %d %v", code, body)
+	}
+}
+
+func (s *stack) databaseWithoutSessionUse() string {
+	s.t.Helper()
+	tables, err := s.db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	var names []string
+	for tables.Next() {
+		var name string
+		if err := tables.Scan(&name); err != nil {
+			s.t.Fatal(err)
+		}
+		names = append(names, name)
+	}
+	_ = tables.Close()
+	var dump strings.Builder
+	for _, name := range names {
+		query := strings.ReplaceAll(`SELECT * FROM "TABLE"`, "TABLE", name)
+		if name == "sessions" {
+			query = `SELECT id, public_id, token_hash, user_id, created_at, expires_at FROM sessions`
+		}
+		rows, err := s.db.Query(query)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		cols, _ := rows.Columns()
+		fmt.Fprintf(&dump, "%s%v\n", name, cols)
+		for rows.Next() {
+			values := make([]any, len(cols))
+			ptrs := make([]any, len(cols))
+			for i := range values {
+				ptrs[i] = &values[i]
+			}
+			if err := rows.Scan(ptrs...); err != nil {
+				s.t.Fatal(err)
+			}
+			fmt.Fprintf(&dump, "%v\n", values)
+		}
+		_ = rows.Close()
+	}
+	return dump.String()
+}
+
+func TestAPreviewChangesNothingInTheDatabaseButTheSessionsLastUse(t *testing.T) {
+	s, _ := settingsStackFrom(t, nil, func([]serversettings.Descriptor) {})
+	if _, err := s.db.Exec(`UPDATE sessions SET last_seen_at = '2020-01-01T00:00:00.000Z'`); err != nil {
+		t.Fatal(err)
+	}
+	before := s.databaseWithoutSessionUse()
+	if code, body := s.previewSettings(s.alice.cookie, s.one, changes("storage_quota_user", "1GiB", "workspace_creation", "off")); code != http.StatusOK {
+		t.Fatalf("%d %v", code, body)
+	}
+	if after := s.databaseWithoutSessionUse(); after != before {
+		t.Fatal("a preview changed the database beyond the session's last use")
+	}
+}

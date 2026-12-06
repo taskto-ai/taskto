@@ -76,6 +76,8 @@ func TestOverCountsWhatANewLimitWouldPutOverAndNothingElse(t *testing.T) {
 		{"repositories over 60", Thresholds{Repo: 60}, Overage{RepoSpaces: 2}},
 		{"a repository exactly at the cap is not over", Thresholds{Repo: 100}, Overage{RepoSpaces: 1}},
 		{"unversioned files over 250", Thresholds{Unversioned: 250}, Overage{UnversionedSpaces: 2}},
+		{"a private space exactly at the quota is not over", Thresholds{User: 350}, Overage{}},
+		{"unversioned files exactly at the cap are not over", Thresholds{Unversioned: 300}, Overage{UnversionedSpaces: 1}},
 	}
 	for _, tt := range tests {
 		got, err := s.Over(context.Background(), tt.t)
@@ -118,5 +120,63 @@ func TestOverNamesAFailedDatabaseReadAsUnavailable(t *testing.T) {
 		if !errors.As(err, &un) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+func TestOverEndsWithTheContextWhenItIsCanceledDuringTheLastMeasurement(t *testing.T) {
+	sqlDB := twoWorkspaces(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	asked := 0
+	files := measuredFiles{asked: &asked, hook: func() {
+		if asked == 4 {
+			cancel()
+		}
+	}}
+	got, err := New(sqlDB, Limits{}, files).Over(ctx, Thresholds{Repo: 1})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled on the last measurement: answered %+v with error %v", got, err)
+	}
+}
+
+func TestOverDoesNotCountAReplacementSharedSpaceAsPrivate(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, err := db.Open(ctx, filepath.Join(t.TempDir(), db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO users (id, email, name, password_hash) VALUES (1, 'a@example.com', 'a', 'x')`,
+		`INSERT INTO workspaces (id, name) VALUES (1, 'W1')`,
+		`INSERT INTO spaces (id, workspace_id, kind, name, owner_id) VALUES (1, 1, 'private', 'P1', 1)`,
+	} {
+		if _, err := sqlDB.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	replaced := false
+	files := measuredFiles{by: map[int64]measured{1: {500, 0}}, hook: func() {
+		if replaced {
+			return
+		}
+		replaced = true
+		for _, q := range []string{
+			`DELETE FROM spaces WHERE id = 1`,
+			`INSERT INTO spaces (id, workspace_id, kind, name) VALUES (1, 1, 'shared', 'S1')`,
+		} {
+			if _, err := sqlDB.ExecContext(ctx, q); err != nil {
+				t.Error(err)
+			}
+		}
+	}}
+	got, err := New(sqlDB, Limits{}, files).Over(ctx, Thresholds{User: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.PrivateSpaces != 0 || got.PrivateSpacesOf != 0 || got.Spaces != 0 {
+		t.Fatalf("counted the shared replacement as a private space: %+v", got)
 	}
 }

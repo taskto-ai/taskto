@@ -6530,12 +6530,14 @@ and the MCP endpoint have no tool for the server's settings.
 What a [`PATCH`](#patch-apiworkspacesworkspaceserver-settings) of the same body would do, without doing
 it: the same access (the server's [operator](#operators) only, a browser session, a same-origin JSON
 body, `Cache-Control: no-store`) and the same body, `{"changes": [...]}`, where a `null` value is a
-clear and a batch whose settings need each other is resolved together. It writes nothing, records no
-[audit event](audit.md) and tells nothing in the running server; the web app asks it before a save
-to say what the save would put over a limit. A request the save would refuse is refused the same way
+clear and a batch whose settings need each other is resolved together. It saves no setting, records no
+[audit event](audit.md) and tells nothing in the running server (the session's last use is renewed, as
+for every request it makes, and nothing else is written); it is what the screen asks before a save, to
+say what the save would put over a limit. A request the save would refuse is refused the same way
 (the planning is one function that the save runs too), with the same codes as the `PATCH`. The body is
-only `changes`: a `password`, `code` or confirmation member is `400` `invalid_json`, and a setting that
-needs the fresh-password step is refused as an unproven save is, so a preview never carries a credential.
+only `changes`: a `password`, `code` or confirmation member, even an empty or `null` one, is `400`
+`invalid_json`, and a setting that needs the fresh-password step is `400` `current_password_required`
+as an unproven save is, so a preview never carries a credential.
 
 ```json
 {"settings": [{"name": "storage_quota_user", "value": "1GiB"}],
@@ -6560,7 +6562,8 @@ that retention returns to prove it was previewed; no retention is editable yet, 
 
 | Status | `code` | |
 |---|---|---|
-| `400` | `invalid_json`, `server_setting_invalid` | as for the `PATCH` |
+| `400` | `invalid_json`, `server_setting_invalid` | as for the `PATCH`; `invalid_json` also for a `password`, `code`, `confirm` or `confirm_address` member, whatever its value |
+| `400` | `current_password_required` | a change to a setting that needs the fresh-password step |
 | `403` | `operator_only` | not the operator |
 | `404` | `server_setting_unknown` | as for the `PATCH` |
 | `409` | `server_setting_not_editable`, `server_setting_pinned` | as for the `PATCH` |

@@ -112,15 +112,16 @@ func (s *Service) SetLimits(l Limits) {
 func over(limit, used, adding int64) bool { return limit > 0 && (used > limit || adding > limit-used) }
 
 type spaceRow struct {
-	id    int64
-	kind  access.Kind
-	name  string
-	owner *Owner
+	id         int64
+	generation int64
+	kind       access.Kind
+	name       string
+	owner      *Owner
 }
 
 func (s *Service) spaces(ctx context.Context, q Queryer, workspaceID int64) ([]spaceRow, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT s.id, s.kind, s.name, u.id, u.name, u.email
+		SELECT s.id, s.generation, s.kind, s.name, u.id, u.name, u.email
 		FROM spaces s LEFT JOIN users u ON u.id = s.owner_id
 		WHERE s.workspace_id = ?
 		ORDER BY s.kind DESC, s.name COLLATE NOCASE, s.id`, workspaceID)
@@ -133,7 +134,7 @@ func (s *Service) spaces(ctx context.Context, q Queryer, workspaceID int64) ([]s
 		var r spaceRow
 		var uid sql.NullInt64
 		var uname, uemail sql.NullString
-		if err := rows.Scan(&r.id, &r.kind, &r.name, &uid, &uname, &uemail); err != nil {
+		if err := rows.Scan(&r.id, &r.generation, &r.kind, &r.name, &uid, &uname, &uemail); err != nil {
 			return nil, err
 		}
 		if uid.Valid {
@@ -439,6 +440,13 @@ func (s *Service) Over(ctx context.Context, t Thresholds) (Overage, error) {
 			if err != nil {
 				return Overage{}, &UnavailableError{Err: err}
 			}
+			current, err := s.stillTheSpace(ctx, id, r)
+			if err != nil {
+				return Overage{}, &UnavailableError{Err: err}
+			}
+			if !current {
+				continue
+			}
 			n := v + u + photos[r.id]
 			total += n
 			out.Spaces++
@@ -461,6 +469,17 @@ func (s *Service) Over(ctx context.Context, t Thresholds) (Overage, error) {
 		}
 	}
 	return out, nil
+}
+
+func (s *Service) stillTheSpace(ctx context.Context, workspaceID int64, r spaceRow) (bool, error) {
+	var one int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT 1 FROM spaces WHERE id = ? AND workspace_id = ? AND generation = ?`,
+		r.id, workspaceID, r.generation).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (s *Service) workspaceIDs(ctx context.Context) ([]int64, error) {

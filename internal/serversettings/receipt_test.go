@@ -20,7 +20,13 @@ func TestAReceiptHoldsOnlyForTheOperatorTheSettingTheTwoValuesAndTheCountItWasIs
 	otherSetting := r
 	otherSetting.Setting = "app_deleted_retention"
 	negative := s.IssueReceipt(w.op, "audit_retention", "365", "30", -1)
+	relabelled := r
+	relabelled.Setting = "app_deleted_retention"
+	trailing := r
+	trailing.Receipt += "zz"
 	for name, held := range map[string]bool{
+		"a receipt relabelled and checked under the new label": s.ReceiptHolds(w.op, "app_deleted_retention", "365", "30", relabelled),
+		"a valid receipt followed by bytes that aren't hex":    s.ReceiptHolds(w.op, "audit_retention", "365", "30", trailing),
 		"an invented count":              s.ReceiptHolds(w.op, "audit_retention", "365", "30", invented),
 		"another value":                  s.ReceiptHolds(w.op, "audit_retention", "365", "7", r),
 		"a stale before-value":           s.ReceiptHolds(w.op, "audit_retention", "180", "30", r),
