@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -216,6 +217,24 @@ func TestAPreviewRefusesAProofMemberWhateverItsValueAndAGuardedSettingNeedsNone(
 	}
 }
 
+func (s *stack) columnsOf(table string) []string {
+	s.t.Helper()
+	rows, err := s.db.Query(`SELECT name FROM pragma_table_info(?) ORDER BY cid`, table)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			s.t.Fatal(err)
+		}
+		out = append(out, `"`+name+`"`)
+	}
+	return out
+}
+
 func (s *stack) databaseWithoutSessionUse() string {
 	s.t.Helper()
 	tables, err := s.db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
@@ -233,10 +252,11 @@ func (s *stack) databaseWithoutSessionUse() string {
 	_ = tables.Close()
 	var dump strings.Builder
 	for _, name := range names {
-		query := strings.ReplaceAll(`SELECT * FROM "TABLE"`, "TABLE", name)
+		columns := s.columnsOf(name)
 		if name == "sessions" {
-			query = `SELECT id, public_id, token_hash, user_id, created_at, expires_at FROM sessions`
+			columns = slices.DeleteFunc(columns, func(c string) bool { return c == `"last_seen_at"` })
 		}
+		query := strings.NewReplacer("TABLE", name, "COLUMNS", strings.Join(columns, ", ")).Replace(`SELECT COLUMNS FROM "TABLE"`)
 		rows, err := s.db.Query(query)
 		if err != nil {
 			s.t.Fatal(err)

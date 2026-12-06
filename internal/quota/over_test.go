@@ -180,3 +180,16 @@ func TestOverDoesNotCountAReplacementSharedSpaceAsPrivate(t *testing.T) {
 		t.Fatalf("counted the shared replacement as a private space: %+v", got)
 	}
 }
+
+type cancelsAtOnce struct{ context.Context }
+
+func (cancelsAtOnce) Err() error { return context.Canceled }
+
+func TestOverMeasuresNothingForACountThatIsAlreadyCanceled(t *testing.T) {
+	sqlDB := twoWorkspaces(t)
+	asked := 0
+	_, err := New(sqlDB, Limits{}, measuredFiles{asked: &asked}).Over(cancelsAtOnce{context.Background()}, Thresholds{Repo: 1})
+	if !errors.Is(err, context.Canceled) || asked != 0 {
+		t.Fatalf("a canceled count: %v after %d measurements", err, asked)
+	}
+}
