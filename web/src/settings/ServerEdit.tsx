@@ -32,9 +32,8 @@ export function refusalText(e: unknown): string {
 type Failure = { code?: string; text: string; setting?: string }
 
 const draftOf = (m: ServerSetting) => (m.secret ? '' : m.value)
-const changedIn = (m: ServerSetting, draft: string, opened: string) =>
-  m.secret ? draft !== '' : draft.trim() !== opened
-const clearable = (m: ServerSetting) => (m.secret ? m.value === 'set' : m.source === 'screen')
+const changedIn = (m: ServerSetting, draft: string, opened: string) => (m.secret ? draft !== '' : draft !== opened)
+const clearable = (m: ServerSetting) => (m.secret ? m.value === 'set' : m.source === 'screen') || m.saved_ignored
 const nameOf = (t: ReturnType<typeof useT>, m: ServerSetting) =>
   isSettingName(m.name) ? t(`settings.server.names.${m.name}`) : m.name
 

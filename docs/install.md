@@ -725,7 +725,9 @@ Every setting in the README's settings table is a flag, an environment variable 
 line. The server settings screen is where an operator sees them and, setting by setting
 as releases switch them on, changes them. **The screen, Settings → Server → Server settings, lists
 every setting; the settings the README's table marks `yes`, and the SMTP password, have an Edit button**
-(a text box, a number, a size, a choice or a switch, by the kind of setting), and the rest answer `server_setting_not_editable`.
+(a text box, a number, a size, a choice or a switch, by the kind of setting), except trusted proxies,
+which waits for the screen's preview of what a change would do and is shown read-only until then,
+and the rest answer `server_setting_not_editable`.
 The route that saves a value is
 [`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings).
 Only the server's operator (an admin of the
@@ -746,7 +748,7 @@ default clears a saved value. A refusal is shown at the field, in words, and not
 the host pins has no Edit button and says where the host sets it. A saved setting says whether it is in
 use now or after the server restarts. **The SMTP password is write-only**: the screen shows *Set* or
 *Not set*, never the value, never fills the box in, and forgets what was typed the moment it is sent.
-A guarded setting (trusted proxies and the egress policies) asks for the operator's own password, and the
+A guarded setting (the egress policies, and trusted proxies once its preview is on the screen) asks for the operator's own password, and the
 second-step code if the account has one, with the save; when the change widens access the server asks for
 a phrase and the screen shows it to type. Saving the public address asks first, because it changes the
 links in the emails the server sends and where sign-in sends people back, and it takes effect after a

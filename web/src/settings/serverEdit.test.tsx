@@ -535,10 +535,58 @@ test('Save pressed twice with the first reply held sends one request', async () 
   const row = edit('smtp_host')
   typeInto(row, 'SMTP server', 'a.example')
   const form = row.querySelector('form') as HTMLFormElement
-  fireEvent.submit(form)
-  fireEvent.submit(form)
+  act(() => {
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+  })
   expect(bodies(calls)).toHaveLength(1)
   await act(async () => answer({ body: { settings: [setting({ value: 'a.example' })] } }))
+})
+
+test('a saved user with a trailing space is not rewritten when only the password is replaced', async () => {
+  const calls = fakeFetch({
+    [get]: {
+      body: {
+        settings: [
+          setting({ name: 'smtp_username', value: 'robot ', source: 'screen' }),
+          setting({ name: 'smtp_password', secret: true, value: 'set', source: 'screen' }),
+        ],
+      },
+    },
+    [patch]: { body: { settings: [] } },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('SMTP user')
+  const row = edit('smtp_username')
+  typeInto(row, 'SMTP password', canary)
+  fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(bodies(calls)).toHaveLength(1))
+  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_password', value: canary }] })
+})
+
+test('an SMTP user and password the server ignores can be cleared together', async () => {
+  const calls = fakeFetch({
+    [get]: {
+      body: {
+        settings: [
+          setting({ name: 'smtp_username', saved_ignored: true }),
+          setting({ name: 'smtp_password', secret: true, value: 'not set', saved_ignored: true }),
+        ],
+      },
+    },
+    [patch]: { body: { settings: [] } },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('SMTP user')
+  const row = edit('smtp_username')
+  fireEvent.click(within(row).getByRole('button', { name: 'Remove it' }))
+  await waitFor(() => expect(bodies(calls)).toHaveLength(1))
+  expect(bodies(calls)[0]).toEqual({
+    changes: [
+      { name: 'smtp_username', value: null },
+      { name: 'smtp_password', value: null },
+    ],
+  })
 })
 
 test('while one save is in flight no other row can start one', async () => {
