@@ -756,7 +756,7 @@ who, which setting and, for a setting whose values are numbers, sizes or words o
 the value before and after; for text a person types and for a secret, only that it changed.
 
 **The network group is guarded.** `trusted_proxies`, `provider_egress_workspace`,
-`provider_egress_personal` and `integration_egress` can be changed from the screen by the operator
+`provider_egress_personal`, `integration_egress` and the three `app_gallery_*` settings can be changed from the screen by the operator
 only, and each change asks for the operator's own password (and second-step code) again, checked in
 the write itself, so a left-open browser can't change them. An operator with no password (a provider-only
 account) can't change them yet; the host's flags stay the way. They apply after a restart. The host
@@ -768,8 +768,22 @@ accounts and integrations can reach the host's private network, so the server as
 the login limits, so a preview route tells the operator what address the server would read for the current request,
 and the server checks that same address again when it saves, and trusting an address the list did not
 cover needs the phrase `trust these addresses`. If a later start finds the saved values don't pass
-the checks together, the saved network restrictions that pass on their own still apply, so an unrelated
-bad value never turns provider egress back to `any`.
+the checks together, the saved network restrictions that pass on their own still apply (the gallery's three
+settings together, since each needs the others), so an unrelated bad value never turns provider egress back
+to `any`.
+
+**The app gallery is checked before it is saved.** Changing `app_gallery_url`, `app_gallery_key` or
+`app_gallery_egress` makes the server fetch the new gallery's catalog and check it as a refresh does (its
+signature, expiry, format, every app and skill file), through the egress policy being saved, after the
+password and every other check and before anything is written. A catalog that doesn't verify refuses the
+change, and the stored catalog and the running gallery stay. The server also won't go back to an older
+catalog of the same gallery: a new key, another egress policy or turning the gallery off and on again keep
+the floor the stored catalog set, and only a different gallery address may start lower. The change applies
+after a restart: until then the old gallery's apps and skills stay listed, and the first refresh after the
+restart replaces them together with the new gallery's, which must not be older than the catalog that was
+checked. A gallery that the host sets with a flag, a variable or the config file stays as the host set it,
+and a saved change the host's pins no longer allow at a start is dropped without effect. To turn the gallery
+off, clear the address, the keys and the policy together.
 
 When a release switches a setting on, the part of the server that reads it is built after the saved
 values are laid over the host's, so the setting really applies, and where it can change while the server

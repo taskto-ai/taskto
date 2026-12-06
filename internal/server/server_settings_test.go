@@ -13,6 +13,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/serversettings"
@@ -44,6 +45,11 @@ func settingsStackFrom(t *testing.T, args []string, mutate func([]serversettings
 
 func settingsStackBound(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool) (*stack, *serversettings.Service) {
 	t.Helper()
+	return settingsStackOptions(t, args, mutate, bindAccounts, nil)
+}
+
+func settingsStackOptions(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, probe func(context.Context, gallery.Options) (gallery.Verified, error)) (*stack, *serversettings.Service) {
+	t.Helper()
 	var svc *serversettings.Service
 	s := newStackDB(t, func(o *Options, sqlDB *sql.DB) {
 		o.Auth.WorkspaceCreation = "anyone"
@@ -58,7 +64,7 @@ func settingsStackBound(t *testing.T, args []string, mutate func([]serversetting
 		}
 		descs := serversettings.Registry()
 		mutate(descs)
-		svc, err = serversettings.New(sqlDB, key, host, serversettings.Options{Descriptors: descs})
+		svc, err = serversettings.New(sqlDB, key, host, serversettings.Options{Descriptors: descs, Probe: probe})
 		if err != nil {
 			t.Fatal(err)
 		}

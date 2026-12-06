@@ -37,6 +37,7 @@ import (
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/drain"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/hostmetrics"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
@@ -283,7 +284,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	hostSampler := hostmetrics.New(hostmetrics.Options{Dir: cfg.DataDir})
 	stopHostMetrics := hostSampler.Start(ctx)
 	defer stopHostMetrics()
-	gallerySvc, stopGallery, err := startGallery(ctx, cfg, sqlDB)
+	gallerySvc, stopGallery, err := startGallery(ctx, cfg, sqlDB, gallery.NewClient)
 	if err != nil {
 		return err
 	}

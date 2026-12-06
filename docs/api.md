@@ -425,6 +425,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
 | `server_setting_confirmation` | 400 | A guarded change lacks the confirmation the server checks: `params.reason` is `phrase` (the fixed phrase for widening egress or trust), `address` (the address the server reads for this request under the new trusted proxies) or `chain` (a trusted proxy that sent no usable forwarded address). Nothing was saved. |
+| `server_setting_gallery_unverified` | 400 | The catalog of the app gallery a change names did not verify, so nothing was saved: `params.reason` is `fetch` (the gallery could not be read through the candidate egress policy), `signature`, `expired`, `parse` (not a valid catalog), `app` (an app or skill file is not the one the catalog pinned, or fails the checks of a bundled one), `rollback` (older than the catalog this server already trusts from the same gallery, or another one at the same sequence) or `changed` (a setting the check depended on changed while it ran; try again). |
 | `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big` or `would_shorten_history`. |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
@@ -6448,8 +6449,8 @@ at most 512 KiB. The changes are all-or-nothing and the whole combination is che
 leaves a setting as it is (the same value, clearing what isn't saved, the same secret again) is not an
 error and records nothing.
 
-**Guarded settings.** `trusted_proxies`, `provider_egress_workspace`, `provider_egress_personal` and
-`integration_egress` (`editable: true` in the list unless the host pins them) are security boundaries, so
+**Guarded settings.** `trusted_proxies`, `provider_egress_workspace`, `provider_egress_personal`,
+`integration_egress`, `app_gallery_url`, `app_gallery_key` and `app_gallery_egress` (`editable: true` in the list unless the host pins them) are security boundaries, so
 a batch that holds one of them also carries, at the top level of the body:
 
 ```json
@@ -6479,8 +6480,30 @@ a batch that holds one of them also carries, at the top level of the body:
 - A provider egress policy (`provider_egress_workspace`, `provider_egress_personal`) holds at most 256
   entries, the most the agent runtime reads; a longer one is `server_setting_invalid` `rejected`.
 
+**The app gallery.** `app_gallery_egress` takes the same `confirm` phrase as the other egress policies
+(an empty value means `public`). A change that leaves the gallery's address, keys or policy as they were
+is saved or ignored like any other and fetches nothing. A change to any of the three, with an address,
+first goes through the whole of the guarded check above (the operator, the password and code, the host's
+pins, the combination and the phrase), and only then does the server fetch the candidate gallery's
+catalog, through the candidate's own egress policy and outside any write transaction, and check it
+exactly as a refresh does: the signature over the raw bytes against the candidate keys, the expiry, the
+strict format, and every app and skill file it lists. Nothing is stored by that check. A catalog that does
+not verify is `400` `server_setting_gallery_unverified` and nothing is saved, so the catalog and the settings in
+use stay as they were. The write then checks again, inside its transaction, the operator, the pins, the
+phrase, that the three settings are the ones that were checked, that the catalog has not expired and
+that it is not older than the catalog the server already trusts from **the same gallery**
+(the same address, with other keys or another policy included): a different address may start from a lower
+sequence, and the lower number applies from then on. The password and a second-step code are used for both
+steps; a code that runs out while the catalog is fetched is refused as any wrong one, and the same request
+can be sent again. The checked catalog (its sequence, hash and expiry, not its files) is staged with the
+settings, and the gallery in use, with its stored apps and skills, is left alone until the next start;
+the first refresh then, which fetches again, replaces them together, and it must not be older than the
+checked one. A gallery is turned off by clearing the address, the keys and the policy in one batch (any
+one of them left behind is `server_setting_invalid` `combination`, and one the host pins is
+`server_setting_pinned`); the stored catalog stays as the floor of that gallery.
+
 Nothing of this applies before the next start: the server builds its client addresses, provider
-connections and integration traffic once.
+connections, integration traffic and gallery once.
 
 The reply is `200` and the same `{"settings": [...]}` as the `GET`, as it stands in the write's own
 transaction, so a secret is `set` or `not set`, a saved value has the source `screen` and a setting that
@@ -6491,6 +6514,7 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | `400` | `invalid_json` | the body isn't `{"changes": [...]}` as above: not JSON, a member given twice or one that isn't known, no `name` or `value`, none or more than 64 changes, more than 512 KiB or anything after the JSON |
 | `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB) or `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do) |
 | `400` | `server_setting_confirmation` | a guarded change without the confirmation the server checks: `params.reason` is `phrase`, `address` or `chain` (see above) |
+| `400` | `server_setting_gallery_unverified` | a change of the app gallery whose catalog did not verify: `params.reason` is `fetch`, `signature`, `expired`, `parse`, `app`, `rollback` or `changed` (see above) |
 | `400` | `current_password_required` | a guarded change with no `password` |
 | `403` | `wrong_password`, `wrong_two_factor_code`, `reauth_unavailable` | the operator's own check of a guarded change failed |
 | `401` | `not_logged_in` | the session ended while the change was checked |

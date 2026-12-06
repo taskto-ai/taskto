@@ -12,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/gallery"
 )
 
 const (
@@ -30,6 +31,7 @@ const (
 	KindInvalid     Kind = "invalid"
 	KindProof       Kind = "proof_required"
 	KindConfirm     Kind = "confirmation"
+	KindGallery     Kind = "gallery_unverified"
 )
 
 type Reason string
@@ -47,6 +49,13 @@ const (
 	ReasonChain           Reason = "chain"
 	ReasonTooBig          Reason = "too_big"
 	ReasonShortensHistory Reason = "would_shorten_history"
+	ReasonFetch           Reason = "fetch"
+	ReasonSignature       Reason = "signature"
+	ReasonExpired         Reason = "expired"
+	ReasonParse           Reason = "parse"
+	ReasonApp             Reason = "app"
+	ReasonRollback        Reason = "rollback"
+	ReasonChanged         Reason = "changed"
 )
 
 type Error struct {
@@ -180,6 +189,13 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 		}
 		widened[w.d.Name] = wide
 	}
+	var staged *gallery.Triple
+	if t := gallery.TripleOf(after.cfg); t != gallery.TripleOf(before.cfg) && t.URL != "" {
+		if err := s.checkProbed(ctx, tx, after.cfg, proof); err != nil {
+			return List{}, config.Config{}, err
+		}
+		staged = &t
+	}
 	at := s.now().UTC().Format("2006-01-02T15:04:05Z")
 	for _, w := range writes {
 		if w.change.Value == nil {
@@ -212,7 +228,54 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 			return List{}, config.Config{}, err
 		}
 	}
+	if staged != nil {
+		if err := gallery.StagePending(ctx, tx, *staged, proof.Probed.Verified, s.now()); err != nil {
+			return List{}, config.Config{}, err
+		}
+	}
 	return s.render(next, after), after.cfg, nil
+}
+
+type needsProbe struct{ cfg config.Config }
+
+func (*needsProbe) Error() string {
+	return "the gallery's catalog has to be checked before the change is saved"
+}
+
+func (s *Service) checkProbed(ctx context.Context, tx *sql.Tx, cfg config.Config, proof *Proof) error {
+	t := gallery.TripleOf(cfg)
+	switch {
+	case proof == nil:
+		return &Error{Setting: "app_gallery_url", Kind: KindProof}
+	case proof.Probed == nil:
+		return &needsProbe{cfg: cfg}
+	case proof.Probed.Triple != t:
+		return &Error{Setting: "app_gallery_url", Kind: KindGallery, Reason: ReasonChanged}
+	case !s.now().Before(proof.Probed.Verified.ExpiresAt):
+		return &Error{Setting: "app_gallery_url", Kind: KindGallery, Reason: ReasonExpired}
+	}
+	return galleryFailure(gallery.CheckSwitchFloor(ctx, tx, t.URL, proof.Probed.Verified))
+}
+
+func galleryFailure(err error) error {
+	reasons := map[string]Reason{
+		gallery.CodeUnreachable: ReasonFetch, gallery.CodeSignatureInvalid: ReasonSignature, gallery.CodeExpired: ReasonExpired,
+		gallery.CodeCatalogInvalid: ReasonParse, gallery.CodeAppInvalid: ReasonApp, gallery.CodeRollback: ReasonRollback,
+	}
+	if reason, ok := reasons[gallery.CodeOf(err)]; ok {
+		return &Error{Setting: "app_gallery_url", Kind: KindGallery, Reason: reason}
+	}
+	return err
+}
+
+func (s *Service) probeGallery(ctx context.Context, cfg config.Config) (*Probed, error) {
+	verified, err := s.probe(ctx, gallery.Options{
+		URL: cfg.AppGalleryURL, Keys: cfg.AppGalleryKeys(), Client: gallery.NewClient(cfg.AppGalleryEgressPolicy()), Now: s.now,
+	})
+	if err != nil {
+		return nil, galleryFailure(err)
+	}
+	return &Probed{Triple: gallery.TripleOf(cfg), Verified: verified}, nil
 }
 
 func (s *Service) requireOperator(ctx context.Context, tx *sql.Tx, actor int64) error {

@@ -11,6 +11,7 @@ import (
 
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -45,6 +46,7 @@ type List struct {
 type Options struct {
 	Descriptors []Descriptor
 	Now         func() time.Time
+	Probe       func(ctx context.Context, opts gallery.Options) (gallery.Verified, error)
 }
 
 type Service struct {
@@ -53,6 +55,7 @@ type Service struct {
 	host  config.Config
 	descs []Descriptor
 	now   func() time.Time
+	probe func(ctx context.Context, opts gallery.Options) (gallery.Verified, error)
 
 	accounts *auth.Service
 	apply    chan struct{}
@@ -74,8 +77,11 @@ func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Ser
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	if opts.Probe == nil {
+		opts.Probe = gallery.Probe
+	}
 	host = host.Clone()
-	return &Service{apply: make(chan struct{}, 1), db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now,
+	return &Service{apply: make(chan struct{}, 1), db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now, probe: opts.Probe,
 		running: host.Clone(), runningSecrets: map[string][]byte{}}, nil
 }
 
@@ -187,6 +193,7 @@ func (s *Service) build(rows map[string]row) state {
 
 func (s *Service) keepGuarded(failed state, rows map[string]row) state {
 	st := state{cfg: s.host.Clone(), applied: map[string]bool{}, ignored: failed.ignored, invalid: failed.invalid}
+	var together []Descriptor
 	for _, d := range s.descs {
 		if !failed.applied[d.Name] {
 			continue
@@ -201,7 +208,26 @@ func (s *Service) keepGuarded(failed state, rows map[string]row) state {
 			st.applied[d.Name] = true
 			continue
 		}
-		st.ignored[d.Name] = true
+		together = append(together, d)
+	}
+	joint := st.cfg.Clone()
+	var names []string
+	for _, d := range together {
+		if joint.Set(d.Flag, *rows[d.Name].value) == nil {
+			names = append(names, d.Name)
+		} else {
+			st.ignored[d.Name] = true
+		}
+	}
+	if config.Validate(&joint) != nil {
+		for _, name := range names {
+			st.ignored[name] = true
+		}
+		return st
+	}
+	st.cfg = joint
+	for _, name := range names {
+		st.applied[name] = true
 	}
 	return st
 }

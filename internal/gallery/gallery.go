@@ -109,6 +109,7 @@ type Service struct {
 	beforeStore  func()
 	betweenReads func()
 	running      sync.Mutex
+	floor        *Floor
 	summaries    map[string]ListedApp
 	summaryMu    sync.Mutex
 
@@ -258,44 +259,57 @@ func (s *Service) RefreshWith(ctx context.Context, inTx Hook) (State, error) {
 	return st, err
 }
 
-func (s *Service) refresh(ctx context.Context, inTx Hook) (State, error) {
-	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
-	defer cancel()
+type snapshot struct {
+	cat   parsed
+	hash  string
+	keyID string
+}
+
+func (s *Service) fetchCatalog(ctx context.Context) (snapshot, error) {
 	raw, err := s.get(ctx, catalogFile, MaxCatalogBytes)
 	if err != nil {
-		return State{}, s.fetchError(err, CodeCatalogInvalid)
+		return snapshot{}, s.fetchError(err, CodeCatalogInvalid)
 	}
 	sig, err := s.get(ctx, signatureFile, MaxSignatureBytes)
 	if err != nil {
-		return State{}, s.fetchError(err, CodeSignatureInvalid)
+		return snapshot{}, s.fetchError(err, CodeSignatureInvalid)
 	}
 	keyID, err := s.verify(raw, sig)
 	if err != nil {
-		return State{}, err
+		return snapshot{}, err
 	}
 	cat, err := s.parse(raw)
 	if err != nil {
-		return State{}, err
+		return snapshot{}, err
 	}
 	sum := sha256.Sum256(raw)
-	hash := hex.EncodeToString(sum[:])
-	if same, err := s.compare(ctx, s.db, cat.Sequence, hash); err != nil {
-		return State{}, err
-	} else if same {
-		return s.touch(ctx, hash, inTx)
-	}
-	list, err := s.fetchApps(ctx, cat)
+	return snapshot{cat: cat, hash: hex.EncodeToString(sum[:]), keyID: keyID}, nil
+}
+
+func (s *Service) refresh(ctx context.Context, inTx Hook) (State, error) {
+	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
+	defer cancel()
+	snap, err := s.fetchCatalog(ctx)
 	if err != nil {
 		return State{}, err
 	}
-	skillList, err := s.fetchSkills(ctx, cat)
+	if same, err := s.compare(ctx, s.db, snap.cat.Sequence, snap.hash); err != nil {
+		return State{}, err
+	} else if same {
+		return s.touch(ctx, snap, inTx)
+	}
+	list, err := s.fetchApps(ctx, snap.cat)
+	if err != nil {
+		return State{}, err
+	}
+	skillList, err := s.fetchSkills(ctx, snap.cat)
 	if err != nil {
 		return State{}, err
 	}
 	if s.beforeStore != nil {
 		s.beforeStore()
 	}
-	return s.store(ctx, cat, hash, keyID, list, skillList, inTx)
+	return s.store(ctx, snap.cat, snap.hash, snap.keyID, list, skillList, inTx)
 }
 
 func (s *Service) recordFailure(ctx context.Context, err error) {
@@ -585,9 +599,12 @@ type queryer interface {
 
 func (s *Service) compare(ctx context.Context, q queryer, sequence int64, hash string) (same bool, err error) {
 	var stored int64
-	var storedHash string
+	var storedHash, storedURL string
 	var storedVersion int
-	err = q.QueryRowContext(ctx, `SELECT sequence, catalog_sha256, template_version FROM gallery_state WHERE id = 1`).Scan(&stored, &storedHash, &storedVersion)
+	err = q.QueryRowContext(ctx, `SELECT sequence, catalog_sha256, template_version, gallery_url FROM gallery_state WHERE id = 1`).Scan(&stored, &storedHash, &storedVersion, &storedURL)
+	if err == nil && s.floor != nil && storedURL != "" && storedURL != s.base {
+		stored, storedHash, storedVersion = s.floor.Sequence, s.floor.SHA256, 0
+	}
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return false, nil
@@ -601,13 +618,14 @@ func (s *Service) compare(ctx context.Context, q queryer, sequence int64, hash s
 	return sequence == stored && storedVersion == s.templateVersion, nil
 }
 
-func (s *Service) touch(ctx context.Context, hash string, inTx Hook) (State, error) {
+func (s *Service) touch(ctx context.Context, snap snapshot, inTx Hook) (State, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return State{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `UPDATE gallery_state SET fetched_at = ? WHERE id = 1 AND catalog_sha256 = ?`, s.now().UTC().Format(timeLayout), hash); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE gallery_state SET fetched_at = ?, key_id = ?, gallery_url = ? WHERE id = 1 AND catalog_sha256 = ?`,
+		s.now().UTC().Format(timeLayout), snap.keyID, s.base, snap.hash); err != nil {
 		return State{}, err
 	}
 	st, _, err := s.stateOf(ctx, tx)
@@ -668,10 +686,13 @@ func (s *Service) store(ctx context.Context, c parsed, hash, keyID string, list 
 		}
 	}
 	fetched := s.now().UTC()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO gallery_state (id, sequence, catalog_sha256, template_version, key_id, published_at, expires_at, fetched_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO gallery_state (id, sequence, catalog_sha256, template_version, key_id, published_at, expires_at, fetched_at, gallery_url) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET sequence = excluded.sequence, catalog_sha256 = excluded.catalog_sha256, template_version = excluded.template_version, key_id = excluded.key_id,
-		published_at = excluded.published_at, expires_at = excluded.expires_at, fetched_at = excluded.fetched_at`,
-		c.Sequence, hash, s.templateVersion, keyID, c.publishedAt.Format(timeLayout), c.expiresAt.Format(timeLayout), fetched.Format(timeLayout)); err != nil {
+		published_at = excluded.published_at, expires_at = excluded.expires_at, fetched_at = excluded.fetched_at, gallery_url = excluded.gallery_url`,
+		c.Sequence, hash, s.templateVersion, keyID, c.publishedAt.Format(timeLayout), c.expiresAt.Format(timeLayout), fetched.Format(timeLayout), s.base); err != nil {
+		return State{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM gallery_pending`); err != nil {
 		return State{}, err
 	}
 	st := State{Sequence: c.Sequence, CatalogSHA256: hash, KeyID: keyID, PublishedAt: c.publishedAt, ExpiresAt: c.expiresAt, FetchedAt: fetched}
@@ -681,6 +702,7 @@ func (s *Service) store(ctx context.Context, c parsed, hash, keyID string, list 
 	if err := tx.Commit(); err != nil {
 		return State{}, err
 	}
+	s.floor = nil
 	return st, nil
 }
 
