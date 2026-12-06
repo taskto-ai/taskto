@@ -45,15 +45,16 @@ export function AppView({
   onAgentConsentRequired?: () => Promise<boolean>
 }) {
   const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState<string | null>(null)
+  const [saved, setSaved] = useState<{ text: string; n: number } | null>(null)
   const [refusal, setRefusal] = useState<{ n: number; label?: string }>({ n: 0 })
   const errorBox = useRef<HTMLDivElement>(null)
   const savedBox = useRef<HTMLDivElement>(null)
+  const savedCount = useRef(0)
   const errorId = useId()
-  const refuse = (text: string, label?: string) => {
+  const refuse = (text: string, label?: string, focus = true) => {
     setSaved(null)
     setError(text)
-    setRefusal((r) => ({ n: r.n + 1, label }))
+    if (focus) setRefusal((r) => ({ n: r.n + 1, label }))
   }
   const [simulated, setSimulated] = useState<AppEffect[] | null>(null)
   const onAgentConsentRequiredRef = useRef(onAgentConsentRequired)
@@ -162,6 +163,7 @@ export function AppView({
     const run = (action: ActionPayload, asked: string[]) =>
       captures.current.once(action, async () => {
         const s = steps()
+        const login = sameLogin()
         try {
           if (!live || !s.ok()) return
           const prepared = await captures.current.apply(action)
@@ -172,6 +174,7 @@ export function AppView({
           }
           const pressed = withRevision({ ...action, context: prepared.context ?? action.context })
           const at = ask()
+          const before = JSON.stringify(processor.model.surfacesMap.get(surfaceId)?.dataModel.get('/items') ?? null)
           const transport = transportRef.current
           const answer = await transport.act(pressed, asked).catch(async (e: unknown) => {
             const allow = onAgentConsentRequiredRef.current
@@ -183,9 +186,14 @@ export function AppView({
           if (!s.ok()) return
           apply(answer, at)
           setError(null)
+          const after = JSON.stringify(processor.model.surfacesMap.get(surfaceId)?.dataModel.get('/items') ?? null)
+          const wrote = login() && wroteRecords(answer) && after !== before
           setSaved(
-            wroteRecords(answer)
-              ? translate(asked.includes(action.name) ? 'apps.screen.deleted' : 'apps.screen.saved')
+            wrote
+              ? {
+                  text: translate(asked.includes(action.name) ? 'apps.screen.deleted' : 'apps.screen.saved'),
+                  n: ++savedCount.current,
+                }
               : null,
           )
           setSimulated(transportRef.current.simulate ? await transportRef.current.simulate(pressed) : null)
@@ -205,7 +213,7 @@ export function AppView({
             ? fieldLabels(open.componentsModel.entries, (path) => open.dataModel.get(path))
             : undefined
           const named = e instanceof ApiError ? e.params?.field : undefined
-          refuse(errorText(e, labels), typeof named === 'string' ? labels?.get(named) : undefined)
+          refuse(errorText(e, labels), typeof named === 'string' ? labels?.get(named) : undefined, login())
         }
       })
     let stopPolling = () => {}
@@ -261,9 +269,9 @@ export function AppView({
           </div>
         )}
         <div ref={savedBox} aria-live="polite">
-          {saved && !error && (
-            <Notice tone="success" live={false}>
-              {saved}
+          {saved && (
+            <Notice key={saved.n} tone="success" live={false}>
+              {saved.text}
             </Notice>
           )}
         </div>

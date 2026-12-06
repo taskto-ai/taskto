@@ -41,25 +41,36 @@ function describedBy(el: HTMLElement, id: string): () => void {
 }
 
 export function markInvalid(root: ParentNode, label: string, errorId: string): () => void {
+  const named = [...root.querySelectorAll<HTMLElement>('label, legend')].filter(
+    (el) => el.textContent?.trim() === label,
+  )
+  if (named.length !== 1) return () => {}
+  const [only] = named
+  const targets: HTMLElement[] = []
+  if (only.tagName === 'LEGEND') {
+    const group = only.closest('fieldset')
+    if (group) targets.push(group)
+  } else {
+    const native = (only as HTMLLabelElement).control
+    for (const control of root.querySelectorAll<HTMLElement>(CONTROLS)) {
+      const linked = control.getAttribute('aria-labelledby')?.split(' ').includes(only.id) === true
+      if (linked || control === native) targets.push(control)
+    }
+  }
   const undo: (() => void)[] = []
-  for (const named of root.querySelectorAll<HTMLElement>('label, legend')) {
-    if (named.textContent?.trim() !== label) continue
-    if (named.tagName === 'LEGEND') {
-      const group = named.closest('fieldset')
-      if (group) undo.push(describedBy(group, errorId))
+  for (const target of targets) {
+    const restore = describedBy(target, errorId)
+    if (target.tagName === 'FIELDSET') {
+      undo.push(restore)
       continue
     }
-    for (const control of root.querySelectorAll<HTMLElement>(CONTROLS)) {
-      if (!named.id || !control.getAttribute('aria-labelledby')?.split(' ').includes(named.id)) continue
-      const before = control.getAttribute('aria-invalid')
-      control.setAttribute('aria-invalid', 'true')
-      const restore = describedBy(control, errorId)
-      undo.push(() => {
-        restore()
-        if (before === null) control.removeAttribute('aria-invalid')
-        else control.setAttribute('aria-invalid', before)
-      })
-    }
+    const before = target.getAttribute('aria-invalid')
+    target.setAttribute('aria-invalid', 'true')
+    undo.push(() => {
+      restore()
+      if (before === null) target.removeAttribute('aria-invalid')
+      else target.setAttribute('aria-invalid', before)
+    })
   }
   return () => {
     for (const done of undo) done()
