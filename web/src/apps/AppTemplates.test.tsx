@@ -659,3 +659,18 @@ test('a builder on the live release with changes not yet published reads one sta
     'A new draft is ready. You are still on the live release, and its buttons change real data; preview the draft when you are done here.',
   ])
 })
+
+test('a person who can only use an app that was taken offline is not told to open it', async () => {
+  const live = { ...needs, number: 1, published_at: 'x', published_by: null, live: true }
+  const reader = { ...everything, roles: ['user'], design: false, publish: false, manage_roles: false }
+  fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/spaces/2/apps/9': {
+      body: app({ live, unpublished_changes: false, access: reader, archived_at: '2026-12-01T10:00:00Z' }),
+    },
+  })
+  window.history.replaceState(null, '', '/w/1/apps/installed-2-9')
+  render(<Routed />)
+  await screen.findByText(/You can’t review this app’s draft/)
+  expect(screen.queryByText(/This app is live/)).toBeNull()
+})

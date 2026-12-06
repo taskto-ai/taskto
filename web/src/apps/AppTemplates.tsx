@@ -395,7 +395,7 @@ export function InstalledApp({ workspace, space, app }: { workspace: number; spa
         help={
           info.data && !info.data.live
             ? t('apps.templates.installedNote')
-            : info.data && !mayReview
+            : info.data && !mayReview && !info.data.archived_at
               ? t('apps.templates.liveForUsers')
               : undefined
         }

@@ -76,6 +76,38 @@ for (const width of [390, 320]) {
 }
 
 scenario(
+  'at 320px in Portuguese with a larger text size the chat header’s buttons wrap inside the screen and can be tapped',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const space = await privateSpace(context)
+    await api(context, 'PATCH', '/api/me', { locale: 'pt-BR' })
+    await page.route('**/api/workspaces/1/conversations/7', (route) =>
+      route.request().method() === 'GET' ? route.fulfill({ json: conversation }) : route.continue(),
+    )
+    await page.setViewportSize({ width: 320, height: 844 })
+    await page.evaluate(
+      ([id, spaceId]) => {
+        localStorage.setItem('taskto:drafts-of', '1')
+        localStorage.setItem(`taskto:builder:1:1:${id}`, JSON.stringify({ space: spaceId }))
+      },
+      [conversation.id, space.id],
+    )
+    await page.goto('/w/1/apps/build-7')
+    await page.getByRole('button', { name: 'Arquivar' }).waitFor()
+    await page.addStyleTag({ content: 'html { font-size: 20px; }' })
+    const outside = await page.locator('.ui-chat-actions button, .ui-chat-actions a').evaluateAll((els) =>
+      els
+        .map((el) => ({ el, r: el.getBoundingClientRect() }))
+        .filter(({ r }) => r.width > 0 && (r.left < -0.5 || r.right > document.documentElement.clientWidth + 0.5))
+        .map(({ el, r }) => `${el.getAttribute('aria-label') || el.textContent.trim()} ends at ${Math.round(r.right)}`),
+    )
+    assert.deepEqual(outside, [])
+  },
+  { touch: true },
+)
+
+scenario(
   'a published app’s header groups its ways to open it elsewhere on a phone, and the page logs no warnings',
   async (s) => {
     const { page, context } = s
