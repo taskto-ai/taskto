@@ -327,7 +327,7 @@ test('restores an earlier version, and a stale restore says so with a reload', a
   const confirmRestore = async () => {
     fireEvent.click(await within(doc).findByRole('button', { name: 'Restore this version' }))
     const ask = screen.getByRole('alertdialog', { name: 'Restore this version?' })
-    expect(ask.textContent).toContain('notes/plan.md becomes again what it was on')
+    expect(ask.textContent).toContain('This replaces notes/plan.md with the version saved on')
     fireEvent.click(within(ask).getByRole('button', { name: 'Restore this version' }))
   }
   await confirmRestore()
@@ -1446,4 +1446,108 @@ test('closing a comparison with Changes clears the busy mark of a lookup it inva
   await act(async () => {})
   expect(changes(1).getAttribute('aria-busy')).not.toBe('true')
   expect(within(doc).queryByRole('region', { name: /^Changes on/ })).toBeNull()
+})
+
+test('a version saved with the default message is titled by what happened, and a note the person wrote stays as written', async () => {
+  const commit = (
+    id: string,
+    day: number,
+    message: string,
+    change: 'create' | 'update' | 'delete',
+    version: string,
+  ) => ({
+    commit: id,
+    author: { name: 'Ann', email: 'a@x' },
+    time: `2026-01-0${day}T00:00:00Z`,
+    message,
+    change,
+    version,
+  })
+  kb('write', {
+    [`GET ${S}/history/notes/plan.md`]: {
+      body: {
+        commits: [
+          commit('e9', 9, 'Move notes/plan.md to the archive after approval', 'delete', V1),
+          commit('d9', 9, 'Create notes/plan.md', 'update', V1),
+          commit('d8', 8, 'Update notes/plan.md', 'create', V1),
+          commit('d7', 7, 'Delete notes/plan.md', 'update', V1),
+          commit('d6', 6, 'Restore notes/plan.md from 1a2b3c4', 'delete', V1),
+          commit('d5', 5, 'Move notes/old.md to notes/plan.md', 'update', V1),
+          commit('d4', 4, 'Move notes/plan.md to archive/plan.md', 'create', V1),
+          commit('d3', 3, 'Move the approved budget to notes/plan.md', 'create', V1),
+          commit('f3', 3, 'Move https://example.com/approved-budget.xlsx to notes/plan.md', 'create', V1),
+          commit('f2', 2, 'Move notes/README to notes/plan.md', 'create', V1),
+          commit('c9', 9, 'Move notes/plan.md to archive/plan.md after approval', 'update', V1),
+          commit('d2', 2, 'Restore notes/plan.md from a15103c', 'create', V1),
+          commit('c8', 8, 'Delete notes/plan.md', 'delete', V1),
+          commit('c7', 7, 'Move notes/old.md to notes/plan.md', 'create', V1),
+          commit('c6', 6, 'Move notes/plan.md to archive/plan.md', 'delete', V1),
+          commit('f1', 5, 'Restore notes/plan.md from 5e6f7a8', 'create', V1),
+          commit('c5', 5, 'Update the plan numbers', 'update', V1),
+          commit('c4', 4, 'Restore notes/plan.md from 1a2b3c4', 'update', V2),
+          commit('c3', 3, 'Update notes/other.md', 'update', V3),
+          commit('c2', 2, 'Update notes/plan.md', 'update', V2),
+          commit('c1', 1, 'Create notes/plan.md', 'create', V3),
+        ],
+      },
+    },
+  })
+  render(<KnowledgePage workspace={1} />)
+  const doc = await openPlan()
+  fireEvent.click(await within(doc).findByRole('button', { name: 'History' }))
+  const history = await within(doc).findByRole('region', { name: 'History' })
+  await within(history).findByText('Update the plan numbers')
+  const titles = within(history)
+    .getAllByRole('listitem')
+    .map((row) => row.querySelector('[class*="title"]')?.textContent)
+  expect(titles).toEqual([
+    'Move notes/plan.md to the archive after approval',
+    'Create notes/plan.md',
+    'Update notes/plan.md',
+    'Delete notes/plan.md',
+    'Restore notes/plan.md from 1a2b3c4',
+    'Move notes/old.md to notes/plan.md',
+    'Move notes/plan.md to archive/plan.md',
+    'Move the approved budget to notes/plan.md',
+    'Move https://example.com/approved-budget.xlsx to notes/plan.md',
+    'Moved',
+    'Move notes/plan.md to archive/plan.md after approval',
+    'Restored an earlier version',
+    'Deleted',
+    'Moved',
+    'Moved',
+    'Restore notes/plan.md from 5e6f7a8',
+    'Update the plan numbers',
+    'Restored an earlier version',
+    'Update notes/other.md',
+    'Edited',
+    'Created',
+  ])
+})
+
+test('the restore question says in plain words what will happen', async () => {
+  const calls = kb('write', versions())
+  render(<KnowledgePage workspace={1} />)
+  const doc = await openHistory()
+  fireEvent.click(within(doc).getAllByRole('button', { name: 'Restore this version' })[0])
+  const ask = screen.getByRole('alertdialog', { name: 'Restore this version?' })
+  expect(ask.textContent).toContain('This replaces notes/plan.md with the version saved on')
+  expect(ask.textContent).toContain('The version it has now stays in its history')
+  expect(ask.textContent).not.toContain('becomes again')
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0)
+})
+
+test("Restore this version at the bottom of a change's diff asks, and restores that change's version", async () => {
+  const calls = kb('write', versions({ [`POST ${S}/restore/notes/plan.md`]: { body: { commit: 'c4', doc: plan } } }))
+  render(<KnowledgePage workspace={1} />)
+  const doc = await openHistory()
+  fireEvent.click(within(doc).getAllByRole('button', { name: 'Changes' })[1])
+  const diff = await within(doc).findByRole('region', { name: /^Changes on/ })
+  await within(diff).findByText('three')
+  fireEvent.click(within(diff).getByRole('button', { name: 'Restore this version' }))
+  const ask = screen.getByRole('alertdialog', { name: 'Restore this version?' })
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0)
+  fireEvent.click(within(ask).getByRole('button', { name: 'Restore this version' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1))
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2', base_version: V1 })
 })
