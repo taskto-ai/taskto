@@ -117,7 +117,7 @@ func (s *Service) refreshListed(ctx context.Context, rec record, ep Endpoint) (M
 	s.lister.mu.Unlock()
 	models, bad := fetchModels(ctx, s.client(rec.owner), ep)
 	if bad != nil {
-		slog.InfoContext(ctx, "provider account's models not listed", "account", rec.ID, "provider", ep, "code", bad.Code)
+		slog.InfoContext(ctx, "provider account's models not listed", "account", rec.ID, "provider", rec.Provider, "code", bad.Code)
 		return ModelList{}, bad
 	}
 	return s.store.saveListed(ctx, rec, models)
