@@ -179,7 +179,11 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 	if err := tx.Commit(); err != nil {
 		return List{}, err
 	}
-	s.publish(after.cfg)
+	saved := map[string]bool{}
+	for _, w := range writes {
+		saved[w.d.Name] = w.change.Value != nil && after.applied[w.d.Name]
+	}
+	s.publish(after.cfg, saved)
 	return list, nil
 }
 

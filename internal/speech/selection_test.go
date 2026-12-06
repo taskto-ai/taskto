@@ -25,6 +25,7 @@ func newChoice(t *testing.T) (*localFixture, *Service, *int) {
 func TestChoosingTheVoiceDownloadsItOnceAndReselectingStartsNothingMore(t *testing.T) {
 	l, svc, made := newChoice(t)
 	svc.SetLocal(ModelSupertonic)
+	svc.WarmLocal()
 	if svc.selected() != Engine(l.e) {
 		t.Fatal("the voice was not selected")
 	}
@@ -54,6 +55,7 @@ func TestSelectingOffAndAgainWhileTheVoiceDownloadsStartsNoSecondDownloader(t *t
 	made := 0
 	svc := New(Config{NewLocal: func(string) (Engine, error) { made++; return l.e, nil }})
 	svc.SetLocal(ModelSupertonic)
+	svc.WarmLocal()
 	l.wait(LocalDownloading)
 	svc.SetLocal(LocalOff)
 	svc.SetLocal(ModelSupertonic)
@@ -68,6 +70,7 @@ func TestSelectingOffAndAgainWhileTheVoiceDownloadsStartsNoSecondDownloader(t *t
 func TestOffFreesNothingAndTheLocalVoiceAnswersOff(t *testing.T) {
 	l, svc, _ := newChoice(t)
 	svc.SetLocal(ModelSupertonic)
+	svc.WarmLocal()
 	l.wait(LocalReady)
 	svc.SetLocal(LocalOff)
 	if _, err := os.Stat(l.root()); err != nil {
@@ -119,19 +122,4 @@ type holdFirst struct {
 func (h holdFirst) RoundTrip(r *http.Request) (*http.Response, error) {
 	h.once.Do(func() { <-h.gate })
 	return h.base.RoundTrip(r)
-}
-
-func TestSavingTheSameChoiceAgainDoesNotRetryAFailedVoiceDownload(t *testing.T) {
-	l := newLocalFixture(t)
-	l.f.set("/model.tar.bz2", []byte("not the pinned bytes"))
-	svc := New(Config{NewLocal: func(string) (Engine, error) { return l.e, nil }})
-	svc.SetLocal(ModelSupertonic)
-	l.wait(LocalFailed)
-	before := l.f.hitCount()
-	for range 3 {
-		svc.SetLocal(ModelSupertonic)
-	}
-	if st := l.e.State(); st.State != LocalFailed || l.f.hitCount() != before {
-		t.Fatalf("an unrelated save retried: %+v, %d requests after %d", st, l.f.hitCount(), before)
-	}
 }

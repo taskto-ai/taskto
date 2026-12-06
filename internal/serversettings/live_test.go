@@ -433,3 +433,36 @@ func TestOnlyAChoiceTheScreenSavedIsResumedAtStart(t *testing.T) {
 	}
 	s.ResumeSaved(ctx, Consumers{})
 }
+
+func TestOnlyASaveOfAChoiceStartsItsDownload(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	dictation, speech := &fakeSelector{}, &fakeSelector{}
+	s.BindLive(Consumers{Dictation: dictation, Speech: speech})
+	ctx := context.Background()
+	warms := func() [2]int { return [2]int{dictation.warms, speech.warms} }
+	steps := []struct {
+		name  string
+		batch []Change
+		want  [2]int
+	}{
+		{"an unrelated save", []Change{Set("workspace_creation", "anyone")}, [2]int{0, 0}},
+		{"the default model saved for the first time", []Change{Set("dictation_local", "parakeet-v3")}, [2]int{1, 0}},
+		{"the same value saved again", []Change{Set("dictation_local", "parakeet-v3")}, [2]int{1, 0}},
+		{"an unrelated save with a choice saved", []Change{Set("workspace_creation", "off")}, [2]int{1, 0}},
+		{"another model", []Change{Set("dictation_local", "whistle"), Set("speech_local", "supertonic")}, [2]int{2, 1}},
+		{"a cleared choice", []Change{Clear("dictation_local"), Clear("speech_local")}, [2]int{2, 1}},
+	}
+	for _, step := range steps {
+		if err := s.Update(ctx, w.op, step.batch); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		if got := warms(); got != step.want {
+			t.Fatalf("%s: downloads started %v, want %v", step.name, got, step.want)
+		}
+	}
+	wantReason(t, s.Update(ctx, w.op, []Change{Set("dictation_local", "nope")}), ReasonRejected)
+	if got := warms(); got != steps[len(steps)-1].want {
+		t.Fatalf("a refused save started a download: %v", got)
+	}
+}

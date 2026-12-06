@@ -57,7 +57,7 @@ type Service struct {
 	now   func() time.Time
 
 	apply chan struct{}
-	subs  []func(config.Config)
+	subs  []func(config.Config, map[string]bool)
 
 	mu             sync.RWMutex
 	running        config.Config
@@ -82,14 +82,18 @@ func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Ser
 }
 
 func (s *Service) Subscribe(f func(config.Config)) {
+	s.subscribe(func(cfg config.Config, _ map[string]bool) { f(cfg) })
+}
+
+func (s *Service) subscribe(f func(config.Config, map[string]bool)) {
 	s.apply <- struct{}{}
 	defer func() { <-s.apply }()
 	s.subs = append(s.subs, f)
 }
 
-func (s *Service) publish(cfg config.Config) {
+func (s *Service) publish(cfg config.Config, saved map[string]bool) {
 	for _, f := range s.subs {
-		f(cfg.Clone())
+		f(cfg.Clone(), saved)
 	}
 }
 

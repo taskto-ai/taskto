@@ -114,7 +114,9 @@ unless the host pins it. The save applies at once: the next dictation uses the c
 **one engine per model** for as long as it runs, so choosing a model, `off`, and the model again, or saving an
 unrelated setting, never starts a second download: a download that is running goes on, and a model that is
 ready is not fetched again. Choosing a model that isn't downloaded starts the download from the committed
-choice (a refused or rolled-back save starts nothing). `off` stops the server using a model and removes
+choice (a refused or rolled-back save starts nothing). Saving a choice, including the default model for the first time, is what starts the download;
+saving it again, or any other setting, starts nothing. The one local job at a time is shared by all the models,
+so a switch while someone is dictating makes the next dictation wait for that one. `off` stops the server using a model and removes
 nothing from `<data>/cache/dictation/`. A choice saved on the screen whose download was unfinished when the
 server stopped is resumed at the next start, through the same checks; a model that is only the default is
 downloaded on first use, as before. The settings list reports, for each model, its pinned size for this

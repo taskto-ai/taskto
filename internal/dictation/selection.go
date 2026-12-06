@@ -37,15 +37,11 @@ func (s *Service) SetLocal(model string) {
 		s.local = nil
 		return
 	}
-	if s.local != nil && s.local.Model() == model {
-		return
-	}
 	e, ok := s.modelEngine(model)
 	if !ok {
 		return
 	}
 	s.local = e
-	e.Warm()
 }
 
 func (s *Service) WarmLocal() {

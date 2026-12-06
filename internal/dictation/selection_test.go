@@ -1,6 +1,8 @@
 package dictation
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -75,6 +77,11 @@ func (p *picker) factory(model string) (Local, error) {
 	return newLocal(s, p.dir, testPlatform, &http.Client{Transport: p.trans}), nil
 }
 
+func (p *picker) choose(model string) {
+	p.svc.SetLocal(model)
+	p.svc.WarmLocal()
+}
+
 func (p *picker) madeOf(model string) int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -83,7 +90,7 @@ func (p *picker) madeOf(model string) int {
 
 func TestChoosingAModelDownloadsItOnceAndReselectingStartsNothingMore(t *testing.T) {
 	p := newPicker(t, false)
-	p.svc.SetLocal("parakeet-v3")
+	p.choose("parakeet-v3")
 	chosen := p.svc.selected()
 	if chosen == nil || chosen.Model() != "parakeet-v3" {
 		t.Fatalf("selected = %v", chosen)
@@ -93,13 +100,13 @@ func TestChoosingAModelDownloadsItOnceAndReselectingStartsNothingMore(t *testing
 		t.Fatalf("the runtime was fetched %d times", n)
 	}
 	for range 3 {
-		p.svc.SetLocal("parakeet-v3")
+		p.choose("parakeet-v3")
 	}
 	p.svc.SetLocal(LocalOff)
 	if p.svc.selected() != nil {
 		t.Fatal("off kept an engine selected")
 	}
-	p.svc.SetLocal("parakeet-v3")
+	p.choose("parakeet-v3")
 	if p.svc.selected() != chosen {
 		t.Fatal("selecting the model again made another engine")
 	}
@@ -110,7 +117,7 @@ func TestChoosingAModelDownloadsItOnceAndReselectingStartsNothingMore(t *testing
 
 func TestSelectingOffAndAgainWhileItDownloadsStartsNoSecondDownloader(t *testing.T) {
 	p := newPicker(t, true)
-	p.svc.SetLocal("parakeet-v3")
+	p.choose("parakeet-v3")
 	chosen := p.svc.selected()
 	waitState(t, chosen, LocalDownloading)
 	deadline := time.Now().Add(5 * time.Second)
@@ -118,8 +125,8 @@ func TestSelectingOffAndAgainWhileItDownloadsStartsNoSecondDownloader(t *testing
 		time.Sleep(5 * time.Millisecond)
 	}
 	p.svc.SetLocal(LocalOff)
-	p.svc.SetLocal("parakeet-v3")
-	p.svc.SetLocal("parakeet-v3")
+	p.choose("parakeet-v3")
+	p.choose("parakeet-v3")
 	close(p.trans.gate)
 	waitState(t, chosen, LocalReady)
 	if p.svc.selected() != chosen || p.madeOf("parakeet-v3") != 1 {
@@ -132,7 +139,7 @@ func TestSelectingOffAndAgainWhileItDownloadsStartsNoSecondDownloader(t *testing
 
 func TestOffFreesNothingAndTheLocalEngineAnswersOff(t *testing.T) {
 	p := newPicker(t, false)
-	p.svc.SetLocal("parakeet-v3")
+	p.choose("parakeet-v3")
 	waitState(t, p.svc.selected(), LocalReady)
 	p.svc.SetLocal(LocalOff)
 	if _, err := os.Stat(filepath.Join(p.dir, "parakeet-v3", readyFile)); err != nil {
@@ -220,20 +227,25 @@ func TestARequestReadsOneEngineWhileTheSelectionChanges(t *testing.T) {
 	flips.Wait()
 }
 
-func TestSavingTheSameChoiceAgainDoesNotRetryAFailedDownload(t *testing.T) {
+func TestTwoLocalModelsNeverRunTwoJobsAtOnce(t *testing.T) {
 	p := newPicker(t, false)
-	p.spoil = true
-	p.svc.SetLocal("parakeet-v3")
-	chosen := p.svc.selected()
-	waitState(t, chosen, LocalFailed)
-	before := p.trans.hits("/runtime.tar.bz2")
-	for range 3 {
-		p.svc.SetLocal("parakeet-v3")
+	p.choose("parakeet-v3")
+	first := p.svc.selected()
+	waitState(t, first, LocalReady)
+	p.choose("whistle")
+	second := p.svc.selected()
+	waitState(t, second, LocalReady)
+	if first == second {
+		t.Fatal("two models share an engine")
 	}
-	if st := chosen.State(); st.State != LocalFailed {
-		t.Fatalf("an unrelated save retried: %+v", st)
-	}
-	if p.trans.hits("/runtime.tar.bz2") != before {
-		t.Fatal("the failed download was fetched again")
+	localJobs <- struct{}{}
+	defer func() { <-localJobs }()
+	for _, e := range []Local{first, second} {
+		waiting, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+		_, err := e.Transcribe(waiting, tone(SampleRate, nil), Options{})
+		cancel()
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("%s ran while another local job held the slot: %v", e.Model(), err)
+		}
 	}
 }

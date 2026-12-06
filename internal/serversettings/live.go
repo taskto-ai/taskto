@@ -28,7 +28,7 @@ func (s *Service) BindLive(c Consumers) {
 		s.selectors["speech_local"] = c.Speech
 	}
 	s.mu.Unlock()
-	s.Subscribe(func(cfg config.Config) {
+	s.subscribe(func(cfg config.Config, saved map[string]bool) {
 		if c.Knowledge != nil {
 			c.Knowledge.SetLimits(knowledge.Options{
 				MaxFileSize: cfg.KBMaxFileSize, LargeFileSize: cfg.KBLargeFileSize,
@@ -46,9 +46,15 @@ func (s *Service) BindLive(c Consumers) {
 		}
 		if c.Dictation != nil {
 			c.Dictation.SetLocal(cfg.LocalDictation())
+			if saved["dictation_local"] {
+				c.Dictation.WarmLocal()
+			}
 		}
 		if c.Speech != nil {
 			c.Speech.SetLocal(cfg.LocalSpeech())
+			if saved["speech_local"] {
+				c.Speech.WarmLocal()
+			}
 		}
 	})
 }
