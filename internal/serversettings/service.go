@@ -55,6 +55,8 @@ type Service struct {
 	now   func() time.Time
 
 	accounts *auth.Service
+	apply    chan struct{}
+	subs     []func(config.Config)
 
 	mu             sync.RWMutex
 	running        config.Config
@@ -73,8 +75,29 @@ func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Ser
 		opts.Now = time.Now
 	}
 	host = host.Clone()
-	return &Service{db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now,
+	return &Service{apply: make(chan struct{}, 1), db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now,
 		running: host.Clone(), runningSecrets: map[string][]byte{}}, nil
+}
+
+func (s *Service) Subscribe(f func(config.Config)) {
+	s.apply <- struct{}{}
+	defer func() { <-s.apply }()
+	s.subs = append(s.subs, f)
+}
+
+func (s *Service) publish(cfg config.Config) {
+	for _, f := range s.subs {
+		f(cfg.Clone())
+	}
+}
+
+func (s *Service) publishSaved(ctx context.Context) {
+	rows, err := loadRows(ctx, s.db)
+	if err != nil {
+		slog.ErrorContext(ctx, "server settings: reading the saved settings to publish them", "err", err)
+		return
+	}
+	s.publish(s.build(rows).cfg)
 }
 
 type row struct {

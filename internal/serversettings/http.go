@@ -164,6 +164,12 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 		writeList(w, list)
 		return
 	}
+	select {
+	case s.apply <- struct{}{}:
+		defer func() { <-s.apply }()
+	case <-r.Context().Done():
+		return
+	}
 	var list List
 	proof := Proof{Confirm: req.confirm, ConfirmAddress: req.confirmAddress, Request: r}
 	done, err := s.accounts.Reauthenticate(w, r, req.password, req.code, func(ctx context.Context, tx *sql.Tx, user int64) (err error) {
@@ -174,6 +180,7 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		writeFailure(w, r, err)
 	case done:
+		s.publishSaved(r.Context())
 		writeList(w, list)
 	}
 }

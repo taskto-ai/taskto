@@ -116,6 +116,47 @@ func TestWhoMayCreateAWorkspace(t *testing.T) {
 	}
 }
 
+func TestTheModeSetWhileRunningDecidesTheNextCreationAndItsAuditEvent(t *testing.T) {
+	e := newEnv(t, Options{WorkspaceCreation: CreateByNobody})
+	owner, home := e.setup()
+	member, _ := e.join(e.invite(owner, home, "member@example.com", RoleMember), "Member")
+	expect(t, member.do(http.MethodPost, "/api/workspaces", map[string]string{"name": "Before"}), http.StatusForbidden)
+	expect(t, owner.do(http.MethodPost, "/api/workspaces", map[string]string{"name": "Also before"}), http.StatusForbidden)
+
+	e.svc.SetWorkspaceCreation(CreateByAnyone)
+	if !decode[me](t, member.do(http.MethodGet, "/api/me", nil)).CanCreateWorkspace {
+		t.Fatal("the member can't see the new mode")
+	}
+	expect(t, member.do(http.MethodPost, "/api/workspaces", map[string]string{"name": "After"}), http.StatusCreated)
+
+	e.svc.SetWorkspaceCreation(CreateByAdmins)
+	expect(t, owner.do(http.MethodPost, "/api/workspaces", map[string]string{"name": "Admin's"}), http.StatusCreated)
+
+	e.svc.SetWorkspaceCreation(CreateByNobody)
+	expect(t, member.do(http.MethodPost, "/api/workspaces", map[string]string{"name": "Again"}), http.StatusForbidden)
+	expect(t, owner.do(http.MethodPost, "/api/workspaces", map[string]string{"name": "Admin's again"}), http.StatusForbidden)
+
+	var allowed []string
+	for _, ev := range e.events(audit.WorkspaceCreated) {
+		allowed = append(allowed, fmt.Sprint(ev.Details["allowed_by"]))
+	}
+	if len(allowed) != 2 || allowed[0] != CreateByAnyone || allowed[1] != CreateByAdmins {
+		t.Fatalf("the audit events say the creations were allowed by %v", allowed)
+	}
+}
+
+func TestAModeSavedWhileACreationRunsDoesNotSplitItsPermissionFromItsAuditEvent(t *testing.T) {
+	e := newEnv(t, Options{WorkspaceCreation: CreateByAnyone})
+	owner, home := e.setup()
+	member, _ := e.join(e.invite(owner, home, "member@example.com", RoleMember), "Member")
+	e.svc.afterCreationCheck = func() { e.svc.SetWorkspaceCreation(CreateByNobody) }
+	expect(t, member.do(http.MethodPost, "/api/workspaces", map[string]string{"name": "Mid-save"}), http.StatusCreated)
+	events := e.events(audit.WorkspaceCreated)
+	if len(events) != 1 || events[0].Details["allowed_by"] != CreateByAnyone {
+		t.Fatalf("the creation was allowed by %q and the audit event says %v", CreateByAnyone, events)
+	}
+}
+
 func TestCreatingAWorkspaceFollowsAdminship(t *testing.T) {
 	e := newEnv(t, Options{})
 	owner, home := e.setup()

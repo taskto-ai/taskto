@@ -333,3 +333,42 @@ test('a private space matches its translated label', async () => {
   const spaces = await screen.findByRole('group', { name: 'Spaces' })
   expect(within(spaces).getByRole('option', { name: 'Private' })).toBeTruthy()
 })
+
+test('two documents with the same title are told apart by their path', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
+    'GET /api/workspaces/1/search/palette': {
+      body: {
+        ...emptyPage,
+        docs: [doc('notes/launch-a.md', 'Launch plan'), doc('archive/launch-b.md', 'Launch plan')],
+      },
+    },
+  })
+  renderPalette()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'launch' } })
+  const options = await screen.findAllByRole('option', { name: /Launch plan/ })
+  expect(options).toHaveLength(2)
+  expect(options[0].textContent).toContain('Ops · notes/launch-a.md')
+  expect(options[1].textContent).toContain('Ops · archive/launch-b.md')
+})
+
+test('a document that has no title is not named twice', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
+    'GET /api/workspaces/1/search/palette': {
+      body: { ...emptyPage, docs: [doc('notes/plain.md', '')] },
+    },
+  })
+  renderPalette()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'plain' } })
+  const option = await screen.findByRole('option', { name: /notes\/plain\.md/ })
+  expect(option.querySelector('.palette-option-title')?.textContent).toBe('notes/plain.md')
+  expect(option.querySelector('.palette-option-detail')?.textContent).toBe('Ops')
+})
+
+test('the palette has no band above its search field: its close button sits in the field', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [] } } })
+  renderPalette()
+  const dialog = document.querySelector('dialog')
+  expect(dialog?.getAttribute('data-bare')).toBe('')
+})

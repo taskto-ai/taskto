@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/config"
 )
 
 const (
@@ -33,16 +35,18 @@ const (
 type Reason string
 
 const (
-	ReasonDuplicate      Reason = "duplicate"
-	ReasonNUL            Reason = "nul"
-	ReasonControl        Reason = "control"
-	ReasonTooLong        Reason = "too_long"
-	ReasonSecretUnusable Reason = "secret_unusable"
-	ReasonRejected       Reason = "rejected"
-	ReasonCombination    Reason = "combination"
-	ReasonPhrase         Reason = "phrase"
-	ReasonAddress        Reason = "address"
-	ReasonChain          Reason = "chain"
+	ReasonDuplicate       Reason = "duplicate"
+	ReasonNUL             Reason = "nul"
+	ReasonControl         Reason = "control"
+	ReasonTooLong         Reason = "too_long"
+	ReasonSecretUnusable  Reason = "secret_unusable"
+	ReasonRejected        Reason = "rejected"
+	ReasonCombination     Reason = "combination"
+	ReasonPhrase          Reason = "phrase"
+	ReasonAddress         Reason = "address"
+	ReasonChain           Reason = "chain"
+	ReasonTooBig          Reason = "too_big"
+	ReasonShortensHistory Reason = "would_shorten_history"
 )
 
 type Error struct {
@@ -73,37 +77,45 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 }
 
 func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (List, error) {
+	select {
+	case s.apply <- struct{}{}:
+		defer func() { <-s.apply }()
+	case <-ctx.Done():
+		return List{}, ctx.Err()
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return List{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	list, err := s.apply(ctx, tx, actor, changes, nil)
+	list, cfg, err := s.applyIn(ctx, tx, actor, changes, nil)
 	if err != nil {
 		return List{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return List{}, err
 	}
+	s.publish(cfg)
 	return list, nil
 }
 
 func (s *Service) ApplyProven(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof Proof) (List, error) {
-	return s.apply(ctx, tx, actor, changes, &proof)
+	list, _, err := s.applyIn(ctx, tx, actor, changes, &proof)
+	return list, err
 }
 
-func (s *Service) apply(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (List, error) {
+func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (List, config.Config, error) {
 	var err error
 	if err := s.requireOperator(ctx, tx, actor); err != nil {
-		return List{}, err
+		return List{}, config.Config{}, err
 	}
 	var setup int64
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE is_setup = 1`).Scan(&setup); err != nil {
-		return List{}, err
+		return List{}, config.Config{}, err
 	}
 	rows, err := loadRows(ctx, tx)
 	if err != nil {
-		return List{}, err
+		return List{}, config.Config{}, err
 	}
 	before := s.build(rows)
 	next := make(map[string]row, len(rows))
@@ -124,7 +136,7 @@ func (s *Service) apply(ctx context.Context, tx *sql.Tx, actor int64, changes []
 	for _, c := range changes {
 		d, err := s.checkChange(c, byName, seen, proof != nil)
 		if err != nil {
-			return List{}, err
+			return List{}, config.Config{}, err
 		}
 		w := write{d: d, change: c}
 		_, exists := rows[c.Name]
@@ -138,7 +150,7 @@ func (s *Service) apply(ctx context.Context, tx *sql.Tx, actor int64, changes []
 				continue
 			}
 			if w.sealed, err = s.key.Seal([]byte(*c.Value), sealAD(c.Name)); err != nil {
-				return List{}, err
+				return List{}, config.Config{}, err
 			}
 			next[c.Name] = row{sealed: w.sealed}
 		default:
@@ -152,7 +164,10 @@ func (s *Service) apply(ctx context.Context, tx *sql.Tx, actor int64, changes []
 	}
 	after := s.build(next)
 	if after.invalid != nil {
-		return List{}, &Error{Kind: KindInvalid, Reason: ReasonCombination}
+		return List{}, config.Config{}, &Error{Kind: KindInvalid, Reason: ReasonCombination}
+	}
+	if largeFileThreshold(after.cfg) < largeFileThreshold(before.cfg) {
+		return List{}, config.Config{}, &Error{Setting: "kb_large_file_size", Kind: KindInvalid, Reason: ReasonShortensHistory}
 	}
 	widened := map[string]bool{}
 	for _, w := range writes {
@@ -161,7 +176,7 @@ func (s *Service) apply(ctx context.Context, tx *sql.Tx, actor int64, changes []
 		}
 		wide, err := s.confirm(w.d, before.cfg, after.cfg, proof)
 		if err != nil {
-			return List{}, err
+			return List{}, config.Config{}, err
 		}
 		widened[w.d.Name] = wide
 	}
@@ -179,7 +194,7 @@ func (s *Service) apply(ctx context.Context, tx *sql.Tx, actor int64, changes []
 				w.d.Name, *w.change.Value, actor, at)
 		}
 		if err != nil {
-			return List{}, err
+			return List{}, config.Config{}, err
 		}
 		details := audit.Details{"setting": w.d.Name, "sealed": w.d.Secret}
 		if w.d.Guarded {
@@ -194,10 +209,10 @@ func (s *Service) apply(ctx context.Context, tx *sql.Tx, actor int64, changes []
 			TargetType: audit.TargetWorkspace, Target: setup, Details: details,
 		})
 		if err != nil {
-			return List{}, err
+			return List{}, config.Config{}, err
 		}
 	}
-	return s.render(next, after), nil
+	return s.render(next, after), after.cfg, nil
 }
 
 func (s *Service) requireOperator(ctx context.Context, tx *sql.Tx, actor int64) error {
@@ -255,6 +270,9 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 	probe := s.host.Clone()
 	if err := probe.Set(d.Flag, v); err != nil {
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
+	}
+	if slices.Contains(sizeSettings, d.Name) && sizeSetting(probe, d.Name) > maxScreenBytes {
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonTooBig}
 	}
 	return d, nil
 }

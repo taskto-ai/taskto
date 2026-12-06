@@ -53,11 +53,11 @@ const definition = {
   },
 }
 
-async function publish(context) {
+async function publish(context, shown = definition) {
   const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
   const space = spaces.find((x) => x.kind === 'private')
   const base = `/api/workspaces/1/spaces/${space.id}/apps`
-  const app = await api(context, 'POST', base, { name: 'Notes', definition })
+  const app = await api(context, 'POST', base, { name: 'Notes', definition: shown })
   await api(context, 'POST', `${base}/${app.id}/publish`, { version: app.version, acknowledge: [] })
   return { base: `${base}/${app.id}`, id: app.id, page: `/w/1/apps/${space.id}-${app.id}` }
 }
@@ -337,6 +337,158 @@ scenario('italic over lines that use both markers takes the marks off instead of
   assert.equal(await box.inputValue(), '_one_\n_two_')
   await page.getByRole('tab', { name: 'Preview' }).click()
   assert.deepEqual(await preview.locator('em').allTextContents(), ['one', 'two'])
+})
+
+const fieldsDefinition = {
+  screens: [
+    {
+      name: 'main',
+      root: 'main-root',
+      components: [
+        C('main-root', 'Column', { children: ['site', 'notes'] }),
+        C('site', 'TextField', { label: 'Site', value: { path: '/draft/site' } }),
+        C('notes', 'MarkdownInput', { field: 'notes', label: 'Notes', value: { path: '/draft/notes' } }),
+      ],
+    },
+  ],
+  entry: 'main',
+  collection: { fields: [{ name: 'notes', type: 'string', max_length: 500 }] },
+  actions: { add: { kind: 'insert' } },
+}
+
+scenario('a field’s microphone sits on the field’s own row, never alone under it', async (s) => {
+  const { page, context } = s
+  await page.route('**/api/workspaces/1/dictation', (route) =>
+    route.fulfill({ json: { engine: 'local', max_seconds: 600 } }),
+  )
+  await page.route('**/api/workspaces/1/dictation/warm', (route) => route.fulfill({ json: {} }))
+  await setUp(s)
+  const app = await publish(context, fieldsDefinition)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(app.page)
+    const site = await page.getByRole('button', { name: 'Dictate into Site' }).boundingBox()
+    const input = await page.getByRole('textbox', { name: 'Site' }).boundingBox()
+    const label = await page.locator('a2ui-basic-textfield > label', { hasText: 'Site' }).boundingBox()
+    assert.ok(site && input && label)
+    assert.ok(site.y + site.height <= input.y + 1, `the Site mic is not below its input at ${width}px`)
+    assert.ok(site.y >= label.y - 24, `the Site mic is on the label's row at ${width}px`)
+    assert.ok(site.x + site.width <= width, `the Site mic is inside the screen at ${width}px`)
+    const notes = await page.getByRole('button', { name: 'Dictate into Notes' }).boundingBox()
+    const area = await page.getByRole('textbox', { name: 'Notes' }).boundingBox()
+    const tabs = await page.getByRole('tab', { name: 'Write' }).boundingBox()
+    assert.ok(notes && area && tabs)
+    assert.ok(notes.y + notes.height <= area.y + 1, `the Notes mic is not below its editor at ${width}px`)
+    assert.ok(notes.y <= tabs.y + tabs.height, `the Notes mic is on the tabs' row at ${width}px`)
+    assert.ok(notes.x + notes.width <= width, `the Notes mic is inside the screen at ${width}px`)
+  }
+})
+
+const longLabel = 'W'.repeat(100)
+
+scenario('a field’s label too long for its column wraps and stays clear of the microphone', async (s) => {
+  const { page, context } = s
+  await page.route('**/api/workspaces/1/dictation', (route) =>
+    route.fulfill({ json: { engine: 'local', max_seconds: 600 } }),
+  )
+  await page.route('**/api/workspaces/1/dictation/warm', (route) => route.fulfill({ json: {} }))
+  await setUp(s)
+  const app = await publish(context, {
+    ...fieldsDefinition,
+    screens: [
+      {
+        name: 'main',
+        root: 'main-root',
+        components: [
+          C('main-root', 'Column', { children: ['site'] }),
+          C('site', 'TextField', { label: longLabel, value: { path: '/draft/site' } }),
+        ],
+      },
+    ],
+  })
+  for (const dir of ['ltr', 'rtl']) {
+    await page.setViewportSize({ width: 320, height: 900 })
+    await page.goto(app.page)
+    await page.addStyleTag({ content: 'html { font-size: 20px }' })
+    await page.evaluate((d) => document.documentElement.setAttribute('dir', d), dir)
+    const mic = await page.getByRole('button', { name: `Dictate into ${longLabel}` }).boundingBox()
+    const label = page.locator('a2ui-basic-textfield > label')
+    const box = await label.boundingBox()
+    assert.ok(mic && box)
+    const overflow = await label.evaluate((el) => el.scrollWidth - el.clientWidth)
+    assert.ok(overflow <= 1, `the label's text stays inside its box (${dir})`)
+    const apart = dir === 'ltr' ? box.x + box.width <= mic.x + 1 : mic.x + mic.width <= box.x + 1
+    assert.ok(apart, `the label and the microphone do not overlap (${dir})`)
+  }
+})
+
+scenario('with no connection the reason takes its own row and the microphone stays on the label’s row', async (s) => {
+  const { page, context } = s
+  await page.route('**/api/workspaces/1/dictation', (route) =>
+    route.fulfill({ json: { engine: 'local', max_seconds: 600 } }),
+  )
+  await page.route('**/api/workspaces/1/dictation/warm', (route) => route.fulfill({ json: {} }))
+  await setUp(s)
+  const app = await publish(context, fieldsDefinition)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(app.page)
+    await page.getByRole('button', { name: 'Dictate into Site' }).waitFor()
+    await context.setOffline(true)
+    const note = page.getByRole('status').filter({ hasText: 'needs a connection' }).first()
+    await note.waitFor()
+    const mic = await page.getByRole('button', { name: 'Dictate into Site' }).boundingBox()
+    const input = await page.getByRole('textbox', { name: 'Site' }).boundingBox()
+    const label = await page.locator('a2ui-basic-textfield > label', { hasText: 'Site' }).boundingBox()
+    const reason = await note.boundingBox()
+    assert.ok(mic && input && label && reason)
+    assert.ok(mic.y + mic.height <= input.y + 1, `the Site mic stays above its input at ${width}px`)
+    assert.ok(mic.y >= label.y - 24, `the Site mic stays on the label's row at ${width}px`)
+    assert.ok(reason.y >= input.y + input.height - 1, `the reason is on its own row, below the input at ${width}px`)
+    assert.ok(reason.x + reason.width <= width + 1, `the reason is inside the screen at ${width}px`)
+    await context.setOffline(false)
+  }
+})
+
+scenario('a failed dictation and the offline reason do not overlap on a phone', async (s) => {
+  const { page, context } = s
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext()
+      await audio.resume()
+      const tone = audio.createOscillator()
+      const out = audio.createMediaStreamDestination()
+      tone.connect(out)
+      tone.start()
+      return out.stream
+    }
+  })
+  await page.route('**/api/workspaces/1/dictation', (route) =>
+    route.fulfill({ json: { engine: 'local', max_seconds: 600 } }),
+  )
+  await page.route('**/api/workspaces/1/dictation/warm', (route) => route.fulfill({ json: {} }))
+  await page.route('**/api/workspaces/1/dictation/transcriptions', (route) =>
+    route.fulfill({ status: 500, json: { error: 'the engine stopped', code: 'internal' } }),
+  )
+  await setUp(s)
+  const app = await publish(context, fieldsDefinition)
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto(app.page)
+  await page.getByRole('button', { name: 'Dictate into Site' }).click()
+  await page.getByRole('timer').waitFor()
+  await page.waitForTimeout(1000)
+  await page.getByRole('button', { name: 'Stop dictation' }).click()
+  const failure = page.locator('.ui-dictate-error')
+  await failure.getByRole('button', { name: 'Try again' }).waitFor()
+  await context.setOffline(true)
+  const reason = page.getByRole('status').filter({ hasText: 'needs a connection' }).first()
+  await reason.waitFor()
+  const a = await failure.boundingBox()
+  const b = await reason.boundingBox()
+  assert.ok(a && b)
+  const apart = a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1
+  assert.ok(apart, 'the failure and the offline reason are on different rows')
+  await context.setOffline(false)
 })
 
 scenario('a dictation that finishes while Preview is open lands in the text', async (s) => {

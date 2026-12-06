@@ -48,40 +48,42 @@ export function FieldDictation({
   const phase = state?.phase ?? 'idle'
   return (
     <div className="ui-dictate">
-      {phase === 'recording' && state ? (
-        <>
-          <span className="ui-dictate-clock" role="timer" aria-label={t('conversations.dictation.recorded')}>
-            {t('conversations.dictation.elapsed', { elapsed: clock(state.elapsed), max: clock(state.max) })}
+      <span className="ui-dictate-controls">
+        {phase === 'recording' && state ? (
+          <>
+            <span className="ui-dictate-clock" role="timer" aria-label={t('conversations.dictation.recorded')}>
+              {t('conversations.dictation.elapsed', { elapsed: clock(state.elapsed), max: clock(state.max) })}
+            </span>
+            <Button size="sm" variant="ghost" onClick={state.cancel}>
+              {t('common.cancel')}
+            </Button>
+            <IconButton icon="stop" label={t('conversations.dictation.stop')} onClick={state.stop} />
+          </>
+        ) : (
+          <IconButton
+            icon="mic"
+            label={label}
+            disabled={!online || !state?.canStart}
+            title={!online ? t('apps.dictation.offline') : (unavailable ?? t('apps.dictation.title'))}
+            aria-describedby={reason ? why : undefined}
+            aria-busy={phase === 'starting' || phase === 'transcribing' || undefined}
+            onClick={() => state?.start()}
+          />
+        )}
+        {phase === 'transcribing' && (
+          <span className="ui-dictate-note">
+            <Spinner size="sm" /> {t('conversations.dictation.transcribing')}
           </span>
-          <Button size="sm" variant="ghost" onClick={state.cancel}>
-            {t('common.cancel')}
-          </Button>
-          <IconButton icon="stop" label={t('conversations.dictation.stop')} onClick={state.stop} />
-        </>
-      ) : (
-        <IconButton
-          icon="mic"
-          label={label}
-          disabled={!online || !state?.canStart}
-          title={!online ? t('apps.dictation.offline') : (unavailable ?? t('apps.dictation.title'))}
-          aria-describedby={reason ? why : undefined}
-          aria-busy={phase === 'starting' || phase === 'transcribing' || undefined}
-          onClick={() => state?.start()}
-        />
-      )}
+        )}
+      </span>
       {!online && (
-        <span role="status" className="ui-dictate-note" id={why}>
+        <span role="status" className="ui-dictate-note ui-dictate-long" id={why}>
           {t('apps.dictation.offline')}
         </span>
       )}
       {online && unavailable !== undefined && (
-        <span role="status" className="ui-dictate-note" id={why}>
+        <span role="status" className="ui-dictate-note ui-dictate-long" id={why}>
           {t('apps.dictation.unavailable', { reason: unavailable })}
-        </span>
-      )}
-      {phase === 'transcribing' && (
-        <span className="ui-dictate-note">
-          <Spinner size="sm" /> {t('conversations.dictation.transcribing')}
         </span>
       )}
       {state?.error && (

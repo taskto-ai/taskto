@@ -112,31 +112,33 @@ export function Editor({
       <Field label={t('knowledge.editor.message')}>
         <Input value={message} maxLength={200} onChange={(e) => setMessage(e.target.value)} />
       </Field>
-      {conflict && (
-        <Notice
-          tone="danger"
-          action={
-            <span className="kb-actions">
-              {conflict.current && (
-                <Button size="sm" onClick={() => conflict.current && takeTheirs(conflict.current)}>
-                  {t('knowledge.editor.loadTheirs')}
+      <div className="kb-editor-foot">
+        {conflict && (
+          <Notice
+            tone="danger"
+            action={
+              <span className="kb-actions">
+                {conflict.current && (
+                  <Button size="sm" onClick={() => conflict.current && takeTheirs(conflict.current)}>
+                    {t('knowledge.editor.loadTheirs')}
+                  </Button>
+                )}
+                <Button size="sm" variant="danger" disabled={busy} onClick={() => overwrite(conflict.current)}>
+                  {t(conflict.current ? 'knowledge.editor.overwrite' : 'knowledge.editor.saveAgain')}
                 </Button>
-              )}
-              <Button size="sm" variant="danger" disabled={busy} onClick={() => overwrite(conflict.current)}>
-                {t(conflict.current ? 'knowledge.editor.overwrite' : 'knowledge.editor.saveAgain')}
-              </Button>
-            </span>
-          }
-        >
-          {t(conflict.current ? 'knowledge.editor.changed' : 'knowledge.editor.gone')}
-        </Notice>
-      )}
-      {error && <Notice tone="danger">{error}</Notice>}
-      <div className="kb-actions">
-        <Button type="submit" variant="primary" loading={busy} disabled={busy || conflict !== null}>
-          {t('knowledge.editor.save')}
-        </Button>
-        <Button onClick={() => guard.ask(onCancel)}>{t('common.cancel')}</Button>
+              </span>
+            }
+          >
+            {t(conflict.current ? 'knowledge.editor.changed' : 'knowledge.editor.gone')}
+          </Notice>
+        )}
+        {error && <Notice tone="danger">{error}</Notice>}
+        <div className="kb-actions">
+          <Button type="submit" variant="primary" loading={busy} disabled={busy || conflict !== null}>
+            {t('knowledge.editor.save')}
+          </Button>
+          <Button onClick={() => guard.ask(onCancel)}>{t('common.cancel')}</Button>
+        </div>
       </div>
       <ConfirmDialog
         open={asking !== null}

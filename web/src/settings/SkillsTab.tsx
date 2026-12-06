@@ -1,4 +1,4 @@
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { api, type Skill, type SkillList, type Space, ws } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
@@ -293,6 +293,16 @@ function Skills({
   )
 }
 
+type SkillField = 'title' | 'name' | 'description' | 'body'
+
+const FIELD_OF_CODE: Record<string, SkillField> = {
+  skill_title_length: 'title',
+  skill_name_invalid: 'name',
+  skill_name_taken: 'name',
+  skill_description_length: 'description',
+  skill_body_length: 'body',
+}
+
 function SkillDialog({
   base,
   skill,
@@ -317,6 +327,17 @@ function SkillDialog({
   const [description, setDescription] = useState(skill?.description ?? '')
   const [body, setBody] = useState(skill?.body ?? '')
   const [preview, setPreview] = useState(false)
+  const field = action.code ? FIELD_OF_CODE[action.code] : undefined
+  const fieldError = field ? action.error : null
+  const titleInput = useRef<HTMLInputElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const descriptionInput = useRef<HTMLTextAreaElement>(null)
+  const bodyInput = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (!field || !action.error) return
+    const target = { title: titleInput, name: nameInput, description: descriptionInput, body: bodyInput }[field]
+    target.current?.focus()
+  }, [field, action.error])
 
   const close = () => {
     if (!action.busy) onClose()
@@ -375,8 +396,9 @@ function SkillDialog({
       }
     >
       <form id={formId} className="settings-form" onSubmit={submit}>
-        <Field label={t('settings.skills.fields.title')} required>
+        <Field label={t('settings.skills.fields.title')} required error={field === 'title' ? fieldError : null}>
           <Input
+            ref={titleInput}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={100}
@@ -385,8 +407,14 @@ function SkillDialog({
             data-autofocus
           />
         </Field>
-        <Field label={t('settings.skills.fields.name')} hint={t('settings.skills.fields.nameHelp')} required>
+        <Field
+          label={t('settings.skills.fields.name')}
+          hint={t('settings.skills.fields.nameHelp')}
+          required
+          error={field === 'name' ? fieldError : null}
+        >
           <Input
+            ref={nameInput}
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={40}
@@ -399,16 +427,29 @@ function SkillDialog({
           label={t('settings.skills.fields.description')}
           hint={t('settings.skills.fields.descriptionHelp')}
           required
+          error={field === 'description' ? fieldError : null}
         >
           <Textarea
+            ref={descriptionInput}
             value={description}
             onChange={(e) => setDescription(e.target.value.replace(/\s*\n\s*/g, ' '))}
             rows={2}
             maxLength={300}
           />
         </Field>
-        <Field label={t('settings.skills.fields.body')} hint={t('settings.skills.fields.bodyHelp')} required>
-          <Textarea className="skills-body" value={body} onChange={(e) => setBody(e.target.value)} rows={12} />
+        <Field
+          label={t('settings.skills.fields.body')}
+          hint={t('settings.skills.fields.bodyHelp')}
+          required
+          error={field === 'body' ? fieldError : null}
+        >
+          <Textarea
+            ref={bodyInput}
+            className="skills-body"
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            rows={12}
+          />
         </Field>
         <div>
           <Button size="sm" aria-pressed={preview} onClick={() => setPreview(!preview)}>
@@ -424,7 +465,7 @@ function SkillDialog({
             )}
           </Panel>
         )}
-        <Alert error={action.error} />
+        <Alert error={field ? null : action.error} />
       </form>
     </Dialog>
   )

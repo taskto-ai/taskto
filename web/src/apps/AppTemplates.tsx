@@ -1,11 +1,21 @@
 import { type FormEvent, useId, useState } from 'react'
-import { type App, type AppRole, type AppTemplate, api, type Board, errorText, type Space, ws } from '../api'
+import {
+  type App,
+  type AppRole,
+  type AppTemplate,
+  api,
+  type Board,
+  errorText,
+  forAccount,
+  type Space,
+  ws,
+} from '../api'
 import { has, type Key, useT } from '../i18n'
 import { useLoad } from '../load'
 import { COARSE, useMediaQuery } from '../media'
 import { useMounted } from '../mounted'
 import { routePath, useNavigate } from '../router'
-import { steps } from '../session'
+import { sameLogin, sessionUser, steps } from '../session'
 import { spaceLabel } from '../spaces'
 import { Avatar } from '../ui/Avatar'
 import { Button, ButtonLink } from '../ui/Button'
@@ -76,6 +86,12 @@ function BoardField({
       </Select>
     </Field>
   )
+}
+
+type Listed = { space: number | undefined; apps: App[] }
+
+function sameName(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase()
 }
 
 function parseChoice(v: string): { space_id: number; board_id: number } | null {
@@ -238,7 +254,31 @@ function InstallDialog({
   const boards = useWritableBoards(workspace, template.needs_board ? spaces : undefined)
   const space = where === 'private' ? mine : sharedSpaces.find((s) => String(s.id) === shared)
   const target = parseChoice(board)
-  const ready = !!space && !!name.trim() && (!template.needs_board || !!target)
+  const reasonId = useId()
+  const spaceId = space?.id
+  const existing = useLoad(() => {
+    if (spaceId === undefined) return Promise.resolve<Listed>({ space: spaceId, apps: [] })
+    const same = sameLogin()
+    const user = sessionUser()
+    return api<{ apps: App[] } | null>(`${ws(workspace)}/spaces/${spaceId}/apps?archived=true`, {
+      headers: user === null ? {} : forAccount(user),
+    }).then(
+      (r): Listed => ({ space: spaceId, apps: same() && Array.isArray(r?.apps) ? r.apps : [] }),
+      (): Listed => ({ space: spaceId, apps: [] }),
+    )
+  }, [workspace, spaceId])
+  const checked = existing.data?.space === spaceId
+  const reason = !space
+    ? 'space'
+    : !name.trim()
+      ? 'name'
+      : template.needs_board && !target
+        ? 'board'
+        : checked
+          ? undefined
+          : 'checking'
+  const ready = reason === undefined
+  const taken = checked && !!existing.data?.apps.some((a) => sameName(a.name, name))
 
   const install = async (e: FormEvent) => {
     e.preventDefault()
@@ -279,7 +319,14 @@ function InstallDialog({
           <Button disabled={busy} onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" type="submit" form={formId} loading={busy} disabled={!ready}>
+          <Button
+            variant="primary"
+            type="submit"
+            form={formId}
+            loading={busy}
+            disabled={!ready}
+            aria-describedby={reason ? reasonId : undefined}
+          >
             {t('apps.templates.install')}
           </Button>
         </>
@@ -310,6 +357,12 @@ function InstallDialog({
         </WhereChoice>
         {template.needs_board && (
           <BoardField choices={boards.data} value={board} onChange={setBoard} hint={t('apps.templates.boardNote')} />
+        )}
+        {taken && <Notice tone="warning">{t('apps.templates.nameTaken', { name: name.trim() })}</Notice>}
+        {reason && (
+          <p className="apps-note" id={reasonId}>
+            {t(`apps.templates.why.${reason}`)}
+          </p>
         )}
         {error && <Notice tone="danger">{error}</Notice>}
       </form>
@@ -392,7 +445,13 @@ export function InstalledApp({ workspace, space, app }: { workspace: number; spa
       <PageHeader
         path={<BackToApps workspace={workspace} />}
         title={info.data?.name ?? t('apps.app')}
-        help={info.data && t(info.data.live ? 'apps.templates.liveNote' : 'apps.templates.installedNote')}
+        help={
+          info.data && !info.data.live
+            ? t('apps.templates.installedNote')
+            : info.data && !mayReview && !info.data.archived_at
+              ? t('apps.templates.liveForUsers')
+              : undefined
+        }
         actions={
           info.data?.live && (
             <ButtonLink href={appPath(workspace, space, app)}>

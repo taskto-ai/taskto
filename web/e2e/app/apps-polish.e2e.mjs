@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { api, scenario, setUp, smallTargets } from '../support.mjs'
+
+const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..')
+const expenses = JSON.parse(readFileSync(join(repo, 'internal/apps/templates/expense-tracker.json'), 'utf8'))
+
+const conversation = {
+  id: 7,
+  workspace_id: 1,
+  title: 'Gym tracker',
+  archived_at: null,
+  created_at: '2026-12-06T10:00:00Z',
+  updated_at: '2026-12-06T10:00:00Z',
+  cli_permissions: 'ask',
+  origin: null,
+  role: 'owner',
+  owner: { id: 1, name: 'Owner', agent: false },
+}
+
+async function privateSpace(context) {
+  const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+  return spaces.find((x) => x.kind === 'private')
+}
+
+async function publish(context, space, body) {
+  const base = `/api/workspaces/1/spaces/${space.id}/apps`
+  const app = await api(context, 'POST', base, body)
+  await api(context, 'POST', `${base}/${app.id}/publish`, { version: app.version, acknowledge: [] })
+  return app
+}
+
+for (const width of [390, 320]) {
+  scenario(
+    `at ${width}px on a touch screen the builder's bar, chat header and composer stay inside the screen with 44px controls`,
+    async (s) => {
+      const { page, context } = s
+      await setUp(s)
+      const space = await privateSpace(context)
+      await page.route('**/api/workspaces/1/conversations/7', (route) =>
+        route.request().method() === 'GET' ? route.fulfill({ json: conversation }) : route.continue(),
+      )
+      await page.setViewportSize({ width, height: 844 })
+      await page.evaluate(
+        ([id, spaceId]) => {
+          localStorage.setItem('taskto:drafts-of', '1')
+          localStorage.setItem(`taskto:builder:1:1:${id}`, JSON.stringify({ space: spaceId }))
+        },
+        [conversation.id, space.id],
+      )
+      await page.goto('/w/1/apps/build-7')
+      await page.getByRole('button', { name: 'Archive' }).waitFor()
+      await page.getByRole('radio', { name: 'Preview' }).waitFor({ state: 'attached' })
+      const selector = '.apps-builder button, .apps-builder a, .apps-builder input, .apps-builder textarea'
+      assert.deepEqual(await smallTargets(page, selector), [])
+      const outside = await page.locator(selector).evaluateAll((els) =>
+        els
+          .map((el) => ({ el, r: el.getBoundingClientRect() }))
+          .filter(({ r }) => r.width > 0 && (r.left < -0.5 || r.right > document.documentElement.clientWidth + 0.5))
+          .map(
+            ({ el, r }) => `${el.getAttribute('aria-label') || el.textContent.trim()} ends at ${Math.round(r.right)}`,
+          ),
+      )
+      assert.deepEqual(outside, [])
+      for (const name of ['Archive', 'Rename', 'Share']) {
+        const box = await page.getByRole('button', { name }).first().boundingBox()
+        assert.ok(box.width >= 44 - 0.5, `${name} is ${box.width}px wide`)
+      }
+      const send = await page.locator('.ui-chat-send').boundingBox()
+      assert.ok(send.width >= 44 - 0.5, `Send is ${send.width}px wide`)
+    },
+    { touch: true },
+  )
+}
+
+scenario(
+  'at 320px in Portuguese with a larger text size the chat header’s buttons wrap inside the screen and can be tapped',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const space = await privateSpace(context)
+    await api(context, 'PATCH', '/api/me', { locale: 'pt-BR' })
+    await page.route('**/api/workspaces/1/conversations/7', (route) =>
+      route.request().method() === 'GET' ? route.fulfill({ json: conversation }) : route.continue(),
+    )
+    await page.setViewportSize({ width: 320, height: 844 })
+    await page.evaluate(
+      ([id, spaceId]) => {
+        localStorage.setItem('taskto:drafts-of', '1')
+        localStorage.setItem(`taskto:builder:1:1:${id}`, JSON.stringify({ space: spaceId }))
+      },
+      [conversation.id, space.id],
+    )
+    await page.goto('/w/1/apps/build-7')
+    await page.getByRole('button', { name: 'Arquivar' }).waitFor()
+    await page.addStyleTag({ content: 'html { font-size: 20px; }' })
+    const outside = await page.locator('.ui-chat-actions button, .ui-chat-actions a').evaluateAll((els) =>
+      els
+        .map((el) => ({ el, r: el.getBoundingClientRect() }))
+        .filter(({ r }) => r.width > 0 && (r.left < -0.5 || r.right > document.documentElement.clientWidth + 0.5))
+        .map(({ el, r }) => `${el.getAttribute('aria-label') || el.textContent.trim()} ends at ${Math.round(r.right)}`),
+    )
+    assert.deepEqual(outside, [])
+  },
+  { touch: true },
+)
+
+scenario(
+  'a published app’s header groups its ways to open it elsewhere on a phone, and the page logs no warnings',
+  async (s) => {
+    const { page, context } = s
+    const logged = []
+    page.on('console', (m) => ['warning', 'error'].includes(m.type()) && logged.push(`${m.type()}: ${m.text()}`))
+    await setUp(s)
+    const space = await privateSpace(context)
+    const app = await publish(context, space, { name: 'Expenses', definition: expenses.definition })
+    const address = `/w/1/apps/${space.id}-${app.id}`
+
+    await page.goto(address)
+    await page.getByRole('button', { name: 'New expense' }).waitFor()
+    const header = page
+      .locator('.ui-page-header')
+      .filter({ has: page.getByRole('heading', { level: 1, name: 'Expenses' }) })
+    await header.getByRole('button', { name: 'Open in a new window' }).waitFor()
+    const tab = header.getByRole('link', { name: 'Open in a new tab' })
+    assert.equal(await tab.locator('svg').count(), 1, 'the tab link has an icon like its neighbours')
+    assert.equal(await header.getByRole('button', { name: 'More actions' }).count(), 0)
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await header.getByRole('button', { name: 'More actions' }).waitFor()
+    assert.equal(await header.getByRole('button', { name: 'Open in a new window' }).count(), 0)
+    assert.equal(await header.getByRole('link', { name: 'Open in a new tab' }).count(), 0)
+    const rows = await header.locator('.ui-page-header-actions > *').evaluateAll((els) => {
+      const tops = new Set(
+        els.map((el) => Math.round(el.getBoundingClientRect().top)).filter((_, i) => els[i].offsetHeight > 0),
+      )
+      return tops.size
+    })
+    assert.ok(rows <= 2, `the header's actions take ${rows} rows`)
+    await header.getByRole('button', { name: 'More actions' }).click()
+    assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Open in a new window', 'Open in a new tab'])
+    const [popup] = await Promise.all([
+      page.context().waitForEvent('page'),
+      page.getByRole('menuitem', { name: 'Open in a new tab' }).click(),
+    ])
+    assert.equal(new URL(popup.url()).pathname, `/w/1/run/${space.id}-${app.id}`)
+    await popup.close()
+
+    await page.goto('/w/1/apps/templates')
+    await page.getByRole('button', { name: 'Use the template Expense tracker' }).waitFor()
+    await page.waitForTimeout(500)
+    assert.deepEqual(
+      logged.filter((line) => line.includes('MarkdownDirective')),
+      [],
+    )
+  },
+)
+
+scenario(
+  'the new reminder form keeps Back and Add side by side on a phone',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const space = await privateSpace(context)
+    const base = `/api/workspaces/1/spaces/${space.id}`
+    const app = await api(context, 'POST', `${base}/app-templates/reminders/install`, {})
+    await api(context, 'POST', `${base}/apps/${app.id}/publish`, { version: app.version, acknowledge: [] })
+    await page.goto(`/w/1/apps/${space.id}-${app.id}`)
+    await page.getByRole('button', { name: 'New reminder' }).click()
+    const back = await page.getByRole('button', { name: 'Back', exact: true }).boundingBox()
+    const add = await page.getByRole('button', { name: 'Add', exact: true }).boundingBox()
+    assert.ok(Math.abs(back.y - add.y) < 2, `Back is at ${back.y} and Add at ${add.y}: they stack`)
+    assert.ok(add.x > back.x, 'Add follows Back on the same row')
+  },
+  { viewport: { width: 390, height: 844 }, touch: true },
+)

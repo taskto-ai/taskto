@@ -384,6 +384,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	stopPush := notifier.Start(ctx)
 	defer stopPush()
 	providerSvc := providerAPI(store, agent.feed, egressOf(cfg))
+	stopListing := providerSvc.Start(ctx)
+	defer stopListing()
 	cliAccounts.SetModelCatalog(providerSvc)
 	convs.SetContinueModels(runnableModels(providerSvc, cliAccounts))
 	if err := convs.EnableSettling(scheduler); err != nil {
@@ -461,6 +463,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		AccountsReady: func(svc *auth.Service) {
 			accounts = svc
 			svc.SetDeletionScheduler(deletions)
+			settings.BindLive(serversettings.Consumers{Knowledge: kb, Quota: quotas, Notifications: notifier, Accounts: svc})
 		},
 		Notifications:     notifier,
 		Routines:          routineSvc,

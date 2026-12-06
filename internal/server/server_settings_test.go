@@ -10,10 +10,17 @@ import (
 	"strings"
 	"testing"
 
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/serversettings"
 )
+
+type noFiles struct{}
+
+func (noFiles) Usage(access.Space) (int64, int64, error) { return 0, 0, nil }
 
 func settingsStack(t *testing.T, args []string) (*stack, *serversettings.Service) {
 	t.Helper()
@@ -21,6 +28,21 @@ func settingsStack(t *testing.T, args []string) (*stack, *serversettings.Service
 }
 
 func settingsStackWith(t *testing.T, args []string, editable ...string) (*stack, *serversettings.Service) {
+	t.Helper()
+	return settingsStackFrom(t, args, func(descs []serversettings.Descriptor) {
+		for i := range descs {
+			descs[i].Editable = descs[i].Guarded || slices.Contains(editable, descs[i].Name)
+			descs[i].RestartRequired = true
+		}
+	})
+}
+
+func settingsStackFrom(t *testing.T, args []string, mutate func([]serversettings.Descriptor)) (*stack, *serversettings.Service) {
+	t.Helper()
+	return settingsStackBound(t, args, mutate, false)
+}
+
+func settingsStackBound(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool) (*stack, *serversettings.Service) {
 	t.Helper()
 	var svc *serversettings.Service
 	s := newStackDB(t, func(o *Options, sqlDB *sql.DB) {
@@ -35,16 +57,20 @@ func settingsStackWith(t *testing.T, args []string, editable ...string) (*stack,
 			t.Fatal(err)
 		}
 		descs := serversettings.Registry()
-		for i := range descs {
-			if slices.Contains(editable, descs[i].Name) {
-				descs[i].Editable = true
-			}
-		}
+		mutate(descs)
 		svc, err = serversettings.New(sqlDB, key, host, serversettings.Options{Descriptors: descs})
 		if err != nil {
 			t.Fatal(err)
 		}
 		o.ServerSettings = svc
+		o.Quota = quota.New(sqlDB, quota.Limits{}, noFiles{})
+		o.AccountsReady = func(accounts *auth.Service) {
+			consumers := serversettings.Consumers{Quota: o.Quota}
+			if bindAccounts {
+				consumers.Accounts = accounts
+			}
+			svc.BindLive(consumers)
+		}
 	})
 	return s, svc
 }

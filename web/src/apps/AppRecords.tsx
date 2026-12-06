@@ -90,6 +90,7 @@ export function AppRecords({
         definition={definition}
         release={release}
         canChange={canChange}
+        modifyOwn={access.modify_records === 'own'}
         onChanged={onRestored}
         leaveRef={leaveRef}
       />

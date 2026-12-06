@@ -2,9 +2,7 @@ package providers
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -56,11 +54,7 @@ func (e Egress) Scope(scope Scope) egress.Policy {
 }
 
 func (s *Store) endpoint(ctx context.Context, o owner, id int64) (record, Endpoint, error) {
-	rec, err := scan(s.db.QueryRowContext(ctx, `SELECT `+columns+` FROM provider_accounts WHERE id = ? AND `+ownerCond,
-		append([]any{id}, o.args()...)...))
-	if errors.Is(err, sql.ErrNoRows) {
-		return record{}, Endpoint{}, errNotFound
-	}
+	rec, err := s.account(ctx, o, id)
 	if err != nil {
 		return record{}, Endpoint{}, err
 	}
@@ -90,48 +84,58 @@ func (s *Service) handleCheck(ownerOf func(*http.Request) owner) http.HandlerFun
 }
 
 func (s *Service) check(ctx context.Context, client *http.Client, ep Endpoint, models []Model) Check {
+	listed, err := fetchModels(ctx, client, ep)
+	if err != nil {
+		return failed(err.Code, err.Msg, err.Params)
+	}
+	ids := make(map[string]bool, len(listed))
+	for _, m := range listed {
+		ids[m.ID] = true
+	}
+	check := Check{OK: true}
+	for _, m := range models {
+		if !ids[m.ID] {
+			check.Missing = append(check.Missing, m.ID)
+		}
+	}
+	return check
+}
+
+func endpointError(code apierr.Code, msg string, params apierr.Params) *apierr.Error {
+	return apierr.New(http.StatusBadGateway, code, msg, params)
+}
+
+func fetchModels(ctx context.Context, client *http.Client, ep Endpoint) ([]ListedModel, *apierr.Error) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ep.BaseURL+"/models", nil)
 	if err != nil {
-		return failed(apierr.CodeEndpointUnreachable, "the base URL can't be called", nil)
+		return nil, endpointError(apierr.CodeEndpointUnreachable, "the base URL can't be called", nil)
 	}
 	if ep.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+ep.APIKey)
 	}
 	resp, err := client.Do(req)
 	if refused := egress.Refusal(err); refused != nil {
-		return failed(apierr.CodeEgressRefused, refused.Error(), apierr.Params{"host": refused.Host})
+		return nil, refused.APIError("")
 	}
 	if err != nil {
-		return failed(apierr.CodeEndpointUnreachable, "no answer from the endpoint", nil)
+		return nil, endpointError(apierr.CodeEndpointUnreachable, "no answer from the endpoint", nil)
 	}
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return failed(apierr.CodeEndpointKeyRefused, "the endpoint answered "+strconv.Itoa(resp.StatusCode)+": check the API key",
+		return nil, endpointError(apierr.CodeEndpointKeyRefused, "the endpoint answered "+strconv.Itoa(resp.StatusCode)+": check the API key",
 			apierr.Params{"status": resp.StatusCode})
 	case resp.StatusCode != http.StatusOK:
-		return failed(apierr.CodeEndpointStatus, "the endpoint answered "+strconv.Itoa(resp.StatusCode)+" to GET /models",
+		return nil, endpointError(apierr.CodeEndpointStatus, "the endpoint answered "+strconv.Itoa(resp.StatusCode)+" to GET /models",
 			apierr.Params{"status": resp.StatusCode})
 	}
 	var reply struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
+		Data []json.RawMessage `json:"data"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxModelsReply)).Decode(&reply); err != nil || reply.Data == nil {
-		return failed(apierr.CodeEndpointNoModels, "the endpoint's answer to GET /models isn't a list of models", nil)
+		return nil, endpointError(apierr.CodeEndpointNoModels, "the endpoint's answer to GET /models isn't a list of models", nil)
 	}
-	listed := make(map[string]bool, len(reply.Data))
-	for _, m := range reply.Data {
-		listed[m.ID] = true
-	}
-	check := Check{OK: true}
-	for _, m := range models {
-		if !listed[m.ID] {
-			check.Missing = append(check.Missing, m.ID)
-		}
-	}
-	return check
+	return listedModels(reply.Data), nil
 }

@@ -44,6 +44,8 @@ func viaProxy(forwarded ...string) *http.Request {
 	return r
 }
 
+var editableNow = []string{"trusted_proxies", "provider_egress_workspace", "provider_egress_personal", "integration_egress"}
+
 func TestAGuardedSettingIsNotWrittenWithoutProof(t *testing.T) {
 	w := newWorld(t)
 	s := w.service(host(t, nil, nil))

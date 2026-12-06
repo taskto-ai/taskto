@@ -184,13 +184,18 @@ func (f *Feed) write(ctx context.Context) (stale []string, err error) {
 	for _, p := range f.instance {
 		providers = append(providers, p.raw)
 	}
+	listed, err := f.store.allListed(ctx)
+	if err != nil {
+		return nil, err
+	}
 	keep := map[string]bool{}
 	for _, rec := range recs {
+		models := withListed(rec.Models, listed[rec.ID])
 		p := sidecarProvider{
 			ID: rec.Provider, Kind: rec.Kind, Name: rec.DisplayName, BaseURL: rec.BaseURL, Compat: rec.Compat,
-			Models: make([]sidecarModel, len(rec.Models)), Egress: f.egress.Scope(rec.Scope).Entries(),
+			Models: make([]sidecarModel, len(models)), Egress: f.egress.Scope(rec.Scope).Entries(),
 		}
-		for i, m := range rec.Models {
+		for i, m := range models {
 			p.Models[i] = sidecarModel(m)
 		}
 		key, err := f.store.apiKey(rec)
@@ -373,6 +378,7 @@ type Choice struct {
 	Scope    Scope         `json:"scope"`
 	Account  int64         `json:"account,omitempty"`
 	Models   []ModelChoice `json:"models"`
+	Listed   []ModelChoice `json:"listed,omitempty"`
 }
 
 type ModelChoice struct {
@@ -380,10 +386,28 @@ type ModelChoice struct {
 	Name string `json:"name"`
 }
 
-func choiceOf(rec record) Choice {
+func (c Choice) Has(model string) bool {
+	for _, list := range [][]ModelChoice{c.Models, c.Listed} {
+		for _, m := range list {
+			if m.ID == model {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func choiceOf(rec record, listed []ListedModel) Choice {
 	c := Choice{Provider: rec.Provider, Name: rec.DisplayName, Scope: rec.Scope, Account: rec.ID, Models: make([]ModelChoice, len(rec.Models))}
+	offered := make(map[string]bool, len(rec.Models))
 	for i, m := range rec.Models {
 		c.Models[i] = ModelChoice{ID: m.ID, Name: m.Name}
+		offered[m.ID] = true
+	}
+	for _, m := range listed {
+		if !offered[m.ID] {
+			c.Listed = append(c.Listed, ModelChoice{ID: m.ID, Name: m.Name})
+		}
 	}
 	return c
 }

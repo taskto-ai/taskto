@@ -115,7 +115,7 @@ function SpaceRow({ space, own }: { space: SpaceUsage; own?: boolean }) {
             text={
               space.limit > 0
                 ? t('settings.storage.usedOf', { used: f.bytes(space.total), limit: f.bytes(space.limit) })
-                : f.bytes(space.total)
+                : t('settings.storage.total', { used: f.bytes(space.total) })
             }
           />
         </span>

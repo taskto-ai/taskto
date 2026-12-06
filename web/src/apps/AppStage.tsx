@@ -61,10 +61,8 @@ export function AppStage({
           {t(builder ? 'apps.stage.newDraft' : 'apps.stage.unpublishedNote')}
         </p>
       )}
-      {!draft && live && builder && (
-        <p className="apps-note">
-          {t(reviewer && !app.unpublished_changes ? 'apps.stage.nothingUnpublished' : 'apps.stage.liveNote')}
-        </p>
+      {!draft && live && builder && !(reviewer && app.unpublished_changes) && (
+        <p className="apps-note">{t(reviewer ? 'apps.stage.nothingUnpublished' : 'apps.stage.liveNote')}</p>
       )}
       {live && (
         <div hidden={draft}>

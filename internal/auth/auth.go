@@ -61,6 +61,9 @@ type Service struct {
 
 	setupHash []byte
 	setupDone atomic.Bool
+	creation  atomic.Pointer[string]
+
+	afterCreationCheck func()
 
 	perIP        *ratelimit.Limiter
 	perAccountIP *ratelimit.Limiter
@@ -151,6 +154,7 @@ func New(sqlDB *sql.DB, opts Options) *Service {
 		db: sqlDB, opts: opts, now: time.Now,
 		hasher: newHasher(opts.HashParams), publicationHasher: newHasher(opts.HashParams),
 	}
+	s.SetWorkspaceCreation(opts.WorkspaceCreation)
 	if opts.SetupToken != "" {
 		sum := sha256.Sum256([]byte(opts.SetupToken))
 		s.setupHash = sum[:]

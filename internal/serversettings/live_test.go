@@ -1,0 +1,312 @@
+package serversettings
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/quota"
+)
+
+func (w *world) production(cfg config.Config) *Service {
+	w.t.Helper()
+	s, err := New(w.db, w.key, cfg, Options{Now: func() time.Time { return time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC) }})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return s
+}
+
+func wantReason(t *testing.T, err error, reason Reason) {
+	t.Helper()
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != KindInvalid || e.Reason != reason {
+		t.Fatalf("error = %v, want %s", err, reason)
+	}
+}
+
+func TestASubscriberHearsOfACommittedChangeInOrderAndNeverOfARefusedOne(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	var heard []string
+	var rowsWhenHeard []int
+	s.Subscribe(func(cfg config.Config) {
+		heard = append(heard, cfg.WorkspaceCreationMode())
+		rowsWhenHeard = append(rowsWhenHeard, w.rows())
+	})
+	ctx := context.Background()
+	for _, mode := range []string{"anyone", "off", "admins"} {
+		if err := s.Update(ctx, w.op, []Change{Set("workspace_creation", mode)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(heard, []string{"anyone", "off", "admins"}) {
+		t.Fatalf("heard %v", heard)
+	}
+	if slices.Contains(rowsWhenHeard, 0) {
+		t.Fatalf("a subscriber was called before the row was committed: %v", rowsWhenHeard)
+	}
+	before := len(heard)
+	if err := s.Update(ctx, w.member, []Change{Set("workspace_creation", "off")}); !errors.Is(err, ErrNotOperator) {
+		t.Fatalf("a member's change: %v", err)
+	}
+	wantReason(t, s.Update(ctx, w.op, []Change{Set("workspace_creation", "nobody")}), ReasonRejected)
+	w.exec(`CREATE TRIGGER no_audit BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT, 'audit down'); END`)
+	if err := s.Update(ctx, w.op, []Change{Set("workspace_creation", "anyone")}); err == nil {
+		t.Fatal("a write whose audit event failed succeeded")
+	}
+	if len(heard) != before {
+		t.Fatalf("a subscriber heard of a change that was refused or rolled back: %v", heard)
+	}
+}
+
+func TestEverySettingSwitchedOnSaysWhetherItWaitsForARestart(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	ctx := context.Background()
+	if _, err := s.Overlay(ctx); err != nil {
+		t.Fatal(err)
+	}
+	saves := []Change{
+		Set("workspace_creation", "anyone"), Set("push_contact", "mailto:ops@example.org"), Set("kb_max_file_size", "3GiB"),
+		Set("kb_large_file_size", "60MiB"), Set("kb_max_repo_size", "2GiB"), Set("kb_max_unversioned_size", "30GiB"),
+		Set("storage_quota_workspace", "100GiB"), Set("storage_quota_user", "10GiB"), Set("search_vector_cache", "2GiB"),
+	}
+	if err := s.Update(ctx, w.op, saves); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range saves {
+		got := find(t, s, c.Name)
+		wantRestart := c.Name == "search_vector_cache"
+		if !got.Editable || got.Source != SourceScreen || got.RestartRequired != wantRestart || got.PendingRestart != wantRestart {
+			t.Errorf("%s: %+v, want restart_required and pending_restart = %v", c.Name, got, wantRestart)
+		}
+	}
+}
+
+func TestTheLargeFileSizeCanOnlyBeRaisedFromTheScreen(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	ctx := context.Background()
+	if err := s.Update(ctx, w.op, []Change{Set("kb_large_file_size", "100MiB")}); err != nil {
+		t.Fatal(err)
+	}
+	refused := []struct {
+		name  string
+		batch []Change
+	}{
+		{"a lower size", []Change{Set("kb_large_file_size", "10MiB")}},
+		{"clearing to a lower default", []Change{Clear("kb_large_file_size")}},
+		{"a maximum under the size", []Change{Set("kb_max_file_size", "20MiB")}},
+		{"both in one batch", []Change{Set("kb_large_file_size", "10MiB"), Set("kb_max_file_size", "1GiB")}},
+	}
+	rows, events := w.rows(), w.events()
+	for _, c := range refused {
+		wantReason(t, s.Update(ctx, w.op, c.batch), ReasonShortensHistory)
+		if w.rows() != rows || w.events() != events {
+			t.Fatalf("%s: a refused change wrote a row or an event", c.name)
+		}
+	}
+	accepted := []struct {
+		name  string
+		batch []Change
+	}{
+		{"the same size", []Change{Set("kb_large_file_size", "100MiB")}},
+		{"a higher size", []Change{Set("kb_large_file_size", "200MiB")}},
+		{"a lower maximum above the size", []Change{Set("kb_max_file_size", "500MiB")}},
+		{"a lower maximum and a higher size", []Change{Set("kb_large_file_size", "300MiB"), Set("kb_max_file_size", "400MiB")}},
+	}
+	for _, c := range accepted {
+		if err := s.Update(ctx, w.op, c.batch); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+	}
+}
+
+func TestASizeFromTheScreenHasACeilingAndAHostValueDoesNot(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	ctx := context.Background()
+	for _, name := range append(slices.Clone(sizeSettings), "search_vector_cache") {
+		rows := w.rows()
+		wantReason(t, s.Update(ctx, w.op, []Change{Set(name, "1025TiB")}), ReasonRejected)
+		wantReason(t, s.Update(ctx, w.op, []Change{Set(name, "1048577GiB")}), ReasonTooBig)
+		wantReason(t, s.Update(ctx, w.op, []Change{Set(name, "9223372036854775807")}), ReasonTooBig)
+		if w.rows() != rows {
+			t.Fatalf("%s: a refused size left a row", name)
+		}
+		if err := s.Update(ctx, w.op, []Change{Set(name, "1048576GiB")}); err != nil {
+			t.Fatalf("%s: exactly the ceiling: %v", name, err)
+		}
+	}
+	pinned := w.production(host(t, []string{"-kb-max-repo-size", "9223372036854775807"}, nil))
+	if got := find(t, pinned, "kb_max_repo_size"); got.Source != SourceHost || got.Editable {
+		t.Fatalf("a host's own value: %+v", got)
+	}
+}
+
+func TestAPinnedKnowledgeLimitIsShownAsTheServerWillUseIt(t *testing.T) {
+	w := newWorld(t)
+	flags := []string{"-kb-max-file-size", "9223372036854775807", "-kb-large-file-size", "9223372036854775807",
+		"-kb-max-repo-size", "9223372036854775807", "-kb-max-unversioned-size", "9223372036854775807"}
+	s := w.production(host(t, flags, nil))
+	ceiling := config.FormatSize(knowledge.MaxLimit)
+	for _, name := range []string{"kb_max_file_size", "kb_large_file_size", "kb_max_repo_size", "kb_max_unversioned_size"} {
+		if got := find(t, s, name); got.Value != ceiling {
+			t.Fatalf("%s shows %q, the store uses %q", name, got.Value, ceiling)
+		}
+	}
+}
+
+func TestACanceledSaveEndsWhileAnEarlierSaveIsStillBeingAnnounced(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	inFirst, releaseFirst := make(chan struct{}), make(chan struct{})
+	calls := 0
+	s.Subscribe(func(config.Config) {
+		calls++
+		if calls == 1 {
+			close(inFirst)
+			<-releaseFirst
+		}
+	})
+	first := make(chan error, 1)
+	go func() { first <- s.Update(context.Background(), w.op, []Change{Set("workspace_creation", "anyone")}) }()
+	<-inFirst
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	second := make(chan error, 1)
+	go func() { second <- s.Update(ctx, w.op, []Change{Set("workspace_creation", "off")}) }()
+	select {
+	case err := <-second:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("a canceled save ended with %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("a canceled save was still waiting behind an earlier one")
+	}
+	close(releaseFirst)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEverySettingSwitchedOnIsPinnedByTheHostWhateverTheSource(t *testing.T) {
+	flags := map[string][2]string{
+		"workspace_creation": {"-workspace-creation", "off"}, "push_contact": {"-push-contact", "mailto:host@example.org"},
+		"kb_max_file_size": {"-kb-max-file-size", "5GiB"}, "kb_large_file_size": {"-kb-large-file-size", "40MiB"},
+		"kb_max_repo_size": {"-kb-max-repo-size", "3GiB"}, "kb_max_unversioned_size": {"-kb-max-unversioned-size", "40GiB"},
+		"storage_quota_workspace": {"-storage-quota-workspace", "9GiB"}, "storage_quota_user": {"-storage-quota-user", "2GiB"},
+		"search_vector_cache": {"-search-vector-cache", "off"},
+	}
+	for name, flag := range flags {
+		w := newWorld(t)
+		s := w.production(host(t, flag[:], nil))
+		if got := find(t, s, name); got.Editable || got.Source != SourceHost {
+			t.Errorf("%s pinned by a flag: %+v", name, got)
+		}
+		wantKind(t, s.Update(context.Background(), w.op, []Change{Set(name, flag[1])}), KindPinned)
+		if w.rows() != 0 {
+			t.Errorf("%s: a pinned setting was written", name)
+		}
+	}
+	for _, d := range Registry() {
+		if _, ok := flags[d.Name]; d.Editable && !d.Guarded && !ok && d.Name != "smtp_password" {
+			t.Errorf("%s is switched on and has no pinning case", d.Name)
+		}
+	}
+}
+
+type fakeConsumers struct {
+	knowledge []knowledge.Options
+	quota     []quota.Limits
+	contact   []string
+	creation  []string
+}
+
+func (f *fakeConsumers) SetLimits(o knowledge.Options) { f.knowledge = append(f.knowledge, o) }
+func (f *fakeConsumers) SetContact(c string)           { f.contact = append(f.contact, c) }
+func (f *fakeConsumers) SetWorkspaceCreation(m string) { f.creation = append(f.creation, m) }
+
+type quotaSink struct{ f *fakeConsumers }
+
+func (q quotaSink) SetLimits(l quota.Limits) { q.f.quota = append(q.f.quota, l) }
+
+func TestBindLiveHandsEachConsumerTheValueItNeeds(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	f := &fakeConsumers{}
+	s.BindLive(Consumers{Knowledge: f, Quota: quotaSink{f}, Notifications: f, Accounts: f})
+	ctx := context.Background()
+	err := s.Update(ctx, w.op, []Change{
+		Set("workspace_creation", "off"), Set("push_contact", "mailto:ops@example.org"), Set("kb_max_file_size", "3GiB"),
+		Set("kb_large_file_size", "60MiB"), Set("kb_max_repo_size", "2GiB"), Set("kb_max_unversioned_size", "30GiB"),
+		Set("storage_quota_workspace", "100GiB"), Set("storage_quota_user", "10GiB"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantKB := knowledge.Options{MaxFileSize: 3 << 30, LargeFileSize: 60 << 20, MaxRepoSize: 2 << 30, MaxUnversionedSize: 30 << 30}
+	if len(f.knowledge) != 1 || f.knowledge[0] != wantKB {
+		t.Fatalf("knowledge: %+v", f.knowledge)
+	}
+	if len(f.quota) != 1 || f.quota[0] != (quota.Limits{Workspace: 100 << 30, User: 10 << 30}) {
+		t.Fatalf("quota: %+v", f.quota)
+	}
+	if !slices.Equal(f.creation, []string{"off"}) || !slices.Equal(f.contact, []string{"mailto:ops@example.org"}) {
+		t.Fatalf("creation %v contact %v", f.creation, f.contact)
+	}
+	if err := s.Update(ctx, w.op, []Change{Clear("push_contact"), Clear("storage_quota_user"), Clear("workspace_creation")}); err != nil {
+		t.Fatal(err)
+	}
+	if last := f.contact[len(f.contact)-1]; last != "" {
+		t.Fatalf("a cleared contact reached the consumer as %q, which it reads as its default", last)
+	}
+	if last := f.quota[len(f.quota)-1]; last.User != 0 || last.Workspace != 100<<30 {
+		t.Fatalf("a cleared quota: %+v", last)
+	}
+	if last := f.creation[len(f.creation)-1]; last != "admins" {
+		t.Fatalf("a cleared mode: %q", last)
+	}
+}
+
+func TestSubscribersHearOfSavesInTheOrderTheyCommitted(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	inFirst, releaseFirst := make(chan struct{}), make(chan struct{})
+	var heard []string
+	calls := 0
+	s.Subscribe(func(cfg config.Config) {
+		calls++
+		if calls == 1 {
+			close(inFirst)
+			<-releaseFirst
+		}
+		heard = append(heard, cfg.WorkspaceCreationMode())
+	})
+	ctx := context.Background()
+	first := make(chan error, 1)
+	go func() { first <- s.Update(ctx, w.op, []Change{Set("workspace_creation", "anyone")}) }()
+	<-inFirst
+	second := make(chan error, 1)
+	go func() { second <- s.Update(ctx, w.op, []Change{Set("workspace_creation", "off")}) }()
+	select {
+	case err := <-second:
+		t.Fatalf("a second save finished while the first one's subscribers were still being told (%v)", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(releaseFirst)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-second; err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(heard, []string{"anyone", "off"}) {
+		t.Fatalf("subscribers heard %v", heard)
+	}
+}

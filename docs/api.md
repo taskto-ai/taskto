@@ -425,7 +425,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
 | `server_setting_confirmation` | 400 | A guarded change lacks the confirmation the server checks: `params.reason` is `phrase` (the fixed phrase for widening egress or trust), `address` (the address the server reads for this request under the new trusted proxies) or `chain` (a trusted proxy that sent no usable forwarded address). Nothing was saved. |
-| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected` or `combination`. |
+| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big` or `would_shorten_history`. |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -458,10 +458,11 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `base_url_credentials` | 400 | The base URL has credentials in it: the key goes in `api_key`. |
 | `base_url_insecure` | 400 | A key would be sent over plain http to another machine: use https. |
 | `api_key_invalid` | 400 | An API key must be `min` to `max` printable ASCII characters, without spaces. |
-| `endpoint_unreachable` | 200 | In a test's answer (`code`): the endpoint didn't answer. |
-| `endpoint_key_refused` | 200 | In a test's answer: the endpoint answered `status` (401 or 403) to the key. |
-| `endpoint_status` | 200 | In a test's answer: the endpoint answered `status`. |
-| `endpoint_no_models` | 200 | In a test's answer: the endpoint's `GET /models` isn't a list of models. |
+| `endpoint_unreachable` | 200 | In a test's answer (`code`): the endpoint didn't answer (502 when listing an endpoint's models). |
+| `endpoint_key_refused` | 200 | In a test's answer: the endpoint answered `status` (401 or 403) to the key (502 when listing models). |
+| `endpoint_status` | 200 | In a test's answer: the endpoint answered `status` (502 when listing models). |
+| `endpoint_no_models` | 200 | In a test's answer: the endpoint's `GET /models` isn't a list of models (502 when listing models). |
+| `provider_models_rate_limited` | 429 | The caller listed an endpoint's models more than 20 times in a minute; try again in `seconds`. |
 | `egress_refused` | 400 | The server's egress policy doesn't allow the endpoint's `host` (also in a test's answer, and 502 for a dictation or a test email). |
 | `mail_not_configured` | 409 | The server's operator hasn't set an SMTP server ([install.md](install.md#email)). |
 | `mail_connect_failed` | 502 | The SMTP server at `host` couldn't be reached. |
@@ -5967,9 +5968,12 @@ An account looks like this:
   `promptCacheKeyMode`, `supportsLongCacheRetention` and `vllmPriority` (see pi-ai's
   README for what each does). The nested routing and chat-template settings are only
   available in the operator's providers file.
-- **`models`**: 1–100 models. `id` is what the server calls the model (1–256 characters);
-  `name` defaults to `id`; `context_window` and `max_tokens`, if given, are positive
-  integers (defaults 128000 and 8192); `reasoning` defaults to `false`.
+- **`models`**: 1–100 models, the ones offered by default. `id` is what the server calls
+  the model (1–256 characters); `name` defaults to `id`; `context_window` and `max_tokens`,
+  if given, are positive integers (defaults 128000 and 8192); `reasoning` defaults to
+  `false`. The cap stays at 100 for a large catalogue (OpenRouter lists hundreds): the
+  rest of what the endpoint lists is kept apart, as the account's [listed
+  models](#listed-models), and a conversation can still pick any of them.
 
 Each workspace and each user can have up to 50 accounts. Errors name the field that's
 wrong, never its value. Changes reach the running agent runtime at once, without
@@ -6027,11 +6031,56 @@ following a redirect. `200` with the outcome, `404` if the account isn't the wor
   `params` are its [error code](#error-codes), for a translation: `endpoint_unreachable`,
   `endpoint_key_refused`, `endpoint_status`, `endpoint_no_models` or `egress_refused`.
 
+### Listed models
+
+The server keeps, for each account, the models its endpoint lists at `GET {base_url}/models`
+with the time it fetched them, so people can pick from them instead of typing IDs. It asks
+when the account is saved with a new base URL or key, when someone presses Refresh, and on
+its own at most once a day (an endpoint that didn't answer is tried again a day later, even
+across a restart: the last attempt is kept with the list). A list fetched for a base URL is
+dropped when the base URL changes, and one fetched with a key the account no longer has is
+not kept. The account's change reaches the agent runtime before the list is fetched; a list
+that arrives then is published after it, and a providers file the server couldn't write is
+written again at the next hourly sweep. The Test button checks the account's models against
+everything the endpoint listed, past the 2000 kept. The call is made as the
+test's: the account's egress policy, its stored key, 10 seconds, no redirect. Up to 2000
+models are kept, by ID; an entry whose `id` isn't 1–256 printable characters is skipped.
+
+The listed models that aren't among the account's `models` are in its choice's `listed` in
+[`GET …/models`](#get-apiworkspacesworkspacemodels), and in the agent runtime's providers
+file with the account's own models, so a conversation may run on any of them.
+
+```json
+{"models": [{"id": "openai/gpt-oss-120b", "name": "OpenAI: gpt-oss-120b", "context_window": 131072, "max_tokens": 32768}],
+ "fetched_at": "2026-12-06T12:00:00.000Z"}
+```
+
+`name` is the endpoint's, or the `id`; `context_window` is its `context_length` (as
+OpenRouter's) or `context_window`, and `max_tokens` its `top_provider.max_completion_tokens`,
+each only when it is a positive integer. The endpoint's reply is never quoted otherwise.
+
+- **`GET /api/workspaces/{workspace}/providers/{account}/listed-models`**: admin only. The
+  stored list, `{"models": []}` without `fetched_at` if none was fetched yet; `404` if the
+  account isn't the workspace's. It never calls the endpoint.
+- **`POST /api/workspaces/{workspace}/providers/{account}/listed-models`**: admin only, no
+  body. Fetches the list again with the stored key, keeps it and answers it. `502` with
+  `endpoint_unreachable`, `endpoint_key_refused`, `endpoint_status` or
+  `endpoint_no_models`, `400 egress_refused` (nothing sent), `404`, or `429
+  provider_models_rate_limited`; a failure keeps the previous list.
+- **`POST /api/workspaces/{workspace}/providers/listed-models`**: admin only, the preview
+  for an account that isn't saved yet: `{"base_url": "…", "api_key": "…"}` (`api_key`
+  optional), checked as an account's are. Answers the list without `fetched_at`, stores
+  nothing, and never echoes the key. The same errors, and `400` for an invalid base URL or
+  key.
+
+Listing is limited to 20 calls a minute per person, previews and refreshes together.
+
 ### Personal accounts: `/api/me/providers`
 
 `GET /api/me/providers`, `POST /api/me/providers`, `PATCH /api/me/providers/{account}`,
-`DELETE /api/me/providers/{account}` and `POST /api/me/providers/{account}/test` work as
-the workspace routes, for the signed-in user's own accounts. Nobody else sees them, admins included; another user's account ID
+`DELETE /api/me/providers/{account}`, `POST /api/me/providers/{account}/test`,
+`GET` and `POST /api/me/providers/{account}/listed-models` and `POST
+/api/me/providers/listed-models` work as the workspace routes, for the signed-in user's own accounts. Nobody else sees them, admins included; another user's account ID
 is a `404`.
 
 ### `GET /api/workspaces/{workspace}/models`
@@ -6040,13 +6089,15 @@ Any member. What the caller's conversations in this workspace may use: the opera
 providers (scope `instance`, from `-agent-providers`, or the scripted offline model without
 it, and only while the agent runtime is on), the CLI workers installed on the server (scope
 `cli`, while `-cli-workers` is on, [cli-workers.md](cli-workers.md)), then the workspace's
-accounts, then the caller's own.
+accounts, then the caller's own. An account's `listed` holds the models its endpoint
+lists beyond its own `models` ([listed models](#listed-models)), left out when there are
+none: a conversation may use them too.
 
 ```json
 {"providers": [
   {"provider": "script", "name": "Scripted (offline)", "scope": "instance", "models": [{"id": "script-1", "name": "Scripted"}]},
   {"provider": "cli-claude", "name": "Claude Code", "scope": "cli", "models": [{"id": "default", "name": "Claude Code (its default model)"}, {"id": "opus", "name": "opus"}]},
-  {"provider": "ws1-gateway", "name": "Team gateway", "scope": "workspace", "account": 4, "models": [{"id": "some-model", "name": "Some model"}]},
+  {"provider": "ws1-gateway", "name": "Team gateway", "scope": "workspace", "account": 4, "models": [{"id": "some-model", "name": "Some model"}], "listed": [{"id": "other-model", "name": "Other model"}]},
   {"provider": "u2-home", "name": "My Ollama", "scope": "user", "account": 9, "models": [{"id": "llama3.1:8b", "name": "llama3.1:8b"}]}
 ]}
 ```
@@ -6359,7 +6410,7 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `host_source` | with `host`, which one: `flag`, `env` or `file` |
 | `secret` | the value is sealed in the database and write-only |
 | `editable` | the screen can change it now: the setting is one the screen may change, and the host doesn't pin it. Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
-| `restart_required` | a change takes effect when the server starts again |
+| `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas): their `pending_restart` is never `true` |
 | `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing |
 | `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then none is used), or a secret's sealed value can't be opened |
 
@@ -6438,7 +6489,7 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | Status | `code` | |
 |---|---|---|
 | `400` | `invalid_json` | the body isn't `{"changes": [...]}` as above: not JSON, a member given twice or one that isn't known, no `name` or `value`, none or more than 64 changes, more than 512 KiB or anything after the JSON |
-| `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break) |
+| `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB) or `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do) |
 | `400` | `server_setting_confirmation` | a guarded change without the confirmation the server checks: `params.reason` is `phrase`, `address` or `chain` (see above) |
 | `400` | `current_password_required` | a guarded change with no `password` |
 | `403` | `wrong_password`, `wrong_two_factor_code`, `reauth_unavailable` | the operator's own check of a guarded change failed |

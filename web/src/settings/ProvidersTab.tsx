@@ -1,5 +1,17 @@
-import { type FormEvent, useId, useState } from 'react'
-import { api, codeText, type Model, type ProviderAccount, type ProviderCheck, ws } from '../api'
+import { type FormEvent, useEffect, useId, useState } from 'react'
+import {
+  api,
+  codeText,
+  type ListedModel,
+  listedModels,
+  type Model,
+  type ProviderAccount,
+  type ProviderCheck,
+  type ProviderModelList,
+  previewListedModels,
+  refreshListedModels,
+  ws,
+} from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
@@ -14,6 +26,7 @@ import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Textarea } from '../ui/Textarea'
+import { ModelChooser } from './ModelChooser'
 import { Alert, Loading, Section, SettingsTab, useAction, useRefocus } from './parts'
 
 export function ProvidersTab({ workspace, admin }: { workspace: number; admin: boolean }) {
@@ -212,9 +225,71 @@ function AccountRow({
 
 type Confirm = (options: ConfirmOptions) => Promise<boolean>
 
-function parseModels(text: string, before: Model[]): Model[] {
-  const ids = [...new Set(text.split('\n').map((l) => l.trim()))].filter(Boolean)
-  return ids.map((id) => before.find((m) => m.id === id) ?? { id })
+function modelIDs(text: string): string[] {
+  return [...new Set(text.split('\n').map((l) => l.trim()))].filter(Boolean)
+}
+
+function parseModels(text: string, before: Model[], listed: (id: string) => ListedModel | undefined): Model[] {
+  return modelIDs(text).map((id) => {
+    const kept = before.find((m) => m.id === id)
+    if (kept) return kept
+    const found = listed(id)
+    if (!found) return { id }
+    const m: Model = { id, name: found.name }
+    if (found.context_window) m.context_window = found.context_window
+    if (found.max_tokens) m.max_tokens = found.max_tokens
+    return m
+  })
+}
+
+function toggled(text: string, id: string, on: boolean): string {
+  const ids = modelIDs(text).filter((m) => m !== id)
+  return (on ? [...ids, id] : ids).join('\n')
+}
+
+type Fetched = { inputs: string; list: ProviderModelList }
+
+const inputsOf = (baseURL: string, key: string) => `${baseURL}\n${key}`
+
+function useListing(base: string, account: ProviderAccount | undefined, baseURL: string, key: string) {
+  const [fetched, setFetched] = useState<Fetched | null>(null)
+  const [picked, setPicked] = useState<{ inputs: string; models: Map<string, ListedModel> } | null>(null)
+  const action = useAction()
+  const id = account?.id
+  const storedURL = account?.base_url ?? ''
+  const run = action.run
+  useEffect(() => {
+    if (id === undefined) return
+    void run(async () => {
+      const list = await listedModels(base, id)
+      if (list.fetched_at) setFetched({ inputs: inputsOf(storedURL, ''), list })
+    })
+  }, [base, id, storedURL, run])
+  const current = inputsOf(baseURL, key)
+  const list = fetched?.inputs === current ? fetched.list : null
+  const find = () => {
+    const saved = account && baseURL === account.base_url && !key
+    void action.run(async () =>
+      setFetched({
+        inputs: current,
+        list: saved
+          ? await refreshListedModels(base, account.id)
+          : await previewListedModels(base, key ? { base_url: baseURL, api_key: key } : { base_url: baseURL }),
+      }),
+    )
+  }
+  const pick = (model: string) => {
+    const found = list?.models.find((m) => m.id === model)
+    if (!found) return
+    setPicked((p) => {
+      const models = new Map(p?.inputs === current ? p.models : [])
+      models.set(found.id, found)
+      return { inputs: current, models }
+    })
+  }
+  const meta = (model: string) =>
+    list?.models.find((m) => m.id === model) ?? (picked?.inputs === current ? picked.models.get(model) : undefined)
+  return { listing: { list, error: action.error, busy: action.busy }, find, pick, meta }
 }
 
 function AccountForm({
@@ -243,10 +318,11 @@ function AccountForm({
   const t = useT()
   const hasKey = account?.api_key === 'set'
   const formId = useId()
+  const { listing, find, pick, meta } = useListing(base, account, form.base_url.trim(), form.api_key.trim())
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const models = parseModels(form.models, account?.models ?? [])
+    const models = parseModels(form.models, account?.models ?? [], meta)
     const key = form.api_key.trim()
     const body: Record<string, unknown> = {
       display_name: form.display_name.trim(),
@@ -345,6 +421,16 @@ function AccountForm({
             onChange={(e) => setForm((f) => ({ ...f, remove_key: e.target.checked }))}
           />
         )}
+        <ModelChooser
+          listing={listing}
+          chosen={modelIDs(form.models)}
+          onToggle={(id, on) => {
+            if (on) pick(id)
+            setForm((f) => ({ ...f, models: toggled(f.models, id, on) }))
+          }}
+          onFind={find}
+          canFind={form.base_url.trim() !== ''}
+        />
         <Field label={t('settings.providers.models')} hint={t('settings.providers.modelsHint')} required>
           <Textarea
             value={form.models}

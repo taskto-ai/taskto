@@ -328,10 +328,11 @@ test('the words and group names are translated', async () => {
   await setPreferences({ user: null })
 })
 
-test('the install guide says the screen is there, read-only, with the words that stand for no fixed value', () => {
+test('the install guide says the screen is there, which settings it changes, with the words that stand for no fixed value', () => {
   const guide = readFileSync(resolve(__dirname, '../../../docs/install.md'), 'utf8').replace(/\s+/g, ' ')
   const section = guide.slice(guide.indexOf('### Server settings screen'))
-  expect(section).toContain('Settings → Server → Server settings, is read-only in this release')
+  expect(section).toContain('Settings → Server → Server settings, lists every setting')
+  expect(section).toContain('the settings the README')
   for (const word of ['*Unlimited*', '*Found at start*', '*Off*', '*None*', '*Not set*']) {
     expect(section).toContain(word)
   }

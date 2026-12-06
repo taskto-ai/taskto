@@ -126,7 +126,7 @@ type Result struct {
 
 type Store struct {
 	dataDir string
-	opts    Options
+	opts    atomic.Pointer[Options]
 
 	mu     sync.Mutex
 	spaces map[int64]*spaceState
@@ -159,6 +159,14 @@ type spaceState struct {
 }
 
 func New(dataDir string, opts Options) *Store {
+	s := &Store{dataDir: dataDir, spaces: map[int64]*spaceState{}, removed: func(access.Space, string) error { return nil }}
+	s.SetLimits(opts)
+	return s
+}
+
+const MaxLimit = 1 << 50
+
+func normalize(opts Options) Options {
 	if opts.MaxFileSize <= 0 {
 		opts.MaxFileSize = DefaultMaxFileSize
 	}
@@ -168,14 +176,24 @@ func New(dataDir string, opts Options) *Store {
 	if opts.LargeFileSize <= 0 {
 		opts.LargeFileSize = DefaultLargeFileSize
 	}
-	opts.LargeFileSize = min(opts.LargeFileSize, opts.MaxFileSize)
 	if opts.MaxUnversionedSize <= 0 {
 		opts.MaxUnversionedSize = DefaultMaxUnversionedSize
 	}
-	return &Store{dataDir: dataDir, opts: opts, spaces: map[int64]*spaceState{}, removed: func(access.Space, string) error { return nil }}
+	opts.MaxFileSize = min(opts.MaxFileSize, MaxLimit)
+	opts.MaxRepoSize = min(opts.MaxRepoSize, MaxLimit)
+	opts.MaxUnversionedSize = min(opts.MaxUnversionedSize, MaxLimit)
+	opts.LargeFileSize = min(opts.LargeFileSize, opts.MaxFileSize)
+	return opts
 }
 
-func (s *Store) MaxFileSize() int64 { return s.opts.MaxFileSize }
+func (s *Store) SetLimits(opts Options) {
+	opts = normalize(opts)
+	s.opts.Store(&opts)
+}
+
+func (s *Store) limits() Options { return *s.opts.Load() }
+
+func (s *Store) MaxFileSize() int64 { return s.limits().MaxFileSize }
 
 func (s *Store) SetSpaceCheck(exists func(sp access.Space) (bool, error)) { s.spaceExists = exists }
 
@@ -349,7 +367,7 @@ func (s *Store) Put(_ context.Context, sp access.Space, name string, content []b
 		return Result{}, err
 	}
 	if _, isPtr := parsePointer(content); s.unversioned(name, int64(len(content))) || (isPtr && !IsMarkdown(name)) {
-		sg, err := s.stage(sp, name, bytes.NewReader(content), s.opts.MaxFileSize)
+		sg, err := s.stage(sp, name, bytes.NewReader(content), s.limits().MaxFileSize)
 		if err != nil {
 			return Result{}, err
 		}
@@ -405,8 +423,9 @@ func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src i
 	if err := checkVersion(base); err != nil {
 		return Result{}, err
 	}
+	lim := s.limits()
 	if IsMarkdown(name) || shapes.IsPath(name) {
-		limit := s.opts.LargeFileSize
+		limit := lim.LargeFileSize
 		if shapes.IsPath(name) {
 			limit = shapes.MaxFileBytes
 		}
@@ -414,9 +433,12 @@ func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src i
 		if err != nil {
 			return Result{}, err
 		}
+		if IsMarkdown(name) && int64(len(content)) > limit {
+			return Result{}, errTooLarge(name, limit)
+		}
 		return s.Put(ctx, sp, name, content, base, by, message)
 	}
-	sg, err := s.stage(sp, name, src, s.opts.MaxFileSize)
+	sg, err := s.stage(sp, name, src, lim.MaxFileSize)
 	if err != nil {
 		return Result{}, err
 	}
@@ -452,8 +474,8 @@ func (s *Store) putUnversioned(sp access.Space, name string, sg *staged, base st
 					used -= p.size
 				}
 			}
-			if used+sg.ptr.size > s.opts.MaxUnversionedSize {
-				return plumbing.ZeroHash, fmt.Errorf("%w: its unversioned files would be over %d bytes", ErrRepoFull, s.opts.MaxUnversionedSize)
+			if used+sg.ptr.size > s.limits().MaxUnversionedSize {
+				return plumbing.ZeroHash, fmt.Errorf("%w: its unversioned files would be over %d bytes", ErrRepoFull, s.limits().MaxUnversionedSize)
 			}
 			if err := s.reserveQuota(r, sp, sg.ptr.size-freed+changeOverhead); err != nil {
 				return plumbing.ZeroHash, err
@@ -644,7 +666,7 @@ func (s *Store) move(_ context.Context, sp access.Space, from, to, base string, 
 						ErrInvalid, from, to)
 				}
 				r.collect = true
-				ptr, err := r.toLFS(cur.Hash, s.opts.MaxUnversionedSize)
+				ptr, err := r.toLFS(cur.Hash, s.limits().MaxUnversionedSize)
 				if err != nil {
 					return err
 				}
@@ -887,8 +909,8 @@ func (s *Store) writeLocked(sp access.Space, adding int64, quotaFirst, create bo
 	if err != nil {
 		return err
 	}
-	if adding >= 0 && size+adding+changeOverhead > s.opts.MaxRepoSize {
-		return fmt.Errorf("%w (limit %d bytes)", ErrRepoFull, s.opts.MaxRepoSize)
+	if adding >= 0 && size+adding+changeOverhead > s.limits().MaxRepoSize {
+		return fmt.Errorf("%w (limit %d bytes)", ErrRepoFull, s.limits().MaxRepoSize)
 	}
 	if adding > 0 && quotaFirst {
 		if err := s.reserveQuota(r, sp, adding+changeOverhead); err != nil {
@@ -907,6 +929,10 @@ func (s *Store) writeLocked(sp access.Space, adding int64, quotaFirst, create bo
 	return err
 }
 
+func errTooLarge(name string, limit int64) error {
+	return errorf(apierr.CodeFileTooLarge, apierr.Params{"path": name, "max": limit}, "%w: %s is over %d bytes", ErrTooLarge, name, limit)
+}
+
 func (s *Store) checkWrite(sp access.Space, name string, content []byte, by Author, message string) error {
 	switch {
 	case !sp.Access.Allows(access.Read):
@@ -917,12 +943,12 @@ func (s *Store) checkWrite(sp access.Space, name string, content []byte, by Auth
 	if err := checkPath(name); err != nil {
 		return err
 	}
-	limit := s.opts.MaxFileSize
+	limit := s.limits().MaxFileSize
 	if IsMarkdown(name) {
-		limit = s.opts.LargeFileSize
+		limit = s.limits().LargeFileSize
 	}
 	if int64(len(content)) > limit {
-		return errorf(apierr.CodeFileTooLarge, apierr.Params{"path": name, "max": limit}, "%w: %s is over %d bytes", ErrTooLarge, name, limit)
+		return errTooLarge(name, limit)
 	}
 	if IsMarkdown(name) && !utf8.Valid(content) {
 		return errorf(apierr.CodeDocNotUTF8, pathParams(name), "%w: %s isn't UTF-8 text", ErrInvalid, name)

@@ -226,6 +226,10 @@
   outline-offset: var(--line-focus-offset);
 }
 
+.ui-app a2ui-basic-textfield.ui-dictate-host {
+  display: grid;
+}
+
 .ui-app a2ui-basic-textfield > label,
 .ui-app .a2ui-date-time-label,
 .ui-app a2ui-choicepicker > label,

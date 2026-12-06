@@ -142,7 +142,7 @@ func (s *Store) handlePut(w http.ResponseWriter, r *http.Request) {
 		BaseVersion   string  `json:"base_version"`
 		Message       string  `json:"message"`
 	}
-	if !readJSON(w, r, &req, 2*s.opts.LargeFileSize+maxBody) {
+	if !readJSON(w, r, &req, 2*s.limits().LargeFileSize+maxBody) {
 		return
 	}
 	var content []byte
@@ -182,11 +182,12 @@ func (s *Store) handlePutRaw(w http.ResponseWriter, r *http.Request, sp access.S
 			return
 		}
 	}
-	body := http.MaxBytesReader(w, r.Body, s.opts.MaxFileSize+1)
+	maxFile := s.limits().MaxFileSize
+	body := http.MaxBytesReader(w, r.Body, maxFile+1)
 	res, err := s.PutFile(r.Context(), sp, name, body, q.Get("base_version"), who, q.Get("message"))
 	if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
-		err = errorf(apierr.CodeFileTooLarge, apierr.Params{"path": name, "max": s.opts.MaxFileSize},
-			"%w: %s is over %d bytes", ErrTooLarge, name, s.opts.MaxFileSize)
+		err = errorf(apierr.CodeFileTooLarge, apierr.Params{"path": name, "max": maxFile},
+			"%w: %s is over %d bytes", ErrTooLarge, name, maxFile)
 	}
 	if err != nil {
 		fail(w, r, err)

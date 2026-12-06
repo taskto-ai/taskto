@@ -688,11 +688,12 @@ What to know as the operator:
 
 Every setting in the README's settings table is a flag, an environment variable or a config-file
 line. The server settings screen is meant to be where an operator sees them and, setting by setting
-as releases switch them on, changes them. **The screen, Settings → Server → Server settings, is
-read-only in this release.** The route that saves a value is there
-([`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings)),
-but no group of settings is switched on yet, so it answers `server_setting_not_editable` for every
-setting and no setting can be changed from the screen yet. Only the server's operator (an admin of the
+as releases switch them on, changes them. **The screen, Settings → Server → Server settings, lists
+every setting; the settings the README's table marks `yes` can be saved through the API** (the
+screen's own controls follow in a later release), and the rest answer `server_setting_not_editable`.
+The route that saves a value is
+[`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings).
+Only the server's operator (an admin of the
 workspace setup made) sees the page and its entry in the navigation, and can read the list, with a
 login and never an access token, and nothing about it is per workspace:
 [`GET /api/workspaces/{workspace}/server-settings`](api.md#get-apiworkspacesworkspaceserver-settings)
@@ -719,6 +720,20 @@ it is saved, and refused if it would stop one; a saved value that fails later (a
 retired an option, a host that now pins a setting it depended on) is ignored with a line in the log
 that names the setting and never its value, and the screen marks it. If the saved values together
 fail the checks, none of them is used.
+
+**Most limits apply at once, without a restart**: who may create a workspace, the push contact, the
+knowledge base's four size limits and the two storage quotas are handed to the part of the server that
+uses them the moment the save commits, and the next request, upload or push sees them. `search_vector_cache`
+is saved and waits for a restart ("takes effect after a restart"). **Lowering a limit or a quota removes
+nothing**: what is already stored stays and stays readable. A lower storage quota refuses only a write that
+adds to a space or workspace already over it ([quotas](quotas.md#what-is-refused)). A lower file size limit
+refuses any new upload or replacement above it, even a replacement smaller than the file it replaces. A
+lower repository size refuses every change that commits to a repository already over it, a deletion
+included, until the value is raised again. **The knowledge base's large-file size can only be raised
+from the screen**: a file of a versioned kind that is between the new size and the old one would leave git
+at its next upload, and its old versions with it, so a lower size (or a lower maximum file size that lowers
+it, or clearing it to a lower default) is refused with `would_shorten_history`; the host's own flag is not
+held to this. A size saved from the screen is at most 1 PiB.
 
 **A change waits for a restart** unless the setting says otherwise. The screen marks a setting
 whose saved value is not the one the running server uses until the server starts again, and a
@@ -757,8 +772,9 @@ the checks together, the saved network restrictions that pass on their own still
 bad value never turns provider egress back to `any`.
 
 When a release switches a setting on, the part of the server that reads it is built after the saved
-values are laid over the host's, so the setting really applies; the settings that are read before
-the database opens can't be switched on.
+values are laid over the host's, so the setting really applies, and where it can change while the server
+runs, the saved value is handed to it at once; the settings that are read before the database opens can't
+be switched on.
 
 ## Models
 

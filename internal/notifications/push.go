@@ -234,7 +234,7 @@ func (s *Service) send(ctx context.Context, d delivery) (out outcome, status int
 	if err != nil {
 		return gone, 0, 0
 	}
-	authz, err := s.vapid.authorization(target, s.contact, s.clock())
+	authz, err := s.vapid.authorization(target, *s.contact.Load(), s.clock())
 	if err != nil {
 		slog.Error("notifications: signing the VAPID token failed", "err", err)
 		return retry, 0, 0

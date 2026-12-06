@@ -3,9 +3,11 @@ import { type App, api, type Space, ws } from '../api'
 import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
+import { PHONE, useMediaQuery } from '../media'
 import { OfflinePanel } from '../offline/OfflinePanel'
 import { BRAND } from '../shell/nav'
 import { Button, ButtonLink } from '../ui/Button'
+import { MenuItem, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
@@ -70,6 +72,8 @@ function LaunchedAppInner({
     }
   }
   const running = data && !data.archived_at
+  const revoke = !!consent.consent?.granted
+  const phone = useMediaQuery(PHONE)
   const name = data?.name
   useEffect(() => {
     if (!standalone || !name) return
@@ -115,8 +119,8 @@ function LaunchedAppInner({
                   onToggle={() => (recordsOpen ? closeRecords(false) : setRecordsOpen(true))}
                 />
               )}
-              {running && consent.consent?.granted && (
-                <Button variant="ghost" disabled={consent.busy} onClick={consent.revoke}>
+              {running && !phone && revoke && (
+                <Button variant="ghost" icon="stop" disabled={consent.busy} onClick={consent.revoke}>
                   {t('apps.agentConsent.revoke')}
                 </Button>
               )}
@@ -126,15 +130,44 @@ function LaunchedAppInner({
                   {t('apps.openInTaskto')}
                 </ButtonLink>
               )}
-              {!standalone && running && (
+              {!standalone && running && !phone && (
                 <>
                   <Button variant="ghost" icon="browser" onClick={() => openRunWindow(workspace, space, app, screen)}>
                     {t('apps.openWindow')}
                   </Button>
-                  <ButtonLink variant="ghost" href={runPath(workspace, space, app, screen)} target="_blank">
+                  <ButtonLink
+                    variant="ghost"
+                    icon="arrow"
+                    href={runPath(workspace, space, app, screen)}
+                    target="_blank"
+                  >
                     {t('apps.openTab')}
                   </ButtonLink>
                 </>
+              )}
+              {running && phone && (!standalone || revoke) && (
+                <MoreMenu>
+                  {!standalone && (
+                    <>
+                      <MenuItem icon="browser" onSelect={() => openRunWindow(workspace, space, app, screen)}>
+                        {t('apps.openWindow')}
+                      </MenuItem>
+                      <MenuItem
+                        icon="arrow"
+                        onSelect={() =>
+                          window.open(runPath(workspace, space, app, screen), '_blank', 'noopener,noreferrer')
+                        }
+                      >
+                        {t('apps.openTab')}
+                      </MenuItem>
+                    </>
+                  )}
+                  {revoke && (
+                    <MenuItem icon="stop" disabled={consent.busy} onSelect={consent.revoke}>
+                      {t('apps.agentConsent.revoke')}
+                    </MenuItem>
+                  )}
+                </MoreMenu>
               )}
               {!standalone && running && writable && data.access.design && (
                 <ButtonLink

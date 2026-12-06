@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/audit/audittest"
+	"taskto.ai/taskto/internal/serversettings"
 )
 
 var writableSettings = []string{"smtp_password", "push_contact", "smtp_host", "smtp_from", "workspace_creation"}
@@ -133,8 +133,12 @@ func TestAnOperatorWhoLostTheRoleWhileTheRequestWaitedChangesNothing(t *testing.
 	}
 }
 
-func TestEverySettingButTheGuardedNetworkOnesIsRefusedWhileNoReleaseSwitchesItOn(t *testing.T) {
-	s, _ := settingsStackWith(t, nil)
+func TestEverySettingNotSwitchedOnIsRefused(t *testing.T) {
+	s, _ := settingsStackFrom(t, nil, func([]serversettings.Descriptor) {})
+	switchedOn := map[string]bool{}
+	for _, d := range serversettings.Registry() {
+		switchedOn[d.Name] = d.Editable
+	}
 	_, list := s.browser(s.alice.cookie, http.MethodGet, settingsPath(s.one), nil)
 	items := list["settings"].([]any)
 	if len(items) < 50 {
@@ -142,10 +146,7 @@ func TestEverySettingButTheGuardedNetworkOnesIsRefusedWhileNoReleaseSwitchesItOn
 	}
 	for _, item := range items {
 		name := item.(map[string]any)["name"].(string)
-		if item.(map[string]any)["editable"] == true {
-			if !slices.Contains([]string{"trusted_proxies", "provider_egress_workspace", "provider_egress_personal", "integration_egress"}, name) {
-				t.Errorf("%s is editable", name)
-			}
+		if switchedOn[name] {
 			continue
 		}
 		for _, value := range []any{"x", nil} {
