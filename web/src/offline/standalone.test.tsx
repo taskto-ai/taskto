@@ -89,6 +89,31 @@ test('the app a run address names opens at once, as the whole page, with its nam
   expect(document.title).toBe('taskto.ai')
 })
 
+test('the signed-in name is a line of its own, and the intro sentence ends where it did', async () => {
+  render(<OfflineShell user="Pat" onReconnect={() => {}} />)
+  await screen.findByRole('button', { name: 'Open Expenses' })
+  const intro = screen.getByText(/can’t reach the server/)
+  expect(intro.textContent).toBe(
+    'taskto.ai can’t reach the server. The apps you downloaded open here, and records you add are kept on this device until you are back online.',
+  )
+  const line = screen.getByText('Signed in as Pat')
+  expect(line).not.toBe(intro)
+  expect(intro.contains(line)).toBe(false)
+  expect(line.closest('.ui-page-header-help')).toBeNull()
+})
+
+test('the signed-in line is translated: in Brazilian Portuguese it reads Conectado como Pat', async () => {
+  await setPreferences({ user: 'pt-BR' })
+  try {
+    render(<OfflineShell user="Pat" onReconnect={() => {}} />)
+    await screen.findByRole('button', { name: 'Abrir Expenses' })
+    expect(screen.getByText('Conectado como Pat')).toBeTruthy()
+    expect(screen.queryByText('Signed in as Pat')).toBeNull()
+  } finally {
+    await setPreferences({ user: null })
+  }
+})
+
 test('a run address for an app that is not downloaded says so and keeps the list', async () => {
   render(<OfflineShell user="Pat" onReconnect={() => {}} requested={{ workspace: 1, space: 2, app: 9 }} />)
   await screen.findByText(/isn’t downloaded on this device/)

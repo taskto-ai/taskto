@@ -4369,6 +4369,7 @@
       "title": "Offline",
       "intro": "taskto.ai can’t reach the server. The apps you downloaded open here, and records you add are kept on this device until you are back online.",
       "none": "Nothing is downloaded on this device. Download an app while you are online to use it here.",
+      "signedIn": "Signed in as {name}",
       "reconnect": "Try to reconnect",
       "open": "Open",
       "openNamed": "Open {name}",

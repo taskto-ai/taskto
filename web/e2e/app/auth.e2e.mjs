@@ -68,3 +68,21 @@ scenario('setup is closed once the owner exists', async ({ page, server, context
   await page.goto('/')
   await page.getByRole('heading', { name: 'Log in' }).waitFor()
 })
+
+for (const width of [390, 320]) {
+  scenario(
+    `first-run setup finishes on a ${width}px phone, where the sections are in the closed drawer`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      assert.equal(
+        await page.getByRole('banner', { name: 'App bar' }).isVisible(),
+        true,
+        'setUp returned on the app bar',
+      )
+      assert.equal(await page.getByRole('navigation', { name: 'Sections' }).count(), 0, 'the drawer is closed')
+      assert.equal(page.viewportSize().width, width)
+    },
+    { viewport: { width, height: 844 }, touch: true },
+  )
+}

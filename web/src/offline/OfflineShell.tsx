@@ -66,11 +66,7 @@ export function OfflineShell({
       <Page width="list">
         <PageHeader
           title={standalone ? download.name : t('offline.shell.title')}
-          help={
-            <>
-              {t('offline.shell.intro')} <span className="ui-offline-shell-user">{user}</span>
-            </>
-          }
+          help={t('offline.shell.intro')}
           actions={
             <>
               {standalone && requested && (
@@ -88,6 +84,7 @@ export function OfflineShell({
             </>
           }
         />
+        <p className="ui-offline-shell-user">{t('offline.shell.signedIn', { name: user })}</p>
         {missing && <Notice tone="neutral">{t('offline.shell.notDownloaded')}</Notice>}
         {problem === 'schema' && (
           <Notice

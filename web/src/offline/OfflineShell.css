@@ -5,8 +5,10 @@
   }
 
   .ui-offline-shell-user {
-    font-weight: 500;
-    color: var(--color-text);
+    margin: 0;
+    font: var(--type-small);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
   }
 
   .ui-offline-shell-back {
