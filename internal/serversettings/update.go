@@ -28,10 +28,22 @@ const (
 	KindInvalid     Kind = "invalid"
 )
 
+type Reason string
+
+const (
+	ReasonDuplicate      Reason = "duplicate"
+	ReasonNUL            Reason = "nul"
+	ReasonControl        Reason = "control"
+	ReasonTooLong        Reason = "too_long"
+	ReasonSecretUnusable Reason = "secret_unusable"
+	ReasonRejected       Reason = "rejected"
+	ReasonCombination    Reason = "combination"
+)
+
 type Error struct {
 	Setting string
 	Kind    Kind
-	Reason  string
+	Reason  Reason
 }
 
 func (e *Error) Error() string {
@@ -51,22 +63,27 @@ func Set(name, value string) Change { return Change{Name: name, Value: &value} }
 func Clear(name string) Change { return Change{Name: name} }
 
 func (s *Service) Update(ctx context.Context, actor int64, changes []Change) error {
+	_, err := s.Apply(ctx, actor, changes)
+	return err
+}
+
+func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (List, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return List{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	if err := s.requireOperator(ctx, tx, actor); err != nil {
-		return err
+		return List{}, err
 	}
 	var setup int64
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE is_setup = 1`).Scan(&setup); err != nil {
-		return err
+		return List{}, err
 	}
 	rows, err := loadRows(ctx, tx)
 	if err != nil {
-		return err
+		return List{}, err
 	}
 	before := s.build(rows)
 	next := make(map[string]row, len(rows))
@@ -87,7 +104,7 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 	for _, c := range changes {
 		d, err := s.checkChange(c, byName, seen)
 		if err != nil {
-			return err
+			return List{}, err
 		}
 		w := write{d: d, change: c}
 		_, exists := rows[c.Name]
@@ -101,7 +118,7 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 				continue
 			}
 			if w.sealed, err = s.key.Seal([]byte(*c.Value), sealAD(c.Name)); err != nil {
-				return err
+				return List{}, err
 			}
 			next[c.Name] = row{sealed: w.sealed}
 		default:
@@ -115,7 +132,7 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 	}
 	after := s.build(next)
 	if after.invalid != nil {
-		return &Error{Kind: KindInvalid, Reason: after.invalid.Error()}
+		return List{}, &Error{Kind: KindInvalid, Reason: ReasonCombination}
 	}
 	at := s.now().UTC().Format("2006-01-02T15:04:05Z")
 	for _, w := range writes {
@@ -131,7 +148,7 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 				w.d.Name, *w.change.Value, actor, at)
 		}
 		if err != nil {
-			return err
+			return List{}, err
 		}
 		details := audit.Details{"setting": w.d.Name, "sealed": w.d.Secret}
 		if w.d.Closed {
@@ -143,10 +160,14 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 			TargetType: audit.TargetWorkspace, Target: setup, Details: details,
 		})
 		if err != nil {
-			return err
+			return List{}, err
 		}
 	}
-	return tx.Commit()
+	list := s.render(next, after)
+	if err := tx.Commit(); err != nil {
+		return List{}, err
+	}
+	return list, nil
 }
 
 func (s *Service) requireOperator(ctx context.Context, tx *sql.Tx, actor int64) error {
@@ -174,7 +195,7 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 	case !ok:
 		return d, &Error{Setting: c.Name, Kind: KindUnknown}
 	case seen[c.Name]:
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: "given twice"}
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonDuplicate}
 	case !s.editable(d):
 		return d, &Error{Setting: c.Name, Kind: KindNotEditable}
 	case s.pinnedBy(d) != "":
@@ -187,19 +208,19 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 	v := *c.Value
 	switch {
 	case strings.ContainsRune(v, 0):
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: "contains a NUL"}
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonNUL}
 	case d.Secret && (v == "" || len(v) > maxSecretBytes || strings.ContainsAny(v, "\r\n")):
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: "not a usable secret"}
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonSecretUnusable}
 	case len(v) > maxValueBytes:
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: "too long"}
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonTooLong}
 	case d.Secret:
 		return d, nil
 	case strings.ContainsFunc(v, unicode.IsControl):
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: "contains a control character"}
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonControl}
 	}
 	probe := s.host.Clone()
 	if err := probe.Set(d.Flag, v); err != nil {
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: err.Error()}
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
 	}
 	return d, nil
 }

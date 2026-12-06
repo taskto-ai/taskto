@@ -688,9 +688,11 @@ What to know as the operator:
 
 Every setting in the README's settings table is a flag, an environment variable or a config-file
 line. The server settings screen is meant to be where an operator sees them and, setting by setting
-as releases switch them on, changes them. **This release has the storage and the read API only**:
-the Settings → Server page and every route that saves a value come in later releases, and no
-setting can be changed from the screen yet. Only the server's operator (an admin of the workspace
+as releases switch them on, changes them. **This release has the storage, the read API and the route that saves a value**
+([`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings)):
+the Settings → Server page and the switching on of each group of settings come in later releases, so
+for now the route answers `server_setting_not_editable` for every setting and no setting can be changed
+from the screen yet. Only the server's operator (an admin of the workspace
 setup made) can read the list, with a login and never an access token, and nothing about it is per
 workspace:
 [`GET /api/workspaces/{workspace}/server-settings`](api.md#get-apiworkspacesworkspaceserver-settings)
