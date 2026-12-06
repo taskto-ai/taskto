@@ -58,9 +58,12 @@ type Service struct {
 	apply    chan struct{}
 	subs     []func(config.Config)
 
+	sso *auth.SSOStore
+
 	mu             sync.RWMutex
 	running        config.Config
 	runningSecrets map[string][]byte
+	runningSSO     map[string]string
 }
 
 func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Service, error) {
@@ -76,7 +79,7 @@ func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Ser
 	}
 	host = host.Clone()
 	return &Service{apply: make(chan struct{}, 1), db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now,
-		running: host.Clone(), runningSecrets: map[string][]byte{}}, nil
+		running: host.Clone(), runningSecrets: map[string][]byte{}, sso: auth.NewSSOStore(db, key)}, nil
 }
 
 func (s *Service) Subscribe(f func(config.Config)) {
@@ -92,7 +95,7 @@ func (s *Service) publish(cfg config.Config) {
 }
 
 func (s *Service) publishSaved(ctx context.Context) {
-	rows, err := loadRows(ctx, s.db)
+	rows, err := s.loadRows(ctx, s.db)
 	if err != nil {
 		slog.ErrorContext(ctx, "server settings: reading the saved settings to publish them", "err", err)
 		return
@@ -109,7 +112,36 @@ type querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-func loadRows(ctx context.Context, q querier) (map[string]row, error) {
+const ssoRowsKey = "\x00sso_rows"
+
+func (s *Service) loadRows(ctx context.Context, q querier) (map[string]row, error) {
+	rows, err := readRows(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if s.rowProvidersPinned(s.host) {
+		return rows, nil
+	}
+	list, err := s.sso.List(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if len(auth.Usable(list)) > 0 {
+		rows[ssoRowsKey] = row{}
+	}
+	return rows, nil
+}
+
+func (s *Service) rowProvidersActive(rows map[string]row, cfg config.Config) bool {
+	_, ok := rows[ssoRowsKey]
+	return ok && cfg.PublicURL != ""
+}
+
+func (s *Service) rowProvidersPinned(cfg config.Config) bool {
+	return cfg.SSOProviders != "" || cfg.PinnedBy("sso-providers") != ""
+}
+
+func readRows(ctx context.Context, q querier) (map[string]row, error) {
 	rs, err := q.QueryContext(ctx, `SELECT name, value, sealed FROM server_settings`)
 	if err != nil {
 		return nil, err
@@ -178,6 +210,7 @@ func (s *Service) build(rows map[string]row) state {
 		}
 		st.applied[d.Name] = true
 	}
+	st.cfg.SSORows = s.rowProvidersActive(rows, st.cfg)
 	if err := config.Validate(&st.cfg); err != nil {
 		st.invalid = err
 		return s.keepGuarded(st, rows)
@@ -187,6 +220,7 @@ func (s *Service) build(rows map[string]row) state {
 
 func (s *Service) keepGuarded(failed state, rows map[string]row) state {
 	st := state{cfg: s.host.Clone(), applied: map[string]bool{}, ignored: failed.ignored, invalid: failed.invalid}
+	st.cfg.SSORows = s.rowProvidersActive(rows, st.cfg)
 	for _, d := range s.descs {
 		if !failed.applied[d.Name] {
 			continue
@@ -217,7 +251,7 @@ func (s *Service) appliedSecrets(rows map[string]row, st state) map[string][]byt
 }
 
 func (s *Service) Overlay(ctx context.Context) (config.Config, error) {
-	rows, err := loadRows(ctx, s.db)
+	rows, err := s.loadRows(ctx, s.db)
 	if err != nil {
 		return config.Config{}, err
 	}
@@ -235,7 +269,7 @@ func (s *Service) Overlay(ctx context.Context) (config.Config, error) {
 }
 
 func (s *Service) Settings(ctx context.Context) (List, error) {
-	rows, err := loadRows(ctx, s.db)
+	rows, err := s.loadRows(ctx, s.db)
 	if err != nil {
 		return List{}, err
 	}

@@ -47,6 +47,9 @@ const (
 	ReasonChain           Reason = "chain"
 	ReasonTooBig          Reason = "too_big"
 	ReasonShortensHistory Reason = "would_shorten_history"
+	ReasonSecretRequired  Reason = "secret_required"
+	ReasonPublicURL       Reason = "public_url"
+	ReasonLastProvider    Reason = "last_provider"
 )
 
 type Error struct {
@@ -113,7 +116,7 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE is_setup = 1`).Scan(&setup); err != nil {
 		return List{}, config.Config{}, err
 	}
-	rows, err := loadRows(ctx, tx)
+	rows, err := s.loadRows(ctx, tx)
 	if err != nil {
 		return List{}, config.Config{}, err
 	}

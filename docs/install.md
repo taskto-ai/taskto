@@ -771,6 +771,10 @@ cover needs the phrase `trust these addresses`. If a later start finds the saved
 the checks together, the saved network restrictions that pass on their own still apply, so an unrelated
 bad value never turns provider egress back to `any`.
 
+**Single sign-on providers are saved on the screen too**, as sealed rows of their own, by the same guarded
+gate ([sso.md](sso.md#providers-on-the-screen)). A host that names a providers file (`sso_providers`, even
+set to an empty value) keeps them: its file is used and the rows are left alone. They apply after a restart.
+
 When a release switches a setting on, the part of the server that reads it is built after the saved
 values are laid over the host's, so the setting really applies, and where it can change while the server
 runs, the saved value is handed to it at once; the settings that are read before the database opens can't

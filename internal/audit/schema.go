@@ -160,6 +160,8 @@ var schemas = map[string]map[string]kind{
 	AppGalleryRefreshed:   {"sequence": number},
 
 	ServerSettingChanged: {"setting": settingName, "sealed": boolean, "from": settingValue, "to": settingValue, "widened": boolean},
+	SSOProviderSaved:     {"provider": tag, "created": boolean, "secret_replaced": boolean},
+	SSOProviderRemoved:   {"provider": tag},
 
 	ManagedBrokerAccessSet:     {},
 	ManagedBrokerAccessCleared: {},

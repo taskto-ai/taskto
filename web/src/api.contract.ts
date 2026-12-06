@@ -105,6 +105,7 @@ export type Contract = [
   Is<Check<Gen.UpdateRequested, Api.UpdateRequested>>,
   Is<Check<Gen.ServerSettings, Api.ServerSettings>>,
   Is<Check<Gen.ServerSettingsProxyPreview, Api.ServerSettingsProxyPreview>>,
+  Is<Check<Gen.SSOProviderList, Api.SSOProviderList>>,
   Is<Check<Gen.CLIWorkerStatus, Api.CLIWorkerStatus>>,
   Is<Check<Gen.CLIAccount, Api.CliAccount>>,
 ]

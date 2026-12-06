@@ -26,6 +26,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/ratelimit"
 )
 
@@ -72,6 +73,15 @@ type ssoPending struct {
 	expires                         time.Time
 }
 
+var screenTransport = func() http.RoundTripper { return egress.MustParse("public").Transport(nil) }
+
+func ssoBase(p SSOProvider) http.RoundTripper {
+	if p.Screen {
+		return screenTransport()
+	}
+	return http.DefaultTransport
+}
+
 func newSSO(providers []SSOProvider, now func() time.Time) *sso {
 	x := &sso{
 		byID:       map[string]*ssoClient{},
@@ -81,7 +91,7 @@ func newSSO(providers []SSOProvider, now func() time.Time) *sso {
 	}
 	for _, p := range providers {
 		c := &ssoClient{cfg: p}
-		c.guard = &guardTransport{base: http.DefaultTransport, loopbackHTTP: strings.HasPrefix(p.Issuer, "http://")}
+		c.guard = &guardTransport{base: ssoBase(p), loopbackHTTP: strings.HasPrefix(p.Issuer, "http://")}
 		rt := &statusTransport{base: c.guard, last: &c.failed}
 		c.hc = &http.Client{Timeout: ssoTimeout, Transport: rt, CheckRedirect: sameOriginRedirect}
 		c.tokenHC = &http.Client{Timeout: ssoTimeout, Transport: rt, CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -249,7 +259,7 @@ func (x *sso) runDiscovery(base context.Context, c *ssoClient, f *discovery) {
 		} else {
 			err = c.fail("discovery failed")
 		}
-	} else if err = checkEndpoints(c.cfg.Issuer, p); err != nil {
+	} else if err = checkEndpoints(c.cfg, p); err != nil {
 		p = nil
 	}
 	c.mu.Lock()
@@ -262,7 +272,8 @@ func (x *sso) runDiscovery(base context.Context, c *ssoClient, f *discovery) {
 	close(f.done)
 }
 
-func checkEndpoints(issuer string, p *oidc.Provider) error {
+func checkEndpoints(cfg SSOProvider, p *oidc.Provider) error {
+	issuer := cfg.Issuer
 	var doc struct {
 		JWKSURI string `json:"jwks_uri"`
 	}
@@ -286,6 +297,9 @@ func checkEndpoints(issuer string, p *oidc.Provider) error {
 		if err != nil || !secureURL(u, dev) {
 			return failure("discovery: " + e.name + " is missing or isn't an https URL")
 		}
+	}
+	if cfg.Screen && !screenTokenOriginAllowed(issuer, p.Endpoint().TokenURL) {
+		return failure("discovery: token_endpoint isn't on the issuer's origin")
 	}
 	return nil
 }

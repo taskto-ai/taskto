@@ -219,6 +219,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if cfg, err = settings.Overlay(ctx); err != nil {
 		return err
 	}
+	if cfg.SSOProviders == "" {
+		if ssoProviders, err = settings.RowProviders(ctx, cfg); err != nil {
+			return err
+		}
+	}
 	store := providers.NewStore(sqlDB, key)
 
 	auditCtx, stopAudit := context.WithCancel(ctx)

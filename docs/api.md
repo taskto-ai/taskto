@@ -425,7 +425,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
 | `server_setting_confirmation` | 400 | A guarded change lacks the confirmation the server checks: `params.reason` is `phrase` (the fixed phrase for widening egress or trust), `address` (the address the server reads for this request under the new trusted proxies) or `chain` (a trusted proxy that sent no usable forwarded address). Nothing was saved. |
-| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big` or `would_shorten_history`. |
+| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url` or `last_provider` (the last three are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)). |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -6524,6 +6524,46 @@ character, more than 4 KiB), is `400` `server_setting_invalid`, and a body that 
 Every change that changed something is one `server_setting_changed` [audit event](audit.md) in the
 setup workspace, in the same transaction as the write; a refused request records none. The agent's tools
 and the MCP endpoint have no tool for the server's settings.
+
+### `GET /api/workspaces/{workspace}/server-settings/sso-providers`
+
+The server's operator only, with a browser session, as the other server-settings routes. The single sign-on providers the
+operator saved on the screen ([sso.md](sso.md#providers-on-the-screen)); a provider in the host's providers file is not here.
+
+```json
+{"providers": [{"id": "authentik", "name": "Authentik", "issuer": "https://auth.example.com/application/o/taskto/",
+  "client_id": "taskto", "scopes": ["openid", "email", "profile"], "trust_email": false,
+  "client_secret": "set", "callback_url": "https://taskto.example.com/api/sso/authentik/callback", "active": false}],
+ "pinned_by": "", "public_url_set": true, "pending_restart": true}
+```
+
+`client_secret` is `set` or `unusable` (it can't be opened: the row was changed outside the screen, or the server's key changed),
+never the value. `active` is whether the running server offers the provider; a saved change waits for a restart, and
+`pending_restart` says so (it also covers a removed provider and a replaced secret). `pinned_by` is `flag`, `env`, `file`
+or `host` when the host names a providers file, or sets the setting to an empty value: the host's file is used, the rows do nothing and
+`PUT` and `DELETE` answer `409 server_setting_pinned`.
+
+### `PUT /api/workspaces/{workspace}/server-settings/sso-providers/{id}`
+
+Saves one provider, as a guarded change: the body also carries the operator's `password` (and `code`, with two-factor login), checked in
+the write like [the network settings'](#patch-apiworkspacesworkspaceserver-settings); an access token is `token_refused`, an operator with no
+password `reauth_unavailable`.
+
+```json
+{"name": "Authentik", "issuer": "https://auth.example.com/application/o/taskto/", "client_id": "taskto",
+ "client_secret": "…", "scopes": ["openid", "email"], "trust_email": false, "password": "…"}
+```
+
+Only these members are accepted (`400 invalid_json` otherwise): there is no way to name a file or a variable for the secret, nor the providers file's path.
+`client_secret` is the literal secret, 1 to 1024 bytes without a line break; it may be left out only when the provider exists, its secret opens,
+and its `issuer` and `client_id` are unchanged: otherwise `400 server_setting_invalid` `secret_required`. The rest follows the providers file's checks
+(`rejected`; the issuer must be `https` here), at most 16 providers (`too_big`), and the effective `public_url` must be set (`public_url`).
+A removal or change that would leave passwords off with no provider that opens is `last_provider` or `combination`. Replies with the list above.
+
+### `DELETE /api/workspaces/{workspace}/server-settings/sso-providers/{id}`
+
+The same access, with the body `{"password": "…", "code": "…"}`. `404 server_setting_unknown` when there is no such provider. Replies with the list.
+Each saved or removed provider is one [audit event](audit.md) (`sso_provider_saved`, `sso_provider_removed`) in the write's transaction.
 
 ### `GET /api/workspaces/{workspace}/updates`
 

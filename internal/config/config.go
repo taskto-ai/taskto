@@ -34,6 +34,7 @@ type Config struct {
 	InsecureCookies         bool
 	TrustedProxies          string
 	SSOProviders            string
+	SSORows                 bool
 	PublicURL               string
 	DisablePasswordLogin    bool
 	WorkspaceCreation       string
@@ -956,7 +957,7 @@ func Validate(cfg *Config) error {
 		}
 		cfg.PublicURL = origin
 	}
-	if cfg.DisablePasswordLogin && cfg.SSOProviders == "" {
+	if cfg.DisablePasswordLogin && cfg.SSOProviders == "" && !cfg.SSORows {
 		return errors.New("config: -disable-password-login needs -sso-providers: nobody could log in")
 	}
 	if err := validateSMTP(*cfg); err != nil {

@@ -28,6 +28,9 @@ func Routes(mux *http.ServeMux, accounts *auth.Service, s *Service) {
 	mux.Handle("GET "+path, list)
 	mux.Handle("PATCH "+path, change)
 	mux.Handle("POST "+path+"/preview/trusted-proxies", guarded(accounts, s.handlePreviewProxies))
+	mux.Handle("GET "+path+"/sso-providers", guarded(accounts, s.handleProviders))
+	mux.Handle("PUT "+path+"/sso-providers/{id}", guarded(accounts, s.handleProviderChange(false)))
+	mux.Handle("DELETE "+path+"/sso-providers/{id}", guarded(accounts, s.handleProviderChange(true)))
 	s.accounts = accounts
 }
 
@@ -208,7 +211,7 @@ func (s *Service) handlePreviewProxies(w http.ResponseWriter, r *http.Request) {
 		badBody(w)
 		return
 	}
-	rows, err := loadRows(r.Context(), s.db)
+	rows, err := s.loadRows(r.Context(), s.db)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "server settings: previewing the proxies", "err", err)
 		apierr.Internal(w)
