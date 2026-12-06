@@ -135,7 +135,7 @@
       "changed": "Changed {when} by {name}",
       "received": "Received {when} by {name}",
       "deletedBy": "Deleted {when} by {name}",
-      "deletedFile": "The file of a deleted record isn’t shown. Restore the record to see it again.",
+      "deletedFile": "The file of a deleted record is shown only to people who may restore it.",
       "yes": "yes",
       "no": "no",
       "empty": "no data",

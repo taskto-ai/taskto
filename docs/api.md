@@ -3478,7 +3478,11 @@ last digits.
 A record's versions, newest first, at most 200 (`truncated` says if older ones were left
 out; a record's history holds its newest 500 versions, and drops the oldest as new ones are made): `{"record": {…}, "history": [{"revision": 3, "operation": "update", "data": {…},
 "at": "…", "by": {"id", "name", "agent", "via"}, "action": "edit_expense"}, …],
-"truncated": false}`. `record` is the record as it is now, with its `revision`, `data`,
+"truncated": false, "restorable": false}`. `restorable` is true only for a deleted record that the caller may restore now,
+by the same check as [the restore action](#post-appsapprecordsrecordrestore) (the caller's write access to the space, the
+app's modify scope in their roles, the record being one of theirs when that scope is their own, the app published):
+it says who may restore, never that a restore would succeed (a full app or a record that no longer fits refuses it).
+`record` is the record as it is now, with its `revision`, `data`,
 who created, changed and deleted it, and `deleted_at` if it is deleted (its history can
 still be read). Data holds the fields the live release's collection declares. Needs reading the record:
 `404` for one the caller may not read or that doesn't exist, `403` with `read_records`
@@ -5069,8 +5073,12 @@ all keep the files, since the record's history refers to them.
 #### `GET …/apps/{app}/attachments/{attachment}` and `…/thumbnail`
 
 The picture, or its thumbnail, for whoever may **read the record it is in**: with the read scope of their
-role in the app, all records or only the ones they created ([App roles](#app-roles)), and **not for a
-deleted record** (nobody reads its attachments until it is restored). Before it is in a record only its
+role in the app, all records or only the ones they created ([App roles](#app-roles)). For a
+**deleted record** it is for exactly the people who may restore that record now, by the same check as
+[the restore action](#post-appsapprecordsrecordrestore) (the history's `restorable`), and for no one else, including
+people who could read the record before it was deleted. The check is made again after the file is opened, before
+it is returned, and once the record is removed for good (see the retention window) its attachments go with it and
+nobody reads them. Before it is in a record only its
 uploader reads it, to see what they are about to submit. Whatever else, and for an attachment that doesn't
 exist, is the same `404`, with the same body. The answer has the type found in the bytes (`image/jpeg`,
 `image/png`, `image/gif`; the thumbnail is `image/jpeg`), `X-Content-Type-Options: nosniff`,

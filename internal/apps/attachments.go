@@ -702,16 +702,8 @@ func (s *Service) openAttachment(ctx context.Context, sp access.Space, a Actor, 
 		return nil, ErrNotFound
 	}
 	if u.rowID.Valid {
-		var creator sql.NullInt64
-		var deleted sql.NullString
-		if err := s.db.QueryRowContext(ctx, `SELECT created_by, deleted_at FROM app_rows WHERE id = ? AND app_id = ?`, u.rowID.Int64, appID).Scan(&creator, &deleted); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return nil, ErrNotFound
-			}
+		if err := s.mayOpenRowFile(ctx, sp, a, appID, u.rowID.Int64, acc); err != nil {
 			return nil, err
-		}
-		if deleted.Valid || !readable(acc, a.UserID).sees(creator) {
-			return nil, ErrNotFound
 		}
 	} else if !u.owner.Valid || u.owner.Int64 != a.UserID {
 		return nil, ErrNotFound
@@ -738,7 +730,45 @@ func (s *Service) openAttachment(ctx context.Context, sp access.Space, a Actor, 
 	if err != nil {
 		return nil, err
 	}
+	if u.rowID.Valid {
+		if s.afterFileOpened != nil {
+			s.afterFileOpened()
+		}
+		current, err := s.appAccess(ctx, a, sp.ID, appID)
+		if err == nil {
+			err = s.mayOpenRowFile(ctx, sp, a, appID, u.rowID.Int64, current)
+		}
+		if err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+	}
 	return &File{File: f, ContentType: contentType, Name: "photo-" + id[:8] + "." + ext, ETag: etag}, nil
+}
+
+func (s *Service) mayOpenRowFile(ctx context.Context, sp access.Space, a Actor, appID, rowID int64, acc access.AppAccess) error {
+	var creator sql.NullInt64
+	var deleted sql.NullString
+	if err := s.db.QueryRowContext(ctx, `SELECT created_by, deleted_at FROM app_rows WHERE id = ? AND app_id = ?`, rowID, appID).Scan(&creator, &deleted); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if !deleted.Valid {
+		if !readable(acc, a.UserID).sees(creator) {
+			return ErrNotFound
+		}
+		return nil
+	}
+	ok, err := s.restorableBy(ctx, sp, a, appID, creator)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func attachmentIDs(v any) []string {

@@ -45,6 +45,8 @@ type History struct {
 	Record    Record    `json:"record"`
 	History   []Version `json:"history"`
 	Truncated bool      `json:"truncated"`
+
+	Restorable bool `json:"restorable"`
 }
 
 type Records struct {
@@ -140,6 +142,11 @@ func (s *Service) recordHistory(ctx context.Context, sp access.Space, a Actor, a
 	}
 	defer rows.Close()
 	out := History{Record: rec, History: []Version{}}
+	if rec.DeletedAt != nil {
+		if out.Restorable, err = s.restorableBy(ctx, sp, a, appID, creator); err != nil {
+			return History{}, err
+		}
+	}
 	for rows.Next() {
 		var ver Version
 		var data, name, publicationTitle string
@@ -205,6 +212,47 @@ func (s *Service) listRecords(ctx context.Context, sp access.Space, a Actor, app
 	return out, nil
 }
 
+func restoreScope(acc access.AppAccess, userID int64) (visibility, error) {
+	if acc.ModifyRecords == access.ScopeNone {
+		return visibility{}, forbidden(capModifyRecords)
+	}
+	return visibility{scope: acc.ModifyRecords, user: userID}, nil
+}
+
+func restorePublished(ctx context.Context, q queryer, spaceID, appID int64) (Definition, error) {
+	ap, err := launchable(ctx, q, spaceID, appID)
+	if err != nil {
+		return Definition{}, err
+	}
+	if ap.liveDef == nil {
+		return Definition{}, ErrNotPublished
+	}
+	return *ap.liveDef, nil
+}
+
+func refusedRestore(err error) bool {
+	return errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) || errors.Is(err, ErrReadOnly) ||
+		errors.Is(err, ErrOffline) || errors.Is(err, ErrNotPublished)
+}
+
+func (s *Service) restorableBy(ctx context.Context, sp access.Space, a Actor, appID int64, creator sql.NullInt64) (bool, error) {
+	var modify visibility
+	acc, err := s.recheckApp(ctx, a, sp.ID, appID)
+	if err == nil {
+		modify, err = restoreScope(acc, a.UserID)
+	}
+	if err == nil && !modify.sees(creator) {
+		err = ErrNotFound
+	}
+	if err == nil {
+		_, err = restorePublished(ctx, s.db, sp.ID, appID)
+	}
+	if refusedRestore(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (s *Service) restoreRecord(ctx context.Context, sp access.Space, a Actor, appID, id int64, expected *int64) (Record, error) {
 	if err := may(sp, access.Write); err != nil {
 		return Record{}, err
@@ -218,24 +266,20 @@ func (s *Service) restoreRecord(ctx context.Context, sp access.Space, a Actor, a
 		if err != nil {
 			return err
 		}
-		if acc.ModifyRecords == access.ScopeNone {
-			return forbidden(capModifyRecords)
-		}
-		ap, err := launchable(ctx, tx, sp.ID, appID)
+		modify, err := restoreScope(acc, a.UserID)
 		if err != nil {
 			return err
 		}
-		if ap.liveDef == nil {
-			return ErrNotPublished
+		def, err := restorePublished(ctx, tx, sp.ID, appID)
+		if err != nil {
+			return err
 		}
-		def := *ap.liveDef
 		var data string
 		var revision int64
 		var creator sql.NullInt64
 		var deletedAt sql.NullString
 		err = tx.QueryRowContext(ctx, `SELECT data, revision, created_by, deleted_at FROM app_rows WHERE id = ? AND app_id = ?`, id, appID).
 			Scan(&data, &revision, &creator, &deletedAt)
-		modify := visibility{scope: acc.ModifyRecords, user: a.UserID}
 		if errors.Is(err, sql.ErrNoRows) || (err == nil && !modify.sees(creator)) {
 			return ErrNotFound
 		}

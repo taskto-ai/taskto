@@ -22,7 +22,7 @@ import { SignatureField } from './SignaturePad'
 
 const RECORD_CONFLICT = 'app_record_conflict'
 
-type History = { record: AppRecord; history: RecordVersion[]; truncated: boolean }
+type History = { record: AppRecord; history: RecordVersion[]; truncated: boolean; restorable: boolean }
 type Current = { revision: number; data: Record<string, unknown> }
 
 export function RecordDetail({
@@ -206,7 +206,8 @@ export function RecordDetail({
         .map((name) => fields.find((x) => x.name === name))
     : []
 
-  const restorable = (deleted || !!record.deleted_at) && canRestore
+  const mayRestore = !!record.deleted_at && !!loaded.data?.restorable
+  const restorable = mayRestore && canRestore
   const footer =
     editable && !conflict ? (
       <div className="ui-record-footer">
@@ -300,7 +301,7 @@ export function RecordDetail({
               text={textOf(field.name)}
               raw={base0[field.name]}
               editable={editable}
-              gone={!!record.deleted_at}
+              gone={!!record.deleted_at && !mayRestore}
               onChange={(v) => setEdits((cur) => ({ ...cur, [field.name]: v }))}
             />
           ))}
