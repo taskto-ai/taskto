@@ -598,12 +598,20 @@ type queryer interface {
 }
 
 func (s *Service) compare(ctx context.Context, q queryer, sequence int64, hash string) (same bool, err error) {
+	if s.floor != nil {
+		switch {
+		case sequence < s.floor.Sequence:
+			return false, fail(CodeRollback, nil, "the catalog's sequence %d is older than the %d that was checked", sequence, s.floor.Sequence)
+		case sequence == s.floor.Sequence && s.floor.SHA256 != "" && hash != s.floor.SHA256:
+			return false, fail(CodeRollback, nil, "another catalog has the checked sequence %d", sequence)
+		}
+	}
 	var stored int64
 	var storedHash, storedURL string
 	var storedVersion int
 	err = q.QueryRowContext(ctx, `SELECT sequence, catalog_sha256, template_version, gallery_url FROM gallery_state WHERE id = 1`).Scan(&stored, &storedHash, &storedVersion, &storedURL)
 	if err == nil && s.floor != nil && storedURL != "" && storedURL != s.base {
-		stored, storedHash, storedVersion = s.floor.Sequence, s.floor.SHA256, 0
+		return false, nil
 	}
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -692,8 +700,10 @@ func (s *Service) store(ctx context.Context, c parsed, hash, keyID string, list 
 		c.Sequence, hash, s.templateVersion, keyID, c.publishedAt.Format(timeLayout), c.expiresAt.Format(timeLayout), fetched.Format(timeLayout), s.base); err != nil {
 		return State{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM gallery_pending`); err != nil {
-		return State{}, err
+	if s.floor != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM gallery_pending`); err != nil {
+			return State{}, err
+		}
 	}
 	st := State{Sequence: c.Sequence, CatalogSHA256: hash, KeyID: keyID, PublishedAt: c.publishedAt, ExpiresAt: c.expiresAt, FetchedAt: fetched}
 	if err := s.finish(ctx, tx, st, inTx); err != nil {

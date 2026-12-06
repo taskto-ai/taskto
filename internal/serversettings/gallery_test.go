@@ -679,3 +679,61 @@ func TestAHostPinnedGallerySettingIsNeverChangedWhateverIsConfirmedOrProbed(t *t
 		t.Fatalf("%d probes, %d requests, %d rows, %d events", log.calls, h.requests(), w.rows(), w.events())
 	}
 }
+
+func TestTheCheckedSequenceIsTheFloorOfTheFirstRefreshWhateverIsStored(t *testing.T) {
+	for name, stored := range map[string]bool{"nothing stored yet": false, "the same gallery stored lower": true} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			h := newCatalogHost(t)
+			if stored {
+				h.publish(4, galleryNow.Add(72*time.Hour), nil, nil)
+				if _, err := w.running(h, galleryNow).Refresh(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.publish(10, galleryNow.Add(72*time.Hour), nil, nil)
+			s := w.galleryService(host(t, nil, nil), h, newProbeLog())
+			if _, err := w.saveGallery(s, Proof{Confirm: EgressPhrase}, galleryChange(h, "any")...); err != nil {
+				t.Fatal(err)
+			}
+			h.publish(9, galleryNow.Add(72*time.Hour), nil, nil)
+			svc, _ := w.restart(host(t, nil, nil), h, galleryNow)
+			if _, err := svc.Refresh(context.Background()); gallery.CodeOf(err) != gallery.CodeRollback {
+				t.Fatalf("a catalog older than the one checked: %v", err)
+			}
+			h.publish(10, galleryNow.Add(72*time.Hour), nil, nil)
+			if _, err := svc.Refresh(context.Background()); err != nil {
+				t.Fatalf("the catalog that was checked: %v", err)
+			}
+		})
+	}
+}
+
+func TestARefreshOfTheRunningGalleryKeepsTheSwitchStagedForTheNextStart(t *testing.T) {
+	w := newWorld(t)
+	oldHost, newHost := newCatalogHost(t), newCatalogHost(t)
+	oldHost.publish(50, galleryNow.Add(72*time.Hour), []string{"stock"}, nil)
+	running := w.running(oldHost, galleryNow)
+	if _, err := running.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	newHost.publish(3, galleryNow.Add(72*time.Hour), []string{"crm"}, nil)
+	s := w.galleryService(host(t, nil, nil), newHost, newProbeLog())
+	if _, err := w.saveGallery(s, Proof{Confirm: EgressPhrase}, galleryChange(newHost, "any")...); err != nil {
+		t.Fatal(err)
+	}
+	oldHost.publish(51, galleryNow.Add(72*time.Hour), []string{"stock"}, nil)
+	if _, err := running.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if w.count(`SELECT count(*) FROM gallery_pending`) != 1 {
+		t.Fatal("a refresh of the gallery in use removed the switch staged for the next start")
+	}
+	svc, _ := w.restart(host(t, nil, nil), newHost, galleryNow)
+	if _, err := svc.Refresh(context.Background()); err != nil {
+		t.Fatalf("the switch the operator verified: %v", err)
+	}
+	if got := w.storedApps(svc); got != "app:crm" {
+		t.Fatal(got)
+	}
+}
