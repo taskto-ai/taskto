@@ -49,6 +49,7 @@ import {
   deactivate,
   discardForeign,
   lastUser,
+  rememberUser,
   runtimeState,
   stillAgreed,
   type Unsent,
@@ -599,9 +600,12 @@ export function App() {
           <Shell
             me={me}
             onLogout={() => logOut({ user: me.user.id, session: me.session ?? '', next: { state: 'login' } })}
-            onMe={(next) =>
+            onMe={(next) => {
+              if (next.user.id === me.user.id && next.user.name !== me.user.name && lastUser()?.id === next.user.id) {
+                rememberUser({ id: next.user.id, name: next.user.name })
+              }
               setSession((s) => (s.state === 'in' && s.me.user.id === next.user.id ? { state: 'in', me: next } : s))
-            }
+            }}
           />
           {leavingGuard}
         </ComputersContext>

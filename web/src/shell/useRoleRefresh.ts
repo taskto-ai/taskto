@@ -96,10 +96,14 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
       admit(sameSession())
     }
 
-    const changed = () => {
-      if (!deliver.current) return
-      again = true
-      admit(sameSession())
+    const changed = (e: Event) => {
+      const next = (e as CustomEvent<Me | undefined>).detail
+      const held = latest.current
+      if (!alive || !deliver.current || !next) return
+      if (next.user.id !== held.user.id || next.session !== held.session) return
+      if (JSON.stringify(next) === JSON.stringify(held)) return
+      latest.current = next
+      deliver.current(next)
     }
 
     begin.current = () => {

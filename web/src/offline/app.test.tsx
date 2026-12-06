@@ -8,7 +8,7 @@ import surface from '../../../internal/apps/testdata/expenses.surface.json'
 import { App } from '../App'
 import { ApiError, api, forAccount, SESSION_LOST, sessionLostFor } from '../api'
 import { setPreferences } from '../i18n'
-import { type BeforeLeave, useBeforeLeave } from '../router'
+import { type BeforeLeave, navigate, useBeforeLeave } from '../router'
 import { sameSession, sessionUser } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { toast } from '../ui/Toast'
@@ -119,6 +119,33 @@ test('signing in claims the account’s offline database, and signing out with n
   expect(calls.some((c) => c.path === '/api/logout')).toBe(true)
   expect((await indexedDB.databases()).map((d) => d.name)).not.toContain('taskto-offline-7')
   expect(lastUser()).toBeNull()
+})
+
+test('a rename is the name the device remembers, so an offline start shows it', async () => {
+  const renamed = { ...me, user: { ...me.user, name: 'Pat Renamed' } }
+  fakeFetch({ ...signedIn, 'PATCH /api/me': { body: renamed } })
+  await signedInAs()
+  expect(lastUser()).toEqual({ id: 7, name: 'Pat' })
+  act(() => navigate('/w/1/settings/profile'))
+
+  fireEvent.change(await screen.findByLabelText(/Display name/), { target: { value: 'Pat Renamed' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+
+  await waitFor(() => expect(lastUser()).toEqual({ id: 7, name: 'Pat Renamed' }))
+})
+
+test('a rename leaves the remembered name alone when the device now remembers another account', async () => {
+  const renamed = { ...me, user: { ...me.user, name: 'Pat Renamed' } }
+  fakeFetch({ ...signedIn, 'PATCH /api/me': { body: renamed } })
+  await signedInAs()
+  act(() => navigate('/w/1/settings/profile'))
+  rememberUser({ id: 8, name: 'Sam' })
+
+  fireEvent.change(await screen.findByLabelText(/Display name/), { target: { value: 'Pat Renamed' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await screen.findByText('Your name is saved.')
+
+  expect(lastUser()).toEqual({ id: 8, name: 'Sam' })
 })
 
 test('signing out with records not sent asks first: cancel keeps everything, discard deletes it', async () => {

@@ -81,13 +81,16 @@ func TestANameChangeTakesTheSameLimitsAsSetupAndInvites(t *testing.T) {
 			t.Errorf("%q: code %q, want %q", bad, got, apierr.CodeNameLength)
 		}
 	}
-	expect(t, owner.do(http.MethodPatch, "/api/me", map[string]any{"name": nil, "locale": "pt-BR"}), http.StatusOK)
-	expect(t, owner.do(http.MethodPatch, "/api/me", map[string]any{"name": 5}), http.StatusBadRequest)
+	expect(t, owner.do(http.MethodPatch, "/api/me", map[string]any{"name": 5, "locale": "pt-BR"}), http.StatusBadRequest)
 	if got := e.nameOf(id); got != before {
 		t.Fatalf("the name after refused changes = %q, want %q", got, before)
 	}
+	if n := e.count(`SELECT count(*) FROM users WHERE locale = 'pt-BR'`); n != 0 {
+		t.Fatalf("%d users have pt-BR after refused names: a refused name must save no locale", n)
+	}
+	expect(t, owner.do(http.MethodPatch, "/api/me", map[string]any{"name": nil, "locale": "pt-BR"}), http.StatusOK)
 	if n := e.count(`SELECT count(*) FROM users WHERE locale = 'pt-BR'`); n != 1 {
-		t.Fatalf("%d users have pt-BR: a refused name must save nothing else, and the null name's request must save its locale", n)
+		t.Fatalf("%d users have pt-BR: a null name's request must save its locale", n)
 	}
 
 	exact := strings.Repeat("é", maxNameLen)

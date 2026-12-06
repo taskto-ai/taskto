@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ME_CHANGED, type Me } from '../api'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { Shell } from '../shell/Shell'
 import { type Call, fakeFetch } from '../test/fakes'
@@ -123,12 +124,12 @@ function Holder({ first, onMe }: { first: Me; onMe: (me: Me) => void }) {
   )
 }
 
-test('after the rename the account menu shows the new name from one read of the account', async () => {
+test('after the rename the account menu shows the new name from the saved reply, with no read of the account', async () => {
   window.history.replaceState(null, '', '/w/1/settings/profile')
   const calls = fakeFetch({
     'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
     'PATCH /api/me': { body: renamed },
-    'GET /api/me': { body: renamed },
+    'GET /api/me': { status: 500, body: { error: 'down' } },
   })
   const delivered = vi.fn()
   render(<Holder first={me} onMe={delivered} />)
@@ -143,7 +144,45 @@ test('after the rename the account menu shows the new name from one read of the 
     expect(within(screen.getByRole('button', { name: /Account/ })).getByText('Maria Silva')).toBeTruthy(),
   )
   expect(delivered).toHaveBeenCalledTimes(1)
-  expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/me')).toHaveLength(1)
+  expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/me')).toHaveLength(0)
+})
+
+test('a saved account that is not the one the shell shows is ignored', async () => {
+  window.history.replaceState(null, '', '/w/1/settings/profile')
+  fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations: [] } } })
+  const delivered = vi.fn()
+  render(<Holder first={me} onMe={delivered} />)
+  await screen.findByLabelText(/Display name/)
+
+  act(() => {
+    window.dispatchEvent(new CustomEvent(ME_CHANGED, { detail: { ...renamed, user: { ...renamed.user, id: 2 } } }))
+  })
+
+  expect(delivered).not.toHaveBeenCalled()
+  expect(within(screen.getByRole('button', { name: /Account/ })).getByText('Maria')).toBeTruthy()
+})
+
+test('a rename whose answer lands after the person left the Profile tab still updates the account menu', async () => {
+  window.history.replaceState(null, '', '/w/1/settings/profile')
+  let release: () => void = () => undefined
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'PATCH /api/me': async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return { body: renamed }
+    },
+  })
+  render(<Holder first={me} onMe={() => undefined} />)
+  fireEvent.change(await screen.findByLabelText(/Display name/), { target: { value: 'Maria Silva' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await waitFor(() => expect(patches(calls)).toHaveLength(1))
+
+  fireEvent.click(screen.getByRole('link', { name: 'Password' }))
+  await screen.findByLabelText('Current password')
+  await act(async () => release())
+  await act(async () => {})
+
+  expect(within(screen.getByRole('button', { name: /Account/ })).getByText('Maria Silva')).toBeTruthy()
 })
 
 test('text typed while the save is pending stays in the field when the answer lands', async () => {
@@ -208,4 +247,103 @@ test('the limit counts characters, not UTF-16 units: 100 emoji are accepted and 
   expect(save.disabled).toBe(false)
   fireEvent.click(save)
   await waitFor(() => expect(patches(calls)).toHaveLength(1))
+})
+
+const signedIn: Me = { ...me, session: 'first' }
+const signedInRenamed: Me = { ...renamed, session: 'first' }
+
+test.each([
+  ['the same account signs in again', 1],
+  ['another account signs in', 2],
+])('an answer that lands after %s in another tab announces and shows nothing', async (_, other) => {
+  rememberLogin(1, 'first', 1)
+  let release: () => void = () => undefined
+  const calls = fakeFetch({
+    'PATCH /api/me': async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return { body: signedInRenamed }
+    },
+  })
+  const heard = vi.fn()
+  window.addEventListener(ME_CHANGED, heard)
+  render(
+    <>
+      <SettingsPage me={signedIn} workspace={signedIn.workspaces[0]} tab="profile" />
+      <Toaster />
+    </>,
+  )
+  fireEvent.change(await screen.findByLabelText(/Display name/), { target: { value: 'Maria Silva' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await waitFor(() => expect(patches(calls)).toHaveLength(1))
+
+  rememberLogin(other, 'second', 2)
+  await act(async () => release())
+  await act(async () => {})
+
+  expect(heard).not.toHaveBeenCalled()
+  expect(screen.queryByText('Your name is saved.')).toBeNull()
+  window.removeEventListener(ME_CHANGED, heard)
+})
+
+test('a space typed to start the next word while the save is pending is kept', async () => {
+  let release: () => void = () => undefined
+  const calls = fakeFetch({
+    'PATCH /api/me': async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return { body: renamed }
+    },
+  })
+  render(<SettingsPage me={me} workspace={me.workspaces[0]} tab="profile" />)
+  const field = (await screen.findByLabelText(/Display name/)) as HTMLInputElement
+  fireEvent.change(field, { target: { value: 'Maria Silva' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await waitFor(() => expect(patches(calls)).toHaveLength(1))
+
+  fireEvent.change(field, { target: { value: 'Maria Silva ' } })
+  await act(async () => release())
+  await act(async () => {})
+
+  expect(field.value).toBe('Maria Silva ')
+})
+
+test('a space typed after the save and before the account is read again is kept', async () => {
+  fakeFetch({ 'PATCH /api/me': { body: renamed } })
+  const view = render(<SettingsPage me={me} workspace={me.workspaces[0]} tab="profile" />)
+  const field = (await screen.findByLabelText(/Display name/)) as HTMLInputElement
+  fireEvent.change(field, { target: { value: 'Maria Silva' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await screen.findByText('Your name is saved.')
+
+  fireEvent.change(field, { target: { value: 'Maria Silva ' } })
+  view.rerender(<SettingsPage me={renamed} workspace={me.workspaces[0]} tab="profile" />)
+  await act(async () => {})
+
+  expect((screen.getByLabelText(/Display name/) as HTMLInputElement).value).toBe('Maria Silva ')
+})
+
+test('whitespace is trimmed as the server trims it: U+0085 goes, U+FEFF stays, and the limit counts what is left', async () => {
+  const calls = fakeFetch({ 'PATCH /api/me': { body: renamed } })
+  render(<SettingsPage me={me} workspace={me.workspaces[0]} tab="profile" />)
+  const field = await screen.findByLabelText(/Display name/)
+  const save = screen.getByRole('button', { name: 'Save the name' }) as HTMLButtonElement
+
+  fireEvent.change(field, { target: { value: `\u0085${'a'.repeat(100)}` } })
+  expect(save.disabled).toBe(false)
+  fireEvent.click(save)
+  await waitFor(() => expect(patches(calls)).toHaveLength(1))
+  expect(patches(calls)[0].body).toEqual({ name: 'a'.repeat(100) })
+
+  fireEvent.change(field, { target: { value: '\uFEFFMaria Silva' } })
+  fireEvent.click(save)
+  await waitFor(() => expect(patches(calls)).toHaveLength(2))
+  expect(patches(calls)[1].body).toEqual({ name: '\uFEFFMaria Silva' })
+})
+
+test('submitting the name the account already has sends nothing', async () => {
+  const calls = fakeFetch({ 'PATCH /api/me': { body: me } })
+  render(<SettingsPage me={me} workspace={me.workspaces[0]} tab="profile" />)
+  const field = await screen.findByLabelText(/Display name/)
+  fireEvent.submit(field.closest('form') as HTMLFormElement)
+  await act(async () => {})
+  expect(patches(calls)).toHaveLength(0)
 })
