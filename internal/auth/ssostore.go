@@ -18,6 +18,7 @@ import (
 const (
 	MaxScreenProviders   = 16
 	maxSSOSecretBytes    = 1024
+	maxSSOFieldBytes     = 512
 	SecretSet            = "set"
 	SecretUnusable       = "unusable"
 	googleExchangeOrigin = "https://oauth2.googleapis.com"
@@ -131,14 +132,22 @@ func (r *SSORow) open(key *serverkey.Key, sealed []byte) {
 	}
 	p := SSOProvider{ID: r.ID, Name: r.Name, Issuer: r.Issuer, ClientID: r.ClientID, ClientSecret: string(secret),
 		Scopes: r.Scopes, TrustEmail: r.TrustEmail, Screen: true}
-	if p.normalize() != nil || screenIssuerProblem(p.Issuer) != nil || p.ClientSecret == "" {
+	if p.normalize() != nil || screenProblem(p) != nil || p.ClientSecret == "" {
 		return
 	}
 	r.provider, r.Secret = p, SecretSet
 }
 
-func screenIssuerProblem(issuer string) error {
-	if u, err := url.Parse(issuer); err != nil || u.Scheme != "https" {
+func screenProblem(p SSOProvider) error {
+	switch {
+	case p.ID == "" || p.ID[0] == '-':
+		return &SSOFieldError{".id: a provider saved on the screen starts with a letter or a digit"}
+	case len(p.Issuer) > maxSSOFieldBytes:
+		return &SSOFieldError{".issuer: want at most 512 characters"}
+	case len(p.ClientID) > maxSSOFieldBytes:
+		return &SSOFieldError{".client_id: want at most 512 characters"}
+	}
+	if u, err := url.Parse(p.Issuer); err != nil || u.Scheme != "https" {
 		return &SSOFieldError{".issuer: a provider saved on the screen needs an https URL"}
 	}
 	return nil
@@ -159,7 +168,7 @@ func (st *SSOStore) Put(ctx context.Context, tx SSOExecer, actor int64, in SSOIn
 	if err := p.normalize(); err != nil {
 		return false, false, &SSOFieldError{err.Error()}
 	}
-	if err := screenIssuerProblem(p.Issuer); err != nil {
+	if err := screenProblem(p); err != nil {
 		return false, false, err
 	}
 	var oldIssuer, oldClient string

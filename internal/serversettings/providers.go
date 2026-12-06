@@ -82,7 +82,7 @@ func (s *Service) RowProviders(ctx context.Context, cfg config.Config) ([]auth.S
 		return nil, nil
 	}
 	s.mu.Lock()
-	s.runningSSO = revisions(rows)
+	s.runningSSO, s.runningSSOURL = revisions(rows), cfg.PublicURL
 	s.mu.Unlock()
 	return auth.Usable(rows), nil
 }
@@ -98,7 +98,7 @@ func (s *Service) Providers(ctx context.Context) (ProviderList, error) {
 	}
 	publicURL := s.build(saved).cfg.PublicURL
 	s.mu.RLock()
-	running := maps.Clone(s.runningSSO)
+	running, runningURL := maps.Clone(s.runningSSO), s.runningSSOURL
 	s.mu.RUnlock()
 	out := ProviderList{Providers: []ProviderInfo{}, PinnedBy: s.pinnedProviders(), PublicURLSet: publicURL != ""}
 	for _, r := range rows {
@@ -112,7 +112,11 @@ func (s *Service) Providers(ctx context.Context) (ProviderList, error) {
 		}
 		out.Providers = append(out.Providers, info)
 	}
-	out.PendingRestart = out.PinnedBy == "" && !maps.Equal(revisions(rows), running)
+	wanted := map[string]string{}
+	if publicURL != "" {
+		wanted = revisions(rows)
+	}
+	out.PendingRestart = out.PinnedBy == "" && (!maps.Equal(wanted, running) || (len(running) > 0 && publicURL != runningURL))
 	return out, nil
 }
 

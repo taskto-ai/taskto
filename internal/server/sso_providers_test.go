@@ -216,13 +216,17 @@ func TestOnlyTheFieldsOfAProviderAreAccepted(t *testing.T) {
 		"no scope openid":       providerBody(map[string]any{"scopes": []string{"email"}}),
 		"an empty secret":       providerBody(map[string]any{"client_secret": ""}),
 		"a very long secret":    providerBody(map[string]any{"client_secret": strings.Repeat("x", 2000)}),
+		"an issuer over 512":    providerBody(map[string]any{"issuer": "https://auth.example.com/" + strings.Repeat("a", 600)}),
+		"a client id over 512":  providerBody(map[string]any{"client_id": strings.Repeat("c", 600)}),
 	} {
 		if code, got := s.browser(s.alice.cookie, http.MethodPut, path, body); code != http.StatusBadRequest || got["code"] != "server_setting_invalid" {
 			t.Errorf("%s: %d %v", name, code, got)
 		}
 	}
-	if code, got := s.browser(s.alice.cookie, http.MethodPut, providersPath(s.one, "Bad_ID"), providerBody(nil)); code != http.StatusBadRequest || got["code"] != "server_setting_invalid" {
-		t.Errorf("a bad id: %d %v", code, got)
+	for _, id := range []string{"Bad_ID", "-" + "idp"} {
+		if code, got := s.browser(s.alice.cookie, http.MethodPut, providersPath(s.one, id), providerBody(nil)); code != http.StatusBadRequest || got["code"] != "server_setting_invalid" {
+			t.Errorf("the id %q: %d %v", id, code, got)
+		}
 	}
 	if s.providerRows() != 0 || s.providerEvents() != 0 {
 		t.Fatalf("refused requests wrote %d rows and %d events", s.providerRows(), s.providerEvents())
@@ -291,9 +295,9 @@ func TestAProviderNeedsAPublicURLAndCanBeRemoved(t *testing.T) {
 
 func TestEachProviderEventNamesItsActorWorkspaceAndTarget(t *testing.T) {
 	s, _ := settingsStackWith(t, publicURLArgs)
-	id := "-" + "idp"
+	id := "0-" + "idp"
 	if code, got := s.browser(s.alice.cookie, http.MethodPut, providersPath(s.one, id), providerBody(nil)); code != http.StatusOK {
-		t.Fatalf("an id that starts with a dash: %d %v", code, got)
+		t.Fatalf("an id that ends in a dash form: %d %v", code, got)
 	}
 	if code, got := s.browser(s.alice.cookie, http.MethodDelete, providersPath(s.one, id), map[string]any{"password": fakePassword}); code != http.StatusOK {
 		t.Fatalf("%d %v", code, got)
@@ -304,8 +308,8 @@ func TestEachProviderEventNamesItsActorWorkspaceAndTarget(t *testing.T) {
 	}
 	defer func() { _ = rows.Close() }()
 	want := []struct{ action, details string }{
-		{"sso_provider_saved", `{"created":true,"provider":"-idp","secret_replaced":true}`},
-		{"sso_provider_removed", `{"provider":"-idp"}`},
+		{"sso_provider_saved", `{"created":true,"provider":"0-idp","secret_replaced":true}`},
+		{"sso_provider_removed", `{"provider":"0-idp"}`},
 	}
 	n := 0
 	for rows.Next() {
@@ -346,5 +350,34 @@ func TestChangingThePublicURLTakesThePasswordOnceProvidersAreConfigured(t *testi
 	}
 	if code, got := s.browser(s.alice.cookie, http.MethodPatch, settingsPath(s.one), withPassword(change)); code != http.StatusOK {
 		t.Fatalf("with the password: %d %v", code, got)
+	}
+}
+
+func TestProviderChangesNeedTheSecondStepOfAnOperatorWhoHasOne(t *testing.T) {
+	s, _ := settingsStackWith(t, publicURLArgs)
+	recovery := s.turnOnTwoFactor(s.alice)
+	path := providersPath(s.one, "idp")
+	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		for name, code := range map[string]any{"no code": nil, "an empty one": "", "a wrong one": "000000"} {
+			body := providerBody(nil)
+			if method == http.MethodDelete {
+				body = map[string]any{"password": fakePassword}
+			}
+			if code != nil {
+				body["code"] = code
+			}
+			if status, got := s.browser(s.alice.cookie, method, path, body); status != http.StatusForbidden || got["code"] != "wrong_two_factor_code" {
+				t.Errorf("%s with %s: %d %v", method, name, status, got)
+			}
+		}
+	}
+	if s.providerRows() != 0 || s.providerEvents() != 0 {
+		t.Fatalf("a refused code wrote %d rows and %d events", s.providerRows(), s.providerEvents())
+	}
+	if code, got := s.browser(s.alice.cookie, http.MethodPut, path, providerBody(map[string]any{"code": recovery[0]})); code != http.StatusOK {
+		t.Fatalf("a valid code: %d %v", code, got)
+	}
+	if code, got := s.browser(s.alice.cookie, http.MethodDelete, path, map[string]any{"password": fakePassword, "code": recovery[1]}); code != http.StatusOK {
+		t.Fatalf("a valid code to remove: %d %v", code, got)
 	}
 }

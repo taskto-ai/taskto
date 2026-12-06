@@ -350,3 +350,78 @@ func TestRowsAreNotCountedAsProvidersUnderAHostPinSoPasswordsStayOn(t *testing.T
 		t.Fatalf("with no pin: %+v %v", cfg, err)
 	}
 }
+
+func TestPendingRestartFollowsThePublicURLTheRunningCallbacksUse(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	boot := func() *Service {
+		s := w.service(host(t, nil, nil), "public_url")
+		cfg, err := s.Overlay(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.RowProviders(ctx, cfg); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	pending := func(s *Service) bool {
+		list, err := s.Providers(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list.PendingRestart
+	}
+	setup := w.service(host(t, nil, nil), "public_url")
+	if err := setup.Update(ctx, w.op, []Change{Set("public_url", "https://taskto.example.com")}); err != nil {
+		t.Fatal(err)
+	}
+	w.save(setup, "a", testSecret)
+
+	s := boot()
+	if pending(s) {
+		t.Fatal("pending right after the load")
+	}
+	w.exec(`UPDATE server_settings SET value = 'https://other.example.com' WHERE name = 'public_url'`)
+	if !pending(s) {
+		t.Error("a saved public URL that differs from the running callbacks' isn't pending")
+	}
+	w.exec(`UPDATE server_settings SET value = 'https://taskto.example.com' WHERE name = 'public_url'`)
+	if pending(s) {
+		t.Error("the URL back to the running one is still pending")
+	}
+	w.exec(`DELETE FROM server_settings WHERE name = 'public_url'`)
+	if !pending(s) {
+		t.Error("clearing the public URL stops the running providers at the next start and isn't pending")
+	}
+	withoutURL := boot()
+	if pending(withoutURL) {
+		t.Error("after a start with no public URL, nothing is left to load and the list is still pending")
+	}
+	w.exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('public_url', 'https://taskto.example.com', 'x')`)
+	if !pending(withoutURL) {
+		t.Error("setting the URL after a start without one needs a restart to activate the rows")
+	}
+}
+
+func TestChangingThePublicURLWithoutProofIsRefusedOnceAProviderIsSaved(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	s := w.service(host(t, nil, nil), "public_url")
+	if err := s.Update(ctx, w.op, []Change{Set("public_url", "https://taskto.example.com")}); err != nil {
+		t.Fatal(err)
+	}
+	w.save(s, "a", testSecret)
+	events := w.events()
+	refusal(t, s.Update(ctx, w.op, []Change{Set("public_url", "https://other.example.com")}), KindProof, "")
+	if w.events() != events {
+		t.Fatal("a refused change recorded an event")
+	}
+	var v string
+	if err := w.db.QueryRow(`SELECT value FROM server_settings WHERE name = 'public_url'`).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	if v != "https://taskto.example.com" {
+		t.Fatalf("the URL is now %q", v)
+	}
+}

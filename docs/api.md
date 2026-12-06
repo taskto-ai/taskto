@@ -6462,7 +6462,8 @@ a batch that holds one of them also carries, at the top level of the body:
   re-authentication has. Without it the answer is `400` `current_password_required`, a wrong one `403`
   `wrong_password`, and an operator whose account has no password `403` `reauth_unavailable`. A batch with one guarded setting is guarded as
   a whole and rolls back as a whole. A change to other settings needs none of these members, and they
-  are ignored for it.
+  are ignored for it, except `public_url`: once any sign-in provider is configured (a providers file, or one saved on the screen) it
+  takes the password (and `code`) too, checked against the providers in the write's transaction.
 - `confirm` is a fixed phrase the server compares, never the screen's word for it: `allow private network`
   when an egress policy would reach more than before (a move to `any`, a listed host name, or
   a private, loopback, link-local, metadata or other special address or range that the old policy
@@ -6551,7 +6552,7 @@ operator saved ([sso.md](sso.md#providers-saved-by-the-operator)); a provider in
 
 `client_secret` is `set` or `unusable` (it can't be opened: the row was changed outside the screen, or the server's key changed),
 never the value. `active` is whether the running server offers the provider; a saved change waits for a restart, and
-`pending_restart` says so (it also covers a removed provider and a replaced secret). `pinned_by` is `flag`, `env`, `file`
+`pending_restart` says so (it also covers a removed provider, a replaced secret and a change of the public URL the callbacks are built from). `pinned_by` is `flag`, `env`, `file`
 or `host` when the host names a providers file, or sets the setting to an empty value: the host's file is used, the rows do nothing and
 `PUT` and `DELETE` answer `409 server_setting_pinned`.
 
@@ -6566,10 +6567,11 @@ password `reauth_unavailable`.
  "client_secret": "…", "scopes": ["openid", "email"], "trust_email": false, "password": "…"}
 ```
 
-Only these members are accepted (`400 invalid_json` otherwise): there is no way to name a file or a variable for the secret, nor the providers file's path.
-`client_secret` is the literal secret, 1 to 1024 bytes without a line break; it may be left out only when the provider exists, its secret opens,
+Only these members are accepted, in a body of at most 64 KiB (`400 invalid_json` otherwise): there is no way to name a file or a variable for the secret, nor the providers file's path.
+`client_secret` is the literal secret, 1 to 1024 bytes without a line break or NUL (`400 server_setting_invalid` `secret_unusable`); it may be left out only when the provider exists, its secret opens,
 and its `issuer` and `client_id` are unchanged: otherwise `400 server_setting_invalid` `secret_required`. The rest follows the providers file's checks
-(`rejected`; the issuer must be `https` here), at most 16 providers (`too_big`), and the effective `public_url` must be set (`public_url`).
+(`rejected`; the issuer must be `https` here), and here the `id` starts with a letter or a digit, and the `issuer` and `client_id` are at most 512 characters each (`rejected`).
+At most 16 providers (`too_big`), and the effective `public_url` must be set (`public_url`).
 A removal or change that would leave passwords off with no provider that opens is `last_provider` or `combination`. Replies with the list above.
 
 ### `DELETE /api/workspaces/{workspace}/server-settings/sso-providers/{id}`

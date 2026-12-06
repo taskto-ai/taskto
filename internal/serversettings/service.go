@@ -65,6 +65,7 @@ type Service struct {
 	running        config.Config
 	runningSecrets map[string][]byte
 	runningSSO     map[string]string
+	runningSSOURL  string
 	prepares       []Prepare
 }
 

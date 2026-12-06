@@ -296,3 +296,50 @@ func TestAFailedExchangeOfAScreenProviderLogsNoSecret(t *testing.T) {
 		t.Fatalf("log: %s", logs.String())
 	}
 }
+
+func TestAScreenProviderIsRefusedWhatItsRowOrItsSignInAuditCouldNotHold(t *testing.T) {
+	st, _ := newStore(t)
+	long := strings.Repeat("a", 513)
+	for name, mutate := range map[string]func(*SSOInput){
+		"an issuer over 512 characters":   func(in *SSOInput) { in.Issuer = "https://idp.example/" + long },
+		"a client id over 512 characters": func(in *SSOInput) { in.ClientID = long },
+		"an id that starts with a dash":   func(in *SSOInput) { in.ID = "-idp" },
+	} {
+		in := input(secretOf(storeSecret))
+		mutate(&in)
+		_, _, err := put(t, st, in)
+		var field *SSOFieldError
+		if !errors.As(err, &field) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	okay := input(secretOf(storeSecret))
+	okay.ID, okay.ClientID = "0-idp", strings.Repeat("c", 512)
+	if _, _, err := put(t, st, okay); err != nil {
+		t.Fatalf("512 characters and an id that starts with a digit: %v", err)
+	}
+}
+
+func TestARowWhoseIDTheSignInAuditRefusesIsLeftOutAtStart(t *testing.T) {
+	st, e := newStore(t)
+	sealed, err := st.key.Seal([]byte(storeSecret), ssoSealAD("-idp", "https://idp.example/", "app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`INSERT INTO sso_providers (id, name, issuer, client_id, client_secret, scopes, trust_email, revision, updated_at)
+		VALUES ('-idp', 'Idp', 'https://idp.example/', 'app', ?, '["openid"]', 0, '00000000000000000000000000000000', 'x')`, sealed); err != nil {
+		t.Fatal(err)
+	}
+	if got := Usable(listRows(t, st)); len(got) != 0 {
+		t.Fatalf("a row that could never finish a sign-in is offered: %+v", got)
+	}
+}
+
+func listRows(t *testing.T, st *SSOStore) []SSORow {
+	t.Helper()
+	rows, err := st.List(context.Background(), st.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
