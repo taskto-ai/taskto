@@ -71,6 +71,10 @@ type statusReply struct {
 }
 
 func (s *Service) status(ctx context.Context, workspaceID int64) (statusReply, error) {
+	return s.statusWith(ctx, workspaceID, s.selected())
+}
+
+func (s *Service) statusWith(ctx context.Context, workspaceID int64, local Local) (statusReply, error) {
 	st, err := s.load(ctx, workspaceID)
 	if err != nil {
 		return statusReply{}, err
@@ -93,7 +97,6 @@ func (s *Service) status(ctx context.Context, workspaceID int64) (statusReply, e
 		_, installed := s.addons[a.ID]
 		reply.Addons = append(reply.Addons, addonReply{Addon: a, Installed: installed})
 	}
-	local := s.selected()
 	if local != nil {
 		reply.Local = &localReply{Model: local.Model(), LocalState: local.State()}
 	}
@@ -326,12 +329,13 @@ func (s *Service) handleWarm(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	if name, engine, err := s.engine(m.WorkspaceID, st); err == nil && name == EngineLocal {
+	selected := s.selected()
+	if name, engine, err := s.engineWith(m.WorkspaceID, st, selected); err == nil && name == EngineLocal {
 		if local, ok := engine.(Local); ok {
 			local.Warm()
 		}
 	}
-	reply, err := s.status(r.Context(), m.WorkspaceID)
+	reply, err := s.statusWith(r.Context(), m.WorkspaceID, selected)
 	if err != nil {
 		serverError(w, r, err)
 		return

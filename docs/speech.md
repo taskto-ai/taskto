@@ -38,7 +38,8 @@ goes through the egress policy of the workspace's provider endpoints
 the manifest names for that file (the release's own host and GitHub's asset host), so a pinned
 URL can't send the download anywhere else.
 
-- **From the screen.** An operator changes `speech_local` in Settings → Server unless the host pins it, and
+- **From the settings route.** An operator changes `speech_local` with `PATCH /api/workspaces/{workspace}/server-settings`
+  (the screen's own controls come later) unless the host pins it, and
   the save applies to the next request. It follows the same rules as the dictation model
   ([dictation.md](dictation.md#the-local-model-from-the-screen)): choosing `supertonic` starts the pinned,
   sha256-checked download once (the server keeps one engine for the voice for as long as it runs, so choosing

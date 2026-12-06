@@ -18,9 +18,11 @@ import (
 )
 
 type stubModel struct {
-	model string
-	mu    sync.Mutex
-	warms int
+	model     string
+	mu        sync.Mutex
+	warms     int
+	saw       func() string
+	savedWhen []string
 }
 
 func (m *stubModel) Model() string { return m.model }
@@ -30,6 +32,9 @@ func (m *stubModel) State() dictation.LocalState {
 func (m *stubModel) Warm() {
 	m.mu.Lock()
 	m.warms++
+	if m.saw != nil {
+		m.savedWhen = append(m.savedWhen, m.saw())
+	}
 	m.mu.Unlock()
 }
 func (m *stubModel) Credits() []dictation.Credit { return nil }
@@ -63,7 +68,13 @@ func TestASavedSpeechModelReachesTheRealServicesThroughTheRoute(t *testing.T) {
 			t.Fatal(err)
 		}
 		dictationSvc = dictation.New(dictation.Config{DB: sqlDB, Key: key, NewLocal: func(model string) (dictation.Local, error) {
-			made[model] = &stubModel{model: model}
+			made[model] = &stubModel{model: model, saw: func() string {
+				var saved sql.NullString
+				if err := sqlDB.QueryRow(`SELECT value FROM server_settings WHERE name = 'dictation_local'`).Scan(&saved); err != nil {
+					return err.Error()
+				}
+				return saved.String
+			}}
 			return made[model], nil
 		}})
 		speechSvc := speech.New(speech.Config{DB: sqlDB, Key: key, NewLocal: func(string) (speech.Engine, error) { return voice, nil }})
@@ -105,6 +116,12 @@ func TestASavedSpeechModelReachesTheRealServicesThroughTheRoute(t *testing.T) {
 	}
 	if made["parakeet-v3"] == nil || made["parakeet-v3"].warms != 1 || made["whistle"].warms != 1 {
 		t.Fatalf("a model saved with a guarded setting started %v downloads", made["parakeet-v3"])
+	}
+	if got := made["parakeet-v3"].savedWhen; len(got) != 1 || got[0] != "parakeet-v3" {
+		t.Fatalf("the download of a guarded save started when the committed row said %q", got)
+	}
+	if got := made["whistle"].savedWhen; len(got) != 1 || got[0] != "whistle" {
+		t.Fatalf("the download of a save started when the committed row said %q", got)
 	}
 	models, _ := listed("dictation_local")["models"].([]any)
 	if len(models) != 2 || models[0].(map[string]any)["model"] != "parakeet-v3" || models[1].(map[string]any)["model"] != "whistle" {

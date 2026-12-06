@@ -109,8 +109,8 @@ row in the manifest.
 
 ### The local model from the screen
 
-An operator changes `dictation_local` in Settings → Server (`PATCH /api/workspaces/{workspace}/server-settings`),
-unless the host pins it. The save applies at once: the next dictation uses the chosen model. The server keeps
+An operator changes `dictation_local` with `PATCH /api/workspaces/{workspace}/server-settings`
+(the screen's own controls come later), unless the host pins it. The save applies at once: the next dictation uses the chosen model. The server keeps
 **one engine per model** for as long as it runs, so choosing a model, `off`, and the model again, or saving an
 unrelated setting, never starts a second download: a download that is running goes on, and a model that is
 ready is not fetched again. Choosing a model that isn't downloaded starts the download from the committed

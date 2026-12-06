@@ -380,7 +380,8 @@ func TestTheListSaysEachSpeechModelsSizeAndStateAndNoOtherSettingDoes(t *testing
 	w := newWorld(t)
 	s := w.production(host(t, nil, nil))
 	info := []localmodel.Info{{Model: "whistle", SizeBytes: 16919407, State: "not_downloaded"}, {Model: "parakeet-v3", SizeBytes: 697, State: "ready"}}
-	s.BindLive(Consumers{Dictation: &fakeSelector{models: info}, Speech: &fakeSelector{}})
+	voice := []localmodel.Info{{Model: "supertonic", SizeBytes: 4242, State: "downloading", Progress: 0.5}}
+	s.BindLive(Consumers{Dictation: &fakeSelector{models: info}, Speech: &fakeSelector{models: voice}})
 	list, err := s.Settings(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -390,6 +391,10 @@ func TestTheListSaysEachSpeechModelsSizeAndStateAndNoOtherSettingDoes(t *testing
 		case "dictation_local":
 			if !reflect.DeepEqual(item.Models, info) {
 				t.Fatalf("models = %+v", item.Models)
+			}
+		case "speech_local":
+			if !reflect.DeepEqual(item.Models, voice) {
+				t.Fatalf("voice models = %+v", item.Models)
 			}
 		default:
 			if item.Models != nil {
@@ -432,6 +437,41 @@ func TestOnlyAChoiceTheScreenSavedIsResumedAtStart(t *testing.T) {
 		t.Fatal("a value the host pins, with a saved row under it, was resumed")
 	}
 	s.ResumeSaved(ctx, Consumers{})
+}
+
+func TestASavedVoiceIsResumedAtStartAndADefaultOneIsNot(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	s := w.production(host(t, nil, nil))
+	dictation, speech := &fakeSelector{}, &fakeSelector{}
+	consumers := Consumers{Dictation: dictation, Speech: speech}
+	s.ResumeSaved(ctx, consumers)
+	if speech.warms != 0 {
+		t.Fatal("a default voice was resumed")
+	}
+	if err := s.Update(ctx, w.op, []Change{Set("speech_local", "supertonic")}); err != nil {
+		t.Fatal(err)
+	}
+	s.ResumeSaved(ctx, consumers)
+	if speech.warms != 1 || dictation.warms != 0 {
+		t.Fatalf("a saved voice: %d voice and %d dictation resumed", speech.warms, dictation.warms)
+	}
+}
+
+func TestACommittedGuardedSaveReachesTheEnginesWhenTheRequestIsGone(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	if err := s.Update(context.Background(), w.op, []Change{Set("dictation_local", "whistle")}); err != nil {
+		t.Fatal(err)
+	}
+	dictation, speech := &fakeSelector{}, &fakeSelector{}
+	s.BindLive(Consumers{Dictation: dictation, Speech: speech})
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	s.publishSaved(gone, map[string]bool{"dictation_local": true})
+	if len(dictation.chosen) == 0 || dictation.chosen[len(dictation.chosen)-1] != "whistle" || dictation.warms != 1 {
+		t.Fatalf("the committed choice reached the engine as %v with %d downloads", dictation.chosen, dictation.warms)
+	}
 }
 
 func TestOnlyASaveOfAChoiceStartsItsDownload(t *testing.T) {

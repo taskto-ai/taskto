@@ -100,6 +100,7 @@ func (s *Service) publish(cfg config.Config, saved map[string]bool) {
 }
 
 func (s *Service) publishSaved(ctx context.Context, saved map[string]bool) {
+	ctx = context.WithoutCancel(ctx)
 	rows, err := loadRows(ctx, s.db)
 	if err != nil {
 		slog.ErrorContext(ctx, "server settings: reading the saved settings to publish them", "err", err)

@@ -189,7 +189,7 @@ func TestTheModelsListSaysTheirPinnedSizeAndState(t *testing.T) {
 	if got[0].SizeBytes != want || got[0].State != LocalNotDownloaded {
 		t.Fatalf("parakeet = %+v, want %d bytes not downloaded", got[0], want)
 	}
-	if got[1].State != LocalUnavailable || got[1].ErrorCode != apierr.CodeDictationLocalNoBuild || got[1].ErrorParams["platform"] != "plan9/mips" || got[1].SizeBytes != 0 {
+	if got[1].State != LocalUnavailable || got[1].ErrorCode != apierr.CodeDictationLocalNoBuild || got[1].ErrorParams["platform"] != "plan9/mips" || got[1].ErrorParams["model"] != got[1].Model || got[1].SizeBytes != 0 {
 		t.Fatalf("an unsupported build = %+v", got[1])
 	}
 	if len(f.hits) != 0 {
@@ -247,5 +247,45 @@ func TestTwoLocalModelsNeverRunTwoJobsAtOnce(t *testing.T) {
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("%s ran while another local job held the slot: %v", e.Model(), err)
 		}
+	}
+}
+
+type namedLocal struct {
+	*fakeLocal
+	model  string
+	onWarm func()
+}
+
+func (n *namedLocal) Model() string { return n.model }
+
+func (n *namedLocal) Warm() {
+	n.fakeLocal.Warm()
+	if n.onWarm != nil {
+		n.onWarm()
+	}
+}
+
+func TestTheWarmRouteAnswersForTheEngineItWarmed(t *testing.T) {
+	first := &namedLocal{fakeLocal: &fakeLocal{state: LocalState{State: LocalReady}}, model: "first"}
+	second := &namedLocal{fakeLocal: &fakeLocal{state: LocalState{State: LocalReady}}, model: "second"}
+	e := newEnv(t, nil, egress.Policy{}, func(c *Config) {
+		c.NewLocal = func(model string) (Local, error) {
+			if model == "second" {
+				return second, nil
+			}
+			return first, nil
+		}
+	})
+	e.svc.SetLocal("first")
+	first.onWarm = func() { e.svc.SetLocal("second") }
+	owner, ws := e.setup()
+	rec := owner.do(http.MethodPost, route(ws, "warm"), nil)
+	expect(t, rec, http.StatusOK)
+	reply := decode[statusReply](t, rec)
+	if first.warms != 1 || second.warms != 0 {
+		t.Fatalf("warms = %d and %d", first.warms, second.warms)
+	}
+	if reply.Local == nil || reply.Local.Model != "first" {
+		t.Fatalf("the reply is for %+v, the engine warmed was first", reply.Local)
 	}
 }
