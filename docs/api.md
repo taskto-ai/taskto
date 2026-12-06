@@ -6349,7 +6349,7 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `name` | the setting's config-file key (`smtp_host`); the name an [audit event](audit.md) uses |
 | `flag`, `env` | the flag and the environment variable, absent for the SMTP password |
 | `group` | `email`, `signin`, `limits`, `network` or `host`, the groups of the screen |
-| `value` | what the next start uses, as the config file would write it (`587` for an unset SMTP port, `365` for an unset audit retention, `2GiB` for an unset knowledge file size: the value the server falls back on, never blank). A secret is `set` or `not set` and never its value, here or anywhere else |
+| `value` | what the next start uses, as the config file would write it (`587` for an unset SMTP port, `365` for an unset audit retention, `2GiB` for an unset knowledge file size: the value the server falls back on). A value that is blank with the source `default` means the setting has no fixed value: it is off or unset (no SMTP host, no sign-in providers file), unlimited (the two storage quotas), or found when the server starts (the agent entry point next to the binary, Chromium on `PATH`, the CLI proxy's free loopback port and the URL built from it). A secret is `set` or `not set` and never its value, here or anywhere else |
 | `source` | `host` (a flag, environment variable or config-file line sets it: the host wins and the screen can't change it), `screen` (a value saved on the screen applies), or `default` |
 | `host_source` | with `host`, which one: `flag`, `env` or `file` |
 | `secret` | the value is sealed in the database and write-only |

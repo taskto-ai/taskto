@@ -2,6 +2,9 @@ package serversettings
 
 import (
 	"context"
+	"os"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -70,5 +73,37 @@ func TestAnUnsetPathOrThresholdShowsWhatTheConsumerWorksOut(t *testing.T) {
 	chosen := w.service(host(t, []string{"-kb-large-file-size", "10MiB"}, nil))
 	if got := find(t, chosen, "kb_large_file_size"); got.Value != "10MiB" || got.Source != SourceHost {
 		t.Errorf("a threshold the host sets: %+v", got)
+	}
+}
+
+func TestOnlyASettingWithNoFixedValueIsBlank(t *testing.T) {
+	w := newWorld(t)
+	s := w.service(host(t, nil, nil))
+	list, err := s.Settings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	noFixedValue := strings.Fields(`update_status_dir update_request_dir trusted_proxies sso_providers public_url smtp_host smtp_from
+		smtp_username smtp_password_file managed_oauth_url app_gallery_url app_gallery_key agent_providers cli_worker_socket config
+		storage_quota_workspace storage_quota_user agent_entry browser_chromium cli_proxy_listen cli_proxy_url`)
+	for _, item := range list.Settings {
+		if item.Secret || item.Source != SourceDefault {
+			continue
+		}
+		if blank := item.Value == ""; blank != slices.Contains(noFixedValue, item.Name) {
+			t.Errorf("%s: blank = %v, but it %s have no fixed value", item.Name, blank, map[bool]string{true: "should", false: "should not"}[!blank])
+		}
+	}
+}
+
+func TestTheApiDocSaysWhatABlankDefaultMeans(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/api.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phrase := range []string{"has no fixed value", "unlimited (the two storage quotas)", "found when the server starts"} {
+		if !strings.Contains(string(raw), phrase) {
+			t.Errorf("docs/api.md doesn't say %q", phrase)
+		}
 	}
 }
