@@ -31,3 +31,21 @@ func TestOnlyTheProviderEgressPoliciesHaveTheAgentRuntimesEntryLimit(t *testing.
 		}
 	}
 }
+
+func TestAReservedWordSpelledAsAHostNameIsNotAnEntryAndNeverBecomesAny(t *testing.T) {
+	for _, word := range []string{"any.", "ANY.", "any..", "public.", "Public."} {
+		for _, flag := range []string{"provider-egress-workspace", "provider-egress-personal", "smtp-egress"} {
+			c := Default()
+			if err := c.Set(flag, egressList(256)+","+word); err == nil {
+				t.Errorf("%s: %q was accepted", flag, word)
+			}
+		}
+	}
+	c := Default()
+	if err := c.Set("provider-egress-workspace", "public"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Set("provider-egress-workspace", egressList(256)+",any."); err == nil || c.ProviderEgressWorkspace != "public" {
+		t.Fatalf("a refused value left %q behind (%v)", c.ProviderEgressWorkspace, err)
+	}
+}

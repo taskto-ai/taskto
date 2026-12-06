@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -28,6 +29,12 @@ var Any = Policy{}
 func (p Policy) checks() bool { return p.restricted || p.exclusions != nil }
 
 const MaxProviderEntries = 256
+
+func (p Policy) RoundTrips() bool {
+	q, err := Parse(p.String())
+	return err == nil && q.restricted == p.restricted && q.public == p.public &&
+		slices.Equal(q.hosts, p.hosts) && slices.Equal(q.prefixes, p.prefixes)
+}
 
 func Parse(text string) (Policy, error) {
 	text = strings.TrimSpace(text)

@@ -756,25 +756,26 @@ func (c Config) Egress() (workspace, personal egress.Policy) {
 }
 
 func setEgress(field func(*Config) *string) func(*Config, string) error {
+	return setEgressUpTo(field, 0)
+}
+
+func setProviderEgress(field func(*Config) *string) func(*Config, string) error {
+	return setEgressUpTo(field, egress.MaxProviderEntries)
+}
+
+func setEgressUpTo(field func(*Config) *string, limit int) func(*Config, string) error {
 	return func(c *Config, v string) error {
 		p, err := egress.Parse(v)
 		if err != nil {
 			return fmt.Errorf("egress policy: %w", err)
 		}
+		if limit > 0 && len(p.Entries()) > limit {
+			return fmt.Errorf("egress policy: more than %d entries", limit)
+		}
+		if !p.RoundTrips() {
+			return fmt.Errorf("egress policy: %q can't be kept as written", v)
+		}
 		*field(c) = p.String()
-		return nil
-	}
-}
-
-func setProviderEgress(field func(*Config) *string) func(*Config, string) error {
-	set := setEgress(field)
-	return func(c *Config, v string) error {
-		if err := set(c, v); err != nil {
-			return err
-		}
-		if p, _ := egress.Parse(*field(c)); len(p.Entries()) > egress.MaxProviderEntries {
-			return fmt.Errorf("egress policy: more than %d entries", egress.MaxProviderEntries)
-		}
 		return nil
 	}
 }

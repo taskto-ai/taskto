@@ -477,3 +477,33 @@ func TestThePreviewSaysWhenATrustedPeerSentNoUsableChain(t *testing.T) {
 		t.Errorf("an untrusted peer: %+v %v", p, err)
 	}
 }
+
+func TestAReservedWordSpelledAsAHostNameIsRefusedAndTheSavedPolicyHolds(t *testing.T) {
+	w := newWorld(t)
+	s := w.service(host(t, nil, nil))
+	for _, name := range []string{"provider_egress_workspace", "provider_egress_personal"} {
+		if _, err := w.proven(s, w.op, Proof{}, Set(name, "public")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, events := w.rows(), w.events()
+	for _, name := range []string{"provider_egress_workspace", "provider_egress_personal"} {
+		list := make([]string, 256)
+		for i := range list {
+			list[i] = fmt.Sprintf("h%d.io", i)
+		}
+		_, err := w.proven(s, w.op, Proof{Confirm: EgressPhrase}, Set(name, strings.Join(list, ",")+",any."))
+		refusal(t, err, KindInvalid, ReasonRejected)
+	}
+	if w.rows() != rows || w.events() != events {
+		t.Fatal("a refused change wrote")
+	}
+	cfg, err := w.service(host(t, nil, nil)).Overlay(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, personal := cfg.Egress()
+	if workspace.IsAny() || personal.IsAny() || workspace.String() != "public" || personal.String() != "public" {
+		t.Fatalf("after the restart: %q %q", workspace, personal)
+	}
+}
