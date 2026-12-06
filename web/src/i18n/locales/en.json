@@ -2324,7 +2324,7 @@
         "search": "Search models",
         "noMatch": "No model matches.",
         "more": "Showing {shown} of {count}: search to narrow them down.",
-        "rest": "Models you don't tick can still be picked in a conversation.",
+        "rest": "Conversations offer the models you tick.",
         "context": "{tokens} context"
       },
       "answered": "Answered",

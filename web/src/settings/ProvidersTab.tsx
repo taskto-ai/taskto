@@ -229,11 +229,11 @@ function modelIDs(text: string): string[] {
   return [...new Set(text.split('\n').map((l) => l.trim()))].filter(Boolean)
 }
 
-function parseModels(text: string, before: Model[], listed: ListedModel[]): Model[] {
+function parseModels(text: string, before: Model[], listed: (id: string) => ListedModel | undefined): Model[] {
   return modelIDs(text).map((id) => {
     const kept = before.find((m) => m.id === id)
     if (kept) return kept
-    const found = listed.find((m) => m.id === id)
+    const found = listed(id)
     if (!found) return { id }
     const m: Model = { id, name: found.name }
     if (found.context_window) m.context_window = found.context_window
@@ -247,28 +247,49 @@ function toggled(text: string, id: string, on: boolean): string {
   return (on ? [...ids, id] : ids).join('\n')
 }
 
-function useListing(base: string, account: ProviderAccount | undefined) {
-  const [list, setList] = useState<ProviderModelList | null>(null)
+type Fetched = { inputs: string; list: ProviderModelList }
+
+const inputsOf = (baseURL: string, key: string) => `${baseURL}\n${key}`
+
+function useListing(base: string, account: ProviderAccount | undefined, baseURL: string, key: string) {
+  const [fetched, setFetched] = useState<Fetched | null>(null)
+  const [picked, setPicked] = useState<{ inputs: string; models: Map<string, ListedModel> } | null>(null)
   const action = useAction()
   const id = account?.id
+  const storedURL = account?.base_url ?? ''
   const run = action.run
   useEffect(() => {
-    if (id !== undefined) void run(async () => setList(await listedModels(base, id)))
-  }, [base, id, run])
-  const find = (baseURL: string, key: string) => {
+    if (id === undefined) return
+    void run(async () => {
+      const list = await listedModels(base, id)
+      if (list.fetched_at) setFetched({ inputs: inputsOf(storedURL, ''), list })
+    })
+  }, [base, id, storedURL, run])
+  const current = inputsOf(baseURL, key)
+  const list = fetched?.inputs === current ? fetched.list : null
+  const find = () => {
     const saved = account && baseURL === account.base_url && !key
     void action.run(async () =>
-      setList(
-        saved
+      setFetched({
+        inputs: current,
+        list: saved
           ? await refreshListedModels(base, account.id)
           : await previewListedModels(base, key ? { base_url: baseURL, api_key: key } : { base_url: baseURL }),
-      ),
+      }),
     )
   }
-  return {
-    listing: { list: list?.models.length || list?.fetched_at ? list : null, error: action.error, busy: action.busy },
-    find,
+  const pick = (model: string) => {
+    const found = list?.models.find((m) => m.id === model)
+    if (!found) return
+    setPicked((p) => {
+      const models = new Map(p?.inputs === current ? p.models : [])
+      models.set(found.id, found)
+      return { inputs: current, models }
+    })
   }
+  const meta = (model: string) =>
+    list?.models.find((m) => m.id === model) ?? (picked?.inputs === current ? picked.models.get(model) : undefined)
+  return { listing: { list, error: action.error, busy: action.busy }, find, pick, meta }
 }
 
 function AccountForm({
@@ -297,11 +318,11 @@ function AccountForm({
   const t = useT()
   const hasKey = account?.api_key === 'set'
   const formId = useId()
-  const { listing, find } = useListing(base, account)
+  const { listing, find, pick, meta } = useListing(base, account, form.base_url.trim(), form.api_key.trim())
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const models = parseModels(form.models, account?.models ?? [], listing.list?.models ?? [])
+    const models = parseModels(form.models, account?.models ?? [], meta)
     const key = form.api_key.trim()
     const body: Record<string, unknown> = {
       display_name: form.display_name.trim(),
@@ -403,8 +424,11 @@ function AccountForm({
         <ModelChooser
           listing={listing}
           chosen={modelIDs(form.models)}
-          onToggle={(id, on) => setForm((f) => ({ ...f, models: toggled(f.models, id, on) }))}
-          onFind={() => find(form.base_url.trim(), form.api_key.trim())}
+          onToggle={(id, on) => {
+            if (on) pick(id)
+            setForm((f) => ({ ...f, models: toggled(f.models, id, on) }))
+          }}
+          onFind={find}
           canFind={form.base_url.trim() !== ''}
         />
         <Field label={t('settings.providers.models')} hint={t('settings.providers.modelsHint')} required>

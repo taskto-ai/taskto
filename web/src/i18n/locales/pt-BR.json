@@ -2337,7 +2337,7 @@
         "search": "Pesquisar modelos",
         "noMatch": "Nenhum modelo corresponde.",
         "more": "Mostrando {shown} de {count}: pesquise para filtrar.",
-        "rest": "Os modelos que você não marcar ainda podem ser escolhidos numa conversa.",
+        "rest": "As conversas oferecem os modelos que você marcar.",
         "context": "contexto de {tokens}"
       },
       "modelsHint": "Um ID de modelo por linha, como o servidor o chama. Marcar um modelo acima o adiciona aqui.",
