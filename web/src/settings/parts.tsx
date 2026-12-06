@@ -1,5 +1,5 @@
 import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useState } from 'react'
-import { errorText } from '../api'
+import { ApiError, errorText } from '../api'
 import { format, useT } from '../i18n'
 import { useMounted } from '../mounted'
 import { sameSession } from '../session'
@@ -17,6 +17,7 @@ import { placeholders } from '../byPlace'
 export function useAction(labels?: ReadonlyMap<string, string>) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [code, setCode] = useState<string | undefined>(undefined)
   const named = useRef(labels)
   named.current = labels
   const mounted = useMounted()
@@ -24,12 +25,16 @@ export function useAction(labels?: ReadonlyMap<string, string>) {
     async (change: () => Promise<unknown>): Promise<boolean> => {
       setBusy(true)
       setError(null)
+      setCode(undefined)
       const same = sameSession()
       try {
         await change()
         return mounted.current && same()
       } catch (e) {
-        if (mounted.current && same()) setError(errorText(e, named.current))
+        if (mounted.current && same()) {
+          setError(errorText(e, named.current))
+          setCode(e instanceof ApiError ? e.code : undefined)
+        }
         return false
       } finally {
         if (mounted.current) setBusy(false)
@@ -37,7 +42,7 @@ export function useAction(labels?: ReadonlyMap<string, string>) {
     },
     [mounted],
   )
-  return { busy, error, run }
+  return { busy, error, code, run }
 }
 
 export function Alert({ error }: { error: string | null | undefined }) {

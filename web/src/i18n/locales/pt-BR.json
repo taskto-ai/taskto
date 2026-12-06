@@ -507,7 +507,9 @@
       "manage_roles": "Você não pode gerenciar os papéis deste app: isso exige o papel de criador."
     },
     "screen": {
-      "deleteQuestion": "Excluir este registro?"
+      "deleteQuestion": "Excluir este registro?",
+      "saved": "Salvo.",
+      "deleted": "Excluído."
     },
     "explorer": {
       "back": "Voltar aos registros",
@@ -2057,6 +2059,7 @@
       "intro": "O que os espaços deste workspace guardam: a base de conhecimento (documentos com o histórico e arquivos mantidos fora do git) e as fotos dos apps. Quem administra o servidor define os limites.",
       "workspace": "O workspace",
       "usedOf": "{used} de {limit}",
+      "total": "Total {used}",
       "usedNoLimit": "{used}, sem limite",
       "userQuota": "O espaço privado de cada membro pode guardar até {limit}.",
       "userNoQuota": "O espaço privado de um membro não tem limite.",

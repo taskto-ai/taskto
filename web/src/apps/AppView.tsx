@@ -1,7 +1,7 @@
 import { A2uiSurface, type ReactCatalogComponent } from '@a2ui/react/v0_9'
 import { MessageProcessor, STRICT_VALIDATION, type SurfaceModel } from '@a2ui/web_core/v0_9'
 import { setMarkdownRenderer } from '@a2ui/web_core/v0_9/basic_catalog'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { ApiError, type AppEffect, type DefinitionNeeds, errorText } from '../api'
 import { t as translate, useT } from '../i18n'
 import { applyUpdate, useUpdatePrompt } from '../pwa/update'
@@ -14,11 +14,12 @@ import { EffectPreview } from './AppEffects'
 import { appsCatalog, unsupportedBy } from './catalog'
 import { confirmedBy } from './confirmList'
 import { escapeText } from './escapeText'
-import { fieldLabels, keepLabelsLinked } from './labels'
+import { fieldLabels, keepLabelsLinked, markInvalid } from './labels'
 import { AppFilesContext } from './PhotoInput'
 import { pollSources, SOURCES_KEY, sourceSlots } from './sourcesPolling'
 import { SubmitCaptures, SubmitCapturesContext } from './submit'
 import { TextDictation, workspaceOf } from './TextDictation'
+import { recordsChanged, wroteRecords } from './wrote'
 import './AppLoading.css'
 import './AppView.css'
 import { sameLogin, steps } from '../session'
@@ -48,6 +49,17 @@ export function AppView({
   onAgentConsentRequired?: () => Promise<boolean>
 }) {
   const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState<{ text: string; n: number } | null>(null)
+  const [refusal, setRefusal] = useState<{ n: number; label?: string }>({ n: 0 })
+  const errorBox = useRef<HTMLDivElement>(null)
+  const savedBox = useRef<HTMLDivElement>(null)
+  const savedCount = useRef(0)
+  const errorId = useId()
+  const refuse = (text: string, label?: string, focus = true) => {
+    setSaved(null)
+    setError(text)
+    setRefusal((r) => ({ n: focus ? r.n + 1 : r.n, label }))
+  }
   const [simulated, setSimulated] = useState<AppEffect[] | null>(null)
   const onAgentConsentRequiredRef = useRef(onAgentConsentRequired)
   onAgentConsentRequiredRef.current = onAgentConsentRequired
@@ -82,6 +94,20 @@ export function AppView({
   }, [busy, section])
 
   useEffect(() => (section ? keepLabelsLinked(section) : undefined), [section])
+
+  const refusedAt = refusal.n
+  useEffect(() => {
+    if (refusedAt > 0) errorBox.current?.focus()
+  }, [refusedAt])
+
+  useEffect(() => {
+    if (!section || !error || !refusal.label) return
+    return markInvalid(section, refusal.label, errorId)
+  }, [section, error, refusal, errorId])
+
+  useEffect(() => {
+    if (saved) savedBox.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [saved])
 
   const startSurface = (surfaceId: string) => {
     let live = true
@@ -142,16 +168,19 @@ export function AppView({
     const run = (action: ActionPayload, asked: string[]) =>
       captures.current.once(action, async () => {
         const s = steps()
+        const login = sameLogin()
+        const asking = asksBefore(action)
         try {
           if (!live || !s.ok()) return
           const prepared = await captures.current.apply(action)
           if (!s.ok()) return
           if (prepared.block) {
-            setError(prepared.block)
+            refuse(prepared.block)
             return
           }
           const pressed = withRevision({ ...action, context: prepared.context ?? action.context })
           const at = ask()
+          const before = structuredClone(processor.model.surfacesMap.get(surfaceId)?.dataModel.get('/items'))
           const transport = transportRef.current
           const answer = await transport.act(pressed, asked).catch(async (e: unknown) => {
             const allow = onAgentConsentRequiredRef.current
@@ -163,6 +192,19 @@ export function AppView({
           if (!s.ok()) return
           apply(answer, at)
           setError(null)
+          const after = processor.model.surfacesMap.get(surfaceId)?.dataModel.get('/items')
+          const wrote =
+            login() &&
+            wroteRecords(answer) &&
+            recordsChanged(before, after, (pressed.context as { id?: unknown } | undefined)?.id)
+          setSaved(
+            wrote
+              ? {
+                  text: translate(asking ? 'apps.screen.deleted' : 'apps.screen.saved'),
+                  n: ++savedCount.current,
+                }
+              : null,
+          )
           setSimulated(transportRef.current.simulate ? await transportRef.current.simulate(pressed) : null)
           onActionRef.current?.()
         } catch (e) {
@@ -176,12 +218,11 @@ export function AppView({
             } catch {}
           }
           const open = processor.model.surfacesMap.get(surfaceId)
-          setError(
-            errorText(
-              e,
-              open ? fieldLabels(open.componentsModel.entries, (path) => open.dataModel.get(path)) : undefined,
-            ),
-          )
+          const labels = open
+            ? fieldLabels(open.componentsModel.entries, (path) => open.dataModel.get(path))
+            : undefined
+          const named = e instanceof ApiError ? e.params?.field : undefined
+          refuse(errorText(e, labels), typeof named === 'string' ? labels?.get(named) : undefined, login())
         }
       })
     let stopPolling = () => {}
@@ -231,7 +272,18 @@ export function AppView({
         ref={setSection}
       >
         <SurfaceSession key={reloadKey} surfaceId={surfaceId} start={startSurface} />
-        {error && <Notice tone="danger">{error}</Notice>}
+        {error && (
+          <div ref={errorBox} id={errorId} className="ui-app-error" tabIndex={-1}>
+            <Notice tone="danger">{error}</Notice>
+          </div>
+        )}
+        <div ref={savedBox} aria-live="polite">
+          {saved && (
+            <Notice key={saved.n} tone="success" live={false}>
+              {saved.text}
+            </Notice>
+          )}
+        </div>
         <AppFilesContext.Provider value={transport.files ?? null}>
           <SubmitCapturesContext.Provider value={captures.current}>
             {surface ? <A2uiSurface surface={surface} /> : !error && <AppLoading />}
