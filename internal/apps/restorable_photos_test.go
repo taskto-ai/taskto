@@ -321,3 +321,53 @@ func TestAFileIsDecidedAgainAfterItIsOpenedAndReleasesNothingIfTheRightWentMeanw
 		})
 	}
 }
+
+func TestAPurgeLandingWhileTheSecondDecisionRunsReleasesNothing(t *testing.T) {
+	d := newDeletedPhotos(t)
+	decided := 0
+	d.w.e.s.afterRowDecided = func() {
+		decided++
+		if decided != 2 {
+			return
+		}
+		d.w.at(day(91))
+		d.w.purge()
+	}
+	got := d.w.fetch(d.w.alice, d.s, d.a, d.alices, false)
+	if decided != 2 {
+		t.Fatalf("the decision was made %d times", decided)
+	}
+	expect(t, got, http.StatusNotFound)
+	if strings.Contains(got.Header().Get("Content-Type"), "image/") {
+		t.Fatalf("a refusal carried the file: %v", got.Header())
+	}
+	if len(d.w.files(d.s, d.a)) == 0 {
+		t.Fatal("the bytes were removed with the row: this test needs them still on disk")
+	}
+}
+
+func TestAnAppThatIsUnpublishedOrArchivedServesNoFileOfADeletedRecord(t *testing.T) {
+	cases := map[string]string{
+		"never published": `UPDATE apps SET live_release = NULL WHERE id = ?`,
+		"archived":        `UPDATE apps SET archived_at = '2026-01-01T00:00:00.000Z' WHERE id = ?`,
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			d := newDeletedPhotos(t)
+			w := d.w
+			expect(t, w.fetch(w.alice, d.s, d.a, d.alices, false), http.StatusOK)
+			if _, err := w.e.db.Exec(change, d.a.ID); err != nil {
+				t.Fatal(err)
+			}
+			for _, thumb := range []bool{false, true} {
+				expect(t, w.fetch(w.alice, d.s, d.a, d.alices, thumb), http.StatusNotFound)
+			}
+			if rec := w.restore(w.alice, d.s, d.a, d.alicesRow, nil); rec.Code == http.StatusOK {
+				t.Fatal("the restore was allowed")
+			}
+			if h := w.history(w.alice, d.s, d.a, d.alicesRow); h.Code == http.StatusOK && decode[History](t, h).Restorable {
+				t.Fatal("history says restorable")
+			}
+		})
+	}
+}

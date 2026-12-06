@@ -708,6 +708,13 @@ export type RecordVersion = {
   synthetic?: boolean
 }
 
+export type RecordHistory = {
+  record: AppRecord
+  history: RecordVersion[]
+  truncated: boolean
+  restorable: boolean
+}
+
 export type Comment = {
   id: number
   card_id: number

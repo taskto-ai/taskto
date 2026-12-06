@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ApiError, type AppField, type AppRecord, api, errorText, type RecordVersion } from '../api'
+import { ApiError, type AppField, api, errorText, type RecordHistory } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
@@ -22,7 +22,6 @@ import { SignatureField } from './SignaturePad'
 
 const RECORD_CONFLICT = 'app_record_conflict'
 
-type History = { record: AppRecord; history: RecordVersion[]; truncated: boolean; restorable: boolean }
 type Current = { revision: number; data: Record<string, unknown> }
 
 export function RecordDetail({
@@ -35,7 +34,6 @@ export function RecordDetail({
   release,
   deleted,
   canChange,
-  canRestore,
   onClose,
   onChanged,
   onUnsaved,
@@ -49,7 +47,6 @@ export function RecordDetail({
   release?: number
   deleted: boolean
   canChange: boolean
-  canRestore: boolean
   onClose: (how?: 'gone') => void
   onUnsaved?: (unsaved: boolean) => void
   onChanged: () => void
@@ -57,7 +54,7 @@ export function RecordDetail({
   const t = useT()
   const f = useFormat()
   const formId = useId()
-  const loaded = useLoad(() => api<History>(`${base}/records/${id}/history`), [base, id])
+  const loaded = useLoad(() => api<RecordHistory>(`${base}/records/${id}/history`), [base, id])
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState<Current | null>(null)
   const [busy, setBusy] = useState(false)
@@ -129,7 +126,7 @@ export function RecordDetail({
       return
     }
     try {
-      const now = await api<History>(`${base}/records/${id}/history`)
+      const now = await api<RecordHistory>(`${base}/records/${id}/history`)
       setConflict({ revision: now.record.revision, data: now.record.data })
     } catch {}
   }
@@ -207,7 +204,6 @@ export function RecordDetail({
     : []
 
   const mayRestore = !!record.deleted_at && !!loaded.data?.restorable
-  const restorable = mayRestore && canRestore
   const footer =
     editable && !conflict ? (
       <div className="ui-record-footer">
@@ -220,7 +216,7 @@ export function RecordDetail({
           </Button>
         )}
       </div>
-    ) : restorable ? (
+    ) : mayRestore ? (
       <div className="ui-record-footer">
         <Button
           variant="primary"

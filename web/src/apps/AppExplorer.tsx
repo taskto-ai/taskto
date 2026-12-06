@@ -60,7 +60,6 @@ export function AppExplorer({
   definition,
   release,
   canChange,
-  canRestore,
   onChanged,
   leaveRef,
 }: {
@@ -69,7 +68,6 @@ export function AppExplorer({
   definition: AppDefinition | undefined
   release?: number
   canChange: boolean
-  canRestore: boolean
   onChanged: () => void
   leaveRef?: { current: ((go: () => void) => void) | null }
 }) {
@@ -331,7 +329,6 @@ export function AppExplorer({
           release={release}
           deleted={deleted}
           canChange={canChange}
-          canRestore={canRestore}
           onClose={(how) => closeRecord(how, opening)}
           onChanged={changed}
           onUnsaved={(now) => {

@@ -40,9 +40,7 @@ function explore(definition: AppDefinition) {
   const calls = fakeFetch({
     [`GET ${base}/records/query`]: { body: { records: [rec], next_cursor: null, total: 1, aggregates: [] } },
   })
-  render(
-    <AppExplorer base={base} appId={9} definition={definition} release={3} canChange canRestore onChanged={() => {}} />,
-  )
+  render(<AppExplorer base={base} appId={9} definition={definition} release={3} canChange onChanged={() => {}} />)
   return calls
 }
 

@@ -316,6 +316,20 @@ test('the server’s answer, not the app’s coarse right, decides the Restore b
   expect(calls.some((c) => c.path.includes('/attachments/'))).toBe(false)
 })
 
+test('a person whose cached right is older than a grant still gets the Restore button from the server’s answer', async () => {
+  const gone = record(4, 3, { receipt: [photoId] }, deletedAt)
+  fakeFetch({
+    [`GET ${base}/records/query`]: () => ({ body: page([gone]) }),
+    [`GET ${base}/records/4/history`]: { body: { record: gone, history: [], truncated: false, restorable: true } },
+  })
+  renderRecords({ definition: receipts, access: { ...manager, modify_records: 'none' } })
+  openExplorer()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Deleted' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Open record 4' }))
+  await within(await screen.findByRole('region', { name: 'Record 4' })).findByRole('img')
+  expect(screen.getByRole('button', { name: 'Restore record 4' })).toBeTruthy()
+})
+
 test('a restorable answer held while another record is opened enables nothing in the new view', async () => {
   const first = record(4, 3, { receipt: [photoId] }, deletedAt)
   const second = record(5, 3, { receipt: [photoId] }, deletedAt)

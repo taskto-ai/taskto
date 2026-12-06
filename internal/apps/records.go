@@ -43,7 +43,7 @@ type Version struct {
 
 type History struct {
 	Record    Record    `json:"record"`
-	History   []Version `json:"history"`
+	History   []Version `json:"history" apitypes:"nonnull"`
 	Truncated bool      `json:"truncated"`
 
 	Restorable bool `json:"restorable"`
