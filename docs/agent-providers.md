@@ -165,13 +165,16 @@ directory `<data>/agent/`:
 - `providers.json` (mode 600): the operator's providers first, then every account, workspaces'
   before users'. Without an operator file, the scripted offline model comes first instead, so
   the sidecar's default model is never someone's account. Each account has the `egress` of
-  the server's egress policy for its scope (none for `any`).
+  the server's egress policy for its scope (none for `any`). An account's models are its own
+  `models`, then the rest of what its endpoint lists ([listed models](api.md#listed-models)),
+  so a conversation that picked one the account doesn't offer by default still runs.
 - `keys/<provider>.key` (mode 600, in a mode 700 directory): one file per account with a key,
   the only place it is ever decrypted. A key file that's no longer used (key removed, account
   deleted) is deleted.
 
 Every file is replaced in one rename. The server writes them before it starts the sidecar, and
-again after every change through the API, followed by a reload. If the sidecar doesn't answer
+again after every change through the API and every refresh of an endpoint's model list, followed
+by a reload. If the sidecar doesn't answer
 (it is starting or restarting), the server retries the reload in the background; a sidecar that
 restarts reads the current file anyway. If the sidecar refuses the file, the server logs it and
 the sidecar keeps its previous providers. An account whose key can't be decrypted (a replaced

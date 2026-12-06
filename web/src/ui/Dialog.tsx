@@ -16,6 +16,7 @@ export interface DialogProps {
   dismissible?: boolean
   closeOnOutsidePress?: boolean
   focusFirstField?: boolean
+  bare?: boolean
 }
 
 export function Dialog(props: DialogProps) {
@@ -66,6 +67,7 @@ function OpenDialog({
   dismissible = true,
   closeOnOutsidePress = false,
   focusFirstField = true,
+  bare = false,
 }: DialogProps) {
   const t = useT()
   const ref = useRef<HTMLDialogElement>(null)
@@ -151,6 +153,7 @@ function OpenDialog({
       ref={ref}
       className="ui-dialog"
       data-size={size}
+      data-bare={bare ? '' : undefined}
       role={role === 'alertdialog' ? 'alertdialog' : undefined}
       aria-labelledby={`${id}-title`}
       aria-describedby={description ? `${id}-description` : undefined}

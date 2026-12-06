@@ -344,3 +344,74 @@ test('a grant can be revoked after publishing a release without agent effects', 
   await screen.findByText('This app can no longer ask the agent.')
   expect(calls.some((c) => c.method === 'DELETE' && c.path === `${base}/agent-consent`)).toBe(true)
 })
+
+const phone = (on: boolean) =>
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: on && query === '(max-width: 48rem)',
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }))
+
+test('on a phone the ways to open the app elsewhere and the consent are one menu, and each still works', async () => {
+  phone(true)
+  const calls = fakeFetch({
+    [`GET ${base}`]: { body: app() },
+    [`GET ${base}/surface?release=1`]: { body: surface },
+    [`GET ${base}/effects`]: { body: { effects: [], active: 0, failed: 0 } },
+    [`GET ${base}/agent-consent`]: { body: { granted: true } },
+    [`DELETE ${base}/agent-consent`]: { status: 204 },
+    [`GET ${base}/records/query`]: { body: { records: [], next_cursor: null, total: 0, aggregates: [] } },
+  })
+  const popup = { closed: false, opener: {} as unknown, location: { href: '' }, focus: vi.fn() }
+  const open = vi.fn(() => popup)
+  vi.stubGlobal('open', open)
+  render(<LaunchedApp workspace={1} space={2} app={1} writable screen="home" />)
+  const heading = await screen.findByRole('heading', { level: 1, name: 'Expenses' })
+  const header = heading.closest('header') as HTMLElement
+  const more = await within(header).findByRole('button', { name: 'More actions' })
+  expect(within(header).queryByRole('button', { name: 'Open in a new window' })).toBeNull()
+  expect(within(header).queryByRole('link', { name: 'Open in a new tab' })).toBeNull()
+  expect(within(header).queryByRole('button', { name: 'Stop letting this app ask the agent' })).toBeNull()
+  expect(within(header).getByRole('button', { name: 'Records and history' })).toBeTruthy()
+  expect(within(header).getByRole('link', { name: 'Edit Expenses with AI' })).toBeTruthy()
+
+  fireEvent.click(more)
+  expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+    'Open in a new window',
+    'Open in a new tab',
+    'Stop letting this app ask the agent',
+  ])
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Open in a new window' }))
+  expect(open).toHaveBeenCalledWith('', 'taskto-app-2-1', 'popup,width=480,height=800')
+  expect(popup.location.href).toBe('/w/1/run/2-1-home')
+
+  fireEvent.click(await within(header).findByRole('button', { name: 'More actions' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Open in a new tab' }))
+  expect(open).toHaveBeenLastCalledWith('/w/1/run/2-1-home', '_blank', 'noopener,noreferrer')
+
+  fireEvent.click(await within(header).findByRole('button', { name: 'More actions' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Stop letting this app ask the agent' }))
+  await screen.findByText('This app can no longer ask the agent.')
+  expect(calls.some((c) => c.method === 'DELETE' && c.path === `${base}/agent-consent`)).toBe(true)
+})
+
+test('on a wide screen the header keeps its buttons, each with an icon', async () => {
+  phone(false)
+  serve()
+  render(<LaunchedApp workspace={1} space={2} app={1} writable />)
+  const heading = await screen.findByRole('heading', { level: 1, name: 'Expenses' })
+  const header = heading.closest('header') as HTMLElement
+  expect(within(header).queryByRole('button', { name: 'More actions' })).toBeNull()
+  const windowButton = await within(header).findByRole('button', { name: 'Open in a new window' })
+  const tab = within(header).getByRole('link', { name: 'Open in a new tab' })
+  for (const el of [windowButton, tab]) expect(el.querySelector('svg')).not.toBeNull()
+})
+
+test('an offline app has no menu of ways to open it on a phone', async () => {
+  phone(true)
+  serve({ archived_at: '2026-11-18T00:00:00.000Z' })
+  render(<LaunchedApp workspace={1} space={2} app={1} writable />)
+  await screen.findByText(/This app is offline/)
+  expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
+})

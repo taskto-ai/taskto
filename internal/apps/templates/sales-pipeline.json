@@ -92,7 +92,8 @@
         "name": "new",
         "root": "new-root",
         "components": [
-          { "id": "new-root", "component": "Column", "children": [ "new-heading", "new-title", "new-client", "new-contact", "new-value", "new-currency", "new-stage", "new-next_step", "new-next_step_on", "new-closed_on", "new-instalments", "new-instalments_paid", "new-notes", "new-save", "new-back" ] },
+          { "id": "new-root", "component": "Column", "children": [ "new-heading", "new-title", "new-client", "new-contact", "new-value", "new-currency", "new-stage", "new-next_step", "new-next_step_on", "new-closed_on", "new-instalments", "new-instalments_paid", "new-notes", "new-actions" ] },
+          { "id": "new-actions", "component": "Row", "children": [ "new-back", "new-save" ] },
           { "id": "new-heading", "component": "Text", "text": "New deal", "variant": "h2" },
           { "id": "new-title", "component": "TextField", "label": "Title", "value": { "path": "/draft/title" } },
           { "id": "new-client", "component": "TextField", "label": "Client", "value": { "path": "/draft/client" } },

@@ -313,6 +313,10 @@ var concepts = map[string]int{
 func newFakeEmbeddings(t testing.TB) *fakeEmbeddings {
 	f := &fakeEmbeddings{}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/models" {
+			http.Error(w, "no", http.StatusNotFound)
+			return
+		}
 		f.calls.Add(1)
 		f.mu.Lock()
 		block := f.block

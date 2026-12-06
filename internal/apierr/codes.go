@@ -316,6 +316,7 @@ const (
 	CodeEndpointKeyRefused         Code = "endpoint_key_refused"
 	CodeEndpointStatus             Code = "endpoint_status"
 	CodeEndpointNoModels           Code = "endpoint_no_models"
+	CodeProviderModelsRateLimited  Code = "provider_models_rate_limited"
 
 	CodeEgressRefused Code = "egress_refused"
 
