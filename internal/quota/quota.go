@@ -97,7 +97,19 @@ func New(db *sql.DB, limits Limits, files Files) *Service {
 	return &Service{db: db, limits: limits, files: files, held: map[int64]*held{}}
 }
 
-func (s *Service) Limits() Limits { return s.limits }
+func (s *Service) Limits() Limits {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.limits
+}
+
+func (s *Service) SetLimits(l Limits) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.limits = l
+}
+
+func over(limit, used, adding int64) bool { return limit > 0 && (used > limit || adding > limit-used) }
 
 type spaceRow struct {
 	id    int64
@@ -194,7 +206,7 @@ type held struct {
 }
 
 func (s *Service) Reserve(ctx context.Context, q Queryer, sp access.Space, adding int64) (*Reservation, error) {
-	if adding <= 0 || (s.limits.Workspace <= 0 && s.limits.User <= 0) {
+	if lim := s.Limits(); adding <= 0 || (lim.Workspace <= 0 && lim.User <= 0) {
 		return nil, nil
 	}
 	for range maxAttempts {
@@ -217,9 +229,9 @@ func (s *Service) Reserve(ctx context.Context, q Queryer, sp access.Space, addin
 		ownHeld := st.spaces[sp.ID]
 		var refused error
 		switch {
-		case private && s.limits.User > 0 && own+ownHeld+adding > s.limits.User:
+		case private && over(s.limits.User, own+ownHeld, adding):
 			refused = &Error{Scope: ScopeUser, Limit: s.limits.User, Used: own + ownHeld}
-		case s.limits.Workspace > 0 && total+st.total+adding > s.limits.Workspace:
+		case over(s.limits.Workspace, total+st.total, adding):
 			refused = &Error{Scope: ScopeWorkspace, Limit: s.limits.Workspace, Used: total + st.total}
 		}
 		if refused == nil {
@@ -317,6 +329,7 @@ type Report struct {
 }
 
 func (s *Service) Usage(ctx context.Context, workspaceID int64) (Report, error) {
+	lim := s.Limits()
 	spaces, err := s.spaces(ctx, s.db, workspaceID)
 	if err != nil {
 		return Report{}, err
@@ -325,9 +338,9 @@ func (s *Service) Usage(ctx context.Context, workspaceID int64) (Report, error) 
 	if err != nil {
 		return Report{}, err
 	}
-	rep := Report{Quota: s.limits, Spaces: []SpaceUsage{}}
+	rep := Report{Quota: lim, Spaces: []SpaceUsage{}}
 	for _, r := range spaces {
-		u, err := s.spaceUsage(workspaceID, r, photos[r.id])
+		u, err := s.spaceUsage(lim, workspaceID, r, photos[r.id])
 		if err != nil {
 			return Report{}, err
 		}
@@ -337,7 +350,7 @@ func (s *Service) Usage(ctx context.Context, workspaceID int64) (Report, error) 
 	return rep, nil
 }
 
-func (s *Service) spaceUsage(workspaceID int64, r spaceRow, photos int64) (SpaceUsage, error) {
+func (s *Service) spaceUsage(lim Limits, workspaceID int64, r spaceRow, photos int64) (SpaceUsage, error) {
 	v, un, err := s.knowledge(workspaceID, r.id)
 	if err != nil {
 		return SpaceUsage{}, err
@@ -347,12 +360,13 @@ func (s *Service) spaceUsage(workspaceID int64, r spaceRow, photos int64) (Space
 	if r.owner != nil {
 		o := *r.owner
 		u.Owner = &o
-		u.Limit = s.limits.User
+		u.Limit = lim.User
 	}
 	return u, nil
 }
 
 func (s *Service) Mine(ctx context.Context, workspaceID, userID int64) (SpaceUsage, bool, error) {
+	lim := s.Limits()
 	spaces, err := s.spaces(ctx, s.db, workspaceID)
 	if err != nil {
 		return SpaceUsage{}, false, err
@@ -363,7 +377,7 @@ func (s *Service) Mine(ctx context.Context, workspaceID, userID int64) (SpaceUsa
 	}
 	for _, r := range spaces {
 		if r.owner != nil && r.owner.ID == userID {
-			u, err := s.spaceUsage(workspaceID, r, photos[r.id])
+			u, err := s.spaceUsage(lim, workspaceID, r, photos[r.id])
 			if err != nil {
 				return SpaceUsage{}, false, err
 			}

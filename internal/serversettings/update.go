@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -31,13 +32,15 @@ const (
 type Reason string
 
 const (
-	ReasonDuplicate      Reason = "duplicate"
-	ReasonNUL            Reason = "nul"
-	ReasonControl        Reason = "control"
-	ReasonTooLong        Reason = "too_long"
-	ReasonSecretUnusable Reason = "secret_unusable"
-	ReasonRejected       Reason = "rejected"
-	ReasonCombination    Reason = "combination"
+	ReasonDuplicate       Reason = "duplicate"
+	ReasonNUL             Reason = "nul"
+	ReasonControl         Reason = "control"
+	ReasonTooLong         Reason = "too_long"
+	ReasonSecretUnusable  Reason = "secret_unusable"
+	ReasonRejected        Reason = "rejected"
+	ReasonCombination     Reason = "combination"
+	ReasonTooBig          Reason = "too_big"
+	ReasonShortensHistory Reason = "would_shorten_history"
 )
 
 type Error struct {
@@ -68,6 +71,8 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 }
 
 func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (List, error) {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return List{}, err
@@ -134,6 +139,9 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 	if after.invalid != nil {
 		return List{}, &Error{Kind: KindInvalid, Reason: ReasonCombination}
 	}
+	if largeFileThreshold(after.cfg) < largeFileThreshold(before.cfg) {
+		return List{}, &Error{Setting: "kb_large_file_size", Kind: KindInvalid, Reason: ReasonShortensHistory}
+	}
 	at := s.now().UTC().Format("2006-01-02T15:04:05Z")
 	for _, w := range writes {
 		if w.change.Value == nil {
@@ -167,6 +175,7 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 	if err := tx.Commit(); err != nil {
 		return List{}, err
 	}
+	s.publish(after.cfg)
 	return list, nil
 }
 
@@ -221,6 +230,9 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 	probe := s.host.Clone()
 	if err := probe.Set(d.Flag, v); err != nil {
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
+	}
+	if slices.Contains(sizeSettings, d.Name) && sizeSetting(probe, d.Name) > maxScreenBytes {
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonTooBig}
 	}
 	return d, nil
 }

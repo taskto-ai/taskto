@@ -35,7 +35,7 @@ func (s *Service) handleMine(w http.ResponseWriter, r *http.Request) {
 	reply := struct {
 		Quota Limits      `json:"quota"`
 		Space *SpaceUsage `json:"space"`
-	}{Quota: s.limits}
+	}{Quota: s.Limits()}
 	if ok {
 		reply.Space = &space
 	}

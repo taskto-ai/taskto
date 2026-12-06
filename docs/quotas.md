@@ -19,6 +19,12 @@ the same for every workspace and every member of the server; they are defaults t
 sets once, not settings admins change. A member who belongs to several workspaces has a
 private space in each, and each has the allowance.
 
+The operator can also change both from Settings → Server (`PATCH /api/workspaces/{workspace}/server-settings`,
+[install.md](install.md#server-settings-screen)), unless the host pins them with a flag, variable or config
+file line. A saved quota applies to the next write, with no restart; a request that was measuring a space when
+the save committed is checked against the new quota before it is let through. A quota saved from the screen is
+at most 1 PiB, and clearing it goes back to unlimited.
+
 A private space is bounded by both: the private quota for itself, and the workspace's for
 everything in the workspace, theirs included. A shared space is bounded by the workspace's.
 
@@ -66,8 +72,9 @@ A change that adds no content is never refused for a quota: deleting, moving and
 a document. A full space can always make room. (A document delete frees the bytes of an
 unversioned file at once, but not a versioned one's, whose history stays.)
 
-Lowering a quota below what a space already stores refuses new content there until it is
-under, and never removes or blocks anything it holds.
+Lowering a quota below what a space already stores, by the flag or from the screen, refuses new content there
+until it is under, and never removes or blocks anything it holds: reading, editing without growing, moving and
+deleting all still work.
 
 ## Seeing usage
 

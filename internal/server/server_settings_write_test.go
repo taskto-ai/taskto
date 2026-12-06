@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/audit/audittest"
+	"taskto.ai/taskto/internal/serversettings"
 )
 
 var writableSettings = []string{"smtp_password", "push_contact", "smtp_host", "smtp_from", "workspace_creation"}
@@ -132,8 +133,12 @@ func TestAnOperatorWhoLostTheRoleWhileTheRequestWaitedChangesNothing(t *testing.
 	}
 }
 
-func TestEverySettingIsRefusedWhileNoReleaseSwitchesOneOn(t *testing.T) {
-	s, _ := settingsStackWith(t, nil)
+func TestEverySettingNotSwitchedOnIsRefused(t *testing.T) {
+	s, _ := settingsStackFrom(t, nil, func([]serversettings.Descriptor) {})
+	switchedOn := map[string]bool{}
+	for _, d := range serversettings.Registry() {
+		switchedOn[d.Name] = d.Editable
+	}
 	_, list := s.browser(s.alice.cookie, http.MethodGet, settingsPath(s.one), nil)
 	items := list["settings"].([]any)
 	if len(items) < 50 {
@@ -141,6 +146,9 @@ func TestEverySettingIsRefusedWhileNoReleaseSwitchesOneOn(t *testing.T) {
 	}
 	for _, item := range items {
 		name := item.(map[string]any)["name"].(string)
+		if switchedOn[name] {
+			continue
+		}
 		for _, value := range []any{"x", nil} {
 			if code, body := s.patchSettings(s.alice.cookie, s.one, changes(name, value)); code != http.StatusConflict || body["code"] != "server_setting_not_editable" {
 				t.Errorf("%s = %v: %d %v", name, value, code, body)

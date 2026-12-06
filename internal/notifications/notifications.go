@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"net/http"
@@ -146,7 +147,7 @@ type Service struct {
 	key           *serverkey.Key
 	vapid         *vapidKey
 	client        *http.Client
-	contact       string
+	contact       atomic.Pointer[string]
 	egress        egress.Policy
 	clock         func() time.Time
 	mail          *mail.Service
@@ -170,20 +171,25 @@ func New(ctx context.Context, sqlDB *sql.DB, spaces *access.Checker, opts Option
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{db: sqlDB, access: spaces, key: opts.Key, vapid: vapid, client: opts.HTTPClient, contact: opts.Contact, clock: opts.Now, tidyEvery: tidyEvery, egress: egress.MustParse("public"), mail: opts.Mail, publicURL: strings.TrimRight(opts.PublicURL, "/")}
+	s := &Service{db: sqlDB, access: spaces, key: opts.Key, vapid: vapid, client: opts.HTTPClient, clock: opts.Now, tidyEvery: tidyEvery, egress: egress.MustParse("public"), mail: opts.Mail, publicURL: strings.TrimRight(opts.PublicURL, "/")}
 	if opts.Egress != nil {
 		s.egress = *opts.Egress
 	}
 	if s.client == nil {
 		s.client = s.egress.Client(sendTimeout)
 	}
-	if s.contact == "" {
-		s.contact = DefaultContact
-	}
+	s.SetContact(opts.Contact)
 	if s.clock == nil {
 		s.clock = time.Now
 	}
 	return s, nil
+}
+
+func (s *Service) SetContact(contact string) {
+	if contact == "" {
+		contact = DefaultContact
+	}
+	s.contact.Store(&contact)
 }
 
 func (s *Service) stamp(t time.Time) string { return t.UTC().Format(timeFormat) }

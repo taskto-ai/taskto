@@ -11,15 +11,18 @@ import (
 	"taskto.ai/taskto/internal/config"
 )
 
-func TestTheRegistryHasEverySettingOfTheHostAndNothingEditableYet(t *testing.T) {
+func TestTheRegistryHasEverySettingOfTheHostAndOnlyTheSwitchedOnOnesAreEditable(t *testing.T) {
 	var names []string
 	for _, d := range Registry() {
 		names = append(names, d.Name)
 		if d.Group == "" {
 			t.Errorf("%s has no group", d.Name)
 		}
-		if d.Editable {
-			t.Errorf("%s is editable though no slice has switched it on", d.Name)
+		if d.Editable != slices.Contains(screenSettings, d.Name) {
+			t.Errorf("%s is editable = %v, but the list of switched-on settings says otherwise", d.Name, d.Editable)
+		}
+		if d.Editable && d.RestartRequired == slices.Contains(liveSettings, d.Name) {
+			t.Errorf("%s: restart_required %v disagrees with the list of live settings", d.Name, d.RestartRequired)
 		}
 	}
 	var want []string
