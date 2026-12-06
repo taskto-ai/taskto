@@ -370,8 +370,9 @@ test('a setting that is not guarded sends no password', async () => {
 
 test('a change the server says widens access asks for its typed phrase and sends it with the next save', async () => {
   let asked = true
+  const wide = { ...guarded, name: 'provider_egress_workspace' }
   const calls = fakeFetch({
-    [get]: { body: { settings: [{ ...guarded, name: 'trusted_proxies', value: '' }] } },
+    [get]: { body: { settings: [{ ...wide, value: 'public' }] } },
     [patch]: () =>
       asked
         ? {
@@ -379,36 +380,53 @@ test('a change the server says widens access asks for its typed phrase and sends
             body: {
               error: 'x',
               code: 'server_setting_confirmation',
-              params: { reason: 'phrase', setting: 'trusted_proxies' },
+              params: { reason: 'phrase', setting: 'provider_egress_workspace' },
             },
           }
-        : {
-            body: {
-              settings: [
-                { ...guarded, name: 'trusted_proxies', value: '10.0.0.0/8', source: 'screen', pending_restart: true },
-              ],
-            },
-          },
+        : { body: { settings: [{ ...wide, value: 'any', source: 'screen', pending_restart: true }] } },
   })
   render(<ServerTab workspace={1} />)
-  await screen.findByText('Trusted proxies')
-  const row = edit('trusted_proxies')
+  await screen.findByText('Where workspace provider accounts may connect')
+  const row = edit('provider_egress_workspace')
   expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
-  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  typeInto(row, 'Where workspace provider accounts may connect', 'any')
   typeInto(row, 'Your password', 'pass-one')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await within(row).findByText('Type the confirmation phrase exactly as shown.')
-  expect(within(row).getByText('This change widens access. Type exactly: trust these addresses')).toBeTruthy()
+  expect(within(row).getByText('This change widens access. Type exactly: allow private network')).toBeTruthy()
   asked = false
-  typeInto(row, 'Confirmation phrase', 'trust these addresses')
+  typeInto(row, 'Confirmation phrase', 'allow private network')
   typeInto(row, 'Your password', 'pass-two')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await screen.findByText('Saved. It takes effect after the server restarts.')
   expect(bodies(calls)[1]).toEqual({
-    changes: [{ name: 'trusted_proxies', value: '10.0.0.0/8' }],
+    changes: [{ name: 'provider_egress_workspace', value: 'any' }],
     password: 'pass-two',
-    confirm: 'trust these addresses',
+    confirm: 'allow private network',
   })
+})
+
+test('an address or chain refusal shows its words and no phrase box, which could not settle it', async () => {
+  fakeFetch({
+    [get]: { body: { settings: [guarded] } },
+    [patch]: { status: 400, body: { error: 'x', code: 'server_setting_confirmation', params: { reason: 'address' } } },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Where personal provider accounts may connect')
+  const row = edit('provider_egress_personal')
+  typeInto(row, 'Where personal provider accounts may connect', 'public')
+  typeInto(row, 'Your password', 'p')
+  fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
+  await screen.findByRole('alert')
+  expect(row.textContent).toContain('The address the server would read for you changed')
+  expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
+})
+
+test('trusted proxies have no Edit button until the address preview is on the screen', async () => {
+  fakeFetch({ [get]: { body: { settings: [{ ...guarded, name: 'trusted_proxies', value: '' }] } } })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Trusted proxies')
+  expect(within(rowOf('trusted_proxies')).queryByRole('button', { name: /^Edit / })).toBeNull()
 })
 
 test('an egress policy asks for its own phrase', async () => {
@@ -763,4 +781,58 @@ test('a companion the host pins is not offered', async () => {
   await screen.findByText('SMTP server')
   const row = edit('smtp_host')
   expect(within(row).queryByLabelText('Email sender')).toBeNull()
+})
+
+test('a companion another save changed is not written back from an editor opened before it', async () => {
+  const calls = fakeFetch({
+    [get]: {
+      body: { settings: [setting({ value: 'old.example.org' }), setting({ name: 'smtp_from', value: 'a@b.example' })] },
+    },
+    [patch]: (call) => {
+      const first = (call.body as { changes: { name: string }[] }).changes[0]?.name === 'smtp_host'
+      return {
+        body: {
+          settings: [
+            setting({ value: 'new.example.org', source: 'screen' }),
+            setting({ name: 'smtp_from', value: first ? 'a@b.example' : 'c@d.example', source: 'screen' }),
+          ],
+        },
+      }
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('SMTP server')
+  const hostRow = edit('smtp_host')
+  const fromRow = edit('smtp_from')
+  typeInto(hostRow, 'SMTP server', 'new.example.org')
+  fireEvent.click(within(hostRow).getByRole('button', { name: 'Save' }))
+  await screen.findByText('Saved. It is in use now.')
+  typeInto(fromRow, 'Email sender', 'c@d.example')
+  fireEvent.click(within(fromRow).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(bodies(calls)).toHaveLength(2))
+  expect(bodies(calls)[1]).toEqual({ changes: [{ name: 'smtp_from', value: 'c@d.example' }] })
+})
+
+test('while one save is in flight an editor that was already open cannot save or clear', async () => {
+  let answer: (v: { body: unknown }) => void = () => {}
+  const calls = fakeFetch({
+    [get]: { body: { settings: [setting(), setting({ name: 'smtp_port', value: '587', source: 'screen' })] } },
+    [patch]: () =>
+      new Promise((done) => {
+        answer = done
+      }),
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('SMTP server')
+  const hostRow = edit('smtp_host')
+  const portRow = edit('smtp_port')
+  typeInto(hostRow, 'SMTP server', 'a.example')
+  typeInto(portRow, 'SMTP port', '465')
+  fireEvent.click(within(hostRow).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(bodies(calls)).toHaveLength(1))
+  expect((within(portRow).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((within(portRow).getByRole('button', { name: 'Use the default' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.submit(portRow.querySelector('form') as HTMLFormElement)
+  expect(bodies(calls)).toHaveLength(1)
+  await act(async () => answer({ body: { settings: [setting({ value: 'a.example' })] } }))
 })

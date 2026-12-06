@@ -16,6 +16,7 @@ import {
   COMPANIONS,
   groupOf,
   isSettingName,
+  NEEDS_PREVIEW,
   parseSize,
   SETTING_GROUPS,
   valueKind,
@@ -128,6 +129,7 @@ function SettingRow({
             setting={s}
             companions={companions}
             workspace={workspace}
+            locked={locked}
             onBusy={onBusy}
             onCancel={() => setOpen(false)}
             onSaved={(list, item) => {
@@ -143,7 +145,7 @@ function SettingRow({
         <Badge tone={SOURCE_TONE[s.source] ?? 'neutral'} className="server-setting-source">
           {sourceText(t, s)}
         </Badge>
-        {s.editable ? (
+        {s.editable && !NEEDS_PREVIEW.includes(s.name) ? (
           !open && (
             <Button
               ref={edit}

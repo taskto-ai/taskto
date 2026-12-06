@@ -131,8 +131,9 @@ export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
   smtp_password: ['smtp_username'],
 }
 
-export const phraseFor = (name: string): string =>
-  name === 'trusted_proxies' ? 'trust these addresses' : 'allow private network'
+export const PHRASE = 'allow private network'
+
+export const NEEDS_PREVIEW: readonly string[] = ['trusted_proxies']
 
 export const REAUTH_CODES: ReadonlySet<string> = new Set([
   'current_password_required',

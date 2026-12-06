@@ -19,7 +19,7 @@ import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
 import { useReauth } from './ComputersTab'
 import { Alert } from './parts'
-import { CHOICES, isSettingName, parseSize, phraseFor, REAUTH_CODES, valueKind } from './serverSettings'
+import { CHOICES, isSettingName, PHRASE, parseSize, REAUTH_CODES, valueKind } from './serverSettings'
 
 export function refusalText(e: unknown): string {
   if (e instanceof ApiError && (e.code === 'server_setting_invalid' || e.code === 'server_setting_confirmation')) {
@@ -32,7 +32,8 @@ export function refusalText(e: unknown): string {
 type Failure = { code?: string; text: string; setting?: string }
 
 const draftOf = (m: ServerSetting) => (m.secret ? '' : m.value)
-const changedIn = (m: ServerSetting, draft: string) => (m.secret ? draft !== '' : draft.trim() !== m.value)
+const changedIn = (m: ServerSetting, draft: string, opened: string) =>
+  m.secret ? draft !== '' : draft.trim() !== opened
 const clearable = (m: ServerSetting) => (m.secret ? m.value === 'set' : m.source === 'screen')
 const nameOf = (t: ReturnType<typeof useT>, m: ServerSetting) =>
   isSettingName(m.name) ? t(`settings.server.names.${m.name}`) : m.name
@@ -98,6 +99,7 @@ export function SettingEditor({
   setting: s,
   companions,
   workspace,
+  locked,
   onBusy,
   onSaved,
   onCancel,
@@ -105,6 +107,7 @@ export function SettingEditor({
   setting: ServerSetting
   companions: ServerSetting[]
   workspace: number
+  locked: boolean
   onBusy: (busy: boolean) => void
   onSaved: (list: ServerSettings, saved: ServerSetting | undefined) => void
   onCancel: () => void
@@ -119,6 +122,7 @@ export function SettingEditor({
   const [drafts, setDrafts] = useState<Record<string, string>>(() =>
     Object.fromEntries(members.map((m) => [m.name, draftOf(m)])),
   )
+  const [opened] = useState<Record<string, string>>(() => Object.fromEntries(members.map((m) => [m.name, draftOf(m)])))
   const [phrase, setPhrase] = useState('')
   const [askPhrase, setAskPhrase] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -130,12 +134,12 @@ export function SettingEditor({
   }, [])
 
   const send = async (clear: boolean) => {
-    if (inflight.current) return
+    if (inflight.current || locked) return
     inflight.current = true
     const mine = sameLogin()
     try {
       const changes = members
-        .filter((m) => (clear ? clearable(m) : changedIn(m, drafts[m.name] ?? '')))
+        .filter((m) => (clear ? clearable(m) : changedIn(m, drafts[m.name] ?? '', opened[m.name] ?? '')))
         .map((m) => ({
           name: m.name,
           value: clear ? null : m.secret ? (drafts[m.name] ?? '') : (drafts[m.name] ?? '').trim(),
@@ -170,7 +174,8 @@ export function SettingEditor({
       } catch (e) {
         if (mine() && mounted.current) {
           const code = e instanceof ApiError ? e.code : undefined
-          if (code === 'server_setting_confirmation') setAskPhrase(true)
+          if (code === 'server_setting_confirmation' && e instanceof ApiError && e.params?.reason === 'phrase')
+            setAskPhrase(true)
           setFailure({
             code,
             text: refusalText(e),
@@ -197,7 +202,7 @@ export function SettingEditor({
     atValue && (atValue.setting === m.name || (m === s && !members.some((x) => x.name === atValue.setting)))
       ? atValue.text
       : undefined
-  const changed = members.some((m) => changedIn(m, drafts[m.name] ?? ''))
+  const changed = members.some((m) => changedIn(m, drafts[m.name] ?? '', opened[m.name] ?? ''))
   const proven = !guarded || reauth.ready
   const canClear = members.some(clearable)
 
@@ -220,7 +225,7 @@ export function SettingEditor({
             {askPhrase && (
               <Field
                 label={t('settings.server.phraseLabel')}
-                hint={t('settings.server.phraseHint', { phrase: phraseFor(s.name) })}
+                hint={t('settings.server.phraseHint', { phrase: PHRASE })}
                 error={atPhrase ? failure?.text : undefined}
               >
                 <Input
@@ -232,15 +237,15 @@ export function SettingEditor({
                 />
               </Field>
             )}
-            {atPrompt && <Alert error={failure?.text} />}
+            {(atPrompt || (atPhrase && !askPhrase)) && <Alert error={failure?.text} />}
           </div>
         )}
         <div className="server-edit-actions">
-          <Button type="submit" variant="primary" loading={busy} disabled={!changed || !proven}>
+          <Button type="submit" variant="primary" loading={busy} disabled={!changed || !proven || locked}>
             {t('settings.server.save')}
           </Button>
           {canClear && (
-            <Button type="button" disabled={busy || !proven} onClick={() => void send(true)}>
+            <Button type="button" disabled={busy || !proven || locked} onClick={() => void send(true)}>
               {t(
                 members.some((m) => m.secret && clearable(m))
                   ? 'settings.server.clearSecret'
