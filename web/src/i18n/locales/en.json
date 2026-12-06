@@ -2844,6 +2844,7 @@
         "expires": "Expires",
         "fields": "Changed",
         "sealed": "Secret value",
+        "widened": "Widened access",
         "setting": "Setting",
         "from": "From",
         "kind": "Kind",
