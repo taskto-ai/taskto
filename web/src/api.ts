@@ -1353,6 +1353,24 @@ export type UpdateRequested = { requested_at: string }
 
 export const updatesPath = (workspace: number) => `${ws(workspace)}/updates`
 
+export type ServerSetting = {
+  name: string
+  flag?: string
+  env?: string
+  group: string
+  value: string
+  source: string
+  host_source?: string
+  secret: boolean
+  editable: boolean
+  restart_required: boolean
+  pending_restart: boolean
+  saved_ignored: boolean
+}
+export type ServerSettings = { settings: ServerSetting[] }
+
+export const serverSettingsPath = (workspace: number) => `${ws(workspace)}/server-settings`
+
 export type CLIWorkerStatus = {
   mode: string
   reachable: boolean

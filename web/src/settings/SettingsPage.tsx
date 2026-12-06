@@ -19,6 +19,7 @@ import { PasswordTab } from './PasswordTab'
 import { ProfileTab } from './ProfileTab'
 import { ProvidersTab } from './ProvidersTab'
 import { SearchTab } from './SearchTab'
+import { ServerTab } from './ServerTab'
 import { SessionsTab } from './SessionsTab'
 import { SkillsTab } from './SkillsTab'
 import { SpacesTab } from './SpacesTab'
@@ -50,11 +51,12 @@ type Tab =
   | 'tokens'
   | 'computers'
   | 'storage'
+  | 'server'
   | 'about'
 
 type Group = 'workspace' | 'you' | 'server'
 
-const TABS: { tab: Tab; label: Key; admin: boolean; group: Group }[] = [
+const TABS: { tab: Tab; label: Key; admin: boolean; group: Group; operator?: boolean }[] = [
   { tab: 'general', label: 'settings.tabs.general', admin: true, group: 'workspace' },
   { tab: 'members', label: 'settings.tabs.members', admin: true, group: 'workspace' },
   { tab: 'spaces', label: 'settings.tabs.spaces', admin: true, group: 'workspace' },
@@ -77,6 +79,7 @@ const TABS: { tab: Tab; label: Key; admin: boolean; group: Group }[] = [
   { tab: 'data', label: 'settings.tabs.data', admin: false, group: 'you' },
   { tab: 'tokens', label: 'settings.tabs.tokens', admin: false, group: 'you' },
   { tab: 'computers', label: 'settings.tabs.computers', admin: false, group: 'you' },
+  { tab: 'server', label: 'settings.tabs.server', admin: true, operator: true, group: 'server' },
   { tab: 'about', label: 'settings.tabs.about', admin: false, group: 'server' },
 ]
 
@@ -90,7 +93,12 @@ export function SettingsPage({ me, workspace, tab }: { me: Me; workspace: Worksp
   const t = useT()
   const go = useNavigate()
   const admin = workspace.role === 'admin'
-  const tabs = TABS.filter((x) => (admin || !x.admin) && (x.tab !== 'computers' || me.computers === true))
+  const tabs = TABS.filter(
+    (x) =>
+      (admin || !x.admin) &&
+      (!x.operator || me.is_operator === true) &&
+      (x.tab !== 'computers' || me.computers === true),
+  )
   const current = tabs.find((x) => x.tab === tab) ?? tabs[0]
   const href = (tab: Tab) => routePath({ workspace: workspace.id, section: 'settings', item: tab })
   return (
@@ -212,6 +220,8 @@ function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace 
       return <TokensTab workspace={workspace.id} />
     case 'computers':
       return <ComputersTab key={me.user.id} user={me.user.id} workspaces={me.workspaces} />
+    case 'server':
+      return <ServerTab workspace={workspace.id} />
     case 'about':
       return <AboutTab workspace={workspace.id} operator={workspace.role === 'admin' && me.is_operator === true} />
   }
