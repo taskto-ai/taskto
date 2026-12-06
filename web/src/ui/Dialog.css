@@ -65,7 +65,10 @@
   }
 
   .ui-dialog[data-bare] .ui-dialog-body {
-    padding-block-start: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-block-start: var(--space-4);
   }
 
   .ui-dialog-titles {

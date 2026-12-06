@@ -105,14 +105,35 @@ scenario(
     await box.fill('launch')
     await palette.getByRole('option', { name: /Launch plan number 10/ }).waitFor()
     for (let n = 0; n < 12; n++) await page.keyboard.press('ArrowDown')
-    const scrolled = await palette.evaluate((el) => el.querySelector('.ui-dialog-body').scrollTop)
-    assert.ok(scrolled > 0, 'the results did not scroll, so the check below proves nothing')
+    const scrolled = await palette.evaluate((el) => el.querySelector('.palette-list').scrollTop)
+    assert.ok(scrolled > 0, 'the results did not scroll, so the checks below prove nothing')
 
     const field = await box.boundingBox()
     const close = await palette.getByRole('button', { name: 'Close' }).boundingBox()
     assert.ok(
       field.y >= 0 && close.y >= field.y - 0.5 && close.y + close.height <= field.y + field.height + 0.5,
       `close is not in the field’s row after scrolling: ${JSON.stringify({ close, field })}`,
+    )
+    const hit = (at) =>
+      page.evaluate(
+        ({ x, y }) =>
+          document.elementFromPoint(x, y)?.closest('button, [role="option"], input')?.outerHTML.slice(0, 80),
+        at,
+      )
+    assert.match(
+      await hit({ x: close.x + close.width / 2, y: close.y + close.height / 2 }),
+      /Close/,
+      'a tap on Close lands on something else',
+    )
+
+    await page.keyboard.press('End')
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('ArrowUp')
+    const active = await palette.locator('[role="option"][aria-selected="true"]').boundingBox()
+    assert.match(
+      await hit({ x: active.x + active.width / 2, y: active.y + 12 }),
+      /role="option"/,
+      'the selected result is covered by another control',
     )
   },
   { touch: true },

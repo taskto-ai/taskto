@@ -232,26 +232,24 @@ export function Palette({
   return (
     <Dialog open bare onClose={close} size="md" title={<VisuallyHidden>{t('palette.title')}</VisuallyHidden>}>
       <div className="palette">
-        <div className="palette-field">
-          <Input
-            role="combobox"
-            aria-expanded={entries.length > 0}
-            aria-controls={listId}
-            aria-activedescendant={activeId}
-            aria-autocomplete="list"
-            aria-label={t('palette.title')}
-            placeholder={t('palette.placeholder')}
-            value={query}
-            maxLength={500}
-            className="palette-input"
-            data-autofocus
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={onKey}
-          />
-        </div>
+        <Input
+          role="combobox"
+          aria-expanded={entries.length > 0}
+          aria-controls={listId}
+          aria-activedescendant={activeId}
+          aria-autocomplete="list"
+          aria-label={t('palette.title')}
+          placeholder={t('palette.placeholder')}
+          value={query}
+          maxLength={500}
+          className="palette-input"
+          data-autofocus
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={onKey}
+        />
         {shownError && (
           <p className="palette-error" role="alert">
             {shownError}

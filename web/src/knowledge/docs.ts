@@ -22,18 +22,25 @@ export type Commit = {
 
 export type DefaultMessage = 'create' | 'update' | 'delete' | 'restore' | 'move'
 
+const FILE_NAME = /\.[A-Za-z0-9]+$/
+
 export function defaultMessage(message: string, path: string, change?: Commit['change']): DefaultMessage | null {
-  if (message === `Create ${path}`) return change && change !== 'create' ? null : 'create'
-  if (message === `Update ${path}`) return change && change !== 'update' ? null : 'update'
-  if (message === `Delete ${path}`) return change && change !== 'delete' ? null : 'delete'
+  if (message === `Create ${path}`) return change === 'create' ? 'create' : null
+  if (message === `Update ${path}`) return change === 'update' ? 'update' : null
+  if (message === `Delete ${path}`) return change === 'delete' ? 'delete' : null
+  const restored = `Restore ${path} from `
+  if (message.startsWith(restored) && /^[0-9a-f]{7}$/.test(message.slice(restored.length)))
+    return change === 'update' || change === 'create' ? 'restore' : null
+  const from = `Move ${path} to `
+  if (change === 'delete' && message.startsWith(from) && FILE_NAME.test(message.slice(from.length))) return 'move'
+  const to = ` to ${path}`
   if (
-    message.startsWith(`Restore ${path} from `) &&
-    /^[0-9a-f]{7}$/.test(message.slice(`Restore ${path} from `.length)) &&
-    (!change || change === 'update')
+    change === 'create' &&
+    message.startsWith('Move ') &&
+    message.endsWith(to) &&
+    FILE_NAME.test(message.slice('Move '.length, message.length - to.length))
   )
-    return 'restore'
-  if (change === 'delete' && message.startsWith(`Move ${path} to `)) return 'move'
-  if (change === 'create' && message.startsWith('Move ') && message.endsWith(` to ${path}`)) return 'move'
+    return 'move'
   return null
 }
 

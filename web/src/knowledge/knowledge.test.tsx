@@ -1467,6 +1467,15 @@ test('a version saved with the default message is titled by what happened, and a
     [`GET ${S}/history/notes/plan.md`]: {
       body: {
         commits: [
+          commit('e9', 9, 'Move notes/plan.md to the archive after approval', 'delete', V1),
+          commit('d9', 9, 'Create notes/plan.md', 'update', V1),
+          commit('d8', 8, 'Update notes/plan.md', 'create', V1),
+          commit('d7', 7, 'Delete notes/plan.md', 'update', V1),
+          commit('d6', 6, 'Restore notes/plan.md from 1a2b3c4', 'delete', V1),
+          commit('d5', 5, 'Move notes/old.md to notes/plan.md', 'update', V1),
+          commit('d4', 4, 'Move notes/plan.md to archive/plan.md', 'create', V1),
+          commit('d3', 3, 'Move the approved budget to notes/plan.md', 'create', V1),
+          commit('d2', 2, 'Restore notes/plan.md from a15103c', 'create', V1),
           commit('c9', 9, 'Move notes/plan.md to archive/plan.md after approval', 'update', V1),
           commit('c8', 8, 'Delete notes/plan.md', 'delete', V1),
           commit('c7', 7, 'Move notes/old.md to notes/plan.md', 'create', V1),
@@ -1489,6 +1498,15 @@ test('a version saved with the default message is titled by what happened, and a
     .getAllByRole('listitem')
     .map((row) => row.querySelector('[class*="title"]')?.textContent)
   expect(titles).toEqual([
+    'Move notes/plan.md to the archive after approval',
+    'Create notes/plan.md',
+    'Update notes/plan.md',
+    'Delete notes/plan.md',
+    'Restore notes/plan.md from 1a2b3c4',
+    'Move notes/old.md to notes/plan.md',
+    'Move notes/plan.md to archive/plan.md',
+    'Move the approved budget to notes/plan.md',
+    'Restored an earlier version',
     'Move notes/plan.md to archive/plan.md after approval',
     'Deleted',
     'Moved',
@@ -1499,9 +1517,6 @@ test('a version saved with the default message is titled by what happened, and a
     'Edited',
     'Created',
   ])
-  expect(history.textContent).not.toContain('Create notes/plan.md')
-  expect(history.textContent).not.toContain('Update notes/plan.md')
-  expect(history.textContent).not.toContain('1a2b3c4')
 })
 
 test('the restore question says in plain words what will happen', async () => {

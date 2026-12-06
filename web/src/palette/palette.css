@@ -1,18 +1,14 @@
 @layer screens {
   .palette {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: var(--space-3);
-  }
-
-  .palette-field {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: var(--z-sticky);
-    padding-block: var(--space-4) var(--space-1);
-    background: var(--color-surface);
+    flex: 1 1 auto;
+    min-block-size: 0;
   }
 
   .palette-input {
+    flex: none;
     padding-inline-end: calc(var(--control-md) + var(--space-3));
   }
 
@@ -20,6 +16,9 @@
     display: grid;
     gap: var(--space-3);
     align-content: start;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
   }
 
   .palette-group {
