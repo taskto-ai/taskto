@@ -169,6 +169,25 @@
       box-shadow var(--duration-fast) var(--ease-out);
   }
 
+  .ui-board-card-open.ui-button {
+    block-size: auto;
+    justify-content: stretch;
+    font-weight: inherit;
+    white-space: normal;
+  }
+
+  .ui-board-card-open.ui-button .ui-button-content {
+    display: grid;
+    inline-size: 100%;
+  }
+
+  .ui-board-card-open.ui-button .ui-button-label {
+    display: grid;
+    gap: var(--space-2);
+    overflow: visible;
+    text-overflow: clip;
+  }
+
   .ui-board-card-open:hover {
     border-color: var(--color-border-strong);
   }
