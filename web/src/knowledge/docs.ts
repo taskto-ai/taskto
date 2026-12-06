@@ -22,17 +22,18 @@ export type Commit = {
 
 export type DefaultMessage = 'create' | 'update' | 'delete' | 'restore' | 'move'
 
-export function defaultMessage(message: string, path: string): DefaultMessage | null {
-  if (message === `Create ${path}`) return 'create'
-  if (message === `Update ${path}`) return 'update'
-  if (message === `Delete ${path}`) return 'delete'
+export function defaultMessage(message: string, path: string, change?: Commit['change']): DefaultMessage | null {
+  if (message === `Create ${path}`) return change && change !== 'create' ? null : 'create'
+  if (message === `Update ${path}`) return change && change !== 'update' ? null : 'update'
+  if (message === `Delete ${path}`) return change && change !== 'delete' ? null : 'delete'
   if (
     message.startsWith(`Restore ${path} from `) &&
-    /^[0-9a-f]{7}$/.test(message.slice(`Restore ${path} from `.length))
+    /^[0-9a-f]{7}$/.test(message.slice(`Restore ${path} from `.length)) &&
+    (!change || change === 'update')
   )
     return 'restore'
-  if (message.startsWith(`Move ${path} to `) || (message.startsWith('Move ') && message.endsWith(` to ${path}`)))
-    return 'move'
+  if (change === 'delete' && message.startsWith(`Move ${path} to `)) return 'move'
+  if (change === 'create' && message.startsWith('Move ') && message.endsWith(` to ${path}`)) return 'move'
   return null
 }
 

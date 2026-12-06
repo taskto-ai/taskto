@@ -286,7 +286,7 @@ export function History({
                   })
                 : t('knowledge.history.by', { name: authorName(c.author, t), time: f.dateTime(c.time) })
               const changeLabel = t(c.change ? CHANGE_LABEL[c.change] : 'knowledge.history.changed')
-              const standard = c.message ? defaultMessage(c.message, current.path) : null
+              const standard = c.message ? defaultMessage(c.message, current.path, c.change) : null
               const removedVersion = !!c.version && !unversioned && !kept(c) && !isCurrent
               return (
                 <Row

@@ -1467,6 +1467,10 @@ test('a version saved with the default message is titled by what happened, and a
     [`GET ${S}/history/notes/plan.md`]: {
       body: {
         commits: [
+          commit('c9', 9, 'Move notes/plan.md to archive/plan.md after approval', 'update', V1),
+          commit('c8', 8, 'Delete notes/plan.md', 'delete', V1),
+          commit('c7', 7, 'Move notes/old.md to notes/plan.md', 'create', V1),
+          commit('c6', 6, 'Move notes/plan.md to archive/plan.md', 'delete', V1),
           commit('c5', 5, 'Update the plan numbers', 'update', V1),
           commit('c4', 4, 'Restore notes/plan.md from 1a2b3c4', 'update', V2),
           commit('c3', 3, 'Update notes/other.md', 'update', V3),
@@ -1485,6 +1489,10 @@ test('a version saved with the default message is titled by what happened, and a
     .getAllByRole('listitem')
     .map((row) => row.querySelector('[class*="title"]')?.textContent)
   expect(titles).toEqual([
+    'Move notes/plan.md to archive/plan.md after approval',
+    'Deleted',
+    'Moved',
+    'Moved',
     'Update the plan numbers',
     'Restored an earlier version',
     'Update notes/other.md',

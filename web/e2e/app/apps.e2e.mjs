@@ -163,6 +163,41 @@ scenario('a template is installed, published, and a record is added to it', asyn
   await page.getByText('Team lunch').waitFor()
 })
 
+scenario('a refused submit shows its error in view with focus, and a saved record says so', async (s) => {
+  const { page } = s
+  await setUp(s)
+  await page.setViewportSize({ width: 1280, height: 420 })
+  await installExpenseTracker(s)
+
+  await page.getByRole('button', { name: 'New expense' }).click()
+  await page.getByRole('textbox', { name: 'What was it for?' }).waitFor()
+  await page.getByRole('spinbutton', { name: 'Amount' }).waitFor()
+  await page.getByRole('button', { name: 'Save expense' }).scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: 'Save expense' }).click()
+
+  const alert = page.getByRole('alert')
+  await alert.waitFor()
+  assert.match(await alert.textContent(), /is required/)
+  await page.waitForFunction(() => document.activeElement?.classList.contains('ui-app-error'))
+  assert.ok(await alert.isVisible())
+  const box = await alert.boundingBox()
+  assert.ok(box.y >= 0 && box.y + box.height <= 420, `the error is out of view: ${JSON.stringify(box)}`)
+  const invalid = await page.locator('[aria-invalid="true"]').count()
+  assert.ok(invalid >= 1, 'no field is marked invalid')
+
+  await page.getByRole('textbox', { name: 'What was it for?' }).fill('Team lunch')
+  await page.getByLabel('Amount').fill('42')
+  await page.getByLabel('Date').fill('2026-11-20')
+  await page.getByRole('button', { name: 'Food', exact: true }).click()
+  await page.getByRole('button', { name: 'Save expense' }).click()
+  await page.getByText('Team lunch').waitFor()
+  const saved = page.locator('[aria-live="polite"]').filter({ hasText: 'Saved.' })
+  await saved.waitFor()
+  assert.ok(await saved.isVisible())
+  assert.equal(await page.getByRole('alert').count(), 0)
+  assert.equal(await page.locator('[aria-invalid="true"]').count(), 0)
+})
+
 async function reopenInWindow(page, window) {
   await window.waitForLoadState('load')
   await Promise.all([

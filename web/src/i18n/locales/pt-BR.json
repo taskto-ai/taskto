@@ -507,7 +507,9 @@
       "manage_roles": "Você não pode gerenciar os papéis deste app: isso exige o papel de criador."
     },
     "screen": {
-      "deleteQuestion": "Excluir este registro?"
+      "deleteQuestion": "Excluir este registro?",
+      "saved": "Salvo.",
+      "deleted": "Excluído."
     },
     "explorer": {
       "back": "Voltar aos registros",

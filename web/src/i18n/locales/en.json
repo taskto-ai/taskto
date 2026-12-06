@@ -500,7 +500,9 @@
       "manage_roles": "You can’t manage this app’s roles: that needs the builder role."
     },
     "screen": {
-      "deleteQuestion": "Delete this record?"
+      "deleteQuestion": "Delete this record?",
+      "saved": "Saved.",
+      "deleted": "Deleted."
     },
     "explorer": {
       "back": "Back to the records",

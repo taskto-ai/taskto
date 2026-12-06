@@ -65,7 +65,7 @@
   }
 
   .ui-dialog[data-bare] .ui-dialog-body {
-    padding-block-start: var(--space-4);
+    padding-block-start: 0;
   }
 
   .ui-dialog-titles {

@@ -79,3 +79,41 @@ scenario(
     )
   },
 )
+
+scenario(
+  'on a 320px phone the palette’s close button stays in the search field’s row while the results scroll',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((item) => item.kind === 'private')
+    const base = `/api/workspaces/1/spaces/${space.id}`
+    for (let n = 1; n <= 10; n++) {
+      const put = await context.request.fetch(`${base}/docs/notes/plan-${n}.md`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        data: `# Launch plan number ${n} with a title long enough to wrap over several lines\n\nShip the beta by Friday and tell everyone about launch ${n}.`,
+      })
+      assert.ok(put.ok(), `PUT ${n}: ${put.status()} ${await put.text()}`)
+    }
+
+    await page.setViewportSize({ width: 320, height: 480 })
+    await page.keyboard.press('Control+k')
+    const palette = page.getByRole('dialog', { name: 'Search', exact: true })
+    const box = palette.getByRole('combobox', { name: 'Search', exact: true })
+    await box.waitFor()
+    await box.fill('launch')
+    await palette.getByRole('option', { name: /Launch plan number 10/ }).waitFor()
+    for (let n = 0; n < 12; n++) await page.keyboard.press('ArrowDown')
+    const scrolled = await palette.evaluate((el) => el.querySelector('.ui-dialog-body').scrollTop)
+    assert.ok(scrolled > 0, 'the results did not scroll, so the check below proves nothing')
+
+    const field = await box.boundingBox()
+    const close = await palette.getByRole('button', { name: 'Close' }).boundingBox()
+    assert.ok(
+      field.y >= 0 && close.y >= field.y - 0.5 && close.y + close.height <= field.y + field.height + 0.5,
+      `close is not in the field’s row after scrolling: ${JSON.stringify({ close, field })}`,
+    )
+  },
+  { touch: true },
+)
