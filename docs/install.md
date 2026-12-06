@@ -446,7 +446,7 @@ The server can send email: the settings page's test message, the password reset 
 on the login page, the invitations an admin chooses to email, and the notifications that later
 features add. It is **off until the operator names an SMTP
 server**, and works the same for one person or a company: there is one SMTP server for the whole
-server, set here, never per workspace, and nothing in the database. Without it nothing changes:
+server, set here, never per workspace. Without it nothing changes:
 reset and invite links are still passed on by hand.
 
 **The links in a message are built on `public_url`** (`-public-url`, `TASKTO_PUBLIC_URL`: the
@@ -481,13 +481,22 @@ the payer sees a blank page), and `POST /hooks/*` once webhooks are used.
 | `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Settings → About, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
 | `update_request_dir` | `-update-request-dir`, `TASKTO_UPDATE_REQUEST_DIR` | The directory where Update now (Settings → About) puts its request for the host's updater to take, an absolute path. The one place of the updater's that the server writes: the Compose install mounts the updater's `request` directory there, read-write ([Update now](#update-now)); empty, the button says it is unavailable. |
 
-**The password is never a setting.** It is read from its file when the server starts, kept only in
+**The password comes from a file.** It is read from its file when the server starts, kept only in
 memory, and is never logged, never returned by the API (the settings page says only whether the
 server signs in) and never in an error. The two variables that name the account
 (`TASKTO_SMTP_USERNAME`, `TASKTO_SMTP_PASSWORD_FILE`) are removed from the server's environment
 once read, so the agent runtime and the CLI workers never inherit them. A file that is missing,
 unreadable or empty stops the server at startup, naming the file. Restart the server after
 changing any of these.
+
+This used to read "the password is never a setting", and the email settings "nothing in the
+database". Both were true while every setting of the server came from the host, which had no place
+to keep a secret: a password in a flag or an environment variable shows in process listings and
+shell history. The [server settings screen](#server-settings-screen) changes the premise: it has a
+table in the database, where a secret is sealed with `server.key`, as the push keys and the API
+keys already are, and is never read back out. The SMTP password is listed in its read API as `set` or `not
+set`. Nothing about email can be changed from the screen yet: the file stays the only way to give
+the password, and a file the host names always wins over anything saved later.
 
 With Compose, put the password in a file next to the project, mount it read-only, and set the
 variables in `.env`. The container runs as `65532`, so the file must be readable by that user:
@@ -674,6 +683,61 @@ What to know as the operator:
   turning it on again picks them up.
 - Stopping the server ends every computer's tunnel; a stop that cannot end them within the
   shutdown wait is reported as the other background work is, and keeps the data directory locked.
+
+### Server settings screen
+
+Every setting in the README's settings table is a flag, an environment variable or a config-file
+line. The server settings screen is meant to be where an operator sees them and, setting by setting
+as releases switch them on, changes them. **This release has the storage and the read API only**:
+the Settings → Server page and every route that saves a value come in later releases, and no
+setting can be changed from the screen yet. Only the server's operator (an admin of the workspace
+setup made) can read the list, with a login and never an access token, and nothing about it is per
+workspace:
+[`GET /api/workspaces/{workspace}/server-settings`](api.md#get-apiworkspacesworkspaceserver-settings)
+lists every setting with its value, where the value comes from and whether the screen could change
+it. The settings are in five groups: email and address, sign-in, limits and retention, network, and
+host. The README's table says, for each setting, whether the screen can change it: `yes`, `not
+yet`, or `never`.
+
+**The host wins.** A value set by a flag, an environment variable or the config file is pinned: the
+screen shows it as set on the host, with which of the three set it, and can't change it. A value
+saved on the screen applies only while nothing pins its setting, so an existing install behaves
+exactly as before, and an operator can lock a setting from the host. If the host pins a setting
+after a value was saved, the saved value stays in the database and does nothing.
+
+**The host still has to start by itself.** The server checks the host's own settings first, as it
+always did. A value saved on the screen is laid on top, and can't complete a host setting that needs
+it: `sso_providers` set by the host still needs a `public_url` set by the host.
+
+**A saved value can't stop the server from starting.** A value is checked as a start checks it when
+it is saved, and refused if it would stop one; a saved value that fails later (a release that
+retired an option, a host that now pins a setting it depended on) is ignored with a line in the log
+that names the setting and never its value, and the screen marks it. If the saved values together
+fail the checks, none of them is used.
+
+**A change waits for a restart** unless the setting says otherwise. The screen marks a setting
+whose saved value is not the one the running server uses until the server starts again, and a
+secret that was saved, replaced or cleared since the start in the same way.
+
+**Never changed from the screen**, whatever a later release does: `addr`, `data_dir`,
+`insecure_cookies`, the agent runtime's, CLI workers', CLI proxy's and browser's settings,
+`unsafe_privileged_agents`, the updater's two directories, the local models' caches, `addons_dir`
+and `config`. The screen can't change how the process starts, and nothing read before the database
+opens can come from it.
+
+**Secrets** are sealed with `server.key` in the `server_settings` table, bound to their name, so a
+backup needs the key as for the other sealed values. They are write-only: the screen can say
+that one is set, replace it or clear it, and no route, log line, error or audit event ever carries
+its value. A secret whose sealed value can't be opened (a restored database with another
+`server.key`) reads as not set.
+
+**Every change is an [audit event](audit.md)**, `server_setting_changed`, in the setup workspace:
+who, which setting and, for a setting whose values are numbers, sizes or words of a fixed list,
+the value before and after; for text a person types and for a secret, only that it changed.
+
+When a release switches a setting on, the part of the server that reads it is built after the saved
+values are laid over the host's, so the setting really applies; the settings that are read before
+the database opens can't be switched on.
 
 ## Models
 

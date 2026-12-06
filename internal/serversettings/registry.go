@@ -1,0 +1,110 @@
+package serversettings
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"taskto.ai/taskto/internal/config"
+)
+
+type Group string
+
+const (
+	GroupEmail   Group = "email"
+	GroupSignIn  Group = "signin"
+	GroupLimits  Group = "limits"
+	GroupNetwork Group = "network"
+	GroupHost    Group = "host"
+)
+
+type Descriptor struct {
+	Name            string
+	Flag            string
+	Env             string
+	Group           Group
+	Secret          bool
+	Closed          bool
+	Bootstrap       bool
+	Editable        bool
+	RestartRequired bool
+	ScreenOnly      bool
+	PinnedWith      string
+}
+
+var layout = []struct {
+	group Group
+	names string
+}{
+	{GroupEmail, "public_url push_contact smtp_host smtp_port smtp_security smtp_from smtp_username smtp_password_file"},
+	{GroupSignIn, "sso_providers disable_password_login workspace_creation"},
+	{GroupLimits, `kb_max_file_size kb_large_file_size kb_max_repo_size kb_max_unversioned_size storage_quota_workspace
+		storage_quota_user account_deletion_days search_vector_cache audit_retention app_deleted_retention`},
+	{GroupNetwork, `trusted_proxies provider_egress_workspace provider_egress_personal smtp_egress integration_egress
+		managed_oauth_url app_gallery_url app_gallery_key app_gallery_egress paired_computers`},
+}
+
+var closedValues = strings.Fields(`smtp_port smtp_security workspace_creation disable_password_login kb_max_file_size kb_large_file_size
+	kb_max_repo_size kb_max_unversioned_size storage_quota_workspace storage_quota_user account_deletion_days search_vector_cache
+	audit_retention app_deleted_retention paired_computers dictation_local speech_local`)
+
+func isBootstrap(flag string) bool {
+	switch flag {
+	case "addr", "data-dir", "insecure-cookies", "unsafe-privileged-agents", "addons-dir", "config", "dictation-cache", "speech-cache":
+		return true
+	}
+	for _, prefix := range []string{"agent", "cli-worker", "cli-proxy-", "browser"} {
+		if strings.HasPrefix(flag, prefix) {
+			return true
+		}
+	}
+	return strings.HasPrefix(flag, "update-") && strings.HasSuffix(flag, "-dir")
+}
+
+func Registry() []Descriptor {
+	groups := map[string]Group{}
+	for _, l := range layout {
+		for _, name := range strings.Fields(l.names) {
+			groups[name] = l.group
+		}
+	}
+	var out []Descriptor
+	for _, c := range config.Descriptors() {
+		name := c.Key
+		if c.Flag == "config" {
+			name = "config"
+		}
+		group, ok := groups[name]
+		if !ok {
+			group = GroupHost
+		}
+		out = append(out, Descriptor{Name: name, Flag: c.Flag, Env: c.Env, Group: group, Bootstrap: isBootstrap(c.Flag), Closed: slices.Contains(closedValues, name), RestartRequired: true})
+	}
+	return append(out, Descriptor{
+		Name: "smtp_password", Group: GroupEmail, Secret: true, ScreenOnly: true, PinnedWith: "smtp-password-file", RestartRequired: true,
+	})
+}
+
+func checkDescriptors(descs []Descriptor) error {
+	known := map[string]bool{}
+	for _, c := range config.Descriptors() {
+		known[c.Flag] = true
+	}
+	seen := map[string]bool{}
+	for _, d := range descs {
+		switch {
+		case d.Name == "" || seen[d.Name]:
+			return fmt.Errorf("serversettings: %q is empty or listed twice", d.Name)
+		case d.Bootstrap && d.Editable:
+			return fmt.Errorf("serversettings: %s is a bootstrap setting and can't be editable", d.Name)
+		case d.ScreenOnly && d.PinnedWith != "" && !known[d.PinnedWith]:
+			return fmt.Errorf("serversettings: %s is pinned with %q, which isn't a setting", d.Name, d.PinnedWith)
+		case !d.ScreenOnly && !known[d.Flag]:
+			return fmt.Errorf("serversettings: %s names %q, which isn't a setting", d.Name, d.Flag)
+		case d.Secret && !d.ScreenOnly:
+			return fmt.Errorf("serversettings: %s is a secret, which the host's settings can't be", d.Name)
+		}
+		seen[d.Name] = true
+	}
+	return nil
+}

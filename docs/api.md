@@ -6336,6 +6336,33 @@ directory). `boot` and `installation` are this server's, present only when the w
 handing over: what `taskto cli-worker trust-server -boot … -installation …` takes (Settings →
 About shows the command with both).
 
+### `GET /api/workspaces/{workspace}/server-settings`
+
+The server's settings and where each one's value comes from: [operators](#operators) only (an admin of
+a workspace someone made later gets `403` `operator_only`, a member `403` `admin_only`, an outsider
+`404`), with a browser session (an access token is `403` `token_refused`), and `Cache-Control:
+no-store`. It only reads. The reply is `{"settings": [...]}`, one entry for every row of the README's
+settings table, in the order of the server's flags, and the SMTP password, which has no flag:
+
+| Field | |
+|---|---|
+| `name` | the setting's config-file key (`smtp_host`); the name an [audit event](audit.md) uses |
+| `flag`, `env` | the flag and the environment variable, absent for the SMTP password |
+| `group` | `email`, `signin`, `limits`, `network` or `host`, the groups of the screen |
+| `value` | what the next start uses, as the config file would write it (`587` for an unset SMTP port, `365` for an unset audit retention). A secret is `set` or `not set` and never its value, here or anywhere else |
+| `source` | `host` (a flag, environment variable or config-file line sets it: the host wins and the screen can't change it), `screen` (a value saved on the screen applies), or `default` |
+| `host_source` | with `host`, which one: `flag`, `env` or `file` |
+| `secret` | the value is sealed in the database and write-only |
+| `editable` | the screen can change it now: the setting is one the screen may change, and the host doesn't pin it. Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
+| `restart_required` | a change takes effect when the server starts again |
+| `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret, one saved, replaced or cleared since the start |
+| `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then none is used), or a secret's sealed value can't be opened |
+
+A value saved on the screen is applied at the start only for a setting that is editable and that
+nothing pins; a row for any other setting does nothing. Saving a value is `Update` in
+`internal/serversettings` for now: all-or-nothing, with the whole combination checked as a start
+checks it, and no route changes one yet.
+
 ### `GET /api/workspaces/{workspace}/updates`
 
 [Operators](#operators) only (admins of the workspace the server's setup made; an admin of a

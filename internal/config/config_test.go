@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -33,9 +34,14 @@ func load(t *testing.T, args []string, vars map[string]string) Config {
 	return cfg
 }
 
+func unpinned(c Config) Config {
+	c.Pinned = nil
+	return c
+}
+
 func TestDefaults(t *testing.T) {
 	cfg := load(t, nil, nil)
-	if cfg != Default() {
+	if !reflect.DeepEqual(unpinned(cfg), Default()) {
 		t.Fatalf("cfg = %+v, want the defaults %+v", cfg, Default())
 	}
 	if cfg.InsecureCookies {
@@ -99,7 +105,7 @@ agent_providers = "/file/providers.json"
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := load(t, tt.args, tt.env); got != tt.want {
+			if got := load(t, tt.args, tt.env); !reflect.DeepEqual(unpinned(got), tt.want) {
 				t.Fatalf("got %+v, want %+v", got, tt.want)
 			}
 		})
@@ -845,5 +851,63 @@ func TestPairedComputersFromTheConfigFile(t *testing.T) {
 		if _, err := Load([]string{"-config", writeConfig(t, bad)}, env(nil), io.Discard); err == nil {
 			t.Errorf("%s was accepted", bad)
 		}
+	}
+}
+
+func TestEverySourceThatSetsASettingPinsIt(t *testing.T) {
+	file := writeConfig(t, "smtp_host = \"file.example.org\"\nsmtp_from = \"a@example.org\"\nkb_max_file_size = \"5MiB\"\naccount_deletion_days = \"30\"\n")
+	cfg := load(t,
+		[]string{"-config", file, "-smtp-from", "b@example.org", "-audit-retention", "off"},
+		map[string]string{"TASKTO_SMTP_FROM": "env@example.org", "TASKTO_KB_MAX_FILE_SIZE": "9MiB", "TASKTO_PUSH_CONTACT": "", "TASKTO_APP_DELETED_RETENTION": "30"},
+	)
+	want := map[string]string{
+		"config": PinnedByFlag, "smtp-host": PinnedByFile, "smtp-from": PinnedByFlag, "kb-max-file-size": PinnedByEnv,
+		"account-deletion-days": PinnedByFile, "audit-retention": PinnedByFlag, "app-deleted-retention": PinnedByEnv,
+	}
+	for flag, by := range want {
+		if got := cfg.PinnedBy(flag); got != by {
+			t.Errorf("%s is pinned by %q, want %q", flag, got, by)
+		}
+	}
+	for _, flag := range []string{"push-contact", "smtp-port", "addr", "storage-quota-user"} {
+		if got := cfg.PinnedBy(flag); got != "" {
+			t.Errorf("%s is pinned by %q though nothing set it (an empty variable doesn't)", flag, got)
+		}
+	}
+}
+
+func TestAFlagGivenEmptyPinsAndAnEnvConfigFilePins(t *testing.T) {
+	cfg := load(t, []string{"-smtp-host="}, nil)
+	if cfg.PinnedBy("smtp-host") != PinnedByFlag {
+		t.Fatalf("an empty flag is still given: pinned by %q", cfg.PinnedBy("smtp-host"))
+	}
+	file := writeConfig(t, `addr = ":1"`)
+	if got := load(t, nil, map[string]string{"TASKTO_CONFIG": file}).PinnedBy("config"); got != PinnedByEnv {
+		t.Fatalf("config from the environment is pinned by %q", got)
+	}
+}
+
+func TestValueSetAndValidateShareStartupsChecks(t *testing.T) {
+	cfg := Default()
+	if v, ok := cfg.Value("smtp-port"); !ok || v != "587" {
+		t.Fatalf("the default port shows %q, %v: the number a start would use", v, ok)
+	}
+	if v, _ := cfg.Value("audit-retention"); v != "365" {
+		t.Fatalf("the default audit retention shows %q", v)
+	}
+	if err := cfg.Set("smtp-port", "70000"); err == nil {
+		t.Fatal("a port that stops a start was accepted")
+	}
+	if err := cfg.Set("nonsense", "1"); err == nil {
+		t.Fatal("an unknown setting was accepted")
+	}
+	if err := cfg.Set("smtp-host", "smtp.example.org"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(&cfg); err == nil {
+		t.Fatal("an SMTP host without a sender passed the checks of a start")
+	}
+	if v, ok := cfg.Value("config"); !ok || v != "" {
+		t.Fatalf("config shows %q, %v", v, ok)
 	}
 }

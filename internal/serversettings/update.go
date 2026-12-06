@@ -1,0 +1,202 @@
+package serversettings
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"unicode"
+
+	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/auth"
+)
+
+const (
+	maxValueBytes  = 4096
+	maxSecretBytes = 1024
+)
+
+var ErrNotOperator = errors.New("only the server's operator may change the server's settings")
+
+type Kind string
+
+const (
+	KindUnknown     Kind = "unknown"
+	KindNotEditable Kind = "not_editable"
+	KindPinned      Kind = "pinned"
+	KindInvalid     Kind = "invalid"
+)
+
+type Error struct {
+	Setting string
+	Kind    Kind
+	Reason  string
+}
+
+func (e *Error) Error() string {
+	if e.Reason == "" {
+		return fmt.Sprintf("server setting %q: %s", e.Setting, e.Kind)
+	}
+	return fmt.Sprintf("server setting %q: %s: %s", e.Setting, e.Kind, e.Reason)
+}
+
+type Change struct {
+	Name  string
+	Value *string
+}
+
+func Set(name, value string) Change { return Change{Name: name, Value: &value} }
+
+func Clear(name string) Change { return Change{Name: name} }
+
+func (s *Service) Update(ctx context.Context, actor int64, changes []Change) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := s.requireOperator(ctx, tx, actor); err != nil {
+		return err
+	}
+	var setup int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE is_setup = 1`).Scan(&setup); err != nil {
+		return err
+	}
+	rows, err := loadRows(ctx, tx)
+	if err != nil {
+		return err
+	}
+	before := s.build(rows)
+	next := make(map[string]row, len(rows))
+	for name, r := range rows {
+		next[name] = r
+	}
+	byName := map[string]Descriptor{}
+	for _, d := range s.descs {
+		byName[d.Name] = d
+	}
+	type write struct {
+		d      Descriptor
+		change Change
+		sealed []byte
+	}
+	var writes []write
+	seen := map[string]bool{}
+	for _, c := range changes {
+		d, err := s.checkChange(c, byName, seen)
+		if err != nil {
+			return err
+		}
+		w := write{d: d, change: c}
+		_, exists := rows[c.Name]
+		switch {
+		case c.Value == nil && !exists:
+			continue
+		case c.Value == nil:
+			delete(next, c.Name)
+		case d.Secret:
+			if w.sealed, err = s.key.Seal([]byte(*c.Value), sealAD(c.Name)); err != nil {
+				return err
+			}
+			next[c.Name] = row{sealed: w.sealed}
+		default:
+			if exists && rows[c.Name].value != nil && *rows[c.Name].value == *c.Value {
+				continue
+			}
+			v := *c.Value
+			next[c.Name] = row{value: &v}
+		}
+		writes = append(writes, w)
+	}
+	after := s.build(next)
+	if after.invalid != nil {
+		return &Error{Kind: KindInvalid, Reason: after.invalid.Error()}
+	}
+	at := s.now().UTC().Format("2006-01-02T15:04:05Z")
+	for _, w := range writes {
+		if w.change.Value == nil {
+			_, err = tx.ExecContext(ctx, `DELETE FROM server_settings WHERE name = ?`, w.d.Name)
+		} else if w.d.Secret {
+			_, err = tx.ExecContext(ctx, `INSERT INTO server_settings (name, value, sealed, updated_by, updated_at) VALUES (?, NULL, ?, ?, ?)
+				ON CONFLICT (name) DO UPDATE SET value = NULL, sealed = excluded.sealed, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+				w.d.Name, w.sealed, actor, at)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO server_settings (name, value, sealed, updated_by, updated_at) VALUES (?, ?, NULL, ?, ?)
+				ON CONFLICT (name) DO UPDATE SET value = excluded.value, sealed = NULL, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+				w.d.Name, *w.change.Value, actor, at)
+		}
+		if err != nil {
+			return err
+		}
+		details := audit.Details{"setting": w.d.Name, "sealed": w.d.Secret}
+		if w.d.Closed {
+			details["from"], _ = before.cfg.Value(w.d.Flag)
+			details["to"], _ = after.cfg.Value(w.d.Flag)
+		}
+		err = audit.Record(ctx, tx, audit.Event{
+			Workspace: setup, Actor: actor, Action: audit.ServerSettingChanged,
+			TargetType: audit.TargetWorkspace, Target: setup, Details: details,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Service) requireOperator(ctx context.Context, tx *sql.Tx, actor int64) error {
+	operator, err := auth.IsOperatorIn(ctx, tx, actor)
+	if err != nil {
+		return err
+	}
+	var disabled bool
+	err = tx.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL FROM users WHERE id = ?`, actor).Scan(&disabled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotOperator
+	}
+	if err != nil {
+		return err
+	}
+	if !operator || disabled {
+		return ErrNotOperator
+	}
+	return nil
+}
+
+func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[string]bool) (Descriptor, error) {
+	d, ok := byName[c.Name]
+	switch {
+	case !ok:
+		return d, &Error{Setting: c.Name, Kind: KindUnknown}
+	case seen[c.Name]:
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: "given twice"}
+	case !s.editable(d):
+		return d, &Error{Setting: c.Name, Kind: KindNotEditable}
+	case s.pinnedBy(d) != "":
+		return d, &Error{Setting: c.Name, Kind: KindPinned}
+	}
+	seen[c.Name] = true
+	if c.Value == nil {
+		return d, nil
+	}
+	v := *c.Value
+	switch {
+	case strings.ContainsRune(v, 0):
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: "contains a NUL"}
+	case d.Secret && (v == "" || len(v) > maxSecretBytes || strings.ContainsAny(v, "\r\n")):
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: "not a usable secret"}
+	case len(v) > maxValueBytes:
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: "too long"}
+	case d.Secret:
+		return d, nil
+	case strings.ContainsFunc(v, unicode.IsControl):
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: "contains a control character"}
+	}
+	probe := s.host.Clone()
+	if err := probe.Set(d.Flag, v); err != nil {
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: err.Error()}
+	}
+	return d, nil
+}

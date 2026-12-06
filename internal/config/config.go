@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	netmail "net/mail"
 	"net/netip"
@@ -91,6 +92,62 @@ type Config struct {
 
 	ConfigFile  string
 	ShowVersion bool
+
+	Pinned map[string]string
+}
+
+const (
+	PinnedByFile = "file"
+	PinnedByEnv  = "env"
+	PinnedByFlag = "flag"
+)
+
+func (c Config) PinnedBy(flag string) string { return c.Pinned[flag] }
+
+func (c *Config) pin(flag, by string) {
+	if c.Pinned == nil {
+		c.Pinned = map[string]string{}
+	}
+	c.Pinned[flag] = by
+}
+
+func (c Config) Clone() Config {
+	c.Pinned = maps.Clone(c.Pinned)
+	return c
+}
+
+type Descriptor struct {
+	Flag, Env, Key, Usage string
+	Bool                  bool
+}
+
+func Descriptors() []Descriptor {
+	out := make([]Descriptor, 0, len(settings)+1)
+	for _, s := range settings {
+		out = append(out, Descriptor{Flag: s.flag, Env: s.env, Key: s.key, Usage: s.usage, Bool: s.isBool})
+	}
+	return append(out, Descriptor{Flag: "config", Env: "TASKTO_CONFIG", Usage: "config file to read"})
+}
+
+func (c Config) Value(flag string) (string, bool) {
+	if flag == "config" {
+		return c.ConfigFile, true
+	}
+	for _, s := range settings {
+		if s.flag == flag {
+			return s.get(c), true
+		}
+	}
+	return "", false
+}
+
+func (c *Config) Set(flag, value string) error {
+	for _, s := range settings {
+		if s.flag == flag {
+			return s.set(c, value)
+		}
+	}
+	return fmt.Errorf("%q is not a setting", flag)
 }
 
 func Default() Config {
@@ -219,12 +276,7 @@ var settings = []setting{
 	{
 		flag: "smtp-port", env: "TASKTO_SMTP_PORT", key: "smtp_port",
 		usage: "the SMTP server's port (default 587 with starttls, 465 with tls, 25 with none)",
-		get: func(c Config) string {
-			if c.SMTPPort == 0 {
-				return ""
-			}
-			return strconv.Itoa(c.SMTPPort)
-		},
+		get:   func(c Config) string { return strconv.Itoa(c.SMTPPortNumber()) },
 		set: func(c *Config, v string) error {
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 1 || n > 65535 {
@@ -439,7 +491,7 @@ var settings = []setting{
 		usage: "days a deleted account is kept, switched off and cancellable by an operator, before everything it owned alone is purged, from 1 to 365 (default 14)",
 		get: func(c Config) string {
 			if c.AccountDeletionDays == 0 {
-				return ""
+				return "14"
 			}
 			return strconv.Itoa(c.AccountDeletionDays)
 		},
@@ -520,7 +572,7 @@ var settings = []setting{
 			case c.AuditRetentionDays < 0:
 				return "off"
 			case c.AuditRetentionDays == 0:
-				return ""
+				return strconv.Itoa(int(audit.DefaultRetention / (24 * time.Hour)))
 			}
 			return strconv.Itoa(c.AuditRetentionDays)
 		},
@@ -545,7 +597,7 @@ var settings = []setting{
 			case c.AppDeletedRetentionDays < 0:
 				return "off"
 			case c.AppDeletedRetentionDays == 0:
-				return ""
+				return "90"
 			}
 			return strconv.Itoa(c.AppDeletedRetentionDays)
 		},
@@ -806,8 +858,10 @@ func Load(args []string, getenv func(string) string, output io.Writer) (Config, 
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
 
 	cfg.ConfigFile = *configFile
-	if cfg.ConfigFile == "" {
-		cfg.ConfigFile = getenv("TASKTO_CONFIG")
+	if cfg.ConfigFile != "" {
+		cfg.pin("config", PinnedByFlag)
+	} else if cfg.ConfigFile = getenv("TASKTO_CONFIG"); cfg.ConfigFile != "" {
+		cfg.pin("config", PinnedByEnv)
 	}
 	if cfg.ConfigFile != "" {
 		if err := readFile(&cfg, cfg.ConfigFile); err != nil {
@@ -820,6 +874,7 @@ func Load(args []string, getenv func(string) string, output io.Writer) (Config, 
 			if err := s.set(&cfg, v); err != nil {
 				return Config{}, fmt.Errorf("%s: %w", s.env, err)
 			}
+			cfg.pin(s.flag, PinnedByEnv)
 		}
 	}
 
@@ -828,69 +883,76 @@ func Load(args []string, getenv func(string) string, output io.Writer) (Config, 
 			if err := s.set(&cfg, flags[i].value); err != nil {
 				return Config{}, fmt.Errorf("-%s: %w", s.flag, err)
 			}
+			cfg.pin(s.flag, PinnedByFlag)
 		}
 	}
+	if err := Validate(&cfg); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
 
+func Validate(cfg *Config) error {
 	if cfg.Addr == "" {
-		return Config{}, errors.New("config: the listen address is empty")
+		return errors.New("config: the listen address is empty")
 	}
 	if cfg.DataDir == "" {
-		return Config{}, errors.New("config: the data directory is empty")
+		return errors.New("config: the data directory is empty")
 	}
 	if cfg.CLIWorkers == "container" && cfg.CLIWorkerSocket == "" {
-		return Config{}, errors.New("config: -cli-workers container needs -cli-worker-socket")
+		return errors.New("config: -cli-workers container needs -cli-worker-socket")
 	}
 	if cfg.CLIProxyURL != "" {
 		u, err := url.Parse(cfg.CLIProxyURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-			return Config{}, errors.New("config: -cli-proxy-url must be an http or https address without a path, such as http://taskto:8081")
+			return errors.New("config: -cli-proxy-url must be an http or https address without a path, such as http://taskto:8081")
 		}
 	}
 	if cfg.CLIProxyURL != "" && cfg.CLIProxyListen == "" {
-		return Config{}, errors.New("config: -cli-proxy-url needs -cli-proxy-listen, where the proxy listens")
+		return errors.New("config: -cli-proxy-url needs -cli-proxy-listen, where the proxy listens")
 	}
 	if path, ok := strings.CutPrefix(cfg.CLIProxyListen, "unix:"); ok {
 		switch {
 		case cfg.CLIWorkers != "container":
-			return Config{}, errors.New("config: -cli-proxy-listen unix: is for -cli-workers container, whose worker relays the socket to the CLIs")
+			return errors.New("config: -cli-proxy-listen unix: is for -cli-workers container, whose worker relays the socket to the CLIs")
 		case !filepath.IsAbs(path) || filepath.Clean(path) != path:
-			return Config{}, errors.New("config: -cli-proxy-listen unix: needs an absolute path, such as unix:/run/taskto-cli/proxy/proxy.sock")
+			return errors.New("config: -cli-proxy-listen unix: needs an absolute path, such as unix:/run/taskto-cli/proxy/proxy.sock")
 		case ResolveSocketPath(cfg.CLIWorkerSocket) == ResolveSocketPath(HomeSocketBeside(path)):
-			return Config{}, fmt.Errorf("config: -cli-worker-socket can't be %s in the proxy socket's directory: the home connection's socket is there", HomeSocketName)
+			return fmt.Errorf("config: -cli-worker-socket can't be %s in the proxy socket's directory: the home connection's socket is there", HomeSocketName)
 		case cfg.PairedComputers && cfg.Browser && filepath.Base(path) == HomeSocketName:
-			return Config{}, fmt.Errorf("config: -cli-proxy-listen unix: can't name its socket %s, the name the home connection's socket beside it has", HomeSocketName)
+			return fmt.Errorf("config: -cli-proxy-listen unix: can't name its socket %s, the name the home connection's socket beside it has", HomeSocketName)
 		case cfg.CLIProxyURL == "":
-			return Config{}, errors.New("config: -cli-proxy-listen unix: needs -cli-proxy-url, the worker's relay as the CLIs reach it")
+			return errors.New("config: -cli-proxy-listen unix: needs -cli-proxy-url, the worker's relay as the CLIs reach it")
 		}
 	}
 	if cfg.Browser && cfg.CLIWorkers == "" {
-		return Config{}, errors.New("config: -browser needs -cli-workers: the browser runs in the CLI worker")
+		return errors.New("config: -browser needs -cli-workers: the browser runs in the CLI worker")
 	}
 	if cfg.SSOProviders != "" {
 		if cfg.PublicURL == "" {
-			return Config{}, errors.New("config: -sso-providers needs -public-url, the server's external address")
+			return errors.New("config: -sso-providers needs -public-url, the server's external address")
 		}
 	}
 	if cfg.PublicURL != "" {
 		origin, err := ValidatePublicURL(cfg.PublicURL, cfg.InsecureCookies)
 		if err != nil {
-			return Config{}, fmt.Errorf("config: -public-url %w", err)
+			return fmt.Errorf("config: -public-url %w", err)
 		}
 		cfg.PublicURL = origin
 	}
 	if cfg.DisablePasswordLogin && cfg.SSOProviders == "" {
-		return Config{}, errors.New("config: -disable-password-login needs -sso-providers: nobody could log in")
+		return errors.New("config: -disable-password-login needs -sso-providers: nobody could log in")
 	}
-	if err := validateSMTP(cfg); err != nil {
-		return Config{}, err
+	if err := validateSMTP(*cfg); err != nil {
+		return err
 	}
-	if err := validateAppGallery(cfg); err != nil {
-		return Config{}, err
+	if err := validateAppGallery(*cfg); err != nil {
+		return err
 	}
 	if cfg.Agent && cfg.AgentNode == "" {
-		return Config{}, errors.New("config: the agent runtime's Node.js executable is empty")
+		return errors.New("config: the agent runtime's Node.js executable is empty")
 	}
-	return cfg, nil
+	return nil
 }
 
 func validateSMTP(cfg Config) error {
@@ -967,6 +1029,7 @@ func parse(cfg *Config, raw []byte) error {
 		if err := s.set(cfg, value); err != nil {
 			return fmt.Errorf("line %d: %s: %w", n, key, err)
 		}
+		cfg.pin(s.flag, PinnedByFile)
 	}
 	return sc.Err()
 }

@@ -41,6 +41,7 @@ import (
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/search"
+	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/webui"
@@ -66,6 +67,7 @@ type Options struct {
 	Integrations      *integrations.Service
 	Gallery           *gallery.Service
 	ManagedCredential *managedcred.Store
+	ServerSettings    *serversettings.Service
 	Browser           *agentbrowser.Service
 	Nodes             *nodes.Service
 	Notifications     *notifications.Service
@@ -99,6 +101,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	mux.Handle("GET /api/workspaces/{workspace}/updates", accounts.RequireOperator(updateStatus(version, opts.UpdateStatusDir, opts.UpdateRequestDir)))
 	mux.Handle("POST /api/workspaces/{workspace}/updates/request", accounts.RequireOperator(updateRequest(version, opts.UpdateStatusDir, opts.UpdateRequestDir, sqlDB, time.Now)))
 	auditRoutes(mux, accounts, sqlDB)
+	if opts.ServerSettings != nil {
+		serversettings.Routes(mux, accounts, opts.ServerSettings)
+	}
 	mailRoutes(mux, accounts, opts.Mail, newMailTestGate(opts.MailTestCooldown, time.Now))
 	checklist.New(sqlDB, checklist.Options{
 		Email: opts.Mail.Configured,

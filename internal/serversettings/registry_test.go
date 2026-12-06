@@ -1,0 +1,133 @@
+package serversettings
+
+import (
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"taskto.ai/taskto/internal/config"
+)
+
+func TestTheRegistryHasEverySettingOfTheHostAndNothingEditableYet(t *testing.T) {
+	var names []string
+	for _, d := range Registry() {
+		names = append(names, d.Name)
+		if d.Group == "" {
+			t.Errorf("%s has no group", d.Name)
+		}
+		if d.Editable {
+			t.Errorf("%s is editable though no slice has switched it on", d.Name)
+		}
+	}
+	var want []string
+	for _, c := range config.Descriptors() {
+		want = append(want, cmpName(c))
+	}
+	want = append(want, "smtp_password")
+	slices.Sort(names)
+	slices.Sort(want)
+	if !slices.Equal(names, want) {
+		t.Fatalf("the registry lists %v, the host's settings are %v", names, want)
+	}
+}
+
+func cmpName(c config.Descriptor) string {
+	if c.Flag == "config" {
+		return "config"
+	}
+	return c.Key
+}
+
+func TestTheBootstrapSettingsAreTheCardsList(t *testing.T) {
+	bootstrap := map[string]bool{}
+	for _, d := range Registry() {
+		bootstrap[d.Name] = d.Bootstrap
+	}
+	for _, name := range strings.Fields(`addr data_dir insecure_cookies agent agent_node agent_entry agent_providers cli_workers cli_worker_socket
+		cli_proxy_listen cli_proxy_url browser browser_chromium unsafe_privileged_agents update_status_dir update_request_dir
+		dictation_cache speech_cache addons_dir config`) {
+		if !bootstrap[name] {
+			t.Errorf("%s must be a bootstrap setting: the screen never changes how the process starts", name)
+		}
+	}
+	for _, name := range strings.Fields(`public_url smtp_host smtp_password smtp_password_file sso_providers kb_max_file_size trusted_proxies
+		audit_retention paired_computers dictation_local speech_local search_vector_cache`) {
+		if bootstrap[name] {
+			t.Errorf("%s is not a bootstrap setting", name)
+		}
+	}
+}
+
+func TestNewRefusesAnEditableBootstrapSettingAndANameConfigDoesNotHave(t *testing.T) {
+	w := newWorld(t)
+	for name, mutate := range map[string]func([]Descriptor){
+		"bootstrap and editable": func(ds []Descriptor) {
+			for i := range ds {
+				if ds[i].Name == "data_dir" {
+					ds[i].Editable = true
+				}
+			}
+		},
+		"unknown flag": func(ds []Descriptor) { ds[0].Flag = "no-such-flag" },
+		"duplicate":    func(ds []Descriptor) { ds[1].Name = ds[0].Name },
+		"secret of the host": func(ds []Descriptor) {
+			ds[0].Secret = true
+		},
+	} {
+		descs := Registry()
+		mutate(descs)
+		if _, err := New(w.db, w.key, config.Default(), Options{Descriptors: descs}); err == nil {
+			t.Errorf("%s: New accepted it", name)
+		}
+	}
+}
+
+func TestReadmeSaysWhichSettingsTheScreenCanChange(t *testing.T) {
+	raw, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := regexp.MustCompile(`(?m)^\| Flag \|.*\| From the screen \|$`)
+	if !header.Match(raw) {
+		t.Fatal("README's settings table has no From the screen column")
+	}
+	say := map[string]string{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		cells := strings.Split(line, "|")
+		if len(cells) < 8 || !strings.HasPrefix(strings.TrimSpace(cells[1]), "`-") {
+			continue
+		}
+		flag := strings.Trim(strings.TrimSpace(cells[1]), "`-")
+		say[flag] = strings.TrimSpace(cells[len(cells)-2])
+	}
+	for _, d := range Registry() {
+		if d.ScreenOnly {
+			continue
+		}
+		want := "not yet"
+		switch {
+		case d.Bootstrap:
+			want = "never"
+		case d.Editable:
+			want = "yes"
+		}
+		if got := say[d.Flag]; got != want {
+			t.Errorf("README says %q of -%s from the screen, the registry says %q", got, d.Flag, want)
+		}
+	}
+	if _, ok := say["version"]; !ok {
+		t.Error("the table lost its -version row")
+	}
+}
+
+func TestNoAgentOrMCPToolReadsOrChangesServerSettings(t *testing.T) {
+	raw, err := os.ReadFile("../agenttools/tools.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.ToLower(string(raw)), "server_setting") || strings.Contains(strings.ToLower(string(raw)), "server-setting") {
+		t.Fatal("an agent tool names the server's settings: they are the operator's, on the screen only")
+	}
+}
