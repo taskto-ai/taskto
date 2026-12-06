@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { ME_CHANGED, type Me } from '../api'
+import { api, ME_CHANGED, type Me } from '../api'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { Shell } from '../shell/Shell'
@@ -155,7 +155,7 @@ test('a saved account that is not the one the shell shows is ignored', async () 
   await screen.findByLabelText(/Display name/)
 
   act(() => {
-    window.dispatchEvent(new CustomEvent(ME_CHANGED, { detail: { ...renamed, user: { ...renamed.user, id: 2 } } }))
+    window.dispatchEvent(new CustomEvent(ME_CHANGED, { detail: { user: 2, name: 'Maria Silva', stamp: 1e9 } }))
   })
 
   expect(delivered).not.toHaveBeenCalled()
@@ -346,4 +346,128 @@ test('submitting the name the account already has sends nothing', async () => {
   fireEvent.submit(field.closest('form') as HTMLFormElement)
   await act(async () => {})
   expect(patches(calls)).toHaveLength(0)
+})
+
+const adminMe: Me = {
+  user: { id: 1, email: 'maria@example.com', name: 'Maria' },
+  workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
+  can_create_workspace: false,
+  is_operator: false,
+}
+const demotedMe: Me = { ...adminMe, workspaces: [{ id: 1, name: 'Home', role: 'member' }] }
+const adminRenamed: Me = { ...adminMe, user: { ...adminMe.user, name: 'Maria Silva' } }
+const quiet = { 'GET /api/workspaces/1/conversations': { body: { conversations: [] } } }
+const refuseOnce = () => api('/api/workspaces/1/search/settings', { method: 'PUT', body: {} }).catch((e) => e)
+const adminRefusal = { status: 403, body: { error: 'only admins', code: 'admin_only' } }
+const lastDelivered = (fn: { mock: { calls: Me[][] } }): Me => fn.mock.calls[fn.mock.calls.length - 1][0]
+const menuName = () => within(screen.getByRole('button', { name: /Account/ }))
+
+test('an earlier answer that lands after a later save never brings the older name back', async () => {
+  window.history.replaceState(null, '', '/w/1/settings/profile')
+  let release: () => void = () => undefined
+  let calls = 0
+  fakeFetch({
+    ...quiet,
+    'PATCH /api/me': async () => {
+      calls += 1
+      if (calls > 1) return { body: { ...me, user: { ...me.user, name: 'Maria Santos' } } }
+      await new Promise<void>((resolve) => (release = resolve))
+      return { body: renamed }
+    },
+  })
+  render(<Holder first={me} onMe={() => undefined} />)
+  fireEvent.change(await screen.findByLabelText(/Display name/), { target: { value: 'Maria Silva' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await waitFor(() => expect(calls).toBe(1))
+
+  fireEvent.click(screen.getByRole('link', { name: 'Password' }))
+  await screen.findByLabelText('Current password')
+  fireEvent.click(screen.getByRole('link', { name: 'Profile' }))
+  fireEvent.change(await screen.findByLabelText(/Display name/), { target: { value: 'Maria Santos' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await waitFor(() => expect(menuName().getByText('Maria Santos')).toBeTruthy())
+
+  await act(async () => release())
+  await act(async () => {})
+
+  expect(menuName().getByText('Maria Santos')).toBeTruthy()
+})
+
+test('an account read that was under way when the name was saved does not bring the older name back', async () => {
+  window.history.replaceState(null, '', '/w/1/settings/profile')
+  let release: () => void = () => undefined
+  const delivered = vi.fn()
+  fakeFetch({
+    ...quiet,
+    'PUT /api/workspaces/1/search/settings': adminRefusal,
+    'GET /api/me': async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return { body: demotedMe }
+    },
+    'PATCH /api/me': { body: adminRenamed },
+  })
+  render(<Holder first={adminMe} onMe={delivered} />)
+  const field = await screen.findByLabelText(/Display name/)
+  await act(async () => {
+    await refuseOnce()
+  })
+  await waitFor(() => expect(release).not.toBe(undefined))
+
+  fireEvent.change(field, { target: { value: 'Maria Silva' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await waitFor(() => expect(menuName().getByText('Maria Silva')).toBeTruthy())
+  await act(async () => release())
+  await act(async () => {})
+
+  const last = lastDelivered(delivered)
+  expect(last.user.name).toBe('Maria Silva')
+  expect(last.workspaces[0].role).toBe('member')
+})
+
+test('a save answered after the account was read as demoted keeps the demotion', async () => {
+  window.history.replaceState(null, '', '/w/1/settings/profile')
+  let release: () => void = () => undefined
+  const delivered = vi.fn()
+  fakeFetch({
+    ...quiet,
+    'PUT /api/workspaces/1/search/settings': adminRefusal,
+    'GET /api/me': { body: demotedMe },
+    'PATCH /api/me': async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return { body: adminRenamed }
+    },
+  })
+  render(<Holder first={adminMe} onMe={delivered} />)
+  fireEvent.change(await screen.findByLabelText(/Display name/), { target: { value: 'Maria Silva' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
+  await waitFor(() => expect(release).not.toBe(undefined))
+  await act(async () => {
+    await refuseOnce()
+  })
+  await waitFor(() => expect(delivered).toHaveBeenCalled())
+  expect(lastDelivered(delivered).workspaces[0].role).toBe('member')
+
+  await act(async () => release())
+  await act(async () => {})
+
+  const last = lastDelivered(delivered)
+  expect(last.workspaces[0].role).toBe('member')
+  expect(last.user.name).toBe('Maria Silva')
+})
+
+test('a saved name for the same account but another login is ignored by the shell', async () => {
+  window.history.replaceState(null, '', '/w/1/settings/profile')
+  fakeFetch(quiet)
+  const delivered = vi.fn()
+  render(<Holder first={signedIn} onMe={delivered} />)
+  await screen.findByLabelText(/Display name/)
+
+  act(() => {
+    window.dispatchEvent(
+      new CustomEvent(ME_CHANGED, { detail: { user: 1, session: 'other', name: 'Maria Silva', stamp: 1e9 } }),
+    )
+  })
+
+  expect(delivered).not.toHaveBeenCalled()
+  expect(menuName().getByText('Maria')).toBeTruthy()
 })

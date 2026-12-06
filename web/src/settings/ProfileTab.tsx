@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { api, ME_CHANGED, type Me } from '../api'
+import { api, ME_CHANGED, type Me, type NameChange, nextNameStamp } from '../api'
 import { useT } from '../i18n'
 import { loginIsCurrent } from '../offline/pendingSignOut'
 import { sameSession } from '../session'
@@ -39,12 +39,16 @@ export function ProfileTab({ user, session, name: current }: { user: number; ses
     if (trimmed === '' || unchanged || tooLong) return
     const sent = trimmed
     const typed = edits.current
+    const stamp = nextNameStamp()
     const same = sameSession()
     let stored = ''
     const ok = await action.run(async () => {
       const me = await api<Me>('/api/me', { method: 'PATCH', body: { name: sent } })
       stored = me.user.name
-      if (same() && loginIsCurrent(user, session)) window.dispatchEvent(new CustomEvent(ME_CHANGED, { detail: me }))
+      if (same() && loginIsCurrent(user, session)) {
+        const change: NameChange = { user, session, name: stored, stamp }
+        window.dispatchEvent(new CustomEvent(ME_CHANGED, { detail: change }))
+      }
     })
     if (!ok || !loginIsCurrent(user, session)) return
     if (edits.current === typed) setName(stored)
