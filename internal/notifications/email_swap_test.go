@@ -153,10 +153,15 @@ func TestASummaryWhoseMailerIsClearedWhileItRunsIsTakenAtItsNextRunWithItsCursor
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newMailWorld(t)
-			w.choose(w.bob, map[string]any{"kinds": map[string]string{notifications.KindCardAssigned: "digest"}})
+			hour := (time.Now().UTC().Hour() + 1) % 24
+			w.choose(w.bob, map[string]any{"kinds": map[string]string{notifications.KindCardAssigned: "digest"}, "digest": map[string]any{"hour": hour, "timezone": "UTC"}})
 			w.assign("Summarised", w.bob)
+			job, err := w.sched.Find(ctx, w.db, w.bob.id, notifications.KindDigest, fmt.Sprintf("workspace:%d", w.ws))
+			if err != nil {
+				t.Fatal(err)
+			}
 			hook(w, func() { w.mailer.Replace(nil, mail.Info{}) })
-			w.later(26 * time.Hour)
+			w.later(time.Until(job.RunAt) + time.Second)
 			w.sched.RunDue(ctx)
 			if n := len(w.box.messages()); n != 0 {
 				t.Fatalf("%d summaries with the mailer cleared", n)
