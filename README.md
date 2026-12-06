@@ -100,18 +100,18 @@ the default.
 | `-insecure-cookies` | `TASKTO_INSECURE_COOKIES` | `insecure_cookies` | `false` | send the session cookie over plain http (local development only) | never |
 | `-trusted-proxies` | `TASKTO_TRUSTED_PROXIES` | `trusted_proxies` | | reverse proxies whose `X-Forwarded-For` gives the client's address: comma-separated IP addresses or CIDR prefixes ([docs/install.md](docs/install.md#the-clients-address-behind-a-proxy)) | not yet |
 | `-sso-providers` | `TASKTO_SSO_PROVIDERS` | `sso_providers` | | the single sign-on providers file, JSON ([docs/sso.md](docs/sso.md)); needs `-public-url` | not yet |
-| `-public-url` | `TASKTO_PUBLIC_URL` | `public_url` | | the server's external `https` origin, such as `https://taskto.example.com`, which single sign-on's redirect URIs are built on | not yet |
+| `-public-url` | `TASKTO_PUBLIC_URL` | `public_url` | | the server's external `https` origin, such as `https://taskto.example.com`, which the links in email and single sign-on's redirect URIs are built on (a change saved on the screen applies after a restart) | yes |
 | `-disable-password-login` | `TASKTO_DISABLE_PASSWORD_LOGIN` | `disable_password_login` | `false` | turn password logins off, so everyone signs in with a provider; needs `-sso-providers` | not yet |
 | `-workspace-creation` | `TASKTO_WORKSPACE_CREATION` | `workspace_creation` | `admins` | who may create more workspaces than setup's: `admins` (an admin of any workspace), `anyone` (everyone signed in) or `off` ([docs/install.md](docs/install.md#who-may-create-a-workspace)) | not yet |
 | `-provider-egress-workspace` | `TASKTO_PROVIDER_EGRESS_WORKSPACE` | `provider_egress_workspace` | `any` | where workspaces' provider accounts may connect: `any`, `public`, or a comma-separated list of `public`, hosts, IP addresses and CIDR prefixes ([docs/install.md](docs/install.md#where-provider-accounts-may-connect)) | not yet |
 | `-provider-egress-personal` | `TASKTO_PROVIDER_EGRESS_PERSONAL` | `provider_egress_personal` | `any` | the same for members' personal provider accounts | not yet |
-| `-smtp-host` | `TASKTO_SMTP_HOST` | `smtp_host` | | the SMTP server that sends the server's email; empty means no email ([docs/install.md](docs/install.md#email)) | not yet |
-| `-smtp-port` | `TASKTO_SMTP_PORT` | `smtp_port` | `587`, `465` or `25` | the SMTP server's port, by `-smtp-security` | not yet |
-| `-smtp-security` | `TASKTO_SMTP_SECURITY` | `smtp_security` | `starttls` | `starttls`, `tls` (implicit TLS) or `none` (a trusted local relay, with no sign-in) | not yet |
-| `-smtp-from` | `TASKTO_SMTP_FROM` | `smtp_from` | | the sender: an address, or `Name <address>`; needed with `-smtp-host` | not yet |
-| `-smtp-username` | `TASKTO_SMTP_USERNAME` | `smtp_username` | | the user to sign in as; goes with `-smtp-password-file` | not yet |
-| `-smtp-password-file` | `TASKTO_SMTP_PASSWORD_FILE` | `smtp_password_file` | | the file the SMTP password is read from at startup (an absolute path); the password is never a setting | not yet |
-| `-smtp-egress` | `TASKTO_SMTP_EGRESS` | `smtp_egress` | `any` | where the SMTP connection may go, as the provider accounts' policy above | not yet |
+| `-smtp-host` | `TASKTO_SMTP_HOST` | `smtp_host` | | the SMTP server that sends the server's email; empty means no email ([docs/install.md](docs/install.md#email)) | yes |
+| `-smtp-port` | `TASKTO_SMTP_PORT` | `smtp_port` | `587`, `465` or `25` | the SMTP server's port, by `-smtp-security` | yes |
+| `-smtp-security` | `TASKTO_SMTP_SECURITY` | `smtp_security` | `starttls` | `starttls`, `tls` (implicit TLS) or `none` (a trusted local relay, with no sign-in) | yes |
+| `-smtp-from` | `TASKTO_SMTP_FROM` | `smtp_from` | | the sender: an address, or `Name <address>`; needed with `-smtp-host` | yes |
+| `-smtp-username` | `TASKTO_SMTP_USERNAME` | `smtp_username` | | the user to sign in as; goes with `-smtp-password-file` | yes |
+| `-smtp-password-file` | `TASKTO_SMTP_PASSWORD_FILE` | `smtp_password_file` | | the file the SMTP password is read from at startup (an absolute path); when it is set the host pins the password, and without it the password can be saved on the screen, sealed, and is never shown | not yet |
+| `-smtp-egress` | `TASKTO_SMTP_EGRESS` | `smtp_egress` | `any` | where the SMTP connection may go, as the provider accounts' policy above | yes |
 | `-integration-egress` | `TASKTO_INTEGRATION_EGRESS` | `integration_egress` | `public` | where calls to integrations' providers (Stripe, Square) may go: `public` (addresses checked on every connection), `any`, or a list as for the provider accounts' policy above ([docs/integrations.md](docs/integrations.md#egress)) | not yet |
 | `-managed-oauth-url` | `TASKTO_MANAGED_OAUTH_URL` | `managed_oauth_url` | | the `https` address of a managed Google sign-in broker; empty means off, and members connect Google Drive only through the workspace's own OAuth client ([docs/oauth-broker.md](docs/oauth-broker.md)) | not yet |
 | `-app-gallery-url` | `TASKTO_APP_GALLERY_URL` | `app_gallery_url` | | the `https` address of a signed app gallery's catalog; empty means no gallery; needs `-app-gallery-key` ([docs/gallery.md](docs/gallery.md)) | not yet |

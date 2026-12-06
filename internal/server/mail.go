@@ -84,8 +84,8 @@ func mailStatus(svc *mail.Service, accounts *auth.Service) http.Handler {
 			From       string `json:"from,omitempty"`
 			Password   string `json:"password,omitempty"`
 		}{SendsLinks: accounts.EmailLinks()}
-		if svc.Configured() {
-			info := svc.Info()
+		if h, ok := svc.Acquire(); ok {
+			info := h.Info()
 			reply.Configured, reply.Host, reply.Port, reply.Security, reply.From = true, info.Host, info.Port, info.Security, info.From
 			reply.Password = "not set"
 			if info.SignsIn {
@@ -100,9 +100,9 @@ func mailStatus(svc *mail.Service, accounts *auth.Service) http.Handler {
 
 func mailTest(svc *mail.Service, accounts *auth.Service, gate *mailTestGate) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !svc.Configured() {
-			apierr.Write(w, http.StatusConflict, apierr.CodeMailNotConfigured,
-				"outgoing email isn't set up: the server's operator sets the SMTP server (docs/install.md#email)")
+		h, ok := svc.Acquire()
+		if !ok {
+			writeMailNotConfigured(w)
 			return
 		}
 		u, _ := auth.UserFrom(r.Context())
@@ -116,9 +116,9 @@ func mailTest(svc *mail.Service, accounts *auth.Service, gate *mailTestGate) htt
 		defer leave()
 		ctx, cancel := context.WithTimeout(r.Context(), mailTestTimeout)
 		defer cancel()
-		err := svc.SendTemplate(ctx, u.Email, accounts.Language(r, ""), "test", map[string]string{"name": u.Name})
+		err := h.SendTemplate(ctx, u.Email, accounts.Language(r, ""), "test", map[string]string{"name": u.Name})
 		if err != nil {
-			writeMailError(w, r, svc, err)
+			writeMailError(w, r, h.Info().Host, err)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -127,7 +127,12 @@ func mailTest(svc *mail.Service, accounts *auth.Service, gate *mailTestGate) htt
 	})
 }
 
-func writeMailError(w http.ResponseWriter, r *http.Request, svc *mail.Service, err error) {
+func writeMailNotConfigured(w http.ResponseWriter) {
+	apierr.Write(w, http.StatusConflict, apierr.CodeMailNotConfigured,
+		"outgoing email isn't set up: the server's operator sets the SMTP server (docs/install.md#email)")
+}
+
+func writeMailError(w http.ResponseWriter, r *http.Request, host string, err error) {
 	var se *mail.SendError
 	if !errors.As(err, &se) {
 		slog.ErrorContext(r.Context(), "mail: the test email couldn't be made", "err", err)
@@ -135,7 +140,6 @@ func writeMailError(w http.ResponseWriter, r *http.Request, svc *mail.Service, e
 		return
 	}
 	slog.WarnContext(r.Context(), "mail: the test email failed", "stage", se.Stage, "smtp_code", se.Code, "err", err)
-	host := svc.Info().Host
 	if refused := egress.Refusal(err); refused != nil {
 		e := refused.APIError("")
 		e.Status = http.StatusBadGateway

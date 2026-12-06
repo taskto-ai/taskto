@@ -6409,6 +6409,17 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | `409` | `server_setting_not_editable` | a `bootstrap` setting, or one no release has switched on for the screen yet (`editable` is `false` in the list) |
 | `409` | `server_setting_pinned` | the host's flag, environment variable or config file sets it |
 
+The settings a release has switched on are `smtp_host`, `smtp_port`, `smtp_security`, `smtp_from`,
+`smtp_username`, `smtp_egress`, the `smtp_password` secret and `public_url`; every other one answers
+`server_setting_not_editable`. The email ones are **live**: the write also prepares the mailer from the
+transaction's own values, so a mailer that can't be made refuses the write, and installs it right after
+the commit, in the order writes commit, with `restart_required` `false`; a request that changes nothing
+installs it again, which repairs a stale one. `smtp_password` goes with `smtp_username` and with a
+host: a user name with no password, a password with no user name, or either with `smtp_security` `none`
+is `server_setting_invalid` with `reason` `combination`. With the host's `smtp_password_file`, the
+password is `server_setting_pinned`. `public_url` must be an `https` origin with a host name (`reason`
+`rejected` otherwise) and waits for a restart (`pending_restart`).
+
 Every change that changed something is one `server_setting_changed` [audit event](audit.md) in the
 setup workspace, in the same transaction as the write; a refused request records none. The agent's tools
 and the MCP endpoint have no tool for the server's settings.

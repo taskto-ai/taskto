@@ -78,6 +78,8 @@ type Config struct {
 	SMTPPasswordFile string
 	SMTPEgress       string
 
+	SMTPPasswordSaved bool
+
 	IntegrationEgress string
 
 	AppGalleryURL    string
@@ -958,9 +960,10 @@ func Validate(cfg *Config) error {
 }
 
 func validateSMTP(cfg Config) error {
+	hasPassword := cfg.SMTPPasswordFile != "" || cfg.SMTPPasswordSaved
 	if cfg.SMTPHost == "" {
 		if cfg.SMTPPort != 0 || cfg.SMTPSecurity != "" || cfg.SMTPFrom != "" || cfg.SMTPUsername != "" ||
-			cfg.SMTPPasswordFile != "" || cfg.SMTPEgress != "" {
+			hasPassword || cfg.SMTPEgress != "" {
 			return errors.New("config: the smtp settings need -smtp-host, the SMTP server")
 		}
 		return nil
@@ -968,7 +971,7 @@ func validateSMTP(cfg Config) error {
 	if cfg.SMTPFrom == "" {
 		return errors.New("config: -smtp-host needs -smtp-from, the sender of the email")
 	}
-	if (cfg.SMTPUsername == "") != (cfg.SMTPPasswordFile == "") {
+	if (cfg.SMTPUsername == "") != !hasPassword {
 		return errors.New("config: -smtp-username and -smtp-password-file go together")
 	}
 	if cfg.SMTPUsername != "" && cfg.SMTPSecurityMode() == "none" {
@@ -1079,7 +1082,7 @@ func ValidatePushContact(v string) error {
 
 func ValidatePublicURL(v string, insecureCookies bool) (string, error) {
 	u, err := url.Parse(v)
-	bad := err != nil || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") ||
+	bad := err != nil || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != ""
 	if bad {
 		return "", errors.New("must be an origin such as https://taskto.example.com, without a path, query or credentials")

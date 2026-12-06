@@ -61,6 +61,11 @@ func isBootstrap(flag string) bool {
 	return strings.HasPrefix(flag, "update-") && strings.HasSuffix(flag, "-dir")
 }
 
+var (
+	editableNames = strings.Fields(`public_url smtp_host smtp_port smtp_security smtp_from smtp_username smtp_egress smtp_password`)
+	liveNames     = strings.Fields(`smtp_host smtp_port smtp_security smtp_from smtp_username smtp_egress smtp_password`)
+)
+
 func Registry() []Descriptor {
 	groups := map[string]Group{}
 	for _, l := range layout {
@@ -78,10 +83,15 @@ func Registry() []Descriptor {
 		if !ok {
 			group = GroupHost
 		}
-		out = append(out, Descriptor{Name: name, Flag: c.Flag, Env: c.Env, Group: group, Bootstrap: isBootstrap(c.Flag), Closed: slices.Contains(closedValues, name), RestartRequired: true})
+		boot := isBootstrap(c.Flag)
+		out = append(out, Descriptor{
+			Name: name, Flag: c.Flag, Env: c.Env, Group: group, Bootstrap: boot, Closed: slices.Contains(closedValues, name),
+			Editable: !boot && slices.Contains(editableNames, name), RestartRequired: !slices.Contains(liveNames, name),
+		})
 	}
 	return append(out, Descriptor{
-		Name: "smtp_password", Group: GroupEmail, Secret: true, ScreenOnly: true, PinnedWith: "smtp-password-file", RestartRequired: true,
+		Name: smtpPassword, Group: GroupEmail, Secret: true, ScreenOnly: true, PinnedWith: "smtp-password-file",
+		Editable: true, RestartRequired: false,
 	})
 }
 

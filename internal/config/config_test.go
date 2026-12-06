@@ -911,3 +911,52 @@ func TestValueSetAndValidateShareStartupsChecks(t *testing.T) {
 		t.Fatalf("config shows %q, %v", v, ok)
 	}
 }
+
+func TestASavedPasswordStandsInForThePasswordFileInTheCrossFieldChecks(t *testing.T) {
+	base := Default()
+	base.SMTPHost, base.SMTPFrom = "smtp.example.com", "taskto@example.com"
+	for name, tc := range map[string]struct {
+		change func(*Config)
+		want   string
+	}{
+		"a username with a saved password":    {func(c *Config) { c.SMTPUsername, c.SMTPPasswordSaved = "u", true }, ""},
+		"a username with a file":              {func(c *Config) { c.SMTPUsername, c.SMTPPasswordFile = "u", "/p" }, ""},
+		"a username with neither":             {func(c *Config) { c.SMTPUsername = "u" }, "go together"},
+		"a saved password with no username":   {func(c *Config) { c.SMTPPasswordSaved = true }, "go together"},
+		"a saved password in clear text":      {func(c *Config) { c.SMTPUsername, c.SMTPPasswordSaved, c.SMTPSecurity = "u", true, "none" }, "clear text"},
+		"a saved password without a host":     {func(c *Config) { c.SMTPHost, c.SMTPFrom, c.SMTPPasswordSaved = "", "", true }, "need -smtp-host"},
+		"no password and no username at all":  {func(c *Config) {}, ""},
+		"an unauthenticated relay, no saving": {func(c *Config) { c.SMTPSecurity = "none" }, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := base
+			tc.change(&cfg)
+			err := Validate(&cfg)
+			if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadNeverTakesASavedPasswordFromTheHost(t *testing.T) {
+	cfg, err := Load([]string{"-smtp-host", "relay.example.com", "-smtp-from", "a@example.com"}, env(map[string]string{"TASKTO_SMTP_PASSWORD": "x"}), io.Discard)
+	if err != nil || cfg.SMTPPasswordSaved {
+		t.Fatalf("saved = %v, %v", cfg.SMTPPasswordSaved, err)
+	}
+	if _, err := Load([]string{"-smtp-host", "relay.example.com", "-smtp-from", "a@example.com", "-smtp-username", "u"}, env(nil), io.Discard); err == nil || !strings.Contains(err.Error(), "go together") {
+		t.Fatalf("a host username with no password file: %v", err)
+	}
+}
+
+func TestAPublicURLNeedsAHostName(t *testing.T) {
+	for in, ok := range map[string]bool{
+		"https://taskto.example.com": true, "https://taskto.example.com:8443": true, "https://:443": false, "https://": false,
+		"https://taskto.example.com/x": false, "http://taskto.example.com": false, "https://u@taskto.example.com": false,
+	} {
+		_, err := ValidatePublicURL(in, false)
+		if (err == nil) != ok {
+			t.Errorf("%q: %v", in, err)
+		}
+	}
+}

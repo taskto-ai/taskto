@@ -17,10 +17,20 @@ import (
 
 func settingsStack(t *testing.T, args []string) (*stack, *serversettings.Service) {
 	t.Helper()
-	return settingsStackWith(t, args, "smtp_password", "push_contact")
+	return settingsStackWith(t, args, "test_secret", "push_contact")
 }
 
 func settingsStackWith(t *testing.T, args []string, editable ...string) (*stack, *serversettings.Service) {
+	t.Helper()
+	return settingsStackOf(t, args, false, editable...)
+}
+
+func productionSettingsStack(t *testing.T, args []string) (*stack, *serversettings.Service) {
+	t.Helper()
+	return settingsStackOf(t, args, true)
+}
+
+func settingsStackOf(t *testing.T, args []string, production bool, editable ...string) (*stack, *serversettings.Service) {
 	t.Helper()
 	var svc *serversettings.Service
 	s := newStackDB(t, func(o *Options, sqlDB *sql.DB) {
@@ -33,11 +43,13 @@ func settingsStackWith(t *testing.T, args []string, editable ...string) (*stack,
 		if err != nil {
 			t.Fatal(err)
 		}
-		descs := serversettings.Registry()
-		for i := range descs {
-			if slices.Contains(editable, descs[i].Name) {
-				descs[i].Editable = true
+		var descs []serversettings.Descriptor
+		if !production {
+			descs = serversettings.Registry()
+			for i := range descs {
+				descs[i].Editable = slices.Contains(editable, descs[i].Name)
 			}
+			descs = append(descs, serversettings.Descriptor{Name: "test_secret", Group: serversettings.GroupEmail, Secret: true, ScreenOnly: true, Editable: true, RestartRequired: true})
 		}
 		svc, err = serversettings.New(sqlDB, key, host, serversettings.Options{Descriptors: descs})
 		if err != nil {
@@ -51,7 +63,7 @@ func settingsStackWith(t *testing.T, args []string, editable ...string) (*stack,
 func TestServerSettingsAreForTheOperatorAloneAndCarryNoSecret(t *testing.T) {
 	s, svc := settingsStack(t, []string{"-kb-max-file-size", "9MiB"})
 	canary := "canary-" + "smtp" + "-pw-value"
-	if err := svc.Update(context.Background(), s.alice.id, []serversettings.Change{serversettings.Set("smtp_password", canary)}); err != nil {
+	if err := svc.Update(context.Background(), s.alice.id, []serversettings.Change{serversettings.Set("test_secret", canary)}); err != nil {
 		t.Fatal(err)
 	}
 	path := func(ws int64) string { return fmt.Sprintf("/api/workspaces/%d/server-settings", ws) }
@@ -72,7 +84,7 @@ func TestServerSettingsAreForTheOperatorAloneAndCarryNoSecret(t *testing.T) {
 	if len(byName) < 50 {
 		t.Fatalf("only %d settings listed", len(byName))
 	}
-	if pw := byName["smtp_password"]; pw["value"] != "set" || pw["source"] != "screen" || pw["secret"] != true || pw["editable"] != true {
+	if pw := byName["test_secret"]; pw["value"] != "set" || pw["source"] != "screen" || pw["secret"] != true || pw["editable"] != true {
 		t.Fatalf("the secret: %v", pw)
 	}
 	if kb := byName["kb_max_file_size"]; kb["value"] != "9MiB" || kb["source"] != "host" || kb["host_source"] != "flag" || kb["editable"] != false {
@@ -107,7 +119,7 @@ func TestServerSettingsAreForTheOperatorAloneAndCarryNoSecret(t *testing.T) {
 			t.Fatalf("%s changed something: %d", method, code)
 		}
 	}
-	if n := s.scalar(`SELECT count(*) FROM server_settings WHERE name <> 'smtp_password'`); n != 0 {
+	if n := s.scalar(`SELECT count(*) FROM server_settings WHERE name <> 'test_secret'`); n != 0 {
 		t.Fatalf("a request wrote %d rows", n)
 	}
 }

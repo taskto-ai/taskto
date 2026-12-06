@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/config"
 )
 
 const (
@@ -68,6 +70,8 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 }
 
 func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (List, error) {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return List{}, err
@@ -163,11 +167,35 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 			return List{}, err
 		}
 	}
+	installs, err := s.prepare(after)
+	if err != nil {
+		return List{}, err
+	}
 	list := s.render(next, after)
 	if err := tx.Commit(); err != nil {
 		return List{}, err
 	}
+	for _, install := range installs {
+		install()
+	}
 	return list, nil
+}
+
+func (s *Service) prepare(st state) ([]func(), error) {
+	s.mu.RLock()
+	prepares := slices.Clone(s.prepares)
+	s.mu.RUnlock()
+	var installs []func()
+	for _, p := range prepares {
+		install, err := p(s.resolved(st))
+		if err != nil {
+			return nil, fmt.Errorf("serversettings: preparing the saved settings: %w", err)
+		}
+		if install != nil {
+			installs = append(installs, install)
+		}
+	}
+	return installs, nil
 }
 
 func (s *Service) requireOperator(ctx context.Context, tx *sql.Tx, actor int64) error {
@@ -221,6 +249,11 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 	probe := s.host.Clone()
 	if err := probe.Set(d.Flag, v); err != nil {
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
+	}
+	if d.Flag == "public-url" {
+		if _, err := config.ValidatePublicURL(v, s.host.InsecureCookies); err != nil {
+			return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
+		}
 	}
 	return d, nil
 }

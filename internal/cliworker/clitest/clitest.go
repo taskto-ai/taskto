@@ -420,6 +420,23 @@ func probe(p string) string {
 			}
 		}
 		return "ok clean"
+	case "dump":
+		var out []string
+		out = append(out, os.Environ()...)
+		out = append(out, os.Args...)
+		cwd, _ := os.Getwd()
+		out = append(out, cwd)
+		if dir := os.Getenv(names[filepath.Base(os.Args[0])]); dir != "" {
+			_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+				if err == nil && d.Type().IsRegular() && d.Name() != "scenario.json" {
+					if b, rerr := os.ReadFile(path); rerr == nil {
+						out = append(out, string(b))
+					}
+				}
+				return nil
+			})
+		}
+		return "ok " + strings.Join(out, "\x1f")
 	case "self":
 		cwd, _ := os.Getwd()
 		return "ok " + strings.Join(append(append(os.Environ(), os.Args...), cwd), " ")

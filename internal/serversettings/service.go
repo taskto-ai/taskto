@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -53,9 +54,12 @@ type Service struct {
 	descs []Descriptor
 	now   func() time.Time
 
+	applyMu sync.Mutex
+
 	mu             sync.RWMutex
 	running        config.Config
 	runningSecrets map[string][]byte
+	prepares       []Prepare
 }
 
 func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Service, error) {
@@ -127,39 +131,63 @@ func (s *Service) open(name string, r row) (string, bool) {
 	return string(plain), true
 }
 
-func (s *Service) opens(name string, r row) bool { _, ok := s.open(name, r); return ok }
+const smtpPassword = "smtp_password"
 
 type state struct {
 	cfg     config.Config
 	applied map[string]bool
 	ignored map[string]bool
+	secrets map[string]Secret
 	invalid error
 }
 
 func (s *Service) build(rows map[string]row) state {
-	st := state{cfg: s.host.Clone(), applied: map[string]bool{}, ignored: map[string]bool{}}
+	st := state{cfg: s.host.Clone(), applied: map[string]bool{}, ignored: map[string]bool{}, secrets: map[string]Secret{}}
 	for _, d := range s.descs {
 		r, ok := rows[d.Name]
 		if !ok || !s.live(d) {
 			continue
 		}
-		switch {
-		case d.Secret && s.opens(d.Name, r):
-		case !d.Secret && r.value != nil && st.cfg.Set(d.Flag, *r.value) == nil:
-		default:
+		if d.Secret {
+			plain, opened := s.open(d.Name, r)
+			if !opened {
+				st.ignored[d.Name] = true
+				continue
+			}
+			st.secrets[d.Name] = Secret(plain)
+		} else if r.value == nil || st.cfg.Set(d.Flag, *r.value) != nil {
 			st.ignored[d.Name] = true
 			continue
 		}
 		st.applied[d.Name] = true
 	}
+	st.cfg.SMTPPasswordSaved = st.applied[smtpPassword]
 	if err := config.Validate(&st.cfg); err != nil {
 		st.invalid = err
 		for name := range st.applied {
 			st.ignored[name] = true
 		}
-		st.cfg, st.applied = s.host.Clone(), map[string]bool{}
+		st.cfg, st.applied, st.secrets = s.host.Clone(), map[string]bool{}, map[string]Secret{}
 	}
 	return st
+}
+
+func (s *Service) Resolve(ctx context.Context) (Resolved, error) {
+	rows, err := loadRows(ctx, s.db)
+	if err != nil {
+		return Resolved{}, err
+	}
+	return s.resolved(s.build(rows)), nil
+}
+
+func (s *Service) resolved(st state) Resolved {
+	return Resolved{Config: st.cfg.Clone(), Secrets: maps.Clone(st.secrets)}
+}
+
+func (s *Service) OnApply(p Prepare) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prepares = append(s.prepares, p)
 }
 
 func (s *Service) appliedSecrets(rows map[string]row, st state) map[string][]byte {
@@ -236,6 +264,14 @@ func (s *Service) Secret(ctx context.Context, name string) (string, bool, error)
 	for _, d := range s.descs {
 		if d.Name != name || !d.Secret || !s.live(d) {
 			continue
+		}
+		if !d.RestartRequired {
+			resolved, err := s.Resolve(ctx)
+			if err != nil {
+				return "", false, err
+			}
+			plain, ok := resolved.Secrets[name]
+			return plain.Reveal(), ok, nil
 		}
 		s.mu.RLock()
 		blob := s.runningSecrets[name]

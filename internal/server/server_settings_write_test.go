@@ -8,13 +8,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/audit/audittest"
+	"taskto.ai/taskto/internal/serversettings"
 )
 
-var writableSettings = []string{"smtp_password", "push_contact", "smtp_host", "smtp_from", "workspace_creation"}
+var writableSettings = []string{"test_secret", "push_contact", "smtp_host", "smtp_from", "workspace_creation"}
 
 func settingsPath(ws int64) string { return fmt.Sprintf("/api/workspaces/%d/server-settings", ws) }
 
@@ -132,18 +134,26 @@ func TestAnOperatorWhoLostTheRoleWhileTheRequestWaitedChangesNothing(t *testing.
 	}
 }
 
-func TestEverySettingIsRefusedWhileNoReleaseSwitchesOneOn(t *testing.T) {
-	s, _ := settingsStackWith(t, nil)
+func TestOnlyTheSwitchedOnSettingsAreEditableAndEveryOtherIsRefused(t *testing.T) {
+	s, _ := productionSettingsStack(t, nil)
 	_, list := s.browser(s.alice.cookie, http.MethodGet, settingsPath(s.one), nil)
 	items := list["settings"].([]any)
 	if len(items) < 50 {
 		t.Fatalf("only %d settings", len(items))
 	}
+	switchedOn := strings.Fields(`public_url smtp_host smtp_port smtp_security smtp_from smtp_username smtp_egress smtp_password`)
 	for _, item := range items {
-		name := item.(map[string]any)["name"].(string)
+		m := item.(map[string]any)
+		name := m["name"].(string)
+		if m["editable"] != slices.Contains(switchedOn, name) {
+			t.Errorf("%s: editable = %v", name, m["editable"])
+		}
+		if slices.Contains(switchedOn, name) {
+			continue
+		}
 		for _, value := range []any{"x", nil} {
 			if code, body := s.patchSettings(s.alice.cookie, s.one, changes(name, value)); code != http.StatusConflict || body["code"] != "server_setting_not_editable" {
-				t.Errorf("%s = %v: %d %v", name, value, code, body)
+				t.Errorf("%s = %v: %d %v", name, value, code, body["code"])
 			}
 		}
 	}
@@ -153,7 +163,7 @@ func TestEverySettingIsRefusedWhileNoReleaseSwitchesOneOn(t *testing.T) {
 }
 
 func TestARefusedChangeSaysWhyAndWritesNothing(t *testing.T) {
-	s, _ := settingsStackWith(t, []string{"-push-contact", "mailto:host@example.org"}, "push_contact", "smtp_host", "smtp_from", "workspace_creation", "smtp_password")
+	s, _ := settingsStackWith(t, []string{"-push-contact", "mailto:host@example.org"}, "push_contact", "smtp_host", "smtp_from", "workspace_creation", "test_secret")
 	canary := "canary-" + "name-value-1"
 	tests := []struct {
 		name   string
@@ -170,10 +180,10 @@ func TestARefusedChangeSaysWhyAndWritesNothing(t *testing.T) {
 		{"a NUL", changes("smtp_host", "mail\x00.example.org"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_host", "reason": "nul"}},
 		{"a control character", changes("smtp_host", "mail\n.example.org"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_host", "reason": "control"}},
 		{"too long", changes("smtp_host", strings.Repeat("a", 4097)), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_host", "reason": "too_long"}},
-		{"an empty secret", changes("smtp_password", ""), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_password", "reason": "secret_unusable"}},
-		{"a secret over 1024 bytes", changes("smtp_password", strings.Repeat("a", 1025)), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_password", "reason": "secret_unusable"}},
-		{"a secret with a line break", changes("smtp_password", "pass\nword"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_password", "reason": "secret_unusable"}},
-		{"a secret with a carriage return", changes("smtp_password", "pass\rword"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_password", "reason": "secret_unusable"}},
+		{"an empty secret", changes("test_secret", ""), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "test_secret", "reason": "secret_unusable"}},
+		{"a secret over 1024 bytes", changes("test_secret", strings.Repeat("a", 1025)), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "test_secret", "reason": "secret_unusable"}},
+		{"a secret with a line break", changes("test_secret", "pass\nword"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "test_secret", "reason": "secret_unusable"}},
+		{"a secret with a carriage return", changes("test_secret", "pass\rword"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "test_secret", "reason": "secret_unusable"}},
 		{"the same setting twice", changes("workspace_creation", "anyone", "workspace_creation", "off"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "workspace_creation", "reason": "duplicate"}},
 		{"a combination a start would refuse", changes("smtp_host", "mail.example.org"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"reason": "combination"}},
 		{"a batch with one bad member", changes("workspace_creation", "anyone", "smtp_host", "mail\n"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_host", "reason": "control"}},
@@ -301,27 +311,27 @@ func TestASecretIsWriteOnlyAndInNoReplyLogErrorOrAuditRow(t *testing.T) {
 			t.Fatalf("%s: the reply holds the secret: %s", step, rec.Body)
 		}
 	}
-	rec := s.request(http.MethodPatch, settingsPath(s.one), changes("smtp_password", secret), sameOrigin(s.alice.cookie))
+	rec := s.request(http.MethodPatch, settingsPath(s.one), changes("test_secret", secret), sameOrigin(s.alice.cookie))
 	check("set", rec)
-	if pw := settingNamed(t, decode(rec), "smtp_password"); rec.Code != http.StatusOK || pw["value"] != "set" || pw["source"] != "screen" {
+	if pw := settingNamed(t, decode(rec), "test_secret"); rec.Code != http.StatusOK || pw["value"] != "set" || pw["source"] != "screen" {
 		t.Fatalf("set: %d %v", rec.Code, pw)
 	}
 	var plain *string
 	var sealed []byte
-	if err := s.db.QueryRow(`SELECT value, sealed FROM server_settings WHERE name = 'smtp_password'`).Scan(&plain, &sealed); err != nil || plain != nil || len(sealed) == 0 || bytes.Contains(sealed, []byte(secret)) {
+	if err := s.db.QueryRow(`SELECT value, sealed FROM server_settings WHERE name = 'test_secret'`).Scan(&plain, &sealed); err != nil || plain != nil || len(sealed) == 0 || bytes.Contains(sealed, []byte(secret)) {
 		t.Fatalf("the row: plain %v, sealed %d bytes, %v", plain, len(sealed), err)
 	}
-	check("the same secret again", s.request(http.MethodPatch, settingsPath(s.one), changes("smtp_password", secret), sameOrigin(s.alice.cookie)))
+	check("the same secret again", s.request(http.MethodPatch, settingsPath(s.one), changes("test_secret", secret), sameOrigin(s.alice.cookie)))
 	if s.settingEvents() != 1 {
 		t.Fatalf("saving the same secret again recorded %d events", s.settingEvents())
 	}
 	check("a list", s.request(http.MethodGet, settingsPath(s.one), nil, sameOrigin(s.alice.cookie)))
-	check("a refused secret", s.request(http.MethodPatch, settingsPath(s.one), changes("smtp_password", secret+"\n"), sameOrigin(s.alice.cookie)))
+	check("a refused secret", s.request(http.MethodPatch, settingsPath(s.one), changes("test_secret", secret+"\n"), sameOrigin(s.alice.cookie)))
 	check("an unknown name", s.request(http.MethodPatch, settingsPath(s.one), changes(secret, "x"), sameOrigin(s.alice.cookie)))
-	check("a body that isn't valid", s.rawPatchSettings(s.alice.cookie, s.one, []byte(`{"changes":[{"name":"smtp_password","value":"`+secret+`","extra":1}]}`)))
+	check("a body that isn't valid", s.rawPatchSettings(s.alice.cookie, s.one, []byte(`{"changes":[{"name":"test_secret","value":"`+secret+`","extra":1}]}`)))
 
 	s.exec(`CREATE TRIGGER no_settings BEFORE UPDATE ON server_settings BEGIN SELECT RAISE(ABORT, 'database down'); END`)
-	rec = s.request(http.MethodPatch, settingsPath(s.one), changes("smtp_password", secret+"-new"), sameOrigin(s.alice.cookie))
+	rec = s.request(http.MethodPatch, settingsPath(s.one), changes("test_secret", secret+"-new"), sameOrigin(s.alice.cookie))
 	check("a failing database", rec)
 	if rec.Code != http.StatusInternalServerError || decode(rec)["code"] != "internal" {
 		t.Fatalf("a failing database: %d %s", rec.Code, rec.Body)
@@ -329,16 +339,16 @@ func TestASecretIsWriteOnlyAndInNoReplyLogErrorOrAuditRow(t *testing.T) {
 	if strings.Contains(logs.String(), secret) {
 		t.Fatalf("the log holds the secret: %s", logs)
 	}
-	audittest.NoSecrets(t, s.db, map[string]string{"smtp_password": secret})
+	audittest.NoSecrets(t, s.db, map[string]string{"test_secret": secret})
 	for _, e := range s.savedEvents() {
-		if len(e.details) != 2 || e.details["setting"] != "smtp_password" || e.details["sealed"] != true {
+		if len(e.details) != 2 || e.details["setting"] != "test_secret" || e.details["sealed"] != true {
 			t.Errorf("a secret's event: %v", e.details)
 		}
 	}
 
 	s.exec(`DROP TRIGGER no_settings`)
-	rec = s.request(http.MethodPatch, settingsPath(s.one), changes("smtp_password", nil), sameOrigin(s.alice.cookie))
-	if pw := settingNamed(t, decode(rec), "smtp_password"); rec.Code != http.StatusOK || pw["value"] != "not set" || s.settingRows() != 0 {
+	rec = s.request(http.MethodPatch, settingsPath(s.one), changes("test_secret", nil), sameOrigin(s.alice.cookie))
+	if pw := settingNamed(t, decode(rec), "test_secret"); rec.Code != http.StatusOK || pw["value"] != "not set" || s.settingRows() != 0 {
 		t.Fatalf("cleared: %d %v", rec.Code, pw)
 	}
 }
@@ -395,7 +405,7 @@ func TestTheBodyIsStrictAndBounded(t *testing.T) {
 		"name given twice":                `{"changes":[{"name":"push_contact","name":"smtp_host","value":"x"}]}`,
 		"changes given twice, both valid": `{"changes":[{"name":"push_contact","value":"mailto:a@example.org"}],"changes":[{"name":"push_contact","value":"mailto:b@example.org"}]}`,
 		"a value that isn't UTF-8":        "{\"changes\":[{\"name\":\"push_contact\",\"value\":\"ab\xffcd\"}]}",
-		"a sealed value that isn't UTF-8": "{\"changes\":[{\"name\":\"smtp_password\",\"value\":\"ab\xffcd\"}]}",
+		"a sealed value that isn't UTF-8": "{\"changes\":[{\"name\":\"test_secret\",\"value\":\"ab\xffcd\"}]}",
 		"a name that isn't UTF-8":         "{\"changes\":[{\"name\":\"push_contact\xff\",\"value\":\"x\"}]}",
 		"a null name":                     `{"changes":[{"name":null,"value":null}]}`,
 		"changes in another case":         `{"Changes":[{"name":"push_contact","value":"mailto:a@example.org"}]}`,
@@ -476,5 +486,76 @@ func TestNoAgentOrMCPToolReachesTheServerSettings(t *testing.T) {
 				t.Errorf("%s mentions %q", name, word)
 			}
 		}
+	}
+}
+
+func TestTheEmailGroupIsSavedThroughTheRouteWithAWriteOnlyPassword(t *testing.T) {
+	s, svc := productionSettingsStack(t, nil)
+	logs := captureSlog(t)
+	secret := "canary-" + "smtp-route-pw-3"
+	var prepared []string
+	svc.OnApply(func(r serversettings.Resolved) (func(), error) {
+		prepared = append(prepared, r.Config.SMTPHost+" "+r.Secrets["smtp_password"].Reveal())
+		return nil, nil
+	})
+	patch := func(body map[string]any) (int, map[string]any) { return s.patchSettings(s.alice.cookie, s.one, body) }
+
+	if code, body := patch(changes("smtp_host", "mail.example.org")); code != http.StatusBadRequest || body["code"] != "server_setting_invalid" {
+		t.Fatalf("a host with no sender: %d %v", code, body)
+	}
+	if code, body := patch(changes("smtp_password", secret)); code != http.StatusBadRequest || body["code"] != "server_setting_invalid" {
+		t.Fatalf("a password with nobody to sign in as: %d %v", code, body)
+	}
+	if code, body := patch(changes("smtp_host", "mail.example.org", "smtp_from", "taskto@example.org", "smtp_security", "none", "smtp_username", "robot", "smtp_password", secret)); code != http.StatusBadRequest || body["code"] != "server_setting_invalid" {
+		t.Fatalf("a password in clear text: %d %v", code, body)
+	}
+	if code, body := patch(changes("public_url", "http://taskto.example.org")); code != http.StatusBadRequest || body["params"].(map[string]any)["reason"] != "rejected" {
+		t.Fatalf("an http address: %d %v", code, body)
+	}
+	if s.settingRows() != 0 || s.settingEvents() != 0 || len(prepared) != 0 {
+		t.Fatalf("refused requests wrote %d rows, %d events, prepared %v", s.settingRows(), s.settingEvents(), prepared)
+	}
+
+	rec := s.request(http.MethodPatch, settingsPath(s.one), changes("smtp_host", "mail.example.org", "smtp_from", "taskto@example.org", "smtp_username", "robot", "smtp_password", secret, "public_url", "https://taskto.example.org"), sameOrigin(s.alice.cookie))
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), secret) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	body := decode(rec)
+	if pw := settingNamed(t, body, "smtp_password"); pw["value"] != "set" || pw["source"] != "screen" || pw["pending_restart"] != false {
+		t.Fatalf("the password: %v", pw)
+	}
+	if url := settingNamed(t, body, "public_url"); url["pending_restart"] != true || url["restart_required"] != true {
+		t.Fatalf("the public address: %v", url)
+	}
+	if host := settingNamed(t, body, "smtp_host"); host["pending_restart"] != false || host["restart_required"] != false {
+		t.Fatalf("a live setting: %v", host)
+	}
+	if len(prepared) != 1 || prepared[0] != "mail.example.org "+secret {
+		t.Fatalf("the consumer got %v", prepared)
+	}
+	if strings.Contains(logs.String(), secret) {
+		t.Fatalf("the log holds the password: %s", logs)
+	}
+	audittest.NoSecrets(t, s.db, map[string]string{"smtp password": secret})
+	if code, body := patch(changes("smtp_password", nil)); code != http.StatusBadRequest || body["code"] != "server_setting_invalid" {
+		t.Fatalf("clearing the password while the account stays: %d %v", code, body)
+	}
+	if code, _ := patch(changes("smtp_password", nil, "smtp_username", nil)); code != http.StatusOK {
+		t.Fatalf("clearing both: %d", code)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		cookie string
+		ws     int64
+		code   int
+	}{{"an admin of a workspace they made", s.bob.cookie, s.createWorkspace(s.bob.cookie, "Bob's"), http.StatusForbidden}, {"a member", s.bob.cookie, s.one, http.StatusForbidden}, {"an outsider", s.bob.cookie, s.two, http.StatusNotFound}} {
+		before := s.settingRows()
+		if code, _ := s.patchSettings(tc.cookie, tc.ws, changes("smtp_host", "mail.other.example")); code != tc.code || s.settingRows() != before {
+			t.Errorf("%s: %d, rows %d to %d", tc.name, code, before, s.settingRows())
+		}
+	}
+	if code, body := s.api(func() string { tok, _ := s.newToken(s.alice.cookie, s.one, "monitor"); return tok }(), http.MethodPatch, settingsPath(s.one), changes("smtp_host", "mail.other.example")); code != http.StatusForbidden || body["code"] != "token_refused" {
+		t.Fatalf("an access token: %d %v", code, body)
 	}
 }
