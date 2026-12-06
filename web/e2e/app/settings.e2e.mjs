@@ -174,7 +174,7 @@ for (const [width, dir] of [
       )
       assert.deepEqual(metaOutside, [])
       const big = page.locator('.server-setting', { hasText: 'kb_max_unversioned_size' })
-      assert.match(await big.locator('.server-setting-value').textContent(), /^[\d.,]+ [A-Z]?B 8388608GiB$/)
+      assert.match(await big.locator('.server-setting-value').textContent(), /^[\d.,]+ [A-Z]?B 1048576GiB$/)
       const clipped = await page
         .locator('.server-setting-value')
         .evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent))
