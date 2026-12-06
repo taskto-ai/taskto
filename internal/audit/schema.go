@@ -17,6 +17,9 @@ var (
 	hostRe      = regexp.MustCompile(`^[A-Za-z0-9._:\[\]-]{1,255}$`)
 	skillNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
 
+	settingNameRe  = regexp.MustCompile(`^[a-z][a-z0-9_]{1,39}$`)
+	settingValueRe = regexp.MustCompile(`^[A-Za-z0-9._-]{0,32}$`)
+
 	integrationProviderRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
 	emailRe               = regexp.MustCompile(`^[A-Za-z0-9.!#$%&'*+/=?^_{|}~-]{1,64}@[A-Za-z0-9.-]{1,253}$`)
 )
@@ -72,6 +75,9 @@ var (
 	tag       = matching("tag", tagRe, 35)
 	host      = matching("host", hostRe, 255)
 	email     = matching("email address", emailRe, 254)
+
+	settingName  = matching("setting name", settingNameRe, 40)
+	settingValue = matching("setting value", settingValueRe, 32)
 
 	roles                = oneOf("admin", "member")
 	spaceRoles           = oneOf("editor", "viewer")
@@ -152,6 +158,8 @@ var schemas = map[string]map[string]kind{
 
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 	AppGalleryRefreshed:   {"sequence": number},
+
+	ServerSettingChanged: {"setting": settingName, "sealed": boolean, "from": settingValue, "to": settingValue},
 
 	ManagedBrokerAccessSet:     {},
 	ManagedBrokerAccessCleared: {},

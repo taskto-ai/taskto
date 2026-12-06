@@ -52,6 +52,7 @@ import (
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/server"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/webui"
@@ -209,6 +210,13 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 
 	key, err := serverkey.Load(cfg.DataDir)
 	if err != nil {
+		return err
+	}
+	settings, err := serversettings.New(sqlDB, key, cfg, serversettings.Options{})
+	if err != nil {
+		return err
+	}
+	if cfg, err = settings.Overlay(ctx); err != nil {
 		return err
 	}
 	store := providers.NewStore(sqlDB, key)
@@ -472,6 +480,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Speech:            speechService(cfg, sqlDB, key, convs),
 		Integrations:      integrationSvc,
 		ManagedCredential: managedCredential,
+		ServerSettings:    settings,
 		Gallery:           gallerySvc,
 		BackupDataDir:     cfg.DataDir,
 		UpdateStatusDir:   cfg.UpdateStatusDir,

@@ -1401,6 +1401,25 @@ export type SendReply = {
   skipped?: ConversationsLinkSkip[]
 }
 
+export type ServerSettings = {
+  settings: ServersettingsSetting[]
+}
+
+export type ServersettingsSetting = {
+  name: string
+  flag?: string
+  env?: string
+  group: string
+  value: string
+  source: string
+  host_source?: string
+  secret: boolean
+  editable: boolean
+  restart_required: boolean
+  pending_restart: boolean
+  saved_ignored: boolean
+}
+
 export type ShapesShape = {
   id: string
   type: string

@@ -93,57 +93,62 @@ Each setting can be given as a flag, an environment variable or a line in a conf
 file. A flag beats an environment variable, which beats the config file, which beats
 the default.
 
-| Flag | Environment | Config file | Default | |
-|---|---|---|---|---|
-| `-addr` | `TASKTO_ADDR` | `addr` | `127.0.0.1:8080` | address to listen on |
-| `-data-dir` | `TASKTO_DATA_DIR` | `data_dir` | `data` | where the database and other data live |
-| `-insecure-cookies` | `TASKTO_INSECURE_COOKIES` | `insecure_cookies` | `false` | send the session cookie over plain http (local development only) |
-| `-trusted-proxies` | `TASKTO_TRUSTED_PROXIES` | `trusted_proxies` | | reverse proxies whose `X-Forwarded-For` gives the client's address: comma-separated IP addresses or CIDR prefixes ([docs/install.md](docs/install.md#the-clients-address-behind-a-proxy)) |
-| `-sso-providers` | `TASKTO_SSO_PROVIDERS` | `sso_providers` | | the single sign-on providers file, JSON ([docs/sso.md](docs/sso.md)); needs `-public-url` |
-| `-public-url` | `TASKTO_PUBLIC_URL` | `public_url` | | the server's external `https` origin, such as `https://taskto.example.com`, which single sign-on's redirect URIs are built on |
-| `-disable-password-login` | `TASKTO_DISABLE_PASSWORD_LOGIN` | `disable_password_login` | `false` | turn password logins off, so everyone signs in with a provider; needs `-sso-providers` |
-| `-workspace-creation` | `TASKTO_WORKSPACE_CREATION` | `workspace_creation` | `admins` | who may create more workspaces than setup's: `admins` (an admin of any workspace), `anyone` (everyone signed in) or `off` ([docs/install.md](docs/install.md#who-may-create-a-workspace)) |
-| `-provider-egress-workspace` | `TASKTO_PROVIDER_EGRESS_WORKSPACE` | `provider_egress_workspace` | `any` | where workspaces' provider accounts may connect: `any`, `public`, or a comma-separated list of `public`, hosts, IP addresses and CIDR prefixes ([docs/install.md](docs/install.md#where-provider-accounts-may-connect)) |
-| `-provider-egress-personal` | `TASKTO_PROVIDER_EGRESS_PERSONAL` | `provider_egress_personal` | `any` | the same for members' personal provider accounts |
-| `-smtp-host` | `TASKTO_SMTP_HOST` | `smtp_host` | | the SMTP server that sends the server's email; empty means no email ([docs/install.md](docs/install.md#email)) |
-| `-smtp-port` | `TASKTO_SMTP_PORT` | `smtp_port` | `587`, `465` or `25` | the SMTP server's port, by `-smtp-security` |
-| `-smtp-security` | `TASKTO_SMTP_SECURITY` | `smtp_security` | `starttls` | `starttls`, `tls` (implicit TLS) or `none` (a trusted local relay, with no sign-in) |
-| `-smtp-from` | `TASKTO_SMTP_FROM` | `smtp_from` | | the sender: an address, or `Name <address>`; needed with `-smtp-host` |
-| `-smtp-username` | `TASKTO_SMTP_USERNAME` | `smtp_username` | | the user to sign in as; goes with `-smtp-password-file` |
-| `-smtp-password-file` | `TASKTO_SMTP_PASSWORD_FILE` | `smtp_password_file` | | the file the SMTP password is read from at startup (an absolute path); the password is never a setting |
-| `-smtp-egress` | `TASKTO_SMTP_EGRESS` | `smtp_egress` | `any` | where the SMTP connection may go, as the provider accounts' policy above |
-| `-integration-egress` | `TASKTO_INTEGRATION_EGRESS` | `integration_egress` | `public` | where calls to integrations' providers (Stripe, Square) may go: `public` (addresses checked on every connection), `any`, or a list as for the provider accounts' policy above ([docs/integrations.md](docs/integrations.md#egress)) |
-| `-update-status-dir` | `TASKTO_UPDATE_STATUS_DIR` | `update_status_dir` | | where the host's updater writes the status operators see in Settings → About (read-only; an absolute path; [docs/install.md](docs/install.md#automatic-updates)) |
-| `-update-request-dir` | `TASKTO_UPDATE_REQUEST_DIR` | `update_request_dir` | | where Update now (Settings → About) puts its request for the host's updater to take (writable; an absolute path; [docs/install.md](docs/install.md#update-now)) |
-| `-agent` | `TASKTO_AGENT` | `agent` | `false` | run the agent runtime (see below) |
-| `-agent-node` | `TASKTO_AGENT_NODE` | `agent_node` | `node` | Node.js executable for the agent runtime, looked up in `PATH` unless it is a path |
-| `-agent-entry` | `TASKTO_AGENT_ENTRY` | `agent_entry` | see below | the agent runtime's entry point |
-| `-agent-providers` | `TASKTO_AGENT_PROVIDERS` | `agent_providers` | | the operator's model providers file ([docs/agent-providers.md](docs/agent-providers.md)), offered to everyone before the providers users and workspaces add; without it, the scripted offline model |
-| `-cli-workers` | `TASKTO_CLI_WORKERS` | `cli_workers` | `off` | run conversations on the users' own Claude Code, Codex and Grok Build logins: `off`, `container` (a worker of its own, see `-cli-worker-socket`), `local` (one-user instances only) or `local-unsafe` (development) ([docs/cli-workers.md](docs/cli-workers.md)) |
-| `-cli-worker-socket` | `TASKTO_CLI_WORKER_SOCKET` | `cli_worker_socket` | | the CLI worker's socket; needed with `-cli-workers container` |
-| `-cli-proxy-listen` | `TASKTO_CLI_PROXY_LISTEN` | `cli_proxy_listen` | `127.0.0.1` on a free port with `local` and `local-unsafe`; none with `container` | where the per-turn proxy listens (workspaces' shared CLI accounts, and taskto's tools for CLI turns), apart from the public address: `host:port`, or `unix:/path` in container mode, for the worker to relay ([docs/account-switching.md](docs/account-switching.md)) |
-| `-cli-proxy-url` | `TASKTO_CLI_PROXY_URL` | `cli_proxy_url` | its listen address with `local` and `local-unsafe` | the per-turn proxy as the CLIs reach it, such as `http://127.0.0.1:8081`; needs `-cli-proxy-listen`; in container mode it is required whenever `-cli-proxy-listen` is set, TCP or `unix:`, and with a `unix:` listener it is the worker's relay's URL |
-| `-browser` | `TASKTO_BROWSER` | `browser` | `false` | give the agent a browser per user, with a live view and hand-over for logins; needs `-cli-workers` ([docs/agent-browser.md](docs/agent-browser.md)) |
-| `-browser-chromium` | `TASKTO_BROWSER_CHROMIUM` | `browser_chromium` | `chromium` | the agent browser's Chromium in local mode, looked up in `PATH`; by default `chromium`, then `chromium-browser` |
-| `-unsafe-privileged-agents` | `TASKTO_UNSAFE_PRIVILEGED_AGENTS` | `unsafe_privileged_agents` | `false` | development only: start the agent runtime and `local` CLI workers even when the server runs as root or has a passwordless `sudo` ([docs/agent-safety.md](docs/agent-safety.md)) |
-| `-kb-max-file-size` | `TASKTO_KB_MAX_FILE_SIZE` | `kb_max_file_size` | `2GiB` | largest file of any kind in the knowledge base (bytes, or with `KiB`, `MiB`, `GiB`) |
-| `-kb-large-file-size` | `TASKTO_KB_LARGE_FILE_SIZE` | `kb_large_file_size` | `50MiB` | files other than Markdown over this size are kept out of git, unversioned, as audio, video and heavy binaries such as archives always are; also the largest Markdown document ([docs/api.md](docs/api.md#unversioned-files)) |
-| `-kb-max-repo-size` | `TASKTO_KB_MAX_REPO_SIZE` | `kb_max_repo_size` | `1GiB` | cap on each space's knowledge-base repository, history included (unversioned files' bytes aside) |
-| `-kb-max-unversioned-size` | `TASKTO_KB_MAX_UNVERSIONED_SIZE` | `kb_max_unversioned_size` | `20GiB` | cap on the bytes of each space's unversioned files together |
-| `-storage-quota-workspace` | `TASKTO_STORAGE_QUOTA_WORKSPACE` | `storage_quota_workspace` | unlimited | most each workspace may store in all its spaces together, knowledge base and app photos (bytes, or with `KiB`, `MiB`, `GiB`); writes over it are refused ([docs/quotas.md](docs/quotas.md)) |
-| `-storage-quota-user` | `TASKTO_STORAGE_QUOTA_USER` | `storage_quota_user` | unlimited | most each member's private space may store, in each workspace they belong to ([docs/quotas.md](docs/quotas.md)) |
-| `-account-deletion-days` | `TASKTO_ACCOUNT_DELETION_DAYS` | `account_deletion_days` | `14` | days a deleted account is kept, switched off, before what it owned alone is purged; an operator can cancel until then ([docs/install.md](docs/install.md#privacy-and-account-deletion)) |
-| `-search-vector-cache` | `TASKTO_SEARCH_VECTOR_CACHE` | `search_vector_cache` | `1GiB` | most memory semantic search keeps vectors in, or `off`; a passage of 768 dimensions takes about 3 KiB, so 200,000 take about 600 MiB. Spaces that don't fit are read from the database at each search, about 25 times slower |
-| `-dictation-local` | `TASKTO_DICTATION_LOCAL` | `dictation_local` | `parakeet-v3` | the server's speech model for workspaces using the `local` engine (the workspace default; an admin can also choose the hosted API or an installed add-on): `parakeet-v3`, `whistle` or `off`; downloaded on first use ([docs/install.md](docs/install.md#dictation)) |
-| `-dictation-cache` | `TASKTO_DICTATION_CACHE` | `dictation_cache` | `<data-dir>/cache/dictation` | where the local speech model's files are kept |
-| `-speech-local` | `TASKTO_SPEECH_LOCAL` | `speech_local` | `off` | the server's voice for spoken replies in workspaces using the `local` engine: `off` (the default; you opt in) or `supertonic`; downloaded on first use ([docs/speech.md](docs/speech.md#the-local-voice)) |
-| `-speech-cache` | `TASKTO_SPEECH_CACHE` | `speech_cache` | `<data-dir>/cache/speech` | where the local voice's files are kept |
-| `-addons-dir` | `TASKTO_ADDONS_DIR` | `addons_dir` | `<data-dir>/addons` | where the operator installs add-ons such as Desert Ant Voz ([docs/install.md](docs/install.md#dictation)) |
-| `-audit-retention` | `TASKTO_AUDIT_RETENTION` | `audit_retention` | `365` | days the audit log keeps its events, or `off` to stop deleting them by age (a workspace's events still go when it is deleted; [docs/audit.md](docs/audit.md)) |
-| `-app-deleted-retention` | `TASKTO_APP_DELETED_RETENTION` | `app_deleted_retention` | `90` | days a deleted record of an app stays restorable; after them it and its history are removed, or `off` to keep them for ever ([docs/install.md](docs/install.md#deleted-records-of-apps)) |
-| `-push-contact` | `TASKTO_PUSH_CONTACT` | `push_contact` | `https://taskto.ai` | how browsers' push services can reach whoever runs the server (the VAPID contact): a `mailto:` or `https:` URL ([docs/install.md](docs/install.md#web-push-notifications)) |
-| `-config` | `TASKTO_CONFIG` | | | config file to read |
-| `-version` | | | `false` | Print the version and exit |
+| Flag | Environment | Config file | Default | | From the screen |
+|---|---|---|---|---|---|
+| `-addr` | `TASKTO_ADDR` | `addr` | `127.0.0.1:8080` | address to listen on | never |
+| `-data-dir` | `TASKTO_DATA_DIR` | `data_dir` | `data` | where the database and other data live | never |
+| `-insecure-cookies` | `TASKTO_INSECURE_COOKIES` | `insecure_cookies` | `false` | send the session cookie over plain http (local development only) | never |
+| `-trusted-proxies` | `TASKTO_TRUSTED_PROXIES` | `trusted_proxies` | | reverse proxies whose `X-Forwarded-For` gives the client's address: comma-separated IP addresses or CIDR prefixes ([docs/install.md](docs/install.md#the-clients-address-behind-a-proxy)) | not yet |
+| `-sso-providers` | `TASKTO_SSO_PROVIDERS` | `sso_providers` | | the single sign-on providers file, JSON ([docs/sso.md](docs/sso.md)); needs `-public-url` | not yet |
+| `-public-url` | `TASKTO_PUBLIC_URL` | `public_url` | | the server's external `https` origin, such as `https://taskto.example.com`, which single sign-on's redirect URIs are built on | not yet |
+| `-disable-password-login` | `TASKTO_DISABLE_PASSWORD_LOGIN` | `disable_password_login` | `false` | turn password logins off, so everyone signs in with a provider; needs `-sso-providers` | not yet |
+| `-workspace-creation` | `TASKTO_WORKSPACE_CREATION` | `workspace_creation` | `admins` | who may create more workspaces than setup's: `admins` (an admin of any workspace), `anyone` (everyone signed in) or `off` ([docs/install.md](docs/install.md#who-may-create-a-workspace)) | not yet |
+| `-provider-egress-workspace` | `TASKTO_PROVIDER_EGRESS_WORKSPACE` | `provider_egress_workspace` | `any` | where workspaces' provider accounts may connect: `any`, `public`, or a comma-separated list of `public`, hosts, IP addresses and CIDR prefixes ([docs/install.md](docs/install.md#where-provider-accounts-may-connect)) | not yet |
+| `-provider-egress-personal` | `TASKTO_PROVIDER_EGRESS_PERSONAL` | `provider_egress_personal` | `any` | the same for members' personal provider accounts | not yet |
+| `-smtp-host` | `TASKTO_SMTP_HOST` | `smtp_host` | | the SMTP server that sends the server's email; empty means no email ([docs/install.md](docs/install.md#email)) | not yet |
+| `-smtp-port` | `TASKTO_SMTP_PORT` | `smtp_port` | `587`, `465` or `25` | the SMTP server's port, by `-smtp-security` | not yet |
+| `-smtp-security` | `TASKTO_SMTP_SECURITY` | `smtp_security` | `starttls` | `starttls`, `tls` (implicit TLS) or `none` (a trusted local relay, with no sign-in) | not yet |
+| `-smtp-from` | `TASKTO_SMTP_FROM` | `smtp_from` | | the sender: an address, or `Name <address>`; needed with `-smtp-host` | not yet |
+| `-smtp-username` | `TASKTO_SMTP_USERNAME` | `smtp_username` | | the user to sign in as; goes with `-smtp-password-file` | not yet |
+| `-smtp-password-file` | `TASKTO_SMTP_PASSWORD_FILE` | `smtp_password_file` | | the file the SMTP password is read from at startup (an absolute path); the password is never a setting | not yet |
+| `-smtp-egress` | `TASKTO_SMTP_EGRESS` | `smtp_egress` | `any` | where the SMTP connection may go, as the provider accounts' policy above | not yet |
+| `-integration-egress` | `TASKTO_INTEGRATION_EGRESS` | `integration_egress` | `public` | where calls to integrations' providers (Stripe, Square) may go: `public` (addresses checked on every connection), `any`, or a list as for the provider accounts' policy above ([docs/integrations.md](docs/integrations.md#egress)) | not yet |
+| `-managed-oauth-url` | `TASKTO_MANAGED_OAUTH_URL` | `managed_oauth_url` | | the `https` address of a managed Google sign-in broker; empty means off, and members connect Google Drive only through the workspace's own OAuth client ([docs/oauth-broker.md](docs/oauth-broker.md)) | not yet |
+| `-app-gallery-url` | `TASKTO_APP_GALLERY_URL` | `app_gallery_url` | | the `https` address of a signed app gallery's catalog; empty means no gallery; needs `-app-gallery-key` ([docs/gallery.md](docs/gallery.md)) | not yet |
+| `-app-gallery-key` | `TASKTO_APP_GALLERY_KEY` | `app_gallery_key` | | the base64 Ed25519 public key the catalog is signed with; two, comma-separated, while the gallery changes its key | not yet |
+| `-app-gallery-egress` | `TASKTO_APP_GALLERY_EGRESS` | `app_gallery_egress` | `public` | where the gallery fetch may go, as the integrations' policy above | not yet |
+| `-paired-computers` | `TASKTO_PAIRED_COMPUTERS` | `paired_computers` | `false` | let members pair their own computers to this server; the reverse proxy must pass WebSocket upgrades on `/node/tunnel` ([docs/paired-computers.md](docs/paired-computers.md)) | not yet |
+| `-update-status-dir` | `TASKTO_UPDATE_STATUS_DIR` | `update_status_dir` | | where the host's updater writes the status operators see in Settings → About (read-only; an absolute path; [docs/install.md](docs/install.md#automatic-updates)) | never |
+| `-update-request-dir` | `TASKTO_UPDATE_REQUEST_DIR` | `update_request_dir` | | where Update now (Settings → About) puts its request for the host's updater to take (writable; an absolute path; [docs/install.md](docs/install.md#update-now)) | never |
+| `-agent` | `TASKTO_AGENT` | `agent` | `false` | run the agent runtime (see below) | never |
+| `-agent-node` | `TASKTO_AGENT_NODE` | `agent_node` | `node` | Node.js executable for the agent runtime, looked up in `PATH` unless it is a path | never |
+| `-agent-entry` | `TASKTO_AGENT_ENTRY` | `agent_entry` | see below | the agent runtime's entry point | never |
+| `-agent-providers` | `TASKTO_AGENT_PROVIDERS` | `agent_providers` | | the operator's model providers file ([docs/agent-providers.md](docs/agent-providers.md)), offered to everyone before the providers users and workspaces add; without it, the scripted offline model | never |
+| `-cli-workers` | `TASKTO_CLI_WORKERS` | `cli_workers` | `off` | run conversations on the users' own Claude Code, Codex and Grok Build logins: `off`, `container` (a worker of its own, see `-cli-worker-socket`), `local` (one-user instances only) or `local-unsafe` (development) ([docs/cli-workers.md](docs/cli-workers.md)) | never |
+| `-cli-worker-socket` | `TASKTO_CLI_WORKER_SOCKET` | `cli_worker_socket` | | the CLI worker's socket; needed with `-cli-workers container` | never |
+| `-cli-proxy-listen` | `TASKTO_CLI_PROXY_LISTEN` | `cli_proxy_listen` | `127.0.0.1` on a free port with `local` and `local-unsafe`; none with `container` | where the per-turn proxy listens (workspaces' shared CLI accounts, and taskto's tools for CLI turns), apart from the public address: `host:port`, or `unix:/path` in container mode, for the worker to relay ([docs/account-switching.md](docs/account-switching.md)) | never |
+| `-cli-proxy-url` | `TASKTO_CLI_PROXY_URL` | `cli_proxy_url` | its listen address with `local` and `local-unsafe` | the per-turn proxy as the CLIs reach it, such as `http://127.0.0.1:8081`; needs `-cli-proxy-listen`; in container mode it is required whenever `-cli-proxy-listen` is set, TCP or `unix:`, and with a `unix:` listener it is the worker's relay's URL | never |
+| `-browser` | `TASKTO_BROWSER` | `browser` | `false` | give the agent a browser per user, with a live view and hand-over for logins; needs `-cli-workers` ([docs/agent-browser.md](docs/agent-browser.md)) | never |
+| `-browser-chromium` | `TASKTO_BROWSER_CHROMIUM` | `browser_chromium` | `chromium` | the agent browser's Chromium in local mode, looked up in `PATH`; by default `chromium`, then `chromium-browser` | never |
+| `-unsafe-privileged-agents` | `TASKTO_UNSAFE_PRIVILEGED_AGENTS` | `unsafe_privileged_agents` | `false` | development only: start the agent runtime and `local` CLI workers even when the server runs as root or has a passwordless `sudo` ([docs/agent-safety.md](docs/agent-safety.md)) | never |
+| `-kb-max-file-size` | `TASKTO_KB_MAX_FILE_SIZE` | `kb_max_file_size` | `2GiB` | largest file of any kind in the knowledge base (bytes, or with `KiB`, `MiB`, `GiB`) | not yet |
+| `-kb-large-file-size` | `TASKTO_KB_LARGE_FILE_SIZE` | `kb_large_file_size` | `50MiB` | files other than Markdown over this size are kept out of git, unversioned, as audio, video and heavy binaries such as archives always are; also the largest Markdown document ([docs/api.md](docs/api.md#unversioned-files)) | not yet |
+| `-kb-max-repo-size` | `TASKTO_KB_MAX_REPO_SIZE` | `kb_max_repo_size` | `1GiB` | cap on each space's knowledge-base repository, history included (unversioned files' bytes aside) | not yet |
+| `-kb-max-unversioned-size` | `TASKTO_KB_MAX_UNVERSIONED_SIZE` | `kb_max_unversioned_size` | `20GiB` | cap on the bytes of each space's unversioned files together | not yet |
+| `-storage-quota-workspace` | `TASKTO_STORAGE_QUOTA_WORKSPACE` | `storage_quota_workspace` | unlimited | most each workspace may store in all its spaces together, knowledge base and app photos (bytes, or with `KiB`, `MiB`, `GiB`); writes over it are refused ([docs/quotas.md](docs/quotas.md)) | not yet |
+| `-storage-quota-user` | `TASKTO_STORAGE_QUOTA_USER` | `storage_quota_user` | unlimited | most each member's private space may store, in each workspace they belong to ([docs/quotas.md](docs/quotas.md)) | not yet |
+| `-account-deletion-days` | `TASKTO_ACCOUNT_DELETION_DAYS` | `account_deletion_days` | `14` | days a deleted account is kept, switched off, before what it owned alone is purged; an operator can cancel until then ([docs/install.md](docs/install.md#privacy-and-account-deletion)) | not yet |
+| `-search-vector-cache` | `TASKTO_SEARCH_VECTOR_CACHE` | `search_vector_cache` | `1GiB` | most memory semantic search keeps vectors in, or `off`; a passage of 768 dimensions takes about 3 KiB, so 200,000 take about 600 MiB. Spaces that don't fit are read from the database at each search, about 25 times slower | not yet |
+| `-dictation-local` | `TASKTO_DICTATION_LOCAL` | `dictation_local` | `parakeet-v3` | the server's speech model for workspaces using the `local` engine (the workspace default; an admin can also choose the hosted API or an installed add-on): `parakeet-v3`, `whistle` or `off`; downloaded on first use ([docs/install.md](docs/install.md#dictation)) | not yet |
+| `-dictation-cache` | `TASKTO_DICTATION_CACHE` | `dictation_cache` | `<data-dir>/cache/dictation` | where the local speech model's files are kept | never |
+| `-speech-local` | `TASKTO_SPEECH_LOCAL` | `speech_local` | `off` | the server's voice for spoken replies in workspaces using the `local` engine: `off` (the default; you opt in) or `supertonic`; downloaded on first use ([docs/speech.md](docs/speech.md#the-local-voice)) | not yet |
+| `-speech-cache` | `TASKTO_SPEECH_CACHE` | `speech_cache` | `<data-dir>/cache/speech` | where the local voice's files are kept | never |
+| `-addons-dir` | `TASKTO_ADDONS_DIR` | `addons_dir` | `<data-dir>/addons` | where the operator installs add-ons such as Desert Ant Voz ([docs/install.md](docs/install.md#dictation)) | never |
+| `-audit-retention` | `TASKTO_AUDIT_RETENTION` | `audit_retention` | `365` | days the audit log keeps its events, or `off` to stop deleting them by age (a workspace's events still go when it is deleted; [docs/audit.md](docs/audit.md)) | not yet |
+| `-app-deleted-retention` | `TASKTO_APP_DELETED_RETENTION` | `app_deleted_retention` | `90` | days a deleted record of an app stays restorable; after them it and its history are removed, or `off` to keep them for ever ([docs/install.md](docs/install.md#deleted-records-of-apps)) | not yet |
+| `-push-contact` | `TASKTO_PUSH_CONTACT` | `push_contact` | `https://taskto.ai` | how browsers' push services can reach whoever runs the server (the VAPID contact): a `mailto:` or `https:` URL ([docs/install.md](docs/install.md#web-push-notifications)) | not yet |
+| `-config` | `TASKTO_CONFIG` | | | config file to read | never |
+| `-version` | | | `false` | Print the version and exit | — |
 
 The config file is a small subset of TOML: `key = value` lines, strings in double
 quotes, `true`/`false`, and `#` comments.

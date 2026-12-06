@@ -1,0 +1,247 @@
+package serversettings
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"log/slog"
+	"slices"
+	"sync"
+	"time"
+
+	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/serverkey"
+)
+
+const (
+	SourceDefault = "default"
+	SourceHost    = "host"
+	SourceScreen  = "screen"
+
+	StateSet    = "set"
+	StateNotSet = "not set"
+)
+
+type Setting struct {
+	Name            string `json:"name"`
+	Flag            string `json:"flag,omitempty"`
+	Env             string `json:"env,omitempty"`
+	Group           Group  `json:"group"`
+	Value           string `json:"value"`
+	Source          string `json:"source"`
+	HostSource      string `json:"host_source,omitempty"`
+	Secret          bool   `json:"secret"`
+	Editable        bool   `json:"editable"`
+	RestartRequired bool   `json:"restart_required"`
+	PendingRestart  bool   `json:"pending_restart"`
+	SavedIgnored    bool   `json:"saved_ignored"`
+}
+
+type List struct {
+	Settings []Setting `json:"settings" apitypes:"nonnull"`
+}
+
+type Options struct {
+	Descriptors []Descriptor
+	Now         func() time.Time
+}
+
+type Service struct {
+	db    *sql.DB
+	key   *serverkey.Key
+	host  config.Config
+	descs []Descriptor
+	now   func() time.Time
+
+	mu             sync.RWMutex
+	running        config.Config
+	runningSecrets map[string][]byte
+}
+
+func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Service, error) {
+	if opts.Descriptors == nil {
+		opts.Descriptors = Registry()
+	}
+	opts.Descriptors = slices.Clone(opts.Descriptors)
+	if err := checkDescriptors(opts.Descriptors); err != nil {
+		return nil, err
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	host = host.Clone()
+	return &Service{db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now,
+		running: host.Clone(), runningSecrets: map[string][]byte{}}, nil
+}
+
+type row struct {
+	value  *string
+	sealed []byte
+}
+
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func loadRows(ctx context.Context, q querier) (map[string]row, error) {
+	rs, err := q.QueryContext(ctx, `SELECT name, value, sealed FROM server_settings`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close() }()
+	rows := map[string]row{}
+	for rs.Next() {
+		var name string
+		var r row
+		if err := rs.Scan(&name, &r.value, &r.sealed); err != nil {
+			return nil, err
+		}
+		rows[name] = r
+	}
+	return rows, rs.Err()
+}
+
+func sealAD(name string) []byte { return []byte("taskto server_setting v1\x00" + name) }
+
+func (s *Service) editable(d Descriptor) bool { return d.Editable && !d.Bootstrap }
+
+func (s *Service) pinFlag(d Descriptor) string {
+	if d.PinnedWith != "" {
+		return d.PinnedWith
+	}
+	return d.Flag
+}
+
+func (s *Service) pinnedBy(d Descriptor) string { return s.host.PinnedBy(s.pinFlag(d)) }
+
+func (s *Service) live(d Descriptor) bool { return s.editable(d) && s.pinnedBy(d) == "" }
+
+func (s *Service) open(name string, r row) (string, bool) {
+	if r.sealed == nil {
+		return "", false
+	}
+	plain, err := s.key.Open(r.sealed, sealAD(name))
+	if err != nil {
+		return "", false
+	}
+	return string(plain), true
+}
+
+func (s *Service) opens(name string, r row) bool { _, ok := s.open(name, r); return ok }
+
+type state struct {
+	cfg     config.Config
+	applied map[string]bool
+	ignored map[string]bool
+	invalid error
+}
+
+func (s *Service) build(rows map[string]row) state {
+	st := state{cfg: s.host.Clone(), applied: map[string]bool{}, ignored: map[string]bool{}}
+	for _, d := range s.descs {
+		r, ok := rows[d.Name]
+		if !ok || !s.live(d) {
+			continue
+		}
+		switch {
+		case d.Secret && s.opens(d.Name, r):
+		case !d.Secret && r.value != nil && st.cfg.Set(d.Flag, *r.value) == nil:
+		default:
+			st.ignored[d.Name] = true
+			continue
+		}
+		st.applied[d.Name] = true
+	}
+	if err := config.Validate(&st.cfg); err != nil {
+		st.invalid = err
+		for name := range st.applied {
+			st.ignored[name] = true
+		}
+		st.cfg, st.applied = s.host.Clone(), map[string]bool{}
+	}
+	return st
+}
+
+func (s *Service) appliedSecrets(rows map[string]row, st state) map[string][]byte {
+	out := map[string][]byte{}
+	for _, d := range s.descs {
+		if d.Secret && st.applied[d.Name] {
+			out[d.Name] = rows[d.Name].sealed
+		}
+	}
+	return out
+}
+
+func (s *Service) Overlay(ctx context.Context) (config.Config, error) {
+	rows, err := loadRows(ctx, s.db)
+	if err != nil {
+		return config.Config{}, err
+	}
+	st := s.build(rows)
+	for name := range st.ignored {
+		slog.WarnContext(ctx, "server settings: a saved value is ignored", "setting", name)
+	}
+	if st.invalid != nil {
+		slog.WarnContext(ctx, "server settings: the saved values together don't pass the checks of a start, so none is used")
+	}
+	s.mu.Lock()
+	s.running, s.runningSecrets = st.cfg.Clone(), s.appliedSecrets(rows, st)
+	s.mu.Unlock()
+	return st.cfg, nil
+}
+
+func (s *Service) Settings(ctx context.Context) (List, error) {
+	rows, err := loadRows(ctx, s.db)
+	if err != nil {
+		return List{}, err
+	}
+	st := s.build(rows)
+	applied := s.appliedSecrets(rows, st)
+	s.mu.RLock()
+	running, runningSecrets := s.running, s.runningSecrets
+	s.mu.RUnlock()
+
+	out := List{Settings: make([]Setting, 0, len(s.descs))}
+	for _, d := range s.descs {
+		pin := s.pinnedBy(d)
+		item := Setting{
+			Name: d.Name, Flag: d.Flag, Env: d.Env, Group: d.Group, Secret: d.Secret,
+			Editable: s.live(d), RestartRequired: d.RestartRequired, SavedIgnored: st.ignored[d.Name],
+			Source: SourceDefault, HostSource: pin,
+		}
+		switch {
+		case pin != "":
+			item.Source = SourceHost
+		case st.applied[d.Name]:
+			item.Source = SourceScreen
+		}
+		if d.Secret {
+			item.Value, item.PendingRestart = StateNotSet, d.RestartRequired && !bytes.Equal(applied[d.Name], runningSecrets[d.Name])
+			if pin != "" || st.applied[d.Name] {
+				item.Value = StateSet
+			}
+		} else {
+			item.Value = effective(d, st.cfg)
+			item.PendingRestart = d.RestartRequired && effective(d, running) != item.Value
+		}
+		out.Settings = append(out.Settings, item)
+	}
+	return out, nil
+}
+
+func (s *Service) Secret(ctx context.Context, name string) (string, bool, error) {
+	for _, d := range s.descs {
+		if d.Name != name || !d.Secret || !s.live(d) {
+			continue
+		}
+		s.mu.RLock()
+		blob := s.runningSecrets[name]
+		s.mu.RUnlock()
+		if blob == nil {
+			return "", false, nil
+		}
+		plain, ok := s.open(name, row{sealed: blob})
+		return plain, ok, nil
+	}
+	return "", false, nil
+}
