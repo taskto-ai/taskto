@@ -1391,6 +1391,24 @@ export type ServerSettingsProxyPreview = {
   phrase: string
 }
 
+export type SSOProviderInfo = {
+  id: string
+  name: string
+  issuer: string
+  client_id: string
+  scopes: string[]
+  trust_email: boolean
+  client_secret: string
+  callback_url: string
+  active: boolean
+}
+export type SSOProviderList = {
+  providers: SSOProviderInfo[]
+  pinned_by: string
+  public_url_set: boolean
+  pending_restart: boolean
+}
+
 export const serverSettingsPath = (workspace: number) => `${ws(workspace)}/server-settings`
 
 export type CLIWorkerStatus = {

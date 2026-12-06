@@ -482,7 +482,7 @@ func TestNoAgentOrMCPToolReachesTheServerSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, word := range []string{"server_setting", "server-setting", "serversetting", "smtp_password"} {
+	for _, word := range []string{"server_setting", "server-setting", "serversetting", "smtp_password", "sso_provider", "sso-provider"} {
 		for name, text := range map[string]string{"the MCP tool list": rec.Body.String(), "tools.json": string(tools)} {
 			if strings.Contains(strings.ToLower(text), word) {
 				t.Errorf("%s mentions %q", name, word)
