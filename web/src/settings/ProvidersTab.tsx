@@ -1,5 +1,17 @@
-import { type FormEvent, useId, useState } from 'react'
-import { api, codeText, type Model, type ProviderAccount, type ProviderCheck, ws } from '../api'
+import { type FormEvent, useEffect, useId, useState } from 'react'
+import {
+  api,
+  codeText,
+  type ListedModel,
+  listedModels,
+  type Model,
+  type ProviderAccount,
+  type ProviderCheck,
+  type ProviderModelList,
+  previewListedModels,
+  refreshListedModels,
+  ws,
+} from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
@@ -14,6 +26,7 @@ import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Textarea } from '../ui/Textarea'
+import { ModelChooser } from './ModelChooser'
 import { Alert, Loading, Section, SettingsTab, useAction, useRefocus } from './parts'
 
 export function ProvidersTab({ workspace, admin }: { workspace: number; admin: boolean }) {
@@ -212,9 +225,50 @@ function AccountRow({
 
 type Confirm = (options: ConfirmOptions) => Promise<boolean>
 
-function parseModels(text: string, before: Model[]): Model[] {
-  const ids = [...new Set(text.split('\n').map((l) => l.trim()))].filter(Boolean)
-  return ids.map((id) => before.find((m) => m.id === id) ?? { id })
+function modelIDs(text: string): string[] {
+  return [...new Set(text.split('\n').map((l) => l.trim()))].filter(Boolean)
+}
+
+function parseModels(text: string, before: Model[], listed: ListedModel[]): Model[] {
+  return modelIDs(text).map((id) => {
+    const kept = before.find((m) => m.id === id)
+    if (kept) return kept
+    const found = listed.find((m) => m.id === id)
+    if (!found) return { id }
+    const m: Model = { id, name: found.name }
+    if (found.context_window) m.context_window = found.context_window
+    if (found.max_tokens) m.max_tokens = found.max_tokens
+    return m
+  })
+}
+
+function toggled(text: string, id: string, on: boolean): string {
+  const ids = modelIDs(text).filter((m) => m !== id)
+  return (on ? [...ids, id] : ids).join('\n')
+}
+
+function useListing(base: string, account: ProviderAccount | undefined) {
+  const [list, setList] = useState<ProviderModelList | null>(null)
+  const action = useAction()
+  const id = account?.id
+  const run = action.run
+  useEffect(() => {
+    if (id !== undefined) void run(async () => setList(await listedModels(base, id)))
+  }, [base, id, run])
+  const find = (baseURL: string, key: string) => {
+    const saved = account && baseURL === account.base_url && !key
+    void action.run(async () =>
+      setList(
+        saved
+          ? await refreshListedModels(base, account.id)
+          : await previewListedModels(base, key ? { base_url: baseURL, api_key: key } : { base_url: baseURL }),
+      ),
+    )
+  }
+  return {
+    listing: { list: list?.models.length || list?.fetched_at ? list : null, error: action.error, busy: action.busy },
+    find,
+  }
 }
 
 function AccountForm({
@@ -243,10 +297,11 @@ function AccountForm({
   const t = useT()
   const hasKey = account?.api_key === 'set'
   const formId = useId()
+  const { listing, find } = useListing(base, account)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const models = parseModels(form.models, account?.models ?? [])
+    const models = parseModels(form.models, account?.models ?? [], listing.list?.models ?? [])
     const key = form.api_key.trim()
     const body: Record<string, unknown> = {
       display_name: form.display_name.trim(),
@@ -345,6 +400,13 @@ function AccountForm({
             onChange={(e) => setForm((f) => ({ ...f, remove_key: e.target.checked }))}
           />
         )}
+        <ModelChooser
+          listing={listing}
+          chosen={modelIDs(form.models)}
+          onToggle={(id, on) => setForm((f) => ({ ...f, models: toggled(f.models, id, on) }))}
+          onFind={() => find(form.base_url.trim(), form.api_key.trim())}
+          canFind={form.base_url.trim() !== ''}
+        />
         <Field label={t('settings.providers.models')} hint={t('settings.providers.modelsHint')} required>
           <Textarea
             value={form.models}
