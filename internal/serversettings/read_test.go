@@ -170,12 +170,21 @@ func TestASecretTheStartIgnoredIsNotHandedToAConsumer(t *testing.T) {
 	if err := s.Update(ctx, w.op, []Change{Set("smtp_password", "the-password")}); err != nil {
 		t.Fatal(err)
 	}
+	if _, ok, _ := s.Secret(ctx, "smtp_password"); ok {
+		t.Fatal("a secret saved after the start is not the one the process runs with")
+	}
+	if _, err := s.Overlay(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if value, ok, _ := s.Secret(ctx, "smtp_password"); !ok || value != "the-password" {
 		t.Fatalf("an applied secret: %q %v", value, ok)
 	}
 	w.exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('smtp_host', 'smtp.example.org', 'x')`)
 	if got := find(t, s, "smtp_password"); got.Value != StateNotSet || !got.SavedIgnored {
 		t.Fatalf("the reply: %+v", got)
+	}
+	if _, err := s.Overlay(ctx); err != nil {
+		t.Fatal(err)
 	}
 	if _, ok, _ := s.Secret(ctx, "smtp_password"); ok {
 		t.Fatal("a consumer was given a secret the start would ignore")

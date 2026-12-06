@@ -1,10 +1,9 @@
 package serversettings
 
 import (
+	"bytes"
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"log/slog"
 	"sync"
 	"time"
@@ -55,7 +54,7 @@ type Service struct {
 
 	mu             sync.RWMutex
 	running        config.Config
-	runningSecrets map[string]string
+	runningSecrets map[string][]byte
 }
 
 func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Service, error) {
@@ -70,7 +69,7 @@ func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Ser
 	}
 	host = host.Clone()
 	return &Service{db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now,
-		running: host.Clone(), runningSecrets: map[string]string{}}, nil
+		running: host.Clone(), runningSecrets: map[string][]byte{}}, nil
 }
 
 type row struct {
@@ -102,7 +101,9 @@ func loadRows(ctx context.Context, q querier) (map[string]row, error) {
 
 func sealAD(name string) []byte { return []byte("taskto server_setting v1\x00" + name) }
 
-func (s *Service) editable(d Descriptor) bool { return d.Editable && !d.Bootstrap }
+func (s *Service) editable(d Descriptor) bool {
+	return d.Editable && !d.Bootstrap && !isBootstrap(d.Flag)
+}
 
 func (s *Service) pinFlag(d Descriptor) string {
 	if d.PinnedWith != "" {
@@ -164,12 +165,11 @@ func (s *Service) build(rows map[string]row) state {
 	return st
 }
 
-func (s *Service) secretPrints(rows map[string]row, st state) map[string]string {
-	out := map[string]string{}
+func (s *Service) appliedSecrets(rows map[string]row, st state) map[string][]byte {
+	out := map[string][]byte{}
 	for _, d := range s.descs {
 		if d.Secret && st.applied[d.Name] {
-			sum := sha256.Sum256(rows[d.Name].sealed)
-			out[d.Name] = hex.EncodeToString(sum[:])
+			out[d.Name] = rows[d.Name].sealed
 		}
 	}
 	return out
@@ -188,7 +188,7 @@ func (s *Service) Overlay(ctx context.Context) (config.Config, error) {
 		slog.WarnContext(ctx, "server settings: the saved values together don't pass the checks of a start, so none is used")
 	}
 	s.mu.Lock()
-	s.running, s.runningSecrets = st.cfg.Clone(), s.secretPrints(rows, st)
+	s.running, s.runningSecrets = st.cfg.Clone(), s.appliedSecrets(rows, st)
 	s.mu.Unlock()
 	return st.cfg, nil
 }
@@ -199,7 +199,7 @@ func (s *Service) Settings(ctx context.Context) (List, error) {
 		return List{}, err
 	}
 	st := s.build(rows)
-	prints := s.secretPrints(rows, st)
+	applied := s.appliedSecrets(rows, st)
 	s.mu.RLock()
 	running, runningSecrets := s.running, s.runningSecrets
 	s.mu.RUnlock()
@@ -219,14 +219,13 @@ func (s *Service) Settings(ctx context.Context) (List, error) {
 			item.Source = SourceScreen
 		}
 		if d.Secret {
-			item.Value, item.PendingRestart = StateNotSet, d.RestartRequired && prints[d.Name] != runningSecrets[d.Name]
+			item.Value, item.PendingRestart = StateNotSet, d.RestartRequired && !bytes.Equal(applied[d.Name], runningSecrets[d.Name])
 			if pin != "" || st.applied[d.Name] {
 				item.Value = StateSet
 			}
 		} else {
-			item.Value, _ = st.cfg.Value(d.Flag)
-			was, _ := running.Value(d.Flag)
-			item.PendingRestart = d.RestartRequired && was != item.Value
+			item.Value = effective(d, st.cfg)
+			item.PendingRestart = d.RestartRequired && effective(d, running) != item.Value
 		}
 		out.Settings = append(out.Settings, item)
 	}
@@ -238,14 +237,13 @@ func (s *Service) Secret(ctx context.Context, name string) (string, bool, error)
 		if d.Name != name || !d.Secret || !s.live(d) {
 			continue
 		}
-		rows, err := loadRows(ctx, s.db)
-		if err != nil {
-			return "", false, err
-		}
-		if !s.build(rows).applied[name] {
+		s.mu.RLock()
+		blob := s.runningSecrets[name]
+		s.mu.RUnlock()
+		if blob == nil {
 			return "", false, nil
 		}
-		plain, ok := s.open(name, rows[name])
+		plain, ok := s.open(name, row{sealed: blob})
 		return plain, ok, nil
 	}
 	return "", false, nil

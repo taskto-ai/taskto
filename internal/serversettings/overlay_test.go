@@ -98,7 +98,7 @@ func TestAChangeWaitsForARestartUntilTheProcessRunsWithIt(t *testing.T) {
 	if err := restarted.Update(ctx, w.op, []Change{Clear("push_contact")}); err != nil {
 		t.Fatal(err)
 	}
-	if got := find(t, restarted, "push_contact"); !got.PendingRestart || got.Source != SourceDefault || got.Value != "" {
+	if got := find(t, restarted, "push_contact"); !got.PendingRestart || got.Source != SourceDefault || got.Value != "https://taskto.ai" {
 		t.Fatalf("a cleared saved value, still running: %+v", got)
 	}
 }

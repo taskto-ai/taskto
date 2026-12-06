@@ -97,6 +97,9 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 		case c.Value == nil:
 			delete(next, c.Name)
 		case d.Secret:
+			if same, ok := s.open(c.Name, rows[c.Name]); exists && ok && same == *c.Value {
+				continue
+			}
 			if w.sealed, err = s.key.Seal([]byte(*c.Value), sealAD(c.Name)); err != nil {
 				return err
 			}

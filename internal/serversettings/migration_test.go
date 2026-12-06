@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+func TestTheTableRefusesAnUnnamedRowAndBytesHiddenAfterANul(t *testing.T) {
+	w := newWorld(t)
+	for label, query := range map[string]string{
+		"a row with no name":                 `INSERT INTO server_settings (value, updated_at) VALUES ('v', 'x')`,
+		"a name with a NUL and a bad suffix": `INSERT INTO server_settings (name, value, updated_at) VALUES ('valid_name' || char(0) || 'bad suffix', 'v', 'x')`,
+		"text that counts under 8192 bytes":  `INSERT INTO server_settings (name, sealed, updated_at) VALUES ('nul_seal', 'x' || char(0) || printf('%.*c', 8192, 'x'), 'x')`,
+		"text in the column of sealed bytes": `INSERT INTO server_settings (name, sealed, updated_at) VALUES ('text_seal', 'abc', 'x')`,
+	} {
+		if _, err := w.db.Exec(query); err == nil {
+			t.Errorf("%s: the table accepted it", label)
+		}
+	}
+	if _, err := w.db.Exec(`INSERT INTO server_settings (name, sealed, updated_at) VALUES ('good_seal', x'0102', 'x')`); err != nil {
+		t.Fatalf("a sealed blob: %v", err)
+	}
+}
+
 func TestTheTableRefusesWhatTheCodeNeverWrites(t *testing.T) {
 	w := newWorld(t)
 	insert := func(name string, value, sealed any) error {

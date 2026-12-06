@@ -815,6 +815,8 @@ func setSize(field func(*Config) *int64) func(*Config, string) error {
 	}
 }
 
+func FormatSize(n int64) string { return formatSize(n) }
+
 func formatSize(n int64) string {
 	if n == 0 {
 		return ""

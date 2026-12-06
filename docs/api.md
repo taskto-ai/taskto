@@ -6349,13 +6349,13 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `name` | the setting's config-file key (`smtp_host`); the name an [audit event](audit.md) uses |
 | `flag`, `env` | the flag and the environment variable, absent for the SMTP password |
 | `group` | `email`, `signin`, `limits`, `network` or `host`, the groups of the screen |
-| `value` | what the next start uses, as the config file would write it (`587` for an unset SMTP port, `365` for an unset audit retention). A secret is `set` or `not set` and never its value, here or anywhere else |
+| `value` | what the next start uses, as the config file would write it (`587` for an unset SMTP port, `365` for an unset audit retention, `2GiB` for an unset knowledge file size: the value the server falls back on, never blank). A secret is `set` or `not set` and never its value, here or anywhere else |
 | `source` | `host` (a flag, environment variable or config-file line sets it: the host wins and the screen can't change it), `screen` (a value saved on the screen applies), or `default` |
 | `host_source` | with `host`, which one: `flag`, `env` or `file` |
 | `secret` | the value is sealed in the database and write-only |
 | `editable` | the screen can change it now: the setting is one the screen may change, and the host doesn't pin it. Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
 | `restart_required` | a change takes effect when the server starts again |
-| `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret, one saved, replaced or cleared since the start |
+| `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing |
 | `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then none is used), or a secret's sealed value can't be opened |
 
 A value saved on the screen is applied at the start only for a setting that is editable and that

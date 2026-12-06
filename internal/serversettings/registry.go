@@ -95,7 +95,7 @@ func checkDescriptors(descs []Descriptor) error {
 		switch {
 		case d.Name == "" || seen[d.Name]:
 			return fmt.Errorf("serversettings: %q is empty or listed twice", d.Name)
-		case d.Bootstrap && d.Editable:
+		case (d.Bootstrap || isBootstrap(d.Flag)) && d.Editable:
 			return fmt.Errorf("serversettings: %s is a bootstrap setting and can't be editable", d.Name)
 		case d.ScreenOnly && d.PinnedWith != "" && !known[d.PinnedWith]:
 			return fmt.Errorf("serversettings: %s is pinned with %q, which isn't a setting", d.Name, d.PinnedWith)

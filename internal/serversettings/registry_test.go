@@ -75,6 +75,15 @@ func TestNewRefusesAnEditableBootstrapSettingAndANameConfigDoesNotHave(t *testin
 		"secret of the host": func(ds []Descriptor) {
 			ds[0].Secret = true
 		},
+		"a bootstrap flag whose descriptor says otherwise": func(ds []Descriptor) {
+			for i := range ds {
+				if ds[i].Name == "data_dir" {
+					ds[i].Bootstrap, ds[i].Editable = false, true
+				}
+			}
+		},
+		"no name":                    func(ds []Descriptor) { ds[0].Name = "" },
+		"a pin that isn't a setting": func(ds []Descriptor) { ds[len(ds)-1].PinnedWith = "no-such-flag" },
 	} {
 		descs := Registry()
 		mutate(descs)
