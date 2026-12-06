@@ -371,3 +371,22 @@ func TestAnAppThatIsUnpublishedOrArchivedServesNoFileOfADeletedRecord(t *testing
 		})
 	}
 }
+
+func TestARecordRestoredDuringTheSecondDecisionIsReadByTheLiveRule(t *testing.T) {
+	d := newDeletedPhotos(t)
+	decided := 0
+	d.w.e.s.afterRowDecided = func() {
+		decided++
+		if decided == 2 {
+			expect(d.w.e.t, d.w.restore(d.w.alice, d.s, d.a, d.alicesRow, nil), http.StatusOK)
+		}
+	}
+	got := d.w.fetch(d.w.alice, d.s, d.a, d.alices, false)
+	if decided != 2 {
+		t.Fatalf("the decision was made %d times", decided)
+	}
+	expect(t, got, http.StatusOK)
+	if got.Body.Len() == 0 {
+		t.Fatal("no bytes")
+	}
+}

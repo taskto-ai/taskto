@@ -771,14 +771,15 @@ func (s *Service) mayOpenRowFile(ctx context.Context, sp access.Space, a Actor, 
 	if s.afterRowDecided != nil {
 		s.afterRowDecided()
 	}
-	var still sql.NullString
-	if err := s.db.QueryRowContext(ctx, `SELECT deleted_at FROM app_rows WHERE id = ? AND app_id = ?`, rowID, appID).Scan(&still); err != nil {
+	var now sql.NullString
+	var creatorNow sql.NullInt64
+	if err := s.db.QueryRowContext(ctx, `SELECT created_by, deleted_at FROM app_rows WHERE id = ? AND app_id = ?`, rowID, appID).Scan(&creatorNow, &now); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		return err
 	}
-	if !still.Valid {
+	if !now.Valid && !readable(acc, a.UserID).sees(creatorNow) {
 		return ErrNotFound
 	}
 	return nil
