@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { Me } from '../api'
+import { fakeFetch } from '../test/fakes'
+
+const { App } = await import('../App')
+
+const first = {
+  user: { id: 1, email: 'first@example.com', name: 'First' },
+  workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
+  session: 's1',
+} as unknown as Me
+const second = {
+  ...first,
+  user: { id: 2, email: 'second@example.com', name: 'Second' },
+  session: 's2',
+} as unknown as Me
+
+const B = '/api/workspaces/1/spaces/3/boards'
+const C = `${B}/7/cards`
+const space = {
+  id: 3,
+  workspace_id: 1,
+  kind: 'shared',
+  name: 'Team',
+  archived_at: null,
+  role: 'editor',
+  access: 'write',
+}
+const board = { id: 7, space_id: 3, kind: 'team', name: 'Launch', archived_at: null, version: 1 }
+const archivedCard = {
+  id: 5,
+  board_id: 7,
+  title: 'First private plan',
+  body: '',
+  column: 'archived',
+  rank: 'V',
+  archived_from: 'doing',
+  assignee: null,
+  blocked: false,
+  blocked_reason: null,
+  blocked_by: [],
+  docs: [],
+  conversations: [],
+  due: null,
+  labels: [],
+  version: 1,
+  updated_at: '2026-01-01T00:00:00Z',
+  updated_by: { id: 2, name: 'Ann', agent: false },
+}
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/w/1/boards')
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+for (const next of ['someone else', 'the same person on a newer login'] as const) {
+  test(`an archived list still on its way when a person signs out never reaches ${next} signing in`, async () => {
+    let me: Me = first
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let archivedAsked = 0
+    fakeFetch({
+      'GET /api/setup': { body: { needed: false } },
+      'GET /api/me': () => ({ body: me }),
+      'GET /api/login/methods': { body: { password: true, sso: [] } },
+      'POST /api/logout': { status: 204 },
+      'POST /api/login': () => {
+        me = next === 'someone else' ? second : { ...first, session: 's3' }
+        return { body: me }
+      },
+      'GET /api/workspaces/1/spaces': { body: { spaces: [space] } },
+      [`GET ${B}`]: { body: { boards: [board] } },
+      [`GET ${C}`]: async (call) => {
+        if (call.path !== `${C}?column=archived`) return { body: { cards: [] } }
+        archivedAsked++
+        if (archivedAsked > 1) return { body: { cards: [] } }
+        await gate
+        return { body: { cards: [archivedCard] } }
+      },
+    })
+    render(<App />)
+    const filters = await screen.findByRole('group', { name: 'Filter the cards' })
+    fireEvent.click(within(filters).getByRole('checkbox', { name: 'Show archived cards' }))
+    await waitFor(() => expect(archivedAsked).toBe(1))
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Account: First/ }))
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Log out' }))
+    await screen.findByLabelText('Password', {}, { timeout: 5000 })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    await screen.findByRole('button', { name: /^Account: (First|Second)/ }, { timeout: 5000 })
+    const again = await screen.findByRole('group', { name: 'Filter the cards' })
+    fireEvent.click(within(again).getByRole('checkbox', { name: 'Show archived cards' }))
+    const archived = await screen.findByRole('region', { name: 'Archived cards' })
+    await within(archived).findByText('No archived cards.')
+
+    await act(async () => release())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText('First private plan')).toBeNull()
+    expect(within(archived).getByText('No archived cards.')).toBeTruthy()
+  })
+}

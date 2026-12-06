@@ -43,10 +43,13 @@ export function BoardView({
   )
   const reloadCards = cards.reload
   const reloadArchived = archivedCards.reload
+  const archivedShown = useRef(showArchived)
+  archivedShown.current = showArchived
   const reloadAll = useCallback(() => {
     reloadCards()
-    if (showArchived) reloadArchived()
-  }, [reloadCards, reloadArchived, showArchived])
+    if (archivedShown.current) reloadArchived()
+  }, [reloadCards, reloadArchived])
+  const visible = showArchived ? archivedCards.data : cards.data
   const [open, setOpen] = useState<number | null>(openCard ?? null)
   const [moved, setMoved] = useState<Card | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -85,20 +88,21 @@ export function BoardView({
 
   useEffect(() => {
     const id = focusCard.current
-    if (id === null || !cards.data) return
+    if (id === null || !visible) return
     const button = document.querySelector<HTMLElement>(`[data-card-open="${id}"]`)
     if (button) {
       focusCard.current = null
       if (focusLost()) button.focus()
       return
     }
-    if (open === id || cards.data.some((c) => c.id === id)) return
+    if (open === id || visible.some((c) => c.id === id)) return
     focusCard.current = null
     if (!focusLost()) return
     const column = document.querySelector(`[data-column="${openColumn.current}"]`)
     const board = document.querySelector('.ui-board-columns')
-    ;((column && focusables(column)[0]) ?? (board && focusables(board)[0]))?.focus()
-  }, [cards.data, open])
+    const toggle = document.querySelector<HTMLElement>('[data-archived-toggle]')
+    ;((column && focusables(column)[0]) ?? (board && focusables(board)[0]) ?? toggle)?.focus()
+  }, [visible, open])
 
   const shownTile = useRef<number | null>(null)
   useEffect(() => {
@@ -106,12 +110,12 @@ export function BoardView({
       shownTile.current = null
       return
     }
-    if (shownTile.current === open || !cards.data) return
+    if (shownTile.current === open || !visible) return
     const tile = document.querySelector(`[data-card-open="${open}"]`)
     if (!tile) return
     shownTile.current = open
     tile.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [open, cards.data])
+  }, [open, visible])
 
   const [columns, setColumns] = useState<HTMLDivElement | null>(null)
   useEffect(() => {

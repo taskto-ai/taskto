@@ -1,6 +1,7 @@
 import type { Card } from '../api'
 import { useFormat, useT } from '../i18n'
 import type { Loaded } from '../load'
+import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
@@ -26,15 +27,26 @@ export function ArchivedCards({
           {cards.data && <span className="ui-board-count">{f.number(cards.data.length)}</span>}
         </Heading>
       </div>
-      {cards.error && !cards.data && <Notice tone="danger">{cards.error}</Notice>}
+      {cards.error && (
+        <Notice
+          tone="danger"
+          action={
+            <Button size="sm" onClick={cards.reload}>
+              {t('app.tryAgain')}
+            </Button>
+          }
+        >
+          {cards.error}
+        </Notice>
+      )}
       {!cards.data && !cards.error && <Skeleton shape="block" height="48px" />}
       {cards.data?.length === 0 && <p className="ui-board-empty">{t('boards.noArchivedCards')}</p>}
       {cards.data && cards.data.length > 0 && (
         <ul className="ui-board-cards">
           {cards.data.map((c) => (
             <li key={c.id} className="ui-board-card" data-current={open === c.id || undefined}>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 className="ui-board-card-open"
                 data-card-open={c.id}
                 aria-current={open === c.id || undefined}
@@ -46,7 +58,7 @@ export function ArchivedCards({
                     {t('boards.archivedFrom', { column: t(COLUMN_LABELS[c.archived_from]) })}
                   </span>
                 )}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

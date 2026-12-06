@@ -53,6 +53,7 @@ export function BoardFilters({
       <Checkbox
         label={t('boards.showArchivedCards')}
         checked={archived}
+        data-archived-toggle=""
         onChange={(e) => onArchived(e.target.checked)}
       />
     </Toolbar>
