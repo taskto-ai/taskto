@@ -3,8 +3,11 @@ package serversettings
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -206,10 +209,29 @@ func TestEverySettingSwitchedOnIsPinnedByTheHostWhateverTheSource(t *testing.T) 
 		"storage_quota_workspace": {"-storage-quota-workspace", "9GiB"}, "storage_quota_user": {"-storage-quota-user", "2GiB"},
 		"search_vector_cache": {"-search-vector-cache", "off"}, "dictation_local": {"-dictation-local", "whistle"},
 		"speech_local": {"-speech-local", "supertonic"},
+		"public_url":   {"-public-url", "https://taskto.example.org"}, "smtp_port": {"-smtp-port", "2525"},
+		"smtp_security": {"-smtp-security", "tls"}, "smtp_from": {"-smtp-from", "taskto@example.org"},
+		"smtp_egress": {"-smtp-egress", "public"}, "smtp_host": {"-smtp-host", "mail.example.org"}, "smtp_username": {"-smtp-username", "taskto"},
 	}
 	for name, flag := range flags {
 		w := newWorld(t)
-		s := w.production(host(t, flag[:], nil))
+		args := flag[:]
+		if strings.HasPrefix(name, "smtp_") {
+			if name != "smtp_host" {
+				args = append(args, "-smtp-host", "mail.example.org")
+			}
+			if name == "smtp_username" {
+				file := filepath.Join(t.TempDir(), "smtp-password")
+				if err := os.WriteFile(file, []byte("fake-smtp-password\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				args = append(args, "-smtp-password-file", file)
+			}
+			if name != "smtp_from" {
+				args = append(args, "-smtp-from", "taskto@example.org")
+			}
+		}
+		s := w.production(host(t, args, nil))
 		if got := find(t, s, name); got.Editable || got.Source != SourceHost {
 			t.Errorf("%s pinned by a flag: %+v", name, got)
 		}
@@ -461,14 +483,26 @@ func TestASavedVoiceIsResumedAtStartAndADefaultOneIsNot(t *testing.T) {
 func TestACommittedGuardedSaveReachesTheEnginesWhenTheRequestIsGone(t *testing.T) {
 	w := newWorld(t)
 	s := w.production(host(t, nil, nil))
-	if err := s.Update(context.Background(), w.op, []Change{Set("dictation_local", "whistle")}); err != nil {
-		t.Fatal(err)
-	}
 	dictation, speech := &fakeSelector{}, &fakeSelector{}
 	s.BindLive(Consumers{Dictation: dictation, Speech: speech})
-	gone, cancel := context.WithCancel(context.Background())
+	request, cancel := context.WithCancel(context.Background())
+	tx, err := w.db.BeginTx(request, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, finish, err := s.ApplyProven(request, tx, w.op, []Change{Set("dictation_local", "whistle")}, Proof{Request: viaProxy()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dictation.chosen) != 0 || dictation.warms != 0 {
+		t.Fatalf("before the commit the engine was told %v with %d downloads", dictation.chosen, dictation.warms)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
 	cancel()
-	s.publishSaved(gone, map[string]bool{"dictation_local": true})
+	finish()
 	if len(dictation.chosen) == 0 || dictation.chosen[len(dictation.chosen)-1] != "whistle" || dictation.warms != 1 {
 		t.Fatalf("the committed choice reached the engine as %v with %d downloads", dictation.chosen, dictation.warms)
 	}

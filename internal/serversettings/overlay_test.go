@@ -72,27 +72,27 @@ func TestAChangeWaitsForARestartUntilTheProcessRunsWithIt(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	h := host(t, nil, nil)
-	s := w.service(h, "push_contact", "smtp_password")
+	s := w.service(h, "push_contact", "test_secret")
 	if got := find(t, s, "push_contact"); got.PendingRestart {
 		t.Fatalf("nothing changed yet: %+v", got)
 	}
-	if err := s.Update(ctx, w.op, []Change{Set("push_contact", "mailto:ops@example.org"), Set("smtp_password", "first-pass")}); err != nil {
+	if err := s.Update(ctx, w.op, []Change{Set("push_contact", "mailto:ops@example.org"), Set("test_secret", "first-pass")}); err != nil {
 		t.Fatal(err)
 	}
-	if a, b := find(t, s, "push_contact"), find(t, s, "smtp_password"); !a.PendingRestart || !b.PendingRestart {
+	if a, b := find(t, s, "push_contact"), find(t, s, "test_secret"); !a.PendingRestart || !b.PendingRestart {
 		t.Fatalf("a saved change isn't marked as waiting: %+v %+v", a, b)
 	}
-	restarted := w.service(h, "push_contact", "smtp_password")
+	restarted := w.service(h, "push_contact", "test_secret")
 	if _, err := restarted.Overlay(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if a, b := find(t, restarted, "push_contact"), find(t, restarted, "smtp_password"); a.PendingRestart || b.PendingRestart {
+	if a, b := find(t, restarted, "push_contact"), find(t, restarted, "test_secret"); a.PendingRestart || b.PendingRestart {
 		t.Fatalf("after the restart: %+v %+v", a, b)
 	}
-	if err := restarted.Update(ctx, w.op, []Change{Set("smtp_password", "second-pass")}); err != nil {
+	if err := restarted.Update(ctx, w.op, []Change{Set("test_secret", "second-pass")}); err != nil {
 		t.Fatal(err)
 	}
-	if got := find(t, restarted, "smtp_password"); !got.PendingRestart || got.Value != StateSet {
+	if got := find(t, restarted, "test_secret"); !got.PendingRestart || got.Value != StateSet {
 		t.Fatalf("a replaced secret, set before and after: %+v", got)
 	}
 	if err := restarted.Update(ctx, w.op, []Change{Clear("push_contact")}); err != nil {

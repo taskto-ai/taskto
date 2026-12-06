@@ -481,22 +481,57 @@ the payer sees a blank page), and `POST /hooks/*` once webhooks are used.
 | `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Settings → About, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
 | `update_request_dir` | `-update-request-dir`, `TASKTO_UPDATE_REQUEST_DIR` | The directory where Update now (Settings → About) puts its request for the host's updater to take, an absolute path. The one place of the updater's that the server writes: the Compose install mounts the updater's `request` directory there, read-write ([Update now](#update-now)); empty, the button says it is unavailable. |
 
-**The password comes from a file.** It is read from its file when the server starts, kept only in
-memory, and is never logged, never returned by the API (the settings page says only whether the
-server signs in) and never in an error. The two variables that name the account
-(`TASKTO_SMTP_USERNAME`, `TASKTO_SMTP_PASSWORD_FILE`) are removed from the server's environment
-once read, so the agent runtime and the CLI workers never inherit them. A file that is missing,
-unreadable or empty stops the server at startup, naming the file. Restart the server after
-changing any of these.
+**The password comes from a file, or is saved on the server.** A password file is read when the
+server starts, kept only in memory, and is never logged, never returned by the API (the settings
+page says only whether the server signs in) and never in an error. A file that is missing,
+unreadable or empty stops the server at startup, naming the file. The two variables that name the
+account (`TASKTO_SMTP_USERNAME`, `TASKTO_SMTP_PASSWORD_FILE`) are removed from the server's
+environment once read, so the agent runtime and the CLI workers never inherit them.
+
+**Or save it on the server**, with no access to the host (through the route below; the server settings screen's own controls for it follow in a later release): the operator saves
+`smtp_host`, `smtp_from`, `smtp_port`, `smtp_security`, `smtp_username`, `smtp_egress` and the
+password ([`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings)),
+and the server **rebuilds its mailer at once, with no restart**. A message that is being sent when
+the change lands finishes on the server it started with; the next one uses the new settings. What
+the email ledger promises doesn't change: a notification mail that was submitted, or whose answer
+was lost, is never submitted again, whichever server is current, and clearing the SMTP host pauses
+mail that no worker has picked up yet (it goes out when email is on again, if it hasn't expired), cancels
+a mail that was being made when the host was cleared, and leaves a summary for its next run. A summary whose outcome the server could not record (a crash or a failed database write after the relay
+answered, or after a clear) is taken as possibly submitted and is not sent again, even if that means one summary is
+skipped: the ledger prefers a missing summary to a repeated one. The same checks as at
+startup run when a value is saved, together: `smtp_host` needs `smtp_from`, a user name and a
+password go together, `none` security with a user name is refused, and nothing is written when one
+fails. A saved value never stops the server from starting: if the saved values stop passing the
+checks after a host change, they are all ignored, with a line in the log that names the problem and
+never a value. **A file the host names always wins:** with `smtp_password_file` set, the password is
+pinned to it and can't be saved, and any host-set `smtp_*` value is shown as set on
+the host and can't be changed there. A saved value only completes what the host leaves open: a
+host `smtp_username` still needs the host's `smtp_password_file`.
+
+**The saved password** is sealed with `server.key` in the database (as the push keys and the API
+keys are), is write-only (the API says `set` or `not set`), and appears in no reply, log line,
+error or audit event (an event says only that the password changed). The server doesn't put it in
+the environment, the arguments or the files of the agent runtime or of any CLI turn, and a test
+runs a real CLI turn that dumps its own environment, arguments and directory and finds nothing of
+it. What that does **not** say: the database and `server.key` sit in the data directory, so a
+process running as the server's own Unix user can read both, as it can read every other secret
+sealed there. That is true of the agent runtime in every mode and of CLI workers in `local` mode,
+which is only for one trusted person; in `container` mode (the Compose install) the CLI workers
+can't see the data directory at all ([agent-safety.md](agent-safety.md)).
+
+**`public_url`** can be saved through the same route, and applies **after a restart**: the links in
+email, the single sign-on redirect addresses, publishing and payment pages are built on it when the
+server starts. It must be an `https` origin with a host name (`http` only for `localhost` or a loopback address with
+`insecure_cookies`). While it is waiting for a restart the settings list marks it (`pending_restart`), and the server keeps
+using the old one for everything, including the name it says hello with to the SMTP server. On a
+server with single sign-on the host has to set `public_url` itself, so it is pinned and a save is
+refused.
 
 This used to read "the password is never a setting", and the email settings "nothing in the
 database". Both were true while every setting of the server came from the host, which had no place
 to keep a secret: a password in a flag or an environment variable shows in process listings and
 shell history. The [server settings screen](#server-settings-screen) changes the premise: it has a
-table in the database, where a secret is sealed with `server.key`, as the push keys and the API
-keys already are, and is never read back out. The SMTP password is listed in its read API as `set` or `not
-set`. Nothing about email can be changed from the screen yet: the file stays the only way to give
-the password, and a file the host names always wins over anything saved later.
+table in the database, where a secret is sealed, and is never read back out.
 
 With Compose, put the password in a file next to the project, mount it read-only, and set the
 variables in `.env`. The container runs as `65532`, so the file must be readable by that user:
@@ -689,7 +724,7 @@ What to know as the operator:
 Every setting in the README's settings table is a flag, an environment variable or a config-file
 line. The server settings screen is meant to be where an operator sees them and, setting by setting
 as releases switch them on, changes them. **The screen, Settings → Server → Server settings, lists
-every setting; the settings the README's table marks `yes` can be saved through the API** (the
+every setting; the settings the README's table marks `yes`, and the SMTP password, can be saved through the API** (the
 screen's own controls follow in a later release), and the rest answer `server_setting_not_editable`.
 The route that saves a value is
 [`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings).
@@ -719,7 +754,7 @@ it: `sso_providers` set by the host still needs a `public_url` set by the host.
 it is saved, and refused if it would stop one; a saved value that fails later (a release that
 retired an option, a host that now pins a setting it depended on) is ignored with a line in the log
 that names the setting and never its value, and the screen marks it. If the saved values together
-fail the checks, none of them is used.
+fail the checks, none of them is used, except the saved network restrictions that pass on their own (below).
 
 **Most limits apply at once, without a restart**: who may create a workspace, the push contact, the
 knowledge base's four size limits, the two storage quotas and the two local speech models are handed to the part of the server that
@@ -749,7 +784,7 @@ for the server's platform can be chosen and is listed as unavailable, with the p
 
 **A change waits for a restart** unless the setting says otherwise. The screen marks a setting
 whose saved value is not the one the running server uses until the server starts again, and a
-secret that was saved, replaced or cleared since the start in the same way.
+secret that was saved, replaced or cleared since the start in the same way. The SMTP password is the exception: it is used as soon as it is saved and never waits for a restart.
 
 **Never changed from the screen**, whatever a later release does: `addr`, `data_dir`,
 `insecure_cookies`, the agent runtime's, CLI workers', CLI proxy's and browser's settings,
