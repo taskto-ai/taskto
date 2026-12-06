@@ -274,7 +274,7 @@ export function History({
       {commits.length > 0 && (
         <Panel>
           <Rows label={t('knowledge.history.label')}>
-            {commits.map((c) => {
+            {commits.map((c, i) => {
               const isCurrent = !!c.version && c.version === current.version
               const viewable = !!c.version && !unversioned && (kept(c) || isCurrent)
               const diffable = viewable && isMarkdown(current.path)
@@ -286,7 +286,9 @@ export function History({
                   })
                 : t('knowledge.history.by', { name: authorName(c.author, t), time: f.dateTime(c.time) })
               const changeLabel = t(c.change ? CHANGE_LABEL[c.change] : 'knowledge.history.changed')
-              const standard = c.message ? defaultMessage(c.message, current.path, c.change) : null
+              const standard = c.message
+                ? defaultMessage(c.message, current.path, c.change, commits[i + 1]?.change)
+                : null
               const removedVersion = !!c.version && !unversioned && !kept(c) && !isCurrent
               return (
                 <Row

@@ -24,21 +24,31 @@ export type DefaultMessage = 'create' | 'update' | 'delete' | 'restore' | 'move'
 
 const FILE_NAME = /\.[A-Za-z0-9]+$/
 
-export function defaultMessage(message: string, path: string, change?: Commit['change']): DefaultMessage | null {
+const looksLikeAPath = (name: string) =>
+  name !== '' && !name.startsWith('/') && !name.includes('//') && (FILE_NAME.test(name) || name.includes('/'))
+
+export function defaultMessage(
+  message: string,
+  path: string,
+  change?: Commit['change'],
+  olderChange?: Commit['change'],
+): DefaultMessage | null {
   if (message === `Create ${path}`) return change === 'create' ? 'create' : null
   if (message === `Update ${path}`) return change === 'update' ? 'update' : null
   if (message === `Delete ${path}`) return change === 'delete' ? 'delete' : null
   const restored = `Restore ${path} from `
-  if (message.startsWith(restored) && /^[0-9a-f]{7}$/.test(message.slice(restored.length)))
-    return change === 'update' || change === 'create' ? 'restore' : null
+  if (message.startsWith(restored) && /^[0-9a-f]{7}$/.test(message.slice(restored.length))) {
+    const ofDeletedFile = change === 'create' && olderChange === 'delete'
+    return change === 'update' || ofDeletedFile ? 'restore' : null
+  }
   const from = `Move ${path} to `
-  if (change === 'delete' && message.startsWith(from) && FILE_NAME.test(message.slice(from.length))) return 'move'
+  if (change === 'delete' && message.startsWith(from) && looksLikeAPath(message.slice(from.length))) return 'move'
   const to = ` to ${path}`
   if (
     change === 'create' &&
     message.startsWith('Move ') &&
     message.endsWith(to) &&
-    FILE_NAME.test(message.slice('Move '.length, message.length - to.length))
+    looksLikeAPath(message.slice('Move '.length, message.length - to.length))
   )
     return 'move'
   return null
