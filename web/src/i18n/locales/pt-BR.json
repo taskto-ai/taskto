@@ -698,6 +698,7 @@
       "install": "Instalar como rascunho",
       "nameTaken": "Este espaço já tem um app chamado “{name}”. Instalar cria um segundo com o mesmo nome: dê outro nome se quiser distingui-los.",
       "why": {
+        "checking": "Verificando os apps que este espaço já tem.",
         "board": "Escolha um quadro para instalar: este modelo cria os cartões nele.",
         "name": "Dê um nome ao app para instalá-lo.",
         "space": "Escolha o espaço do app para instalá-lo."

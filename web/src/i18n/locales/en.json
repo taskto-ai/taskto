@@ -691,6 +691,7 @@
       "install": "Install as a draft",
       "nameTaken": "This space already has an app named “{name}”. Installing makes a second one with the same name: give it another name if you want to tell them apart.",
       "why": {
+        "checking": "Checking the apps this space already has.",
         "board": "Choose a board to install: this template makes its cards on it.",
         "name": "Give the app a name to install it.",
         "space": "Choose the space the app goes in to install it."

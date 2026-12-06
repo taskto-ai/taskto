@@ -5,7 +5,7 @@ import { useLoad } from '../load'
 import { COARSE, useMediaQuery } from '../media'
 import { useMounted } from '../mounted'
 import { routePath, useNavigate } from '../router'
-import { steps } from '../session'
+import { sameLogin, steps } from '../session'
 import { spaceLabel } from '../spaces'
 import { Avatar } from '../ui/Avatar'
 import { Button, ButtonLink } from '../ui/Button'
@@ -77,6 +77,8 @@ function BoardField({
     </Field>
   )
 }
+
+type Listed = { space: number | undefined; apps: App[] }
 
 function sameName(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase()
@@ -242,18 +244,28 @@ function InstallDialog({
   const boards = useWritableBoards(workspace, template.needs_board ? spaces : undefined)
   const space = where === 'private' ? mine : sharedSpaces.find((s) => String(s.id) === shared)
   const target = parseChoice(board)
-  const ready = !!space && !!name.trim() && (!template.needs_board || !!target)
   const reasonId = useId()
-  const reason = ready ? undefined : !space ? 'space' : !name.trim() ? 'name' : 'board'
   const spaceId = space?.id
-  const existing = useLoad(
-    () =>
-      spaceId === undefined
-        ? Promise.resolve([] as App[])
-        : api<{ apps: App[] }>(`${ws(workspace)}/spaces/${spaceId}/apps`).then((r) => r.apps),
-    [workspace, spaceId],
-  )
-  const taken = !!existing.data?.some((a) => sameName(a.name, name))
+  const existing = useLoad(() => {
+    if (spaceId === undefined) return Promise.resolve<Listed>({ space: spaceId, apps: [] })
+    const same = sameLogin()
+    return api<{ apps: App[] }>(`${ws(workspace)}/spaces/${spaceId}/apps?archived=true`).then(
+      (r): Listed => ({ space: spaceId, apps: same() ? r.apps : [] }),
+      (): Listed => ({ space: spaceId, apps: [] }),
+    )
+  }, [workspace, spaceId])
+  const checked = existing.data?.space === spaceId
+  const reason = !space
+    ? 'space'
+    : !name.trim()
+      ? 'name'
+      : template.needs_board && !target
+        ? 'board'
+        : checked
+          ? undefined
+          : 'checking'
+  const ready = reason === undefined
+  const taken = checked && !!existing.data?.apps.some((a) => sameName(a.name, name))
 
   const install = async (e: FormEvent) => {
     e.preventDefault()

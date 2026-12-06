@@ -49,9 +49,9 @@ function scan(root: HTMLElement, known: Target[]): Target[] {
   return next
 }
 
-function release(target: Target) {
+function release(target: Target, kept: Target[]) {
   target.slot.remove()
-  target.host.classList.remove(HOST_CLASS)
+  if (!kept.some((k) => k.host === target.host)) target.host.classList.remove(HOST_CLASS)
 }
 
 export function TextDictation({ root, workspace }: { root: HTMLElement | null; workspace: number }) {
@@ -61,7 +61,7 @@ export function TextDictation({ root, workspace }: { root: HTMLElement | null; w
     let current: Target[] = []
     const refresh = () => {
       const next = scan(root, current)
-      for (const gone of current) if (!next.includes(gone)) release(gone)
+      for (const gone of current) if (!next.includes(gone)) release(gone, next)
       const changed = next.length !== current.length || next.some((n, i) => n !== current[i])
       current = next
       if (changed) setTargets(next)
@@ -71,7 +71,7 @@ export function TextDictation({ root, workspace }: { root: HTMLElement | null; w
     observer.observe(root, { childList: true, subtree: true })
     return () => {
       observer.disconnect()
-      for (const t of current) release(t)
+      for (const t of current) release(t, [])
       setTargets([])
     }
   }, [root])
