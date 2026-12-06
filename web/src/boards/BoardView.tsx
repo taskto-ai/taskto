@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Card, type Space } from '../api'
 import { placeholders } from '../byPlace'
 import { useFormat, useT } from '../i18n'
@@ -8,6 +8,7 @@ import { focusables } from '../ui/layers'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { ArchivedCards } from './ArchivedCards'
 import { BoardColumn } from './BoardColumn'
 import { BoardFilters } from './BoardFilters'
 import { CardView } from './CardView'
@@ -35,6 +36,17 @@ export function BoardView({
   notices?: ReactNode
 }) {
   const cards = useLoad(() => api<{ cards: Card[] }>(url).then((r) => r.cards), [url])
+  const [showArchived, setShowArchived] = useState(false)
+  const archivedCards = useLoad(
+    () => (showArchived ? api<{ cards: Card[] }>(`${url}?column=archived`).then((r) => r.cards) : Promise.resolve([])),
+    [url, showArchived],
+  )
+  const reloadCards = cards.reload
+  const reloadArchived = archivedCards.reload
+  const reloadAll = useCallback(() => {
+    reloadCards()
+    if (showArchived) reloadArchived()
+  }, [reloadCards, reloadArchived, showArchived])
   const [open, setOpen] = useState<number | null>(openCard ?? null)
   const [moved, setMoved] = useState<Card | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -59,7 +71,7 @@ export function BoardView({
       setSaid((was) => ({ text: movedText(updated, place), n: was.n + 1 }))
     },
     onError: setError,
-    reload: cards.reload,
+    reload: reloadAll,
   })
   const [label, setLabel] = useState('')
   const [overdueOnly, setOverdueOnly] = useState(false)
@@ -139,16 +151,17 @@ export function BoardView({
   return (
     <div className="ui-board" data-drawer={open !== null || undefined}>
       {header(
-        filterable && (
-          <BoardFilters
-            labels={allLabels}
-            label={label}
-            onLabel={setLabel}
-            overdueOnly={overdueOnly}
-            onOverdueOnly={setOverdueOnly}
-          />
-        ),
-        canWrite && (
+        <BoardFilters
+          labels={allLabels}
+          label={label}
+          onLabel={setLabel}
+          overdueOnly={overdueOnly}
+          onOverdueOnly={setOverdueOnly}
+          filterable={filterable}
+          archived={showArchived}
+          onArchived={setShowArchived}
+        />,
+        canWrite && !showArchived && (
           <Button variant="primary" icon="plus" onClick={() => setAdding(COLUMNS[0].id)}>
             {t('boards.addCard')}
           </Button>
@@ -159,31 +172,41 @@ export function BoardView({
       <div role="status" className="ui-board-said">
         <VisuallyHidden key={said.n}>{said.text}</VisuallyHidden>
       </div>
-      <div ref={setColumns} className="ui-board-columns" style={{ '--board-columns': COLUMNS.length } as CSSProperties}>
-        {COLUMNS.map((col) => (
-          <BoardColumn
-            key={col.id}
-            column={col}
-            cards={all.filter((c) => c.column === col.id && shown(c))}
-            all={all}
-            url={url}
-            canWrite={canWrite}
-            open={open}
-            filtering={filtering}
-            today={today}
-            f={f}
-            drag={drag}
-            adding={adding === col.id}
-            onAdding={(on) => setAdding(on ? col.id : null)}
-            onOpen={show}
-            onAdded={(c) => {
-              setAdding((now) => (now === col.id ? null : now))
-              cards.reload()
-              void show(c.id)
-            }}
-          />
-        ))}
-      </div>
+      {showArchived ? (
+        <div className="ui-board-columns" style={{ '--board-columns': 1 } as CSSProperties}>
+          <ArchivedCards cards={archivedCards} open={open} onOpen={show} />
+        </div>
+      ) : (
+        <div
+          ref={setColumns}
+          className="ui-board-columns"
+          style={{ '--board-columns': COLUMNS.length } as CSSProperties}
+        >
+          {COLUMNS.map((col) => (
+            <BoardColumn
+              key={col.id}
+              column={col}
+              cards={all.filter((c) => c.column === col.id && shown(c))}
+              all={all}
+              url={url}
+              canWrite={canWrite}
+              open={open}
+              filtering={filtering}
+              today={today}
+              f={f}
+              drag={drag}
+              adding={adding === col.id}
+              onAdding={(on) => setAdding(on ? col.id : null)}
+              onOpen={show}
+              onAdded={(c) => {
+                setAdding((now) => (now === col.id ? null : now))
+                cards.reload()
+                void show(c.id)
+              }}
+            />
+          ))}
+        </div>
+      )}
       {open && (
         <CardView
           key={open}
@@ -193,7 +216,7 @@ export function BoardView({
           board={all}
           canWrite={canWrite}
           moved={moved?.id === open ? moved : null}
-          onChanged={cards.reload}
+          onChanged={reloadAll}
           onClose={() => {
             focusCard.current = open
             setOpen(null)

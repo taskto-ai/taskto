@@ -46,7 +46,7 @@ const card = (id: number, title: string, column: string, extra: Record<string, u
   body: '',
   column,
   rank: 'V',
-  archived_from: null,
+  archived_from: null as string | null,
   assignee: null as { kind: string; id?: number; name?: string } | null,
   blocked: false,
   blocked_reason: null as string | null,
@@ -86,6 +86,7 @@ function server(access: 'write' | 'read', tweak?: (cards: TestCard[]) => void) {
     2: [],
     3: [],
     4: [],
+    5: [],
   }
   const update = (id: number, version: number, apply: (c: TestCard) => void) => {
     const c = cards.find((x) => x.id === id) as TestCard
@@ -122,7 +123,13 @@ function server(access: 'write' | 'read', tweak?: (cards: TestCard[]) => void) {
     },
     [`POST ${B}`]: (call) => ({ status: 201, body: { ...board, id: 8, name: (call.body as { name: string }).name } }),
     [`GET ${B}/8/cards`]: { body: { cards: [] } },
-    [`GET ${C}`]: () => ({ body: { cards: cards.filter((c) => c.column !== 'archived') } }),
+    [`GET ${C}`]: (call) => ({
+      body: {
+        cards: cards.filter((c) =>
+          call.path.endsWith('?column=archived') ? c.column === 'archived' : c.column !== 'archived',
+        ),
+      },
+    }),
     [`POST ${C}`]: (call) => {
       const { title, column } = call.body as { title: string; column: string }
       const c = card(cards.length + 1, title, column)
@@ -131,7 +138,7 @@ function server(access: 'write' | 'read', tweak?: (cards: TestCard[]) => void) {
       return { status: 201, body: c }
     },
   }
-  for (const id of [1, 2, 3, 4]) {
+  for (const id of [1, 2, 3, 4, 5]) {
     routes[`GET ${C}/${id}`] = () => ({ body: { ...cards.find((c) => c.id === id), comments: comments[id] } })
     routes[`PATCH ${C}/${id}`] = (call) => {
       const { version, ...fields } = call.body as { version: number } & Partial<TestCard>
@@ -157,7 +164,13 @@ function server(access: 'write' | 'read', tweak?: (cards: TestCard[]) => void) {
     }
     routes[`POST ${C}/${id}/archive`] = (call) =>
       update(id, (call.body as { version: number }).version, (c) => {
+        c.archived_from = c.column as TestCard['archived_from']
         c.column = 'archived'
+      })
+    routes[`POST ${C}/${id}/restore`] = (call) =>
+      update(id, (call.body as { version: number }).version, (c) => {
+        c.column = c.archived_from ?? 'backlog'
+        c.archived_from = null
       })
     routes[`POST ${C}/${id}/comments`] = (call) => {
       const comment = {
@@ -780,11 +793,17 @@ test('a label filter stays, with no cards, when its last card loses the label', 
   expect(screen.getByRole('button', { name: /^Get approval/ })).toBeTruthy()
 })
 
-test('a board with no due dates or labels has no filters', async () => {
+test('a board with no due dates or labels offers only the archived cards, not the card filters', async () => {
   server('write')
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  expect(screen.queryByRole('group', { name: 'Filter the cards' })).toBeNull()
+  const filters = screen.getByRole('group', { name: 'Filter the cards' })
+  expect(
+    within(filters)
+      .getAllByRole('checkbox')
+      .map((c) => c.closest('label')?.textContent),
+  ).toEqual(['Show archived cards'])
+  expect(within(filters).queryByRole('button')).toBeNull()
 })
 
 test('a writer sets and clears the due date, and adds and removes labels, each over the latest card', async () => {
@@ -953,10 +972,10 @@ test('a card moves by its Move menu, without a mouse, as a drop there would, and
 
   expect((await menuItems(todo, 'Move “Write the post”')).names).toEqual([
     'To the bottom of To do',
-    'To Backlog',
-    'To Doing',
-    'To Review',
-    'To Done',
+    'To the “Backlog” column',
+    'To the “Doing” column',
+    'To the “Review” column',
+    'To the “Done” column',
   ])
   expect((await menuItems(todo, 'Move “Book the call”')).names[0]).toBe('To the top of To do')
   expect((await menuItems(todo, 'Move “Book the call”')).names).not.toContain('To the bottom of To do')
@@ -965,7 +984,7 @@ test('a card moves by its Move menu, without a mouse, as a drop there would, and
   await waitFor(() => expect(sent('POST', `${C}/4/move`)).toEqual([{ version: 1, column: 'todo', position: 0 }]))
   expect((await screen.findByRole('status')).textContent).toBe('Moved “Book the call” to the top of To do.')
 
-  await choose(todo, 'Move “Draft the email”', 'To Review')
+  await choose(todo, 'Move “Draft the email”', 'To the “Review” column')
   const review = screen.getByRole('region', { name: 'Review' })
   const moved = await within(review).findByRole('button', { name: /^Draft the email/ })
   expect(sent('POST', `${C}/3/move`)).toEqual([{ version: 1, column: 'review' }])
@@ -1183,7 +1202,7 @@ test('the Move menu moves a card into a column that has cards, last there, with 
   const { sent } = server('write')
   render(<BoardsPage workspace={1} />)
   const todo = await screen.findByRole('region', { name: 'To do' })
-  await choose(todo, 'Move “Write the post”', 'To Doing')
+  await choose(todo, 'Move “Write the post”', 'To the “Doing” column')
   const doing = screen.getByRole('region', { name: 'Doing' })
   await waitFor(() =>
     expect(
@@ -1212,10 +1231,64 @@ test('moving the open card with its Move menu on the board keeps the focus on it
   render(<BoardsPage workspace={1} />)
   await openCard('Write the post')
   const todo = screen.getByRole('region', { name: 'To do' })
-  await choose(todo, 'Move “Write the post”', 'To Review')
+  await choose(todo, 'Move “Write the post”', 'To the “Review” column')
   const review = screen.getByRole('region', { name: 'Review' })
   const moved = await within(review).findByRole('button', { name: /^Write the post/ })
   await waitFor(() => expect(document.activeElement).toBe(moved))
+})
+
+test('a board shows its archived cards on request, and a card comes back from there', async () => {
+  const { sent } = server('write', (cards) => {
+    cards.push(card(5, 'Old plan', 'archived', { archived_from: 'doing' }))
+  })
+  render(<BoardsPage workspace={1} />)
+  const todo = await screen.findByRole('region', { name: 'To do' })
+  expect(screen.queryByText('Old plan')).toBeNull()
+
+  const view = await openCard('Write the post')
+  await choose(view, 'Card actions', 'Archive')
+  await waitFor(() => expect(within(todo).queryByRole('button', { name: /^Write the post/ })).toBeNull())
+  fireEvent.click(within(view).getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Write the post' })).toBeNull())
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards' }))
+  const archived = await screen.findByRole('region', { name: 'Archived cards' })
+  const names = () =>
+    within(archived)
+      .getAllByRole('button', { name: /^(Old plan|Write the post)/ })
+      .map((b) => b.textContent)
+  await waitFor(() => expect(names().sort()).toEqual(['Old planFrom Doing', 'Write the postFrom To do']))
+  expect(screen.queryByRole('region', { name: 'To do' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add a card' })).toBeNull()
+
+  const old = await openCard('Old plan')
+  await choose(old, 'Card actions', 'Restore')
+  await waitFor(() => expect(sent('POST', `${C}/5/restore`)).toEqual([{ version: 1 }]))
+  await waitFor(() => expect(within(archived).queryByRole('button', { name: /^Old plan/ })).toBeNull())
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards' }))
+  const doing = await screen.findByRole('region', { name: 'Doing' })
+  expect(within(doing).getByRole('button', { name: /^Old plan/ })).toBeTruthy()
+})
+
+test('a board with no archived cards says so', async () => {
+  server('write')
+  render(<BoardsPage workspace={1} />)
+  await screen.findByRole('region', { name: 'To do' })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards' }))
+  const archived = await screen.findByRole('region', { name: 'Archived cards' })
+  expect(within(archived).getByText('No archived cards.')).toBeTruthy()
+})
+
+test('a viewer reads the archived cards but cannot restore one', async () => {
+  server('read', (cards) => {
+    cards.push(card(5, 'Old plan', 'archived', { archived_from: 'doing' }))
+  })
+  render(<BoardsPage workspace={1} />)
+  await screen.findByRole('region', { name: 'To do' })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards' }))
+  const view = await openCard('Old plan')
+  expect(within(view).queryByRole('button', { name: 'Card actions' })).toBeNull()
 })
 
 test('closing a card just archived gives the focus to the column it was in', async () => {

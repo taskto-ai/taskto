@@ -45,6 +45,14 @@ export const ALLOWED = new Map([
     },
   ],
   [
+    'src/boards/ArchivedCards.tsx',
+    {
+      button: 1,
+      reason:
+        'an archived card on the board: the whole card (its title and the column it came from, on two lines) is the button that opens it, as on the board itself',
+    },
+  ],
+  [
     'src/whiteboard/tools.tsx',
     {
       button: 1,

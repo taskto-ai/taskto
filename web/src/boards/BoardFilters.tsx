@@ -10,18 +10,24 @@ export function BoardFilters({
   onLabel,
   overdueOnly,
   onOverdueOnly,
+  filterable,
+  archived,
+  onArchived,
 }: {
   labels: string[]
   label: string
   onLabel: (label: string) => void
   overdueOnly: boolean
   onOverdueOnly: (overdueOnly: boolean) => void
+  filterable: boolean
+  archived: boolean
+  onArchived: (archived: boolean) => void
 }) {
   const t = useT()
   const name = t('boards.filterLabel')
   return (
     <Toolbar label={t('boards.filters')} className="ui-board-filters">
-      {labels.length > 0 && (
+      {filterable && !archived && labels.length > 0 && (
         <Menu align="start">
           <MenuButton label={name}>{label || t('boards.allLabels')}</MenuButton>
           <MenuList>
@@ -37,10 +43,17 @@ export function BoardFilters({
           </MenuList>
         </Menu>
       )}
+      {filterable && !archived && (
+        <Checkbox
+          label={t('boards.overdueOnly')}
+          checked={overdueOnly}
+          onChange={(e) => onOverdueOnly(e.target.checked)}
+        />
+      )}
       <Checkbox
-        label={t('boards.overdueOnly')}
-        checked={overdueOnly}
-        onChange={(e) => onOverdueOnly(e.target.checked)}
+        label={t('boards.showArchivedCards')}
+        checked={archived}
+        onChange={(e) => onArchived(e.target.checked)}
       />
     </Toolbar>
   )

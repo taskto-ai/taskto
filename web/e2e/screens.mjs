@@ -372,7 +372,7 @@ export const SCREENS = [
       await s.go(s.path('boards', `${s.ids.space}:${s.ids.board}`))
       await s.page.getByRole('button', { name: 'Move “Write the launch post”' }).click()
     },
-    ready: (s) => [s.page.getByRole('menuitem', { name: 'To Doing' })],
+    ready: (s) => [s.page.getByRole('menuitem', { name: 'To the “Doing” column' })],
   },
   {
     name: 'card-add',

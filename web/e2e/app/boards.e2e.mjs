@@ -47,7 +47,7 @@ scenario('a card is added to a board, moved between columns and commented on', a
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await card.waitFor({ state: 'detached' })
   await column('Doing').getByRole('button', { name: 'Move “Write the release notes”' }).click()
-  await page.getByRole('menuitem', { name: 'To Done' }).click()
+  await page.getByRole('menuitem', { name: 'To the “Done” column' }).click()
   await column('Done')
     .getByRole('button', { name: /^Write the release notes/ })
     .waitFor()
