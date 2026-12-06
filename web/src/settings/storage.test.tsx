@@ -103,3 +103,11 @@ test('a refused report is shown as an error', async () => {
   render(<SettingsPage me={me} workspace={admin} tab="storage" />)
   expect((await screen.findByRole('alert')).textContent).toBeTruthy()
 })
+
+test('a space without a limit labels its figure as the total, after the breakdown', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/usage': { body: { ...report, quota: { workspace: 0, user: 0 } } } })
+  render(<SettingsPage me={me} workspace={admin} tab="storage" />)
+  const rows = within(await screen.findByRole('list', { name: 'Spaces' })).getAllByRole('listitem')
+  expect(within(rows[1]).getByText('Documents 1 MB · Files 2 MB · Photos 0 B')).toBeTruthy()
+  expect(within(rows[1]).getByText('Total 3 MB')).toBeTruthy()
+})

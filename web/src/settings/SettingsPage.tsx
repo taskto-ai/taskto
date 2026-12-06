@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { Me, Workspace } from '../api'
 import { type Key, useT } from '../i18n'
 import { Link, routePath, useNavigate } from '../router'
@@ -99,8 +100,14 @@ export function SettingsPage({ me, workspace, tab }: { me: Me; workspace: Worksp
       (!x.operator || me.is_operator === true) &&
       (x.tab !== 'computers' || me.computers === true),
   )
-  const current = tabs.find((x) => x.tab === tab) ?? tabs[0]
+  const found = tabs.find((x) => x.tab === tab)
+  const current = found ?? tabs[0]
   const href = (tab: Tab) => routePath({ workspace: workspace.id, section: 'settings', item: tab })
+  const missing = tab !== undefined && !found
+  const first = href(tabs[0].tab)
+  useEffect(() => {
+    if (missing) go(first, { replace: true })
+  }, [missing, first, go])
   return (
     <div className="settings-layout">
       <div className="settings-frame">
