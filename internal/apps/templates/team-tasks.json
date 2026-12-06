@@ -20,7 +20,8 @@
         {"id": "board","component": "Kanban","items": {"path": "/items"},"field": "status","title": "title","label": "Tasks","move": "set_status","open": "open_task","details": [{"field": "owner","label": "Owner"},{"field": "due_on","label": "Due"}]}
       ] },
       { "name": "new", "root": "new-root", "components": [
-        {"id": "new-root","component": "Column","children": ["new-heading","new-title","new-owner","new-status","new-due_on","new-priority","new-notes","new-save","new-back"]},
+        {"id": "new-root","component": "Column","children": ["new-heading","new-title","new-owner","new-status","new-due_on","new-priority","new-notes","new-actions"]},
+        {"id": "new-actions","component": "Row","children": ["new-back","new-save"]},
         {"id": "new-heading","component": "Text","text": "New task","variant": "h2"},
         {"id": "new-title","component": "TextField","label": "Title","value": {"path": "/draft/title"}},
         {"id": "new-owner","component": "TextField","label": "Owner","value": {"path": "/draft/owner"}},

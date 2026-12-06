@@ -28,7 +28,8 @@
         {"id": "open-button","component": "Button","child": "open-button-label","action": {"event": {"name": "open_report","context": {"id": {"path": "id"}}}}}
       ] },
       { "name": "new", "root": "new-root", "components": [
-        {"id": "new-root","component": "Column","children": ["new-heading","new-day","new-author","new-done","new-next","new-blockers","new-mood","new-save","new-back"]},
+        {"id": "new-root","component": "Column","children": ["new-heading","new-day","new-author","new-done","new-next","new-blockers","new-mood","new-actions"]},
+        {"id": "new-actions","component": "Row","children": ["new-back","new-save"]},
         {"id": "new-heading","component": "Text","text": "New report","variant": "h2"},
         {"id": "new-day","component": "DateTimeInput","label": "Day","value": {"path": "/draft/day"},"enableDate": true},
         {"id": "new-author","component": "TextField","label": "Name","value": {"path": "/draft/author"}},

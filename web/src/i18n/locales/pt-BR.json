@@ -308,7 +308,7 @@
       "showLive": "Voltar à versão no ar",
       "draftNote": "Esta é uma prévia de alterações ainda não publicadas, com dados de exemplo. Experimente: os botões funcionam, mas não alteram nada real, e mais ninguém a vê.",
       "unpublishedNote": "Você está vendo a versão no ar, a que todos usam. Ela tem alterações que ainda não foram publicadas.",
-      "newDraft": "Há um novo rascunho. Você continua na versão no ar; veja o rascunho quando terminar aqui.",
+      "newDraft": "Há um novo rascunho. Você continua na versão no ar, e os botões dela alteram dados reais; veja o rascunho quando terminar aqui.",
       "notPublished": "Este app ainda não foi publicado: ele poderá ser aberto quando alguém com permissão para publicá-lo o fizer.",
       "liveNote": "Esta é a versão no ar. Os botões dela alteram dados reais.",
       "nothingUnpublished": "Não há nada sem publicar: o rascunho é a versão no ar, então este é o app no ar. Os botões dele alteram dados reais."
@@ -721,7 +721,7 @@
       "rolesInstaller": "Em um espaço compartilhado, você recebe estes papéis: {installer}.",
       "draftNote": "Ele é instalado como rascunho, sem registros. Você testa com dados de exemplo e depois publica.",
       "installedNote": "Este é um rascunho: nada está no ar ainda. Teste abaixo, veja quem poderá usá-lo e depois publique.",
-      "liveNote": "Este app está no ar. As mudanças no rascunho só entram no ar quando você as publicar.",
+      "liveForUsers": "Este app está no ar. Abra-o em Apps para usá-lo.",
       "noReview": "Você não pode revisar o rascunho deste app: isso exige o papel de construtor ou de publicador nele.",
       "items": {
         "sales_pipeline": {

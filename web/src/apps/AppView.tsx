@@ -1,5 +1,6 @@
 import { A2uiSurface, type ReactCatalogComponent } from '@a2ui/react/v0_9'
 import { MessageProcessor, STRICT_VALIDATION, type SurfaceModel } from '@a2ui/web_core/v0_9'
+import { setMarkdownRenderer } from '@a2ui/web_core/v0_9/basic_catalog'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { ApiError, type AppEffect, type DefinitionNeeds, errorText } from '../api'
 import { t as translate, useT } from '../i18n'
@@ -12,6 +13,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { EffectPreview } from './AppEffects'
 import { appsCatalog, unsupportedBy } from './catalog'
 import { confirmedBy } from './confirmList'
+import { escapeText } from './escapeText'
 import { fieldLabels, keepLabelsLinked, markInvalid } from './labels'
 import { AppFilesContext } from './PhotoInput'
 import { pollSources, SOURCES_KEY, sourceSlots } from './sourcesPolling'
@@ -24,6 +26,8 @@ import { sameLogin, steps } from '../session'
 import type { ActionPayload, AppTransport } from './transport'
 
 const RELOADING_CODES = ['app_record_conflict', 'offline_record_changed', 'app_changed']
+
+setMarkdownRenderer(async (text) => escapeText(text))
 
 export function AppView({
   surfaceId,
