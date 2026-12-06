@@ -27,18 +27,20 @@ func (s *Service) Offers(ctx context.Context, provider, model string, user, work
 		if err != nil {
 			return false, err
 		}
+		listed, err := s.store.allListed(ctx)
+		if err != nil {
+			return false, err
+		}
 		for _, rec := range recs {
-			choices = append(choices, choiceOf(rec))
+			choices = append(choices, choiceOf(rec, listed[rec.ID]))
 		}
 	}
 	for _, c := range choices {
 		if c.Provider != provider {
 			continue
 		}
-		for _, m := range c.Models {
-			if m.ID == model {
-				return true, nil
-			}
+		if c.Has(model) {
+			return true, nil
 		}
 	}
 	return false, nil

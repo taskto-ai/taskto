@@ -21,10 +21,11 @@ type Service struct {
 	egress                      Egress
 	workspaceClient, userClient *http.Client
 	resolve                     egress.Resolver
+	lister                      *lister
 }
 
 func New(store *Store, feed *Feed) *Service {
-	s := &Service{store: store, feed: feed}
+	s := &Service{store: store, feed: feed, lister: newLister(store.now)}
 	s.SetEgress(Egress{})
 	return s
 }
@@ -68,12 +69,18 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("PATCH /api/workspaces/{workspace}/providers/{account}", admin(s.handleUpdate(workspaceOwner)))
 	mux.Handle("DELETE /api/workspaces/{workspace}/providers/{account}", admin(s.handleDelete(workspaceOwner)))
 	mux.Handle("POST /api/workspaces/{workspace}/providers/{account}/test", admin(s.handleCheck(workspaceOwner)))
+	mux.Handle("POST /api/workspaces/{workspace}/providers/listed-models", admin(s.handlePreviewListed(workspaceOwner)))
+	mux.Handle("GET /api/workspaces/{workspace}/providers/{account}/listed-models", admin(s.handleListed(workspaceOwner)))
+	mux.Handle("POST /api/workspaces/{workspace}/providers/{account}/listed-models", admin(s.handleRefreshListed(workspaceOwner)))
 
 	mux.Handle("GET /api/me/providers", me(s.handleList(userOwner)))
 	mux.Handle("POST /api/me/providers", me(s.handleCreate(userOwner)))
 	mux.Handle("PATCH /api/me/providers/{account}", me(s.handleUpdate(userOwner)))
 	mux.Handle("DELETE /api/me/providers/{account}", me(s.handleDelete(userOwner)))
 	mux.Handle("POST /api/me/providers/{account}/test", me(s.handleCheck(userOwner)))
+	mux.Handle("POST /api/me/providers/listed-models", me(s.handlePreviewListed(userOwner)))
+	mux.Handle("GET /api/me/providers/{account}/listed-models", me(s.handleListed(userOwner)))
+	mux.Handle("POST /api/me/providers/{account}/listed-models", me(s.handleRefreshListed(userOwner)))
 
 	mux.Handle("GET /api/workspaces/{workspace}/models", ws(s.handleModels))
 }
@@ -141,6 +148,7 @@ func (s *Service) handleCreate(ownerOf func(*http.Request) owner) http.HandlerFu
 			return
 		}
 		slog.InfoContext(r.Context(), "provider account created", "account", rec.ID, "provider", rec.Provider, "by", u.ID)
+		s.listOnSave(r.Context(), rec)
 		s.changed(r)
 		writeJSON(w, http.StatusCreated, rec.Account)
 	}
@@ -214,6 +222,9 @@ func (s *Service) handleUpdate(ownerOf func(*http.Request) owner) http.HandlerFu
 		u, _ := auth.UserFrom(r.Context())
 		slog.InfoContext(r.Context(), "provider account changed", "account", rec.ID, "provider", rec.Provider,
 			"by", u.ID, "api_key_changed", req.APIKey.set)
+		if req.BaseURL.set || req.APIKey.set {
+			s.listOnSave(r.Context(), rec)
+		}
 		s.changed(r)
 		writeJSON(w, http.StatusOK, rec.Account)
 	}
@@ -265,8 +276,12 @@ func (s *Service) Choices(ctx context.Context, workspace, user int64) ([]Choice,
 		if err != nil {
 			return nil, err
 		}
+		listed, err := s.store.allListed(ctx)
+		if err != nil {
+			return nil, err
+		}
 		for _, rec := range recs {
-			choices = append(choices, choiceOf(rec))
+			choices = append(choices, choiceOf(rec, listed[rec.ID]))
 		}
 	}
 	return choices, nil
