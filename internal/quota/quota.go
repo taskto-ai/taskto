@@ -206,8 +206,11 @@ type held struct {
 }
 
 func (s *Service) Reserve(ctx context.Context, q Queryer, sp access.Space, adding int64) (*Reservation, error) {
-	if lim := s.Limits(); adding <= 0 || (lim.Workspace <= 0 && lim.User <= 0) {
+	if adding <= 0 {
 		return nil, nil
+	}
+	if r := s.holdWhileUnlimited(sp, adding); r != nil {
+		return r, nil
 	}
 	for range maxAttempts {
 		if err := ctx.Err(); err != nil {
@@ -245,6 +248,18 @@ func (s *Service) Reserve(ctx context.Context, q Queryer, sp access.Space, addin
 		return &Reservation{s: s, ws: sp.WorkspaceID, space: sp.ID, n: adding}, nil
 	}
 	return nil, &UnavailableError{Err: errors.New("writes kept finishing while the usage was measured")}
+}
+
+func (s *Service) holdWhileUnlimited(sp access.Space, adding int64) *Reservation {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.limits.Workspace > 0 || s.limits.User > 0 {
+		return nil
+	}
+	st := s.state(sp.WorkspaceID)
+	st.total += adding
+	st.spaces[sp.ID] += adding
+	return &Reservation{s: s, ws: sp.WorkspaceID, space: sp.ID, n: adding}
 }
 
 func (s *Service) state(id int64) *held {
@@ -366,7 +381,10 @@ func (s *Service) spaceUsage(lim Limits, workspaceID int64, r spaceRow, photos i
 }
 
 func (s *Service) Mine(ctx context.Context, workspaceID, userID int64) (SpaceUsage, bool, error) {
-	lim := s.Limits()
+	return s.mine(ctx, workspaceID, userID, s.Limits())
+}
+
+func (s *Service) mine(ctx context.Context, workspaceID, userID int64, lim Limits) (SpaceUsage, bool, error) {
 	spaces, err := s.spaces(ctx, s.db, workspaceID)
 	if err != nil {
 		return SpaceUsage{}, false, err

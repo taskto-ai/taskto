@@ -110,3 +110,42 @@ func TestAReportAndItsRowsShareOneSnapshotOfTheLimits(t *testing.T) {
 		t.Fatalf("the private space's row says its limit is %v, the report says 777", limits)
 	}
 }
+
+func TestAWriteAdmittedWhileUnlimitedCountsAgainstAQuotaSetBeforeItPublishes(t *testing.T) {
+	sqlDB, a, b := twoSpaces(t)
+	files := &fakeFiles{size: map[int64]int64{1: 100}}
+	s := New(sqlDB, Limits{}, files)
+	ctx := context.Background()
+	inFlight, err := s.Reserve(ctx, sqlDB, a, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetLimits(Limits{Workspace: 700})
+	var over *Error
+	if _, err := s.Reserve(ctx, sqlDB, b, 200); !errors.As(err, &over) || over.Used != 600 {
+		t.Fatalf("a write admitted under the new quota ignored one still in flight: %v", err)
+	}
+	inFlight.Release()
+	later, err := s.Reserve(ctx, sqlDB, b, 200)
+	if err != nil {
+		t.Fatalf("after the first write published: %v", err)
+	}
+	later.Release()
+}
+
+func TestTheSpaceAndTheQuotaOfOneAnswerShareTheSnapshotTheyAreGiven(t *testing.T) {
+	sqlDB, _, _ := twoSpaces(t)
+	for _, q := range []string{
+		`INSERT INTO users (id, email, name, password_hash) VALUES (7, 'o@example.com', 'O', 'x')`,
+		`INSERT INTO spaces (id, workspace_id, kind, name, owner_id) VALUES (3, 1, 'private', 'P', 7)`,
+	} {
+		if _, err := sqlDB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := New(sqlDB, Limits{User: 5}, &fakeFiles{size: map[int64]int64{3: 1}})
+	space, ok, err := s.mine(context.Background(), 1, 7, Limits{User: 777})
+	if err != nil || !ok || space.Limit != 777 {
+		t.Fatalf("the space's limit = %d (%v, %v), want the snapshot's 777", space.Limit, ok, err)
+	}
+}

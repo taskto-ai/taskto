@@ -39,6 +39,8 @@ Per space:
   ([api.md](api.md#unversioned-files)); deleting or replacing one frees them;
 - the apps' **photos**, with their thumbnails. An upload counts from the moment it starts,
   at the size it declared, so two uploads in flight can't both take the last bytes.
+A write admitted while no quota was set is held the same way until it is stored, so a quota saved
+from the settings screen while it runs counts it.
 
 What isn't counted: apps' records, boards, conversations and everything else in the
 database. The quotas are about files.

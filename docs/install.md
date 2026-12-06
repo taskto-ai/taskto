@@ -725,8 +725,11 @@ fail the checks, none of them is used.
 knowledge base's four size limits and the two storage quotas are handed to the part of the server that
 uses them the moment the save commits, and the next request, upload or push sees them. `search_vector_cache`
 is saved and waits for a restart ("takes effect after a restart"). **Lowering a limit or a quota removes
-nothing**: what is already over the new value stays, and only a write that adds to it is refused, as it
-is today ([quotas](quotas.md#what-is-refused)). **The knowledge base's large-file size can only be raised
+nothing**: what is already stored stays and stays readable. A lower storage quota refuses only a write that
+adds to a space or workspace already over it ([quotas](quotas.md#what-is-refused)). A lower file size limit
+refuses any new upload or replacement above it, even a replacement smaller than the file it replaces. A
+lower repository size refuses every change that commits to a repository already over it, a deletion
+included, until the value is raised again. **The knowledge base's large-file size can only be raised
 from the screen**: a file of a versioned kind that is between the new size and the old one would leave git
 at its next upload, and its old versions with it, so a lower size (or a lower maximum file size that lowers
 it, or clearing it to a lower default) is refused with `would_shorten_history`; the host's own flag is not
