@@ -712,7 +712,6 @@
       "rolesInstaller": "In a shared space, you get these roles: {installer}.",
       "draftNote": "It is installed as a draft with no records. You try it on sample data, then publish it.",
       "installedNote": "This is a draft: nothing is live yet. Try it below, check who will be able to use it, then publish it.",
-      "liveNote": "This app is live. Changes you make to its draft aren’t live until you publish them.",
       "noReview": "You can’t review this app’s draft: that needs the builder or publisher role in it.",
       "items": {
         "sales_pipeline": {

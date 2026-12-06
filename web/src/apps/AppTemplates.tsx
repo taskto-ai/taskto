@@ -392,7 +392,7 @@ export function InstalledApp({ workspace, space, app }: { workspace: number; spa
       <PageHeader
         path={<BackToApps workspace={workspace} />}
         title={info.data?.name ?? t('apps.app')}
-        help={info.data && t(info.data.live ? 'apps.templates.liveNote' : 'apps.templates.installedNote')}
+        help={info.data && !info.data.live ? t('apps.templates.installedNote') : undefined}
         actions={
           info.data?.live && (
             <ButtonLink href={appPath(workspace, space, app)}>

@@ -719,7 +719,6 @@
       "rolesInstaller": "Em um espaço compartilhado, você recebe estes papéis: {installer}.",
       "draftNote": "Ele é instalado como rascunho, sem registros. Você testa com dados de exemplo e depois publica.",
       "installedNote": "Este é um rascunho: nada está no ar ainda. Teste abaixo, veja quem poderá usá-lo e depois publique.",
-      "liveNote": "Este app está no ar. As mudanças no rascunho só entram no ar quando você as publicar.",
       "noReview": "Você não pode revisar o rascunho deste app: isso exige o papel de construtor ou de publicador nele.",
       "items": {
         "sales_pipeline": {

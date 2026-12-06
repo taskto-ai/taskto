@@ -288,12 +288,32 @@ test('once published, the install page shows the live app and no longer offers t
   await screen.findByText('Live · release 1')
   expect(screen.queryByText('Preview · sample data')).toBeNull()
   expect(screen.getByText(/Nothing is unpublished: the draft is the live release/)).toBeTruthy()
+  expect(screen.queryByText(/This app is live/)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Preview the draft' })).toBeNull()
   expect(within(panel).queryByRole('button', { name: /ublish/ })).toBeNull()
   await waitFor(() =>
     expect(calls.some((c) => c.path === '/api/workspaces/1/spaces/2/apps/9/surface?release=1')).toBe(true),
   )
   expect(screen.getByRole('link', { name: 'Open Expense tracker in Apps' }).getAttribute('href')).toBe('/w/1/apps/2-9')
+})
+
+test('a live app with changes not yet published is described by one note about what is live', async () => {
+  const live = { ...needs, number: 1, published_at: 'x', published_by: null, live: true }
+  fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/spaces/2/apps/9': { body: app({ live, unpublished_changes: true }) },
+    'POST /api/workspaces/1/spaces/2/apps/9/preview': { body: { messages: surface, rows: [] } },
+    'GET /api/workspaces/1/spaces/2/apps/9/surface?release=1': { body: surface },
+  })
+  window.history.replaceState(null, '', '/w/1/apps/installed-2-9')
+  render(<Routed />)
+  await screen.findByText('Preview · sample data')
+  expect(screen.queryByText(/This app is live/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Back to the live release' }))
+  await screen.findByText('Live · release 1')
+  expect(screen.queryByText(/This app is live/)).toBeNull()
+  expect(screen.queryByText(/Nothing is unpublished/)).toBeNull()
+  expect(screen.getByText(/This is the live release\. Its buttons change real data/)).toBeTruthy()
 })
 
 test('a template that makes cards needs a board the person may write: only those are offered', async () => {
