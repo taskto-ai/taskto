@@ -351,3 +351,43 @@ test('a delete that meets a newer revision while an edit is unsaved keeps the co
   expect(within(drawer()).queryByRole('button', { name: 'Save changes' })).toBeNull()
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
 })
+
+test('an edit typed while a delete is on its way still meets the conflict choices when the delete is refused', async () => {
+  const rec = record(4, 2)
+  let refuse: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    refuse = resolve
+  })
+  const calls = fakeFetch({
+    [`GET ${base}/records/query`]: { body: { records: [rec], next_cursor: null, total: 1, aggregates: [] } },
+    [`GET ${base}/records/4/history`]: { body: { record: rec, history: [], truncated: false } },
+    [`POST ${base}/actions`]: async () => {
+      await held
+      return {
+        status: 409,
+        body: {
+          error: 'the record changed since you read it',
+          code: 'app_record_conflict',
+          params: { id: 4 },
+          current: { id: 4, _revision: 3, ...data, description: 'Business lunch' },
+        },
+      }
+    },
+  })
+  render(<AppExplorer base={base} appId={9} definition={withUpdate} release={3} canChange onChanged={() => {}} />)
+  await openDrawer()
+  fireEvent.click(within(drawer()).getByRole('button', { name: 'Delete' }))
+  fireEvent.click(
+    within(await screen.findByRole('alertdialog', { name: 'Delete record 4?' })).getByRole('button', {
+      name: 'Yes, delete this record',
+    }),
+  )
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1))
+  fireEvent.change(within(drawer()).getByLabelText(/^What was it for\?/), { target: { value: 'Team lunch' } })
+  refuse()
+  const conflict = await within(drawer()).findByRole('region', { name: 'Someone else changed this record meanwhile' })
+  expect(conflict.querySelector('.ui-conflict-field dt')?.textContent).toBe('What was it for?')
+  expect(within(drawer()).queryByRole('button', { name: 'Save changes' })).toBeNull()
+  fireEvent.submit(within(drawer()).getByRole('form'))
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+})

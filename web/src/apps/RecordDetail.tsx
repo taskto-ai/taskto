@@ -172,7 +172,7 @@ export function RecordDetail({
     } catch (e) {
       setError(errorText(e))
       if (e instanceof ApiError && e.code === RECORD_CONFLICT) {
-        if (touched.length > 0) await adoptCurrent(e)
+        if (updateAction) await adoptCurrent(e)
         else loaded.reload()
       }
     }
