@@ -212,6 +212,7 @@ export const SETTINGS_HEADINGS = {
   sessions: 'Active sessions',
   data: 'Your data',
   tokens: 'Access tokens',
+  server: 'Server settings',
   about: 'About taskto.ai',
 }
 export const SETTINGS_TABS = Object.keys(SETTINGS_HEADINGS)

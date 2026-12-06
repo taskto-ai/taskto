@@ -125,3 +125,54 @@ scenario(
   },
   { contextOptions: { hasTouch: true } },
 )
+
+for (const [width, dir] of [
+  [1440, 'ltr'],
+  [390, 'ltr'],
+  [320, 'ltr'],
+  [320, 'rtl'],
+]) {
+  const contact = `https://${'a'.repeat(160)}.example`
+  scenario(
+    `the operator's Server settings list every setting inside the screen at ${width}px, ${dir}`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto('/w/1/settings/server')
+      await page.evaluate((d) => {
+        document.documentElement.dir = d
+      }, dir)
+      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+      const rows = page.locator('.server-setting')
+      await rows.first().waitFor()
+      assert.ok((await rows.count()) >= 50, 'every setting of the README is listed')
+      const quota = page.locator('.server-setting', { hasText: 'storage_quota_workspace' })
+      assert.equal(await quota.locator('.server-setting-value').textContent(), 'Unlimited')
+      const lookup = page.locator('.server-setting', { hasText: 'browser_chromium' })
+      assert.equal(await lookup.locator('.server-setting-value').textContent(), 'Found at start')
+      assert.equal(await page.locator('.server-setting', { hasText: 'smtp_password' }).first().isVisible(), true)
+      const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      assert.ok(sideways <= 0, `the page is ${sideways}px wider than the screen`)
+      const outside = await rows.evaluateAll((els) =>
+        els
+          .map((el) => el.getBoundingClientRect())
+          .filter((r) => r.left < -0.5 || r.right > window.innerWidth + 0.5)
+          .map((r) => `${Math.round(r.left)}–${Math.round(r.right)}`),
+      )
+      assert.deepEqual(outside, [])
+      const clipped = await page
+        .locator('.server-setting-value')
+        .evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent))
+      assert.deepEqual(clipped, [])
+      assert.equal(
+        await page
+          .locator('.server-setting', { hasText: 'push_contact' })
+          .locator('.server-setting-value')
+          .textContent(),
+        contact,
+      )
+    },
+    { serverArgs: ['-push-contact', contact] },
+  )
+}

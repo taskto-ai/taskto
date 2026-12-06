@@ -6358,6 +6358,10 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing |
 | `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then none is used), or a secret's sealed value can't be opened |
 
+The web app's Settings → Server → Server settings draws this list for operators, grouped, with a
+translated word in place of a blank value (*Unlimited*, *Found at start*, *Off*, *None*,
+*Not set*, chosen by setting in the web app), and a plain notice on a `403`.
+
 A value saved on the screen is applied at the start only for a setting that is editable and that
 nothing pins; a row for any other setting does nothing. Saving a value is `Update` in
 `internal/serversettings` for now: all-or-nothing, with the whole combination checked as a start
