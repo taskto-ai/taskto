@@ -88,6 +88,11 @@ export function AppView({
     const apply = (messages: unknown[], at: number) => {
       const current = processor.model.surfacesMap.get(surfaceId)?.dataModel.get(SOURCES_KEY)
       const kept = at < applied && current !== undefined ? structuredClone(current) : undefined
+      const redrawn =
+        Array.isArray(messages) &&
+        messages.some((m) => (m as { createSurface?: unknown } | null)?.createSurface !== undefined) &&
+        processor.model.surfacesMap.has(surfaceId)
+      if (redrawn) processor.processMessages([{ version: 'v0.9', deleteSurface: { surfaceId } }])
       const errors = processor.processMessagesWithErrors(messages)
       if (errors.length > 0) throw new Error(translate('apps.invalidScreen', { error: JSON.stringify(errors[0]) }))
       confirmed = confirmedBy(messages) ?? confirmed
@@ -160,6 +165,7 @@ export function AppView({
           if (!s.ok()) return
           setSimulated(null)
           if (e instanceof ApiError && RELOADING_CODES.includes(e.code ?? '')) {
+            dismissConfirmRef.current()
             try {
               const at = ask()
               apply(await transportRef.current.load(), at)
