@@ -522,6 +522,40 @@ scenario(
   { touch: true },
 )
 
+scenario(
+  'on a phone a failed save shows its error beside the pinned Save, inside the screen',
+  async (s) => {
+    const { page } = s
+    await createPlan(s)
+
+    await page.setViewportSize({ width: 390, height: 664 })
+    await page.goto('/w/1/knowledge')
+    const editor = await openPlanEditor(page)
+    await editor.getByLabel('Text').fill(Array.from({ length: 80 }, (_, i) => `line ${i}`).join('\n'))
+    await page.route('**/docs/notes/plan.md*', (route) =>
+      route.request().method() === 'PUT'
+        ? route.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'internal', code: 'internal' }),
+          })
+        : route.fallback(),
+    )
+
+    await editor.getByRole('button', { name: 'Save', exact: true }).click()
+    const alert = editor.getByRole('alert')
+    await alert.waitFor()
+    const box = await alert.boundingBox()
+    assert.ok(box, 'the error notice has no box')
+    const height = page.viewportSize().height
+    assert.ok(
+      box.y >= 0 && box.y + box.height <= height + 0.5,
+      `the error notice is out of the screen: ${Math.round(box.y + box.height)} of ${height}`,
+    )
+  },
+  { touch: true },
+)
+
 scenario('on a desktop the editor’s action row has no padding of its own', async (s) => {
   const { page } = s
   await createPlan(s)
