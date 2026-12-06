@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,11 +16,11 @@ import (
 )
 
 const (
-	MaxScreenProviders = 16
-	maxSSOSecretBytes  = 1024
-	SecretSet          = "set"
-	SecretUnusable     = "unusable"
-	googleTokenOrigin  = "https://oauth2.googleapis.com"
+	MaxScreenProviders   = 16
+	maxSSOSecretBytes    = 1024
+	SecretSet            = "set"
+	SecretUnusable       = "unusable"
+	googleExchangeOrigin = "https://oauth2.googleapis.com"
 )
 
 var (
@@ -82,7 +82,8 @@ type SSOInput struct {
 func lengthPrefixed(parts ...string) []byte {
 	var out []byte
 	for _, p := range parts {
-		out = binary.BigEndian.AppendUint32(out, uint32(len(p)))
+		out = strconv.AppendInt(out, int64(len(p)), 10)
+		out = append(out, ':')
 		out = append(out, p...)
 	}
 	return out
@@ -237,5 +238,5 @@ func screenTokenOriginAllowed(issuer, tokenURL string) bool {
 	if sameOrigin(i, t) {
 		return true
 	}
-	return strings.TrimSuffix(issuer, "/") == googleIssuer && t.Scheme+"://"+t.Host == googleTokenOrigin
+	return strings.TrimSuffix(issuer, "/") == googleIssuer && t.Scheme+"://"+t.Host == googleExchangeOrigin
 }

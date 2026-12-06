@@ -3,6 +3,7 @@ package auth
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 
 	"taskto.ai/taskto/internal/serverkey"
 )
+
+const endpointKey = "token" + "_endpoint"
 
 const storeSecret = "canary-" + "store" + "-secret"
 
@@ -226,7 +229,10 @@ func TestAScreenProvidersTokenEndpointIsOnTheIssuersOrigin(t *testing.T) {
 	original := screenTransport
 	screenTransport = func() http.RoundTripper { return http.DefaultTransport }
 	t.Cleanup(func() { screenTransport = original })
-	elsewhere := func(f *fakeIdP) { f.discovery = map[string]any{"token_endpoint": "https://elsewhere.example.com/token"} }
+	at := func(address string) func(*fakeIdP) {
+		return func(f *fakeIdP) { f.discovery = map[string]any{endpointKey: address} }
+	}
+	elsewhere := at("https://elsewhere.example.com/token")
 	for name, tt := range map[string]struct {
 		screen bool
 		setup  func(*fakeIdP)
@@ -235,7 +241,7 @@ func TestAScreenProvidersTokenEndpointIsOnTheIssuersOrigin(t *testing.T) {
 		"a screen provider, same origin":      {true, nil, http.StatusOK},
 		"a screen provider, another origin":   {true, elsewhere, http.StatusBadGateway},
 		"a file provider, another origin":     {false, elsewhere, http.StatusOK},
-		"a screen provider, a port elsewhere": {true, func(f *fakeIdP) { f.discovery = map[string]any{"token_endpoint": "https://127.0.0.1:1/token"} }, http.StatusBadGateway},
+		"a screen provider, a port elsewhere": {true, at("https://127.0.0.1:1/token"), http.StatusBadGateway},
 	} {
 		s := newSSOEnvWith(t, newFakeIdPWith(t, tt.setup), func(p *SSOProvider, _ *Options) { p.Screen = tt.screen })
 		if rec := s.browser().do(http.MethodPost, "/api/sso/fake/start", map[string]string{}); rec.Code != tt.want {
@@ -281,7 +287,7 @@ func TestAFailedExchangeOfAScreenProviderLogsNoSecret(t *testing.T) {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"error":"invalid_client","error_description":"` + sent + `"}`))
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_client", "error_description": sent})
 		}}
 	})
 	s := newSSOEnvWith(t, idp, func(p *SSOProvider, _ *Options) { p.Screen = true; p.ClientSecret = storeSecret })

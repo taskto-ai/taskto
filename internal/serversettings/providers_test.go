@@ -334,3 +334,19 @@ func TestASavedProviderIsOfferedAfterARestartAndAHostPinAddedBetweenBootsTurnsIt
 		t.Fatalf("the rows are kept for the next boot: %v", got)
 	}
 }
+
+func TestRowsAreNotCountedAsProvidersUnderAHostPinSoPasswordsStayOn(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	w.save(w.service(host(t, withPublicURL, nil)), "idp", testSecret)
+	w.exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('disable_password_login', 'true', 'x')`)
+	pinned := host(t, append([]string{"-sso-providers="}, withPublicURL...), nil)
+	cfg, err := w.service(pinned, "disable_password_login").Overlay(ctx)
+	if err != nil || cfg.DisablePasswordLogin || cfg.SSORows {
+		t.Fatalf("passwords would be off with no provider to sign in with: %+v %v", cfg, err)
+	}
+	cfg, err = w.service(host(t, withPublicURL, nil), "disable_password_login").Overlay(ctx)
+	if err != nil || !cfg.DisablePasswordLogin || !cfg.SSORows {
+		t.Fatalf("with no pin: %+v %v", cfg, err)
+	}
+}
