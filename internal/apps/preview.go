@@ -31,8 +31,9 @@ type PreviewRow struct {
 }
 
 type PreviewRequest struct {
-	Action *ClientAction `json:"action,omitempty"`
-	Rows   []PreviewRow  `json:"rows"`
+	Action  *ClientAction `json:"action,omitempty"`
+	Rows    []PreviewRow  `json:"rows"`
+	Confirm []string      `json:"confirm,omitempty"`
 }
 
 type PreviewReply struct {
@@ -162,6 +163,9 @@ func (s *Service) preview(ctx context.Context, sp access.Space, actor Actor, app
 		return PreviewReply{Messages: Surface(surfaceID, def, rows), Rows: previewReply(rows)}, nil
 	}
 
+	if named, ok := def.Actions[req.Action.Name]; ok && named.Kind == ActionDelete && !slices.Contains(req.Confirm, req.Action.Name) {
+		return PreviewReply{}, ErrStale
+	}
 	ch, err := Plan(surfaceID, previewDefinition(def), *req.Action)
 	if err != nil {
 		return PreviewReply{}, err

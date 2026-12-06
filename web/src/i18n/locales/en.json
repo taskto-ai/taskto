@@ -499,6 +499,9 @@
       "read_records": "Your role in this app doesn’t let you read its records.",
       "manage_roles": "You can’t manage this app’s roles: that needs the builder role."
     },
+    "screen": {
+      "deleteQuestion": "Delete this record?"
+    },
     "explorer": {
       "back": "Back to the records",
       "saved": "Saved.",

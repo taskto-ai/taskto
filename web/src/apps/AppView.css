@@ -1,4 +1,8 @@
 @layer screens {
+  .ui-app:focus-visible {
+    outline: none;
+  }
+
   .ui-app-screen {
     min-inline-size: 0;
   }

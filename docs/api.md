@@ -3854,6 +3854,11 @@ An app with location, signature or barcode fields also has `/_fields/<field>`: `
 or `"submit"`), `{"format"}` (a barcode's, `""` for any), and for each `{"required", "editable"}`, which the inputs
 follow. A choice field is there too: `{"options": [{"value", "label"}]}` in the field's option order (`label` is the
 option's label, or the stored text where none is set), with the same `required` and `editable`.
+An app with a `delete` action also has `/_confirm`, the sorted names of its delete actions. The web app asks
+"Delete this record?" before it sends one of them, online and offline (the offline copy is also asked from the
+downloaded definition's kinds, so a copy made before this key still asks), and sends nothing on Cancel or Escape. The
+question is the web app's: the route itself runs a delete it is sent, as before, and a deleted record can be restored
+from the Deleted tab.
 An app with screens also has `/screen`, the name of the screen shown, and `/record`, the record a
 detail screen shows.
 
@@ -4971,7 +4976,7 @@ all, which is why it is a `POST`: the sample rows travel in the body.
 (plausible values of every field, the same each time). `{"rows": [{"id": 1, "revision": 1, "data": {…}}, …],
 "action": {…}}` goes on from those rows: `action` is the A2UI client action a button sent, in the
 form of [`…/actions`](#post-appsappactions), and runs as the **draft** defines it, on the rows
-sent. Without `action` the rows are only drawn. A preview holds at most 100 rows (`409
+sent. A `delete` action runs only when `confirm`, the `_confirm` list of the screen the client drew, names it: a preview whose screen was drawn before the draft made that action a delete is `409 app_changed`, and the client draws the screen again. Without `action` the rows are only drawn. A preview holds at most 100 rows (`409
 app_preview_full`, which names the preview's limit, not a live app's), and its request at most 8 MiB, since it carries every row
 (`413 app_preview_too_large`, unlike the 64 KiB of a definition's body); rows must each have an `id` and a `revision` from 1, an `id` of their own, and fit the
 draft's collection (`422`; a client starts the preview again when the draft changed). A preview holds no photos: the values

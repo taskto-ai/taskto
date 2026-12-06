@@ -112,12 +112,14 @@ func TestPreviewActionsWriteNothing(t *testing.T) {
 	}
 
 	reply = w.mustPreview(w.alice, s, a, PreviewRequest{Rows: reply.Rows,
-		Action: &ClientAction{Name: "delete_expense", SurfaceID: SurfaceID(a.ID), Context: map[string]any{"id": float64(1)}}})
+		Action:  &ClientAction{Name: "delete_expense", SurfaceID: SurfaceID(a.ID), Context: map[string]any{"id": float64(1)}},
+		Confirm: []string{"delete_expense"}})
 	if len(reply.Rows) != len(rows) {
 		t.Fatalf("after the delete: %+v", reply.Rows)
 	}
 	rec = w.preview(w.alice, s, a, PreviewRequest{Rows: []PreviewRow{{ID: 1, Revision: 1, Data: map[string]any{"description": "x", "amount": float64(1)}}},
-		Action: &ClientAction{Name: "delete_expense", SurfaceID: SurfaceID(a.ID), Context: map[string]any{"id": float64(99)}}})
+		Action:  &ClientAction{Name: "delete_expense", SurfaceID: SurfaceID(a.ID), Context: map[string]any{"id": float64(99)}},
+		Confirm: []string{"delete_expense"}})
 	expect(t, rec, http.StatusUnprocessableEntity)
 	if errorCode(t, rec) != "app_row_not_found" {
 		t.Fatalf("a row the sample rows lack = %s", rec.Body)
@@ -443,5 +445,40 @@ func TestAgentEffectPreviewBoundsPromptAndKeepsItOutOfEffectLists(t *testing.T) 
 	view, err := w.e.s.view(effectRow{kind: EffectRunAgent, payload: payload{Prompt: value, ResultField: "summary"}}, Actor{}, func(int64) bool { return true }, nil)
 	if err != nil || view.Detail.Prompt != "" || view.Detail.ResultField != "" {
 		t.Fatalf("effect view = %+v, %v", view, err)
+	}
+}
+
+func TestAPreviewRunsNoDeleteThatItsScreenDidNotAskFor(t *testing.T) {
+	w := newWorld(t)
+	s, a := w.alicePrivate, w.aliceApp
+	rows := w.mustPreview(w.alice, s, a, PreviewRequest{}).Rows
+	remove := &ClientAction{Name: "delete_expense", SurfaceID: SurfaceID(a.ID), Context: map[string]any{"id": float64(1)}}
+
+	for _, asked := range [][]string{nil, {}, {"add_expense"}} {
+		rec := w.preview(w.alice, s, a, PreviewRequest{Rows: rows, Action: remove, Confirm: asked})
+		expect(t, rec, http.StatusConflict)
+		if errorCode(t, rec) != "app_changed" {
+			t.Fatalf("a delete the screen did not ask for (%v) = %s", asked, rec.Body)
+		}
+	}
+
+	reply := w.mustPreview(w.alice, s, a, PreviewRequest{Rows: rows, Action: remove, Confirm: []string{"delete_expense"}})
+	if len(reply.Rows) != len(rows)-1 {
+		t.Fatalf("after a delete the screen asked for: %+v", reply.Rows)
+	}
+
+	insert := &ClientAction{Name: "add_expense", SurfaceID: SurfaceID(a.ID), Context: map[string]any{"description": "Tea", "amount": "3"}}
+	w.mustPreview(w.alice, s, a, PreviewRequest{Rows: rows, Action: insert})
+}
+
+func TestAPreviewTellsAStaleDeleteBeforeItChecksItsPayload(t *testing.T) {
+	w := newWorld(t)
+	s, a := w.alicePrivate, w.aliceApp
+	rows := w.mustPreview(w.alice, s, a, PreviewRequest{}).Rows
+	remove := &ClientAction{Name: "delete_expense", SurfaceID: SurfaceID(a.ID), Context: map[string]any{"id": float64(1), "amount": "3"}}
+	rec := w.preview(w.alice, s, a, PreviewRequest{Rows: rows, Action: remove})
+	expect(t, rec, http.StatusConflict)
+	if errorCode(t, rec) != "app_changed" {
+		t.Fatalf("a stale delete with the payload of an update = %s", rec.Body)
 	}
 }

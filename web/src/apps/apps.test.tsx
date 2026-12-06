@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MessageProcessor, STRICT_VALIDATION } from '@a2ui/web_core/v0_9'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { z } from 'zod'
 import goCatalog from '../../../internal/apps/testdata/catalog.json'
@@ -9,11 +9,14 @@ import expectedAction from '../../../internal/apps/testdata/expenses.action.json
 import afterAdd from '../../../internal/apps/testdata/expenses.after-add.json'
 import surface from '../../../internal/apps/testdata/expenses.surface.json'
 import { ApiError } from '../api'
+import { rememberLogin } from '../offline/pendingSignOut'
+import { beginSession, endSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { AppView } from './AppView'
 import { appsCatalog, catalogCapabilities, DEFINITION_VERSION } from './catalog'
+import { cancelDelete, confirmDelete, DELETE_QUESTION } from './confirmDelete.testing'
 import { forgetOperations } from './operations'
-import { type ActionPayload, httpTransport } from './transport'
+import { type ActionPayload, type AppTransport, httpTransport } from './transport'
 
 afterEach(() => {
   cleanup()
@@ -81,8 +84,195 @@ test("a row's button sends the row's id", async () => {
   )
   await screen.findByText('Coffee')
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await confirmDelete()
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]).toMatchObject({ name: 'delete_expense', surfaceId: 'app-1', context: { id: 1 } })
+})
+
+function deletingTransport(sent: ActionPayload[], extra: Partial<AppTransport> = {}): AppTransport {
+  return {
+    load: async () => surface,
+    act: async (action) => {
+      sent.push(action)
+      return afterAdd
+    },
+    ...extra,
+  }
+}
+
+test('a delete on a screen asks first and sends nothing until the person says yes', async () => {
+  const sent: ActionPayload[] = []
+  render(<AppView surfaceId="app-1" label="Expenses" transport={deletingTransport(sent)} />)
+  await screen.findByText('Coffee')
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(within(dialog).getByText(DELETE_QUESTION)).toBeTruthy()
+  expect(sent).toEqual([])
+  await confirmDelete()
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]).toMatchObject({ name: 'delete_expense', context: { id: 1 } })
+  await screen.findByText('Lunch')
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+test('Cancel and Escape on the question change nothing and send nothing', async () => {
+  const sent: ActionPayload[] = []
+  render(<AppView surfaceId="app-1" label="Expenses" transport={deletingTransport(sent)} />)
+  await screen.findByText('Coffee')
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await cancelDelete()
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  fireEvent.keyDown(await screen.findByRole('alertdialog'), { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(sent).toEqual([])
+  expect(screen.getByText('Coffee')).toBeTruthy()
+  expect(screen.queryByText('Lunch')).toBeNull()
+})
+
+test('the question opens with focus on Cancel, not on the destructive button', async () => {
+  render(<AppView surfaceId="app-1" label="Expenses" transport={deletingTransport([])} />)
+  await screen.findByText('Coffee')
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  const dialog = await screen.findByRole('alertdialog')
+  await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })))
+})
+
+test('a second press while the question is open still sends one delete', async () => {
+  const sent: ActionPayload[] = []
+  render(<AppView surfaceId="app-1" label="Expenses" transport={deletingTransport(sent)} />)
+  await screen.findByText('Coffee')
+  const button = screen.getByRole('button', { name: 'Delete' })
+  fireEvent.click(button)
+  fireEvent.click(button)
+  await confirmDelete()
+  await waitFor(() => expect(sent).toHaveLength(1))
+  await screen.findByText('Lunch')
+  expect(sent).toHaveLength(1)
+})
+
+test('an add or any other action that is not a delete runs at once', async () => {
+  const sent: ActionPayload[] = []
+  render(<AppView surfaceId="app-1" label="Expenses" transport={deletingTransport(sent)} />)
+  await screen.findByText('Coffee')
+  fireEvent.input(field('Description'), { target: { value: 'Lunch' } })
+  fireEvent.input(field('Amount'), { target: { value: '12.25' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+test('a transport that knows an action deletes asks even when the screen does not name it', async () => {
+  const sent: ActionPayload[] = []
+  const bare = JSON.parse(JSON.stringify(surface).replace('"_confirm":["delete_expense"],', ''))
+  render(
+    <AppView
+      surfaceId="app-1"
+      label="Expenses"
+      transport={{
+        load: async () => bare,
+        act: async (action) => {
+          sent.push(action)
+          return afterAdd
+        },
+        asksBefore: (name) => name === 'delete_expense',
+      }}
+    />,
+  )
+  await screen.findByText('Coffee')
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await screen.findByRole('alertdialog')
+  expect(sent).toEqual([])
+})
+
+test('a question still open when the screen goes away sends nothing', async () => {
+  const sent: ActionPayload[] = []
+  const { unmount } = render(<AppView surfaceId="app-1" label="Expenses" transport={deletingTransport(sent)} />)
+  await screen.findByText('Coffee')
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await screen.findByRole('alertdialog')
+  unmount()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(sent).toEqual([])
+})
+
+test('a yes given after the person signed out sends nothing', async () => {
+  const sent: ActionPayload[] = []
+  beginSession(1)
+  try {
+    render(<AppView surfaceId="app-1" label="Expenses" transport={deletingTransport(sent)} />)
+    await screen.findByText('Coffee')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await screen.findByRole('alertdialog')
+    act(() => endSession())
+    await confirmDelete()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(sent).toEqual([])
+  } finally {
+    resetSession()
+  }
+})
+
+test('a yes given after a newer login of the same account sends nothing', async () => {
+  const sent: ActionPayload[] = []
+  beginSession(1)
+  rememberLogin(1, 'first', 100)
+  try {
+    render(<AppView surfaceId="app-1" label="Expenses" transport={deletingTransport(sent)} />)
+    await screen.findByText('Coffee')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await screen.findByRole('alertdialog')
+    rememberLogin(1, 'second', 200)
+    await confirmDelete()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(sent).toEqual([])
+  } finally {
+    window.localStorage.clear()
+    resetSession()
+  }
+})
+
+test('an input bound to the list of questions cannot make a delete skip the question', async () => {
+  const sent: ActionPayload[] = []
+  const bound = JSON.parse(JSON.stringify(surface).replace('"/draft/description"', '"/_confirm/0"'))
+  render(
+    <AppView surfaceId="app-1" label="Expenses" transport={deletingTransport(sent, { load: async () => bound })} />,
+  )
+  await screen.findByText('Coffee')
+  fireEvent.input(field('Description'), { target: { value: 'Lunch' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await screen.findByRole('alertdialog')
+  expect(sent).toEqual([])
+})
+
+test('after Escape focus is on the screen, not on the Delete button, and the delete is not sent', async () => {
+  const sent: ActionPayload[] = []
+  render(<AppView surfaceId="app-1" label="Expenses" transport={deletingTransport(sent)} />)
+  await screen.findByText('Coffee')
+  const button = screen.getByRole('button', { name: 'Delete' })
+  button.focus()
+  let refocused = false
+  button.addEventListener('focus', () => {
+    refocused = true
+  })
+  fireEvent.click(button)
+  fireEvent.keyDown(await screen.findByRole('alertdialog'), { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Expenses' })))
+  expect(refocused).toBe(false)
+  expect(sent).toEqual([])
+})
+
+test('a screen that is loaded again closes the question and sends nothing', async () => {
+  const sent: ActionPayload[] = []
+  const transport = deletingTransport(sent)
+  const { rerender } = render(<AppView surfaceId="app-1" label="Expenses" transport={transport} reloadKey={0} />)
+  await screen.findByText('Coffee')
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await screen.findByRole('alertdialog')
+  rerender(<AppView surfaceId="app-1" label="Expenses" transport={transport} reloadKey={1} />)
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(sent).toEqual([])
 })
 
 test('a delete names the revision of the row the person saw, and an add names none', async () => {
@@ -102,12 +292,175 @@ test('a delete names the revision of the row the person saw, and an add names no
   )
   await screen.findByText('Coffee')
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await confirmDelete()
   fireEvent.input(field('Description'), { target: { value: 'Lunch' } })
   fireEvent.input(field('Amount'), { target: { value: '12.25' } })
   fireEvent.click(screen.getByRole('button', { name: 'Add' }))
   await waitFor(() => expect(sent).toHaveLength(2))
   expect(sent[0]).toMatchObject({ name: 'delete_expense', expectedRevision: 1 })
   expect(sent[1]).not.toHaveProperty('expectedRevision')
+})
+
+test('an action is sent with the list of questions its screen had when it was pressed', async () => {
+  const asked: (string[] | undefined)[] = []
+  const bare = JSON.parse(JSON.stringify(surface).replace('"_confirm":["delete_expense"],', ''))
+  render(
+    <AppView
+      surfaceId="app-1"
+      label="Expenses"
+      transport={{
+        load: async () => bare,
+        act: async (_action, confirm) => {
+          asked.push(confirm)
+          return afterAdd
+        },
+      }}
+    />,
+  )
+  await screen.findByText('Coffee')
+  const add = async (text: string) => {
+    fireEvent.input(field('Description'), { target: { value: text } })
+    fireEvent.input(field('Amount'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(asked.length).toBeGreaterThan(0))
+  }
+  await add('one')
+  await waitFor(() => expect(asked).toHaveLength(1))
+  await screen.findByText('Lunch')
+  await add('two')
+  await waitFor(() => expect(asked).toHaveLength(2))
+  expect(asked).toEqual([[], ['delete_expense']])
+})
+
+test('a screen told that the app changed meanwhile draws it again and does not send the action twice', async () => {
+  let loads = 0
+  let acts = 0
+  render(
+    <AppView
+      surfaceId="app-1"
+      label="Expenses"
+      transport={{
+        load: async () => {
+          loads++
+          return loads === 1 ? surface : afterAdd
+        },
+        act: async () => {
+          acts++
+          throw new ApiError(409, 'it changed since you read it', { code: 'app_changed' })
+        },
+        asksBefore: () => false,
+      }}
+    />,
+  )
+  await screen.findByText('Coffee')
+  fireEvent.input(field('Description'), { target: { value: 'Lunch' } })
+  fireEvent.input(field('Amount'), { target: { value: '1' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+  await screen.findByRole('alert')
+  await waitFor(() => expect(loads).toBe(2))
+  expect(acts).toBe(1)
+})
+
+test('a question opened before an earlier action answered is sent with the list the screen had at the press', async () => {
+  const asked: { name: string; confirm: string[] | undefined }[] = []
+  let release: (messages: unknown[]) => void = () => {}
+  const bare = JSON.parse(JSON.stringify(surface).replace('"_confirm":["delete_expense"],', ''))
+  render(
+    <AppView
+      surfaceId="app-1"
+      label="Expenses"
+      transport={{
+        load: async () => bare,
+        act: (action, confirm) => {
+          asked.push({ name: action.name, confirm })
+          if (action.name !== 'add_expense') return Promise.resolve(afterAdd)
+          return new Promise((resolve) => {
+            release = resolve
+          })
+        },
+        asksBefore: (name) => name === 'delete_expense',
+      }}
+    />,
+  )
+  await screen.findByText('Coffee')
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await screen.findByRole('alertdialog')
+  fireEvent.input(field('Description'), { target: { value: 'one' } })
+  fireEvent.input(field('Amount'), { target: { value: '1' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(asked).toHaveLength(1))
+  await act(async () => release(afterAdd))
+  await screen.findByText('Lunch')
+  await confirmDelete()
+  await waitFor(() => expect(asked).toHaveLength(2))
+  expect(asked[1]).toEqual({ name: 'delete_expense', confirm: [] })
+})
+
+test('a question open when the screen is drawn again after a change of the app is closed and sends nothing', async () => {
+  const sent: ActionPayload[] = []
+  let loads = 0
+  let failAdd: (e: unknown) => void = () => {}
+  render(
+    <AppView
+      surfaceId="app-1"
+      label="Expenses"
+      transport={{
+        load: async () => {
+          loads++
+          return surface
+        },
+        act: (action) => {
+          sent.push(action)
+          if (action.name !== 'add_expense') return Promise.resolve(afterAdd)
+          return new Promise((_, reject) => {
+            failAdd = reject
+          })
+        },
+      }}
+    />,
+  )
+  await screen.findByText('Coffee')
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await screen.findByRole('alertdialog')
+  fireEvent.input(field('Description'), { target: { value: 'one' } })
+  fireEvent.input(field('Amount'), { target: { value: '1' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  await act(async () => failAdd(new ApiError(409, 'it changed', { code: 'app_changed' })))
+  await screen.findByRole('alert')
+  await waitFor(() => expect(loads).toBe(2))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(sent.map((a) => a.name)).toEqual(['add_expense'])
+})
+
+test('a screen drawn again after a change of the app asks about the deletes of the new draft', async () => {
+  const sent: ActionPayload[] = []
+  const bare = JSON.parse(JSON.stringify(surface).replace('"_confirm":["delete_expense"],', ''))
+  let loads = 0
+  render(
+    <AppView
+      surfaceId="app-1"
+      label="Expenses"
+      transport={{
+        load: async () => (++loads === 1 ? bare : surface),
+        act: async (action) => {
+          sent.push(action)
+          if (action.name === 'add_expense') throw new ApiError(409, 'it changed', { code: 'app_changed' })
+          return afterAdd
+        },
+      }}
+    />,
+  )
+  await screen.findByText('Coffee')
+  fireEvent.input(field('Description'), { target: { value: 'one' } })
+  fireEvent.input(field('Amount'), { target: { value: '1' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(loads).toBe(2))
+  await screen.findByRole('alert')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' }).hasAttribute('disabled')).toBe(false))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await screen.findByRole('alertdialog')
+  expect(sent.map((a) => a.name)).toEqual(['add_expense'])
 })
 
 test("a conflict is told in the user's language and the screen shows the record as it is now", async () => {
@@ -132,6 +485,7 @@ test("a conflict is told in the user's language and the screen shows the record 
   )
   await screen.findByText('Coffee')
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await confirmDelete()
   expect((await screen.findByRole('alert')).textContent).toBe(
     'Someone else changed this record meanwhile. It is shown as it is now: check it and try again.',
   )
@@ -169,6 +523,7 @@ test('shows what the server refused', async () => {
   )
   await screen.findByText('Coffee')
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await confirmDelete()
   expect((await screen.findByRole('alert')).textContent).toBe('you can only read this space')
 })
 
@@ -288,18 +643,37 @@ test("a draft is tried on sample rows the server makes, and its actions never re
   const preview = httpTransport(base, 'draft')
   expect(await preview.load()).toEqual(surface)
   const action = { name: 'add_expense', surfaceId: 'app-1', sourceComponentId: 'add', timestamp: 't', context: {} }
-  expect(await preview.act(action)).toEqual(afterAdd)
-  await preview.act(action)
+  expect(await preview.act(action, ['delete_expense'])).toEqual(afterAdd)
+  await preview.act(action, ['delete_expense'])
   expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
     `POST ${base}/preview`,
     `POST ${base}/preview`,
     `POST ${base}/preview`,
   ])
   expect(calls[0].body).toEqual({})
-  expect(calls[1].body).toEqual({ rows: sample, action })
-  expect(calls[2].body).toEqual({ rows: grown, action })
+  expect(calls[1].body).toEqual({ rows: sample, action, confirm: ['delete_expense'] })
+  expect(calls[2].body).toEqual({ rows: grown, action, confirm: ['delete_expense'] })
   await preview.load()
   expect(calls[3].body).toEqual({})
+})
+
+test('each queued tap on a preview carries the list its screen had when it was pressed, whatever an earlier reply says', async () => {
+  const base = '/api/workspaces/1/spaces/2/apps/1'
+  const calls = fakeFetch({
+    [`POST ${base}/preview`]: (call) => ({
+      body: {
+        messages: (call.body as { action?: unknown }).action ? afterAdd : surface,
+        rows: [{ id: 1, revision: 1, data: {} }],
+      },
+    }),
+  })
+  const preview = httpTransport(base, 'draft')
+  const tap = (name: string) => ({ name, surfaceId: 'app-1', sourceComponentId: 'b', timestamp: 't', context: {} })
+  await preview.load()
+  await Promise.all([preview.act(tap('one'), []), preview.act(tap('two'), ['delete_expense'])])
+  expect(calls.slice(1).map((c) => (c.body as { confirm: string[] }).confirm)).toEqual([[], ['delete_expense']])
+  await Promise.all([preview.act(tap('three'), []), preview.act(tap('four'), [])])
+  expect(calls.slice(3).map((c) => (c.body as { confirm: string[] }).confirm)).toEqual([[], []])
 })
 
 test('two taps on a preview in quick succession each go on from the rows the other left', async () => {

@@ -252,6 +252,7 @@ export function offlineTransport(
       screen = { session: read.session, queue: items }
       return viewOf(download, items)
     },
+    asksBefore: (name) => screenOf().definition.actions[name]?.kind === 'delete',
     act: async (action: ActionPayload) => {
       await refresh()
       const download = screenOf()

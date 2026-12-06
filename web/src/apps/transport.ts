@@ -7,7 +7,8 @@ export type ActionPayload = Parameters<NonNullable<ConstructorParameters<typeof 
 
 export type AppTransport = {
   load(): Promise<unknown[]>
-  act(action: ActionPayload): Promise<unknown[]>
+  act(action: ActionPayload, confirm?: string[]): Promise<unknown[]>
+  asksBefore?(name: string): boolean
   files?: AppFiles
   simulate?(action: ActionPayload): Promise<AppEffect[]>
   sources?(): Promise<unknown[]>
@@ -17,12 +18,12 @@ export function previewTransport(base: string): AppTransport {
   let rows: PreviewRow[] | undefined
   let effects: AppEffect[] = []
   let queue: Promise<unknown> = Promise.resolve()
-  const step = (action?: ActionPayload, fresh = false): Promise<unknown[]> => {
+  const step = (action?: ActionPayload, fresh = false, confirm: string[] = []): Promise<unknown[]> => {
     const run = queue.then(async () => {
       if (fresh) rows = undefined
       const reply = await api<PreviewReply>(`${base}/preview`, {
         method: 'POST',
-        body: action && rows ? { rows, action } : {},
+        body: action && rows ? { rows, action, confirm } : {},
       })
       rows = reply.rows
       effects = reply.effects ?? []
@@ -33,7 +34,7 @@ export function previewTransport(base: string): AppTransport {
   }
   return {
     load: () => step(undefined, true),
-    act: (action) => step(action),
+    act: (action, confirm) => step(action, false, confirm),
     simulate: async () => effects,
   }
 }

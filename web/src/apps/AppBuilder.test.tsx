@@ -9,6 +9,7 @@ import { beginSession, endSession } from '../session'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { claimDrafts } from '../uiState'
 import { AppsPage } from './AppsPage'
+import { confirmDelete } from './confirmDelete.testing'
 
 const privateSpace = { id: 2, workspace_id: 1, kind: 'private', name: 'Private', archived_at: null, access: 'write' }
 const teamSpace = {
@@ -293,6 +294,7 @@ test('on a phone, Build and Preview switch without losing the message or the pre
   expect(within(panel('preview')).getByText(/change nothing real/)).toBeTruthy()
 
   fireEvent.click(within(panel('preview')).getByRole('button', { name: 'Delete' }))
+  await confirmDelete()
   await waitFor(() => expect(previews(calls).some((c) => (c.body as { action?: unknown }).action)).toBe(true))
   expect(calls.some((c) => c.path.endsWith('/actions'))).toBe(false)
   expect(calls.some((c) => c.path.includes('/records'))).toBe(false)

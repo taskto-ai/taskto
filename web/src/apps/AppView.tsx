@@ -5,11 +5,13 @@ import { ApiError, type AppEffect, type DefinitionNeeds, errorText } from '../ap
 import { t as translate, useT } from '../i18n'
 import { applyUpdate, useUpdatePrompt } from '../pwa/update'
 import { Button } from '../ui/Button'
+import { useConfirm } from '../ui/ConfirmDialog'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { EffectPreview } from './AppEffects'
 import { appsCatalog, unsupportedBy } from './catalog'
+import { confirmedBy } from './confirmList'
 import { fieldLabels, keepLabelsLinked } from './labels'
 import { AppFilesContext } from './PhotoInput'
 import { pollSources, SOURCES_KEY, sourceSlots } from './sourcesPolling'
@@ -17,10 +19,10 @@ import { SubmitCaptures, SubmitCapturesContext } from './submit'
 import { TextDictation, workspaceOf } from './TextDictation'
 import './AppLoading.css'
 import './AppView.css'
-import { steps } from '../session'
+import { sameLogin, steps } from '../session'
 import type { ActionPayload, AppTransport } from './transport'
 
-const RECORD_CONFLICT = 'app_record_conflict'
+const RELOADING_CODES = ['app_record_conflict', 'offline_record_changed', 'app_changed']
 
 export function AppView({
   surfaceId,
@@ -47,12 +49,19 @@ export function AppView({
   onAgentConsentRequiredRef.current = onAgentConsentRequired
   const onActionRef = useRef(onAction)
   onActionRef.current = onAction
+  const [confirmDialog, confirm, dismissConfirm] = useConfirm()
+  const confirmRef = useRef(confirm)
+  confirmRef.current = confirm
+  const dismissConfirmRef = useRef(dismissConfirm)
+  dismissConfirmRef.current = dismissConfirm
   const [surface, setSurface] = useState<SurfaceModel<ReactCatalogComponent> | null>(null)
   const transportRef = useRef(transport)
   transportRef.current = transport
   const unsupported = release ? unsupportedBy(release) : []
   const blocked = unsupported.length > 0
   const [section, setSection] = useState<HTMLElement | null>(null)
+  const sectionRef = useRef<HTMLElement | null>(null)
+  sectionRef.current = section
   const captures = useRef(new SubmitCaptures())
   const dictation = transport.files?.uploads ? workspaceOf(transport.files.base) : null
   const [busy, setBusy] = useState(false)
@@ -74,12 +83,19 @@ export function AppView({
     let live = true
     let asked = 0
     let applied = 0
+    let confirmed: string[] = []
     const ask = () => ++asked
     const apply = (messages: unknown[], at: number) => {
       const current = processor.model.surfacesMap.get(surfaceId)?.dataModel.get(SOURCES_KEY)
       const kept = at < applied && current !== undefined ? structuredClone(current) : undefined
+      const redrawn =
+        Array.isArray(messages) &&
+        messages.some((m) => (m as { createSurface?: unknown } | null)?.createSurface !== undefined) &&
+        processor.model.surfacesMap.has(surfaceId)
+      if (redrawn) processor.processMessages([{ version: 'v0.9', deleteSurface: { surfaceId } }])
       const errors = processor.processMessagesWithErrors(messages)
       if (errors.length > 0) throw new Error(translate('apps.invalidScreen', { error: JSON.stringify(errors[0]) }))
+      confirmed = confirmedBy(messages) ?? confirmed
       if (kept !== undefined) {
         processor.processMessages([{ version: 'v0.9', updateDataModel: { surfaceId, path: SOURCES_KEY, value: kept } }])
       }
@@ -94,54 +110,76 @@ export function AppView({
       const revision = (item as { _revision?: unknown } | undefined)?._revision
       return typeof revision === 'number' ? { ...action, expectedRevision: revision } : action
     }
+    const asksBefore = (action: ActionPayload) =>
+      transportRef.current.asksBefore?.(action.name) === true || confirmed.includes(action.name)
+    const askFirst = async (action: ActionPayload) => {
+      if (!asksBefore(action)) return true
+      const same = sameLogin()
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      const yes = await confirmRef.current({
+        title: translate('apps.screen.deleteQuestion'),
+        body: translate('apps.explorer.deleteBody'),
+        confirmLabel: translate('apps.explorer.deleteConfirm'),
+        tone: 'danger',
+      })
+      const go = yes && same()
+      if (!go) setTimeout(() => sectionRef.current?.focus(), 0)
+      return go
+    }
     const processor = new MessageProcessor<ReactCatalogComponent>(
       [appsCatalog],
-      (action) =>
-        captures.current.once(action, async () => {
-          const s = steps()
-          try {
-            if (!live || !s.ok()) return
-            const prepared = await captures.current.apply(action)
-            if (!s.ok()) return
-            if (prepared.block) {
-              setError(prepared.block)
-              return
-            }
-            const pressed = withRevision({ ...action, context: prepared.context ?? action.context })
-            const at = ask()
-            const transport = transportRef.current
-            const answer = await transport.act(pressed).catch(async (e: unknown) => {
-              const allow = onAgentConsentRequiredRef.current
-              if (!(e instanceof ApiError) || e.code !== 'app_agent_no_consent' || !allow) throw e
-              if (!live || !s.ok() || !(await allow()) || !live || !s.ok()) return null
-              return transport.act(pressed)
-            })
-            if (answer === null) return
-            if (!s.ok()) return
-            apply(answer, at)
-            setError(null)
-            setSimulated(transportRef.current.simulate ? await transportRef.current.simulate(pressed) : null)
-            onActionRef.current?.()
-          } catch (e) {
-            if (!s.ok()) return
-            setSimulated(null)
-            if (e instanceof ApiError && (e.code === RECORD_CONFLICT || e.code === 'offline_record_changed')) {
-              try {
-                const at = ask()
-                apply(await transportRef.current.load(), at)
-              } catch {}
-            }
-            const open = processor.model.surfacesMap.get(surfaceId)
-            setError(
-              errorText(
-                e,
-                open ? fieldLabels(open.componentsModel.entries, (path) => open.dataModel.get(path)) : undefined,
-              ),
-            )
-          }
-        }),
+      async (action) => {
+        const asked = confirmed
+        if (!(await askFirst(action))) return
+        return run(action, asked)
+      },
       { validationConfig: STRICT_VALIDATION },
     )
+    const run = (action: ActionPayload, asked: string[]) =>
+      captures.current.once(action, async () => {
+        const s = steps()
+        try {
+          if (!live || !s.ok()) return
+          const prepared = await captures.current.apply(action)
+          if (!s.ok()) return
+          if (prepared.block) {
+            setError(prepared.block)
+            return
+          }
+          const pressed = withRevision({ ...action, context: prepared.context ?? action.context })
+          const at = ask()
+          const transport = transportRef.current
+          const answer = await transport.act(pressed, asked).catch(async (e: unknown) => {
+            const allow = onAgentConsentRequiredRef.current
+            if (!(e instanceof ApiError) || e.code !== 'app_agent_no_consent' || !allow) throw e
+            if (!live || !s.ok() || !(await allow()) || !live || !s.ok()) return null
+            return transport.act(pressed, asked)
+          })
+          if (answer === null) return
+          if (!s.ok()) return
+          apply(answer, at)
+          setError(null)
+          setSimulated(transportRef.current.simulate ? await transportRef.current.simulate(pressed) : null)
+          onActionRef.current?.()
+        } catch (e) {
+          if (!s.ok()) return
+          setSimulated(null)
+          if (e instanceof ApiError && RELOADING_CODES.includes(e.code ?? '')) {
+            dismissConfirmRef.current()
+            try {
+              const at = ask()
+              apply(await transportRef.current.load(), at)
+            } catch {}
+          }
+          const open = processor.model.surfacesMap.get(surfaceId)
+          setError(
+            errorText(
+              e,
+              open ? fieldLabels(open.componentsModel.entries, (path) => open.dataModel.get(path)) : undefined,
+            ),
+          )
+        }
+      })
     let stopPolling = () => {}
     const startPolling = () => {
       const sources = transportRef.current.sources
@@ -170,6 +208,7 @@ export function AppView({
       .catch((e: unknown) => live && setError(errorText(e)))
     return () => {
       live = false
+      dismissConfirmRef.current()
       stopPolling()
     }
   }
@@ -177,17 +216,27 @@ export function AppView({
   if (blocked) return <UpdateRequired label={label} unsupported={unsupported} frame={frame} />
 
   return (
-    <section className="ui-app" data-frame={frame} aria-label={label} aria-busy={busy || undefined} ref={setSection}>
-      <SurfaceSession key={reloadKey} surfaceId={surfaceId} start={startSurface} />
-      {error && <Notice tone="danger">{error}</Notice>}
-      <AppFilesContext.Provider value={transport.files ?? null}>
-        <SubmitCapturesContext.Provider value={captures.current}>
-          {surface ? <A2uiSurface surface={surface} /> : !error && <AppLoading />}
-        </SubmitCapturesContext.Provider>
-      </AppFilesContext.Provider>
-      {dictation !== null && surface && <TextDictation root={section} workspace={dictation} />}
-      {simulated && <EffectPreview effects={simulated} />}
-    </section>
+    <>
+      {confirmDialog}
+      <section
+        className="ui-app"
+        data-frame={frame}
+        aria-label={label}
+        aria-busy={busy || undefined}
+        tabIndex={-1}
+        ref={setSection}
+      >
+        <SurfaceSession key={reloadKey} surfaceId={surfaceId} start={startSurface} />
+        {error && <Notice tone="danger">{error}</Notice>}
+        <AppFilesContext.Provider value={transport.files ?? null}>
+          <SubmitCapturesContext.Provider value={captures.current}>
+            {surface ? <A2uiSurface surface={surface} /> : !error && <AppLoading />}
+          </SubmitCapturesContext.Provider>
+        </AppFilesContext.Provider>
+        {dictation !== null && surface && <TextDictation root={section} workspace={dictation} />}
+        {simulated && <EffectPreview effects={simulated} />}
+      </section>
+    </>
   )
 }
 
