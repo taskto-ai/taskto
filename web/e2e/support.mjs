@@ -30,7 +30,7 @@ function freePort() {
   })
 }
 
-export async function startServer({ publicUrl = false } = {}) {
+export async function startServer({ publicUrl = false, serverArgs = [] } = {}) {
   const addr = publicUrl ? `127.0.0.1:${await freePort()}` : '127.0.0.1:0'
   const dir = mkdtempSync(join(tmpdir(), 'tt-web-e2e-'))
   const bin = process.env.TASKTO_WEB_E2E_BIN || join(repo, 'bin/taskto')
@@ -44,6 +44,7 @@ export async function startServer({ publicUrl = false } = {}) {
       join(dir, 'data'),
       '-insecure-cookies',
       ...(publicUrl ? ['-public-url', `http://${addr}`] : []),
+      ...serverArgs,
     ],
     {
       env,
@@ -96,7 +97,13 @@ export async function startServer({ publicUrl = false } = {}) {
 export function scenario(
   name,
   fn,
-  { viewport = { width: 1280, height: 900 }, touch = false, contextOptions = {}, publicUrl = false } = {},
+  {
+    viewport = { width: 1280, height: 900 },
+    touch = false,
+    contextOptions = {},
+    publicUrl = false,
+    serverArgs = [],
+  } = {},
 ) {
   test(name, { timeout: 120_000 }, async (t) => {
     let browser
@@ -126,7 +133,7 @@ export function scenario(
         }
       }
     })
-    server = await startServer({ publicUrl })
+    server = await startServer({ publicUrl, serverArgs })
     browser = await chromium.launch()
     context = await browser.newContext({ baseURL: server.base, viewport, hasTouch: touch, ...contextOptions })
     context.setDefaultTimeout(15_000)

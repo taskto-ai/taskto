@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { api, scenario, setUp, smallTargets } from '../support.mjs'
 
 for (const [label, viewport] of [
@@ -125,3 +128,65 @@ scenario(
   },
   { contextOptions: { hasTouch: true } },
 )
+
+for (const [width, dir] of [
+  [1440, 'ltr'],
+  [390, 'ltr'],
+  [320, 'ltr'],
+  [320, 'rtl'],
+]) {
+  const contact = `https://${'a'.repeat(160)}.example`
+  const configFile = join(mkdtempSync(join(tmpdir(), 'tt-server-settings-')), 'taskto.conf')
+  writeFileSync(configFile, 'kb_max_unversioned_size = "9007199254740992"\n')
+  scenario(
+    `the operator's Server settings list every setting inside the screen at ${width}px, ${dir}`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto('/w/1/settings/server')
+      await page.evaluate((d) => {
+        document.documentElement.dir = d
+      }, dir)
+      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+      const rows = page.locator('.server-setting')
+      await rows.first().waitFor()
+      assert.ok((await rows.count()) >= 50, 'every setting of the README is listed')
+      const quota = page.locator('.server-setting', { hasText: 'storage_quota_workspace' })
+      assert.equal(await quota.locator('.server-setting-value').textContent(), 'Unlimited')
+      const lookup = page.locator('.server-setting', { hasText: 'browser_chromium' })
+      assert.equal(await lookup.locator('.server-setting-value').textContent(), 'Found at start')
+      assert.equal(await page.locator('.server-setting', { hasText: 'smtp_password' }).first().isVisible(), true)
+      const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      assert.ok(sideways <= 0, `the page is ${sideways}px wider than the screen`)
+      const outside = await rows.evaluateAll((els) =>
+        els
+          .map((el) => el.getBoundingClientRect())
+          .filter((r) => r.left < -0.5 || r.right > window.innerWidth + 0.5)
+          .map((r) => `${Math.round(r.left)}–${Math.round(r.right)}`),
+      )
+      assert.deepEqual(outside, [])
+      const metaOutside = await page.locator('.server-setting-meta > *').evaluateAll((els) =>
+        els
+          .map((el) => ({ text: el.textContent, box: el.getBoundingClientRect() }))
+          .filter(({ box }) => box.left < -0.5 || box.right > window.innerWidth + 0.5)
+          .map(({ text }) => text),
+      )
+      assert.deepEqual(metaOutside, [])
+      const big = page.locator('.server-setting', { hasText: 'kb_max_unversioned_size' })
+      assert.match(await big.locator('.server-setting-value').textContent(), /^[\d.,]+ [A-Z]?B 8388608GiB$/)
+      const clipped = await page
+        .locator('.server-setting-value')
+        .evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent))
+      assert.deepEqual(clipped, [])
+      assert.equal(
+        await page
+          .locator('.server-setting', { hasText: 'push_contact' })
+          .locator('.server-setting-value')
+          .textContent(),
+        contact,
+      )
+    },
+    { serverArgs: ['-push-contact', contact, '-config', configFile] },
+  )
+}
