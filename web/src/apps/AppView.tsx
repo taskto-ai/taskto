@@ -17,7 +17,7 @@ import { AppFilesContext } from './PhotoInput'
 import { pollSources, SOURCES_KEY, sourceSlots } from './sourcesPolling'
 import { SubmitCaptures, SubmitCapturesContext } from './submit'
 import { TextDictation, workspaceOf } from './TextDictation'
-import { wroteRecords } from './wrote'
+import { recordsChanged } from './wrote'
 import './AppLoading.css'
 import './AppView.css'
 import { sameLogin, steps } from '../session'
@@ -54,7 +54,7 @@ export function AppView({
   const refuse = (text: string, label?: string, focus = true) => {
     setSaved(null)
     setError(text)
-    if (focus) setRefusal((r) => ({ n: r.n + 1, label }))
+    setRefusal((r) => ({ n: focus ? r.n + 1 : r.n, label }))
   }
   const [simulated, setSimulated] = useState<AppEffect[] | null>(null)
   const onAgentConsentRequiredRef = useRef(onAgentConsentRequired)
@@ -91,9 +91,10 @@ export function AppView({
 
   useEffect(() => (section ? keepLabelsLinked(section) : undefined), [section])
 
+  const refusedAt = refusal.n
   useEffect(() => {
-    if (refusal.n > 0) errorBox.current?.focus()
-  }, [refusal])
+    if (refusedAt > 0) errorBox.current?.focus()
+  }, [refusedAt])
 
   useEffect(() => {
     if (!section || !error || !refusal.label) return
@@ -164,6 +165,7 @@ export function AppView({
       captures.current.once(action, async () => {
         const s = steps()
         const login = sameLogin()
+        const asking = asksBefore(action)
         try {
           if (!live || !s.ok()) return
           const prepared = await captures.current.apply(action)
@@ -174,7 +176,7 @@ export function AppView({
           }
           const pressed = withRevision({ ...action, context: prepared.context ?? action.context })
           const at = ask()
-          const before = JSON.stringify(processor.model.surfacesMap.get(surfaceId)?.dataModel.get('/items') ?? null)
+          const before = structuredClone(processor.model.surfacesMap.get(surfaceId)?.dataModel.get('/items'))
           const transport = transportRef.current
           const answer = await transport.act(pressed, asked).catch(async (e: unknown) => {
             const allow = onAgentConsentRequiredRef.current
@@ -186,12 +188,12 @@ export function AppView({
           if (!s.ok()) return
           apply(answer, at)
           setError(null)
-          const after = JSON.stringify(processor.model.surfacesMap.get(surfaceId)?.dataModel.get('/items') ?? null)
-          const wrote = login() && wroteRecords(answer) && after !== before
+          const after = processor.model.surfacesMap.get(surfaceId)?.dataModel.get('/items')
+          const wrote = login() && recordsChanged(before, after, (pressed.context as { id?: unknown } | undefined)?.id)
           setSaved(
             wrote
               ? {
-                  text: translate(asked.includes(action.name) ? 'apps.screen.deleted' : 'apps.screen.saved'),
+                  text: translate(asking ? 'apps.screen.deleted' : 'apps.screen.saved'),
                   n: ++savedCount.current,
                 }
               : null,

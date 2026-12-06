@@ -56,11 +56,14 @@ export function markInvalid(root: ParentNode, label: string, errorId: string): (
       const linked = control.getAttribute('aria-labelledby')?.split(' ').includes(only.id) === true
       if (linked || control === native) targets.push(control)
     }
+    for (const group of root.querySelectorAll<HTMLElement>('.a2ui-choice-picker')) {
+      if (group.getAttribute('aria-labelledby')?.split(' ').includes(only.id)) targets.push(group)
+    }
   }
   const undo: (() => void)[] = []
   for (const target of targets) {
     const restore = describedBy(target, errorId)
-    if (target.tagName === 'FIELDSET') {
+    if (target.tagName === 'FIELDSET' || target.classList.contains('a2ui-choice-picker')) {
       undo.push(restore)
       continue
     }

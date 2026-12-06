@@ -11,6 +11,7 @@ import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { AppView } from './AppView'
 import { APPS_CATALOG_ID, DEFINITION_VERSION } from './catalog'
+import { confirmDelete } from './confirmDelete.testing'
 import type { ActionPayload } from './transport'
 
 afterEach(() => {
@@ -53,13 +54,14 @@ function view(
   screenName: string,
   act: (action: ActionPayload) => Promise<unknown[]> = async () => [],
   extra: unknown[] = [],
+  asksBefore?: (name: string) => boolean,
 ) {
   render(
     <AppView
       surfaceId="app-1"
       label="App"
       release={{ definition_version: DEFINITION_VERSION, requires: [] }}
-      transport={{ load: async () => [...opened(definition, screenName), ...extra], act }}
+      transport={{ load: async () => [...opened(definition, screenName), ...extra], act, asksBefore }}
     />,
   )
 }
@@ -291,5 +293,83 @@ test('a refusal that comes after a newer login of the same account takes no focu
   const alert = await screen.findByRole('alert')
   await new Promise((resolve) => setTimeout(resolve, 30))
   expect(document.activeElement).not.toBe(alert.parentElement)
-  expect(document.querySelectorAll('[aria-invalid="true"]').length).toBe(0)
+})
+
+const listing = (...rows: { id: number; _revision: number; description: string }[]) => ({
+  version: 'v0.9',
+  updateDataModel: { surfaceId: 'app-1', path: '/items', value: rows },
+})
+const record = (id: number) => ({
+  version: 'v0.9',
+  updateDataModel: { surfaceId: 'app-1', path: '/record', value: { id, description: `Item ${id}` } },
+})
+
+test('an action on a record that did not change says nothing while another record changed', async () => {
+  const first = { id: 1, _revision: 1, description: 'A' }
+  view(
+    expenses.definition as never,
+    'detail',
+    async () => [listing(first, { id: 2, _revision: 2, description: 'B' })],
+    [listing(first, { id: 2, _revision: 1, description: 'B' }), record(1)],
+  )
+  await screen.findByRole('button', { name: 'Delete' })
+  const status = document.querySelector('[aria-live="polite"]') as HTMLElement
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  expect(status.textContent).toBe('')
+})
+
+test('an action the transport asks before says deleted, not saved', async () => {
+  const first = { id: 1, _revision: 1, description: 'A' }
+  view(
+    expenses.definition as never,
+    'detail',
+    async () => [listing()],
+    [listing(first), record(1)],
+    (name) => name === 'delete_expense',
+  )
+  await screen.findByRole('button', { name: 'Delete' })
+  const status = document.querySelector('[aria-live="polite"]') as HTMLElement
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await confirmDelete()
+  await waitFor(() => expect(status.textContent).toContain('Deleted.'))
+})
+
+test('a refusal that comes after a newer login marks the field its own text names', async () => {
+  beginSession(1)
+  rememberLogin(1, 'first', 100)
+  const reply = held()
+  let calls = 0
+  const sent = vi.fn(() => {
+    calls += 1
+    if (calls === 1) return Promise.reject(refusal('amount'))
+    return reply.answer
+  })
+  view(expenses.definition as never, 'new', sent)
+  await screen.findByRole('heading', { name: 'New expense' })
+  fireEvent.click(screen.getByRole('button', { name: 'Save expense' }))
+  await screen.findByRole('alert')
+  const amount = screen.getByRole('spinbutton', { name: 'Amount' })
+  expect(amount.getAttribute('aria-invalid')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Save expense' }))
+  await waitFor(() => expect(sent).toHaveBeenCalledTimes(2))
+  rememberLogin(1, 'second', 200)
+  ;(document.activeElement as HTMLElement).blur()
+  reply.fail(refusal('description'))
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('What was it for?'))
+  const named = screen.getByRole('textbox', { name: 'What was it for?' })
+  await waitFor(() => expect(named.getAttribute('aria-invalid')).toBe('true'))
+  expect(amount.getAttribute('aria-invalid')).toBeNull()
+  expect(document.activeElement).toBe(document.body)
+})
+
+test('a choice group the server names is described by the error', async () => {
+  view(expenses.definition as never, 'new', async () => {
+    throw refusal('category')
+  })
+  await screen.findByRole('heading', { name: 'New expense' })
+  fireEvent.click(screen.getByRole('button', { name: 'Save expense' }))
+  const alert = await screen.findByRole('alert')
+  const group = screen.getByRole('group', { name: 'Category' })
+  expect(group.getAttribute('aria-describedby')).toBe(alert.parentElement?.id)
 })
