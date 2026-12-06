@@ -2,7 +2,7 @@
 
 People can sign in with an identity provider instead of a password: Google, Authentik, or any
 other OpenID Connect provider (Keycloak, Okta, Microsoft Entra…). The operator lists the
-providers in a file, or the server's operator saves them on the settings screen ([below](#providers-on-the-screen)).
+providers in a file, or the server's operator saves them in the server ([below](#providers-saved-by-the-operator)).
 
 - **Invitees only.** Signing in doesn't sign anyone up. It logs in people who already have an
   account, and makes an account only for an email address that has a pending invite. Everyone
@@ -125,21 +125,22 @@ can't edit their own email. The better fix is to make the provider send
 off. Never set it for a provider where people can sign up themselves, or change their own
 address without confirming it.
 
-## Providers on the screen
+## Providers saved by the operator
 
-The server's operator can save providers on Settings → Server instead of writing the file
-(`GET`, `PUT` and `DELETE` [`/api/workspaces/{workspace}/server-settings/sso-providers`](api.md#get-apiworkspacesworkspaceserver-settingssso-providers)).
+The server's operator can save providers in the server instead of writing the file, through the API
+(`GET`, `PUT` and `DELETE` [`/api/workspaces/{workspace}/server-settings/sso-providers`](api.md#get-apiworkspacesworkspaceserver-settingssso-providers));
+the controls on Settings → Server follow in a later release.
 They have the same fields and checks as the file's, with these differences:
 
 - **The host's file wins.** If the host names a providers file (`-sso-providers`, its variable or its config line, even with an
   empty value), that file is the only source: saved providers are kept but do nothing, and can't be changed. With no file, the saved providers
-  are used. Either way, a provider takes effect after a restart; the screen says so until then.
+  are used. Either way, a provider takes effect after a restart; the list says `pending_restart` until then.
 - **Each save is guarded.** The operator's own password (and second-step code) is asked again and checked in the write itself; an access token
   is refused. An operator with no password can't save providers yet.
 - **The secret is written, never read.** It is sent as text (never as a file or variable name, and the file's path is not a setting the
-  screen can change), sealed with `server.key` bound to the provider's id, issuer and client id, and the screen only says `set` or `unusable`.
+  operator can change this way), sealed with `server.key` bound to the provider's id, issuer and client id, and it is only ever reported as `set` or `unusable`.
   Changing the issuer or the client id needs a new secret: one saved for another issuer or client is never sent to the new one. A row
-  whose secret doesn't open (the key changed, or the row was edited outside the screen) is left out at start with a line in the log naming
+  whose secret doesn't open (the key changed, or the row was edited outside the server) is left out at start with a line in the log naming
   its id.
 - **The provider's issuer is `https`, and the server reaches it only at public addresses**: discovery, keys, user info and the token exchange
   (redirects included) refuse a loopback, private or link-local address. The token endpoint must be on the issuer's origin, apart from

@@ -6528,7 +6528,7 @@ and the MCP endpoint have no tool for the server's settings.
 ### `GET /api/workspaces/{workspace}/server-settings/sso-providers`
 
 The server's operator only, with a browser session, as the other server-settings routes. The single sign-on providers the
-operator saved on the screen ([sso.md](sso.md#providers-on-the-screen)); a provider in the host's providers file is not here.
+operator saved ([sso.md](sso.md#providers-saved-by-the-operator)); a provider in the host's providers file is not here.
 
 ```json
 {"providers": [{"id": "authentik", "name": "Authentik", "issuer": "https://auth.example.com/application/o/taskto/",

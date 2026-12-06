@@ -288,3 +288,39 @@ func TestAProviderNeedsAPublicURLAndCanBeRemoved(t *testing.T) {
 		t.Fatalf("%d events", s.providerEvents())
 	}
 }
+
+func TestEachProviderEventNamesItsActorWorkspaceAndTarget(t *testing.T) {
+	s, _ := settingsStackWith(t, publicURLArgs)
+	id := "-" + "idp"
+	if code, got := s.browser(s.alice.cookie, http.MethodPut, providersPath(s.one, id), providerBody(nil)); code != http.StatusOK {
+		t.Fatalf("an id that starts with a dash: %d %v", code, got)
+	}
+	if code, got := s.browser(s.alice.cookie, http.MethodDelete, providersPath(s.one, id), map[string]any{"password": fakePassword}); code != http.StatusOK {
+		t.Fatalf("%d %v", code, got)
+	}
+	rows, err := s.db.Query(`SELECT action, actor_id, workspace_id, target_type, target_id, details FROM audit_events WHERE action LIKE 'sso_provider_%' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	want := []struct{ action, details string }{
+		{"sso_provider_saved", `{"created":true,"provider":"-idp","secret_replaced":true}`},
+		{"sso_provider_removed", `{"provider":"-idp"}`},
+	}
+	n := 0
+	for rows.Next() {
+		var action, targetType, details string
+		var actor, workspace, target int64
+		if err := rows.Scan(&action, &actor, &workspace, &targetType, &target, &details); err != nil {
+			t.Fatal(err)
+		}
+		if n >= len(want) || action != want[n].action || details != want[n].details || actor != s.alice.id ||
+			workspace != s.one || targetType != "workspace" || target != s.one {
+			t.Errorf("event %d: %s actor %d workspace %d target %s/%d %s", n, action, actor, workspace, targetType, target, details)
+		}
+		n++
+	}
+	if n != len(want) {
+		t.Fatalf("%d events", n)
+	}
+}

@@ -771,8 +771,8 @@ cover needs the phrase `trust these addresses`. If a later start finds the saved
 the checks together, the saved network restrictions that pass on their own still apply, so an unrelated
 bad value never turns provider egress back to `any`.
 
-**Single sign-on providers are saved on the screen too**, as sealed rows of their own, by the same guarded
-gate ([sso.md](sso.md#providers-on-the-screen)). A host that names a providers file (`sso_providers`, even
+**Single sign-on providers can be saved by the operator too**, through the API for now, as sealed rows of their own, by the same guarded
+gate ([sso.md](sso.md#providers-saved-by-the-operator)). A host that names a providers file (`sso_providers`, even
 set to an empty value) keeps them: its file is used and the rows are left alone. They apply after a restart.
 
 When a release switches a setting on, the part of the server that reads it is built after the saved
