@@ -117,41 +117,122 @@ func TestAClearBetweenTheReservationAndTheSendMakesNoMailAndLeavesNothingSending
 		w.later(2 * time.Hour)
 		w.svc.DrainEmailOnce(ctx)
 	}
-	if n := len(w.box.messages()); n > 1 {
-		t.Fatalf("%d mails after the mailer came back", n)
+	if n := len(w.box.messages()); n != 0 {
+		t.Fatalf("%d mails after the mailer came back: a cancelled mail is not tried again", n)
+	}
+}
+
+func TestAClearAfterTheLastEligibilityCheckCancelsAnInstantMailForGood(t *testing.T) {
+	ctx := context.Background()
+	w := instantWorld(t)
+	w.assign("Cleared at the last moment", w.bob)
+	w.svc.BeforeSend(func() { w.mailer.Replace(nil, mail.Info{}) })
+	w.svc.DrainEmailOnce(ctx)
+	w.svc.BeforeSend(nil)
+	w.mailer.Replace(w.box, mail.Info{Host: "smtp.example.com"})
+	for range 3 {
+		w.later(2 * time.Hour)
+		w.svc.DrainEmailOnce(ctx)
+	}
+	if n := len(w.box.messages()); n != 0 {
+		t.Fatalf("%d mails: the mail that met a cleared mailer was tried again", n)
+	}
+	if n := w.count("notification_email_ledger", "state = 'cancelled'"); n != 1 {
+		t.Fatalf("%d cancelled attempts", n)
+	}
+	if n := w.count("notification_email_ledger", "state = 'sending'"); n != 0 {
+		t.Fatalf("%d attempts stuck sending", n)
 	}
 }
 
 func TestASummaryWhoseMailerIsClearedWhileItRunsIsTakenAtItsNextRunWithItsCursorWhereItWas(t *testing.T) {
 	ctx := context.Background()
-	w := newMailWorld(t)
-	w.choose(w.bob, map[string]any{"kinds": map[string]string{notifications.KindCardAssigned: "digest"}})
-	w.assign("Summarised", w.bob)
-	w.svc.AfterReserve(func() { w.mailer.Replace(nil, mail.Info{}) })
-	w.later(26 * time.Hour)
-	w.sched.RunDue(ctx)
-	if n := len(w.box.messages()); n != 0 {
-		t.Fatalf("%d summaries with the mailer cleared", n)
+	for name, hook := range map[string]func(*world, func()){
+		"after the reservation":                 func(w *world, f func()) { w.svc.AfterReserve(f) },
+		"after the last check, before the send": func(w *world, f func()) { w.svc.BeforeSend(f) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newMailWorld(t)
+			w.choose(w.bob, map[string]any{"kinds": map[string]string{notifications.KindCardAssigned: "digest"}})
+			w.assign("Summarised", w.bob)
+			hook(w, func() { w.mailer.Replace(nil, mail.Info{}) })
+			w.later(26 * time.Hour)
+			w.sched.RunDue(ctx)
+			if n := len(w.box.messages()); n != 0 {
+				t.Fatalf("%d summaries with the mailer cleared", n)
+			}
+			if n := w.count("notification_email_ledger", "kind = 'digest' AND state = 'cancelled'"); n != 1 {
+				t.Fatalf("%d cancelled summaries", n)
+			}
+			var cursor int64
+			if err := w.db.QueryRow(`SELECT digest_cursor FROM notification_email_settings WHERE user_id = ?`, w.bob.id).Scan(&cursor); err != nil || cursor != 0 {
+				t.Fatalf("cursor %d (%v): the summary was marked as covering what was never sent", cursor, err)
+			}
+			hook(w, nil)
+			w.mailer.Replace(w.box, mail.Info{Host: "smtp.example.com"})
+			for range 40 {
+				if len(w.box.messages()) > 0 {
+					break
+				}
+				w.later(time.Hour)
+				w.sched.RunDue(ctx)
+			}
+			if n := len(w.box.messages()); n != 1 {
+				t.Fatalf("%d summaries at the next run", n)
+			}
+			w.later(50 * time.Hour)
+			w.sched.RunDue(ctx)
+			if n := len(w.box.messages()); n != 1 {
+				t.Fatalf("%d summaries after another day: it was sent again", n)
+			}
+		})
 	}
-	var cursor int64
-	if err := w.db.QueryRow(`SELECT digest_cursor FROM notification_email_settings WHERE user_id = ?`, w.bob.id).Scan(&cursor); err != nil || cursor != 0 {
-		t.Fatalf("cursor %d (%v): the summary was marked as covering what was never sent", cursor, err)
-	}
-	w.svc.AfterReserve(nil)
-	w.mailer.Replace(w.box, mail.Info{Host: "smtp.example.com"})
-	for range 40 {
-		if len(w.box.messages()) > 0 {
-			break
-		}
-		w.later(time.Hour)
-		w.sched.RunDue(ctx)
-	}
-	if n := len(w.box.messages()); n != 1 {
-		t.Fatalf("%d summaries at the next run", n)
-	}
-	w.later(50 * time.Hour)
-	w.sched.RunDue(ctx)
-	if n := len(w.box.messages()); n != 1 {
-		t.Fatalf("%d summaries after another day: it was sent again", n)
+}
+
+func TestAnAcceptedSummaryWhoseCursorWriteFailedIsNeverSentAgainWhateverHappensToTheMailer(t *testing.T) {
+	ctx := context.Background()
+	for name, change := range map[string]func(*world, *mailbox){
+		"nothing changes": func(*world, *mailbox) {},
+		"a swap":          func(w *world, next *mailbox) { w.mailer.Replace(next, mail.Info{Host: "other.example.com"}) },
+		"a clear":         func(w *world, _ *mailbox) { w.mailer.Replace(nil, mail.Info{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newMailWorld(t)
+			hour := (time.Now().UTC().Hour() + 1) % 24
+			w.choose(w.bob, map[string]any{"kinds": map[string]string{notifications.KindCardAssigned: "digest"}, "digest": map[string]any{"hour": hour, "timezone": "UTC"}})
+			w.assign("One notification", w.bob)
+			key := fmt.Sprintf("workspace:%d", w.ws)
+			job, err := w.sched.Find(ctx, w.db, w.bob.id, notifications.KindDigest, key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.db.Exec(`CREATE TRIGGER reject_digest_cursor BEFORE UPDATE OF digest_cursor ON notification_email_settings
+				WHEN NEW.digest_cursor > OLD.digest_cursor BEGIN SELECT RAISE(ABORT, 'cursor write refused'); END`); err != nil {
+				t.Fatal(err)
+			}
+			w.later(time.Until(job.RunAt) + time.Second)
+			w.sched.RunDue(ctx)
+			if n := len(w.box.messages()); n != 1 {
+				t.Fatalf("%d summaries accepted the first time", n)
+			}
+			if n := w.count("notification_email_ledger", "key = ? AND state = 'sent'", "digest:"+job.Occurrence()); n != 1 {
+				t.Fatalf("%d sent rows for the occurrence", n)
+			}
+			if _, err := w.db.Exec(`DROP TRIGGER reject_digest_cursor`); err != nil {
+				t.Fatal(err)
+			}
+			next := &mailbox{}
+			change(w, next)
+			w.later(time.Minute)
+			w.sched.RunDue(ctx)
+			w.mailer.Replace(next, mail.Info{Host: "other.example.com"})
+			for range 6 {
+				w.later(13 * time.Hour)
+				w.sched.RunDue(ctx)
+			}
+			if n, m := len(w.box.messages()), len(next.messages()); n != 1 || m != 0 {
+				t.Fatalf("old relay %d summaries, new relay %d: the only notification was sent again", n, m)
+			}
+		})
 	}
 }

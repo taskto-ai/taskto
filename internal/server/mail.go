@@ -83,8 +83,9 @@ func mailStatus(svc *mail.Service, accounts *auth.Service) http.Handler {
 			Security   string `json:"security,omitempty"`
 			From       string `json:"from,omitempty"`
 			Password   string `json:"password,omitempty"`
-		}{SendsLinks: accounts.EmailLinks()}
+		}{}
 		if h, ok := svc.Acquire(); ok {
+			reply.SendsLinks = accounts.HasPublicURL()
 			info := h.Info()
 			reply.Configured, reply.Host, reply.Port, reply.Security, reply.From = true, info.Host, info.Port, info.Security, info.From
 			reply.Password = "not set"

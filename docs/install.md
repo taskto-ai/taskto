@@ -488,7 +488,7 @@ unreadable or empty stops the server at startup, naming the file. The two variab
 account (`TASKTO_SMTP_USERNAME`, `TASKTO_SMTP_PASSWORD_FILE`) are removed from the server's
 environment once read, so the agent runtime and the CLI workers never inherit them.
 
-**Or set it from the server settings screen**, with no access to the host: the operator saves
+**Or save it on the server**, with no access to the host (through the route below; the server settings screen's own controls for it follow in a later release): the operator saves
 `smtp_host`, `smtp_from`, `smtp_port`, `smtp_security`, `smtp_username`, `smtp_egress` and the
 password ([`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings)),
 and the server **rebuilds its mailer at once, with no restart**. A message that is being sent when
@@ -501,7 +501,7 @@ password go together, `none` security with a user name is refused, and nothing i
 fails. A saved value never stops the server from starting: if the saved values stop passing the
 checks after a host change, they are all ignored, with a line in the log that names the problem and
 never a value. **A file the host names always wins:** with `smtp_password_file` set, the password is
-pinned to it and can't be saved on the screen, and any host-set `smtp_*` value is shown as set on
+pinned to it and can't be saved, and any host-set `smtp_*` value is shown as set on
 the host and can't be changed there. A saved value only completes what the host leaves open: a
 host `smtp_username` still needs the host's `smtp_password_file`.
 
@@ -516,13 +516,13 @@ sealed there. That is true of the agent runtime in every mode and of CLI workers
 which is only for one trusted person; in `container` mode (the Compose install) the CLI workers
 can't see the data directory at all ([agent-safety.md](agent-safety.md)).
 
-**`public_url`** can be saved on the screen too, and applies **after a restart**: the links in
+**`public_url`** can be saved through the same route, and applies **after a restart**: the links in
 email, the single sign-on redirect addresses, publishing and payment pages are built on it when the
 server starts. It must be an `https` origin with a host name (`http` only for localhost with
-`insecure_cookies`). While it is waiting for a restart the screen marks it, and the server keeps
+`insecure_cookies`). While it is waiting for a restart the settings list marks it (`pending_restart`), and the server keeps
 using the old one for everything, including the name it says hello with to the SMTP server. On a
-server with single sign-on the host has to set `public_url` itself, so it is pinned and the screen
-can't change it.
+server with single sign-on the host has to set `public_url` itself, so it is pinned and a save is
+refused.
 
 This used to read "the password is never a setting", and the email settings "nothing in the
 database". Both were true while every setting of the server came from the host, which had no place

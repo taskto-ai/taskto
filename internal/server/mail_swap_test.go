@@ -3,7 +3,10 @@ package server
 import (
 	"context"
 	"net/http"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/mail"
 )
@@ -79,5 +82,64 @@ func TestATestEmailInFlightWhenTheMailerIsClearedIsStillAnswered(t *testing.T) {
 	}
 	if code, body := s.browser(s.alice.cookie, http.MethodGet, mailPath(s.one, ""), nil); code != http.StatusOK || body["configured"] != false || body["host"] != nil {
 		t.Fatalf("status after the clear: %d %v", code, body)
+	}
+}
+
+func TestATestEmailIsSentOnTheSenderItsReadinessCheckFound(t *testing.T) {
+	for name, change := range map[string]func(*mail.Service, *recorder){
+		"a swap":  func(svc *mail.Service, other *recorder) { svc.Replace(other, mail.Info{Host: "new.example.com"}) },
+		"a clear": func(svc *mail.Service, _ *recorder) { svc.Replace(nil, mail.Info{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			old, other := &recorder{}, &recorder{}
+			svc := mail.NewService(old, mail.Info{Host: "old.example.com"})
+			var once sync.Once
+			s := newStackWith(t, func(o *Options) {
+				o.Mail = svc
+				o.MailTestCooldown = -1
+				o.MailTestClock = func() time.Time {
+					once.Do(func() { change(svc, other) })
+					return time.Now()
+				}
+			})
+			if code, body := s.browser(s.alice.cookie, http.MethodPost, mailPath(s.one, "/test"), nil); code != http.StatusOK {
+				t.Fatalf("%d %v", code, body)
+			}
+			if len(old.messages()) != 1 || len(other.messages()) != 0 {
+				t.Fatalf("old %d, new %d", len(old.messages()), len(other.messages()))
+			}
+		})
+	}
+}
+
+func TestMailStatusNeverSaysItSendsLinksWithoutAMailer(t *testing.T) {
+	rec := &recorder{}
+	svc := mail.NewService(rec, testInfo)
+	s := newStackWith(t, func(o *Options) {
+		o.Mail = svc
+		o.MailTestCooldown = -1
+		o.Auth.PublicURL = testPublicURL
+	})
+	var stop atomic.Bool
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for !stop.Load() {
+			svc.Replace(nil, mail.Info{})
+			svc.Replace(rec, testInfo)
+		}
+	}()
+	defer func() { stop.Store(true); <-done }()
+	for range 2000 {
+		code, body := s.browser(s.alice.cookie, http.MethodGet, mailPath(s.one, ""), nil)
+		if code != http.StatusOK {
+			t.Fatalf("%d %v", code, body)
+		}
+		if body["configured"] == false && body["sends_links"] == true {
+			t.Fatalf("not configured but sends links: %v", body)
+		}
+		if body["configured"] == true && body["host"] == nil {
+			t.Fatalf("configured with no details: %v", body)
+		}
 	}
 }

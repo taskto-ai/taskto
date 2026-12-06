@@ -107,3 +107,18 @@ func TestHelloName(t *testing.T) {
 		}
 	}
 }
+
+func TestThePasswordTheMailerSignsInWithIsExactlyTheHostFilesOrTheSavedOne(t *testing.T) {
+	saved := map[string]serversettings.Secret{savedSMTPPassword: "saved-password"}
+	pinned := serversettings.Resolved{Config: smtpConfig(t, "unused"), Secrets: saved}
+	if got := smtpPasswordOf(pinned, "host-file-password"); got != "host-file-password" {
+		t.Fatalf("under a pin: %q", got)
+	}
+	free := serversettings.Resolved{Config: config.Config{SMTPHost: "smtp.example.com", SMTPPasswordSaved: true}, Secrets: saved}
+	if got := smtpPasswordOf(free, "host-file-password"); got != "saved-password" {
+		t.Fatalf("saved: %q", got)
+	}
+	if got := smtpPasswordOf(serversettings.Resolved{Config: config.Config{SMTPHost: "smtp.example.com"}}, "host-file-password"); got != "" {
+		t.Fatalf("nobody gave one: %q", got)
+	}
+}

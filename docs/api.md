@@ -6359,7 +6359,7 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `secret` | the value is sealed in the database and write-only |
 | `editable` | the screen can change it now: the setting is one the screen may change, and the host doesn't pin it. Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
 | `restart_required` | a change takes effect when the server starts again |
-| `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing |
+| `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret with `restart_required`, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing. A live secret (the SMTP password) is used at once and is never pending |
 | `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then none is used), or a secret's sealed value can't be opened |
 
 The web app's Settings → Server → Server settings draws this list for operators, grouped, with a
@@ -6417,8 +6417,9 @@ the commit, in the order writes commit, with `restart_required` `false`; a reque
 installs it again, which repairs a stale one. `smtp_password` goes with `smtp_username` and with a
 host: a user name with no password, a password with no user name, or either with `smtp_security` `none`
 is `server_setting_invalid` with `reason` `combination`. With the host's `smtp_password_file`, the
-password is `server_setting_pinned`. `public_url` must be an `https` origin with a host name (`reason`
-`rejected` otherwise) and waits for a restart (`pending_restart`).
+password is `server_setting_pinned`. `public_url` must be an `https` origin with a host name and, if it has one, a port from 1 to 65535
+(`http` is accepted only for `localhost` or a loopback address on a server started with `-insecure-cookies`;
+`reason` `rejected` otherwise) and waits for a restart (`pending_restart`).
 
 Every change that changed something is one `server_setting_changed` [audit event](audit.md) in the
 setup workspace, in the same transaction as the write; a refused request records none. The agent's tools

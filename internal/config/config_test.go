@@ -951,7 +951,8 @@ func TestLoadNeverTakesASavedPasswordFromTheHost(t *testing.T) {
 
 func TestAPublicURLNeedsAHostName(t *testing.T) {
 	for in, ok := range map[string]bool{
-		"https://taskto.example.com": true, "https://taskto.example.com:8443": true, "https://:443": false, "https://": false,
+		"https://taskto.example.com": true, "https://taskto.example.com:8443": true, "https://taskto.example.com:65535": true,
+		"https://taskto.example.com:65536": false, "https://taskto.example.com:0": false, "https://taskto.example.com:99999999999": false, "https://taskto.example.com:": false, "https://:443": false, "https://": false,
 		"https://taskto.example.com/x": false, "http://taskto.example.com": false, "https://u@taskto.example.com": false,
 	} {
 		_, err := ValidatePublicURL(in, false)

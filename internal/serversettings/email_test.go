@@ -321,7 +321,7 @@ func TestPublicURLMustBeAnHTTPSOriginWithAHost(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)
 	s := w.production(host(t, nil, nil))
-	for _, bad := range []string{"http://taskto.example.com", "https://:443", "https://taskto.example.com/app", "https://user@taskto.example.com", "taskto.example.com", "https://taskto.example.com?x=1", "ftp://taskto.example.com"} {
+	for _, bad := range []string{"http://taskto.example.com", "https://:443", "https://taskto.example.com/app", "https://user@taskto.example.com", "taskto.example.com", "https://taskto.example.com?x=1", "ftp://taskto.example.com", "https://taskto.example.com:65536", "https://taskto.example.com:0"} {
 		refusedAs(t, s.Update(ctx, w.op, []Change{Set("public_url", bad)}), KindInvalid, ReasonRejected)
 	}
 	if w.rows() != 0 || w.events() != 0 {

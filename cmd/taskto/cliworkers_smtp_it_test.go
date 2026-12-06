@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -18,6 +20,8 @@ import (
 	"taskto.ai/taskto/internal/cliworker/clitest"
 	"taskto.ai/taskto/internal/db"
 )
+
+var dumpReply = regexp.MustCompile(`probe dump: ok ([0-9a-f]*)`)
 
 func TestASavedSMTPPasswordIsNotReachableByACLITurn(t *testing.T) {
 	if os.Getenv("TASKTO_AGENT_IT") != "1" {
@@ -97,10 +101,22 @@ func TestASavedSMTPPasswordIsNotReachableByACLITurn(t *testing.T) {
 		return false
 	})
 
-	planted := "planted-marker-" + "in-the-cli-directory"
-	config := homeOf(t, layout, me.User.ID).Config(cliworker.Claude)
-	if err := os.WriteFile(filepath.Join(config, "planted.txt"), []byte(planted), 0o600); err != nil {
-		t.Fatal(err)
+	dirs := homeOf(t, layout, me.User.ID)
+	config := dirs.Config(cliworker.Claude)
+	plantedConfig := "planted-marker-" + "in-the-cli-config"
+	plantedHome := "planted-marker-" + "in-the-cli-home"
+	plantedBinary := []byte{0xff, 0xfe, 0xfd, 0x00, 0x80, 0xc3, 0x28, 0xa0, 0xa1, 0xf0, 0x90, 0x28, 0xbc}
+	for path, content := range map[string][]byte{
+		filepath.Join(config, "planted.txt"):     []byte(plantedConfig),
+		filepath.Join(config, "planted.bin"):     plantedBinary,
+		filepath.Join(dirs.Home, "planted-home"): []byte(plantedHome),
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	clitest.WriteScenario(t, config, clitest.Scenario{Probes: []string{"dump"}})
 
@@ -136,11 +152,18 @@ func TestASavedSMTPPasswordIsNotReachableByACLITurn(t *testing.T) {
 		}
 		return answer != ""
 	})
-	if !strings.Contains(answer, planted) || !strings.Contains(answer, "PATH=") {
-		t.Fatalf("the dump doesn't show the CLI's own environment and directory, so it proves nothing: %.300s", answer)
+	encoded := dumpReply.FindStringSubmatch(answer)
+	if encoded == nil {
+		t.Fatalf("the dump's answer has no content: %.300s", answer)
 	}
-	if strings.Contains(answer, canary) {
-		t.Fatal("the CLI turn's environment, arguments or directory hold the SMTP password")
+	dump, err := hex.DecodeString(encoded[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, planted := range map[string][]byte{"environment": []byte("PATH="), "config text": []byte(plantedConfig), "config binary": plantedBinary, "home": []byte(plantedHome)} {
+		if !bytes.Contains(dump, planted) {
+			t.Fatalf("the dump doesn't show the CLI's own %s, so it proves nothing", name)
+		}
 	}
 	sqlDB, err := db.Open(t.Context(), filepath.Join(dataDir, db.FileName))
 	if err != nil {
@@ -151,8 +174,13 @@ func TestASavedSMTPPasswordIsNotReachableByACLITurn(t *testing.T) {
 	if err := sqlDB.QueryRow(`SELECT sealed FROM server_settings WHERE name = 'smtp_password'`).Scan(&sealed); err != nil || len(sealed) < 16 {
 		t.Fatalf("the sealed row: %d bytes, %v", len(sealed), err)
 	}
-	if strings.Contains(answer, string(sealed[:16])) || strings.Contains(answer, hex.EncodeToString(sealed[:16])) {
-		t.Fatal("the CLI turn holds the sealed password")
+	for name, secret := range map[string][]byte{
+		"the password": []byte(canary), "the password in hex": []byte(hex.EncodeToString([]byte(canary))),
+		"the sealed password": sealed[:16], "the sealed password in hex": []byte(hex.EncodeToString(sealed[:16])),
+	} {
+		if bytes.Contains(dump, secret) {
+			t.Fatalf("the CLI turn's environment, arguments or directories hold %s", name)
+		}
 	}
 	if strings.Contains(server.output.String(), canary) {
 		t.Fatal("the server's log holds the password")
