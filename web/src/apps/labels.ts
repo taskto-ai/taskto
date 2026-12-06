@@ -31,6 +31,41 @@ export function keepLabelsLinked(root: HTMLElement): () => void {
   return () => observer.disconnect()
 }
 
+function describedBy(el: HTMLElement, id: string): () => void {
+  const before = el.getAttribute('aria-describedby')
+  el.setAttribute('aria-describedby', before ? `${before} ${id}` : id)
+  return () => {
+    if (before === null) el.removeAttribute('aria-describedby')
+    else el.setAttribute('aria-describedby', before)
+  }
+}
+
+export function markInvalid(root: ParentNode, label: string, errorId: string): () => void {
+  const undo: (() => void)[] = []
+  for (const named of root.querySelectorAll<HTMLElement>('label, legend')) {
+    if (named.textContent?.trim() !== label) continue
+    if (named.tagName === 'LEGEND') {
+      const group = named.closest('fieldset')
+      if (group) undo.push(describedBy(group, errorId))
+      continue
+    }
+    for (const control of root.querySelectorAll<HTMLElement>(CONTROLS)) {
+      if (!named.id || !control.getAttribute('aria-labelledby')?.split(' ').includes(named.id)) continue
+      const before = control.getAttribute('aria-invalid')
+      control.setAttribute('aria-invalid', 'true')
+      const restore = describedBy(control, errorId)
+      undo.push(() => {
+        restore()
+        if (before === null) control.removeAttribute('aria-invalid')
+        else control.setAttribute('aria-invalid', before)
+      })
+    }
+  }
+  return () => {
+    for (const done of undo) done()
+  }
+}
+
 export function fieldLabels(
   components: Iterable<[string, { type?: string; properties: Record<string, unknown> }]>,
   read: (path: string) => unknown,
