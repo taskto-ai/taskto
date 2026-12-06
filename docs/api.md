@@ -421,6 +421,10 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_managed_unavailable` | 409 | The integration limits accounts to a domain (`hosted_domain`), which a managed sign-in cannot check. |
 | `integration_managed_credential` | 409 | This server has no credential set for the managed sign-in broker, or the broker refused it ([the credential](#managed-sign-in-credential)). |
 | `managed_credential_invalid` | 400 | The managed sign-in credential isn't `<instance id>.<secret>` in the form the broker's operator issues. |
+| `server_setting_unknown` | 404 | The change names a setting the server doesn't have ([server settings](#patch-apiworkspacesworkspaceserver-settings)). |
+| `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
+| `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
+| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected` or `combination`. |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -6363,9 +6367,51 @@ translated word in place of a blank value (*Unlimited*, *Found at start*, *Off*,
 *Not set*, chosen by setting in the web app), and a plain notice on a `403`.
 
 A value saved on the screen is applied at the start only for a setting that is editable and that
-nothing pins; a row for any other setting does nothing. Saving a value is `Update` in
-`internal/serversettings` for now: all-or-nothing, with the whole combination checked as a start
-checks it, and no route changes one yet.
+nothing pins; a row for any other setting does nothing. [`PATCH`](#patch-apiworkspacesworkspaceserver-settings)
+below saves one.
+
+### `PATCH /api/workspaces/{workspace}/server-settings`
+
+Saves or clears values of the server's settings. The same access as the `GET`: the server's
+[operator](#operators) only, with a browser session (an access token is `403` `token_refused`), a
+same-origin JSON body like every other change, and `Cache-Control: no-store`. The operator is the
+server's, so the workspace in the path is any one they are an admin of; who may write is decided again
+inside the write, against the setup workspace's admins and a disabled account, so a request that was
+waiting when the person lost the role changes nothing and answers `403` `operator_only`.
+
+```json
+{"changes": [
+  {"name": "smtp_host", "value": "mail.example.org"},
+  {"name": "smtp_from", "value": "taskto@example.org"},
+  {"name": "smtp_password", "value": "…"},
+  {"name": "audit_retention", "value": null}
+]}
+```
+
+`name` is a setting's `name` in the list. `value` is a string, which sets it (a secret too, which the
+server seals and never returns), or `null`, which clears the saved value so the setting goes back to
+its default. `value` must be present: leaving it out is an error, not a clear. One to 64 changes, in a body of
+at most 512 KiB. The changes are all-or-nothing and the whole combination is checked as a start checks it
+(a host without a sender is refused), so a batch is how to save settings that need each other. A change that
+leaves a setting as it is (the same value, clearing what isn't saved, the same secret again) is not an
+error and records nothing.
+
+The reply is `200` and the same `{"settings": [...]}` as the `GET`, as it stands in the write's own
+transaction, so a secret is `set` or `not set`, a saved value has the source `screen` and a setting that
+needs a restart has `pending_restart`. Nothing is read after the commit.
+
+| Status | `code` | |
+|---|---|---|
+| `400` | `invalid_json` | the body isn't `{"changes": [...]}` as above: not JSON, a member given twice or one that isn't known, no `name` or `value`, none or more than 64 changes, more than 512 KiB or anything after the JSON |
+| `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break) |
+| `403` | `operator_only` | not the operator, or not any more when the write ran |
+| `404` | `server_setting_unknown` | no such setting; the reply never repeats the name |
+| `409` | `server_setting_not_editable` | a `bootstrap` setting, or one no release has switched on for the screen yet (`editable` is `false` in the list) |
+| `409` | `server_setting_pinned` | the host's flag, environment variable or config file sets it |
+
+Every change that changed something is one `server_setting_changed` [audit event](audit.md) in the
+setup workspace, in the same transaction as the write; a refused request records none. The agent's tools
+and the MCP endpoint have no tool for the server's settings.
 
 ### `GET /api/workspaces/{workspace}/updates`
 

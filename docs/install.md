@@ -689,10 +689,12 @@ What to know as the operator:
 Every setting in the README's settings table is a flag, an environment variable or a config-file
 line. The server settings screen is meant to be where an operator sees them and, setting by setting
 as releases switch them on, changes them. **The screen, Settings → Server → Server settings, is
-read-only in this release**: every route that saves a value comes in a later release, and no
-setting can be changed from the screen yet. Only the server's operator (an admin of the workspace
-setup made) sees the page and its entry in the navigation, and can read the list, with a login and
-never an access token, and nothing about it is per workspace:
+read-only in this release.** The route that saves a value is there
+([`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings)),
+but no group of settings is switched on yet, so it answers `server_setting_not_editable` for every
+setting and no setting can be changed from the screen yet. Only the server's operator (an admin of the
+workspace setup made) sees the page and its entry in the navigation, and can read the list, with a
+login and never an access token, and nothing about it is per workspace:
 [`GET /api/workspaces/{workspace}/server-settings`](api.md#get-apiworkspacesworkspaceserver-settings)
 lists every setting with its value, where the value comes from and whether the screen could change
 it, and the page shows each one so. The settings are in five groups: email and address, sign-in,
