@@ -2048,6 +2048,7 @@
       "intro": "What the spaces of this workspace store: the knowledge base (documents with their history, and files kept out of git) and the photos of apps. The person who runs the server sets the limits.",
       "workspace": "The workspace",
       "usedOf": "{used} of {limit}",
+      "total": "Total {used}",
       "usedNoLimit": "{used}, no limit",
       "userQuota": "Each member's private space may store up to {limit}.",
       "userNoQuota": "A member's private space has no limit.",
