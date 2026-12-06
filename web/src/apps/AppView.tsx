@@ -17,7 +17,7 @@ import { AppFilesContext } from './PhotoInput'
 import { pollSources, SOURCES_KEY, sourceSlots } from './sourcesPolling'
 import { SubmitCaptures, SubmitCapturesContext } from './submit'
 import { TextDictation, workspaceOf } from './TextDictation'
-import { recordsChanged } from './wrote'
+import { recordsChanged, wroteRecords } from './wrote'
 import './AppLoading.css'
 import './AppView.css'
 import { sameLogin, steps } from '../session'
@@ -189,7 +189,10 @@ export function AppView({
           apply(answer, at)
           setError(null)
           const after = processor.model.surfacesMap.get(surfaceId)?.dataModel.get('/items')
-          const wrote = login() && recordsChanged(before, after, (pressed.context as { id?: unknown } | undefined)?.id)
+          const wrote =
+            login() &&
+            wroteRecords(answer) &&
+            recordsChanged(before, after, (pressed.context as { id?: unknown } | undefined)?.id)
           setSaved(
             wrote
               ? {

@@ -373,3 +373,29 @@ test('a choice group the server names is described by the error', async () => {
   const group = screen.getByRole('group', { name: 'Category' })
   expect(group.getAttribute('aria-describedby')).toBe(alert.parentElement?.id)
 })
+
+test('opening a record says nothing when a field of the list was edited while the reply was on its way', async () => {
+  const typed = structuredClone(expenses.definition) as unknown as Definition
+  for (const c of typed.screens.flatMap((x) => x.components) as Record<string, unknown>[]) {
+    if (c.id === 'row-description') {
+      c.component = 'TextField'
+      c.label = 'Description'
+      c.value = { path: 'description' }
+      delete c.text
+    }
+  }
+  const reply = held()
+  const sent = vi.fn(() => reply.answer)
+  view(typed, 'list', sent, [listing({ id: 1, _revision: 1, description: 'A' })])
+  const open = await screen.findByRole('button', { name: 'Open' })
+  fireEvent.click(open)
+  await waitFor(() => expect(sent).toHaveBeenCalled())
+  fireEvent.input(screen.getByRole('textbox', { name: 'Description' }), { target: { value: 'Edited' } })
+  reply.release([
+    { version: 'v0.9', updateDataModel: { surfaceId: 'app-1', path: '/screen', value: 'detail' } },
+    record(1),
+  ])
+  await screen.findByRole('button', { name: 'Delete' })
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  expect(screen.queryByText('Saved.')).toBeNull()
+})
