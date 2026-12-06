@@ -37,6 +37,10 @@
     outline-offset: calc(-1 * var(--line-focus));
   }
 
+  .ui-table-scroll[data-more]:focus-visible {
+    mask-image: none;
+  }
+
   .ui-table {
     inline-size: 100%;
     border-collapse: collapse;

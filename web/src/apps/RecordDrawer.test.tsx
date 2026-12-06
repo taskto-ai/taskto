@@ -47,13 +47,16 @@ function open(
     canChange?: boolean
     modifyOwn?: boolean
     rec?: ReturnType<typeof record>
+    historyRec?: ReturnType<typeof record>
     history?: unknown[]
   } = {},
 ) {
   const rec = over.rec ?? record(4, 2)
   const calls = fakeFetch({
     [`GET ${base}/records/query`]: { body: { records: [rec], next_cursor: null, total: 1, aggregates: [] } },
-    [`GET ${base}/records/4/history`]: { body: { record: rec, history: over.history ?? [], truncated: false } },
+    [`GET ${base}/records/4/history`]: {
+      body: { record: over.historyRec ?? rec, history: over.history ?? [], truncated: false },
+    },
     [`POST ${base}/actions`]: { body: [] },
   })
   render(
@@ -210,4 +213,111 @@ test('a deleted record is offered no Delete, with or without an update action', 
     expect(within(drawer()).queryByRole('button', { name: 'Delete' })).toBeNull()
     cleanup()
   }
+})
+
+test('a record that turns out deleted while its live row is open is offered no Delete', async () => {
+  const gone = record(4, 3, { deleted_at: '2026-11-03T10:00:00.000Z', deleted_by: ana })
+  open(withUpdate, { rec: record(4, 2), historyRec: gone })
+  await openDrawer()
+  expect(within(drawer()).queryByRole('button', { name: 'Delete' })).toBeNull()
+  expect(within(drawer()).queryByRole('button', { name: 'Save changes' })).toBeNull()
+})
+
+test('a row listed as deleted is offered no Delete even when its history reads live', async () => {
+  const gone = record(4, 3, { deleted_at: '2026-11-03T10:00:00.000Z', deleted_by: ana })
+  open(withUpdate, { rec: gone, historyRec: record(4, 3) })
+  fireEvent.click(await screen.findByRole('tab', { name: 'Deleted' }))
+  await openDrawer()
+  expect(within(drawer()).queryByRole('button', { name: 'Delete' })).toBeNull()
+  expect(within(drawer()).queryByRole('button', { name: 'Save changes' })).toBeNull()
+})
+
+test('a field no screen labels is named by its key in the drawer, the conflict list and the history', async () => {
+  const bare: AppDefinition = {
+    collection: {
+      fields: [
+        { name: 'note', type: 'string' },
+        { name: 'qty', type: 'number' },
+      ],
+    },
+    actions: { edit: { kind: 'update' } },
+  } as unknown as AppDefinition
+  const rec = record(4, 2, {}) as ReturnType<typeof record>
+  rec.data = { note: 'a', qty: 1 } as unknown as typeof data
+  fakeFetch({
+    [`GET ${base}/records/query`]: { body: { records: [rec], next_cursor: null, total: 1, aggregates: [] } },
+    [`GET ${base}/records/4/history`]: {
+      body: {
+        record: rec,
+        history: [{ revision: 2, operation: 'update', at: '2026-11-02T10:00:00.000Z', by: ana, data: { note: 'a' } }],
+        truncated: false,
+      },
+    },
+    [`POST ${base}/actions`]: {
+      status: 409,
+      body: {
+        error: 'the record changed since you read it',
+        code: 'app_record_conflict',
+        params: { id: 4 },
+        current: { id: 4, _revision: 3, note: 'b', qty: 1 },
+      },
+    },
+  })
+  render(<AppExplorer base={base} appId={9} definition={bare} release={3} canChange onChanged={() => {}} />)
+  await openDrawer()
+  expect(within(drawer()).getByLabelText(/^note/)).toBeTruthy()
+  expect(within(drawer()).getByLabelText(/^qty/)).toBeTruthy()
+  const line = within(within(drawer()).getByRole('list', { name: 'History of record 4' })).getByRole('listitem')
+  expect(line.textContent).toContain('note: a')
+  fireEvent.change(within(drawer()).getByLabelText(/^note/), { target: { value: 'c' } })
+  fireEvent.click(within(drawer()).getByRole('button', { name: 'Save changes' }))
+  const conflict = await within(drawer()).findByRole('region', { name: 'Someone else changed this record meanwhile' })
+  expect(conflict.querySelector('.ui-conflict-field dt')?.textContent).toBe('note')
+})
+
+test('a delete that meets a newer revision in a delete-only app reloads the record and offers Delete again', async () => {
+  const rec = record(4, 2)
+  let revision = 2
+  let posts = 0
+  const calls = fakeFetch({
+    [`GET ${base}/records/query`]: { body: { records: [rec], next_cursor: null, total: 1, aggregates: [] } },
+    [`GET ${base}/records/4/history`]: () => ({
+      body: { record: record(4, revision), history: [], truncated: false },
+    }),
+    [`POST ${base}/actions`]: () => {
+      posts += 1
+      if (posts > 1) return { body: [] }
+      revision = 4
+      return {
+        status: 409,
+        body: {
+          error: 'the record changed since you read it',
+          code: 'app_record_conflict',
+          params: { id: 4 },
+          current: { id: 4, _revision: 4, ...data },
+        },
+      }
+    },
+  })
+  render(<AppExplorer base={base} appId={9} definition={labelled} release={3} canChange onChanged={() => {}} />)
+  await openDrawer()
+  const confirmDelete = async () => {
+    fireEvent.click(within(drawer()).getByRole('button', { name: 'Delete' }))
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog', { name: 'Delete record 4?' })).getByRole('button', {
+        name: 'Yes, delete this record',
+      }),
+    )
+  }
+  await confirmDelete()
+  await waitFor(() => expect(posts).toBe(1))
+  await waitFor(() => expect(within(drawer()).getByText(/Revision 4/)).toBeTruthy())
+  expect(within(drawer()).queryByRole('button', { name: /^Save my changes/ })).toBeNull()
+  expect(within(drawer()).queryByRole('region', { name: 'Someone else changed this record meanwhile' })).toBeNull()
+  await confirmDelete()
+  await waitFor(() => expect(posts).toBe(2))
+  const sent = calls
+    .filter((c) => c.method === 'POST')
+    .map((c) => (c.body as { expectedRevision: number }).expectedRevision)
+  expect(sent).toEqual([2, 4])
 })

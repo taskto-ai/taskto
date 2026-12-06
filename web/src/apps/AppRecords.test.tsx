@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { AppAccess, AppDefinition } from '../api'
 import { beforeLeaving, navigate } from '../router'
+import { beginSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { AppRecords, RecordsButton } from './AppRecords'
 
@@ -1135,4 +1136,38 @@ test('a sign-out’s question about a record not saved only asks: the drawer kee
   await waitFor(() => expect(mayGo).toBe(true))
   expect(screen.getByRole('region', { name: 'Record 4' })).toBeTruthy()
   expect((field('description') as HTMLInputElement).value).toBe('Team lunch')
+})
+
+test('a person who reads every record but may change only their own is offered Save and Delete on their own record only', async () => {
+  beginSession(1)
+  try {
+    const bo = { id: 2, name: 'Bo', agent: false }
+    const mine = record(4, 2, { description: 'Lunch', amount: 12.5 })
+    const theirs = record(5, 1, { description: 'Taxi', amount: 8 }, { created_by: bo })
+    fakeFetch({
+      [`GET ${base}/records/query`]: { body: page([mine, theirs]) },
+      [`GET ${base}/records/4/history`]: { body: { record: mine, history: [], truncated: false } },
+      [`GET ${base}/records/5/history`]: { body: { record: theirs, history: [], truncated: false } },
+    })
+    renderRecords({ access: { ...manager, roles: ['user', 'reader'], read_records: 'all', modify_records: 'own' } })
+    openExplorer()
+    fireEvent.click(await screen.findByRole('button', { name: 'Open record 5' }))
+    await within(await screen.findByRole('region', { name: 'Record 5' })).findByRole('form')
+    expect(within(drawer(5)).queryByRole('button', { name: 'Delete' })).toBeNull()
+    expect(within(drawer(5)).queryByRole('button', { name: 'Save changes' })).toBeNull()
+    cleanup()
+
+    fakeFetch({
+      [`GET ${base}/records/query`]: { body: page([mine, theirs]) },
+      [`GET ${base}/records/4/history`]: { body: { record: mine, history: [], truncated: false } },
+    })
+    renderRecords({ access: { ...manager, roles: ['user', 'reader'], read_records: 'all', modify_records: 'own' } })
+    openExplorer()
+    fireEvent.click(await screen.findByRole('button', { name: 'Open record 4' }))
+    await within(await screen.findByRole('region', { name: 'Record 4' })).findByRole('form')
+    expect(within(drawer()).getByRole('button', { name: 'Delete' })).toBeTruthy()
+    expect(within(drawer()).getByRole('button', { name: 'Save changes' })).toBeTruthy()
+  } finally {
+    resetSession()
+  }
 })
