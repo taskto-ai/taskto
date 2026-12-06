@@ -274,6 +274,11 @@
     justify-self: start;
   }
 
+  .kb-editor-foot {
+    display: grid;
+    gap: var(--space-4);
+  }
+
   .kb-editor-text {
     min-block-size: calc(var(--space-16) * 6);
     font: var(--type-code);
@@ -452,9 +457,21 @@
     }
 
     .kb-side {
-      padding-inline: var(--space-2);
+      padding-inline: var(--space-4);
       border-inline-end: 0;
       overflow: visible;
+    }
+
+    .kb-side-head {
+      padding-inline-start: 0;
+    }
+
+    .kb-editor-foot {
+      position: sticky;
+      inset-block-end: 0;
+      z-index: var(--z-sticky);
+      padding-block: var(--space-3);
+      background: var(--color-bg);
     }
 
     .kb-main > .kb-deleted {
