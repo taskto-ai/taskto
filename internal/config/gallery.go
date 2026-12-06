@@ -13,11 +13,16 @@ import (
 
 const maxGalleryKeys = 2
 
+const MaxAppGalleryURLLength = 2048
+
 func setAppGalleryURL(c *Config, v string) error {
 	v = strings.TrimSpace(v)
 	if v == "" {
 		c.AppGalleryURL = ""
 		return nil
+	}
+	if len(v) > MaxAppGalleryURLLength {
+		return errors.New("want an https URL of at most 2048 characters")
 	}
 	u, err := url.Parse(v)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.Hostname() == "" {

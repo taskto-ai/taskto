@@ -76,9 +76,10 @@ func TestStartingTheGalleryKeepsOnlyTheCatalogStagedForTheGalleryItRuns(t *testi
 		staged gallery.Triple
 		kept   int
 	}{
-		"the gallery that runs":         {gallery.TripleOf(cfg), 1},
-		"a gallery the host replaced":   {gallery.Triple{URL: "https://127.0.0.1:2", Keys: cfg.AppGalleryKey, Egress: gallery.TripleOf(cfg).Egress}, 0},
-		"the same gallery, another key": {gallery.Triple{URL: cfg.AppGalleryURL, Keys: "another", Egress: gallery.TripleOf(cfg).Egress}, 0},
+		"the gallery that runs":                   {gallery.TripleOf(cfg), 1},
+		"a gallery the host replaced":             {gallery.Triple{URL: "https://127.0.0.1:2", Keys: cfg.AppGalleryKey, Egress: gallery.TripleOf(cfg).Egress}, 0},
+		"the same gallery, another egress policy": {gallery.Triple{URL: cfg.AppGalleryURL, Keys: cfg.AppGalleryKey, Egress: "public"}, 0},
+		"the same gallery, another key":           {gallery.Triple{URL: cfg.AppGalleryURL, Keys: "another", Egress: gallery.TripleOf(cfg).Egress}, 0},
 	} {
 		sqlDB, err := db.Open(ctx, filepath.Join(t.TempDir(), db.FileName))
 		if err != nil {

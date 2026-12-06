@@ -12,7 +12,7 @@ show it. Members can install gallery skills as editable copies.
 
 | Setting | Meaning |
 |---|---|
-| `app_gallery_url` | The `https` address of the directory that holds `catalog.json`. Empty (the default) means no gallery. |
+| `app_gallery_url` | The `https` address of the directory that holds `catalog.json`, at most 2048 characters. Two spellings of the same address (a trailing slash, a `.` or `..` segment, capital letters in the host) are one gallery, and keep one rollback floor. Empty (the default) means no gallery. |
 | `app_gallery_key` | One or two base64 Ed25519 public keys. Required with the URL. |
 | `app_gallery_egress` | Where the fetch may go; `public` by default. |
 

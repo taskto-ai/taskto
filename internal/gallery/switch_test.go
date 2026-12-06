@@ -106,3 +106,94 @@ func TestAnActivationWithNothingStagedChangesNothing(t *testing.T) {
 		t.Fatalf("%v %+v", err, f.svc.floor)
 	}
 }
+
+func (f *fixture) stage(t Triple, v Verified) {
+	f.t.Helper()
+	if err := StagePending(context.Background(), f.db, t, v, f.now); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestARefreshOfTheStoredCatalogConsumesItsStagedSwitch(t *testing.T) {
+	f := newFixture(t)
+	f.publish(10, "crm")
+	st := f.mustRefresh()
+	triple := Triple{URL: f.svc.base, Keys: "rotated", Egress: "any"}
+	f.stage(triple, Verified{Sequence: st.Sequence, SHA256: st.CatalogSHA256, ExpiresAt: st.ExpiresAt})
+	if err := f.svc.Activate(context.Background(), triple); err != nil {
+		t.Fatal(err)
+	}
+	f.mustRefresh()
+	if n := f.count("gallery_pending"); n != 0 {
+		t.Fatalf("%d staged rows after the refresh that activated it", n)
+	}
+	if f.svc.floor != nil {
+		t.Fatalf("the floor of an activated switch outlived its refresh: %+v", f.svc.floor)
+	}
+}
+
+func TestARefreshThatActivatedASwitchLeavesAnotherSwitchSavedWhileItRan(t *testing.T) {
+	f := newFixture(t)
+	f.publish(10, "crm")
+	running := Triple{URL: f.svc.base, Keys: "old", Egress: "any"}
+	v, err := f.probe(running.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.stage(running, v)
+	if err := f.svc.Activate(context.Background(), running); err != nil {
+		t.Fatal(err)
+	}
+	next := Triple{URL: f.svc.base + "-next", Keys: "next", Egress: "any"}
+	f.svc.beforeStore = func() {
+		f.stage(next, Verified{Sequence: 3, SHA256: strings.Repeat("d", 64), ExpiresAt: f.now.Add(time.Hour)})
+	}
+	f.mustRefresh()
+	var url string
+	if err := f.db.QueryRow(`SELECT url FROM gallery_pending`).Scan(&url); err != nil || url != next.URL {
+		t.Fatalf("the refresh removed the switch saved while it ran: %q %v", url, err)
+	}
+}
+
+func TestAnActivatedCatalogRefusesAnotherCatalogAtItsSequence(t *testing.T) {
+	f := newFixture(t)
+	f.publish(10, "crm")
+	triple := Triple{URL: f.svc.base, Keys: "rotated", Egress: "any"}
+	v, err := f.probe(triple.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.stage(triple, v)
+	if err := f.svc.Activate(context.Background(), triple); err != nil {
+		t.Fatal(err)
+	}
+	f.publish(10, "stock")
+	if _, err := f.svc.Refresh(context.Background()); CodeOf(err) != CodeRollback {
+		t.Fatalf("another catalog at the checked sequence: %v", err)
+	}
+}
+
+func TestAnAddressKeepsItsFloorWhateverItsSpelling(t *testing.T) {
+	f := newFixture(t)
+	f.publish(10, "crm")
+	f.mustRefresh()
+	f.publish(4, "crm")
+	lower := Verified{Sequence: 4, SHA256: strings.Repeat("c", 64)}
+	base := f.srv.URL + "/gallery"
+	for _, spelling := range []string{base + "/", base + "/.", base + "/./", strings.Replace(base, "/gallery", "/x/../gallery", 1), base + "//"} {
+		if err := CheckSwitchFloor(context.Background(), f.db, spelling, lower); CodeOf(err) != CodeRollback {
+			t.Errorf("%s: %v", spelling, err)
+		}
+	}
+	if err := CheckSwitchFloor(context.Background(), f.db, base+"/other", lower); err != nil {
+		t.Fatalf("another address: %v", err)
+	}
+	spelled, err := New(f.db, Options{URL: base + "/.", Keys: []ed25519.PublicKey{f.pub}, Client: f.client(egress.Any), Now: func() time.Time { return f.now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spelled.floor = &Floor{Sequence: 1}
+	if _, err := spelled.compare(context.Background(), f.db, 4, lower.SHA256); CodeOf(err) != CodeRollback {
+		t.Fatalf("a service for the same address spelled another way: %v", err)
+	}
+}

@@ -737,3 +737,22 @@ func TestARefreshOfTheRunningGalleryKeepsTheSwitchStagedForTheNextStart(t *testi
 		t.Fatal(got)
 	}
 }
+
+func TestAWideningThatAnotherSaveCreatedDuringTheProbeNeedsThePhraseAgain(t *testing.T) {
+	w := newWorld(t)
+	h := newCatalogHost(t)
+	h.publish(7, galleryNow.Add(72*time.Hour), nil, nil)
+	log := newProbeLog()
+	s := w.galleryService(host(t, nil, nil), h, log)
+	if _, err := w.saveGallery(s, Proof{Confirm: EgressPhrase}, galleryChange(h, "any")...); err != nil {
+		t.Fatal(err)
+	}
+	log.after = func() {
+		log.after = nil
+		if _, err := w.saveGallery(s, Proof{}, Set("app_gallery_egress", "public,127.0.0.1")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := w.saveGallery(s, Proof{}, Set("app_gallery_egress", "127.0.0.1,10.0.0.0/8"))
+	refusal(t, err, KindConfirm, ReasonPhrase)
+}

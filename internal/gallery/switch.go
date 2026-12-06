@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"net/url"
 	"strings"
 	"time"
 
@@ -53,7 +54,7 @@ func Probe(ctx context.Context, opts Options) (Verified, error) {
 }
 
 func CheckSwitchFloor(ctx context.Context, q queryer, url string, v Verified) error {
-	s := &Service{base: strings.TrimRight(url, "/"), floor: &Floor{}}
+	s := &Service{base: canonicalAddress(url), floor: &Floor{}}
 	_, err := s.compare(ctx, q, v.Sequence, v.SHA256)
 	return err
 }
@@ -85,9 +86,29 @@ func (s *Service) Activate(ctx context.Context, running Triple) error {
 	case staged != running:
 		slog.Warn("app gallery: the gallery was changed again or is set by the host, so the catalog checked at the earlier change is dropped")
 	default:
-		s.floor = &floor
+		s.floor, s.activated = &floor, &staged
 		return nil
 	}
 	_, err = s.db.ExecContext(ctx, `DELETE FROM gallery_pending`)
 	return err
+}
+
+func (s *Service) consumeActivated(ctx context.Context, x execer) error {
+	if s.floor == nil || s.activated == nil {
+		return nil
+	}
+	_, err := x.ExecContext(ctx, `DELETE FROM gallery_pending WHERE url = ? AND keys = ? AND egress = ? AND sequence = ? AND catalog_sha256 = ?`,
+		s.activated.URL, s.activated.Keys, s.activated.Egress, s.floor.Sequence, s.floor.SHA256)
+	return err
+}
+
+func canonicalAddress(address string) string {
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || u.Host == "" {
+		return strings.TrimRight(address, "/")
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	u.Host = strings.ToLower(u.Host)
+	cleaned := u.JoinPath()
+	return strings.TrimRight(cleaned.String(), "/")
 }

@@ -110,6 +110,7 @@ type Service struct {
 	betweenReads func()
 	running      sync.Mutex
 	floor        *Floor
+	activated    *Triple
 	summaries    map[string]ListedApp
 	summaryMu    sync.Mutex
 
@@ -207,7 +208,7 @@ func New(db *sql.DB, opts Options) (*Service, error) {
 	if opts.Client == nil {
 		return nil, errors.New("gallery: a client is required")
 	}
-	s := &Service{db: db, base: strings.TrimRight(opts.URL, "/"), keys: opts.Keys, client: opts.Client, now: opts.Now, interval: opts.Interval, templateVersion: apps.TemplateVersion}
+	s := &Service{db: db, base: canonicalAddress(opts.URL), keys: opts.Keys, client: opts.Client, now: opts.Now, interval: opts.Interval, templateVersion: apps.TemplateVersion}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -610,7 +611,7 @@ func (s *Service) compare(ctx context.Context, q queryer, sequence int64, hash s
 	var storedHash, storedURL string
 	var storedVersion int
 	err = q.QueryRowContext(ctx, `SELECT sequence, catalog_sha256, template_version, gallery_url FROM gallery_state WHERE id = 1`).Scan(&stored, &storedHash, &storedVersion, &storedURL)
-	if err == nil && s.floor != nil && storedURL != "" && storedURL != s.base {
+	if err == nil && s.floor != nil && storedURL != "" && canonicalAddress(storedURL) != s.base {
 		return false, nil
 	}
 	switch {
@@ -640,10 +641,17 @@ func (s *Service) touch(ctx context.Context, snap snapshot, inTx Hook) (State, e
 	if err != nil {
 		return State{}, err
 	}
+	if err := s.consumeActivated(ctx, tx); err != nil {
+		return State{}, err
+	}
 	if err := s.finish(ctx, tx, st, inTx); err != nil {
 		return State{}, err
 	}
-	return st, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return State{}, err
+	}
+	s.floor, s.activated = nil, nil
+	return st, nil
 }
 
 func (s *Service) finish(ctx context.Context, tx *sql.Tx, st State, inTx Hook) error {
@@ -700,10 +708,8 @@ func (s *Service) store(ctx context.Context, c parsed, hash, keyID string, list 
 		c.Sequence, hash, s.templateVersion, keyID, c.publishedAt.Format(timeLayout), c.expiresAt.Format(timeLayout), fetched.Format(timeLayout), s.base); err != nil {
 		return State{}, err
 	}
-	if s.floor != nil {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM gallery_pending`); err != nil {
-			return State{}, err
-		}
+	if err := s.consumeActivated(ctx, tx); err != nil {
+		return State{}, err
 	}
 	st := State{Sequence: c.Sequence, CatalogSHA256: hash, KeyID: keyID, PublishedAt: c.publishedAt, ExpiresAt: c.expiresAt, FetchedAt: fetched}
 	if err := s.finish(ctx, tx, st, inTx); err != nil {
@@ -712,7 +718,7 @@ func (s *Service) store(ctx context.Context, c parsed, hash, keyID string, list 
 	if err := tx.Commit(); err != nil {
 		return State{}, err
 	}
-	s.floor = nil
+	s.floor, s.activated = nil, nil
 	return st, nil
 }
 
