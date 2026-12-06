@@ -321,3 +321,33 @@ test('a delete that meets a newer revision in a delete-only app reloads the reco
     .map((c) => (c.body as { expectedRevision: number }).expectedRevision)
   expect(sent).toEqual([2, 4])
 })
+
+test('a delete that meets a newer revision while an edit is unsaved keeps the conflict choices and sends nothing over the other person’s change', async () => {
+  const rec = record(4, 2)
+  const calls = fakeFetch({
+    [`GET ${base}/records/query`]: { body: { records: [rec], next_cursor: null, total: 1, aggregates: [] } },
+    [`GET ${base}/records/4/history`]: { body: { record: rec, history: [], truncated: false } },
+    [`POST ${base}/actions`]: {
+      status: 409,
+      body: {
+        error: 'the record changed since you read it',
+        code: 'app_record_conflict',
+        params: { id: 4 },
+        current: { id: 4, _revision: 3, ...data, description: 'Business lunch' },
+      },
+    },
+  })
+  render(<AppExplorer base={base} appId={9} definition={withUpdate} release={3} canChange onChanged={() => {}} />)
+  await openDrawer()
+  fireEvent.change(within(drawer()).getByLabelText(/^What was it for\?/), { target: { value: 'Team lunch' } })
+  fireEvent.click(within(drawer()).getByRole('button', { name: 'Delete' }))
+  fireEvent.click(
+    within(await screen.findByRole('alertdialog', { name: 'Delete record 4?' })).getByRole('button', {
+      name: 'Yes, delete this record',
+    }),
+  )
+  const conflict = await within(drawer()).findByRole('region', { name: 'Someone else changed this record meanwhile' })
+  expect(conflict.querySelector('.ui-conflict-field dt')?.textContent).toBe('What was it for?')
+  expect(within(drawer()).queryByRole('button', { name: 'Save changes' })).toBeNull()
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+})
