@@ -28,18 +28,25 @@ const (
 	KindNotEditable Kind = "not_editable"
 	KindPinned      Kind = "pinned"
 	KindInvalid     Kind = "invalid"
+	KindProof       Kind = "proof_required"
+	KindConfirm     Kind = "confirmation"
 )
 
 type Reason string
 
 const (
-	ReasonDuplicate      Reason = "duplicate"
-	ReasonNUL            Reason = "nul"
-	ReasonControl        Reason = "control"
-	ReasonTooLong        Reason = "too_long"
-	ReasonSecretUnusable Reason = "secret_unusable"
-	ReasonRejected       Reason = "rejected"
-	ReasonCombination    Reason = "combination"
+	ReasonDuplicate       Reason = "duplicate"
+	ReasonNUL             Reason = "nul"
+	ReasonControl         Reason = "control"
+	ReasonTooLong         Reason = "too_long"
+	ReasonSecretUnusable  Reason = "secret_unusable"
+	ReasonRejected        Reason = "rejected"
+	ReasonCombination     Reason = "combination"
+	ReasonPhrase          Reason = "phrase"
+	ReasonAddress         Reason = "address"
+	ReasonChain           Reason = "chain"
+	ReasonTooBig          Reason = "too_big"
+	ReasonShortensHistory Reason = "would_shorten_history"
 )
 
 type Error struct {
@@ -70,24 +77,44 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 }
 
 func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (List, error) {
-	s.applyMu.Lock()
-	defer s.applyMu.Unlock()
+	select {
+	case s.apply <- struct{}{}:
+		defer func() { <-s.apply }()
+	case <-ctx.Done():
+		return List{}, ctx.Err()
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return List{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-
-	if err := s.requireOperator(ctx, tx, actor); err != nil {
+	list, finish, err := s.applyIn(ctx, tx, actor, changes, nil)
+	if err != nil {
 		return List{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return List{}, err
+	}
+	finish()
+	return list, nil
+}
+
+func (s *Service) ApplyProven(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof Proof) (List, func(), error) {
+	return s.applyIn(ctx, tx, actor, changes, &proof)
+}
+
+func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (List, func(), error) {
+	var err error
+	if err := s.requireOperator(ctx, tx, actor); err != nil {
+		return List{}, nil, err
 	}
 	var setup int64
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE is_setup = 1`).Scan(&setup); err != nil {
-		return List{}, err
+		return List{}, nil, err
 	}
 	rows, err := loadRows(ctx, tx)
 	if err != nil {
-		return List{}, err
+		return List{}, nil, err
 	}
 	before := s.build(rows)
 	next := make(map[string]row, len(rows))
@@ -106,9 +133,9 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 	var writes []write
 	seen := map[string]bool{}
 	for _, c := range changes {
-		d, err := s.checkChange(c, byName, seen)
+		d, err := s.checkChange(c, byName, seen, proof != nil)
 		if err != nil {
-			return List{}, err
+			return List{}, nil, err
 		}
 		w := write{d: d, change: c}
 		_, exists := rows[c.Name]
@@ -122,7 +149,7 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 				continue
 			}
 			if w.sealed, err = s.key.Seal([]byte(*c.Value), sealAD(c.Name)); err != nil {
-				return List{}, err
+				return List{}, nil, err
 			}
 			next[c.Name] = row{sealed: w.sealed}
 		default:
@@ -136,7 +163,21 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 	}
 	after := s.build(next)
 	if after.invalid != nil {
-		return List{}, &Error{Kind: KindInvalid, Reason: ReasonCombination}
+		return List{}, nil, &Error{Kind: KindInvalid, Reason: ReasonCombination}
+	}
+	if largeFileThreshold(after.cfg) < largeFileThreshold(before.cfg) {
+		return List{}, nil, &Error{Setting: "kb_large_file_size", Kind: KindInvalid, Reason: ReasonShortensHistory}
+	}
+	widened := map[string]bool{}
+	for _, w := range writes {
+		if !w.d.Guarded {
+			continue
+		}
+		wide, err := s.confirm(w.d, before.cfg, after.cfg, proof)
+		if err != nil {
+			return List{}, nil, err
+		}
+		widened[w.d.Name] = wide
 	}
 	at := s.now().UTC().Format("2006-01-02T15:04:05Z")
 	for _, w := range writes {
@@ -152,9 +193,12 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 				w.d.Name, *w.change.Value, actor, at)
 		}
 		if err != nil {
-			return List{}, err
+			return List{}, nil, err
 		}
 		details := audit.Details{"setting": w.d.Name, "sealed": w.d.Secret}
+		if w.d.Guarded {
+			details["widened"] = widened[w.d.Name]
+		}
 		if w.d.Closed {
 			details["from"], _ = before.cfg.Value(w.d.Flag)
 			details["to"], _ = after.cfg.Value(w.d.Flag)
@@ -164,21 +208,20 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 			TargetType: audit.TargetWorkspace, Target: setup, Details: details,
 		})
 		if err != nil {
-			return List{}, err
+			return List{}, nil, err
 		}
 	}
 	installs, err := s.prepare(after)
 	if err != nil {
-		return List{}, err
+		return List{}, nil, err
 	}
-	list := s.render(next, after)
-	if err := tx.Commit(); err != nil {
-		return List{}, err
+	finish := func() {
+		for _, install := range installs {
+			install()
+		}
+		s.publish(after.cfg)
 	}
-	for _, install := range installs {
-		install()
-	}
-	return list, nil
+	return s.render(next, after), finish, nil
 }
 
 func (s *Service) prepare(st state) ([]func(), error) {
@@ -217,7 +260,7 @@ func (s *Service) requireOperator(ctx context.Context, tx *sql.Tx, actor int64) 
 	return nil
 }
 
-func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[string]bool) (Descriptor, error) {
+func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[string]bool, proven bool) (Descriptor, error) {
 	d, ok := byName[c.Name]
 	switch {
 	case !ok:
@@ -228,23 +271,27 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 		return d, &Error{Setting: c.Name, Kind: KindNotEditable}
 	case s.pinnedBy(d) != "":
 		return d, &Error{Setting: c.Name, Kind: KindPinned}
+	case d.Guarded && !proven:
+		return d, &Error{Setting: c.Name, Kind: KindProof}
 	}
 	seen[c.Name] = true
 	if c.Value == nil {
 		return d, nil
 	}
 	v := *c.Value
-	switch {
-	case strings.ContainsRune(v, 0):
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonNUL}
-	case d.Secret && (v == "" || len(v) > maxSecretBytes || strings.ContainsAny(v, "\r\n")):
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonSecretUnusable}
-	case len(v) > maxValueBytes:
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonTooLong}
-	case d.Secret:
+	if d.Secret {
+		switch {
+		case strings.ContainsRune(v, 0):
+			return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonNUL}
+		case v == "" || len(v) > maxSecretBytes || strings.ContainsAny(v, "\r\n"):
+			return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonSecretUnusable}
+		case len(v) > maxValueBytes:
+			return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonTooLong}
+		}
 		return d, nil
-	case strings.ContainsFunc(v, unicode.IsControl):
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonControl}
+	}
+	if err := checkPlainValue(c.Name, v); err != nil {
+		return d, err
 	}
 	probe := s.host.Clone()
 	if err := probe.Set(d.Flag, v); err != nil {
@@ -255,5 +302,20 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 			return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
 		}
 	}
+	if slices.Contains(sizeSettings, d.Name) && sizeSetting(probe, d.Name) > maxScreenBytes {
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonTooBig}
+	}
 	return d, nil
+}
+
+func checkPlainValue(name, v string) error {
+	switch {
+	case strings.ContainsRune(v, 0):
+		return &Error{Setting: name, Kind: KindInvalid, Reason: ReasonNUL}
+	case len(v) > maxValueBytes:
+		return &Error{Setting: name, Kind: KindInvalid, Reason: ReasonTooLong}
+	case strings.ContainsFunc(v, unicode.IsControl):
+		return &Error{Setting: name, Kind: KindInvalid, Reason: ReasonControl}
+	}
+	return nil
 }

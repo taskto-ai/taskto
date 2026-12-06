@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 
@@ -136,19 +135,22 @@ func TestAnOperatorWhoLostTheRoleWhileTheRequestWaitedChangesNothing(t *testing.
 
 func TestOnlyTheSwitchedOnSettingsAreEditableAndEveryOtherIsRefused(t *testing.T) {
 	s, _ := productionSettingsStack(t, nil)
+	switchedOn := map[string]bool{}
+	for _, d := range serversettings.Registry() {
+		switchedOn[d.Name] = d.Editable
+	}
 	_, list := s.browser(s.alice.cookie, http.MethodGet, settingsPath(s.one), nil)
 	items := list["settings"].([]any)
 	if len(items) < 50 {
 		t.Fatalf("only %d settings", len(items))
 	}
-	switchedOn := strings.Fields(`public_url smtp_host smtp_port smtp_security smtp_from smtp_username smtp_egress smtp_password`)
 	for _, item := range items {
 		m := item.(map[string]any)
 		name := m["name"].(string)
-		if m["editable"] != slices.Contains(switchedOn, name) {
+		if m["editable"] != switchedOn[name] {
 			t.Errorf("%s: editable = %v", name, m["editable"])
 		}
-		if slices.Contains(switchedOn, name) {
+		if switchedOn[name] {
 			continue
 		}
 		for _, value := range []any{"x", nil} {

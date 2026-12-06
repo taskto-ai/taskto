@@ -285,11 +285,14 @@
     cursor: not-allowed;
   }
 
-  .ui-dictate-slot {
-    margin-block-start: var(--space-1);
+  .ui-dictate {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
   }
 
-  .ui-dictate {
+  .ui-dictate-controls {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -324,5 +327,46 @@
   .ui-dictate .ui-icon-button {
     min-block-size: var(--control-touch);
     min-inline-size: var(--control-touch);
+  }
+
+  .ui-dictate-host {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-2);
+  }
+
+  .ui-dictate-host > * {
+    grid-column: 1 / -1;
+  }
+
+  .ui-dictate-host > :first-child {
+    grid-column: 1;
+    grid-row: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-dictate-host > .ui-dictate-slot,
+  .ui-dictate-host .ui-dictate {
+    display: contents;
+  }
+
+  .ui-dictate-host .ui-dictate-controls {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    min-inline-size: 0;
+  }
+
+  .ui-dictate-host .ui-dictate-long {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: start;
+  }
+
+  .ui-dictate-host .ui-dictate-error {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, type AppField, api, errorText, type RecordHistory } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Drawer } from '../ui/Drawer'
@@ -29,11 +30,13 @@ export function RecordDetail({
   appId,
   id,
   fields,
+  labelOf,
   updateAction,
   deleteAction,
   release,
   deleted,
   canChange,
+  modifyOwn,
   onClose,
   onChanged,
   onUnsaved,
@@ -42,11 +45,13 @@ export function RecordDetail({
   appId: number
   id: number
   fields: AppField[]
+  labelOf: (name: string) => string
   updateAction?: string
   deleteAction?: string
   release?: number
   deleted: boolean
   canChange: boolean
+  modifyOwn?: boolean
   onClose: (how?: 'gone') => void
   onUnsaved?: (unsaved: boolean) => void
   onChanged: () => void
@@ -62,7 +67,13 @@ export function RecordDetail({
   const [notice, setNotice] = useState<string | null>(null)
   const [confirmDialog, confirm] = useConfirm()
   const record = loaded.data?.record
-  const editable = canChange && !deleted && !!updateAction && !record?.deleted_at
+  const mayChange =
+    canChange &&
+    !deleted &&
+    !record?.deleted_at &&
+    (!modifyOwn || (record?.created_by != null && record.created_by.id === sessionUser()))
+  const editable = mayChange && !!updateAction
+  const mayDelete = mayChange && !!deleteAction
   const title = t('apps.records.record', { id: String(id) })
 
   const saved = conflict?.data ?? record?.data
@@ -160,7 +171,10 @@ export function RecordDetail({
       return
     } catch (e) {
       setError(errorText(e))
-      if (e instanceof ApiError && e.code === RECORD_CONFLICT) await adoptCurrent(e)
+      if (e instanceof ApiError && e.code === RECORD_CONFLICT) {
+        if (updateAction) await adoptCurrent(e)
+        else loaded.reload()
+      }
     }
     setBusy(false)
   }
@@ -205,12 +219,14 @@ export function RecordDetail({
 
   const mayRestore = !!record.deleted_at && !!loaded.data?.restorable
   const footer =
-    editable && !conflict ? (
+    (editable || mayDelete) && !conflict ? (
       <div className="ui-record-footer">
-        <Button type="submit" form={formId} variant="primary" loading={busy} disabled={busy || touched.length === 0}>
-          {t('apps.explorer.save')}
-        </Button>
-        {deleteAction && (
+        {editable && (
+          <Button type="submit" form={formId} variant="primary" loading={busy} disabled={busy || touched.length === 0}>
+            {t('apps.explorer.save')}
+          </Button>
+        )}
+        {mayDelete && (
           <Button variant="danger" disabled={busy} onClick={() => void askDelete()}>
             {t('apps.explorer.delete')}
           </Button>
@@ -253,7 +269,7 @@ export function RecordDetail({
                   (field) =>
                     field && (
                       <div key={field.name} className="ui-conflict-field">
-                        <dt>{field.name}</dt>
+                        <dt>{labelOf(field.name)}</dt>
                         <dd>
                           <span className="ui-conflict-side">{t('apps.explorer.conflict.yours')}</span>
                           <span>{shownText(edits[field.name], field, f, t) || t('apps.explorer.empty')}</span>
@@ -294,6 +310,7 @@ export function RecordDetail({
               idPrefix={formId}
               base={base}
               field={field}
+              label={labelOf(field.name)}
               text={textOf(field.name)}
               raw={base0[field.name]}
               editable={editable}
@@ -306,7 +323,13 @@ export function RecordDetail({
           {t('apps.records.history')}
         </Heading>
         {loaded.data && (
-          <HistoryList id={id} versions={loaded.data.history} truncated={loaded.data.truncated} fields={fields} />
+          <HistoryList
+            id={id}
+            versions={loaded.data.history}
+            truncated={loaded.data.truncated}
+            fields={fields}
+            labelOf={labelOf}
+          />
         )}
       </div>
     </Drawer>
@@ -329,6 +352,7 @@ function FieldRow({
   idPrefix,
   base,
   field,
+  label,
   text,
   raw,
   editable,
@@ -338,6 +362,7 @@ function FieldRow({
   idPrefix: string
   base: string
   field: AppField
+  label: string
   text: string
   raw: unknown
   editable: boolean
@@ -355,7 +380,7 @@ function FieldRow({
   if (gone && hasFile) {
     return (
       <div className="ui-record-readonly">
-        <span className="ui-record-label">{field.name}</span>
+        <span className="ui-record-label">{label}</span>
         <p className="ui-record-value">{t('apps.records.deletedFile')}</p>
       </div>
     )
@@ -366,7 +391,7 @@ function FieldRow({
         {field.type === 'location' ? (
           <LocationField
             field={field.name}
-            label={field.name}
+            label={label}
             value={isLocation(raw) ? raw : undefined}
             onChange={() => {}}
             readOnly
@@ -374,7 +399,7 @@ function FieldRow({
         ) : (
           <SignatureField
             field={field.name}
-            label={field.name}
+            label={label}
             files={{ base, uploads: false }}
             value={signatureId(raw)}
             onChange={() => {}}
@@ -389,9 +414,9 @@ function FieldRow({
     const photos = field.type === 'attachment' ? photoIds(text.split(',')) : []
     return (
       <div className="ui-record-readonly">
-        <span className="ui-record-label">{field.name}</span>
+        <span className="ui-record-label">{label}</span>
         {photos.length > 0 ? (
-          <PhotoStrip base={base} ids={photos} label={field.name} />
+          <PhotoStrip base={base} ids={photos} label={label} />
         ) : (
           <p className="ui-record-value">
             {(field.type === 'number' && text !== '' ? f.number(Number(text)) : shown(text, field.type, f, t, field)) ||
@@ -413,7 +438,7 @@ function FieldRow({
           : (field.options ?? []).map((o) => ({ value: o, label: optionLabel(field, o) }))
       if (text !== '' && !options.some((o) => o.value === text)) options.push({ value: text, label: text })
       return (
-        <Field id={id} label={field.name} required={field.required}>
+        <Field id={id} label={label} required={field.required}>
           <Select
             required={false}
             aria-required={field.required || undefined}
@@ -432,7 +457,7 @@ function FieldRow({
     }
     default:
       return (
-        <Field id={id} label={field.name} required={field.required}>
+        <Field id={id} label={label} required={field.required}>
           <Input
             required={false}
             aria-required={field.required || undefined}

@@ -60,6 +60,7 @@ export function AppExplorer({
   definition,
   release,
   canChange,
+  modifyOwn,
   onChanged,
   leaveRef,
 }: {
@@ -68,6 +69,7 @@ export function AppExplorer({
   definition: AppDefinition | undefined
   release?: number
   canChange: boolean
+  modifyOwn?: boolean
   onChanged: () => void
   leaveRef?: { current: ((go: () => void) => void) | null }
 }) {
@@ -324,11 +326,13 @@ export function AppExplorer({
           appId={appId}
           id={open}
           fields={fields}
+          labelOf={labelOf}
           updateAction={actionOf(definition?.actions, 'update')}
           deleteAction={actionOf(definition?.actions, 'delete')}
           release={release}
           deleted={deleted}
           canChange={canChange}
+          modifyOwn={modifyOwn}
           onClose={(how) => closeRecord(how, opening)}
           onChanged={changed}
           onUnsaved={(now) => {

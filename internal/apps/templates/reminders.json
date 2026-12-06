@@ -77,7 +77,8 @@
         "name": "new",
         "root": "new-root",
         "components": [
-          {"id": "new-root", "component": "Column", "children": ["new-heading", "new-title", "new-on", "new-at", "new-notes", "new-back", "new-add"]},
+          {"id": "new-root", "component": "Column", "children": ["new-heading", "new-title", "new-on", "new-at", "new-notes", "new-actions"]},
+          {"id": "new-actions", "component": "Row", "children": ["new-back", "new-add"]},
           {"id": "new-heading", "component": "Text", "text": "New reminder", "variant": "h2"},
           {"id": "new-title", "component": "TextField", "label": "What?", "value": {"path": "/draft/title"}},
           {"id": "new-on", "component": "DateTimeInput", "label": "Date", "value": {"path": "/draft/on"}, "enableDate": true},

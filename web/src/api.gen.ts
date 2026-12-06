@@ -1179,12 +1179,25 @@ export type Pin = {
   screen?: string
 }
 
+export type ProviderModelList = {
+  models: ProvidersListedModel[]
+  fetched_at?: string
+}
+
 export type ProvidersChoice = {
   provider: string
   name: string
   scope: string
   account?: number
   models: ProvidersModelChoice[] | null
+  listed?: ProvidersModelChoice[]
+}
+
+export type ProvidersListedModel = {
+  id: string
+  name: string
+  context_window?: number
+  max_tokens?: number
 }
 
 export type ProvidersModelChoice = {
@@ -1403,6 +1416,16 @@ export type SendReply = {
 
 export type ServerSettings = {
   settings: ServersettingsSetting[]
+}
+
+export type ServerSettingsProxyPreview = {
+  peer: string
+  address: string
+  limit_key: string
+  forwarded: string
+  current_address: string
+  widens: boolean
+  phrase: string
 }
 
 export type ServersettingsSetting = {

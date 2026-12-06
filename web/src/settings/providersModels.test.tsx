@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import type { Me, ProviderAccount, ProviderModelList, Workspace } from '../api'
+import { fakeFetch } from '../test/fakes'
+import { chooseFromMenu } from '../test/ui'
+import { SettingsPage } from './SettingsPage'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const me: Me = {
+  user: { id: 1, email: 'owner@example.com', name: 'Owner' },
+  workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
+  can_create_workspace: false,
+  is_operator: false,
+}
+const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
+const key = 'fake-provider-key-for-tests'
+
+const catalogue: ProviderModelList = {
+  models: [
+    { id: 'alpha/small', name: 'alpha/small' },
+    { id: 'zeta/big', name: 'Zeta: Big', context_window: 200000, max_tokens: 32768 },
+  ],
+}
+
+const saved: ProviderAccount = {
+  id: 9,
+  scope: 'user',
+  provider: 'u1-gateway',
+  name: 'gateway',
+  display_name: 'Gateway',
+  kind: 'openai-compatible',
+  base_url: 'https://llm.example.com/v1',
+  api_key: 'set',
+  models: [{ id: 'alpha/small' }],
+  created_at: '',
+  updated_at: '',
+}
+
+function dialog() {
+  return within(screen.getByRole('dialog'))
+}
+
+async function addOwnAccount() {
+  const own = await screen.findByRole('region', { name: 'Your own accounts' })
+  fireEvent.click(await within(own).findByRole('button', { name: 'Add an account' }))
+  return within(await screen.findByRole('dialog'))
+}
+
+test('a new account finds its endpoint’s models, and a ticked one is saved with what the endpoint said of it', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/providers': { body: { providers: [] } },
+    'GET /api/me/providers': { body: { providers: [] } },
+    'POST /api/me/providers/listed-models': { body: catalogue },
+    'POST /api/me/providers': { status: 201, body: saved },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="providers" />)
+  const d = await addOwnAccount()
+  fireEvent.change(d.getByLabelText(/^Name/), { target: { value: 'gateway' } })
+  fireEvent.change(d.getByLabelText(/^Base URL/), { target: { value: 'https://llm.example.com/v1' } })
+  fireEvent.change(d.getByLabelText(/^API key/), { target: { value: key } })
+  fireEvent.click(d.getByRole('button', { name: 'Find models' }))
+
+  const big = await d.findByRole('checkbox', { name: /zeta\/big/ })
+  expect(d.getByText('200K context')).toBeTruthy()
+  expect(calls.find((c) => c.path === '/api/me/providers/listed-models')?.body).toEqual({
+    base_url: 'https://llm.example.com/v1',
+    api_key: key,
+  })
+  fireEvent.change(d.getByRole('searchbox', { name: 'Search models' }), { target: { value: 'zeta' } })
+  expect(d.queryByRole('checkbox', { name: /alpha\/small/ })).toBeNull()
+  fireEvent.click(big)
+  expect((d.getByLabelText(/^Models/) as HTMLTextAreaElement).value).toBe('zeta/big')
+  expect(d.getByRole('status').textContent).toContain('1 of at most 100 offered')
+
+  fireEvent.click(d.getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/me/providers')).toBe(true))
+  const created = calls.find((c) => c.method === 'POST' && c.path === '/api/me/providers')
+  expect(created?.body).toMatchObject({
+    models: [{ id: 'zeta/big', name: 'Zeta: Big', context_window: 200000, max_tokens: 32768 }],
+  })
+})
+
+test('a saved account shows its stored list, refreshes with its stored key, and an untick leaves the model out', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/providers': { body: { providers: [] } },
+    'GET /api/me/providers': { body: { providers: [saved] } },
+    'GET /api/me/providers/9/listed-models': { body: { ...catalogue, fetched_at: '2026-12-06T12:00:00.000Z' } },
+    'POST /api/me/providers/9/listed-models': { body: { models: [{ id: 'fresh', name: 'fresh' }] } },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="providers" />)
+  await screen.findByText('Gateway')
+  chooseFromMenu('More actions for Gateway', 'Edit')
+  const d = dialog()
+  const small = await d.findByRole('checkbox', { name: /alpha\/small/ })
+  expect((small as HTMLInputElement).checked).toBe(true)
+  fireEvent.click(small)
+  expect((d.getByLabelText(/^Models/) as HTMLTextAreaElement).value).toBe('')
+
+  fireEvent.click(d.getByRole('button', { name: 'Refresh' }))
+  await d.findByRole('checkbox', { name: /fresh/ })
+  const refresh = calls.find((c) => c.method === 'POST' && c.path === '/api/me/providers/9/listed-models')
+  expect(refresh?.body).toBeUndefined()
+  expect(calls.some((c) => c.path === '/api/me/providers/listed-models')).toBe(false)
+})
+
+test('an endpoint that refuses the key says so, and the typed IDs still work', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/providers': { body: { providers: [] } },
+    'GET /api/me/providers': { body: { providers: [] } },
+    'POST /api/me/providers/listed-models': {
+      status: 502,
+      body: { error: 'x', code: 'endpoint_key_refused', params: { status: 401 } },
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="providers" />)
+  const d = await addOwnAccount()
+  expect((d.getByRole('button', { name: 'Find models' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(d.getByLabelText(/^Base URL/), { target: { value: 'https://llm.example.com/v1' } })
+  fireEvent.click(d.getByRole('button', { name: 'Find models' }))
+  expect(await d.findByText('The endpoint answered 401: check the API key.')).toBeTruthy()
+  expect(d.getByLabelText(/^Models/)).toBeTruthy()
+})
+
+test('a list belongs to the address and key it was asked with, even when it answers after they changed', async () => {
+  let answer!: (reply: { body: ProviderModelList }) => void
+  fakeFetch({
+    'GET /api/workspaces/1/providers': { body: { providers: [] } },
+    'GET /api/me/providers': { body: { providers: [] } },
+    'POST /api/me/providers/listed-models': () =>
+      new Promise<{ body: ProviderModelList }>((resolve) => {
+        answer = resolve
+      }),
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="providers" />)
+  const d = await addOwnAccount()
+  const url = d.getByLabelText(/^Base URL/)
+  fireEvent.change(url, { target: { value: 'https://a.example.com/v1' } })
+  fireEvent.click(d.getByRole('button', { name: 'Find models' }))
+  fireEvent.change(url, { target: { value: 'https://b.example.com/v1' } })
+  answer({ body: catalogue })
+  await waitFor(() =>
+    expect((d.getByRole('button', { name: 'Find models' }) as HTMLButtonElement).disabled).toBe(false),
+  )
+  expect(d.queryByRole('checkbox', { name: /zeta\/big/ })).toBeNull()
+
+  fireEvent.change(url, { target: { value: 'https://a.example.com/v1' } })
+  expect(await d.findByRole('checkbox', { name: /zeta\/big/ })).toBeTruthy()
+  fireEvent.change(d.getByLabelText(/^API key/), { target: { value: key } })
+  expect(d.queryByRole('checkbox', { name: /zeta\/big/ })).toBeNull()
+})
+
+test('an endpoint that lists no model says so', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/providers': { body: { providers: [] } },
+    'GET /api/me/providers': { body: { providers: [] } },
+    'POST /api/me/providers/listed-models': { body: { models: [] } },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="providers" />)
+  const d = await addOwnAccount()
+  fireEvent.change(d.getByLabelText(/^Base URL/), { target: { value: 'https://llm.example.com/v1' } })
+  fireEvent.click(d.getByRole('button', { name: 'Find models' }))
+  await waitFor(() => expect(d.getByRole('status').textContent).toContain('The endpoint lists 0 models.'))
+  expect(d.getByRole('button', { name: 'Refresh' })).toBeTruthy()
+})
+
+test('a ticked model keeps what the endpoint said of it when a later Refresh leaves it out', async () => {
+  let lists = [catalogue, { models: [{ id: 'alpha/small', name: 'alpha/small' }] }]
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/providers': { body: { providers: [] } },
+    'GET /api/me/providers': { body: { providers: [] } },
+    'POST /api/me/providers/listed-models': () => {
+      const [first, ...rest] = lists
+      lists = rest
+      return { body: first }
+    },
+    'POST /api/me/providers': { status: 201, body: saved },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="providers" />)
+  const d = await addOwnAccount()
+  fireEvent.change(d.getByLabelText(/^Name/), { target: { value: 'gateway' } })
+  fireEvent.change(d.getByLabelText(/^Base URL/), { target: { value: 'https://llm.example.com/v1' } })
+  fireEvent.click(d.getByRole('button', { name: 'Find models' }))
+  fireEvent.click(await d.findByRole('checkbox', { name: /zeta\/big/ }))
+  fireEvent.click(d.getByRole('button', { name: 'Refresh' }))
+  await waitFor(() => expect(d.queryByRole('checkbox', { name: /zeta\/big/ })).toBeNull())
+  fireEvent.click(d.getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/me/providers')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST' && c.path === '/api/me/providers')?.body).toMatchObject({
+    models: [{ id: 'zeta/big', name: 'Zeta: Big', context_window: 200000, max_tokens: 32768 }],
+  })
+})

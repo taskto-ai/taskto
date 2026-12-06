@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/knowledge"
 )
 
 type Group string
@@ -18,6 +19,19 @@ const (
 	GroupHost    Group = "host"
 )
 
+const maxScreenBytes = knowledge.MaxLimit
+
+var liveSettings = strings.Fields(`workspace_creation push_contact kb_max_file_size kb_large_file_size kb_max_repo_size
+	kb_max_unversioned_size storage_quota_workspace storage_quota_user smtp_host smtp_port smtp_security smtp_from
+	smtp_username smtp_egress smtp_password`)
+
+var screenSettings = append(slices.Clone(liveSettings), "search_vector_cache", "public_url")
+
+var knowledgeSizeSettings = strings.Fields(`kb_max_file_size kb_large_file_size kb_max_repo_size kb_max_unversioned_size`)
+
+var sizeSettings = append(slices.Clone(knowledgeSizeSettings), strings.Fields(`storage_quota_workspace storage_quota_user
+	search_vector_cache`)...)
+
 type Descriptor struct {
 	Name            string
 	Flag            string
@@ -27,6 +41,7 @@ type Descriptor struct {
 	Closed          bool
 	Bootstrap       bool
 	Editable        bool
+	Guarded         bool
 	RestartRequired bool
 	ScreenOnly      bool
 	PinnedWith      string
@@ -48,6 +63,8 @@ var closedValues = strings.Fields(`smtp_port smtp_security workspace_creation di
 	kb_max_repo_size kb_max_unversioned_size storage_quota_workspace storage_quota_user account_deletion_days search_vector_cache
 	audit_retention app_deleted_retention paired_computers dictation_local speech_local`)
 
+var guardedValues = strings.Fields(`trusted_proxies provider_egress_workspace provider_egress_personal integration_egress`)
+
 func isBootstrap(flag string) bool {
 	switch flag {
 	case "addr", "data-dir", "insecure-cookies", "unsafe-privileged-agents", "addons-dir", "config", "dictation-cache", "speech-cache":
@@ -60,11 +77,6 @@ func isBootstrap(flag string) bool {
 	}
 	return strings.HasPrefix(flag, "update-") && strings.HasSuffix(flag, "-dir")
 }
-
-var (
-	editableNames = strings.Fields(`public_url smtp_host smtp_port smtp_security smtp_from smtp_username smtp_egress smtp_password`)
-	liveNames     = strings.Fields(`smtp_host smtp_port smtp_security smtp_from smtp_username smtp_egress smtp_password`)
-)
 
 func Registry() []Descriptor {
 	groups := map[string]Group{}
@@ -83,11 +95,12 @@ func Registry() []Descriptor {
 		if !ok {
 			group = GroupHost
 		}
-		boot := isBootstrap(c.Flag)
-		out = append(out, Descriptor{
-			Name: name, Flag: c.Flag, Env: c.Env, Group: group, Bootstrap: boot, Closed: slices.Contains(closedValues, name),
-			Editable: !boot && slices.Contains(editableNames, name), RestartRequired: !slices.Contains(liveNames, name),
-		})
+		d := Descriptor{Name: name, Flag: c.Flag, Env: c.Env, Group: group, Bootstrap: isBootstrap(c.Flag),
+			Closed: slices.Contains(closedValues, name), Editable: slices.Contains(screenSettings, name), RestartRequired: !slices.Contains(liveSettings, name)}
+		if slices.Contains(guardedValues, name) {
+			d.Editable, d.Guarded = true, true
+		}
+		out = append(out, d)
 	}
 	return append(out, Descriptor{
 		Name: smtpPassword, Group: GroupEmail, Secret: true, ScreenOnly: true, PinnedWith: "smtp-password-file",

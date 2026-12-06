@@ -230,7 +230,7 @@ export function Palette({
   const shownError = actionError ?? search.error
 
   return (
-    <Dialog open onClose={close} size="md" title={<VisuallyHidden>{t('palette.title')}</VisuallyHidden>}>
+    <Dialog open bare onClose={close} size="md" title={<VisuallyHidden>{t('palette.title')}</VisuallyHidden>}>
       <div className="palette">
         <Input
           role="combobox"
@@ -242,6 +242,7 @@ export function Palette({
           placeholder={t('palette.placeholder')}
           value={query}
           maxLength={500}
+          className="palette-input"
           data-autofocus
           autoCapitalize="off"
           autoCorrect="off"
@@ -356,7 +357,7 @@ function buildEntries(
   for (const app of results.places.apps ?? []) entries.push(appEntry(workspace, app, label))
   for (const board of results.places.boards ?? []) entries.push(boardEntry(workspace, board, label))
   for (const space of listedSpaces(results, spaces, query, privateLabel)) entries.push(spaceEntry(workspace, space))
-  for (const doc of results.docs ?? []) entries.push(docEntry(workspace, doc, label))
+  for (const doc of results.docs ?? []) entries.push(docEntry(t, workspace, doc, label))
   for (const card of results.cards ?? []) entries.push(cardEntry(workspace, card, label))
   for (const record of results.records ?? []) entries.push(recordEntry(workspace, record, label))
   for (const conversation of results.conversations ?? []) entries.push(conversationEntry(t, workspace, conversation))
@@ -397,12 +398,19 @@ function spaceEntry(workspace: number, space: SearchPlaceSpace): Entry {
   }
 }
 
-function docEntry(workspace: number, doc: SearchResult, label: (id: number, name: string) => string): Entry {
+function docEntry(
+  t: ReturnType<typeof useT>,
+  workspace: number,
+  doc: SearchResult,
+  label: (id: number, name: string) => string,
+): Entry {
+  const title = doc.title || doc.path
+  const space = label(doc.space_id, doc.space_name)
   return {
     id: `doc:${doc.space_id}:${doc.path}`,
     group: 'documents',
-    title: doc.title || doc.path,
-    detail: label(doc.space_id, doc.space_name),
+    title,
+    detail: title === doc.path ? space : t('palette.documentDetail', { space, path: doc.path }),
     path: routePath({ workspace, section: 'knowledge', item: documentItem(doc.space_id, doc.path) }),
     icon: 'file',
     snippet: doc.snippet,

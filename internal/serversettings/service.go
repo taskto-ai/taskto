@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -54,7 +55,9 @@ type Service struct {
 	descs []Descriptor
 	now   func() time.Time
 
-	applyMu sync.Mutex
+	accounts *auth.Service
+	apply    chan struct{}
+	subs     []func(config.Config)
 
 	mu             sync.RWMutex
 	running        config.Config
@@ -74,8 +77,20 @@ func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Ser
 		opts.Now = time.Now
 	}
 	host = host.Clone()
-	return &Service{db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now,
+	return &Service{apply: make(chan struct{}, 1), db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now,
 		running: host.Clone(), runningSecrets: map[string][]byte{}}, nil
+}
+
+func (s *Service) Subscribe(f func(config.Config)) {
+	s.apply <- struct{}{}
+	defer func() { <-s.apply }()
+	s.subs = append(s.subs, f)
+}
+
+func (s *Service) publish(cfg config.Config) {
+	for _, f := range s.subs {
+		f(cfg.Clone())
+	}
 }
 
 type row struct {
@@ -164,10 +179,28 @@ func (s *Service) build(rows map[string]row) state {
 	st.cfg.SMTPPasswordSaved = st.applied[smtpPassword]
 	if err := config.Validate(&st.cfg); err != nil {
 		st.invalid = err
-		for name := range st.applied {
-			st.ignored[name] = true
+		return s.keepGuarded(st, rows)
+	}
+	return st
+}
+
+func (s *Service) keepGuarded(failed state, rows map[string]row) state {
+	st := state{cfg: s.host.Clone(), applied: map[string]bool{}, ignored: failed.ignored, secrets: map[string]Secret{}, invalid: failed.invalid}
+	for _, d := range s.descs {
+		if !failed.applied[d.Name] {
+			continue
 		}
-		st.cfg, st.applied, st.secrets = s.host.Clone(), map[string]bool{}, map[string]Secret{}
+		if !d.Guarded || d.Secret {
+			st.ignored[d.Name] = true
+			continue
+		}
+		next := st.cfg.Clone()
+		if next.Set(d.Flag, *rows[d.Name].value) == nil && config.Validate(&next) == nil {
+			st.cfg = next
+			st.applied[d.Name] = true
+			continue
+		}
+		st.ignored[d.Name] = true
 	}
 	return st
 }

@@ -27,7 +27,8 @@ func (s *Service) handleUsage(w http.ResponseWriter, r *http.Request) {
 func (s *Service) handleMine(w http.ResponseWriter, r *http.Request) {
 	m, _ := auth.MembershipFrom(r.Context())
 	u, _ := auth.UserFrom(r.Context())
-	space, ok, err := s.Mine(r.Context(), m.WorkspaceID, u.ID)
+	lim := s.Limits()
+	space, ok, err := s.mine(r.Context(), m.WorkspaceID, u.ID, lim)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -35,7 +36,7 @@ func (s *Service) handleMine(w http.ResponseWriter, r *http.Request) {
 	reply := struct {
 		Quota Limits      `json:"quota"`
 		Space *SpaceUsage `json:"space"`
-	}{Quota: s.limits}
+	}{Quota: lim}
 	if ok {
 		reply.Space = &space
 	}

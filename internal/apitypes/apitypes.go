@@ -19,6 +19,7 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/search"
@@ -42,6 +43,7 @@ func Roots() []Root {
 	return []Root{
 		root[speech.Status]("SpeechStatus"),
 		root[serversettings.List]("ServerSettings"),
+		root[serversettings.Preview]("ServerSettingsProxyPreview"),
 		root[auth.Me]("Me"),
 		root[auth.Membership]("Workspace"),
 		root[auth.Member]("Member"),
@@ -73,6 +75,7 @@ func Roots() []Root {
 		root[conversations.SubmissionReply]("SubmissionReply"),
 		root[conversations.ReplyLocator]("ReplyLocator"),
 		root[conversations.ContinueModels]("ContinueModels"),
+		root[providers.ModelList]("ProviderModelList"),
 		root[conversations.NoteReply]("NoteReply"),
 		root[cliaccounts.SwitchingState]("SwitchingState"),
 		root[cliaccounts.Account]("CLIAccount"),

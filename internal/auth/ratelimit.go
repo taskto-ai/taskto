@@ -51,14 +51,14 @@ func (s *Service) clientIP(r *http.Request) string {
 	if !addr.IsValid() {
 		return host
 	}
-	if addr.Is6() {
-		prefix, _ := addr.Prefix(64)
-		return prefix.String()
-	}
-	return addr.String()
+	return limitKeyOf(addr)
 }
 
 func (s *Service) client(r *http.Request) (addr netip.Addr, host string) {
+	return clientUnder(r, s.opts.TrustedProxies)
+}
+
+func clientUnder(r *http.Request, trusted []netip.Prefix) (addr netip.Addr, host string) {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
@@ -68,10 +68,69 @@ func (s *Service) client(r *http.Request) (addr netip.Addr, host string) {
 		return netip.Addr{}, host
 	}
 	addr = addr.WithZone("").Unmap()
-	if s.trustedProxy(addr) {
-		addr = s.forwardedClient(r.Header.Values("X-Forwarded-For"), addr)
+	if trustedBy(trusted, addr) {
+		addr = forwardedClient(trusted, r.Header.Values("X-Forwarded-For"), addr)
 	}
 	return addr, host
+}
+
+type ClientRead struct {
+	Peer        string
+	Address     string
+	LimitKey    string
+	PeerTrusted bool
+	ChainRead   bool
+	ChainClean  bool
+}
+
+func ReadClient(r *http.Request, trusted []netip.Prefix) ClientRead {
+	addr, host := clientUnder(r, trusted)
+	out := ClientRead{Peer: host, Address: host, LimitKey: host}
+	if !addr.IsValid() {
+		return out
+	}
+	out.Address = addr.String()
+	out.LimitKey = limitKeyOf(addr)
+	peer, err := netip.ParseAddr(host)
+	if err != nil {
+		return out
+	}
+	peer = peer.WithZone("").Unmap()
+	out.PeerTrusted = trustedBy(trusted, peer)
+	out.ChainRead = out.PeerTrusted && addr != peer
+	out.ChainClean = out.PeerTrusted && chainClean(trusted, r.Header.Values("X-Forwarded-For"))
+	return out
+}
+
+func (s *Service) ReadClientNow(r *http.Request) ClientRead {
+	return ReadClient(r, s.opts.TrustedProxies)
+}
+
+func limitKeyOf(addr netip.Addr) string {
+	if addr.Is6() {
+		prefix, _ := addr.Prefix(64)
+		return prefix.String()
+	}
+	return addr.String()
+}
+
+func chainClean(trusted []netip.Prefix, headers []string) bool {
+	if len(headers) == 0 {
+		return false
+	}
+	for i := len(headers) - 1; i >= 0; i-- {
+		entries := strings.Split(headers[i], ",")
+		for j := len(entries) - 1; j >= 0; j-- {
+			addr, ok := forwardedAddr(entries[j])
+			if !ok {
+				return false
+			}
+			if !trustedBy(trusted, addr) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *Service) ClientAddr(next http.Handler) http.Handler {
@@ -84,8 +143,8 @@ func (s *Service) ClientAddr(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Service) trustedProxy(addr netip.Addr) bool {
-	for _, p := range s.opts.TrustedProxies {
+func trustedBy(trusted []netip.Prefix, addr netip.Addr) bool {
+	for _, p := range trusted {
 		if p.Contains(addr) {
 			return true
 		}
@@ -93,7 +152,7 @@ func (s *Service) trustedProxy(addr netip.Addr) bool {
 	return false
 }
 
-func (s *Service) forwardedClient(headers []string, peer netip.Addr) netip.Addr {
+func forwardedClient(trusted []netip.Prefix, headers []string, peer netip.Addr) netip.Addr {
 	client := peer
 	for i := len(headers) - 1; i >= 0; i-- {
 		entries := strings.Split(headers[i], ",")
@@ -103,7 +162,7 @@ func (s *Service) forwardedClient(headers []string, peer netip.Addr) netip.Addr 
 				return client
 			}
 			client = addr
-			if !s.trustedProxy(addr) {
+			if !trustedBy(trusted, addr) {
 				return client
 			}
 		}

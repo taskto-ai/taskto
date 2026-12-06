@@ -40,6 +40,7 @@ export type Contract = [
   Is<Check<Gen.SendReply, Api.SendReply>>,
   Is<Check<Gen.SubmissionReply, Api.SubmissionReply>>,
   Is<Check<Gen.ContinueModels, Api.ContinueModels>>,
+  Is<Check<Gen.ProviderModelList, Api.ProviderModelList>>,
   Is<Check<Gen.NotificationItem, Notifications.NotificationItem>>,
   Is<Check<Gen.NotificationList, Notifications.NotificationList>>,
   Is<Check<Gen.App, Api.App>>,
@@ -103,6 +104,7 @@ export type Contract = [
   Is<Check<Gen.UpdateReport, Api.UpdateStatus>>,
   Is<Check<Gen.UpdateRequested, Api.UpdateRequested>>,
   Is<Check<Gen.ServerSettings, Api.ServerSettings>>,
+  Is<Check<Gen.ServerSettingsProxyPreview, Api.ServerSettingsProxyPreview>>,
   Is<Check<Gen.CLIWorkerStatus, Api.CLIWorkerStatus>>,
   Is<Check<Gen.CLIAccount, Api.CliAccount>>,
 ]

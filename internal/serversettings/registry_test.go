@@ -11,8 +11,8 @@ import (
 	"taskto.ai/taskto/internal/config"
 )
 
-func TestTheRegistryHasEverySettingOfTheHostAndOnlyTheSwitchedOnGroupsEditable(t *testing.T) {
-	switchedOn := strings.Fields(`public_url smtp_host smtp_port smtp_security smtp_from smtp_username smtp_egress smtp_password`)
+func TestTheRegistryHasEverySettingOfTheHostAndOnlyTheSwitchedOnOnesAreEditable(t *testing.T) {
+	emailAndAddress := strings.Fields(`public_url smtp_host smtp_port smtp_security smtp_from smtp_username smtp_egress smtp_password`)
 	live := strings.Fields(`smtp_host smtp_port smtp_security smtp_from smtp_username smtp_egress smtp_password`)
 	var names []string
 	for _, d := range Registry() {
@@ -20,11 +20,18 @@ func TestTheRegistryHasEverySettingOfTheHostAndOnlyTheSwitchedOnGroupsEditable(t
 		if d.Group == "" {
 			t.Errorf("%s has no group", d.Name)
 		}
-		if d.Editable != slices.Contains(switchedOn, d.Name) {
-			t.Errorf("%s: editable is %v, the switched-on groups are %v", d.Name, d.Editable, switchedOn)
+		guarded := slices.Contains(guardedValues, d.Name)
+		if d.Editable != (slices.Contains(screenSettings, d.Name) || guarded) {
+			t.Errorf("%s is editable = %v, but the lists of switched-on settings say otherwise", d.Name, d.Editable)
 		}
-		if d.RestartRequired == slices.Contains(live, d.Name) {
-			t.Errorf("%s: restart_required is %v, the live settings are %v", d.Name, d.RestartRequired, live)
+		if d.Guarded != guarded {
+			t.Errorf("%s: guarded %v, but the list of guarded settings says %v", d.Name, d.Guarded, guarded)
+		}
+		if d.Editable && d.RestartRequired == slices.Contains(liveSettings, d.Name) {
+			t.Errorf("%s: restart_required %v disagrees with the list of live settings", d.Name, d.RestartRequired)
+		}
+		if slices.Contains(emailAndAddress, d.Name) && (!d.Editable || d.Guarded || d.RestartRequired == slices.Contains(live, d.Name)) {
+			t.Errorf("%s: editable %v, guarded %v, restart_required %v, the live email settings are %v", d.Name, d.Editable, d.Guarded, d.RestartRequired, live)
 		}
 	}
 	var want []string

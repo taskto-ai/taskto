@@ -368,6 +368,54 @@ describe('Table that is wider than its place', () => {
     expect(screen.queryByRole('region')).toBeNull()
     vi.unstubAllGlobals()
   })
+
+  test('says on which side more columns wait, and nothing when it fits', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    )
+    let width = 900
+    let left = 0
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(() => width)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 320)
+    vi.spyOn(HTMLElement.prototype, 'scrollLeft', 'get').mockImplementation(() => left)
+    render(
+      <Table
+        caption="Members"
+        rows={[{ id: 1 }]}
+        rowKey={(r) => r.id}
+        columns={[{ key: 'a', header: 'Person', cell: () => 'Ana' }]}
+      />,
+    )
+    const region = screen.getByRole('region', { name: 'Members' })
+    expect(region.getAttribute('data-more')).toBe('end')
+    left = 200
+    act(() => {
+      region.dispatchEvent(new Event('scroll'))
+    })
+    expect(region.getAttribute('data-more')).toBe('both')
+    left = 580
+    act(() => {
+      region.dispatchEvent(new Event('scroll'))
+    })
+    expect(region.getAttribute('data-more')).toBe('start')
+    left = -580
+    act(() => {
+      region.dispatchEvent(new Event('scroll'))
+    })
+    expect(region.getAttribute('data-more')).toBe('start')
+    width = 300
+    left = 0
+    act(() => {
+      region.dispatchEvent(new Event('scroll'))
+    })
+    expect(region.hasAttribute('data-more')).toBe(false)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
 })
 
 describe('Notice that is part of the page', () => {

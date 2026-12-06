@@ -184,6 +184,44 @@ test('a refusal is said in the person’s language and keeps the form open', asy
   expect(screen.getByRole('dialog', { name: 'New skill' })).toBeTruthy()
 })
 
+async function fillNewSkill(name: string) {
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'New skill' }))
+  const dialog = await screen.findByRole('dialog', { name: 'New skill' })
+  fireEvent.change(within(dialog).getByLabelText(/Title/), { target: { value: 'T' } })
+  fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: name } })
+  fireEvent.change(within(dialog).getByLabelText(/When to use it/), { target: { value: 'D' } })
+  fireEvent.change(within(dialog).getByLabelText(/Instructions/), { target: { value: 'B' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add skill' }))
+  return dialog
+}
+
+test('a refused name is said at the name field, which is marked, described and focused', async () => {
+  world({
+    'POST /api/me/workspaces/1/skills': {
+      status: 400,
+      body: { error: 'bad name', code: 'skill_name_invalid' },
+    },
+  })
+  const dialog = await fillNewSkill('Bad Name!!')
+  const message = await within(dialog).findByText(/starts with a lowercase letter/)
+  const name = within(dialog).getByLabelText(/^Name/)
+  expect(name.getAttribute('aria-invalid')).toBe('true')
+  expect(name.getAttribute('aria-describedby')?.split(' ')).toContain(message.closest('p')?.id)
+  expect(document.activeElement).toBe(name)
+  expect(within(dialog).getAllByText(/starts with a lowercase letter/)).toHaveLength(1)
+  expect(within(dialog).getByLabelText(/Title/).getAttribute('aria-invalid')).toBeNull()
+})
+
+test('a refusal that belongs to no field stays an alert and marks no field', async () => {
+  world({
+    'POST /api/me/workspaces/1/skills': { status: 403, body: { error: 'no', code: 'forbidden' } },
+  })
+  const dialog = await fillNewSkill('closing')
+  await waitFor(() => expect(dialog.querySelector('.ui-notice[data-tone="danger"]')).toBeTruthy())
+  expect(dialog.querySelector('[aria-invalid="true"]')).toBeNull()
+})
+
 test('editing sends only what changed, and a form left as it was sends nothing', async () => {
   const calls = world({
     'PATCH /api/workspaces/1/spaces/11/skills/2': { body: skill(2, 'team-way', { scope: 'space', space_id: 11 }) },

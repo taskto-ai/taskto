@@ -11,17 +11,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/audit/audittest"
-	"taskto.ai/taskto/internal/config"
 )
-
-func (w *world) production(cfg config.Config) *Service {
-	w.t.Helper()
-	s, err := New(w.db, w.key, cfg, Options{Now: func() time.Time { return time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC) }})
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	return s
-}
 
 func smtpSettings(pairs ...string) []Change {
 	var out []Change

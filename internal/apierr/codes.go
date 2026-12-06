@@ -316,6 +316,7 @@ const (
 	CodeEndpointKeyRefused         Code = "endpoint_key_refused"
 	CodeEndpointStatus             Code = "endpoint_status"
 	CodeEndpointNoModels           Code = "endpoint_no_models"
+	CodeProviderModelsRateLimited  Code = "provider_models_rate_limited"
 
 	CodeEgressRefused Code = "egress_refused"
 
@@ -440,6 +441,7 @@ const (
 	CodeServerSettingNotEditable       Code = "server_setting_not_editable"
 	CodeServerSettingPinned            Code = "server_setting_pinned"
 	CodeServerSettingInvalid           Code = "server_setting_invalid"
+	CodeServerSettingConfirmation      Code = "server_setting_confirmation"
 	CodeFilesNotConnected              Code = "files_not_connected"
 	CodeFilesItemNotFound              Code = "files_item_not_found"
 	CodeFilesTooLarge                  Code = "files_too_large"

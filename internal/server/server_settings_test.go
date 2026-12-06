@@ -10,10 +10,17 @@ import (
 	"strings"
 	"testing"
 
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/serversettings"
 )
+
+type noFiles struct{}
+
+func (noFiles) Usage(access.Space) (int64, int64, error) { return 0, 0, nil }
 
 func settingsStack(t *testing.T, args []string) (*stack, *serversettings.Service) {
 	t.Helper()
@@ -22,15 +29,25 @@ func settingsStack(t *testing.T, args []string) (*stack, *serversettings.Service
 
 func settingsStackWith(t *testing.T, args []string, editable ...string) (*stack, *serversettings.Service) {
 	t.Helper()
-	return settingsStackOf(t, args, false, editable...)
+	return settingsStackBound(t, args, func(descs []serversettings.Descriptor) {
+		for i := range descs {
+			descs[i].Editable = descs[i].Guarded || slices.Contains(editable, descs[i].Name)
+			descs[i].RestartRequired = !strings.HasPrefix(descs[i].Name, "smtp_")
+		}
+	}, false, serversettings.Descriptor{Name: "test_secret", Group: serversettings.GroupEmail, Secret: true, ScreenOnly: true, Editable: true, RestartRequired: true})
 }
 
 func productionSettingsStack(t *testing.T, args []string) (*stack, *serversettings.Service) {
 	t.Helper()
-	return settingsStackOf(t, args, true)
+	return settingsStackFrom(t, args, func([]serversettings.Descriptor) {})
 }
 
-func settingsStackOf(t *testing.T, args []string, production bool, editable ...string) (*stack, *serversettings.Service) {
+func settingsStackFrom(t *testing.T, args []string, mutate func([]serversettings.Descriptor)) (*stack, *serversettings.Service) {
+	t.Helper()
+	return settingsStackBound(t, args, mutate, false)
+}
+
+func settingsStackBound(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, extra ...serversettings.Descriptor) (*stack, *serversettings.Service) {
 	t.Helper()
 	var svc *serversettings.Service
 	s := newStackDB(t, func(o *Options, sqlDB *sql.DB) {
@@ -39,23 +56,27 @@ func settingsStackOf(t *testing.T, args []string, production bool, editable ...s
 		if err != nil {
 			t.Fatal(err)
 		}
+		o.Auth.Key = key
 		host, err := config.Load(args, func(string) string { return "" }, io.Discard)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var descs []serversettings.Descriptor
-		if !production {
-			descs = serversettings.Registry()
-			for i := range descs {
-				descs[i].Editable = slices.Contains(editable, descs[i].Name)
-			}
-			descs = append(descs, serversettings.Descriptor{Name: "test_secret", Group: serversettings.GroupEmail, Secret: true, ScreenOnly: true, Editable: true, RestartRequired: true})
-		}
+		descs := serversettings.Registry()
+		mutate(descs)
+		descs = append(descs, extra...)
 		svc, err = serversettings.New(sqlDB, key, host, serversettings.Options{Descriptors: descs})
 		if err != nil {
 			t.Fatal(err)
 		}
 		o.ServerSettings = svc
+		o.Quota = quota.New(sqlDB, quota.Limits{}, noFiles{})
+		o.AccountsReady = func(accounts *auth.Service) {
+			consumers := serversettings.Consumers{Quota: o.Quota}
+			if bindAccounts {
+				consumers.Accounts = accounts
+			}
+			svc.BindLive(consumers)
+		}
 	})
 	return s, svc
 }

@@ -31,6 +31,55 @@ export function keepLabelsLinked(root: HTMLElement): () => void {
   return () => observer.disconnect()
 }
 
+function describedBy(el: HTMLElement, id: string): () => void {
+  const before = el.getAttribute('aria-describedby')
+  el.setAttribute('aria-describedby', before ? `${before} ${id}` : id)
+  return () => {
+    if (before === null) el.removeAttribute('aria-describedby')
+    else el.setAttribute('aria-describedby', before)
+  }
+}
+
+export function markInvalid(root: ParentNode, label: string, errorId: string): () => void {
+  const named = [...root.querySelectorAll<HTMLElement>('label, legend')].filter(
+    (el) => el.textContent?.trim() === label,
+  )
+  if (named.length !== 1) return () => {}
+  const [only] = named
+  const targets: HTMLElement[] = []
+  if (only.tagName === 'LEGEND') {
+    const group = only.closest('fieldset')
+    if (group) targets.push(group)
+  } else {
+    const native = (only as HTMLLabelElement).control
+    for (const control of root.querySelectorAll<HTMLElement>(CONTROLS)) {
+      const linked = control.getAttribute('aria-labelledby')?.split(' ').includes(only.id) === true
+      if (linked || control === native) targets.push(control)
+    }
+    for (const group of root.querySelectorAll<HTMLElement>('.a2ui-choice-picker')) {
+      if (group.getAttribute('aria-labelledby')?.split(' ').includes(only.id)) targets.push(group)
+    }
+  }
+  const undo: (() => void)[] = []
+  for (const target of targets) {
+    const restore = describedBy(target, errorId)
+    if (target.tagName === 'FIELDSET' || target.classList.contains('a2ui-choice-picker')) {
+      undo.push(restore)
+      continue
+    }
+    const before = target.getAttribute('aria-invalid')
+    target.setAttribute('aria-invalid', 'true')
+    undo.push(() => {
+      restore()
+      if (before === null) target.removeAttribute('aria-invalid')
+      else target.setAttribute('aria-invalid', before)
+    })
+  }
+  return () => {
+    for (const done of undo) done()
+  }
+}
+
 export function fieldLabels(
   components: Iterable<[string, { type?: string; properties: Record<string, unknown> }]>,
   read: (path: string) => unknown,

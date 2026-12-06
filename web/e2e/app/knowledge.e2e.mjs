@@ -419,3 +419,201 @@ scenario(
   },
   { touch: true },
 )
+
+scenario(
+  'on a 320px phone the editor’s save-conflict notice keeps both of its buttons inside the screen',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const doc = `/api/workspaces/1/spaces/${space.id}/docs/notes/plan.md`
+    await api(context, 'PUT', doc, { content: '# Plan\n\nFirst version of the plan.' })
+
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.goto('/w/1/knowledge')
+    const tree = page.getByRole('list', { name: 'Documents' })
+    await tree.getByRole('button', { name: /^notes/ }).click()
+    await tree.getByRole('button', { name: /^plan\.md/ }).click()
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    const editor = page.getByLabel('Edit the document')
+    await editor.getByLabel('Text').fill('# Plan\n\nMy version of the plan.')
+
+    const current = await api(context, 'GET', doc)
+    await api(context, 'PUT', doc, { content: '# Plan\n\nTheir version.', base_version: current.version })
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+
+    const overwrite = page.getByRole('button', { name: 'Overwrite with mine' })
+    await overwrite.waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const edges = await page.evaluate(() =>
+      [...document.querySelectorAll('.ui-notice, .ui-notice button')].map((el) => {
+        const r = el.getBoundingClientRect()
+        return { name: el.textContent.trim().slice(0, 20), left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+      }),
+    )
+    assert.ok(edges.length >= 3, `the notice and its two buttons were expected: ${JSON.stringify(edges)}`)
+    for (const edge of edges) {
+      assert.ok(edge.left >= 0 && edge.right <= 320 + 0.5, `${edge.name} leaves the screen: ${JSON.stringify(edge)}`)
+      assert.ok(
+        edge.top >= 0 && edge.bottom <= 800 + 0.5,
+        `${edge.name} is below or above the screen before any scrolling: ${JSON.stringify(edge)}`,
+      )
+    }
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px`)
+  },
+  { touch: true },
+)
+
+async function createPlan(s) {
+  const { page } = s
+  await setUp(s)
+  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page.getByText('No documents in this space yet.').waitFor()
+  await page.getByRole('button', { name: 'New', exact: true }).first().click()
+  await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByLabel('Edit the document').getByLabel('Text').fill('# Plan\n\nFirst version of the plan.')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByText('First version of the plan.').waitFor()
+}
+
+async function openPlanEditor(page) {
+  const tree = page.getByRole('list', { name: 'Documents' })
+  await tree.getByRole('button', { name: /^notes/ }).click()
+  await tree.getByRole('button', { name: /^plan\.md/ }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  return page.getByLabel('Edit the document')
+}
+
+scenario(
+  'on a phone the editor’s Save and Cancel stay inside the screen and the list keeps the page gutter',
+  async (s) => {
+    const { page } = s
+    await createPlan(s)
+
+    await page.setViewportSize({ width: 390, height: 664 })
+    await page.goto('/w/1/knowledge')
+    const gutter = 16
+    const width = 390
+    for (const control of [
+      page.getByRole('heading', { name: 'Knowledge base' }),
+      page.getByRole('button', { name: 'New', exact: true }).first(),
+      page.getByRole('searchbox').first(),
+    ]) {
+      const box = await control.boundingBox()
+      assert.ok(box, 'a control of the document list has no box')
+      assert.ok(box.x >= gutter - 0.5, `a control of the list starts ${box.x}px from the edge, not ${gutter}`)
+      assert.ok(
+        box.x + box.width <= width - gutter + 0.5,
+        `a control of the list ends ${width - box.x - box.width}px from the edge, not ${gutter}`,
+      )
+    }
+    for (const start of [page.getByRole('heading', { name: 'Knowledge base' }), page.getByRole('searchbox').first()]) {
+      const box = await start.boundingBox()
+      assert.ok(
+        Math.abs(box.x - gutter) <= 0.5,
+        `the list's heading or search starts ${box.x}px from the edge, not ${gutter}`,
+      )
+    }
+
+    const editor = await openPlanEditor(page)
+    await editor.getByLabel('Text').fill(Array.from({ length: 80 }, (_, i) => `line ${i}`).join('\n'))
+    const height = page.viewportSize().height
+    for (const name of ['Save', 'Cancel']) {
+      const button = editor.getByRole('button', { name, exact: true })
+      await button.waitFor()
+      const box = await button.boundingBox()
+      assert.ok(box, `${name} has no box`)
+      assert.ok(
+        box.y >= 0 && box.y + box.height <= height + 0.5,
+        `${name} is out of the screen: ${Math.round(box.y + box.height)} of ${height}`,
+      )
+    }
+  },
+  { touch: true },
+)
+
+scenario(
+  'on a phone a save conflict shows beside the pinned Save, inside the screen',
+  async (s) => {
+    const { page, context } = s
+    await createPlan(s)
+
+    await page.setViewportSize({ width: 390, height: 664 })
+    await page.goto('/w/1/knowledge')
+    const editor = await openPlanEditor(page)
+    await editor.getByLabel('Text').fill(Array.from({ length: 80 }, (_, i) => `line ${i}`).join('\n'))
+
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const url = `/api/workspaces/1/spaces/${space.id}/docs/notes/plan.md`
+    const { version } = await api(context, 'GET', url)
+    await api(context, 'PUT', url, { content: '# Plan\n\nSomeone else’s version.', base_version: version })
+
+    await editor.getByRole('button', { name: 'Save', exact: true }).click()
+    const notice = editor.getByText('Someone changed this document since you started editing. Your text is still here.')
+    await notice.waitFor()
+    const height = page.viewportSize().height
+    for (const target of [notice, editor.getByRole('button', { name: 'Overwrite with mine' })]) {
+      const box = await target.boundingBox()
+      assert.ok(box, 'the conflict notice has no box')
+      assert.ok(
+        box.y >= 0 && box.y + box.height <= height + 0.5,
+        `the conflict notice is out of the screen: ${Math.round(box.y + box.height)} of ${height}`,
+      )
+    }
+  },
+  { touch: true },
+)
+
+scenario(
+  'on a phone a failed save shows its error beside the pinned Save, inside the screen',
+  async (s) => {
+    const { page } = s
+    await createPlan(s)
+
+    await page.setViewportSize({ width: 390, height: 664 })
+    await page.goto('/w/1/knowledge')
+    const editor = await openPlanEditor(page)
+    await editor.getByLabel('Text').fill(Array.from({ length: 80 }, (_, i) => `line ${i}`).join('\n'))
+    await page.route('**/docs/notes/plan.md*', (route) =>
+      route.request().method() === 'PUT'
+        ? route.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'internal', code: 'internal' }),
+          })
+        : route.fallback(),
+    )
+
+    await editor.getByRole('button', { name: 'Save', exact: true }).click()
+    const alert = editor.getByRole('alert')
+    await alert.waitFor()
+    const box = await alert.boundingBox()
+    assert.ok(box, 'the error notice has no box')
+    const height = page.viewportSize().height
+    assert.ok(
+      box.y >= 0 && box.y + box.height <= height + 0.5,
+      `the error notice is out of the screen: ${Math.round(box.y + box.height)} of ${height}`,
+    )
+  },
+  { touch: true },
+)
+
+scenario('on a desktop the editor’s action row has no padding of its own', async (s) => {
+  const { page } = s
+  await createPlan(s)
+
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  const editor = page.getByLabel('Edit the document')
+  await editor.getByLabel('Text').waitFor()
+  const save = await editor.getByRole('button', { name: 'Save', exact: true }).boundingBox()
+  const row = await editor.locator('.kb-editor-foot').boundingBox()
+  assert.ok(save && row, 'the action row has no box')
+  assert.ok(
+    Math.abs(row.height - save.height) <= 0.5,
+    `the action row is ${row.height}px tall around a ${save.height}px button`,
+  )
+})

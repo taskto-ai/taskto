@@ -1145,6 +1145,47 @@ func TestThePushContactIsTheVAPIDSubjectAndMustBeValid(t *testing.T) {
 	}
 }
 
+func TestTheNextPushUsesTheContactSetLastAndAClearedOneIsTheDefault(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t, true)
+	d := w.newDevice("phone")
+	w.subscribe(w.bob, d)
+	anywhere := egress.MustParse("any")
+	svc, err := notifications.New(ctx, w.db, access.New(w.db, nil), notifications.Options{
+		Key: w.key, HTTPClient: w.push.Client(), Egress: &anywhere, Contact: "mailto:first@example.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	subjects := func() []string {
+		_, requests := w.pushed(d)
+		var out []string
+		for _, r := range requests {
+			token, _, _ := strings.Cut(strings.TrimPrefix(r.header.Get("Authorization"), "vapid t="), ", k=")
+			raw, err := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var claims struct{ Sub string }
+			if err := json.Unmarshal(raw, &claims); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, claims.Sub)
+		}
+		return out
+	}
+	for i, contact := range []string{"", "mailto:second@example.org", ""} {
+		if i > 0 {
+			svc.SetContact(contact)
+		}
+		w.assign(fmt.Sprintf("Ping %d", i), w.bob)
+		svc.DrainOnce(ctx)
+	}
+	got := subjects()
+	if len(got) != 3 || got[0] != "mailto:first@example.org" || got[1] != "mailto:second@example.org" || got[2] != notifications.DefaultContact {
+		t.Fatalf("the pushes were signed for %v", got)
+	}
+}
+
 func TestDueAndOverdueNotificationsNameTheCardAndDateOnlyWhileItIsReadable(t *testing.T) {
 	w := newWorld(t, true)
 	d := w.newDevice("phone")

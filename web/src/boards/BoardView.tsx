@@ -1,13 +1,15 @@
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
-import { api, type Card, type Space } from '../api'
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { api, type Card, forAccount, type Space } from '../api'
 import { placeholders } from '../byPlace'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameLogin, sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { focusables } from '../ui/layers'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { ArchivedCards } from './ArchivedCards'
 import { BoardColumn } from './BoardColumn'
 import { BoardFilters } from './BoardFilters'
 import { CardView } from './CardView'
@@ -16,6 +18,14 @@ import { type MovedTo, useCardDrag } from './drag'
 import { useToday } from './due'
 import { boardFilter } from './filters'
 import { focusLost } from './focus'
+
+function readArchived(url: string, account = sessionUser()): Promise<Card[]> {
+  const same = sameLogin()
+  const headers = account === null ? undefined : forAccount(account)
+  return api<{ cards: Card[] }>(`${url}?column=archived`, { headers }).then((r) =>
+    same() ? r.cards : readArchived(url, account),
+  )
+}
 
 export function BoardView({
   url,
@@ -35,6 +45,18 @@ export function BoardView({
   notices?: ReactNode
 }) {
   const cards = useLoad(() => api<{ cards: Card[] }>(url).then((r) => r.cards), [url])
+  const [showArchived, setShowArchived] = useState(false)
+  const archivedCards = useLoad(() => (showArchived ? readArchived(url) : Promise.resolve([])), [url, showArchived])
+  const reloadCards = cards.reload
+  const reloadArchived = archivedCards.reload
+  const archivedShown = useRef(showArchived)
+  archivedShown.current = showArchived
+  const reloadAll = useCallback(() => {
+    reloadCards()
+    if (archivedShown.current) reloadArchived()
+  }, [reloadCards, reloadArchived])
+  const visible = showArchived ? archivedCards.data : cards.data
+  const refreshing = (showArchived ? archivedCards.loading : cards.loading) ?? false
   const [open, setOpen] = useState<number | null>(openCard ?? null)
   const [moved, setMoved] = useState<Card | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -59,7 +81,7 @@ export function BoardView({
       setSaid((was) => ({ text: movedText(updated, place), n: was.n + 1 }))
     },
     onError: setError,
-    reload: cards.reload,
+    reload: reloadAll,
   })
   const [label, setLabel] = useState('')
   const [overdueOnly, setOverdueOnly] = useState(false)
@@ -73,20 +95,21 @@ export function BoardView({
 
   useEffect(() => {
     const id = focusCard.current
-    if (id === null || !cards.data) return
+    if (id === null || !visible) return
     const button = document.querySelector<HTMLElement>(`[data-card-open="${id}"]`)
     if (button) {
-      focusCard.current = null
+      if (!refreshing) focusCard.current = null
       if (focusLost()) button.focus()
       return
     }
-    if (open === id || cards.data.some((c) => c.id === id)) return
+    if (open === id || visible.some((c) => c.id === id)) return
     focusCard.current = null
     if (!focusLost()) return
     const column = document.querySelector(`[data-column="${openColumn.current}"]`)
     const board = document.querySelector('.ui-board-columns')
-    ;((column && focusables(column)[0]) ?? (board && focusables(board)[0]))?.focus()
-  }, [cards.data, open])
+    const toggle = document.querySelector<HTMLElement>('[data-archived-toggle]')
+    ;((column && focusables(column)[0]) ?? (board && focusables(board)[0]) ?? toggle)?.focus()
+  }, [visible, open, refreshing])
 
   const shownTile = useRef<number | null>(null)
   useEffect(() => {
@@ -94,12 +117,12 @@ export function BoardView({
       shownTile.current = null
       return
     }
-    if (shownTile.current === open || !cards.data) return
+    if (shownTile.current === open || !visible) return
     const tile = document.querySelector(`[data-card-open="${open}"]`)
     if (!tile) return
     shownTile.current = open
     tile.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [open, cards.data])
+  }, [open, visible])
 
   const [columns, setColumns] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
@@ -139,16 +162,17 @@ export function BoardView({
   return (
     <div className="ui-board" data-drawer={open !== null || undefined}>
       {header(
-        filterable && (
-          <BoardFilters
-            labels={allLabels}
-            label={label}
-            onLabel={setLabel}
-            overdueOnly={overdueOnly}
-            onOverdueOnly={setOverdueOnly}
-          />
-        ),
-        canWrite && (
+        <BoardFilters
+          labels={allLabels}
+          label={label}
+          onLabel={setLabel}
+          overdueOnly={overdueOnly}
+          onOverdueOnly={setOverdueOnly}
+          filterable={filterable}
+          archived={showArchived}
+          onArchived={setShowArchived}
+        />,
+        canWrite && !showArchived && (
           <Button variant="primary" icon="plus" onClick={() => setAdding(COLUMNS[0].id)}>
             {t('boards.addCard')}
           </Button>
@@ -159,31 +183,41 @@ export function BoardView({
       <div role="status" className="ui-board-said">
         <VisuallyHidden key={said.n}>{said.text}</VisuallyHidden>
       </div>
-      <div ref={setColumns} className="ui-board-columns" style={{ '--board-columns': COLUMNS.length } as CSSProperties}>
-        {COLUMNS.map((col) => (
-          <BoardColumn
-            key={col.id}
-            column={col}
-            cards={all.filter((c) => c.column === col.id && shown(c))}
-            all={all}
-            url={url}
-            canWrite={canWrite}
-            open={open}
-            filtering={filtering}
-            today={today}
-            f={f}
-            drag={drag}
-            adding={adding === col.id}
-            onAdding={(on) => setAdding(on ? col.id : null)}
-            onOpen={show}
-            onAdded={(c) => {
-              setAdding((now) => (now === col.id ? null : now))
-              cards.reload()
-              void show(c.id)
-            }}
-          />
-        ))}
-      </div>
+      {showArchived ? (
+        <div className="ui-board-columns" style={{ '--board-columns': 1 } as CSSProperties}>
+          <ArchivedCards cards={archivedCards} open={open} onOpen={show} />
+        </div>
+      ) : (
+        <div
+          ref={setColumns}
+          className="ui-board-columns"
+          style={{ '--board-columns': COLUMNS.length } as CSSProperties}
+        >
+          {COLUMNS.map((col) => (
+            <BoardColumn
+              key={col.id}
+              column={col}
+              cards={all.filter((c) => c.column === col.id && shown(c))}
+              all={all}
+              url={url}
+              canWrite={canWrite}
+              open={open}
+              filtering={filtering}
+              today={today}
+              f={f}
+              drag={drag}
+              adding={adding === col.id}
+              onAdding={(on) => setAdding(on ? col.id : null)}
+              onOpen={show}
+              onAdded={(c) => {
+                setAdding((now) => (now === col.id ? null : now))
+                cards.reload()
+                void show(c.id)
+              }}
+            />
+          ))}
+        </div>
+      )}
       {open && (
         <CardView
           key={open}
@@ -193,7 +227,7 @@ export function BoardView({
           board={all}
           canWrite={canWrite}
           moved={moved?.id === open ? moved : null}
-          onChanged={cards.reload}
+          onChanged={reloadAll}
           onClose={() => {
             focusCard.current = open
             setOpen(null)

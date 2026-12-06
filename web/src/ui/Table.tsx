@@ -29,12 +29,14 @@ export interface TableProps<T> {
 
 export function Table<T>({ caption, showCaption = false, columns, rows, rowKey }: TableProps<T>) {
   const box = useRef<HTMLDivElement>(null)
-  const scrolls = useOverflows(box)
+  const reach = useOverflows(box)
+  const more = reach.start && reach.end ? 'both' : reach.start ? 'start' : reach.end ? 'end' : undefined
   return (
     <div
       ref={box}
       className="ui-table-scroll"
-      {...(scrolls ? { role: 'region', 'aria-label': caption, tabIndex: 0 } : {})}
+      data-more={more}
+      {...(reach.overflows ? { role: 'region', 'aria-label': caption, tabIndex: 0 } : {})}
     >
       <table className="ui-table">
         <caption className={showCaption ? 'ui-table-caption' : 'ui-visually-hidden'}>{caption}</caption>
@@ -101,17 +103,30 @@ function SortButton({ sort, children }: { sort: ColumnSort; children: ReactNode 
   )
 }
 
-function useOverflows(ref: React.RefObject<HTMLElement | null>): boolean {
-  const [overflows, setOverflows] = useState(false)
+type Reach = { overflows: boolean; start: boolean; end: boolean }
+
+function useOverflows(ref: React.RefObject<HTMLElement | null>): Reach {
+  const [reach, setReach] = useState<Reach>({ overflows: false, start: false, end: false })
   useEffect(() => {
     const el = ref.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const check = () => setOverflows(el.scrollWidth > el.clientWidth + 1)
+    const check = () => {
+      const room = el.scrollWidth - el.clientWidth
+      const at = Math.abs(el.scrollLeft)
+      const next = { overflows: room > 1, start: room > 1 && at > 1, end: room > 1 && at < room - 1 }
+      setReach((cur) =>
+        cur.overflows === next.overflows && cur.start === next.start && cur.end === next.end ? cur : next,
+      )
+    }
     const observer = new ResizeObserver(check)
     observer.observe(el)
     if (el.firstElementChild) observer.observe(el.firstElementChild)
+    el.addEventListener('scroll', check, { passive: true })
     check()
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('scroll', check)
+    }
   }, [ref])
-  return overflows
+  return reach
 }

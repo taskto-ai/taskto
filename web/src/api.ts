@@ -213,6 +213,7 @@ export type ContinueChoice = {
   scope: string
   account?: number
   models: { id: string; name: string }[] | null
+  listed?: { id: string; name: string }[]
 }
 
 export type ContinueModels = { providers: ContinueChoice[] | null }
@@ -862,6 +863,18 @@ export type ProviderAccount = {
   updated_at: string
 }
 
+export type ListedModel = { id: string; name: string; context_window?: number; max_tokens?: number }
+
+export type ProviderModelList = { models: ListedModel[]; fetched_at?: string }
+
+export const listedModels = (accounts: string, id: number) => api<ProviderModelList>(`${accounts}/${id}/listed-models`)
+
+export const refreshListedModels = (accounts: string, id: number) =>
+  api<ProviderModelList>(`${accounts}/${id}/listed-models`, { method: 'POST' })
+
+export const previewListedModels = (accounts: string, body: { base_url: string; api_key?: string }) =>
+  api<ProviderModelList>(`${accounts}/listed-models`, { method: 'POST', body })
+
 export type ProviderCheck = { ok: boolean; error?: string; code?: string; params?: Params; missing?: string[] }
 
 export type Integration = {
@@ -1368,6 +1381,15 @@ export type ServerSetting = {
   saved_ignored: boolean
 }
 export type ServerSettings = { settings: ServerSetting[] }
+export type ServerSettingsProxyPreview = {
+  peer: string
+  address: string
+  limit_key: string
+  forwarded: string
+  current_address: string
+  widens: boolean
+  phrase: string
+}
 
 export const serverSettingsPath = (workspace: number) => `${ws(workspace)}/server-settings`
 
