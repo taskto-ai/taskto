@@ -37,6 +37,10 @@ the current calendar month, UTC); the app also offers a navigation pin.
 Version 3 shows an amount with two decimals in the list and the detail, as the month's total does. An app
 installed from an older version keeps its own screens; only a new install has them.
 
+The install dialog says, before anything is made, when the space it goes to already has an app of
+that name (the check ignores case and surrounding spaces; it only warns, since two apps may share a
+name), and while Install is disabled it says what is missing: a board, a name or a space.
+
 Who sees what: the receipt is read as its record is. In a private space that is you alone. In a
 shared space the install gives you the builder, publisher and user roles and every other member
 the user role, so **each person reads and changes only their own expenses and photos**: another

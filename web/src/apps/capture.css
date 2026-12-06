@@ -285,8 +285,34 @@
     cursor: not-allowed;
   }
 
-  .ui-dictate-slot {
-    margin-block-start: var(--space-1);
+  .ui-dictate-host {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-2);
+  }
+
+  .ui-dictate-host > * {
+    grid-column: 1 / -1;
+  }
+
+  .ui-dictate-host > :first-child {
+    grid-column: 1;
+    grid-row: 1;
+    min-inline-size: 0;
+  }
+
+  .ui-dictate-host > .ui-dictate-slot {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    min-inline-size: 0;
+  }
+
+  .ui-dictate-host > .ui-dictate-slot:has(.ui-dictate-error, .ui-dictate-long) {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: start;
   }
 
   .ui-dictate {

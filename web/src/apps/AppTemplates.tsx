@@ -78,6 +78,10 @@ function BoardField({
   )
 }
 
+function sameName(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase()
+}
+
 function parseChoice(v: string): { space_id: number; board_id: number } | null {
   const [s, b] = v.split(':').map(Number)
   return s && b ? { space_id: s, board_id: b } : null
@@ -239,6 +243,17 @@ function InstallDialog({
   const space = where === 'private' ? mine : sharedSpaces.find((s) => String(s.id) === shared)
   const target = parseChoice(board)
   const ready = !!space && !!name.trim() && (!template.needs_board || !!target)
+  const reasonId = useId()
+  const reason = ready ? undefined : !space ? 'space' : !name.trim() ? 'name' : 'board'
+  const spaceId = space?.id
+  const existing = useLoad(
+    () =>
+      spaceId === undefined
+        ? Promise.resolve([] as App[])
+        : api<{ apps: App[] }>(`${ws(workspace)}/spaces/${spaceId}/apps`).then((r) => r.apps),
+    [workspace, spaceId],
+  )
+  const taken = !!existing.data?.some((a) => sameName(a.name, name))
 
   const install = async (e: FormEvent) => {
     e.preventDefault()
@@ -279,7 +294,14 @@ function InstallDialog({
           <Button disabled={busy} onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" type="submit" form={formId} loading={busy} disabled={!ready}>
+          <Button
+            variant="primary"
+            type="submit"
+            form={formId}
+            loading={busy}
+            disabled={!ready}
+            aria-describedby={reason ? reasonId : undefined}
+          >
             {t('apps.templates.install')}
           </Button>
         </>
@@ -310,6 +332,12 @@ function InstallDialog({
         </WhereChoice>
         {template.needs_board && (
           <BoardField choices={boards.data} value={board} onChange={setBoard} hint={t('apps.templates.boardNote')} />
+        )}
+        {taken && <Notice tone="warning">{t('apps.templates.nameTaken', { name: name.trim() })}</Notice>}
+        {reason && (
+          <p className="apps-note" id={reasonId}>
+            {t(`apps.templates.why.${reason}`)}
+          </p>
         )}
         {error && <Notice tone="danger">{error}</Notice>}
       </form>

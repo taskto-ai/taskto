@@ -70,12 +70,12 @@ export function FieldDictation({
         />
       )}
       {!online && (
-        <span role="status" className="ui-dictate-note" id={why}>
+        <span role="status" className="ui-dictate-note ui-dictate-long" id={why}>
           {t('apps.dictation.offline')}
         </span>
       )}
       {online && unavailable !== undefined && (
-        <span role="status" className="ui-dictate-note" id={why}>
+        <span role="status" className="ui-dictate-note ui-dictate-long" id={why}>
           {t('apps.dictation.unavailable', { reason: unavailable })}
         </span>
       )}

@@ -53,11 +53,11 @@ const definition = {
   },
 }
 
-async function publish(context) {
+async function publish(context, shown = definition) {
   const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
   const space = spaces.find((x) => x.kind === 'private')
   const base = `/api/workspaces/1/spaces/${space.id}/apps`
-  const app = await api(context, 'POST', base, { name: 'Notes', definition })
+  const app = await api(context, 'POST', base, { name: 'Notes', definition: shown })
   await api(context, 'POST', `${base}/${app.id}/publish`, { version: app.version, acknowledge: [] })
   return { base: `${base}/${app.id}`, id: app.id, page: `/w/1/apps/${space.id}-${app.id}` }
 }
@@ -337,6 +337,51 @@ scenario('italic over lines that use both markers takes the marks off instead of
   assert.equal(await box.inputValue(), '_one_\n_two_')
   await page.getByRole('tab', { name: 'Preview' }).click()
   assert.deepEqual(await preview.locator('em').allTextContents(), ['one', 'two'])
+})
+
+const fieldsDefinition = {
+  screens: [
+    {
+      name: 'main',
+      root: 'main-root',
+      components: [
+        C('main-root', 'Column', { children: ['site', 'notes'] }),
+        C('site', 'TextField', { label: 'Site', value: { path: '/draft/site' } }),
+        C('notes', 'MarkdownInput', { field: 'notes', label: 'Notes', value: { path: '/draft/notes' } }),
+      ],
+    },
+  ],
+  entry: 'main',
+  collection: { fields: [{ name: 'notes', type: 'string', max_length: 500 }] },
+  actions: { add: { kind: 'insert' } },
+}
+
+scenario('a field’s microphone sits on the field’s own row, never alone under it', async (s) => {
+  const { page, context } = s
+  await page.route('**/api/workspaces/1/dictation', (route) =>
+    route.fulfill({ json: { engine: 'local', max_seconds: 600 } }),
+  )
+  await page.route('**/api/workspaces/1/dictation/warm', (route) => route.fulfill({ json: {} }))
+  await setUp(s)
+  const app = await publish(context, fieldsDefinition)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(app.page)
+    const site = await page.getByRole('button', { name: 'Dictate into Site' }).boundingBox()
+    const input = await page.getByRole('textbox', { name: 'Site' }).boundingBox()
+    const label = await page.locator('a2ui-basic-textfield > label', { hasText: 'Site' }).boundingBox()
+    assert.ok(site && input && label)
+    assert.ok(site.y + site.height <= input.y + 1, `the Site mic is not below its input at ${width}px`)
+    assert.ok(site.y >= label.y - 24, `the Site mic is on the label's row at ${width}px`)
+    assert.ok(site.x + site.width <= width, `the Site mic is inside the screen at ${width}px`)
+    const notes = await page.getByRole('button', { name: 'Dictate into Notes' }).boundingBox()
+    const area = await page.getByRole('textbox', { name: 'Notes' }).boundingBox()
+    const tabs = await page.getByRole('tab', { name: 'Write' }).boundingBox()
+    assert.ok(notes && area && tabs)
+    assert.ok(notes.y + notes.height <= area.y + 1, `the Notes mic is not below its editor at ${width}px`)
+    assert.ok(notes.y <= tabs.y + tabs.height, `the Notes mic is on the tabs' row at ${width}px`)
+    assert.ok(notes.x + notes.width <= width, `the Notes mic is inside the screen at ${width}px`)
+  }
 })
 
 scenario('a dictation that finishes while Preview is open lands in the text', async (s) => {
