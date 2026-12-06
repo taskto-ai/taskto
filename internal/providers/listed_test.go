@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -327,4 +328,100 @@ func choicesOf(models []ListedModel) []ModelChoice {
 		out[i] = ModelChoice{ID: m.ID, Name: m.Name}
 	}
 	return out
+}
+
+func TestTheTestSeesModelsBeyondTheListsCap(t *testing.T) {
+	e := newEnv(t)
+	owner, ws := e.setup()
+	srv := newCatalogueServer(t)
+	data := make([]string, maxListed+1)
+	for i := range data {
+		data[i] = fmt.Sprintf(`{"id": "m%04d"}`, i)
+	}
+	srv.serve(`{"data": [` + strings.Join(data, ",") + `]}`)
+	body := account("big", srv.URL+"/v1", ptr(testKey))
+	body["models"] = []map[string]any{{"id": fmt.Sprintf("m%04d", maxListed)}}
+	rec := owner.do(http.MethodPost, wsPath(ws, "providers"), body)
+	expect(t, rec, http.StatusCreated)
+	id := decode[Account](t, rec).ID
+
+	rec = owner.do(http.MethodPost, wsPath(ws, fmt.Sprintf("providers/%d/test", id)), nil)
+	if got := decode[Check](t, rec); !got.OK || got.Missing != nil {
+		t.Fatalf("the test of a model past the cap = %+v", got)
+	}
+	if got := decode[ModelList](t, owner.do(http.MethodGet, wsPath(ws, fmt.Sprintf("providers/%d/listed-models", id)), nil)); len(got.Models) != maxListed {
+		t.Fatalf("kept %d models, want %d", len(got.Models), maxListed)
+	}
+}
+
+func TestAListFetchedWithAnOldKeyIsNotKept(t *testing.T) {
+	e := newEnv(t)
+	admin, ws := e.setup()
+	srv := newCatalogueServer(t)
+	rec := admin.do(http.MethodPost, wsPath(ws, "providers"), account("team", srv.URL+"/v1", ptr(testKey)))
+	expect(t, rec, http.StatusCreated)
+	id := decode[Account](t, rec).ID
+	ctx := context.Background()
+	before, _, err := e.store.endpoint(ctx, owner{workspace: ws}, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, admin.do(http.MethodPatch, wsPath(ws, fmt.Sprintf("providers/%d", id)), map[string]any{"api_key": testKey}), http.StatusOK)
+	if _, err := e.store.saveListed(ctx, before, []ListedModel{{ID: "stale", Name: "stale"}}); err == nil {
+		t.Fatal("a list fetched with the key the account had before was kept")
+	}
+	if got, _ := e.store.listed(ctx, id); len(got.Models) != len(wantListed) {
+		t.Fatalf("the list is now %+v", got)
+	}
+}
+
+func TestAFailedListingIsNotRetriedWithinTheDayAfterARestart(t *testing.T) {
+	e := newEnv(t)
+	owner, ws := e.setup()
+	srv := newCatalogueServer(t)
+	srv.serve(`not json`)
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	e.store.now = func() time.Time { return now }
+	expect(t, owner.do(http.MethodPost, wsPath(ws, "providers"), account("team", srv.URL+"/v1", ptr(testKey))), http.StatusCreated)
+	calls := srv.called()
+
+	restarted := New(e.store, e.feed)
+	now = now.Add(time.Hour)
+	if err := restarted.RefreshStale(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if srv.called() != calls {
+		t.Fatal("a restarted server asked a failing endpoint again within the day")
+	}
+	if got, _ := e.store.listed(context.Background(), 1); got.FetchedAt != "" || len(got.Models) != 0 {
+		t.Fatalf("a failed listing left %+v", got)
+	}
+}
+
+func TestASweepRetriesAProvidersFileItCouldNotWrite(t *testing.T) {
+	e := newEnv(t)
+	owner, ws := e.setup()
+	srv := newCatalogueServer(t)
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	e.store.now = func() time.Time { return now }
+	expect(t, owner.do(http.MethodPost, wsPath(ws, "providers"), account("team", srv.URL+"/v1", ptr(testKey))), http.StatusCreated)
+
+	dir := e.feed.dir
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.feed.dir = filepath.Join(blocker, "agent")
+	now = now.Add(listedMaxAge + time.Minute)
+	if err := e.api.RefreshStale(context.Background()); err == nil {
+		t.Fatal("a sweep that couldn't write the providers file said nothing")
+	}
+	e.feed.dir = dir
+	reloads, calls := e.reloadCount(), srv.called()
+	if err := e.api.RefreshStale(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if e.reloadCount() != reloads+1 || srv.called() != calls {
+		t.Fatalf("the next sweep: %d reloads, %d calls; want the file written again without asking the endpoint", e.reloadCount()-reloads, srv.called()-calls)
+	}
 }

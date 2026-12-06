@@ -148,8 +148,8 @@ func (s *Service) handleCreate(ownerOf func(*http.Request) owner) http.HandlerFu
 			return
 		}
 		slog.InfoContext(r.Context(), "provider account created", "account", rec.ID, "provider", rec.Provider, "by", u.ID)
-		s.listOnSave(r.Context(), rec)
 		s.changed(r)
+		s.listOnSave(r, rec)
 		writeJSON(w, http.StatusCreated, rec.Account)
 	}
 }
@@ -222,10 +222,10 @@ func (s *Service) handleUpdate(ownerOf func(*http.Request) owner) http.HandlerFu
 		u, _ := auth.UserFrom(r.Context())
 		slog.InfoContext(r.Context(), "provider account changed", "account", rec.ID, "provider", rec.Provider,
 			"by", u.ID, "api_key_changed", req.APIKey.set)
-		if req.BaseURL.set || req.APIKey.set {
-			s.listOnSave(r.Context(), rec)
-		}
 		s.changed(r)
+		if req.BaseURL.set || req.APIKey.set {
+			s.listOnSave(r, rec)
+		}
 		writeJSON(w, http.StatusOK, rec.Account)
 	}
 }
@@ -276,7 +276,7 @@ func (s *Service) Choices(ctx context.Context, workspace, user int64) ([]Choice,
 		if err != nil {
 			return nil, err
 		}
-		listed, err := s.store.allListed(ctx)
+		listed, err := s.store.listedOf(ctx, o)
 		if err != nil {
 			return nil, err
 		}
@@ -294,6 +294,7 @@ func (s *Service) changed(r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
 	defer cancel()
 	if err := s.feed.Sync(ctx); err != nil {
+		s.lister.pending.Store(true)
 		slog.ErrorContext(ctx, "providers: updating the agent runtime", "err", err)
 	}
 }

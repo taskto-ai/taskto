@@ -6035,8 +6035,13 @@ following a redirect. `200` with the outcome, `404` if the account isn't the wor
 The server keeps, for each account, the models its endpoint lists at `GET {base_url}/models`
 with the time it fetched them, so people can pick from them instead of typing IDs. It asks
 when the account is saved with a new base URL or key, when someone presses Refresh, and on
-its own at most once a day (an endpoint that didn't answer is tried again a day later).
-A list fetched for a base URL is dropped when the base URL changes. The call is made as the
+its own at most once a day (an endpoint that didn't answer is tried again a day later, even
+across a restart: the last attempt is kept with the list). A list fetched for a base URL is
+dropped when the base URL changes, and one fetched with a key the account no longer has is
+not kept. The account's change reaches the agent runtime before the list is fetched; a list
+that arrives then is published after it, and a providers file the server couldn't write is
+written again at the next hourly sweep. The Test button checks the account's models against
+everything the endpoint listed, past the 2000 kept. The call is made as the
 test's: the account's egress policy, its stored key, 10 seconds, no redirect. Up to 2000
 models are kept, by ID; an entry whose `id` isn't 1–256 printable characters is skipped.
 

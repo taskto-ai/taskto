@@ -67,10 +67,14 @@ func listedModels(data []json.RawMessage) []ListedModel {
 		out = append(out, m)
 	}
 	slices.SortFunc(out, func(a, b ListedModel) int { return strings.Compare(a.ID, b.ID) })
-	if len(out) > maxListed {
-		out = out[:maxListed]
-	}
 	return out
+}
+
+func capped(models []ListedModel) []ListedModel {
+	if len(models) > maxListed {
+		return models[:maxListed]
+	}
+	return models
 }
 
 func count(f float64) int64 {
@@ -81,7 +85,8 @@ func count(f float64) int64 {
 }
 
 func (s *Store) listed(ctx context.Context, id int64) (ModelList, error) {
-	var models, at string
+	var models string
+	var at sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT models, fetched_at FROM provider_listed_models WHERE account_id = ?`, id).Scan(&models, &at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ModelList{Models: []ListedModel{}}, nil
@@ -89,7 +94,7 @@ func (s *Store) listed(ctx context.Context, id int64) (ModelList, error) {
 	if err != nil {
 		return ModelList{}, err
 	}
-	list := ModelList{FetchedAt: at}
+	list := ModelList{FetchedAt: at.String}
 	if err := json.Unmarshal([]byte(models), &list.Models); err != nil {
 		return ModelList{}, err
 	}
@@ -100,7 +105,16 @@ func (s *Store) listed(ctx context.Context, id int64) (ModelList, error) {
 }
 
 func (s *Store) allListed(ctx context.Context) (map[int64][]ListedModel, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT account_id, models FROM provider_listed_models`)
+	return s.listedWhere(ctx, `SELECT account_id, models FROM provider_listed_models`)
+}
+
+func (s *Store) listedOf(ctx context.Context, o owner) (map[int64][]ListedModel, error) {
+	return s.listedWhere(ctx, `SELECT l.account_id, l.models FROM provider_listed_models l
+		JOIN provider_accounts a ON a.id = l.account_id WHERE `+ownerCond, o.args()...)
+}
+
+func (s *Store) listedWhere(ctx context.Context, query string, args ...any) (map[int64][]ListedModel, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -127,10 +141,10 @@ func (s *Store) saveListed(ctx context.Context, rec record, models []ListedModel
 		return ModelList{}, err
 	}
 	at := s.now().UTC().Format(timeFormat)
-	res, err := s.db.ExecContext(ctx, `INSERT INTO provider_listed_models (account_id, models, fetched_at)
-		SELECT id, ?, ? FROM provider_accounts WHERE id = ? AND base_url = ? AND `+ownerCond+`
-		ON CONFLICT (account_id) DO UPDATE SET models = excluded.models, fetched_at = excluded.fetched_at`,
-		append([]any{string(body), at, rec.ID, rec.BaseURL}, rec.owner.args()...)...)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO provider_listed_models (account_id, models, fetched_at, tried_at)
+		SELECT id, ?, ?, ? FROM provider_accounts WHERE id = ? AND base_url = ? AND api_key IS ? AND `+ownerCond+`
+		ON CONFLICT (account_id) DO UPDATE SET models = excluded.models, fetched_at = excluded.fetched_at, tried_at = excluded.tried_at`,
+		append([]any{string(body), at, at, rec.ID, rec.BaseURL, rec.sealed}, rec.owner.args()...)...)
 	if err != nil {
 		return ModelList{}, err
 	}
@@ -140,9 +154,17 @@ func (s *Store) saveListed(ctx context.Context, rec record, models []ListedModel
 	return ModelList{Models: models, FetchedAt: at}, nil
 }
 
+func (s *Store) triedListing(ctx context.Context, rec record) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO provider_listed_models (account_id, tried_at)
+		SELECT id, ? FROM provider_accounts WHERE id = ? AND base_url = ? AND api_key IS ? AND `+ownerCond+`
+		ON CONFLICT (account_id) DO UPDATE SET tried_at = excluded.tried_at`,
+		append([]any{s.now().UTC().Format(timeFormat), rec.ID, rec.BaseURL, rec.sealed}, rec.owner.args()...)...)
+	return err
+}
+
 func (s *Store) staleListed(ctx context.Context, before time.Time) ([]record, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM provider_accounts a
-		WHERE NOT EXISTS (SELECT 1 FROM provider_listed_models l WHERE l.account_id = a.id AND l.fetched_at >= ?)
+		WHERE NOT EXISTS (SELECT 1 FROM provider_listed_models l WHERE l.account_id = a.id AND l.tried_at >= ?)
 		ORDER BY id`, before.UTC().Format(timeFormat))
 	if err != nil {
 		return nil, err

@@ -27,7 +27,7 @@ func (s *Service) Offers(ctx context.Context, provider, model string, user, work
 		if err != nil {
 			return false, err
 		}
-		listed, err := s.store.allListed(ctx)
+		listed, err := s.store.listedOf(ctx, o)
 		if err != nil {
 			return false, err
 		}

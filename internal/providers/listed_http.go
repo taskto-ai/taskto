@@ -2,10 +2,11 @@ package providers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
@@ -19,14 +20,12 @@ const (
 )
 
 type lister struct {
-	limit *ratelimit.Limiter
-
-	mu        sync.Mutex
-	attempted map[int64]time.Time
+	limit   *ratelimit.Limiter
+	pending atomic.Bool
 }
 
 func newLister(now func() time.Time) *lister {
-	return &lister{limit: ratelimit.New(listingsPerWindow, listingWindow, now), attempted: map[int64]time.Time{}}
+	return &lister{limit: ratelimit.New(listingsPerWindow, listingWindow, now)}
 }
 
 func (s *Service) allowListing(w http.ResponseWriter, r *http.Request) bool {
@@ -107,56 +106,52 @@ func (s *Service) handlePreviewListed(ownerOf func(*http.Request) owner) http.Ha
 			apierr.WriteError(w, bad)
 			return
 		}
-		writeJSON(w, http.StatusOK, ModelList{Models: models})
+		writeJSON(w, http.StatusOK, ModelList{Models: capped(models)})
 	}
 }
 
 func (s *Service) refreshListed(ctx context.Context, rec record, ep Endpoint) (ModelList, error) {
-	s.lister.mu.Lock()
-	s.lister.attempted[rec.ID] = s.store.now()
-	s.lister.mu.Unlock()
 	models, bad := fetchModels(ctx, s.client(rec.owner), ep)
 	if bad != nil {
 		slog.InfoContext(ctx, "provider account's models not listed", "account", rec.ID, "provider", rec.Provider, "code", bad.Code)
-		return ModelList{}, bad
+		return ModelList{}, errors.Join(bad, s.store.triedListing(ctx, rec))
 	}
-	return s.store.saveListed(ctx, rec, models)
+	return s.store.saveListed(ctx, rec, capped(models))
 }
 
-func (s *Service) listOnSave(ctx context.Context, rec record) {
-	_, ep, err := s.store.endpoint(ctx, rec.owner, rec.ID)
-	if err == nil {
-		_, err = s.refreshListed(ctx, rec, ep)
-	}
-	if err != nil {
-		slog.InfoContext(ctx, "providers: listing a saved account's models", "account", rec.ID, "err", err)
-	}
-}
-
-func (s *Service) RefreshStale(ctx context.Context) error {
-	now := s.store.now()
-	recs, err := s.store.staleListed(ctx, now.Add(-listedMaxAge))
+func (s *Service) listFresh(ctx context.Context, o owner, id int64) error {
+	rec, ep, err := s.store.endpoint(ctx, o, id)
 	if err != nil {
 		return err
 	}
-	saved := false
+	_, err = s.refreshListed(ctx, rec, ep)
+	return err
+}
+
+func (s *Service) listOnSave(r *http.Request, rec record) {
+	if err := s.listFresh(r.Context(), rec.owner, rec.ID); err != nil {
+		slog.InfoContext(r.Context(), "providers: listing a saved account's models", "account", rec.ID, "err", err)
+		return
+	}
+	s.changed(r)
+}
+
+func (s *Service) RefreshStale(ctx context.Context) error {
+	recs, err := s.store.staleListed(ctx, s.store.now().Add(-listedMaxAge))
+	if err != nil {
+		return err
+	}
 	for _, rec := range recs {
-		s.lister.mu.Lock()
-		last, tried := s.lister.attempted[rec.ID]
-		s.lister.mu.Unlock()
-		if tried && now.Sub(last) < listedMaxAge {
-			continue
-		}
-		_, ep, err := s.store.endpoint(ctx, rec.owner, rec.ID)
-		if err != nil {
-			continue
-		}
-		if _, err := s.refreshListed(ctx, rec, ep); err == nil {
-			saved = true
+		if err := s.listFresh(ctx, rec.owner, rec.ID); err == nil {
+			s.lister.pending.Store(true)
 		}
 	}
-	if saved && s.feed != nil {
-		return s.feed.Sync(ctx)
+	if s.feed == nil || !s.lister.pending.Swap(false) {
+		return nil
+	}
+	if err := s.feed.Sync(ctx); err != nil {
+		s.lister.pending.Store(true)
+		return err
 	}
 	return nil
 }
