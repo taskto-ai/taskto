@@ -1457,6 +1457,7 @@
     "server_setting_not_editable": "This setting can't be changed from the screen. It is set when the server starts, or a later release will allow it.",
     "server_setting_pinned": "The host sets this value (a flag, an environment variable or the config file), so the screen can't change it.",
     "server_setting_invalid": "That value isn't accepted: the server would not start with it. Nothing was saved.",
+    "server_setting_confirmation": "This change needs the confirmation the screen asks for: the phrase to type, or the address the server would read. Nothing was saved.",
     "integration_connection_not_found": "This connection doesn't exist.",
     "files_not_connected": "Connect your Google Drive account first.",
     "files_item_not_found": "The file was not found.",

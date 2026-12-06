@@ -11,15 +11,17 @@ import (
 	"taskto.ai/taskto/internal/config"
 )
 
-func TestTheRegistryHasEverySettingOfTheHostAndNothingEditableYet(t *testing.T) {
+var editableNow = []string{"trusted_proxies", "provider_egress_workspace", "provider_egress_personal", "integration_egress"}
+
+func TestTheRegistryHasEverySettingOfTheHostAndOnlyTheNetworkGroupEditable(t *testing.T) {
 	var names []string
 	for _, d := range Registry() {
 		names = append(names, d.Name)
 		if d.Group == "" {
 			t.Errorf("%s has no group", d.Name)
 		}
-		if d.Editable {
-			t.Errorf("%s is editable though no slice has switched it on", d.Name)
+		if d.Editable != slices.Contains(editableNow, d.Name) || d.Guarded != d.Editable {
+			t.Errorf("%s: editable %v, guarded %v", d.Name, d.Editable, d.Guarded)
 		}
 	}
 	var want []string

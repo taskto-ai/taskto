@@ -1368,6 +1368,15 @@ export type ServerSetting = {
   saved_ignored: boolean
 }
 export type ServerSettings = { settings: ServerSetting[] }
+export type ServerSettingsProxyPreview = {
+  peer: string
+  address: string
+  limit_key: string
+  forwarded: string
+  current_address: string
+  widens: boolean
+  phrase: string
+}
 
 export const serverSettingsPath = (workspace: number) => `${ws(workspace)}/server-settings`
 

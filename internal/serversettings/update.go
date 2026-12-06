@@ -26,6 +26,8 @@ const (
 	KindNotEditable Kind = "not_editable"
 	KindPinned      Kind = "pinned"
 	KindInvalid     Kind = "invalid"
+	KindProof       Kind = "proof_required"
+	KindConfirm     Kind = "confirmation"
 )
 
 type Reason string
@@ -38,6 +40,9 @@ const (
 	ReasonSecretUnusable Reason = "secret_unusable"
 	ReasonRejected       Reason = "rejected"
 	ReasonCombination    Reason = "combination"
+	ReasonPhrase         Reason = "phrase"
+	ReasonAddress        Reason = "address"
+	ReasonChain          Reason = "chain"
 )
 
 type Error struct {
@@ -73,7 +78,22 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 		return List{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	list, err := s.apply(ctx, tx, actor, changes, nil)
+	if err != nil {
+		return List{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return List{}, err
+	}
+	return list, nil
+}
 
+func (s *Service) ApplyProven(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof Proof) (List, error) {
+	return s.apply(ctx, tx, actor, changes, &proof)
+}
+
+func (s *Service) apply(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (List, error) {
+	var err error
 	if err := s.requireOperator(ctx, tx, actor); err != nil {
 		return List{}, err
 	}
@@ -102,7 +122,7 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 	var writes []write
 	seen := map[string]bool{}
 	for _, c := range changes {
-		d, err := s.checkChange(c, byName, seen)
+		d, err := s.checkChange(c, byName, seen, proof != nil)
 		if err != nil {
 			return List{}, err
 		}
@@ -134,6 +154,17 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 	if after.invalid != nil {
 		return List{}, &Error{Kind: KindInvalid, Reason: ReasonCombination}
 	}
+	widened := map[string]bool{}
+	for _, w := range writes {
+		if !w.d.Guarded {
+			continue
+		}
+		wide, err := s.confirm(w.d, before.cfg, after.cfg, proof)
+		if err != nil {
+			return List{}, err
+		}
+		widened[w.d.Name] = wide
+	}
 	at := s.now().UTC().Format("2006-01-02T15:04:05Z")
 	for _, w := range writes {
 		if w.change.Value == nil {
@@ -151,6 +182,9 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 			return List{}, err
 		}
 		details := audit.Details{"setting": w.d.Name, "sealed": w.d.Secret}
+		if w.d.Guarded {
+			details["widened"] = widened[w.d.Name]
+		}
 		if w.d.Closed {
 			details["from"], _ = before.cfg.Value(w.d.Flag)
 			details["to"], _ = after.cfg.Value(w.d.Flag)
@@ -163,11 +197,7 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 			return List{}, err
 		}
 	}
-	list := s.render(next, after)
-	if err := tx.Commit(); err != nil {
-		return List{}, err
-	}
-	return list, nil
+	return s.render(next, after), nil
 }
 
 func (s *Service) requireOperator(ctx context.Context, tx *sql.Tx, actor int64) error {
@@ -189,7 +219,7 @@ func (s *Service) requireOperator(ctx context.Context, tx *sql.Tx, actor int64) 
 	return nil
 }
 
-func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[string]bool) (Descriptor, error) {
+func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[string]bool, proven bool) (Descriptor, error) {
 	d, ok := byName[c.Name]
 	switch {
 	case !ok:
@@ -200,6 +230,8 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 		return d, &Error{Setting: c.Name, Kind: KindNotEditable}
 	case s.pinnedBy(d) != "":
 		return d, &Error{Setting: c.Name, Kind: KindPinned}
+	case d.Guarded && !proven:
+		return d, &Error{Setting: c.Name, Kind: KindProof}
 	}
 	seen[c.Name] = true
 	if c.Value == nil {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -132,7 +133,7 @@ func TestAnOperatorWhoLostTheRoleWhileTheRequestWaitedChangesNothing(t *testing.
 	}
 }
 
-func TestEverySettingIsRefusedWhileNoReleaseSwitchesOneOn(t *testing.T) {
+func TestEverySettingButTheGuardedNetworkOnesIsRefusedWhileNoReleaseSwitchesItOn(t *testing.T) {
 	s, _ := settingsStackWith(t, nil)
 	_, list := s.browser(s.alice.cookie, http.MethodGet, settingsPath(s.one), nil)
 	items := list["settings"].([]any)
@@ -141,6 +142,12 @@ func TestEverySettingIsRefusedWhileNoReleaseSwitchesOneOn(t *testing.T) {
 	}
 	for _, item := range items {
 		name := item.(map[string]any)["name"].(string)
+		if item.(map[string]any)["editable"] == true {
+			if !slices.Contains([]string{"trusted_proxies", "provider_egress_workspace", "provider_egress_personal", "integration_egress"}, name) {
+				t.Errorf("%s is editable", name)
+			}
+			continue
+		}
 		for _, value := range []any{"x", nil} {
 			if code, body := s.patchSettings(s.alice.cookie, s.one, changes(name, value)); code != http.StatusConflict || body["code"] != "server_setting_not_editable" {
 				t.Errorf("%s = %v: %d %v", name, value, code, body)

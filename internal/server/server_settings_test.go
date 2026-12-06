@@ -29,6 +29,7 @@ func settingsStackWith(t *testing.T, args []string, editable ...string) (*stack,
 		if err != nil {
 			t.Fatal(err)
 		}
+		o.Auth.Key = key
 		host, err := config.Load(args, func(string) string { return "" }, io.Discard)
 		if err != nil {
 			t.Fatal(err)
