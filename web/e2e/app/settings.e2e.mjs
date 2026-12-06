@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { api, scenario, setUp, smallTargets } from '../support.mjs'
 
 for (const [label, viewport] of [
@@ -133,6 +136,8 @@ for (const [width, dir] of [
   [320, 'rtl'],
 ]) {
   const contact = `https://${'a'.repeat(160)}.example`
+  const configFile = join(mkdtempSync(join(tmpdir(), 'tt-server-settings-')), 'taskto.conf')
+  writeFileSync(configFile, 'kb_max_unversioned_size = "9007199254740992"\n')
   scenario(
     `the operator's Server settings list every setting inside the screen at ${width}px, ${dir}`,
     async (s) => {
@@ -161,6 +166,15 @@ for (const [width, dir] of [
           .map((r) => `${Math.round(r.left)}–${Math.round(r.right)}`),
       )
       assert.deepEqual(outside, [])
+      const metaOutside = await page.locator('.server-setting-meta > *').evaluateAll((els) =>
+        els
+          .map((el) => ({ text: el.textContent, box: el.getBoundingClientRect() }))
+          .filter(({ box }) => box.left < -0.5 || box.right > window.innerWidth + 0.5)
+          .map(({ text }) => text),
+      )
+      assert.deepEqual(metaOutside, [])
+      const big = page.locator('.server-setting', { hasText: 'kb_max_unversioned_size' })
+      assert.match(await big.locator('.server-setting-value').textContent(), /^[\d.,]+ [A-Z]?B 8388608GiB$/)
       const clipped = await page
         .locator('.server-setting-value')
         .evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent))
@@ -173,6 +187,6 @@ for (const [width, dir] of [
         contact,
       )
     },
-    { serverArgs: ['-push-contact', contact] },
+    { serverArgs: ['-push-contact', contact, '-config', configFile] },
   )
 }

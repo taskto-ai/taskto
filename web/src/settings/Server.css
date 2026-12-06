@@ -63,6 +63,16 @@
     min-inline-size: 0;
   }
 
+  .server-setting-source {
+    max-inline-size: 100%;
+    block-size: auto;
+    min-block-size: calc(var(--space-5) + var(--space-1) / 2);
+    padding-block: var(--space-1);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+
   @media (min-width: 40.0625rem) {
     .server-setting {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

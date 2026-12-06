@@ -6,6 +6,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Me, ServerSetting, Workspace } from '../api'
 import { setPreferences } from '../i18n'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { fakeFetch } from '../test/fakes'
 import { ServerTab } from './ServerTab'
 import { SettingsPage } from './SettingsPage'
@@ -23,6 +24,7 @@ const route = 'GET /api/workspaces/1/server-settings'
 
 afterEach(() => {
   cleanup()
+  window.localStorage.clear()
   vi.unstubAllGlobals()
 })
 
@@ -342,4 +344,55 @@ test('the web app names every setting of the README, and no other', () => {
     names.add(m[2] ?? m[1])
   }
   expect([...names].sort()).toEqual([...SETTING_NAMES].sort())
+})
+
+test('an answer held while the login was replaced is asked for again and never shown', async () => {
+  rememberLogin(1, 's1', Date.now() - 1000)
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let asked = 0
+  fakeFetch({
+    [route]: async () => {
+      asked += 1
+      if (asked === 1) {
+        await held
+        return { body: { settings: [setting({ name: 'smtp_host', value: 'old-login.example.com' })] } }
+      }
+      return { body: { settings: [setting({ name: 'smtp_host', value: 'new-login.example.com' })] } }
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await waitFor(() => expect(asked).toBe(1))
+  rememberLogin(1, 's2', Date.now() + 1)
+  release()
+  await screen.findByText('new-login.example.com')
+  expect(screen.queryByText('old-login.example.com')).toBeNull()
+  expect(asked).toBe(2)
+})
+
+test('a size the server accepts above the largest exact number is still formatted, with the written size beside it', async () => {
+  fakeFetch({
+    [route]: {
+      body: { settings: [setting({ name: 'kb_max_unversioned_size', group: 'limits', value: '8388608GiB' })] },
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Largest unversioned files per space')
+  const shown = shownValue('kb_max_unversioned_size') ?? ''
+  expect(shown).toMatch(/^[\d.,]+ [A-Z]?B 8388608GiB$/)
+})
+
+test('every setting text the web app has in English is in Portuguese too', () => {
+  const read = (tag: string) =>
+    JSON.parse(readFileSync(resolve(__dirname, `../i18n/locales/${tag}.json`), 'utf8')).settings.server as Record<
+      string,
+      unknown
+    >
+  const keys = (value: unknown, prefix = ''): string[] =>
+    typeof value === 'object' && value !== null
+      ? Object.entries(value).flatMap(([k, v]) => keys(v, `${prefix}${k}.`))
+      : [prefix]
+  expect(keys(read('pt-BR')).sort()).toEqual(keys(read('en')).sort())
 })

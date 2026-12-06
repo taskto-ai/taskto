@@ -113,5 +113,5 @@ export function parseSize(text: string): number | null {
   const m = /^(\d+) ?(KiB|MiB|GiB)?$/.exec(text)
   if (!m) return null
   const bytes = Number(m[1]) * SIZE_UNITS[m[2] ?? '']
-  return Number.isSafeInteger(bytes) ? bytes : null
+  return Number.isFinite(bytes) ? bytes : null
 }

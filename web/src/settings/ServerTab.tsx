@@ -1,6 +1,7 @@
 import { ApiError, api, type ServerSetting, type ServerSettings, serverSettingsPath } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameLogin } from '../session'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
@@ -10,16 +11,21 @@ import './Server.css'
 
 const SOURCE_TONE: Record<string, BadgeTone> = { default: 'neutral', host: 'info', screen: 'success' }
 
+function loadSettings(workspace: number): Promise<ServerSettings | 'forbidden'> {
+  const mine = sameLogin()
+  return api<ServerSettings>(serverSettingsPath(workspace)).then(
+    (answer) => (mine() ? answer : loadSettings(workspace)),
+    (e: unknown) => {
+      if (!mine()) return loadSettings(workspace)
+      if (e instanceof ApiError && e.status === 403) return 'forbidden' as const
+      throw e
+    },
+  )
+}
+
 export function ServerTab({ workspace }: { workspace: number }) {
   const t = useT()
-  const settings = useLoad(
-    () =>
-      api<ServerSettings>(serverSettingsPath(workspace)).catch((e) => {
-        if (e instanceof ApiError && e.status === 403) return 'forbidden' as const
-        throw e
-      }),
-    [workspace],
-  )
+  const settings = useLoad(() => loadSettings(workspace), [workspace])
   const list = settings.data === 'forbidden' ? undefined : settings.data?.settings
   return (
     <SettingsTab title={t('settings.server.title')} help={t('settings.server.intro')}>
@@ -60,7 +66,9 @@ function SettingRow({ setting: s }: { setting: ServerSetting }) {
         <Value setting={s} />
       </div>
       <div className="server-setting-meta">
-        <Badge tone={SOURCE_TONE[s.source] ?? 'neutral'}>{sourceText(t, s)}</Badge>
+        <Badge tone={SOURCE_TONE[s.source] ?? 'neutral'} className="server-setting-source">
+          {sourceText(t, s)}
+        </Badge>
         <span className="settings-muted">
           {t(s.editable ? 'settings.server.editable' : 'settings.server.readOnly')}
         </span>
