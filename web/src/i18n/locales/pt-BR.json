@@ -1523,6 +1523,7 @@
     "endpoint_key_refused": "O endpoint respondeu {status}: confira a chave de API.",
     "endpoint_status": "O endpoint respondeu {status}.",
     "endpoint_no_models": "A resposta do endpoint não é uma lista de modelos.",
+    "provider_models_rate_limited": "Você listou modelos muitas vezes em um minuto. Tente de novo em {seconds} segundos.",
     "egress_refused": "A política de saída do servidor não permite {host}.",
     "mail_not_configured": "O envio de e-mail não está configurado. Quem administra o servidor define o servidor SMTP (docs/install.md, Email).",
     "mail_connect_failed": "O servidor SMTP em {host} não respondeu. Confira o endereço, a porta e a rede do servidor.",

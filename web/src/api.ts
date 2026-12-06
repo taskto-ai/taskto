@@ -213,6 +213,7 @@ export type ContinueChoice = {
   scope: string
   account?: number
   models: { id: string; name: string }[] | null
+  listed?: { id: string; name: string }[]
 }
 
 export type ContinueModels = { providers: ContinueChoice[] | null }
@@ -861,6 +862,10 @@ export type ProviderAccount = {
   created_at: string
   updated_at: string
 }
+
+export type ListedModel = { id: string; name: string; context_window?: number; max_tokens?: number }
+
+export type ProviderModelList = { models: ListedModel[]; fetched_at?: string }
 
 export type ProviderCheck = { ok: boolean; error?: string; code?: string; params?: Params; missing?: string[] }
 

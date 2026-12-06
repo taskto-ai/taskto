@@ -129,6 +129,15 @@ func (s *Store) list(ctx context.Context, o owner) ([]record, error) {
 	return collect(rows)
 }
 
+func (s *Store) account(ctx context.Context, o owner, id int64) (record, error) {
+	rec, err := scan(s.db.QueryRowContext(ctx, `SELECT `+columns+` FROM provider_accounts WHERE id = ? AND `+ownerCond,
+		append([]any{id}, o.args()...)...))
+	if errors.Is(err, sql.ErrNoRows) {
+		return record{}, errNotFound
+	}
+	return rec, err
+}
+
 func (s *Store) all(ctx context.Context) ([]record, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM provider_accounts ORDER BY user_id IS NOT NULL, id`)
 	if err != nil {
@@ -241,6 +250,11 @@ func (s *Store) update(ctx context.Context, o owner, id int64, change func(*draf
 		models, err := json.Marshal(d.models)
 		if err != nil {
 			return err
+		}
+		if old.BaseURL != d.baseURL {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM provider_listed_models WHERE account_id = ?`, id); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE provider_accounts
 			SET display_name = ?, base_url = ?, api_key = ?, compat = ?, models = ?, updated_at = ?

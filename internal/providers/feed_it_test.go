@@ -4,14 +4,18 @@ package providers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -208,5 +212,66 @@ func TestFeedEgressPolicies(t *testing.T) {
 	mine := decode[Account](t, rec)
 	if got := providerIDs(t, client); !slices.Equal(got, []string{"script", team.Provider, mine.Provider}) {
 		t.Fatalf("providers = %v; the agent runtime refused the policies?\n%s", got, e.logs.String())
+	}
+}
+
+func TestAListedModelThatIsNotOfferedRunsATurn(t *testing.T) {
+	var mu sync.Mutex
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+testKey {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/v1/models":
+			_, _ = io.WriteString(w, `{"data": [{"id": "model-a"}, {"id": "model-b"}, {"id": "vendor/extra", "context_length": 65536}]}`)
+		case "/v1/chat/completions":
+			var req struct {
+				Model string `json:"model"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			mu.Lock()
+			asked = append(asked, req.Model)
+			mu.Unlock()
+			w.Header().Set("Content-Type", "text/event-stream")
+			for _, chunk := range []string{
+				`{"id":"c","object":"chat.completion.chunk","created":0,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"hello"},"finish_reason":null}]}`,
+				`{"id":"c","object":"chat.completion.chunk","created":0,"model":"m","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
+			} {
+				_, _ = fmt.Fprintf(w, "data: %s\n\n", chunk)
+			}
+			_, _ = io.WriteString(w, "data: [DONE]\n\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	e := newEnv(t)
+	client := startAgent(t, e, e.feed)
+	e.feed.reload = reloadVia(client)
+	owner, _ := e.setup()
+	rec := owner.do(http.MethodPost, "/api/me/providers", account("gateway", srv.URL+"/v1", ptr(testKey)))
+	expect(t, rec, http.StatusCreated)
+	provider := decode[Account](t, rec).Provider
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	conv, err := client.CreateConversationOn(ctx, agentrt.ModelRef{Provider: provider, ModelID: "vendor/extra"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, err := client.Submit(ctx, conv, agentrt.Input{Content: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settled, err := client.Wait(ctx, sub); err != nil || settled.Status != "done" {
+		t.Fatalf("the turn on a listed model: %+v, %v\n%s", settled, err, e.logs.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Contains(asked, "vendor/extra") {
+		t.Fatalf("the endpoint was asked for %v", asked)
 	}
 }

@@ -599,13 +599,8 @@ func (s *Service) runnable(w http.ResponseWriter, r *http.Request, p Principal, 
 		return false
 	}
 	for _, c := range choices {
-		if c.Provider != m.Provider {
-			continue
-		}
-		for _, mc := range c.Models {
-			if mc.ID == m.ModelID {
-				return true
-			}
+		if c.Provider == m.Provider && c.Has(m.ModelID) {
+			return true
 		}
 	}
 	writeError(w, http.StatusConflict, apierr.CodeModelUnavailable, "that model can't be used now: connect its account or choose another")

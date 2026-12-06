@@ -65,7 +65,7 @@ func TestTestingAnAccount(t *testing.T) {
 	if got := decode[Check](t, rec); !got.OK || got.Error != "" || strings.Join(got.Missing, ",") != "model-b" {
 		t.Fatalf("check = %+v", got)
 	}
-	if keys := srv.sent(); len(keys) != 1 || keys[0] != testKey {
+	if keys := srv.sent(); len(keys) != 2 || keys[0] != testKey || keys[1] != testKey {
 		t.Fatalf("the endpoint was sent %q", keys)
 	}
 
@@ -79,8 +79,8 @@ func TestTestingAnAccount(t *testing.T) {
 	expect(t, member.do(http.MethodPost, test, nil), http.StatusForbidden)
 	expect(t, owner.do(http.MethodDelete, wsPath(ws, fmt.Sprintf("members/%d", member.id)), nil), http.StatusNoContent)
 	expect(t, member.do(http.MethodPost, test, nil), http.StatusNotFound)
-	if n := len(srv.sent()); n != 2 {
-		t.Fatalf("the endpoint was called %d times, want 2", n)
+	if n := len(srv.sent()); n != 4 {
+		t.Fatalf("the endpoint was called %d times, want 4", n)
 	}
 
 	rec = owner.do(http.MethodPost, "/api/me/providers", account("moved", srv.URL+"/elsewhere/v1", nil))
@@ -121,8 +121,8 @@ func TestTestingAPersonalAccount(t *testing.T) {
 	expect(t, owner.do(http.MethodPost, test, nil), http.StatusNotFound)
 	expect(t, owner.do(http.MethodPost, wsPath(ws, strings.TrimPrefix(test, "/api/me/")), nil), http.StatusNotFound)
 	expect(t, (&client{e: e}).do(http.MethodPost, test, nil), http.StatusUnauthorized)
-	if n := len(srv.sent()); n != 0 {
-		t.Fatalf("refused tests called the endpoint %d times", n)
+	if n := len(srv.sent()); n != 1 {
+		t.Fatalf("refused tests called the endpoint %d times after the listing on save", n-1)
 	}
 
 	rec = alice.do(http.MethodPost, test, nil)

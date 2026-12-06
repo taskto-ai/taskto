@@ -38,6 +38,9 @@ var kept = map[string]struct {
 	"taskto.ai/taskto/internal/routines": {
 		"routines/nonnull_test.go", []string{"TestRoutineListsAreNeverNil"},
 	},
+	"taskto.ai/taskto/internal/providers": {
+		"providers/listed_test.go", []string{"TestASavedAccountKeepsItsListedModels"},
+	},
 	"taskto.ai/taskto/internal/publish": {
 		"publish/nonnull_test.go", []string{"TestPublicationListsAreNeverNil"},
 	},

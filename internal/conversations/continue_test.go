@@ -222,6 +222,19 @@ func TestContinueModelsAreThoseTheOwnerCanRunWhenListedAndWhenContinuing(t *test
 	owner.expect(http.StatusConflict, http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7))
 }
 
+func TestContinueTakesAModelTheEndpointListsButTheAccountDoesNotOffer(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	cont := path(ws, fmt.Sprintf("/%d/continue", c.ID))
+	owner.expect(http.StatusConflict, http.MethodPost, cont, e.continueBody("backup", "b-listed", 7))
+	e.runnable[1].Listed = []providers.ModelChoice{{ID: "b-listed", Name: "B listed"}}
+	owner.expect(http.StatusAccepted, http.MethodPost, cont, e.continueBody("backup", "b-listed", 7))
+	if got := e.continues(); len(got) != 1 || got[0].model.ModelID != "b-listed" {
+		t.Fatalf("continued with %+v", got)
+	}
+}
+
 func TestAnotherUserCannotListAConversationsContinueModels(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()
