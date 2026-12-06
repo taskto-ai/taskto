@@ -1,6 +1,7 @@
 package serversettings
 
 import (
+	"context"
 	"os"
 	"regexp"
 	"slices"
@@ -138,5 +139,26 @@ func TestNoAgentOrMCPToolReadsOrChangesServerSettings(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(string(raw)), "server_setting") || strings.Contains(strings.ToLower(string(raw)), "server-setting") {
 		t.Fatal("an agent tool names the server's settings: they are the operator's, on the screen only")
+	}
+}
+
+func TestAServiceKeepsItsOwnCopyOfTheDescriptors(t *testing.T) {
+	w := newWorld(t)
+	descs := Registry()
+	s, err := New(w.db, w.key, host(t, nil, nil), Options{Descriptors: descs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range descs {
+		if descs[i].Name == "data_dir" {
+			descs[i].Bootstrap, descs[i].Editable = false, true
+		}
+	}
+	if got := find(t, s, "data_dir"); got.Editable {
+		t.Fatalf("a descriptor the caller changed after New made a bootstrap setting editable: %+v", got)
+	}
+	wantKind(t, s.Update(context.Background(), w.op, []Change{Set("data_dir", "/elsewhere")}), KindNotEditable)
+	if w.rows() != 0 {
+		t.Fatal("a refused write left a row")
 	}
 }

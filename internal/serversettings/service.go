@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -61,6 +62,7 @@ func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Ser
 	if opts.Descriptors == nil {
 		opts.Descriptors = Registry()
 	}
+	opts.Descriptors = slices.Clone(opts.Descriptors)
 	if err := checkDescriptors(opts.Descriptors); err != nil {
 		return nil, err
 	}
@@ -101,9 +103,7 @@ func loadRows(ctx context.Context, q querier) (map[string]row, error) {
 
 func sealAD(name string) []byte { return []byte("taskto server_setting v1\x00" + name) }
 
-func (s *Service) editable(d Descriptor) bool {
-	return d.Editable && !d.Bootstrap && !isBootstrap(d.Flag)
-}
+func (s *Service) editable(d Descriptor) bool { return d.Editable && !d.Bootstrap }
 
 func (s *Service) pinFlag(d Descriptor) string {
 	if d.PinnedWith != "" {
@@ -127,10 +127,7 @@ func (s *Service) open(name string, r row) (string, bool) {
 	return string(plain), true
 }
 
-func (s *Service) opens(name string, r row) bool {
-	_, ok := s.open(name, r)
-	return ok
-}
+func (s *Service) opens(name string, r row) bool { _, ok := s.open(name, r); return ok }
 
 type state struct {
 	cfg     config.Config

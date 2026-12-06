@@ -49,3 +49,26 @@ func TestSavingWhatTheServerAlreadyUsesDoesNotWaitForARestart(t *testing.T) {
 		t.Fatalf("a different size: %+v", got)
 	}
 }
+
+func TestAnUnsetPathOrThresholdShowsWhatTheConsumerWorksOut(t *testing.T) {
+	w := newWorld(t)
+	s := w.service(host(t, []string{"-data-dir", "/srv/taskto", "-kb-max-file-size", "9MiB"}, nil))
+	for name, want := range map[string]string{
+		"dictation_cache":    "/srv/taskto/cache/dictation",
+		"speech_cache":       "/srv/taskto/cache/speech",
+		"addons_dir":         "/srv/taskto/addons",
+		"kb_large_file_size": "9MiB",
+	} {
+		if got := find(t, s, name); got.Value != want || got.Source != SourceDefault {
+			t.Errorf("%s: value %q from %s, want %q", name, got.Value, got.Source, want)
+		}
+	}
+	roomy := w.service(host(t, []string{"-kb-max-file-size", "4GiB"}, nil))
+	if got := find(t, roomy, "kb_large_file_size"); got.Value != "50MiB" {
+		t.Errorf("under a larger maximum the threshold is its default: %q", got.Value)
+	}
+	chosen := w.service(host(t, []string{"-kb-large-file-size", "10MiB"}, nil))
+	if got := find(t, chosen, "kb_large_file_size"); got.Value != "10MiB" || got.Source != SourceHost {
+		t.Errorf("a threshold the host sets: %+v", got)
+	}
+}
