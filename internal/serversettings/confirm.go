@@ -63,9 +63,6 @@ func egressOf(d Descriptor, c config.Config) egress.Policy {
 
 func (s *Service) confirmProxies(d Descriptor, before, after config.Config, proof *Proof) (bool, error) {
 	next := after.TrustedProxyPrefixes()
-	if len(next) == 0 {
-		return false, nil
-	}
 	if proof.Request == nil {
 		return false, &Error{Setting: d.Name, Kind: KindConfirm, Reason: ReasonAddress}
 	}
@@ -85,18 +82,32 @@ func (s *Service) confirmProxies(d Descriptor, before, after config.Config, proo
 
 func trustWidens(old, next []netip.Prefix) bool {
 	for _, p := range next {
-		covered := false
-		for _, o := range old {
-			if o.Bits() <= p.Bits() && o.Contains(p.Addr()) {
-				covered = true
-				break
-			}
-		}
-		if !covered {
+		if !covered(p, old) {
 			return true
 		}
 	}
 	return false
+}
+
+func covered(p netip.Prefix, within []netip.Prefix) bool {
+	p = p.Masked()
+	overlaps := false
+	for _, o := range within {
+		o = o.Masked()
+		if o.Bits() <= p.Bits() && o.Contains(p.Addr()) {
+			return true
+		}
+		if p.Bits() < o.Bits() && p.Contains(o.Addr()) {
+			overlaps = true
+		}
+	}
+	if !overlaps || p.Bits() == p.Addr().BitLen() {
+		return false
+	}
+	upper := p.Addr().AsSlice()
+	upper[p.Bits()/8] |= 1 << (7 - p.Bits()%8)
+	high, _ := netip.AddrFromSlice(upper)
+	return covered(netip.PrefixFrom(p.Addr(), p.Bits()+1), within) && covered(netip.PrefixFrom(high, p.Bits()+1), within)
 }
 
 type Preview struct {
@@ -110,6 +121,9 @@ type Preview struct {
 }
 
 func (s *Service) PreviewProxies(r *http.Request, value string, saved config.Config) (Preview, error) {
+	if err := checkPlainValue("trusted_proxies", value); err != nil {
+		return Preview{}, err
+	}
 	prefixes, err := config.ParseTrustedProxies(value)
 	if err != nil {
 		return Preview{}, &Error{Setting: "trusted_proxies", Kind: KindInvalid, Reason: ReasonRejected}

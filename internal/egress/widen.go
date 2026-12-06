@@ -17,7 +17,7 @@ func Widens(old, next Policy) bool {
 			return true
 		}
 	}
-	for _, probe := range specialProbes(next) {
+	for _, probe := range specialProbes(old, next) {
 		if Special(probe) != "" && next.CheckAddr("", probe) == nil && old.CheckAddr("", probe) != nil {
 			return true
 		}
@@ -25,16 +25,20 @@ func Widens(old, next Policy) bool {
 	return false
 }
 
-func specialProbes(p Policy) []netip.Addr {
-	var ends []netip.Prefix
-	ends = append(ends, p.prefixes...)
+func specialProbes(old, next Policy) []netip.Addr {
+	var edges []netip.Prefix
+	edges = append(edges, old.prefixes...)
+	edges = append(edges, next.prefixes...)
 	for _, r := range specialRanges {
-		ends = append(ends, r.prefix)
+		edges = append(edges, r.prefix)
 	}
 	var out []netip.Addr
-	for _, prefix := range ends {
+	for _, prefix := range edges {
 		first, last := prefix.Masked().Addr(), lastAddr(prefix)
-		for _, a := range []netip.Addr{first, last} {
+		for _, a := range []netip.Addr{first, last, first.Prev(), last.Next()} {
+			if !a.IsValid() {
+				continue
+			}
 			out = append(out, a)
 			if a.Is4() {
 				out = append(out, embed4(nat64, a, 12), embed4(sixTo4, a, 2))

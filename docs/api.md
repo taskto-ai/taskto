@@ -6421,6 +6421,11 @@ a batch that holds one of them also carries, at the top level of the body:
 - `confirm_address` is the address the server would read for this very request under the new `trusted_proxies`
   ([the preview](#post-apiworkspacesworkspaceserver-settingspreviewtrusted-proxies)); a different one is
   refused, and so is a list that trusts the request's peer but finds no forwarded address behind it.
+  Clearing the list carries it too: with no proxy trusted the address is the peer's own. A list's
+  ranges that together cover what the old list covered (two adjoining halves saved as the whole) trust
+  nothing new and need no phrase.
+- A provider egress policy (`provider_egress_workspace`, `provider_egress_personal`) holds at most 256
+  entries, the most the agent runtime reads; a longer one is `server_setting_invalid` `rejected`.
 
 Nothing of this applies before the next start: the server builds its client addresses, provider
 connections and integration traffic once.
@@ -6436,6 +6441,9 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | `400` | `server_setting_confirmation` | a guarded change without the confirmation the server checks: `params.reason` is `phrase`, `address` or `chain` (see above) |
 | `400` | `current_password_required` | a guarded change with no `password` |
 | `403` | `wrong_password`, `wrong_two_factor_code`, `reauth_unavailable` | the operator's own check of a guarded change failed |
+| `401` | `not_logged_in` | the session ended while the change was checked |
+| `409` | `password_changed` | the operator's password changed between the check and the write |
+| `429` | `too_many_passwords`, `too_many_two_factor_codes` | the re-authentication's limits are used up; `Retry-After` says when to try again |
 | `403` | `operator_only` | not the operator, or not any more when the write ran |
 | `404` | `server_setting_unknown` | no such setting; the reply never repeats the name |
 | `409` | `server_setting_not_editable` | a `bootstrap` setting, or one no release has switched on for the screen yet (`editable` is `false` in the list) |
@@ -6443,8 +6451,9 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 
 ### `POST /api/workspaces/{workspace}/server-settings/preview/trusted-proxies`
 
-The same access as the `GET`. Writes nothing. The body is `{"value": "192.0.2.0/24"}`, a candidate list
-of `trusted_proxies` (empty means none); the reply says what the server would read for this request
+The same access as the `GET`. Saves no setting and records no audit event (the session's last use is
+renewed, as for every request it makes). The body is `{"value": "192.0.2.0/24"}`, at most 8 KiB, a candidate list
+of `trusted_proxies` (empty means none), which must pass the same checks as a saved value; the reply says what the server would read for this request
 under it:
 
 ```json
@@ -6457,7 +6466,8 @@ login limits would count (an IPv6 address is counted by its `/64`), `current_add
 `forwarded` is `ignored` (the peer isn't trusted, so `X-Forwarded-For` is not read), `read`, or `unusable`
 (the peer is trusted and the header is missing, malformed or holds only trusted hops: saving is refused,
 since every client would look like the proxy), and `widens` whether the list trusts an address the saved one
-did not, which needs `phrase`. A list that isn't one is `400` `server_setting_invalid`.
+did not, which needs `phrase`. A list that isn't one, or that a save would refuse for its text (a line break, a control
+character, more than 4 KiB), is `400` `server_setting_invalid`, and a body that isn't `{"value": "…"}` is `400` `invalid_json`.
 
 Every change that changed something is one `server_setting_changed` [audit event](audit.md) in the
 setup workspace, in the same transaction as the write; a refused request records none. The agent's tools

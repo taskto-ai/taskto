@@ -238,21 +238,35 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 		return d, nil
 	}
 	v := *c.Value
-	switch {
-	case strings.ContainsRune(v, 0):
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonNUL}
-	case d.Secret && (v == "" || len(v) > maxSecretBytes || strings.ContainsAny(v, "\r\n")):
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonSecretUnusable}
-	case len(v) > maxValueBytes:
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonTooLong}
-	case d.Secret:
+	if d.Secret {
+		switch {
+		case strings.ContainsRune(v, 0):
+			return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonNUL}
+		case v == "" || len(v) > maxSecretBytes || strings.ContainsAny(v, "\r\n"):
+			return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonSecretUnusable}
+		case len(v) > maxValueBytes:
+			return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonTooLong}
+		}
 		return d, nil
-	case strings.ContainsFunc(v, unicode.IsControl):
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonControl}
+	}
+	if err := checkPlainValue(c.Name, v); err != nil {
+		return d, err
 	}
 	probe := s.host.Clone()
 	if err := probe.Set(d.Flag, v); err != nil {
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
 	}
 	return d, nil
+}
+
+func checkPlainValue(name, v string) error {
+	switch {
+	case strings.ContainsRune(v, 0):
+		return &Error{Setting: name, Kind: KindInvalid, Reason: ReasonNUL}
+	case len(v) > maxValueBytes:
+		return &Error{Setting: name, Kind: KindInvalid, Reason: ReasonTooLong}
+	case strings.ContainsFunc(v, unicode.IsControl):
+		return &Error{Setting: name, Kind: KindInvalid, Reason: ReasonControl}
+	}
+	return nil
 }

@@ -761,6 +761,9 @@ func setEgress(field func(*Config) *string) func(*Config, string) error {
 		if err != nil {
 			return fmt.Errorf("egress policy: %w", err)
 		}
+		if len(p.Entries()) > egress.MaxProviderEntries {
+			return fmt.Errorf("egress policy: more than %d entries", egress.MaxProviderEntries)
+		}
 		*field(c) = p.String()
 		return nil
 	}

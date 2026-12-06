@@ -1,9 +1,15 @@
 package server
 
 import (
+	"crypto"
+	"crypto/hmac"
+	"encoding/base32"
+	"encoding/binary"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/audit/audittest"
 )
@@ -247,6 +253,10 @@ func TestThePreviewIsTheOperatorsAndWritesNothing(t *testing.T) {
 	if rec.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("cache: %v", rec.Header())
 	}
+	rec = s.request(http.MethodPost, path, value, sameOrigin(s.alice.cookie), func(r *http.Request) { r.RemoteAddr = "192.0.2.10:4444" })
+	if got := decode(rec); rec.Code != http.StatusOK || got["forwarded"] != "unusable" || got["address"] != "192.0.2.10" {
+		t.Errorf("a trusted peer with no chain: %d %v", rec.Code, got)
+	}
 	if rec := s.request(http.MethodPost, path, map[string]any{"value": "nonsense"}, sameOrigin(s.alice.cookie)); rec.Code != http.StatusBadRequest || decode(rec)["code"] != "server_setting_invalid" {
 		t.Errorf("a bad list: %d %s", rec.Code, rec.Body)
 	}
@@ -285,5 +295,74 @@ func TestAMixedBatchIsGuardedAsAWholeAndRollsBackAsAWhole(t *testing.T) {
 	}
 	if s.settingRows() != 2 || s.settingEvents() != 2 {
 		t.Fatalf("%d rows, %d events", s.settingRows(), s.settingEvents())
+	}
+}
+
+func totpNow(t *testing.T, secret string) string {
+	t.Helper()
+	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := time.Now().Unix() / 30
+	msg := make([]byte, 8)
+	for i := range msg {
+		msg[7-i] = byte(step >> (8 * i) & 0xff)
+	}
+	mac := hmac.New(crypto.SHA1.New, key)
+	mac.Write(msg)
+	sum := mac.Sum(nil)
+	off := sum[len(sum)-1] & 0x0f
+	return fmt.Sprintf("%06d", (binary.BigEndian.Uint32(sum[off:off+4])&0x7fffffff)%1000000)
+}
+
+func (s *stack) turnOnTwoFactor(c person) []string {
+	s.t.Helper()
+	code, enrol := s.browser(c.cookie, http.MethodPost, "/api/me/two-factor/enrol", map[string]any{"password": fakePassword})
+	if code != http.StatusOK {
+		s.t.Fatalf("enrol: %d %v", code, enrol)
+	}
+	code, done := s.browser(c.cookie, http.MethodPost, "/api/me/two-factor/confirm", map[string]any{
+		"enrolment": enrol["enrolment"], "code": totpNow(s.t, enrol["secret"].(string)),
+	})
+	if code != http.StatusOK {
+		s.t.Fatalf("confirm: %d %v", code, done)
+	}
+	var recovery []string
+	for _, c := range done["recovery_codes"].([]any) {
+		recovery = append(recovery, c.(string))
+	}
+	return recovery
+}
+
+func TestAGuardedChangeNeedsTheSecondStepOfAnOperatorWhoHasOne(t *testing.T) {
+	s, _ := settingsStackWith(t, nil, writableSettings...)
+	recovery := s.turnOnTwoFactor(s.alice)
+	path := settingsPath(s.one)
+	change := changes("provider_egress_workspace", "public")
+
+	for name, body := range map[string]map[string]any{
+		"no code":      withPassword(change),
+		"an empty one": withPassword(change, "code", ""),
+		"a wrong one":  withPassword(change, "code", "000000"),
+	} {
+		code, got := s.browser(s.alice.cookie, http.MethodPatch, path, body)
+		if code != http.StatusForbidden || got["code"] != "wrong_two_factor_code" {
+			t.Errorf("%s: %d %v", name, code, got)
+		}
+	}
+	if s.settingRows() != 0 || s.settingEvents() != 0 {
+		t.Fatalf("a refused code wrote %d rows and %d events", s.settingRows(), s.settingEvents())
+	}
+	code, got := s.browser(s.alice.cookie, http.MethodPatch, path, withPassword(change, "code", recovery[0]))
+	if code != http.StatusOK || settingNamed(t, got, "provider_egress_workspace")["value"] != "public" {
+		t.Fatalf("a valid code: %d %v", code, got)
+	}
+	if s.settingRows() != 1 || s.settingEvents() != 1 {
+		t.Fatalf("%d rows, %d events", s.settingRows(), s.settingEvents())
+	}
+	code, got = s.browser(s.alice.cookie, http.MethodPatch, path, withPassword(changes("provider_egress_workspace", "public,hooks.example.org"), "code", recovery[0]))
+	if code != http.StatusForbidden || got["code"] != "wrong_two_factor_code" {
+		t.Errorf("a recovery code used twice: %d %v", code, got)
 	}
 }

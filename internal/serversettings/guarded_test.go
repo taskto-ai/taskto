@@ -3,6 +3,7 @@ package serversettings
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -235,9 +236,91 @@ func TestNarrowingOrClearingTheProxiesNeedsNoPhrase(t *testing.T) {
 	}
 	_, err := w.proven(s, w.op, Proof{Request: r, ConfirmAddress: "198.51.100.7"}, Set("trusted_proxies", "192.0.2.10,192.0.2.0/25"))
 	refusal(t, err, KindConfirm, ReasonPhrase)
-	if _, err := w.proven(s, w.op, Proof{}, Clear("trusted_proxies")); err != nil {
+	if _, err := w.proven(s, w.op, Proof{Request: r, ConfirmAddress: "192.0.2.10"}, Clear("trusted_proxies")); err != nil {
 		t.Fatalf("clearing: %v", err)
 	}
+}
+
+func TestClearingTheProxiesNeedsTheAddressTheServerWouldReadWithNone(t *testing.T) {
+	w := newWorld(t)
+	s := w.service(host(t, nil, nil))
+	r := viaProxy("198.51.100.7")
+	if _, err := w.proven(s, w.op, Proof{Request: r, ConfirmAddress: "198.51.100.7", Confirm: ProxiesPhrase}, Set("trusted_proxies", "192.0.2.0/24")); err != nil {
+		t.Fatal(err)
+	}
+	rows, events := w.rows(), w.events()
+	for name, proof := range map[string]Proof{
+		"the forwarded address of before": {Request: r, ConfirmAddress: "198.51.100.7"},
+		"no address":                      {Request: r},
+		"no request":                      {ConfirmAddress: "192.0.2.10"},
+	} {
+		_, err := w.proven(s, w.op, proof, Clear("trusted_proxies"))
+		if err == nil {
+			t.Errorf("%s: cleared", name)
+			continue
+		}
+		refusal(t, err, KindConfirm, ReasonAddress)
+	}
+	if w.rows() != rows || w.events() != events {
+		t.Fatal("a refused clear wrote")
+	}
+	if _, err := w.proven(s, w.op, Proof{Request: r, ConfirmAddress: "192.0.2.10"}, Clear("trusted_proxies")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAnEquivalentUnionOfTrustedRangesDoesNotWiden(t *testing.T) {
+	w := newWorld(t)
+	s := w.service(host(t, nil, nil))
+	r := viaProxy("198.51.100.7")
+	proof := Proof{Request: r, ConfirmAddress: "198.51.100.7"}
+	if _, err := w.proven(s, w.op, Proof{Request: r, ConfirmAddress: "198.51.100.7", Confirm: ProxiesPhrase}, Set("trusted_proxies", "192.0.2.0/25,192.0.2.128/25")); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.PreviewProxies(r, "192.0.2.0/24", s.build(mustRows(t, w, s)).cfg)
+	if err != nil || p.Widens {
+		t.Fatalf("preview: %+v %v", p, err)
+	}
+	if _, err := w.proven(s, w.op, proof, Set("trusted_proxies", "192.0.2.0/24")); err != nil {
+		t.Fatalf("the same addresses as one range: %v", err)
+	}
+	_, err = w.proven(s, w.op, proof, Set("trusted_proxies", "192.0.2.0/23"))
+	refusal(t, err, KindConfirm, ReasonPhrase)
+	_, err = w.proven(s, w.op, proof, Set("trusted_proxies", "192.0.2.0/24,192.0.2.0/25,192.0.3.0/24"))
+	refusal(t, err, KindConfirm, ReasonPhrase)
+}
+
+func TestEgressThatFillsTheGapBetweenTwoSavedRangesNeedsThePhrase(t *testing.T) {
+	w := newWorld(t)
+	s := w.service(host(t, nil, nil))
+	if _, err := w.proven(s, w.op, Proof{Confirm: EgressPhrase}, Set("provider_egress_workspace", "10.0.0.0/10,10.192.0.0/10")); err != nil {
+		t.Fatal(err)
+	}
+	rows, events := w.rows(), w.events()
+	_, err := w.proven(s, w.op, Proof{}, Set("provider_egress_workspace", "10.0.0.0/8"))
+	refusal(t, err, KindConfirm, ReasonPhrase)
+	if w.rows() != rows || w.events() != events {
+		t.Fatal("a refused widening wrote")
+	}
+	if _, err := w.proven(s, w.op, Proof{Confirm: EgressPhrase}, Set("provider_egress_workspace", "10.0.0.0/8")); err != nil {
+		t.Fatal(err)
+	}
+	var details string
+	if err := w.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'server_setting_changed' ORDER BY id DESC LIMIT 1`).Scan(&details); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(details, `"widened":true`) {
+		t.Fatalf("audit details %s", details)
+	}
+}
+
+func mustRows(t *testing.T, w *world, s *Service) map[string]row {
+	t.Helper()
+	rows, err := loadRows(context.Background(), w.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows
 }
 
 func TestThePreviewReadsTheAddressTheLimitsWouldKey(t *testing.T) {
@@ -324,5 +407,73 @@ func TestASavedNetworkSettingReachesTheConfigAtTheNextStartUnlessTheHostPinsItBe
 	}
 	if got := find(t, pinned, "provider_egress_workspace"); got.Source != SourceHost || got.Editable {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestThePreviewRefusesTheValuesTheSaveRefuses(t *testing.T) {
+	w := newWorld(t)
+	s := w.service(host(t, nil, nil))
+	r := viaProxy("198.51.100.7")
+	for name, value := range map[string]string{
+		"a line break after the comma": "192.0.2.0/24,\n198.51.100.0/24",
+		"a tab":                        "192.0.2.0/24,\t198.51.100.0/24",
+		"a NUL":                        "192.0.2.0/24\x00",
+		"more than the save takes":     strings.Repeat("192.0.2.0/24,", 400) + "192.0.2.0/24",
+	} {
+		_, previewErr := s.PreviewProxies(r, value, s.host)
+		_, saveErr := w.proven(s, w.op, Proof{Request: r, ConfirmAddress: "192.0.2.10", Confirm: ProxiesPhrase}, Set("trusted_proxies", value))
+		if previewErr == nil || saveErr == nil {
+			t.Errorf("%s: preview %v, save %v", name, previewErr, saveErr)
+			continue
+		}
+		var a, b *Error
+		if !errors.As(previewErr, &a) || !errors.As(saveErr, &b) || a.Kind != b.Kind || a.Reason != b.Reason {
+			t.Errorf("%s: preview %v, save %v", name, previewErr, saveErr)
+		}
+	}
+}
+
+func TestAProviderEgressListTheAgentRuntimeCannotReadIsRefused(t *testing.T) {
+	list := func(n int) string {
+		entries := make([]string, n)
+		for i := range entries {
+			entries[i] = fmt.Sprintf("h%d.io", i)
+		}
+		return strings.Join(entries, ",")
+	}
+	w := newWorld(t)
+	s := w.service(host(t, nil, nil))
+	for _, name := range []string{"provider_egress_workspace", "provider_egress_personal"} {
+		_, err := w.proven(s, w.op, Proof{Confirm: EgressPhrase}, Set(name, list(257)))
+		refusal(t, err, KindInvalid, ReasonRejected)
+		if _, err := w.proven(s, w.op, Proof{Confirm: EgressPhrase}, Set(name, list(256))); err != nil {
+			t.Fatalf("%s: 256 entries: %v", name, err)
+		}
+	}
+	if _, err := w.proven(s, w.op, Proof{Confirm: EgressPhrase}, Set("integration_egress", list(257))); err != nil {
+		t.Fatalf("the integrations' list has no such limit: %v", err)
+	}
+}
+
+func TestThePreviewSaysWhenATrustedPeerSentNoUsableChain(t *testing.T) {
+	w := newWorld(t)
+	s := w.service(host(t, nil, nil))
+	for name, r := range map[string]*http.Request{
+		"no header":        viaProxy(),
+		"not an address":   viaProxy("garbage"),
+		"only trusted hop": viaProxy("192.0.2.77"),
+	} {
+		p, err := s.PreviewProxies(r, "192.0.2.0/24", s.host)
+		if err != nil || p.Forwarded != ForwardedUnusable || p.Peer != "192.0.2.10" {
+			t.Errorf("%s: %+v %v", name, p, err)
+		}
+	}
+	p, err := s.PreviewProxies(viaProxy("198.51.100.7"), "192.0.2.0/24", s.host)
+	if err != nil || p.Forwarded != ForwardedRead {
+		t.Errorf("a usable chain: %+v %v", p, err)
+	}
+	p, err = s.PreviewProxies(viaProxy(), "203.0.113.0/24", s.host)
+	if err != nil || p.Forwarded != ForwardedIgnored {
+		t.Errorf("an untrusted peer: %+v %v", p, err)
 	}
 }

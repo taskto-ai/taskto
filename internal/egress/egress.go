@@ -27,6 +27,8 @@ var Any = Policy{}
 
 func (p Policy) checks() bool { return p.restricted || p.exclusions != nil }
 
+const MaxProviderEntries = 256
+
 func Parse(text string) (Policy, error) {
 	text = strings.TrimSpace(text)
 	if text == "" || strings.EqualFold(text, "any") {
