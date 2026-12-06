@@ -724,7 +724,7 @@ What to know as the operator:
 Every setting in the README's settings table is a flag, an environment variable or a config-file
 line. The server settings screen is meant to be where an operator sees them and, setting by setting
 as releases switch them on, changes them. **The screen, Settings → Server → Server settings, lists
-every setting; the settings the README's table marks `yes` can be saved through the API** (the
+every setting; the settings the README's table marks `yes`, and the SMTP password, can be saved through the API** (the
 screen's own controls follow in a later release), and the rest answer `server_setting_not_editable`.
 The route that saves a value is
 [`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings).
@@ -754,7 +754,7 @@ it: `sso_providers` set by the host still needs a `public_url` set by the host.
 it is saved, and refused if it would stop one; a saved value that fails later (a release that
 retired an option, a host that now pins a setting it depended on) is ignored with a line in the log
 that names the setting and never its value, and the screen marks it. If the saved values together
-fail the checks, none of them is used.
+fail the checks, none of them is used, except the saved network restrictions that pass on their own (below).
 
 **Most limits apply at once, without a restart**: who may create a workspace, the push contact, the
 knowledge base's four size limits and the two storage quotas are handed to the part of the server that
@@ -772,7 +772,7 @@ held to this. A size saved from the screen is at most 1 PiB.
 
 **A change waits for a restart** unless the setting says otherwise. The screen marks a setting
 whose saved value is not the one the running server uses until the server starts again, and a
-secret that was saved, replaced or cleared since the start in the same way.
+secret that was saved, replaced or cleared since the start in the same way. The SMTP password is the exception: it is used as soon as it is saved and never waits for a restart.
 
 **Never changed from the screen**, whatever a later release does: `addr`, `data_dir`,
 `insecure_cookies`, the agent runtime's, CLI workers', CLI proxy's and browser's settings,

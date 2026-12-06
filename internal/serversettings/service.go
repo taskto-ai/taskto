@@ -243,7 +243,7 @@ func (s *Service) Overlay(ctx context.Context) (config.Config, error) {
 		slog.WarnContext(ctx, "server settings: a saved value is ignored", "setting", name)
 	}
 	if st.invalid != nil {
-		slog.WarnContext(ctx, "server settings: the saved values together don't pass the checks of a start, so none is used")
+		slog.WarnContext(ctx, "server settings: the saved values together don't pass the checks of a start, so only the saved network restrictions that pass on their own are used")
 	}
 	s.mu.Lock()
 	s.running, s.runningSecrets = st.cfg.Clone(), s.appliedSecrets(rows, st)

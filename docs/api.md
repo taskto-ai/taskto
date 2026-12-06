@@ -6412,7 +6412,7 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `editable` | the screen can change it now: the setting is one the screen may change, and the host doesn't pin it. Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
 | `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas, and the email settings and the SMTP password): their `pending_restart` is never `true` |
 | `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret with `restart_required`, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing. A live secret (the SMTP password) is used at once and is never pending |
-| `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then none is used), or a secret's sealed value can't be opened |
+| `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then only the saved network restrictions that pass on their own are used), or a secret's sealed value can't be opened |
 
 The web app's Settings → Server → Server settings draws this list for operators, grouped, with a
 translated word in place of a blank value (*Unlimited*, *Found at start*, *Off*, *None*,
@@ -6501,7 +6501,7 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | `409` | `server_setting_not_editable` | a `bootstrap` setting, or one no release has switched on for the screen yet (`editable` is `false` in the list) |
 | `409` | `server_setting_pinned` | the host's flag, environment variable or config file sets it |
 
-The settings the README's table marks `yes` are the ones a release has switched on; every other one
+The settings the README's table marks `yes`, and the write-only `smtp_password` (the README lists its host-side `smtp_password_file`), are the ones a release has switched on; every other one
 answers `server_setting_not_editable`. The email ones (`smtp_host`, `smtp_port`, `smtp_security`, `smtp_from`,
 `smtp_username`, `smtp_egress` and the `smtp_password` secret) are **live**: the write also prepares the mailer from the
 transaction's own values, so a mailer that can't be made refuses the write, and installs it right after
