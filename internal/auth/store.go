@@ -137,10 +137,11 @@ func (s *Service) setup(ctx context.Context, email, name, passwordHash, workspac
 	return u, token, err
 }
 
+func (s *Service) SetWorkspaceCreation(mode string) { s.creation.Store(&mode) }
+
 func (s *Service) creationMode() string {
-	switch s.opts.WorkspaceCreation {
-	case CreateByAnyone, CreateByNobody:
-		return s.opts.WorkspaceCreation
+	if mode := s.creation.Load(); mode != nil && (*mode == CreateByAnyone || *mode == CreateByNobody) {
+		return *mode
 	}
 	return CreateByAdmins
 }
@@ -148,7 +149,13 @@ func (s *Service) creationMode() string {
 func (s *Service) mayCreateWorkspace(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, userID int64) (bool, error) {
-	switch s.creationMode() {
+	return s.mayCreateIn(ctx, q, s.creationMode(), userID)
+}
+
+func (s *Service) mayCreateIn(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, mode string, userID int64) (bool, error) {
+	switch mode {
 	case CreateByAnyone:
 		return true, nil
 	case CreateByNobody:
@@ -163,9 +170,13 @@ func (s *Service) mayCreateWorkspace(ctx context.Context, q interface {
 func (s *Service) createWorkspace(ctx context.Context, userID int64, name string) (Membership, error) {
 	m := Membership{WorkspaceName: name, Role: RoleAdmin}
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		ok, err := s.mayCreateWorkspace(ctx, tx, userID)
+		mode := s.creationMode()
+		ok, err := s.mayCreateIn(ctx, tx, mode, userID)
 		if err != nil {
 			return err
+		}
+		if s.afterCreationCheck != nil {
+			s.afterCreationCheck()
 		}
 		if !ok {
 			return errCreationRefused
@@ -186,7 +197,7 @@ func (s *Service) createWorkspace(ctx context.Context, userID int64, name string
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: m.WorkspaceID, Actor: userID, Action: audit.WorkspaceCreated,
-			TargetType: audit.TargetWorkspace, Target: m.WorkspaceID, Details: audit.Details{"allowed_by": s.creationMode()}})
+			TargetType: audit.TargetWorkspace, Target: m.WorkspaceID, Details: audit.Details{"allowed_by": mode}})
 	})
 	return m, err
 }

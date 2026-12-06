@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/knowledge"
 )
 
 type Group string
@@ -17,6 +18,18 @@ const (
 	GroupNetwork Group = "network"
 	GroupHost    Group = "host"
 )
+
+const maxScreenBytes = knowledge.MaxLimit
+
+var liveSettings = strings.Fields(`workspace_creation push_contact kb_max_file_size kb_large_file_size kb_max_repo_size
+	kb_max_unversioned_size storage_quota_workspace storage_quota_user`)
+
+var screenSettings = append(slices.Clone(liveSettings), "search_vector_cache")
+
+var knowledgeSizeSettings = strings.Fields(`kb_max_file_size kb_large_file_size kb_max_repo_size kb_max_unversioned_size`)
+
+var sizeSettings = append(slices.Clone(knowledgeSizeSettings), strings.Fields(`storage_quota_workspace storage_quota_user
+	search_vector_cache`)...)
 
 type Descriptor struct {
 	Name            string
@@ -78,7 +91,8 @@ func Registry() []Descriptor {
 		if !ok {
 			group = GroupHost
 		}
-		out = append(out, Descriptor{Name: name, Flag: c.Flag, Env: c.Env, Group: group, Bootstrap: isBootstrap(c.Flag), Closed: slices.Contains(closedValues, name), RestartRequired: true})
+		out = append(out, Descriptor{Name: name, Flag: c.Flag, Env: c.Env, Group: group, Bootstrap: isBootstrap(c.Flag),
+			Closed: slices.Contains(closedValues, name), Editable: slices.Contains(screenSettings, name), RestartRequired: !slices.Contains(liveSettings, name)})
 	}
 	return append(out, Descriptor{
 		Name: "smtp_password", Group: GroupEmail, Secret: true, ScreenOnly: true, PinnedWith: "smtp-password-file", RestartRequired: true,

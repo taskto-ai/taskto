@@ -424,7 +424,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `server_setting_unknown` | 404 | The change names a setting the server doesn't have ([server settings](#patch-apiworkspacesworkspaceserver-settings)). |
 | `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
-| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected` or `combination`. |
+| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big` or `would_shorten_history`. |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -6409,7 +6409,7 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `host_source` | with `host`, which one: `flag`, `env` or `file` |
 | `secret` | the value is sealed in the database and write-only |
 | `editable` | the screen can change it now: the setting is one the screen may change, and the host doesn't pin it. Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
-| `restart_required` | a change takes effect when the server starts again |
+| `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas): their `pending_restart` is never `true` |
 | `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing |
 | `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then none is used), or a secret's sealed value can't be opened |
 
@@ -6454,7 +6454,7 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | Status | `code` | |
 |---|---|---|
 | `400` | `invalid_json` | the body isn't `{"changes": [...]}` as above: not JSON, a member given twice or one that isn't known, no `name` or `value`, none or more than 64 changes, more than 512 KiB or anything after the JSON |
-| `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break) |
+| `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB) or `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do) |
 | `403` | `operator_only` | not the operator, or not any more when the write ran |
 | `404` | `server_setting_unknown` | no such setting; the reply never repeats the name |
 | `409` | `server_setting_not_editable` | a `bootstrap` setting, or one no release has switched on for the screen yet (`editable` is `false` in the list) |
