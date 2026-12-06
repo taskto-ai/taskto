@@ -359,10 +359,14 @@
     min-inline-size: 0;
   }
 
-  .ui-dictate-host .ui-dictate-long,
-  .ui-dictate-host .ui-dictate-error {
+  .ui-dictate-host .ui-dictate-long {
     grid-column: 1 / -1;
     grid-row: 3;
+    justify-self: start;
+  }
+
+  .ui-dictate-host .ui-dictate-error {
+    grid-column: 1 / -1;
     justify-self: start;
   }
 }

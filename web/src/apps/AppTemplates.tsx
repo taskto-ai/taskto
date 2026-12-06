@@ -1,11 +1,21 @@
 import { type FormEvent, useId, useState } from 'react'
-import { type App, type AppRole, type AppTemplate, api, type Board, errorText, type Space, ws } from '../api'
+import {
+  type App,
+  type AppRole,
+  type AppTemplate,
+  api,
+  type Board,
+  errorText,
+  forAccount,
+  type Space,
+  ws,
+} from '../api'
 import { has, type Key, useT } from '../i18n'
 import { useLoad } from '../load'
 import { COARSE, useMediaQuery } from '../media'
 import { useMounted } from '../mounted'
 import { routePath, useNavigate } from '../router'
-import { sameLogin, steps } from '../session'
+import { sameLogin, sessionUser, steps } from '../session'
 import { spaceLabel } from '../spaces'
 import { Avatar } from '../ui/Avatar'
 import { Button, ButtonLink } from '../ui/Button'
@@ -249,8 +259,11 @@ function InstallDialog({
   const existing = useLoad(() => {
     if (spaceId === undefined) return Promise.resolve<Listed>({ space: spaceId, apps: [] })
     const same = sameLogin()
-    return api<{ apps: App[] }>(`${ws(workspace)}/spaces/${spaceId}/apps?archived=true`).then(
-      (r): Listed => ({ space: spaceId, apps: same() ? r.apps : [] }),
+    const user = sessionUser()
+    return api<{ apps: App[] } | null>(`${ws(workspace)}/spaces/${spaceId}/apps?archived=true`, {
+      headers: user === null ? {} : forAccount(user),
+    }).then(
+      (r): Listed => ({ space: spaceId, apps: same() && Array.isArray(r?.apps) ? r.apps : [] }),
       (): Listed => ({ space: spaceId, apps: [] }),
     )
   }, [workspace, spaceId])

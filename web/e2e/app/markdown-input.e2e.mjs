@@ -450,6 +450,47 @@ scenario('with no connection the reason takes its own row and the microphone sta
   }
 })
 
+scenario('a failed dictation and the offline reason do not overlap on a phone', async (s) => {
+  const { page, context } = s
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext()
+      await audio.resume()
+      const tone = audio.createOscillator()
+      const out = audio.createMediaStreamDestination()
+      tone.connect(out)
+      tone.start()
+      return out.stream
+    }
+  })
+  await page.route('**/api/workspaces/1/dictation', (route) =>
+    route.fulfill({ json: { engine: 'local', max_seconds: 600 } }),
+  )
+  await page.route('**/api/workspaces/1/dictation/warm', (route) => route.fulfill({ json: {} }))
+  await page.route('**/api/workspaces/1/dictation/transcriptions', (route) =>
+    route.fulfill({ status: 500, json: { error: 'the engine stopped', code: 'internal' } }),
+  )
+  await setUp(s)
+  const app = await publish(context, fieldsDefinition)
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto(app.page)
+  await page.getByRole('button', { name: 'Dictate into Site' }).click()
+  await page.getByRole('timer').waitFor()
+  await page.waitForTimeout(1000)
+  await page.getByRole('button', { name: 'Stop dictation' }).click()
+  const failure = page.locator('.ui-dictate-error')
+  await failure.getByRole('button', { name: 'Try again' }).waitFor()
+  await context.setOffline(true)
+  const reason = page.getByRole('status').filter({ hasText: 'needs a connection' }).first()
+  await reason.waitFor()
+  const a = await failure.boundingBox()
+  const b = await reason.boundingBox()
+  assert.ok(a && b)
+  const apart = a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1
+  assert.ok(apart, 'the failure and the offline reason are on different rows')
+  await context.setOffline(false)
+})
+
 scenario('a dictation that finishes while Preview is open lands in the text', async (s) => {
   const { page, context } = s
   await page.addInitScript(() => {

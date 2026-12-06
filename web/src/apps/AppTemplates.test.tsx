@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import surface from '../../../internal/apps/testdata/expenses.surface.json'
 import { setPreferences } from '../i18n'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
@@ -746,6 +747,81 @@ test('a list that comes back after the login changed says nothing about the new 
   await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/spaces/2/apps'))).toBe(true))
   act(() => beginSession(1))
   await act(async () => release())
+  await waitFor(() =>
+    expect((within(form).getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    ),
+  )
+  expect(within(form).queryByText(/already has an app named/)).toBeNull()
+})
+
+const heldList = (apps: unknown[] = [app({ name: 'Expense tracker' })]) => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/spaces/2/apps': async () => {
+      await held
+      return { body: { apps } }
+    },
+  })
+  return { calls, release }
+}
+
+const openExpenseTracker = async () => {
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Use the template Expense tracker' }))
+  return screen.findByRole('dialog', { name: 'Use the template Expense tracker' })
+}
+
+test('the list of the space’s apps is asked for as the account that opened the dialog', async () => {
+  beginSession(7)
+  const { calls, release } = heldList()
+  await openExpenseTracker()
+  await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/spaces/2/apps'))).toBe(true))
+  const asked = calls.find((c) => c.path.startsWith('/api/workspaces/1/spaces/2/apps'))
+  expect(asked?.headers['x-taskto-expected-user']).toBe('7')
+  await act(async () => release())
+})
+
+test('a list that comes back after another login of the same account says nothing', async () => {
+  rememberLogin(1, 'first')
+  const { calls, release } = heldList()
+  const form = await openExpenseTracker()
+  await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/spaces/2/apps'))).toBe(true))
+  rememberLogin(1, 'second', Date.now() + 10)
+  await act(async () => release())
+  await waitFor(() =>
+    expect((within(form).getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    ),
+  )
+  expect(within(form).queryByText(/already has an app named/)).toBeNull()
+})
+
+test('a list whose body could not be read says nothing and does not stop the install', async () => {
+  fakeFetch({ ...base })
+  const real = globalThis.fetch
+  const asking = (input: RequestInfo | URL) => /\/spaces\/2\/apps\?/.test(String(input))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      asking(input)
+        ? new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.error(new Error('connection lost'))
+              },
+            }),
+            { status: 200 },
+          )
+        : real(input, init),
+    ),
+  )
+  const form = await openExpenseTracker()
   await waitFor(() =>
     expect((within(form).getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement).disabled).toBe(
       false,

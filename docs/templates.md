@@ -40,7 +40,7 @@ installed from an older version keeps its own screens; only a new install has th
 The install dialog says, before anything is made, when the space it goes to already has an app of
 that name among the apps the installer can read, archived ones included (the check ignores case and
 surrounding spaces; it only warns, since two apps may share a name; a list that can't be read, or
-one that comes back after the login changed, says nothing and doesn't stop the install). Install
+one that comes back after the login changed, or whose body can't be read, says nothing and doesn't stop the install; the request names the account that opened the dialog). Install
 waits until that list has come back, and while it is disabled it says what is missing: a board, a
 name or a space, or that it is still checking.
 
