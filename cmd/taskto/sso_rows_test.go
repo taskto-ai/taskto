@@ -110,7 +110,7 @@ func TestProvidersSavedOnTheScreenAreOfferedByARunStartedOnTheSameDataDirectory(
 	}
 	stop()
 
-	pinned, err := config.LoadFrom([]string{"-public-url", cfg.PublicURL, "-addr", "127.0.0.1:0", "-data-dir", cfg.DataDir, "-sso-providers="}, func(string) (string, bool) { return "", false }, io.Discard)
+	pinned, err := config.Load([]string{"-public-url", cfg.PublicURL, "-addr", "127.0.0.1:0", "-data-dir", cfg.DataDir, "-sso-providers="}, func(string) string { return "" }, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}

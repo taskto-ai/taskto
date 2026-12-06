@@ -856,17 +856,6 @@ func (f *rawFlag) Set(v string) error { f.value = v; return nil }
 func (f *rawFlag) IsBoolFlag() bool   { return f.isBool }
 
 func Load(args []string, getenv func(string) string, output io.Writer) (Config, error) {
-	return LoadFrom(args, func(k string) (string, bool) {
-		v := getenv(k)
-		return v, v != ""
-	}, output)
-}
-
-func LoadFrom(args []string, lookup func(string) (string, bool), output io.Writer) (Config, error) {
-	getenv := func(k string) string {
-		v, _ := lookup(k)
-		return v
-	}
 	cfg := Default()
 
 	fs := flag.NewFlagSet("taskto", flag.ContinueOnError)
@@ -900,13 +889,10 @@ func LoadFrom(args []string, lookup func(string) (string, bool), output io.Write
 	}
 
 	for _, s := range settings {
-		v, set := lookup(s.env)
-		if v != "" {
+		if v := getenv(s.env); v != "" {
 			if err := s.set(&cfg, v); err != nil {
 				return Config{}, fmt.Errorf("%s: %w", s.env, err)
 			}
-			cfg.pin(s.flag, PinnedByEnv)
-		} else if set && s.flag == "sso-providers" {
 			cfg.pin(s.flag, PinnedByEnv)
 		}
 	}

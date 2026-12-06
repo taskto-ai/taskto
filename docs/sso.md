@@ -132,8 +132,8 @@ The server's operator can save providers in the server instead of writing the fi
 the controls on Settings → Server follow in a later release.
 They have the same fields and checks as the file's, with these differences:
 
-- **The host's file wins.** If the host names a providers file (`-sso-providers`, its variable or its config line, even with an
-  empty value; an empty `TASKTO_SSO_PROVIDERS` counts, while an empty variable of any other setting is the same as none), that file is the only source: saved providers are kept but do nothing, and can't be changed. With no file, the saved providers
+- **The host's file wins.** If the host names a providers file (`-sso-providers`, its variable or its config line; an empty flag or config line counts, an empty
+  variable is the same as none, as the Compose file passes one when the host sets no file), that file is the only source: saved providers are kept but do nothing, and can't be changed. With no file, the saved providers
   are used. Either way, a provider takes effect after a restart; the list says `pending_restart` until then.
 - **Each save is guarded.** The operator's own password (and second-step code) is asked again and checked in the write itself; an access token
   is refused. An operator with no password can't save providers yet.

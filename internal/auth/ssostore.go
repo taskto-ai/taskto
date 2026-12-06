@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -18,7 +19,7 @@ import (
 const (
 	MaxScreenProviders   = 16
 	maxSSOSecretBytes    = 1024
-	maxSSOFieldBytes     = 512
+	maxSSOFieldChars     = 512
 	SecretSet            = "set"
 	SecretUnusable       = "unusable"
 	googleExchangeOrigin = "https://oauth2.googleapis.com"
@@ -142,9 +143,9 @@ func screenProblem(p SSOProvider) error {
 	switch {
 	case p.ID == "" || p.ID[0] == '-':
 		return &SSOFieldError{".id: a provider saved on the screen starts with a letter or a digit"}
-	case len(p.Issuer) > maxSSOFieldBytes:
+	case utf8.RuneCountInString(p.Issuer) > maxSSOFieldChars:
 		return &SSOFieldError{".issuer: want at most 512 characters"}
-	case len(p.ClientID) > maxSSOFieldBytes:
+	case utf8.RuneCountInString(p.ClientID) > maxSSOFieldChars:
 		return &SSOFieldError{".client_id: want at most 512 characters"}
 	}
 	if u, err := url.Parse(p.Issuer); err != nil || u.Scheme != "https" {

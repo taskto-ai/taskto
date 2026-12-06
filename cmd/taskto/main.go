@@ -79,7 +79,7 @@ func main() {
 		os.Exit(subcommand(os.Args[1], os.Args[2:]))
 	}
 
-	cfg, err := config.LoadFrom(os.Args[1:], os.LookupEnv, os.Stderr)
+	cfg, err := config.Load(os.Args[1:], os.Getenv, os.Stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return
 	}

@@ -6553,7 +6553,7 @@ operator saved ([sso.md](sso.md#providers-saved-by-the-operator)); a provider in
 `client_secret` is `set` or `unusable` (it can't be opened: the row was changed outside the screen, or the server's key changed),
 never the value. `active` is whether the running server offers the provider; a saved change waits for a restart, and
 `pending_restart` says so (it also covers a removed provider, a replaced secret and a change of the public URL the callbacks are built from). `pinned_by` is `flag`, `env`, `file`
-or `host` when the host names a providers file, or sets the setting to an empty value: the host's file is used, the rows do nothing and
+or `host` when the host names a providers file, or sets the flag or the config line to an empty value (an empty variable is no setting): the host's file is used, the rows do nothing and
 `PUT` and `DELETE` answer `409 server_setting_pinned`.
 
 ### `PUT /api/workspaces/{workspace}/server-settings/sso-providers/{id}`
@@ -6576,7 +6576,7 @@ A removal or change that would leave passwords off with no provider that opens i
 
 ### `DELETE /api/workspaces/{workspace}/server-settings/sso-providers/{id}`
 
-The same access, with the body `{"password": "…", "code": "…"}`. `404 server_setting_unknown` when there is no such provider. Replies with the list.
+The same access, with the body `{"password": "…", "code": "…"}` (at most 64 KiB, `400 invalid_json` beyond it). `404 server_setting_unknown` when there is no such provider. Replies with the list.
 Each saved or removed provider is one [audit event](audit.md) (`sso_provider_saved`, `sso_provider_removed`) in the write's transaction.
 
 ### `GET /api/workspaces/{workspace}/updates`

@@ -318,6 +318,14 @@ func TestAScreenProviderIsRefusedWhatItsRowOrItsSignInAuditCouldNotHold(t *testi
 	if _, _, err := put(t, st, okay); err != nil {
 		t.Fatalf("512 characters and an id that starts with a digit: %v", err)
 	}
+	wide := input(secretOf(storeSecret))
+	wide.ID, wide.ClientID, wide.Issuer = "wide", strings.Repeat("é", 300), "https://idp.example/"+strings.Repeat("é", 300)
+	if _, _, err := put(t, st, wide); err != nil {
+		t.Fatalf("300 characters of 2 bytes each: %v", err)
+	}
+	if got := state(t, st, "wide"); !got.Usable() {
+		t.Fatalf("a saved row of 300 two-byte characters is left out at start: %+v", got)
+	}
 }
 
 func TestARowWhoseIDTheSignInAuditRefusesIsLeftOutAtStart(t *testing.T) {

@@ -209,6 +209,12 @@ func TestOnlyTheFieldsOfAProviderAreAccepted(t *testing.T) {
 			t.Errorf("%s: %d %v", name, code, got)
 		}
 	}
+	if code, got := s.browser(s.alice.cookie, http.MethodPut, providersPath(s.one, "wide"), providerBody(map[string]any{
+		"client_id": strings.Repeat("é", 300), "issuer": "https://auth.example.com/" + strings.Repeat("é", 300)})); code != http.StatusOK {
+		t.Errorf("fields of 300 characters of 2 bytes each: %d %v", code, got)
+	}
+	s.exec(`DELETE FROM sso_providers`)
+	s.exec(`DELETE FROM audit_events WHERE action LIKE 'sso_provider_%'`)
 	for name, body := range map[string]map[string]any{
 		"an http issuer":        providerBody(map[string]any{"issuer": "http://localhost:9000/"}),
 		"an issuer with a path": providerBody(map[string]any{"issuer": "https://auth.example.com/?x=1"}),
