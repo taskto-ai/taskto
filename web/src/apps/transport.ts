@@ -8,6 +8,7 @@ export type ActionPayload = Parameters<NonNullable<ConstructorParameters<typeof 
 export type AppTransport = {
   load(): Promise<unknown[]>
   act(action: ActionPayload): Promise<unknown[]>
+  asksBefore?(name: string): boolean
   files?: AppFiles
   simulate?(action: ActionPayload): Promise<AppEffect[]>
   sources?(): Promise<unknown[]>

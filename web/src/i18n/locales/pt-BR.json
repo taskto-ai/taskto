@@ -506,6 +506,9 @@
       "read_records": "Seu papel neste app não permite ler os registros dele.",
       "manage_roles": "Você não pode gerenciar os papéis deste app: isso exige o papel de criador."
     },
+    "screen": {
+      "deleteQuestion": "Excluir este registro?"
+    },
     "explorer": {
       "back": "Voltar aos registros",
       "saved": "Salvo.",

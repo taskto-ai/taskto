@@ -133,6 +133,7 @@ const (
 	FilesKey      = "_files"
 	FieldsKey     = "_fields"
 	LabelsKey     = "_labels"
+	ConfirmKey    = "_confirm"
 )
 
 var ErrInvalid = errors.New("invalid request")
@@ -616,6 +617,9 @@ func dataModel(surfaceID string, def Definition, rows []Row, screen string, limi
 	if fields := def.fieldsModel(); fields != nil {
 		value[FieldsKey] = fields
 	}
+	if asked := def.confirmedActions(); len(asked) > 0 {
+		value[ConfirmKey] = asked
+	}
 	for name, s := range def.Summaries {
 		value[name] = summarize(s, def.Collection, rows)
 	}
@@ -626,6 +630,17 @@ func dataModel(surfaceID string, def Definition, rows []Row, screen string, limi
 		value[ScreenKey], value[RecordKey] = screen, map[string]any{}
 	}
 	return dataMessage(surfaceID, "/", value)
+}
+
+func (d Definition) confirmedActions() []string {
+	var names []string
+	for name, a := range d.Actions {
+		if a.Kind == ActionDelete {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 func dataMessage(surfaceID, path string, value any) Message {

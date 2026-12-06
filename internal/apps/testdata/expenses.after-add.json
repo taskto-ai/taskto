@@ -4,6 +4,9 @@
       "path": "/",
       "surfaceId": "app-1",
       "value": {
+        "_confirm": [
+          "delete_expense"
+        ],
         "draft": {},
         "items": [
           {

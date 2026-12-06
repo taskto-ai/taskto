@@ -3842,6 +3842,11 @@ An app with location, signature or barcode fields also has `/_fields/<field>`: `
 or `"submit"`), `{"format"}` (a barcode's, `""` for any), and for each `{"required", "editable"}`, which the inputs
 follow. A choice field is there too: `{"options": [{"value", "label"}]}` in the field's option order (`label` is the
 option's label, or the stored text where none is set), with the same `required` and `editable`.
+An app with a `delete` action also has `/_confirm`, the sorted names of its delete actions. The web app asks
+"Delete this record?" before it sends one of them, online and offline (the offline copy is also asked from the
+downloaded definition's kinds, so a copy made before this key still asks), and sends nothing on Cancel or Escape. The
+question is the web app's: the route itself runs a delete it is sent, as before, and a deleted record can be restored
+from the Deleted tab.
 An app with screens also has `/screen`, the name of the screen shown, and `/record`, the record a
 detail screen shows.
 

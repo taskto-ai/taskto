@@ -422,6 +422,10 @@ and *Sync now* for the whole queue. A **permanent failure stops retrying**: ever
 A button that **changes** (`update`) or **deletes** a record the person downloaded queues an item
 like an insert does. What is defined, and why:
 
+- **A delete asks first.** The screen asks "Delete this record?" before it queues a delete, as it does
+  online: nothing is queued until the person confirms, Cancel and Escape queue nothing, and a yes
+  queues exactly one item. The question is asked from the downloaded definition's action kinds too,
+  so a copy made before the screen named its deletes still asks.
 - **The revision it is based on is mandatory.** The screen's button says the `_revision` of the
   record it was shown (as it does online), the item keeps it as `record.revision`, and the send
   carries it as `expectedRevision`. A copy that doesn't say which records the person may change

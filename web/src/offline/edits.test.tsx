@@ -6,6 +6,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import surface from '../../../internal/apps/testdata/expenses.surface.json'
 import type { OfflineApp } from '../api'
+import { cancelDelete, confirmDelete } from '../apps/confirmDelete.testing'
 import { forgetOperations } from '../apps/operations'
 import { setPreferences } from '../i18n'
 import { type Call, fakeFetch } from '../test/fakes'
@@ -855,12 +856,49 @@ function Harness({ runtime }: { runtime: ReturnType<typeof runtimeOf> }) {
   )
 }
 
+test('the screen asks before it queues a delete, and Cancel queues nothing', async () => {
+  const { store, d, runtime } = await setup()
+  render(<OfflineAppView runtime={runtime} download={d} items={[]} />)
+  await screen.findByText('Coffee')
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await screen.findByRole('alertdialog')
+  expect(await store.listItems()).toEqual([])
+  await cancelDelete()
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(await store.listItems()).toEqual([])
+  expect(screen.getByText('Coffee')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await confirmDelete()
+  await waitFor(async () => expect(await store.listItems()).toHaveLength(1))
+  expect((await store.listItems())[0]).toMatchObject({
+    kind: 'delete',
+    record: { id: 1, revision: 1 },
+    state: 'queued',
+  })
+  await waitFor(() => expect(screen.queryByText('Coffee')).toBeNull())
+})
+
+test('a download made before screens named their deletes still asks before it queues one', async () => {
+  const older = JSON.parse(JSON.stringify(surface).replace('"_confirm":["delete_expense"],', ''))
+  const { store, d, runtime } = await setup({ messages: older })
+  render(<OfflineAppView runtime={runtime} download={d} items={[]} />)
+  await screen.findByText('Coffee')
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await screen.findByRole('alertdialog')
+  expect(await store.listItems()).toEqual([])
+  await cancelDelete()
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(await store.listItems()).toEqual([])
+})
+
 test('the screen: a deleted record leaves the list as pending, and a conflict shows my change beside the server’s record, with each choice', async () => {
   const { store, d, runtime } = await setup()
   const items: OutboxItem[] = []
   render(<OfflineAppView runtime={runtime} download={d} items={items} />)
   await screen.findByText('Coffee')
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await confirmDelete()
   await waitFor(() => expect(screen.queryByText('Coffee')).toBeNull())
   const [item] = await store.listItems()
   expect(item).toMatchObject({ kind: 'delete', record: { id: 1, revision: 1 }, state: 'queued' })
@@ -966,6 +1004,7 @@ test('the screen draws a settled record again: the server’s version after a co
   render(<Shell runtime={runtime} />)
   await screen.findByText('Coffee')
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await confirmDelete()
   await waitFor(() => expect(screen.queryByText('Coffee')).toBeNull())
   expect(screen.getByText(/1 change to a record you downloaded is waiting to sync/)).toBeTruthy()
   const server = fakeServer()
@@ -1486,6 +1525,7 @@ test('a fresh download of another release draws its own screen: a button is reso
   rerender(<OfflineAppView runtime={runtime} download={next} items={[]} />)
   await screen.findByText('Expense tracker v4')
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await confirmDelete()
   await waitFor(async () => expect(await store.listItems()).toHaveLength(1))
   expect((await store.listItems())[0]).toMatchObject({ release: 4, kind: 'delete' })
 })
@@ -1655,6 +1695,7 @@ test('in a tab that is not the writer a button that changes a record says so, an
   render(<OfflineAppView runtime={reader} download={d} items={[]} />)
   await screen.findByText('Coffee')
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await confirmDelete()
   expect((await screen.findByRole('alert')).textContent).toMatch(/Changes are being made in another tab/)
   expect(await store.listItems()).toEqual([])
 })

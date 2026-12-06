@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import afterAdd from '../../../internal/apps/testdata/expenses.after-add.json'
 import surface from '../../../internal/apps/testdata/expenses.surface.json'
 import { SESSION_LOST } from '../api'
+import { confirmDelete } from '../apps/confirmDelete.testing'
 import { navigate, type Place, PlaceContext, parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
@@ -751,6 +752,8 @@ test("a live embed stays labelled Live and its buttons still act on the app's re
   await screen.findByText('Live · release 1')
   await screen.findByText('Coffee')
   fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  expect(appCalls(calls).some((c) => c.method === 'POST')).toBe(false)
+  await confirmDelete()
   await waitFor(() => expect(appCalls(calls).some((c) => c.method === 'POST')).toBe(true))
   const posted = appCalls(calls).filter((c) => c.method === 'POST')
   expect(posted.map((c) => c.path)).toEqual(['/api/workspaces/1/spaces/2/apps/1/actions'])

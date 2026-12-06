@@ -9,6 +9,7 @@ import { parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { AppsPage } from './AppsPage'
+import { confirmDelete } from './confirmDelete.testing'
 import { forgetOperations } from './operations'
 
 const spaces = {
@@ -571,6 +572,7 @@ test('a launched app says it is live, and those who may review it can try the dr
   expect(screen.getByText(/preview of changes that aren’t published yet, on sample data/)).toBeTruthy()
   await waitFor(() => expect(shown(screen.getAllByText('Coffee'))).toHaveLength(1))
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await confirmDelete()
   await screen.findByText('Preview: nothing was saved')
   await screen.findByText('Fix Coffee')
   const sent = calls.filter((c) => c.method === 'POST')
