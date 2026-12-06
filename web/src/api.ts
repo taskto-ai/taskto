@@ -40,6 +40,8 @@ const accessLostScope = (path: string, code: string): AccessLostScope => {
 
 export const WORKSPACE_REFUSED = 'taskto:workspace-refused'
 
+export const ME_CHANGED = 'taskto:me-changed'
+
 const WORKSPACE_CHANGE = /^\/api\/workspaces\/(\d+)(?:\/(?!spaces\/)[^?]*)?(?:\?.*)?$/
 
 export type WorkspaceRefusal = { workspace: number }

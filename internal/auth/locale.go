@@ -38,12 +38,21 @@ func (s *Service) UserLocale(ctx context.Context, userID int64) (string, error) 
 func (s *Service) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
 	var req struct {
+		Name            *string `json:"name"`
 		Locale          *string `json:"locale"`
 		TimeZone        *string `json:"time_zone"`
 		BrowserTimeZone *string `json:"browser_time_zone"`
 	}
 	if !readJSON(w, r, &req) {
 		return
+	}
+	var name string
+	if req.Name != nil {
+		name = strings.TrimSpace(*req.Name)
+		if !validName(name) {
+			nameError(w)
+			return
+		}
 	}
 	if req.Locale != nil && !ValidLocale(*req.Locale) {
 		writeError(w, http.StatusBadRequest, apierr.CodeLocaleInvalid, errBadLocale)
@@ -52,6 +61,16 @@ func (s *Service) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	if !s.updateTimeZone(w, r, u.ID, req.TimeZone, req.BrowserTimeZone) {
 		return
 	}
+	if req.Name != nil {
+		if err := s.setName(r.Context(), u.ID, name); errors.Is(err, errAccountDisabled) {
+			accountDisabled(w)
+			return
+		} else if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		u.Name = name
+	}
 	if req.Locale != nil {
 		if _, err := s.db.ExecContext(r.Context(), `UPDATE users SET locale = ? WHERE id = ?`, *req.Locale, u.ID); err != nil {
 			serverError(w, r, err)
@@ -59,6 +78,16 @@ func (s *Service) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.writeMe(w, r, http.StatusOK, u)
+}
+
+func (s *Service) setName(ctx context.Context, userID int64, name string) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		if err := EnsureActorEnabled(ctx, tx); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE users SET name = ? WHERE id = ?`, name, userID)
+		return err
+	})
 }
 
 const (

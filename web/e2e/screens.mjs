@@ -207,6 +207,7 @@ export const SETTINGS_HEADINGS = {
   voice: 'Voice',
   storage: 'Storage',
   notifications: 'Notifications',
+  profile: 'Profile',
   password: 'Password',
   sessions: 'Active sessions',
   data: 'Your data',

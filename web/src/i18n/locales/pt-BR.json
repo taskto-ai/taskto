@@ -1802,6 +1802,7 @@
       "skills": "Habilidades",
       "search": "Busca",
       "dictation": "Ditado",
+      "profile": "Perfil",
       "password": "Senha",
       "sessions": "Sessões",
       "data": "Seus dados",
@@ -1944,6 +1945,14 @@
       "cancelDeletion": "Cancelar exclusão",
       "cancelDeletionQuestion": "Cancelar a exclusão da conta de {name}? Ela é reativada (a menos que um administrador a tenha desativado antes, o que permanece) e a pessoa entra como antes.",
       "cancelDeletionConfirm": "Sim, cancelar"
+    },
+    "profile": {
+      "title": "Seu nome",
+      "intro": "É o nome que as outras pessoas veem em cartões, comentários, conversas e na lista de membros. As edições antigas no histórico de um espaço mantêm o nome com que foram feitas.",
+      "name": "Nome de exibição",
+      "hint": "De 1 a {max} caracteres.",
+      "save": "Salvar o nome",
+      "saved": "Seu nome foi salvo."
     },
     "password": {
       "intro": "Mudar sua senha encerra suas sessões em todos os outros lugares. Este navegador continua conectado. Seus tokens de acesso continuam funcionando: revogue-os em Tokens de acesso.",
@@ -2986,6 +2995,7 @@
       "audit": "Quem fez o quê neste espaço de trabalho, e quando.",
       "data": "Baixe o que você guarda neste espaço de trabalho.",
       "tokens": "Tokens para seus próprios agentes e scripts.",
+      "profile": "O nome que as outras pessoas veem.",
       "password": "Sua senha e o login em duas etapas.",
       "cliAccounts": "Os logins do Claude Code, Codex e Grok Build em que suas conversas rodam.",
       "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",

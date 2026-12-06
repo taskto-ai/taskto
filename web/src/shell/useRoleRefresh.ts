@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { api, forAccount, type Me, WORKSPACE_REFUSED, type WorkspaceRefusal } from '../api'
+import { api, forAccount, ME_CHANGED, type Me, WORKSPACE_REFUSED, type WorkspaceRefusal } from '../api'
 import { loginIsCurrent } from '../offline/pendingSignOut'
 import { sameSession } from '../session'
 import type { StartWorkspace } from './NewWorkspace'
@@ -96,6 +96,12 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
       admit(sameSession())
     }
 
+    const changed = () => {
+      if (!deliver.current) return
+      again = true
+      admit(sameSession())
+    }
+
     begin.current = () => {
       const mine = ticket()
       return async (workspace) => {
@@ -113,9 +119,11 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
     }
 
     window.addEventListener(WORKSPACE_REFUSED, refused)
+    window.addEventListener(ME_CHANGED, changed)
     return () => {
       alive = false
       window.removeEventListener(WORKSPACE_REFUSED, refused)
+      window.removeEventListener(ME_CHANGED, changed)
       for (const done of idle.splice(0)) done()
     }
   }, [])

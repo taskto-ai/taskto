@@ -121,7 +121,7 @@ test('signed in, an invite joins the new workspace and goes to it', async () => 
   expect(window.location.pathname).toBe('/w/9/conversations')
 })
 
-test('members see the providers, CLI accounts, skills, search, dictation, notifications, password, sessions, data, tokens, storage and about tabs only; admins see them all', async () => {
+test('members see the providers, CLI accounts, skills, search, dictation, notifications, profile, password, sessions, data, tokens, storage and about tabs only; admins see them all', async () => {
   fakeFetch({
     'GET /api/workspaces/1/providers': { body: { providers: [] } },
     'GET /api/me/providers': { body: { providers: [] } },
@@ -141,6 +141,7 @@ test('members see the providers, CLI accounts, skills, search, dictation, notifi
     'Dictation',
     'Storage',
     'Notifications',
+    'Profile',
     'Password',
     'Sessions',
     'Your data',
@@ -185,6 +186,7 @@ test('members see the providers, CLI accounts, skills, search, dictation, notifi
     ['Voice', '/w/1/settings/voice'],
     ['Storage', '/w/1/settings/storage'],
     ['Notifications', '/w/1/settings/notifications'],
+    ['Profile', '/w/1/settings/profile'],
     ['Password', '/w/1/settings/password'],
     ['Sessions', '/w/1/settings/sessions'],
     ['Your data', '/w/1/settings/data'],

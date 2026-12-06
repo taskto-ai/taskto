@@ -16,6 +16,7 @@ import { IntegrationsTab } from './IntegrationsTab'
 import { MembersTab } from './MembersTab'
 import { NotificationsTab } from './NotificationsTab'
 import { PasswordTab } from './PasswordTab'
+import { ProfileTab } from './ProfileTab'
 import { ProvidersTab } from './ProvidersTab'
 import { SearchTab } from './SearchTab'
 import { SessionsTab } from './SessionsTab'
@@ -42,6 +43,7 @@ type Tab =
   | 'dictation'
   | 'voice'
   | 'notifications'
+  | 'profile'
   | 'password'
   | 'sessions'
   | 'data'
@@ -69,6 +71,7 @@ const TABS: { tab: Tab; label: Key; admin: boolean; group: Group }[] = [
   { tab: 'voice', label: 'settings.tabs.voice', admin: true, group: 'workspace' },
   { tab: 'storage', label: 'settings.tabs.storage', admin: false, group: 'workspace' },
   { tab: 'notifications', label: 'settings.tabs.notifications', admin: false, group: 'you' },
+  { tab: 'profile', label: 'settings.tabs.profile', admin: false, group: 'you' },
   { tab: 'password', label: 'settings.tabs.password', admin: false, group: 'you' },
   { tab: 'sessions', label: 'settings.tabs.sessions', admin: false, group: 'you' },
   { tab: 'data', label: 'settings.tabs.data', admin: false, group: 'you' },
@@ -197,6 +200,8 @@ function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace 
       return <DictationTab workspace={workspace.id} admin={workspace.role === 'admin'} />
     case 'notifications':
       return <NotificationsTab me={me.user.id} workspace={workspace.id} timeZone={me.user.time_zone ?? ''} />
+    case 'profile':
+      return <ProfileTab key={`${me.user.id}:${me.user.name}`} name={me.user.name} />
     case 'password':
       return <PasswordTab />
     case 'sessions':
