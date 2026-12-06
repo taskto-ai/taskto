@@ -52,7 +52,7 @@ func (s *Service) Impact(ctx context.Context, actor int64, changes []Change) (Im
 	if err != nil {
 		return Impact{}, err
 	}
-	p, err := s.plan(ctx, tx, actor, changes)
+	p, err := s.plan(ctx, tx, actor, changes, false)
 	_ = tx.Rollback()
 	if err != nil {
 		return Impact{}, err

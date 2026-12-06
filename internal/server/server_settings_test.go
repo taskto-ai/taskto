@@ -31,7 +31,7 @@ func settingsStackWith(t *testing.T, args []string, editable ...string) (*stack,
 	t.Helper()
 	return settingsStackFrom(t, args, func(descs []serversettings.Descriptor) {
 		for i := range descs {
-			descs[i].Editable = slices.Contains(editable, descs[i].Name)
+			descs[i].Editable = descs[i].Guarded || slices.Contains(editable, descs[i].Name)
 			descs[i].RestartRequired = true
 		}
 	})
@@ -56,6 +56,7 @@ func settingsStackMeasured(t *testing.T, args []string, mutate func([]serversett
 		if err != nil {
 			t.Fatal(err)
 		}
+		o.Auth.Key = key
 		host, err := config.Load(args, func(string) string { return "" }, io.Discard)
 		if err != nil {
 			t.Fatal(err)

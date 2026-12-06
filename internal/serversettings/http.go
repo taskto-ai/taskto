@@ -2,6 +2,8 @@ package serversettings
 
 import (
 	"bytes"
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -27,6 +29,8 @@ func Routes(mux *http.ServeMux, accounts *auth.Service, s *Service) {
 	mux.Handle("GET "+path, list)
 	mux.Handle("PATCH "+path, change)
 	mux.Handle("POST "+path+"/impact", guarded(accounts, s.handleImpact))
+	mux.Handle("POST "+path+"/preview/trusted-proxies", guarded(accounts, s.handlePreviewProxies))
+	s.accounts = accounts
 }
 
 func guarded(accounts *auth.Service, next http.HandlerFunc) http.Handler {
@@ -104,28 +108,42 @@ func decodeChange(data json.RawMessage) (Change, error) {
 	return c, nil
 }
 
-func decodeChanges(w http.ResponseWriter, r *http.Request) ([]Change, bool) {
+type request struct {
+	changes        []Change
+	password       string
+	code           string
+	confirm        string
+	confirmAddress string
+}
+
+func decodeRequest(w http.ResponseWriter, r *http.Request) (request, bool) {
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, bodyLimit))
 	if err != nil || !utf8.Valid(data) {
-		return nil, badBody(w)
+		return request{}, badBody(w)
 	}
-	top, err := exactObject(data, "changes")
+	top, err := exactObject(data, "changes", "password", "code", "confirm", "confirm_address")
 	if err != nil {
-		return nil, badBody(w)
+		return request{}, badBody(w)
 	}
 	var entries []json.RawMessage
 	if err := json.Unmarshal(top["changes"], &entries); err != nil || len(entries) == 0 || len(entries) > maxChanges {
-		return nil, badBody(w)
+		return request{}, badBody(w)
 	}
-	changes := make([]Change, 0, len(entries))
+	var req request
+	for member, into := range map[string]*string{"password": &req.password, "code": &req.code, "confirm": &req.confirm, "confirm_address": &req.confirmAddress} {
+		if raw, ok := top[member]; ok && json.Unmarshal(raw, into) != nil {
+			return request{}, badBody(w)
+		}
+	}
+	req.changes = make([]Change, 0, len(entries))
 	for _, e := range entries {
 		c, err := decodeChange(e)
 		if err != nil {
-			return nil, badBody(w)
+			return request{}, badBody(w)
 		}
-		changes = append(changes, c)
+		req.changes = append(req.changes, c)
 	}
-	return changes, true
+	return req, true
 }
 
 func badBody(w http.ResponseWriter) bool {
@@ -134,26 +152,90 @@ func badBody(w http.ResponseWriter) bool {
 }
 
 func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
-	changes, ok := decodeChanges(w, r)
+	req, ok := decodeRequest(w, r)
 	if !ok {
 		return
 	}
 	u, _ := auth.UserFrom(r.Context())
-	list, err := s.Apply(r.Context(), u.ID, changes)
+	if !s.anyGuarded(req.changes) {
+		list, err := s.Apply(r.Context(), u.ID, req.changes)
+		if err != nil {
+			writeFailure(w, r, err)
+			return
+		}
+		writeList(w, list)
+		return
+	}
+	select {
+	case s.apply <- struct{}{}:
+		defer func() { <-s.apply }()
+	case <-r.Context().Done():
+		return
+	}
+	var list List
+	proof := Proof{Confirm: req.confirm, ConfirmAddress: req.confirmAddress, Request: r}
+	done, err := s.accounts.Reauthenticate(w, r, req.password, req.code, func(ctx context.Context, tx *sql.Tx, user int64) (err error) {
+		list, err = s.ApplyProven(ctx, tx, user, req.changes, proof)
+		return err
+	})
+	switch {
+	case err != nil:
+		writeFailure(w, r, err)
+	case done:
+		s.publishSaved(r.Context())
+		writeList(w, list)
+	}
+}
+
+func (s *Service) anyGuarded(changes []Change) bool {
+	for _, c := range changes {
+		for _, d := range s.descs {
+			if d.Name == c.Name && d.Guarded {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *Service) handlePreviewProxies(w http.ResponseWriter, r *http.Request) {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8<<10))
+	if err != nil || !utf8.Valid(data) {
+		badBody(w)
+		return
+	}
+	top, err := exactObject(data, "value")
+	var value string
+	if err != nil || bytes.Equal(top["value"], []byte("null")) || json.Unmarshal(top["value"], &value) != nil {
+		badBody(w)
+		return
+	}
+	rows, err := loadRows(r.Context(), s.db)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "server settings: previewing the proxies", "err", err)
+		apierr.Internal(w)
+		return
+	}
+	preview, err := s.PreviewProxies(r, value, s.build(rows).cfg)
 	if err != nil {
 		writeFailure(w, r, err)
 		return
 	}
-	writeList(w, list)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(preview)
 }
 
 func (s *Service) handleImpact(w http.ResponseWriter, r *http.Request) {
-	changes, ok := decodeChanges(w, r)
+	req, ok := decodeRequest(w, r)
 	if !ok {
 		return
 	}
+	if req.password != "" || req.code != "" || req.confirm != "" || req.confirmAddress != "" {
+		badBody(w)
+		return
+	}
 	u, _ := auth.UserFrom(r.Context())
-	impact, err := s.Impact(r.Context(), u.ID, changes)
+	impact, err := s.Impact(r.Context(), u.ID, req.changes)
 	if err != nil {
 		writeFailure(w, r, err)
 		return
@@ -190,6 +272,11 @@ func writeRefusal(w http.ResponseWriter, e *Error) {
 		apierr.Write(w, http.StatusConflict, apierr.CodeServerSettingNotEditable, "the screen can't change this setting", params)
 	case KindPinned:
 		apierr.Write(w, http.StatusConflict, apierr.CodeServerSettingPinned, "the host sets this setting", params)
+	case KindProof:
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeCurrentPasswordRequired, "the current password is required")
+	case KindConfirm:
+		params["reason"] = string(e.Reason)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeServerSettingConfirmation, "the change needs the confirmation the screen asks for", params)
 	default:
 		params["reason"] = string(e.Reason)
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeServerSettingInvalid, "the value isn't accepted", params)

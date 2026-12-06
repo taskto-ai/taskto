@@ -11,6 +11,7 @@ import (
 
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/config"
 )
 
 const (
@@ -27,6 +28,8 @@ const (
 	KindNotEditable Kind = "not_editable"
 	KindPinned      Kind = "pinned"
 	KindInvalid     Kind = "invalid"
+	KindProof       Kind = "proof_required"
+	KindConfirm     Kind = "confirmation"
 )
 
 type Reason string
@@ -39,6 +42,9 @@ const (
 	ReasonSecretUnusable  Reason = "secret_unusable"
 	ReasonRejected        Reason = "rejected"
 	ReasonCombination     Reason = "combination"
+	ReasonPhrase          Reason = "phrase"
+	ReasonAddress         Reason = "address"
+	ReasonChain           Reason = "chain"
 	ReasonTooBig          Reason = "too_big"
 	ReasonShortensHistory Reason = "would_shorten_history"
 )
@@ -70,6 +76,34 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 	return err
 }
 
+func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (List, error) {
+	select {
+	case s.apply <- struct{}{}:
+		defer func() { <-s.apply }()
+	case <-ctx.Done():
+		return List{}, ctx.Err()
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return List{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	list, cfg, err := s.applyIn(ctx, tx, actor, changes, nil)
+	if err != nil {
+		return List{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return List{}, err
+	}
+	s.publish(cfg)
+	return list, nil
+}
+
+func (s *Service) ApplyProven(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof Proof) (List, error) {
+	list, _, err := s.applyIn(ctx, tx, actor, changes, &proof)
+	return list, err
+}
+
 type write struct {
 	d      Descriptor
 	change Change
@@ -78,7 +112,6 @@ type write struct {
 
 type plan struct {
 	setup  int64
-	rows   map[string]row
 	next   map[string]row
 	before state
 	after  state
@@ -86,7 +119,7 @@ type plan struct {
 	named  []Descriptor
 }
 
-func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []Change) (plan, error) {
+func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proven bool) (plan, error) {
 	if err := s.requireOperator(ctx, tx, actor); err != nil {
 		return plan{}, err
 	}
@@ -98,7 +131,6 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []C
 	if err != nil {
 		return plan{}, err
 	}
-	p.rows = rows
 	p.before = s.build(rows)
 	p.next = make(map[string]row, len(rows))
 	for name, r := range rows {
@@ -110,7 +142,7 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []C
 	}
 	seen := map[string]bool{}
 	for _, c := range changes {
-		d, err := s.checkChange(c, byName, seen)
+		d, err := s.checkChange(c, byName, seen, proven)
 		if err != nil {
 			return plan{}, err
 		}
@@ -149,22 +181,21 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []C
 	return p, nil
 }
 
-func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (List, error) {
-	select {
-	case s.apply <- struct{}{}:
-		defer func() { <-s.apply }()
-	case <-ctx.Done():
-		return List{}, ctx.Err()
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
+func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (List, config.Config, error) {
+	p, err := s.plan(ctx, tx, actor, changes, proof != nil)
 	if err != nil {
-		return List{}, err
+		return List{}, config.Config{}, err
 	}
-	defer func() { _ = tx.Rollback() }()
-
-	p, err := s.plan(ctx, tx, actor, changes)
-	if err != nil {
-		return List{}, err
+	widened := map[string]bool{}
+	for _, w := range p.writes {
+		if !w.d.Guarded {
+			continue
+		}
+		wide, err := s.confirm(w.d, p.before.cfg, p.after.cfg, proof)
+		if err != nil {
+			return List{}, config.Config{}, err
+		}
+		widened[w.d.Name] = wide
 	}
 	at := s.now().UTC().Format("2006-01-02T15:04:05Z")
 	for _, w := range p.writes {
@@ -180,9 +211,12 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 				w.d.Name, *w.change.Value, actor, at)
 		}
 		if err != nil {
-			return List{}, err
+			return List{}, config.Config{}, err
 		}
 		details := audit.Details{"setting": w.d.Name, "sealed": w.d.Secret}
+		if w.d.Guarded {
+			details["widened"] = widened[w.d.Name]
+		}
 		if w.d.Closed {
 			details["from"], _ = p.before.cfg.Value(w.d.Flag)
 			details["to"], _ = p.after.cfg.Value(w.d.Flag)
@@ -192,15 +226,10 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 			TargetType: audit.TargetWorkspace, Target: p.setup, Details: details,
 		})
 		if err != nil {
-			return List{}, err
+			return List{}, config.Config{}, err
 		}
 	}
-	list := s.render(p.next, p.after)
-	if err := tx.Commit(); err != nil {
-		return List{}, err
-	}
-	s.publish(p.after.cfg)
-	return list, nil
+	return s.render(p.next, p.after), p.after.cfg, nil
 }
 
 func (s *Service) requireOperator(ctx context.Context, tx *sql.Tx, actor int64) error {
@@ -222,7 +251,7 @@ func (s *Service) requireOperator(ctx context.Context, tx *sql.Tx, actor int64) 
 	return nil
 }
 
-func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[string]bool) (Descriptor, error) {
+func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[string]bool, proven bool) (Descriptor, error) {
 	d, ok := byName[c.Name]
 	switch {
 	case !ok:
@@ -233,23 +262,27 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 		return d, &Error{Setting: c.Name, Kind: KindNotEditable}
 	case s.pinnedBy(d) != "":
 		return d, &Error{Setting: c.Name, Kind: KindPinned}
+	case d.Guarded && !proven:
+		return d, &Error{Setting: c.Name, Kind: KindProof}
 	}
 	seen[c.Name] = true
 	if c.Value == nil {
 		return d, nil
 	}
 	v := *c.Value
-	switch {
-	case strings.ContainsRune(v, 0):
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonNUL}
-	case d.Secret && (v == "" || len(v) > maxSecretBytes || strings.ContainsAny(v, "\r\n")):
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonSecretUnusable}
-	case len(v) > maxValueBytes:
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonTooLong}
-	case d.Secret:
+	if d.Secret {
+		switch {
+		case strings.ContainsRune(v, 0):
+			return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonNUL}
+		case v == "" || len(v) > maxSecretBytes || strings.ContainsAny(v, "\r\n"):
+			return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonSecretUnusable}
+		case len(v) > maxValueBytes:
+			return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonTooLong}
+		}
 		return d, nil
-	case strings.ContainsFunc(v, unicode.IsControl):
-		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonControl}
+	}
+	if err := checkPlainValue(c.Name, v); err != nil {
+		return d, err
 	}
 	probe := s.host.Clone()
 	if err := probe.Set(d.Flag, v); err != nil {
@@ -259,4 +292,16 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonTooBig}
 	}
 	return d, nil
+}
+
+func checkPlainValue(name, v string) error {
+	switch {
+	case strings.ContainsRune(v, 0):
+		return &Error{Setting: name, Kind: KindInvalid, Reason: ReasonNUL}
+	case len(v) > maxValueBytes:
+		return &Error{Setting: name, Kind: KindInvalid, Reason: ReasonTooLong}
+	case strings.ContainsFunc(v, unicode.IsControl):
+		return &Error{Setting: name, Kind: KindInvalid, Reason: ReasonControl}
+	}
+	return nil
 }

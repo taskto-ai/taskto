@@ -161,7 +161,12 @@ func TestAPreviewAndTheSaveOfTheSameBodyAgreeThroughTheRoutes(t *testing.T) {
 			t.Errorf("%s: the preview said %d %v, the save %d %v", name, pc, pb, sc, sb)
 		}
 	}
-	for name, raw := range map[string]string{"no body": ``, "not JSON": `nope`, "no changes": `{"changes":[]}`, "a member that isn't known": `{"changes":[{"name":"push_contact","value":null}],"x":1}`} {
+	for name, raw := range map[string]string{
+		"a password": `{"changes":[{"name":"storage_quota_user","value":"1GiB"}],"password":"x"}`,
+		"a code":     `{"changes":[{"name":"storage_quota_user","value":"1GiB"}],"code":"1"}`,
+		"a confirm":  `{"changes":[{"name":"storage_quota_user","value":"1GiB"}],"confirm":"x"}`,
+		"an address": `{"changes":[{"name":"storage_quota_user","value":"1GiB"}],"confirm_address":"x"}`,
+		"no body":    ``, "not JSON": `nope`, "no changes": `{"changes":[]}`, "a member that isn't known": `{"changes":[{"name":"push_contact","value":null}],"x":1}`} {
 		if rec := s.rawPostSettings(s.alice.cookie, s.one, []byte(raw)); rec.Code != http.StatusBadRequest || decode(rec)["code"] != "invalid_json" {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
 		}

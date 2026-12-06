@@ -229,3 +229,15 @@ func TestAPreviewThatCannotMeasureFailsAndNamesNoSpace(t *testing.T) {
 		t.Fatalf("a preview that needs no counts: %v %+v", err, got)
 	}
 }
+
+func TestAGuardedSettingIsNotPreviewedAndWritesNothing(t *testing.T) {
+	w := newWorld(t)
+	s, usage := w.previewing()
+	for _, name := range editableNow {
+		_, err := s.Impact(context.Background(), w.op, []Change{Set(name, "public"), Set("storage_quota_user", "1GiB")})
+		refusal(t, err, KindProof, "")
+	}
+	if w.rows() != 0 || w.events() != 0 || len(usage.asked) != 0 {
+		t.Fatalf("a refused preview wrote %d rows and %d events or measured", w.rows(), w.events())
+	}
+}
