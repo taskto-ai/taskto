@@ -4964,7 +4964,7 @@ all, which is why it is a `POST`: the sample rows travel in the body.
 (plausible values of every field, the same each time). `{"rows": [{"id": 1, "revision": 1, "data": {…}}, …],
 "action": {…}}` goes on from those rows: `action` is the A2UI client action a button sent, in the
 form of [`…/actions`](#post-appsappactions), and runs as the **draft** defines it, on the rows
-sent. Without `action` the rows are only drawn. A preview holds at most 100 rows (`409
+sent. A `delete` action runs only when `confirm`, the `_confirm` list of the screen the client drew, names it: a preview whose screen was drawn before the draft made that action a delete is `409 app_changed`, and the client draws the screen again. Without `action` the rows are only drawn. A preview holds at most 100 rows (`409
 app_preview_full`, which names the preview's limit, not a live app's), and its request at most 8 MiB, since it carries every row
 (`413 app_preview_too_large`, unlike the 64 KiB of a definition's body); rows must each have an `id` and a `revision` from 1, an `id` of their own, and fit the
 draft's collection (`422`; a client starts the preview again when the draft changed). A preview holds no photos: the values

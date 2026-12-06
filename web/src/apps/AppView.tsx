@@ -11,6 +11,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { EffectPreview } from './AppEffects'
 import { appsCatalog, unsupportedBy } from './catalog'
+import { confirmedBy } from './confirmList'
 import { fieldLabels, keepLabelsLinked } from './labels'
 import { AppFilesContext } from './PhotoInput'
 import { pollSources, SOURCES_KEY, sourceSlots } from './sourcesPolling'
@@ -18,11 +19,10 @@ import { SubmitCaptures, SubmitCapturesContext } from './submit'
 import { TextDictation, workspaceOf } from './TextDictation'
 import './AppLoading.css'
 import './AppView.css'
-import { steps } from '../session'
+import { sameLogin, steps } from '../session'
 import type { ActionPayload, AppTransport } from './transport'
 
 const RECORD_CONFLICT = 'app_record_conflict'
-const CONFIRM_KEY = '/_confirm'
 
 export function AppView({
   surfaceId,
@@ -81,12 +81,14 @@ export function AppView({
     let live = true
     let asked = 0
     let applied = 0
+    let confirmed: string[] = []
     const ask = () => ++asked
     const apply = (messages: unknown[], at: number) => {
       const current = processor.model.surfacesMap.get(surfaceId)?.dataModel.get(SOURCES_KEY)
       const kept = at < applied && current !== undefined ? structuredClone(current) : undefined
       const errors = processor.processMessagesWithErrors(messages)
       if (errors.length > 0) throw new Error(translate('apps.invalidScreen', { error: JSON.stringify(errors[0]) }))
+      confirmed = confirmedBy(messages) ?? confirmed
       if (kept !== undefined) {
         processor.processMessages([{ version: 'v0.9', updateDataModel: { surfaceId, path: SOURCES_KEY, value: kept } }])
       }
@@ -101,21 +103,18 @@ export function AppView({
       const revision = (item as { _revision?: unknown } | undefined)?._revision
       return typeof revision === 'number' ? { ...action, expectedRevision: revision } : action
     }
-    const asksBefore = (action: ActionPayload) => {
-      if (transportRef.current.asksBefore?.(action.name)) return true
-      const named: unknown = processor.model.surfacesMap.get(surfaceId)?.dataModel.get(CONFIRM_KEY)
-      return Array.isArray(named) && named.includes(action.name)
-    }
+    const asksBefore = (action: ActionPayload) =>
+      transportRef.current.asksBefore?.(action.name) === true || confirmed.includes(action.name)
     const askFirst = async (action: ActionPayload) => {
       if (!asksBefore(action)) return true
-      const s = steps()
+      const same = sameLogin()
       const yes = await confirmRef.current({
         title: translate('apps.screen.deleteQuestion'),
         body: translate('apps.explorer.deleteBody'),
         confirmLabel: translate('apps.explorer.deleteConfirm'),
         tone: 'danger',
       })
-      return yes && s.ok()
+      return yes && same()
     }
     const processor = new MessageProcessor<ReactCatalogComponent>(
       [appsCatalog],

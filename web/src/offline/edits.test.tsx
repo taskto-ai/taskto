@@ -856,7 +856,7 @@ function Harness({ runtime }: { runtime: ReturnType<typeof runtimeOf> }) {
   )
 }
 
-test('the screen asks before it queues a delete, and Cancel queues nothing', async () => {
+test('Cancel on the question queues no delete, even after the work a yes would start has had time to run', async () => {
   const { store, d, runtime } = await setup()
   render(<OfflineAppView runtime={runtime} download={d} items={[]} />)
   await screen.findByText('Coffee')
@@ -865,17 +865,24 @@ test('the screen asks before it queues a delete, and Cancel queues nothing', asy
   expect(await store.listItems()).toEqual([])
   await cancelDelete()
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  await new Promise((resolve) => setTimeout(resolve, 100))
   expect(await store.listItems()).toEqual([])
   expect(screen.getByText('Coffee')).toBeTruthy()
+})
 
+test('the screen queues one delete after a yes', async () => {
+  const { store, d, runtime } = await setup()
+  render(<OfflineAppView runtime={runtime} download={d} items={[]} />)
+  await screen.findByText('Coffee')
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await screen.findByRole('alertdialog')
+  expect(await store.listItems()).toEqual([])
   await confirmDelete()
   await waitFor(async () => expect(await store.listItems()).toHaveLength(1))
-  expect((await store.listItems())[0]).toMatchObject({
-    kind: 'delete',
-    record: { id: 1, revision: 1 },
-    state: 'queued',
-  })
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  const items = await store.listItems()
+  expect(items).toHaveLength(1)
+  expect(items[0]).toMatchObject({ kind: 'delete', record: { id: 1, revision: 1 }, state: 'queued' })
   await waitFor(() => expect(screen.queryByText('Coffee')).toBeNull())
 })
 
