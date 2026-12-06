@@ -722,10 +722,10 @@ What to know as the operator:
 ### Server settings screen
 
 Every setting in the README's settings table is a flag, an environment variable or a config-file
-line. The server settings screen is meant to be where an operator sees them and, setting by setting
+line. The server settings screen is where an operator sees them and, setting by setting
 as releases switch them on, changes them. **The screen, Settings → Server → Server settings, lists
-every setting; the settings the README's table marks `yes`, and the SMTP password, can be saved through the API** (the
-screen's own controls follow in a later release), and the rest answer `server_setting_not_editable`.
+every setting; the settings the README's table marks `yes`, and the SMTP password, have an Edit button**
+(a text box, a number, a size, a choice or a switch, by the kind of setting), and the rest answer `server_setting_not_editable`.
 The route that saves a value is
 [`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings).
 Only the server's operator (an admin of the
@@ -738,7 +738,21 @@ limits and retention, network, and host. A setting that has no fixed value shows
 of one: *Unlimited* for the two storage quotas, *Found at start* for what the server looks up
 when it starts (the agent runtime's entry point, Chromium, the CLI proxy's address and URL),
 *Off* where blank means the feature is off, *None* and *Not set* otherwise. The README's table
-says, for each setting, whether the screen can change it: `yes`, `not yet`, or `never`. Until the screen's controls arrive, the guarded ones are changed through [the API](api.md#patch-apiworkspacesworkspaceserver-settings).
+says, for each setting, whether the screen can change it: `yes`, `not yet`, or `never`.
+
+**Editing.** Edit opens the setting's own control; Save sends that one change (a batch for the pairs
+that need each other: the SMTP server with its sender, the SMTP user with its password), and Use the
+default clears a saved value. A refusal is shown at the field, in words, and nothing is saved. A setting
+the host pins has no Edit button and says where the host sets it. A saved setting says whether it is in
+use now or after the server restarts. **The SMTP password is write-only**: the screen shows *Set* or
+*Not set*, never the value, never fills the box in, and forgets what was typed the moment it is sent.
+A guarded setting (trusted proxies and the egress policies) asks for the operator's own password, and the
+second-step code if the account has one, with the save; when the change widens access the server asks for
+a phrase and the screen shows it to type. Saving the public address asks first, because it changes the
+links in the emails the server sends and where sign-in sends people back, and it takes effect after a
+restart. **Send a test email** sits under the email settings: it goes to the operator's own address
+through the mailer as just saved, with the same limits as the API's (one per person every 30 seconds,
+three at once on the server).
 
 **The host wins.** A value set by a flag, an environment variable or the config file is pinned: the
 screen shows it as set on the host, with which of the three set it, and can't change it. A value

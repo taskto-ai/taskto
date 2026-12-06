@@ -124,6 +124,13 @@ export const valueKind = (name: string): ValueKind =>
             ? 'number'
             : 'text'
 
+export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
+  smtp_host: ['smtp_from'],
+  smtp_from: ['smtp_host'],
+  smtp_username: ['smtp_password'],
+  smtp_password: ['smtp_username'],
+}
+
 export const phraseFor = (name: string): string =>
   name === 'trusted_proxies' ? 'trust these addresses' : 'allow private network'
 

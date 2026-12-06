@@ -685,3 +685,80 @@ test('a test email answered after the session ended is not said', async () => {
   await new Promise((r) => setTimeout(r, 20))
   expect(screen.queryByText(/Test email sent to/)).toBeNull()
 })
+
+test('the SMTP server and its sender are saved together, so a host never goes without a sender', async () => {
+  const calls = fakeFetch({
+    [get]: { body: { settings: [setting(), setting({ name: 'smtp_from' })] } },
+    [patch]: {
+      body: {
+        settings: [setting({ value: 'mail.example.org' }), setting({ name: 'smtp_from', value: 'a@b.example' })],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('SMTP server')
+  const row = edit('smtp_host')
+  typeInto(row, 'SMTP server', 'mail.example.org')
+  typeInto(row, 'Email sender', 'a@b.example')
+  fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(bodies(calls)).toHaveLength(1))
+  expect(bodies(calls)[0]).toEqual({
+    changes: [
+      { name: 'smtp_host', value: 'mail.example.org' },
+      { name: 'smtp_from', value: 'a@b.example' },
+    ],
+  })
+})
+
+test('the SMTP user and password are saved together, and the password never stays on the screen', async () => {
+  const calls = fakeFetch({
+    [get]: {
+      body: {
+        settings: [
+          setting({ name: 'smtp_username' }),
+          setting({ name: 'smtp_password', secret: true, value: 'not set' }),
+        ],
+      },
+    },
+    [patch]: {
+      status: 400,
+      body: {
+        error: 'x',
+        code: 'server_setting_invalid',
+        params: { setting: 'smtp_password', reason: 'secret_unusable' },
+      },
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('SMTP user')
+  const row = edit('smtp_username')
+  typeInto(row, 'SMTP user', 'robot')
+  typeInto(row, 'SMTP password', canary)
+  fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(bodies(calls)).toHaveLength(1))
+  expect(bodies(calls)[0]).toEqual({
+    changes: [
+      { name: 'smtp_username', value: 'robot' },
+      { name: 'smtp_password', value: canary },
+    ],
+  })
+  const secret = within(row).getByLabelText('SMTP password')
+  await waitFor(() => expect(secret.closest('.ui-field')?.querySelector('.ui-field-error')).not.toBeNull())
+  expect((secret as HTMLInputElement).value).toBe('')
+  expect(within(row).getByLabelText('SMTP user').closest('.ui-field')?.querySelector('.ui-field-error')).toBeNull()
+  expect(document.body.innerHTML).not.toContain(canary)
+})
+
+test('a companion the host pins is not offered', async () => {
+  fakeFetch({
+    [get]: {
+      body: {
+        settings: [setting(), setting({ name: 'smtp_from', editable: false, source: 'host', value: 'a@b.example' })],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('SMTP server')
+  const row = edit('smtp_host')
+  expect(within(row).queryByLabelText('Email sender')).toBeNull()
+})

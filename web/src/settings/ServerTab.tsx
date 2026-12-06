@@ -10,7 +10,16 @@ import { Panel } from '../ui/Panel'
 import { Alert, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
 import { ServerMailTest } from './ServerMailTest'
-import { blankWord, CHOICES, groupOf, isSettingName, parseSize, SETTING_GROUPS, valueKind } from './serverSettings'
+import {
+  blankWord,
+  CHOICES,
+  COMPANIONS,
+  groupOf,
+  isSettingName,
+  parseSize,
+  SETTING_GROUPS,
+  valueKind,
+} from './serverSettings'
 import './Server.css'
 
 const SOURCE_TONE: Record<string, BadgeTone> = { default: 'neutral', host: 'info', screen: 'success' }
@@ -59,6 +68,9 @@ export function ServerTab({ workspace }: { workspace: number }) {
                     <SettingRow
                       key={s.name}
                       setting={s}
+                      companions={(COMPANIONS[s.name] ?? [])
+                        .map((name) => list.find((x) => x.name === name))
+                        .filter((x): x is ServerSetting => x?.editable === true)}
                       workspace={workspace}
                       locked={saving}
                       note={note?.name === s.name ? note : null}
@@ -80,6 +92,7 @@ export function ServerTab({ workspace }: { workspace: number }) {
 
 function SettingRow({
   setting: s,
+  companions,
   workspace,
   locked,
   note,
@@ -87,6 +100,7 @@ function SettingRow({
   onSaved,
 }: {
   setting: ServerSetting
+  companions: ServerSetting[]
   workspace: number
   locked: boolean
   note: Note | null
@@ -112,6 +126,7 @@ function SettingRow({
         {open ? (
           <SettingEditor
             setting={s}
+            companions={companions}
             workspace={workspace}
             onBusy={onBusy}
             onCancel={() => setOpen(false)}

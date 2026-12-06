@@ -29,46 +29,119 @@ export function refusalText(e: unknown): string {
   return errorText(e)
 }
 
-type Failure = { code?: string; text: string }
+type Failure = { code?: string; text: string; setting?: string }
+
+const draftOf = (m: ServerSetting) => (m.secret ? '' : m.value)
+const changedIn = (m: ServerSetting, draft: string) => (m.secret ? draft !== '' : draft.trim() !== m.value)
+const clearable = (m: ServerSetting) => (m.secret ? m.value === 'set' : m.source === 'screen')
+const nameOf = (t: ReturnType<typeof useT>, m: ServerSetting) =>
+  isSettingName(m.name) ? t(`settings.server.names.${m.name}`) : m.name
+
+function Control({
+  member: m,
+  draft,
+  error,
+  onChange,
+}: {
+  member: ServerSetting
+  draft: string
+  error: string | undefined
+  onChange: (value: string) => void
+}) {
+  const t = useT()
+  const f = useFormat()
+  const kind = valueKind(m.name)
+  const label = nameOf(t, m)
+  if (kind === 'switch') {
+    return (
+      <>
+        <Switch label={label} checked={draft === 'true'} onChange={(e) => onChange(String(e.target.checked))} />
+        <Alert error={error} />
+      </>
+    )
+  }
+  const parsed = kind === 'size' ? parseSize(draft.trim()) : null
+  const hint = [
+    m.secret ? t('settings.server.secretHint') : null,
+    kind === 'size' ? (parsed !== null ? f.bytes(parsed) : t('settings.server.sizeHint')) : null,
+    kind === 'days' ? t('settings.server.daysHint') : null,
+    m.restart_required ? t('settings.server.restart') : null,
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return (
+    <Field label={label} hint={hint || undefined} error={error}>
+      {kind === 'choice' ? (
+        <Select value={draft} onChange={(e) => onChange(e.target.value)}>
+          {(CHOICES[m.name] ?? []).map((v) => (
+            <option key={v} value={v}>
+              {t(`settings.server.choice.${v}` as Key)}
+            </option>
+          ))}
+        </Select>
+      ) : (
+        <Input
+          type={m.secret ? 'password' : kind === 'number' ? 'number' : 'text'}
+          inputMode={kind === 'number' || kind === 'days' ? 'numeric' : undefined}
+          value={draft}
+          onChange={(e) => onChange(e.target.value)}
+          autoComplete={m.secret ? 'new-password' : 'off'}
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+      )}
+    </Field>
+  )
+}
 
 export function SettingEditor({
   setting: s,
+  companions,
   workspace,
   onBusy,
   onSaved,
   onCancel,
 }: {
   setting: ServerSetting
+  companions: ServerSetting[]
   workspace: number
   onBusy: (busy: boolean) => void
   onSaved: (list: ServerSettings, saved: ServerSetting | undefined) => void
   onCancel: () => void
 }) {
   const t = useT()
-  const f = useFormat()
   const mounted = useMounted()
   const inflight = useRef(false)
   const form = useRef<HTMLFormElement>(null)
   const reauth = useReauth()
   const [confirmDialog, confirm] = useConfirm()
-  const [draft, setDraft] = useState(s.secret ? '' : s.value)
+  const members = [s, ...companions]
+  const [drafts, setDrafts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(members.map((m) => [m.name, draftOf(m)])),
+  )
   const [phrase, setPhrase] = useState('')
   const [askPhrase, setAskPhrase] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<Failure | null>(null)
-  const kind = valueKind(s.name)
-  const label = isSettingName(s.name) ? t(`settings.server.names.${s.name}`) : s.name
+  const guarded = members.some((m) => m.guarded)
 
   useEffect(() => {
     form.current?.querySelector<HTMLElement>('select, input')?.focus()
   }, [])
 
-  const send = async (value: string | null) => {
+  const send = async (clear: boolean) => {
     if (inflight.current) return
     inflight.current = true
     const mine = sameLogin()
     try {
-      if (s.name === 'public_url') {
+      const changes = members
+        .filter((m) => (clear ? clearable(m) : changedIn(m, drafts[m.name] ?? '')))
+        .map((m) => ({
+          name: m.name,
+          value: clear ? null : m.secret ? (drafts[m.name] ?? '') : (drafts[m.name] ?? '').trim(),
+        }))
+      if (changes.length === 0) return
+      if (changes.some((c) => c.name === 'public_url')) {
         const yes = await confirm({
           title: t('settings.server.publicUrl.title'),
           body: t('settings.server.publicUrl.body'),
@@ -76,14 +149,14 @@ export function SettingEditor({
         })
         if (!yes || !mine() || !mounted.current) return
       }
-      const body: ServerSettingsSave = { changes: [{ name: s.name, value }] }
-      if (s.guarded) {
+      const body: ServerSettingsSave = { changes }
+      if (guarded) {
         const { password, code } = reauth.take()
         body.password = password
         if (code) body.code = code
         if (phrase) body.confirm = phrase
       }
-      if (s.secret) setDraft('')
+      setDrafts(Object.fromEntries(members.map((m) => [m.name, m.secret ? '' : (drafts[m.name] ?? '')])))
       setBusy(true)
       onBusy(true)
       setFailure(null)
@@ -98,7 +171,11 @@ export function SettingEditor({
         if (mine() && mounted.current) {
           const code = e instanceof ApiError ? e.code : undefined
           if (code === 'server_setting_confirmation') setAskPhrase(true)
-          setFailure({ code, text: refusalText(e) })
+          setFailure({
+            code,
+            text: refusalText(e),
+            setting: e instanceof ApiError && typeof e.params?.setting === 'string' ? e.params.setting : undefined,
+          })
         }
       }
     } finally {
@@ -110,55 +187,33 @@ export function SettingEditor({
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    void send(kind === 'switch' ? draft : s.secret ? draft : draft.trim())
+    void send(false)
   }
 
   const atPrompt = failure !== null && failure.code !== undefined && REAUTH_CODES.has(failure.code)
   const atPhrase = failure?.code === 'server_setting_confirmation'
-  const atValue = failure !== null && !atPrompt && !atPhrase ? failure.text : undefined
-  const changed = s.secret ? draft !== '' : draft.trim() !== s.value
-  const proven = !s.guarded || reauth.ready
-  const canClear = s.secret ? s.value === 'set' : s.source === 'screen'
-  const parsed = kind === 'size' ? parseSize(draft.trim()) : null
-  const hint = [
-    s.secret ? t('settings.server.secretHint') : null,
-    kind === 'size' ? (parsed !== null ? f.bytes(parsed) : t('settings.server.sizeHint')) : null,
-    kind === 'days' ? t('settings.server.daysHint') : null,
-    s.restart_required ? t('settings.server.restart') : null,
-  ]
-    .filter(Boolean)
-    .join(' ')
+  const atValue = failure !== null && !atPrompt && !atPhrase ? failure : null
+  const errorAt = (m: ServerSetting) =>
+    atValue && (atValue.setting === m.name || (m === s && !members.some((x) => x.name === atValue.setting)))
+      ? atValue.text
+      : undefined
+  const changed = members.some((m) => changedIn(m, drafts[m.name] ?? ''))
+  const proven = !guarded || reauth.ready
+  const canClear = members.some(clearable)
 
   return (
     <>
       <form ref={form} className="server-edit" onSubmit={submit} noValidate>
-        {kind === 'switch' ? (
-          <Switch label={label} checked={draft === 'true'} onChange={(e) => setDraft(String(e.target.checked))} />
-        ) : (
-          <Field label={label} hint={hint || undefined} error={atValue}>
-            {kind === 'choice' ? (
-              <Select value={draft} onChange={(e) => setDraft(e.target.value)}>
-                {(CHOICES[s.name] ?? []).map((v) => (
-                  <option key={v} value={v}>
-                    {t(`settings.server.choice.${v}` as Key)}
-                  </option>
-                ))}
-              </Select>
-            ) : (
-              <Input
-                type={s.secret ? 'password' : kind === 'number' ? 'number' : 'text'}
-                inputMode={kind === 'number' || kind === 'days' ? 'numeric' : undefined}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                autoComplete={s.secret ? 'new-password' : 'off'}
-                autoCapitalize="none"
-                spellCheck={false}
-              />
-            )}
-          </Field>
-        )}
-        {kind === 'switch' && atValue && <Alert error={atValue} />}
-        {s.guarded && (
+        {members.map((m) => (
+          <Control
+            key={m.name}
+            member={m}
+            draft={drafts[m.name] ?? ''}
+            error={errorAt(m)}
+            onChange={(value) => setDrafts((was) => ({ ...was, [m.name]: value }))}
+          />
+        ))}
+        {guarded && (
           <div className="server-edit-prove">
             <p className="settings-muted">{t('settings.server.proveHint')}</p>
             {reauth.fields}
@@ -185,8 +240,12 @@ export function SettingEditor({
             {t('settings.server.save')}
           </Button>
           {canClear && (
-            <Button type="button" disabled={busy || !proven} onClick={() => void send(null)}>
-              {t(s.secret ? 'settings.server.clearSecret' : 'settings.server.useDefault')}
+            <Button type="button" disabled={busy || !proven} onClick={() => void send(true)}>
+              {t(
+                members.some((m) => m.secret && clearable(m))
+                  ? 'settings.server.clearSecret'
+                  : 'settings.server.useDefault',
+              )}
             </Button>
           )}
           <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
