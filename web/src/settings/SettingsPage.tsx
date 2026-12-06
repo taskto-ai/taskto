@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { Me, Workspace } from '../api'
 import { type Key, useT } from '../i18n'
-import { Link, routePath, useNavigate } from '../router'
+import { Link, routePath, useNavigate, usePath, usePlacePath } from '../router'
 import { Select } from '../ui/Select'
 import { AboutTab } from './AboutTab'
 import { ApprovalsTab } from './ApprovalsTab'
@@ -105,9 +105,12 @@ export function SettingsPage({ me, workspace, tab }: { me: Me; workspace: Worksp
   const href = (tab: Tab) => routePath({ workspace: workspace.id, section: 'settings', item: tab })
   const missing = tab !== undefined && !found
   const first = href(tabs[0].tab)
+  const shown = usePath()
+  const placed = usePlacePath()
+  const settled = shown === placed
   useEffect(() => {
-    if (missing) go(first, { replace: true })
-  }, [missing, first, go])
+    if (missing && settled) go(first, { replace: true })
+  }, [missing, settled, first, go])
   return (
     <div className="settings-layout">
       <div className="settings-frame">
