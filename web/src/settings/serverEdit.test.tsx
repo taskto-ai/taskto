@@ -622,8 +622,10 @@ test('Send a test email posts once, says where it went, and is cleared when a se
   })
   render(<ServerTab workspace={1} />)
   const button = (await screen.findByRole('button', { name: 'Send a test email' })) as HTMLButtonElement
-  fireEvent.click(button)
-  fireEvent.click(button)
+  act(() => {
+    button.click()
+    button.click()
+  })
   expect(bodies(calls, 'POST')).toEqual([{}])
   await act(async () => answer({ body: { sent_to: 'owner@example.com' } }))
   await screen.findByText(/Test email sent to owner@example.com/)
