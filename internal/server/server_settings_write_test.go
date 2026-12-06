@@ -101,6 +101,9 @@ func TestOnlyTheOperatorChangesTheServerSettings(t *testing.T) {
 	if rec := s.rawPatchSettings(s.alice.cookie, s.one, raw, func(r *http.Request) { r.Header.Set("Content-Type", "text/plain") }); rec.Code != http.StatusUnsupportedMediaType || decode(rec)["code"] != "content_type" {
 		t.Errorf("a body that isn't JSON: %d %s", rec.Code, rec.Body)
 	}
+	if rec := s.rawPatchSettings(s.bob.cookie, bobs, []byte(`nope`)); rec.Code != http.StatusForbidden || decode(rec)["code"] != "operator_only" {
+		t.Errorf("an admin of another workspace with a body that isn't valid is refused before the body is read: %d %s", rec.Code, rec.Body)
+	}
 	if s.settingRows() != 0 || s.settingEvents() != 0 {
 		t.Fatalf("refused requests wrote %d rows and %d events", s.settingRows(), s.settingEvents())
 	}
@@ -168,6 +171,9 @@ func TestARefusedChangeSaysWhyAndWritesNothing(t *testing.T) {
 		{"a control character", changes("smtp_host", "mail\n.example.org"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_host", "reason": "control"}},
 		{"too long", changes("smtp_host", strings.Repeat("a", 4097)), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_host", "reason": "too_long"}},
 		{"an empty secret", changes("smtp_password", ""), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_password", "reason": "secret_unusable"}},
+		{"a secret over 1024 bytes", changes("smtp_password", strings.Repeat("a", 1025)), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_password", "reason": "secret_unusable"}},
+		{"a secret with a line break", changes("smtp_password", "pass\nword"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_password", "reason": "secret_unusable"}},
+		{"a secret with a carriage return", changes("smtp_password", "pass\rword"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_password", "reason": "secret_unusable"}},
 		{"the same setting twice", changes("workspace_creation", "anyone", "workspace_creation", "off"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "workspace_creation", "reason": "duplicate"}},
 		{"a combination a start would refuse", changes("smtp_host", "mail.example.org"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"reason": "combination"}},
 		{"a batch with one bad member", changes("workspace_creation", "anyone", "smtp_host", "mail\n"), http.StatusBadRequest, "server_setting_invalid", map[string]any{"setting": "smtp_host", "reason": "control"}},
@@ -277,6 +283,9 @@ func TestASavedChangeIsAuditedInTheSetupWorkspaceAndClearingGoesBackToTheDefault
 	if s.settingRows() != 1 || s.settingEvents() != 3 {
 		t.Fatalf("%d rows and %d events after clearing", s.settingRows(), s.settingEvents())
 	}
+	if code, _ := s.browser(s.alice.cookie, http.MethodPatch, path, changes("workspace_creation", nil, "smtp_host", nil)); code != http.StatusOK || s.settingRows() != 1 || s.settingEvents() != 3 {
+		t.Fatalf("clearing what has no saved value recorded %d events and left %d rows", s.settingEvents(), s.settingRows())
+	}
 	if d := s.savedEvents()[2].details; d["from"] != "anyone" || d["to"] != "admins" {
 		t.Errorf("clearing: %v", d)
 	}
@@ -301,6 +310,10 @@ func TestASecretIsWriteOnlyAndInNoReplyLogErrorOrAuditRow(t *testing.T) {
 	var sealed []byte
 	if err := s.db.QueryRow(`SELECT value, sealed FROM server_settings WHERE name = 'smtp_password'`).Scan(&plain, &sealed); err != nil || plain != nil || len(sealed) == 0 || bytes.Contains(sealed, []byte(secret)) {
 		t.Fatalf("the row: plain %v, sealed %d bytes, %v", plain, len(sealed), err)
+	}
+	check("the same secret again", s.request(http.MethodPatch, settingsPath(s.one), changes("smtp_password", secret), sameOrigin(s.alice.cookie)))
+	if s.settingEvents() != 1 {
+		t.Fatalf("saving the same secret again recorded %d events", s.settingEvents())
 	}
 	check("a list", s.request(http.MethodGet, settingsPath(s.one), nil, sameOrigin(s.alice.cookie)))
 	check("a refused secret", s.request(http.MethodPatch, settingsPath(s.one), changes("smtp_password", secret+"\n"), sameOrigin(s.alice.cookie)))
@@ -366,22 +379,28 @@ func TestTheBodyIsStrictAndBounded(t *testing.T) {
 	s, _ := settingsStackWith(t, nil, writableSettings...)
 	good := `{"changes":[{"name":"push_contact","value":"mailto:ops@example.org"}]}`
 	bad := map[string]string{
-		"not JSON":                 `nope`,
-		"no changes member":        `{}`,
-		"null changes":             `{"changes":null}`,
-		"an empty batch":           `{"changes":[]}`,
-		"an unknown member":        `{"changes":[{"name":"push_contact","value":"x"}],"also":1}`,
-		"an unknown member of one": `{"changes":[{"name":"push_contact","value":"x","extra":true}]}`,
-		"no value":                 `{"changes":[{"name":"push_contact"}]}`,
-		"no name":                  `{"changes":[{"value":"x"}]}`,
-		"a number for a value":     `{"changes":[{"name":"push_contact","value":5}]}`,
-		"a number for a name":      `{"changes":[{"name":5,"value":"x"}]}`,
-		"a null entry":             `{"changes":[null]}`,
-		"changes given twice":      `{"changes":[{"name":"push_contact","value":"mailto:a@example.org"}],"changes":[]}`,
-		"value given twice":        `{"changes":[{"name":"push_contact","value":"mailto:a@example.org","value":null}]}`,
-		"name given twice":         `{"changes":[{"name":"push_contact","name":"smtp_host","value":"x"}]}`,
-		"a second document":        good + good,
-		"trailing text":            good + ` x`,
+		"not JSON":                        `nope`,
+		"no changes member":               `{}`,
+		"null changes":                    `{"changes":null}`,
+		"an empty batch":                  `{"changes":[]}`,
+		"an unknown member":               `{"changes":[{"name":"push_contact","value":"x"}],"also":1}`,
+		"an unknown member of one":        `{"changes":[{"name":"push_contact","value":"x","extra":true}]}`,
+		"no value":                        `{"changes":[{"name":"push_contact"}]}`,
+		"no name":                         `{"changes":[{"value":"x"}]}`,
+		"a number for a value":            `{"changes":[{"name":"push_contact","value":5}]}`,
+		"a number for a name":             `{"changes":[{"name":5,"value":"x"}]}`,
+		"a null entry":                    `{"changes":[null]}`,
+		"changes given twice":             `{"changes":[{"name":"push_contact","value":"mailto:a@example.org"}],"changes":[]}`,
+		"value given twice":               `{"changes":[{"name":"push_contact","value":"mailto:a@example.org","value":null}]}`,
+		"name given twice":                `{"changes":[{"name":"push_contact","name":"smtp_host","value":"x"}]}`,
+		"changes given twice, both valid": `{"changes":[{"name":"push_contact","value":"mailto:a@example.org"}],"changes":[{"name":"push_contact","value":"mailto:b@example.org"}]}`,
+		"a null name":                     `{"changes":[{"name":null,"value":null}]}`,
+		"changes in another case":         `{"Changes":[{"name":"push_contact","value":"mailto:a@example.org"}]}`,
+		"changes shouted":                 `{"CHANGES":[{"name":"push_contact","value":"mailto:a@example.org"}]}`,
+		"name in another case":            `{"changes":[{"Name":"push_contact","value":"mailto:a@example.org"}]}`,
+		"value in another case":           `{"changes":[{"name":"push_contact","Value":"mailto:a@example.org"}]}`,
+		"a second document":               good + good,
+		"trailing text":                   good + ` x`,
 	}
 	for name, raw := range bad {
 		rec := s.rawPatchSettings(s.alice.cookie, s.one, []byte(raw))
@@ -416,6 +435,18 @@ func TestTheBodyIsStrictAndBounded(t *testing.T) {
 	}
 	if rec := s.rawPatchSettings(s.alice.cookie, s.one, many(64)); rec.Code != http.StatusBadRequest || decode(rec)["code"] != "server_setting_invalid" {
 		t.Errorf("64 changes of one setting are a duplicate, not a size error: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestEveryAnswerToAChangeIsNotCached(t *testing.T) {
+	s, _ := settingsStackWith(t, nil, writableSettings...)
+	for name, body := range map[string]any{
+		"a saved change": changes("push_contact", "mailto:ops@example.org"),
+		"a refused one":  changes("addr", ":9"),
+	} {
+		if rec := s.request(http.MethodPatch, settingsPath(s.one), body, sameOrigin(s.alice.cookie)); rec.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: Cache-Control is %q", name, rec.Header().Get("Cache-Control"))
+		}
 	}
 }
 
