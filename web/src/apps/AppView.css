@@ -3,6 +3,12 @@
     outline: none;
   }
 
+  .ui-app-error:focus-visible {
+    outline: 2.5px solid var(--tt-focus);
+    outline-offset: 2px;
+    border-radius: var(--radius-md);
+  }
+
   .ui-app-screen {
     min-inline-size: 0;
   }
