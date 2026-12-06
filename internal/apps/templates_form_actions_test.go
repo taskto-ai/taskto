@@ -28,21 +28,25 @@ func TestTheButtonsOfANewRecordFormShareOneRow(t *testing.T) {
 				}
 				byID[c.ID] = c
 			}
-			buttons := 0
+			parents := map[string]int{}
 			for _, c := range byID {
-				direct := 0
 				for _, child := range c.Children {
 					if byID[child].Kind == "Button" {
-						direct++
+						parents[c.ID]++
 					}
 				}
-				buttons += direct
-				if direct > 0 && c.Kind != "Row" {
-					t.Errorf("%s: the new-record screen puts %d buttons directly in the %s %q, so they stack; they belong in one Row", tpl.ID, direct, c.Kind, c.ID)
-				}
 			}
-			if buttons < 2 {
-				t.Errorf("%s: the new-record screen has %d buttons, want Back and the one that saves", tpl.ID, buttons)
+			if len(parents) != 1 {
+				t.Errorf("%s: the new-record screen's buttons are in %d parents %v, want all in one Row", tpl.ID, len(parents), parents)
+				continue
+			}
+			for id, n := range parents {
+				if byID[id].Kind != "Row" {
+					t.Errorf("%s: the new-record screen puts %d buttons directly in the %s %q, so they stack; they belong in one Row", tpl.ID, n, byID[id].Kind, id)
+				}
+				if n < 2 {
+					t.Errorf("%s: the new-record screen has %d button in its Row, want Back and the one that saves", tpl.ID, n)
+				}
 			}
 		}
 	}

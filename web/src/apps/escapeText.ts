@@ -4,8 +4,11 @@ const ENTITIES: Record<string, string> = {
   '>': '&gt;',
   '"': '&quot;',
   "'": '&#39;',
+  '\r': '&#13;',
 }
 
+const NUL = String.fromCharCode(0)
+
 export function escapeText(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => ENTITIES[c])
+  return text.replace(/[&<>"'\r]/g, (c) => ENTITIES[c]).replaceAll(NUL, '&#xFFFD;')
 }

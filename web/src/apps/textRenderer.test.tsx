@@ -16,10 +16,11 @@ function messages() {
       updateComponents: {
         surfaceId: 'text',
         components: [
-          { id: 'root', component: 'Column', children: ['plain', 'styled', 'notes'] },
+          { id: 'root', component: 'Column', children: ['plain', 'styled', 'notes', 'lines'] },
           { id: 'plain', component: 'Text', text: 'Hello there' },
           { id: 'styled', component: 'Text', text: 'Some **bold** words and <b>no html</b>' },
           { id: 'notes', component: 'Markdown', text: 'A **formatted** note' },
+          { id: 'lines', component: 'Text', text: 'first\r\nsecond\u0000third' },
         ],
       },
     },
@@ -36,6 +37,7 @@ test('a Text component shows its words as written, beside a Markdown one, and th
   await screen.findByText(/Some \*\*bold\*\* words and <b>no html<\/b>/)
   await screen.findByText('formatted')
   expect(container.querySelector('b')).toBeNull()
+  expect(container.textContent).toContain('first\r\nsecond\uFFFDthird')
   const logged = [...warn.mock.calls, ...error.mock.calls].flat().join(' ')
   expect(logged).not.toContain('MarkdownDirective')
   expect(logged).not.toContain('collision')
