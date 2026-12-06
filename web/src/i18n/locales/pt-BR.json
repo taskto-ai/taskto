@@ -696,6 +696,13 @@
       "use": "Usar este modelo",
       "useNamed": "Usar o modelo {name}",
       "install": "Instalar como rascunho",
+      "nameTaken": "Este espaço já tem um app chamado “{name}”. Instalar cria um segundo com o mesmo nome: dê outro nome se quiser distingui-los.",
+      "why": {
+        "checking": "Verificando os apps que este espaço já tem.",
+        "board": "Escolha um quadro para instalar: este modelo cria os cartões nele.",
+        "name": "Dê um nome ao app para instalá-lo.",
+        "space": "Escolha o espaço do app para instalá-lo."
+      },
       "forPrivate": "Feito para o seu espaço privado.",
       "forShared": "Feito para um espaço compartilhado, para uma equipe.",
       "betterPrivate": "Este modelo é feito para o seu espaço privado; também funciona em um compartilhado.",

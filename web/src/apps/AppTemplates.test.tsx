@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import surface from '../../../internal/apps/testdata/expenses.surface.json'
 import { setPreferences } from '../i18n'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
@@ -397,6 +398,11 @@ test('a shared space is chosen explicitly, and says which roles the install give
       'In a shared space, you get these roles: Builder, Publisher, Data manager. Everyone else in the space gets: User.',
     ),
   ).toBeTruthy()
+  await waitFor(() =>
+    expect((within(form).getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    ),
+  )
   fireEvent.click(within(form).getByRole('button', { name: 'Install as a draft' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/installed-3-5'))
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Equipment checkout' })
@@ -606,6 +612,9 @@ test('a gallery app installs as a draft and opens the builder', async () => {
   render(<Routed />)
   fireEvent.click(await screen.findByRole('link', { name: 'Start from a template' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Use the template Gallery expenses' }))
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement).disabled).toBe(false),
+  )
   fireEvent.click(screen.getByRole('button', { name: 'Install as a draft' }))
   await waitFor(() => expect(installed).toBe(true))
   expect(await screen.findByRole('button', { name: 'Adapt to my business' })).toBeTruthy()
@@ -626,6 +635,283 @@ test('loaded templates stay available while the gallery is loading', async () =>
   expect(screen.getByRole('status').textContent).toContain('Loading')
   await act(async () => finishGallery())
   expect(screen.queryByRole('status')).toBeNull()
+})
+
+const namedInstall = async (label: string, extra: Record<string, unknown>, use = 'Use the template') => {
+  fakeFetch({ ...base, ...extra })
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: `${use} ${label}` }))
+  return screen.findByRole('dialog', { name: `${use} ${label}` })
+}
+
+test('a name the target space already uses is said, while the install is still allowed', async () => {
+  const calls = fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/spaces/2/apps': { body: { apps: [app({ name: 'Expense tracker' })] } },
+    'POST /api/workspaces/1/spaces/2/app-templates/expense-tracker/install': { status: 201, body: app({ id: 10 }) },
+    'GET /api/workspaces/1/spaces/2/apps/10': { body: app({ id: 10 }) },
+    'POST /api/workspaces/1/spaces/2/apps/10/preview': { body: { messages: surface, rows: [] } },
+  })
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Use the template Expense tracker' }))
+  const form = await screen.findByRole('dialog', { name: 'Use the template Expense tracker' })
+  const taken = await within(form).findByText(/already has an app named “Expense tracker”/)
+  expect(taken.closest('[role="status"]')).not.toBeNull()
+  const name = within(form).getByLabelText('Name')
+  fireEvent.change(name, { target: { value: '  expense TRACKER ' } })
+  expect(within(form).getByText(/already has an app named/)).toBeTruthy()
+  fireEvent.change(name, { target: { value: 'Expense tracker 2' } })
+  expect(within(form).queryByText(/already has an app named/)).toBeNull()
+  fireEvent.change(name, { target: { value: 'Expense tracker' } })
+  const install = within(form).getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement
+  expect(install.disabled).toBe(false)
+  fireEvent.click(install)
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/installed-2-10'))
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Expense tracker' })
+})
+
+test('the name is checked against the space the app goes to, not another one', async () => {
+  const calls = fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/spaces/2/apps': { body: { apps: [app({ name: 'Equipment checkout' })] } },
+    'GET /api/workspaces/1/spaces/3/apps': { body: { apps: [] } },
+  })
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Use the template Equipment checkout' }))
+  const form = await screen.findByRole('dialog', { name: 'Use the template Equipment checkout' })
+  await within(form).findByText(/already has an app named “Equipment checkout”/)
+  fireEvent.click(within(form).getByLabelText('In a shared space'))
+  fireEvent.change(within(form).getByLabelText('Shared space'), { target: { value: '3' } })
+  await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/spaces/3/apps?'))).toBe(true))
+  await waitFor(() => expect(within(form).queryByText(/already has an app named/)).toBeNull())
+  fireEvent.click(within(form).getByLabelText('In my private space'))
+  await within(form).findByText(/already has an app named “Equipment checkout”/)
+})
+
+test('a name used only in the shared space is said once that space is chosen', async () => {
+  const form = await namedInstall('Equipment checkout', {
+    'GET /api/workspaces/1/spaces/2/apps': { body: { apps: [] } },
+    'GET /api/workspaces/1/spaces/3/apps': {
+      body: { apps: [app({ id: 12, space_id: 3, name: 'Equipment checkout' })] },
+    },
+  })
+  expect(within(form).queryByText(/already has an app named/)).toBeNull()
+  fireEvent.click(within(form).getByLabelText('In a shared space'))
+  fireEvent.change(within(form).getByLabelText('Shared space'), { target: { value: '3' } })
+  await within(form).findByText(/already has an app named “Equipment checkout”/)
+})
+
+test('an archived app of the same name is said too, as the apps page lists it', async () => {
+  const calls = fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/spaces/2/apps': (call) => ({
+      body: { apps: call.path.includes('archived=true') ? [app({ archived_at: '2026-01-01T00:00:00Z' })] : [] },
+    }),
+  })
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Use the template Expense tracker' }))
+  const form = await screen.findByRole('dialog', { name: 'Use the template Expense tracker' })
+  await within(form).findByText(/already has an app named “Expense tracker”/)
+  expect(calls.some((c) => c.path === '/api/workspaces/1/spaces/2/apps?archived=true')).toBe(true)
+})
+
+test('while the space’s apps are being read, Install waits and says so, then says the name is taken', async () => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/spaces/2/apps': async () => {
+      await held
+      return { body: { apps: [app({ name: 'Expense tracker' })] } }
+    },
+    'POST /api/workspaces/1/spaces/2/app-templates/expense-tracker/install': { status: 201, body: app({ id: 10 }) },
+  })
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Use the template Expense tracker' }))
+  const form = await screen.findByRole('dialog', { name: 'Use the template Expense tracker' })
+  const install = within(form).getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement
+  expect(install.disabled).toBe(true)
+  const why = within(form).getByText('Checking the apps this space already has.')
+  expect(install.getAttribute('aria-describedby')).toBe(why.id)
+  fireEvent.click(install)
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  await act(async () => release())
+  await within(form).findByText(/already has an app named “Expense tracker”/)
+  expect(install.disabled).toBe(false)
+  expect(within(form).queryByText('Checking the apps this space already has.')).toBeNull()
+})
+
+test('a list that comes back after the login changed says nothing about the new login’s space', async () => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/spaces/2/apps': async () => {
+      await held
+      return { body: { apps: [app({ name: 'Expense tracker' })] } }
+    },
+  })
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Use the template Expense tracker' }))
+  const form = await screen.findByRole('dialog', { name: 'Use the template Expense tracker' })
+  await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/spaces/2/apps'))).toBe(true))
+  act(() => beginSession(1))
+  await act(async () => release())
+  await waitFor(() =>
+    expect((within(form).getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    ),
+  )
+  expect(within(form).queryByText(/already has an app named/)).toBeNull()
+})
+
+const heldList = (apps: unknown[] = [app({ name: 'Expense tracker' })]) => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/spaces/2/apps': async () => {
+      await held
+      return { body: { apps } }
+    },
+  })
+  return { calls, release }
+}
+
+const openExpenseTracker = async () => {
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Use the template Expense tracker' }))
+  return screen.findByRole('dialog', { name: 'Use the template Expense tracker' })
+}
+
+test('the list of the space’s apps is asked for as the account that opened the dialog', async () => {
+  beginSession(7)
+  const { calls, release } = heldList()
+  await openExpenseTracker()
+  await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/spaces/2/apps'))).toBe(true))
+  const asked = calls.find((c) => c.path.startsWith('/api/workspaces/1/spaces/2/apps'))
+  expect(asked?.headers['x-taskto-expected-user']).toBe('7')
+  await act(async () => release())
+})
+
+test('a list that comes back after another login of the same account says nothing', async () => {
+  rememberLogin(1, 'first')
+  const { calls, release } = heldList()
+  const form = await openExpenseTracker()
+  await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/spaces/2/apps'))).toBe(true))
+  rememberLogin(1, 'second', Date.now() + 10)
+  await act(async () => release())
+  await waitFor(() =>
+    expect((within(form).getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    ),
+  )
+  expect(within(form).queryByText(/already has an app named/)).toBeNull()
+})
+
+test('a list whose body could not be read says nothing and does not stop the install', async () => {
+  fakeFetch({ ...base })
+  const real = globalThis.fetch
+  const asking = (input: RequestInfo | URL) => /\/spaces\/2\/apps\?/.test(String(input))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      asking(input)
+        ? new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.error(new Error('connection lost'))
+              },
+            }),
+            { status: 200 },
+          )
+        : real(input, init),
+    ),
+  )
+  const form = await openExpenseTracker()
+  await waitFor(() =>
+    expect((within(form).getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    ),
+  )
+  expect(within(form).queryByText(/already has an app named/)).toBeNull()
+})
+
+test('a space’s app list that could not be read says nothing and does not stop the install', async () => {
+  const form = await namedInstall('Expense tracker', {
+    'GET /api/workspaces/1/spaces/2/apps': { status: 500, body: { error: 'x', code: 'internal' } },
+  })
+  await waitFor(() =>
+    expect((within(form).getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    ),
+  )
+  expect(within(form).queryByText(/already has an app named/)).toBeNull()
+})
+
+test('an install that cannot go yet says why, next to the button, and stops when it can', async () => {
+  const form = await namedInstall('Inspection', {
+    'GET /api/workspaces/1/spaces/2/boards': boards(2, ['Personal']),
+    'GET /api/workspaces/1/spaces/3/boards': boards(3, ['Repairs']),
+  })
+  const install = within(form).getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement
+  expect(install.disabled).toBe(true)
+  const why = within(form).getByText('Choose a board to install: this template makes its cards on it.')
+  expect(install.getAttribute('aria-describedby')).toBe(why.id)
+  const board = (await within(form).findByLabelText('Board for the cards it makes')) as HTMLSelectElement
+  await waitFor(() => expect(board.options.length).toBe(3))
+  fireEvent.change(board, { target: { value: '3:30' } })
+  expect(install.disabled).toBe(false)
+  expect(within(form).queryByText(/Choose a board to install/)).toBeNull()
+  expect(install.getAttribute('aria-describedby')).toBeNull()
+  fireEvent.change(within(form).getByLabelText('Name'), { target: { value: ' ' } })
+  expect(install.disabled).toBe(true)
+  expect(within(form).getByText('Give the app a name to install it.')).toBeTruthy()
+})
+
+test('a template that needs no board never asks for one', async () => {
+  const form = await namedInstall('Expense tracker', {})
+  expect(within(form).queryByText(/Choose a board to install/)).toBeNull()
+  await waitFor(() =>
+    expect((within(form).getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    ),
+  )
+})
+
+test('the install notices are in Portuguese too', async () => {
+  await setPreferences({ user: 'pt-BR', workspace: null })
+  const form = await namedInstall(
+    'Inspeção',
+    {
+      'GET /api/workspaces/1/spaces/2/boards': boards(2, ['Personal']),
+      'GET /api/workspaces/1/spaces/2/apps': { body: { apps: [app({ name: 'Inspeção' })] } },
+    },
+    'Usar o modelo',
+  )
+  expect(within(form).getByText(/Escolha um quadro para instalar/)).toBeTruthy()
+  await within(form).findByText(/já tem um app chamado “Inspeção”/)
+})
+
+test('with no space to write to, the install says it needs one', async () => {
+  const form = await namedInstall('Expense tracker', {
+    'GET /api/workspaces/1/spaces': { body: { spaces: [readOnly] } },
+  })
+  expect((within(form).getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(within(form).getByText('Choose the space the app goes in to install it.')).toBeTruthy()
 })
 
 test('a person who can only use a live app is told once that it is live', async () => {

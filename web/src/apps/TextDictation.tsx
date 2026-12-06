@@ -6,6 +6,8 @@ type Target = { id: number; host: HTMLElement; input: HTMLInputElement | HTMLTex
 
 let ids = 0
 
+const HOST_CLASS = 'ui-dictate-host'
+
 const FIELDS = 'a2ui-basic-textfield, .ui-app-markdown-input'
 
 export function workspaceOf(base: string | undefined): number | null {
@@ -40,10 +42,16 @@ function scan(root: HTMLElement, known: Target[]): Target[] {
     }
     const slot = document.createElement('div')
     slot.className = 'ui-dictate-slot'
+    host.classList.add(HOST_CLASS)
     host.appendChild(slot)
     next.push({ id: ++ids, host, input, slot })
   }
   return next
+}
+
+function release(target: Target, kept: Target[]) {
+  target.slot.remove()
+  if (!kept.some((k) => k.host === target.host)) target.host.classList.remove(HOST_CLASS)
 }
 
 export function TextDictation({ root, workspace }: { root: HTMLElement | null; workspace: number }) {
@@ -53,7 +61,7 @@ export function TextDictation({ root, workspace }: { root: HTMLElement | null; w
     let current: Target[] = []
     const refresh = () => {
       const next = scan(root, current)
-      for (const gone of current) if (!next.includes(gone)) gone.slot.remove()
+      for (const gone of current) if (!next.includes(gone)) release(gone, next)
       const changed = next.length !== current.length || next.some((n, i) => n !== current[i])
       current = next
       if (changed) setTargets(next)
@@ -63,7 +71,7 @@ export function TextDictation({ root, workspace }: { root: HTMLElement | null; w
     observer.observe(root, { childList: true, subtree: true })
     return () => {
       observer.disconnect()
-      for (const t of current) t.slot.remove()
+      for (const t of current) release(t, [])
       setTargets([])
     }
   }, [root])
