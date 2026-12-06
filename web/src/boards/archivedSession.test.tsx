@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
+import { browserLogin, rememberLogin } from '../offline/pendingSignOut'
 import { fakeFetch } from '../test/fakes'
 
 const { App } = await import('../App')
@@ -109,3 +110,46 @@ for (const next of ['someone else', 'the same person on a newer login'] as const
     expect(within(archived).getByText('No archived cards.')).toBeTruthy()
   })
 }
+
+test('an archived list asked under the previous login is not shown when another tab signs into the same account', async () => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let me: Me = first
+  let archivedAsked = 0
+  const calls = fakeFetch({
+    'GET /api/setup': { body: { needed: false } },
+    'GET /api/me': () => ({ body: me }),
+    'GET /api/workspaces/1/spaces': { body: { spaces: [space] } },
+    [`GET ${B}`]: { body: { boards: [board] } },
+    [`GET ${C}`]: { body: { cards: [] } },
+    [`GET ${C}?column=archived`]: async () => {
+      archivedAsked++
+      if (archivedAsked > 1) return { body: { cards: [] } }
+      await gate
+      return { body: { cards: [archivedCard] } }
+    },
+  })
+  render(<App />)
+  const filters = await screen.findByRole('group', { name: 'Filter the cards' })
+  expect(browserLogin()).toMatchObject({ user: 1, session: 's1' })
+  fireEvent.click(within(filters).getByRole('checkbox', { name: 'Show archived cards' }))
+  const archived = await screen.findByRole('region', { name: 'Archived cards' })
+  const asked = () => calls.find((call) => call.path === `${C}?column=archived`)
+  await waitFor(() => expect(asked()).toBeDefined())
+  act(() => {
+    me = { ...first, session: 's3' } as unknown as Me
+    expect(rememberLogin(1, 's3')).toBe('ok')
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'taskto:offline-last', newValue: JSON.stringify({ id: 1, name: 'First' }) }),
+    )
+  })
+  expect(browserLogin()).toMatchObject({ user: 1, session: 's3' })
+  await act(async () => {
+    release()
+    await asked()?.read
+  })
+  await waitFor(() => expect(within(archived).getByText('No archived cards.')).toBeTruthy())
+  expect(within(archived).queryByText('First private plan')).toBeNull()
+})

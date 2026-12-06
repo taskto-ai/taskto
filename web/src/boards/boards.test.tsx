@@ -1404,6 +1404,39 @@ test('the Move menu names its columns plainly in Brazilian Portuguese', async ()
   expect(names).not.toContain('Para Fazendo')
 })
 
+for (const another of [true, false]) {
+  test(`closing the card restored from the archive before the list is refreshed keeps the focus ${another ? 'on another archived card' : 'on the archive switch'}`, async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { sent } = server(
+      'write',
+      (cards) => {
+        cards.push(card(5, 'Old plan', 'archived', { archived_from: 'doing' }))
+        if (another) cards.push(card(6, 'Older plan', 'archived', { archived_from: 'todo' }))
+      },
+      (call) => (archivedGet(call) && sent('POST', `${C}/5/restore`).length ? gate.then(() => undefined) : undefined),
+    )
+    render(<BoardsPage workspace={1} />)
+    await screen.findByRole('region', { name: 'To do' })
+    const toggle = screen.getByRole('checkbox', { name: 'Show archived cards' })
+    fireEvent.click(toggle)
+    const archived = await screen.findByRole('region', { name: 'Archived cards' })
+    const tile = await within(archived).findByRole('button', { name: /^Old plan/ })
+    press(tile)
+    const view = await screen.findByRole('region', { name: 'Old plan' })
+    await choose(view, 'Card actions', 'Restore')
+    await waitFor(() => expect(sent('GET', `${C}?column=archived`)).toHaveLength(2))
+    fireEvent.click(within(view).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Old plan' })).toBeNull())
+    await act(async () => release())
+    await waitFor(() => expect(tile.isConnected).toBe(false))
+    const target = another ? within(archived).getByRole('button', { name: /^Older plan/ }) : toggle
+    await waitFor(() => expect(document.activeElement).toBe(target))
+  })
+}
+
 test('a board with no archived cards says so', async () => {
   server('write')
   render(<BoardsPage workspace={1} />)

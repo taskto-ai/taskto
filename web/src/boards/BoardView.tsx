@@ -3,6 +3,7 @@ import { api, type Card, type Space } from '../api'
 import { placeholders } from '../byPlace'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { focusables } from '../ui/layers'
 import { Notice } from '../ui/Notice'
@@ -17,6 +18,11 @@ import { type MovedTo, useCardDrag } from './drag'
 import { useToday } from './due'
 import { boardFilter } from './filters'
 import { focusLost } from './focus'
+
+function readArchived(url: string): Promise<Card[]> {
+  const same = sameLogin()
+  return api<{ cards: Card[] }>(`${url}?column=archived`).then((r) => (same() ? r.cards : readArchived(url)))
+}
 
 export function BoardView({
   url,
@@ -37,10 +43,7 @@ export function BoardView({
 }) {
   const cards = useLoad(() => api<{ cards: Card[] }>(url).then((r) => r.cards), [url])
   const [showArchived, setShowArchived] = useState(false)
-  const archivedCards = useLoad(
-    () => (showArchived ? api<{ cards: Card[] }>(`${url}?column=archived`).then((r) => r.cards) : Promise.resolve([])),
-    [url, showArchived],
-  )
+  const archivedCards = useLoad(() => (showArchived ? readArchived(url) : Promise.resolve([])), [url, showArchived])
   const reloadCards = cards.reload
   const reloadArchived = archivedCards.reload
   const archivedShown = useRef(showArchived)
@@ -50,6 +53,7 @@ export function BoardView({
     if (archivedShown.current) reloadArchived()
   }, [reloadCards, reloadArchived])
   const visible = showArchived ? archivedCards.data : cards.data
+  const refreshing = (showArchived ? archivedCards.loading : cards.loading) ?? false
   const [open, setOpen] = useState<number | null>(openCard ?? null)
   const [moved, setMoved] = useState<Card | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -91,7 +95,7 @@ export function BoardView({
     if (id === null || !visible) return
     const button = document.querySelector<HTMLElement>(`[data-card-open="${id}"]`)
     if (button) {
-      focusCard.current = null
+      if (!refreshing) focusCard.current = null
       if (focusLost()) button.focus()
       return
     }
@@ -102,7 +106,7 @@ export function BoardView({
     const board = document.querySelector('.ui-board-columns')
     const toggle = document.querySelector<HTMLElement>('[data-archived-toggle]')
     ;((column && focusables(column)[0]) ?? (board && focusables(board)[0]) ?? toggle)?.focus()
-  }, [visible, open])
+  }, [visible, open, refreshing])
 
   const shownTile = useRef<number | null>(null)
   useEffect(() => {
