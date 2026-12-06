@@ -84,8 +84,8 @@ func TestASecretIsNeverInTheReplyTheLogTheAuditLogOrTheRow(t *testing.T) {
 	w := newWorld(t)
 	logs := captureLog(t)
 	canary := "canary-" + strings.Repeat("x", 3) + "-secret-value"
-	s := w.service(host(t, nil, nil), "smtp_password")
-	if err := s.Update(context.Background(), w.op, []Change{Set("smtp_password", canary)}); err != nil {
+	s := w.service(host(t, nil, nil), "test_secret")
+	if err := s.Update(context.Background(), w.op, []Change{Set("test_secret", canary)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Overlay(context.Background()); err != nil {
@@ -99,48 +99,48 @@ func TestASecretIsNeverInTheReplyTheLogTheAuditLogOrTheRow(t *testing.T) {
 	if strings.Contains(string(body), canary) || strings.Contains(logs.String(), canary) {
 		t.Fatal("the secret reached the reply or the log")
 	}
-	got := find(t, s, "smtp_password")
+	got := find(t, s, "test_secret")
 	if got.Value != StateSet || got.Source != SourceScreen || !got.Secret {
 		t.Fatalf("%+v", got)
 	}
 	var stored []byte
 	var plain *string
-	if err := w.db.QueryRow(`SELECT sealed, value FROM server_settings WHERE name = 'smtp_password'`).Scan(&stored, &plain); err != nil {
+	if err := w.db.QueryRow(`SELECT sealed, value FROM server_settings WHERE name = 'test_secret'`).Scan(&stored, &plain); err != nil {
 		t.Fatal(err)
 	}
 	if plain != nil || strings.Contains(string(stored), canary) {
 		t.Fatal("the secret is stored in the clear")
 	}
 	audittest.NoSecrets(t, w.db, map[string]string{"smtp password": canary})
-	if value, ok, err := s.Secret(context.Background(), "smtp_password"); err != nil || !ok || value != canary {
+	if value, ok, err := s.Secret(context.Background(), "test_secret"); err != nil || !ok || value != canary {
 		t.Fatalf("the consumer's read: %q %v %v", value, ok, err)
 	}
 }
 
 func TestASealedRowOpensOnlyUnderItsOwnNameAndABrokenOneIsNotSet(t *testing.T) {
 	w := newWorld(t)
-	descs := editable("smtp_password")
+	descs := editable("test_secret")
 	descs = append(descs, Descriptor{Name: "other_secret", Group: GroupEmail, Secret: true, ScreenOnly: true, Editable: true})
 	s, err := New(w.db, w.key, host(t, nil, nil), Options{Descriptors: descs})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err := s.Update(ctx, w.op, []Change{Set("smtp_password", "the-password")}); err != nil {
+	if err := s.Update(ctx, w.op, []Change{Set("test_secret", "the-password")}); err != nil {
 		t.Fatal(err)
 	}
-	w.exec(`INSERT INTO server_settings (name, sealed, updated_at) SELECT 'other_secret', sealed, 'x' FROM server_settings WHERE name = 'smtp_password'`)
+	w.exec(`INSERT INTO server_settings (name, sealed, updated_at) SELECT 'other_secret', sealed, 'x' FROM server_settings WHERE name = 'test_secret'`)
 	if got := find(t, s, "other_secret"); got.Value != StateNotSet || got.Source != SourceDefault || !got.SavedIgnored {
 		t.Fatalf("a blob sealed for another name reads as %+v", got)
 	}
 	if _, ok, _ := s.Secret(ctx, "other_secret"); ok {
 		t.Fatal("a blob sealed for another name was opened")
 	}
-	w.exec(`UPDATE server_settings SET sealed = x'00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff' WHERE name = 'smtp_password'`)
-	if got := find(t, s, "smtp_password"); got.Value != StateNotSet || got.Source != SourceDefault || !got.SavedIgnored {
+	w.exec(`UPDATE server_settings SET sealed = x'00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff' WHERE name = 'test_secret'`)
+	if got := find(t, s, "test_secret"); got.Value != StateNotSet || got.Source != SourceDefault || !got.SavedIgnored {
 		t.Fatalf("a broken blob reads as %+v", got)
 	}
-	if _, ok, _ := s.Secret(ctx, "smtp_password"); ok {
+	if _, ok, _ := s.Secret(ctx, "test_secret"); ok {
 		t.Fatal("a broken blob was opened")
 	}
 }
@@ -166,27 +166,27 @@ func TestAHostPasswordFileMakesTheSecretSetFromTheHostWhateverTheScreenHolds(t *
 func TestASecretTheStartIgnoredIsNotHandedToAConsumer(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	s := w.service(host(t, nil, nil), "smtp_password", "smtp_host")
-	if err := s.Update(ctx, w.op, []Change{Set("smtp_password", "the-password")}); err != nil {
+	s := w.service(host(t, nil, nil), "test_secret", "smtp_host")
+	if err := s.Update(ctx, w.op, []Change{Set("test_secret", "the-password")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := s.Secret(ctx, "smtp_password"); ok {
+	if _, ok, _ := s.Secret(ctx, "test_secret"); ok {
 		t.Fatal("a secret saved after the start is not the one the process runs with")
 	}
 	if _, err := s.Overlay(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if value, ok, _ := s.Secret(ctx, "smtp_password"); !ok || value != "the-password" {
+	if value, ok, _ := s.Secret(ctx, "test_secret"); !ok || value != "the-password" {
 		t.Fatalf("an applied secret: %q %v", value, ok)
 	}
 	w.exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('smtp_host', 'smtp.example.org', 'x')`)
-	if got := find(t, s, "smtp_password"); got.Value != StateNotSet || !got.SavedIgnored {
+	if got := find(t, s, "test_secret"); got.Value != StateNotSet || !got.SavedIgnored {
 		t.Fatalf("the reply: %+v", got)
 	}
 	if _, err := s.Overlay(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := s.Secret(ctx, "smtp_password"); ok {
+	if _, ok, _ := s.Secret(ctx, "test_secret"); ok {
 		t.Fatal("a consumer was given a secret the start would ignore")
 	}
 }

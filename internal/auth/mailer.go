@@ -37,6 +37,8 @@ func (s *Service) EmailLinks() bool {
 	return s.opts.Mail.Configured() && s.opts.PublicURL != ""
 }
 
+func (s *Service) HasPublicURL() bool { return s.opts.PublicURL != "" }
+
 func (s *Service) ResetByEmail() bool {
 	return s.EmailLinks() && !s.opts.DisablePasswordLogin
 }

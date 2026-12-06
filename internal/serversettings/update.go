@@ -88,34 +88,33 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 		return List{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	list, cfg, err := s.applyIn(ctx, tx, actor, changes, nil)
+	list, finish, err := s.applyIn(ctx, tx, actor, changes, nil)
 	if err != nil {
 		return List{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return List{}, err
 	}
-	s.publish(cfg)
+	finish()
 	return list, nil
 }
 
-func (s *Service) ApplyProven(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof Proof) (List, error) {
-	list, _, err := s.applyIn(ctx, tx, actor, changes, &proof)
-	return list, err
+func (s *Service) ApplyProven(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof Proof) (List, func(), error) {
+	return s.applyIn(ctx, tx, actor, changes, &proof)
 }
 
-func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (List, config.Config, error) {
+func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (List, func(), error) {
 	var err error
 	if err := s.requireOperator(ctx, tx, actor); err != nil {
-		return List{}, config.Config{}, err
+		return List{}, nil, err
 	}
 	var setup int64
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE is_setup = 1`).Scan(&setup); err != nil {
-		return List{}, config.Config{}, err
+		return List{}, nil, err
 	}
 	rows, err := loadRows(ctx, tx)
 	if err != nil {
-		return List{}, config.Config{}, err
+		return List{}, nil, err
 	}
 	before := s.build(rows)
 	next := make(map[string]row, len(rows))
@@ -136,7 +135,7 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 	for _, c := range changes {
 		d, err := s.checkChange(c, byName, seen, proof != nil)
 		if err != nil {
-			return List{}, config.Config{}, err
+			return List{}, nil, err
 		}
 		w := write{d: d, change: c}
 		_, exists := rows[c.Name]
@@ -150,7 +149,7 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 				continue
 			}
 			if w.sealed, err = s.key.Seal([]byte(*c.Value), sealAD(c.Name)); err != nil {
-				return List{}, config.Config{}, err
+				return List{}, nil, err
 			}
 			next[c.Name] = row{sealed: w.sealed}
 		default:
@@ -164,10 +163,10 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 	}
 	after := s.build(next)
 	if after.invalid != nil {
-		return List{}, config.Config{}, &Error{Kind: KindInvalid, Reason: ReasonCombination}
+		return List{}, nil, &Error{Kind: KindInvalid, Reason: ReasonCombination}
 	}
 	if largeFileThreshold(after.cfg) < largeFileThreshold(before.cfg) {
-		return List{}, config.Config{}, &Error{Setting: "kb_large_file_size", Kind: KindInvalid, Reason: ReasonShortensHistory}
+		return List{}, nil, &Error{Setting: "kb_large_file_size", Kind: KindInvalid, Reason: ReasonShortensHistory}
 	}
 	widened := map[string]bool{}
 	for _, w := range writes {
@@ -176,7 +175,7 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 		}
 		wide, err := s.confirm(w.d, before.cfg, after.cfg, proof)
 		if err != nil {
-			return List{}, config.Config{}, err
+			return List{}, nil, err
 		}
 		widened[w.d.Name] = wide
 	}
@@ -194,7 +193,7 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 				w.d.Name, *w.change.Value, actor, at)
 		}
 		if err != nil {
-			return List{}, config.Config{}, err
+			return List{}, nil, err
 		}
 		details := audit.Details{"setting": w.d.Name, "sealed": w.d.Secret}
 		if w.d.Guarded {
@@ -209,10 +208,37 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 			TargetType: audit.TargetWorkspace, Target: setup, Details: details,
 		})
 		if err != nil {
-			return List{}, config.Config{}, err
+			return List{}, nil, err
 		}
 	}
-	return s.render(next, after), after.cfg, nil
+	installs, err := s.prepare(after)
+	if err != nil {
+		return List{}, nil, err
+	}
+	finish := func() {
+		for _, install := range installs {
+			install()
+		}
+		s.publish(after.cfg)
+	}
+	return s.render(next, after), finish, nil
+}
+
+func (s *Service) prepare(st state) ([]func(), error) {
+	s.mu.RLock()
+	prepares := slices.Clone(s.prepares)
+	s.mu.RUnlock()
+	var installs []func()
+	for _, p := range prepares {
+		install, err := p(s.resolved(st))
+		if err != nil {
+			return nil, fmt.Errorf("serversettings: preparing the saved settings: %w", err)
+		}
+		if install != nil {
+			installs = append(installs, install)
+		}
+	}
+	return installs, nil
 }
 
 func (s *Service) requireOperator(ctx context.Context, tx *sql.Tx, actor int64) error {
@@ -270,6 +296,11 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 	probe := s.host.Clone()
 	if err := probe.Set(d.Flag, v); err != nil {
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
+	}
+	if d.Flag == "public-url" {
+		if _, err := config.ValidatePublicURL(v, s.host.InsecureCookies); err != nil {
+			return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
+		}
 	}
 	if slices.Contains(sizeSettings, d.Name) && sizeSetting(probe, d.Name) > maxScreenBytes {
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonTooBig}

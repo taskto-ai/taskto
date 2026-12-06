@@ -93,7 +93,8 @@ const publicURL = "https://taskto.example.com"
 
 func withMail(e *env, o *notifications.Options) {
 	e.box = &mailbox{}
-	o.Mail = mail.NewService(e.box, mail.Info{Host: "smtp.example.com"})
+	e.mailer = mail.NewService(e.box, mail.Info{Host: "smtp.example.com"})
+	o.Mail = e.mailer
 	o.PublicURL = publicURL
 }
 
