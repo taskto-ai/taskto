@@ -2,6 +2,8 @@ package serversettings
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -42,9 +44,16 @@ func TestASecretNeverPrintsItselfInAnyFormat(t *testing.T) {
 			shown = append(shown, name+": "+out.String())
 		}
 	}
+	encodings := map[string]string{
+		"plain": canary, "hex": hex.EncodeToString([]byte(canary)), "upper hex": strings.ToUpper(hex.EncodeToString([]byte(canary))),
+		"base64": base64.StdEncoding.EncodeToString([]byte(canary)), "url base64": base64.URLEncoding.EncodeToString([]byte(canary)),
+		"raw base64": base64.RawStdEncoding.EncodeToString([]byte(canary)),
+	}
 	for i, got := range shown {
-		if strings.Contains(got, canary) {
-			t.Fatalf("output %d printed the secret: %.200s", i, got)
+		for form, needle := range encodings {
+			if strings.Contains(got, needle) {
+				t.Fatalf("output %d printed the secret (%s): %.200s", i, form, got)
+			}
 		}
 	}
 	if secret.Reveal() != canary {

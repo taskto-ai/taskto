@@ -122,3 +122,24 @@ func TestThePasswordTheMailerSignsInWithIsExactlyTheHostFilesOrTheSavedOne(t *te
 		t.Fatalf("nobody gave one: %q", got)
 	}
 }
+
+func TestThePreparerHandsTheMailerExactlyTheHostFilesOrTheSavedPassword(t *testing.T) {
+	var got []string
+	real := buildSMTP
+	buildSMTP = func(cfg config.Config, password, hello string) (*mail.SMTP, error) {
+		got = append(got, password)
+		return real(cfg, password, hello)
+	}
+	t.Cleanup(func() { buildSMTP = real })
+	saved := map[string]serversettings.Secret{savedSMTPPassword: "saved-password"}
+	pinned := serversettings.Resolved{Config: smtpConfig(t, "unused"), Secrets: saved}
+	free := serversettings.Resolved{Config: config.Config{SMTPHost: "smtp.other.example", SMTPFrom: "taskto@example.com", SMTPUsername: "u", SMTPPasswordSaved: true}, Secrets: saved}
+	for _, r := range []serversettings.Resolved{pinned, free} {
+		if _, err := mailPreparer(newMailerForTest(), "host-file-password", "")(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if strings.Join(got, ",") != "host-file-password,saved-password" {
+		t.Fatalf("the mailer was built with %q", got)
+	}
+}

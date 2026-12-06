@@ -48,6 +48,8 @@ func smtpSettingsOf(cfg config.Config, password, hello string) mail.SMTPConfig {
 	}
 }
 
+var buildSMTP = newSMTP
+
 func newSMTP(cfg config.Config, password, hello string) (*mail.SMTP, error) {
 	sender, err := mail.NewSMTP(smtpSettingsOf(cfg, password, hello))
 	if err != nil {
@@ -68,7 +70,7 @@ func mailPreparer(svc *mail.Service, hostPassword, hello string) serversettings.
 		if r.Config.SMTPHost == "" {
 			return func() { svc.Replace(nil, mail.Info{}) }, nil
 		}
-		sender, err := newSMTP(r.Config, smtpPasswordOf(r, hostPassword), hello)
+		sender, err := buildSMTP(r.Config, smtpPasswordOf(r, hostPassword), hello)
 		if err != nil {
 			return nil, err
 		}

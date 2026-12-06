@@ -135,8 +135,8 @@ func TestMailStatusNeverSaysItSendsLinksWithoutAMailer(t *testing.T) {
 		if code != http.StatusOK {
 			t.Fatalf("%d %v", code, body)
 		}
-		if body["configured"] == false && body["sends_links"] == true {
-			t.Fatalf("not configured but sends links: %v", body)
+		if body["configured"] != body["sends_links"] {
+			t.Fatalf("configured and sends_links disagree with a public address set: %v", body)
 		}
 		if body["configured"] == true && body["host"] == nil {
 			t.Fatalf("configured with no details: %v", body)

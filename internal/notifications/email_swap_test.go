@@ -2,6 +2,7 @@ package notifications_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -103,6 +104,7 @@ func TestAClearBetweenTheReservationAndTheSendMakesNoMailAndLeavesNothingSending
 	w.assign("Cleared before sending", w.bob)
 	w.svc.AfterReserve(func() { w.mailer.Replace(nil, mail.Info{}) })
 	w.svc.DrainEmailOnce(ctx)
+	w.svc.AfterReserve(nil)
 	if n := len(w.box.messages()); n != 0 {
 		t.Fatalf("%d mails with the mailer cleared", n)
 	}
@@ -194,50 +196,127 @@ func TestASummaryWhoseMailerIsClearedWhileItRunsIsTakenAtItsNextRunWithItsCursor
 	}
 }
 
-func TestAnAcceptedSummaryWhoseCursorWriteFailedIsNeverSentAgainWhateverHappensToTheMailer(t *testing.T) {
+const (
+	rejectCursorWrite = `CREATE TRIGGER reject_write BEFORE UPDATE OF digest_cursor ON notification_email_settings
+		WHEN NEW.digest_cursor > OLD.digest_cursor BEGIN SELECT RAISE(ABORT, 'cursor write refused'); END`
+	rejectSentRow = `CREATE TRIGGER reject_write BEFORE UPDATE OF state ON notification_email_ledger
+		WHEN NEW.state = 'sent' BEGIN SELECT RAISE(ABORT, 'ledger write refused'); END`
+	rejectCancelledRow = `CREATE TRIGGER reject_write BEFORE UPDATE OF state ON notification_email_ledger
+		WHEN NEW.state = 'cancelled' BEGIN SELECT RAISE(ABORT, 'ledger write refused'); END`
+)
+
+func (b *mailbox) submissions() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.entered
+}
+
+func TestAnAcceptedSummaryWhoseRecordWasNotWrittenIsNeverSentAgainWhateverHappensToTheMailer(t *testing.T) {
 	ctx := context.Background()
-	for name, change := range map[string]func(*world, *mailbox){
+	failures := map[string]struct {
+		setup func(*world)
+		block string
+		row   string
+	}{
+		"the cursor write failed after a sent row": {block: rejectCursorWrite, row: "sent"},
+		"the answer was lost and the cursor write failed": {
+			setup: func(w *world) {
+				w.box.fail = &mail.SendError{Stage: mail.StageSend, Err: errors.New("the connection dropped"), Ambiguous: true}
+			},
+			block: rejectCursorWrite, row: "unknown",
+		},
+		"the sent row was not written": {block: rejectSentRow, row: "sending"},
+	}
+	changes := map[string]func(*world, *mailbox){
 		"nothing changes": func(*world, *mailbox) {},
 		"a swap":          func(w *world, next *mailbox) { w.mailer.Replace(next, mail.Info{Host: "other.example.com"}) },
 		"a clear":         func(w *world, _ *mailbox) { w.mailer.Replace(nil, mail.Info{}) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			w := newMailWorld(t)
-			hour := (time.Now().UTC().Hour() + 1) % 24
-			w.choose(w.bob, map[string]any{"kinds": map[string]string{notifications.KindCardAssigned: "digest"}, "digest": map[string]any{"hour": hour, "timezone": "UTC"}})
-			w.assign("One notification", w.bob)
-			key := fmt.Sprintf("workspace:%d", w.ws)
-			job, err := w.sched.Find(ctx, w.db, w.bob.id, notifications.KindDigest, key)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := w.db.Exec(`CREATE TRIGGER reject_digest_cursor BEFORE UPDATE OF digest_cursor ON notification_email_settings
-				WHEN NEW.digest_cursor > OLD.digest_cursor BEGIN SELECT RAISE(ABORT, 'cursor write refused'); END`); err != nil {
-				t.Fatal(err)
-			}
-			w.later(time.Until(job.RunAt) + time.Second)
-			w.sched.RunDue(ctx)
-			if n := len(w.box.messages()); n != 1 {
-				t.Fatalf("%d summaries accepted the first time", n)
-			}
-			if n := w.count("notification_email_ledger", "key = ? AND state = 'sent'", "digest:"+job.Occurrence()); n != 1 {
-				t.Fatalf("%d sent rows for the occurrence", n)
-			}
-			if _, err := w.db.Exec(`DROP TRIGGER reject_digest_cursor`); err != nil {
-				t.Fatal(err)
-			}
-			next := &mailbox{}
-			change(w, next)
-			w.later(time.Minute)
-			w.sched.RunDue(ctx)
-			w.mailer.Replace(next, mail.Info{Host: "other.example.com"})
-			for range 6 {
-				w.later(13 * time.Hour)
+	}
+	for failure, f := range failures {
+		for change, apply := range changes {
+			t.Run(failure+", then "+change, func(t *testing.T) {
+				w := newMailWorld(t)
+				hour := (time.Now().UTC().Hour() + 1) % 24
+				w.choose(w.bob, map[string]any{"kinds": map[string]string{notifications.KindCardAssigned: "digest"}, "digest": map[string]any{"hour": hour, "timezone": "UTC"}})
+				w.assign("One notification", w.bob)
+				job, err := w.sched.Find(ctx, w.db, w.bob.id, notifications.KindDigest, fmt.Sprintf("workspace:%d", w.ws))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if f.setup != nil {
+					f.setup(w)
+				}
+				if _, err := w.db.Exec(f.block); err != nil {
+					t.Fatal(err)
+				}
+				before := w.box.submissions()
+				w.later(time.Until(job.RunAt) + time.Second)
 				w.sched.RunDue(ctx)
-			}
-			if n, m := len(w.box.messages()), len(next.messages()); n != 1 || m != 0 {
-				t.Fatalf("old relay %d summaries, new relay %d: the only notification was sent again", n, m)
-			}
-		})
+				if n := w.box.submissions() - before; n != 1 {
+					t.Fatalf("%d submissions the first time", n)
+				}
+				if n := w.count("notification_email_ledger", "key = ? AND state = ?", "digest:"+job.Occurrence(), f.row); n != 1 {
+					t.Fatalf("no %s row for the occurrence", f.row)
+				}
+				if _, err := w.db.Exec(`DROP TRIGGER reject_write`); err != nil {
+					t.Fatal(err)
+				}
+				next := &mailbox{}
+				apply(w, next)
+				w.later(time.Minute)
+				w.sched.RunDue(ctx)
+				w.mailer.Replace(next, mail.Info{Host: "other.example.com"})
+				for range 6 {
+					w.later(13 * time.Hour)
+					w.sched.RunDue(ctx)
+				}
+				if n, m := w.box.submissions()-before, next.submissions(); n != 1 || m != 0 {
+					t.Fatalf("old relay %d submissions, new relay %d: the only notification was sent again", n, m)
+				}
+			})
+		}
+	}
+}
+
+func TestASummaryWhoseCancellationWasNotRecordedIsTreatedAsPossiblySubmittedAndSkipped(t *testing.T) {
+	ctx := context.Background()
+	w := newMailWorld(t)
+	hour := (time.Now().UTC().Hour() + 1) % 24
+	w.choose(w.bob, map[string]any{"kinds": map[string]string{notifications.KindCardAssigned: "digest"}, "digest": map[string]any{"hour": hour, "timezone": "UTC"}})
+	w.assign("One notification", w.bob)
+	job, err := w.sched.Find(ctx, w.db, w.bob.id, notifications.KindDigest, fmt.Sprintf("workspace:%d", w.ws))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.db.Exec(rejectCancelledRow); err != nil {
+		t.Fatal(err)
+	}
+	before := w.box.submissions()
+	w.svc.BeforeSend(func() { w.mailer.Replace(nil, mail.Info{}) })
+	w.later(time.Until(job.RunAt) + time.Second)
+	w.sched.RunDue(ctx)
+	w.svc.BeforeSend(nil)
+	if n := w.box.submissions() - before; n != 0 {
+		t.Fatalf("%d submissions with the mailer cleared", n)
+	}
+	if n := w.count("notification_email_ledger", "key = ? AND state = 'sending'", "digest:"+job.Occurrence()); n != 1 {
+		t.Fatal("the attempt isn't left as sending")
+	}
+	if _, err := w.db.Exec(`DROP TRIGGER reject_write`); err != nil {
+		t.Fatal(err)
+	}
+	w.later(time.Minute)
+	w.sched.RunDue(ctx)
+	if n := w.count("notification_email_ledger", "key = ? AND state = 'unknown'", "digest:"+job.Occurrence()); n != 1 {
+		t.Fatal("an attempt nobody settled isn't taken as possibly submitted")
+	}
+	next := &mailbox{}
+	w.mailer.Replace(next, mail.Info{Host: "other.example.com"})
+	for range 6 {
+		w.later(13 * time.Hour)
+		w.sched.RunDue(ctx)
+	}
+	if n := next.submissions(); n != 0 {
+		t.Fatalf("%d summaries after the attempt was taken as possibly submitted", n)
 	}
 }

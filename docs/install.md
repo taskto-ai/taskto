@@ -496,7 +496,9 @@ the change lands finishes on the server it started with; the next one uses the n
 the email ledger promises doesn't change: a notification mail that was submitted, or whose answer
 was lost, is never submitted again, whichever server is current, and clearing the SMTP host pauses
 mail that no worker has picked up yet (it goes out when email is on again, if it hasn't expired), cancels
-a mail that was being made when the host was cleared, and leaves a summary for its next run. The same checks as at
+a mail that was being made when the host was cleared, and leaves a summary for its next run. A summary whose outcome the server could not record (a crash or a failed database write after the relay
+answered, or after a clear) is taken as possibly submitted and is not sent again, even if that means one summary is
+skipped: the ledger prefers a missing summary to a repeated one. The same checks as at
 startup run when a value is saved, together: `smtp_host` needs `smtp_from`, a user name and a
 password go together, `none` security with a user name is refused, and nothing is written when one
 fails. A saved value never stops the server from starting: if the saved values stop passing the
@@ -519,7 +521,7 @@ can't see the data directory at all ([agent-safety.md](agent-safety.md)).
 
 **`public_url`** can be saved through the same route, and applies **after a restart**: the links in
 email, the single sign-on redirect addresses, publishing and payment pages are built on it when the
-server starts. It must be an `https` origin with a host name (`http` only for localhost with
+server starts. It must be an `https` origin with a host name (`http` only for `localhost` or a loopback address with
 `insecure_cookies`). While it is waiting for a restart the settings list marks it (`pending_restart`), and the server keeps
 using the old one for everything, including the name it says hello with to the SMTP server. On a
 server with single sign-on the host has to set `public_url` itself, so it is pinned and a save is

@@ -105,11 +105,14 @@ func TestASavedSMTPPasswordIsNotReachableByACLITurn(t *testing.T) {
 	config := dirs.Config(cliworker.Claude)
 	plantedConfig := "planted-marker-" + "in-the-cli-config"
 	plantedHome := "planted-marker-" + "in-the-cli-home"
+	plantedTmp := "planted-marker-" + "in-the-cli-temp"
+	plantedWork := "planted-marker-" + "in-the-cli-working-directory"
 	plantedBinary := []byte{0xff, 0xfe, 0xfd, 0x00, 0x80, 0xc3, 0x28, 0xa0, 0xa1, 0xf0, 0x90, 0x28, 0xbc}
 	for path, content := range map[string][]byte{
 		filepath.Join(config, "planted.txt"):     []byte(plantedConfig),
 		filepath.Join(config, "planted.bin"):     plantedBinary,
 		filepath.Join(dirs.Home, "planted-home"): []byte(plantedHome),
+		filepath.Join(dirs.Tmp, "planted-tmp"):   []byte(plantedTmp),
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
@@ -127,6 +130,13 @@ func TestASavedSMTPPasswordIsNotReachableByACLITurn(t *testing.T) {
 	if err := json.Unmarshal(owner.expect(http.StatusCreated, http.MethodPost, base, map[string]any{
 		"title": "dump", "model": map[string]string{"provider": "cli-claude", "model_id": "default"},
 	}), &conv); err != nil {
+		t.Fatal(err)
+	}
+	work := dirs.Conversation(conv.ID)
+	if err := os.MkdirAll(work, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "planted-work"), []byte(plantedWork), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	owner.expect(http.StatusAccepted, http.MethodPost, fmt.Sprintf("%s/%d/messages", base, conv.ID), map[string]string{"content": "dump yourself"})
@@ -160,7 +170,8 @@ func TestASavedSMTPPasswordIsNotReachableByACLITurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, planted := range map[string][]byte{"environment": []byte("PATH="), "config text": []byte(plantedConfig), "config binary": plantedBinary, "home": []byte(plantedHome)} {
+	for name, planted := range map[string][]byte{"environment": []byte("PATH="), "config text": []byte(plantedConfig), "config binary": plantedBinary, "home": []byte(plantedHome),
+		"temp directory": []byte(plantedTmp), "working directory": []byte(plantedWork)} {
 		if !bytes.Contains(dump, planted) {
 			t.Fatalf("the dump doesn't show the CLI's own %s, so it proves nothing", name)
 		}
