@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
@@ -103,7 +104,7 @@ func decodeChange(data json.RawMessage) (Change, error) {
 
 func decodeChanges(w http.ResponseWriter, r *http.Request) ([]Change, bool) {
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, bodyLimit))
-	if err != nil {
+	if err != nil || !utf8.Valid(data) {
 		return nil, badBody(w)
 	}
 	top, err := exactObject(data, "changes")
