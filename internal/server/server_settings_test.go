@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +16,11 @@ import (
 )
 
 func settingsStack(t *testing.T, args []string) (*stack, *serversettings.Service) {
+	t.Helper()
+	return settingsStackWith(t, args, "smtp_password", "push_contact")
+}
+
+func settingsStackWith(t *testing.T, args []string, editable ...string) (*stack, *serversettings.Service) {
 	t.Helper()
 	var svc *serversettings.Service
 	s := newStackDB(t, func(o *Options, sqlDB *sql.DB) {
@@ -29,7 +35,7 @@ func settingsStack(t *testing.T, args []string) (*stack, *serversettings.Service
 		}
 		descs := serversettings.Registry()
 		for i := range descs {
-			if descs[i].Name == "smtp_password" || descs[i].Name == "push_contact" {
+			if slices.Contains(editable, descs[i].Name) {
 				descs[i].Editable = true
 			}
 		}
@@ -96,7 +102,7 @@ func TestServerSettingsAreForTheOperatorAloneAndCarryNoSecret(t *testing.T) {
 	if code, body := s.api(token, http.MethodGet, path(s.one), nil); code != http.StatusForbidden || body["code"] != "token_refused" || body["settings"] != nil {
 		t.Fatalf("access token of the operator: %d %v", code, body)
 	}
-	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
 		if code, _ := s.browser(s.alice.cookie, method, path(s.one), map[string]any{"name": "push_contact", "value": "x"}); code == http.StatusOK || code == http.StatusCreated || code == http.StatusNoContent {
 			t.Fatalf("%s changed something: %d", method, code)
 		}

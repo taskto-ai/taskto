@@ -195,7 +195,10 @@ func (s *Service) Settings(ctx context.Context) (List, error) {
 	if err != nil {
 		return List{}, err
 	}
-	st := s.build(rows)
+	return s.render(rows, s.build(rows)), nil
+}
+
+func (s *Service) render(rows map[string]row, st state) List {
 	applied := s.appliedSecrets(rows, st)
 	s.mu.RLock()
 	running, runningSecrets := s.running, s.runningSecrets
@@ -226,7 +229,7 @@ func (s *Service) Settings(ctx context.Context) (List, error) {
 		}
 		out.Settings = append(out.Settings, item)
 	}
-	return out, nil
+	return out
 }
 
 func (s *Service) Secret(ctx context.Context, name string) (string, bool, error) {
