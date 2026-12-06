@@ -78,6 +78,11 @@ Lowering a quota below what a space already stores, by the flag or from the scre
 until it is under, and never removes or blocks anything it holds: reading, editing without growing, moving and
 deleting all still work.
 
+Before a lower value is saved, the server's operator can ask how many it would put over: the preview
+(`POST …/server-settings/impact`, [api.md](api.md#post-apiworkspacesworkspaceserver-settingsimpact))
+counts the workspaces over a lower workspace quota, the private spaces over a lower per-person quota and
+the spaces over a lower repository or unversioned-files cap, as numbers only, and writes nothing.
+
 ## Seeing usage
 
 Settings → Storage. Admins see the workspace's total against its quota and every space,

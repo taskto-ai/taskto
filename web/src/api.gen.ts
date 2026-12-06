@@ -1418,6 +1418,30 @@ export type ServerSettings = {
   settings: ServersettingsSetting[]
 }
 
+export type ServerSettingsImpact = {
+  settings: ServersettingsResolved[]
+  over: ServersettingsOverCount[]
+  receipts: ServersettingsReceipt[]
+}
+
+export type ServersettingsOverCount = {
+  setting: string
+  unit: string
+  count: number
+  of: number
+}
+
+export type ServersettingsReceipt = {
+  setting: string
+  count: number
+  receipt: string
+}
+
+export type ServersettingsResolved = {
+  name: string
+  value: string
+}
+
 export type ServersettingsSetting = {
   name: string
   flag?: string

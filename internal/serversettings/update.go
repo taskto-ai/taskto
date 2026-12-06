@@ -70,6 +70,85 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 	return err
 }
 
+type write struct {
+	d      Descriptor
+	change Change
+	sealed []byte
+}
+
+type plan struct {
+	setup  int64
+	rows   map[string]row
+	next   map[string]row
+	before state
+	after  state
+	writes []write
+	named  []Descriptor
+}
+
+func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []Change) (plan, error) {
+	if err := s.requireOperator(ctx, tx, actor); err != nil {
+		return plan{}, err
+	}
+	p := plan{}
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE is_setup = 1`).Scan(&p.setup); err != nil {
+		return plan{}, err
+	}
+	rows, err := loadRows(ctx, tx)
+	if err != nil {
+		return plan{}, err
+	}
+	p.rows = rows
+	p.before = s.build(rows)
+	p.next = make(map[string]row, len(rows))
+	for name, r := range rows {
+		p.next[name] = r
+	}
+	byName := map[string]Descriptor{}
+	for _, d := range s.descs {
+		byName[d.Name] = d
+	}
+	seen := map[string]bool{}
+	for _, c := range changes {
+		d, err := s.checkChange(c, byName, seen)
+		if err != nil {
+			return plan{}, err
+		}
+		p.named = append(p.named, d)
+		w := write{d: d, change: c}
+		_, exists := rows[c.Name]
+		switch {
+		case c.Value == nil && !exists:
+			continue
+		case c.Value == nil:
+			delete(p.next, c.Name)
+		case d.Secret:
+			if same, ok := s.open(c.Name, rows[c.Name]); exists && ok && same == *c.Value {
+				continue
+			}
+			if w.sealed, err = s.key.Seal([]byte(*c.Value), sealAD(c.Name)); err != nil {
+				return plan{}, err
+			}
+			p.next[c.Name] = row{sealed: w.sealed}
+		default:
+			if exists && rows[c.Name].value != nil && *rows[c.Name].value == *c.Value {
+				continue
+			}
+			v := *c.Value
+			p.next[c.Name] = row{value: &v}
+		}
+		p.writes = append(p.writes, w)
+	}
+	p.after = s.build(p.next)
+	if p.after.invalid != nil {
+		return plan{}, &Error{Kind: KindInvalid, Reason: ReasonCombination}
+	}
+	if largeFileThreshold(p.after.cfg) < largeFileThreshold(p.before.cfg) {
+		return plan{}, &Error{Setting: "kb_large_file_size", Kind: KindInvalid, Reason: ReasonShortensHistory}
+	}
+	return p, nil
+}
+
 func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (List, error) {
 	select {
 	case s.apply <- struct{}{}:
@@ -83,71 +162,12 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if err := s.requireOperator(ctx, tx, actor); err != nil {
-		return List{}, err
-	}
-	var setup int64
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE is_setup = 1`).Scan(&setup); err != nil {
-		return List{}, err
-	}
-	rows, err := loadRows(ctx, tx)
+	p, err := s.plan(ctx, tx, actor, changes)
 	if err != nil {
 		return List{}, err
 	}
-	before := s.build(rows)
-	next := make(map[string]row, len(rows))
-	for name, r := range rows {
-		next[name] = r
-	}
-	byName := map[string]Descriptor{}
-	for _, d := range s.descs {
-		byName[d.Name] = d
-	}
-	type write struct {
-		d      Descriptor
-		change Change
-		sealed []byte
-	}
-	var writes []write
-	seen := map[string]bool{}
-	for _, c := range changes {
-		d, err := s.checkChange(c, byName, seen)
-		if err != nil {
-			return List{}, err
-		}
-		w := write{d: d, change: c}
-		_, exists := rows[c.Name]
-		switch {
-		case c.Value == nil && !exists:
-			continue
-		case c.Value == nil:
-			delete(next, c.Name)
-		case d.Secret:
-			if same, ok := s.open(c.Name, rows[c.Name]); exists && ok && same == *c.Value {
-				continue
-			}
-			if w.sealed, err = s.key.Seal([]byte(*c.Value), sealAD(c.Name)); err != nil {
-				return List{}, err
-			}
-			next[c.Name] = row{sealed: w.sealed}
-		default:
-			if exists && rows[c.Name].value != nil && *rows[c.Name].value == *c.Value {
-				continue
-			}
-			v := *c.Value
-			next[c.Name] = row{value: &v}
-		}
-		writes = append(writes, w)
-	}
-	after := s.build(next)
-	if after.invalid != nil {
-		return List{}, &Error{Kind: KindInvalid, Reason: ReasonCombination}
-	}
-	if largeFileThreshold(after.cfg) < largeFileThreshold(before.cfg) {
-		return List{}, &Error{Setting: "kb_large_file_size", Kind: KindInvalid, Reason: ReasonShortensHistory}
-	}
 	at := s.now().UTC().Format("2006-01-02T15:04:05Z")
-	for _, w := range writes {
+	for _, w := range p.writes {
 		if w.change.Value == nil {
 			_, err = tx.ExecContext(ctx, `DELETE FROM server_settings WHERE name = ?`, w.d.Name)
 		} else if w.d.Secret {
@@ -164,22 +184,22 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 		}
 		details := audit.Details{"setting": w.d.Name, "sealed": w.d.Secret}
 		if w.d.Closed {
-			details["from"], _ = before.cfg.Value(w.d.Flag)
-			details["to"], _ = after.cfg.Value(w.d.Flag)
+			details["from"], _ = p.before.cfg.Value(w.d.Flag)
+			details["to"], _ = p.after.cfg.Value(w.d.Flag)
 		}
 		err = audit.Record(ctx, tx, audit.Event{
-			Workspace: setup, Actor: actor, Action: audit.ServerSettingChanged,
-			TargetType: audit.TargetWorkspace, Target: setup, Details: details,
+			Workspace: p.setup, Actor: actor, Action: audit.ServerSettingChanged,
+			TargetType: audit.TargetWorkspace, Target: p.setup, Details: details,
 		})
 		if err != nil {
 			return List{}, err
 		}
 	}
-	list := s.render(next, after)
+	list := s.render(p.next, p.after)
 	if err := tx.Commit(); err != nil {
 		return List{}, err
 	}
-	s.publish(after.cfg)
+	s.publish(p.after.cfg)
 	return list, nil
 }
 

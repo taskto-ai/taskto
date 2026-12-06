@@ -238,6 +238,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	})
 	quotas := quota.New(sqlDB, quota.Limits{Workspace: cfg.StorageQuotaWorkspace, User: cfg.StorageQuotaUser}, kb)
 	kb.SetQuota(quotas.KnowledgeCheck())
+	settings.SetUsage(quotas)
 	kb.SetSpaceCheck(access.SpaceRowCheck(sqlDB))
 	if err := kb.Recover(ctx); err != nil {
 		return err

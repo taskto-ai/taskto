@@ -57,6 +57,7 @@ type Service struct {
 	subs  []func(config.Config)
 
 	mu             sync.RWMutex
+	usage          Usage
 	running        config.Config
 	runningSecrets map[string][]byte
 }

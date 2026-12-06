@@ -404,3 +404,78 @@ func (s *Service) mine(ctx context.Context, workspaceID, userID int64, lim Limit
 	}
 	return SpaceUsage{}, false, nil
 }
+
+type Thresholds struct {
+	Workspace, User, Repo, Unversioned int64
+}
+
+type Overage struct {
+	Workspaces, WorkspacesOf              int
+	PrivateSpaces, PrivateSpacesOf        int
+	RepoSpaces, UnversionedSpaces, Spaces int
+}
+
+func (s *Service) Over(ctx context.Context, t Thresholds) (Overage, error) {
+	var out Overage
+	ids, err := s.workspaceIDs(ctx)
+	if err != nil {
+		return Overage{}, err
+	}
+	for _, id := range ids {
+		spaces, err := s.spaces(ctx, s.db, id)
+		if err != nil {
+			return Overage{}, err
+		}
+		photos, err := attachments(ctx, s.db, id)
+		if err != nil {
+			return Overage{}, err
+		}
+		var total int64
+		for _, r := range spaces {
+			if err := ctx.Err(); err != nil {
+				return Overage{}, err
+			}
+			v, u, err := s.knowledge(id, r.id)
+			if err != nil {
+				return Overage{}, &UnavailableError{Err: err}
+			}
+			n := v + u + photos[r.id]
+			total += n
+			out.Spaces++
+			if over(t.Repo, v, 0) {
+				out.RepoSpaces++
+			}
+			if over(t.Unversioned, u, 0) {
+				out.UnversionedSpaces++
+			}
+			if r.kind == access.Private {
+				out.PrivateSpacesOf++
+				if over(t.User, n, 0) {
+					out.PrivateSpaces++
+				}
+			}
+		}
+		out.WorkspacesOf++
+		if over(t.Workspace, total, 0) {
+			out.Workspaces++
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) workspaceIDs(ctx context.Context) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM workspaces ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}

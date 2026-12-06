@@ -12,6 +12,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/quota"
 )
 
 const (
@@ -25,6 +26,7 @@ func Routes(mux *http.ServeMux, accounts *auth.Service, s *Service) {
 	change := guarded(accounts, s.handleChange)
 	mux.Handle("GET "+path, list)
 	mux.Handle("PATCH "+path, change)
+	mux.Handle("POST "+path+"/impact", guarded(accounts, s.handleImpact))
 }
 
 func guarded(accounts *auth.Service, next http.HandlerFunc) http.Handler {
@@ -145,9 +147,27 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 	writeList(w, list)
 }
 
+func (s *Service) handleImpact(w http.ResponseWriter, r *http.Request) {
+	changes, ok := decodeChanges(w, r)
+	if !ok {
+		return
+	}
+	u, _ := auth.UserFrom(r.Context())
+	impact, err := s.Impact(r.Context(), u.ID, changes)
+	if err != nil {
+		writeFailure(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(impact)
+}
+
 func writeFailure(w http.ResponseWriter, r *http.Request, err error) {
 	var refused *Error
+	unavailable, isUnavailable := quota.AsAPI(err)
 	switch {
+	case isUnavailable:
+		apierr.WriteError(w, unavailable)
 	case errors.Is(err, ErrNotOperator):
 		apierr.Write(w, http.StatusForbidden, apierr.CodeOperatorOnly, "only the server's operator can do this")
 	case errors.As(err, &refused):
