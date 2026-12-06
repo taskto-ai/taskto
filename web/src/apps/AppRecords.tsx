@@ -90,7 +90,6 @@ export function AppRecords({
         definition={definition}
         release={release}
         canChange={canChange}
-        canRestore={canChange}
         onChanged={onRestored}
         leaveRef={leaveRef}
       />

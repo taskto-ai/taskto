@@ -170,7 +170,12 @@ test('restores a deleted record from the explorer with the revision it saw, and 
   const calls = fakeFetch({
     [`GET ${base}/records/query`]: () => ({ body: page(deleted) }),
     [`GET ${base}/records/4/history`]: () => ({
-      body: { record: deleted[0] ?? record(4, 4, { description: 'Lunch' }), history: [], truncated: false },
+      body: {
+        record: deleted[0] ?? record(4, 4, { description: 'Lunch' }),
+        history: [],
+        truncated: false,
+        restorable: !!deleted[0],
+      },
     }),
     [`POST ${base}/records/4/restore`]: () => {
       deleted = []
@@ -194,14 +199,14 @@ const receipts: AppDefinition = {
   actions: { add: { kind: 'insert' }, edit: { kind: 'update' }, remove: { kind: 'delete' } },
 }
 
-test('a deleted record shows a note, never an image the server will not send, and a live one still shows its photo', async () => {
+test('a deleted record the person may not restore shows a note, never an image, and a live one still shows its photo', async () => {
   const gone = record(4, 3, { receipt: [photoId] }, { deleted_at: '2026-11-03T10:00:00.000Z', deleted_by: ana })
   const live = record(5, 1, { receipt: [photoId] })
   fakeFetch({
     [`GET ${base}/records/query`]: (call) => ({
       body: page(params(call.path).get('state') === 'deleted' ? [gone] : [live]),
     }),
-    [`GET ${base}/records/4/history`]: { body: { record: gone, history: [], truncated: false } },
+    [`GET ${base}/records/4/history`]: { body: { record: gone, history: [], truncated: false, restorable: false } },
     [`GET ${base}/records/5/history`]: { body: { record: live, history: [], truncated: false } },
   })
   renderRecords({ definition: receipts })
@@ -222,14 +227,14 @@ const signed: AppDefinition = {
   actions: { add: { kind: 'insert' }, edit: { kind: 'update' }, remove: { kind: 'delete' } },
 }
 
-test('a deleted record’s signature shows the note, never an image, and a live record’s signature still shows', async () => {
+test('a deleted record’s signature, for someone who may not restore it, shows the note, never an image, and a live record’s signature still shows', async () => {
   const gone = record(4, 3, { sign_off: photoId }, { deleted_at: '2026-11-03T10:00:00.000Z', deleted_by: ana })
   const live = record(5, 1, { sign_off: photoId })
   fakeFetch({
     [`GET ${base}/records/query`]: (call) => ({
       body: page(params(call.path).get('state') === 'deleted' ? [gone] : [live]),
     }),
-    [`GET ${base}/records/4/history`]: { body: { record: gone, history: [], truncated: false } },
+    [`GET ${base}/records/4/history`]: { body: { record: gone, history: [], truncated: false, restorable: false } },
     [`GET ${base}/records/5/history`]: { body: { record: live, history: [], truncated: false } },
   })
   renderRecords({ definition: signed })
@@ -263,6 +268,98 @@ test('a record restored elsewhere, opened from a stale Deleted list, shows its p
   expect(img.getAttribute('src')).toBe(`${base}/attachments/${photoId}/thumbnail`)
 })
 
+const deletedAt = { deleted_at: '2026-11-03T10:00:00.000Z', deleted_by: ana }
+
+test('a deleted record the person may restore shows its photo and the Restore button', async () => {
+  const gone = record(4, 3, { receipt: [photoId] }, deletedAt)
+  fakeFetch({
+    [`GET ${base}/records/query`]: () => ({ body: page([gone]) }),
+    [`GET ${base}/records/4/history`]: { body: { record: gone, history: [], truncated: false, restorable: true } },
+  })
+  renderRecords({ definition: receipts })
+  openExplorer()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Deleted' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Open record 4' }))
+  const img = await within(await screen.findByRole('region', { name: 'Record 4' })).findByRole('img')
+  expect(img.getAttribute('src')).toBe(`${base}/attachments/${photoId}/thumbnail`)
+  expect(screen.getByRole('button', { name: 'Restore record 4' })).toBeTruthy()
+  expect(screen.queryByText(/file of a deleted record/)).toBeNull()
+})
+
+test('a deleted record’s signature shows for someone who may restore it', async () => {
+  const gone = record(4, 3, { sign_off: photoId }, deletedAt)
+  fakeFetch({
+    [`GET ${base}/records/query`]: () => ({ body: page([gone]) }),
+    [`GET ${base}/records/4/history`]: { body: { record: gone, history: [], truncated: false, restorable: true } },
+  })
+  renderRecords({ definition: signed })
+  openExplorer()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Deleted' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Open record 4' }))
+  const img = await within(await screen.findByRole('region', { name: 'Record 4' })).findByRole('img')
+  expect(img.getAttribute('src')).toBe(`${base}/attachments/${photoId}/thumbnail`)
+})
+
+test('the server’s answer, not the app’s coarse right, decides the Restore button and the files', async () => {
+  const gone = record(4, 3, { receipt: [photoId] }, deletedAt)
+  const calls = fakeFetch({
+    [`GET ${base}/records/query`]: () => ({ body: page([gone]) }),
+    [`GET ${base}/records/4/history`]: { body: { record: gone, history: [], truncated: false, restorable: false } },
+  })
+  renderRecords({ definition: receipts })
+  openExplorer()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Deleted' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Open record 4' }))
+  await within(await screen.findByRole('region', { name: 'Record 4' })).findByText(/file of a deleted record/)
+  expect(screen.queryByRole('button', { name: 'Restore record 4' })).toBeNull()
+  expect(within(drawer(4)).queryByRole('img')).toBeNull()
+  expect(calls.some((c) => c.path.includes('/attachments/'))).toBe(false)
+})
+
+test('a person whose cached right is older than a grant still gets the Restore button from the server’s answer', async () => {
+  const gone = record(4, 3, { receipt: [photoId] }, deletedAt)
+  fakeFetch({
+    [`GET ${base}/records/query`]: () => ({ body: page([gone]) }),
+    [`GET ${base}/records/4/history`]: { body: { record: gone, history: [], truncated: false, restorable: true } },
+  })
+  renderRecords({ definition: receipts, access: { ...manager, modify_records: 'none' } })
+  openExplorer()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Deleted' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Open record 4' }))
+  await within(await screen.findByRole('region', { name: 'Record 4' })).findByRole('img')
+  expect(screen.getByRole('button', { name: 'Restore record 4' })).toBeTruthy()
+})
+
+test('a restorable answer held while another record is opened enables nothing in the new view', async () => {
+  const first = record(4, 3, { receipt: [photoId] }, deletedAt)
+  const second = record(5, 3, { receipt: [photoId] }, deletedAt)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  fakeFetch({
+    [`GET ${base}/records/query`]: () => ({ body: page([first, second]) }),
+    [`GET ${base}/records/4/history`]: async () => {
+      await held
+      return { body: { record: first, history: [], truncated: false, restorable: true } }
+    },
+    [`GET ${base}/records/5/history`]: { body: { record: second, history: [], truncated: false, restorable: false } },
+  })
+  renderRecords({ definition: receipts })
+  openExplorer()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Deleted' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Open record 4' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Close' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Open record 5' }))
+  await within(await screen.findByRole('region', { name: 'Record 5' })).findByText(/file of a deleted record/)
+  await act(async () => {
+    release()
+    await Promise.resolve()
+  })
+  expect(screen.queryByRole('button', { name: /Restore record/ })).toBeNull()
+  expect(within(drawer(5)).queryByRole('img')).toBeNull()
+})
+
 test('a restore the server refuses is told, translated', async () => {
   fakeFetch({
     [`GET ${base}/records/query`]: {
@@ -273,6 +370,7 @@ test('a restore the server refuses is told, translated', async () => {
         record: record(4, 3, { description: 'Lunch' }, { deleted_at: '2026-11-03T10:00:00.000Z' }),
         history: [],
         truncated: false,
+        restorable: true,
       },
     },
     [`POST ${base}/records/4/restore`]: {

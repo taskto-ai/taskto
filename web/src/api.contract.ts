@@ -48,6 +48,7 @@ export type Contract = [
   Is<Check<Gen.AppsField, Api.AppField>>,
   Is<Check<Gen.AppRecord, Api.AppRecord>>,
   Is<Check<Gen.RecordVersion, Api.RecordVersion>>,
+  Is<Check<Gen.RecordHistory, Api.RecordHistory>>,
   Is<Check<Gen.AppEffect, Api.AppEffect>>,
   Is<Check<Gen.AppEffectList, Api.AppEffectList>>,
   Is<Check<Gen.EffectTarget, Api.EffectTarget>>,

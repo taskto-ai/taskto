@@ -697,7 +697,7 @@ func TestAttachmentsAreReadAsTheirRecordsAre(t *testing.T) {
 	_ = ownersRow
 }
 
-func TestADeletedRecordsAttachmentsAreHidden(t *testing.T) {
+func TestADeletedRecordsAttachmentsAreHiddenFromThoseWhoMayNotRestoreIt(t *testing.T) {
 	w := newWorld(t)
 	s := w.shared
 	a := w.createPhotos(w.alice, s, "Photos")
@@ -708,10 +708,10 @@ func TestADeletedRecordsAttachmentsAreHidden(t *testing.T) {
 
 	expect(t, w.alice.do(http.MethodPost, appPath(s, a.ID, "/actions"), ClientAction{
 		Name: "remove_note", SurfaceID: SurfaceID(a.ID), Context: map[string]any{"id": row}}), http.StatusOK)
-	for _, u := range []*user{w.alice, w.bob, w.owner} {
-		for _, thumb := range []bool{false, true} {
-			expect(t, w.fetch(u, s, a, id, thumb), http.StatusNotFound)
-		}
+	for _, thumb := range []bool{false, true} {
+		expect(t, w.fetch(w.alice, s, a, id, thumb), http.StatusOK)
+		expect(t, w.fetch(w.bob, s, a, id, thumb), http.StatusNotFound)
+		expect(t, w.fetch(w.mallory, s, a, id, thumb), http.StatusNotFound)
 	}
 	if got := w.files(s, a); len(got) != 2 {
 		t.Fatalf("files = %v", got)

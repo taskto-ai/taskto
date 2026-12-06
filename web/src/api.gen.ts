@@ -1244,6 +1244,13 @@ export type PublishRequest = {
   password?: string
 }
 
+export type RecordHistory = {
+  record: AppRecord
+  history: RecordVersion[]
+  truncated: boolean
+  restorable: boolean
+}
+
 export type RecordVersion = {
   revision: number
   operation: string

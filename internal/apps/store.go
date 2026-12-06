@@ -169,6 +169,8 @@ type Service struct {
 	budget           *tokenBudget
 	sched            *schedule.Service
 	agentTurns       atomic.Pointer[AgentTurns]
+	afterFileOpened  func()
+	afterRowDecided  func()
 }
 
 type outboxHooks struct {

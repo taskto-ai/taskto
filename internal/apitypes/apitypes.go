@@ -81,6 +81,7 @@ func Roots() []Root {
 		root[apps.Release]("AppRelease"),
 		root[apps.Record]("AppRecord"),
 		root[apps.Version]("RecordVersion"),
+		root[apps.History]("RecordHistory"),
 		root[apps.EffectView]("AppEffect"),
 		root[apps.EffectList]("AppEffectList"),
 		root[apps.EffectTarget]("EffectTarget"),
