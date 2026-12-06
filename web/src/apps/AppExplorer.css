@@ -15,6 +15,7 @@
 
   .ui-explorer-panel {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     min-inline-size: 0;
   }
@@ -51,7 +52,9 @@
 
   .ui-explorer-filters {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
+    min-inline-size: 0;
   }
 
   .ui-explorer-chips {
@@ -67,11 +70,18 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
+    min-inline-size: 0;
+    max-inline-size: 100%;
     padding-inline: var(--space-3) var(--space-1);
     border: var(--line-thin) solid var(--color-border-strong);
     border-radius: var(--radius-pill);
     background: var(--color-bg-sunken);
     font: var(--type-small);
+  }
+
+  .ui-explorer-chip > span {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   .ui-explorer-loading {

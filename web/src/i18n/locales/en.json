@@ -3427,6 +3427,7 @@
       "hint": "Large files, audio and video, and heavy files such as archives, disk images and Photoshop or TIFF images aren't versioned: only their current version is kept.",
       "sending": "Uploading {name} ({size})…",
       "notUtf8": "{name} isn't UTF-8 text: save it under a name that doesn't end in .md.",
+      "unreadable": "{name} couldn't be read. Check that the file is still where you chose it, then choose it again.",
       "exists": "{path} already exists.",
       "changed": "{path} changed while it was being replaced. Try again.",
       "replace": "Replace it",

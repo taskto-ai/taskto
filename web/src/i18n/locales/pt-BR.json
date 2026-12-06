@@ -3450,6 +3450,7 @@
       "hint": "Arquivos grandes, áudio e vídeo, e arquivos pesados como compactados, imagens de disco e imagens do Photoshop ou TIFF não têm versões: só a versão atual fica guardada.",
       "sending": "Enviando {name} ({size})…",
       "notUtf8": "{name} não é texto UTF-8: salve com um nome que não termine em .md.",
+      "unreadable": "Não foi possível ler {name}. Confira se o arquivo ainda está onde você o escolheu e escolha-o de novo.",
       "exists": "{path} já existe.",
       "changed": "{path} mudou enquanto era substituído. Tente de novo.",
       "replace": "Substituir",
