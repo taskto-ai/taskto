@@ -102,6 +102,18 @@ test('the signed-in name is a line of its own, and the intro sentence ends where
   expect(line.closest('.ui-page-header-help')).toBeNull()
 })
 
+test('the signed-in line is translated: in Brazilian Portuguese it reads Conectado como Pat', async () => {
+  await setPreferences({ user: 'pt-BR' })
+  try {
+    render(<OfflineShell user="Pat" onReconnect={() => {}} />)
+    await screen.findByRole('button', { name: 'Abrir Expenses' })
+    expect(screen.getByText('Conectado como Pat')).toBeTruthy()
+    expect(screen.queryByText('Signed in as Pat')).toBeNull()
+  } finally {
+    await setPreferences({ user: null })
+  }
+})
+
 test('a run address for an app that is not downloaded says so and keeps the list', async () => {
   render(<OfflineShell user="Pat" onReconnect={() => {}} requested={{ workspace: 1, space: 2, app: 9 }} />)
   await screen.findByText(/isn’t downloaded on this device/)

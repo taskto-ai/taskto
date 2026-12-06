@@ -75,7 +75,11 @@ for (const width of [390, 320]) {
     async (s) => {
       const { page } = s
       await setUp(s)
-      await page.getByRole('banner', { name: 'App bar' }).waitFor()
+      assert.equal(
+        await page.getByRole('banner', { name: 'App bar' }).isVisible(),
+        true,
+        'setUp returned on the app bar',
+      )
       assert.equal(await page.getByRole('navigation', { name: 'Sections' }).count(), 0, 'the drawer is closed')
       assert.equal(page.viewportSize().width, width)
     },
