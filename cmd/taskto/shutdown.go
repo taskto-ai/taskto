@@ -16,7 +16,7 @@ import (
 var (
 	handlerWait        = defaultHandlerWait
 	conversationsWait  = defaultConversationsWait
-	closeComputers     = func(svc *nodes.Service) error { return svc.Close() }
+	closeComputers     = closePairedComputers
 	closeConversations = func(ctx context.Context, convs *conversations.Service) error { return convs.Close(ctx) }
 )
 
@@ -52,12 +52,15 @@ func (r *shutdownReport) note(what string, err error) {
 
 func (r *shutdownReport) err() error { return errors.Join(r.errs...) }
 
+func closePairedComputers(svc *nodes.Service) error {
+	if svc == nil {
+		return nil
+	}
+	return svc.Close()
+}
+
 func startClosingComputers(svc *nodes.Service) <-chan error {
 	done := make(chan error, 1)
-	if svc == nil {
-		done <- nil
-		return done
-	}
 	closer := closeComputers
 	go func() { done <- closer(svc) }()
 	return done
@@ -80,6 +83,9 @@ func waitForComputers(done <-chan error, deadline time.Time) error {
 }
 
 func stopServing(inflight *drain.Tracker, srv *http.Server, computers *nodes.Service, grace, wait time.Duration) (serverErr, computersErr error) {
+	if computers == nil {
+		return inflight.Shutdown(srv, grace, wait), nil
+	}
 	deadline := time.Now().Add(grace + wait)
 	closed := startClosingComputers(computers)
 	serverErr = inflight.Shutdown(srv, grace, wait)

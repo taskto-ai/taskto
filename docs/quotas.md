@@ -81,7 +81,10 @@ deleting all still work.
 Before a lower value is saved, the server's operator can ask how many it would put over: the preview
 (`POST …/server-settings/impact`, [api.md](api.md#post-apiworkspacesworkspaceserver-settingsimpact))
 counts the workspaces over a lower workspace quota, the private spaces over a lower per-person quota and
-the spaces over a lower repository or unversioned-files cap, as numbers only, and writes nothing.
+the spaces over a lower repository or unversioned-files cap, as numbers only, and writes nothing. The Server
+screen (Settings → Server) asks it before it saves a quota or either cap: when the value is lower it shows those
+counts in a dialog, says nothing is removed and that a write which adds to what is over is refused, and saves only
+after Lower and save; Cancel sends nothing, and a higher value is saved with no dialog.
 
 ## Seeing usage
 

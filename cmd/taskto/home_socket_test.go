@@ -14,6 +14,7 @@ import (
 
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/drain"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/serverkey"
@@ -49,7 +50,7 @@ func pairedService(t *testing.T) *nodes.Service {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if _, err := db.Migrate(ctx, d); err != nil {
+	if _, err := dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
 	key, err := serverkey.Load(dir)

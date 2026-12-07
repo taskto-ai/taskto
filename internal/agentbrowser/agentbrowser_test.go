@@ -27,6 +27,7 @@ import (
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/drain"
 )
 
@@ -173,7 +174,7 @@ func newEnv(t *testing.T, b browser.Browsers, usable func(context.Context, int64
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	e := &env{t: t, db: sqlDB, svc: New(b, usable, testAccount)}

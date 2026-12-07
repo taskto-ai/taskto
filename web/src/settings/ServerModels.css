@@ -1,0 +1,41 @@
+@layer screens {
+  .server-models {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .server-model {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .server-model-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+    min-inline-size: 0;
+  }
+
+  .server-model-name,
+  .server-model-state {
+    overflow-wrap: anywhere;
+  }
+
+  .server-model-state {
+    color: var(--color-text-muted);
+    font: var(--type-small);
+  }
+
+  .server-model > progress {
+    inline-size: 100%;
+    max-inline-size: calc(var(--space-16) * 4);
+    block-size: var(--space-2);
+    accent-color: var(--color-accent);
+  }
+}

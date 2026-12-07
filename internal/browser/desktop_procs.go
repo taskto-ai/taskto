@@ -421,7 +421,7 @@ func gatedCommand(gateFD, lifeFD int, env, argv []string) []string {
 	return append(shell, argv...)
 }
 
-func (d *DesktopHost) run(l *launch, kind Kind, p Paths, argv, env []string, extra []*os.File) (*exec.Cmd, error) {
+func (d *DesktopHost) run(l *launch, kind Kind, p Paths, argv, env []string, extra []*os.File, stillNamed func() error) (*exec.Cmd, error) {
 	gateR, gateW, err := os.Pipe()
 	if err != nil {
 		return nil, err
@@ -445,7 +445,11 @@ func (d *DesktopHost) run(l *launch, kind Kind, p Paths, argv, env []string, ext
 		lifeW.Close()
 		return nil, err
 	}
-	if err := d.publish(l, kind, cmd.Process.Pid, gateW); err != nil {
+	err = stillNamed()
+	if err == nil {
+		err = d.publish(l, kind, cmd.Process.Pid, gateW)
+	}
+	if err != nil {
 		lifeW.Close()
 		_ = signalGroup(cmd.Process.Pid, sigKill)
 		_ = cmd.Wait()

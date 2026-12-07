@@ -4,12 +4,8 @@ import (
 	"taskto.ai/taskto/internal/nodes"
 )
 
-func withNodeCLI(opts nodes.NodeOptions, stateDir func() (string, error)) (nodes.NodeOptions, error) {
-	state, err := stateDir()
-	if err != nil {
-		return opts, err
-	}
-	settings, err := nodes.LoadNodeCLISettings(state)
+func withNodeCLI(opts nodes.NodeOptions, state *nodes.NodeState) (nodes.NodeOptions, error) {
+	settings, err := nodes.LoadNodeCLISettings(state.Root)
 	if err != nil {
 		return opts, err
 	}
@@ -19,7 +15,7 @@ func withNodeCLI(opts nodes.NodeOptions, stateDir func() (string, error)) (nodes
 	if !opts.UnpromptedGiven {
 		opts.AllowUnprompted = settings.AllowUnprompted
 	}
-	config := nodes.NodeCLIConfig{State: state, WorkDir: opts.WorkDir, AllowUnprompted: opts.AllowUnprompted}
+	config := nodes.NodeCLIConfig{State: state.Path, WorkDir: opts.WorkDir, AllowUnprompted: opts.AllowUnprompted}
 	opts.CLI = nodes.NewNodeCLIFactory(config)
 	opts.Sweep = config.Sweep
 	return opts, nil

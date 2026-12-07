@@ -182,15 +182,15 @@ func TestPermanentLossEndsOpenStreamsWithinTheRecheck(t *testing.T) {
 }
 
 func (e *homeEnv) rowMode(mode *atomic.Int32) {
-	e.s.home.row = func(ctx context.Context, n, u int64) (string, error) {
+	e.s.home.row = func(ctx context.Context, n, u int64) (string, lossEpochs, error) {
 		switch mode.Load() {
 		case 1:
-			return "", errors.New("database is locked")
+			return "", lossEpochs{}, errors.New("database is locked")
 		case 2:
 			<-ctx.Done()
-			return "", ctx.Err()
+			return "", lossEpochs{}, ctx.Err()
 		}
-		return e.identity(u), nil
+		return e.identity(u), e.epochs(n, u), nil
 	}
 }
 

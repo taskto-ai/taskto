@@ -424,3 +424,45 @@ func TestParseWriteDocChanged(t *testing.T) {
 		})
 	}
 }
+
+func parseLines(t *testing.T, cli CLI, lines ...string) []Event {
+	t.Helper()
+	var events []Event
+	p := newParser(cli, func(e Event) { events = append(events, e) })
+	for _, l := range lines {
+		p.line([]byte(l))
+	}
+	return events
+}
+
+func usageEvent(t *testing.T, events []Event) Tokens {
+	t.Helper()
+	for _, e := range events {
+		if e.Type == EventUsage && e.Tokens != nil {
+			return *e.Tokens
+		}
+	}
+	t.Fatalf("no usage event in %+v", events)
+	return Tokens{}
+}
+
+func TestEachCLIsCacheCountsAreRead(t *testing.T) {
+	want := Tokens{Input: 11, Output: 22, CacheRead: 33, CacheWrite: 44}
+	claude := `{"type":"result","subtype":"success","is_error":false,"result":"ok","usage":{"input_tokens":11,"output_tokens":22,"cache_read_input_tokens":33,"cache_creation_input_tokens":44}}`
+	codex := `{"type":"turn.completed","usage":{"input_tokens":11,"cached_input_tokens":33,"cache_write_input_tokens":44,"output_tokens":22}}`
+	for name, c := range map[string]struct {
+		cli  CLI
+		line string
+	}{"claude": {Claude, claude}, "grok": {Grok, claude}, "codex": {Codex, codex}} {
+		if got := usageEvent(t, parseLines(t, c.cli, c.line)); got != want {
+			t.Errorf("%s tokens = %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+func TestMissingCacheCountsAreZero(t *testing.T) {
+	got := usageEvent(t, parseLines(t, Claude, `{"type":"result","subtype":"success","is_error":false,"result":"ok","usage":{"input_tokens":5,"output_tokens":6}}`))
+	if got != (Tokens{Input: 5, Output: 6}) {
+		t.Fatalf("tokens = %+v", got)
+	}
+}

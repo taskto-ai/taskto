@@ -25,6 +25,7 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -176,7 +177,7 @@ func newEnv(t *testing.T, policy egress.Policy, more ...func(*Config)) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	key, err := serverkey.Load(dir)

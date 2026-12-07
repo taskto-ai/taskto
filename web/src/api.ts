@@ -245,6 +245,13 @@ export type Conversation = {
   owner: { id: number; name: string }
 }
 
+export type ConversationListItem = Conversation & {
+  running: boolean
+  pending_questions: number
+  model: ModelRef | null
+  state_unknown: boolean
+}
+
 export type ConversationMember = {
   user: { id: number; name: string }
   role: 'viewer' | 'participant'
@@ -1373,6 +1380,15 @@ export type UpdateRequested = { requested_at: string }
 
 export const updatesPath = (workspace: number) => `${ws(workspace)}/updates`
 
+export type LocalmodelInfo = {
+  model: string
+  size_bytes: number
+  state: string
+  progress?: number
+  error_code?: string
+  error_params?: Record<string, string | number>
+}
+
 export type ServerSetting = {
   name: string
   flag?: string
@@ -1387,6 +1403,7 @@ export type ServerSetting = {
   pending_restart: boolean
   saved_ignored: boolean
   guarded: boolean
+  models?: LocalmodelInfo[]
 }
 export type ServerSettings = { settings: ServerSetting[] }
 export type ServerSettingsSave = {
@@ -1394,6 +1411,8 @@ export type ServerSettingsSave = {
   password?: string
   code?: string
   confirm?: string
+  confirm_address?: string
+  receipts?: SettingsReceipt[]
 }
 export type MailTestResult = { sent_to: string }
 export type ServerSettingsProxyPreview = {
@@ -1422,16 +1441,32 @@ export type SSOProviderList = {
   pinned_by: string
   public_url_set: boolean
   pending_restart: boolean
+  password_only_members: number
 }
 
 export const serverSettingsPath = (workspace: number) => `${ws(workspace)}/server-settings`
 export const serverSettingsImpactPath = (workspace: number) => `${serverSettingsPath(workspace)}/impact`
+export const proxyPreviewPath = (workspace: number) => `${serverSettingsPath(workspace)}/preview/trusted-proxies`
+export const ssoProvidersPath = (workspace: number) => `${serverSettingsPath(workspace)}/sso-providers`
+
+export type SSOProviderSave = {
+  name: string
+  issuer: string
+  client_id: string
+  client_secret?: string
+  scopes?: string[]
+  trust_email: boolean
+  password: string
+  code?: string
+}
 
 export type ServerSettingsImpact = {
   settings: { name: string; value: string }[]
   over: { setting: string; unit: 'workspaces' | 'private_spaces' | 'spaces'; count: number; of: number }[]
-  receipts: { setting: string; count: number; receipt: string }[]
+  receipts: SettingsReceipt[]
+  removals: { setting: string; unit: 'audit_events' | 'app_records' | 'accounts'; count: number }[]
 }
+export type SettingsReceipt = { setting: string; count: number; receipt: string }
 
 export type CLIWorkerStatus = {
   mode: string

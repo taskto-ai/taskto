@@ -118,11 +118,11 @@ func TestTheGuardedGateIsForTheOperatorsSessionAlone(t *testing.T) {
 	}
 }
 
-func TestAnOperatorWithNoPasswordIsToldSoAndNothingIsWritten(t *testing.T) {
+func TestAnOperatorWithNoPasswordAndNoProviderSignInIsToldSoAndNothingIsWritten(t *testing.T) {
 	s, _ := settingsStackWith(t, nil, writableSettings...)
 	s.exec(`UPDATE users SET password_hash = '' WHERE id = ?`, s.alice.id)
 	code, body := s.browser(s.alice.cookie, http.MethodPatch, settingsPath(s.one), withPassword(changes("provider_egress_workspace", "public")))
-	if code != http.StatusForbidden || body["code"] != "reauth_unavailable" || s.settingRows() != 0 {
+	if code != http.StatusForbidden || body["code"] != "reauth_sign_in_required" || s.settingRows() != 0 {
 		t.Fatalf("%d %v", code, body)
 	}
 }

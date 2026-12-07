@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/conversations"
 )
 
 const (
@@ -340,6 +341,11 @@ func (s *Service) NodeApproval(ctx context.Context, node int64, token, id string
 		return "", errNodeToolsRefused
 	}
 	if err != nil {
+		return "", err
+	}
+	if _, err := conversations.PrincipalOf(ctx, s.db, c.Conversation); errors.Is(err, conversations.ErrInactive) {
+		return "", errNodeToolsRefused
+	} else if err != nil {
 		return "", err
 	}
 	if (state == "pending" || state == "allowed") && expires <= now {

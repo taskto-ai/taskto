@@ -1482,6 +1482,7 @@
     "server_setting_pinned": "O host define este valor (uma opção, uma variável de ambiente ou o arquivo de configuração), então a tela não pode alterá-lo.",
     "server_setting_invalid": "Esse valor não é aceito: o servidor não iniciaria com ele. Nada foi salvo.",
     "server_setting_confirmation": "Esta alteração precisa da confirmação que a tela pede: a frase a digitar ou o endereço que o servidor leria. Nada foi salvo.",
+    "server_setting_gallery_unverified": "O catálogo da galeria não passou na verificação (não foi possível buscá-lo, a assinatura, a validade, o formato ou um app ou uma skill falhou, ou ele é mais antigo que o que este servidor já aceita dessa galeria), ou as configurações mudaram durante a verificação. Nada foi salvo.",
     "server_setting_confirmation_required": "Esta alteração encurta por quanto tempo os registros são mantidos, então precisa da prévia que a tela mostra antes. O que seria removido mudou ou a prévia está desatualizada: veja de novo. Nada foi salvo.",
     "integration_connection_not_found": "Esta conexão não existe.",
     "files_not_connected": "Conecte sua conta do Google Drive primeiro.",
@@ -1784,6 +1785,7 @@
     "deletion_not_pending": "Esta conta não aguarda exclusão.",
     "deletion_purging": "Esta conta está sendo excluída agora: não dá mais para cancelar.",
     "publication_login_required": "Entre como membro do espaço de trabalho para ler esta página.",
+    "reauth_sign_in_required": "Entre de novo com o seu provedor para confirmar. É preciso um login dos últimos cinco minutos, porque esta conta não tem senha.",
     "reauth_unavailable": "Esta conta não tem senha, então não pode confirmar com uma. Parear um computador, ou adicionar um espaço de trabalho a ele, exige uma conta com senha.",
     "node_name_invalid": "Digite um nome de até 200 caracteres, sem quebras de linha e sem um código de pareamento.",
     "node_pairing_limit": "Já há três códigos de pareamento abertos. Espere um expirar ou use um.",
@@ -1804,12 +1806,25 @@
       "too_long": "O valor é longo demais.",
       "secret_unusable": "Uma senha não pode ser vazia, longa demais nem ter quebra de linha.",
       "too_big": "Esse tamanho passa do maior que o servidor aceita (1 PiB).",
-      "would_shorten_history": "Isso deixaria o tamanho de arquivo grande menor do que é agora, e só o host pode fazer isso."
+      "would_shorten_history": "Isso deixaria o tamanho de arquivo grande menor do que é agora, e só o host pode fazer isso.",
+      "secret_required": "Um provedor novo ou alterado precisa do segredo do cliente digitado de novo. Nada foi salvo.",
+      "public_url": "Defina antes o endereço público: os links de entrada voltam para ele. Nada foi salvo.",
+      "last_provider": "Isso deixaria a entrada por senha desligada sem nenhum provedor para entrar. Nada foi salvo.",
+      "provider_sign_in": "Entre antes por um dos seus provedores nesta sessão, para continuar entrando depois que as senhas forem desligadas. Nada foi salvo."
     },
     "server_setting_confirmation_reason": {
       "phrase": "Digite a frase de confirmação exatamente como aparece.",
       "address": "O endereço que o servidor leria para você mudou. Confira e tente de novo.",
       "chain": "O servidor não achou seu endereço atrás dos proxies dessa lista, então todo visitante pareceria o proxy. Nada foi salvo."
+    },
+    "server_setting_gallery_unverified_reason": {
+      "fetch": "O servidor não conseguiu buscar o catálogo nesse endereço. Confira o endereço e a política de saída. Nada foi salvo.",
+      "signature": "A assinatura do catálogo não bate com a chave. Nada foi salvo.",
+      "expired": "O catálogo expirou. Nada foi salvo.",
+      "parse": "O catálogo não está no formato que este servidor lê. Nada foi salvo.",
+      "app": "Um app ou uma skill do catálogo não passou na verificação. Nada foi salvo.",
+      "rollback": "Esse catálogo é mais antigo que o que este servidor já aceita dessa galeria. Nada foi salvo.",
+      "changed": "As configurações mudaram durante a verificação. Tente de novo. Nada foi salvo."
     }
   },
   "payment": {
@@ -3455,19 +3470,60 @@
       "save": "Salvar",
       "useDefault": "Usar o padrão",
       "clearSecret": "Remover",
+      "changedElsewhere": "{name} foi alterado em outro lugar e agora é {value}. Nada foi salvo. Veja a prévia de novo e salve se ainda quiser este valor.",
       "clearIgnoredHint": "Estas configurações de e-mail salvas são ignoradas em conjunto, então são removidas em conjunto: {names}.",
       "saved": "Salvo. Já está em uso.",
       "savedRestart": "Salvo. Vale depois que o servidor reiniciar.",
       "secretHint": "O valor salvo nunca é mostrado. Salvar o substitui.",
       "sizeHint": "Um tamanho como 512MiB ou 2GiB, ou um número de bytes.",
       "daysHint": "Um número de dias, ou off para guardar para sempre.",
+      "graceHint": "Um número de dias, de 1 a 365. Vale para exclusões pedidas depois de salvar: contas que já esperam mantêm a data.",
+      "raiseOnly": "Aqui só pode ser aumentado: um valor menor tiraria arquivos versionados do git. Só o host pode diminuí-lo.",
       "proveHint": "Esta configuração protege o servidor: confirme que é você.",
+      "passwordSwitch": {
+        "confirmTitle": "Desligar a entrada por senha?",
+        "confirmBody": "Ninguém poderá entrar com senha depois que o servidor reiniciar, nem você. Todos entram por um provedor. As sessões já abertas continuam até acabar.",
+        "members_one": "{count} membro tem senha e nenhum provedor vinculado. Só poderá entrar de novo se o provedor confirmar o e-mail dele.",
+        "members_many": "{count} de membros têm senha e nenhum provedor vinculado. Só poderão entrar de novo se o provedor confirmar o e-mail deles.",
+        "members_other": "{count} membros têm senha e nenhum provedor vinculado. Só poderão entrar de novo se o provedor confirmar o e-mail deles.",
+        "members_zero": "Nenhum membro depende só de uma senha.",
+        "confirmOff": "Desligar as senhas",
+        "offHint": "As senhas só são desligadas se você entrou, nesta sessão, por um dos provedores. Vale depois que o servidor reiniciar.",
+        "onHint": "A entrada por senha continua ligada, ou volta depois que o servidor reiniciar. Ligue a chave para desligá-la.",
+        "noPasswordHint": "Sua conta não tem senha? Deixe em branco: uma entrada pelo seu provedor nos últimos cinco minutos confirma no lugar.",
+        "signInHint": "Entre por um provedor nesta sessão, volte aqui e salve de novo.",
+        "noneActive": "Nenhum provedor está em uso ainda: um provedor salvo nesta tela passa a valer depois que o servidor reiniciar.",
+        "hostOwned": "O host define esta chave, ou define os provedores, então a tela não pode mudá-la. Defina -disable-password-login no host."
+      },
       "phraseLabel": "Frase de confirmação",
-      "phraseHint": "Esta alteração amplia o acesso. Digite exatamente: {phrase}",
+      "phraseHint": "Isto permite que contas de provedores e integrações alcancem a rede privada deste servidor: endereços da rede do host, a própria máquina, endereços de link local e de metadados da nuvem. Digite exatamente: {phrase}",
       "publicUrl": {
         "title": "Mudar o endereço público?",
         "body": "O endereço público está nos links dos e-mails que este servidor envia, e a entrada leva as pessoas de volta a ele. Um endereço errado quebra esses links. A mudança vale depois que o servidor reiniciar.",
         "confirm": "Salvar o endereço"
+      },
+      "impact": {
+        "stale": "O que seria removido mudou desde que você olhou. Estes são os números novos.",
+        "overTitle": "Diminuir este limite?",
+        "overConfirm": "Diminuir e salvar",
+        "overNote": "Nada é removido. O que já passa do novo valor continua, e uma gravação que aumente isso é recusada.",
+        "over": {
+          "workspaces": "Espaços de trabalho acima da nova cota: {count} de {of}.",
+          "private_spaces": "Espaços privados acima da nova cota: {count} de {of}.",
+          "spaces": "Espaços acima do novo limite: {count} de {of}."
+        },
+        "removeTitle": "Guardar os registros por menos tempo?",
+        "removeConfirm": "Encurtar e salvar",
+        "removalNote": "A próxima limpeza remove estes itens, e eles não voltam. Entra tudo o que for mais antigo que o novo valor no momento em que você salva; o que passar dele depois não entra.",
+        "accounts": "Contas que já esperam pela exclusão mantêm a data. O novo número vale para exclusões pedidas depois de salvar.",
+        "removed": {
+          "audit_events_one": "{count} evento de auditoria seria removido.",
+          "audit_events_other": "{count} eventos de auditoria seriam removidos.",
+          "audit_events_many": "{count} de eventos de auditoria seriam removidos.",
+          "app_records_one": "Até {count} registro de app excluído seria removido.",
+          "app_records_other": "Até {count} registros de app excluídos seriam removidos.",
+          "app_records_many": "Até {count} de registros de app excluídos seriam removidos."
+        }
       },
       "mailTest": {
         "needsHost": "Defina antes um servidor SMTP."
@@ -3479,6 +3535,84 @@
         "admins": "Administradores",
         "anyone": "Qualquer pessoa conectada",
         "off": "Ninguém"
+      },
+      "model": {
+        "off": "Desligado",
+        "optionSized": "{name} ({size}, {state})",
+        "option": "{name} ({state})",
+        "state": {
+          "ready": "Baixado",
+          "downloading": "Baixando, {percent}",
+          "not_downloaded": "Não baixado",
+          "failed": "Falha no download",
+          "unavailable": "Indisponível neste servidor"
+        },
+        "progress": "Progresso do download de {name}",
+        "willDownload": "Salvar inicia o download de {name} ({size}). Escolher aqui não inicia nada até você salvar.",
+        "retry": "O download de {name} falhou. Salve Desligado, depois escolha o modelo de novo e salve para tentar outra vez.",
+        "alreadyDownloading": "{name} já está sendo baixado. Salvar de novo não inicia mais nada.",
+        "offNote": "Desligado faz o servidor parar de usar um modelo. Não remove nenhum arquivo e deixa em paz um download em andamento.",
+        "unavailableReason": "Este servidor não consegue executar {name}."
+      },
+      "egressHint": "public permite só endereços públicos da internet; any, ou uma lista com endereços privados, de link local ou de metadados, deixa as contas alcançarem a rede privada do host e pede que você digite uma frase. Restringir pede só a senha.",
+      "gallery": {
+        "hint": "Ao salvar, o servidor busca o catálogo neste endereço e confere a assinatura com a chave antes. Se não passar, nada é salvo.",
+        "checking": "O servidor está buscando o catálogo e conferindo a assinatura. Pode levar alguns segundos.",
+        "off": "Desligar a galeria"
+      },
+      "proxies": {
+        "title": "O endereço que o servidor leria para você",
+        "address": "Com esta lista",
+        "current": "Agora",
+        "peer": "Esta conexão vem de",
+        "forwarded": {
+          "ignored": "Esta conexão não vem de um proxy da lista, então o cabeçalho encaminhado é ignorado e vale o endereço da própria conexão.",
+          "read": "Esta conexão vem de um proxy da lista, e o endereço foi lido do cabeçalho encaminhado.",
+          "unusable": "Esta conexão vem de um proxy da lista, mas o cabeçalho encaminhado não traz um endereço utilizável: todo visitante pareceria o proxy e os limites de login deixariam de funcionar. Não dá para salvar."
+        },
+        "check": "Conferir o endereço",
+        "confirmDefault": "Usar o padrão depois desta conferência",
+        "phraseHint": "Estes endereços são novos na lista, e o servidor acredita no que eles dizem sobre o endereço de um visitante. Digite exatamente: {phrase}"
+      },
+      "providers": {
+        "title": "Provedores de entrada",
+        "intro": "As pessoas podem entrar com estes provedores de login único. Uma alteração vale depois que o servidor reiniciar, e cada uma pede sua senha.",
+        "add": "Adicionar provedor",
+        "none": "Nenhum provedor está salvo nesta tela.",
+        "needsUrl": "Defina antes o endereço público: os links de entrada dos provedores voltam para ele.",
+        "pinned": "O host define os provedores ({source}), então não dá para mudá-los aqui.",
+        "source": {
+          "flag": "uma flag",
+          "env": "uma variável de ambiente",
+          "file": "o arquivo de configuração",
+          "host": "o arquivo de provedores do host"
+        },
+        "issuer": "Endereço do emissor",
+        "issuerHint": "O endereço https do provedor, por exemplo https://accounts.exemplo.org",
+        "clientId": "ID do cliente",
+        "callback": "Endereço de retorno para dar ao provedor",
+        "secret": {
+          "set": "Segredo definido",
+          "unusable": "Segredo inutilizável: digite de novo",
+          "notSet": "Sem segredo"
+        },
+        "active": "Em uso",
+        "editNamed": "Editar {name}",
+        "removeNamed": "Remover {name}",
+        "remove": "Remover",
+        "removeTitle": "Remover {name}?",
+        "removeBody": "Ninguém poderá entrar com ele depois que o servidor reiniciar. Quem só usava esse provedor mantém a conta, mas precisa de outro jeito de entrar.",
+        "id": "Nome curto",
+        "idHint": "Letras minúsculas, números e hífens, até 32. Faz parte do link de entrada e não muda depois.",
+        "name": "Nome que as pessoas veem",
+        "clientSecret": "Segredo do cliente",
+        "secretRequired": "Obrigatório. Fica selado no servidor e nunca é mostrado de novo.",
+        "secretKept": "Deixe vazio para manter o segredo salvo. Digitar um o substitui.",
+        "scopes": "Escopos",
+        "scopesHint": "Separados por espaço. Vazio significa openid, email e profile.",
+        "trustEmail": "Confiar no e-mail que o provedor informa",
+        "changedElsewhere": "{name} foi alterado em outro lugar. Nada foi salvo. Cancele, abra de novo e faça a sua alteração sobre o que ele é agora.",
+        "idTaken": "Esse nome curto já é usado por outro provedor."
       }
     }
   },
@@ -4003,6 +4137,12 @@
     "saveBeforeDelete": "Salve ou descarte suas alterações antes de excluir."
   },
   "conversations": {
+    "row": {
+      "running": "Trabalhando",
+      "unread": "Novidades",
+      "needsYou": "Precisa de você",
+      "needsYouMany": "Precisa de você ({count})"
+    },
     "archived": "Arquivadas",
     "showArchivedTitle": "Mostrar as conversas arquivadas",
     "new": "Nova",
@@ -4132,6 +4272,10 @@
       "signInLink": "Entrar no {cli}",
       "reconnectLink": "Entrar no {cli} de novo",
       "noMatch": "Nenhum modelo corresponde à busca.",
+      "listedMark": "Do endpoint",
+      "listedMore_one": "mais {count} resultado: refine a busca para vê-lo",
+      "listedMore_many": "mais {count} resultados: refine a busca para vê-los",
+      "listedMore_other": "mais {count} resultados: refine a busca para vê-los",
       "found_one": "{count} modelo encontrado",
       "found_many": "{count} modelos encontrados",
       "found_other": "{count} modelos encontrados"

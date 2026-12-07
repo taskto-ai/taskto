@@ -844,6 +844,18 @@ func TestACountThatCannotBeReadIsNotEvidenceOfAccess(t *testing.T) {
 	}
 }
 
+func TestALossHookThatCannotReadTheCountTreatsItAsALoss(t *testing.T) {
+	e := newTunnelEnv(t)
+	e.upHealthy(1, e.node.NodeID, e.node.Credential, healthy())
+	if err := e.s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	e.s.EndNodes([]int64{e.node.NodeID})
+	if !e.gone(e.node.NodeID) {
+		t.Fatal("a hook that could not read the count kept the tunnel it would have ended")
+	}
+}
+
 func TestTheRemovalOfAComputerCountsAsALossOfThatComputerOnly(t *testing.T) {
 	e := newTunnelEnv(t)
 	other := e.secondNode()

@@ -21,12 +21,9 @@ func writeSettings(t *testing.T, dir, content string, mode os.FileMode) {
 }
 
 func TestNodeSettingsMissingMeansDefaults(t *testing.T) {
-	got, err := LoadNodeBrowserSettings(t.TempDir())
+	got, err := LoadNodeBrowserSettings(stateRoot(t, t.TempDir()))
 	if err != nil || got != (NodeBrowserSettings{}) {
 		t.Fatalf("%+v %v", got, err)
-	}
-	if _, err := LoadNodeBrowserSettings(filepath.Join(t.TempDir(), "missing")); err == nil {
-		t.Fatal("a missing state directory was read as an empty one")
 	}
 }
 
@@ -40,13 +37,13 @@ func TestNodeSettingsAreRead(t *testing.T) {
 	} {
 		dir := t.TempDir()
 		writeSettings(t, dir, content, 0o600)
-		if got, err := LoadNodeBrowserSettings(dir); err != nil || got != want {
+		if got, err := LoadNodeBrowserSettings(stateRoot(t, dir)); err != nil || got != want {
 			t.Errorf("%s: %+v %v", content, got, err)
 		}
 	}
 	dir := t.TempDir()
 	writeSettings(t, dir, `{"allow_lan":true}`, 0o400)
-	if got, err := LoadNodeBrowserSettings(dir); err != nil || !got.AllowLAN {
+	if got, err := LoadNodeBrowserSettings(stateRoot(t, dir)); err != nil || !got.AllowLAN {
 		t.Errorf("a read-only file: %+v %v", got, err)
 	}
 }
@@ -80,7 +77,7 @@ func TestNodeSettingsAreReadStrictly(t *testing.T) {
 	} {
 		dir := t.TempDir()
 		writeSettings(t, dir, content, 0o600)
-		if got, err := LoadNodeBrowserSettings(dir); err == nil {
+		if got, err := LoadNodeBrowserSettings(stateRoot(t, dir)); err == nil {
 			t.Errorf("%s was read as %+v", name, got)
 		}
 	}
@@ -90,7 +87,7 @@ func TestNodeSettingsFileMustBeARegularPrivateFileOfThisUser(t *testing.T) {
 	for _, mode := range []os.FileMode{0o640, 0o604, 0o644, 0o660, 0o700, 0o666} {
 		dir := t.TempDir()
 		writeSettings(t, dir, `{"allow_lan":true}`, mode)
-		if _, err := LoadNodeBrowserSettings(dir); err == nil {
+		if _, err := LoadNodeBrowserSettings(stateRoot(t, dir)); err == nil {
 			t.Errorf("mode %o was accepted", mode)
 		}
 	}
@@ -98,7 +95,7 @@ func TestNodeSettingsFileMustBeARegularPrivateFileOfThisUser(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, nodeSettingsFile), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadNodeBrowserSettings(dir); err == nil || !strings.Contains(err.Error(), "regular file") {
+	if _, err := LoadNodeBrowserSettings(stateRoot(t, dir)); err == nil || !strings.Contains(err.Error(), "regular file") {
 		t.Errorf("a directory with the file's mode: %v", err)
 	}
 	dir = t.TempDir()
@@ -108,14 +105,14 @@ func TestNodeSettingsFileMustBeARegularPrivateFileOfThisUser(t *testing.T) {
 	if err := os.Symlink("real.json", filepath.Join(dir, nodeSettingsFile)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadNodeBrowserSettings(dir); err == nil {
+	if _, err := LoadNodeBrowserSettings(stateRoot(t, dir)); err == nil {
 		t.Error("a link was accepted")
 	}
 	dir = t.TempDir()
 	if err := os.Symlink("missing.json", filepath.Join(dir, nodeSettingsFile)); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := LoadNodeBrowserSettings(dir); err == nil {
+	if got, err := LoadNodeBrowserSettings(stateRoot(t, dir)); err == nil {
 		t.Errorf("a dangling link was read as %+v", got)
 	}
 	dir = t.TempDir()
@@ -124,7 +121,7 @@ func TestNodeSettingsFileMustBeARegularPrivateFileOfThisUser(t *testing.T) {
 	}
 	loaded := make(chan error, 1)
 	go func() {
-		_, err := LoadNodeBrowserSettings(dir)
+		_, err := LoadNodeBrowserSettings(stateRoot(t, dir))
 		loaded <- err
 	}()
 	select {
@@ -143,7 +140,7 @@ func TestNodeSettingsOfAnotherUserAreRefused(t *testing.T) {
 	if err := os.Chown(filepath.Join(dir, nodeSettingsFile), os.Getuid()+1234, -1); err != nil {
 		t.Skip("cannot change an owner here: run as root in a Linux container")
 	}
-	if got, err := LoadNodeBrowserSettings(dir); err == nil {
+	if got, err := LoadNodeBrowserSettings(stateRoot(t, dir)); err == nil {
 		t.Fatalf("a file of another user was read as %+v", got)
 	}
 }
@@ -158,8 +155,9 @@ func TestNodeStateDirRefusesAnAncestorOfAnotherUser(t *testing.T) {
 			if err := os.Chown(filepath.Join(home, rel), os.Getuid()+1234, -1); err != nil {
 				t.Skip("cannot change an owner here: run as root in a Linux container")
 			}
-			if dir, err := NodeStateDir(); err == nil {
-				t.Fatalf("a directory of another user was accepted: %s", dir)
+			if state, err := OpenNodeState(); err == nil {
+				state.Close()
+				t.Fatalf("a directory of another user was accepted: %s", state.Path)
 			}
 		})
 	}
@@ -179,10 +177,12 @@ func TestNodeStateDirIsMadeUnderTheAccountsHomeAndIgnoresTheEnvironment(t *testi
 	home := homeFixture(t)
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	dir, err := NodeStateDir()
+	state, err := OpenNodeState()
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer state.Close()
+	dir := state.Path
 	if want := filepath.Join(home, ".local", "state", "taskto", "node"); dir != want {
 		t.Fatalf("%s, want %s", dir, want)
 	}
@@ -190,9 +190,11 @@ func TestNodeStateDirIsMadeUnderTheAccountsHomeAndIgnoresTheEnvironment(t *testi
 	if err != nil || info.Mode().Perm() != 0o700 {
 		t.Fatalf("%v %v", info, err)
 	}
-	if again, err := NodeStateDir(); err != nil || again != dir {
-		t.Fatalf("a second call: %s %v", again, err)
+	again, err := OpenNodeState()
+	if err != nil || again.Path != dir {
+		t.Fatalf("a second call: %+v %v", again, err)
 	}
+	again.Close()
 }
 
 func TestNodeStateDirNeedsAnAccountsHome(t *testing.T) {
@@ -201,13 +203,15 @@ func TestNodeStateDirNeedsAnAccountsHome(t *testing.T) {
 	t.Cleanup(func() { lookupHome, effectiveUID = savedLookup, savedUID })
 	effectiveUID = func() int { return 1000 }
 	lookupHome = func(int) (string, error) { return "", os.ErrNotExist }
-	if dir, err := NodeStateDir(); err == nil {
-		t.Fatalf("a failed lookup fell back to %s", dir)
+	if state, err := OpenNodeState(); err == nil {
+		state.Close()
+		t.Fatalf("a failed lookup fell back to %s", state.Path)
 	}
 	for _, home := range []string{"", "relative", "/a/../b", "/home/person/"} {
 		lookupHome = func(int) (string, error) { return home, nil }
-		if dir, err := NodeStateDir(); err == nil {
-			t.Errorf("home %q gave %s", home, dir)
+		if state, err := OpenNodeState(); err == nil {
+			state.Close()
+			t.Errorf("home %q gave %s", home, state.Path)
 		}
 	}
 }
@@ -215,8 +219,9 @@ func TestNodeStateDirNeedsAnAccountsHome(t *testing.T) {
 func TestNodeStateDirRefusesRoot(t *testing.T) {
 	home := homeFixture(t)
 	effectiveUID = func() int { return 0 }
-	if dir, err := NodeStateDir(); err == nil {
-		t.Fatalf("root was given %s", dir)
+	if state, err := OpenNodeState(); err == nil {
+		state.Close()
+		t.Fatalf("root was given %s", state.Path)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".local")); err == nil {
 		t.Fatal("root's refusal still made directories")
@@ -287,8 +292,9 @@ func TestNodeStateDirRefusesLinksAndWideDirectories(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			home := homeFixture(t)
 			prepare(t, home)
-			if dir, err := NodeStateDir(); err == nil {
-				t.Fatalf("gave %s", dir)
+			if state, err := OpenNodeState(); err == nil {
+				state.Close()
+				t.Fatalf("gave %s", state.Path)
 			}
 		})
 	}
@@ -312,10 +318,69 @@ func TestTheSupervisorSideNeverTouchesThePersonsSettings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"browser.json", "nodeSettingsFile", "NodeStateDir", "LoadNodeBrowserSettings", "NodeBrowserSettings"} {
+		for _, name := range []string{"browser.json", "nodeSettingsFile", "OpenNodeState", "LoadNodeBrowserSettings", "NodeBrowserSettings"} {
 			if strings.Contains(string(src), name) {
 				t.Errorf("%s names %s", file, name)
 			}
 		}
+	}
+}
+
+func TestTheOpenedStateStaysTheDirectoryItWasWhenAFolderAboveIsSwapped(t *testing.T) {
+	home := homeFixture(t)
+	state, err := OpenNodeState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer state.Close()
+	if err := os.WriteFile(filepath.Join(state.Path, nodeSettingsFile), []byte(`{"allow_lan":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	above := filepath.Join(home, ".local", "state", "taskto")
+	if err := os.Rename(above, above+".moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(above, "node"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(above, "node", nodeSettingsFile), []byte(`{"allow_lan":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadNodeBrowserSettings(state.Root)
+	if err != nil || !got.AllowLAN {
+		t.Fatalf("the settings came from the swapped folder: %+v %v", got, err)
+	}
+}
+
+func TestAStateFolderSwappedBetweenItsCheckAndItsOpenIsRefused(t *testing.T) {
+	home := homeFixture(t)
+	state := filepath.Join(home, ".local", "state")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	swapped := false
+	was := betweenStateCheckAndOpen
+	t.Cleanup(func() { betweenStateCheckAndOpen = was })
+	betweenStateCheckAndOpen = func(_ *os.Root, name string) {
+		if name != "taskto" || swapped {
+			return
+		}
+		swapped = true
+		if err := os.Rename(filepath.Join(state, name), filepath.Join(state, name+".moved")); err != nil {
+			t.Error(err)
+		}
+		if err := os.Mkdir(filepath.Join(state, name), 0o700); err != nil {
+			t.Error(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(state, "taskto"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := OpenNodeState(); err == nil {
+		got.Close()
+		t.Fatal("a folder replaced between its check and its open was used")
+	}
+	if !swapped {
+		t.Fatal("the swap never ran")
 	}
 }

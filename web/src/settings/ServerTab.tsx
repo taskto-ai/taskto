@@ -7,9 +7,12 @@ import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { PasswordSwitch } from './PasswordSwitch'
 import { Alert, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
 import { ServerMailTest } from './ServerMailTest'
+import { chosenNotReady, isDownloading, ModelValue, type Polled, useModelRefresh } from './ServerModels'
+import { SignInProviders } from './SignInProviders'
 import {
   blankWord,
   CHOICES,
@@ -17,12 +20,13 @@ import {
   groupOf,
   ignoredTogether,
   isSettingName,
-  NEEDS_PREVIEW,
   parseSize,
   SETTING_GROUPS,
   valueKind,
 } from './serverSettings'
 import './Server.css'
+
+const PASSWORD_SWITCH = 'disable_password_login'
 
 const SOURCE_TONE: Record<string, BadgeTone> = { default: 'neutral', host: 'info', screen: 'success' }
 
@@ -46,11 +50,28 @@ export function ServerTab({ workspace }: { workspace: number }) {
   const [saved, setSaved] = useState<{ workspace: number; list: ServerSettings; count: number } | null>(null)
   const [saving, setSaving] = useState(false)
   const [note, setNote] = useState<Note | null>(null)
+  const [polled, setPolled] = useState<Polled | null>(null)
+  const [watching, setWatching] = useState(false)
+  const generation = useRef(0)
   const fresh = saved?.workspace === workspace ? saved : null
-  const list = fresh ? fresh.list.settings : settings.data === 'forbidden' ? undefined : settings.data?.settings
+  const loaded = fresh ? fresh.list.settings : settings.data === 'forbidden' ? undefined : settings.data?.settings
+  const models = polled?.workspace === workspace ? polled.models : undefined
+  const list = models ? loaded?.map((s) => (s.models && models[s.name] ? { ...s, models: models[s.name] } : s)) : loaded
+  useModelRefresh({
+    workspace,
+    on: watching || (list !== undefined && isDownloading(list)),
+    generation,
+    onRefreshed: (answer) => {
+      setPolled(answer)
+      setWatching(false)
+    },
+  })
   const onSaved = (answer: ServerSettings, item: ServerSetting | undefined) => {
+    generation.current += 1
     setSaved((was) => ({ workspace, list: answer, count: (was?.count ?? 0) + 1 }))
     setNote(item ? { name: item.name, restart: item.pending_restart } : null)
+    setPolled(null)
+    setWatching(chosenNotReady(item))
   }
   const hasHost = list?.some((s) => s.name === 'smtp_host' && s.value !== '') ?? false
   return (
@@ -90,6 +111,9 @@ export function ServerTab({ workspace }: { workspace: number }) {
                   ))}
                 </ul>
               </Panel>
+              {group === 'signin' && (
+                <SignInProviders workspace={workspace} saves={fresh?.count ?? 0} locked={saving} onBusy={setSaving} />
+              )}
               {group === 'email' && (
                 <ServerMailTest key={fresh?.count ?? 0} workspace={workspace} configured={hasHost} />
               )}
@@ -135,7 +159,19 @@ function SettingRow({
         <code className="server-setting-key">{s.name}</code>
       </div>
       <div className="server-setting-value">
-        {open ? (
+        {open && s.name === PASSWORD_SWITCH ? (
+          <PasswordSwitch
+            setting={s}
+            workspace={workspace}
+            locked={locked}
+            onBusy={onBusy}
+            onCancel={() => setOpen(false)}
+            onSaved={(list, item) => {
+              setOpen(false)
+              onSaved(list, item)
+            }}
+          />
+        ) : open ? (
           <SettingEditor
             setting={s}
             companions={companions}
@@ -157,7 +193,7 @@ function SettingRow({
         <Badge tone={SOURCE_TONE[s.source] ?? 'neutral'} className="server-setting-source">
           {sourceText(t, s)}
         </Badge>
-        {s.editable && !NEEDS_PREVIEW.includes(s.name) ? (
+        {s.editable ? (
           !open && (
             <Button
               ref={edit}
@@ -171,6 +207,9 @@ function SettingRow({
           )
         ) : (
           <span className="settings-muted">{t('settings.server.readOnly')}</span>
+        )}
+        {s.name === PASSWORD_SWITCH && s.source === 'host' && !s.editable && (
+          <span className="settings-muted">{t('settings.server.passwordSwitch.hostOwned')}</span>
         )}
         {s.restart_required && <span className="settings-muted">{t('settings.server.restart')}</span>}
         {s.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
@@ -188,6 +227,7 @@ function SettingRow({
 function sourceText(t: ReturnType<typeof useT>, s: ServerSetting): string {
   if (s.source === 'screen') return t('settings.server.source.screen')
   if (s.source !== 'host') return t('settings.server.source.default')
+  if (s.name === PASSWORD_SWITCH) return t('settings.server.source.host')
   if (s.host_source === 'flag' && s.flag) return t('settings.server.source.hostFlag', { name: `-${s.flag}` })
   if (s.host_source === 'env' && s.env) return t('settings.server.source.hostEnv', { name: s.env })
   if (s.host_source === 'file') return t('settings.server.source.hostFile', { name: s.name })
@@ -198,6 +238,7 @@ function Value({ setting: s }: { setting: ServerSetting }) {
   const t = useT()
   const f = useFormat()
   if (s.secret) return <>{t(s.value === 'set' ? 'settings.server.value.set' : 'settings.server.value.notSet')}</>
+  if (valueKind(s.name) === 'model') return <ModelValue setting={s} />
   if (s.value === '') return <>{t(`settings.server.words.${blankWord(s.name)}`)}</>
   const kind = valueKind(s.name)
   if (kind === 'size') {

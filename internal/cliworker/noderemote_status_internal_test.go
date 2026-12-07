@@ -27,9 +27,6 @@ func nodeCalls() []nodeCall {
 		{"stop", func(c *Remote) error { _, err := c.StopNodeTurn(ctx, acct, "t1"); return err }, `{"over":true}`, 200},
 		{"permissions", func(c *Remote) error { _, err := c.NodePermissions(ctx, acct, 7); return err }, `{"requests":[]}`, 200},
 		{"answer", func(c *Remote) error { return c.NodeAnswer(ctx, acct, 7, "q", true) }, "", 204},
-		{"swap", func(c *Remote) error {
-			return c.SwapToolsToken(ctx, acct, "t1", NodeToolsToken{Token: "node-local-token-0123456789", Seq: 1})
-		}, "", 204},
 	}
 }
 
