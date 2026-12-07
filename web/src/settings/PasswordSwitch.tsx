@@ -2,6 +2,7 @@ import { type FormEvent, useRef, useState } from 'react'
 import {
   ApiError,
   api,
+  forLogin,
   type ServerSetting,
   type ServerSettings,
   type ServerSettingsSave,
@@ -58,6 +59,7 @@ function SignInAgain() {
 export function PasswordSwitch({
   setting: s,
   workspace,
+  session,
   locked,
   onBusy,
   onSaved,
@@ -65,6 +67,7 @@ export function PasswordSwitch({
 }: {
   setting: ServerSetting
   workspace: number
+  session?: string
   locked: boolean
   onBusy: (busy: boolean) => void
   onSaved: (list: ServerSettings, saved: ServerSetting | undefined) => void
@@ -84,6 +87,7 @@ export function PasswordSwitch({
     if (inflight.current || locked || off === opened) return
     inflight.current = true
     const mine = sameLogin()
+    const login = forLogin(session)
     setFailure(null)
     try {
       if (off) {
@@ -116,7 +120,11 @@ export function PasswordSwitch({
       }
       setBusy(true)
       onBusy(true)
-      const list = await api<ServerSettings>(serverSettingsPath(workspace), { method: 'PATCH', body })
+      const list = await api<ServerSettings>(serverSettingsPath(workspace), {
+        method: 'PATCH',
+        body,
+        headers: login,
+      })
       if (mine() && mounted.current)
         onSaved(
           list,

@@ -2,12 +2,13 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ServerSetting, SSOProviderInfo, SSOProviderList } from '../api'
+import type { Me, ServerSetting, SSOProviderInfo, SSOProviderList } from '../api'
 import { setPreferences } from '../i18n'
 import { beginSession, endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { PasswordSwitch } from './PasswordSwitch'
 import { ServerTab } from './ServerTab'
+import { SettingsPage } from './SettingsPage'
 
 const asked = vi.hoisted(() => ({ count: 0 }))
 
@@ -88,14 +89,19 @@ const row = () => {
   return found as HTMLElement
 }
 
-const open = async (setting: ServerSetting, routes: Record<string, unknown> = {}, list = providerList()) => {
+const open = async (
+  setting: ServerSetting,
+  routes: Record<string, unknown> = {},
+  list = providerList(),
+  session?: string,
+) => {
   const calls = fakeFetch({
     [get]: { body: { settings: [setting] } },
     [providersGet]: { body: list },
     [methodsGet]: running('Okta'),
     ...(routes as Record<string, never>),
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} session={session} />)
   await screen.findByText('Password login disabled')
   await screen.findByText('Okta')
   return { calls, row: row() }
@@ -106,7 +112,7 @@ const flip = (r: HTMLElement) => fireEvent.click(within(r).getByRole('switch'))
 const typePassword = (r: HTMLElement, value: string) =>
   fireEvent.change(within(r).getByLabelText('Your password'), { target: { value } })
 const save = (r: HTMLElement) => fireEvent.click(within(r).getByRole('button', { name: 'Save' }))
-const patches = (calls: { method: string; body: unknown }[]) => calls.filter((c) => c.method === 'PATCH')
+const patches = <T extends { method: string }>(calls: T[]) => calls.filter((c) => c.method === 'PATCH')
 const providerReads = (calls: { method: string; path: string }[]) =>
   calls.filter((c) => c.method === 'GET' && c.path.endsWith('/sso-providers')).length
 
@@ -567,4 +573,86 @@ test('cancelling the confirmation keeps what was typed', async () => {
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect((screen.getByLabelText('Your password') as HTMLInputElement).value).toBe('pass-one')
+})
+
+const expectedSession = (call: { headers?: Record<string, string> }) => call.headers?.['x-taskto-expected-session']
+
+test('a confirmation sent after the same account signed in again in another tab names the login it was made under and changes nothing', async () => {
+  beginSession(1)
+  const server = { login: 'login-first', stored: false }
+  const answer = (call: { headers?: Record<string, string> }) => {
+    const named = expectedSession(call)
+    if (named !== undefined && named !== server.login)
+      return { status: 409, body: { error: 'replaced', code: 'session_replaced' } }
+    server.stored = true
+    return saved()
+  }
+  const { calls, row: r } = await open(passwordSetting(), { [patch]: answer }, providerList(), 'login-first')
+  edit(r)
+  flip(r)
+  typePassword(r, 'pass-one')
+  save(r)
+  const dialog = await screen.findByRole('alertdialog')
+  server.login = 'login-second'
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Turn passwords off' }))
+  await within(r).findByText(/You signed in again in another tab/)
+  expect(server.stored).toBe(false)
+  expect(patches(calls).map(expectedSession)).toEqual(['login-first'])
+  expect(screen.queryByText('Saved. It takes effect after the server restarts.')).toBeNull()
+  expect(within(r).getByRole('button', { name: 'Save' })).toBeTruthy()
+})
+
+test('a confirmation under the login the server still has is sent and saved', async () => {
+  beginSession(1)
+  const { calls, row: r } = await open(passwordSetting(), { [patch]: saved() }, providerList(), 'login-first')
+  edit(r)
+  flip(r)
+  typePassword(r, 'pass-one')
+  save(r)
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn passwords off' }))
+  await screen.findByText('Saved. It takes effect after the server restarts.')
+  expect(patches(calls).map(expectedSession)).toEqual(['login-first'])
+})
+
+test('turning passwords back on also names the login it was made under', async () => {
+  beginSession(1)
+  const { calls, row: r } = await open(
+    passwordSetting({ value: 'true', source: 'screen' }),
+    { [patch]: { body: { settings: [passwordSetting()] } } },
+    providerList(),
+    'login-first',
+  )
+  edit(r)
+  flip(r)
+  typePassword(r, 'pass-one')
+  save(r)
+  await waitFor(() => expect(patches(calls)).toHaveLength(1))
+  expect(patches(calls).map(expectedSession)).toEqual(['login-first'])
+})
+
+test('the Server screen of the settings page hands the login the page was loaded under to the switch', async () => {
+  beginSession(1)
+  const calls = fakeFetch({
+    [get]: { body: { settings: [passwordSetting({ value: 'true', source: 'screen' })] } },
+    [providersGet]: { body: providerList() },
+    [methodsGet]: running('Okta'),
+    [patch]: { body: { settings: [passwordSetting()] } },
+  })
+  const me: Me = {
+    user: { id: 1, email: 'owner@example.com', name: 'Owner' },
+    workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
+    can_create_workspace: false,
+    is_operator: true,
+    computers: false,
+    session: 'login-first',
+  }
+  render(<SettingsPage me={me} workspace={me.workspaces[0]} tab="server" />)
+  await screen.findByText('Password login disabled')
+  const r = row()
+  edit(r)
+  flip(r)
+  typePassword(r, 'pass-one')
+  save(r)
+  await waitFor(() => expect(patches(calls)).toHaveLength(1))
+  expect(patches(calls).map(expectedSession)).toEqual(['login-first'])
 })

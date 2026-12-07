@@ -44,7 +44,7 @@ function loadSettings(workspace: number): Promise<ServerSettings | 'forbidden'> 
 
 type Note = { name: string; restart: boolean }
 
-export function ServerTab({ workspace }: { workspace: number }) {
+export function ServerTab({ workspace, session }: { workspace: number; session?: string }) {
   const t = useT()
   const settings = useLoad(() => loadSettings(workspace), [workspace])
   const [saved, setSaved] = useState<{ workspace: number; list: ServerSettings; count: number } | null>(null)
@@ -103,6 +103,7 @@ export function ServerTab({ workspace }: { workspace: number }) {
                           !(COMPANIONS[s.name] ?? []).includes(x.name),
                       )}
                       workspace={workspace}
+                      session={session}
                       locked={saving}
                       note={note?.name === s.name ? note : null}
                       onBusy={setSaving}
@@ -129,6 +130,7 @@ function SettingRow({
   companions,
   ignoredWith,
   workspace,
+  session,
   locked,
   note,
   onBusy,
@@ -138,6 +140,7 @@ function SettingRow({
   companions: ServerSetting[]
   ignoredWith: ServerSetting[]
   workspace: number
+  session?: string
   locked: boolean
   note: Note | null
   onBusy: (busy: boolean) => void
@@ -163,6 +166,7 @@ function SettingRow({
           <PasswordSwitch
             setting={s}
             workspace={workspace}
+            session={session}
             locked={locked}
             onBusy={onBusy}
             onCancel={() => setOpen(false)}

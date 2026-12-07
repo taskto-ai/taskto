@@ -333,22 +333,42 @@ func (c *Checker) RequireSpace(need Access, next http.Handler) http.Handler {
 
 const ExpectedUserHeader = "X-Taskto-Expected-User"
 
+const ExpectedSessionHeader = "X-Taskto-Expected-Session"
+
+func NamesAnAccountOrLogin(r *http.Request) bool {
+	return r.Header.Get(ExpectedUserHeader) != "" || r.Header.Get(ExpectedSessionHeader) != ""
+}
+
 func (c *Checker) ExpectUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		want := r.Header.Get(ExpectedUserHeader)
-		if want == "" {
+		login := r.Header.Get(ExpectedSessionHeader)
+		if want == "" && login == "" {
 			next.ServeHTTP(w, r)
 			return
 		}
 		c.auth.RequireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			id, err := strconv.ParseInt(want, 10, 64)
-			if err != nil || id <= 0 {
-				writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, ExpectedUserHeader+" is an account's id")
-				return
+			if want != "" {
+				id, err := strconv.ParseInt(want, 10, 64)
+				if err != nil || id <= 0 {
+					writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, ExpectedUserHeader+" is an account's id")
+					return
+				}
+				if u, _ := auth.UserFrom(r.Context()); u.ID != id {
+					writeError(w, http.StatusConflict, apierr.CodeAccountChanged, "this request is for another account than the one signed in")
+					return
+				}
 			}
-			if u, _ := auth.UserFrom(r.Context()); u.ID != id {
-				writeError(w, http.StatusConflict, apierr.CodeAccountChanged, "this request is for another account than the one signed in")
-				return
+			if login != "" {
+				current, err := c.auth.SessionPublicID(r)
+				if err != nil {
+					serverError(w, r, err)
+					return
+				}
+				if current != login {
+					writeError(w, http.StatusConflict, apierr.CodeSessionReplaced, "this browser has signed in again, in another tab, since this page was opened")
+					return
+				}
 			}
 			next.ServeHTTP(w, r)
 		})).ServeHTTP(w, r)
