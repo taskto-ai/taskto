@@ -265,7 +265,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 func expectAccount(spaces *access.Checker, next http.Handler) http.Handler {
 	expect := spaces.ExpectUser(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if (r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/")) && r.Header.Get(access.ExpectedUserHeader) != "" {
+		if (r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/")) && access.NamesAnAccountOrLogin(r) {
 			expect.ServeHTTP(w, r)
 			return
 		}

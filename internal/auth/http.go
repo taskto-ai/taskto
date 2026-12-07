@@ -94,6 +94,17 @@ func (s *Service) sessionPublicID(ctx context.Context, token string) (string, er
 	return id, err
 }
 
+func (s *Service) SessionPublicID(r *http.Request) (string, error) {
+	if _, isBearer := BearerToken(r); isBearer {
+		return "", nil
+	}
+	token := s.sessionToken(r)
+	if token == "" {
+		return "", nil
+	}
+	return s.sessionPublicID(r.Context(), token)
+}
+
 func (s *Service) meOf(r *http.Request, u User) (Me, error) {
 	ws, err := s.workspacesOf(r.Context(), u.ID)
 	if err != nil {

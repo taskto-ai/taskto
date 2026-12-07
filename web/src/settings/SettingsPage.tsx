@@ -231,7 +231,7 @@ function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace 
     case 'computers':
       return <ComputersTab key={me.user.id} user={me.user.id} workspaces={me.workspaces} />
     case 'server':
-      return <ServerTab workspace={workspace.id} />
+      return <ServerTab workspace={workspace.id} session={me.session} />
     case 'about':
       return <AboutTab workspace={workspace.id} operator={workspace.role === 'admin' && me.is_operator === true} />
   }

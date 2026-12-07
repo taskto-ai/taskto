@@ -337,6 +337,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_signature_type` | 400 | The picture uploaded for a signature field isn't a PNG; the upload is removed. |
 | `offline_downloads_disabled` | 403 | An admin turned off downloading this space's apps for offline use. |
 | `session_account_changed` | 409 | The request names (`X-Taskto-Expected-User`) another account than the session's: a queue made by one account is being sent with another's session. Nothing was done. |
+| `session_replaced` | 409 | The request names (`X-Taskto-Expected-Session`) a login other than the one that sends it: the same account signed in again in another tab, so a page that was opened under the older login would otherwise act under the newer one. Nothing was done, and nothing else was looked at (a wrong password is not counted). |
 | `request_too_large` | 413 | The request's body is over `max` bytes. |
 | `doc_not_found` | 404 | No such document, folder or version in the space. |
 | `doc_name_invalid` | 400 | `name` can't be a path in a space: empty parts, `..`, `.git`, `.taskto` (the server's own storage), a leading `/`, backslashes or control characters. |
@@ -4671,7 +4672,19 @@ answer is the same `409` before the route's own checks. The web app also names t
 account on every request that changes something while its session lasts (`web/src/api.ts`), so a
 page whose browser session became someone else's, in another tab, can't change that person's
 data. A request without the header
-is as it always was; a value that is no account's id is `400`. An insert that names a photo (an attachment id) is accepted only when the
+is as it always was; a value that is no account's id is `400`.
+
+**For one login.** `X-Taskto-Expected-Session` holds the `session` that `GET /api/me` reported to the
+page (the login's public id, never the cookie). It is checked on every `/api` route that carries it, by the
+same step as `X-Taskto-Expected-User` and after it: when the session that sends the request is another
+login of the same account, the answer is `409 session_replaced` before the route's own checks, so
+nothing is read, spent or written under the newer login. A request that carries an access token is
+refused with `403 token_refused`, since a login is what the header names. The web app
+sends it with the confirmed change of Settings → Server's password switch, which is sent a moment after
+the person confirmed it, and the page that holds an older login learns it must reload. A request without the
+header is as it always was.
+
+An insert that names a photo (an attachment id) is accepted only when the
 photo's upload has been finalized (`422 app_attachment_bad` otherwise), which is why the client
 uploads a queued insert's photos, with the resumable [upload routes](#photo-attachments), before
 it sends the insert.

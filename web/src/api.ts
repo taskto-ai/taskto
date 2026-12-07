@@ -81,6 +81,11 @@ export const EXPECTED_USER_HEADER = 'X-Taskto-Expected-User'
 
 export const forAccount = (user: number): Record<string, string> => ({ [EXPECTED_USER_HEADER]: String(user) })
 
+export const EXPECTED_SESSION_HEADER = 'X-Taskto-Expected-Session'
+
+export const forLogin = (session: string | undefined): Record<string, string> =>
+  session ? { [EXPECTED_SESSION_HEADER]: session } : {}
+
 export const ACCOUNT_CHANGED_EVENT = 'taskto:account-changed'
 const ACCOUNT_CHANGED = 'session_account_changed'
 

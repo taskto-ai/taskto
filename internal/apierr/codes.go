@@ -214,6 +214,7 @@ const (
 
 	CodeOfflineDisabled Code = "offline_downloads_disabled"
 	CodeAccountChanged  Code = "session_account_changed"
+	CodeSessionReplaced Code = "session_replaced"
 
 	CodeHomeWidgetNotFound Code = "home_widget_not_found"
 	CodeHomeLimit          Code = "home_limit"

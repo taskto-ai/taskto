@@ -1751,6 +1751,7 @@
     "app_signature_type": "A signature must be a PNG picture.",
     "offline_downloads_disabled": "An admin turned off offline downloads for this space.",
     "session_account_changed": "This browser is now signed in as another account, in another tab, so nothing was done. Reload the page to go on.",
+    "session_replaced": "You signed in again in another tab, so this page's confirmation was not sent and nothing was changed. Reload the page and confirm again.",
     "offline_unsupported": "This needs a connection. Offline, you can add records, change or delete downloaded ones, and look around the downloaded copy.",
     "notification_not_found": "That notification isn't available.",
     "notification_email_invalid": "The email choices aren't valid: a kind, a mode, an hour from 0 to 23 and a time zone such as Europe/Lisbon are expected.",
