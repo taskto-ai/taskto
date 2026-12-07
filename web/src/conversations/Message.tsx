@@ -3,14 +3,12 @@ import { useT } from '../i18n'
 import { type LinkHandler, Markdown } from '../markdown'
 import { type MentionPerson, mentionNames } from '../mentions'
 import { inAppPath, Link, routePath, useOpenBeside } from '../router'
-import { AgentDot } from '../ui/AgentDot'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { SentFiles } from './Attach'
 import { leadingAgent } from './agentMention'
 import type { Changed } from './changes'
-import { SpeakButton } from './Speech'
-import { ToolLine } from './ToolLine'
+import { ToolRuns } from './ToolLine'
 import { TurnChanges } from './TurnChanges'
 import type { ChatMessage, ToolUse } from './transcript'
 
@@ -109,7 +107,6 @@ export function Message({
   }
   return (
     <article className="ui-chat-msg" data-role="assistant" aria-busy={message.pending || undefined}>
-      <AgentDot className="ui-chat-msg-dot" />
       <div className="ui-chat-msg-body">
         <VisuallyHidden>{t('conversations.agent')}</VisuallyHidden>
         {message.text && (
@@ -117,12 +114,7 @@ export function Message({
             <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />
           </div>
         )}
-        {message.text && !message.pending && (
-          <SpeakButton key={message.text} messageKey={message.key} text={message.text} />
-        )}
-        {message.tools.map((tool) => (
-          <ToolLine key={tool.id} tool={tool} workspace={workspace} launched={apps.has(tool)} />
-        ))}
+        <ToolRuns tools={message.tools} workspace={workspace} apps={apps} />
         {changes && <TurnChanges changes={changes} workspace={workspace} />}
         {message.pending && !message.text && <span className="ui-chat-pending">{'…'}</span>}
         {message.error && <Notice tone="danger">{message.error}</Notice>}

@@ -341,6 +341,22 @@ function formats(locale: string) {
       }
       return relative.format(0, 'second')
     },
+    duration: (ms: number) => {
+      const part = (value: number, unit: string, digits = 0) =>
+        new Intl.NumberFormat(locale, {
+          style: 'unit',
+          unit,
+          unitDisplay: 'narrow',
+          maximumFractionDigits: digits,
+        }).format(value)
+      const total = Math.max(0, ms) / 1000
+      if (total < 10) return part(Math.round(total * 10) / 10, 'second', 1)
+      const seconds = Math.round(total)
+      if (seconds < 60) return part(seconds, 'second')
+      const minutes = Math.floor(seconds / 60)
+      if (minutes < 60) return [part(minutes, 'minute'), part(seconds % 60, 'second')].join(' ')
+      return [part(Math.floor(minutes / 60), 'hour'), part(minutes % 60, 'minute')].join(' ')
+    },
     bytes: (n: number) => {
       const [unit, size] = BYTE_UNITS.find(([, size]) => n >= size) ?? BYTE_UNITS[BYTE_UNITS.length - 1]
       const parts = new Intl.NumberFormat(locale, {
