@@ -241,7 +241,7 @@ test('the owner has the composer and no read only notice', async () => {
   render(view(fakeStreams().factory))
   expect(await screen.findByLabelText('Message')).toBeTruthy()
   expect(screen.queryByText(/read only/)).toBeNull()
-  expect(screen.getByRole('button', { name: 'Rename' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Plans' })).toBeTruthy()
 })
 
 test('the list switches to what others have shared, with their names', async () => {

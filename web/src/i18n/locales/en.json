@@ -1471,6 +1471,7 @@
     "server_setting_pinned": "The host sets this value (a flag, an environment variable or the config file), so the screen can't change it.",
     "server_setting_invalid": "That value isn't accepted: the server would not start with it. Nothing was saved.",
     "server_setting_confirmation": "This change needs the confirmation the screen asks for: the phrase to type, or the address the server would read. Nothing was saved.",
+    "server_setting_confirmation_required": "This change shortens how long records are kept, so it needs the preview the screen shows first. What would be removed has changed or the preview is out of date: look at it again. Nothing was saved.",
     "integration_connection_not_found": "This connection doesn't exist.",
     "files_not_connected": "Connect your Google Drive account first.",
     "files_item_not_found": "The file was not found.",
@@ -4199,6 +4200,14 @@
       "running": "Running on {name}",
       "filter": "A computer's browser can't open that computer's local network or private addresses. A public address that your network routes into a private one isn't recognised. The browser's logins stay on that computer.",
       "noChrome": "Chrome or Chromium isn't installed on that computer. Install it there, then refresh.",
+      "noChromeWhy": {
+        "not_absolute": "A folder on that computer's program search path isn't a full path, so no program in it was used. Then restart the node.",
+        "not_a_program": "A Chrome or Chromium file was found there, but it isn't a program that can be run. Then restart the node.",
+        "writable": "A Chrome or Chromium was found there, but other users on that computer can change it, so it wasn't used. Make it writable only by its owner. Then restart the node.",
+        "foreign_owner": "A Chrome or Chromium was found there, but it belongs to neither root nor the person running the node, so it wasn't used. Then restart the node.",
+        "in_working_directory": "A Chrome or Chromium was found inside the node's working folder, so it wasn't used. Install it somewhere else. Then restart the node.",
+        "unreadable": "A Chrome or Chromium may be installed there, but the node couldn't read it, so it wasn't used. Then restart the node."
+      },
       "otherWorkspace": "That computer doesn't serve this conversation's workspace, so the agent can't use it here. Add the workspace to the computer in Settings, or choose another.",
       "workspaceOff": "An admin turned off computers for this workspace, so that computer can't be used here. Choose another place.",
       "refresh": "Refresh",

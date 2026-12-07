@@ -4,13 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 )
 
 func TestSalesPipelineMovesADealAndUpdatesTheTotals(t *testing.T) {
 	w := newWorld(t)
-	was := currentMonth
-	currentMonth = func() string { return "2026-11" }
-	t.Cleanup(func() { currentMonth = was })
+	pinClock(t, time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC))
 	s := w.crew()
 	a := w.publish(w.alice, s, w.mustInstall(w.alice, s, "sales-pipeline", nil))
 	for _, deal := range []map[string]any{{"title": "First", "client": "Client", "value": 100, "stage": "lead"}, {"title": "Second", "client": "Client", "value": 50, "stage": "proposal"}} {

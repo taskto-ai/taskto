@@ -1,9 +1,12 @@
 package serversettings
 
 import (
+	"time"
+
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/retention"
 )
 
 type Consumers struct {
@@ -11,9 +14,16 @@ type Consumers struct {
 	Quota         interface{ SetLimits(quota.Limits) }
 	Notifications interface{ SetContact(string) }
 	Accounts      interface{ SetWorkspaceCreation(string) }
+	Grace         interface {
+		SetAccountDeletionGrace(time.Duration)
+		SetAccountDeletionGraceReader(retention.GraceReader)
+	}
 }
 
 func (s *Service) BindLive(c Consumers) {
+	if c.Grace != nil {
+		c.Grace.SetAccountDeletionGraceReader(s.GraceReader())
+	}
 	s.Subscribe(func(cfg config.Config) {
 		if c.Knowledge != nil {
 			c.Knowledge.SetLimits(knowledge.Options{
@@ -29,6 +39,9 @@ func (s *Service) BindLive(c Consumers) {
 		}
 		if c.Accounts != nil {
 			c.Accounts.SetWorkspaceCreation(cfg.WorkspaceCreationMode())
+		}
+		if c.Grace != nil {
+			c.Grace.SetAccountDeletionGrace(retentionRules[2].keep(cfg))
 		}
 	})
 }

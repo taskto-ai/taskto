@@ -1482,6 +1482,7 @@
     "server_setting_pinned": "O host define este valor (uma opção, uma variável de ambiente ou o arquivo de configuração), então a tela não pode alterá-lo.",
     "server_setting_invalid": "Esse valor não é aceito: o servidor não iniciaria com ele. Nada foi salvo.",
     "server_setting_confirmation": "Esta alteração precisa da confirmação que a tela pede: a frase a digitar ou o endereço que o servidor leria. Nada foi salvo.",
+    "server_setting_confirmation_required": "Esta alteração encurta por quanto tempo os registros são mantidos, então precisa da prévia que a tela mostra antes. O que seria removido mudou ou a prévia está desatualizada: veja de novo. Nada foi salvo.",
     "integration_connection_not_found": "Esta conexão não existe.",
     "files_not_connected": "Conecte sua conta do Google Drive primeiro.",
     "files_item_not_found": "O arquivo não foi encontrado.",
@@ -4227,6 +4228,14 @@
       "running": "Rodando em {name}",
       "filter": "O navegador de um computador não abre a rede local nem os endereços privados desse computador. Um endereço público que a sua rede encaminha para uma rede privada não é reconhecido. Os logins do navegador ficam nesse computador.",
       "noChrome": "O Chrome ou o Chromium não está instalado nesse computador. Instale-o lá e atualize.",
+      "noChromeWhy": {
+        "not_absolute": "Uma pasta no caminho de busca de programas desse computador não é um caminho completo, então nenhum programa dela foi usado. Depois, reinicie o nó.",
+        "not_a_program": "Um arquivo do Chrome ou do Chromium foi encontrado lá, mas não é um programa que possa ser executado. Depois, reinicie o nó.",
+        "writable": "Um Chrome ou Chromium foi encontrado lá, mas outros usuários desse computador podem alterá-lo, então ele não foi usado. Deixe-o gravável só pelo dono. Depois, reinicie o nó.",
+        "foreign_owner": "Um Chrome ou Chromium foi encontrado lá, mas ele não pertence ao root nem a quem executa o nó, então não foi usado. Depois, reinicie o nó.",
+        "in_working_directory": "Um Chrome ou Chromium foi encontrado dentro da pasta de trabalho do nó, então não foi usado. Instale-o em outro lugar. Depois, reinicie o nó.",
+        "unreadable": "Pode haver um Chrome ou Chromium instalado lá, mas o nó não conseguiu lê-lo, então ele não foi usado. Depois, reinicie o nó."
+      },
       "otherWorkspace": "Esse computador não atende o espaço de trabalho desta conversa, então o agente não pode usá-lo aqui. Adicione o espaço de trabalho ao computador em Configurações, ou escolha outro.",
       "workspaceOff": "Um administrador desativou os computadores neste espaço de trabalho, então esse computador não pode ser usado aqui. Escolha outro lugar.",
       "refresh": "Atualizar",

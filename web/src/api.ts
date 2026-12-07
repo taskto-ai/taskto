@@ -1,4 +1,5 @@
 import type { Rule } from './apps/rules'
+import { browserTimeZone } from './browserZone'
 import { has, type Key, type Params, t } from './i18n'
 import { endSession, loginReplaced, sameSession, sessionUser } from './session'
 
@@ -86,16 +87,22 @@ export type RequestInit = {
   keepalive?: boolean
 }
 
+export const TIME_ZONE_HEADER = 'X-Time-Zone'
+
+const APP_DATA_ROUTE = /^\/api\/workspaces\/\d+\/spaces\/\d+\/apps\/\d+\/(?:surface|actions|offline|preview)(?:[/?]|$)/
+
 async function send(path: string, init: RequestInit) {
   const method = init.method ?? 'GET'
   const same = sameSession()
   const replaced = loginReplaced()
   const account = sessionUser()
   const named = Object.keys(init.headers ?? {}).find((h) => h.toLowerCase() === EXPECTED_USER_HEADER.toLowerCase())
-  const extra =
+  const identified =
     account !== null && method !== 'GET' && method !== 'HEAD' && named === undefined
       ? { ...init.headers, ...forAccount(account) }
       : (init.headers ?? {})
+  const zone = APP_DATA_ROUTE.test(path) ? browserTimeZone() : ''
+  const extra = zone === '' ? identified : { ...identified, [TIME_ZONE_HEADER]: zone }
   const res = await fetch(path, {
     method,
     ...(init.signal ? { signal: init.signal } : {}),
@@ -1559,6 +1566,7 @@ export type BrowserState = {
   routed?: boolean
   tabs?: BrowserTab[]
   reason?: string
+  detail?: string
 }
 export type BrowserLocation = {
   kind: string

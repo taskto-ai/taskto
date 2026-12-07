@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
+
+	"taskto.ai/taskto/internal/retention"
 )
 
 const (
@@ -22,38 +24,60 @@ func (s *Service) WithDeletedRetention(d time.Duration) *Service {
 	return s
 }
 
+func (s *Service) WithRetentionPolicy(p retention.Policy) *Service {
+	s.retentionPolicy = p
+	return s
+}
+
 func (s *Service) DeletedRetention() time.Duration { return s.deletedRetention }
 
-func (s *Service) PurgeDeleted(ctx context.Context) (int, error) {
-	if s.deletedRetention <= 0 {
-		return 0, nil
+func (s *Service) policy() retention.Policy {
+	if s.retentionPolicy != nil {
+		return s.retentionPolicy
 	}
-	cutoff := s.stamp(s.clock().Add(-s.deletedRetention))
+	return retention.Fixed(s.deletedRetention)
+}
+
+func CountDeletedBefore(ctx context.Context, q retention.Counter, cutoff time.Time) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM app_rows WHERE deleted_at IS NOT NULL AND deleted_at < ?`, retention.Stamp(cutoff)).Scan(&n)
+	return n, err
+}
+
+func (s *Service) PurgeDeleted(ctx context.Context) (int, error) {
+	now := s.clock()
+	policy := s.policy()
 	ctx, cancel := context.WithTimeout(ctx, retentionBudget)
 	defer cancel()
 	total := 0
 	for ctx.Err() == nil {
-		n, err := s.purgeBatch(ctx, cutoff)
+		n, done, err := s.purgeBatch(ctx, policy, now)
 		total += n
-		if err != nil {
+		if err != nil || done {
 			return total, err
-		}
-		if n < retentionBatch {
-			break
 		}
 	}
 	return total, nil
 }
 
-func (s *Service) purgeBatch(ctx context.Context, cutoff string) (int, error) {
+func (s *Service) purgeBatch(ctx context.Context, policy retention.Policy, now time.Time) (int, bool, error) {
 	removed := 0
+	done := false
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		removed = 0
+		removed, done = 0, false
+		decision, err := policy(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if decision.Off() {
+			done = true
+			return nil
+		}
 		rows, err := tx.QueryContext(ctx, `
 			SELECT r.id FROM app_rows r
 			WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ?
 			  AND NOT EXISTS (SELECT 1 FROM app_effects e WHERE e.record_id = r.id AND e.state IN ('pending', 'running'))
-			LIMIT ?`, cutoff, retentionBatch)
+			LIMIT ?`, s.stamp(decision.Cutoff(now)), retentionBatch)
 		if err != nil {
 			return err
 		}
@@ -72,6 +96,12 @@ func (s *Service) purgeBatch(ctx context.Context, cutoff string) (int, error) {
 		}
 		if err := rows.Close(); err != nil {
 			return err
+		}
+		if len(ids) < retentionBatch {
+			done = true
+			if err := decision.End(ctx, tx, now); err != nil {
+				return err
+			}
 		}
 		if len(ids) == 0 {
 			return nil
@@ -95,7 +125,7 @@ func (s *Service) purgeBatch(ctx context.Context, cutoff string) (int, error) {
 		return err
 	})
 	if err != nil {
-		return 0, fmt.Errorf("purging deleted records: %w", err)
+		return 0, false, fmt.Errorf("purging deleted records: %w", err)
 	}
-	return removed, nil
+	return removed, done, nil
 }

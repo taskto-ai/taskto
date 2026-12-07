@@ -1,8 +1,13 @@
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { answerChange, viewOf } from './local'
 import type { Download, OutboxItem } from './store'
 
-afterEach(() => vi.useRealTimers())
+beforeEach(() => vi.stubEnv('TZ', 'UTC'))
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllEnvs()
+})
 
 const fields = [
   { name: 'kind', type: 'choice', options: ['a', 'b'] },

@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict'
+import { scenario, setUp } from '../support.mjs'
+
+const LONG_TITLE = `${'A very long conversation title '.repeat(8)}${'x'.repeat(60)}`
+const MODEL = 'a-model-with-a-rather-long-name-for-the-chip'
+
+const meta = (title = 'Plans', role = 'owner') => ({
+  id: 1,
+  workspace_id: 1,
+  title,
+  archived_at: null,
+  created_at: '2026-11-18T10:00:00.000Z',
+  updated_at: '2026-11-18T10:00:00.000Z',
+  cli_permissions: 'ask',
+  origin: { kind: 'routine', routine_id: 3 },
+  role,
+  owner: { id: 1, name: 'Ana' },
+})
+
+const entry = (id, role, text) => ({
+  id,
+  kind: role === 'user' ? 'pi.user' : 'pi.assistant',
+  model: [{ role, content: role === 'user' ? text : [{ type: 'text', text }] }],
+})
+
+const PROSE = 'A long line of words that goes on and on without any break. '.repeat(40)
+const CODE = `\`\`\`\n${'const longLine = "a line of code that is wider than the reading measure of the prose" + more\n'.repeat(3)}\`\`\``
+const TABLE = '| one | two | three |\n| --- | --- | --- |\n| a | b | c |'
+
+async function mockConversation(page, { title = 'Plans', role = 'owner', gone = false, stream = true } = {}) {
+  let metaReads = 0
+  await page.route(/\/api\/workspaces\/1\/conversations\/1$/, (route) => {
+    metaReads++
+    if (gone && metaReads > 1) return route.fulfill({ status: 404, json: { error: 'gone', code: 'not_found' } })
+    return route.fulfill({ json: meta(title, role) })
+  })
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/model$/, (route) =>
+    route.fulfill({ json: { provider: 'script', model_id: MODEL } }),
+  )
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/events$/, (route) => {
+    if (!stream) return route.abort()
+    const value = {
+      type: 'value',
+      value: {
+        entries: [entry(1, 'user', 'Show me'), entry(2, 'assistant', `${PROSE}\n\n${CODE}\n\n${TABLE}`)],
+        docs: { 'pi.live': {} },
+      },
+    }
+    return route.fulfill({
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' },
+      body: `data: ${JSON.stringify(value)}\n\n`,
+    })
+  })
+}
+
+async function open(s, { width, height = 1000, root = 16, ...mock }) {
+  const { page } = s
+  await setUp(s)
+  await page.setViewportSize({ width, height })
+  await mockConversation(page, mock)
+  await page.goto('/w/1/conversations/1')
+  await page.locator('.ui-chat-head').waitFor()
+  await page.evaluate((px) => document.documentElement.style.setProperty('font-size', `${px}px`), root)
+  await page.waitForTimeout(150)
+}
+
+const widths = (page) =>
+  page.evaluate(() => {
+    const w = (selector) => document.querySelector(selector)?.getBoundingClientRect().width
+    const transcript = document.querySelector('.ui-chat-transcript')
+    const style = getComputedStyle(transcript)
+    const inner = transcript.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd)
+    const cell = document.querySelector('.ui-chat-markdown .tt-markdown')
+    const widest = (selector) =>
+      Math.max(...[...cell.querySelectorAll(selector)].map((el) => el.getBoundingClientRect().width))
+    return {
+      inner,
+      column: w('.ui-chat-column'),
+      composer: w('.ui-chat-composer-column'),
+      prose: widest(':scope > p'),
+      pre: widest(':scope > pre'),
+      table: widest(':scope > .tt-md-table'),
+    }
+  })
+
+for (const width of [1500, 1920]) {
+  scenario(`the chat column and the chat box are as wide as the pane up to 1100px at ${width}px`, async (s) => {
+    const { page } = s
+    await open(s, { width })
+    await page.locator('.ui-chat-markdown pre').waitFor()
+    const m = await widths(page)
+    const expected = Math.min(1100, m.inner)
+    assert.ok(Math.abs(m.column - expected) < 1.5, `column ${m.column}px, wanted ${expected}px`)
+    assert.ok(Math.abs(m.composer - m.column) < 1.5, `chat box ${m.composer}px, column ${m.column}px`)
+    if (width === 1920) assert.ok(m.column > 1000, `column ${m.column}px at ${width}px`)
+    assert.ok(m.prose <= 760.5, `prose ${m.prose}px is wider than the reading measure`)
+    assert.ok(m.pre > 760.5, `code ${m.pre}px does not use the column`)
+    assert.ok(m.table > 760.5, `table ${m.table}px does not use the column`)
+  })
+
+  scenario(`a notice is as wide as the chat column up to 1100px at ${width}px`, async (s) => {
+    const { page } = s
+    await open(s, { width, role: 'viewer' })
+    await page.locator('.ui-chat-notices > *').first().waitFor()
+    const m = await page.evaluate(() => {
+      const notices = document.querySelector('.ui-chat-notices')
+      const style = getComputedStyle(notices)
+      return {
+        inner: notices.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd),
+        notice: document.querySelector('.ui-chat-notices > *').getBoundingClientRect().width,
+      }
+    })
+    const expected = Math.min(1100, m.inner)
+    assert.ok(m.inner > 800, `the notices area is ${m.inner}px`)
+    assert.ok(Math.abs(m.notice - expected) < 1.5, `notice ${m.notice}px, wanted ${expected}px`)
+  })
+}
+
+for (const title of ['Plans', LONG_TITLE]) {
+  scenario(
+    `the title button's focus ring is not clipped for ${title.length > 10 ? 'a long' : 'a short'} title`,
+    async (s) => {
+      const { page } = s
+      await open(s, { width: 1280, title })
+      const button = page.locator('.ui-chat-title-button')
+      await button.waitFor()
+      await button.focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.className),
+        await button.evaluate((el) => el.className),
+        'the title button takes focus after the back link',
+      )
+      const m = await page.evaluate(() => {
+        const button = document.activeElement
+        const box = button.closest('.ui-chat-title').getBoundingClientRect()
+        const r = button.getBoundingClientRect()
+        const style = getComputedStyle(button)
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+        const heading = getComputedStyle(button.closest('.ui-chat-title'))
+        return {
+          isTitle: button.classList.contains('ui-chat-title-button'),
+          ring,
+          left: r.left - ring - box.left,
+          right: box.right - (r.right + ring),
+          top: r.top - ring - box.top,
+          bottom: box.bottom - (r.bottom + ring),
+          clips: heading.overflowX !== 'visible',
+        }
+      })
+      assert.ok(m.isTitle, 'the title button takes focus after the back link')
+      assert.ok(m.ring >= 4, `the focus ring is ${m.ring}px`)
+      assert.ok(m.clips, 'the title still clips a long title')
+      for (const side of ['left', 'right', 'top', 'bottom'])
+        assert.ok(m[side] >= -0.5, `the focus ring is cut ${-m[side]}px on the ${side} by the title`)
+    },
+  )
+}
+
+for (const width of [320, 390, 1000, 1280]) {
+  for (const root of [16, 20]) {
+    scenario(`the header is one line at ${width}px with a ${root}px root font`, async (s) => {
+      const { page } = s
+      await open(s, { width, root, title: LONG_TITLE, gone: true, stream: false })
+      await page.locator('.ui-chat-status').waitFor({ timeout: 20_000 })
+      const m = await page.evaluate(() => {
+        const rect = (el) => el.getBoundingClientRect()
+        const head = document.querySelector('.ui-chat-head')
+        const box = rect(head)
+        const title = document.querySelector('.ui-chat-title-button')
+        const label = title.querySelector('.ui-button-label')
+        const fixed = [...head.querySelectorAll('.ui-chat-actions button, .ui-menu button, .ui-chat-status')]
+        const chips = document.querySelector('.ui-chat-chips')
+        return {
+          height: box.height,
+          title: rect(title).width,
+          titleEllipsis: label.scrollWidth > label.clientWidth,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          headOverflow: head.scrollWidth - head.clientWidth,
+          outside: fixed
+            .filter((el) => {
+              const r = rect(el)
+              return r.left < box.left - 0.5 || r.right > box.right + 0.5
+            })
+            .map((el) => el.className || el.getAttribute('aria-label')),
+          tops: [...new Set([...head.children].map((c) => Math.round(rect(c).top / 8)))].length,
+          fixedCount: fixed.length,
+          chips: chips ? getComputedStyle(chips).display !== 'none' : false,
+          wide:
+            parseFloat(getComputedStyle(head).width) >
+            40 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+        }
+      })
+      assert.ok(m.fixedCount >= 4, `${m.fixedCount} fixed controls`)
+      assert.ok(m.height < 56 * (root / 16), `the header is ${m.height}px tall`)
+      assert.ok(m.title > 0, 'the title keeps some width')
+      assert.ok(m.titleEllipsis, 'a long title is cut with an ellipsis')
+      assert.equal(m.overflow, 0, 'the page scrolls sideways')
+      assert.equal(m.headOverflow, 0, 'the header overflows')
+      assert.deepEqual(m.outside, [], 'controls outside the header')
+      assert.equal(
+        m.chips,
+        m.wide,
+        `chips ${m.chips ? 'shown' : 'hidden'} at ${width}px with the header ${m.wide ? 'wider' : 'narrower'} than 40rem`,
+      )
+    })
+  }
+}
