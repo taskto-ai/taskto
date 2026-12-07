@@ -1,13 +1,18 @@
+// @vitest-environment jsdom
+
 import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vitest'
 import { THEME_COLOR } from './theme'
 
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
-const head = html.slice(0, html.indexOf('</head>'))
-const body = html.slice(html.indexOf('<body'))
+const page = new DOMParser().parseFromString(
+  readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../index.html'), 'utf8'),
+  'text/html',
+)
 
 function inlineRules(): string {
-  return [...head.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n')
+  return [...page.head.querySelectorAll('style')].map((style) => style.textContent ?? '').join('\n')
 }
 
 test('the page paints the ground colour and a mark by itself, before the script or a stylesheet arrives', () => {
@@ -16,13 +21,12 @@ test('the page paints the ground colour and a mark by itself, before the script 
   expect(css).toMatch(
     new RegExp(`prefers-color-scheme:\\s*dark\\)\\s*\\{\\s*html\\s*\\{\\s*background:\\s*${THEME_COLOR.dark};`),
   )
-  const root = /<div id="root">([\s\S]*?)<\/div>\s*<script/.exec(body)
-  expect(root?.[1]).toContain('class="boot"')
+  expect(page.querySelector('#root > .boot')).not.toBeNull()
 })
 
 test('the first paint has no text to translate and needs no file of its own', () => {
-  const root = /<div id="root">([\s\S]*?)<\/div>\s*<script/.exec(body)
-  const text = (root?.[1] ?? '').replace(/<[^>]*>/g, '').trim()
-  expect(text).toBe('')
+  const root = page.getElementById('root')
+  expect(root).not.toBeNull()
+  expect(root?.textContent?.trim()).toBe('')
   expect(inlineRules()).not.toMatch(/url\(|@import/)
 })
