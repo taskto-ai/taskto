@@ -2405,14 +2405,35 @@ the space's other editors, and `403` for an access token. The body is optional:
 `{"base_version": "…"}`, the current version the admin saw (`409` if it has changed).
 
 ```json
-{"commit": "…", "doc": {"path": "contacts.md", "version": "…", "size": 41, "versioned": true}, "removed": 2}
+{"commit": "…", "doc": {"path": "contacts.md", "version": "…", "size": 41, "versioned": true}, "removed": 2, "size_before": 90112, "size_after": 61440}
 ```
 
-`removed` is how many versions were taken out; `doc` is absent for a deleted file. The
+`removed` is how many versions were taken out; `size_before` and `size_after` are the space's
+counted repository size, the figure `kb_max_repo_size` limits (git's bytes, not the unversioned
+files'), measured around the rewrite; `doc` is absent for a deleted file. The
 history records it as a commit by the admin that changes no file ("Remove the old versions
 of contacts.md from history"); with nothing to remove, nothing happens and `commit` is the
 current one. The server logs who did it. `404` if the path never had a version, `400` for a
 folder. It works on a full space, since it frees space.
+
+One removal is audited as `document_versions_removed` (`versions` and `freed_bytes`, never the
+path), recorded once the rewrite has landed; a request that removed nothing or was refused
+records none.
+
+### `GET /api/workspaces/{workspace}/spaces/{space}/history-removal/{path}`
+
+What `DELETE …/history/{path}` would remove, without changing anything: for the same admins
+(`403` for the space's other editors and for an access token), with the same `404` and `400`.
+
+```json
+{"version": "…", "versions": 2, "bytes": 31744, "size": 90112}
+```
+
+`version` is the current version, absent for a deleted file (send it as the removal's
+`base_version`); `versions` is how many versions would be taken out; `bytes` is the size of
+those versions' content before compression, so an upper bound of what the counted size
+would drop by (a version's bytes that are also kept elsewhere stay); `size` is the space's
+counted repository size now. The removal's own reply has the figures that were measured. The web app's dialog reads this before it asks to confirm, and shows the figures of the reply after.
 
 The rewrite gives commits from the file's first version new IDs, so pages showing the
 space's history need reloading. A copy of the same content at another path keeps its own

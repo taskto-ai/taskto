@@ -22,6 +22,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
@@ -143,6 +144,8 @@ type Store struct {
 	beforeLock func(sp access.Space)
 
 	removed func(sp access.Space, path string) error
+
+	audit audit.Execer
 }
 
 type spaceState struct {
@@ -196,6 +199,8 @@ func (s *Store) limits() Options { return *s.opts.Load() }
 func (s *Store) MaxFileSize() int64 { return s.limits().MaxFileSize }
 
 func (s *Store) SetSpaceCheck(exists func(sp access.Space) (bool, error)) { s.spaceExists = exists }
+
+func (s *Store) SetAudit(x audit.Execer) { s.audit = x }
 
 func (s *Store) SetRemovalLog(record func(sp access.Space, path string) error) { s.removed = record }
 

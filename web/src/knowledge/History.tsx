@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { api, type Doc } from '../api'
+import { api, type Doc, type RemovedVersions } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import type { LinkHandler } from '../markdown'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
-import { ConfirmDialog, useConfirm } from '../ui/ConfirmDialog'
+import { useConfirm } from '../ui/ConfirmDialog'
 import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
@@ -26,6 +26,7 @@ import {
 } from './docs'
 import { useLoadingStatus } from './loading'
 import { Problem } from './Problem'
+import { ConfirmRemoveHistory, RemovedNotice } from './RemoveHistory'
 import { type DiffAgainst, VersionDiff } from './VersionDiff'
 
 type Page = { commits: Commit[]; next?: string }
@@ -76,7 +77,7 @@ export function History({
   const [generation, setGeneration] = useState(0)
   const first = useLoad(() => api<Page>(historyUrl), [historyUrl, generation])
   const [removing, setRemoving] = useState(false)
-  const [removed, setRemoved] = useState<number | null>(null)
+  const [removed, setRemoved] = useState<RemovedVersions | null>(null)
   const [older, setOlder] = useState<Page[]>([])
   const [open, setOpen] = useState<Open | null>(null)
   const [finding, setFinding] = useState<string | null>(null)
@@ -370,18 +371,15 @@ export function History({
           )}
         </div>
       )}
-      {removed !== null && (
-        <Notice tone="success">
-          {removed === 0 ? t('knowledge.history.removedNone') : t('knowledge.history.removedCount', { count: removed })}
-        </Notice>
-      )}
+      {removed !== null && <RemovedNotice result={removed} />}
       {removing && (
-        <ConfirmRemoveOld
-          url={historyUrl}
-          doc={current}
-          onRemoved={(n) => {
+        <ConfirmRemoveHistory
+          base={base}
+          path={current.path}
+          version={current.version}
+          onRemoved={(res) => {
             setRemoving(false)
-            setRemoved(n)
+            setRemoved(res)
             reloadHistory()
           }}
           onReload={onReload}
@@ -406,64 +404,6 @@ export function History({
       )}
       {confirmDialog}
     </section>
-  )
-}
-
-function ConfirmRemoveOld({
-  url,
-  doc,
-  onRemoved,
-  onReload,
-  onCancel,
-}: {
-  url: string
-  doc: Doc
-  onRemoved: (count: number) => void
-  onReload: () => void
-  onCancel: () => void
-}) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<unknown>(null)
-  const t = useT()
-  const remove = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api<{ commit: string; removed: number }>(url, {
-        method: 'DELETE',
-        body: { base_version: doc.version },
-      })
-      onRemoved(res.removed)
-    } catch (err) {
-      setError(err)
-      setBusy(false)
-    }
-  }
-  return (
-    <ConfirmDialog
-      open
-      title={t('knowledge.history.removeLabel')}
-      confirmLabel={t('knowledge.history.removeSubmit')}
-      tone="danger"
-      busy={busy}
-      onConfirm={remove}
-      onCancel={onCancel}
-    >
-      <div className="kb-dialog-text">
-        <p>{t('knowledge.history.removeQuestion', { path: doc.path })}</p>
-        <p>{t('knowledge.history.removeForGood')}</p>
-        <p>{t('knowledge.history.removeBackups')}</p>
-        {error !== null && (
-          <Problem
-            error={error}
-            onReload={() => {
-              setError(null)
-              onReload()
-            }}
-          />
-        )}
-      </div>
-    </ConfirmDialog>
   )
 }
 
