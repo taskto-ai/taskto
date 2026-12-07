@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, ws } from '../api'
 import type { ConversationResult, SearchResult } from '../search/Search'
-import { sameSession } from '../session'
+import { sameLogin } from '../session'
 
 type Found = { key: string; same: () => boolean; documents: SearchResult[]; conversations: ConversationResult[] }
 
@@ -23,7 +23,7 @@ export function useMentionSearch(workspace: number, query: string, enabled: bool
   const key = `${workspace}\n${query}`
   useEffect(() => {
     if (!wanted) return
-    const same = sameSession()
+    const same = sameLogin()
     const controller = new AbortController()
     const timer = setTimeout(() => {
       const q = encodeURIComponent(query)

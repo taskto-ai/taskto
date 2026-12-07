@@ -2,6 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import type { AgentChoice } from './agentMention'
@@ -10,6 +11,7 @@ import { Composer } from './Composer'
 afterEach(() => {
   cleanup()
   resetSession()
+  window.localStorage.clear()
   vi.unstubAllGlobals()
 })
 
@@ -185,6 +187,43 @@ test('an answer on screen goes when a newer login of the same account starts', a
   await screen.findByRole('option', { name: /Quarterly plan/ })
   beginSession(1)
   view.rerender(element(BASE, { running: true }))
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+test('an answer on screen goes when another tab records a newer login of the same account', async () => {
+  beginSession(1)
+  rememberLogin(1, 's1', 1)
+  const { box, view, element } = setUp({
+    'GET /api/workspaces/1/search': { body: { results: [doc('Old login only')] } },
+  })
+  type(box, '@old')
+  await screen.findByRole('option', { name: /Old login only/ })
+  rememberLogin(1, 's2', 2)
+  view.rerender(element(BASE, { running: true }))
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(box.value).toBe('@old')
+})
+
+test('an answer held across another tab recording a newer login shows nothing', async () => {
+  beginSession(1)
+  rememberLogin(1, 's1', 1)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const { box, calls } = setUp({
+    'GET /api/workspaces/1/search': async () => {
+      await held
+      return { body: { results: [doc('Old login only')] } }
+    },
+  })
+  type(box, '@old')
+  await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/search?'))).toBe(true))
+  rememberLogin(1, 's2', 2)
+  release()
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 50))
+  })
   expect(screen.queryByRole('listbox')).toBeNull()
 })
 
