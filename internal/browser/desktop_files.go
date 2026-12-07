@@ -278,12 +278,27 @@ func writePreferences(profile *os.Root) error {
 	return atomicWrite(profile, "Default/Preferences", out)
 }
 
+func requireNamed(held *os.Root, p Paths) error {
+	here, err := held.Stat(".")
+	if err != nil {
+		return err
+	}
+	named, err := os.Stat(p.Root)
+	if err != nil || !os.SameFile(here, named) {
+		return errors.New("the browser's folder is no longer the one this node opened: restart the node")
+	}
+	return nil
+}
+
 func (d *DesktopHost) DownloadDir(kind Kind) (string, error) {
 	br, p, err := d.openState(kind)
 	if err != nil {
 		return "", err
 	}
-	br.Close()
+	defer br.Close()
+	if err := requireNamed(br, p); err != nil {
+		return "", err
+	}
 	return filepath.Join(p.Root, "downloads", string(kind)), nil
 }
 

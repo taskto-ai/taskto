@@ -124,6 +124,10 @@ func (d *DesktopHost) prepare(kind Kind) (*os.Root, Paths, error) {
 	if err != nil {
 		return nil, p, err
 	}
+	if err := requireNamed(br, p); err != nil {
+		br.Close()
+		return nil, p, err
+	}
 	if kind == Testing {
 		if err = privateDir(br, "testing"); err == nil {
 			if err = clearProfileLocks(br, "testing"); err == nil {

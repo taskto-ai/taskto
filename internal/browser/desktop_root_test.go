@@ -76,3 +76,31 @@ func TestADirectorySwappedBetweenItsCheckAndItsOpenIsRefused(t *testing.T) {
 		t.Fatal("a directory that was replaced between its check and its open was used")
 	}
 }
+
+func TestAFolderMovedAfterTheNodeOpenedItIsNeverHandedToChrome(t *testing.T) {
+	held, state, moved := swappedStateFixture(t)
+	host := &DesktopHost{State: state, StateRoot: held}
+	if err := os.MkdirAll(filepath.Join(moved, "browser", "testing", "Default"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(moved, "browser"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(state, "browser", "testing", "Default"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(state, "browser", "testing", "Default", "previous-session")
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if br, _, err := host.prepare(Testing); err == nil {
+		br.Close()
+		t.Fatal("a browser was prepared in a folder that the path no longer names")
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Errorf("the folder at the path was changed: %v", err)
+	}
+	if dir, err := host.DownloadDir(Personal); err == nil {
+		t.Errorf("a downloads folder was handed out for a moved state: %s", dir)
+	}
+}

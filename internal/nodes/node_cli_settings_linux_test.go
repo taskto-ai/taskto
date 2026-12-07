@@ -123,3 +123,11 @@ func TestCLISettingsFileMustBeOwnedByTheNodesUser(t *testing.T) {
 		t.Errorf("a file of another user was read as %+v", got)
 	}
 }
+
+func TestTheCLISettingsAreReadFromTheDirectoryThatWasOpened(t *testing.T) {
+	root := swappedSettingsRoot(t, nodeCLISettingsFile, `{"allow_unprompted":true}`, `{"allow_unprompted":false}`)
+	got, err := LoadNodeCLISettings(root)
+	if err != nil || !got.AllowUnprompted {
+		t.Fatalf("the settings came from the directory at the path: %+v %v", got, err)
+	}
+}

@@ -1299,7 +1299,12 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   nothing the node reads or writes there (`TestTheOpenedStateStaysTheDirectoryItWasWhenAFolderAboveIsSwapped`,
   `TestAHostWithAHeldStateIgnoresAFolderSwappedAfterItWasOpened`). What still goes by path:
   Chrome is started with its profile, home and temporary folder named by path (it opens them
-  itself), and the CLI worker keeps its own folder, `<state>/cli`, opening it by path. The file is read once at start, strictly:
+  itself), and the CLI worker keeps its own folder, `<state>/cli`, opening it by path. So that
+  Chrome is never given a path that leads somewhere else than the folder the node prepared, the
+  node checks, before it prepares a profile and before it names the downloads folder, that the
+  path still names the folder it holds, and refuses (restart the node) when it does not
+  (`TestAFolderMovedAfterTheNodeOpenedItIsNeverHandedToChrome`); the instant between that check
+  and Chrome's own open stays. The file is read once at start, strictly:
   a regular file of the person's with mode no wider than 0600, no link (a dangling one included),
   at most 4 KiB, valid UTF-8, one object with only `chrome` (an absolute, clean path) and
   `allow_lan` (`true` or `false`), exact key names, no duplicate keys, no `null`, no trailing data.

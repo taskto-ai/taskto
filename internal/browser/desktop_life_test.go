@@ -153,6 +153,7 @@ func TestAHelperThatIgnoresTermEndsWithTheNodeAfterItsLeaderIsGone(t *testing.T)
 		}
 		return old(pgid, sig)
 	})
+	t.Cleanup(m.Close)
 	if err := m.Start(context.Background(), acct(1), Personal); err != nil {
 		t.Fatal(err)
 	}
