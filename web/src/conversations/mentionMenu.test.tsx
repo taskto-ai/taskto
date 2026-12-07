@@ -318,3 +318,21 @@ test('the documents show while the conversations are still being searched', asyn
   await screen.findByRole('option', { name: 'Launch plan' })
   expect(labels().some((l) => l?.includes('Quarterly plan'))).toBe(true)
 })
+
+test('an option that has the focus is chosen with Enter or Space', async () => {
+  const { box } = setUp(
+    {},
+    {
+      people: [
+        { id: 2, name: 'Bo' },
+        { id: 3, name: 'Bea' },
+      ],
+    },
+  )
+  type(box, '@b')
+  fireEvent.keyDown(screen.getByRole('option', { name: 'Bea' }), { key: ' ' })
+  expect(box.value).toBe('@[Bea](user:3) ')
+  type(box, '@b')
+  fireEvent.keyDown(screen.getByRole('option', { name: 'Bo' }), { key: 'Enter' })
+  expect(box.value).toBe('@[Bo](user:2) ')
+})

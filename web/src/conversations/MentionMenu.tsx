@@ -38,6 +38,11 @@ export function MentionMenu({
                 data-active={n === current || undefined}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onChoose(item)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return
+                  e.preventDefault()
+                  onChoose(item)
+                }}
               >
                 <span className="ui-chat-mention-label">{item.label}</span>
                 {item.detail && <span className="ui-chat-mention-detail">{item.detail}</span>}
