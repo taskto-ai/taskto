@@ -2,10 +2,12 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { Conversation } from '../api'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession, resetSession } from '../session'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { ConversationView } from './ConversationView'
+import { EffortChip } from './EffortChip'
 
 const base = '/api/workspaces/1/conversations/7'
 const other = '/api/workspaces/1/conversations/8'
@@ -222,4 +224,31 @@ test('a change that finishes after the person opened another conversation does n
   expect(patches(calls).every((c) => c.path === base)).toBe(true)
   const button = await chip()
   expect(value(button)).toBe('Effort')
+})
+
+test('a saved effort that another session has since replaced does not stay on the chip', async () => {
+  fakeFetch({
+    [`PATCH ${base}`]: {
+      body: conversation(7, { effort: 'high', updated_at: '2026-12-06T10:05:00Z' }),
+    },
+  })
+  const newer = conversation(7, { effort: 'low', updated_at: '2026-12-06T10:09:00Z' }) as unknown as Conversation
+  render(<EffortChip conversation={newer} url={base} disabled={false} onChanged={() => {}} />)
+  await pick('High')
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20))
+  })
+  expect(value(await chip())).toBe('Low effort')
+})
+
+test('a saved effort stays on the chip until the conversation read is newer than it', async () => {
+  fakeFetch({
+    [`PATCH ${base}`]: {
+      body: conversation(7, { effort: 'high', updated_at: '2026-12-06T10:05:00Z' }),
+    },
+  })
+  const older = conversation(7, { effort: 'low', updated_at: '2026-12-06T10:01:00Z' }) as unknown as Conversation
+  render(<EffortChip conversation={older} url={base} disabled={false} onChanged={() => {}} />)
+  await pick('High')
+  await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('High effort'))
 })

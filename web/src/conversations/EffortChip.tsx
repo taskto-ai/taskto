@@ -29,7 +29,7 @@ export function EffortChip({
   const t = useT()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [confirmed, setConfirmed] = useState<{ value: Effort | null } | null>(null)
+  const [confirmed, setConfirmed] = useState<{ value: Effort | null; at: number } | null>(null)
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -39,7 +39,8 @@ export function EffortChip({
   }, [])
   if (useChanged(`${conversation.effort ?? ''}:${conversation.updated_at}`) && confirmed) setConfirmed(null)
 
-  const current = confirmed ? confirmed.value : (conversation.effort ?? null)
+  const shown = confirmed && Date.parse(conversation.updated_at) <= confirmed.at ? confirmed : null
+  const current = shown ? shown.value : (conversation.effort ?? null)
   const set = async (effort: Effort | null) => {
     if (busy || effort === current) return
     const same = sameLogin()
@@ -48,7 +49,7 @@ export function EffortChip({
     try {
       const reply = await api<Conversation>(url, { method: 'PATCH', body: { effort: effort ?? 'default' } })
       if (!alive.current || !same()) return
-      setConfirmed({ value: reply.effort ?? null })
+      setConfirmed({ value: reply.effort ?? null, at: Date.parse(reply.updated_at) })
       onChanged()
     } catch (e) {
       if (alive.current && same()) setError(errorText(e))

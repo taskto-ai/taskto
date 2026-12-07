@@ -7741,9 +7741,13 @@ A conversation as the API shows it:
   [Permission questions](#permission-questions) and [agent-safety.md](agent-safety.md).
 - `effort`: how hard a model that reasons thinks in this conversation, `"low"`, `"medium"` or
   `"high"`, or `null` (the default: the engine's own). The owner sets it, like the model, and it
-  applies from the next turn; it is read when the turn is admitted, so a change made after that
-  affects only the turn after. It is a model setting, not a permission: it changes nothing a CLI
-  may run, writes no audit event, and is never put in a CLI's environment. For the agent
+  applies from the next turn; it is read when a message is admitted, so a change made after that
+  affects only the turn after. Two limits of that: a CLI worker reads it again when its CLI is
+  started, which is also when an account switch carries a reply on to another account, so a
+  change made in between reaches the rest of that reply; and in the agent runtime a message sent
+  while a reply is still running sets the level the running reply continues with. It is a model
+  setting, not a permission: it changes nothing a CLI may run, writes no audit event, and is
+  never put in a CLI's environment. For the agent
   runtime it is the reasoning effort sent to a provider that accepts one; for Claude Code it is
   the CLI's `--effort` and for Codex `-c model_reasoning_effort`, on a local, a container and a
   paired computer's turn alike. A CLI with no such control (Grok Build, OpenCode) ignores it.

@@ -538,7 +538,18 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
 		}
 	}
+	putBack := func() {
+		if switchTo == nil {
+			return
+		}
+		backCtx, stop := context.WithTimeout(context.WithoutCancel(r.Context()), s.putBackLimit)
+		defer stop()
+		if _, back := rt.SetModel(backCtx, c.agentID, revision, before); back != nil {
+			slog.WarnContext(r.Context(), "conversations: putting back the model after a mention's send failed", "conversation", c.ID, "err", back)
+		}
+	}
 	if in.Effort, err = s.effortNow(ctx, c.ID); err != nil {
+		putBack()
 		serverError(w, r, err)
 		return
 	}
@@ -547,13 +558,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		maybeSent = !definitelyRefused(err)
 		s.settleAdmission(err, admitBy)
-		if switchTo != nil {
-			backCtx, stop := context.WithTimeout(context.WithoutCancel(r.Context()), s.putBackLimit)
-			defer stop()
-			if _, back := rt.SetModel(backCtx, c.agentID, revision, before); back != nil {
-				slog.WarnContext(r.Context(), "conversations: putting back the model after a mention's send failed", "conversation", c.ID, "err", back)
-			}
-		}
+		putBack()
 		conversationError(w, r, c, err)
 		return
 	}

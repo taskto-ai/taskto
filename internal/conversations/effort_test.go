@@ -1,10 +1,12 @@
 package conversations
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 )
 
 func (e *env) effortOf(id int64) *string {
@@ -294,5 +296,34 @@ func TestAServerStartedTurnUsesTheEffortAtItsAdmission(t *testing.T) {
 	}
 	if v := e.effortOf(started.Conversation.ID); v == nil || *v != "low" {
 		t.Fatalf("the row holds %v, want the later change kept for the next turn", v)
+	}
+}
+
+func TestAMentionsModelIsPutBackWhenTheEffortCannotBeRead(t *testing.T) {
+	e := newEnv(t, false)
+	e.svc.admitLimit, e.svc.admitMargin = 50*time.Millisecond, time.Millisecond
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	send := path(ws, fmt.Sprintf("/%d/messages", c.ID))
+	agent := c.agentIDForTest(t, e)
+
+	e.svc.capability = func(conversation, agentConversation int64) string { return "taskto-capability" }
+	e.svc.skillIndex = func(ctx context.Context, workspace, user int64) string {
+		<-ctx.Done()
+		return ""
+	}
+	e.rt.mu.Lock()
+	before := e.rt.models[agent]
+	e.rt.mu.Unlock()
+
+	rec := owner.do(http.MethodPost, send, mention("cli-codex", "default", "hello"))
+	if rec.Code == http.StatusAccepted {
+		t.Fatalf("the send answered %d though its admission time was spent", rec.Code)
+	}
+	e.rt.mu.Lock()
+	got, inputs := e.rt.models[agent], len(e.rt.inputs[agent])
+	e.rt.mu.Unlock()
+	if got != before || inputs != 0 {
+		t.Fatalf("the model is %+v with %d inputs after a send that failed reading the effort, want %+v and none", got, inputs, before)
 	}
 }
