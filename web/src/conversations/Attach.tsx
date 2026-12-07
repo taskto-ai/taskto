@@ -119,10 +119,12 @@ export function useAttachments({
     const { signal } = controller
     const url = (path: string) =>
       `${ws(workspace)}/spaces/${target.id}/docs/${path.split('/').map(encodeURIComponent).join('/')}`
-    let attempted: string | undefined
+    let attempted = item.maybe
     try {
       if (item.maybe) {
-        const found = await api<{ size: number }>(url(item.maybe), { signal }).catch(() => null)
+        const found = await api<{ size: number }>(url(item.maybe), { signal }).catch((e) =>
+          e instanceof ApiError ? null : Promise.reject(e),
+        )
         if (found?.size === item.file.size) {
           patch(item.key, { status: 'done', ref: { space: target.id, path: item.maybe }, error: undefined })
           return
