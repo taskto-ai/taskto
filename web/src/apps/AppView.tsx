@@ -1,7 +1,7 @@
 import { A2uiSurface, type ReactCatalogComponent } from '@a2ui/react/v0_9'
 import { MessageProcessor, STRICT_VALIDATION, type SurfaceModel } from '@a2ui/web_core/v0_9'
 import { setMarkdownRenderer } from '@a2ui/web_core/v0_9/basic_catalog'
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, type AppEffect, type DefinitionNeeds, errorText } from '../api'
 import { t as translate, useT } from '../i18n'
 import { applyUpdate, useUpdatePrompt } from '../pwa/update'
@@ -100,7 +100,7 @@ export function AppView({
     if (refusedAt > 0) errorBox.current?.focus()
   }, [refusedAt])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!section || !error || !refusal.label) return
     return markInvalid(section, refusal.label, errorId)
   }, [section, error, refusal, errorId])
