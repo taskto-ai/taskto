@@ -30,18 +30,24 @@ func New(socketPath string) *Client {
 }
 
 type Input struct {
-	Content        string      `json:"content"`
-	WhenBusy       string      `json:"whenBusy,omitempty"`
-	RequestID      string      `json:"requestId,omitempty"`
-	AdmissionProof string      `json:"admissionProof,omitempty"`
-	Capability     string      `json:"capability,omitempty"`
-	Language       string      `json:"language"`
-	Effort         string      `json:"effort"`
-	Skills         string      `json:"skills"`
-	Entry          *InputEntry `json:"entry,omitempty"`
+	Content        string       `json:"content"`
+	WhenBusy       string       `json:"whenBusy,omitempty"`
+	RequestID      string       `json:"requestId,omitempty"`
+	AdmissionProof string       `json:"admissionProof,omitempty"`
+	Capability     string       `json:"capability,omitempty"`
+	Language       string       `json:"language"`
+	Effort         string       `json:"effort"`
+	Skills         string       `json:"skills"`
+	Entry          *InputEntry  `json:"entry,omitempty"`
+	Images         []InputImage `json:"images,omitempty"`
 
 	ExpectRevision *int64 `json:"expectRevision,omitempty"`
 	AdmitBy        int64  `json:"admitBy,omitempty"`
+}
+
+type InputImage struct {
+	MIME string `json:"mime"`
+	Data []byte `json:"data"`
 }
 
 type InputEntry struct {

@@ -49,6 +49,7 @@ type Model struct {
 	ContextWindow int64  `json:"context_window,omitempty"`
 	MaxTokens     int64  `json:"max_tokens,omitempty"`
 	Reasoning     bool   `json:"reasoning"`
+	Images        bool   `json:"images,omitempty"`
 }
 
 type Account struct {

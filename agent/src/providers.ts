@@ -21,7 +21,14 @@ export type ModelRef = { provider: string; modelId: string }
 
 type KeySource = { file: string } | { env: string }
 
-type ModelConfig = { id: string; name: string; contextWindow: number; maxTokens: number; reasoning: boolean }
+type ModelConfig = {
+  id: string
+  name: string
+  contextWindow: number
+  maxTokens: number
+  reasoning: boolean
+  images: boolean
+}
 
 export type ProviderConfig =
   | { kind: 'script'; id: string; name: string }
@@ -191,7 +198,7 @@ function models(value: unknown, at: string): ModelConfig[] {
   const ids = new Set<string>()
   return value.map((entry, i) => {
     const m = object(entry, `${at}[${i}]`)
-    only(m, ['id', 'name', 'contextWindow', 'maxTokens', 'reasoning'], `${at}[${i}]`)
+    only(m, ['id', 'name', 'contextWindow', 'maxTokens', 'reasoning', 'images'], `${at}[${i}]`)
     const id = optionalString(m.id, `${at}[${i}].id`)
     if (!id) throw new ConfigError(`${at}[${i}].id is required`)
     if (ids.has(id)) throw new ConfigError(`${at}[${i}].id is a duplicate`)
@@ -199,12 +206,16 @@ function models(value: unknown, at: string): ModelConfig[] {
     if (m.reasoning !== undefined && typeof m.reasoning !== 'boolean') {
       throw new ConfigError(`${at}[${i}].reasoning must be a boolean`)
     }
+    if (m.images !== undefined && typeof m.images !== 'boolean') {
+      throw new ConfigError(`${at}[${i}].images must be a boolean`)
+    }
     return {
       id,
       name: optionalString(m.name, `${at}[${i}].name`) ?? id,
       contextWindow: positiveInt(m.contextWindow, `${at}[${i}].contextWindow`) ?? 128_000,
       maxTokens: positiveInt(m.maxTokens, `${at}[${i}].maxTokens`) ?? 8_192,
       reasoning: m.reasoning === true,
+      images: m.images === true,
     }
   })
 }
@@ -365,7 +376,7 @@ export function installProviders(
       provider: p.id,
       baseUrl: p.baseUrl,
       reasoning: m.reasoning,
-      input: ['text'],
+      input: m.images ? ['text', 'image'] : ['text'],
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: m.contextWindow,
       maxTokens: m.maxTokens,

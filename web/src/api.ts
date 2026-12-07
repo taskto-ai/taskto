@@ -885,6 +885,7 @@ export type Model = {
   max_tokens?: number
   reasoning?: boolean
   effort?: boolean
+  images?: boolean
 }
 
 export type ProviderAccount = {
@@ -901,7 +902,13 @@ export type ProviderAccount = {
   updated_at: string
 }
 
-export type ListedModel = { id: string; name: string; context_window?: number; max_tokens?: number }
+export type ListedModel = {
+  id: string
+  name: string
+  context_window?: number
+  max_tokens?: number
+  images?: boolean
+}
 
 export type ProviderModelList = { models: ListedModel[]; fetched_at?: string }
 

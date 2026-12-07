@@ -24,7 +24,7 @@ const key = 'fake-provider-key-for-tests'
 const catalogue: ProviderModelList = {
   models: [
     { id: 'alpha/small', name: 'alpha/small' },
-    { id: 'zeta/big', name: 'Zeta: Big', context_window: 200000, max_tokens: 32768 },
+    { id: 'zeta/big', name: 'Zeta: Big', context_window: 200000, max_tokens: 32768, images: true },
   ],
 }
 
@@ -82,7 +82,7 @@ test('a new account finds its endpoint’s models, and a ticked one is saved wit
   await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/me/providers')).toBe(true))
   const created = calls.find((c) => c.method === 'POST' && c.path === '/api/me/providers')
   expect(created?.body).toMatchObject({
-    models: [{ id: 'zeta/big', name: 'Zeta: Big', context_window: 200000, max_tokens: 32768 }],
+    models: [{ id: 'zeta/big', name: 'Zeta: Big', context_window: 200000, max_tokens: 32768, images: true }],
   })
 })
 

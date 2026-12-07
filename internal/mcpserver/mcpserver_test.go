@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/integrations"
+	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/skills"
 )
@@ -37,6 +38,7 @@ const (
 type fixture struct {
 	db             *sql.DB
 	tools          *agenttools.Service
+	kb             *knowledge.Store
 	wsA, wsB       int64
 	userA, userB   int64
 	spaceA, spaceB int64
@@ -99,8 +101,9 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.kb = knowledge.New(t.TempDir(), knowledge.Options{})
 	f.tools = agenttools.New(agenttools.Options{
-		DB: sqlDB, Access: spaces, Boards: boards.New(sqlDB, spaces), Apps: apps.New(sqlDB, spaces),
+		DB: sqlDB, Access: spaces, Knowledge: f.kb, Boards: boards.New(sqlDB, spaces), Apps: apps.New(sqlDB, spaces),
 		Integrations: integrations.NewStore(sqlDB, key), Skills: skills.New(sqlDB, spaces),
 	})
 	accounts := auth.New(sqlDB, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}})

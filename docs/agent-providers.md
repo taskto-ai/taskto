@@ -56,7 +56,7 @@ Ollama, vLLM, SGLang, llama.cpp, LM Studio, LiteLLM and other gateways. It uses 
 |---|---|---|
 | `baseUrl` | required | `http` or `https` URL up to the version path, such as `http://127.0.0.1:11434/v1`. No credentials in it. A provider with an `apiKey` needs `https`, unless the host is this machine (`localhost`, `127.x.x.x`, `[::1]`), so a key never crosses the network in cleartext. |
 | `apiKey` | optional | Where the key is: `{ "file": "/absolute/path" }` or `{ "env": "VAR_NAME" }`. Never the key itself. Leave it out for a server without auth. |
-| `models` | required | Non-empty list of `{ id, name?, contextWindow?, maxTokens?, reasoning? }`. `id` is what the server calls the model. Defaults: `contextWindow` 128000, `maxTokens` 8192, `reasoning` false. |
+| `models` | required | Non-empty list of `{ id, name?, contextWindow?, maxTokens?, reasoning?, images? }`. `id` is what the server calls the model. Defaults: `contextWindow` 128000, `maxTokens` 8192, `reasoning` false, `images` false (true: the model takes images, so a chat message's attached pictures reach it, [chat-attachments.md](chat-attachments.md#images-the-agent-sees)). |
 | `compat` | optional | pi-ai's `OpenAICompletionsCompat` flags for a server's quirks (see pi-ai's README). The sidecar starts from `supportsDeveloperRole: false` and `supportsReasoningEffort: false`, which suit local servers; set them to `true` for a server that supports them. |
 | `egress` | optional | Where its requests may connect: a non-empty list of `"public"`, host names, IP addresses and CIDR prefixes, as in the server's egress policies ([install.md](install.md#where-provider-accounts-may-connect)). Left out, anywhere. The server writes each account's from its policy. |
 

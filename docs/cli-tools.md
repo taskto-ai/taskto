@@ -151,6 +151,8 @@ cover taskto's tools, with no setting of their own:
   other tool (`write_doc`, `create_card`, `browser_open`, …) asks the owner, with the tool and
   its arguments.
 - **`allow_all`**: nothing asks.
+- `read_doc` on an image returns it as an MCP `image` content beside a text content of its details
+  ([agent-tools.md](agent-tools.md#images-from-tools)); it is how a CLI turn sees a picture the user attached.
 - `list_skills` and `read_skill` are read-only, so they run without asking. A skill's text is
   advice in the prompt and changes none of these prompts ([skills.md](skills.md#what-a-skill-is-not)).
 - The worker recognises a read-only taskto tool by the names the server put in the spec, in each

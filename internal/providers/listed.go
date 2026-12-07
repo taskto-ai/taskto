@@ -21,6 +21,7 @@ type ListedModel struct {
 	Name          string `json:"name"`
 	ContextWindow int64  `json:"context_window,omitempty"`
 	MaxTokens     int64  `json:"max_tokens,omitempty"`
+	Images        bool   `json:"images,omitempty"`
 }
 
 type ModelList struct {
@@ -36,6 +37,9 @@ type listedEntry struct {
 	TopProvider   *struct {
 		MaxCompletionTokens float64 `json:"max_completion_tokens"`
 	} `json:"top_provider"`
+	Architecture *struct {
+		InputModalities []string `json:"input_modalities"`
+	} `json:"architecture"`
 }
 
 func listedModels(data []json.RawMessage) []ListedModel {
@@ -63,6 +67,9 @@ func listedModels(data []json.RawMessage) []ListedModel {
 		}
 		if e.TopProvider != nil {
 			m.MaxTokens = count(e.TopProvider.MaxCompletionTokens)
+		}
+		if e.Architecture != nil {
+			m.Images = slices.Contains(e.Architecture.InputModalities, "image")
 		}
 		out = append(out, m)
 	}
@@ -180,7 +187,7 @@ func withListed(models []Model, listed []ListedModel) []Model {
 	}
 	for _, m := range listed {
 		if !have[m.ID] {
-			out = append(out, Model{ID: m.ID, Name: m.Name, ContextWindow: m.ContextWindow, MaxTokens: m.MaxTokens})
+			out = append(out, Model{ID: m.ID, Name: m.Name, ContextWindow: m.ContextWindow, MaxTokens: m.MaxTokens, Images: m.Images})
 		}
 	}
 	return out

@@ -160,6 +160,48 @@ describe('a tool call', () => {
     expect(seen).toEqual([{ path: '/tools/list_spaces', auth: 'Bearer cap-123', body: '{}' }])
   })
 
+  it('returns an image the server sends as an image part, with its details as text', async () => {
+    const data = Buffer.from('\x89PNG\r\n\x1a\n', 'latin1').toString('base64')
+    handler = (_req, res) => {
+      res
+        .writeHead(200, { 'Content-Type': 'application/vnd.taskto.image+json' })
+        .end(JSON.stringify({ meta: { path: 'a.png', size: 8 }, image: { mime: 'image/png', data } }))
+    }
+    const result = await run('read_doc', { space_id: 1, path: 'a.png' }, 'cap-123')
+    expect(result.isError).toBeUndefined()
+    expect(result.output).toEqual([
+      { type: 'text', text: '{"path":"a.png","size":8}' },
+      { type: 'image', data, mimeType: 'image/png' },
+    ])
+  })
+
+  it('takes an image reply of several MiB but still refuses a long text reply', async () => {
+    const data = Buffer.alloc(4 << 20, 1).toString('base64')
+    handler = (_req, res) => {
+      res
+        .writeHead(200, { 'Content-Type': 'application/vnd.taskto.image+json' })
+        .end(JSON.stringify({ meta: {}, image: { mime: 'image/jpeg', data } }))
+    }
+    const image = await run('read_doc', { space_id: 1, path: 'a.jpg' }, 'cap-123')
+    expect(image.output[1]).toMatchObject({ type: 'image', mimeType: 'image/jpeg' })
+    handler = (_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(`"${'x'.repeat(200 << 10)}"`)
+    }
+    const text = await run('read_doc', { space_id: 1, path: 'a.md' }, 'cap-123')
+    expect(text.isError).toBe(true)
+  })
+
+  it('refuses an image reply of a type the models do not take', async () => {
+    handler = (_req, res) => {
+      res
+        .writeHead(200, { 'Content-Type': 'application/vnd.taskto.image+json' })
+        .end(JSON.stringify({ meta: {}, image: { mime: 'image/svg+xml', data: 'PHN2Zy8+' } }))
+    }
+    const result = await run('read_doc', { space_id: 1, path: 'a.png' }, 'cap-123')
+    expect(result.isError).toBe(true)
+    expect(result.output).toHaveLength(1)
+  })
+
   it('tells the model to wait for the next message while the conversation has no capability', async () => {
     handler = () => {
       throw new Error('the server must not be called without a capability')

@@ -536,6 +536,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if s.capability != nil {
 		in.Capability = s.capability(c.ID, c.agentID)
 	}
+	in.Images = s.attachedImages(ctx, principalOf(r, c), model, req.Attachments)
 	in.ExpectRevision = &revision
 	if err := s.ensureUsageMark(ctx, rt, c.ID, c.agentID); err != nil {
 		conversationError(w, r, c, err)

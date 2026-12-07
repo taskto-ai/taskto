@@ -238,6 +238,9 @@ func (s *Service) readDoc(ctx context.Context, c *call, args json.RawMessage) (a
 	if err != nil {
 		return nil, err
 	}
+	if imageName(a.Path) {
+		return s.readImage(ctx, sp, a.Path, a.At)
+	}
 	doc, err := s.o.Knowledge.ReadText(ctx, sp, a.Path, a.At, maxTextFile)
 	if err != nil {
 		return nil, err

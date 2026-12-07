@@ -1239,6 +1239,7 @@ export type ProvidersListedModel = {
   name: string
   context_window?: number
   max_tokens?: number
+  images?: boolean
 }
 
 export type ProvidersModelChoice = {
@@ -1247,6 +1248,7 @@ export type ProvidersModelChoice = {
   context_window?: number
   reasoning?: boolean
   effort?: boolean
+  images?: boolean
 }
 
 export type PublicFormList = {

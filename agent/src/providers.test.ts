@@ -73,7 +73,9 @@ describe('parseConfig', () => {
       id: 'local',
       name: 'local',
       baseUrl: 'http://localhost:11434/v1',
-      models: [{ id: 'llama', name: 'llama', contextWindow: 128_000, maxTokens: 8_192, reasoning: false }],
+      models: [
+        { id: 'llama', name: 'llama', contextWindow: 128_000, maxTokens: 8_192, reasoning: false, images: false },
+      ],
     })
   })
 
@@ -145,6 +147,7 @@ describe('parseConfig', () => {
     [{ models: [{ id: 'a', contextWindow: 0 }] }, 'contextWindow must be a positive integer'],
     [{ models: [{ id: 'a', maxTokens: 1.5 }] }, 'maxTokens must be a positive integer'],
     [{ models: [{ id: 'a', reasoning: 'yes' }] }, 'reasoning must be a boolean'],
+    [{ models: [{ id: 'a', images: 'yes' }] }, 'images must be a boolean'],
     [{ models: [{ id: 'a', extra: 1 }] }, 'providers[0].models[0] has an unknown field "extra"'],
     [{ compat: { notASetting: true } }, 'providers[0].compat has an unknown field "notASetting"'],
     [{ egress: [] }, 'providers[0].egress must be a non-empty array of entries'],
@@ -292,6 +295,14 @@ describe('installProviders and redact', () => {
     const compat = (id: string) => (models.getModel(id, 'llama') as { compat?: Record<string, unknown> }).compat
     expect(compat('plain')).toMatchObject({ supportsDeveloperRole: false, supportsReasoningEffort: false })
     expect(compat('chatty')).toMatchObject({ supportsDeveloperRole: true, supportsReasoningEffort: false })
+  })
+
+  it('gives a model image input only when the config says it takes images', () => {
+    const models = createModels()
+    installProviders(models, config(compatible({ models: [{ id: 'text' }, { id: 'vision', images: true }] })))
+    const input = (id: string) => (models.getModel('local', id) as { input?: string[] }).input
+    expect(input('text')).toEqual(['text'])
+    expect(input('vision')).toEqual(['text', 'image'])
   })
 
   it('refuses an empty config', () => {
