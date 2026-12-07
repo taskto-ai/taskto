@@ -36,20 +36,22 @@ function loadProviders(workspace: number): Promise<SSOProviderList> {
 
 export function SignInProviders({
   workspace,
+  saves,
   locked,
   onBusy,
 }: {
   workspace: number
+  saves: number
   locked: boolean
   onBusy: (busy: boolean) => void
 }) {
   const t = useT()
-  const loaded = useLoad(() => loadProviders(workspace), [workspace])
-  const [changed, setChanged] = useState<{ workspace: number; list: SSOProviderList } | null>(null)
+  const loaded = useLoad(() => loadProviders(workspace), [workspace, saves])
+  const [changed, setChanged] = useState<{ workspace: number; saves: number; list: SSOProviderList } | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const closed = useRef<string | null>(null)
-  const list = changed?.workspace === workspace ? changed.list : loaded.data
+  const list = changed?.workspace === workspace && changed.saves === saves ? changed.list : loaded.data
 
   useLayoutEffect(() => {
     if (editing !== null || closed.current === null) return
@@ -66,7 +68,7 @@ export function SignInProviders({
     setEditing(null)
   }
   const done = (id: string, answer: SSOProviderList) => {
-    setChanged({ workspace, list: answer })
+    setChanged({ workspace, saves, list: answer })
     close(id)
   }
   const pinned = list?.pinned_by ?? ''
@@ -90,6 +92,11 @@ export function SignInProviders({
         </div>
         <p className="settings-muted">{t('settings.server.providers.intro')}</p>
         <Alert error={loaded.error} />
+        {loaded.error && (
+          <Button size="sm" onClick={loaded.reload}>
+            {t('app.tryAgain')}
+          </Button>
+        )}
         {list === undefined && !loaded.error && <Loading lines={2} />}
         {list && pinned !== '' && (
           <Notice tone="neutral">
@@ -107,6 +114,7 @@ export function SignInProviders({
           <ProviderForm
             key="add"
             workspace={workspace}
+            taken={list?.providers.map((p) => p.id) ?? []}
             onBusy={onBusy}
             onDone={(answer, id) => done(id, answer)}
             onCancel={() => close('')}
@@ -253,12 +261,14 @@ function useProviderSend(
 function ProviderForm({
   workspace,
   existing,
+  taken = [],
   onBusy,
   onDone,
   onCancel,
 }: {
   workspace: number
   existing?: SSOProviderInfo
+  taken?: string[]
   onBusy: (busy: boolean) => void
   onDone: (list: SSOProviderList, id: string) => void
   onCancel: () => void
@@ -271,7 +281,8 @@ function ProviderForm({
   const [issuer, setIssuer] = useState(existing?.issuer ?? '')
   const [clientId, setClientId] = useState(existing?.client_id ?? '')
   const [secret, setSecret] = useState('')
-  const [scopes, setScopes] = useState(existing?.scopes.join(' ') ?? '')
+  const savedScopes = existing?.scopes.join(' ') ?? ''
+  const [scopes, setScopes] = useState(savedScopes)
   const [trustEmail, setTrustEmail] = useState(existing?.trust_email ?? false)
   const sending = useProviderSend(workspace, onBusy, onDone)
 
@@ -280,6 +291,8 @@ function ProviderForm({
   }, [])
 
   const target = existing?.id ?? id.trim()
+  const scopeList = existing && scopes === savedScopes ? existing.scopes : splitScopes(scopes)
+  const idTaken = !existing && taken.includes(target)
   const secretNeeded =
     existing?.client_secret !== 'set' || issuer.trim() !== existing.issuer || clientId.trim() !== existing.client_id
   const edited =
@@ -288,10 +301,13 @@ function ProviderForm({
     name.trim() !== existing.name ||
     issuer.trim() !== existing.issuer ||
     clientId.trim() !== existing.client_id ||
-    splitScopes(scopes).join(' ') !== existing.scopes.join(' ') ||
+    scopeList.join(' ') !== savedScopes ||
     trustEmail !== existing.trust_email
   const filled =
-    name.trim() !== '' && issuer.trim() !== '' && clientId.trim() !== '' && (existing || ID_PATTERN.test(target))
+    name.trim() !== '' &&
+    issuer.trim() !== '' &&
+    clientId.trim() !== '' &&
+    (existing || (ID_PATTERN.test(target) && !idTaken))
   const ready = Boolean(filled) && reauth.ready && edited && (!secretNeeded || secret !== '')
 
   const submit = (e: FormEvent) => {
@@ -307,7 +323,7 @@ function ProviderForm({
       trust_email: trustEmail,
       password,
       ...(code ? { code } : {}),
-      ...(splitScopes(scopes).length > 0 ? { scopes: splitScopes(scopes) } : {}),
+      ...(scopeList.length > 0 ? { scopes: scopeList } : {}),
       ...(sent !== '' ? { client_secret: sent } : {}),
     }
     void sending.send(target, 'PUT', body)
@@ -316,7 +332,11 @@ function ProviderForm({
   return (
     <form ref={form} className="server-edit server-provider-form" onSubmit={submit} noValidate>
       {!existing && (
-        <Field label={t('settings.server.providers.id')} hint={t('settings.server.providers.idHint')}>
+        <Field
+          label={t('settings.server.providers.id')}
+          hint={t('settings.server.providers.idHint')}
+          error={idTaken ? t('settings.server.providers.idTaken') : undefined}
+        >
           <Input
             value={id}
             onChange={(e) => setId(e.target.value)}

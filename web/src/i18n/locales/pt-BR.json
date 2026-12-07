@@ -3575,7 +3575,8 @@
         "secretKept": "Deixe vazio para manter o segredo salvo. Digitar um o substitui.",
         "scopes": "Escopos",
         "scopesHint": "Separados por espaço. Vazio significa openid, email e profile.",
-        "trustEmail": "Confiar no e-mail que o provedor informa"
+        "trustEmail": "Confiar no e-mail que o provedor informa",
+        "idTaken": "Esse nome curto já é usado por outro provedor."
       }
     }
   },

@@ -3550,7 +3550,8 @@
         "secretKept": "Leave empty to keep the saved secret. Typing one replaces it.",
         "scopes": "Scopes",
         "scopesHint": "Separated by spaces. Empty means openid, email and profile.",
-        "trustEmail": "Trust the email address the provider reports"
+        "trustEmail": "Trust the email address the provider reports",
+        "idTaken": "That short name is already used by another provider."
       }
     }
   },

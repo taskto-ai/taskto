@@ -227,6 +227,7 @@ export function SettingEditor({
     const checked = clear ? forClear : forSave
     if (proxies && !checked) {
       setFailure(null)
+      setPhrase('')
       await proxy.run(clear ? '' : typed, clear)
       return
     }
@@ -323,7 +324,7 @@ export function SettingEditor({
           }
           const next = failureOf(e)
           if (next.code === 'server_setting_confirmation') {
-            if (next.reason === 'phrase') setAskPhrase(true)
+            if (next.reason === 'phrase' && (!proxies || shown?.preview.widens)) setAskPhrase(true)
             else proxy.forget()
           }
           setFailure(next)
@@ -360,7 +361,7 @@ export function SettingEditor({
   const saveLabel = proxies && !forSave ? 'settings.server.proxies.check' : 'settings.server.save'
   const clearLabel = members.some((m) => m.secret && clearable(m))
     ? 'settings.server.clearSecret'
-    : gallery
+    : gallery && members.some((m) => m.name === 'app_gallery_url')
       ? 'settings.server.gallery.off'
       : proxies && forClear
         ? 'settings.server.proxies.confirmDefault'
@@ -379,7 +380,9 @@ export function SettingEditor({
             error={errorAt(m)}
             frozen={frozen}
             onChange={(value) => {
-              if (!inflight.current) setDrafts((was) => ({ ...was, [m.name]: value }))
+              if (inflight.current) return
+              if (proxies && m === s) proxy.forget()
+              setDrafts((was) => ({ ...was, [m.name]: value }))
             }}
           />
         ))}
