@@ -4110,6 +4110,9 @@
       "signInLink": "Sign in to {cli}",
       "reconnectLink": "Sign in to {cli} again",
       "noMatch": "No model matches your search.",
+      "listedMark": "From the endpoint",
+      "listedMore_one": "{count} more match: narrow your search to see it",
+      "listedMore_other": "{count} more matches: narrow your search to see them",
       "found_one": "{count} model found",
       "found_other": "{count} models found"
     },
