@@ -119,7 +119,8 @@ const pick = async (name: string) => {
 }
 
 test('with no finished turn there is no meter', async () => {
-  const { calls } = setup({ provider: 'script', model_id: 'big' }, [])
+  const { calls, streams } = setup({ provider: 'script', model_id: 'big' }, [])
+  await opened(streams)
   await screen.findByRole('button', { name: /^Model:/ })
   await waitFor(() => expect(entriesReads(calls)).toBeGreaterThan(0))
   expect(noMeter()).toBeNull()
@@ -333,8 +334,8 @@ test('a read that fails keeps the last figure, and a reply that lists no turn do
   expect(noMeter()?.textContent).toBe('50%')
 })
 
-const direct = (id: number, over: Partial<Parameters<typeof ContextMeter>[0]> = {}) => (
-  <ContextMeter base={base(id)} running={false} lastEntry={1} engine="pi" window={200_000} {...over} />
+const direct = (id: number, turns: TurnMetrics[], over: Partial<Parameters<typeof ContextMeter>[0]> = {}) => (
+  <ContextMeter base={base(id)} turns={turns} engine="pi" window={200_000} {...over} />
 )
 
 const held = () => {
@@ -345,41 +346,20 @@ const held = () => {
   return { wait, release }
 }
 
-test('a late reply of the conversation before does not replace the figure of the one now open', async () => {
-  const before = held()
-  fakeFetch({
-    [`GET ${base(7)}/entries`]: async () => {
-      await before.wait
-      return { body: { entries: [], turns: [turn(150_000)] } }
-    },
-    [`GET ${base(8)}/entries`]: { body: { entries: [], turns: [turn(20_000)] } },
-  })
-  const { rerender } = render(direct(7))
-  rerender(direct(8))
-  expect((await meter()).textContent).toBe('10%')
-  await act(async () => {
-    before.release()
-    await before.wait
-  })
-  await new Promise((r) => setTimeout(r, 20))
-  expect(noMeter()?.textContent).toBe('10%')
+test('another conversation never shows the figure of the one before while its own is not read', async () => {
+  const { rerender } = render(direct(7, [turn(150_000)]))
+  expect((await meter()).textContent).toBe('75%')
+  rerender(direct(8, []))
+  expect(noMeter()).toBeNull()
+  rerender(direct(8, [turn(20_000)]))
+  await waitFor(() => expect(noMeter()?.textContent).toBe('10%'))
 })
 
-test('another conversation never shows the figure of the one before while its own is not read', async () => {
-  const next = held()
-  fakeFetch({
-    [`GET ${base(7)}/entries`]: { body: { entries: [], turns: [turn(150_000)] } },
-    [`GET ${base(8)}/entries`]: async () => {
-      await next.wait
-      return { body: { entries: [], turns: [turn(20_000)] } }
-    },
-  })
-  const { rerender } = render(direct(7))
-  expect((await meter()).textContent).toBe('75%')
-  rerender(direct(8))
-  expect(noMeter()).toBeNull()
-  await act(async () => next.release())
-  await waitFor(() => expect(noMeter()?.textContent).toBe('10%'))
+test('the meter reads no turns of its own: one read of the entries serves the footer and the meter', async () => {
+  const { calls, streams } = setup({ provider: 'script', model_id: 'big' }, [turn(40_000)])
+  await opened(streams)
+  expect((await meter()).textContent).toBe('20%')
+  expect(entriesReads(calls)).toBe(1)
 })
 
 test('while a conversation’s model is not read yet there is no meter, not the one before’s', async () => {
@@ -403,13 +383,12 @@ test('while a conversation’s model is not read yet there is no meter, not the 
   await waitFor(() => expect(noMeter()?.textContent).toBe('40%'))
 })
 
-test('a shared viewer has no chat box, so no meter and no read of turns', async () => {
-  const { calls } = setup({ provider: 'script', model_id: 'big' }, [turn(40_000)], {}, 'viewer')
+test('a shared viewer has no chat box, so no meter', async () => {
+  setup({ provider: 'script', model_id: 'big' }, [turn(40_000)], {}, 'viewer')
   await screen.findByText(/shared/i)
   await new Promise((r) => setTimeout(r, 20))
   expect(noMeter()).toBeNull()
   expect(screen.queryByRole('button', { name: /^Model:/ })).toBeNull()
-  expect(entriesReads(calls)).toBe(0)
 })
 
 test('in Portuguese the figures use the language’s separators', async () => {

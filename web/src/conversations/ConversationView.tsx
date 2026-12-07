@@ -401,8 +401,7 @@ export function ConversationView({
               model ? (
                 <ContextMeter
                   base={base}
-                  running={running}
-                  lastEntry={lastEntry}
+                  turns={turns}
                   engine={engineOfLastTurn(messages, running)}
                   window={contextWindowOf(providers.data, model)}
                 />

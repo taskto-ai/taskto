@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { api, type CliName } from '../api'
+import { useState } from 'react'
+import type { CliName } from '../api'
 import { useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Tooltip } from '../ui/Tooltip'
 import './ContextMeter.css'
 import type { ModelProvider, ModelRef } from './ModelPicker'
-import { type ChatMessage, type LastCall, mergeTurns, parseTurns, type TurnMetrics } from './transcript'
+import type { ChatMessage, LastCall, TurnMetrics } from './transcript'
 
 export type Engine = CliName | 'pi'
 
@@ -49,45 +49,30 @@ export function engineOfLastTurn(messages: ChatMessage[], running: boolean): Eng
   return turn.flatMap((m) => m.tools).find((tool) => tool.cli)?.cli ?? 'pi'
 }
 
-function useLatestTurn(base: string, settledAt: number | null, engine: Engine | null) {
+function useLatestTurn(base: string, turns: TurnMetrics[], engine: Engine | null) {
   const [kept, setKept] = useState<{ base: string; turn: TurnMetrics; engine: Engine | null } | null>(null)
-  const current = useRef(engine)
-  useEffect(() => {
-    current.current = engine
-  })
-  useEffect(() => {
-    if (settledAt === null) return
-    let live = true
-    api<{ turns?: unknown }>(`${base}/entries`).then(
-      (page) => {
-        const turn = mergeTurns([], parseTurns(page?.turns)).at(-1)
-        if (live && turn) setKept({ base, turn, engine: current.current })
-      },
-      () => {},
-    )
-    return () => {
-      live = false
-    }
-  }, [base, settledAt])
-  return kept?.base === base ? kept : null
+  const latest = turns.at(-1)
+  const sameBase = kept?.base === base
+  if (latest && (!sameBase || kept.turn !== latest || (kept.engine === null && engine !== null))) {
+    setKept({ base, turn: latest, engine })
+  }
+  return sameBase ? kept : null
 }
 
 export function ContextMeter({
   base,
-  running,
-  lastEntry,
+  turns,
   engine,
   window,
 }: {
   base: string
-  running: boolean
-  lastEntry: number | undefined
+  turns: TurnMetrics[]
   engine: Engine | null
   window: number | undefined
 }) {
   const t = useT()
   const f = useFormat()
-  const kept = useLatestTurn(base, running ? null : (lastEntry ?? 0), engine)
+  const kept = useLatestTurn(base, turns, engine)
   const turn = kept?.turn
   const counted = turn ? contextTokens(turn.last_call, kept.engine) : null
   if (!turn || counted === null || window === undefined) return null
