@@ -130,7 +130,7 @@ func startRun(t *testing.T, cfg config.Config) (addr string, stop func() error) 
 	case err := <-done:
 		cancel()
 		t.Fatalf("run returned before listening: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		cancel()
 		t.Fatal("run didn't start listening")
 	}
@@ -270,7 +270,7 @@ func TestRunFailsFastWithoutTheAgentRuntime(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("run = %v, want an error containing %q", err, tt.wantErr)
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(loadWait):
 				t.Fatal("run didn't fail fast")
 			}
 		})

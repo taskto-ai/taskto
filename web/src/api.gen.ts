@@ -661,6 +661,7 @@ export type BrowserState = {
   stops_at?: string
   tabs?: BrowserTab[]
   reason?: string
+  detail?: string
 }
 
 export type BrowserStatus = {
@@ -1427,6 +1428,12 @@ export type ServerSettings = {
   settings: ServersettingsSetting[]
 }
 
+export type ServerSettingsImpact = {
+  settings: ServersettingsResolvedSetting[]
+  over: ServersettingsOverCount[]
+  receipts: ServersettingsReceipt[]
+}
+
 export type ServerSettingsProxyPreview = {
   peer: string
   address: string
@@ -1435,6 +1442,13 @@ export type ServerSettingsProxyPreview = {
   current_address: string
   widens: boolean
   phrase: string
+}
+
+export type ServersettingsOverCount = {
+  setting: string
+  unit: string
+  count: number
+  of: number
 }
 
 export type ServersettingsProviderInfo = {
@@ -1447,6 +1461,17 @@ export type ServersettingsProviderInfo = {
   client_secret: string
   callback_url: string
   active: boolean
+}
+
+export type ServersettingsReceipt = {
+  setting: string
+  count: number
+  receipt: string
+}
+
+export type ServersettingsResolvedSetting = {
+  name: string
+  value: string
 }
 
 export type ServersettingsSetting = {
@@ -1462,6 +1487,7 @@ export type ServersettingsSetting = {
   restart_required: boolean
   pending_restart: boolean
   saved_ignored: boolean
+  guarded: boolean
 }
 
 export type ShapesShape = {

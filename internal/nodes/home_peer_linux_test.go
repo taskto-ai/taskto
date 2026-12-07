@@ -38,6 +38,12 @@ func TestTheHomeRouteReadsThePeerUIDOfARealUnixSocketAndAdmitsOnlyTheGrantsUID(t
 	if status := readStatus(t, c); status != int(homeStatusOff) {
 		t.Fatalf("a grant for another uid admitted this one: %d", status)
 	}
+	if own == 0 {
+		if _, err := e.s.HomeRenew(t.Context(), 1, node, own); err == nil {
+			t.Fatal("a grant for uid 0 was issued")
+		}
+		t.Skip("a peer of uid 0 is never admitted, so the admission half needs an unprivileged user")
+	}
 	mine, err := e.s.HomeRenew(t.Context(), 1, node, own)
 	if err != nil {
 		t.Fatal(err)

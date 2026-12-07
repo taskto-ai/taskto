@@ -64,9 +64,9 @@ func publishRecord(req helperRequest) error {
 	return createExclusive(req.Record, []byte(boot+" "+strconv.Itoa(pid)+" "+start+"\n"))
 }
 
-func waitGroupGone(pgid int, limit time.Duration) bool {
+func (w *Worker) waitGroupGone(pgid int, limit time.Duration) bool {
 	deadline := time.Now().Add(limit)
-	for groupExistsNow(pgid) {
+	for w.groupAlive(pgid) {
 		if time.Now().After(deadline) {
 			return false
 		}
@@ -75,7 +75,32 @@ func waitGroupGone(pgid int, limit time.Duration) bool {
 	return true
 }
 
-var groupExistsNow = groupExists
+type groupChecker func(int) bool
+
+func (w *Worker) setGroupCheck(check groupChecker) groupChecker {
+	var next *groupChecker
+	if check != nil {
+		next = &check
+	}
+	if old := w.groupCheck.Swap(next); old != nil {
+		return *old
+	}
+	return nil
+}
+
+func (w *Worker) groupAlive(pgid int) bool {
+	if check := w.groupCheck.Load(); check != nil {
+		return (*check)(pgid)
+	}
+	return groupExists(pgid)
+}
+
+func (w *Worker) groupHeld(t *Turn) bool {
+	t.mu.Lock()
+	pgid, released := t.pgid, t.released
+	t.mu.Unlock()
+	return !released && pgid > 1 && w.groupAlive(pgid)
+}
 
 func (w *Worker) dropRecord(t *Turn, record string, pgid int) {
 	if gone, _ := w.removeRecord(record, pgid); gone {
@@ -139,7 +164,7 @@ func (w *Worker) removeRecord(record string, pgid int) (groupGone, removed bool)
 	if !ok {
 		return false, false
 	}
-	if !waitGroupGone(pgid, recordWait) {
+	if !w.waitGroupGone(pgid, recordWait) {
 		slog.Error("cliworker: a CLI's process group outlived its run; its record stays for the next start", "record", filepath.Base(record))
 		return false, false
 	}
@@ -159,7 +184,7 @@ func (w *Worker) forgetAfterKeep(id string, t *Turn) {
 		if w.turns[id] != t {
 			return
 		}
-		if w.node != nil && t.groupHeld() {
+		if w.node != nil && w.groupHeld(t) {
 			w.forgetAfterKeep(id, t)
 			return
 		}
@@ -194,7 +219,7 @@ func (w *Worker) sweepNodeRecords() error {
 		if err := signalGroup(pgid, sigKill); err != nil {
 			return fmt.Errorf("cliworker: stopping what an earlier worker left running: %w", err)
 		}
-		if !waitGroupGone(pgid, recordWait) {
+		if !w.waitGroupGone(pgid, recordWait) {
 			return errors.New("cliworker: a CLI an earlier worker left running did not stop")
 		}
 		_ = os.Remove(rec)

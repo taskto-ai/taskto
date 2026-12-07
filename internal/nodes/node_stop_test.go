@@ -310,7 +310,9 @@ func TestTheNodeReportsStoppedOnlyAfterAWriteThatHadBegunIsDone(t *testing.T) {
 	link := r.nodeLink()
 	reached := make(chan struct{})
 	release := make(chan struct{})
-	var once sync.Once
+	var once, releaseOnce sync.Once
+	letGo := func() { releaseOnce.Do(func() { close(release) }) }
+	defer letGo()
 	writePauseForTest = func(kind byte) {
 		if kind != frameRequest {
 			return
@@ -335,7 +337,7 @@ func TestTheNodeReportsStoppedOnlyAfterAWriteThatHadBegunIsDone(t *testing.T) {
 	}
 	r.harness.send(frameStop, stopRevoked, nil)
 	wantNotStopped(t, link, 300*time.Millisecond)
-	close(release)
+	letGo()
 	wantStopped(t, link)
 	if err := <-result; !errors.Is(err, ErrLinkClosed) {
 		t.Fatalf("the request: %v", err)

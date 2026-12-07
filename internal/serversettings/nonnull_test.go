@@ -23,4 +23,14 @@ func TestServerSettingsListsAreNeverNil(t *testing.T) {
 		t.Fatal(err)
 	}
 	nonnull.Require(t, none)
+	preview, err := w.production(host(t, nil, nil)).Impact(context.Background(), w.op, []Change{Set("workspace_creation", "off")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonnull.Require(t, preview)
+	emptyBatch, err := w.production(host(t, nil, nil)).Impact(context.Background(), w.op, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonnull.Require(t, emptyBatch)
 }

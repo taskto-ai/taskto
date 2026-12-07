@@ -58,13 +58,6 @@ func (t *Turn) setGroup(pgid int) {
 	t.mu.Unlock()
 }
 
-func (t *Turn) groupHeld() bool {
-	t.mu.Lock()
-	pgid, released := t.pgid, t.released
-	t.mu.Unlock()
-	return !released && pgid > 1 && groupExistsNow(pgid)
-}
-
 func (t *Turn) releaseGroup() {
 	t.mu.Lock()
 	t.released = true

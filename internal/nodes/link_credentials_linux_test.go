@@ -408,9 +408,9 @@ func TestTheNodeEntryKeepsItsStateAcrossTunnelsAndStopsItsBrowsersOnlyWhenTheLin
 		t.Fatalf("another identity on the second tunnel: %v %v", resp, err)
 	}
 	_ = resp.Body.Close()
-	if probe.built.Load() != 1 || hooked.Load() != 1 {
-		t.Fatalf("the factory ran %d times and the link hook %d times", probe.built.Load(), hooked.Load())
-	}
+	waitFor(t, "the factory and the link hook to run once", func() bool {
+		return probe.built.Load() == 1 && hooked.Load() == 1
+	})
 	cancel()
 	select {
 	case err := <-ended:
@@ -418,7 +418,7 @@ func TestTheNodeEntryKeepsItsStateAcrossTunnelsAndStopsItsBrowsersOnlyWhenTheLin
 	case <-time.After(5 * time.Second):
 		t.Fatal("the node kept serving")
 	}
-	if probe.stopped.Load() != 1 {
-		t.Fatalf("the browsers were stopped %d times at the link's end", probe.stopped.Load())
-	}
+	waitFor(t, "the browsers to be stopped once at the link's end", func() bool {
+		return probe.stopped.Load() == 1
+	})
 }
