@@ -1,6 +1,7 @@
 import { type ComponentProps, useMemo, useState } from 'react'
 import type { App } from '../api'
 import { useT } from '../i18n'
+import { saveDropped } from '../offline/dropped'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { LazyAppView as AppView } from './LazyAppView'
@@ -26,6 +27,7 @@ export function AppStage({
 }) {
   const t = useT()
   const [wantsDraft, setWantsDraft] = useState(builder ?? false)
+  const [queued, setQueued] = useState(false)
   const reviewer = app.access.design || app.access.publish
   const live = app.live
   const unpublished = !live || app.unpublished_changes
@@ -35,7 +37,16 @@ export function AppStage({
   const version = app.version
   const requireAgentConsent = onAgentConsentRequired !== undefined
   const liveTransport = useMemo(
-    () => httpTransport(base, liveNumber, { screen, requireAgentConsent }),
+    () =>
+      httpTransport(base, liveNumber, {
+        screen,
+        requireAgentConsent,
+        onNetworkError: async (action, operation) => {
+          const answer = await saveDropped(base, liveNumber, action, operation)
+          if (answer) setQueued(true)
+          return answer
+        },
+      }),
     [base, liveNumber, screen, requireAgentConsent],
   )
 
@@ -63,6 +74,11 @@ export function AppStage({
       )}
       {!draft && live && builder && !(reviewer && app.unpublished_changes) && (
         <p className="apps-note">{t(reviewer ? 'apps.stage.nothingUnpublished' : 'apps.stage.liveNote')}</p>
+      )}
+      {queued && !draft && (
+        <p className="apps-note" role="status">
+          {t('apps.stage.queued')}
+        </p>
       )}
       {live && (
         <div hidden={draft}>
