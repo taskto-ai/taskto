@@ -207,15 +207,17 @@ func TestTheReplyIsNotInAnyProcessArguments(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	speakCtx, cancelSpeak := context.WithTimeout(ctx, time.Minute)
 	done := make(chan error, 1)
 	finished := make(chan struct{})
 	t.Cleanup(func() {
 		releaseJob()
+		cancelSpeak()
 		<-finished
 	})
 	go func() {
 		defer close(finished)
-		_, err := l.e.Speak(ctx, phrase, Options{Language: "en"})
+		_, err := l.e.Speak(speakCtx, phrase, Options{Language: "en"})
 		done <- err
 	}()
 
