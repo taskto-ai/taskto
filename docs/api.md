@@ -811,9 +811,11 @@ control character, at most 2048 bytes); otherwise `/` is used.
 ```
 
 `200` with the provider's authorization URL, which the web app opens, and a cookie that holds
-the login's state: `__Host-taskto_sso`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, for 10
-minutes (`taskto_sso` and not `Secure` with `insecure_cookies`). The state, a nonce and a PKCE
-verifier are kept in the server's memory only. `404 sso_unknown_provider`; `502 sso_failed`
+the attempt's state: `__Host-taskto_sso_<id>` (`<id>` is derived from the state, so every start
+has a cookie of its own), `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, for 10 minutes
+(`taskto_sso_<id>` and not `Secure` with `insecure_cookies`). A browser keeps at most 8 attempts:
+a start past that drops the oldest and clears it, and clears the cookies of attempts the server
+no longer holds. The state, a nonce and a PKCE verifier are kept in the server's memory only. `404 sso_unknown_provider`; `502 sso_failed`
 if the provider can't be reached; `429` over 30 starts per client address in 15 minutes, or
 when too many logins wait (`Retry-After`). It is a `POST`, so the CSRF guard applies.
 
@@ -821,7 +823,7 @@ when too many logins wait (`Retry-After`). It is a `POST`, so the CSRF guard app
 
 The provider redirects the browser here with `code` and `state`. It is the one `GET` that
 changes state, since a redirect can't be a `POST`. It acts only when `state` equals the
-`__Host-taskto_sso` cookie and a pending login of this provider that it uses up: a link
+attempt's own `__Host-taskto_sso_<id>` cookie and a pending login of this provider that it uses up: a link
 forged for another browser, and a replay, find none, and a callback to another provider than
 the login was started for finds none and leaves the login for the right one. The code is
 exchanged with the PKCE verifier, without following a redirect. Every call to the provider is
@@ -835,9 +837,10 @@ are checked, its `aud` must be this client alone (a token that names another aud
 refused), and its `azp`, when present at all, must be the string of this client's ID (an empty,
 `null` or non-string `azp` is refused).
 
-It always answers `303`. It never clears the `__Host-taskto_sso` cookie, which expires with the
-state after 10 minutes and works once, so a slow callback can't take away a newer sign-in's
-cookie:
+It always answers `303`. It clears the attempt's own cookie once it has used up the attempt's
+state, and no other: another attempt's cookie, started in another tab, is left, so a slow or
+stale callback can't take away a newer sign-in's. A callback that finds no state, or one of
+another provider, clears nothing:
 
 - on success, to `next`, with a new session cookie (a session the browser already had is
   revoked). An identity already linked logs in its user; otherwise a verified email (or a

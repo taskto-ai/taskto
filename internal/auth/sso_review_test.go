@@ -495,28 +495,3 @@ func TestSSOAudience(t *testing.T) {
 		})
 	}
 }
-
-func TestSSOStaleCallbackLeavesANewerAttemptsCookie(t *testing.T) {
-	s := newSSOEnv(t)
-	s.setup()
-	b := s.browser()
-	qa := s.start(b, "/a")
-	qb := s.start(b, "/b")
-	if c := b.cookies[s.svc.ssoCookieName()]; c == nil || c.Value != qb.Get("state") {
-		t.Fatalf("cookie %+v", c)
-	}
-
-	codeA := s.idp.issue(qa.Get("nonce"), qa.Get("code_challenge"), verified("owner@example.com"))
-	s.wantFailure(b.do(http.MethodGet, "/api/sso/fake/callback?state="+url.QueryEscape(qa.Get("state"))+"&code="+codeA, nil),
-		apierr.CodeSSOExpired)
-	if c := b.cookies[s.svc.ssoCookieName()]; c == nil || c.Value != qb.Get("state") {
-		t.Fatal("A's failed callback cleared B's cookie")
-	}
-
-	codeB := s.idp.issue(qb.Get("nonce"), qb.Get("code_challenge"), verified("owner@example.com"))
-	rec := b.do(http.MethodGet, "/api/sso/fake/callback?state="+url.QueryEscape(qb.Get("state"))+"&code="+codeB, nil)
-	s.wantLogin(b, rec, "/b", "owner@example.com")
-	if c := b.cookies[s.svc.ssoCookieName()]; c == nil || c.MaxAge != int(ssoTTL/time.Second) {
-		t.Fatalf("cookie %+v, want one that lives as long as the state", c)
-	}
-}

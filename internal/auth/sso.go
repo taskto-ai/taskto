@@ -3,9 +3,11 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -31,11 +33,12 @@ import (
 )
 
 const (
-	ssoTTL        = 10 * time.Minute
-	ssoMaxPending = 10_000
-	ssoTimeout    = 15 * time.Second
-	maxNextLen    = 2048
-	maxSubject    = 255
+	ssoTTL           = 10 * time.Minute
+	ssoMaxPending    = 10_000
+	ssoMaxPerBrowser = 8
+	ssoTimeout       = 15 * time.Second
+	maxNextLen       = 2048
+	maxSubject       = 255
 )
 
 type sso struct {
@@ -323,17 +326,22 @@ func (s *Service) handleLoginMethods(w http.ResponseWriter, _ *http.Request) {
 		"password": !s.opts.DisablePasswordLogin, "sso": list, "reset_by_email": s.ResetByEmail()})
 }
 
-func (s *Service) ssoCookieName() string {
+func (s *Service) ssoCookiePrefix() string {
 	if s.opts.InsecureCookies {
-		return "taskto_sso"
+		return "taskto_sso_"
 	}
-	return "__Host-taskto_sso"
+	return "__Host-taskto_sso_"
 }
 
-func (s *Service) ssoCookie(value string, maxAge int) *http.Cookie {
+func (s *Service) ssoCookieName(state string) string {
+	sum := sha256.Sum256([]byte(state))
+	return s.ssoCookiePrefix() + hex.EncodeToString(sum[:8])
+}
+
+func (s *Service) ssoCookie(name, state string, maxAge int) *http.Cookie {
 	return &http.Cookie{
-		Name:     s.ssoCookieName(),
-		Value:    value,
+		Name:     name,
+		Value:    state,
 		Path:     "/",
 		MaxAge:   maxAge,
 		Secure:   !s.opts.InsecureCookies,
@@ -416,7 +424,8 @@ func (s *Service) handleSSOStart(w http.ResponseWriter, r *http.Request) {
 		tooMany(w, time.Minute)
 		return
 	}
-	http.SetCookie(w, s.ssoCookie(state, int(ssoTTL/time.Second)))
+	s.ssoReleaseStale(w, r)
+	http.SetCookie(w, s.ssoCookie(s.ssoCookieName(state), state, int(ssoTTL/time.Second)))
 	writeJSON(w, http.StatusOK, map[string]string{
 		"url": s.oauthConfig(c, prov).AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce)),
 	})
@@ -439,15 +448,55 @@ func (x *sso) put(now time.Time, state string, p ssoPending) bool {
 	return true
 }
 
-func (x *sso) take(now time.Time, state, provider string) (ssoPending, bool) {
+func (s *Service) ssoReleaseStale(w http.ResponseWriter, r *http.Request) {
+	type held struct {
+		state   string
+		expires time.Time
+	}
+	now := s.now()
+	prefix := s.ssoCookiePrefix()
+	var live []held
+	for _, c := range r.Cookies() {
+		if !strings.HasPrefix(c.Name, prefix) {
+			continue
+		}
+		expires, ok := s.sso.expiry(now, c.Value)
+		if !ok || c.Name != s.ssoCookieName(c.Value) {
+			http.SetCookie(w, s.ssoCookie(c.Name, "", -1))
+			continue
+		}
+		live = append(live, held{c.Value, expires})
+	}
+	slices.SortFunc(live, func(a, b held) int { return a.expires.Compare(b.expires) })
+	for len(live) >= ssoMaxPerBrowser {
+		s.sso.drop(live[0].state)
+		http.SetCookie(w, s.ssoCookie(s.ssoCookieName(live[0].state), "", -1))
+		live = live[1:]
+	}
+}
+
+func (x *sso) expiry(now time.Time, state string) (time.Time, bool) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	p, ok := x.pending[state]
+	return p.expires, ok && now.Before(p.expires)
+}
+
+func (x *sso) drop(state string) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	delete(x.pending, state)
+}
+
+func (x *sso) take(now time.Time, state, provider string) (p ssoPending, live, found bool) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	p, ok := x.pending[state]
 	if !ok || p.provider != provider {
-		return ssoPending{}, false
+		return ssoPending{}, false, false
 	}
 	delete(x.pending, state)
-	return p, now.Before(p.expires)
+	return p, now.Before(p.expires), true
 }
 
 func ssoFailure(w http.ResponseWriter, code apierr.Code) {
@@ -468,12 +517,15 @@ func (s *Service) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	state := q.Get("state")
-	cookie, err := r.Cookie(s.ssoCookieName())
+	cookie, err := r.Cookie(s.ssoCookieName(state))
 	if state == "" || err != nil || subtle.ConstantTimeCompare([]byte(state), []byte(cookie.Value)) != 1 {
 		ssoFailure(w, apierr.CodeSSOExpired)
 		return
 	}
-	pend, ok := s.sso.take(s.now(), state, c.cfg.ID)
+	pend, ok, found := s.sso.take(s.now(), state, c.cfg.ID)
+	if found {
+		http.SetCookie(w, s.ssoCookie(cookie.Name, "", -1))
+	}
 	if !ok {
 		ssoFailure(w, apierr.CodeSSOExpired)
 		return
