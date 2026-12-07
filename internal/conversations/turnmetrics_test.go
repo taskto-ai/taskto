@@ -426,3 +426,39 @@ func TestCLITurnDuplicateResultsCountOnceAndEachCallCounts(t *testing.T) {
 		t.Fatalf("turn = %+v, want both calls once: 11, 22, 33, 44", turn)
 	}
 }
+
+func TestAMessageWithNoRecordedDurationGivesNoEndOrDuration(t *testing.T) {
+	old := assistantEntry(2, 100, 0, "stop", usageOf(1, 1, 0, 0))
+	delete(old["model"].([]any)[0].(map[string]any), "durationMs")
+	te := newTurnsEnv(t, userEntry(1, 0), old)
+	got := te.read(te.owner, "").Turns
+	if len(got) != 1 || got[0].StartedAt == nil || got[0].EndedAt != nil || got[0].DurationMS != nil {
+		t.Fatalf("turn = %+v, want a start and no end or duration", got)
+	}
+	if got[0].InputTokens != 1 {
+		t.Fatalf("the counts were lost with the duration: %+v", got[0])
+	}
+}
+
+func TestAFinishedTurnBeforeANoteAtAPageBoundaryIsReported(t *testing.T) {
+	note := map[string]any{"id": 3, "kind": "taskto.note", "data": map[string]any{"text": "hello"}}
+	te := newTurnsEnv(t,
+		userEntry(1, 0),
+		assistantEntry(2, 10, 10, "stop", usageOf(1, 1, 0, 0)),
+		note,
+		userEntry(4, 1000),
+		assistantEntry(5, 1010, 10, "stop", usageOf(2, 2, 0, 0)),
+	)
+	newest := te.read(te.owner, "?limit=3")
+	if len(newest.Turns) != 1 || newest.Turns[0].FirstEntry != 4 {
+		t.Fatalf("newest page = %+v", newest.Turns)
+	}
+	older := te.read(te.owner, "?before=3")
+	if len(older.Turns) != 1 || older.Turns[0].FirstEntry != 1 || older.Turns[0].LastEntry != 2 {
+		t.Fatalf("the page before a note = %+v, want the finished turn", older.Turns)
+	}
+	te.set(userEntry(1, 0), assistantEntry(2, 10, 10, "toolUse", usageOf(1, 1, 0, 0)), note, userEntry(4, 1000))
+	if got := te.read(te.owner, "?before=3").Turns; len(got) != 0 {
+		t.Fatalf("a turn still waiting on a tool is reported: %+v", got)
+	}
+}

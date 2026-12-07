@@ -63,3 +63,26 @@ func TestATurnWithNoUsageHasNoTokensOnItsDoneEvent(t *testing.T) {
 		t.Fatalf("done tokens = %+v, want none", done(events).Tokens)
 	}
 }
+
+func TestAChainThatEndsOnAnUnreadableRecordKeepsTheTokensAlreadySpent(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Claude)
+	e.owner.connectAccount("claude-2")
+	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Claude), clitest.Scenario{Fail: "You've hit your usage limit · resets 3pm", FailWithUsage: true})
+	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"account": "claude"}, {"account": "claude-2"}}})
+	e.counting()
+	e.idle()
+	e.svc.worker = &renamer{userWorker: e.svc.worker, after: func() {
+		if _, err := e.db.Exec(`ALTER TABLE node_turns RENAME TO node_turns_gone`); err != nil {
+			t.Error(err)
+		}
+	}}
+	conv := e.conversation(e.owner)
+	d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"}))
+	if d.Status != cliworker.StatusFailed || d.Text != errNodeRow.Error() {
+		t.Fatalf("done = %+v", d)
+	}
+	if got, want := tokensOf(t, d), (cliworker.Tokens{Input: 100, Output: 50, CacheRead: 30, CacheWrite: 20}); got != want {
+		t.Fatalf("done tokens = %+v, want what the first pass spent: %+v", got, want)
+	}
+}

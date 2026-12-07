@@ -481,7 +481,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			if errors.Is(nextErr, errNodeRow) {
 				text = errNodeRow.Error()
 			}
-			out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: text})
+			out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: text, Tokens: spent(total)})
 			return
 		}
 		notice := s.switchNotice(nextID)
@@ -490,7 +490,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			if !written && t.Spec().CLI != next.Spec().CLI {
 				if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.Spec().CLI, rev); err != nil {
 					_ = s.placed().StopTurn(ctx, p.User, nextID)
-					out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: modelRefusal(err)})
+					out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: modelRefusal(err), Tokens: spent(total)})
 					return
 				}
 			}
@@ -527,10 +527,15 @@ type passed struct {
 	hop      *modelHop
 }
 
-func (s *Service) finish(out *eventWriter, res passed, total cliworker.Tokens, offset int) {
-	if total != (cliworker.Tokens{}) {
-		res.done.Tokens = &total
+func spent(total cliworker.Tokens) *cliworker.Tokens {
+	if total == (cliworker.Tokens{}) {
+		return nil
 	}
+	return &total
+}
+
+func (s *Service) finish(out *eventWriter, res passed, total cliworker.Tokens, offset int) {
+	res.done.Tokens = spent(total)
 	if res.hop == nil {
 		res.done.Seq += offset
 		out.write(res.done)

@@ -142,6 +142,7 @@ type metricTurn struct {
 	ended       int64
 	answered    bool
 	finished    bool
+	endKnown    bool
 	assistant   counts
 	cli         counts
 	hasCLI      bool
@@ -160,11 +161,11 @@ func (t *metricTurn) metrics() TurnMetrics {
 		at := time.UnixMilli(t.started).UTC()
 		out.StartedAt = &at
 	}
-	if t.ended > 0 {
+	if t.endKnown && t.ended > 0 {
 		at := time.UnixMilli(t.ended).UTC()
 		out.EndedAt = &at
 	}
-	if t.started > 0 && t.ended >= t.started {
+	if t.endKnown && t.started > 0 && t.ended >= t.started {
 		d := t.ended - t.started
 		out.DurationMS = &d
 	}
@@ -183,8 +184,10 @@ func (t *metricTurn) see(entry int64, m metricMessage) {
 		if u, ok := usageCounts(m.Usage); ok {
 			t.assistant = t.assistant.plus(u)
 		}
-		if at, ok := millis(m.Timestamp); ok {
-			wait, _ := count(m.Duration)
+		at, stamped := millis(m.Timestamp)
+		wait, timed := count(m.Duration)
+		t.endKnown = stamped && timed
+		if t.endKnown {
 			t.ended = max(t.ended, min(at+wait, maxMetricTime))
 		}
 	case "toolResult":
@@ -198,7 +201,9 @@ func (t *metricTurn) see(entry int64, m metricMessage) {
 				t.cli = t.cli.plus(u)
 			}
 		}
-		if at, ok := millis(m.Timestamp); ok {
+		at, stamped := millis(m.Timestamp)
+		t.endKnown = stamped
+		if stamped {
 			t.ended = max(t.ended, at)
 		}
 	}
@@ -284,10 +289,7 @@ func (s *Service) pageTurns(ctx context.Context, rt Runtime, agentID int64, raw 
 	}
 	tail := tailLive
 	if before > 0 {
-		tail = tailSkipped
-		if s.nextStartsTurn(ctx, rt, agentID, before) {
-			tail = tailClosed
-		}
+		tail = s.tailBefore(ctx, rt, agentID, before)
 	}
 	return turnsOf(entries, first.ID, tail)
 }
@@ -327,23 +329,31 @@ func (s *Service) olderEntries(ctx context.Context, rt Runtime, agentID int64, e
 	return older, nil
 }
 
-func (s *Service) nextStartsTurn(ctx context.Context, rt Runtime, agentID, before int64) bool {
+func (s *Service) tailBefore(ctx context.Context, rt Runtime, agentID, before int64) tailMode {
 	callCtx, cancel := context.WithTimeout(ctx, s.exportTimeout)
 	defer cancel()
 	raw, err := rt.Entries(callCtx, agentID, before+1, 1)
 	if err != nil {
-		return false
+		return tailSkipped
 	}
 	var page metricPage
 	if json.Unmarshal(raw, &page) != nil || len(page.Entries) != 1 {
-		return false
+		return tailSkipped
 	}
 	var e metricEntry
 	if json.Unmarshal(page.Entries[0], &e) != nil || e.ID != before {
-		return false
+		return tailSkipped
 	}
-	known, user := startsWithUser(page.Entries[0])
-	return known && user
+	if known, user := startsWithUser(page.Entries[0]); known {
+		if user {
+			return tailClosed
+		}
+		return tailSkipped
+	}
+	if len(e.Model) == 0 || string(e.Model) == "null" {
+		return tailLive
+	}
+	return tailSkipped
 }
 
 func withTurns(raw []byte, turns []TurnMetrics) ([]byte, error) {
