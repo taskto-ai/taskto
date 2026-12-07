@@ -200,7 +200,7 @@ func (d *DesktopHost) launch(l *launch, kind Kind, display, netFlags []string, e
 		return nil, fmt.Errorf("%s has an equals sign in its path", chrome)
 	}
 	argv, env := DesktopCommand(p, kind, chrome, d.path(), display, netFlags)
-	return d.run(l, kind, p, argv, env, extra)
+	return d.run(l, kind, p, argv, env, extra, func() error { return requireNamed(br, p) })
 }
 
 func (d *DesktopHost) DialVNC(context.Context, cliowner.Account) (io.ReadWriteCloser, error) {

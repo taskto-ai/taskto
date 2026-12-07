@@ -1,9 +1,14 @@
+//go:build unix
+
 package browser
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func swappedStateFixture(t *testing.T) (held *os.Root, state, moved string) {
@@ -102,5 +107,44 @@ func TestAFolderMovedAfterTheNodeOpenedItIsNeverHandedToChrome(t *testing.T) {
 	}
 	if dir, err := host.DownloadDir(Personal); err == nil {
 		t.Errorf("a downloads folder was handed out for a moved state: %s", dir)
+	}
+}
+
+func TestAFolderMovedWhileTheTestingProfileIsPreparedNeverGetsChrome(t *testing.T) {
+	h, m := procHost(t)
+	browser := DesktopPaths(h.State).Root
+	moved := browser + ".moved"
+	marker := filepath.Join(browser, "testing", "Default", "previous-session")
+	swapped := false
+	setSeam(t, &syncFile, func(f *os.File) error {
+		if !swapped && strings.HasSuffix(f.Name(), "Preferences.tmp") {
+			swapped = true
+			if err := os.Rename(browser, moved); err != nil {
+				t.Error(err)
+			}
+			for _, dir := range []string{filepath.Join(browser, "testing", "Default"), DesktopPaths(h.State).Home(), DesktopPaths(h.State).Tmp()} {
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					t.Error(err)
+				}
+			}
+			if err := os.WriteFile(marker, nil, 0o600); err != nil {
+				t.Error(err)
+			}
+		}
+		return f.Sync()
+	})
+	err := m.Start(context.Background(), acct(1), Testing)
+	if !swapped {
+		t.Fatal("the folder was never moved during preparation")
+	}
+	if err == nil {
+		t.Fatal("Chrome was started on a profile folder that the path no longer names")
+	}
+	time.Sleep(300 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(browser, "launch-profile.json")); err == nil {
+		t.Fatal("Chrome ran")
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Errorf("the folder at the path was changed: %v", err)
 	}
 }
