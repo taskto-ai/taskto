@@ -173,11 +173,11 @@ function MethodsPending({ state, retry }: { state: MethodsState; retry: () => vo
 export function SsoButtons({
   providers,
   next,
-  stillHere,
+  watch,
 }: {
   providers: LoginMethods['sso']
   next: string
-  stillHere?: () => boolean
+  watch?: () => () => boolean
 }) {
   const t = useT()
   const [busy, setBusy] = useState<string | null>(null)
@@ -187,6 +187,7 @@ export function SsoButtons({
   const go = async (id: string) => {
     if (inFlight.current) return
     inFlight.current = true
+    const stillHere = watch?.()
     setBusy(id)
     setError(null)
     try {
@@ -195,6 +196,7 @@ export function SsoButtons({
         body: { next },
       })
       if (stillHere && !stillHere()) {
+        setBusy(null)
         inFlight.current = false
         return
       }

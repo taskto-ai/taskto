@@ -499,3 +499,72 @@ test('leaving the editor while the confirmation is open sends nothing', async ()
   await new Promise((done) => setTimeout(done, 20))
   expect(patches(calls)).toEqual([])
 })
+
+const startedAndSuperseded = async () => {
+  stubLocation()
+  assign.mockClear()
+  beginSession(1)
+  const start = held()
+  const { calls, row: r } = await open(passwordSetting({ value: 'true', source: 'screen' }), {
+    [patch]: refused,
+    'POST /api/sso/okta/start': start.reply,
+  })
+  edit(r)
+  flip(r)
+  save(r)
+  fireEvent.click(await within(r).findByRole('button', { name: 'Continue with Okta' }))
+  await waitFor(() => expect(calls.some((c) => c.path === '/api/sso/okta/start')).toBe(true))
+  return { r, start }
+}
+
+test('a provider sign-in that was dropped as stale leaves its button ready to try again', async () => {
+  const { r, start } = await startedAndSuperseded()
+  beginSession(1)
+  await act(async () => start.release({ body: { url: 'https://login.example.org/authorize?state=late' } }))
+  await new Promise((done) => setTimeout(done, 20))
+  const button = within(r).getByRole('button', { name: 'Continue with Okta' })
+  expect(button.getAttribute('aria-busy')).not.toBe('true')
+  expect(button).toHaveProperty('disabled', false)
+  expect(assign).not.toHaveBeenCalled()
+})
+
+test('a provider sign-in started after the same account signed in again still leaves for the provider', async () => {
+  stubLocation()
+  assign.mockClear()
+  beginSession(1)
+  const { row: r } = await open(passwordSetting({ value: 'true', source: 'screen' }), {
+    [patch]: refused,
+    'POST /api/sso/okta/start': { body: { url: 'https://login.example.org/authorize?state=fresh' } },
+  })
+  edit(r)
+  flip(r)
+  save(r)
+  const button = await within(r).findByRole('button', { name: 'Continue with Okta' })
+  beginSession(1)
+  fireEvent.click(button)
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('https://login.example.org/authorize?state=fresh'))
+})
+
+test('a password typed while the provider list loads is the one that is sent', async () => {
+  const list = held()
+  const calls = fakeFetch({ [providersGet]: list.reply, [patch]: saved() })
+  mountSwitch(passwordSetting())
+  typeAndSave()
+  await waitFor(() => expect(providerReads(calls)).toBe(1))
+  fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'pass-two' } })
+  await act(async () => list.release({ body: providerList() }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn passwords off' }))
+  await waitFor(() => expect(patches(calls)).toHaveLength(1))
+  expect(patches(calls).map((c) => c.body)).toEqual([
+    { changes: [{ name: 'disable_password_login', value: 'true' }], password: 'pass-two' },
+  ])
+})
+
+test('cancelling the confirmation keeps what was typed', async () => {
+  fakeFetch({ [providersGet]: { body: providerList() }, [patch]: saved() })
+  mountSwitch(passwordSetting())
+  typeAndSave()
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect((screen.getByLabelText('Your password') as HTMLInputElement).value).toBe('pass-one')
+})

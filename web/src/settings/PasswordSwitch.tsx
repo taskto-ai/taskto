@@ -39,7 +39,10 @@ const here = () => window.location.pathname + window.location.search + window.lo
 function SignInAgain() {
   const t = useT()
   const mounted = useMounted()
-  const [mine] = useState(sameLogin)
+  const watchLogin = () => {
+    const mine = sameLogin()
+    return () => mine() && mounted.current
+  }
   const methods = useLoad(loadMethods, [])
   if (methods.data === undefined) return methods.error ? <Alert error={methods.error} /> : null
   if (methods.data.sso.length === 0)
@@ -47,7 +50,7 @@ function SignInAgain() {
   return (
     <div className="server-password-signin">
       <p className="settings-muted">{t('settings.server.passwordSwitch.signInHint')}</p>
-      <SsoButtons providers={methods.data.sso} next={here()} stillHere={() => mine() && mounted.current} />
+      <SsoButtons providers={methods.data.sso} next={here()} watch={watchLogin} />
     </div>
   )
 }
