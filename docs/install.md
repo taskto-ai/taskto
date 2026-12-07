@@ -738,7 +738,7 @@ limits and retention, network, and host. A setting that has no fixed value shows
 of one: *Unlimited* for the two storage quotas, *Found at start* for what the server looks up
 when it starts (the agent runtime's entry point, Chromium, the CLI proxy's address and URL),
 *Off* where blank means the feature is off, *None* and *Not set* otherwise. The README's table
-says, for each setting, whether the screen can change it: `yes`, `not yet`, or `never`. Until the screen's controls arrive, the guarded ones are changed through [the API](api.md#patch-apiworkspacesworkspaceserver-settings).
+says, for each setting, whether the screen can change it: `yes`, `not yet`, or `never`. Until the screen's controls arrive, the guarded ones are changed through [the API](api.md#patch-apiworkspacesworkspaceserver-settings). `disable_password_login` is one of them: it turns on only for an operator who signed in with a provider that will start again, and it is the host's when the host names the providers ([docs/sso.md](sso.md#turning-passwords-off-from-the-screen)).
 
 **The host wins.** A value set by a flag, an environment variable or the config file is pinned: the
 screen shows it as set on the host, with which of the three set it, and can't change it. A value

@@ -63,7 +63,7 @@ var closedValues = strings.Fields(`smtp_port smtp_security workspace_creation di
 	kb_max_repo_size kb_max_unversioned_size storage_quota_workspace storage_quota_user account_deletion_days search_vector_cache
 	audit_retention app_deleted_retention paired_computers dictation_local speech_local`)
 
-var guardedValues = strings.Fields(`trusted_proxies provider_egress_workspace provider_egress_personal integration_egress`)
+var guardedValues = strings.Fields(`trusted_proxies provider_egress_workspace provider_egress_personal integration_egress disable_password_login`)
 
 func isBootstrap(flag string) bool {
 	switch flag {

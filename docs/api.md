@@ -149,6 +149,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `two_factor_not_started` | 409 | No secret waits to be confirmed: start with `enrol`. |
 | `two_factor_no_password` | 403 | The account has no password (it signs in with a provider), so there is no password login to protect. |
 | `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer, or adding a workspace to one) and the account has none. |
+| `reauth_sign_in_required` | 403 | The server settings routes, for an account with no password: the session didn't sign in with a provider, or did so more than five minutes ago. Sign in with the provider again and repeat the change. |
 | `node_name_invalid` | 400 | A computer's new name is blank, over 200 bytes, not valid text, holds a control character or holds a pairing code. |
 | `node_pairing_limit` | 409 | Three pairing codes are already open for this person. |
 | `nodes_off` | 409 | The workspace's admins turned paired computers off, so a computer can't be confirmed with it or given it. |
@@ -425,7 +426,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
 | `server_setting_confirmation` | 400 | A guarded change lacks the confirmation the server checks: `params.reason` is `phrase` (the fixed phrase for widening egress or trust), `address` (the address the server reads for this request under the new trusted proxies) or `chain` (a trusted proxy that sent no usable forwarded address). Nothing was saved. |
-| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url` or `last_provider` (the last three are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)). |
+| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url`, `last_provider` or `provider_sign_in` (the last four are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)). |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -6460,7 +6461,7 @@ a batch that holds one of them also carries, at the top level of the body:
 - `password` (and `code`, the second-step code or a recovery code, when the account has two-factor
   login) is the operator's own, checked in the same transaction as the write with the limits every
   re-authentication has. Without it the answer is `400` `current_password_required`, a wrong one `403`
-  `wrong_password`, and an operator whose account has no password `403` `reauth_unavailable`. A batch with one guarded setting is guarded as
+  `wrong_password`, and an operator whose account has no password and no provider sign-in of this session in the last five minutes `403` `reauth_sign_in_required` (a sign-in the session made with a provider, to the minute the change is written; nothing else counts). A batch with one guarded setting is guarded as
   a whole and rolls back as a whole. A change to other settings needs none of these members, and they
   are ignored for it, except `public_url`: once any sign-in provider is configured (a providers file, or one saved on the screen) it
   takes the password (and `code`) too, checked against the providers in the write's transaction.
@@ -6493,7 +6494,7 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB) or `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do) |
 | `400` | `server_setting_confirmation` | a guarded change without the confirmation the server checks: `params.reason` is `phrase`, `address` or `chain` (see above) |
 | `400` | `current_password_required` | a guarded change with no `password` |
-| `403` | `wrong_password`, `wrong_two_factor_code`, `reauth_unavailable` | the operator's own check of a guarded change failed |
+| `403` | `wrong_password`, `wrong_two_factor_code`, `reauth_sign_in_required` | the operator's own check of a guarded change failed |
 | `401` | `not_logged_in` | the session ended while the change was checked |
 | `409` | `password_changed` | the operator's password changed between the check and the write |
 | `429` | `too_many_passwords`, `too_many_two_factor_codes` | the re-authentication's limits are used up; `Retry-After` says when to try again |
@@ -6547,8 +6548,10 @@ operator saved ([sso.md](sso.md#providers-saved-by-the-operator)); a provider in
 {"providers": [{"id": "authentik", "name": "Authentik", "issuer": "https://auth.example.com/application/o/taskto/",
   "client_id": "taskto", "scopes": ["openid", "email", "profile"], "trust_email": false,
   "client_secret": "set", "callback_url": "https://taskto.example.com/api/sso/authentik/callback", "active": false}],
- "pinned_by": "", "public_url_set": true, "pending_restart": true}
+ "pinned_by": "", "public_url_set": true, "pending_restart": true, "password_only_members": 2}
 ```
+
+`password_only_members` is how many enabled people have a password and no identity at any provider that would start next (each counted once, whatever the workspaces; `0` when no provider would start).
 
 `client_secret` is `set` or `unusable` (it can't be opened: the row was changed outside the screen, or the server's key changed),
 never the value. `active` is whether the running server offers the provider; a saved change waits for a restart, and
@@ -6560,7 +6563,7 @@ or `host` when the host names a providers file, or sets the flag or the config l
 
 Saves one provider, as a guarded change: the body also carries the operator's `password` (and `code`, with two-factor login), checked in
 the write like [the network settings'](#patch-apiworkspacesworkspaceserver-settings); an access token is `token_refused`, an operator with no
-password `reauth_unavailable`.
+password `reauth_sign_in_required` unless the session signed in with a provider in the last five minutes.
 
 ```json
 {"name": "Authentik", "issuer": "https://auth.example.com/application/o/taskto/", "client_id": "taskto",
@@ -6572,7 +6575,7 @@ Only these members are accepted, in a body of at most 64 KiB (`400 invalid_json`
 and its `issuer` and `client_id` are unchanged: otherwise `400 server_setting_invalid` `secret_required`. The rest follows the providers file's checks
 (`rejected`; the issuer must be `https` here), and here the `id` starts with a letter or a digit, and the `issuer` and `client_id` are at most 512 characters each (`rejected`).
 At most 16 providers (`too_big`), and the effective `public_url` must be set (`public_url`).
-A removal or change that would leave passwords off with no provider that opens is `last_provider` or `combination`. Replies with the list above.
+A removal or change that would leave passwords off with no provider that opens is `last_provider` or `combination`. While passwords are off, or for an operator with no password, a change that alters a provider that would start (its secret, client, issuer, scopes, `trust_email`, its removal, or an addition) is `provider_sign_in` unless the session signed in with a provider whose configuration survives it ([sso.md](sso.md#turning-passwords-off-from-the-screen)). Replies with the list above, built in the write's transaction.
 
 ### `DELETE /api/workspaces/{workspace}/server-settings/sso-providers/{id}`
 

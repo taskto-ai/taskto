@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/apierr"
@@ -37,6 +39,8 @@ type ProviderList struct {
 	PinnedBy       string         `json:"pinned_by"`
 	PublicURLSet   bool           `json:"public_url_set"`
 	PendingRestart bool           `json:"pending_restart"`
+
+	PasswordOnlyMembers int `json:"password_only_members"`
 }
 
 func revisions(rows []auth.SSORow) map[string]string {
@@ -84,15 +88,46 @@ func (s *Service) RowProviders(ctx context.Context, cfg config.Config) ([]auth.S
 	s.mu.Lock()
 	s.runningSSO, s.runningSSOURL = revisions(rows), cfg.PublicURL
 	s.mu.Unlock()
-	return auth.Usable(rows), nil
+	return s.bootProviders(rows, cfg), nil
+}
+
+func (s *Service) bootProviders(rows []auth.SSORow, cfg config.Config) []auth.SSOProvider {
+	if s.pinnedProviders() != "" || cfg.PublicURL == "" {
+		return nil
+	}
+	return auth.Usable(rows)
+}
+
+type providerReader interface {
+	auth.SSOExecer
+}
+
+func (s *Service) passwordOnlyMembers(ctx context.Context, q providerReader, issuers []string) (int, error) {
+	if len(issuers) == 0 {
+		return 0, nil
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(issuers)), ",")
+	args := make([]any, len(issuers))
+	for i, issuer := range issuers {
+		args[i] = issuer
+	}
+	var n int
+	err := q.QueryRowContext(ctx, `
+		SELECT count(*) FROM users u WHERE u.disabled_at IS NULL AND u.password_hash <> '' AND NOT EXISTS (
+			SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.issuer IN (`+marks+`))`, args...).Scan(&n)
+	return n, err
 }
 
 func (s *Service) Providers(ctx context.Context) (ProviderList, error) {
-	rows, err := s.sso.List(ctx, s.db)
+	return s.providersIn(ctx, s.db)
+}
+
+func (s *Service) providersIn(ctx context.Context, q providerReader) (ProviderList, error) {
+	rows, err := s.sso.List(ctx, q)
 	if err != nil {
 		return ProviderList{}, err
 	}
-	saved, err := s.loadRows(ctx, s.db)
+	saved, err := s.loadRows(ctx, q)
 	if err != nil {
 		return ProviderList{}, err
 	}
@@ -117,7 +152,25 @@ func (s *Service) Providers(ctx context.Context) (ProviderList, error) {
 		wanted = revisions(rows)
 	}
 	out.PendingRestart = out.PinnedBy == "" && (!maps.Equal(wanted, running) || (len(running) > 0 && publicURL != runningURL))
+	issuers := s.bootIssuers(rows, publicURL)
+	if out.PasswordOnlyMembers, err = s.passwordOnlyMembers(ctx, q, issuers); err != nil {
+		return ProviderList{}, err
+	}
 	return out, nil
+}
+
+func (s *Service) bootIssuers(rows []auth.SSORow, publicURL string) []string {
+	if s.pinnedProviders() != "" {
+		if s.accounts == nil {
+			return nil
+		}
+		return s.accounts.RunningIssuers()
+	}
+	var out []string
+	for _, p := range s.bootProviders(rows, config.Config{PublicURL: publicURL}) {
+		out = append(out, p.Issuer)
+	}
+	return out
 }
 
 type providerChange struct {
@@ -126,7 +179,7 @@ type providerChange struct {
 	in     auth.SSOInput
 }
 
-func (s *Service) ChangeProvider(ctx context.Context, tx *sql.Tx, actor int64, c providerChange) error {
+func (s *Service) ChangeProvider(ctx context.Context, tx *sql.Tx, actor int64, c providerChange, signIn auth.SignIn) error {
 	if err := s.requireOperator(ctx, tx, actor); err != nil {
 		return err
 	}
@@ -142,6 +195,10 @@ func (s *Service) ChangeProvider(ctx context.Context, tx *sql.Tx, actor int64, c
 		return err
 	}
 	before := s.build(rows)
+	savedRows, err := s.sso.List(ctx, tx)
+	if err != nil {
+		return err
+	}
 	if !c.remove && before.cfg.PublicURL == "" {
 		return &Error{Setting: "public_url", Kind: KindInvalid, Reason: ReasonPublicURL}
 	}
@@ -159,12 +216,26 @@ func (s *Service) ChangeProvider(ctx context.Context, tx *sql.Tx, actor int64, c
 	if rows, err = s.loadRows(ctx, tx); err != nil {
 		return err
 	}
-	if after := s.build(rows); after.invalid != nil && before.invalid == nil {
+	after := s.build(rows)
+	if after.invalid != nil && before.invalid == nil {
 		reason := ReasonCombination
 		if c.remove {
 			reason = ReasonLastProvider
 		}
 		return &Error{Setting: providersSetting, Kind: KindInvalid, Reason: reason}
+	}
+	passwordless, err := s.passwordless(ctx, tx, actor)
+	if err != nil {
+		return err
+	}
+	changedRows, err := s.sso.List(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if (after.cfg.DisablePasswordLogin || passwordless) && !sameRoutes(s.bootProviders(savedRows, before.cfg), s.bootProviders(changedRows, after.cfg)) {
+		if err := s.keepsRoute(ctx, tx, actor, signIn, after.cfg, providersSetting); err != nil {
+			return err
+		}
 	}
 	return audit.Record(ctx, tx, audit.Event{Workspace: setup, Actor: actor, Action: action,
 		TargetType: audit.TargetWorkspace, Target: setup, Details: details})
@@ -245,14 +316,24 @@ func (s *Service) handleProviderChange(remove bool) http.HandlerFunc {
 		case <-r.Context().Done():
 			return
 		}
-		done, err := s.accounts.Reauthenticate(w, r, b.password, b.code, func(ctx context.Context, tx *sql.Tx, user int64) error {
-			return s.ChangeProvider(ctx, tx, user, providerChange{id: b.input.ID, remove: remove, in: b.input})
+		var list ProviderList
+		done, err := s.accounts.ReauthenticateOrSignIn(w, r, b.password, b.code, func(ctx context.Context, tx *sql.Tx, user int64) error {
+			signIn, err := s.accounts.SessionSignIn(ctx, tx, r, user)
+			if err != nil {
+				return err
+			}
+			if err := s.ChangeProvider(ctx, tx, user, providerChange{id: b.input.ID, remove: remove, in: b.input}, signIn); err != nil {
+				return err
+			}
+			list, err = s.providersIn(ctx, tx)
+			return err
 		})
 		switch {
 		case err != nil:
 			writeFailure(w, r, err)
 		case done:
-			s.handleProviders(w, r)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(list)
 		}
 	}
 }
@@ -270,4 +351,42 @@ func (s *Service) providersConfigured(ctx context.Context, q interface {
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM sso_providers`).Scan(&n)
 	return n > 0, err
+}
+
+func (s *Service) passwordless(ctx context.Context, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}, actor int64) (bool, error) {
+	var hash string
+	if err := q.QueryRowContext(ctx, `SELECT password_hash FROM users WHERE id = ?`, actor).Scan(&hash); err != nil {
+		return false, err
+	}
+	return hash == "", nil
+}
+
+func (s *Service) keepsRoute(ctx context.Context, tx *sql.Tx, actor int64, signIn auth.SignIn, cfg config.Config, setting string) error {
+	if s.accounts == nil {
+		return &Error{Setting: setting, Kind: KindInvalid, Reason: ReasonProviderSignIn}
+	}
+	rows, err := s.sso.List(ctx, tx)
+	if err != nil {
+		return err
+	}
+	ok, err := s.accounts.SignInSurvives(ctx, tx, actor, signIn, s.bootProviders(rows, cfg), cfg.PublicURL)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return &Error{Setting: setting, Kind: KindInvalid, Reason: ReasonProviderSignIn}
+	}
+	return nil
+}
+
+func sameRoutes(a, b []auth.SSOProvider) bool {
+	return slices.EqualFunc(a, b, func(x, y auth.SSOProvider) bool {
+		xs, ys := slices.Clone(x.Scopes), slices.Clone(y.Scopes)
+		slices.Sort(xs)
+		slices.Sort(ys)
+		return x.ID == y.ID && x.Issuer == y.Issuer && x.ClientID == y.ClientID && x.ClientSecret == y.ClientSecret &&
+			x.TrustEmail == y.TrustEmail && x.Screen == y.Screen && slices.Equal(slices.Compact(xs), slices.Compact(ys))
+	})
 }

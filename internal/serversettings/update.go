@@ -50,6 +50,7 @@ const (
 	ReasonSecretRequired  Reason = "secret_required"
 	ReasonPublicURL       Reason = "public_url"
 	ReasonLastProvider    Reason = "last_provider"
+	ReasonProviderSignIn  Reason = "provider_sign_in"
 )
 
 type Error struct {
@@ -106,6 +107,12 @@ func (s *Service) ApplyProven(ctx context.Context, tx *sql.Tx, actor int64, chan
 	return s.applyIn(ctx, tx, actor, changes, &proof)
 }
 
+type write struct {
+	d      Descriptor
+	change Change
+	sealed []byte
+}
+
 func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (List, func(), error) {
 	var err error
 	if err := s.requireOperator(ctx, tx, actor); err != nil {
@@ -127,11 +134,6 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 	byName := map[string]Descriptor{}
 	for _, d := range s.descs {
 		byName[d.Name] = d
-	}
-	type write struct {
-		d      Descriptor
-		change Change
-		sealed []byte
 	}
 	configured, err := s.providersConfigured(ctx, tx)
 	if err != nil {
@@ -186,6 +188,11 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 		}
 		widened[w.d.Name] = wide
 	}
+	if proof != nil {
+		if err := s.checkRoute(ctx, tx, actor, writes, after.cfg, proof.SignIn); err != nil {
+			return List{}, nil, err
+		}
+	}
 	at := s.now().UTC().Format("2006-01-02T15:04:05Z")
 	for _, w := range writes {
 		if w.change.Value == nil {
@@ -229,6 +236,21 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 		s.publish(after.cfg)
 	}
 	return s.render(next, after), finish, nil
+}
+
+func (s *Service) checkRoute(ctx context.Context, tx *sql.Tx, actor int64, writes []write, after config.Config, signIn auth.SignIn) error {
+	passwordless, err := s.passwordless(ctx, tx, actor)
+	if err != nil {
+		return err
+	}
+	for _, w := range writes {
+		switch {
+		case w.d.Name == "disable_password_login" && after.DisablePasswordLogin,
+			w.d.Name == "public_url" && (after.DisablePasswordLogin || passwordless):
+			return s.keepsRoute(ctx, tx, actor, signIn, after, w.d.Name)
+		}
+	}
+	return nil
 }
 
 func (s *Service) prepare(st state) ([]func(), error) {
