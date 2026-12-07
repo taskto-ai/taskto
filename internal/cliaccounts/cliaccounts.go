@@ -192,6 +192,7 @@ type Service struct {
 	modelWait     time.Duration
 	catalog       ModelCatalog
 	stops         map[string]time.Time
+	sending       map[string]int
 	skillIndex    SkillIndex
 	gate          *conversations.Gate
 	skillsSent    map[string]string

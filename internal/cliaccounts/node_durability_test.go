@@ -403,6 +403,34 @@ func TestTwoReplaysStartOneReplacement(t *testing.T) {
 	}
 }
 
+func TestAReplayThatFindsTheReplacementBeforeItsStartIsSentDoesNotEndIt(t *testing.T) {
+	e, n, _, conv, id := lostSetup(t)
+	e.lose(id)
+	var once sync.Once
+	secondDone := make(chan []cliworker.Event, 1)
+	e.svc.beforeNodeSend = func() {
+		once.Do(func() {
+			go func() {
+				_, events := e.replay(conv, id)
+				secondDone <- events
+			}()
+			eventually(t, "the second replay asks the computer for the replacement", func() bool {
+				return n.count(http.MethodGet, "/turns/r2-"+id) > 0
+			})
+		})
+	}
+	_, first := e.replay(conv, id)
+	second := <-secondDone
+	if len(n.starts()) != 1 || e.rows() != 2 {
+		t.Fatalf("starts = %d, rows = %d, first = %+v, second = %+v", len(n.starts()), e.rows(), lastEvent(first), lastEvent(second))
+	}
+	for _, events := range [][]cliworker.Event{first, second} {
+		if d := lastEvent(events); d.Status != cliworker.StatusOK {
+			t.Fatalf("done = %+v", d)
+		}
+	}
+}
+
 func TestAnotherUsersReplayFindsNoRow(t *testing.T) {
 	e, n, _, conv, id := lostSetup(t)
 	e.lose(id)
