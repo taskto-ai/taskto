@@ -1471,6 +1471,7 @@
     "server_setting_pinned": "The host sets this value (a flag, an environment variable or the config file), so the screen can't change it.",
     "server_setting_invalid": "That value isn't accepted: the server would not start with it. Nothing was saved.",
     "server_setting_confirmation": "This change needs the confirmation the screen asks for: the phrase to type, or the address the server would read. Nothing was saved.",
+    "server_setting_gallery_unverified": "The gallery's catalog didn't check out (it could not be fetched, its signature, expiry, format or an app or skill in it failed, or it is older than the one this server already trusts from that gallery), or the settings changed while it was checked. Nothing was saved.",
     "server_setting_confirmation_required": "This change shortens how long records are kept, so it needs the preview the screen shows first. What would be removed has changed or the preview is out of date: look at it again. Nothing was saved.",
     "integration_connection_not_found": "This connection doesn't exist.",
     "files_not_connected": "Connect your Google Drive account first.",
@@ -1773,6 +1774,7 @@
     "deletion_not_pending": "This account isn’t waiting to be deleted.",
     "deletion_purging": "This account is being deleted now: it can’t be cancelled any more.",
     "publication_login_required": "Sign in as a workspace member to read this page.",
+    "reauth_sign_in_required": "Sign in with your provider again to confirm this. A sign-in from the last five minutes is needed because this account has no password.",
     "reauth_unavailable": "This account has no password, so it cannot confirm with one. Pairing a computer, or adding a workspace to one, needs an account with a password.",
     "node_name_invalid": "Enter a name of up to 200 characters, without line breaks or a pairing code in it.",
     "node_pairing_limit": "Three pairing codes are already open. Wait for one to expire, or use one.",
@@ -1793,12 +1795,25 @@
       "too_long": "The value is too long.",
       "secret_unusable": "A password can't be empty, too long or hold a line break.",
       "too_big": "That size is over the largest the server accepts (1 PiB).",
-      "would_shorten_history": "That would make the large-file size smaller than it is now, which only the host can do."
+      "would_shorten_history": "That would make the large-file size smaller than it is now, which only the host can do.",
+      "secret_required": "A new or changed provider needs its client secret typed again. Nothing was saved.",
+      "public_url": "Set the public address first: the sign-in links point back to it. Nothing was saved.",
+      "last_provider": "That would leave password sign-in off with no provider to sign in with. Nothing was saved.",
+      "provider_sign_in": "Sign in with one of your providers in this session first, so you can still get in once passwords are off. Nothing was saved."
     },
     "server_setting_confirmation_reason": {
       "phrase": "Type the confirmation phrase exactly as shown.",
       "address": "The address the server would read for you changed. Check it and try again.",
       "chain": "The server couldn't find your address behind the proxies in that list, so every visitor would look like the proxy. Nothing was saved."
+    },
+    "server_setting_gallery_unverified_reason": {
+      "fetch": "The server couldn't fetch the catalog from that address. Check the address and the egress policy. Nothing was saved.",
+      "signature": "The catalog's signature doesn't match the key. Nothing was saved.",
+      "expired": "The catalog has expired. Nothing was saved.",
+      "parse": "The catalog isn't in the format this server reads. Nothing was saved.",
+      "app": "An app or skill in the catalog didn't check out. Nothing was saved.",
+      "rollback": "That catalog is older than the one this server already trusts from this gallery. Nothing was saved.",
+      "changed": "The settings changed while the catalog was checked. Try again. Nothing was saved."
     }
   },
   "payment": {
@@ -3432,19 +3447,57 @@
       "save": "Save",
       "useDefault": "Use the default",
       "clearSecret": "Remove it",
+      "changedElsewhere": "{name} was changed somewhere else and is now {value}. Nothing was saved. Look at the preview again and save if you still mean this value.",
       "clearIgnoredHint": "These saved email settings are ignored together, so they are removed together: {names}.",
       "saved": "Saved. It is in use now.",
       "savedRestart": "Saved. It takes effect after the server restarts.",
       "secretHint": "The saved value is never shown. Saving replaces it.",
       "sizeHint": "A size such as 512MiB or 2GiB, or a number of bytes.",
       "daysHint": "A number of days, or off to keep them for ever.",
+      "graceHint": "A number of days, from 1 to 365. It applies to deletions asked for after the save: accounts already waiting keep their date.",
+      "raiseOnly": "It can only be raised here: a lower value would move versioned files out of git. Only the host can lower it.",
       "proveHint": "This setting protects the server, so confirm it is you.",
+      "passwordSwitch": {
+        "confirmTitle": "Turn password sign-in off?",
+        "confirmBody": "Nobody will be able to sign in with a password after the server restarts, you included. Everyone signs in with a provider. Sessions already signed in stay until they end.",
+        "members_one": "{count} member has a password and no provider linked. They can sign in again only if their provider vouches for their email.",
+        "members_other": "{count} members have a password and no provider linked. They can sign in again only if their provider vouches for their email.",
+        "members_zero": "No member relies only on a password.",
+        "confirmOff": "Turn passwords off",
+        "offHint": "Passwords go off only if you signed in with one of the providers in this session. It takes effect after the server restarts.",
+        "onHint": "Password sign-in stays on, or comes back after the server restarts. Turn the switch on to turn it off.",
+        "noPasswordHint": "Your account has no password? Leave it empty: a sign-in with your provider in the last five minutes confirms it instead.",
+        "signInHint": "Sign in with a provider in this session, then come back here and save again.",
+        "noneActive": "No provider is in use yet: a provider saved on this screen is used after the server restarts.",
+        "hostOwned": "The host sets this switch, or names the providers, so the screen can't change it. Set -disable-password-login on the host."
+      },
       "phraseLabel": "Confirmation phrase",
-      "phraseHint": "This change widens access. Type exactly: {phrase}",
+      "phraseHint": "This lets provider accounts and integrations reach this server's private network: addresses inside the host's network, this machine itself, link-local and cloud metadata addresses. Type exactly: {phrase}",
       "publicUrl": {
         "title": "Change the public address?",
         "body": "The public address is in the links of the emails this server sends, and sign-in sends people back to it. A wrong one breaks those links. The change takes effect after the server restarts.",
         "confirm": "Save the address"
+      },
+      "impact": {
+        "stale": "What would be removed changed since you looked. These are the new numbers.",
+        "overTitle": "Lower this limit?",
+        "overConfirm": "Lower and save",
+        "overNote": "Nothing is removed. What is already over the new value stays, and a write that adds to it is refused.",
+        "over": {
+          "workspaces": "Workspaces over the new quota: {count} of {of}.",
+          "private_spaces": "Private spaces over the new quota: {count} of {of}.",
+          "spaces": "Spaces over the new limit: {count} of {of}."
+        },
+        "removeTitle": "Keep records for a shorter time?",
+        "removeConfirm": "Shorten and save",
+        "removalNote": "The next cleanup removes these, and they can't be brought back. Anything older than the new value at the moment you save is included; nothing that ages past it later is.",
+        "accounts": "Accounts already waiting for their deletion keep their date. The new number applies to deletions asked for after the save.",
+        "removed": {
+          "audit_events_one": "{count} audit event would be removed.",
+          "audit_events_other": "{count} audit events would be removed.",
+          "app_records_one": "Up to {count} deleted app record would be removed.",
+          "app_records_other": "Up to {count} deleted app records would be removed."
+        }
       },
       "mailTest": {
         "needsHost": "Set an SMTP server first."
@@ -3456,6 +3509,84 @@
         "admins": "Admins",
         "anyone": "Anyone signed in",
         "off": "Nobody"
+      },
+      "model": {
+        "off": "Off",
+        "optionSized": "{name} ({size}, {state})",
+        "option": "{name} ({state})",
+        "state": {
+          "ready": "Downloaded",
+          "downloading": "Downloading, {percent}",
+          "not_downloaded": "Not downloaded",
+          "failed": "Download failed",
+          "unavailable": "Unavailable on this server"
+        },
+        "progress": "Download progress of {name}",
+        "willDownload": "Saving starts the download of {name} ({size}). Choosing it here starts nothing until you save.",
+        "retry": "Download of {name} failed. Save Off, then choose it again and save to try again.",
+        "alreadyDownloading": "{name} is already downloading. Saving it again starts nothing more.",
+        "offNote": "Off stops the server using a model. It removes no files and leaves a download that is running alone.",
+        "unavailableReason": "This server can't run {name}."
+      },
+      "egressHint": "public allows only public internet addresses; any, or a list with private, link-local or metadata addresses, lets accounts reach the host's private network and asks you to type a phrase. Narrowing needs only your password.",
+      "gallery": {
+        "hint": "Saving fetches the catalog from this address and checks its signature with the key first. If it doesn't check out, nothing is saved.",
+        "checking": "The server is fetching the catalog and checking its signature. This can take a few seconds.",
+        "off": "Turn the gallery off"
+      },
+      "proxies": {
+        "title": "The address the server would read for you",
+        "address": "With this list",
+        "current": "Right now",
+        "peer": "This connection comes from",
+        "forwarded": {
+          "ignored": "This connection is not from a listed proxy, so the forwarded header is ignored and the connection's own address is used.",
+          "read": "This connection is from a listed proxy, and the address was read from the forwarded header.",
+          "unusable": "This connection is from a listed proxy but its forwarded header gives no usable address, so every visitor would look like the proxy and the login limits would stop working. It can't be saved."
+        },
+        "check": "Check the address",
+        "confirmDefault": "Use the default after this check",
+        "phraseHint": "These addresses are new to the list, and the server believes what they say about a visitor's address. Type exactly: {phrase}"
+      },
+      "providers": {
+        "title": "Sign-in providers",
+        "intro": "People can sign in with these single sign-on providers. A change takes effect after the server restarts, and each one asks for your password.",
+        "add": "Add a provider",
+        "none": "No provider is saved on this screen.",
+        "needsUrl": "Set the public address first: the providers' sign-in links point back to it.",
+        "pinned": "The host sets the providers ({source}), so they can't be changed here.",
+        "source": {
+          "flag": "a flag",
+          "env": "an environment variable",
+          "file": "the config file",
+          "host": "the host's providers file"
+        },
+        "issuer": "Issuer address",
+        "issuerHint": "The provider's https address, for example https://accounts.example.org",
+        "clientId": "Client ID",
+        "callback": "Redirect address to give the provider",
+        "secret": {
+          "set": "Secret set",
+          "unusable": "Secret unusable: enter it again",
+          "notSet": "No secret"
+        },
+        "active": "In use",
+        "editNamed": "Edit {name}",
+        "removeNamed": "Remove {name}",
+        "remove": "Remove",
+        "removeTitle": "Remove {name}?",
+        "removeBody": "People can't sign in with it after the server restarts. Members who only used it keep their account but need another way in.",
+        "id": "Short name",
+        "idHint": "Lowercase letters, digits and dashes, up to 32. It is part of the sign-in link and can't change later.",
+        "name": "Name people see",
+        "clientSecret": "Client secret",
+        "secretRequired": "Required. It is sealed on the server and never shown again.",
+        "secretKept": "Leave empty to keep the saved secret. Typing one replaces it.",
+        "scopes": "Scopes",
+        "scopesHint": "Separated by spaces. Empty means openid, email and profile.",
+        "trustEmail": "Trust the email address the provider reports",
+        "changedElsewhere": "{name} was changed somewhere else. Nothing was saved. Cancel, open it again and make your change on what it is now.",
+        "idTaken": "That short name is already used by another provider."
       }
     }
   },
@@ -4122,6 +4253,9 @@
       "signInLink": "Sign in to {cli}",
       "reconnectLink": "Sign in to {cli} again",
       "noMatch": "No model matches your search.",
+      "listedMark": "From the endpoint",
+      "listedMore_one": "{count} more match: narrow your search to see it",
+      "listedMore_other": "{count} more matches: narrow your search to see them",
       "found_one": "{count} model found",
       "found_other": "{count} models found"
     },

@@ -16,9 +16,9 @@ import (
 )
 
 var (
-	gateEntry    = nodes.GateEntry
-	nodeRunEntry = nodes.NodeEntryWith
-	nodeStateDir = nodes.NodeStateDir
+	gateEntry     = nodes.GateEntry
+	nodeRunEntry  = nodes.NodeEntryWith
+	openNodeState = nodes.OpenNodeState
 )
 
 func runNodeGate(args []string) error {
@@ -27,10 +27,15 @@ func runNodeGate(args []string) error {
 		if err != nil {
 			return err
 		}
-		if opts, err = withNodeBrowser(opts, nodeStateDir); err != nil {
+		state, err := openNodeState()
+		if err != nil {
 			return err
 		}
-		if opts, err = withNodeCLI(opts, nodeStateDir); err != nil {
+		defer state.Close()
+		if opts, err = withNodeBrowser(opts, state); err != nil {
+			return err
+		}
+		if opts, err = withNodeCLI(opts, state); err != nil {
 			return err
 		}
 		nodes.NodeVersion = version

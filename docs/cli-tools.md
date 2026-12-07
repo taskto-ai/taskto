@@ -56,7 +56,10 @@ Two other shapes were considered:
 
 ### The token
 
-Minted by the server for each worker turn it starts, whatever account it runs on:
+Minted by the server for each turn it starts on a server-placed worker, whatever account it runs
+on. Everything in this section (`ttm1.`, the two hours, the worker's answer, the nonce list a
+replay renews) is about that token; a turn on a paired computer has a token of its own, which
+[ends with its turn's row or its deadline](#tools-of-a-turn-on-a-persons-computer):
 
 | Claim | |
 |---|---|
@@ -240,6 +243,19 @@ runs only for a conversation that allows everything or with the owner's one-use 
 The CLI there holds a token of the computer's own relay (`127.0.0.1`), which sends the call on with the
 server's token, which the CLI never holds.
 
+That server token is a `ttn1.` token, minted once for one execution of the turn, with the turn's row's
+nonce and deadline (30 minutes from the first start) in its sealed claims. It is not the `ttm1.` token
+above: it is not two hours, the worker is not asked, and a replay does not renew it or swap it into
+the relay. It is accepted while the server's row of the execution is open and before the row's
+deadline, and it ends with the row (a stop, a `done`, the deadline, or a loss of the person's access)
+or with the deadline. A replay of a turn the computer still runs attaches to it and sends no token; a
+replay that finds a Linux computer restarted, which the server recognises by a changed boot, marks the
+row `lost`, and the next replay starts one new execution with a new row and a new token on the first row's deadline, and the first row's token is not
+accepted for it; on macOS, or when no restart is proven, the turn ends instead
+([the replacement rule](paired-computers.md#the-cli-turn-on-a-node)). A server restart changes nothing
+(the key is persistent and the row is durable). A server-placed worker's tokens are not rotated
+periodically either, but minting a newer one for the same turn retires the older nonce there.
+
 ## Slices
 
 1. This note.
@@ -260,5 +276,7 @@ Defaults taken, still open to change:
    nor does `browser_help` (above); the others do. The built-in agent asks for none of them.
 3. **Changes are marked as the agent's**, not as the CLI's. Naming the CLI in the history
    (`Claude Code (taskto.ai agent)`) can come later.
-4. **The token can't be revoked before it expires** after a server restart, as the proxy's.
+4. **The token can't be revoked before it expires** after a server restart, as the proxy's
+   (this is about the `ttm1.` token of a server-placed worker; a paired computer's turn is read
+   against the server's durable row on every call, and a restart doesn't lose it).
    Archiving the conversation or removing the owner from the workspace stops it at once.

@@ -76,8 +76,10 @@ export function useReauth() {
     setPassword('')
     setCode('')
   }
+  const latest = useRef({ password, code })
+  latest.current = { password, code }
   const take = () => {
-    const taken = { password, code: code.trim() }
+    const taken = { password: latest.current.password, code: latest.current.code.trim() }
     clear()
     return taken
   }

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -15,7 +14,7 @@ import (
 	"taskto.ai/taskto/internal/nodes"
 )
 
-func cliStateFixture(t *testing.T, settings string) func() (string, error) {
+func cliStateFixture(t *testing.T, settings string) func() (*nodes.NodeState, error) {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "c")
 	if err != nil {
@@ -27,7 +26,13 @@ func cliStateFixture(t *testing.T, settings string) func() (string, error) {
 			t.Fatal(err)
 		}
 	}
-	return func() (string, error) { return dir, nil }
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	state := &nodes.NodeState{Root: root, Path: dir}
+	return func() (*nodes.NodeState, error) { return state, nil }
 }
 
 func TestNodeRunTakesTheFolderAndTheSwitchOnlyFromThePersonsFlagsAndFile(t *testing.T) {
@@ -50,7 +55,7 @@ func TestNodeRunTakesTheFolderAndTheSwitchOnlyFromThePersonsFlagsAndFile(t *test
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := withNodeCLI(given, cliStateFixture(t, tc.settings))
+			got, err := withNodeCLI(given, heldState(t, cliStateFixture(t, tc.settings)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -67,13 +72,9 @@ func TestNodeRunRefusesADamagedCLIFileAndAStateItCannotFind(t *testing.T) {
 		"a relative path":  `{"workdir":"work"}`,
 		"not an object":    `[]`,
 	} {
-		if got, err := withNodeCLI(nodes.NodeOptions{}, cliStateFixture(t, settings)); err == nil || got.CLI != nil {
+		if got, err := withNodeCLI(nodes.NodeOptions{}, heldState(t, cliStateFixture(t, settings))); err == nil || got.CLI != nil {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
-	}
-	failing := func() (string, error) { return "", errors.New("no home") }
-	if got, err := withNodeCLI(nodes.NodeOptions{}, failing); err == nil || got.CLI != nil {
-		t.Errorf("a node without a state directory: %+v %v", got, err)
 	}
 }
 
@@ -100,9 +101,9 @@ func TestNodeRunRefusesABadFolderFlag(t *testing.T) {
 
 func TestNodeRunBuildsTheCLIFactoryFromTheStateAndThePersonsSettings(t *testing.T) {
 	state := cliStateFixture(t, `{"workdir":"/home/p/work","allow_unprompted":true}`)
-	was, wasEntry := nodeStateDir, nodeRunEntry
-	t.Cleanup(func() { nodeStateDir, nodeRunEntry = was, wasEntry })
-	nodeStateDir = state
+	was, wasEntry := openNodeState, nodeRunEntry
+	t.Cleanup(func() { openNodeState, nodeRunEntry = was, wasEntry })
+	openNodeState = state
 	var got nodes.NodeOptions
 	nodeRunEntry = func(opts nodes.NodeOptions) error {
 		got = opts
@@ -118,10 +119,7 @@ func TestNodeRunBuildsTheCLIFactoryFromTheStateAndThePersonsSettings(t *testing.
 
 func TestNodeRunSuppliesTheSweepThatStopsWhatAnEarlierRunLeft(t *testing.T) {
 	state := cliStateFixture(t, "")
-	dir, err := state()
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := heldState(t, state).Path
 	cmd := exec.Command("/bin/sh", "-c", "exec sleep 60")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
@@ -150,9 +148,9 @@ func TestNodeRunSuppliesTheSweepThatStopsWhatAnEarlierRunLeft(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	was, wasEntry := nodeStateDir, nodeRunEntry
-	t.Cleanup(func() { nodeStateDir, nodeRunEntry = was, wasEntry })
-	nodeStateDir = state
+	was, wasEntry := openNodeState, nodeRunEntry
+	t.Cleanup(func() { openNodeState, nodeRunEntry = was, wasEntry })
+	openNodeState = state
 	var got nodes.NodeOptions
 	nodeRunEntry = func(opts nodes.NodeOptions) error {
 		got = opts

@@ -26,6 +26,8 @@ var betweenListingAndRemoval = func(*os.Root, string) {}
 
 var afterHold = func(*os.Root, string) {}
 
+var betweenCheckAndOpen = func(*os.Root, string) {}
+
 var syncFile = func(f *os.File) error { return f.Sync() }
 
 func DesktopPaths(state string) Paths {
@@ -34,6 +36,11 @@ func DesktopPaths(state string) Paths {
 		p.Short = filepath.Join(os.TempDir(), "taskto-"+strconv.Itoa(processUID()))
 	}
 	return p
+}
+
+func privateInfo(fi fs.FileInfo) bool {
+	uid, known := ownerOf(fi)
+	return fi.IsDir() && fi.Mode().Perm() == 0o700 && known && int(uid) == processUID()
 }
 
 func privateDir(root *os.Root, rel string) error {
@@ -50,12 +57,29 @@ func privateDir(root *os.Root, rel string) error {
 		if err != nil {
 			return err
 		}
-		uid, known := ownerOf(fi)
-		if !fi.IsDir() || fi.Mode().Perm() != 0o700 || !known || int(uid) != processUID() {
+		if !privateInfo(fi) {
 			return fmt.Errorf("%s is not a private directory of this user", sub)
 		}
 	}
 	return nil
+}
+
+func openHeldPrivate(parent *os.Root, rel string) (*os.Root, error) {
+	seen, err := parent.Lstat(rel)
+	if err != nil {
+		return nil, err
+	}
+	betweenCheckAndOpen(parent, rel)
+	child, err := parent.OpenRoot(rel)
+	if err != nil {
+		return nil, err
+	}
+	held, err := child.Stat(".")
+	if err != nil || !privateInfo(held) || !os.SameFile(seen, held) {
+		child.Close()
+		return nil, fmt.Errorf("%s changed while it was opened", rel)
+	}
+	return child, nil
 }
 
 func openPrivate(parent, rel string) (*os.Root, error) {
@@ -67,22 +91,48 @@ func openPrivate(parent, rel string) (*os.Root, error) {
 	if err := privateDir(base, rel); err != nil {
 		return nil, err
 	}
-	return base.OpenRoot(rel)
+	return openHeldPrivate(base, rel)
+}
+
+func (d *DesktopHost) stateRoot() (*os.Root, func(), error) {
+	if d.StateRoot != nil {
+		if err := ownedRoot(d.StateRoot, d.State); err != nil {
+			return nil, nil, err
+		}
+		return d.StateRoot, func() {}, nil
+	}
+	root, err := os.OpenRoot(d.State)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := ownedRoot(root, d.State); err != nil {
+		root.Close()
+		return nil, nil, err
+	}
+	return root, func() { root.Close() }, nil
+}
+
+func ownedRoot(root *os.Root, name string) error {
+	fi, err := root.Stat(".")
+	if err != nil {
+		return err
+	}
+	if uid, known := ownerOf(fi); !fi.IsDir() || !known || int(uid) != processUID() {
+		return fmt.Errorf("%s is not a directory of this user", name)
+	}
+	return nil
 }
 
 func (d *DesktopHost) openBase() (*os.Root, error) {
-	if err := ensureOwnedDir(d.State); err != nil {
-		return nil, err
-	}
-	state, err := os.OpenRoot(d.State)
+	state, release, err := d.stateRoot()
 	if err != nil {
 		return nil, err
 	}
-	defer state.Close()
+	defer release()
 	if err := privateDir(state, "browser"); err != nil {
 		return nil, err
 	}
-	return state.OpenRoot("browser")
+	return openHeldPrivate(state, "browser")
 }
 
 func (d *DesktopHost) checkRunDir(p Paths) error {
@@ -93,11 +143,11 @@ func (d *DesktopHost) checkRunDir(p Paths) error {
 		}
 		return err
 	}
-	state, err := os.OpenRoot(d.State)
+	state, release, err := d.stateRoot()
 	if err != nil {
 		return err
 	}
-	defer state.Close()
+	defer release()
 	return privateDir(state, filepath.Base(p.Short))
 }
 
@@ -122,17 +172,6 @@ func (d *DesktopHost) openState(kind Kind) (*os.Root, Paths, error) {
 		}
 	}
 	return br, p, nil
-}
-
-func ensureOwnedDir(dir string) error {
-	fi, err := os.Stat(dir)
-	if err != nil {
-		return err
-	}
-	if uid, known := ownerOf(fi); !fi.IsDir() || !known || int(uid) != processUID() {
-		return fmt.Errorf("%s is not a directory of this user", dir)
-	}
-	return nil
 }
 
 func atomicWrite(root *os.Root, rel string, data []byte) error {
@@ -239,12 +278,27 @@ func writePreferences(profile *os.Root) error {
 	return atomicWrite(profile, "Default/Preferences", out)
 }
 
+func requireNamed(held *os.Root, p Paths) error {
+	here, err := held.Stat(".")
+	if err != nil {
+		return err
+	}
+	named, err := os.Stat(p.Root)
+	if err != nil || !os.SameFile(here, named) {
+		return errors.New("the browser's folder is no longer the one this node opened: restart the node")
+	}
+	return nil
+}
+
 func (d *DesktopHost) DownloadDir(kind Kind) (string, error) {
 	br, p, err := d.openState(kind)
 	if err != nil {
 		return "", err
 	}
-	br.Close()
+	defer br.Close()
+	if err := requireNamed(br, p); err != nil {
+		return "", err
+	}
 	return filepath.Join(p.Root, "downloads", string(kind)), nil
 }
 
@@ -310,5 +364,3 @@ func (d *DesktopHost) sweepDownloads(kind Kind, now time.Time) error {
 	}
 	return err
 }
-
-func PrivateDir(root *os.Root, rel string) error { return privateDir(root, rel) }

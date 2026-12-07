@@ -221,7 +221,8 @@ func clampTokens(t *Tokens) *Tokens {
 	if t == nil {
 		return nil
 	}
-	return &Tokens{Input: min(max(t.Input, 0), maxTokenCount), Output: min(max(t.Output, 0), maxTokenCount)}
+	clamp := func(n int64) int64 { return min(max(n, 0), maxTokenCount) }
+	return &Tokens{Input: clamp(t.Input), Output: clamp(t.Output), CacheRead: clamp(t.CacheRead), CacheWrite: clamp(t.CacheWrite)}
 }
 
 func (g *NodeEventGuard) checkLimits(in []Limit) []Limit {

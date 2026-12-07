@@ -26,7 +26,7 @@ func workflowJobLines(t *testing.T, workflow, id string) []string {
 	return nil
 }
 
-func TestGoGateStaysTheRequiredCheckOverBothGoJobs(t *testing.T) {
+func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 	t.Parallel()
 	const workflow = ".github/workflows/ci.yml"
 	has := func(job []string, line string) bool {
@@ -40,7 +40,7 @@ func TestGoGateStaysTheRequiredCheckOverBothGoJobs(t *testing.T) {
 	gate := workflowJobLines(t, workflow, "go-gate")
 	for _, want := range []string{
 		"    name: Go (test, build)",
-		"    needs: [go, go-race]",
+		"    needs: [go, go-rest, go-race]",
 		"    if: ${{ always() }}",
 	} {
 		if !has(gate, want) {
@@ -50,24 +50,54 @@ func TestGoGateStaysTheRequiredCheckOverBothGoJobs(t *testing.T) {
 	if !has(workflowJobLines(t, workflow, "go"), "    name: Go tests (test, build)") {
 		t.Error("the go job isn't named Go tests (test, build)")
 	}
+	if !has(workflowJobLines(t, workflow, "go-rest"), "    name: Go tests (rest)") {
+		t.Error("the go-rest job isn't named Go tests (rest)")
+	}
 	if !has(workflowJobLines(t, workflow, "go-race"), "      - name: go test -race (CLI accounts)") {
 		t.Error("the go-race job doesn't run the CLI accounts race step")
 	}
 }
 
-func TestGoGateFailsUnlessBothGoJobsSucceeded(t *testing.T) {
+func TestGoGateFailsUnlessEveryGoJobSucceeded(t *testing.T) {
 	needTools(t, "bash")
-	script := workflowStep(t, ".github/workflows/ci.yml", "Both Go jobs passed")
+	script := workflowStep(t, ".github/workflows/ci.yml", "Every Go job passed")
 	results := []string{"success", "failure", "cancelled", "skipped"}
 	for _, first := range results {
 		for _, second := range results {
-			joined := first + " " + second
-			cmd := exec.Command("bash", "-e", "-c", script)
-			cmd.Env = append(cmd.Environ(), "RESULTS="+joined)
-			err := cmd.Run()
-			if passed := err == nil; passed != (joined == "success success") {
-				t.Errorf("the gate's step with the results %q passed = %v", joined, passed)
+			for _, third := range results {
+				joined := first + " " + second + " " + third
+				cmd := exec.Command("bash", "-e", "-c", script)
+				cmd.Env = append(cmd.Environ(), "RESULTS="+joined)
+				err := cmd.Run()
+				if passed := err == nil; passed != (joined == "success success success") {
+					t.Errorf("the gate's step with the results %q passed = %v", joined, passed)
+				}
 			}
 		}
+	}
+}
+
+func TestTheTwoGoTestJobsSplitThePackagesByOnePattern(t *testing.T) {
+	t.Parallel()
+	const workflow = ".github/workflows/ci.yml"
+	pattern := func(job string) string {
+		for _, l := range workflowJobLines(t, workflow, job) {
+			if strings.HasPrefix(l, "      SLOW_GO_PACKAGES: ") {
+				return l
+			}
+		}
+		t.Fatalf("the %s job has no SLOW_GO_PACKAGES", job)
+		return ""
+	}
+	if pattern("go") != pattern("go-rest") {
+		t.Error("the go and go-rest jobs split the packages by different patterns")
+	}
+	joined := strings.Join(workflowJobLines(t, workflow, "go"), "\n")
+	if !strings.Contains(joined, `grep -E "$SLOW_GO_PACKAGES"`) {
+		t.Error("the go job doesn't run the packages the pattern matches")
+	}
+	joined = strings.Join(workflowJobLines(t, workflow, "go-rest"), "\n")
+	if !strings.Contains(joined, `grep -vE "$SLOW_GO_PACKAGES"`) {
+		t.Error("the go-rest job doesn't run the packages the pattern doesn't match")
 	}
 }

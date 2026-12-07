@@ -41,6 +41,7 @@ type Scenario struct {
 	Expired          bool      `json:"expired,omitempty"`
 	RateLimits       bool      `json:"rate_limits,omitempty"`
 	ExtraUsageEvents int       `json:"extra_usage_events,omitempty"`
+	FailWithUsage    bool      `json:"fail_with_usage,omitempty"`
 	ReportThenFail   bool      `json:"report_then_fail,omitempty"`
 	Warn             string    `json:"warn,omitempty"`
 	Fail             string    `json:"fail,omitempty"`
@@ -585,7 +586,11 @@ func (f *fake) streamTurn(prompt, session string, resume bool) int {
 		}})
 	}
 	if f.scenario.Fail != "" {
-		f.emit(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "result": f.scenario.Fail, "session_id": session})
+		failed := map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "result": f.scenario.Fail, "session_id": session}
+		if f.scenario.FailWithUsage {
+			failed["usage"] = map[string]any{"input_tokens": 100, "output_tokens": 50, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 20}
+		}
+		f.emit(failed)
 		return 1
 	}
 	answer := f.answer(prompt, session)
@@ -597,7 +602,7 @@ func (f *fake) streamTurn(prompt, session string, resume bool) int {
 		map[string]any{"type": "text", "text": answer},
 	}}})
 	f.emit(map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": answer, "session_id": session,
-		"usage": map[string]any{"input_tokens": 10, "output_tokens": 5}})
+		"usage": map[string]any{"input_tokens": 10, "output_tokens": 5, "cache_read_input_tokens": 3, "cache_creation_input_tokens": 2}})
 	return 0
 }
 
@@ -683,7 +688,7 @@ func (f *fake) codexExec(args []string) int {
 	f.emit(map[string]any{"type": "item.completed", "item": map[string]any{"id": "item_2", "type": "reasoning", "text": "thinking about it"}})
 	f.emit(map[string]any{"type": "item.completed", "item": map[string]any{"id": "item_3", "type": "agent_message", "text": answer}})
 	for i := 0; i <= f.scenario.ExtraUsageEvents; i++ {
-		f.emit(map[string]any{"type": "turn.completed", "usage": map[string]any{"input_tokens": 10, "output_tokens": 5}})
+		f.emit(map[string]any{"type": "turn.completed", "usage": map[string]any{"input_tokens": 10, "output_tokens": 5, "cached_input_tokens": 3, "cache_write_input_tokens": 2}})
 	}
 	return 0
 }

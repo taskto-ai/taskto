@@ -23,6 +23,7 @@ import (
 
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/egress"
 )
 
@@ -71,7 +72,7 @@ func migratedTemplate() (string, error) {
 			migratedErr = err
 			return
 		}
-		if _, err := db.Migrate(ctx, d); err != nil {
+		if _, err := dbtest.Migrate(ctx, d); err != nil {
 			migratedErr = err
 		}
 		if err := d.Close(); err != nil && migratedErr == nil {

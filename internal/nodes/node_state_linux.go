@@ -8,11 +8,11 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
-
-	"taskto.ai/taskto/internal/browser"
 )
 
 var effectiveUID = os.Geteuid
+
+var betweenStateCheckAndOpen = func(*os.Root, string) {}
 
 var lookupHome = func(uid int) (string, error) {
 	u, err := user.LookupId(strconv.Itoa(uid))
@@ -22,52 +22,84 @@ var lookupHome = func(uid int) (string, error) {
 	return u.HomeDir, nil
 }
 
-func NodeStateDir() (string, error) {
+type NodeState struct {
+	Root *os.Root
+	Path string
+}
+
+func (s *NodeState) Close() error {
+	if s == nil || s.Root == nil {
+		return nil
+	}
+	return s.Root.Close()
+}
+
+func OpenNodeState() (*NodeState, error) {
 	uid := effectiveUID()
 	if uid == 0 {
-		return "", errors.New("the node never runs as root")
+		return nil, errors.New("the node never runs as root")
 	}
 	home, err := lookupHome(uid)
 	if err != nil {
-		return "", fmt.Errorf("the account's home directory is unknown: %w", err)
+		return nil, fmt.Errorf("the account's home directory is unknown: %w", err)
 	}
 	if !filepath.IsAbs(home) || filepath.Clean(home) != home {
-		return "", errors.New("the account's home directory is not an absolute, clean path")
+		return nil, errors.New("the account's home directory is not an absolute, clean path")
 	}
-	root, err := os.OpenRoot(home)
+	held, err := os.OpenRoot(home)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	defer func() { _ = root.Close() }()
-	for _, rel := range []string{".local", ".local/state"} {
-		if err := ownedNotWritableDir(root, rel); err != nil {
-			return "", err
+	for _, step := range []struct {
+		name  string
+		check func(os.FileInfo) bool
+	}{
+		{".local", ownedNotWritable},
+		{"state", ownedNotWritable},
+		{"taskto", privateOfThisUser},
+		{"node", privateOfThisUser},
+	} {
+		next, err := descendHeld(held, step.name, step.check)
+		held.Close()
+		if err != nil {
+			return nil, err
 		}
+		held = next
 	}
-	state, err := root.OpenRoot(".local/state")
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = state.Close() }()
-	if err := browser.PrivateDir(state, "taskto/node"); err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".local", "state", "taskto", "node"), nil
+	return &NodeState{Root: held, Path: filepath.Join(home, ".local", "state", "taskto", "node")}, nil
 }
 
-func ownedNotWritableDir(root *os.Root, rel string) error {
-	info, err := root.Lstat(rel)
+func ownedNotWritable(info os.FileInfo) bool {
+	return info.IsDir() && info.Mode().Perm()&0o022 == 0 && ownedByThisUser(info)
+}
+
+func privateOfThisUser(info os.FileInfo) bool {
+	return info.IsDir() && info.Mode().Perm() == 0o700 && ownedByThisUser(info)
+}
+
+func descendHeld(parent *os.Root, name string, ok func(os.FileInfo) bool) (*os.Root, error) {
+	seen, err := parent.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
-		if err = root.Mkdir(rel, 0o700); err != nil {
-			return err
+		if err = parent.Mkdir(name, 0o700); err != nil {
+			return nil, err
 		}
-		info, err = root.Lstat(rel)
+		seen, err = parent.Lstat(name)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if !info.IsDir() || info.Mode().Perm()&0o022 != 0 || !ownedByThisUser(info) {
-		return fmt.Errorf("%s is not a directory of this user that only they can change", rel)
+	if !ok(seen) {
+		return nil, fmt.Errorf("%s is not a directory of this user that only they can change", name)
 	}
-	return nil
+	betweenStateCheckAndOpen(parent, name)
+	child, err := parent.OpenRoot(name)
+	if err != nil {
+		return nil, err
+	}
+	held, err := child.Stat(".")
+	if err != nil || !ok(held) || !os.SameFile(seen, held) {
+		child.Close()
+		return nil, fmt.Errorf("%s changed while it was opened", name)
+	}
+	return child, nil
 }

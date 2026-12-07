@@ -66,10 +66,17 @@ jobs:
       - name: Biome
         run: pnpm run lint
 
+  # The Go tests run as two jobs beside each other, each on its own runner, because the
+  # packages together need more CPU than one 4-vCPU runner gives within the job's limit.
+  # This job takes the packages SLOW_GO_PACKAGES matches (the longest ones); "Go tests
+  # (rest)" takes every other package, so a new package is tested without a change here.
+  # Both read the same pattern.
   go:
     name: Go tests (test, build)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      SLOW_GO_PACKAGES: '/(cmd/taskto|internal/(apps|cliworker|db))$'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -81,7 +88,10 @@ jobs:
       # hangs panics at -timeout with every running test's stack, well before the job's
       # own limit; the slowest package takes about two minutes.
       - name: go test
-        run: go test -timeout 6m -json ./... > go-test.json
+        run: |
+          packages=$(go list ./... | grep -E "$SLOW_GO_PACKAGES")
+          [ -n "$packages" ] || { echo "::error::SLOW_GO_PACKAGES matches no package"; exit 1; }
+          go test -timeout 6m -json $packages > go-test.json
       - name: Test results
         if: ${{ !cancelled() }}
         run: |
@@ -116,6 +126,39 @@ jobs:
           retention-days: 30
       - run: go build -o "$RUNNER_TEMP/taskto" ./cmd/taskto
 
+  go-rest:
+    name: Go tests (rest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SLOW_GO_PACKAGES: '/(cmd/taskto|internal/(apps|cliworker|db))$'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: go test
+        run: |
+          packages=$(go list ./... | grep -vE "$SLOW_GO_PACKAGES")
+          [ -n "$packages" ] || { echo "::error::every package is in SLOW_GO_PACKAGES"; exit 1; }
+          go test -timeout 6m -json $packages > go-test.json
+      - name: Test results
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -s go-test.json ]; then
+            go run .github/scripts/gotest-report.go go-test.json
+          else
+            echo "go test wrote no JSON: its error is in the step above"
+          fi
+      - name: Keep go test's JSON
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-test-json-rest
+          path: go-test.json
+          if-no-files-found: ignore
+          retention-days: 30
+
   # The CLI accounts' code starts watchers, turns and helper processes that share the
   # service's state with the requests that make them; the race detector is where an
   # unsynchronized access between them shows. Only this package. It is a job of its own so
@@ -134,21 +177,21 @@ jobs:
         run: go test -race -count=1 -timeout 10m ./internal/cliaccounts/
 
   # "Go (test, build)" is the name the main branch's ruleset requires. It stays the one check
-  # for everything Go: it passes only when both jobs above passed, so the race tests still
+  # for everything Go: it passes only when all three jobs above passed, so the race tests still
   # gate a merge without a change to the ruleset. A skipped or cancelled job is a failure.
   go-gate:
     name: Go (test, build)
-    needs: [go, go-race]
+    needs: [go, go-rest, go-race]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Both Go jobs passed
+      - name: Every Go job passed
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "results: $RESULTS"
-          [ "$RESULTS" = "success success" ]
+          [ "$RESULTS" = "success success success" ]
 
   js:
     name: Web + agent (typecheck, build, test)

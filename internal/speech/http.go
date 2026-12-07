@@ -68,13 +68,14 @@ func (s *Service) status(ctx context.Context, workspaceID int64) (Status, error)
 			API: APIReply{BaseURL: st.baseURL, Model: st.model, Voice: st.voice, APIKey: keyState},
 		},
 	}
-	name, _, err := s.engine(workspaceID, st)
+	local := s.selected()
+	name, _, err := s.engineWith(workspaceID, st, local)
 	if u, ok := unavailable(err); ok {
 		reply.Reason, reply.ReasonCode, reply.ReasonParams = u.Reason, u.Code, u.Params
 		return reply, nil
 	}
 	reply.Engine = name
-	if lv, ok := s.local.(*LocalEngine); ok && name == EngineLocal {
+	if lv, ok := local.(*LocalEngine); ok && name == EngineLocal {
 		ls := lv.State()
 		reply.Local, reply.Credits = &ls, lv.Credits()
 		if ls.State != LocalReady {
@@ -217,7 +218,7 @@ func (s *Service) apply(ctx context.Context, st *settings, req updateRequest) (*
 		switch e := *req.Engine; e {
 		case EngineAPI, EngineOff:
 		case EngineLocal:
-			if s.local == nil && st.engine != EngineLocal {
+			if s.selected() == nil && st.engine != EngineLocal {
 				return nil, badRequest(apierr.CodeSpeechLocalOff, "engine: the server's local voice is off (speech_local)")
 			}
 		default:

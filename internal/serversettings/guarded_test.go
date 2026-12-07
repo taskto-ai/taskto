@@ -48,7 +48,7 @@ func viaProxy(forwarded ...string) *http.Request {
 	return r
 }
 
-var editableNow = []string{"trusted_proxies", "provider_egress_workspace", "provider_egress_personal", "integration_egress"}
+var editableNow = []string{"trusted_proxies", "provider_egress_workspace", "provider_egress_personal", "integration_egress", "app_gallery_url", "app_gallery_key", "app_gallery_egress"}
 
 func TestAGuardedSettingIsNotWrittenWithoutProof(t *testing.T) {
 	w := newWorld(t)
@@ -553,8 +553,9 @@ func TestTheListSaysWhichSettingsAreGuarded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	guarded := append(slices.Clone(editableNow), "disable_password_login")
 	for _, item := range list.Settings {
-		if item.Guarded != slices.Contains(editableNow, item.Name) {
+		if item.Guarded != slices.Contains(guarded, item.Name) {
 			t.Errorf("%s: guarded %v", item.Name, item.Guarded)
 		}
 	}

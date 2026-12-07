@@ -439,7 +439,6 @@ like the worker's `decodeBody`):
 |---|---|
 | `GET /health` | answers: version, protocol, OS, which CLIs and Chrome it found, their versions |
 | `POST /turns`, `GET /turns/{id}`, `GET /turns/{id}/events`, `POST /turns/{id}/stop` | a turn's spec (below), its events, a stop |
-| `POST /turns/{id}/tools-token` | a new server turn token for the relay, after the server re-attached the turn |
 | `GET /permissions`, `POST /permissions/answer` | the CLI's permission questions, and the owner's answer |
 | `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker; a code, a cancel and (when it names one) a poll carry the sign-in's attempt in the query, so a delayed one cannot reach a newer sign-in of the slot ([cli-workers.md](cli-workers.md#worker-modes)); built, mounted behind the identity check and switched off |
 | `GET /browser/users/{user}`, `POST /browser/users/{user}/{start,stop,do}` | the browser's routes: no `live`, no `forget`, no `available` ([below](#the-browser-on-a-node)) |
@@ -757,7 +756,8 @@ nowhere else:
 - The `node_turns` row is written first, with the pin of the choice and a deadline of
   `cliworker.DefaultTurnTimeout` from the server's clock that nothing changes afterwards. Only then
   does the start leave, as a `NodeTurnSpec` that carries the remaining time, the account's identity
-  from the computer's own row, and no tools token, fallback session, proxy or any other field the
+  from the computer's own row, and no proxy, no credential of any account, no tools token unless the
+  server mints node tools (then the one `ttn1.` token of this execution, below), and no other field the
   contract does not name (`TestTheRowExistsWhenTheNodeSeesTheStart`, `TestTheTTLIsTheRowsRemainingTime`,
   `TestTheComputerGetsOnlyTheContract`, `TestNoToolsTokenGoesToAComputer`). The pin is compared again under
   the account's lock and the row again right before the request, so an account that moved, a
@@ -918,43 +918,64 @@ The CLI's MCP settings point at a relay on the node: `127.0.0.1:<random port>`, 
 the gate, which sends it to `POST /node/mcp`. **The relay holds the server's turn token, not the
 CLI.** The node makes a random token for the turn and puts that one in `TASKTO_TOOLS_TOKEN`; the
 relay accepts only it and sends the server's token with the call, and the gate adds the node's
-credential. So the token can be replaced while the CLI runs, which a variable fixed at the CLI's
-start could not be, and the server's token is never in the CLI's environment or its files. The
+credential. So the server's token is never in the CLI's environment or its files. The server's token
+passes through the node process's memory (the relay and the gate), which the node's protections
+against reading it are built for; the relay's registration is removed when the turn ends, which
+revokes the lookup and cancels what is waiting, and does not erase the memory. The
 relay's token is worth nothing off the node and nothing once the relay stops with the turn. The
 server's token is the turn-scoped one that [agent-safety.md](agent-safety.md#2-no-secrets-in-an-agents-environment)
 lets a CLI hold; the credential, which outlives every turn, is the gate's alone. A token that
 leaves the server can still be read by whatever runs as the person, so it is bound to the node:
 
-- a turn's tools token on a node carries the node's id as a claim, sealed like the others
-  (`toolsClaims` in [`internal/cliaccounts/tools.go`](../internal/cliaccounts/tools.go) gains it),
-  and its expiry is never later than the turn's deadline below. A node-bound token is refused at
-  `/cli-mcp`, and a token without the claim is refused at `/node/mcp`;
+- a turn's tools token on a node is a kind of its own, `ttn1.`, sealed with the server key under its
+  own purpose (`nodeToolsClaims` in
+  [`internal/cliaccounts/nodetools.go`](../internal/cliaccounts/nodetools.go)): the computer, the
+  execution, the person, the workspace, the conversation, the person's identity, the row's nonce
+  and the row's deadline. It is minted once, when the server starts the execution, and it is the one
+  token of that execution: nothing rotates it while the turn runs. A node token is refused at
+  `/cli-mcp`, and a server turn's `ttm1.` token is refused at `/node/mcp`;
 - `/node/mcp` needs the credential and the token together, and the credential's node must be the
   token's node;
 - **the server asks itself, not the node, whether the turn is still running, and it keeps the
   deadline itself, durably.** For a container worker the check "the worker must still be running
   the turn the token names" asks the worker. A node's answer cannot be trusted: a node that says
   "still running" would keep a token alive. So the server has a table of its own, `node_turns` (turn
-  id, node, user, workspace, conversation, `started_at`, `deadline_at`, `ended_at`). The row is
-  inserted before the start request is sent to the node (a start that fails ends it), with
-  `started_at` from the server's clock and **`deadline_at` = `started_at` + `-cli-turn-timeout`**,
-  the same limit the worker applies (a node applies it too, as a second line). Triggers refuse any
-  later change of a row except setting `ended_at` once, so `deadline_at` is written once and never
-  moved: not by a re-attach, not by a node's `done`, not by any code path. A token is accepted only
-  while its row is open and the deadline has not passed, read from the database on every call, and
-  a token's own expiry is clamped to `deadline_at`.
+  id, node, user, workspace, conversation, `started_at`, `deadline_at`, `ended_at`, the token's
+  nonce). The row is inserted before the start request is sent to the node (a start that fails ends
+  it), with `started_at` from the server's clock and **`deadline_at` = `started_at` +
+  `cliworker.DefaultTurnTimeout`** (30 minutes; the worker's own timeout setting does not feed it).
+  The start carries the time left on the row, which the node anchors to the receipt of the request
+  and uses as its own limit; the node's timer cannot extend what the server admits. Triggers refuse
+  any later change of a row except ending it once, recording a lost start or a confirmed stop, and the unused one-step change of the nonce with `tools_seq` on an open row, so `deadline_at` is written once and
+  never moved: not by a re-attach, not by a node's `done`, not by any code path. A token is accepted
+  only while its row is open, the deadline has not passed and the token's nonce and deadline are the
+  row's, read from the database on every call.
+  **The token ends with its turn's row or its deadline, and nothing else.** The row ends when the
+  turn is stopped or done, or when a loss of access ends it (the dispatch check below); at the
+  deadline the token is refused at once, and the row is marked `expired` by the next call or new
+  turn on the computer that finds it past its deadline, so the row itself may stay open for a while; the node finishing a turn withdraws the node's own registration at once, and the server
+  learns of the finish when it reads the turn's end or the deadline passes, so in that interval the
+  server's token still matches an open row and the node's own credential check still applies. There
+  is no swap and no rotation of a token while a turn runs, and the schema's `tools_seq` column and its
+  one-step trigger, which came with the first migration and which nothing uses, are not part of the
+  contract (a merged migration is not edited).
   **A server restart does not stop a node's CLIs**: the tunnel drops and the node keeps the turn,
-  as it does for any lost tunnel, for the grace period. The table is durable, so a restart changes
-  nothing in it, and the relay's earlier token keeps working while the row is open. When the node
+  as it does for any lost tunnel, for the grace period. The table is durable and the token is
+  sealed with the server's persistent key and carries no state of the server's, so a restart changes
+  nothing: the relay keeps the one token it holds, which still matches the open row. When the node
   reconnects, the sidecar's replay of `cli_turn` re-attaches the turn by its id (the replay rule of
   [cli-tools.md](cli-tools.md#the-token)): the server looks the row up, refuses a turn whose row is
-  ended or past its deadline (and tells the node to stop it), and otherwise mints a new token whose
-  expiry is the row's `deadline_at`. The request carries no start, deadline or timeout from the
-  node, and its body is decoded strictly. The server hands the new token to the node over the
-  tunnel (`POST /turns/{id}/tools-token`), which swaps it into the relay, and the CLI never
-  notices; if the server is not back within the grace period, the node stops the turn. **So a turn
-  with one minute left when the server restarts has one minute left after it.** Rows are kept a day
-  after the turn ends and then swept. The test is named under [Testing](#testing);
+  ended or past its deadline (and tells the node to stop it), and otherwise attaches to the running
+  turn, mints and sends no token, and moves no deadline. The request carries no start, deadline or
+  timeout from the node, and its body is decoded strictly; if the server is not back within the
+  grace period, the node stops the turn. **So a turn with one minute left when the server restarts
+  has one minute left after it.** When the **node** restarts, its relay is empty and the old
+  registration is gone with it; the server marks the row `lost` only when both boots are known and different and the
+  computer is Linux (a macOS computer's restart ends the row `revoked`, see
+  the replacement rule above), and a replay then starts a **new execution**, a new row with a new nonce and a
+  new token, whose deadline is the first row's. The old token is not accepted for the new row, and
+  a second loss is final. Rows are kept a day after the turn ends and then swept. The tests are named
+  under [Testing](#testing);
 - the call then acts as the conversation's owner in the conversation's workspace, with each space
   checked by `access.Checker`, exactly as the other endpoint does.
 
@@ -1043,7 +1064,8 @@ call taskto's tools as the owner, in that conversation, until the turn ends. A r
 command nor a modified node can write on the strength of the token. That is less than a command on
 the container worker can do with its token, which skips the question
 ([cli-tools.md](cli-tools.md#the-token)): on a node the question is the server's. It still never
-reaches another person's data or another conversation, and it ends with the turn.
+reaches another person's data or another conversation, and it ends with its turn's row or its
+deadline, at most 30 minutes after the turn started.
 
 ### Replies from a node are untrusted
 
@@ -1290,7 +1312,23 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   `browser.json`), `~/.local/state/taskto/node` (the home is the account database's for the node's
   user, never `$HOME`, which the supervisor's environment does not set; `.local` and `.local/state`
   are real directories of the person that others cannot write, `taskto` and `node` are real
-  directories of the person with mode 0700, none a link). The file is read once at start, strictly:
+  directories of the person with mode 0700, none a link). The state directory is opened once, by
+  descriptor (`nodes.OpenNodeState`): each folder from the home down is opened from the one before
+  it and checked on the opened handle (and found to be the one that was looked at, so a folder
+  swapped between the look and the open is refused), and that one handle is what `browser.json`,
+  `cli.json`, `home-connection.json` and the browser host (`browser.DesktopHost.StateRoot`) read
+  and write through, so a person's own process that swaps a folder above it after the start changes
+  nothing the node reads or writes there (`TestTheOpenedStateStaysTheDirectoryItWasWhenAFolderAboveIsSwapped`,
+  `TestAHostWithAHeldStateIgnoresAFolderSwappedAfterItWasOpened`). What still goes by path:
+  Chrome is started with its profile, home and temporary folder named by path (it opens them
+  itself), and the CLI worker keeps its own folder, `<state>/cli`, opening it by path. So that
+  Chrome is never given a path that leads somewhere else than the folder the node prepared, the
+  node checks, before it prepares a profile, before it names the downloads folder and again
+  just before it lets the started Chrome go (the gate), that the path still names the folder it
+  holds, and refuses (restart the node) when it does not
+  (`TestAFolderMovedAfterTheNodeOpenedItIsNeverHandedToChrome`,
+  `TestAFolderMovedWhileTheTestingProfileIsPreparedNeverGetsChrome`); the instant between that
+  last check and Chrome's own open stays. The file is read once at start, strictly:
   a regular file of the person's with mode no wider than 0600, no link (a dangling one included),
   at most 4 KiB, valid UTF-8, one object with only `chrome` (an absolute, clean path) and
   `allow_lan` (`true` or `false`), exact key names, no duplicate keys, no `null`, no trailing data.
@@ -1307,7 +1345,12 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   inherited), so Chrome reads end of file and exits with its helpers; on Linux the launched process
   also dies with its parent. The real-Chrome test `TestChromeEndsWhenTheNodeIsKilledWithSIGKILL`
   kills a node running as an unprivileged user with Chrome's sandbox on and requires the recorded
-  process group to have no live member within 10 seconds, twice from the same profile. At the next
+  process group to have no live member within 10 seconds, twice from the same profile. A helper that
+  ignores TERM and outlives Chrome's main process while the node is still reaping it ends with the
+  node as well: the lifetime watcher ignores TERM from the moment it is forked and kills the group
+  when the node's end of the lifetime pipe closes, which `Manager` also does as soon as the leader
+  has exited (`TestAHelperThatIgnoresTermEndsWithTheNodeAfterItsLeaderIsGone`,
+  `TestTheLifetimeWatcherSurvivesTheGroupsTerm`). At the next
   start the record and the sweep of an earlier run (`StopLeftovers`, and the downloads older than
   7 days) run first; a failed sweep is logged and the start refuses by itself.
 - **Every start goes through the filter.** The node's Manager starts the filter before Chrome and
@@ -1422,7 +1465,7 @@ computer at most), set in the browser panel with the password again and audited 
 | Security and admin actions are audited | The events above, in the same transaction, typed, with no free text, and a test that a refusal records none and `audittest` finds no secret |
 | One binary, one person or a company | Nodes are per person and work in both. The admins' switch exists for the second |
 | Agents never run as root or with sudo | `taskto node` and its helper refuse root; the node refuses a passwordless `sudo`/`doas` through `internal/privcheck`; `no_new_privs` on Linux. The install and the pairing run as root, by the person's own `sudo` with a password, and run no model's command; the supervisor is root and only starts the gate and the node, as the owner decided ([Decided by the owner](#decided-by-the-owner)); the gate runs as its own account, never root, and no CLI, Chrome or command ever runs as root. No unsafe override in a release |
-| No secrets in an agent's environment | The CLI's environment is built from nothing. The credential, the one secret that outlives a turn, is the gate's, under another OS user: it is in no file, environment, command line or memory of the account the CLI runs as, and the node refuses to run if it could be read ([the gate](#the-credentials-boundary-the-gate)). No server secret is ever sent to a node. What a CLI does hold is the turn-scoped tools token that [agent-safety.md](agent-safety.md#2-no-secrets-in-an-agents-environment) allows, as a local one that its relay swaps |
+| No secrets in an agent's environment | The CLI's environment is built from nothing. The credential, the one secret that outlives a turn, is the gate's, under another OS user: it is in no file, environment, command line or memory of the account the CLI runs as, and the node refuses to run if it could be read ([the gate](#the-credentials-boundary-the-gate)). No server secret is ever sent to a node, except one turn's own tools token, which ends with its turn's row or deadline. The CLI never holds that one: it holds a local token that is worth nothing off the computer, and the relay sends the server's token in its place on each call, as [agent-safety.md](agent-safety.md#2-no-secrets-in-an-agents-environment) allows |
 | Agents ask before they act | Turns run with prompts; `allow_all` is refused on the node unless the person opted in there. For taskto's own tools the question is asked and checked by the server, from the first slice that relays tools, since the node is untrusted |
 | Secrets in the database are sealed, never returned | The credential and the pairing code exist only as keyed hashes. The API says `set` or shows nothing of them |
 | Schema changes are new migrations | The slices add migrations; none edits a merged one |
@@ -1450,13 +1493,14 @@ computer at most), set in the browser panel with the password again and audited 
 - **A node offline** fails a turn with `cli_node_offline`; there is no silent fallback to the
   server's worker. The person chooses the account's location.
 - **A turn on a node** has the worker's limits where they apply: one turn per conversation at a
-  time, a wall-clock limit (`-cli-turn-timeout`) enforced by the node and by the server's own
-  record, and at most three turns running on a person's node.
+  time, a 30-minute wall-clock limit (`cliworker.DefaultTurnTimeout`) that the server sets as the
+  row's deadline and the node applies from the time left in its start request, and at most three
+  turns running on a person's node.
 - **The server restarts** with a turn running: `node_turns` is durable and holds the original
-  deadline, so the node's tokens keep working while the row is open, and the replacement token that
-  the re-attach mints expires when the first would have, whatever the node says. The CLI keeps
-  running, the node keeps the turn's events, and the relay gets the new token without the CLI's
-  help. Past the grace period the node stops the turn.
+  deadline, so the node's token keeps working while the row is open and stops at the row's
+  deadline, whatever the node says. The re-attach mints no new token. The CLI keeps
+  running, the node keeps the turn's events and the relay keeps the token it holds. Past the grace
+  period the node stops the turn.
 - **The node restarts:** it stops what an earlier run left. The server resumes the CLI session by
   id with the same "interrupted by a restart" marker the worker adds
   ([cli-workers.md](cli-workers.md#stopping-and-resuming)).
@@ -1532,13 +1576,14 @@ computer at most), set in the browser panel with the password again and audited 
 - **Untrusted replies:** an oversized event, a huge reply, an unknown event type, a `saved` for an app
   the turn did not make, a claim that a finished turn is still running and a token after the
   deadline are each refused or dropped.
-- **The deadline survives a restart** (`TestNodeTurnReattachKeepsTheOriginalDeadline`,
-  `internal/cliaccounts`, with an injected clock): a turn starts with a 10-minute limit, the clock
-  moves 9 minutes, a new service is built on the same database (the restart), the turn is
-  re-attached, and the replacement token's expiry is the original deadline, not a new full limit; a
-  minute later it and the earlier token are refused and the row is ended. The re-attach body with a
-  deadline or timeout field is refused by the strict decode, and a migration test
-  (`TestNodeTurnsRefuseAnyChangeButEnding`) shows that an update of `deadline_at` fails.
+- **The deadline survives a restart** (`TestAFreshServiceAcceptsTheTokenUntilItsDeadlineToTheMillisecond`,
+  `internal/cliaccounts`, with an injected clock): a new service is built on the same database and
+  key (the restart), and the same token that was minted before is accepted one millisecond before
+  the row's deadline and refused at it and after it. A replacement after a node restart is a
+  separate case: `TestALostTurnIsReplacedOnceAtTheSameDeadline` checks that the replacement's row has
+  the first row's deadline, and `TestEveryClaimOfATokenMustMatchTheRow` that a token whose nonce is not
+  its row's is refused (each row draws its own nonce). A migration test
+  (`TestNodeTurnOnlyEnds`) shows that an update of `deadline_at` fails.
 - **Tools:** a node-bound token is refused at `/cli-mcp`, an unbound one at `/node/mcp`, a token of
   another node's turn is refused, the credential alone is refused, and both together act as the
   owner only. After a server restart a running fake CLI's next tool call through its relay
@@ -1585,7 +1630,7 @@ Each is one pull request. This note is the first.
    per-child confinement on Linux, each with its test.
 3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, the node's worker mode (`cliworker.Config.Node`) and its routes (`cliworker.NewNodeHandler`, mounted by `nodes.NodeOptions.Turns`; [cli-workers.md](cli-workers.md#worker-modes)), the node worker's process lifetime (the deadline from admission, one turn per conversation, the record the helper publishes before it execs, the sweep at start, the grace stop on a `TunnelState`) and its `/health` with the CLI versions and the boot id, and the server's turns on a computer (above) are on `main`, switched off; the node's login and status routes, with the sign-in's attempt on the wire, are built the same way, and `taskto node run` builds the worker, with `/node/mcp` and the relay): an account's location, the node's worker mode, the hardened remote
    client, `cli_node_offline`, node-bound tokens, **`node_turns` with its durable deadline**,
-   `/node/mcp` and the relay that holds the token (with its replacement after a server restart),
+   `/node/mcp` and the relay that holds the turn's one token,
    **the server-enforced approvals (`node_tool_approvals`, the owner's list and answer, the
    relay's wait), which are part of this slice and not after it**, the untrusted-reply rules, the
    node's local switches, the workspaces and the admins' switch, the CLI versions in Settings,
@@ -1598,12 +1643,12 @@ Each is one pull request. This note is the first.
    with the server key and bound to the execution, computer, person, workspace, conversation, the
    person's identity, the row's nonce and its deadline in milliseconds). It is on only
    with `-paired-computers`, the CLI workers and a server key (see Activation below); otherwise
-   nothing serves it, no turn mints a token and the route answers `404`. Decisions of this part: this part never rotates the token while a turn
-   runs (it lives as long as the row it names is open and is read against the row at every call, so a
-   server restart changes nothing here); the replacement the replay rule above mints, and the swap into
-   the relay with `tools_seq`, belong to the relay's slice, and until then the one token is the only
-   one, and an earlier token stays valid while its row is open, as the replay rule says;
-   a call is admitted again when it is dispatched, inside one read-only transaction, and a call already running when the permission, the turn or the conversation changes finishes (the next call is refused), as a turn on the server does; the tools
+   nothing serves it, no turn mints a token and the route answers `404`. Decisions of this part: the token is never rotated or swapped while a turn
+   runs, and no route of a node takes a new one (it lives as long as the row it names is open, ends
+   with the row or its deadline, and is read against the row at every call, so a server restart
+   changes nothing here); a replacement execution after a node restart is a new row with a new nonce
+   and a new token; the schema's `tools_seq` and its trigger are unused;
+   a call is admitted again when it is dispatched, inside one read-only transaction, and a call already running when the permission, the turn or the conversation changes may finish or be refused by its own later check (the next call is refused), as a turn on the server does; the tools
    offered are those with no `no_token`, `conversation_only` or `no_mcp` flag; a call that
    changes something waits for the owner's approval below. The list of tools comes in pages of six, and a call's context ends with its request's deadline or
    cancellation (checked again between admission and the tool); a write already inside the knowledge base finishes. The tests: the refusal matrix, the cap and the
@@ -1631,7 +1676,7 @@ Each is one pull request. This note is the first.
    so that it stops counting against the computer's three turns, and no other execution is touched;
    listing a conversation's questions is a `GET` and only refuses, it ends nothing; a turn that ended another way keeps its end, and a database
    error refuses the dispatch without ending anything, except that a turn's start that fails this way closes its new row as `failed_start`. Not gated, on purpose: the node-wide health
-   probe and the stop for an execution, which only ends a turn. What stays open: a read of the
+   probe and the stop for an execution, which only ends a turn. What stays open (and the check is not a promise that every call in flight finishes: the call's own later checks can still refuse it): a read of the
    database cannot be ordered with the bytes leaving, so a loss that commits between the read and the
    write, and a tool call already running when the loss lands, are finished or refused by the
    tunnel's loss cutoff and by the next dispatch, not by this check. The tests are
@@ -1647,7 +1692,10 @@ Each is one pull request. This note is the first.
    (`node_dispatch_refusal_test.go`), a list of questions that writes nothing, and a wait that pauses
    when it cannot end a row. The approvals (`node_tool_approvals`) use
    the same statement for the creation of a question, the claim of an allowed approval and the
-   computer's poll of it (`TestAnApprovalsClaimCreationAndPollStandOnTheDispatchStatement`).
+   computer's poll of it (`TestAnApprovalsClaimCreationAndPollStandOnTheDispatchStatement`). The poll
+   also asks `conversations.PrincipalOf`, as every tool call does, so a conversation that has a
+   participant or a hold on its tools answers a poll as it refuses a call
+   (`TestThePollRefusesWhereDispatchRefusesTheConversationsPrincipal`).
 
    **The node's relay and the server's activation** (`internal/nodes/toolrelay.go`,
    `cliworker.NodeMode.Relay`, `cmd/taskto/nodetools.go`). The relay is one listener on

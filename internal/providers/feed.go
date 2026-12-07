@@ -418,7 +418,7 @@ func choiceOf(rec record, listed []ListedModel) Choice {
 	}
 	for _, m := range listed {
 		if !offered[m.ID] {
-			c.Listed = append(c.Listed, ModelChoice{ID: m.ID, Name: m.Name})
+			c.Listed = append(c.Listed, ModelChoice{ID: m.ID, Name: m.Name, ContextWindow: m.ContextWindow})
 		}
 	}
 	return c
