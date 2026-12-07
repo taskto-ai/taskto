@@ -172,10 +172,6 @@ func TestStrictClientNeverSendsAnOversizedBody(t *testing.T) {
 	if !errors.Is(err, ErrRequestTooLarge) || hits.Load() != 0 {
 		t.Fatalf("err = %v hits = %d", err, hits.Load())
 	}
-	err = c.SwapToolsToken(context.Background(), nodeAccount(), "t1", NodeToolsToken{Token: strings.Repeat("a", 2<<10), Seq: 1})
-	if err == nil || hits.Load() != 0 {
-		t.Fatalf("an oversized token was sent: %v", err)
-	}
 }
 
 func TestTurnRepliesMustNameTheTurnAndUserAsked(t *testing.T) {
@@ -329,23 +325,13 @@ func TestStartNodeTurnSendsOnlyAValidSpecAndOnlyItsFields(t *testing.T) {
 	}
 }
 
-func TestStopAndSwapReplies(t *testing.T) {
-	c := nodeClient(t, http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/stop") {
-			writeJSON(rw, 200, `{"over":true}`)
-			return
-		}
-		rw.WriteHeader(http.StatusNoContent)
+func TestStopReply(t *testing.T) {
+	c := nodeClient(t, http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		writeJSON(rw, 200, `{"over":true}`)
 	}))
 	over, err := c.StopNodeTurn(context.Background(), nodeAccount(), "t1")
 	if err != nil || !over {
 		t.Fatalf("stop = %v %v", over, err)
-	}
-	if err := c.SwapToolsToken(context.Background(), nodeAccount(), "t1", NodeToolsToken{Token: strings.Repeat("a", 32), Seq: 2}); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.SwapToolsToken(context.Background(), nodeAccount(), "t1", NodeToolsToken{Token: strings.Repeat("a", 32)}); err == nil {
-		t.Fatal("a swap with no sequence number")
 	}
 }
 
@@ -353,7 +339,7 @@ func TestASuccessWithABodyWhereNoneIsExpectedIsRefused(t *testing.T) {
 	for name, body := range map[string]string{"json": `{"ok":true}`, "garbage": `not json`, "large": strings.Repeat("a", NodeMaxSmallReply+1)} {
 		t.Run(name, func(t *testing.T) {
 			c := nodeClient(t, http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { writeJSON(rw, 200, body) }))
-			err := c.SwapToolsToken(context.Background(), nodeAccount(), "t1", NodeToolsToken{Token: strings.Repeat("a", 32), Seq: 2})
+			err := c.NodeAnswer(context.Background(), nodeAccount(), 7, "q", true)
 			if !errors.Is(err, ErrBadReply) {
 				t.Fatalf("err = %v", err)
 			}
