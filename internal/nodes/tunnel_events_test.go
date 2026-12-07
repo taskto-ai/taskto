@@ -140,6 +140,26 @@ func TestTheRegistryListsOnlyOnePersonsReservations(t *testing.T) {
 	}
 }
 
+func TestAPollThatCannotReadTheDatabaseKeepsAPublishedTunnelOnline(t *testing.T) {
+	e := newTunnelEnv(t)
+	n := e.upHealthy(1, e.node.NodeID, e.node.Credential, healthy())
+	failed := e.pauseAt("poll-read-failed")
+	if err := e.s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	failed.wait(t)
+	if e.gone(e.node.NodeID) || n.closed() || e.s.Client(1, e.node.NodeID) == nil {
+		t.Fatal("a poll that could not read the database ended a published tunnel")
+	}
+	e.resume("poll-read-failed", failed)
+	next := e.pauseAt("poll-read-failed")
+	next.wait(t)
+	if e.gone(e.node.NodeID) || n.closed() || e.s.Client(1, e.node.NodeID) == nil {
+		t.Fatal("a failed poll ended a published tunnel after it had finished")
+	}
+	e.resume("poll-read-failed", next)
+}
+
 func TestARecheckThatCannotReadTheDatabaseEndsTheTunnel(t *testing.T) {
 	e := newEventEnv(t)
 	e.upHealthy(1, e.node.NodeID, e.node.Credential, healthy())
