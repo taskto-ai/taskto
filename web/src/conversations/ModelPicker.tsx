@@ -84,7 +84,7 @@ export function ModelPicker({
       <Menu align="start">
         <MenuButton
           size="sm"
-          className="ui-chat-chip"
+          className="ui-chat-toolbar-chip"
           label={t('conversations.model.label')}
           disabled={disabled}
           aria-busy={busy || undefined}

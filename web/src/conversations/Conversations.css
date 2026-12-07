@@ -667,21 +667,21 @@
     display: contents;
   }
 
-  .ui-chat-chip .ui-button-content,
-  .ui-chat-chip .ui-button-label,
-  .ui-chat-chip .ui-menu-button-text {
+  .ui-chat-toolbar-chip .ui-button-content,
+  .ui-chat-toolbar-chip .ui-button-label,
+  .ui-chat-toolbar-chip .ui-menu-button-text {
     min-inline-size: 0;
     max-inline-size: 100%;
   }
 
-  .ui-chat-chip {
+  .ui-chat-toolbar-chip {
     min-inline-size: 0;
     max-inline-size: 100%;
     color: var(--color-text-soft);
     font: var(--type-small);
   }
 
-  .ui-chat-chip .ui-menu-button-value {
+  .ui-chat-toolbar-chip .ui-menu-button-value {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

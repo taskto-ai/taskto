@@ -146,7 +146,7 @@ export function CliPermissionsChip({
       <Menu align="start">
         <MenuButton
           size="sm"
-          className="ui-chat-chip ui-chat-permissions-chip"
+          className="ui-chat-toolbar-chip ui-chat-permissions-chip"
           data-mode={allowAll ? 'allow_all' : 'ask'}
           label={t('conversations.permissions.label')}
           disabled={disabled}
