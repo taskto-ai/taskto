@@ -13,9 +13,10 @@ type kind struct {
 }
 
 var (
-	tagRe       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,34}$`)
-	hostRe      = regexp.MustCompile(`^[A-Za-z0-9._:\[\]-]{1,255}$`)
-	skillNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
+	tagRe         = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,34}$`)
+	hostRe        = regexp.MustCompile(`^[A-Za-z0-9._:\[\]-]{1,255}$`)
+	skillNameRe   = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
+	ssoProviderRe = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 
 	settingNameRe  = regexp.MustCompile(`^[a-z][a-z0-9_]{1,39}$`)
 	settingValueRe = regexp.MustCompile(`^[A-Za-z0-9._-]{0,32}$`)
@@ -71,10 +72,11 @@ var (
 		}
 		return nil, fmt.Errorf("a %T isn't a whole number", v)
 	}}
-	skillName = matching("skill name", skillNameRe, 40)
-	tag       = matching("tag", tagRe, 35)
-	host      = matching("host", hostRe, 255)
-	email     = matching("email address", emailRe, 254)
+	skillName   = matching("skill name", skillNameRe, 40)
+	tag         = matching("tag", tagRe, 35)
+	ssoProvider = matching("provider id", ssoProviderRe, 32)
+	host        = matching("host", hostRe, 255)
+	email       = matching("email address", emailRe, 254)
 
 	settingName  = matching("setting name", settingNameRe, 40)
 	settingValue = matching("setting value", settingValueRe, 32)
@@ -160,6 +162,8 @@ var schemas = map[string]map[string]kind{
 	AppGalleryRefreshed:   {"sequence": number},
 
 	ServerSettingChanged: {"setting": settingName, "sealed": boolean, "from": settingValue, "to": settingValue, "widened": boolean},
+	SSOProviderSaved:     {"provider": ssoProvider, "created": boolean, "secret_replaced": boolean},
+	SSOProviderRemoved:   {"provider": ssoProvider},
 
 	ManagedBrokerAccessSet:     {},
 	ManagedBrokerAccessCleared: {},

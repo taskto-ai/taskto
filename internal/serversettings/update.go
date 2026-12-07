@@ -47,6 +47,9 @@ const (
 	ReasonChain           Reason = "chain"
 	ReasonTooBig          Reason = "too_big"
 	ReasonShortensHistory Reason = "would_shorten_history"
+	ReasonSecretRequired  Reason = "secret_required"
+	ReasonPublicURL       Reason = "public_url"
+	ReasonLastProvider    Reason = "last_provider"
 )
 
 type Error struct {
@@ -126,7 +129,7 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []C
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE is_setup = 1`).Scan(&p.setup); err != nil {
 		return plan{}, err
 	}
-	rows, err := loadRows(ctx, tx)
+	rows, err := s.loadRows(ctx, tx)
 	if err != nil {
 		return plan{}, err
 	}
@@ -139,9 +142,13 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []C
 	for _, d := range s.descs {
 		byName[d.Name] = d
 	}
+	configured, err := s.providersConfigured(ctx, tx)
+	if err != nil {
+		return plan{}, err
+	}
 	seen := map[string]bool{}
 	for _, c := range changes {
-		d, err := s.checkChange(c, byName, seen, proven)
+		d, err := s.checkChange(c, byName, seen, proven, configured)
 		if err != nil {
 			return plan{}, err
 		}
@@ -277,7 +284,7 @@ func (s *Service) requireOperator(ctx context.Context, tx *sql.Tx, actor int64) 
 	return nil
 }
 
-func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[string]bool, proven bool) (Descriptor, error) {
+func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[string]bool, proven, providers bool) (Descriptor, error) {
 	d, ok := byName[c.Name]
 	switch {
 	case !ok:
@@ -288,7 +295,7 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 		return d, &Error{Setting: c.Name, Kind: KindNotEditable}
 	case s.pinnedBy(d) != "":
 		return d, &Error{Setting: c.Name, Kind: KindPinned}
-	case d.Guarded && !proven:
+	case guardsNow(d, providers) && !proven:
 		return d, &Error{Setting: c.Name, Kind: KindProof}
 	}
 	seen[c.Name] = true
