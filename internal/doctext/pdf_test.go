@@ -159,7 +159,7 @@ func TestPDFHostileStructuresAreRefusedNotFollowed(t *testing.T) {
 	}
 }
 
-func TestPDFWithABrokenStructureIsRefused(t *testing.T) {
+func TestPDFWithABrokenStructureIsRebuiltOrRefused(t *testing.T) {
 	good := simplePDF(t, helloContent)
 	cases := map[string][]byte{
 		"no startxref":     bytes.ReplaceAll(good, []byte("startxref"), []byte("startxxxx")),
@@ -168,6 +168,13 @@ func TestPDFWithABrokenStructureIsRefused(t *testing.T) {
 		"self referencing": append(bytes.Clone(good[:bytes.LastIndex(good, []byte("trailer"))]), []byte("trailer\n<< /Size 2 /Prev 0 >>\nstartxref\n9\n%%EOF")...),
 	}
 	for name, data := range cases {
+		d := newPDF(context.Background(), data, DefaultLimits())
+		if err := d.open(); err != nil {
+			t.Fatalf("%s should be rebuilt: %v", name, err)
+		}
+	}
+	hopeless := map[string][]byte{"no objects": []byte("%PDF-1.7\nhello\n"), "no catalog": []byte("%PDF-1.7\n1 0 obj\n<< /A 1 >>\nendobj\n")}
+	for name, data := range hopeless {
 		d := newPDF(context.Background(), data, DefaultLimits())
 		if err := d.open(); !errors.Is(err, ErrCorrupt) {
 			t.Fatalf("%s: %v", name, err)
@@ -214,5 +221,136 @@ func TestPDFFlateBombIsCutAtTheLimits(t *testing.T) {
 	}
 	if last == nil || total > 2*DefaultLimits().MaxTotalBytes+(1<<20) {
 		t.Fatalf("repeated reads were not stopped: %d bytes, %v", total, last)
+	}
+}
+
+func objStmPDF(t testing.TB) []byte {
+	f := newPDFFile(t)
+	inner := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>",
+	}
+	var head, body strings.Builder
+	for i, o := range inner {
+		fmt.Fprintf(&head, "%d %d ", i+1, body.Len())
+		body.WriteString(o + " ")
+	}
+	f.stream(4, "/Filter /FlateDecode", deflate(t, []byte(helloContent)))
+	f.stream(5, fmt.Sprintf("/Type /ObjStm /N 3 /First %d /Filter /FlateDecode", head.Len()), deflate(t, []byte(head.String()+body.String())))
+	xrefAt := f.buf.Len()
+	row := func(kind byte, a, b int) []byte {
+		return []byte{kind, byte(a >> 24 & 0xFF), byte(a >> 16 & 0xFF), byte(a >> 8 & 0xFF), byte(a & 0xFF), byte(b >> 8 & 0xFF), byte(b & 0xFF)}
+	}
+	rows := [][]byte{row(0, 0, 65535), row(2, 5, 0), row(2, 5, 1), row(2, 5, 2), row(1, f.offs[4], 0), row(1, f.offs[5], 0), row(1, xrefAt, 0)}
+	var raw []byte
+	prev := make([]byte, 7)
+	for _, r := range rows {
+		raw = append(raw, 2)
+		for i := range r {
+			raw = append(raw, r[i]-prev[i])
+		}
+		prev = r
+	}
+	f.stream(6, "/Type /XRef /Size 7 /W [1 4 2] /Root 1 0 R /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 7 >>", deflate(t, raw))
+	fmt.Fprintf(&f.buf, "startxref\n%d\n%%%%EOF\n", xrefAt)
+	return f.buf.Bytes()
+}
+
+func contentOf(t testing.TB, d *pdfDoc) string {
+	t.Helper()
+	root := d.res(d.trailer["Root"]).(pdfDict)
+	kids := d.res(d.res(root["Pages"]).(pdfDict)["Kids"]).([]any)
+	page := d.res(kids[0]).(pdfDict)
+	var out string
+	switch c := d.res(page["Contents"]).(type) {
+	case *pdfStream:
+		data, _ := d.decode(c)
+		out = string(data)
+	case []any:
+		for _, e := range c {
+			data, _ := d.decode(d.res(e).(*pdfStream))
+			out += string(data)
+		}
+	}
+	return out
+}
+
+func TestPDFWithXrefAndObjectStreamsAndAPredictor(t *testing.T) {
+	d := openPDF(t, objStmPDF(t))
+	if got := contentOf(t, d); got != helloContent {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestPDFWithADamagedXrefIsRebuilt(t *testing.T) {
+	data := simplePDF(t, helloContent)
+	i := bytes.LastIndex(data, []byte("startxref"))
+	broken := append(append([]byte(nil), data[:i]...), []byte("startxref\n7\n%%EOF\n")...)
+	broken = bytes.Replace(broken, []byte("0000000000 65535 f"), []byte("zzzzzzzzzz 65535 f"), 1)
+	if got := contentOf(t, openPDF(t, broken)); got != helloContent {
+		t.Fatalf("got %q", got)
+	}
+	noTrailer := bytes.Replace(data, []byte("trailer"), []byte("trailxx"), 1)
+	noTrailer = bytes.Replace(noTrailer, []byte("startxref"), []byte("startxxxx"), 1)
+	if got := contentOf(t, openPDF(t, noTrailer)); got != helloContent {
+		t.Fatalf("without a trailer: %q", got)
+	}
+	stms := objStmPDF(t)
+	j := bytes.LastIndex(stms, []byte("startxref"))
+	if got := contentOf(t, openPDF(t, append(bytes.Clone(stms[:j]), []byte("startxref\n3\n%%EOF")...))); got != helloContent {
+		t.Fatalf("object streams rebuilt: %q", got)
+	}
+}
+
+func TestPDFFiltersASCIIHexAndASCII85(t *testing.T) {
+	f := newPDFFile(t)
+	f.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	f.obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+	f.obj(3, "<< /Type /Page /Contents [4 0 R 5 0 R] >>")
+	f.stream(4, "/Filter /ASCIIHexDecode", []byte(fmt.Sprintf("%x>", "hex ")))
+	f.stream(5, "/Filter [/ASCII85Decode /FlateDecode]", []byte(ascii85Of(deflate(t, []byte("eighty five")))))
+	if got := contentOf(t, openPDF(t, f.classic(6, "/Root 1 0 R"))); got != "hex \x00eighty five" && got != "hex eighty five" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func ascii85Of(b []byte) string {
+	var out strings.Builder
+	for i := 0; i < len(b); i += 4 {
+		chunk := b[i:min(i+4, len(b))]
+		var v uint32
+		for k := 0; k < 4; k++ {
+			v <<= 8
+			if k < len(chunk) {
+				v |= uint32(chunk[k])
+			}
+		}
+		var enc [5]byte
+		for k := 4; k >= 0; k-- {
+			enc[k] = byte(v%85) + '!'
+			v /= 85
+		}
+		if len(chunk) == 4 && enc == [5]byte{'!', '!', '!', '!', '!'} {
+			out.WriteByte('z')
+			continue
+		}
+		out.Write(enc[:len(chunk)+1])
+	}
+	out.WriteString("~>")
+	return out.String()
+}
+
+func TestPDFWithManyObjectsWithoutEndsStaysCheap(t *testing.T) {
+	var b bytes.Buffer
+	b.WriteString("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n")
+	for i := 0; i < 200000; i++ {
+		fmt.Fprintf(&b, "%d 0 obj\n<< /Length 9 >>\nstream\n", 10+i)
+	}
+	start := time.Now()
+	d := newPDF(context.Background(), b.Bytes(), DefaultLimits())
+	err := d.open()
+	if time.Since(start) > 20*time.Second {
+		t.Fatalf("took %v (err %v)", time.Since(start), err)
 	}
 }
