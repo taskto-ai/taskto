@@ -1401,6 +1401,7 @@ export type ServerSettingsSave = {
   password?: string
   code?: string
   confirm?: string
+  confirm_address?: string
 }
 export type MailTestResult = { sent_to: string }
 export type ServerSettingsProxyPreview = {
@@ -1433,6 +1434,19 @@ export type SSOProviderList = {
 
 export const serverSettingsPath = (workspace: number) => `${ws(workspace)}/server-settings`
 export const serverSettingsImpactPath = (workspace: number) => `${serverSettingsPath(workspace)}/impact`
+export const proxyPreviewPath = (workspace: number) => `${serverSettingsPath(workspace)}/preview/trusted-proxies`
+export const ssoProvidersPath = (workspace: number) => `${serverSettingsPath(workspace)}/sso-providers`
+
+export type SSOProviderSave = {
+  name: string
+  issuer: string
+  client_id: string
+  client_secret?: string
+  scopes?: string[]
+  trust_email: boolean
+  password: string
+  code?: string
+}
 
 export type ServerSettingsImpact = {
   settings: { name: string; value: string }[]

@@ -129,7 +129,12 @@ address without confirming it.
 
 The server's operator can save providers in the server instead of writing the file, through the API
 (`GET`, `PUT` and `DELETE` [`/api/workspaces/{workspace}/server-settings/sso-providers`](api.md#get-apiworkspacesworkspaceserver-settingssso-providers));
-the controls on Settings → Server follow in a later release.
+the screen's own list is **Settings → Server → Sign-in providers**: each provider with its issuer, client ID, the
+redirect address to give the provider, and whether its secret is set or unusable, and **Add a provider**, **Edit** and
+**Remove**, each asking for your password (and second-step code) with the change. When the host names a providers file the
+list is read-only and says where the host sets it; without a public address a provider can't be added, and the screen says so.
+Changing the issuer or the client ID asks for the secret again, and a secret is typed only when it is new or changed:
+the screen never shows it, never fills it back in and drops it from the page the moment it is sent.
 They have the same fields and checks as the file's, with these differences:
 
 - **The host's file wins.** If the host names a providers file (`-sso-providers`, its variable or its config line; an empty flag or config line counts, an empty

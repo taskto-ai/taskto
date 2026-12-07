@@ -129,18 +129,25 @@ export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
   smtp_from: ['smtp_host'],
   smtp_username: ['smtp_password'],
   smtp_password: ['smtp_username'],
+  app_gallery_url: ['app_gallery_key', 'app_gallery_egress'],
+  app_gallery_key: ['app_gallery_url', 'app_gallery_egress'],
+  app_gallery_egress: ['app_gallery_url', 'app_gallery_key'],
 }
+
+export const GALLERY_SETTINGS: readonly string[] = ['app_gallery_url', 'app_gallery_key', 'app_gallery_egress']
+
+export const EGRESS_SETTINGS: readonly string[] = [
+  'provider_egress_workspace',
+  'provider_egress_personal',
+  'integration_egress',
+  'app_gallery_egress',
+]
 
 export const ignoredTogether = (name: string): string => (name.startsWith('smtp_') ? 'smtp' : name)
 
 export const PHRASE = 'allow private network'
 
-export const NEEDS_PREVIEW: readonly string[] = [
-  'trusted_proxies',
-  'audit_retention',
-  'app_deleted_retention',
-  'account_deletion_days',
-]
+export const NEEDS_PREVIEW: readonly string[] = ['audit_retention', 'app_deleted_retention', 'account_deletion_days']
 
 export const REAUTH_CODES: ReadonlySet<string> = new Set([
   'current_password_required',
@@ -158,6 +165,7 @@ export const SAVE_REFUSALS = [
   'server_setting_pinned',
   'server_setting_invalid',
   'server_setting_confirmation',
+  'server_setting_gallery_unverified',
   'operator_only',
   'invalid_json',
   ...REAUTH_CODES,
@@ -173,7 +181,12 @@ export const INVALID_REASONS = [
   'secret_unusable',
   'too_big',
   'would_shorten_history',
+  'secret_required',
+  'public_url',
+  'last_provider',
 ] as const
+
+export const GALLERY_REASONS = ['fetch', 'signature', 'expired', 'parse', 'app', 'rollback', 'changed'] as const
 
 export const CONFIRMATION_REASONS = ['phrase', 'address', 'chain'] as const
 

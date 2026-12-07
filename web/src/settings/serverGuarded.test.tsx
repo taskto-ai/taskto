@@ -1,0 +1,614 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { ServerSetting, ServerSettingsProxyPreview, SSOProviderInfo, SSOProviderList } from '../api'
+import { setPreferences } from '../i18n'
+import { beginSession, endSession } from '../session'
+import { fakeFetch } from '../test/fakes'
+import { ServerTab } from './ServerTab'
+
+const get = 'GET /api/workspaces/1/server-settings'
+const patch = 'PATCH /api/workspaces/1/server-settings'
+const previewRoute = 'POST /api/workspaces/1/server-settings/preview/trusted-proxies'
+const providersRoute = '/api/workspaces/1/server-settings/sso-providers'
+
+beforeEach(async () => {
+  await setPreferences({ user: null, workspace: null })
+})
+afterEach(() => {
+  cleanup()
+  endSession()
+  vi.unstubAllGlobals()
+})
+
+const setting = (over: Partial<ServerSetting> = {}): ServerSetting => ({
+  name: 'trusted_proxies',
+  group: 'network',
+  value: '',
+  source: 'default',
+  secret: false,
+  editable: true,
+  restart_required: true,
+  pending_restart: false,
+  saved_ignored: false,
+  guarded: true,
+  ...over,
+})
+
+const rowOf = (name: string) => {
+  const row = screen.getByText(name, { selector: 'code' }).closest('li')
+  if (!row) throw new Error(`no row for ${name}`)
+  return row as HTMLElement
+}
+const edit = (name: string) => {
+  const row = rowOf(name)
+  fireEvent.click(within(row).getByRole('button', { name: /^Edit / }))
+  return row
+}
+const typeInto = (row: HTMLElement, label: string, value: string) =>
+  fireEvent.change(within(row).getByLabelText(label), { target: { value } })
+const press = (row: HTMLElement, name: string) => fireEvent.click(within(row).getByRole('button', { name }))
+const bodies = (calls: { method: string; body: unknown }[], method = 'PATCH') =>
+  calls.filter((c) => c.method === method).map((c) => c.body)
+
+const preview = (over: Partial<ServerSettingsProxyPreview> = {}): ServerSettingsProxyPreview => ({
+  peer: '10.0.0.5',
+  address: '203.0.113.7',
+  limit_key: 'key',
+  forwarded: 'read',
+  current_address: '10.0.0.5',
+  widens: false,
+  phrase: 'trust these addresses',
+  ...over,
+})
+
+const openProxies = async (routes: Record<string, unknown>) => {
+  const calls = fakeFetch({ [get]: { body: { settings: [setting()] } }, ...(routes as Record<string, never>) })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Trusted proxies')
+  return { calls, row: edit('trusted_proxies') }
+}
+
+test('trusted proxies are checked first, then saved with the address the check showed', async () => {
+  const { calls, row } = await openProxies({
+    [previewRoute]: { body: preview() },
+    [patch]: { body: { settings: [setting({ value: '10.0.0.0/8', source: 'screen', pending_restart: true })] } },
+  })
+  typeInto(row, 'Trusted proxies', ' 10.0.0.0/8 ')
+  typeInto(row, 'Your password', 'pass-one')
+  press(row, 'Check the address')
+  await within(row).findByText('203.0.113.7')
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ value: '10.0.0.0/8' }])
+  expect(bodies(calls)).toEqual([])
+  expect(within(row).getByText(/the address was read from the forwarded header/)).toBeTruthy()
+  press(row, 'Save')
+  await screen.findByText('Saved. It takes effect after the server restarts.')
+  expect(bodies(calls)).toEqual([
+    {
+      changes: [{ name: 'trusted_proxies', value: '10.0.0.0/8' }],
+      password: 'pass-one',
+      confirm_address: '203.0.113.7',
+    },
+  ])
+})
+
+test('changing the list after the check drops it, and Save checks the new list before anything is sent', async () => {
+  const { calls, row } = await openProxies({ [previewRoute]: { body: preview() } })
+  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  press(row, 'Check the address')
+  await within(row).findByText('203.0.113.7')
+  typeInto(row, 'Trusted proxies', '10.0.0.0/16')
+  expect(within(row).queryByText('203.0.113.7')).toBeNull()
+  expect(within(row).queryByRole('button', { name: 'Save' })).toBeNull()
+  press(row, 'Check the address')
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+    { value: '10.0.0.0/8' },
+    { value: '10.0.0.0/16' },
+  ])
+  expect(bodies(calls)).toEqual([])
+})
+
+test('a check answered after the list changed is dropped', async () => {
+  let answer: (v: { body: unknown }) => void = () => {}
+  const { row } = await openProxies({
+    [previewRoute]: () =>
+      new Promise((done) => {
+        answer = done
+      }),
+  })
+  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  press(row, 'Check the address')
+  typeInto(row, 'Trusted proxies', '10.0.0.0/16')
+  await act(async () => answer({ body: preview() }))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(within(row).queryByText('203.0.113.7')).toBeNull()
+  expect(within(row).getByRole('button', { name: 'Check the address' })).toBeTruthy()
+})
+
+test('a check answered after the session ended shows nothing', async () => {
+  let answer: (v: { body: unknown }) => void = () => {}
+  beginSession(1)
+  const { row } = await openProxies({
+    [previewRoute]: () =>
+      new Promise((done) => {
+        answer = done
+      }),
+  })
+  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  press(row, 'Check the address')
+  endSession()
+  await act(async () => answer({ body: preview() }))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(document.body.textContent).not.toContain('203.0.113.7')
+})
+
+test('a list that reads no address behind a listed proxy says so and cannot be saved', async () => {
+  const { calls, row } = await openProxies({
+    [previewRoute]: { body: preview({ forwarded: 'unusable', address: '10.0.0.5' }) },
+  })
+  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  typeInto(row, 'Your password', 'pass-one')
+  press(row, 'Check the address')
+  await within(row).findByText(/every visitor would look like the proxy/)
+  const save = within(row).getByRole('button', { name: 'Save' }) as HTMLButtonElement
+  expect(save.disabled).toBe(true)
+  fireEvent.submit(row.querySelector('form') as HTMLFormElement)
+  await new Promise((r) => setTimeout(r, 20))
+  expect(bodies(calls)).toEqual([])
+})
+
+test('a list that trusts new addresses asks for the phrase the check names, and sends it', async () => {
+  const { calls, row } = await openProxies({
+    [previewRoute]: { body: preview({ widens: true }) },
+    [patch]: { body: { settings: [setting({ value: '10.0.0.0/8', source: 'screen', pending_restart: true })] } },
+  })
+  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  typeInto(row, 'Your password', 'pass-one')
+  press(row, 'Check the address')
+  await within(row).findByLabelText('Confirmation phrase')
+  expect(within(row).getByText(/Type exactly: trust these addresses$/)).toBeTruthy()
+  expect((within(row).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+  typeInto(row, 'Confirmation phrase', 'trust these addresses')
+  press(row, 'Save')
+  await screen.findByText('Saved. It takes effect after the server restarts.')
+  expect(bodies(calls)).toEqual([
+    {
+      changes: [{ name: 'trusted_proxies', value: '10.0.0.0/8' }],
+      password: 'pass-one',
+      confirm: 'trust these addresses',
+      confirm_address: '203.0.113.7',
+    },
+  ])
+})
+
+test('a list that trusts nothing new sends no phrase', async () => {
+  const { calls, row } = await openProxies({
+    [previewRoute]: { body: preview({ widens: false }) },
+    [patch]: { body: { settings: [setting({ value: '10.0.0.0/8', source: 'screen', pending_restart: true })] } },
+  })
+  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  typeInto(row, 'Your password', 'pass-one')
+  press(row, 'Check the address')
+  await within(row).findByText('203.0.113.7')
+  expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
+  press(row, 'Save')
+  await screen.findByText('Saved. It takes effect after the server restarts.')
+  expect(Object.keys(bodies(calls)[0] as object)).not.toContain('confirm')
+})
+
+test('going back to the default checks the address of an empty list first and sends it', async () => {
+  const calls = fakeFetch({
+    [get]: { body: { settings: [setting({ value: '10.0.0.0/8', source: 'screen' })] } },
+    [previewRoute]: { body: preview({ address: '198.51.100.9' }) },
+    [patch]: { body: { settings: [setting({ pending_restart: true })] } },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Trusted proxies')
+  const row = edit('trusted_proxies')
+  typeInto(row, 'Your password', 'pass-one')
+  press(row, 'Use the default')
+  await within(row).findByText('198.51.100.9')
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ value: '' }])
+  expect(bodies(calls)).toEqual([])
+  press(row, 'Use the default after this check')
+  await screen.findByText('Saved. It takes effect after the server restarts.')
+  expect(bodies(calls)).toEqual([
+    { changes: [{ name: 'trusted_proxies', value: null }], password: 'pass-one', confirm_address: '198.51.100.9' },
+  ])
+})
+
+test('an address that changed before the save needs a new check', async () => {
+  const { calls, row } = await openProxies({
+    [previewRoute]: { body: preview() },
+    [patch]: { status: 400, body: { error: 'x', code: 'server_setting_confirmation', params: { reason: 'address' } } },
+  })
+  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  typeInto(row, 'Your password', 'pass-one')
+  press(row, 'Check the address')
+  await within(row).findByText('203.0.113.7')
+  press(row, 'Save')
+  await within(row).findByText(/The address the server would read for you changed/)
+  expect(within(row).queryByText('203.0.113.7')).toBeNull()
+  expect(within(row).getByRole('button', { name: 'Check the address' })).toBeTruthy()
+  expect(bodies(calls)).toHaveLength(1)
+})
+
+test('a list the server rejects is shown at the field in words', async () => {
+  const { row } = await openProxies({
+    [previewRoute]: {
+      status: 400,
+      body: { error: 'RAW', code: 'server_setting_invalid', params: { reason: 'rejected' } },
+    },
+  })
+  typeInto(row, 'Trusted proxies', 'not a list')
+  press(row, 'Check the address')
+  await waitFor(() => expect(row.querySelector('.ui-field-error')).not.toBeNull())
+  expect(row.querySelector('.ui-field-error')?.textContent).toMatch(/isn't valid for this setting/)
+  expect(row.textContent).not.toContain('RAW')
+})
+
+const egress = setting({ name: 'provider_egress_workspace', value: 'public' })
+
+test('editing an egress policy explains that widening reaches the private network, and narrowing sends no phrase', async () => {
+  const calls = fakeFetch({
+    [get]: { body: { settings: [{ ...egress, value: 'any' }] } },
+    [patch]: { body: { settings: [{ ...egress, value: 'public', source: 'screen', pending_restart: true }] } },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Where workspace provider accounts may connect')
+  const row = edit('provider_egress_workspace')
+  expect(within(row).getByText(/lets accounts reach the host's private network/)).toBeTruthy()
+  expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
+  typeInto(row, 'Where workspace provider accounts may connect', 'public')
+  typeInto(row, 'Your password', 'pass-one')
+  press(row, 'Save')
+  await screen.findByText('Saved. It takes effect after the server restarts.')
+  expect(bodies(calls)).toEqual([
+    { changes: [{ name: 'provider_egress_workspace', value: 'public' }], password: 'pass-one' },
+  ])
+})
+
+const gallery = [
+  setting({ name: 'app_gallery_url', value: 'https://gallery.example.org/catalog.json', source: 'screen' }),
+  setting({ name: 'app_gallery_key', value: 'RWQkey', source: 'screen' }),
+  setting({ name: 'app_gallery_egress', value: 'public', source: 'screen' }),
+]
+
+const openGallery = async (routes: Record<string, unknown>) => {
+  const calls = fakeFetch({ [get]: { body: { settings: gallery } }, ...(routes as Record<string, never>) })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('App gallery signing key')
+  return { calls, row: edit('app_gallery_url') }
+}
+
+test('the gallery address, key and egress are one editor and one request, and the screen says the catalog is being checked', async () => {
+  let answer: (v: { body: unknown }) => void = () => {}
+  const { calls, row } = await openGallery({
+    [patch]: () =>
+      new Promise((done) => {
+        answer = done
+      }),
+  })
+  expect(within(row).getByLabelText('App gallery signing key')).toBeTruthy()
+  expect(within(row).getByLabelText('Where the app gallery may connect')).toBeTruthy()
+  typeInto(row, 'App gallery catalog', 'https://gallery.example.org/other.json')
+  typeInto(row, 'App gallery signing key', 'RWQother')
+  typeInto(row, 'Your password', 'pass-one')
+  expect(within(row).queryByText(/fetching the catalog/)).toBeNull()
+  press(row, 'Save')
+  await within(row).findByText(/The server is fetching the catalog and checking its signature/)
+  expect(bodies(calls)).toEqual([
+    {
+      changes: [
+        { name: 'app_gallery_url', value: 'https://gallery.example.org/other.json' },
+        { name: 'app_gallery_key', value: 'RWQother' },
+      ],
+      password: 'pass-one',
+    },
+  ])
+  await act(async () =>
+    answer({
+      body: {
+        settings: gallery.map((g) =>
+          g.name === 'app_gallery_url'
+            ? { ...g, value: 'https://gallery.example.org/other.json', pending_restart: true }
+            : g,
+        ),
+      },
+    }),
+  )
+  await screen.findByText('Saved. It takes effect after the server restarts.')
+  expect(screen.queryByText(/fetching the catalog/)).toBeNull()
+})
+
+test.each([
+  ['fetch', /couldn't fetch the catalog/],
+  ['signature', /signature doesn't match the key/],
+  ['expired', /catalog has expired/],
+  ['parse', /isn't in the format/],
+  ['app', /An app or skill in the catalog/],
+  ['rollback', /older than the one this server already trusts/],
+  ['changed', /settings changed while the catalog was checked/],
+])('a catalog that does not verify (%s) is refused in words and can be tried again', async (reason, words) => {
+  let refuse = true
+  const { calls, row } = await openGallery({
+    [patch]: () =>
+      refuse
+        ? { status: 400, body: { error: 'RAW', code: 'server_setting_gallery_unverified', params: { reason } } }
+        : { body: { settings: gallery.map((g) => ({ ...g, pending_restart: true })) } },
+  })
+  typeInto(row, 'App gallery catalog', 'https://gallery.example.org/other.json')
+  typeInto(row, 'Your password', 'pass-one')
+  press(row, 'Save')
+  await waitFor(() => expect(row.querySelector('.ui-field-error')).not.toBeNull())
+  expect(row.querySelector('.ui-field-error')?.textContent).toMatch(words)
+  expect(row.textContent).not.toContain('RAW')
+  refuse = false
+  typeInto(row, 'Your password', 'pass-two')
+  press(row, 'Save')
+  await screen.findByText('Saved. It takes effect after the server restarts.')
+  expect(bodies(calls)).toHaveLength(2)
+})
+
+test('turning the gallery off clears the address, the key and the egress in one request', async () => {
+  const { calls, row } = await openGallery({ [patch]: { body: { settings: [] } } })
+  typeInto(row, 'Your password', 'pass-one')
+  press(row, 'Turn the gallery off')
+  await waitFor(() => expect(bodies(calls)).toHaveLength(1))
+  expect(bodies(calls)).toEqual([
+    {
+      changes: [
+        { name: 'app_gallery_url', value: null },
+        { name: 'app_gallery_key', value: null },
+        { name: 'app_gallery_egress', value: null },
+      ],
+      password: 'pass-one',
+    },
+  ])
+})
+
+const okta: SSOProviderInfo = {
+  id: 'okta',
+  name: 'Okta',
+  issuer: 'https://login.example.org',
+  client_id: 'client-1',
+  scopes: ['openid', 'email'],
+  trust_email: false,
+  client_secret: 'set',
+  callback_url: 'https://tt.example.org/api/sso/okta/callback',
+  active: true,
+}
+const providerList = (over: Partial<SSOProviderList> = {}): SSOProviderList => ({
+  providers: [okta],
+  pinned_by: '',
+  public_url_set: true,
+  pending_restart: false,
+  ...over,
+})
+const signIn = setting({ name: 'sso_providers', group: 'signin', editable: false, guarded: false, value: '' })
+
+const openProviders = async (list: SSOProviderList, routes: Record<string, unknown> = {}) => {
+  const calls = fakeFetch({
+    [get]: { body: { settings: [signIn] } },
+    [`GET ${providersRoute}`]: { body: list },
+    ...(routes as Record<string, never>),
+  })
+  render(<ServerTab workspace={1} />)
+  const panel = (await screen.findByText('Sign-in providers')).closest('.server-providers') as HTMLElement
+  return { calls, panel }
+}
+
+const hiddenSecret = 'client-secret-for-tests'
+
+test('the providers are listed with their issuer, client id, redirect address and the state of the secret, never its value', async () => {
+  const unusable: SSOProviderInfo = {
+    ...okta,
+    id: 'other',
+    name: 'Other',
+    issuer: 'https://other.example.org',
+    client_id: 'client-2',
+    callback_url: 'https://tt.example.org/api/sso/other/callback',
+    client_secret: 'unusable',
+    active: false,
+  }
+  const { panel } = await openProviders(providerList({ providers: [okta, unusable], pending_restart: true }))
+  await within(panel).findByText('Okta')
+  expect(within(panel).getByText('https://login.example.org', { selector: 'code' })).toBeTruthy()
+  expect(within(panel).getByText('client-1', { selector: 'code' })).toBeTruthy()
+  expect(within(panel).getByText('https://tt.example.org/api/sso/okta/callback')).toBeTruthy()
+  expect(within(panel).getByText('Secret set')).toBeTruthy()
+  expect(within(panel).getByText('Secret unusable: enter it again')).toBeTruthy()
+  expect(within(panel).getByText('A saved change waits for a restart')).toBeTruthy()
+  expect(panel.querySelectorAll('input').length).toBe(0)
+})
+
+test('a provider is added with the password, and its secret leaves the screen the moment it is sent', async () => {
+  let answer: (v: { body: unknown }) => void = () => {}
+  const added: SSOProviderInfo = { ...okta, id: 'google', name: 'Google', client_id: 'new-client', active: false }
+  const { calls, panel } = await openProviders(providerList({ providers: [] }), {
+    [`PUT ${providersRoute}/google`]: () =>
+      new Promise((done) => {
+        answer = done
+      }),
+  })
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Add a provider' }))
+  typeInto(panel, 'Short name', 'google')
+  typeInto(panel, 'Name people see', 'Google')
+  typeInto(panel, 'Issuer address', ' https://accounts.example.org ')
+  typeInto(panel, 'Client ID', 'new-client')
+  const save = within(panel).getByRole('button', { name: 'Save' }) as HTMLButtonElement
+  typeInto(panel, 'Client secret', hiddenSecret)
+  expect(save.disabled).toBe(true)
+  typeInto(panel, 'Your password', 'pass-one')
+  expect(save.disabled).toBe(false)
+  fireEvent.click(save)
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1))
+  expect((within(panel).getByLabelText('Client secret') as HTMLInputElement).value).toBe('')
+  expect(calls.filter((c) => c.method === 'PUT')[0]?.body).toEqual({
+    name: 'Google',
+    issuer: 'https://accounts.example.org',
+    client_id: 'new-client',
+    trust_email: false,
+    password: 'pass-one',
+    client_secret: hiddenSecret,
+  })
+  await act(async () => answer({ body: providerList({ providers: [added], pending_restart: true }) }))
+  await within(panel).findByText('Google')
+  expect(within(panel).queryByLabelText('Client secret')).toBeNull()
+  expect(document.body.textContent).not.toContain(hiddenSecret)
+  expect(document.body.innerHTML).not.toContain(hiddenSecret)
+  expect(JSON.stringify(calls.filter((c) => c.method !== 'PUT'))).not.toContain(hiddenSecret)
+  expect(document.activeElement).toBe(within(panel).getByRole('button', { name: 'Edit Google' }))
+})
+
+test('a refused provider save keeps the form, shows the reason in words and never gets the secret back', async () => {
+  let refuse = true
+  let answer: (v: { body: unknown }) => void = () => {}
+  const { calls, panel } = await openProviders(providerList({ providers: [] }), {
+    [`PUT ${providersRoute}/google`]: () =>
+      refuse
+        ? { status: 400, body: { error: 'RAW', code: 'server_setting_invalid', params: { reason: 'public_url' } } }
+        : new Promise((done) => {
+            answer = done
+          }),
+  })
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Add a provider' }))
+  typeInto(panel, 'Short name', 'google')
+  typeInto(panel, 'Name people see', 'Google')
+  typeInto(panel, 'Issuer address', 'https://accounts.example.org')
+  typeInto(panel, 'Client ID', 'new-client')
+  typeInto(panel, 'Client secret', hiddenSecret)
+  typeInto(panel, 'Your password', 'pass-one')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  await within(panel).findByText(/Set the public address first: the sign-in links point back to it\. Nothing/)
+  expect(panel.textContent).not.toContain('RAW')
+  expect((within(panel).getByLabelText('Client secret') as HTMLInputElement).value).toBe('')
+  expect((within(panel).getByLabelText('Your password') as HTMLInputElement).value).toBe('')
+  expect((within(panel).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+  refuse = false
+  typeInto(panel, 'Client secret', hiddenSecret)
+  typeInto(panel, 'Your password', 'pass-two')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2))
+  expect(within(panel).queryByText(/Set the public address first: the sign-in links/)).toBeNull()
+  await act(async () => answer({ body: providerList() }))
+  await within(panel).findByText('Okta')
+})
+
+test('changing the issuer or the client id needs the secret again, and a change of the name alone keeps it', async () => {
+  const { calls, panel } = await openProviders(providerList(), {
+    [`PUT ${providersRoute}/okta`]: { body: providerList() },
+  })
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Edit Okta' }))
+  expect(within(panel).queryByLabelText('Short name')).toBeNull()
+  typeInto(panel, 'Your password', 'pass-one')
+  const save = within(panel).getByRole('button', { name: 'Save' }) as HTMLButtonElement
+  expect(save.disabled).toBe(true)
+  typeInto(panel, 'Name people see', 'Okta SSO')
+  expect(save.disabled).toBe(false)
+  typeInto(panel, 'Issuer address', 'https://other.example.org')
+  expect(save.disabled).toBe(true)
+  expect(within(panel).getByText(/Required\. It is sealed on the server/)).toBeTruthy()
+  typeInto(panel, 'Issuer address', 'https://login.example.org')
+  typeInto(panel, 'Client ID', 'client-2')
+  expect(save.disabled).toBe(true)
+  typeInto(panel, 'Client ID', 'client-1')
+  expect(save.disabled).toBe(false)
+  fireEvent.click(save)
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1))
+  expect(calls.filter((c) => c.method === 'PUT')[0]?.body).toEqual({
+    name: 'Okta SSO',
+    issuer: 'https://login.example.org',
+    client_id: 'client-1',
+    trust_email: false,
+    password: 'pass-one',
+    scopes: ['openid', 'email'],
+  })
+})
+
+test('a provider whose secret cannot be opened needs it typed again even when nothing else changed', async () => {
+  const broken: SSOProviderInfo = { ...okta, client_secret: 'unusable' }
+  const { panel } = await openProviders(providerList({ providers: [broken] }))
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Edit Okta' }))
+  typeInto(panel, 'Your password', 'pass-one')
+  typeInto(panel, 'Name people see', 'Okta SSO')
+  const save = within(panel).getByRole('button', { name: 'Save' }) as HTMLButtonElement
+  expect(save.disabled).toBe(true)
+  typeInto(panel, 'Client secret', hiddenSecret)
+  expect(save.disabled).toBe(false)
+})
+
+test('a provider is removed only with the password, and Cancel sends nothing', async () => {
+  const { calls, panel } = await openProviders(providerList(), {
+    [`DELETE ${providersRoute}/okta`]: { body: providerList({ providers: [], pending_restart: true }) },
+  })
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Remove Okta' }))
+  await within(panel).findByText('Remove Okta?')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }))
+  expect(calls.filter((c) => c.method === 'DELETE')).toEqual([])
+  expect(document.activeElement).toBe(within(panel).getByRole('button', { name: 'Edit Okta' }))
+  fireEvent.click(within(panel).getByRole('button', { name: 'Remove Okta' }))
+  const remove = within(panel).getByRole('button', { name: 'Remove' }) as HTMLButtonElement
+  expect(remove.disabled).toBe(true)
+  typeInto(panel, 'Your password', 'pass-one')
+  typeInto(panel, 'Second-step code', ' 123456 ')
+  fireEvent.click(remove)
+  await within(panel).findByText('No provider is saved on this screen.')
+  expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.body)).toEqual([
+    { password: 'pass-one', code: '123456' },
+  ])
+  expect(document.activeElement).toBe(within(panel).getByRole('button', { name: 'Add a provider' }))
+})
+
+test('a removal the server refuses leaves the list as it was', async () => {
+  const { panel } = await openProviders(providerList(), {
+    [`DELETE ${providersRoute}/okta`]: {
+      status: 400,
+      body: { error: 'RAW', code: 'server_setting_invalid', params: { reason: 'last_provider' } },
+    },
+  })
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Remove Okta' }))
+  typeInto(panel, 'Your password', 'pass-one')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Remove' }))
+  await within(panel).findByText(/no provider to sign in with/)
+  expect(within(panel).getByText('Remove Okta?')).toBeTruthy()
+  fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }))
+  expect(within(panel).getByText('Okta')).toBeTruthy()
+})
+
+test('providers the host sets are read-only and say where they come from', async () => {
+  const { panel } = await openProviders(providerList({ pinned_by: 'file' }))
+  await within(panel).findByText('Okta')
+  expect(within(panel).getByText(/The host sets the providers \(the config file\)/)).toBeTruthy()
+  expect(within(panel).queryByRole('button', { name: 'Add a provider' })).toBeNull()
+  expect(within(panel).queryByRole('button', { name: /^Edit / })).toBeNull()
+  expect(within(panel).queryByRole('button', { name: /^Remove / })).toBeNull()
+})
+
+test('without a public address a provider can not be added, and the screen says why', async () => {
+  const { panel } = await openProviders(providerList({ providers: [], public_url_set: false }))
+  await within(panel).findByText(/Set the public address first/)
+  expect((within(panel).getByRole('button', { name: 'Add a provider' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+test('a provider save answered after the session ended changes nothing on the screen', async () => {
+  let answer: (v: { body: unknown }) => void = () => {}
+  beginSession(1)
+  const { panel } = await openProviders(providerList(), {
+    [`PUT ${providersRoute}/okta`]: () =>
+      new Promise((done) => {
+        answer = done
+      }),
+  })
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Edit Okta' }))
+  typeInto(panel, 'Name people see', 'Renamed')
+  typeInto(panel, 'Your password', 'pass-one')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  endSession()
+  await act(async () => answer({ body: providerList({ providers: [{ ...okta, name: 'Renamed' }] }) }))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(document.body.textContent).not.toContain('Renamed Okta')
+  expect(within(panel).queryByText('Renamed')).toBeNull()
+})
