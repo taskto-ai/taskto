@@ -325,59 +325,63 @@ export function Composer({
           {menuOpen && <MentionMenu id={id} items={matches} current={current} onChoose={chooseMention} />}
           {attachments && !noting && <AttachChips attachments={attachments} />}
           <div className="ui-chat-toolbar">
-            {!off && canNote && (
-              <IconButton
-                size="sm"
-                icon="sticky"
-                label={t('conversations.note.modeNote')}
-                aria-pressed={noting}
-                onClick={() => {
-                  setMode(noting ? 'message' : 'note')
-                  setCaret(null)
-                  pendingId.current = null
-                }}
-              />
-            )}
-            {!noting && (
-              <IconButton
-                size="sm"
-                icon="at"
-                label={t('boards.mention')}
-                disabled={off || busy}
-                aria-haspopup="listbox"
-                aria-expanded={menuOpen}
-                onClick={openMentions}
-              />
-            )}
-            {attachments && !noting && <AttachButton attachments={attachments} off={off || busy} />}
-            {children}
-            <div className="ui-chat-toolbar-end">
-              {steering && !off && (
-                <Tooltip content={t('conversations.composer.queueTitle')}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || empty || waiting}
-                    onClick={() => send('follow_up')}
-                  >
-                    {t('conversations.composer.queue')}
-                  </Button>
-                </Tooltip>
-              )}
-              {running && (
-                <IconButton icon="stop" label={t('conversations.composer.stop')} onClick={stop} disabled={stopping} />
-              )}
-              {dictation.controls}
-              <Tooltip content={steering ? t('conversations.composer.steerTitle') : sendLabel} describes={steering}>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  icon="send"
-                  className="ui-chat-send"
-                  disabled={off || busy || empty || waiting}
-                  aria-label={sendLabel}
+            <div className="ui-chat-toolbar-tools">
+              {!off && canNote && (
+                <IconButton
+                  size="sm"
+                  icon="sticky"
+                  label={t('conversations.note.modeNote')}
+                  aria-pressed={noting}
+                  onClick={() => {
+                    setMode(noting ? 'message' : 'note')
+                    setCaret(null)
+                    pendingId.current = null
+                  }}
                 />
-              </Tooltip>
+              )}
+              {!noting && (
+                <IconButton
+                  size="sm"
+                  icon="at"
+                  label={t('boards.mention')}
+                  disabled={off || busy}
+                  aria-haspopup="listbox"
+                  aria-expanded={menuOpen}
+                  onClick={openMentions}
+                />
+              )}
+              {attachments && !noting && <AttachButton attachments={attachments} off={off || busy} />}
+            </div>
+            <div className="ui-chat-toolbar-rest">
+              <div className="ui-chat-toolbar-chips">{children}</div>
+              <div className="ui-chat-toolbar-end">
+                {steering && !off && (
+                  <Tooltip content={t('conversations.composer.queueTitle')}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy || empty || waiting}
+                      onClick={() => send('follow_up')}
+                    >
+                      {t('conversations.composer.queue')}
+                    </Button>
+                  </Tooltip>
+                )}
+                {running && (
+                  <IconButton icon="stop" label={t('conversations.composer.stop')} onClick={stop} disabled={stopping} />
+                )}
+                {dictation.controls}
+                <Tooltip content={steering ? t('conversations.composer.steerTitle') : sendLabel} describes={steering}>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    icon="send"
+                    className="ui-chat-send"
+                    disabled={off || busy || empty || waiting}
+                    aria-label={sendLabel}
+                  />
+                </Tooltip>
+              </div>
             </div>
           </div>
         </div>

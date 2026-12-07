@@ -81,7 +81,7 @@ file, inside the space's write lock), while a new document, a replacement, a res
 there with `507` and `knowledge_full`: a move is not a deletion. A deletion frees an unversioned file's bytes at
 once, which the quotas and the unversioned-files cap count; it does not shrink the repository cap's figure, which is
 git's bytes only: a deleted document's older versions stay in history and the deletion is a commit. To get a space
-under a lowered repository cap, raise it or take old versions out of history.
+under a lowered repository cap, raise it or take old versions out of history: a workspace admin who can write the space does it in the knowledge base, from a document's history ("Remove old versions from history") or, for a deleted document, from the notice that says it was deleted ("Remove its history"). The dialog says how much of the space's counted size the removal frees at most, and the notice after it says what the space counts now.
 
 Before a lower value is saved, the server's operator can ask how many it would put over: the preview
 (`POST …/server-settings/impact`, [api.md](api.md#post-apiworkspacesworkspaceserver-settingsimpact))

@@ -663,9 +663,75 @@ func (s *Store) Recover(ctx context.Context) error {
 }
 
 type Removed struct {
-	Commit  string `json:"commit"`
-	Doc     *Entry `json:"doc,omitempty"`
-	Removed int    `json:"removed"`
+	Commit     string `json:"commit"`
+	Doc        *Entry `json:"doc,omitempty"`
+	Removed    int    `json:"removed"`
+	SizeBefore int64  `json:"size_before"`
+	SizeAfter  int64  `json:"size_after"`
+}
+
+type RemovalPreview struct {
+	Version  string `json:"version,omitempty"`
+	Versions int    `json:"versions"`
+	Bytes    int64  `json:"bytes"`
+	Size     int64  `json:"size"`
+}
+
+func (s *Store) PreviewRemoval(ctx context.Context, sp access.Space, name string) (RemovalPreview, error) {
+	if !sp.Access.Allows(access.Write) {
+		return RemovalPreview{}, access.ErrNotFound
+	}
+	if err := checkPath(name); err != nil {
+		return RemovalPreview{}, err
+	}
+	var out RemovalPreview
+	err := s.read(sp, func(r *repo) error {
+		head, err := r.head()
+		if err != nil {
+			return err
+		}
+		if head == nil {
+			return fmt.Errorf("%w: %s has no history", ErrNotFound, name)
+		}
+		keep, err := r.currentVersion(head, name)
+		if err != nil {
+			return err
+		}
+		existed, old, err := r.oldVersions(ctx, name, keep)
+		if err != nil {
+			return err
+		}
+		if !existed {
+			return fmt.Errorf("%w: %s has no history", ErrNotFound, name)
+		}
+		for _, h := range old {
+			blob, err := object.GetBlob(r.st, h)
+			if err != nil {
+				return err
+			}
+			out.Bytes += blob.Size
+		}
+		if !keep.IsZero() {
+			out.Version = keep.String()
+		}
+		out.Versions = len(old)
+		out.Size, err = r.size()
+		return err
+	})
+	return out, err
+}
+
+func (r *repo) currentVersion(head *object.Commit, name string) (plumbing.Hash, error) {
+	cur, err := r.entryAt(head, name)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return plumbing.ZeroHash, nil
+	case err != nil:
+		return plumbing.ZeroHash, err
+	case cur.Mode == filemode.Dir:
+		return plumbing.ZeroHash, fmt.Errorf("%w: %s is a folder", ErrInvalid, name)
+	}
+	return cur.Hash, nil
 }
 
 func (s *Store) RemoveOldVersions(ctx context.Context, sp access.Space, name, base string, by Author) (Removed, error) {
@@ -712,8 +778,12 @@ func (s *Store) RemoveOldVersions(ctx context.Context, sp access.Space, name, ba
 		if !existed {
 			return fmt.Errorf("%w: %s has no history", ErrNotFound, name)
 		}
-		res.Commit, res.Removed = head.Hash.String(), old
-		if old == 0 {
+		res.Commit, res.Removed = head.Hash.String(), len(old)
+		if res.SizeBefore, err = r.size(); err != nil {
+			return err
+		}
+		res.SizeAfter = res.SizeBefore
+		if len(old) == 0 {
 			return nil
 		}
 		if err := r.planRewrite(rewritePlan{after: head.Hash.String(), paths: []string{name}}); err != nil {
@@ -721,28 +791,31 @@ func (s *Store) RemoveOldVersions(ctx context.Context, sp access.Space, name, ba
 		}
 		commit, err := r.record(head, by, "Remove the old versions of "+name+" from history")
 		res.Commit = r.afterChange(sp, commit, err)
+		if err == nil {
+			res.SizeAfter, err = r.size()
+		}
 		return err
 	})
 	return res, err
 }
 
-func (r *repo) oldVersions(ctx context.Context, name string, keep plumbing.Hash) (bool, int, error) {
+func (r *repo) oldVersions(ctx context.Context, name string, keep plumbing.Hash) (bool, []plumbing.Hash, error) {
 	h, err := r.history(ctx, name, "", math.MaxInt)
 	if err != nil {
-		return false, 0, err
+		return false, nil, err
 	}
 	seen := map[string]bool{}
-	n := 0
+	var old []plumbing.Hash
 	for _, c := range h.Commits {
 		if c.Version == "" || c.Version == keep.String() || seen[c.Version] {
 			continue
 		}
 		seen[c.Version] = true
 		if c.Versioned != nil && *c.Versioned {
-			n++
+			old = append(old, plumbing.NewHash(c.Version))
 		}
 	}
-	return len(h.Commits) > 0, n, nil
+	return len(h.Commits) > 0, old, nil
 }
 
 func (r *repo) record(head *object.Commit, by Author, message string) (string, error) {

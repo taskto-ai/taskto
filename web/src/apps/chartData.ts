@@ -73,6 +73,15 @@ function intervalsOf(top: number): number {
   return Math.abs(m - 2.5) < 1e-9 || Math.abs(m - 5) < 1e-9 ? 5 : 4
 }
 
+const WHOLE_INTERVALS = 5
+
+function wholeStep(top: number): number {
+  for (let base = 1; ; base *= 10) {
+    const found = [1, 2, 5].map((m) => m * base).find((s) => top / s <= WHOLE_INTERVALS + 1e-9)
+    if (found !== undefined) return found
+  }
+}
+
 export function chartScale(values: readonly number[]): Scale {
   let hi = 0
   let lo = 0
@@ -82,8 +91,12 @@ export function chartScale(values: readonly number[]): Scale {
   }
   const extent = Math.max(hi, -lo)
   const top = niceMax(extent > 0 ? extent : 1)
-  const intervals = intervalsOf(top)
-  const step = top / intervals
+  let intervals = intervalsOf(top)
+  let step = top / intervals
+  if (values.every(Number.isInteger) && !Number.isInteger(step)) {
+    step = wholeStep(top)
+    intervals = Math.round(top / step)
+  }
   const round = (n: number) => Number(n.toPrecision(12))
   let min = round(Math.floor(lo / step + 1e-9) * step)
   if (min > lo) min = round(min - step)

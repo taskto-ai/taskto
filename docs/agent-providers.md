@@ -228,7 +228,11 @@ workspace account. Subscribe in the [OpenCode Console](https://opencode.ai/docs/
 then enter a Go-covered API key. Go and Go Plus cover the subscriber's personal key
 and workspace API keys; Go Teams covers members' personal keys, not service accounts.
 The preset uses the OpenAI Chat Completions endpoint and `glm-5.3-flash`; once the key is
-in, **Find models** lists what the key can use, to tick the ones conversations offer.
+in, **Find models** lists what the key can use. Tick the ones conversations offer; the other
+listed models can be searched in the conversation's model menu, which reloads the list each
+time it opens. The menu has a search field only when the models offered and listed together
+number more than eight; with fewer, only the ticked models are offered, so tick every model
+you want.
 OpenCode's workspace privacy settings and regional restrictions can restrict models.
 TaskTo identifies itself and sends a stable conversation session ID to the Go endpoint.
 Go requests refuse redirects.

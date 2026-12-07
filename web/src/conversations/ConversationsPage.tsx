@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, type Conversation, type ConversationListItem, errorText, forAccount, ws } from '../api'
 import { builderPath } from '../apps/route'
 import { usePoll } from '../boards/poll'
@@ -19,6 +19,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { ConversationView } from './ConversationView'
 import './Conversations.css'
+import { ListResizer, useListPane } from './ListPane'
 import { isUnread, useSeen } from './seen'
 import { conversationTitle } from './title'
 import type { EventSourceFactory } from './useConversationStream'
@@ -101,6 +102,20 @@ function Conversations({ workspace, open, streams }: Props) {
   const [error, setError] = useState<string | null>(null)
   const link = (id?: number) => routePath({ workspace, section: 'conversations', item: id ? String(id) : undefined })
   const buildHref = builderPath(workspace)
+  const pane = useListPane()
+  const layout = useRef<HTMLDivElement>(null)
+  const collapse = useRef<HTMLButtonElement>(null)
+  const expand = useRef<HTMLButtonElement>(null)
+  const moveFocus = useRef(false)
+  useEffect(() => {
+    if (!moveFocus.current) return
+    moveFocus.current = false
+    ;(pane.collapsed ? expand : collapse).current?.focus()
+  }, [pane.collapsed])
+  const toggle = (collapsed: boolean) => {
+    moveFocus.current = true
+    pane.setCollapsed(collapsed)
+  }
 
   const create = async () => {
     setCreating(true)
@@ -119,8 +134,29 @@ function Conversations({ workspace, open, streams }: Props) {
   }
 
   return (
-    <div className="ui-chat-layout" data-open={openId ? 'conversation' : 'list'}>
-      <section className="ui-chat-list" aria-label={t('shell.sections.conversations')}>
+    <div
+      ref={layout}
+      className={pane.style ? 'ui-chat-layout ui-chat-pane-sized' : 'ui-chat-layout'}
+      data-open={openId ? 'conversation' : 'list'}
+      data-collapsed={pane.collapsed || undefined}
+      style={pane.style}
+    >
+      {pane.collapsed && (
+        <section className="ui-chat-list ui-chat-pane-rail" aria-label={t('shell.sections.conversations')}>
+          <IconButton
+            ref={expand}
+            icon="chevron-end"
+            label={t('conversations.pane.expand')}
+            aria-expanded={false}
+            onClick={() => toggle(false)}
+          />
+        </section>
+      )}
+      <section
+        className="ui-chat-list"
+        aria-label={t('shell.sections.conversations')}
+        hidden={pane.collapsed || undefined}
+      >
         <div className="ui-chat-list-head">
           <Heading level={1} size="title" className="ui-visually-hidden">
             {title}
@@ -142,6 +178,15 @@ function Conversations({ workspace, open, streams }: Props) {
           <Button variant="primary" size="sm" icon="plus" onClick={create} loading={creating}>
             {t('conversations.new')}
           </Button>
+          {!pane.phone && (
+            <IconButton
+              ref={collapse}
+              icon="chevron-start"
+              label={t('conversations.pane.collapse')}
+              aria-expanded={true}
+              onClick={() => toggle(true)}
+            />
+          )}
         </div>
         {error && <Notice tone="danger">{error}</Notice>}
         {list.error && <Notice tone="danger">{list.error}</Notice>}
@@ -217,6 +262,7 @@ function Conversations({ workspace, open, streams }: Props) {
           </div>
         )}
       </section>
+      {!pane.phone && !pane.collapsed && <ListResizer width={pane.width} container={layout} onResize={pane.setWidth} />}
       {openId ? (
         <ConversationView
           key={openId}

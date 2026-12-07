@@ -827,11 +827,39 @@
     min-inline-size: 0;
   }
 
-  .ui-chat-toolbar-end {
+  .ui-chat-toolbar-tools {
     display: flex;
     flex: 0 0 auto;
     align-items: center;
     gap: var(--space-1);
+  }
+
+  .ui-chat-toolbar-rest {
+    display: flex;
+    flex-wrap: wrap;
+    flex: 1 1 auto;
+    align-items: end;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .ui-chat-toolbar-chips {
+    display: flex;
+    flex: 1 1 6rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .ui-chat-toolbar-end {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    max-inline-size: 100%;
     margin-inline-start: auto;
   }
 
@@ -1026,6 +1054,30 @@
       field-sizing: content;
       min-block-size: var(--control-touch);
       max-block-size: 7.5rem;
+    }
+  }
+
+  @media (orientation: landscape) and (max-height: 30rem) {
+    .ui-chat-composer {
+      padding-block-end: calc(var(--space-2) + env(safe-area-inset-bottom));
+    }
+
+    .ui-chat-box {
+      gap: 0;
+      padding: var(--space-1);
+    }
+
+    .ui-chat-box .ui-chat-input,
+    .ui-chat-box .ui-chat-input:hover,
+    .ui-chat-box .ui-chat-input:focus-visible,
+    .ui-chat-box .ui-chat-input:disabled {
+      field-sizing: content;
+      min-block-size: var(--control-touch);
+      max-block-size: 5rem;
+    }
+
+    html[data-keyboard="open"] .ui-chat-head-wrap:not(:has(.ui-chat-rename)) {
+      display: none;
     }
   }
 }

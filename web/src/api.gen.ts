@@ -1312,6 +1312,21 @@ export type RecordVersion = {
   synthetic?: boolean
 }
 
+export type RemovalPreview = {
+  version?: string
+  versions: number
+  bytes: number
+  size: number
+}
+
+export type RemovedVersions = {
+  commit: string
+  doc?: DocEntry
+  removed: number
+  size_before: number
+  size_after: number
+}
+
 export type ReplyLocator = {
   status: string
   entry?: number

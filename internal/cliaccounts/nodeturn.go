@@ -234,6 +234,7 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 		}
 		base := row.seqBase()
 		started, from := time.Now(), max(after-base, t.wire, 0)
+		sending := t.s.isSending(row.execution)
 		rctx, release := t.bounded(ctx, row, down)
 		events, done, upTo, err := remote.NodeEventsUpTo(rctx, acct, row.wire(), from, t.guard)
 		release()
@@ -280,6 +281,12 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 			}
 		case ctx.Err() != nil:
 			return nil, false, ctx.Err()
+		case errors.Is(err, cliworker.ErrNotFound) && sending:
+			select {
+			case <-ctx.Done():
+				return nil, false, ctx.Err()
+			case <-time.After(minPoll):
+			}
 		case errors.Is(err, cliworker.ErrNotFound):
 			hctx, release := t.bounded(ctx, row, down)
 			lost, herr := t.restarted(hctx, remote, row)
