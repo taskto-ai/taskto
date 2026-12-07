@@ -47,10 +47,6 @@ export function agentChoices(
   return choices.sort((a, b) => Number(b.cli) - Number(a.cli))
 }
 
-export function mentionQuery(text: string): string | null {
-  return /^@[^\s[\]]*$/.test(text) ? text.slice(1).toLowerCase() : null
-}
-
 export function matchingAgents(choices: AgentChoice[], query: string): AgentChoice[] {
   return choices.filter((c) => c.label.toLowerCase().includes(query) || c.menu.toLowerCase().includes(query))
 }

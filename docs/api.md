@@ -7950,6 +7950,18 @@ members in its mention menu and displays their current names. A person who has l
 is shown as a former member; the token remains in the agent runtime history. The skipped-recipient
 notice does not reveal names unavailable to the sender.
 
+The chat box has one `@` menu for people, agents, documents and the person's other conversations
+(an `@` at the start of the text or after whitespace, up to the caret; never in a note). Each
+choice writes a token that exists for it: a person, `@[Name](user:ID)`; an agent (only offered for
+an `@` at the very start), the agent token below; a conversation, a Markdown link to its page,
+`[Title](/w/{workspace}/conversations/{id})`, which the message's conversation links read (the
+conversation being written in is never offered); a document, a Markdown link to its page,
+`[Title](/w/{workspace}/knowledge/{space}%3A{path})`, which the server does not parse: it is text
+the agent reads, carrying the space and path its `read_doc` takes, and reading the document still
+asks that agent's own access check. The menu lists documents and conversations only from `GET
+…/search` and `GET …/search/conversations` of the workspace, so it never offers what the person
+can't read.
+
 A message that starts with an agent token, `@[Codex](agent:<provider>/<model id>)` (the label
 is up to 100 characters with no brackets, backslash or line break; the token is followed by
 whitespace or ends the message), moves the conversation to that model before the message is

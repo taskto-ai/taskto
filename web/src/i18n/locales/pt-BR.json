@@ -4186,7 +4186,14 @@
     },
     "agentWorking": "O agente está trabalhando.",
     "agentReplied": "O agente respondeu.",
-    "mentionAgent": "Passar esta conversa a um agente",
+    "mentionMenu": "Mencionar uma pessoa, um agente, um documento ou uma conversa",
+    "mentionUntitled": "Conversa sem título",
+    "mentionGroup": {
+      "person": "Pessoas",
+      "agent": "Passar esta conversa a um agente",
+      "document": "Documentos",
+      "conversation": "Conversas"
+    },
     "attached": "Anexada: {title}",
     "attachedLabel": "Conversas anexadas a esta mensagem",
     "linkSkipped": {

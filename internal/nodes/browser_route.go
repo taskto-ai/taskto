@@ -105,7 +105,7 @@ func (s *Service) BrowserRouteGrant(ctx context.Context, user, node int64, uid u
 		if !errors.Is(err, ErrRefused) {
 			return browser.RouteGrant{}, err
 		}
-		if _, rowErr := s.boundedHomeRow(ctx, node, user); rowErr != nil {
+		if _, _, rowErr := s.boundedHomeRow(ctx, node, user); rowErr != nil {
 			if errors.Is(rowErr, ErrRefused) {
 				return browser.RouteGrant{}, browser.ErrRouteNodeGone
 			}

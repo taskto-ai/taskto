@@ -127,6 +127,15 @@ func (h countingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.next.ServeHTTP(w, r)
 }
 
+func (e *homeEnv) epochs(node, user int64) lossEpochs {
+	e.t.Helper()
+	var epochs lossEpochs
+	if err := e.d.QueryRow(`SELECT loss_epoch, (SELECT u.node_loss_epoch FROM users u WHERE u.id=nodes.user_id) FROM nodes WHERE id=? AND user_id=?`, node, user).Scan(&epochs.node, &epochs.user); err != nil {
+		e.t.Fatal(err)
+	}
+	return epochs
+}
+
 func (e *homeEnv) identity(user int64) string {
 	e.t.Helper()
 	var identity string
@@ -163,7 +172,7 @@ func (e *homeEnv) tunnelWith(user, node int64, wrap func(http.Handler) http.Hand
 		e.t.Fatal(err)
 	}
 	current := e.s.reg.Current(node)
-	res, _, err := e.s.reg.ReserveFor(node, user, e.identity(user), current)
+	res, _, err := e.s.reg.reserveAt(node, user, e.identity(user), e.epochs(node, user), current)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -278,4 +287,15 @@ func (e *homeEnv) idle() bool {
 	e.s.home.mu.Lock()
 	defer e.s.home.mu.Unlock()
 	return len(e.s.home.grants) == 0 && len(e.s.home.retiring) == 0 && len(e.s.home.open) == 0 && len(e.s.home.byUser) == 0
+}
+
+func (e *homeEnv) loseLastWorkspace(node int64) {
+	e.t.Helper()
+	mustExec(e.t, e.d, `DELETE FROM node_workspaces WHERE node_id=?`, node)
+	mustExec(e.t, e.d, `UPDATE nodes SET loss_epoch=loss_epoch+1 WHERE id=?`, node)
+}
+
+func (e *homeEnv) restoreWorkspace(node, user int64) {
+	e.t.Helper()
+	mustExec(e.t, e.d, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) VALUES(?,?,?)`, node, 1, user)
 }
