@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@te
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { LocalmodelInfo, ServerSetting } from '../api'
 import { setPreferences } from '../i18n'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { useModelRefresh } from './ServerModels'
@@ -505,4 +506,90 @@ test('an answer asked after the last save is applied', async () => {
   renderHook(() => useModelRefresh({ workspace: 1, on: true, generation: { current: 4 }, onRefreshed: refreshed }))
   await pass(3_100)
   expect(refreshed).toHaveBeenCalledTimes(1)
+})
+
+test('an answer that arrives after the same account signed in again elsewhere is dropped', async () => {
+  window.localStorage.clear()
+  rememberLogin(1, 'first')
+  let release: (value: unknown) => void = () => {}
+  let n = 0
+  fakeFetch({
+    [get]: () => {
+      n += 1
+      if (n === 1) return { body: { settings: [dictation([model('parakeet-v3', 'downloading', { progress: 0.3 })])] } }
+      return new Promise((resolve) => {
+        release = resolve
+      }) as never
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Local dictation model')
+  await pass(3_100)
+  rememberLogin(1, 'second', Date.now() + 1)
+  release({ body: { settings: [dictation([model('parakeet-v3', 'downloading', { progress: 0.9 })])] } })
+  await pass(0)
+  expect((screen.getByRole('progressbar') as HTMLProgressElement).value).toBeCloseTo(0.3)
+  window.localStorage.clear()
+})
+
+test('a download that goes on after the model is switched off stays visible in the closed row', async () => {
+  fakeFetch({
+    [get]: {
+      body: {
+        settings: [
+          dictation([model('parakeet-v3', 'downloading', { progress: 0.4 }), model('whistle', 'ready')], {
+            value: 'off',
+          }),
+        ],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Local dictation model')
+  const row = rowOf('dictation_local')
+  expect(within(row).getByText('Off')).toBeTruthy()
+  expect((within(row).getByRole('progressbar') as HTMLProgressElement).value).toBeCloseTo(0.4)
+  expect(within(row).queryByText(/whistle/)).toBeNull()
+})
+
+test('a download of a model that is not the chosen one stays visible beside the chosen one', async () => {
+  fakeFetch({
+    [get]: {
+      body: {
+        settings: [
+          dictation([model('parakeet-v3', 'ready'), model('whistle', 'downloading', { progress: 0.6 })], {
+            value: 'parakeet-v3',
+          }),
+        ],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Local dictation model')
+  const row = rowOf('dictation_local')
+  expect(within(row).getByText('600 MB · Downloaded')).toBeTruthy()
+  expect((within(row).getByRole('progressbar') as HTMLProgressElement).value).toBeCloseTo(0.6)
+})
+
+test('a saved model whose download failed says how to try again, since saving it again changes nothing', async () => {
+  fakeFetch({
+    [get]: {
+      body: {
+        settings: [
+          dictation([model('parakeet-v3', 'failed', { error_code: 'dictation_local_failed' })], {
+            value: 'parakeet-v3',
+          }),
+        ],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Local dictation model')
+  const row = edit('dictation_local')
+  expect(within(row).queryByText(/Saving starts the download/)).toBeNull()
+  expect(within(row).getByText(/Download of parakeet-v3 failed\. Save Off, then choose it again and save/)).toBeTruthy()
+  expect((within(row).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+  choose(row, 'Local dictation model', 'off')
+  choose(row, 'Local dictation model', 'parakeet-v3')
+  expect(within(row).getByText(/Download of parakeet-v3 failed/)).toBeTruthy()
 })

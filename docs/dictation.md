@@ -119,7 +119,9 @@ nothing and starts nothing: for a model that isn't downloaded the screen says th
 size, and **Save** is the only request. A default model that isn't downloaded can be saved as it is, which is what
 starts its download. While any model downloads, or right after a save that chose a model that isn't ready, the screen
 asks for the settings list again every few seconds, only while the page is visible, and stops when every download has
-finished, when the page is hidden, or when it is left. The save applies at once: the next dictation uses the chosen model. The server keeps
+finished, when the page is hidden, or when it is left. A download that is running stays in the closed row beside the
+chosen model, or beside *Off*. A saved model whose download failed says how to try again (save *Off*, then choose it
+again and save), since saving the same value again changes nothing. The save applies at once: the next dictation uses the chosen model. The server keeps
 **one engine per model** for as long as it runs, so choosing a model, `off`, and the model again, or saving an
 unrelated setting, never starts a second download: a download that is running goes on, and a model that is
 ready is not fetched again. Choosing a model that isn't downloaded starts the download from the committed

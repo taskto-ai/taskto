@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { api, type LocalmodelInfo, type ServerSetting, type ServerSettings, serverSettingsPath } from '../api'
 import { pollSources } from '../apps/sourcesPolling'
 import { has, type Key, t as translate, useFormat, useT } from '../i18n'
+import { SessionEnded, sameLogin } from '../session'
 import { MODEL_CHOICES } from './serverSettings'
 import './ServerModels.css'
 
@@ -54,11 +55,11 @@ function reasonOf(t: ReturnType<typeof useT>, info: LocalmodelInfo): string | nu
   return info.state === 'unavailable' ? t('settings.server.model.unavailableReason', { name: info.model }) : null
 }
 
-export function ModelRows({ setting: m, only }: { setting: ServerSetting; only?: string }) {
+export function ModelRows({ setting: m, show }: { setting: ServerSetting; show?: (info: LocalmodelInfo) => boolean }) {
   const t = useT()
   const f = useFormat()
   const stateText = useStateText()
-  const rows = (m.models ?? []).filter((x) => only === undefined || x.model === only)
+  const rows = (m.models ?? []).filter((x) => show === undefined || show(x))
   if (rows.length === 0) return null
   return (
     <ul className="server-models">
@@ -89,9 +90,22 @@ export function ModelRows({ setting: m, only }: { setting: ServerSetting; only?:
 
 export function ModelValue({ setting: s }: { setting: ServerSetting }) {
   const t = useT()
-  if (s.value === 'off') return <>{t('settings.server.model.off')}</>
-  if (!infoOf(s, s.value)) return <code className="server-setting-text">{s.value}</code>
-  return <ModelRows setting={s} only={s.value} />
+  const running = (info: LocalmodelInfo) => info.state === 'downloading'
+  if (s.value === 'off')
+    return (
+      <>
+        {t('settings.server.model.off')}
+        <ModelRows setting={s} show={running} />
+      </>
+    )
+  if (!infoOf(s, s.value))
+    return (
+      <>
+        <code className="server-setting-text">{s.value}</code>
+        <ModelRows setting={s} show={running} />
+      </>
+    )
+  return <ModelRows setting={s} show={(info) => info.model === s.value || running(info)} />
 }
 
 export function useOptionLabel() {
@@ -117,6 +131,8 @@ export function ModelNote({ setting: m, draft }: { setting: ServerSetting; draft
   if (draft === 'off') return <p className="settings-muted">{t('settings.server.model.offNote')}</p>
   const info = infoOf(m, draft)
   if (!info) return null
+  if (STARTABLE.includes(info.state) && draft === m.value && !firstSave(m, draft))
+    return <p className="settings-muted">{t('settings.server.model.retry', { name: draft })}</p>
   if (STARTABLE.includes(info.state))
     return (
       <p className="settings-muted">
@@ -147,9 +163,13 @@ export function useModelRefresh({
     if (!on) return
     return pollSources({
       seconds: MODEL_REFRESH_SECONDS,
-      load: async () => [
-        { at: latest.current.generation.current, answer: await api<ServerSettings>(serverSettingsPath(workspace)) },
-      ],
+      load: async () => {
+        const mine = sameLogin()
+        const at = latest.current.generation.current
+        const answer = await api<ServerSettings>(serverSettingsPath(workspace))
+        if (!mine()) throw new SessionEnded()
+        return [{ at, answer }]
+      },
       apply: (messages) => {
         const message = messages[0] as { at: number; answer: ServerSettings }
         if (message.at !== latest.current.generation.current) return

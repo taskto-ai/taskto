@@ -3495,6 +3495,7 @@
         },
         "progress": "Download progress of {name}",
         "willDownload": "Saving starts the download of {name} ({size}). Choosing it here starts nothing until you save.",
+        "retry": "Download of {name} failed. Save Off, then choose it again and save to try again.",
         "alreadyDownloading": "{name} is already downloading. Saving it again starts nothing more.",
         "offNote": "Off stops the server using a model. It removes no files and leaves a download that is running alone.",
         "unavailableReason": "This server can't run {name}."

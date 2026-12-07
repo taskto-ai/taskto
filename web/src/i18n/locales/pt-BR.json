@@ -3520,6 +3520,7 @@
         },
         "progress": "Progresso do download de {name}",
         "willDownload": "Salvar inicia o download de {name} ({size}). Escolher aqui não inicia nada até você salvar.",
+        "retry": "O download de {name} falhou. Salve Desligado, depois escolha o modelo de novo e salve para tentar outra vez.",
         "alreadyDownloading": "{name} já está sendo baixado. Salvar de novo não inicia mais nada.",
         "offNote": "Desligado faz o servidor parar de usar um modelo. Não remove nenhum arquivo e deixa em paz um download em andamento.",
         "unavailableReason": "Este servidor não consegue executar {name}."
