@@ -229,7 +229,8 @@ export function SettingEditor({
 
   const send = async (clear: boolean) => {
     if (inflight.current || locked) return
-    const checked = clear ? forClear : forSave
+    const kept = clear ? forClear : forSave
+    const checked = kept?.mine() ? kept : null
     if (proxies && !checked) {
       setFailure(null)
       dropPhrase()

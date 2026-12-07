@@ -3551,6 +3551,7 @@
         "scopes": "Scopes",
         "scopesHint": "Separated by spaces. Empty means openid, email and profile.",
         "trustEmail": "Trust the email address the provider reports",
+        "changedElsewhere": "{name} was changed somewhere else. Nothing was saved. Cancel, open it again and make your change on what it is now.",
         "idTaken": "That short name is already used by another provider."
       }
     }

@@ -3576,6 +3576,7 @@
         "scopes": "Escopos",
         "scopesHint": "Separados por espaço. Vazio significa openid, email e profile.",
         "trustEmail": "Confiar no e-mail que o provedor informa",
+        "changedElsewhere": "{name} foi alterado em outro lugar. Nada foi salvo. Cancele, abra de novo e faça a sua alteração sobre o que ele é agora.",
         "idTaken": "Esse nome curto já é usado por outro provedor."
       }
     }

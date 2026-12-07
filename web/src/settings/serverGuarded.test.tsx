@@ -1164,3 +1164,141 @@ test('checking the default after a refused widening does not ask for the old phr
   expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
   expect(row.textContent).not.toContain('allow private network')
 })
+
+test('a check kept from before another login of the same account began is made again before anything is sent', async () => {
+  beginSession(1)
+  rememberLogin(1, 's1', Date.now())
+  const { calls, row } = await openProxies({
+    [previewRoute]: { body: preview() },
+    [patch]: { body: { settings: [setting({ value: '10.0.0.0/8', source: 'screen', pending_restart: true })] } },
+  })
+  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  typeInto(row, 'Your password', 'pass-one')
+  press(row, 'Check the address')
+  await within(row).findByText('203.0.113.7')
+  rememberLogin(1, 's2', Date.now() + 1)
+  typeInto(row, 'Your password', 'pass-two')
+  press(row, 'Save')
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
+  expect(bodies(calls)).toEqual([])
+})
+
+test('adding a scope to a list that has a scope with a comma in it keeps that scope whole', async () => {
+  const odd: SSOProviderInfo = { ...okta, scopes: ['openid', 'resource,read'] }
+  const { calls, panel } = await openProviders(providerList({ providers: [odd] }), {
+    [`PUT ${providersRoute}/okta`]: { body: providerList({ providers: [odd] }) },
+  })
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Edit Okta' }))
+  typeInto(panel, 'Your password', 'pass-one')
+  typeInto(panel, 'Scopes', 'openid resource,read profile')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1))
+  expect(calls.filter((c) => c.method === 'PUT')[0]?.body).toMatchObject({
+    scopes: ['openid', 'resource,read', 'profile'],
+  })
+})
+
+const renameOkta = async (panel: HTMLElement) => {
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Edit Okta' }))
+  typeInto(panel, 'Name people see', 'Renamed')
+  typeInto(panel, 'Your password', 'pass-one')
+}
+
+const renamed = providerList({ providers: [{ ...okta, name: 'Renamed' }] })
+
+test('a list that was asked for before a save and answers after it does not replace the saved list', async () => {
+  let reload = false
+  let held = false
+  let release: (v: { body: unknown }) => void = () => {}
+  const { panel } = await openWithPublicUrl({
+    [`GET ${providersRoute}`]: () => {
+      if (!reload) return { body: providerList() }
+      reload = false
+      held = true
+      return new Promise((done) => {
+        release = done
+      })
+    },
+    [`PUT ${providersRoute}/okta`]: { body: renamed },
+  })
+  await renameOkta(panel)
+  reload = true
+  await savePublicAddress()
+  await waitFor(() => expect(held).toBe(true))
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  await within(panel).findByText('Renamed')
+  await act(async () => release({ body: providerList() }))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(within(panel).getByText('Renamed')).toBeTruthy()
+  expect(within(panel).queryByText('Okta')).toBeNull()
+})
+
+test('a list that can not be loaded again after a save leaves the saved list on the screen', async () => {
+  let fail = false
+  const { panel } = await openWithPublicUrl({
+    [`GET ${providersRoute}`]: () =>
+      fail ? { status: 500, body: { error: 'x', code: 'internal' } } : { body: providerList() },
+    [`PUT ${providersRoute}/okta`]: { body: renamed },
+  })
+  await renameOkta(panel)
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  await within(panel).findByText('Renamed')
+  fail = true
+  await savePublicAddress()
+  await within(panel).findByRole('button', { name: 'Try again' })
+  expect(within(panel).getByText('Renamed')).toBeTruthy()
+})
+
+test('a secret typed for a save that was refused has to be typed again, even when the name is also changed', async () => {
+  let refuse = true
+  const { calls, panel } = await openProviders(providerList(), {
+    [`PUT ${providersRoute}/okta`]: () =>
+      refuse
+        ? { status: 400, body: { error: 'x', code: 'server_setting_invalid', params: { reason: 'public_url' } } }
+        : { body: renamed },
+  })
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Edit Okta' }))
+  typeInto(panel, 'Name people see', 'Renamed')
+  typeInto(panel, 'Client secret', hiddenSecret)
+  typeInto(panel, 'Your password', 'pass-one')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  await within(panel).findByText(/Set the public address first/)
+  refuse = false
+  typeInto(panel, 'Your password', 'pass-two')
+  const save = within(panel).getByRole('button', { name: 'Save' }) as HTMLButtonElement
+  expect(save.disabled).toBe(true)
+  typeInto(panel, 'Client secret', hiddenSecret)
+  expect(save.disabled).toBe(false)
+  fireEvent.click(save)
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2))
+  expect(calls.filter((c) => c.method === 'PUT')[1]?.body).toMatchObject({ client_secret: hiddenSecret })
+})
+
+test('a provider changed elsewhere since its form opened is not saved over, and the list shows what it is now', async () => {
+  let server = providerList()
+  const { calls, panel } = await openProviders(providerList(), {
+    [`GET ${providersRoute}`]: () => ({ body: server }),
+    [`PUT ${providersRoute}/okta`]: { body: renamed },
+  })
+  await renameOkta(panel)
+  server = providerList({ providers: [{ ...okta, trust_email: true, callback_url: 'https://tt.example.org/new' }] })
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  await within(panel).findByText(/Okta was changed somewhere else\. Nothing was saved/)
+  expect(calls.filter((c) => c.method === 'PUT')).toEqual([])
+  typeInto(panel, 'Your password', 'pass-two')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(calls.filter((c) => c.method === 'PUT')).toEqual([])
+  fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }))
+  expect(within(panel).getByText('https://tt.example.org/new')).toBeTruthy()
+})
+
+test('a provider that did not change since its form opened is saved after the check', async () => {
+  const { calls, panel } = await openProviders(providerList(), {
+    [`PUT ${providersRoute}/okta`]: { body: renamed },
+  })
+  await renameOkta(panel)
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  await within(panel).findByText('Renamed')
+  expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
+})

@@ -5,7 +5,7 @@ import { useMounted } from '../mounted'
 import { sameLogin } from '../session'
 import { Notice } from '../ui/Notice'
 
-export type ProxyCheck = { value: string; forClear: boolean; preview: ServerSettingsProxyPreview }
+export type ProxyCheck = { value: string; forClear: boolean; preview: ServerSettingsProxyPreview; mine: () => boolean }
 
 const FORWARDED = ['ignored', 'read', 'unusable'] as const
 
@@ -28,7 +28,7 @@ export function useProxyCheck(workspace: number, onRefused: (e: unknown) => void
         method: 'POST',
         body: { value },
       })
-      if (current()) setCheck({ value, forClear, preview })
+      if (current()) setCheck({ value, forClear, preview, mine })
     } catch (e) {
       if (current()) onRefused(e)
     } finally {

@@ -27,7 +27,10 @@ type Editing = { mode: 'add' } | { mode: 'edit' | 'remove'; id: string }
 const SECRET_TONE: Record<string, BadgeTone> = { set: 'success', unusable: 'danger' }
 const ID_PATTERN = /^[a-z0-9-]{1,32}$/
 
-const splitScopes = (text: string) => text.split(/[\s,]+/).filter(Boolean)
+const splitScopes = (text: string) => text.split(/\s+/).filter(Boolean)
+
+const saved = (p?: SSOProviderInfo) =>
+  p && JSON.stringify([p.name, p.issuer, p.client_id, p.client_secret, p.trust_email, p.scopes])
 
 function loadProviders(workspace: number): Promise<SSOProviderList> {
   const mine = sameLogin()
@@ -46,13 +49,17 @@ export function SignInProviders({
   onBusy: (busy: boolean) => void
 }) {
   const t = useT()
-  const loaded = useLoad(() => loadProviders(workspace), [workspace])
-  const [changed, setChanged] = useState<{ workspace: number; settled: number; list: SSOProviderList } | null>(null)
+  const order = useRef(0)
+  const loaded = useLoad(() => {
+    const at = ++order.current
+    return loadProviders(workspace).then((answer) => ({ at, answer }))
+  }, [workspace])
+  const [changed, setChanged] = useState<{ workspace: number; at: number; list: SSOProviderList } | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const closed = useRef<string | null>(null)
-  const settled = loaded.settled ?? 0
-  const list = changed?.workspace === workspace && changed.settled === settled ? changed.list : loaded.data
+  const list =
+    changed?.workspace === workspace && changed.at > (loaded.data?.at ?? 0) ? changed.list : loaded.data?.answer
   const seen = useRef(saves)
 
   useEffect(() => {
@@ -75,8 +82,9 @@ export function SignInProviders({
     closed.current = id
     setEditing(null)
   }
+  const keep = (answer: SSOProviderList) => setChanged({ workspace, at: ++order.current, list: answer })
   const done = (id: string, answer: SSOProviderList) => {
-    setChanged({ workspace, settled, list: answer })
+    keep(answer)
     close(id)
   }
   const pinned = list?.pinned_by ?? ''
@@ -127,6 +135,7 @@ export function SignInProviders({
             taken={list?.providers.map((p) => p.id) ?? []}
             onBusy={onBusy}
             onDone={(answer, id) => done(id, answer)}
+            onList={keep}
             onCancel={() => close('')}
           />
         )}
@@ -141,6 +150,7 @@ export function SignInProviders({
                     existing={p}
                     onBusy={onBusy}
                     onDone={(answer, id) => done(id, answer)}
+                    onList={keep}
                     onCancel={() => close(p.id)}
                   />
                 ) : editing?.mode === 'remove' && editing.id === p.id ? (
@@ -241,7 +251,10 @@ function useProviderSend(
   workspace: number,
   onBusy: (busy: boolean) => void,
   onDone: (list: SSOProviderList, id: string) => void,
+  onList?: (list: SSOProviderList) => void,
+  reviewed?: SSOProviderInfo,
 ) {
+  const t = useT()
   const mounted = useMounted()
   const inflight = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -254,6 +267,15 @@ function useProviderSend(
     onBusy(true)
     setError(null)
     try {
+      if (reviewed) {
+        const now = await loadProviders(workspace)
+        if (saved(now.providers.find((p) => p.id === id)) !== saved(reviewed)) {
+          onList?.(now)
+          if (mine() && mounted.current)
+            setError({ text: t('settings.server.providers.changedElsewhere', { name: reviewed.name }) })
+          return
+        }
+      }
       const list = await api<SSOProviderList>(`${ssoProvidersPath(workspace)}/${id}`, { method, body })
       if (mine() && mounted.current) onDone(list, id)
     } catch (e) {
@@ -274,6 +296,7 @@ function ProviderForm({
   taken = [],
   onBusy,
   onDone,
+  onList,
   onCancel,
 }: {
   workspace: number
@@ -281,6 +304,7 @@ function ProviderForm({
   taken?: string[]
   onBusy: (busy: boolean) => void
   onDone: (list: SSOProviderList, id: string) => void
+  onList: (list: SSOProviderList) => void
   onCancel: () => void
 }) {
   const t = useT()
@@ -294,7 +318,9 @@ function ProviderForm({
   const savedScopes = existing?.scopes.join(' ') ?? ''
   const [scopes, setScopes] = useState(savedScopes)
   const [trustEmail, setTrustEmail] = useState(existing?.trust_email ?? false)
-  const sending = useProviderSend(workspace, onBusy, onDone)
+  const [reviewed] = useState(existing)
+  const [rotating, setRotating] = useState(false)
+  const sending = useProviderSend(workspace, onBusy, onDone, onList, reviewed)
 
   useLayoutEffect(() => {
     form.current?.querySelector<HTMLElement>('input')?.focus()
@@ -304,7 +330,10 @@ function ProviderForm({
   const scopeList = existing && scopes === savedScopes ? existing.scopes : splitScopes(scopes)
   const idTaken = !existing && taken.includes(target)
   const secretNeeded =
-    existing?.client_secret !== 'set' || issuer.trim() !== existing.issuer || clientId.trim() !== existing.client_id
+    rotating ||
+    existing?.client_secret !== 'set' ||
+    issuer.trim() !== existing.issuer ||
+    clientId.trim() !== existing.client_id
   const edited =
     !existing ||
     secret !== '' ||
@@ -325,6 +354,7 @@ function ProviderForm({
     if (!ready) return
     const { password, code } = reauth.take()
     const sent = secret
+    if (sent !== '') setRotating(true)
     setSecret('')
     const body: SSOProviderSave = {
       name: name.trim(),
