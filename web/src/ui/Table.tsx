@@ -1,6 +1,8 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Icon } from './Icon'
+import { moreFrom, useOverflows } from './useOverflows'
 import { VisuallyHidden } from './VisuallyHidden'
+import './ScrollCue.css'
 import './Table.css'
 import './VisuallyHidden.css'
 
@@ -28,13 +30,13 @@ export interface TableProps<T> {
 }
 
 export function Table<T>({ caption, showCaption = false, columns, rows, rowKey }: TableProps<T>) {
-  const box = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState<HTMLDivElement | null>(null)
   const reach = useOverflows(box)
-  const more = reach.start && reach.end ? 'both' : reach.start ? 'start' : reach.end ? 'end' : undefined
+  const more = moreFrom(reach)
   return (
     <div
-      ref={box}
-      className="ui-table-scroll"
+      ref={setBox}
+      className="ui-table-scroll ui-scroll-cue"
       data-more={more}
       {...(reach.overflows ? { role: 'region', 'aria-label': caption, tabIndex: 0 } : {})}
     >
@@ -101,32 +103,4 @@ function SortButton({ sort, children }: { sort: ColumnSort; children: ReactNode 
       <Icon name={icon ?? 'chevron-updown'} size={14} />
     </button>
   )
-}
-
-type Reach = { overflows: boolean; start: boolean; end: boolean }
-
-function useOverflows(ref: React.RefObject<HTMLElement | null>): Reach {
-  const [reach, setReach] = useState<Reach>({ overflows: false, start: false, end: false })
-  useEffect(() => {
-    const el = ref.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const check = () => {
-      const room = el.scrollWidth - el.clientWidth
-      const at = Math.abs(el.scrollLeft)
-      const next = { overflows: room > 1, start: room > 1 && at > 1, end: room > 1 && at < room - 1 }
-      setReach((cur) =>
-        cur.overflows === next.overflows && cur.start === next.start && cur.end === next.end ? cur : next,
-      )
-    }
-    const observer = new ResizeObserver(check)
-    observer.observe(el)
-    if (el.firstElementChild) observer.observe(el.firstElementChild)
-    el.addEventListener('scroll', check, { passive: true })
-    check()
-    return () => {
-      observer.disconnect()
-      el.removeEventListener('scroll', check)
-    }
-  }, [ref])
-  return reach
 }

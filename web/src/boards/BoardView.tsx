@@ -8,7 +8,9 @@ import { Button } from '../ui/Button'
 import { focusables } from '../ui/layers'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
+import { moreFrom, useOverflows } from '../ui/useOverflows'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import '../ui/ScrollCue.css'
 import { ArchivedCards } from './ArchivedCards'
 import { BoardColumn } from './BoardColumn'
 import { BoardFilters } from './BoardFilters'
@@ -125,6 +127,7 @@ export function BoardView({
   }, [open, visible])
 
   const [columns, setColumns] = useState<HTMLDivElement | null>(null)
+  const more = moreFrom(useOverflows(columns))
   useEffect(() => {
     if (!columns) return
     const onFocus = (e: FocusEvent) => {
@@ -190,7 +193,8 @@ export function BoardView({
       ) : (
         <div
           ref={setColumns}
-          className="ui-board-columns"
+          className="ui-board-columns ui-scroll-cue"
+          data-more={more}
           style={{ '--board-columns': COLUMNS.length } as CSSProperties}
         >
           {COLUMNS.map((col) => (
