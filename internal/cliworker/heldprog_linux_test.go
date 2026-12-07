@@ -10,6 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 func copyProgram(t *testing.T, dir, name, from string, mode os.FileMode) string {
@@ -194,7 +196,6 @@ func TestAProgramThatIsNotTrustedIsNeverOpened(t *testing.T) {
 		"a pipe":                      fifo,
 		"a folder others can write":   inWide,
 		"a link to a trusted folder":  filepath.Join(trustedDirLink, "good"),
-		"a relative path":             "good",
 		"an unclean path":             dir + "/../" + filepath.Base(dir) + "/good",
 		"a path that does not exist":  filepath.Join(dir, "missing"),
 		"a folder that doesn't exist": filepath.Join(dir, "none", "cli"),
@@ -211,19 +212,46 @@ func TestAProgramThatIsNotTrustedIsNeverOpened(t *testing.T) {
 		t.Fatalf("the control was refused: %v", err)
 	}
 	held.close()
-}
-
-func TestAProgramOfAnotherOwnerIsRefused(t *testing.T) {
-	dir := privateTemp(t)
-	prog := copyProgram(t, dir, "cli", "/bin/sh", 0o755)
-	was := trustedUID
-	t.Cleanup(func() { trustedUID = was })
-	trustedUID = func() int { return os.Getuid() + 1 }
-	if held, err := openHeldProgram(prog); !errors.Is(err, errUntrustedProgram) {
+	t.Chdir(dir)
+	if held, err := openHeldProgram("good"); !errors.Is(err, errUntrustedProgram) {
 		if held != nil {
 			held.close()
 		}
-		t.Fatalf("a program of another owner was opened: %v", err)
+		t.Errorf("a relative path that names a trusted program was opened: %v", err)
+	}
+}
+
+func TestOnlyRootAndTheEffectiveUserOwnATrustedProgramOrFolder(t *testing.T) {
+	me := os.Geteuid() + 7
+	was := trustedUID
+	t.Cleanup(func() { trustedUID = was })
+	trustedUID = func() int { return me }
+	file := func(uid uint32, mode uint32) *unix.Stat_t {
+		return &unix.Stat_t{Mode: unix.S_IFREG | mode, Uid: uid}
+	}
+	dir := func(uid uint32, mode uint32) *unix.Stat_t {
+		return &unix.Stat_t{Mode: unix.S_IFDIR | mode, Uid: uid}
+	}
+	for name, tc := range map[string]struct {
+		st   *unix.Stat_t
+		dir  bool
+		want bool
+	}{
+		"a file of the user":         {file(uint32(me), 0o755), false, true},
+		"a file of root":             {file(0, 0o755), false, true},
+		"a file of another user":     {file(uint32(me)+1, 0o755), false, false},
+		"a folder of the user":       {dir(uint32(me), 0o755), true, true},
+		"a folder of root":           {dir(0, 0o755), true, true},
+		"a folder of another user":   {dir(uint32(me)+1, 0o755), true, false},
+		"a file others can write":    {file(uint32(me), 0o757), false, false},
+		"a file the group can write": {file(uint32(me), 0o775), false, false},
+		"a file with no execute bit": {file(uint32(me), 0o644), false, false},
+		"a folder as a file":         {dir(uint32(me), 0o755), false, false},
+		"a file as a folder":         {file(uint32(me), 0o755), true, false},
+	} {
+		if got := trustedInfo(tc.st, tc.dir); got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
 	}
 }
 
@@ -240,5 +268,66 @@ func TestAFileTooShortToSayWhatItIsIsRefused(t *testing.T) {
 	defer held.close()
 	if target, err := held.target(); !errors.Is(err, errUntrustedProgram) {
 		t.Fatalf("a one-byte file was started at %q: %v", target, err)
+	}
+}
+
+const heldExecDir = "TASKTO_HELD_EXEC_DIR"
+
+func TestHeldExecProcess(t *testing.T) {
+	dir := os.Getenv(heldExecDir)
+	if dir == "" {
+		t.Skip("runs only as the child of the held exec tests")
+	}
+	prog := filepath.Join(dir, "cli")
+	held, err := openHeldProgram(prog)
+	if err != nil {
+		os.Stderr.WriteString("open: " + err.Error() + "\n")
+		os.Exit(3)
+	}
+	if err := os.Rename(filepath.Join(dir, "other"), prog); err != nil {
+		os.Stderr.WriteString("swap: " + err.Error() + "\n")
+		os.Exit(3)
+	}
+	err = held.exec([]string{prog, "-c", "echo checked"}, []string{"PATH=/usr/bin:/bin"})
+	os.Stderr.WriteString("exec: " + err.Error() + "\n")
+	os.Exit(4)
+}
+
+func runHeldExecChild(t *testing.T, dir string) (string, int) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(exe, "-test.run=^TestHeldExecProcess$")
+	cmd.Env = append(os.Environ(), heldExecDir+"="+dir)
+	out, err := cmd.CombinedOutput()
+	code := 0
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		code = exit.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	return string(out), code
+}
+
+func TestTheHelpersFinalExecStartsTheCheckedCompiledProgramWhateverTheNameNowIs(t *testing.T) {
+	dir := privateTemp(t)
+	copyProgram(t, dir, "cli", "/bin/sh", 0o755)
+	shellScript(t, dir, "other", "echo replaced")
+	out, code := runHeldExecChild(t, dir)
+	if code != 0 || !strings.Contains(out, "checked") || strings.Contains(out, "replaced") {
+		t.Fatalf("exit %d, output %q", code, out)
+	}
+}
+
+func TestTheHelpersFinalExecRefusesAScriptThatIsNoLongerTheCheckedFile(t *testing.T) {
+	dir := privateTemp(t)
+	shellScript(t, dir, "cli", "echo checked")
+	shellScript(t, dir, "other", "echo replaced")
+	out, code := runHeldExecChild(t, dir)
+	if code != 4 || strings.Contains(out, "replaced") || strings.Contains(out, "checked") {
+		t.Fatalf("exit %d, output %q", code, out)
 	}
 }
