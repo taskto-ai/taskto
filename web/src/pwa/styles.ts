@@ -5,7 +5,7 @@ function deferred(): HTMLLinkElement[] {
 }
 
 function loaded(link: HTMLLinkElement): Promise<void> {
-  if (link.sheet) return Promise.resolve()
+  if (link.sheet || link.dataset.settled !== undefined) return Promise.resolve()
   return new Promise((resolve) => {
     link.addEventListener('load', () => resolve(), { once: true })
     link.addEventListener('error', () => resolve(), { once: true })

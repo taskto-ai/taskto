@@ -21,7 +21,8 @@ export function precacheEntries(files: string[]): string[] {
   return urls
 }
 
-export const DEFERRED_STYLESHEET = '<link rel="stylesheet" media="print"'
+export const DEFERRED_STYLESHEET =
+  '<link rel="stylesheet" media="print" onload="this.dataset.settled=1" onerror="this.dataset.settled=1"'
 
 export function deferStylesheets(html: string): string {
   return html.replace(/<link rel="stylesheet"(?![^>]*\bmedia=)/g, DEFERRED_STYLESHEET)

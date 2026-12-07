@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { deferStylesheets, PLACEHOLDER, precacheEntries, pwa, renderServiceWorker } from './plugin'
+import { DEFERRED_STYLESHEET, deferStylesheets, PLACEHOLDER, precacheEntries, pwa, renderServiceWorker } from './plugin'
 
 const template = `const VERSION = ${PLACEHOLDER.version}\nconst PRECACHE = ${PLACEHOLDER.precache}\n`
 
@@ -109,8 +109,11 @@ test('the built page links its stylesheets without blocking the first paint', ()
     '<link rel="stylesheet" media="print" href="/assets/b.css">',
   ].join('\n')
   const out = deferStylesheets(html)
-  expect(out).toContain('<link rel="stylesheet" media="print" crossorigin href="/assets/a.css">')
+  expect(out).toContain(`${DEFERRED_STYLESHEET} crossorigin href="/assets/a.css">`)
   expect(out.match(/media=/g)).toHaveLength(2)
+  expect(deferStylesheets(out)).toBe(out)
+  const settled = DEFERRED_STYLESHEET.match(/on(load|error)="this\.dataset\.settled=1"/g)
+  expect(settled).toHaveLength(2)
   expect(out).toContain('<link rel="modulepreload" crossorigin href="/assets/a.js">')
 })
 

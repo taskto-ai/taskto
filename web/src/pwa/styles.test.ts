@@ -39,6 +39,15 @@ test('a stylesheet that fails does not hold the page back', async () => {
   expect(a.media).toBe('all')
 })
 
+test('a stylesheet that settled before the script ran is not waited for', async () => {
+  const failed = link()
+  failed.dataset.settled = '1'
+  const loadedLink = link()
+  Object.defineProperty(loadedLink, 'sheet', { value: {} })
+  await applyDeferredStyles(60_000)
+  expect([failed.media, loadedLink.media]).toEqual(['all', 'all'])
+})
+
 test('a stylesheet that never arrives holds the page for the limit only', async () => {
   vi.useFakeTimers()
   const a = link()

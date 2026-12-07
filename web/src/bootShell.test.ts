@@ -24,6 +24,11 @@ test('the page paints the ground colour and a mark by itself, before the script 
   expect(page.querySelector('#root > .boot')).not.toBeNull()
 })
 
+test('the mark stands still when the person asks for reduced motion', () => {
+  const css = inlineRules()
+  expect(css).toMatch(/prefers-reduced-motion:\s*reduce\)\s*\{\s*\.boot span\s*\{\s*animation:\s*none;\s*\}\s*\}/)
+})
+
 test('the first paint has no text to translate and needs no file of its own', () => {
   const root = page.getElementById('root')
   expect(root).not.toBeNull()

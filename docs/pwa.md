@@ -65,9 +65,13 @@ eighteen of them, and a stylesheet link blocks painting. The page now paints by 
 the ground colour (the `--color-bg` role's two values, kept equal by `src/theme.test.ts`) and a
 spinner in `#root` in an inline `<style>`, and React replaces the spinner when it renders. The
 build (`web/pwa/plugin.ts`, `deferStylesheets`) marks the stylesheet links `media="print"`, so they
-no longer block, and `src/pwa/styles.ts` switches them to `all` together, once the last has loaded
-(or after 8 seconds), before the app's first render, so the app never shows unstyled. Neither
-the shell nor the spinner has text to translate.
+no longer block, and marks each one as settled (`data-settled`, from its own `onload` and
+`onerror`) as soon as it loads or fails, even before the script runs. `src/pwa/styles.ts` switches
+them to `all` together, once every one is settled (or after 8 seconds), before the app's first
+render. A stylesheet still downloading at the 8-second limit applies when it arrives, so the app
+can paint unstyled until then; the limit stays, since waiting for every stylesheet would bring the
+white screen back. The spinner stands still under `prefers-reduced-motion`. Neither the shell nor
+the spinner has text to translate.
 
 ## Updates
 
