@@ -403,10 +403,42 @@ func TestTwoReplaysStartOneReplacement(t *testing.T) {
 	}
 }
 
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
 func TestAReplayThatFindsTheReplacementBeforeItsStartIsSentDoesNotEndIt(t *testing.T) {
 	e, n, _, conv, id := lostSetup(t)
 	e.lose(id)
-	var once sync.Once
+	var once, answered sync.Once
+	absent := make(chan struct{})
+	n.mu.Lock()
+	n.tamper = func(rw http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodGet || !strings.HasPrefix(r.URL.Path, "/turns/r2-"+id) {
+			return false
+		}
+		sw := &statusWriter{ResponseWriter: rw}
+		n.handler.ServeHTTP(sw, r)
+		if sw.status == http.StatusNotFound {
+			answered.Do(func() { close(absent) })
+		}
+		return true
+	}
+	n.mu.Unlock()
 	secondDone := make(chan []cliworker.Event, 1)
 	e.svc.beforeNodeSend = func() {
 		once.Do(func() {
@@ -414,9 +446,11 @@ func TestAReplayThatFindsTheReplacementBeforeItsStartIsSentDoesNotEndIt(t *testi
 				_, events := e.replay(conv, id)
 				secondDone <- events
 			}()
-			eventually(t, "the second replay asks the computer for the replacement", func() bool {
-				return n.count(http.MethodGet, "/turns/r2-"+id) > 0
-			})
+			select {
+			case <-absent:
+			case <-time.After(10 * time.Second):
+				t.Error("the computer never answered the second replay that the replacement is absent")
+			}
 		})
 	}
 	_, first := e.replay(conv, id)
