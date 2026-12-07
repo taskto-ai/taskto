@@ -173,17 +173,14 @@ func (p *parser) streamJSON(typ string, b []byte) {
 			Result         string            `json:"result"`
 			APIErrorStatus *int              `json:"api_error_status"`
 			Errors         []json.RawMessage `json:"errors"`
-			Usage          *struct {
-				Input  int64 `json:"input_tokens"`
-				Output int64 `json:"output_tokens"`
-			} `json:"usage"`
+			Usage          *claudeUsage      `json:"usage"`
 		}
 		if json.Unmarshal(b, &e) != nil {
 			return
 		}
 		p.result = true
 		if e.Usage != nil {
-			p.emit(Event{Type: EventUsage, Tokens: &Tokens{Input: e.Usage.Input, Output: e.Usage.Output}})
+			p.emit(Event{Type: EventUsage, Tokens: e.Usage.tokens()})
 		}
 		if !e.IsError {
 			p.answer = e.Result
@@ -270,13 +267,10 @@ func (p *parser) codex(typ string, b []byte) {
 		}
 	case "turn.completed":
 		var e struct {
-			Usage *struct {
-				Input  int64 `json:"input_tokens"`
-				Output int64 `json:"output_tokens"`
-			} `json:"usage"`
+			Usage *codexUsage `json:"usage"`
 		}
 		if json.Unmarshal(b, &e) == nil && e.Usage != nil {
-			p.emit(Event{Type: EventUsage, Tokens: &Tokens{Input: e.Usage.Input, Output: e.Usage.Output}})
+			p.emit(Event{Type: EventUsage, Tokens: e.Usage.tokens()})
 		}
 	case "turn.failed":
 		var e struct {
@@ -478,4 +472,26 @@ func savedApp(name, input, answer string, ok bool) *SavedApp {
 		return nil
 	}
 	return &SavedApp{Space: app.SpaceID, App: app.ID}
+}
+
+type claudeUsage struct {
+	Input      int64 `json:"input_tokens"`
+	Output     int64 `json:"output_tokens"`
+	CacheRead  int64 `json:"cache_read_input_tokens"`
+	CacheWrite int64 `json:"cache_creation_input_tokens"`
+}
+
+func (u claudeUsage) tokens() *Tokens {
+	return &Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}
+}
+
+type codexUsage struct {
+	Input      int64 `json:"input_tokens"`
+	Output     int64 `json:"output_tokens"`
+	CacheRead  int64 `json:"cached_input_tokens"`
+	CacheWrite int64 `json:"cache_write_input_tokens"`
+}
+
+func (u codexUsage) tokens() *Tokens {
+	return &Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}
 }

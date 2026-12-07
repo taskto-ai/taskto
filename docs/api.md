@@ -426,6 +426,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
 | `server_setting_confirmation` | 400 | A guarded change lacks the confirmation the server checks: `params.reason` is `phrase` (the fixed phrase for widening egress or trust), `address` (the address the server reads for this request under the new trusted proxies) or `chain` (a trusted proxy that sent no usable forwarded address). Nothing was saved. |
+| `server_setting_gallery_unverified` | 400 | The catalog of the app gallery a change names did not verify, so nothing was saved: `params.reason` is `fetch` (the gallery could not be read through the candidate egress policy), `signature`, `expired`, `parse` (not a valid catalog), `app` (an app or skill file is not the one the catalog pinned, or fails the checks of a bundled one), `rollback` (older than the catalog this server already trusts from the same gallery, or another one at the same sequence) or `changed` (a setting the check depended on changed while it ran; try again). |
 | `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url`, `last_provider` or `provider_sign_in` (the last four are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)). `provider_sign_in` is not a configuration a start would refuse: the session making the change, a `PATCH` of `disable_password_login` or `public_url` as well as a provider edit, didn't prove a way back in ([sso.md](sso.md#turning-passwords-off-from-the-screen)). |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
@@ -6104,13 +6105,18 @@ it, and only while the agent runtime is on), the CLI workers installed on the se
 `cli`, while `-cli-workers` is on, [cli-workers.md](cli-workers.md)), then the workspace's
 accounts, then the caller's own. An account's `listed` holds the models its endpoint
 lists beyond its own `models` ([listed models](#listed-models)), left out when there are
-none: a conversation may use them too.
+none: a conversation may use them too. A model of an account carries its `context_window`
+(tokens) and `reasoning` (true) when the account states them, and neither key otherwise, and a
+listed one its `context_window` when the endpoint gives one; the conversation's model menu shows
+them. The menu lists the ticked models, and only a search also lists the `listed` ones, marked as
+coming from the endpoint (at most 50 per account at a time, with a count of the rest). A person
+gets the `listed` models of the accounts they may use only: the workspace's accounts and their own.
 
 ```json
 {"providers": [
   {"provider": "script", "name": "Scripted (offline)", "scope": "instance", "models": [{"id": "script-1", "name": "Scripted"}]},
   {"provider": "cli-claude", "name": "Claude Code", "scope": "cli", "models": [{"id": "default", "name": "Claude Code (its default model)"}, {"id": "opus", "name": "opus"}]},
-  {"provider": "ws1-gateway", "name": "Team gateway", "scope": "workspace", "account": 4, "models": [{"id": "some-model", "name": "Some model"}], "listed": [{"id": "other-model", "name": "Other model"}]},
+  {"provider": "ws1-gateway", "name": "Team gateway", "scope": "workspace", "account": 4, "models": [{"id": "some-model", "name": "Some model", "context_window": 200000, "reasoning": true}], "listed": [{"id": "other-model", "name": "Other model", "context_window": 128000}]},
   {"provider": "u2-home", "name": "My Ollama", "scope": "user", "account": 9, "models": [{"id": "llama3.1:8b", "name": "llama3.1:8b"}]}
 ]}
 ```
@@ -6463,8 +6469,9 @@ leaves a setting as it is (the same value, clearing what isn't saved, the same s
 error and records nothing.
 
 **Guarded settings.** `trusted_proxies`, `provider_egress_workspace`, `provider_egress_personal`,
-`integration_egress` and `disable_password_login` (`editable: true` in the list unless the host pins them;
-the switch is also the host's whenever the host names the providers) are security boundaries, so
+`integration_egress`, `app_gallery_url`, `app_gallery_key`, `app_gallery_egress` and `disable_password_login`
+(`editable: true` in the list unless the host pins them; the switch is also the host's whenever the host names
+the providers) are security boundaries, so
 a batch that holds one of them also carries, at the top level of the body:
 
 ```json
@@ -6495,8 +6502,33 @@ a batch that holds one of them also carries, at the top level of the body:
 - A provider egress policy (`provider_egress_workspace`, `provider_egress_personal`) holds at most 256
   entries, the most the agent runtime reads; a longer one is `server_setting_invalid` `rejected`.
 
+**The app gallery.** `app_gallery_egress` takes the same `confirm` phrase as the other egress policies
+(an empty value means `public`). A change that leaves the gallery's address, keys or policy as they were
+is saved or ignored like any other and fetches nothing. A change to any of the three, with an address,
+first goes through the whole of the guarded check above (the operator, the password and code, the host's
+pins, the combination and the phrase), and only then does the server fetch the candidate gallery's
+catalog, through the candidate's own egress policy and outside any write transaction, and check it
+exactly as a refresh does: the signature over the raw bytes against the candidate keys, the expiry, the
+strict format, and every app and skill file it lists. Nothing is stored by that check. A catalog that does
+not verify is `400` `server_setting_gallery_unverified` and nothing is saved, so the catalog and the settings in
+use stay as they were. The write then checks again, inside its transaction, the operator, the pins, the
+phrase, that the three settings are the ones that were checked, that the catalog has not expired and
+that it is not older than the catalog the server already trusts from **the same gallery**
+(the same address, with other keys or another policy included; a trailing slash, a `.` or `..` segment and
+capitals in the host name are the same address, while an IPv6 zone name keeps its case, and an address is
+at most 2048 characters as the server stores it, with its escapes, or it is `server_setting_invalid`
+`rejected` before anything is fetched): a different address may start from a lower
+sequence, and the lower number applies from then on. The password and a second-step code are used for both
+steps; a code that runs out while the catalog is fetched is refused as any wrong one, and the same request
+can be sent again. The checked catalog (its sequence, hash and expiry, not its files) is staged with the
+settings, and the gallery in use, with its stored apps and skills, is left alone until the next start;
+the first refresh then, which fetches again, replaces them together, and it must not be older than the
+checked one. A gallery is turned off by clearing the address, the keys and the policy in one batch (any
+one of them left behind is `server_setting_invalid` `combination`, and one the host pins is
+`server_setting_pinned`); the stored catalog stays as the floor of that gallery.
+
 Nothing of this applies before the next start: the server builds its client addresses, provider
-connections and integration traffic once.
+connections, integration traffic and gallery once.
 
 **Shorter retentions.** A batch whose effective `audit_retention`, `app_deleted_retention` or
 `account_deletion_days` becomes shorter than it is now (`off` counts as the longest, a clear counts by
@@ -6536,6 +6568,7 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | `400` | `invalid_json` | the body isn't `{"changes": [...]}` as above: not JSON, a member given twice or one that isn't known, no `name` or `value`, none or more than 64 changes, more than 512 KiB or anything after the JSON |
 | `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB), `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do), or `provider_sign_in` (a change to `disable_password_login` or `public_url` that the operator's own session, by its provider sign-in, can't show will still open after a restart; see [passwords off](sso.md#turning-passwords-off-from-the-screen)) |
 | `400` | `server_setting_confirmation` | a guarded change without the confirmation the server checks: `params.reason` is `phrase`, `address` or `chain` (see above) |
+| `400` | `server_setting_gallery_unverified` | a change of the app gallery whose catalog did not verify: `params.reason` is `fetch`, `signature`, `expired`, `parse`, `app`, `rollback` or `changed` (see above) |
 | `400` | `current_password_required` | a guarded change with no `password` |
 | `403` | `wrong_password`, `wrong_two_factor_code`, `reauth_sign_in_required` | the operator's own check of a guarded change failed |
 | `401` | `not_logged_in` | the session ended while the change was checked |
@@ -7728,6 +7761,24 @@ The caller's conversations in the workspace, most recently updated first:
 with the caller (their `role` is `viewer`; archived ones are left out the same way), leaving out
 those whose owner has left the workspace or is disabled.
 
+Each row is the conversation as the other routes give it, with three fields of what the agent
+runtime says now: `running` (a turn is in progress or waiting), `pending_questions` (how many CLI
+permission questions of its turn wait for an answer: always `0` for a row the caller does not own,
+so a person a conversation is shared with never learns of the owner's questions) and `model`
+(`{"provider", "model_id"}`, or `null` when the conversation has none or it could not be read).
+The server reads these for the newest 100 rows of the list, at most 8 at a time and for at most
+3 seconds in all, and the list is still `200` when the agent runtime fails or is slow. Each field
+falls back on its own: a row's `model` is `null` when its read failed, and `running` and
+`pending_questions` stay `false` and `0` when theirs did (a question read that failed after the
+runtime said the turn runs leaves `running: true` and `pending_questions: 0`). A row whose
+`running` or `pending_questions` could not be read, because the runtime failed or ran out of time,
+has `state_unknown: true`, so a client can ask again; rows past the first 100, the archived list
+and a server with the agent runtime off are not read at all and have `state_unknown: false` with
+`running: false`, `pending_questions: 0` and `model: null`. A row whose owner, agent conversation
+or the caller's role changed while its state was read is given with none of it, and one the caller
+can no longer reach is left out; if the list can't be read again for that check, the answer is a
+`500` and no rows.
+
 ### `POST /api/workspaces/{workspace}/conversations`
 
 Creates one: `{}`, or with `"title"` and `"model"`. Without a model it runs on the agent
@@ -8125,6 +8176,26 @@ The conversation's history before the events stream's window, a page at a time:
 `before`, oldest first, in the same shape as the view's `entries`, and `before`, the ID of the
 entry just before the page, absent when the page starts the conversation. For the page before
 that, ask with the page's first entry's ID as `before`. `400` for a bad `before` or `limit`.
+
+The reply also has `turns`, one object per **finished** turn whose last entry is on the page
+(never `null`; the shape is `ConversationEntriesPage`, with `TurnMetrics` for each turn). A turn
+runs from a user message to the next one. Each has `first_entry` and `last_entry` (entry IDs),
+`started_at`, `ended_at` and `duration_ms` (each absent when the runtime didn't record the time,
+when the turn's last message has no recorded duration, or when the end isn't after the start), and the four counts `input_tokens`, `output_tokens`,
+`cache_read_tokens` and `cache_write_tokens`. The time runs from the user's message to the last
+message of the turn ending. A Pi turn's counts add up its assistant messages' usage. A turn
+that ran on a CLI (a `cli_turn` call with its result) uses the counts the server saw from the
+CLI, which the sidecar keeps in the result's `details.usage`, and never the estimate of the
+placeholder model message beside it; a result with no usable counts adds nothing. The counts
+are the CLI's own: Codex's `input_tokens` includes its cached reads, Claude Code's doesn't.
+Daily totals (`/usage`) are unchanged: input and output only. A turn still running (no
+message that ends it yet) is not listed, and one that began before the page is added up from the
+older entries (at most three pages back; a turn longer than that is left out rather than
+reported in part). A page that ends inside a turn lists nothing of that turn: the page with its
+last entry does, with all of it; a page that ends right before a user message lists the turn
+that came before, and one that ends right before a note lists it too if its last message ends it. Anyone who may read the conversation, a shared viewer too, gets the numbers
+with the page, and nobody else does (`404 conversation_not_found` as for the entries).
+The events stream carries no `turns`: a client that wants them asks for the newest page.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}/events`
 

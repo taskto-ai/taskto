@@ -247,6 +247,8 @@ func (w *Worker) bin(cli CLI) string {
 	return w.cfg.Node.Trust(bin)
 }
 
+func (w *Worker) heldPrograms() bool { return w.cfg.Node != nil && w.cfg.Node.Trust != nil }
+
 func (w *Worker) Available(cli CLI) bool { return w.bin(cli) != "" }
 
 func (w *Worker) sweep() error {

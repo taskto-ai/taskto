@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
@@ -133,5 +134,52 @@ func TestTheLifetimeWatcherIgnoresTermFromTheMomentItIsForked(t *testing.T) {
 	case <-child.done:
 	case <-time.After(8 * time.Second):
 		t.Fatal("a TERM that came before the watcher was set up ended it, and the group stayed")
+	}
+}
+
+func TestAHelperThatIgnoresTermEndsWithTheNodeAfterItsLeaderIsGone(t *testing.T) {
+	h, m := procHost(t)
+	root := DesktopPaths(h.State).Root
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "helper"), []byte("trap"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := sendSignal
+	setSeam(t, &sendSignal, func(pgid int, sig signal) error {
+		if sig == syscall.SIGTERM || sig == syscall.SIGKILL {
+			return nil
+		}
+		return old(pgid, sig)
+	})
+	t.Cleanup(m.Close)
+	if err := m.Start(context.Background(), acct(1), Personal); err != nil {
+		t.Fatal(err)
+	}
+	helper := helperPid(t, h)
+	t.Cleanup(func() { _ = syscall.Kill(helper, syscall.SIGKILL) })
+	h.mu.Lock()
+	fd, err := syscall.Dup(int(h.held[Personal].life.Fd()))
+	h.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodeEnd := os.NewFile(uintptr(fd), "the node's end of the lifetime pipe")
+	t.Cleanup(func() { nodeEnd.Close() })
+	leader := readLaunch(t, h, Personal).Pid
+	if err := syscall.Kill(leader, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	if !waitDead(t, leader) {
+		t.Fatal("the leader did not end")
+	}
+	time.Sleep(300 * time.Millisecond)
+	if !pidAlive(helper) {
+		t.Fatal("the helper ended before the node did: the test proves nothing")
+	}
+	nodeEnd.Close()
+	if !waitDead(t, helper) {
+		t.Fatal("a helper that ignores TERM outlived its node after the browser's main process was gone")
 	}
 }

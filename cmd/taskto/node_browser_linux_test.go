@@ -14,7 +14,16 @@ import (
 	"taskto.ai/taskto/internal/nodes"
 )
 
-func nodeStateFixture(t *testing.T, settings string) func() (string, error) {
+func heldState(t *testing.T, open func() (*nodes.NodeState, error)) *nodes.NodeState {
+	t.Helper()
+	state, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state
+}
+
+func nodeStateFixture(t *testing.T, settings string) func() (*nodes.NodeState, error) {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "n")
 	if err != nil {
@@ -26,7 +35,13 @@ func nodeStateFixture(t *testing.T, settings string) func() (string, error) {
 			t.Fatal(err)
 		}
 	}
-	return func() (string, error) { return dir, nil }
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	state := &nodes.NodeState{Root: root, Path: dir}
+	return func() (*nodes.NodeState, error) { return state, nil }
 }
 
 func TestNodeRunMergesFlagsAndSettings(t *testing.T) {
@@ -45,12 +60,12 @@ func TestNodeRunMergesFlagsAndSettings(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			stateDir := nodeStateFixture(t, tc.settings)
-			got, err := withNodeBrowser(tc.given, stateDir)
+			got, err := withNodeBrowser(tc.given, heldState(t, stateDir))
 			if err != nil {
 				t.Fatal(err)
 			}
-			state, _ := stateDir()
-			if got.Chrome != tc.chrome || got.AllowLAN != tc.lan || got.State != state || got.Browsers == nil {
+			state := heldState(t, stateDir)
+			if got.Chrome != tc.chrome || got.AllowLAN != tc.lan || got.State != state.Path || got.StateRoot != state.Root || got.Browsers == nil {
 				t.Errorf("%+v", got)
 			}
 		})
@@ -63,13 +78,17 @@ func TestNodeRunRefusesDamagedSettingsAndAStateItCannotFind(t *testing.T) {
 		"relative path": `{"chrome":"chrome"}`,
 		"not an object": `[]`,
 	} {
-		if got, err := withNodeBrowser(nodes.NodeOptions{}, nodeStateFixture(t, settings)); err == nil || got.Browsers != nil {
+		if got, err := withNodeBrowser(nodes.NodeOptions{}, heldState(t, nodeStateFixture(t, settings))); err == nil || got.Browsers != nil {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
 	}
-	failing := func() (string, error) { return "", errors.New("no home") }
-	if _, err := withNodeBrowser(nodes.NodeOptions{}, failing); err == nil {
-		t.Error("a node without a state directory started")
+	was, wasEntry := openNodeState, nodeRunEntry
+	t.Cleanup(func() { openNodeState, nodeRunEntry = was, wasEntry })
+	openNodeState = func() (*nodes.NodeState, error) { return nil, errors.New("no home") }
+	entered := false
+	nodeRunEntry = func(nodes.NodeOptions) error { entered = true; return nil }
+	if err := runNodeGate([]string{"run"}); err == nil || entered {
+		t.Errorf("a node without a state directory started: %v", err)
 	}
 }
 
@@ -173,10 +192,10 @@ func TestNodeRunReadsThePersonsSettingsBeforeItServes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			stateDir := nodeStateFixture(t, tc.settings)
 			var got *nodes.NodeOptions
-			prevDir, prevEntry := nodeStateDir, nodeRunEntry
-			nodeStateDir = stateDir
+			prevDir, prevEntry := openNodeState, nodeRunEntry
+			openNodeState = stateDir
 			nodeRunEntry = func(o nodes.NodeOptions) error { got = &o; return nil }
-			t.Cleanup(func() { nodeStateDir, nodeRunEntry = prevDir, prevEntry })
+			t.Cleanup(func() { openNodeState, nodeRunEntry = prevDir, prevEntry })
 			err := runNodeGate(append([]string{"run"}, tc.args...))
 			if tc.refused {
 				if err == nil || got != nil {
@@ -184,11 +203,11 @@ func TestNodeRunReadsThePersonsSettingsBeforeItServes(t *testing.T) {
 				}
 				return
 			}
-			state, _ := stateDir()
+			state := heldState(t, stateDir)
 			if err != nil || got == nil {
 				t.Fatalf("%v", err)
 			}
-			if got.Chrome != tc.chrome || got.AllowLAN != tc.lan || got.State != state || got.Browsers == nil {
+			if got.Chrome != tc.chrome || got.AllowLAN != tc.lan || got.State != state.Path || got.Browsers == nil {
 				t.Errorf("%+v", *got)
 			}
 		})
@@ -197,10 +216,10 @@ func TestNodeRunReadsThePersonsSettingsBeforeItServes(t *testing.T) {
 
 func TestNodeRunOfAFreshPairingStartsTheNodeWithTheHomeConnectionsStateDirectory(t *testing.T) {
 	stateDir := nodeStateFixture(t, "")
-	state, _ := stateDir()
-	oldState, oldEntry := nodeStateDir, nodeRunEntry
-	t.Cleanup(func() { nodeStateDir, nodeRunEntry = oldState, oldEntry })
-	nodeStateDir = stateDir
+	state := heldState(t, stateDir)
+	oldState, oldEntry := openNodeState, nodeRunEntry
+	t.Cleanup(func() { openNodeState, nodeRunEntry = oldState, oldEntry })
+	openNodeState = stateDir
 	var started []nodes.NodeOptions
 	nodeRunEntry = func(opts nodes.NodeOptions) error {
 		started = append(started, opts)
@@ -212,7 +231,7 @@ func TestNodeRunOfAFreshPairingStartsTheNodeWithTheHomeConnectionsStateDirectory
 	if len(started) != 1 {
 		t.Fatalf("the node was started %d times", len(started))
 	}
-	if started[0].HomeState != state || started[0].State != state || started[0].Browsers == nil {
+	if started[0].HomeState != state.Root || started[0].StateRoot != state.Root || started[0].State != state.Path || started[0].Browsers == nil {
 		t.Fatalf("the home connection is not wired to the node's state directory: %+v", started[0])
 	}
 }
@@ -224,9 +243,9 @@ func TestNodeRunGivesTheHomeConnectionTheSameDirectoryWhateverTheFlagsAre(t *tes
 		"the lan flag":  {AllowLAN: true},
 	} {
 		stateDir := nodeStateFixture(t, "")
-		state, _ := stateDir()
-		got, err := withNodeBrowser(given, stateDir)
-		if err != nil || got.HomeState != state {
+		state := heldState(t, stateDir)
+		got, err := withNodeBrowser(given, state)
+		if err != nil || got.HomeState != state.Root {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
 	}

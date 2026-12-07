@@ -12,14 +12,44 @@ show it. Members can install gallery skills as editable copies.
 
 | Setting | Meaning |
 |---|---|
-| `app_gallery_url` | The `https` address of the directory that holds `catalog.json`. Empty (the default) means no gallery. |
+| `app_gallery_url` | The `https` address of the directory that holds `catalog.json`, at most 2048 characters. Two spellings of the same address (a trailing slash, a `.` or `..` segment, capital letters in the host) are one gallery, and keep one rollback floor. Empty (the default) means no gallery. |
 | `app_gallery_key` | One or two base64 Ed25519 public keys. Required with the URL. |
 | `app_gallery_egress` | Where the fetch may go; `public` by default. |
 
-Only the operator's startup settings (flag, environment or file) name a gallery. No route, member
-or agent sets them, and the server has no built-in gallery. A URL without a key, a key without a
-URL, an `http` URL and a key that is not 32 bytes of base64 stop the server at startup
+The operator's startup settings (flag, environment or file) name a gallery, and so can the operator's
+guarded change of these three settings ([below](#changing-the-gallery-from-the-screen)). No other route,
+no member and no agent sets them, and the server has no built-in gallery. A URL without a key, a key
+without a URL, an `http` URL and a key that is not 32 bytes of base64 stop the server at startup
 ([install](install.md)).
+
+### Changing the gallery from the screen
+
+The three settings are guarded server settings: the operator's own password (and second-step code)
+is asked again, a host that sets one by flag, variable or file keeps it, and a policy that reaches
+the host's private network needs the typed phrase (`app_gallery_egress`,
+[install](install.md#server-settings-screen)). Before anything is saved, the server fetches the catalog
+of the gallery being saved through the egress policy being saved, outside the write's transaction, and
+checks it as in the next section, apps and skills included; nothing is stored. A catalog that
+doesn't verify refuses the change (`server_setting_gallery_unverified`, with the reason: `fetch`,
+`signature`, `expired`, `parse`, `app` or `rollback`) and the stored catalog and the gallery in use stay.
+In the write the server checks again that the settings are those it checked, that the catalog hasn't
+expired and that it isn't below the floor of the same gallery.
+
+**The floor belongs to a gallery.** The stored catalog records the address it came from. A key rotation,
+a new egress policy, and turning the gallery off and on again keep that floor (the catalog is never older
+than the one stored, and never another at the same sequence), because they are the same gallery. Only a
+change of the address may start lower, since it is a different gallery, and then the checked catalog's
+sequence is its floor from the next start. A catalog stored before the server recorded addresses keeps
+the floor for any address until the next refresh claims it.
+
+**Nothing changes until a restart.** The gallery in use is built at start. The checked catalog's
+sequence, hash and expiry are kept in a staging row with the settings; the stored catalog, apps and
+skills are untouched, so the old gallery's apps keep being listed and installed. At the start, the
+staged row counts only if its three settings are exactly those the server starts with (a host pin added in
+between, or a later change, drops it) and it hasn't expired; then the first refresh fetches the new
+gallery's catalog, which must not be older than the checked one, and replaces the stored state, apps and
+skills together and removes the staging row. If it fails, the old catalog stays, with the old gallery's
+floor. To turn the gallery off, clear the address, the keys and the policy in one change.
 
 ## The catalog
 

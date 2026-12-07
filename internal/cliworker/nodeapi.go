@@ -157,18 +157,6 @@ type NodeStopReply struct {
 	Over *bool `json:"over"`
 }
 
-type NodeToolsToken struct {
-	Token string `json:"token"`
-	Seq   int64  `json:"seq"`
-}
-
-func (t NodeToolsToken) Check() error {
-	if t.Seq <= 0 || len(t.Token) > maxToolsToken || !proxyTokenPattern.MatchString(t.Token) {
-		return errors.New("invalid tools token")
-	}
-	return nil
-}
-
 type NodeAnswer struct {
 	User         int64  `json:"user"`
 	Conversation int64  `json:"conversation"`

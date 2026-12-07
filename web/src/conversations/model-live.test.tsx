@@ -25,8 +25,12 @@ const deferred = () => {
   })
   return { promise, resolve }
 }
-const selected = () => (screen.getByLabelText('Model') as HTMLSelectElement).value
-const key = (id: string) => JSON.stringify(['script', id])
+const chip = () => screen.getByRole('button', { name: /^Model:/ })
+const selected = () => chip().querySelector('.ui-menu-button-value')?.textContent
+const pick = async (id: string) => {
+  fireEvent.click(chip())
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: id }))
+}
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -57,25 +61,25 @@ test('the first idle snapshot wins over an initial model read that is still in f
   const { streams } = setup(() => (++count === 1 ? initial.promise : { body: model('t') }))
   await waitFor(() => expect(streams.sources).toHaveLength(1))
   snapshot(streams.sources[0], 1)
-  await waitFor(() => expect(selected()).toBe(key('t')))
+  await waitFor(() => expect(selected()).toBe('t'))
   await act(async () => initial.resolve({ body: model('s') }))
-  expect(selected()).toBe(key('t'))
+  expect(selected()).toBe('t')
 })
 
 test('idle snapshots read the model on first view, turn end, and a later snapshot', async () => {
   let current = 's'
   const { streams } = setup(() => ({ body: model(current) }))
-  await screen.findByLabelText('Model')
+  await screen.findByRole('button', { name: /^Model:/ })
   current = 't'
   snapshot(streams.sources[0], 1)
-  await waitFor(() => expect(selected()).toBe(key('t')))
+  await waitFor(() => expect(selected()).toBe('t'))
   snapshot(streams.sources[0], 2, true)
   current = 'u'
   snapshot(streams.sources[0], 3)
-  await waitFor(() => expect(selected()).toBe(key('u')))
+  await waitFor(() => expect(selected()).toBe('u'))
   current = 's'
   snapshot(streams.sources[0], 4)
-  await waitFor(() => expect(selected()).toBe(key('s')))
+  await waitFor(() => expect(selected()).toBe('s'))
 })
 
 test('an older or failed read cannot undo a pick, while a newer successful read can', async () => {
@@ -87,18 +91,18 @@ test('an older or failed read cannot undo a pick, while a newer successful read 
     if (count === 3) return { status: 500, body: { error: 'failed' } }
     return { body: model(count === 1 ? 's' : 'u') }
   })
-  await screen.findByLabelText('Model')
+  await screen.findByRole('button', { name: /^Model:/ })
   snapshot(streams.sources[0], 1)
   await waitFor(() => expect(count).toBe(2))
-  fireEvent.change(screen.getByLabelText('Model'), { target: { value: key('t') } })
-  await waitFor(() => expect(selected()).toBe(key('t')))
+  await pick('t')
+  await waitFor(() => expect(selected()).toBe('t'))
   await act(async () => old.resolve({ body: model('s') }))
-  expect(selected()).toBe(key('t'))
+  expect(selected()).toBe('t')
   snapshot(streams.sources[0], 2)
   await waitFor(() => expect(count).toBe(3))
-  expect(selected()).toBe(key('t'))
+  expect(selected()).toBe('t')
   snapshot(streams.sources[0], 3)
-  await waitFor(() => expect(selected()).toBe(key('u')))
+  await waitFor(() => expect(selected()).toBe('u'))
 })
 
 test('a read issued during a pending pick cannot hide the successful pick', async () => {
@@ -108,16 +112,16 @@ test('a read issued during a pending pick cannot hide the successful pick', asyn
   const { streams } = setup(() => (++count === 3 ? stale.promise : { body: model('s') }), {
     [`PUT ${base}/model`]: () => save.promise,
   })
-  await screen.findByLabelText('Model')
-  fireEvent.change(screen.getByLabelText('Model'), { target: { value: key('t') } })
+  await screen.findByRole('button', { name: /^Model:/ })
+  await pick('t')
   snapshot(streams.sources[0], 1)
   await waitFor(() => expect(count).toBe(2))
   snapshot(streams.sources[0], 2)
   await waitFor(() => expect(count).toBe(3))
   await act(async () => save.resolve({ body: model('t') }))
-  expect(selected()).toBe(key('t'))
+  expect(selected()).toBe('t')
   await act(async () => stale.resolve({ body: model('s') }))
-  expect(selected()).toBe(key('t'))
+  expect(selected()).toBe('t')
 })
 
 test('a held mention read cannot replace a newer turn-end read', async () => {
@@ -130,14 +134,14 @@ test('a held mention read cannot replace a newer turn-end read', async () => {
     },
     { [`POST ${base}/messages`]: { body: { model: model('t') } } },
   )
-  await screen.findByLabelText('Model')
+  await screen.findByRole('button', { name: /^Model:/ })
   fireEvent.change(screen.getByLabelText('Message'), { target: { value: '@[t](agent:script/t) hello' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await waitFor(() => expect(count).toBe(2))
   snapshot(streams.sources[0], 1)
-  await waitFor(() => expect(selected()).toBe(key('u')))
+  await waitFor(() => expect(selected()).toBe('u'))
   await act(async () => held.resolve({ body: model('t') }))
-  expect(selected()).toBe(key('u'))
+  expect(selected()).toBe('u')
 })
 
 test('a pick that completes after moving to another conversation is ignored', async () => {
@@ -147,10 +151,10 @@ test('a pick that completes after moving to another conversation is ignored', as
     'GET /api/workspaces/1/conversations/8': { body: { ...conversation, id: 8 } },
     'GET /api/workspaces/1/conversations/8/model': { body: model('u') },
   })
-  await screen.findByLabelText('Model')
-  fireEvent.change(screen.getByLabelText('Model'), { target: { value: key('t') } })
+  await screen.findByRole('button', { name: /^Model:/ })
+  await pick('t')
   rerender(<ConversationView {...props} id={8} />)
-  await waitFor(() => expect(selected()).toBe(key('u')))
+  await waitFor(() => expect(selected()).toBe('u'))
   await act(async () => held.resolve({ body: model('t') }))
-  expect(selected()).toBe(key('u'))
+  expect(selected()).toBe('u')
 })
