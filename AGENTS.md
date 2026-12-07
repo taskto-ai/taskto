@@ -212,9 +212,13 @@ installed).
   a round with no findings. This project policy takes precedence over a shared PR skill's
   blanket requirement to re-request review after every fix or wait for formal approval.
   Green required CI, resolved review threads and the merge queue still apply.
-- When CI's Go job fails, its "Test results" step prints each package's result and the whole
-  output of every failing test (`.github/scripts/gotest-report.go`), and the run keeps
-  `go test -json`'s output as the `go-test-json` artifact for 30 days.
+- When a CI Go test job fails, its "Test results" step prints each package's result and the
+  whole output of every failing test (`.github/scripts/gotest-report.go`), and the run keeps
+  `go test -json`'s output for 30 days: the `go-test-json` artifact of "Go tests (test,
+  build)", which runs the packages `SLOW_GO_PACKAGES` in `.github/workflows/ci.yml` names, and
+  `go-test-json-rest` of "Go tests (rest)", which runs every other package. A test that
+  builds a database calls `dbtest.Migrate` (`internal/db/dbtest`), never `db.Migrate`: it
+  restores a migrated image instead of running every migration again.
 - A release is cut by the Release workflow (`.github/workflows/release.yml`, [docs/releasing.md](docs/releasing.md)): a `vMAJOR.MINOR.PATCH` tag (no leading zeros, no suffix), pushed atomically at the `main` commit whose CI passed, with its images; servers on the release channel update themselves to it. A release that needs a person is cut with the `manual_upgrade` input, which puts `manual-upgrade: true` in its notes from the moment it is published.
 - CI is `.github/workflows/`, on GitHub-hosted runners only: never a self-hosted runner,
   since fork pull requests run there. Its scripts are in `.github/scripts/`.

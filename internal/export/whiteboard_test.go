@@ -12,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/knowledge"
 )
 
@@ -23,7 +24,7 @@ func TestTheExportCarriesAWhiteboardDocumentAsItIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	var ws, who int64

@@ -21,6 +21,7 @@ import (
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/schedule"
 )
@@ -137,7 +138,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	w := &world{t: t, db: sqlDB, dir: dir, agent: &fakeAgent{gone: map[int64]bool{}}, cli: &fakeCLI{kind: cliContainer}}

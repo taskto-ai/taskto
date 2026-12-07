@@ -13,6 +13,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -36,7 +37,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if _, err := db.Migrate(ctx, d); err != nil {
+	if _, err := dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
 	w := &world{t: t, db: d, now: time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)}

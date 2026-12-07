@@ -7,6 +7,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 func TestARemovalThatCannotBeRecordedReturnsItsErrorInsteadOfFailingOpen(t *testing.T) {
@@ -15,7 +16,7 @@ func TestARemovalThatCannotBeRecordedReturnsItsErrorInsteadOfFailingOpen(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Migrate(ctx, d); err != nil {
+	if _, err := dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
 	_ = d.Close()
