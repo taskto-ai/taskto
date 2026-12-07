@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import {
   ApiError,
   api,
@@ -22,6 +22,7 @@ import { Alert } from './parts'
 import { refusalText } from './ServerEdit'
 
 const SIGN_IN_AGAIN = 'reauth_sign_in_required'
+const SETTLE_LIMIT_MS = 8000
 
 type Failure = { code?: string; reason?: string; text: string }
 
@@ -33,6 +34,11 @@ const failureOf = (e: unknown): Failure => ({
 
 const needsProviderSignIn = (f: Failure) =>
   f.code === SIGN_IN_AGAIN || (f.code === 'server_setting_invalid' && f.reason === 'provider_sign_in')
+
+const refused = (e: unknown) => e instanceof ApiError && e.status < 500
+
+const readCount = async (workspace: number) =>
+  (await api<SSOProviderList>(ssoProvidersPath(workspace))).password_only_members
 
 const here = () => window.location.pathname + window.location.search + window.location.hash
 
@@ -78,35 +84,73 @@ export function PasswordSwitch({
   const [opened] = useState(s.value === 'true')
   const [off, setOff] = useState(opened)
   const [busy, setBusy] = useState(false)
+  const [settling, setSettling] = useState(false)
   const [failure, setFailure] = useState<Failure | null>(null)
+  const reading = useRef<AbortController | null>(null)
+
+  useEffect(
+    () => () => {
+      reading.current?.abort()
+    },
+    [],
+  )
+
+  const settle = async (mine: () => boolean, wanted: string) => {
+    const controller = new AbortController()
+    reading.current = controller
+    const limit = window.setTimeout(() => controller.abort(), SETTLE_LIMIT_MS)
+    setSettling(true)
+    try {
+      const list = await api<ServerSettings>(serverSettingsPath(workspace), { signal: controller.signal })
+      const found = list.settings.find((x) => x.name === s.name)
+      if (!mine() || !mounted.current || found?.value !== wanted || found?.saved_ignored) return
+      setFailure(null)
+      onSaved(list, found)
+    } catch {
+      return
+    } finally {
+      window.clearTimeout(limit)
+      if (reading.current === controller) reading.current = null
+      if (mounted.current) setSettling(false)
+    }
+  }
 
   const send = async () => {
     if (inflight.current || locked || off === opened) return
     inflight.current = true
     const mine = sameLogin()
+    let sent = false
     setFailure(null)
     try {
       if (off) {
         setBusy(true)
         onBusy(true)
-        const providers = await api<SSOProviderList>(ssoProvidersPath(workspace))
+        let count = await readCount(workspace)
         if (!mine() || !mounted.current) return
         setBusy(false)
         onBusy(false)
-        const yes = await confirm({
-          title: t('settings.server.passwordSwitch.confirmTitle'),
-          body: (
-            <div className="server-password-confirm">
-              <p>{t('settings.server.passwordSwitch.confirmBody')}</p>
-              <p className="server-password-count">
-                {t('settings.server.passwordSwitch.members', { count: providers.password_only_members })}
-              </p>
-            </div>
-          ),
-          confirmLabel: t('settings.server.passwordSwitch.confirmOff'),
-          tone: 'danger',
-        })
-        if (!yes || !mine()) return
+        for (;;) {
+          const yes = await confirm({
+            title: t('settings.server.passwordSwitch.confirmTitle'),
+            body: (
+              <div className="server-password-confirm">
+                <p>{t('settings.server.passwordSwitch.confirmBody')}</p>
+                <p className="server-password-count">{t('settings.server.passwordSwitch.members', { count })}</p>
+              </div>
+            ),
+            confirmLabel: t('settings.server.passwordSwitch.confirmOff'),
+            tone: 'danger',
+          })
+          if (!yes || !mine() || !mounted.current) return
+          setBusy(true)
+          onBusy(true)
+          const latest = await readCount(workspace)
+          if (!mine() || !mounted.current) return
+          if (latest === count) break
+          setBusy(false)
+          onBusy(false)
+          count = latest
+        }
       }
       const { password, code } = reauth.take()
       const body: ServerSettingsSave = {
@@ -116,6 +160,7 @@ export function PasswordSwitch({
       }
       setBusy(true)
       onBusy(true)
+      sent = true
       const list = await api<ServerSettings>(serverSettingsPath(workspace), { method: 'PATCH', body })
       if (mine() && mounted.current)
         onSaved(
@@ -124,6 +169,7 @@ export function PasswordSwitch({
         )
     } catch (e) {
       if (mine() && mounted.current) setFailure(failureOf(e))
+      if (sent && !refused(e) && mine() && mounted.current) await settle(mine, String(off))
     } finally {
       inflight.current = false
       onBusy(false)
@@ -167,7 +213,7 @@ export function PasswordSwitch({
           <Button type="submit" variant="primary" loading={busy} disabled={off === opened || locked}>
             {t('settings.server.save')}
           </Button>
-          <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
+          <Button type="button" variant="ghost" disabled={busy && !settling} onClick={onCancel}>
             {t('common.cancel')}
           </Button>
         </div>
