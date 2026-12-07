@@ -15,6 +15,10 @@ const sources = {
     body: { integrations: [{ id: 7, display_name: 'Drive', kind: 'files', status: 'active' }] },
   },
 }
+const openSource = async (name: string) => {
+  render(<FilesPage workspace={1} />)
+  fireEvent.click(await screen.findByRole('tab', { name }))
+}
 const item = (id: string, name: string, kind: string) => ({
   id,
   name,
@@ -30,7 +34,7 @@ test('points a disconnected member to Connections settings', async () => {
     ...sources,
     [`GET ${base}/files/7/items`]: { status: 404, body: { code: 'files_not_connected', error: 'not found' } },
   })
-  render(<FilesPage workspace={1} />)
+  await openSource('Drive')
   expect((await screen.findByRole('link', { name: 'Connect Google Drive' })).getAttribute('href')).toBe(
     '/w/1/settings/connections',
   )
@@ -65,7 +69,7 @@ test('browses folders, pages and searches, and sends a reference with the same r
     [`POST ${base}/files/7/items/a/send`]: () =>
       ++attempts === 1 ? { status: 503, body: { error: 'unavailable' } } : pendingSend,
   })
-  render(<FilesPage workspace={1} />)
+  await openSource('Drive')
   const projects = await screen.findByRole('button', { name: 'Projects' })
   fireEvent.click(screen.getByRole('button', { name: 'My Drive' }))
   expect(screen.getByRole('button', { name: 'Projects' })).toBe(projects)
@@ -114,7 +118,7 @@ test('renders text as text and aborts preview when it closes', async () => {
     }
     return fallback(input, init)
   })
-  render(<FilesPage workspace={1} />)
+  await openSource('Drive')
   fireEvent.click(await screen.findByRole('button', { name: 'Plan' }))
   expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeTruthy()
   expect(document.querySelector('.files-preview img')).toBeNull()
@@ -146,7 +150,7 @@ test('browses OneDrive and searches within a SharePoint library', async () => {
       body: { items: [item('result', 'Plan', 'doc')], next: '' },
     },
   })
-  render(<FilesPage workspace={1} />)
+  await openSource('Microsoft')
   fireEvent.click(await screen.findByRole('button', { name: 'My files' }))
   expect(await screen.findByRole('button', { name: 'OneDrive plan' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Microsoft Files' }))

@@ -9,11 +9,13 @@ import { type Change, encodePath, isConflict, isMarkdown, useMounted } from './d
 
 export function NewDoc({
   base,
+  folder = '',
   onCreated,
   onChanged,
   onCancel,
 }: {
   base: string
+  folder?: string
   onCreated: (path: string) => void
   onChanged: () => void
   onCancel: () => void
@@ -28,7 +30,8 @@ export function NewDoc({
     e.preventDefault()
     const trimmed = name.trim().replace(/^\/+/, '')
     if (!trimmed) return
-    const path = isMarkdown(trimmed) ? trimmed : `${trimmed}.md`
+    const named = isMarkdown(trimmed) ? trimmed : `${trimmed}.md`
+    const path = folder ? `${folder}/${named}` : named
     const title = (path.split('/').pop() ?? path).replace(/\.md$/i, '')
     setBusy(true)
     setError(null)

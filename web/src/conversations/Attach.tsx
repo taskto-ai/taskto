@@ -1,6 +1,7 @@
 import { type ClipboardEvent, type DragEvent, useEffect, useRef, useState } from 'react'
 import { ApiError, api, errorText, type Space, ws } from '../api'
 import { useT } from '../i18n'
+import { isImage } from '../knowledge/docs'
 import { useLoad } from '../load'
 import { documentItem, Link, routePath } from '../router'
 import { onSessionChange } from '../session'
@@ -17,7 +18,6 @@ import {
   documentUrl,
   type FileRef,
   folderFor,
-  isImage,
   MAX_ATTACHMENTS,
   MAX_NAME_TRIES,
   nameOf,

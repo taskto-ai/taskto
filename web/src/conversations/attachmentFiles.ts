@@ -102,10 +102,6 @@ export function rawUrl(workspaceBase: string, ref: FileRef): string {
   return `${documentUrl(`${workspaceBase}/spaces/${ref.space}`, ref.path)}?raw=true`
 }
 
-export function isImage(name: string): boolean {
-  return /\.(png|jpe?g|gif|webp|avif)$/i.test(name)
-}
-
 export function typedText(content: string): string {
   const own = content.lastIndexOf(`\n\n${FILES_HEADER}`)
   return own >= 0 ? content.slice(0, own) : content.startsWith(FILES_HEADER) ? '' : content
