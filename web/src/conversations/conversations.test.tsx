@@ -635,7 +635,7 @@ test('earlier messages load from before the stream, and stay as the stream moves
   fireEvent.click(screen.getByRole('button', { name: 'Load earlier messages' }))
   await waitFor(() => expect(texts()[0]).toBe('The first question'))
   expect(screen.queryByRole('button', { name: 'Load earlier messages' })).toBeNull()
-  expect(calls.filter((c) => c.path.includes('/entries')).map((c) => c.path)).toEqual([
+  expect(calls.filter((c) => c.path.includes('/entries?before=')).map((c) => c.path)).toEqual([
     '/api/workspaces/1/conversations/7/entries?before=8',
     '/api/workspaces/1/conversations/7/entries?before=5',
   ])

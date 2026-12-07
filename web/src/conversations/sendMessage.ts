@@ -1,0 +1,20 @@
+import { api, type SendReply } from '../api'
+import { browserLocale } from '../i18n'
+
+export type WhenBusy = 'steer' | 'follow_up'
+
+export function sendMessage(base: string, content: string, requestId: string, whenBusy?: WhenBusy) {
+  return api<SendReply>(`${base}/messages`, {
+    method: 'POST',
+    body: {
+      content,
+      request_id: requestId,
+      browser_locale: browserLocale(),
+      ...(whenBusy ? { when_busy: whenBusy } : {}),
+    },
+  })
+}
+
+export function requestId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}

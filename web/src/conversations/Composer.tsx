@@ -8,8 +8,8 @@ import {
   useRef,
   useState,
 } from 'react'
-import { api, errorText, type LinkSkip, type SendReply } from '../api'
-import { browserLocale, useT } from '../i18n'
+import { api, errorText, type LinkSkip } from '../api'
+import { useT } from '../i18n'
 import { type MentionPerson, mentionOf } from '../mentions'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
@@ -21,12 +21,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
 import { type AgentChoice, agentToken, leadingAgent, matchingAgents, mentionQuery } from './agentMention'
 import { useDictation } from './Dictation'
-
-function requestId(): string {
-  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
-}
-
-type WhenBusy = 'steer' | 'follow_up'
+import { requestId, sendMessage, type WhenBusy } from './sendMessage'
 
 type Mode = 'message' | 'note'
 
@@ -142,16 +137,7 @@ export function Composer({
           body: { content, request_id: pendingId.current },
         })
       } else {
-        const body = {
-          content,
-          request_id: pendingId.current,
-          browser_locale: browserLocale(),
-          ...(whenBusy ? { when_busy: whenBusy } : {}),
-        }
-        const reply = await api<SendReply>(`${base}/messages`, {
-          method: 'POST',
-          body,
-        })
+        const reply = await sendMessage(base, content, pendingId.current, whenBusy)
         if (reply?.not_notified?.length) setNotNotified({ base, count: reply.not_notified.length })
         if (reply?.model) (readBack ?? onSwitching?.())?.()
         if (reply?.skipped?.length) setSkipped({ base, items: reply.skipped })

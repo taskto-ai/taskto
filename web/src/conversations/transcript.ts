@@ -43,7 +43,7 @@ export const HELP_TOOL = 'browser_help'
 
 export const CLI_TOOL = 'cli_turn'
 
-const APP_TOOLS = new Set(['create_app', 'update_app'])
+export const APP_TOOLS = new Set(['create_app', 'update_app'])
 
 export const ROUTINE_TOOLS = new Set(['propose_routine', 'update_routine'])
 

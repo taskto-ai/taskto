@@ -1,5 +1,5 @@
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
-import { useT } from '../i18n'
+import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
+import { useFormat, useT } from '../i18n'
 import type { MentionPerson } from '../mentions'
 import { AgentDot } from '../ui/AgentDot'
 import { Button } from '../ui/Button'
@@ -7,7 +7,9 @@ import { EmptyState } from '../ui/EmptyState'
 import { Notice } from '../ui/Notice'
 import { turnChanges } from './changes'
 import { Message } from './Message'
-import type { ChatMessage, ToolUse } from './transcript'
+import { TurnFooter } from './TurnFooter'
+import type { ChatMessage, ToolUse, TurnMetrics } from './transcript'
+import { placeTurns } from './turnGroups'
 
 const FOLLOW_PX = 48
 
@@ -23,6 +25,10 @@ export function ChatTranscript({
   loadingEarlier,
   earlierError,
   footer,
+  turns = [],
+  base,
+  canRetry = false,
+  onSent,
 }: {
   workspace: number
   messages: ChatMessage[]
@@ -35,8 +41,14 @@ export function ChatTranscript({
   loadingEarlier: boolean
   earlierError: string | null
   footer?: ReactNode
+  turns?: TurnMetrics[]
+  base: string
+  canRetry?: boolean
+  onSent: () => void
 }) {
   const t = useT()
+  const f = useFormat()
+  const placed = placeTurns(messages, turns, running)
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const last = messages.at(-1)
@@ -83,16 +95,20 @@ export function ChatTranscript({
           </div>
         )}
         {started && messages.length === 0 && <EmptyState title={t('conversations.start')} />}
-        {messages.map((m) => (
-          <Message
-            key={m.key}
-            message={m}
-            people={people}
-            workspace={workspace}
-            apps={apps}
-            changes={changes.get(m.key)}
-          />
-        ))}
+        {messages.map((m) => {
+          const place = placed.get(m.key)
+          return (
+            <Fragment key={m.key}>
+              {place?.day && (
+                <p className="ui-chat-day">
+                  <time dateTime={place.day}>{f.date(place.day)}</time>
+                </p>
+              )}
+              <Message message={m} people={people} workspace={workspace} apps={apps} changes={changes.get(m.key)} />
+              {place?.footer && <TurnFooter group={place.footer} base={base} canRetry={canRetry} onSent={onSent} />}
+            </Fragment>
+          )
+        })}
         {footer}
         <FollowNewest
           key={JSON.stringify([

@@ -4307,7 +4307,19 @@
       "addonPrivacy": "Audio is processed by the {engine} add-on on this server. The add-on controls its own network traffic."
     },
     "notNotified": "One or more mentioned people could not be notified because they cannot see this conversation.",
-    "formerMember": "a former member"
+    "formerMember": "a former member",
+    "footer": {
+      "copy": "Copy the reply",
+      "retry": "Send again",
+      "tokens": "{input} in · {output} out",
+      "cache": "Cache: {read} read, {write} written"
+    },
+    "fold": {
+      "commands_one": "Ran {count} command",
+      "commands_other": "Ran {count} commands",
+      "tools_one": "Used {count} tool",
+      "tools_other": "Used {count} tools"
+    }
   },
   "browser": {
     "yours": "Your browser",
