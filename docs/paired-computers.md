@@ -946,7 +946,7 @@ leaves the server can still be read by whatever runs as the person, so it is bou
   `cliworker.DefaultTurnTimeout`** (30 minutes; the worker's own timeout setting does not feed it).
   The start carries the time left on the row, which the node anchors to the receipt of the request
   and uses as its own limit; the node's timer cannot extend what the server admits. Triggers refuse
-  any later change of a row except ending it once (and recording a lost start or a confirmed stop), so `deadline_at` is written once and
+  any later change of a row except ending it once, recording a lost start or a confirmed stop, and the unused one-step change of the nonce with `tools_seq` on an open row, so `deadline_at` is written once and
   never moved: not by a re-attach, not by a node's `done`, not by any code path. A token is accepted
   only while its row is open, the deadline has not passed and the token's nonce and deadline are the
   row's, read from the database on every call.
