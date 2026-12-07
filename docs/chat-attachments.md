@@ -60,5 +60,8 @@ typed in the same form stays text. A chip links to the document in the knowledge
   conversation, forgotten at sign-out); uploads that were running or had failed are not kept.
 - A file whose chip is removed, or whose message is never sent, stays in `attachments/` and can be
   deleted there. A crash between the upload and the message leaves the same.
+- When an upload's reply is lost, Retry first reads the path it tried last: a file there of the
+  same size is the one the first try stored and is attached as it is, so one attempt makes one
+  file. Retry is off while the conversation is shared, as the paperclip is.
 - At most 10 files go with one message; the 11th is refused before it is uploaded.
 - Sending waits until every upload has finished, and a failed one has to be retried or removed.

@@ -44,6 +44,16 @@ test('signing out forgets the drafts', () => {
   expect(readState('taskto:builder-pane:1:5')).toBeNull()
 })
 
+test("signing one account out forgets that account's kept attachments and no other's", () => {
+  claimDrafts(1)
+  const mine = draftKey('attachments', '/api/workspaces/1/conversations/5') as string
+  writeState(mine, '[{"space":3,"path":"attachments/2026-12-07/a.pdf"}]')
+  writeState('taskto:attachments:2:/api/workspaces/1/conversations/5', '[]')
+  forgetDraftsOf(1)
+  expect(readState(mine)).toBeNull()
+  expect(readState('taskto:attachments:2:/api/workspaces/1/conversations/5')).toBe('[]')
+})
+
 async function tab() {
   vi.resetModules()
   return import('./uiState')

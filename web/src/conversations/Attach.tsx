@@ -32,6 +32,7 @@ type Item = {
   error?: string
   ref?: FileRef
   file?: File
+  maybe?: string
 }
 
 function restored(base: string): Item[] {
@@ -116,15 +117,22 @@ export function useAttachments({
     const controller = controllers.current.get(item.key)
     if (!controller || controller.signal.aborted || !item.file) return
     const { signal } = controller
+    const url = (path: string) =>
+      `${ws(workspace)}/spaces/${target.id}/docs/${path.split('/').map(encodeURIComponent).join('/')}`
+    let attempted: string | undefined
     try {
+      if (item.maybe) {
+        const found = await api<{ size: number }>(url(item.maybe), { signal }).catch(() => null)
+        if (found?.size === item.file.size) {
+          patch(item.key, { status: 'done', ref: { space: target.id, path: item.maybe }, error: undefined })
+          return
+        }
+      }
       for (let n = 1; n <= MAX_NAME_TRIES; n++) {
         const path = `${folderFor(new Date())}/${numbered(item.name, n)}`
+        attempted = path
         try {
-          await api(`${ws(workspace)}/spaces/${target.id}/docs/${path.split('/').map(encodeURIComponent).join('/')}`, {
-            method: 'PUT',
-            bytes: item.file,
-            signal,
-          })
+          await api(url(path), { method: 'PUT', bytes: item.file, signal })
         } catch (e) {
           if (e instanceof ApiError && e.status === 409 && e.code === 'doc_exists') continue
           throw e
@@ -134,7 +142,7 @@ export function useAttachments({
       }
       throw new Error(t('conversations.attach.nameTaken', { name: item.name }))
     } catch (e) {
-      patch(item.key, { status: 'failed', error: errorText(e) })
+      patch(item.key, { status: 'failed', error: errorText(e), maybe: e instanceof ApiError ? undefined : attempted })
     } finally {
       if (controllers.current.get(item.key) === controller) controllers.current.delete(item.key)
     }
@@ -178,6 +186,7 @@ export function useAttachments({
   const retry = (key: string) => {
     const item = itemsRef.current.find((it) => it.key === key)
     if (!item || item.status !== 'failed' || !space) return
+    if (!enabled) return explain()
     patch(key, { status: 'uploading', error: undefined })
     setVersion((v) => v + 1)
     start({ ...item, status: 'uploading' }, space)
@@ -319,7 +328,7 @@ export function AttachChips({ attachments }: { attachments: Attachments }) {
                   size="sm"
                   variant="ghost"
                   onClick={() => attachments.retry(item.key)}
-                  disabled={attachments.frozen}
+                  disabled={attachments.frozen || !attachments.enabled}
                 >
                   {t('conversations.attach.retry')}
                 </Button>

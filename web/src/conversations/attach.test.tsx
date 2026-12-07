@@ -378,15 +378,75 @@ test('leaving the conversation while a file uploads aborts it and adds nothing t
 
 test('a sign-out while a file uploads leaves no chip behind', async () => {
   const held = deferred()
-  const { container } = setup({ put: () => held.promise })
+  const { calls, container } = setup({ put: () => held.promise })
   beginSession(1)
   await ready()
   choose(container, pdf())
   await screen.findByText('report.pdf')
+  const signal = (await waitFor(() => puts(calls)[0])).signal
 
   act(() => endSession())
+  expect(signal?.aborted).toBe(true)
   await act(async () => held.resolve({ status: 201, body: {} }))
   expect(screen.queryByText('report.pdf')).toBeNull()
+})
+
+const today = () => new Date().toISOString().slice(0, 10)
+
+test('a retry after a lost reply adopts the file the first try stored and makes no second copy', async () => {
+  const { calls, container } = setup({
+    put: (_c, n) => {
+      if (n === 0) throw new TypeError('network down')
+      return { status: 409, body: { error: 'x', code: 'doc_exists', params: { path: 'p' } } }
+    },
+    routes: { [`GET ${docs}attachments/${today()}/report.pdf`]: { body: { size: 4, versioned: false } } },
+  })
+  await ready()
+  choose(container, pdf())
+  const chip = (await screen.findByText('report.pdf')).closest('li') as HTMLElement
+  fireEvent.click(await within(chip).findByRole('button', { name: 'Retry' }))
+
+  await waitFor(() => expect(status()).toContain('ready'))
+  expect(puts(calls)).toHaveLength(1)
+  fireEvent.change(box(), { target: { value: 'hello' } })
+  fireEvent.click(send())
+  await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  expect(posts(calls)[0].body).toMatchObject({
+    attachments: [{ space: 3, path: `attachments/${today()}/report.pdf` }],
+  })
+})
+
+function Shareable({ shared }: { shared: boolean }) {
+  const attachments = useAttachments({ workspace: 1, base, owner: true, shared })
+  return (
+    <Composer workspace={1} base={base} archived={false} running={false} onSent={() => {}} attachments={attachments} />
+  )
+}
+
+test('a failed chip cannot be retried once the conversation is shared', async () => {
+  const calls = fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [privateSpace] } } })
+  const others = globalThis.fetch
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === 'PUT'
+      ? Promise.resolve(new Response('{"error":"x","code":"space_read_only"}', { status: 403 }))
+      : others(input, init),
+  )
+  const view = render(<Shareable shared={false} />)
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: /^Attach files/ }).getAttribute('aria-disabled')).toBeNull(),
+  )
+  choose(view.container, pdf())
+  const chip = (await screen.findByText('report.pdf')).closest('li') as HTMLElement
+  const retry = await within(chip).findByRole('button', { name: 'Retry' })
+  expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0)
+
+  view.rerender(<Shareable shared />)
+  await waitFor(() =>
+    expect((within(chip).getByRole('button', { name: 'Retry' }) as HTMLButtonElement).disabled).toBe(true),
+  )
+  fireEvent.click(retry)
+  expect(chip.textContent).not.toMatch(/Uploading/)
+  expect(chip.getAttribute('data-status')).toBe('failed')
 })
 
 function Running() {
