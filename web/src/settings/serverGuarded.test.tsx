@@ -592,6 +592,34 @@ test('a removal the server refuses leaves the list as it was', async () => {
   expect(within(panel).getByText('Okta')).toBeTruthy()
 })
 
+test('a removal refused because the provider changed elsewhere reloads the list, and a retry sends the current revision', async () => {
+  let server = providerList()
+  let refuse = true
+  const { calls, panel } = await openProviders(providerList(), {
+    [`GET ${providersRoute}`]: () => ({ body: server }),
+    [`DELETE ${providersRoute}/okta`]: () => {
+      if (!refuse) return { body: providerList({ providers: [] }) }
+      refuse = false
+      server = providerList({ providers: [{ ...okta, revision: 'rev-okta-2' }] })
+      return {
+        status: 409,
+        body: { error: 'changed', code: 'server_setting_changed', params: { setting: 'sso_providers' } },
+      }
+    },
+  })
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Remove Okta' }))
+  typeInto(panel, 'Your password', 'pass-one')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Remove' }))
+  await within(panel).findByText(/Okta was changed somewhere else\. Nothing was saved/)
+  typeInto(panel, 'Your password', 'pass-two')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Remove' }))
+  await within(panel).findByText('No provider is saved on this screen.')
+  expect(calls.filter((c) => c.method === 'DELETE').map((c) => (c.body as { revision?: string }).revision)).toEqual([
+    'rev-okta-1',
+    'rev-okta-2',
+  ])
+})
+
 test('providers the host sets are read-only and say where they come from', async () => {
   const { panel } = await openProviders(providerList({ pinned_by: 'file' }))
   await within(panel).findByText('Okta')

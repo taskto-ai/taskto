@@ -160,6 +160,7 @@ export function SignInProviders({
                     provider={p}
                     onBusy={onBusy}
                     onDone={(answer, id) => done(id, answer)}
+                    onList={keep}
                     onCancel={() => close(p.id)}
                   />
                 ) : (
@@ -254,6 +255,7 @@ function useProviderSend(
   onDone: (list: SSOProviderList, id: string) => void,
   onList?: (list: SSOProviderList) => void,
   reviewed?: SSOProviderInfo,
+  named = reviewed?.name,
 ) {
   const t = useT()
   const mounted = useMounted()
@@ -289,8 +291,8 @@ function useProviderSend(
         setError({
           code,
           text:
-            code === CHANGED_CODE && reviewed
-              ? t('settings.server.providers.changedElsewhere', { name: reviewed.name })
+            code === CHANGED_CODE && named
+              ? t('settings.server.providers.changedElsewhere', { name: named })
               : refusalText(e),
         })
     } finally {
@@ -469,17 +471,19 @@ function ProviderRemove({
   provider: p,
   onBusy,
   onDone,
+  onList,
   onCancel,
 }: {
   workspace: number
   provider: SSOProviderInfo
   onBusy: (busy: boolean) => void
   onDone: (list: SSOProviderList, id: string) => void
+  onList: (list: SSOProviderList) => void
   onCancel: () => void
 }) {
   const t = useT()
   const reauth = useReauth()
-  const sending = useProviderSend(workspace, onBusy, onDone)
+  const sending = useProviderSend(workspace, onBusy, onDone, onList, undefined, p.name)
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!reauth.ready) return
