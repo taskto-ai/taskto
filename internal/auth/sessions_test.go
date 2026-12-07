@@ -539,8 +539,14 @@ func TestWatchSessionStopWaitsForTheCheckInFlight(t *testing.T) {
 			<-release
 		}
 	}
+	var released sync.Once
+	releaseCheck := func() { released.Do(func() { close(release) }) }
 	t.Cleanup(func() { e.svc.hook = nil })
 	ctx, stop := e.svc.WatchSession(phone.req(http.MethodGet, "/api/me", nil), time.Millisecond)
+	t.Cleanup(func() {
+		releaseCheck()
+		stop()
+	})
 	if ctx.Err() != nil {
 		t.Fatal("the watch of a live session is already over")
 	}
@@ -559,7 +565,7 @@ func TestWatchSessionStopWaitsForTheCheckInFlight(t *testing.T) {
 		t.Fatal("stopping a watch returned while its check of the login was still running")
 	case <-time.After(100 * time.Millisecond):
 	}
-	close(release)
+	releaseCheck()
 	select {
 	case <-stopped:
 	case <-time.After(5 * time.Second):
