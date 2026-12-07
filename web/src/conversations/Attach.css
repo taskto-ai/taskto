@@ -38,6 +38,20 @@
     font: var(--type-small);
   }
 
+  .ui-chat-attach-item:has(.ui-chat-attach-thumb) {
+    padding-inline-start: var(--space-1);
+  }
+
+  .ui-chat-attach-thumb {
+    flex: 0 0 auto;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    margin-block: var(--space-1);
+    border-radius: var(--radius-sm);
+    object-fit: cover;
+    background: var(--color-hover);
+  }
+
   .ui-chat-attach-item[data-status="failed"] {
     border-color: var(--color-danger);
   }
@@ -87,6 +101,21 @@
     background: var(--color-hover);
     color: var(--color-link);
     font: var(--type-small);
+  }
+
+  .ui-chat-attach-image {
+    display: block;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    border: var(--line-thin) solid var(--color-border);
+    background: var(--color-bg-sunken);
+  }
+
+  .ui-chat-attach-image img {
+    display: block;
+    max-inline-size: min(100%, 20rem);
+    max-block-size: 15rem;
+    object-fit: contain;
   }
 
   .ui-chat-attach-chip-name {

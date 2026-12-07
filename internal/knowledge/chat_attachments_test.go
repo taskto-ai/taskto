@@ -138,3 +138,17 @@ func TestOnlyTheOwnersExistingFileInTheirPrivateSpaceCountsAsTheirs(t *testing.T
 		}
 	}
 }
+
+func TestARawReadNamesAnImagesTypeSoABrowserShowsItAndAnythingElseStaysOctetStream(t *testing.T) {
+	cases := map[string]string{
+		"a.png": "image/png", "a.JPG": "image/jpeg", "a.jpeg": "image/jpeg", "a.gif": "image/gif",
+		"a.webp": "image/webp", "a.avif": "image/avif", "a.mp4": "video/mp4",
+		"a.svg": "application/octet-stream", "a.html": "application/octet-stream", "a.pdf": "application/octet-stream",
+		"png": "application/octet-stream",
+	}
+	for name, want := range cases {
+		if got := RawType(name); got != want {
+			t.Errorf("RawType(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

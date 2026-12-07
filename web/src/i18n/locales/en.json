@@ -4316,6 +4316,8 @@
       "sentLabel": "Attached files"
     },
     "composer": {
+      "agentTo": "Sent to {agent}",
+      "removeAgent": "Don’t send to {agent}",
       "archived": "This conversation is archived.",
       "unreadable": "This conversation can't be read, so nothing can be sent to it.",
       "workingHint": "The agent is working. Send steers it at its next step, Queue waits until it's done.",

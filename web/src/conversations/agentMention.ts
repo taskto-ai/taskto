@@ -8,6 +8,23 @@ const MODEL = /^[A-Za-z0-9._:-]{1,256}$/
 const LEADING =
   /^@\[([^\][\\\n]{1,100})\]\(agent:([A-Za-z0-9._-]{1,256})\/([A-Za-z0-9._:-]{1,256})\)(?:[\t\n\f\r ]+|$)/u
 
+const TOKEN = /^@\[([^\][\\\n]{1,100})\]\(agent:[A-Za-z0-9._-]{1,256}\/[A-Za-z0-9._:-]{1,256}\)/u
+const SPACE = /^[\t\n\f\r ]/
+
+export function agentHead(text: string): { label: string; head: string; rest: string } | null {
+  const m = TOKEN.exec(text)
+  if (!m) return null
+  const after = text.slice(m[0].length)
+  if (after !== '' && !SPACE.test(after)) return null
+  const rest = after.slice(after === '' ? 0 : 1)
+  return { label: m[1], head: `${m[0]}${after === '' ? ' ' : after[0]}`, rest }
+}
+
+export function headLength(text: string): number {
+  const found = agentHead(text)
+  return found ? text.length - found.rest.length : 0
+}
+
 export function agentLabel(text: string): string {
   return Array.from(text.replace(/[\][\\\n\r]/g, ' '))
     .slice(0, 100)

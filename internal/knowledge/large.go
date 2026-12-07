@@ -66,6 +66,21 @@ func IsMedia(name string) bool { return MediaType(name) != "" }
 
 func MediaType(name string) string { return mediaTypes[extension(name)] }
 
+var imageTypes = map[string]string{
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+	".webp": "image/webp", ".avif": "image/avif",
+}
+
+func RawType(name string) string {
+	if t := MediaType(name); t != "" {
+		return t
+	}
+	if t := imageTypes[extension(name)]; t != "" {
+		return t
+	}
+	return "application/octet-stream"
+}
+
 func extension(name string) string {
 	base := path.Base(name)
 	ext := path.Ext(base)

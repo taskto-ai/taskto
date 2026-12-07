@@ -29,6 +29,7 @@ export function ChatTranscript({
   base,
   canRetry = false,
   onSent,
+  sends = 0,
 }: {
   workspace: number
   messages: ChatMessage[]
@@ -45,12 +46,21 @@ export function ChatTranscript({
   base: string
   canRetry?: boolean
   onSent: () => void
+  sends?: number
 }) {
   const t = useT()
   const f = useFormat()
   const placed = placeTurns(messages, turns, running)
   const scroller = useRef<HTMLDivElement>(null)
+  const column = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
+  useStickToBottom(scroller, column, atBottom)
+  useLayoutEffect(() => {
+    if (sends === 0) return
+    atBottom.current = true
+    const el = scroller.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [sends])
   const last = messages.at(-1)
   const changes = turnChanges(messages)
 
@@ -85,7 +95,7 @@ export function ChatTranscript({
         atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOW_PX
       }}
     >
-      <div className="ui-chat-column">
+      <div className="ui-chat-column" ref={column}>
         {truncated && (
           <div className="ui-chat-earlier">
             <Button size="sm" onClick={loadEarlier} disabled={loadingEarlier}>
@@ -146,4 +156,22 @@ function FollowNewest({
     if (el && atBottom.current) el.scrollTop = el.scrollHeight
   }, [scroller, atBottom])
   return null
+}
+
+function useStickToBottom(
+  scroller: RefObject<HTMLDivElement | null>,
+  column: RefObject<HTMLDivElement | null>,
+  atBottom: RefObject<boolean>,
+) {
+  useEffect(() => {
+    const el = scroller.current
+    const inner = column.current
+    if (!el || !inner || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (atBottom.current) el.scrollTop = el.scrollHeight
+    })
+    observer.observe(el)
+    observer.observe(inner)
+    return () => observer.disconnect()
+  }, [scroller, column, atBottom])
 }

@@ -248,6 +248,11 @@ export function ConversationView({
     members.reload()
     onChanged()
   }
+  const [sends, setSends] = useState(0)
+  const sent = () => {
+    setSends((n) => n + 1)
+    changed()
+  }
 
   const last = messages.at(-1)
   const reply = messages.findLast((m) => m.role !== 'note')
@@ -364,6 +369,7 @@ export function ConversationView({
           running={running}
           truncated={truncated}
           apps={apps}
+          sends={sends}
           onLoadEarlier={older.loadEarlier}
           loadingEarlier={older.loading}
           earlierError={older.error}
@@ -392,7 +398,7 @@ export function ConversationView({
             archived={archived}
             unreadable={unreadable}
             running={running}
-            onSent={changed}
+            onSent={sent}
             agents={readOnly ? [] : agents}
             people={people}
             canNote={!readOnly}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { beginSession, endSession } from '../session'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { claimDrafts, forgetDrafts } from '../uiState'
@@ -613,4 +613,47 @@ test('a chip removed before its turn is never uploaded', async () => {
 
   expect(puts(calls)).toHaveLength(1)
   expect(puts(calls)[0].path).toMatch(/first\.pdf$/)
+})
+
+test('an attached image shows a thumbnail of the file in memory, a PDF none, and a restored image one from its raw bytes', async () => {
+  const made: Blob[] = []
+  const revoked: string[] = []
+  const original = { create: URL.createObjectURL, revoke: URL.revokeObjectURL }
+  onTestFinished(() => {
+    URL.createObjectURL = original.create
+    URL.revokeObjectURL = original.revoke
+  })
+  URL.createObjectURL = (blob: Blob) => {
+    made.push(blob)
+    return `blob:thumb-${made.length}`
+  }
+  URL.revokeObjectURL = (url: string) => {
+    revoked.push(url)
+  }
+  const first = setup()
+  await ready()
+  const shot = new File(['png'], 'shot.png', { type: 'image/png' })
+  choose(first.container, shot, pdf())
+  await screen.findByText('report.pdf')
+  await waitFor(() => expect(status()).toContain('ready'))
+
+  const thumbs = () => Array.from(document.querySelectorAll('.ui-chat-attach-thumb'))
+  expect(thumbs().map((img) => img.getAttribute('src'))).toEqual(['blob:thumb-1'])
+  expect(made).toEqual([shot])
+  fireEvent.click(screen.getByRole('button', { name: /Remove shot\.png/ }))
+  expect(thumbs()).toHaveLength(0)
+  expect(revoked).toEqual(['blob:thumb-1'])
+
+  choose(first.container, shot)
+  await waitFor(() => expect(status()).toContain('ready'))
+  first.unmount()
+  cleanup()
+
+  setup()
+  await screen.findByText('shot.png')
+  const restored = thumbs()
+  expect(restored).toHaveLength(1)
+  expect(restored[0].getAttribute('src')).toMatch(
+    /^\/api\/workspaces\/1\/spaces\/3\/docs\/attachments\/\d{4}-\d{2}-\d{2}\/shot\.png\?raw=true$/,
+  )
 })

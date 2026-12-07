@@ -52,7 +52,10 @@ archive is stored and listed (`list_docs`) and the agent can name it, but not op
 paperclip's tooltip says so. Nothing here extracts text from files.
 
 A person's chip on the sent message is drawn from the entry's `files`, never from the text, so text
-typed in the same form stays text. A chip links to the document in the knowledge base.
+typed in the same form stays text. A chip links to the document in the knowledge base. A PNG, JPEG,
+GIF, WebP or AVIF image is shown as a thumbnail instead, both in the chat box while it is attached
+(from the file in memory, or from the knowledge base for a restored draft) and on the sent message,
+read with `?raw=true`, which names an image's type for that. An SVG stays a chip.
 
 ## What is kept, and what can be left behind
 

@@ -69,7 +69,6 @@ const labels = () => screen.queryAllByRole('option').map((o) => o.textContent)
 
 test.each([
   ['a person', 'see @b', [{ id: 2, name: 'Bo' }], /^Bo$/, 'see @[Bo](user:2) '],
-  ['an agent', '@co', [], /^Codex$/, '@[Codex](agent:cli-codex/default) '],
   ['a document', 'see @pla', [], /Quarterly plan/, 'see [Quarterly plan](/w/1/knowledge/3%3Anotes%2Fplan.md) '],
   ['a conversation', 'see @lau', [], /Launch notes/, 'see [Launch notes](/w/1/conversations/5) '],
 ])(
@@ -88,6 +87,46 @@ test.each([
     expect(screen.queryByRole('listbox')).toBeNull()
   },
 )
+
+test('a chosen agent is a tag before the text, the box keeps only what was typed, and the send carries the token', async () => {
+  const { box, calls } = setUp({}, { agents: [agent] })
+  type(box, '@co')
+  fireEvent.click(await screen.findByRole('option', { name: /^Codex$/ }))
+  expect(box.value).toBe('')
+  expect(screen.getByText('@Codex')).toBeTruthy()
+  expect(box.getAttribute('aria-describedby')).toContain('-agent')
+
+  type(box, 'review @')
+  expect(labels()).not.toContain('Codex')
+  type(box, 'review this')
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+      content: '@[Codex](agent:cli-codex/default) review this',
+    }),
+  )
+})
+
+test('backspace at the start of the box removes the agent tag and keeps the text', async () => {
+  const { box } = setUp({}, { agents: [agent] })
+  type(box, '@co')
+  fireEvent.click(await screen.findByRole('option', { name: /^Codex$/ }))
+  type(box, 'hello')
+  box.setSelectionRange(2, 2)
+  fireEvent.keyDown(box, { key: 'Backspace' })
+  expect(screen.getByText('@Codex')).toBeTruthy()
+  box.setSelectionRange(0, 0)
+  fireEvent.keyDown(box, { key: 'Backspace' })
+  expect(screen.queryByText('@Codex')).toBeNull()
+  expect(box.value).toBe('hello')
+})
+
+test('text that starts with an agent token, pasted or restored, shows it as the tag', () => {
+  const { box } = setUp({}, { agents: [agent] })
+  type(box, '@[Codex](agent:cli-codex/default)\nline two')
+  expect(box.value).toBe('line two')
+  expect(screen.getByText('@Codex')).toBeTruthy()
+})
 
 test('an agent is offered only for an @ at the start of the text', async () => {
   const { box } = setUp({}, { agents: [agent], people: [{ id: 2, name: 'Bo' }] })

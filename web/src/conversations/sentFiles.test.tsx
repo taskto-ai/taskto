@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test } from 'vitest'
 import { Message } from './Message'
 import { transcript } from './transcript'
@@ -85,4 +85,36 @@ test('entry files outside the attachments folder, or malformed, are not shown', 
   )
 
   expect(message.files).toBeUndefined()
+})
+
+test('a sent image is a thumbnail from its raw bytes, linking to the document; an SVG and a PDF stay chips', () => {
+  const message = sent(
+    {
+      files: [
+        { space: 3, path: 'attachments/d/shot one.png' },
+        { space: 3, path: 'attachments/d/logo.svg' },
+        { space: 3, path: 'attachments/d/plan.pdf' },
+      ],
+    },
+    'look',
+  )
+  render(<Message message={message} workspace={1} apps={new Set()} />)
+
+  const image = screen.getByRole('img', { name: 'shot one.png' })
+  expect(image.getAttribute('src')).toBe('/api/workspaces/1/spaces/3/docs/attachments/d/shot%20one.png?raw=true')
+  expect(image.closest('a')?.getAttribute('href')).toBe(
+    `/w/1/knowledge/${encodeURIComponent('3:attachments/d/shot one.png')}`,
+  )
+  expect(screen.getAllByRole('img')).toHaveLength(1)
+  expect(screen.getByText('logo.svg')).toBeTruthy()
+  expect(screen.getByText('plan.pdf')).toBeTruthy()
+})
+
+test('a sent image that fails to load falls back to the chip', () => {
+  const message = sent({ files: [{ space: 3, path: 'attachments/d/gone.jpg' }] }, 'look')
+  render(<Message message={message} workspace={1} apps={new Set()} />)
+
+  fireEvent.error(screen.getByRole('img', { name: 'gone.jpg' }))
+  expect(screen.queryByRole('img')).toBeNull()
+  expect(screen.getByRole('link').textContent).toBe('gone.jpg')
 })
