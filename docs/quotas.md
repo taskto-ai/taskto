@@ -74,16 +74,19 @@ A change that adds no content is never refused for a quota: deleting, moving and
 a document. A full space can always make room. (A document delete frees the bytes of an
 unversioned file at once, but not a versioned one's, whose history stays.)
 
-Lowering a quota below what a space already stores, by the flag or from the screen, refuses new content there
-until it is under, and never removes or blocks anything it holds: reading, editing without growing, moving and
-deleting all still work.
+Lowering a quota or the knowledge base's repository cap below what a space already stores, by the flag or from
+the screen, refuses new content there until it is under, and never removes or blocks anything it holds: reading
+and deleting always work, so a space put over a lower value can get back under it. A deletion is admitted over the
+repository cap too (a document or an unversioned file, inside the space's write lock), while a new document, a
+replacement, a restore and a move are still refused there with `507` and `knowledge_full`: a move is not a
+deletion. A document's delete frees no git bytes, since its history stays; an unversioned file's bytes leave at once.
 
 Before a lower value is saved, the server's operator can ask how many it would put over: the preview
 (`POST …/server-settings/impact`, [api.md](api.md#post-apiworkspacesworkspaceserver-settingsimpact))
 counts the workspaces over a lower workspace quota, the private spaces over a lower per-person quota and
 the spaces over a lower repository or unversioned-files cap, as numbers only, and writes nothing. The Server
 screen (Settings → Server) asks it before it saves a quota or either cap: when the value is lower it shows those
-counts in a dialog, says nothing is removed and that a write which adds to what is over is refused, and saves only
+counts in a dialog, says nothing is removed, that a write which adds to what is over is refused and that people can still delete to get under it, and saves only
 after Lower and save; Cancel sends nothing, and a higher value is saved with no dialog.
 
 ## Seeing usage
