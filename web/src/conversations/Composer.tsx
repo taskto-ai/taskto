@@ -19,6 +19,7 @@ import { Textarea } from '../ui/Textarea'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
+import { AttachButton, AttachChips, type Attachments } from './Attach'
 import { type AgentChoice, agentToken, leadingAgent, matchingAgents, mentionQuery } from './agentMention'
 import { useDictation } from './Dictation'
 
@@ -41,6 +42,7 @@ export function Composer({
   people = [],
   canNote = true,
   onSwitching,
+  attachments,
   children,
 }: {
   workspace: number
@@ -53,6 +55,7 @@ export function Composer({
   people?: MentionPerson[]
   canNote?: boolean
   onSwitching?: () => () => void
+  attachments?: Attachments
   children?: ReactNode
 }) {
   const t = useT()
@@ -124,14 +127,23 @@ export function Composer({
   }
   const dictation = useDictation({ workspace, disabled: off, onText: insert })
 
+  const sentFiles = noting ? [] : (attachments?.refs ?? [])
+  const waiting = !noting && Boolean(attachments?.blocking)
+  const attachmentVersion = attachments?.version
+  useEffect(() => {
+    if (attachmentVersion !== undefined) pendingId.current = null
+  }, [attachmentVersion])
+
   const send = async (whenBusy?: WhenBusy) => {
     const content = text.trim()
-    if (!content || busy) return
+    const files = sentFiles
+    if ((!content && files.length === 0) || busy || waiting) return
     const draft = text
     const sentAs = mode
     pendingId.current ??= requestId()
     const readBack = !noting && leadingAgent(content) ? onSwitching?.() : undefined
     setBusy(true)
+    attachments?.freeze(true)
     setError(null)
     setSkipped(null)
     setNotNotified(null)
@@ -146,6 +158,7 @@ export function Composer({
           content,
           request_id: pendingId.current,
           browser_locale: browserLocale(),
+          ...(files.length > 0 ? { attachments: files } : {}),
           ...(whenBusy ? { when_busy: whenBusy } : {}),
         }
         const reply = await api<SendReply>(`${base}/messages`, {
@@ -158,12 +171,14 @@ export function Composer({
       }
       pendingId.current = null
       setDrafts((all) => (all[sentAs] === draft ? { ...all, [sentAs]: '' } : all))
+      if (sentAs === 'message') attachments?.clear(files)
       onSent()
     } catch (err) {
       readBack?.()
       setError(errorText(err))
     } finally {
       setBusy(false)
+      attachments?.freeze(false)
     }
   }
   const submit = (e: FormEvent) => {
@@ -204,7 +219,7 @@ export function Composer({
       setStopping(false)
     }
   }
-  const empty = !text.trim()
+  const empty = !text.trim() && sentFiles.length === 0
   const steering = running && !noting
   const hint = unreadable
     ? t('conversations.composer.unreadable')
@@ -235,7 +250,12 @@ export function Composer({
           <Notice tone="warning">{t('conversations.notNotified', { count: notNotified.count })}</Notice>
         )}
         {dictation.message}
-        <div className="ui-chat-box" data-disabled={off || undefined} data-mode={mode}>
+        <div
+          className="ui-chat-box"
+          data-disabled={off || undefined}
+          data-mode={mode}
+          {...(attachments && !noting && !off ? attachments.dropProps : {})}
+        >
           <VisuallyHidden>
             <label htmlFor={id}>{t('conversations.composer.message')}</label>
           </VisuallyHidden>
@@ -259,6 +279,7 @@ export function Composer({
               pendingId.current = null
             }}
             onKeyDown={keyDown}
+            {...(attachments && !noting ? attachments.pasteProps : {})}
             disabled={off}
             aria-describedby={hint ? `${id}-hint` : undefined}
             {...(agents.length > 0
@@ -295,6 +316,7 @@ export function Composer({
               ))}
             </div>
           )}
+          {attachments && !noting && <AttachChips attachments={attachments} />}
           <div className="ui-chat-toolbar">
             {!off && canNote && (
               <IconButton
@@ -335,11 +357,17 @@ export function Composer({
                 </MenuList>
               </Menu>
             )}
+            {attachments && !noting && <AttachButton attachments={attachments} off={off || busy} />}
             {children}
             <div className="ui-chat-toolbar-end">
               {steering && !off && (
                 <Tooltip content={t('conversations.composer.queueTitle')}>
-                  <Button size="sm" variant="ghost" disabled={busy || empty} onClick={() => send('follow_up')}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy || empty || waiting}
+                    onClick={() => send('follow_up')}
+                  >
                     {t('conversations.composer.queue')}
                   </Button>
                 </Tooltip>
@@ -354,7 +382,7 @@ export function Composer({
                   variant="primary"
                   icon="send"
                   className="ui-chat-send"
-                  disabled={off || busy || empty}
+                  disabled={off || busy || empty || waiting}
                   aria-label={sendLabel}
                 />
               </Tooltip>

@@ -25,7 +25,7 @@ export function readJson<T>(key: string): T | null {
   }
 }
 
-const DRAFT_PREFIXES = ['taskto:builder', 'taskto:message:', 'taskto:note:']
+const DRAFT_PREFIXES = ['taskto:builder', 'taskto:message:', 'taskto:note:', 'taskto:attachments:']
 const DRAFTS_OF = 'taskto:drafts-of'
 
 let owner: number | null = null

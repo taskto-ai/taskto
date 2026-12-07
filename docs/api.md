@@ -370,7 +370,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_no_model` | 409 | The conversation has no model: choose one. |
 | `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner and the people it lets post (participants) can send to it or stop it. Only the owner can add a note, continue it or list its continue models, rename or archive it, change its model (a message that names a model included), answer its permission questions or share it, and a reader or participant can only remove themself. |
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
-| `conversation_private_attachments` | 409 | The conversation contains an attached private transcript and cannot be shared. |
+| `conversation_private_attachments` | 409 | The conversation contains an attached private transcript or attached files and cannot be shared. |
+| `conversation_files_shared` | 409 | A message with `attachments` was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
+| `conversation_file_invalid` | 400 | An entry of `attachments` is not an existing file under `attachments/` in the caller's own private space, is repeated, is longer than 1024 bytes or holds a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
 | `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
 | `conversation_shared_tools` | 403 | The agent's tool call for a conversation that has participants: taskto's tools, the browser's and the CLI turns are off in it (the tool's error says so). |
 | `conversation_members_limit` | 409 | A conversation is shared with at most `max` people. |
@@ -7845,7 +7847,17 @@ without `allow`.
 
 Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", "browser_locale": "pt-BR"}`.
 
-- `content`: not empty.
+- `content`: not empty, unless `attachments` is given.
+- `attachments`: optional, `[{"space": 7, "path": "attachments/2026-12-06/report.pdf"}]`, up to 10
+  files that are in the knowledge base of the caller's own private space ([chat-attachments.md](chat-attachments.md)).
+  Only the conversation's owner may send them (`403 conversation_read_only` for anyone else), and
+  only while nobody else can read the conversation (`409 conversation_files_shared`). Each file is
+  checked when the message is sent: it must exist now, under `attachments/`, in a space the caller
+  owns as their private space of this workspace (`400 conversation_file_invalid` otherwise, and
+  nothing is sent). The files are kept in the entry's data as `files`, and the agent's copy of the
+  message ends with a line `Attached files (in the user's knowledge base):` and a line
+  `- <path> (space_id <id>)` for each. Text typed by hand in that form is only text. A conversation
+  with an entry that has `files` can't be shared (`409 conversation_private_attachments`).
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the

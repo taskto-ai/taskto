@@ -385,10 +385,11 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Content       string `json:"content"`
-		WhenBusy      string `json:"when_busy"`
-		RequestID     string `json:"request_id"`
-		BrowserLocale string `json:"browser_locale"`
+		Content       string    `json:"content"`
+		WhenBusy      string    `json:"when_busy"`
+		RequestID     string    `json:"request_id"`
+		BrowserLocale string    `json:"browser_locale"`
+		Attachments   []FileRef `json:"attachments"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -397,7 +398,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `browser_locale must be a BCP 47 tag such as "pt-BR", or ""`)
 		return
 	}
-	if strings.TrimSpace(req.Content) == "" {
+	if strings.TrimSpace(req.Content) == "" && len(req.Attachments) == 0 {
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "content must not be empty")
 		return
 	}
@@ -464,9 +465,16 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	if s.refuseFiles(w, r, c, user, others, req.Attachments) {
+		return
+	}
 	content, data, skipped, err := s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
+		return
+	}
+	if content, data, err = withFiles(content, data, req.Attachments); err != nil {
+		writeError(w, http.StatusBadRequest, apierr.CodeConversationFileInvalid, err.Error(), apierr.Params{"max": MaxFiles})
 		return
 	}
 	reply.Skipped = skipped
