@@ -710,9 +710,10 @@ test("an admin removes a document's old versions from history, after a warning a
   })
   const calls = kb('write', {
     [`GET ${S}/history/notes/plan.md`]: history,
+    [`GET ${S}/history-removal/notes/plan.md`]: { body: { version: V1, versions: 1, bytes: 3000, size: 90000 } },
     [`DELETE ${S}/history/notes/plan.md`]: () => {
       removed = true
-      return { body: { commit: 'n4', doc: plan, removed: 1 } }
+      return { body: { commit: 'n4', doc: plan, removed: 1, size_before: 90000, size_after: 86000 } }
     },
   })
   render(<KnowledgePage workspace={1} admin />)
@@ -725,13 +726,94 @@ test("an admin removes a document's old versions from history, after a warning a
   const panel = within(doc).getByRole('alertdialog', { name: 'Remove the old versions from history' })
   expect(within(panel).getByText(/deleted for good/)).toBeTruthy()
   expect(within(panel).getByText(/Backups made before today still hold the older versions/)).toBeTruthy()
+  expect(
+    await within(panel).findByText(
+      'This removes 1 older version, up to 3 kB of the 90 kB this space counts toward its size limit.',
+    ),
+  ).toBeTruthy()
   fireEvent.click(within(panel).getByRole('button', { name: 'Remove old versions' }))
-  expect(await within(doc).findByText('Removed 1 old version from the history.')).toBeTruthy()
+  expect(
+    await within(doc).findByText('Removed 1 old version from the history. The space now counts 86 kB, 4 kB less.'),
+  ).toBeTruthy()
   expect(calls.filter((c) => c.method === 'DELETE')).toEqual([
     { method: 'DELETE', path: `${S}/history/notes/plan.md`, body: { base_version: V1 } },
   ])
   await waitFor(() => expect(within(doc).getAllByText(/Removed from history/)).toHaveLength(2))
   expect(within(doc).queryByRole('button', { name: 'Remove old versions from history…' })).toBeNull()
+})
+
+test('the history of a deleted document is removed by an admin who can write the space, and only by them', async () => {
+  const deletedHistory = {
+    commits: [
+      {
+        commit: 'c3',
+        author: { name: 'A', email: 'a@x' },
+        time: '2026-01-03T00:00:00Z',
+        message: 'Delete',
+        change: 'delete',
+      },
+      {
+        commit: 'c2',
+        author: { name: 'A', email: 'a@x' },
+        time: '2026-01-02T00:00:00Z',
+        message: 'Update',
+        change: 'update',
+        version: V1,
+      },
+    ],
+  }
+  const calls = kb('write', {
+    [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } },
+    [`GET ${S}/history-removal/notes/plan.md`]: { body: { versions: 2, bytes: 5000, size: 20000 } },
+    [`DELETE ${S}/history/notes/plan.md`]: {
+      body: { commit: 'c4', removed: 2, size_before: 20000, size_after: 14000 },
+    },
+    [`GET ${S}/history/notes/plan.md`]: { body: deletedHistory },
+  })
+  render(<KnowledgePage workspace={1} admin />)
+  const doc = await openPlan()
+  await within(doc).findByRole('button', { name: 'Edit' })
+  fromMenu(doc, 'Delete')
+  fireEvent.click(
+    within(screen.getByRole('alertdialog', { name: 'Delete the document' })).getByRole('button', { name: 'Delete' }),
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove its history…' }))
+  const panel = screen.getByRole('alertdialog', { name: 'Remove the history of a deleted document' })
+  expect(
+    await within(panel).findByText(
+      'This removes 2 older versions, up to 5 kB of the 20 kB this space counts toward its size limit.',
+    ),
+  ).toBeTruthy()
+  fireEvent.click(within(panel).getByRole('button', { name: 'Remove its history' }))
+  expect(
+    await screen.findByText('Removed 2 old versions from the history. The space now counts 14 kB, 6 kB less.'),
+  ).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'DELETE' && c.path === `${S}/history/notes/plan.md`)).toEqual([
+    { method: 'DELETE', path: `${S}/history/notes/plan.md`, body: {} },
+  ])
+  expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull()
+  cleanup()
+
+  for (const [access, admin] of [
+    ['write', false],
+    ['read', true],
+  ] as const) {
+    kb(access, { [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } } })
+    render(<KnowledgePage workspace={1} admin={admin} />)
+    const again = await openPlan()
+    if (access === 'write') {
+      await within(again).findByRole('button', { name: 'Edit' })
+      fromMenu(again, 'Delete')
+      fireEvent.click(
+        within(screen.getByRole('alertdialog', { name: 'Delete the document' })).getByRole('button', {
+          name: 'Delete',
+        }),
+      )
+      await screen.findByRole('button', { name: 'Restore' })
+      expect(screen.queryByRole('button', { name: 'Remove its history…' })).toBeNull()
+    }
+    cleanup()
+  }
 })
 
 test('only an admin who can write the space is offered to remove old versions', async () => {

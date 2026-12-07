@@ -1635,5 +1635,5 @@ export type BrowserStatus = {
 }
 export const BROWSER = '/api/me/browser'
 
-export type { SpeechStatus } from './api.gen'
+export type { RemovalPreview, RemovedVersions, SpeechStatus } from './api.gen'
 export const speechPath = (workspace: number) => `${ws(workspace)}/speech`

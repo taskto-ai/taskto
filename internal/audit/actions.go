@@ -51,6 +51,8 @@ const (
 	ConversationShareChanged = "conversation_share_changed"
 	ConversationUnshared     = "conversation_unshared"
 
+	DocumentVersionsRemoved = "document_versions_removed"
+
 	DataExportStarted      = "data_export_started"
 	WorkspaceExportStarted = "workspace_export_started"
 

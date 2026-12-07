@@ -53,6 +53,7 @@ func newEnv(t *testing.T, opts Options) *env {
 	spaces.Routes(mux)
 	dataDir := t.TempDir()
 	store := New(dataDir, opts)
+	store.SetAudit(sqlDB)
 	store.Routes(mux, spaces)
 	return &env{t: t, h: auth.CSRF(mux, RawBodyRoutes...), db: sqlDB, dataDir: dataDir, store: store, spaces: spaces}
 }
