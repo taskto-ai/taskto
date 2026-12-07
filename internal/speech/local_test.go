@@ -200,71 +200,85 @@ func resolved(dir string) string {
 func TestTheReplyIsNotInAnyProcessArguments(t *testing.T) {
 	l := newLocalFixture(t)
 	l.ready()
-	const phrase = "slow ZZREPLYTEXTZZ"
+	const phrase = "hold ZZREPLYTEXTZZ"
+	release := filepath.Join(l.root(), "release")
+	releaseJob := sync.OnceFunc(func() {
+		if err := os.WriteFile(release, nil, 0o600); err != nil {
+			t.Error(err)
+		}
+	})
 	done := make(chan error, 1)
+	finished := make(chan struct{})
+	t.Cleanup(func() {
+		releaseJob()
+		<-finished
+	})
 	go func() {
+		defer close(finished)
 		_, err := l.e.Speak(ctx, phrase, Options{Language: "en"})
 		done <- err
 	}()
-	sawFile := false
-	sawPhrase := false
-	sawProc := false
-	var leaked string
-	for {
-		if jobs, _ := filepath.Glob(filepath.Join(l.dir, "job-*", "reply.txt")); len(jobs) > 0 {
-			sawFile = true
-			for _, name := range jobs {
-				fi, err := os.Stat(name)
-				if err != nil {
-					continue
-				}
-				if fi.Mode().Perm() != 0o600 {
-					t.Fatalf("the reply file is %v", fi.Mode())
-				}
-				dir, err := os.Stat(filepath.Dir(name))
-				if err != nil || dir.Mode().Perm()&0o077 != 0 {
-					t.Fatalf("the job directory is %v, err %v", dir, err)
-				}
-				body, err := os.ReadFile(name)
-				if err != nil || string(body) != phrase {
-					continue
-				}
-				sawPhrase = true
-			}
+
+	var name string
+	waitFor(t, "the reply file with its text", done, func() bool {
+		jobs, _ := filepath.Glob(filepath.Join(l.dir, "job-*", "reply.txt"))
+		if len(jobs) != 1 {
+			return false
 		}
-		if runtime.GOOS == "linux" {
-			if pid, cmd := argvHas(phrase); pid != "" {
-				leaked = pid + " " + cmd
-			}
-			if procHas("reply.txt") {
-				sawProc = true
-			}
+		body, err := os.ReadFile(jobs[0])
+		if err != nil || string(body) != phrase {
+			return false
 		}
+		name = jobs[0]
+		return true
+	})
+
+	fi, err := os.Stat(name)
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("the reply file is %v, err %v", fi, err)
+	}
+	dir, err := os.Stat(filepath.Dir(name))
+	if err != nil || dir.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("the job directory is %v, err %v", dir, err)
+	}
+	waitFor(t, "the runtime to start", done, func() bool {
+		calls, err := os.ReadFile(filepath.Join(l.root(), "calls.log"))
+		return err == nil && strings.Contains(string(calls), "text:"+phrase+"\n")
+	})
+	if runtime.GOOS == "linux" {
+		waitFor(t, "the synthesis process", done, func() bool { return procHas("reply.txt") })
+		if pid, cmd := argvHas(phrase); pid != "" {
+			t.Fatalf("the reply is in a process's arguments: %s %s", pid, cmd)
+		}
+	}
+	for _, line := range strings.Split(l.read("calls.log"), "\n") {
+		if strings.HasPrefix(line, "arg:") && strings.Contains(line, phrase) {
+			t.Fatalf("the reply is an argument:\n%s", l.read("calls.log"))
+		}
+	}
+
+	releaseJob()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the synthesis did not finish after it was released")
+	}
+}
+
+func waitFor(t *testing.T, what string, done <-chan error, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for !ok() {
 		select {
 		case err := <-done:
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !sawFile || !sawPhrase {
-				t.Fatal("the reply file was never there with its text while the job ran")
-			}
-			if runtime.GOOS == "linux" && !sawProc {
-				t.Fatal("the synthesis ended before its process was visible")
-			}
-			if leaked != "" {
-				t.Fatalf("the reply is in a process's arguments: %s", leaked)
-			}
-			calls := l.read("calls.log")
-			for _, line := range strings.Split(calls, "\n") {
-				if strings.HasPrefix(line, "arg:") && strings.Contains(line, phrase) {
-					t.Fatalf("the reply is an argument:\n%s", calls)
-				}
-			}
-			if !strings.Contains(calls, "text:"+phrase+"\n") {
-				t.Fatalf("the runtime did not read the reply file:\n%s", calls)
-			}
-			return
+			t.Fatalf("the synthesis ended before %s was seen, err %v", what, err)
 		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s was never seen", what)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
