@@ -62,6 +62,7 @@ type Service struct {
 	sso *auth.SSOStore
 
 	mu             sync.RWMutex
+	usage          Usage
 	running        config.Config
 	runningSecrets map[string][]byte
 	runningSSO     map[string]string

@@ -14,6 +14,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/quota"
 )
 
 const (
@@ -27,6 +28,7 @@ func Routes(mux *http.ServeMux, accounts *auth.Service, s *Service) {
 	change := guarded(accounts, s.handleChange)
 	mux.Handle("GET "+path, list)
 	mux.Handle("PATCH "+path, change)
+	mux.Handle("POST "+path+"/impact", guarded(accounts, s.handleImpact))
 	mux.Handle("POST "+path+"/preview/trusted-proxies", guarded(accounts, s.handlePreviewProxies))
 	mux.Handle("GET "+path+"/sso-providers", guarded(accounts, s.handleProviders))
 	mux.Handle("PUT "+path+"/sso-providers/{id}", guarded(accounts, s.handleProviderChange(false)))
@@ -115,6 +117,7 @@ type request struct {
 	code           string
 	confirm        string
 	confirmAddress string
+	hasProof       bool
 }
 
 func decodeRequest(w http.ResponseWriter, r *http.Request) (request, bool) {
@@ -132,7 +135,12 @@ func decodeRequest(w http.ResponseWriter, r *http.Request) (request, bool) {
 	}
 	var req request
 	for member, into := range map[string]*string{"password": &req.password, "code": &req.code, "confirm": &req.confirm, "confirm_address": &req.confirmAddress} {
-		if raw, ok := top[member]; ok && json.Unmarshal(raw, into) != nil {
+		raw, ok := top[member]
+		if !ok {
+			continue
+		}
+		req.hasProof = true
+		if json.Unmarshal(raw, into) != nil {
 			return request{}, badBody(w)
 		}
 	}
@@ -236,9 +244,31 @@ func (s *Service) handlePreviewProxies(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(preview)
 }
 
+func (s *Service) handleImpact(w http.ResponseWriter, r *http.Request) {
+	req, ok := decodeRequest(w, r)
+	if !ok {
+		return
+	}
+	if req.hasProof {
+		badBody(w)
+		return
+	}
+	u, _ := auth.UserFrom(r.Context())
+	impact, err := s.Impact(r.Context(), u.ID, req.changes)
+	if err != nil {
+		writeFailure(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(impact)
+}
+
 func writeFailure(w http.ResponseWriter, r *http.Request, err error) {
 	var refused *Error
+	unavailable, isUnavailable := quota.AsAPI(err)
 	switch {
+	case isUnavailable:
+		apierr.WriteError(w, unavailable)
 	case errors.Is(err, ErrNotOperator):
 		apierr.Write(w, http.StatusForbidden, apierr.CodeOperatorOnly, "only the server's operator can do this")
 	case errors.As(err, &refused):
