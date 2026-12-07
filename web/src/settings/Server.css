@@ -112,8 +112,13 @@
     white-space: normal;
   }
 
+  @media (pointer: coarse) {
+    .server-password-signin .ui-button {
+      min-block-size: var(--control-touch);
+    }
+  }
+
   .server-password-signin .ui-button-label {
-    overflow-wrap: anywhere;
     text-align: center;
   }
 
