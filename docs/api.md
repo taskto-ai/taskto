@@ -6117,9 +6117,9 @@ gets the `listed` models of the accounts they may use only: the workspace's acco
 A model carries `effort` (true) when the conversation's effort setting means something for it,
 and no key otherwise: a model of an account or of the operator's providers that states
 `reasoning` while its provider's `compat` sets `supportsReasoningEffort` to `true`, and the models
-of the Claude Code and Codex CLI workers. The scripted offline model never carries it: it does not
-reason. The Grok Build and OpenCode
-CLI workers have no effort control at their pinned versions, so their models never carry it.
+of the Claude Code, Codex and Grok Build CLI workers. The scripted offline model never carries it: it does not
+reason. The OpenCode
+CLI worker has no effort control at its pinned version, so its models never carry it.
 The conversation's chat box shows its effort chip only for such a model.
 
 ```json
@@ -7753,8 +7753,8 @@ A conversation as the API shows it:
   setting, not a permission: it changes nothing a CLI may run, writes no audit event, and is
   never put in a CLI's environment. For the agent
   runtime it is the reasoning effort sent to a provider that accepts one; for Claude Code it is
-  the CLI's `--effort` and for Codex `-c model_reasoning_effort`, on a local, a container and a
-  paired computer's turn alike. A CLI with no such control (Grok Build, OpenCode) ignores it.
+  the CLI's `--effort`, for Grok Build its `--effort` too and for Codex `-c model_reasoning_effort`, on a local, a container and a
+  paired computer's turn alike. A CLI with no such control (OpenCode) ignores it.
 - `id` is the server's, not the agent runtime's (which the API never shows): a board card
   links a conversation by this `id`, as a string, and only its owner can add the link
   ([Cards](#cards)).

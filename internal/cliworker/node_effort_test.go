@@ -22,7 +22,7 @@ func TestAPairedComputersTurnRunsTheCLIWithTheEffortAndNoEffortInItsEnvironment(
 	want := map[cliworker.CLI][]string{
 		cliworker.Claude: {"--effort", "high"},
 		cliworker.Codex:  {"-c", `model_reasoning_effort="high"`},
-		cliworker.Grok:   nil,
+		cliworker.Grok:   {"--effort", "high"},
 	}
 	for cli, flags := range want {
 		t.Run(string(cli), func(t *testing.T) {
@@ -51,7 +51,7 @@ func TestAPairedComputersTurnRunsTheCLIWithTheEffortAndNoEffortInItsEnvironment(
 }
 
 func TestAPairedComputersTurnWithNoEffortRunsTheCLIWithoutOne(t *testing.T) {
-	for _, cli := range []cliworker.CLI{cliworker.Claude, cliworker.Codex} {
+	for _, cli := range []cliworker.CLI{cliworker.Claude, cliworker.Codex, cliworker.Grok} {
 		h := newNode(t, nil)
 		dirs := h.dirs(t, 1, cli, clitest.Scenario{})
 		if done := last(h.run(t, nspec("t", 1, cli, "go"))); done.Status != cliworker.StatusOK {
