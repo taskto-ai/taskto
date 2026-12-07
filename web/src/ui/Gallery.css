@@ -3,8 +3,6 @@
     box-sizing: border-box;
     display: grid;
     gap: var(--space-8);
-    max-inline-size: var(--width-list);
-    margin-inline: auto;
     padding-block: var(--space-10);
     padding-inline: var(--space-4);
     background: var(--color-bg);

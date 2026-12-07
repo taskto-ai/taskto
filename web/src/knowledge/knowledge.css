@@ -72,8 +72,6 @@
   .kb-main > .kb-deleted {
     flex: none;
     inline-size: 100%;
-    max-inline-size: calc(var(--width-list) + 2 * var(--space-8));
-    margin-inline: auto;
     padding: var(--space-5) var(--space-8) 0;
   }
 
@@ -261,6 +259,7 @@
 
   .kb-media {
     inline-size: 100%;
+    max-inline-size: var(--width-list);
     border-radius: var(--radius-md);
     background: var(--color-media);
   }
@@ -280,6 +279,7 @@
   }
 
   .kb-editor-text {
+    max-inline-size: var(--width-reading);
     min-block-size: calc(var(--space-16) * 6);
     font: var(--type-code);
     font-size: var(--text-md);
@@ -287,6 +287,8 @@
   }
 
   .kb-editor-preview {
+    box-sizing: border-box;
+    max-inline-size: calc(var(--width-reading) + 2 * var(--space-5));
     min-block-size: calc(var(--space-16) * 6);
     padding: var(--space-5);
     border: var(--line-thin) solid var(--color-border);
