@@ -451,9 +451,27 @@ describe('the numbers behind the picture', () => {
 
   test('the scale starts at zero, ends on a nice number and has evenly spaced ticks', () => {
     expect(chartScale([3, 1234.5, 0])).toEqual({ min: 0, max: 1500, ticks: [0, 500, 1000, 1500] })
-    expect(chartScale([0, 0])).toEqual({ min: 0, max: 1, ticks: [0, 0.25, 0.5, 0.75, 1] })
+    expect(chartScale([0, 0])).toEqual({ min: 0, max: 1, ticks: [0, 1] })
     expect(chartScale([]).max).toBeGreaterThan(0)
     expect(chartScale([-30, 10])).toEqual({ min: -30, max: 10, ticks: [-30, -20, -10, 0, 10] })
+  })
+
+  test('a scale of whole numbers has only whole ticks, and 0 and 1 when the largest is 1', () => {
+    expect(chartScale([0, 1, 1])).toEqual({ min: 0, max: 1, ticks: [0, 1] })
+    expect(chartScale([3, 0, 2])).toEqual({ min: 0, max: 3, ticks: [0, 1, 2, 3] })
+    expect(chartScale([7, 2, 0])).toEqual({ min: 0, max: 8, ticks: [0, 2, 4, 6, 8] })
+    expect(chartScale([-1, 0, 1])).toEqual({ min: -1, max: 1, ticks: [-1, 0, 1] })
+    for (let largest = 0; largest <= 200; largest++) {
+      const { ticks, max } = chartScale([0, largest])
+      expect(ticks.every(Number.isInteger)).toBe(true)
+      expect(max).toBeGreaterThanOrEqual(largest)
+      expect(ticks.length).toBeLessThanOrEqual(7)
+    }
+  })
+
+  test('a scale of fractions keeps its fractional ticks', () => {
+    expect(chartScale([0, 0.5])).toEqual({ min: 0, max: 0.5, ticks: [0, 0.1, 0.2, 0.3, 0.4, 0.5] })
+    expect(chartScale([0, 1, 0.5]).ticks).toEqual([0, 0.25, 0.5, 0.75, 1])
   })
 
   test('the scale holds a value just across zero, with no tolerance, on either side', () => {
