@@ -45,6 +45,7 @@ type helperRequest struct {
 	HeldDir      bool              `json:"held_dir,omitempty"`
 	Record       string            `json:"record,omitempty"`
 	Probe        bool              `json:"probe,omitempty"`
+	HeldBin      bool              `json:"held_bin,omitempty"`
 }
 
 func RunHelper() int {
@@ -189,20 +190,51 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	} else if err := os.Chdir(dir); err != nil {
 		return err
 	}
-	bin, err := exec.LookPath(req.Bin)
+	program, err := chooseProgram(req)
 	if err != nil {
 		return err
 	}
+	defer program.close()
 	start := func() error {
 		if err := publishRecord(req); err != nil {
 			return fmt.Errorf("recording the process group: %w", err)
 		}
-		return execve(bin, append([]string{bin}, args...), env(req.CLI, req.Slot, dirs, req.Path, req.Overrides, req.Proxy, req.Tools, req.Permissions))
+		return program.exec(append([]string{program.name}, args...), env(req.CLI, req.Slot, dirs, req.Path, req.Overrides, req.Proxy, req.Tools, req.Permissions))
 	}
 	if settings == nil {
 		return start()
 	}
 	return settings.Exec(start)
+}
+
+type program struct {
+	name string
+	held *heldProgram
+}
+
+func chooseProgram(req helperRequest) (program, error) {
+	if !req.HeldBin {
+		bin, err := exec.LookPath(req.Bin)
+		return program{name: bin}, err
+	}
+	held, err := openHeldProgram(req.Bin)
+	if err != nil {
+		return program{}, err
+	}
+	return program{name: req.Bin, held: held}, nil
+}
+
+func (p program) close() {
+	if p.held != nil {
+		p.held.close()
+	}
+}
+
+func (p program) exec(argv, env []string) error {
+	if p.held != nil {
+		return p.held.exec(argv, env)
+	}
+	return execve(p.name, argv, env)
 }
 
 func chdirHeld() error {
@@ -267,6 +299,7 @@ func (w *Worker) helperCommand(acct account, req helperRequest) (*exec.Cmd, []by
 	req.Overrides = w.cfg.Overrides[req.CLI]
 	req.Approve = w.approveCommand(req.CLI)
 	req.AllowRoot = w.cfg.UnsafePrivileged
+	req.HeldBin = w.heldPrograms()
 	if w.cfg.Isolation != nil && req.Sandbox == "" {
 		req.Sandbox = "danger-full-access"
 	}

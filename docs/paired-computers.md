@@ -1694,9 +1694,30 @@ Each is one pull request. This note is the first.
    file is strict (two keys, no link, owned by the person, owner-only, 4 KiB) and a flag wins over it,
    `--allow-unprompted=false` included. The program found is checked again each time it is used, and what runs is the file the check
    resolved to (a link is followed once, by the check), never the link a later update could retarget. The check is made again right before a version probe.
-   What stays open: the program is started by its path, not opened by a descriptor, so a person or root
-   who replaces the file in the instant between the check and the start is not stopped; nobody else can,
-   since the file and its folder are closed to group and others. The CLIs are found
+   **The helper starts the program from a descriptor it holds.** In node mode (a worker with a trust
+   check) every request that starts a CLI, a turn, a sign-in, a status or logout command and the version
+   probe, carries `held_bin`; the helper (`internal/cliworker/heldprog_linux.go`) then does not look
+   the program up by name again. It opens the program's folder (`O_PATH|O_DIRECTORY|O_NOFOLLOW`) and the
+   program inside it (`O_PATH|O_NOFOLLOW`), and checks both on the opened descriptors: the folder is a
+   directory, the program a regular file with an execute bit, both owned by root or the person and not
+   writable by group or others (a link, a pipe, a path that is not absolute and clean, or a file of
+   another owner is refused, and nothing is tried by path instead). A compiled program, and one the
+   helper cannot read (execute-only), is then executed from that descriptor (`/proc/self/fd/N`, close-on-exec,
+   so nothing is inherited): the kernel opens the very file that was checked, whatever happens to the path
+   afterwards. A script (it starts with `#!`) keeps its own path, since the interpreter and a wrapper's
+   `$0` need the real name: the helper checks that the path still names the file it checked, in the
+   instant before the start, and refuses if it does not. The guarantee is therefore exact for compiled
+   programs and a narrow window (between that check and the kernel's own lookup, and the interpreter's own
+   lookups, such as Node.js loading its entry by name) for scripts, and it covers the program only:
+   the folder's ancestors are not part of the check, so a person's own process or root who can change
+   an ancestor can still make the path lead to another file that passes the same check. A program that
+   fails the helper's check ends the turn as any helper failure does, with no path in the text; the
+   worker's own earlier check is what answers whether a CLI is available. Container workers keep
+   starting the program by path. The tests: `TestAProgramReplacedAfterItWasOpenedStillRunsTheFileThatWasChecked`,
+   `TestAScriptReplacedBeforeItIsStartedIsRefused`, `TestAProgramThatIsNotTrustedIsNeverOpened`,
+   `TestANodeStartsATurnAndAProbeFromTheCheckedFile`, `TestANodeThatChecksProgramsRefusesALinkAsTheTurnsProgram`,
+   `TestANodeThatChecksProgramsRefusesALinkAsTheProbesProgram`, `TestAScriptThatFindsItsSiblingsByItsOwnNameRunsInATurnAndAProbe`
+   and, with Node.js on the helper's fixed `PATH`, `TestAnNpmStyleLauncherRunsInATurnAndAProbe`. The CLIs are found
    only in the account's `~/.local/bin` (the home taken from the effective uid, never `$HOME`),
    `/usr/local/bin`, `/usr/bin` and `/bin`, and only if the program and the folder it really is in
    belong to root or the person and are closed to group and others. A working folder is
