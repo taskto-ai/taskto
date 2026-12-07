@@ -21,9 +21,9 @@ export function useNodeList(enabled: boolean): Nodes {
     )
   }, [enabled])
   const ignored = nodes.data === null
-  const reload = nodes.reload
+  const { error, reload, settled } = nodes
   useEffect(() => {
-    if (ignored) reload()
-  }, [ignored, reload])
+    if (ignored && error === null && settled !== undefined && settled > 0) reload()
+  }, [ignored, error, reload, settled])
   return nodes
 }

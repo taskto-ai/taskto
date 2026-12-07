@@ -411,6 +411,37 @@ test('a list of computers that arrives after a newer login is not used, and is a
   }
 })
 
+test('two lists in a row that arrive after a newer login are each asked for again', async () => {
+  const key = 'taskto:login'
+  const before = window.localStorage.getItem(key)
+  rememberLogin(1, 'first-login', 1)
+  try {
+    const releases: (() => void)[] = []
+    let asked = 0
+    const calls = fakeFetch({
+      'GET /api/me/nodes': async () => {
+        asked += 1
+        if (asked > 2) return { body: { nodes: NODES, workspaces_off: [] } }
+        await new Promise<void>((resolve) => releases.push(resolve))
+        return { body: { nodes: [node(7, 'Stale PC')], workspaces_off: [] } }
+      },
+    })
+    mount(status(DIRECT))
+    await waitFor(() => expect(releases).toHaveLength(1))
+    expect(rememberLogin(1, 'second-login', 2)).toBe('ok')
+    await act(async () => releases[0]())
+    await waitFor(() => expect(releases).toHaveLength(2))
+    expect(rememberLogin(1, 'third-login', 3)).toBe('ok')
+    await act(async () => releases[1]())
+    await ready(3)
+    expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(3)
+    expect(screen.queryByText(/Stale PC/)).toBeNull()
+  } finally {
+    if (before === null) window.localStorage.removeItem(key)
+    else window.localStorage.setItem(key, before)
+  }
+})
+
 const STATES: [string, BrowserRouteStatus, ComputerNode[], string, boolean][] = [
   [
     'offline',
