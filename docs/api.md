@@ -6113,8 +6113,9 @@ coming from the endpoint (at most 50 per account at a time, with a count of the 
 gets the `listed` models of the accounts they may use only: the workspace's accounts and their own.
 A model carries `effort` (true) when the conversation's effort setting means something for it,
 and no key otherwise: a model of an account or of the operator's providers that states
-`reasoning` while its provider's `compat` sets `supportsReasoningEffort` to `true`, the scripted
-model, and the models of the Claude Code and Codex CLI workers. The Grok Build and OpenCode
+`reasoning` while its provider's `compat` sets `supportsReasoningEffort` to `true`, and the models
+of the Claude Code and Codex CLI workers. The scripted offline model never carries it: it does not
+reason. The Grok Build and OpenCode
 CLI workers have no effort control at their pinned versions, so their models never carry it.
 The conversation's chat box shows its effort chip only for such a model.
 

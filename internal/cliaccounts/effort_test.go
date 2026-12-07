@@ -151,3 +151,32 @@ func TestTheCLIModelListOffersEffortOnlyForTheCLIsWithAControl(t *testing.T) {
 		}
 	}
 }
+
+func TestAServerTurnUsesTheEffortAsItIsWhenItIsDispatched(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Claude)
+	conv := e.conversation(e.owner)
+	e.setEffort(conv, "low")
+	e.svc.beforeServerStart = func() { e.setEffort(conv, "high") }
+	if d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hi"})); d.Status != cliworker.StatusOK {
+		t.Fatalf("done = %+v", d)
+	}
+	calls := clitest.Calls(t, e.dirs(e.owner.id).Config(cliworker.Claude))
+	if len(calls) != 1 || effortFlags(calls[0].Args) != "--effort high" {
+		t.Fatalf("calls = %+v", calls)
+	}
+}
+
+func TestAComputersTurnUsesTheEffortAsItIsWhenItIsDispatched(t *testing.T) {
+	e := newTurnEnv(t)
+	n := e.realNode(e.owner.id, clitest.Scenario{})
+	e.accountOnNode(n, "claude", cliworker.Claude, 1)
+	conv := e.conversation(e.owner)
+	e.setEffort(conv, "low")
+	e.svc.beforeNodeSend = func() { e.setEffort(conv, "high") }
+	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hi"})
+	calls := clitest.Calls(t, n.dirs[cliworker.Claude].Config(cliworker.Claude))
+	if len(calls) != 1 || effortFlags(calls[0].Args) != "--effort high" {
+		t.Fatalf("calls = %+v", calls)
+	}
+}

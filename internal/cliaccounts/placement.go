@@ -111,6 +111,10 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 	if !ok {
 		return nil, false, errNodeGone
 	}
+	if start.Effort, err = s.conversationEffort(ctx, p.Conversation); err != nil {
+		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "failed_start", status: cliworker.StatusFailed})
+		return nil, false, fmt.Errorf("%w: %w", errNodeRow, err)
+	}
 	attached, err := remote.StartNodeTurn(ctx, start)
 	if err == nil && attached {
 		err = fmt.Errorf("%w: a new turn was already running", cliworker.ErrBadReply)

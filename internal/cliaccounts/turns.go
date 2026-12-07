@@ -306,6 +306,14 @@ func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, 
 	if _, found, err := s.nodeRowOf(ctx, p.User, id); err != nil || found {
 		return nil, false, errors.New("this turn is already running on a computer")
 	}
+	if s.beforeServerStart != nil {
+		s.beforeServerStart()
+	}
+	effort, err := s.conversationEffort(ctx, p.Conversation)
+	if err != nil {
+		return nil, false, err
+	}
+	spec.Effort = effort
 	return s.worker.StartTurn(spec)
 }
 

@@ -85,7 +85,7 @@ func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 			c.Name = p.ID
 		}
 		if p.Kind == "script" {
-			c.Models = append(c.Models, ModelChoice{ID: "script-1", Name: "Scripted", Effort: true})
+			c.Models = append(c.Models, ModelChoice{ID: "script-1", Name: "Scripted"})
 		}
 		for _, m := range p.Models {
 			if m.Name == "" {

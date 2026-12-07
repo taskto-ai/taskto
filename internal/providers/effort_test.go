@@ -73,7 +73,7 @@ func TestTheOperatorsProvidersOfferEffortByTheSameRule(t *testing.T) {
 	for _, c := range feed.Instance() {
 		by[c.Provider] = effortOf(t, c.Models)
 	}
-	if !by["yes"]["r"] || by["yes"]["n"] || by["no"]["r"] || !by["s"]["script-1"] {
+	if !by["yes"]["r"] || by["yes"]["n"] || by["no"]["r"] || by["s"]["script-1"] {
 		t.Fatalf("effort by provider = %+v", by)
 	}
 }
