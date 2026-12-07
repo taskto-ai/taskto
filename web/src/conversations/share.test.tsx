@@ -288,7 +288,7 @@ test('a participant can mention a conversation reader in a message', async () =>
   })
   render(view(fakeStreams().factory))
   fireEvent.click(await screen.findByRole('button', { name: 'Mention someone' }))
-  fireEvent.pointerUp(await screen.findByRole('option', { name: 'Bo' }))
+  fireEvent.click(await screen.findByRole('option', { name: 'Bo' }))
   expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('@[Bo](user:2) ')
   expect(screen.queryByText('This conversation is read-only.')).toBeNull()
   expect(screen.queryByLabelText('Model')).toBeNull()

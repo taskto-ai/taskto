@@ -37,7 +37,8 @@ export function documentToken(workspace: number, result: Pick<SearchResult, 'spa
 
 export function conversationToken(workspace: number, id: number, title: string): string {
   const href = routePath({ workspace, section: 'conversations', item: String(id) })
-  return `[${agentLabel(title) || `#${id}`}](${href})`
+  const label = agentLabel(title).replace(/:\/\//g, ': ')
+  return `[${label || `#${id}`}](${href})`
 }
 
 export function currentConversation(base: string): number | null {

@@ -81,7 +81,7 @@ test.each([
       { agents: [agent], people },
     )
     type(box, typed)
-    fireEvent.pointerUp(await screen.findByRole('option', { name }))
+    fireEvent.click(await screen.findByRole('option', { name }))
     expect(box.value).toBe(want)
     expect(screen.queryByRole('listbox')).toBeNull()
   },
@@ -149,6 +149,7 @@ test('an answer for an older query never shows, and what showed goes at once whe
     await new Promise((r) => setTimeout(r, 50))
   })
   expect(labels().some((l) => l?.includes('Old plan'))).toBe(false)
+  expect(labels().some((l) => l?.includes('New plan'))).toBe(true)
   type(box, '@plank')
   expect(screen.queryByRole('listbox')).toBeNull()
 })
@@ -296,4 +297,24 @@ test('the @ button writes an @ at the caret and opens the menu', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Mention someone' }))
   expect(box.value).toBe('hello @ world')
   expect(labels()).toEqual(['Bo'])
+})
+
+test('the documents show while the conversations are still being searched', async () => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const { box } = setUp({
+    'GET /api/workspaces/1/search': { body: { results: [doc('Quarterly plan')] } },
+    'GET /api/workspaces/1/search/conversations': async () => {
+      await held
+      return { body: { results: [talk(5, 'Launch plan')] } }
+    },
+  })
+  type(box, '@pla')
+  await screen.findByRole('option', { name: /Quarterly plan/ })
+  expect(labels().some((l) => l?.includes('Launch plan'))).toBe(false)
+  release()
+  await screen.findByRole('option', { name: 'Launch plan' })
+  expect(labels().some((l) => l?.includes('Quarterly plan'))).toBe(true)
 })

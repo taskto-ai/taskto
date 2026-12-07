@@ -68,6 +68,8 @@ test('a label never breaks the Markdown link', () => {
   expect(documentToken(1, doc({ title: '', path: 'x/y.md' }))).toMatch(/^\[x\/y\.md\]\(/)
   expect(conversationToken(1, 5, '')).toBe('[#5](/w/1/conversations/5)')
   expect(conversationToken(1, 5, 'Q3 [plan]')).toBe('[Q3  plan](/w/1/conversations/5)')
+  expect(conversationToken(1, 5, 'Docs https://example.test')).toBe('[Docs https: example.test](/w/1/conversations/5)')
+  expect(conversationToken(1, 5, 'Docs https://example.test')).not.toContain('://')
 })
 
 test('agents are offered only for an @ at the start; the open conversation is never offered', () => {

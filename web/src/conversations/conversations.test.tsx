@@ -965,7 +965,7 @@ test('a menu choice by pointer inserts the token too', async () => {
   await openWith({ ...agentCatalog })
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
   fireEvent.change(box, { target: { value: '@' } })
-  fireEvent.pointerUp(within(screen.getByRole('listbox')).getByRole('option', { name: 'Scripted' }))
+  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Scripted' }))
   expect(box.value).toBe('@[Scripted](agent:script/script-1) ')
   fireEvent.change(box, { target: { value: '' } })
 })

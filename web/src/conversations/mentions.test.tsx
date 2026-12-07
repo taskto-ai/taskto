@@ -30,7 +30,7 @@ test('inserts a person at the selection and reports skipped recipients without n
   box.setSelectionRange(6, 11)
   fireEvent.click(screen.getByRole('button', { name: 'Mention someone' }))
   expect(box.value).toBe('hello @')
-  fireEvent.pointerUp(screen.getByRole('option', { name: 'Bo' }))
+  fireEvent.click(screen.getByRole('option', { name: 'Bo' }))
   expect(box.value).toBe('hello @[Bo](user:2) ')
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))

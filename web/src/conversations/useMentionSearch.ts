@@ -25,13 +25,17 @@ export function useMentionSearch(workspace: number, query: string, enabled: bool
     if (!wanted) return
     const same = sameSession()
     const controller = new AbortController()
-    const timer = setTimeout(async () => {
+    const timer = setTimeout(() => {
       const q = encodeURIComponent(query)
-      const [documents, conversations] = await Promise.all([
-        results<SearchResult>(`${ws(workspace)}/search?q=${q}&limit=${LIMIT}`, controller.signal),
-        results<ConversationResult>(`${ws(workspace)}/search/conversations?q=${q}&limit=${LIMIT}`, controller.signal),
-      ])
-      setFound({ key, same, documents, conversations })
+      const publish = (part: Partial<Pick<Found, 'documents' | 'conversations'>>) =>
+        setFound((all) => ({ ...NONE, ...(all?.key === key ? all : {}), ...part, key, same }))
+      results<SearchResult>(`${ws(workspace)}/search?q=${q}&limit=${LIMIT}`, controller.signal).then((documents) =>
+        publish({ documents }),
+      )
+      results<ConversationResult>(
+        `${ws(workspace)}/search/conversations?q=${q}&limit=${LIMIT}`,
+        controller.signal,
+      ).then((conversations) => publish({ conversations }))
     }, DELAY)
     return () => {
       clearTimeout(timer)
