@@ -135,7 +135,7 @@ export const ignoredTogether = (name: string): string => (name.startsWith('smtp_
 
 export const PHRASE = 'allow private network'
 
-export const NEEDS_PREVIEW: readonly string[] = ['trusted_proxies']
+export const NEEDS_PREVIEW: readonly string[] = ['trusted_proxies', 'disable_password_login']
 
 export const IMPACT_PREVIEWED: readonly string[] = [
   'storage_quota_workspace',

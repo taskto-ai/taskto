@@ -31,7 +31,7 @@ func (w *world) change(s *Service, actor int64, c providerChange) error {
 		w.t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := s.ChangeProvider(context.Background(), tx, actor, c); err != nil {
+	if err := s.ChangeProvider(context.Background(), tx, actor, c, auth.SignIn{}); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

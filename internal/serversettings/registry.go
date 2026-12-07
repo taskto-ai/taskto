@@ -66,7 +66,7 @@ var closedValues = strings.Fields(`smtp_port smtp_security workspace_creation di
 
 var standaloneValues = strings.Fields(`audit_retention app_deleted_retention account_deletion_days`)
 
-var guardedValues = strings.Fields(`trusted_proxies provider_egress_workspace provider_egress_personal integration_egress
+var guardedValues = strings.Fields(`trusted_proxies provider_egress_workspace provider_egress_personal integration_egress disable_password_login
 	app_gallery_url app_gallery_key app_gallery_egress`)
 
 func isBootstrap(flag string) bool {
