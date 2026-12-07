@@ -4224,6 +4224,18 @@
       "label": "Let {cli} act without asking in this conversation",
       "on": "It runs commands, edits files and fetches pages without asking. A change applies from the next message."
     },
+    "effort": {
+      "label": "Effort",
+      "unset": "Effort",
+      "low": "Low effort",
+      "medium": "Medium effort",
+      "high": "High effort",
+      "optionDefault": "Default",
+      "optionLow": "Low",
+      "optionMedium": "Medium",
+      "optionHigh": "High",
+      "note": "How hard the model thinks. A change applies from the next message."
+    },
     "permissions": {
       "label": "Permissions",
       "ask": "Ask",

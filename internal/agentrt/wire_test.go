@@ -98,3 +98,34 @@ func TestEverySubmissionAndContinueCarriesTheDeadlineOfItsContextAsTheAdmitByTim
 		t.Fatalf("a submission whose context has no deadline sent %v, want no admitBy", w.last())
 	}
 }
+
+func TestASubmissionAlwaysSendsTheEffortSoAnEmptyOneClearsIt(t *testing.T) {
+	c, w := serveWire(t)
+	for _, effort := range []string{"high", ""} {
+		if _, err := c.Submit(context.Background(), 1, Input{Content: "hello", Effort: effort}); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := w.last()["effort"]; !ok || got != effort {
+			t.Fatalf("the submission sent %v, want effort %q", w.last(), effort)
+		}
+	}
+}
+
+func TestAContinueSendsTheEffortOnlyWhenGivenOne(t *testing.T) {
+	c, w := serveWire(t)
+	model := ModelRef{Provider: "p", ModelID: "m"}
+	if _, _, err := c.Continue(context.Background(), 1, freshAttempt(), 2, model, 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := w.last()["effort"]; ok {
+		t.Fatalf("a continue with no option sent %v", w.last())
+	}
+	for _, effort := range []string{"medium", ""} {
+		if _, _, err := c.Continue(context.Background(), 1, freshAttempt(), 2, model, 3, WithEffort(effort)); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := w.last()["effort"]; !ok || got != effort {
+			t.Fatalf("the continue sent %v, want effort %q", w.last(), effort)
+		}
+	}
+}

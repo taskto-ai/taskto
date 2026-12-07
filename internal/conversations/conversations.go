@@ -23,7 +23,7 @@ type Runtime interface {
 	CreateConversationOn(ctx context.Context, model agentrt.ModelRef) (int64, error)
 	CreateConversationKeyed(ctx context.Context, model agentrt.ModelRef, key string) (int64, error)
 	Submit(ctx context.Context, conversation int64, in agentrt.Input) (int64, error)
-	Continue(ctx context.Context, conversation int64, attempt string, revision int64, model agentrt.ModelRef, afterEntry int64) (int64, agentrt.ModelRef, error)
+	Continue(ctx context.Context, conversation int64, attempt string, revision int64, model agentrt.ModelRef, afterEntry int64, opts ...agentrt.ContinueOption) (int64, agentrt.ModelRef, error)
 	Attempt(ctx context.Context, conversation int64, attempt string) (agentrt.Admission, bool, error)
 	Note(ctx context.Context, conversation int64, n agentrt.NoteInput) (int64, error)
 	Wait(ctx context.Context, submission int64) (agentrt.Settled, error)
@@ -220,6 +220,7 @@ type Conversation struct {
 	CreatedAt      string              `json:"created_at"`
 	UpdatedAt      string              `json:"updated_at"`
 	CLIPermissions string              `json:"cli_permissions"`
+	Effort         *string             `json:"effort"`
 	Origin         *ConversationOrigin `json:"origin"`
 	Role           string              `json:"role"`
 	Owner          Person              `json:"owner"`
@@ -235,13 +236,21 @@ type ConversationOrigin struct {
 	RoutineID int64  `json:"routine_id,omitempty"`
 }
 
+func (s *Service) effortNow(ctx context.Context, id int64) (string, error) {
+	var v sql.NullString
+	if err := s.db.QueryRowContext(ctx, `SELECT effort FROM conversations WHERE id = ?`, id).Scan(&v); err != nil {
+		return "", err
+	}
+	return v.String, nil
+}
+
 var errNotFound = errors.New("conversation not found")
 
-const reachColumns = `c.id, c.workspace_id, c.agent_id, c.title, c.archived_at, c.created_at, c.updated_at, c.cli_permissions,
+const reachColumns = `c.id, c.workspace_id, c.agent_id, c.title, c.archived_at, c.created_at, c.updated_at, c.cli_permissions, c.effort,
 	CASE WHEN c.origin IS NULL THEN NULL ELSE json_object('kind', c.origin_kind, 'space_id', c.origin_space_id, 'app_id', c.origin_app_id, 'routine_id', c.origin_routine_id) END,
 	CASE WHEN c.owner_id = ?1 THEN 'owner' ELSE m.role END, c.owner_id, o.name`
 
-const columns = `id, workspace_id, agent_id, title, archived_at, created_at, updated_at, cli_permissions,
+const columns = `id, workspace_id, agent_id, title, archived_at, created_at, updated_at, cli_permissions, effort,
 	CASE WHEN origin IS NULL THEN NULL ELSE json_object('kind', origin_kind, 'space_id', origin_space_id, 'app_id', origin_app_id, 'routine_id', origin_routine_id) END`
 
 const reachFrom = `FROM conversations c
@@ -269,7 +278,7 @@ func decodeOrigin(raw sql.NullString, c *Conversation) error {
 func scanReach(row interface{ Scan(...any) error }) (Conversation, error) {
 	var c Conversation
 	var origin sql.NullString
-	err := row.Scan(&c.ID, &c.WorkspaceID, &c.agentID, &c.Title, &c.ArchivedAt, &c.CreatedAt, &c.UpdatedAt, &c.CLIPermissions, &origin,
+	err := row.Scan(&c.ID, &c.WorkspaceID, &c.agentID, &c.Title, &c.ArchivedAt, &c.CreatedAt, &c.UpdatedAt, &c.CLIPermissions, &c.Effort, &origin,
 		&c.Role, &c.Owner.ID, &c.Owner.Name)
 	if err == nil {
 		err = decodeOrigin(origin, &c)
@@ -280,7 +289,7 @@ func scanReach(row interface{ Scan(...any) error }) (Conversation, error) {
 func scan(row interface{ Scan(...any) error }) (Conversation, error) {
 	var c Conversation
 	var origin sql.NullString
-	err := row.Scan(&c.ID, &c.WorkspaceID, &c.agentID, &c.Title, &c.ArchivedAt, &c.CreatedAt, &c.UpdatedAt, &c.CLIPermissions, &origin)
+	err := row.Scan(&c.ID, &c.WorkspaceID, &c.agentID, &c.Title, &c.ArchivedAt, &c.CreatedAt, &c.UpdatedAt, &c.CLIPermissions, &c.Effort, &origin)
 	if err == nil {
 		err = decodeOrigin(origin, &c)
 	}
@@ -394,16 +403,17 @@ func (s *Service) insert(ctx context.Context, workspace, user, agentID int64, ti
 	return s.reach(ctx, workspace, user, id)
 }
 
-func (s *Service) update(ctx context.Context, workspace, user, id int64, title *string, archived *bool, cliPermissions *string) (Conversation, error) {
+func (s *Service) update(ctx context.Context, workspace, user, id int64, title *string, archived *bool, cliPermissions, effort *string) (Conversation, error) {
 	err := s.db.QueryRowContext(ctx, `UPDATE conversations SET
 		title = coalesce(?1, title),
 		archived_at = CASE WHEN ?2 IS NULL THEN archived_at WHEN ?2 THEN coalesce(archived_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) END,
 		cli_permissions = coalesce(?6, cli_permissions),
+		effort = CASE WHEN ?7 IS NULL THEN effort WHEN ?7 = 'default' THEN NULL ELSE ?7 END,
 		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 		WHERE id = ?3 AND workspace_id = ?4 AND owner_id = ?5
 		AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id = ?4 AND m.user_id = ?5)
 		AND EXISTS (SELECT 1 FROM users u WHERE u.id = ?5 AND u.disabled_at IS NULL)
-		RETURNING id`, title, archived, id, workspace, user, cliPermissions).Scan(&id)
+		RETURNING id`, title, archived, id, workspace, user, cliPermissions, effort).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Conversation{}, errNotFound
 	}

@@ -617,6 +617,8 @@ func (f *fake) codexExec(args []string) int {
 			if i < len(args) {
 				model = args[i]
 			}
+		case "-c":
+			i++
 		default:
 			rest = append(rest, args[i])
 		}

@@ -4255,6 +4255,18 @@
       "label": "Deixar {cli} agir sem perguntar nesta conversa",
       "on": "Ele executa comandos, edita arquivos e abre páginas sem perguntar. Uma mudança vale a partir da próxima mensagem."
     },
+    "effort": {
+      "label": "Esforço",
+      "unset": "Esforço",
+      "low": "Esforço baixo",
+      "medium": "Esforço médio",
+      "high": "Esforço alto",
+      "optionDefault": "Padrão",
+      "optionLow": "Baixo",
+      "optionMedium": "Médio",
+      "optionHigh": "Alto",
+      "note": "Quanto o modelo pensa. Uma mudança vale a partir da próxima mensagem."
+    },
     "permissions": {
       "label": "Permissões",
       "ask": "Perguntar",

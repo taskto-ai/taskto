@@ -164,6 +164,7 @@ type TurnSpec struct {
 	Resume       bool        `json:"resume,omitempty"`
 	Prompt       string      `json:"prompt"`
 	Permissions  Permissions `json:"permissions,omitempty"`
+	Effort       Effort      `json:"effort,omitempty"`
 	FreshPrompt  string      `json:"fresh_prompt,omitempty"`
 }
 
@@ -272,6 +273,8 @@ func (s TurnSpec) check() error {
 		return fmt.Errorf("%s names a new session itself: start it without one", s.CLI.Name())
 	case !s.Permissions.Valid():
 		return fmt.Errorf("permissions must be ask or allow_all")
+	case !s.Effort.Valid():
+		return fmt.Errorf("effort must be low, medium or high")
 	case s.Prompt == "" || len(s.Prompt) > maxPrompt || len(s.FreshPrompt) > maxPrompt:
 		return fmt.Errorf("the prompt must be 1 byte to 96 KiB")
 	}

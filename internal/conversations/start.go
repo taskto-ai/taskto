@@ -107,6 +107,9 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	if st.Tools && s.capability != nil && s.skillIndex != nil {
 		in.Skills = s.skillIndex(ctx, conversation.WorkspaceID, st.User)
 	}
+	if in.Effort, err = s.effortNow(ctx, conversation.ID); err != nil {
+		return Started{}, err
+	}
 	submission, err := rt.Submit(ctx, conversation.agentID, in)
 	if err != nil {
 		return Started{}, runtimeError(ctx, err)
