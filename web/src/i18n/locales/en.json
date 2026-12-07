@@ -1526,7 +1526,7 @@
     "mail_not_configured": "Outgoing email isn't set up. The person who runs the server sets the SMTP server (docs/install.md, Email).",
     "mail_connect_failed": "The SMTP server at {host} didn't answer. Check its address, port and the server's network.",
     "mail_tls_failed": "The connection to the SMTP server couldn't be made secure: its certificate isn't trusted, or it doesn't offer STARTTLS.",
-    "mail_auth_failed": "The SMTP server refused the sign-in. Check the user name and the password file.",
+    "mail_auth_failed": "The SMTP server refused the sign-in. Check the user name and the password.",
     "mail_rejected": "The SMTP server refused the message (reply {smtp_code}). The server's log has its answer.",
     "mail_failed": "The message couldn't be sent. The server's log says why.",
     "mail_test_rate_limited": "You sent a test email a moment ago, or the server is busy sending others. Wait a little and try again.",
@@ -1783,7 +1783,23 @@
     "nodes_disabled": "The account this computer belongs to is disabled or being deleted, so the server refuses its connection for now.",
     "node_no_workspaces": "This computer serves no workspace yet, so the server refuses its connection until one is chosen.",
     "node_not_found": "That computer isn't one of yours, or it isn't paired any more.",
-    "node_workspace_removed": "This computer no longer serves this workspace."
+    "node_workspace_removed": "This computer no longer serves this workspace.",
+    "server_setting_invalid_reason": {
+      "rejected": "That value isn't valid for this setting. Nothing was saved.",
+      "combination": "These settings don't work together: for example a sender is needed with an SMTP server, and a user name goes with a password. Nothing was saved.",
+      "duplicate": "The same setting was given twice. Nothing was saved.",
+      "nul": "The value has a character that can't be saved.",
+      "control": "The value has a line break or another control character.",
+      "too_long": "The value is too long.",
+      "secret_unusable": "A password can't be empty, too long or hold a line break.",
+      "too_big": "That size is over the largest the server accepts (1 PiB).",
+      "would_shorten_history": "That would make the large-file size smaller than it is now, which only the host can do."
+    },
+    "server_setting_confirmation_reason": {
+      "phrase": "Type the confirmation phrase exactly as shown.",
+      "address": "The address the server would read for you changed. Check it and try again.",
+      "chain": "The server couldn't find your address behind the proxies in that list, so every visitor would look like the proxy. Nothing was saved."
+    }
   },
   "payment": {
     "done": {
@@ -3320,7 +3336,7 @@
     },
     "server": {
       "title": "Server settings",
-      "intro": "What this server runs with, and where each value comes from. These settings are read-only here for now: change one on the host, where it was set.",
+      "intro": "What this server runs with, and where each value comes from. A setting with an Edit button can be changed here; one set on the host can only be changed there.",
       "forbidden": "Only the server's operators can see these settings.",
       "groups": {
         "email": "Email and address",
@@ -3337,7 +3353,6 @@
         "hostFile": "Set on the host in the config file as {name}",
         "screen": "Saved on this screen"
       },
-      "editable": "Can be changed here",
       "readOnly": "Can't be changed here",
       "restart": "Takes effect after a restart",
       "pending": "A saved change waits for a restart",
@@ -3411,6 +3426,36 @@
         "app_deleted_retention": "Deleted app records retention",
         "push_contact": "Push contact",
         "config": "Config file"
+      },
+      "edit": "Edit",
+      "editSetting": "Edit {name}",
+      "save": "Save",
+      "useDefault": "Use the default",
+      "clearSecret": "Remove it",
+      "clearIgnoredHint": "These saved email settings are ignored together, so they are removed together: {names}.",
+      "saved": "Saved. It is in use now.",
+      "savedRestart": "Saved. It takes effect after the server restarts.",
+      "secretHint": "The saved value is never shown. Saving replaces it.",
+      "sizeHint": "A size such as 512MiB or 2GiB, or a number of bytes.",
+      "daysHint": "A number of days, or off to keep them for ever.",
+      "proveHint": "This setting protects the server, so confirm it is you.",
+      "phraseLabel": "Confirmation phrase",
+      "phraseHint": "This change widens access. Type exactly: {phrase}",
+      "publicUrl": {
+        "title": "Change the public address?",
+        "body": "The public address is in the links of the emails this server sends, and sign-in sends people back to it. A wrong one breaks those links. The change takes effect after the server restarts.",
+        "confirm": "Save the address"
+      },
+      "mailTest": {
+        "needsHost": "Set an SMTP server first."
+      },
+      "choice": {
+        "starttls": "STARTTLS (upgraded to TLS)",
+        "tls": "TLS",
+        "none": "Not encrypted",
+        "admins": "Admins",
+        "anyone": "Anyone signed in",
+        "off": "Nobody"
       }
     }
   },

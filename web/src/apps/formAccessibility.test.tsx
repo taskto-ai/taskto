@@ -133,6 +133,33 @@ test('the marks on a field go when the next submit works', async () => {
   expect(amount.getAttribute('aria-describedby')).toBeNull()
 })
 
+test('the marks on a field arrive and go in the same commit as the error', async () => {
+  let fail = true
+  view(expenses.definition as never, 'new', async () => {
+    if (fail) throw refusal('amount')
+    return []
+  })
+  await screen.findByRole('heading', { name: 'New expense' })
+  const amount = screen.getByRole('spinbutton', { name: 'Amount' })
+  const section = document.querySelector('section.ui-app') as HTMLElement
+  const marks: (string | null)[] = []
+  let shown = false
+  const watch = new MutationObserver(() => {
+    const now = document.querySelector('[role="alert"]') !== null
+    if (now === shown) return
+    shown = now
+    marks.push(amount.getAttribute('aria-invalid'))
+  })
+  watch.observe(section, { childList: true, subtree: true })
+  fireEvent.click(screen.getByRole('button', { name: 'Save expense' }))
+  await screen.findByRole('alert')
+  fail = false
+  fireEvent.click(screen.getByRole('button', { name: 'Save expense' }))
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  watch.disconnect()
+  expect(marks).toEqual(['true', null])
+})
+
 const listed = [
   { version: 'v0.9', updateDataModel: { surfaceId: 'app-1', path: '/items', value: [] } },
   { version: 'v0.9', updateDataModel: { surfaceId: 'app-1', path: '/draft', value: {} } },

@@ -38,6 +38,7 @@ const setting = (over: Partial<ServerSetting> = {}): ServerSetting => ({
   restart_required: true,
   pending_restart: false,
   saved_ignored: false,
+  guarded: false,
   ...over,
 })
 
@@ -282,7 +283,7 @@ test('each row says where its value comes from, whether it can be changed here a
   expect(meta('smtp_port')).toContain('Set on the host with TASKTO_SMTP_PORT')
   expect(meta('smtp_from')).toContain('Set on the host in the config file as smtp_from')
   expect(meta('smtp_username')).toBe(
-    'Saved on this screenCan be changed hereTakes effect after a restartA saved change waits for a restart',
+    'Saved on this screenEditTakes effect after a restartA saved change waits for a restart',
   )
   expect(meta('public_url')).toBe("DefaultCan't be changed hereA saved value isn't used")
 })
