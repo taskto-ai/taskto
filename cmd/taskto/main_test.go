@@ -5,10 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,6 +25,64 @@ import (
 	"taskto.ai/taskto/internal/lockfile"
 	"taskto.ai/taskto/internal/serverkey"
 )
+
+var loadWait = time.Minute
+
+func TestTheWaitsForStartupAndForARequestOutlastAHostUnderLoad(t *testing.T) {
+	if loadWait < time.Minute {
+		t.Fatalf("a wait of %v for the server to start or for a request to arrive fails on a loaded host", loadWait)
+	}
+	for _, name := range []string{"main_test.go", "agent_test.go"} {
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) != 1 {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "After" {
+				return true
+			}
+			if pkg, ok := sel.X.(*ast.Ident); !ok || pkg.Name != "time" {
+				return true
+			}
+			if id, ok := call.Args[0].(*ast.Ident); ok && id.Name == "loadWait" {
+				return true
+			}
+			if seconds := literalSeconds(call.Args[0]); seconds >= 15 {
+				return true
+			}
+			t.Errorf("%s: a wait shorter than 15 seconds that is not loadWait", name)
+			return true
+		})
+	}
+}
+
+func literalSeconds(e ast.Expr) int {
+	product, ok := e.(*ast.BinaryExpr)
+	if !ok || product.Op != token.MUL {
+		return 0
+	}
+	unit, ok := product.Y.(*ast.SelectorExpr)
+	if !ok || unit.Sel.Name != "Second" {
+		return 0
+	}
+	if pkg, ok := unit.X.(*ast.Ident); !ok || pkg.Name != "time" {
+		return 0
+	}
+	count, ok := product.X.(*ast.BasicLit)
+	if !ok {
+		return 0
+	}
+	n, err := strconv.Atoi(count.Value)
+	if err != nil {
+		return 0
+	}
+	return n
+}
 
 func TestRunStartsServesAndStops(t *testing.T) {
 	cfg := config.Default()
@@ -38,7 +100,7 @@ func TestRunStartsServesAndStops(t *testing.T) {
 	case addr = <-addrc:
 	case err := <-done:
 		t.Fatalf("run returned before listening: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("run didn't start listening")
 	}
 
@@ -132,7 +194,7 @@ func TestRunShutdownJoinsRequestsInFlight(t *testing.T) {
 	case addr = <-addrc:
 	case err := <-done:
 		t.Fatalf("run returned before listening: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("run didn't start listening")
 	}
 
@@ -147,7 +209,7 @@ func TestRunShutdownJoinsRequestsInFlight(t *testing.T) {
 	}()
 	select {
 	case <-started:
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("the request never reached the handler")
 	}
 
@@ -181,7 +243,7 @@ func startRunIn(t *testing.T, ctx context.Context, dir string) (net.Addr, <-chan
 		return addr, done
 	case err := <-done:
 		t.Fatalf("run returned before listening: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("run didn't start listening")
 	}
 	return nil, nil
@@ -231,7 +293,7 @@ func TestRunKeepsTheDataLockWhenAHandlerIsStuck(t *testing.T) {
 	getAsync(addr, "/test-stuck")
 	select {
 	case <-started:
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("the request never reached the handler")
 	}
 	cancel()
@@ -307,7 +369,7 @@ func TestRunDrainsWhenTheListenerFails(t *testing.T) {
 	getAsync(addr, "/test-slow")
 	select {
 	case <-started:
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("the request never reached the handler")
 	}
 
@@ -440,20 +502,20 @@ func TestRunEndsALiveStreamWhenItShutsDown(t *testing.T) {
 	case addr = <-addrc:
 	case err := <-done:
 		t.Fatalf("run returned before listening: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("run didn't start listening")
 	}
 	getAsync(addr, "/test-live")
 	select {
 	case <-subscribed:
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("the stream never subscribed")
 	}
 
 	cancel()
 	select {
 	case <-ended:
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("shutdown did not end the live stream: the hub is not registered to end its streams")
 	}
 	select {

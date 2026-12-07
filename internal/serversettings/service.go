@@ -38,6 +38,7 @@ type Setting struct {
 	RestartRequired bool   `json:"restart_required"`
 	PendingRestart  bool   `json:"pending_restart"`
 	SavedIgnored    bool   `json:"saved_ignored"`
+	Guarded         bool   `json:"guarded"`
 }
 
 type List struct {
@@ -62,9 +63,14 @@ type Service struct {
 	apply    chan struct{}
 	subs     []func(config.Config)
 
+	sso *auth.SSOStore
+
 	mu             sync.RWMutex
+	usage          Usage
 	running        config.Config
 	runningSecrets map[string][]byte
+	runningSSO     map[string]string
+	runningSSOURL  string
 	prepares       []Prepare
 }
 
@@ -84,7 +90,7 @@ func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Ser
 	}
 	host = host.Clone()
 	return &Service{apply: make(chan struct{}, 1), db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now, probe: opts.Probe,
-		running: host.Clone(), runningSecrets: map[string][]byte{}}, nil
+		running: host.Clone(), runningSecrets: map[string][]byte{}, sso: auth.NewSSOStore(db, key)}, nil
 }
 
 func (s *Service) Subscribe(f func(config.Config)) {
@@ -108,7 +114,36 @@ type querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-func loadRows(ctx context.Context, q querier) (map[string]row, error) {
+const ssoRowsKey = "\x00sso_rows"
+
+func (s *Service) loadRows(ctx context.Context, q querier) (map[string]row, error) {
+	rows, err := readRows(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if s.rowProvidersPinned(s.host) {
+		return rows, nil
+	}
+	list, err := s.sso.List(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if len(auth.Usable(list)) > 0 {
+		rows[ssoRowsKey] = row{}
+	}
+	return rows, nil
+}
+
+func (s *Service) rowProvidersActive(rows map[string]row, cfg config.Config) bool {
+	_, ok := rows[ssoRowsKey]
+	return ok && cfg.PublicURL != ""
+}
+
+func (s *Service) rowProvidersPinned(cfg config.Config) bool {
+	return cfg.SSOProviders != "" || cfg.PinnedBy("sso-providers") != ""
+}
+
+func readRows(ctx context.Context, q querier) (map[string]row, error) {
 	rs, err := q.QueryContext(ctx, `SELECT name, value, sealed FROM server_settings`)
 	if err != nil {
 		return nil, err
@@ -182,6 +217,7 @@ func (s *Service) build(rows map[string]row) state {
 		}
 		st.applied[d.Name] = true
 	}
+	st.cfg.SSORows = s.rowProvidersActive(rows, st.cfg)
 	st.cfg.SMTPPasswordSaved = st.applied[smtpPassword]
 	if err := config.Validate(&st.cfg); err != nil {
 		st.invalid = err
@@ -193,11 +229,12 @@ func (s *Service) build(rows map[string]row) state {
 func (s *Service) keepGuarded(failed state, rows map[string]row) state {
 	st := state{cfg: s.host.Clone(), applied: map[string]bool{}, ignored: failed.ignored, secrets: map[string]Secret{}, invalid: failed.invalid}
 	var together []Descriptor
+	st.cfg.SSORows = s.rowProvidersActive(rows, st.cfg)
 	for _, d := range s.descs {
 		if !failed.applied[d.Name] {
 			continue
 		}
-		if !d.Guarded || d.Secret {
+		if (!d.Guarded && !d.Standalone) || d.Secret {
 			st.ignored[d.Name] = true
 			continue
 		}
@@ -232,7 +269,7 @@ func (s *Service) keepGuarded(failed state, rows map[string]row) state {
 }
 
 func (s *Service) Resolve(ctx context.Context) (Resolved, error) {
-	rows, err := loadRows(ctx, s.db)
+	rows, err := s.loadRows(ctx, s.db)
 	if err != nil {
 		return Resolved{}, err
 	}
@@ -260,7 +297,7 @@ func (s *Service) appliedSecrets(rows map[string]row, st state) map[string][]byt
 }
 
 func (s *Service) Overlay(ctx context.Context) (config.Config, error) {
-	rows, err := loadRows(ctx, s.db)
+	rows, err := s.loadRows(ctx, s.db)
 	if err != nil {
 		return config.Config{}, err
 	}
@@ -269,7 +306,7 @@ func (s *Service) Overlay(ctx context.Context) (config.Config, error) {
 		slog.WarnContext(ctx, "server settings: a saved value is ignored", "setting", name)
 	}
 	if st.invalid != nil {
-		slog.WarnContext(ctx, "server settings: the saved values together don't pass the checks of a start, so only the saved network restrictions that pass on their own are used")
+		slog.WarnContext(ctx, "server settings: the saved values together don't pass the checks of a start, so only the saved network restrictions and retentions that pass on their own are used")
 	}
 	s.mu.Lock()
 	s.running, s.runningSecrets = st.cfg.Clone(), s.appliedSecrets(rows, st)
@@ -278,7 +315,7 @@ func (s *Service) Overlay(ctx context.Context) (config.Config, error) {
 }
 
 func (s *Service) Settings(ctx context.Context) (List, error) {
-	rows, err := loadRows(ctx, s.db)
+	rows, err := s.loadRows(ctx, s.db)
 	if err != nil {
 		return List{}, err
 	}
@@ -297,7 +334,7 @@ func (s *Service) render(rows map[string]row, st state) List {
 		item := Setting{
 			Name: d.Name, Flag: d.Flag, Env: d.Env, Group: d.Group, Secret: d.Secret,
 			Editable: s.live(d), RestartRequired: d.RestartRequired, SavedIgnored: st.ignored[d.Name],
-			Source: SourceDefault, HostSource: pin,
+			Guarded: d.Guarded, Source: SourceDefault, HostSource: pin,
 		}
 		switch {
 		case pin != "":

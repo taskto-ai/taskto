@@ -112,7 +112,7 @@ func computeSeries(s Series, c Collection, rows []Row, now time.Time) SeriesData
 		if last == 0 {
 			last = 12
 		}
-		current := bucketStart(now.UTC(), s.Bucket)
+		current := bucketStart(now, s.Bucket)
 		for i := last - 1; i >= 0; i-- {
 			start := shiftBucket(current, s.Bucket, -i)
 			key := bucketKey(start, s.Bucket)

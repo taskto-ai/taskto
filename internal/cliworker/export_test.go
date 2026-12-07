@@ -186,10 +186,9 @@ func SetRecordWaitForTest(d time.Duration) func() {
 	return func() { recordWait = old }
 }
 
-func SetGroupExistsForTest(f func(int) bool) func() {
-	old := groupExistsNow
-	groupExistsNow = f
-	return func() { groupExistsNow = old }
+func (w *Worker) SetGroupExistsForTest(f func(int) bool) func() {
+	old := w.setGroupCheck(f)
+	return func() { w.setGroupCheck(old) }
 }
 
 func (w *Worker) StateDirForTest() string { return w.stateDir() }

@@ -722,10 +722,13 @@ What to know as the operator:
 ### Server settings screen
 
 Every setting in the README's settings table is a flag, an environment variable or a config-file
-line. The server settings screen is meant to be where an operator sees them and, setting by setting
+line. The server settings screen is where an operator sees them and, setting by setting
 as releases switch them on, changes them. **The screen, Settings → Server → Server settings, lists
-every setting; the settings the README's table marks `yes`, and the SMTP password, can be saved through the API** (the
-screen's own controls follow in a later release), and the rest answer `server_setting_not_editable`.
+every setting; the settings the README's table marks `yes`, and the SMTP password, have an Edit button**
+(a text box, a number, a size, a choice or a switch, by the kind of setting), except trusted proxies
+and the three retentions (`audit_retention`, `app_deleted_retention`, `account_deletion_days`), which wait
+for the screen's preview of what a change would do and are shown read-only until then (the API saves them
+already, with the receipt of a preview for a shorter one), and the rest answer `server_setting_not_editable`.
 The route that saves a value is
 [`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings).
 Only the server's operator (an admin of the
@@ -738,7 +741,21 @@ limits and retention, network, and host. A setting that has no fixed value shows
 of one: *Unlimited* for the two storage quotas, *Found at start* for what the server looks up
 when it starts (the agent runtime's entry point, Chromium, the CLI proxy's address and URL),
 *Off* where blank means the feature is off, *None* and *Not set* otherwise. The README's table
-says, for each setting, whether the screen can change it: `yes`, `not yet`, or `never`. Until the screen's controls arrive, the guarded ones are changed through [the API](api.md#patch-apiworkspacesworkspaceserver-settings).
+says, for each setting, whether the screen can change it: `yes`, `not yet`, or `never`.
+
+**Editing.** Edit opens the setting's own control; Save sends that one change (a batch for the pairs
+that need each other: the SMTP server with its sender, the SMTP user with its password), and Use the
+default clears a saved value. A refusal is shown at the field, in words, and nothing is saved. A setting
+the host pins has no Edit button and says where the host sets it. A saved setting says whether it is in
+use now or after the server restarts. **The SMTP password is write-only**: the screen shows *Set* or
+*Not set*, never the value, never fills the box in, and forgets what was typed the moment it is sent.
+A guarded setting (the egress policies, and trusted proxies once its preview is on the screen) asks for the operator's own password, and the
+second-step code if the account has one, with the save; when the change widens access the server asks for
+a phrase and the screen shows it to type. Saving the public address asks first, because it changes the
+links in the emails the server sends and where sign-in sends people back, and it takes effect after a
+restart. **Send a test email** sits under the email settings: it goes to the operator's own address
+through the mailer as just saved, with the same limits as the API's (one per person every 30 seconds,
+three at once on the server).
 
 **The host wins.** A value set by a flag, an environment variable or the config file is pinned: the
 screen shows it as set on the host, with which of the three set it, and can't change it. A value
@@ -754,11 +771,13 @@ it: `sso_providers` set by the host still needs a `public_url` set by the host.
 it is saved, and refused if it would stop one; a saved value that fails later (a release that
 retired an option, a host that now pins a setting it depended on) is ignored with a line in the log
 that names the setting and never its value, and the screen marks it. If the saved values together
-fail the checks, none of them is used, except the saved network restrictions that pass on their own (below).
+fail the checks, none of them is used, except the saved network restrictions and the three retentions that pass on their own (below).
 
 **Most limits apply at once, without a restart**: who may create a workspace, the push contact, the
 knowledge base's four size limits and the two storage quotas are handed to the part of the server that
-uses them the moment the save commits, and the next request, upload or push sees them. `search_vector_cache`
+uses them the moment the save commits, and the next request, upload or push sees them. So are the
+account deletion period (for deletions asked for afterwards) and the two retentions, whose cleanups read
+the saved value for each batch. `search_vector_cache`
 is saved and waits for a restart ("takes effect after a restart"). **Lowering a limit or a quota removes
 nothing**: what is already stored stays and stays readable. A lower storage quota refuses only a write that
 adds to a space or workspace already over it ([quotas](quotas.md#what-is-refused)). A lower file size limit
@@ -769,6 +788,17 @@ from the screen**: a file of a versioned kind that is between the new size and t
 at its next upload, and its old versions with it, so a lower size (or a lower maximum file size that lowers
 it, or clearing it to a lower default) is refused with `would_shorten_history`; the host's own flag is not
 held to this. A size saved from the screen is at most 1 PiB.
+
+**Lowering a retention does remove data, so it asks first.** A shorter `audit_retention`,
+`app_deleted_retention` or `account_deletion_days` (`off` is the longest; a clear counts by its default)
+is saved only with the receipt of a preview of that exact change
+([`POST …/server-settings/impact`](api.md#post-apiworkspacesworkspaceserver-settingsimpact)), which says how
+many audit events and deleted app records the next cleanup would remove, and that no account moves: the
+server counts again when it saves and refuses a receipt for another change, another operator, a value that
+changed since, or a count that has grown. A raise needs none. The first cleanup after a lowering removes
+only what was past the new value at the moment of the save, so what ages past it later waits for the next
+one; every cleanup batch reads the saved value in its own transaction, so `off` saved meanwhile stops the
+next batch and a raise to another finite value moves its cutoff back (what is older than the new value is still removed). A host that pins a finite retention is swept at its own value, never at the bound of a screen lowering saved before. A saved retention that passes on its own stays in effect when another saved value breaks the combination, so it never turns on later without its preview. A pass that stops before it reaches the saved moment (its clock earlier than the save) leaves the bound for the next one. A deletion asked for takes its grace from the write that stores its date, not from a value set after a save.
 
 **A change waits for a restart** unless the setting says otherwise. The screen marks a setting
 whose saved value is not the one the running server uses until the server starts again, and a
@@ -819,6 +849,10 @@ restart replaces them together with the new gallery's, which must not be older t
 checked. A gallery that the host sets with a flag, a variable or the config file stays as the host set it,
 and a saved change the host's pins no longer allow at a start is dropped without effect. To turn the gallery
 off, clear the address, the keys and the policy together.
+
+**Single sign-on providers can be saved by the operator too**, through the API for now, as sealed rows of their own, by the same guarded
+gate ([sso.md](sso.md#providers-saved-by-the-operator)). A host that names a providers file (`sso_providers`, even
+with an empty flag or config line) keeps them: its file is used and the rows are left alone. They apply after a restart.
 
 When a release switches a setting on, the part of the server that reads it is built after the saved
 values are laid over the host's, so the setting really applies, and where it can change while the server
@@ -1151,7 +1185,11 @@ leaves the account, and what it owns, as it is. This is what happens, and what d
 operator can cancel the deletion in Settings → Members ("Accounts waiting to be deleted"); the
 person can't sign in, but nothing is lost. It ends with the purge, which a server that was off at
 the time runs when it starts again. Telling people the period, and that an operator can cancel, is
-part of your own privacy notice: the web app says it where a person deletes their account.
+part of your own privacy notice: the web app says it where a person deletes their account. The operator
+can change the period through the server settings API (unless the host pins it; the Server screen shows it read-only until its preview step ships) and it applies at once,
+but only to deletions asked for afterwards: an account already waiting keeps its date. A shorter period
+removes nothing now, and still asks for the preview's receipt like the other retentions
+([below](#server-settings-screen)).
 
 **What the purge deletes** (what the person owned alone): their private spaces in every workspace
 (documents and unversioned files, personal boards, private apps with their records and photos), their
@@ -1267,7 +1305,10 @@ taskto -app-deleted-retention 30     # or TASKTO_APP_DELETED_RETENTION=30, or ap
 taskto -app-deleted-retention off    # keep deleted records for ever
 ```
 
-The setting is the server's, for every app of every workspace. A sweep runs when the server
+The setting is the server's, for every app of every workspace. The operator can change it through the
+server settings API (unless the host pins it; the Server screen shows it read-only until its preview step ships) without a restart; a shorter window removes records at
+the next sweep, so the change needs the receipt of its preview, which counts the records it would remove
+([server settings screen](#server-settings-screen)). A sweep runs when the server
 starts and every ten minutes, in batches of 200 records so that nobody's writes wait on it, and
 logs how many records it removed. What it does and doesn't touch:
 

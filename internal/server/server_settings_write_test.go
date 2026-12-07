@@ -45,6 +45,16 @@ func (s *stack) rawPatchSettings(cookie string, ws int64, body []byte, with ...f
 	return rec
 }
 
+func (s *stack) rawPostSettings(cookie string, ws int64, body []byte) *httptest.ResponseRecorder {
+	s.t.Helper()
+	r := httptest.NewRequest(http.MethodPost, settingsPath(ws)+"/impact", bytes.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	sameOrigin(cookie)(r)
+	rec := httptest.NewRecorder()
+	s.h.ServeHTTP(rec, r)
+	return rec
+}
+
 func (s *stack) settingRows() int64 { return s.scalar(`SELECT count(*) FROM server_settings`) }
 
 func (s *stack) settingEvents() int64 {
@@ -482,7 +492,7 @@ func TestNoAgentOrMCPToolReachesTheServerSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, word := range []string{"server_setting", "server-setting", "serversetting", "smtp_password"} {
+	for _, word := range []string{"server_setting", "server-setting", "serversetting", "smtp_password", "sso_provider", "sso-provider"} {
 		for name, text := range map[string]string{"the MCP tool list": rec.Body.String(), "tools.json": string(tools)} {
 			if strings.Contains(strings.ToLower(text), word) {
 				t.Errorf("%s mentions %q", name, word)

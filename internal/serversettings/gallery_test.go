@@ -313,7 +313,7 @@ func TestNothingIsFetchedBeforeTheChangeIsAuthorized(t *testing.T) {
 	refusal(t, err, KindNotEditable, "")
 	for _, actor := range []int64{w.admin, w.member} {
 		tx, _ := w.db.Begin()
-		_, _, err = s.applyIn(context.Background(), tx, actor, galleryChange(h, "public"), &Proof{})
+		_, _, err = s.applyIn(context.Background(), tx, actor, galleryChange(h, "public"), &Proof{}, nil)
 		_ = tx.Rollback()
 		if !errors.Is(err, ErrNotOperator) {
 			t.Fatalf("actor %d: %v", actor, err)
@@ -755,4 +755,24 @@ func TestAWideningThatAnotherSaveCreatedDuringTheProbeNeedsThePhraseAgain(t *tes
 	}
 	_, err := w.saveGallery(s, Proof{}, Set("app_gallery_egress", "127.0.0.1,10.0.0.0/8"))
 	refusal(t, err, KindConfirm, ReasonPhrase)
+}
+
+func TestAGalleryChangeBatchedWithAnUnreceiptedRetentionCutFetchesNothing(t *testing.T) {
+	w := newWorld(t)
+	h := newCatalogHost(t)
+	h.publish(7, galleryNow.Add(72*time.Hour), []string{"crm"}, nil)
+	log := newProbeLog()
+	s := w.galleryService(host(t, nil, nil), h, log, "audit_retention")
+	w.auditEventsAt(savedAt.Add(-40*day), 3)
+	before := w.snapshot()
+	staged := w.count(`SELECT count(*) FROM gallery_pending`)
+	_, err := w.saveGallery(s, Proof{Confirm: EgressPhrase}, append(galleryChange(h, "any"), Set("audit_retention", "30"))...)
+	wantReceiptRefusal(t, err, "audit_retention", 3)
+	if log.calls != 0 || h.requests() != 0 {
+		t.Fatalf("a refused batch was probed: %d probes, %d requests", log.calls, h.requests())
+	}
+	w.wantUnchanged(before)
+	if got := w.count(`SELECT count(*) FROM gallery_pending`); got != staged {
+		t.Fatalf("%d staged, was %d", got, staged)
+	}
 }

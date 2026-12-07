@@ -18,6 +18,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/mail"
 	"taskto.ai/taskto/internal/ratelimit"
+	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -62,6 +63,8 @@ type Service struct {
 	setupHash []byte
 	setupDone atomic.Bool
 	creation  atomic.Pointer[string]
+	grace     atomic.Int64
+	graceRead atomic.Pointer[retention.GraceReader]
 
 	afterCreationCheck func()
 
@@ -155,6 +158,7 @@ func New(sqlDB *sql.DB, opts Options) *Service {
 		hasher: newHasher(opts.HashParams), publicationHasher: newHasher(opts.HashParams),
 	}
 	s.SetWorkspaceCreation(opts.WorkspaceCreation)
+	s.SetAccountDeletionGrace(opts.AccountDeletionGrace)
 	if opts.SetupToken != "" {
 		sum := sha256.Sum256([]byte(opts.SetupToken))
 		s.setupHash = sum[:]

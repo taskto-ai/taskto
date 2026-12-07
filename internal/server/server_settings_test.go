@@ -50,10 +50,20 @@ func settingsStackFrom(t *testing.T, args []string, mutate func([]serversettings
 
 func settingsStackBound(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, extra ...serversettings.Descriptor) (*stack, *serversettings.Service) {
 	t.Helper()
-	return settingsStackOptions(t, args, mutate, bindAccounts, nil, extra...)
+	return settingsStackFull(t, args, mutate, bindAccounts, noFiles{}, nil, extra...)
 }
 
 func settingsStackOptions(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, probe func(context.Context, gallery.Options) (gallery.Verified, error), extra ...serversettings.Descriptor) (*stack, *serversettings.Service) {
+	t.Helper()
+	return settingsStackFull(t, args, mutate, bindAccounts, noFiles{}, probe, extra...)
+}
+
+func settingsStackMeasured(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, files quota.Files, extra ...serversettings.Descriptor) (*stack, *serversettings.Service) {
+	t.Helper()
+	return settingsStackFull(t, args, mutate, bindAccounts, files, nil, extra...)
+}
+
+func settingsStackFull(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, files quota.Files, probe func(context.Context, gallery.Options) (gallery.Verified, error), extra ...serversettings.Descriptor) (*stack, *serversettings.Service) {
 	t.Helper()
 	var svc *serversettings.Service
 	s := newStackDB(t, func(o *Options, sqlDB *sql.DB) {
@@ -75,11 +85,13 @@ func settingsStackOptions(t *testing.T, args []string, mutate func([]serversetti
 			t.Fatal(err)
 		}
 		o.ServerSettings = svc
-		o.Quota = quota.New(sqlDB, quota.Limits{}, noFiles{})
+		o.Quota = quota.New(sqlDB, quota.Limits{}, files)
+		svc.SetUsage(o.Quota)
 		o.AccountsReady = func(accounts *auth.Service) {
 			consumers := serversettings.Consumers{Quota: o.Quota}
 			if bindAccounts {
 				consumers.Accounts = accounts
+				consumers.Grace = accounts
 			}
 			svc.BindLive(consumers)
 		}

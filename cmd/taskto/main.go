@@ -213,6 +213,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if cfg, err = settings.Overlay(ctx); err != nil {
 		return err
 	}
+	if cfg.SSOProviders == "" {
+		if ssoProviders, err = settings.RowProviders(ctx, cfg); err != nil {
+			return err
+		}
+	}
 	mailer, err := startMail(ctx, settings, hostMailPassword, cfg.PublicURL)
 	if err != nil {
 		return err
@@ -223,7 +228,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	auditDone := make(chan struct{})
 	go func() {
 		defer close(auditDone)
-		audit.Retain(auditCtx, sqlDB, cfg.AuditRetention(), time.Hour)
+		audit.Retain(auditCtx, sqlDB, settings.Policy("audit_retention"), time.Hour)
 	}()
 	defer func() {
 		stopAudit()
@@ -236,6 +241,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	})
 	quotas := quota.New(sqlDB, quota.Limits{Workspace: cfg.StorageQuotaWorkspace, User: cfg.StorageQuotaUser}, kb)
 	kb.SetQuota(quotas.KnowledgeCheck())
+	settings.SetUsage(quotas)
 	kb.SetSpaceCheck(access.SpaceRowCheck(sqlDB))
 	if err := kb.Recover(ctx); err != nil {
 		return err
@@ -286,7 +292,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return err
 	}
 	defer stopGallery()
-	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb}.WithIntegrations(integrationSvc)).WithDeletedRetention(cfg.AppDeletedRetention()).WithGallery(gallerySvc)
+	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb}.WithIntegrations(integrationSvc)).WithRetentionPolicy(settings.Policy("app_deleted_retention")).WithGallery(gallerySvc)
 	integrationSvc.UseRecords(appSvc)
 	integrationSvc.UseMessages(appSvc, appSvc)
 	if err := appSvc.EnableReminders(scheduler); err != nil {
@@ -461,7 +467,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		AccountsReady: func(svc *auth.Service) {
 			accounts = svc
 			svc.SetDeletionScheduler(deletions)
-			settings.BindLive(serversettings.Consumers{Knowledge: kb, Quota: quotas, Notifications: notifier, Accounts: svc})
+			settings.BindLive(serversettings.Consumers{Knowledge: kb, Quota: quotas, Notifications: notifier, Accounts: svc, Grace: svc})
 		},
 		Notifications:     notifier,
 		Routines:          routineSvc,

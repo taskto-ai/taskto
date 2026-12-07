@@ -159,3 +159,47 @@ test('a download that is aborted while its refusal is read ends with the abort, 
   )
   await expect(apiBytes('/api/file', { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
 })
+
+test('the browser’s time zone goes with the reads and actions that draw an app’s data, and with nothing else', async () => {
+  vi.stubEnv('TZ', 'America/New_York')
+  try {
+    const base = '/api/workspaces/1/spaces/2/apps/3'
+    const fake = fakeFetch({
+      [`GET ${base}/surface`]: { body: [] },
+      [`GET ${base}/surface?widget=reports`]: { body: [] },
+      [`POST ${base}/actions`]: { body: [] },
+      [`POST ${base}/actions/preview`]: { body: [] },
+      [`POST ${base}/preview`]: { body: [] },
+      [`GET ${base}/offline`]: { body: [] },
+      [`GET ${base}/records`]: { body: [] },
+      'GET /api/me': { body: [] },
+      'GET /api/workspaces/1/spaces/2/docs/apps/3/surface/notes.md': { body: [] },
+      'GET /api/workspaces/1/spaces/2/docs/apps/3/offline': { body: [] },
+    })
+    await api(`${base}/surface`)
+    await api(`${base}/surface?widget=reports`)
+    await api(`${base}/actions`, { method: 'POST', body: {} })
+    await api(`${base}/actions/preview`, { method: 'POST', body: {} })
+    await api(`${base}/preview`, { method: 'POST', body: {} })
+    await api(`${base}/offline`)
+    await api(`${base}/records`)
+    await api('/api/me')
+    await api('/api/workspaces/1/spaces/2/docs/apps/3/surface/notes.md')
+    await api('/api/workspaces/1/spaces/2/docs/apps/3/offline')
+    const sent = fake.map((c) => [c.path, c.headers['x-time-zone']])
+    expect(sent).toEqual([
+      [`${base}/surface`, 'America/New_York'],
+      [`${base}/surface?widget=reports`, 'America/New_York'],
+      [`${base}/actions`, 'America/New_York'],
+      [`${base}/actions/preview`, 'America/New_York'],
+      [`${base}/preview`, 'America/New_York'],
+      [`${base}/offline`, 'America/New_York'],
+      [`${base}/records`, undefined],
+      ['/api/me', undefined],
+      ['/api/workspaces/1/spaces/2/docs/apps/3/surface/notes.md', undefined],
+      ['/api/workspaces/1/spaces/2/docs/apps/3/offline', undefined],
+    ])
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})

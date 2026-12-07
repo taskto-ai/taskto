@@ -201,7 +201,7 @@ func withNeeds(requires, more []string) []string {
 	return requires
 }
 
-func WidgetSurface(surfaceID string, def Definition, w Widget, rows []Row) []Message {
+func WidgetSurface(surfaceID string, def Definition, w Widget, rows []Row, cal Calendar) []Message {
 	switch w.Kind {
 	case WidgetKindSummaries:
 		comps := make([]json.RawMessage, 0, len(w.Summaries)+1)
@@ -212,7 +212,7 @@ func WidgetSurface(surfaceID string, def Definition, w Widget, rows []Row) []Mes
 			children[i] = id
 			stat, _ := json.Marshal(map[string]any{"id": id, "component": "Stat", "label": s.Label, "value": map[string]string{"path": "/" + s.Summary}})
 			comps = append(comps, stat)
-			data[s.Summary] = summarize(def.Summaries[s.Summary], def.Collection, rows)
+			data[s.Summary] = summarize(def.Summaries[s.Summary], def.Collection, rows, cal)
 		}
 		root, _ := json.Marshal(map[string]any{"id": "root", "component": "Column", "children": children})
 		comps = append([]json.RawMessage{root}, comps...)
@@ -222,18 +222,18 @@ func WidgetSurface(surfaceID string, def Definition, w Widget, rows []Row) []Mes
 			dataMessage(surfaceID, "/", data),
 		}
 	case WidgetKindScreen:
-		msgs := Surface(surfaceID, def, rows)
-		msgs[2] = dataModel(surfaceID, def, rows, w.Screen, MaxWidgetItems)
+		msgs := Surface(surfaceID, def, rows, cal)
+		msgs[2] = dataModel(surfaceID, def, rows, w.Screen, MaxWidgetItems, cal)
 		return msgs
 	}
 	return []Message{}
 }
 
-func openedAt(msgs []Message, surfaceID string, def Definition, rows []Row, screen string) []Message {
+func openedAt(msgs []Message, surfaceID string, def Definition, rows []Row, screen string, cal Calendar) []Message {
 	if screen == "" || !def.hasScreens() {
 		return msgs
 	}
-	msgs[2] = dataModel(surfaceID, def, rows, screen, 0)
+	msgs[2] = dataModel(surfaceID, def, rows, screen, 0, cal)
 	return msgs
 }
 

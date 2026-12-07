@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -321,7 +322,7 @@ func TestEgressThatFillsTheGapBetweenTwoSavedRangesNeedsThePhrase(t *testing.T) 
 
 func mustRows(t *testing.T, w *world, s *Service) map[string]row {
 	t.Helper()
-	rows, err := loadRows(context.Background(), w.db)
+	rows, err := readRows(context.Background(), w.db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -542,5 +543,19 @@ func TestAProvenGuardedSaveInstallsAndPublishesOnlyAfterItsCommit(t *testing.T) 
 	finish()
 	if got := strings.Join(events, ","); got != "prepare,install,publish" {
 		t.Fatalf("after the commit: %s", got)
+	}
+}
+
+func TestTheListSaysWhichSettingsAreGuarded(t *testing.T) {
+	w := newWorld(t)
+	s := w.service(host(t, nil, nil))
+	list, err := s.Settings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range list.Settings {
+		if item.Guarded != slices.Contains(editableNow, item.Name) {
+			t.Errorf("%s: guarded %v", item.Name, item.Guarded)
+		}
 	}
 }

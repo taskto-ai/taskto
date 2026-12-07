@@ -426,7 +426,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
 | `server_setting_confirmation` | 400 | A guarded change lacks the confirmation the server checks: `params.reason` is `phrase` (the fixed phrase for widening egress or trust), `address` (the address the server reads for this request under the new trusted proxies) or `chain` (a trusted proxy that sent no usable forwarded address). Nothing was saved. |
 | `server_setting_gallery_unverified` | 400 | The catalog of the app gallery a change names did not verify, so nothing was saved: `params.reason` is `fetch` (the gallery could not be read through the candidate egress policy), `signature`, `expired`, `parse` (not a valid catalog), `app` (an app or skill file is not the one the catalog pinned, or fails the checks of a bundled one), `rollback` (older than the catalog this server already trusts from the same gallery, or another one at the same sequence) or `changed` (a setting the check depended on changed while it ran; try again). |
-| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big` or `would_shorten_history`. |
+| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url` or `last_provider` (the last three are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)). |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -3644,8 +3644,8 @@ saying what is wrong) unless:
   default, or 1–90 when `last` is set. A series can filter rows with `where` and split into one line
   per choice option or boolean value. The model at `/<name>` is `{"x":[{"key":"2026-11","label":"2026-11"}],"series":[{"key":"","label":"","values":[3]}]}`.
   Choice groups follow their declared option order and labels; boolean groups are false then true;
-  text groups keep the 20 most frequent values and combine the rest as `other`. Buckets use UTC and
-  weeks start Monday. Empty averages are `null`. The server computes series over all records the
+  text groups keep the 20 most frequent values and combine the rest as `other`. Buckets are days, weeks
+  and months of the viewer's calendar ([time zone](#the-viewers-time-zone)) and weeks start Monday. Empty averages are `null`. The server computes series over all records the
   viewer may read, independently of the bounded `/items` list, and reports the `data.series`
   capability in `requires`.
 - **requires** lists the catalog **capabilities** the screen needs: `component.<Name>` for
@@ -3819,15 +3819,15 @@ saying what is wrong) unless:
 - An insert or an update may have **effects**, at most 5 (see [Effects](#effects-of-actions)).
 - **summaries**, at most 20: `{"kind": "count"}` or `{"kind": "sum", "field": …}` of a
   number field, shown as text; `"where"`, a rule, narrows either to the rows it holds of, and
-  `"month_of"`, the name of a date field, to the rows dated in the current calendar month (UTC,
-  by the server's clock; the device's own clock offline). Only a value that is a real date of the
+  `"month_of"`, the name of a date field, to the rows dated in the current calendar month (the viewer's,
+  by the server's clock and the [time zone](#the-viewers-time-zone) the client sends; the device's own clock and zone offline). Only a value that is a real date of the
   field counts (`2026-11-31`, or text stored before the field was retyped, is in no month). A
-  `"day_of"` instead selects the current UTC day; it cannot be combined with `month_of`. A
+  `"day_of"` instead selects the current day of the viewer's calendar; it cannot be combined with `month_of`. A
   definition that uses `day_of` requires `summary.day_of`. A definition that uses `month_of` requires the capability `summary.month_of`, so a client that
   predates it says it must be updated, instead of showing every month's total as this month's.
 - **items_day_of** (optional, version 2) names a date field. A list bound to `/_items_today`
-  shows only readable rows dated on the current UTC day. `/items`, summaries and chart series
-  keep their own behavior. Offline, the device supplies the UTC day. This requires
+  shows only readable rows dated on the viewer's current day. `/items`, summaries and chart series
+  keep their own behavior. Offline, the device supplies the day in its own time zone. This requires
   `data.items_day_of`.
 - **contributions** (optional, version 2): what the app offers the platform's [Home page and
   navigation](#home-widgets-and-pins), in versioned slots:
@@ -4494,6 +4494,18 @@ once, and the draft of an unapproved contract shows none. A duplicate carries th
 approval, and moving an app deletes its approvals. The [audit log](audit.md) records
 `app_data_source_requested`, `_approved`, `_rejected` and `_revoked`, with the kind and the app,
 never the slot's name or what it reads. The offline copy has no `/_sources`.
+
+### The viewer's time zone
+
+What an app shows as *today* is the viewer's day, not the server's: a summary's `day_of` and
+`month_of`, the `items_day_of` list (`/_items_today`) and the day, week and month buckets of a
+`series` (which end at the current one). The web app sends the browser's IANA zone name in the
+`X-Time-Zone` header on `GET …/apps/{app}/surface` (including `?widget=`), `POST …/apps/{app}/actions`,
+`POST …/apps/{app}/actions/preview`, `POST …/apps/{app}/preview` and `GET …/apps/{app}/offline`, and every
+data message those answer is worked out in that zone. A header that is missing, empty, longer
+than 64 characters, `Local` or not a zone this server knows is not an error: the day is the UTC
+day. A client that sends none (an access token's reader, the agent's tools) gets UTC. The offline
+copy on a device works out the same days from the device's own clock and zone.
 
 ### `GET …/apps/{app}/surface`
 
@@ -6410,10 +6422,11 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `source` | `host` (a flag, environment variable or config-file line sets it: the host wins and the screen can't change it), `screen` (a value saved on the screen applies), or `default` |
 | `host_source` | with `host`, which one: `flag`, `env` or `file` |
 | `secret` | the value is sealed in the database and write-only |
-| `editable` | the screen can change it now: the setting is one the screen may change, and the host doesn't pin it. Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
-| `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas, and the email settings and the SMTP password): their `pending_restart` is never `true` |
+| `editable` | the route can change it now: the setting is one the server settings may change, and the host doesn't pin it (the Server screen shows trusted proxies and the three retentions read-only until its preview step ships). Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
+| `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas, the three retentions, and the email settings and the SMTP password): their `pending_restart` is never `true` |
 | `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret with `restart_required`, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing. A live secret (the SMTP password) is used at once and is never pending |
-| `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then only the saved network restrictions that pass on their own are used), or a secret's sealed value can't be opened |
+| `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then only the saved network restrictions and the three retentions that pass on their own are used), or a secret's sealed value can't be opened |
+| `guarded` | a change needs the operator's own password and, for a widening, a typed phrase ([guarded settings](#patch-apiworkspacesworkspaceserver-settings)): the screen asks for them before it saves |
 
 The web app's Settings → Server → Server settings draws this list for operators, grouped, with a
 translated word in place of a blank value (*Unlimited*, *Found at start*, *Off*, *None*,
@@ -6463,7 +6476,8 @@ a batch that holds one of them also carries, at the top level of the body:
   re-authentication has. Without it the answer is `400` `current_password_required`, a wrong one `403`
   `wrong_password`, and an operator whose account has no password `403` `reauth_unavailable`. A batch with one guarded setting is guarded as
   a whole and rolls back as a whole. A change to other settings needs none of these members, and they
-  are ignored for it.
+  are ignored for it, except `public_url`: once any sign-in provider is configured (a providers file, or one saved on the screen) it
+  takes the password (and `code`) too, checked against the providers in the write's transaction.
 - `confirm` is a fixed phrase the server compares, never the screen's word for it: `allow private network`
   when an egress policy would reach more than before (a move to `any`, a listed host name, or
   a private, loopback, link-local, metadata or other special address or range that the old policy
@@ -6508,6 +6522,35 @@ one of them left behind is `server_setting_invalid` `combination`, and one the h
 Nothing of this applies before the next start: the server builds its client addresses, provider
 connections, integration traffic and gallery once.
 
+**Shorter retentions.** A batch whose effective `audit_retention`, `app_deleted_retention` or
+`account_deletion_days` becomes shorter than it is now (`off` counts as the longest, a clear counts by
+its default, and every one of the three is compared, not only the ones named: a saved value that a
+combination had left unused and another change makes effective counts too) removes data at the next
+cleanup, so it also carries, at the top level of the body, the `receipts` the
+[preview](#post-apiworkspacesworkspaceserver-settingsimpact) of that same change returned:
+
+```json
+{"changes": [{"name": "audit_retention", "value": "30"}],
+ "receipts": [{"setting": "audit_retention", "count": 1234, "receipt": "…"}]}
+```
+
+`receipts` is an array of up to 64 entries with exactly these three members, one per setting and with a
+count that isn't negative (`400` `invalid_json` otherwise; an entry for a retention the change doesn't
+shorten is ignored). The server counts again inside the write and refuses with `409`
+`server_setting_confirmation_required` (`params.setting` and `params.count`, the number it counts now)
+unless every shortened retention has a receipt whose MAC it can compute again for this operator, this
+setting and these before and after values, with a count at least the one it counts now. A count of zero
+needs a receipt too. So a receipt is refused for another value, another setting, another operator, a
+value that has changed since (the before value is read in the write), or when more has become eligible
+since the preview; nothing is saved and no audit event is recorded. A raised retention needs none. The
+check is the save's own, so the service's `Update` without receipts is refused too.
+
+The cleanup after a shorter `audit_retention` or `app_deleted_retention` is bounded by what was shown:
+the write records the moment it was saved, and the first cleanup removes only what was older than the new
+value at that moment, so what ages past it afterwards is not in it, and a restart before it ends resumes
+with the same bound; a pass whose own time is earlier than the save leaves the bound for the next one. A host that pins a finite retention is swept at its own value, never at a bound saved before. Later cleanups use the time they run. Every batch of a cleanup reads the retention
+in its own transaction, so `off` saved meanwhile stops the next batch and a raise to another finite value moves its cutoff back (what is older than the new value is still removed). A receipt member that is `null` is `400 invalid_json`, as a missing one is. A deletion asked for reads `account_deletion_days` in the write that stores its date.
+
 The reply is `200` and the same `{"settings": [...]}` as the `GET`, as it stands in the write's own
 transaction, so a secret is `set` or `not set`, a saved value has the source `screen` and a setting that
 needs a restart has `pending_restart`. Nothing is read after the commit.
@@ -6525,6 +6568,7 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | `429` | `too_many_passwords`, `too_many_two_factor_codes` | the re-authentication's limits are used up; `Retry-After` says when to try again |
 | `403` | `operator_only` | not the operator, or not any more when the write ran |
 | `404` | `server_setting_unknown` | no such setting; the reply never repeats the name |
+| `409` | `server_setting_confirmation_required` | a shorter retention without the receipt of its preview, or with one that no longer holds (see above); `params.setting`, `params.count` |
 | `409` | `server_setting_not_editable` | a `bootstrap` setting, or one no release has switched on for the screen yet (`editable` is `false` in the list) |
 | `409` | `server_setting_pinned` | the host's flag, environment variable or config file sets it |
 
@@ -6563,6 +6607,104 @@ character, more than 4 KiB), is `400` `server_setting_invalid`, and a body that 
 Every change that changed something is one `server_setting_changed` [audit event](audit.md) in the
 setup workspace, in the same transaction as the write; a refused request records none. The agent's tools
 and the MCP endpoint have no tool for the server's settings.
+
+### `POST /api/workspaces/{workspace}/server-settings/impact`
+
+What a [`PATCH`](#patch-apiworkspacesworkspaceserver-settings) of the same body would do, without doing
+it: the same access (the server's [operator](#operators) only, a browser session, a same-origin JSON
+body, `Cache-Control: no-store`) and the same body, `{"changes": [...]}`, where a `null` value is a
+clear and a batch whose settings need each other is resolved together. It saves no setting, records no
+[audit event](audit.md) and tells nothing in the running server (the session's last use is renewed, as
+for every request it makes, and nothing else is written); it is what the screen asks before a save, to
+say what the save would put over a limit. A request the save would refuse is refused the same way
+(the planning is one function that the save runs too), with the same codes as the `PATCH`. The body is
+only `changes`: a `password`, `code` or confirmation member, even an empty or `null` one, is `400`
+`invalid_json`, and a setting that needs the fresh-password step is `400` `current_password_required`
+as an unproven save is, so a preview never carries a credential.
+
+```json
+{"settings": [{"name": "storage_quota_user", "value": "1GiB"}],
+ "over": [{"setting": "storage_quota_user", "unit": "private_spaces", "count": 4, "of": 20}],
+ "receipts": [], "removals": []}
+```
+
+`settings` has one entry for each change in the body, in its order, with the value the setting would
+have after the save, as the list's `value` writes it (a secret is `set` or `not set`). `over` has one
+entry for each change that **lowers** a limit that is counted, with the effective value after the save
+lower than before (a quota that was unlimited counts; clearing to a lower default counts; a raise, the
+same value, a clear to a higher default and a setting that isn't counted add nothing): `unit` is
+`workspaces` for `storage_quota_workspace` (a workspace's whole storage above the new value),
+`private_spaces` for `storage_quota_user` (a person's private space above it) and `spaces` for
+`kb_max_repo_size` (a space's repository above it) and `kb_max_unversioned_size` (a space's unversioned
+files above it); `count` is how many are over and `of` how many there are on the whole server. Counts
+only, never a name, a path or a size. Lowering removes nothing: what is over stays, and a write that
+adds to it is refused as before ([quotas](quotas.md#what-is-refused)). `kb_max_file_size` and
+`kb_large_file_size` are not counted, since a file's size isn't kept per space. `removals` and
+`receipts` have one entry for every retention (`audit_retention`, `app_deleted_retention`,
+`account_deletion_days`) whose effective value the change makes shorter, named in the body or not (`off`
+is the longest; a clear counts by its default; a retention a host pins is refused, as for a save): a
+`removal` is `{"setting", "unit", "count"}`, what the next cleanup would remove, by counts only and never
+a name: `audit_events` older than the new value, `app_records` deleted for longer than it (a record whose
+effect is still waiting is counted, since it may be done by then) and `accounts`, which is always `0`:
+an account already waiting for its deletion keeps its date, and only a deletion asked for after the save
+uses the new value. A `receipt` is `{"setting", "count", "receipt"}`, the server's proof that this exact
+change was previewed: a keyed MAC over the operator, the setting, its effective value before and after and
+the count, which a save of the change returns in its `receipts` member. Raising a retention, or turning
+it off, has neither.
+
+| Status | `code` | |
+|---|---|---|
+| `400` | `invalid_json`, `server_setting_invalid` | as for the `PATCH`; `invalid_json` also for a `password`, `code`, `confirm`, `confirm_address` or `receipts` member, whatever its value |
+| `400` | `current_password_required` | a change to a setting that needs the fresh-password step |
+| `403` | `operator_only` | not the operator |
+| `404` | `server_setting_unknown` | as for the `PATCH` |
+| `409` | `server_setting_not_editable`, `server_setting_pinned` | as for the `PATCH` |
+| `503` | `quota_unavailable` | a space couldn't be measured: it can be tried again |
+
+The measuring reads each space's usage, which the knowledge base keeps as it commits; on a server
+that was just started it measures the spaces it hasn't yet. The agent's tools and the MCP endpoint
+have no tool for it.
+
+### `GET /api/workspaces/{workspace}/server-settings/sso-providers`
+
+The server's operator only, with a browser session, as the other server-settings routes. The single sign-on providers the
+operator saved ([sso.md](sso.md#providers-saved-by-the-operator)); a provider in the host's providers file is not here.
+
+```json
+{"providers": [{"id": "authentik", "name": "Authentik", "issuer": "https://auth.example.com/application/o/taskto/",
+  "client_id": "taskto", "scopes": ["openid", "email", "profile"], "trust_email": false,
+  "client_secret": "set", "callback_url": "https://taskto.example.com/api/sso/authentik/callback", "active": false}],
+ "pinned_by": "", "public_url_set": true, "pending_restart": true}
+```
+
+`client_secret` is `set` or `unusable` (it can't be opened: the row was changed outside the screen, or the server's key changed),
+never the value. `active` is whether the running server offers the provider; a saved change waits for a restart, and
+`pending_restart` says so (it also covers a removed provider, a replaced secret and a change of the public URL the callbacks are built from). `pinned_by` is `flag`, `env`, `file`
+or `host` when the host names a providers file, or sets the flag or the config line to an empty value (an empty variable is no setting): the host's file is used, the rows do nothing and
+`PUT` and `DELETE` answer `409 server_setting_pinned`.
+
+### `PUT /api/workspaces/{workspace}/server-settings/sso-providers/{id}`
+
+Saves one provider, as a guarded change: the body also carries the operator's `password` (and `code`, with two-factor login), checked in
+the write like [the network settings'](#patch-apiworkspacesworkspaceserver-settings); an access token is `token_refused`, an operator with no
+password `reauth_unavailable`.
+
+```json
+{"name": "Authentik", "issuer": "https://auth.example.com/application/o/taskto/", "client_id": "taskto",
+ "client_secret": "…", "scopes": ["openid", "email"], "trust_email": false, "password": "…"}
+```
+
+Only these members are accepted, in a body of at most 64 KiB (`400 invalid_json` otherwise): there is no way to name a file or a variable for the secret, nor the providers file's path.
+`client_secret` is the literal secret, 1 to 1024 bytes without a line break or NUL (`400 server_setting_invalid` `secret_unusable`); it may be left out only when the provider exists, its secret opens,
+and its `issuer` and `client_id` are unchanged: otherwise `400 server_setting_invalid` `secret_required`. The rest follows the providers file's checks
+(`rejected`; the issuer must be `https` here), and here the `id` starts with a letter or a digit, and the `issuer` and `client_id` are at most 512 characters each (`rejected`).
+At most 16 providers (`too_big`), and the effective `public_url` must be set (`public_url`).
+A removal or change that would leave passwords off with no provider that opens is `last_provider` or `combination`. Replies with the list above.
+
+### `DELETE /api/workspaces/{workspace}/server-settings/sso-providers/{id}`
+
+The same access, with the body `{"password": "…", "code": "…"}` (at most 64 KiB, `400 invalid_json` beyond it). `404 server_setting_unknown` when there is no such provider. Replies with the list.
+Each saved or removed provider is one [audit event](audit.md) (`sso_provider_saved`, `sso_provider_removed`) in the write's transaction.
 
 ### `GET /api/workspaces/{workspace}/updates`
 
@@ -7425,7 +7567,7 @@ server with more than one user, the status says why, and the other routes answer
   never asked, and a computer that is offline (`browser_node_offline`), removed (`browser_node_gone`), no
   longer serving the conversation's workspace (`node_workspace_removed`) or no longer the person's choice
   never falls back to them (this holds once the server is given the paired-computer service; without it a saved choice reads as the server). The status contacts a computer only when it is online, once, and gives each
-  browser's `reason` (`no_chrome` or `no_display`, only for an unavailable browser; the status is
+  browser's `reason` (`no_chrome` or `no_display`, only for an unavailable browser; a `no_chrome` may carry a `detail`, one word of a closed list that says why the node's search for a Chrome failed: `not_found`, `not_absolute`, `not_a_program`, `writable`, `foreign_owner`, `in_working_directory` or `unreadable`, never a path or text from the computer, and the web app translates each; the status is
   `enabled: false` with `reason_code` `browser_no_display` or `browser_not_installed` when neither works).
   The live view answers `409 browser_on_computer` before anything else is done. When the server's own
   `-browser` is off the operator's switch comes first and they answer `browser_off`. The choice is read

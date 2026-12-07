@@ -35,7 +35,7 @@ var plannerSeed = []Row{
 
 func TestPlannerGoldens(t *testing.T) {
 	def := planner(t)
-	golden(t, "planner.surface.json", Surface(surfaceID, def, plannerSeed))
+	golden(t, "planner.surface.json", Surface(surfaceID, def, plannerSeed, utcCalendar()))
 	golden(t, "planner.open-new.json", Opened(surfaceID, "new", map[string]any{}))
 	golden(t, "planner.open-detail.json", Opened(surfaceID, "detail", item(def, plannerSeed[1])))
 	golden(t, "planner.open-tasks.json", Opened(surfaceID, "tasks", map[string]any{}))
@@ -82,8 +82,8 @@ func TestVersionOneDefinitionsAreReadUnchanged(t *testing.T) {
 	if err != nil || checked.DefinitionVersion != 1 {
 		t.Fatalf("a version 1 definition: %+v, %v", checked.DefinitionVersion, err)
 	}
-	a, _ := json.Marshal(Surface(surfaceID, def, seed))
-	b, _ := json.Marshal(Surface(surfaceID, checked, seed))
+	a, _ := json.Marshal(Surface(surfaceID, def, seed, utcCalendar()))
+	b, _ := json.Marshal(Surface(surfaceID, checked, seed, utcCalendar()))
 	if string(a) != string(b) {
 		t.Fatal("a version 1 definition draws a different surface")
 	}
@@ -314,7 +314,7 @@ func TestPlanNavigate(t *testing.T) {
 
 func TestAnswersKeepTheScreenAndTheForm(t *testing.T) {
 	def := planner(t)
-	msgs := Refreshed(surfaceID, def, plannerSeed, false)
+	msgs := Refreshed(surfaceID, def, plannerSeed, false, utcCalendar())
 	raw, _ := json.Marshal(msgs)
 	for _, own := range []string{`"path":"/"`, `"path":"/screen"`, `"path":"/record"`, `"path":"/draft"`} {
 		if strings.Contains(string(raw), own) {
@@ -327,10 +327,10 @@ func TestAnswersKeepTheScreenAndTheForm(t *testing.T) {
 	if !strings.Contains(string(raw), `"value":"1"`) {
 		t.Fatalf("open = %s", raw)
 	}
-	if raw, _ := json.Marshal(Refreshed(surfaceID, def, plannerSeed, true)); !strings.Contains(string(raw), `"path":"/draft"`) {
+	if raw, _ := json.Marshal(Refreshed(surfaceID, def, plannerSeed, true, utcCalendar())); !strings.Contains(string(raw), `"path":"/draft"`) {
 		t.Fatal("an insert doesn't clear the form")
 	}
-	if got := Refreshed(surfaceID, example(t), seed, false); len(got) != 1 || got[0]["updateDataModel"].(map[string]any)["path"] != "/" {
+	if got := Refreshed(surfaceID, example(t), seed, false, utcCalendar()); len(got) != 1 || got[0]["updateDataModel"].(map[string]any)["path"] != "/" {
 		t.Fatalf("a single-screen answer = %v", got)
 	}
 }

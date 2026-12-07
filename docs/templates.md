@@ -299,8 +299,8 @@ Apps from a signed gallery can also be installed as independent drafts; see [gal
 
 ### Team tasks
 
-A shared Kanban tracks tasks by status, with an owner name, due date, priority and notes. Members can work on every task. The board and Home widget show open tasks and those due today; today means the current UTC day. For dedicated team boards with assigned members, see [Boards](architecture.md).
+A shared Kanban tracks tasks by status, with an owner name, due date, priority and notes. Members can work on every task. The board and Home widget show open tasks and those due today; today is the viewer's current day, in the time zone their browser reports (UTC when it reports none). For dedicated team boards with assigned members, see [Boards](architecture.md).
 
 ### Daily report
 
-Members can read everyone's reports and create and edit their own. Each report records a date, name, completed work, next steps, blockers and an optional mood. The report list, count and Home screen widget show the current UTC day. The chart shows the last 14 days. In a private space, only its owner has access.
+Members can read everyone's reports and create and edit their own. Each report records a date, name, completed work, next steps, blockers and an optional mood. The report list, count and Home screen widget show the viewer's current day (their browser's time zone; UTC when it reports none). The chart shows the last 14 days, ending today. In a private space, only its owner has access.

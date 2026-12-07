@@ -12,6 +12,20 @@ import './Browser.css'
 import { useComputers, whereOf } from './computers'
 import { LiveView } from './LiveView'
 import type { RFBConstructor } from './novnc'
+import { useNodeList } from './useNodeList'
+
+const CHROME_WHY = [
+  'not_absolute',
+  'not_a_program',
+  'writable',
+  'foreign_owner',
+  'in_working_directory',
+  'unreadable',
+] as const
+
+type ChromeWhy = (typeof CHROME_WHY)[number]
+
+const chromeWhyOf = (detail: string | undefined): ChromeWhy | undefined => CHROME_WHY.find((why) => why === detail)
 
 export function BrowserPanel({
   status,
@@ -40,12 +54,14 @@ export function BrowserPanel({
   const [error, setError] = useState<string | null>(null)
   const st = status.data
   const computers = useComputers()
+  const nodes = useNodeList(computers && Boolean(st?.location || st?.route))
   const where = whereOf(status, computers)
   const personal = st?.browsers?.personal
   const onServer = where?.kind === 'server'
   const onComputer = where?.kind === 'computer'
   const pinnedToComputer = computers && st?.location?.kind === 'computer'
   const personalReason = onComputer ? personal?.reason : undefined
+  const chromeWhy = personalReason === 'no_chrome' ? chromeWhyOf(personal?.detail) : undefined
   const noChromeHere =
     personalReason === 'no_chrome' && (st?.enabled === true || st?.reason_code === 'browser_not_installed')
   const mayAct = !busy && !locating
@@ -85,6 +101,7 @@ export function BrowserPanel({
       {computers && st?.location && (
         <BrowserLocation
           status={st}
+          nodes={nodes}
           workspace={workspace}
           onBusy={setLocating}
           onRefresh={status.reload}
@@ -98,6 +115,7 @@ export function BrowserPanel({
       {computers && st?.route && !status.error && (!pinnedToComputer || st.route.state !== 'direct') && (
         <BrowserRoute
           route={st.route}
+          nodes={nodes}
           offOnly={pinnedToComputer}
           onBusy={setLocating}
           onRefresh={status.reload}
@@ -107,6 +125,18 @@ export function BrowserPanel({
             status.reload()
           }}
         />
+      )}
+      {computers && nodes.error && (st?.location || st?.route) && (
+        <Notice
+          tone="danger"
+          action={
+            <Button size="sm" variant="ghost" onClick={nodes.reload}>
+              {t('browser.route.retry')}
+            </Button>
+          }
+        >
+          {t('browser.route.computersFailed')}
+        </Notice>
       )}
       {computers && where === null && !status.error && (
         <p className="ui-browser-note">{t('browser.location.checking')}</p>
@@ -120,7 +150,11 @@ export function BrowserPanel({
       {st?.enabled && onComputer && personalReason === 'no_display' && (
         <p className="ui-browser-note">{codeText('browser_no_display', undefined, '')}</p>
       )}
-      {onComputer && noChromeHere && <p className="ui-browser-note">{t('browser.location.noChrome')}</p>}
+      {onComputer && noChromeHere && (
+        <p className="ui-browser-note">
+          {chromeWhy === undefined ? t('browser.location.noChrome') : t(`browser.location.noChromeWhy.${chromeWhy}`)}
+        </p>
+      )}
       {st?.enabled && !personal?.available && !personalReason && where !== null && (
         <p className="ui-browser-note">{t('browser.notInstalled')}</p>
       )}

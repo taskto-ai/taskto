@@ -14,6 +14,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/quota"
 )
 
 const (
@@ -27,7 +28,11 @@ func Routes(mux *http.ServeMux, accounts *auth.Service, s *Service) {
 	change := guarded(accounts, s.handleChange)
 	mux.Handle("GET "+path, list)
 	mux.Handle("PATCH "+path, change)
+	mux.Handle("POST "+path+"/impact", guarded(accounts, s.handleImpact))
 	mux.Handle("POST "+path+"/preview/trusted-proxies", guarded(accounts, s.handlePreviewProxies))
+	mux.Handle("GET "+path+"/sso-providers", guarded(accounts, s.handleProviders))
+	mux.Handle("PUT "+path+"/sso-providers/{id}", guarded(accounts, s.handleProviderChange(false)))
+	mux.Handle("DELETE "+path+"/sso-providers/{id}", guarded(accounts, s.handleProviderChange(true)))
 	s.accounts = accounts
 }
 
@@ -112,6 +117,9 @@ type request struct {
 	code           string
 	confirm        string
 	confirmAddress string
+	hasProof       bool
+	receipts       []Receipt
+	hasReceipts    bool
 }
 
 func decodeRequest(w http.ResponseWriter, r *http.Request) (request, bool) {
@@ -119,7 +127,7 @@ func decodeRequest(w http.ResponseWriter, r *http.Request) (request, bool) {
 	if err != nil || !utf8.Valid(data) {
 		return request{}, badBody(w)
 	}
-	top, err := exactObject(data, "changes", "password", "code", "confirm", "confirm_address")
+	top, err := exactObject(data, "changes", "password", "code", "confirm", "confirm_address", "receipts")
 	if err != nil {
 		return request{}, badBody(w)
 	}
@@ -129,7 +137,19 @@ func decodeRequest(w http.ResponseWriter, r *http.Request) (request, bool) {
 	}
 	var req request
 	for member, into := range map[string]*string{"password": &req.password, "code": &req.code, "confirm": &req.confirm, "confirm_address": &req.confirmAddress} {
-		if raw, ok := top[member]; ok && json.Unmarshal(raw, into) != nil {
+		raw, ok := top[member]
+		if !ok {
+			continue
+		}
+		req.hasProof = true
+		if json.Unmarshal(raw, into) != nil {
+			return request{}, badBody(w)
+		}
+	}
+	if raw, ok := top["receipts"]; ok {
+		req.hasReceipts = true
+		var err error
+		if req.receipts, err = decodeReceipts(raw); err != nil {
 			return request{}, badBody(w)
 		}
 	}
@@ -144,6 +164,33 @@ func decodeRequest(w http.ResponseWriter, r *http.Request) (request, bool) {
 	return req, true
 }
 
+func decodeReceipts(raw json.RawMessage) ([]Receipt, error) {
+	var entries []json.RawMessage
+	if err := json.Unmarshal(raw, &entries); err != nil || entries == nil || len(entries) > maxChanges {
+		return nil, errBadBody
+	}
+	seen := map[string]bool{}
+	out := make([]Receipt, 0, len(entries))
+	for _, e := range entries {
+		members, err := exactObject(e, "setting", "count", "receipt")
+		if err != nil || len(members) != 3 {
+			return nil, errBadBody
+		}
+		for _, m := range members {
+			if bytes.Equal(bytes.TrimSpace(m), []byte("null")) {
+				return nil, errBadBody
+			}
+		}
+		var r Receipt
+		if err := json.Unmarshal(e, &r); err != nil || r.Count < 0 || seen[r.Setting] {
+			return nil, errBadBody
+		}
+		seen[r.Setting] = true
+		out = append(out, r)
+	}
+	return out, nil
+}
+
 func badBody(w http.ResponseWriter) bool {
 	apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "the request body isn't valid")
 	return false
@@ -155,8 +202,13 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := auth.UserFrom(r.Context())
-	if !s.anyGuarded(req.changes) {
-		list, err := s.Apply(r.Context(), u.ID, req.changes)
+	guarded, err := s.anyGuarded(r.Context(), req.changes)
+	if err != nil {
+		writeFailure(w, r, err)
+		return
+	}
+	if !guarded {
+		list, err := s.ApplyReceipts(r.Context(), u.ID, req.changes, req.receipts)
 		if err != nil {
 			writeFailure(w, r, err)
 			return
@@ -173,7 +225,7 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 			<-s.apply
 		}
 	}()
-	proof := Proof{Confirm: req.confirm, ConfirmAddress: req.confirmAddress, Request: r}
+	proof := Proof{Confirm: req.confirm, ConfirmAddress: req.confirmAddress, Request: r, Receipts: req.receipts}
 	for {
 		var list List
 		var finish func()
@@ -216,15 +268,19 @@ func (s *Service) take(ctx context.Context) bool {
 	}
 }
 
-func (s *Service) anyGuarded(changes []Change) bool {
+func (s *Service) anyGuarded(ctx context.Context, changes []Change) (bool, error) {
+	configured, err := s.providersConfigured(ctx, s.db)
+	if err != nil {
+		return false, err
+	}
 	for _, c := range changes {
 		for _, d := range s.descs {
-			if d.Name == c.Name && d.Guarded {
-				return true
+			if d.Name == c.Name && guardsNow(d, configured) {
+				return true, nil
 			}
 		}
 	}
-	return false
+	return false, nil
 }
 
 func (s *Service) handlePreviewProxies(w http.ResponseWriter, r *http.Request) {
@@ -239,7 +295,7 @@ func (s *Service) handlePreviewProxies(w http.ResponseWriter, r *http.Request) {
 		badBody(w)
 		return
 	}
-	rows, err := loadRows(r.Context(), s.db)
+	rows, err := s.loadRows(r.Context(), s.db)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "server settings: previewing the proxies", "err", err)
 		apierr.Internal(w)
@@ -254,9 +310,31 @@ func (s *Service) handlePreviewProxies(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(preview)
 }
 
+func (s *Service) handleImpact(w http.ResponseWriter, r *http.Request) {
+	req, ok := decodeRequest(w, r)
+	if !ok {
+		return
+	}
+	if req.hasProof || req.hasReceipts {
+		badBody(w)
+		return
+	}
+	u, _ := auth.UserFrom(r.Context())
+	impact, err := s.Impact(r.Context(), u.ID, req.changes)
+	if err != nil {
+		writeFailure(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(impact)
+}
+
 func writeFailure(w http.ResponseWriter, r *http.Request, err error) {
 	var refused *Error
+	unavailable, isUnavailable := quota.AsAPI(err)
 	switch {
+	case isUnavailable:
+		apierr.WriteError(w, unavailable)
 	case errors.Is(err, ErrNotOperator):
 		apierr.Write(w, http.StatusForbidden, apierr.CodeOperatorOnly, "only the server's operator can do this")
 	case errors.As(err, &refused):
@@ -279,6 +357,9 @@ func writeRefusal(w http.ResponseWriter, e *Error) {
 		apierr.Write(w, http.StatusConflict, apierr.CodeServerSettingNotEditable, "the screen can't change this setting", params)
 	case KindPinned:
 		apierr.Write(w, http.StatusConflict, apierr.CodeServerSettingPinned, "the host sets this setting", params)
+	case KindReceipt:
+		params["count"] = e.Count
+		apierr.Write(w, http.StatusConflict, apierr.CodeServerSettingConfirmationRequired, "the change needs a preview that was confirmed", params)
 	case KindProof:
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeCurrentPasswordRequired, "the current password is required")
 	case KindConfirm:

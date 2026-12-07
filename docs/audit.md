@@ -62,6 +62,8 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `sso_login_succeeded` | a single sign-on login | | user | `provider` |
 | `sso_login_failed` | a refused single sign-on login | | | `provider`, `reason` |
 | `sso_identity_linked` | an identity is linked to an account | | user | `provider`, `created_account` |
+| `sso_provider_saved` | the server's operator saves a single sign-on provider (`PUT …/server-settings/sso-providers/{id}`, [sso.md](sso.md#providers-saved-by-the-operator)), after a fresh password check; none for a request refused | the setup workspace | workspace | `provider` (its id), `created`, `secret_replaced`; never the issuer, client or secret |
+| `sso_provider_removed` | the operator removes one (`DELETE …/sso-providers/{id}`) | the setup workspace | workspace | `provider` |
 | `workspace_created` | a person creates a workspace (`POST /api/workspaces`) | the new one (in its own log, not the first workspace's) | workspace | `allowed_by` (`admins` or `anyone`: the setting that let them) |
 | `workspace_updated` | an admin changes the workspace | the workspace | workspace | `fields` (`locale`, `public_links`, `nodes`, `public_form_daily_cap`), `locale`; `enabled` (public links on or off); `allowed` (paired computers allowed or off); `cap` (the forms' daily limit) |
 | `invite_created`, `invite_revoked` | an admin invites someone, or withdraws it | the invite's | invite | `email` (the full address), `role` |
@@ -236,8 +238,19 @@ then every hour, in small batches. The default is **365 days**. The operator set
 | `-audit-retention` | `TASKTO_AUDIT_RETENTION` | `audit_retention` | `365` |
 
 A number of days from 1 to 36500, or `off` to stop deleting events by age. (`off` doesn't keep
-the events of a workspace that is deleted: they go with it.) Shortening it removes the older
-events within the hour. Backups contain the log like the rest of the database.
+the events of a workspace that is deleted: they go with it.) Backups contain the log like the rest of
+the database.
+
+The server's operator can also change it through the server settings API (the Server screen shows it read-only until its preview step ships), unless the host pins it, and it applies without
+a restart. A change that makes it **shorter** (`off` is the longest) removes events at the next sweep, so
+it is refused unless it carries the receipt of a
+[preview](api.md#post-apiworkspacesworkspaceserver-settingsimpact) of that exact change, which shows how
+many events it would remove, never which; the server counts again when it saves, and a count that has
+grown since is refused. The first sweep under the shorter value removes only the events older than it at
+the moment of the save (the moment is kept until that sweep has run to its end, so a restart resumes it),
+and later sweeps use the time they run. Every batch of a sweep reads the retention in its own
+transaction, so turning it off while a sweep runs stops the next batch, and raising it to another finite value moves the next batch's cutoff back (events older than the new value are still removed). The change itself
+is an event, `server_setting_changed`, with the old and the new number.
 
 ## For code that adds an action
 
