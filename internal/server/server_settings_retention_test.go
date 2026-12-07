@@ -152,3 +152,18 @@ func TestASavedGraceIsTheOneTheNextDeletionStatusReports(t *testing.T) {
 		t.Fatalf("%d %v", code, body)
 	}
 }
+
+func TestARunningServerDatesADeletionByTheGraceSavedInTheSameDatabaseNotByAValuePublishedLater(t *testing.T) {
+	s, _ := settingsStackBound(t, nil, func([]serversettings.Descriptor) {}, true)
+	if _, err := s.db.Exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('account_deletion_days', '30', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	code, body := s.browser(s.bob.cookie, http.MethodPost, "/api/me/deletion", map[string]any{"password": fakePassword})
+	if code != http.StatusAccepted {
+		t.Fatalf("%d %v", code, body)
+	}
+	var days int
+	if err := s.db.QueryRow(`SELECT CAST(round(julianday(purge_at) - julianday(requested_at)) AS INTEGER) FROM account_deletions`).Scan(&days); err != nil || days != 30 {
+		t.Fatalf("the deletion waits %d days, %v: want the 30 saved before it was asked for", days, err)
+	}
+}

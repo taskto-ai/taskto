@@ -725,9 +725,10 @@ Every setting in the README's settings table is a flag, an environment variable 
 line. The server settings screen is where an operator sees them and, setting by setting
 as releases switch them on, changes them. **The screen, Settings → Server → Server settings, lists
 every setting; the settings the README's table marks `yes`, and the SMTP password, have an Edit button**
-(a text box, a number, a size, a choice or a switch, by the kind of setting), except trusted proxies,
-which waits for the screen's preview of what a change would do and is shown read-only until then,
-and the rest answer `server_setting_not_editable`.
+(a text box, a number, a size, a choice or a switch, by the kind of setting), except trusted proxies
+and the three retentions (`audit_retention`, `app_deleted_retention`, `account_deletion_days`), which wait
+for the screen's preview of what a change would do and are shown read-only until then (the API saves them
+already, with the receipt of a preview for a shorter one), and the rest answer `server_setting_not_editable`.
 The route that saves a value is
 [`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings).
 Only the server's operator (an admin of the
