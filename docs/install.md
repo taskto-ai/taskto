@@ -796,8 +796,8 @@ many audit events and deleted app records the next cleanup would remove, and tha
 server counts again when it saves and refuses a receipt for another change, another operator, a value that
 changed since, or a count that has grown. A raise needs none. The first cleanup after a lowering removes
 only what was past the new value at the moment of the save, so what ages past it later waits for the next
-one; every cleanup batch reads the saved value in its own transaction, so a raise saved meanwhile stops the
-next batch. A host that pins a finite retention is swept at its own value, never at the bound of a screen lowering saved before. A saved retention that passes on its own stays in effect when another saved value breaks the combination, so it never turns on later without its preview. A pass that stops before it reaches the saved moment (its clock earlier than the save) leaves the bound for the next one. A deletion asked for takes its grace from the write that stores its date, not from a value set after a save.
+one; every cleanup batch reads the saved value in its own transaction, so `off` saved meanwhile stops the
+next batch and a raise to another finite value moves its cutoff back (what is older than the new value is still removed). A host that pins a finite retention is swept at its own value, never at the bound of a screen lowering saved before. A saved retention that passes on its own stays in effect when another saved value breaks the combination, so it never turns on later without its preview. A pass that stops before it reaches the saved moment (its clock earlier than the save) leaves the bound for the next one. A deletion asked for takes its grace from the write that stores its date, not from a value set after a save.
 
 **A change waits for a restart** unless the setting says otherwise. The screen marks a setting
 whose saved value is not the one the running server uses until the server starts again, and a

@@ -6511,7 +6511,7 @@ The cleanup after a shorter `audit_retention` or `app_deleted_retention` is boun
 the write records the moment it was saved, and the first cleanup removes only what was older than the new
 value at that moment, so what ages past it afterwards is not in it, and a restart before it ends resumes
 with the same bound; a pass whose own time is earlier than the save leaves the bound for the next one. A host that pins a finite retention is swept at its own value, never at a bound saved before. Later cleanups use the time they run. Every batch of a cleanup reads the retention
-in its own transaction, so a raise or `off` saved meanwhile stops the next batch. A receipt member that is `null` is `400 invalid_json`, as a missing one is. A deletion asked for reads `account_deletion_days` in the write that stores its date.
+in its own transaction, so `off` saved meanwhile stops the next batch and a raise to another finite value moves its cutoff back (what is older than the new value is still removed). A receipt member that is `null` is `400 invalid_json`, as a missing one is. A deletion asked for reads `account_deletion_days` in the write that stores its date.
 
 The reply is `200` and the same `{"settings": [...]}` as the `GET`, as it stands in the write's own
 transaction, so a secret is `set` or `not set`, a saved value has the source `screen` and a setting that

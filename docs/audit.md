@@ -249,7 +249,7 @@ many events it would remove, never which; the server counts again when it saves,
 grown since is refused. The first sweep under the shorter value removes only the events older than it at
 the moment of the save (the moment is kept until that sweep has run to its end, so a restart resumes it),
 and later sweeps use the time they run. Every batch of a sweep reads the retention in its own
-transaction, so raising it or turning it off while a sweep runs stops the next batch. The change itself
+transaction, so turning it off while a sweep runs stops the next batch, and raising it to another finite value moves the next batch's cutoff back (events older than the new value are still removed). The change itself
 is an event, `server_setting_changed`, with the old and the new number.
 
 ## For code that adds an action
