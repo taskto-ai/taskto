@@ -1471,6 +1471,7 @@
     "server_setting_pinned": "The host sets this value (a flag, an environment variable or the config file), so the screen can't change it.",
     "server_setting_invalid": "That value isn't accepted: the server would not start with it. Nothing was saved.",
     "server_setting_confirmation": "This change needs the confirmation the screen asks for: the phrase to type, or the address the server would read. Nothing was saved.",
+    "server_setting_confirmation_required": "This change shortens how long records are kept, so it needs the preview the screen shows first. What would be removed has changed or the preview is out of date: look at it again. Nothing was saved.",
     "integration_connection_not_found": "This connection doesn't exist.",
     "files_not_connected": "Connect your Google Drive account first.",
     "files_item_not_found": "The file was not found.",

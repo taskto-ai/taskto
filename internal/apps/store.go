@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/paylink"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -166,6 +167,7 @@ type Service struct {
 	thumbs           chan struct{}
 	quota            *quota.Service
 	deletedRetention time.Duration
+	retentionPolicy  retention.Policy
 	budget           *tokenBudget
 	sched            *schedule.Service
 	agentTurns       atomic.Pointer[AgentTurns]

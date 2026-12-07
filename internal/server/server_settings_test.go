@@ -80,6 +80,7 @@ func settingsStackMeasured(t *testing.T, args []string, mutate func([]serversett
 			consumers := serversettings.Consumers{Quota: o.Quota}
 			if bindAccounts {
 				consumers.Accounts = accounts
+				consumers.Grace = accounts
 			}
 			svc.BindLive(consumers)
 		}
