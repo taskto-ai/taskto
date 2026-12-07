@@ -210,6 +210,28 @@ test.each(refusals)(
   },
 )
 
+const tooLong: Put = (call) =>
+  new TextEncoder().encode(decodeURIComponent(call.path.slice(call.path.lastIndexOf('/') + 1))).length > 255
+    ? { status: 400, body: { error: 'x', code: 'doc_name_too_long', params: { max: 255 } } }
+    : created(call, 0)
+
+test.each([
+  ['Portuguese with accents', `${'relatório de avaliação do coração '.repeat(10)}.pdf`],
+  ['Japanese', `${'日本語のファイル名です'.repeat(20)}.pdf`],
+  ['ending in emoji', `${'a'.repeat(300)}🎉.pdf`],
+])('a 300-byte name in %s is uploaded under a name the server accepts', async (_label, name) => {
+  const { calls, container } = setup({ put: tooLong })
+  await ready()
+  expect(new TextEncoder().encode(name).length).toBeGreaterThan(300)
+  choose(container, pdf(name))
+
+  await waitFor(() => expect(status()).toContain('ready'))
+  expect(puts(calls)).toHaveLength(1)
+  const saved = decodeURIComponent(puts(calls)[0].path.slice(puts(calls)[0].path.lastIndexOf('/') + 1))
+  expect(new TextEncoder().encode(saved).length).toBeLessThanOrEqual(255)
+  expect(saved.endsWith('.pdf')).toBe(true)
+})
+
 test('a name that is taken that day is saved with a number, and never replaces', async () => {
   const { calls, container } = setup({
     put: (c, n) =>

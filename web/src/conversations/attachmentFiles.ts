@@ -2,7 +2,7 @@ export const MAX_ATTACHMENTS = 10
 export const MAX_NAME_TRIES = 20
 
 const FOLDER = 'attachments'
-const NAME_LIMIT = 120
+const NAME_LIMIT = 255
 const RESERVED = /^(?:\.|\.\.|\.git|\.taskto|\.gitmodules|taskto~1|git~1)$/i
 const FILES_HEADER = "Attached files (in the user's knowledge base):"
 
@@ -23,6 +23,36 @@ function extensionOf(name: string): { stem: string; ext: string } {
     : { stem: name, ext: '' }
 }
 
+const encoder = new TextEncoder()
+const segmenter =
+  typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+
+function byteLength(text: string): number {
+  return encoder.encode(text).length
+}
+
+function characters(text: string): string[] {
+  return segmenter ? Array.from(segmenter.segment(text), (part) => part.segment) : Array.from(text)
+}
+
+function truncated(text: string, budget: number): string {
+  let used = 0
+  let kept = ''
+  for (const character of characters(text)) {
+    used += byteLength(character)
+    if (used > budget) break
+    kept += character
+  }
+  return kept
+}
+
+function fitted(name: string, suffix: string): string {
+  const { stem, ext } = extensionOf(name)
+  const room = NAME_LIMIT - byteLength(suffix) - byteLength(ext)
+  if (room < 1) return truncated(name + suffix, NAME_LIMIT)
+  return truncated(stem, room) + suffix + ext
+}
+
 export function cleanName(name: string): string {
   const flat = Array.from(name.normalize('NFC'))
     .map((ch) => (ch === '/' || ch === '\\' || ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? '_' : ch))
@@ -32,15 +62,12 @@ export function cleanName(name: string): string {
     const rest = flat.replace(/^\.+/, '')
     return rest === '' ? 'file' : `file-${rest}`
   }
-  if (flat.length <= NAME_LIMIT) return flat
-  const { stem, ext } = extensionOf(flat)
-  return stem.slice(0, NAME_LIMIT - ext.length) + ext
+  return fitted(flat, '')
 }
 
 export function numbered(name: string, n: number): string {
   if (n <= 1) return name
-  const { stem, ext } = extensionOf(name)
-  return `${stem} (${n})${ext}`
+  return fitted(name, ` (${n})`)
 }
 
 const IMAGE_EXTENSIONS: Record<string, string> = {

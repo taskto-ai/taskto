@@ -30,10 +30,55 @@ test.each([
   expect(cleanName(name)).toBe(clean)
 })
 
-test('a long name is cut to its limit and keeps its extension', () => {
-  const clean = cleanName(`${'a'.repeat(300)}.pdf`)
-  expect(clean).toHaveLength(120)
-  expect(clean.endsWith('.pdf')).toBe(true)
+const bytes = (text: string) => new TextEncoder().encode(text).length
+const letters = (text: string) => Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text))
+
+const longNames = [
+  ['Portuguese with accents', `${'relatório de avaliação do coração '.repeat(10)}.pdf`, '.pdf'],
+  ['Japanese', `${'日本語のファイル名です'.repeat(20)}.docx`, '.docx'],
+  ['emoji before the extension', `${'🎉'.repeat(80)}.png`, '.png'],
+  ['family emoji before the extension', `${'👨‍👩‍👧‍👦'.repeat(20)}.txt`, '.txt'],
+  ['ending in emoji', 'a'.repeat(253) + '🎉🎉🎉', ''],
+  ['ending in emoji, no room for another', '🎉'.repeat(75), ''],
+] as const
+
+test.each(longNames)('a long name in %s is at most 255 bytes, whole and with its extension', (_label, name, ext) => {
+  expect(bytes(name)).toBeGreaterThan(255)
+  const clean = cleanName(name)
+  expect(bytes(clean)).toBeLessThanOrEqual(255)
+  expect(bytes(clean)).toBeGreaterThan(255 - 30)
+  expect(clean.endsWith(ext)).toBe(true)
+  expect(clean).not.toContain('�')
+  expect(new TextDecoder().decode(new TextEncoder().encode(clean))).toBe(clean)
+  const kept = letters(clean.slice(0, clean.length - ext.length)).map((part) => part.segment)
+  expect(
+    letters(name)
+      .map((part) => part.segment)
+      .slice(0, kept.length),
+  ).toEqual(kept)
+})
+
+test('a name already within 255 bytes is left as it is, even when it has more than 120 characters', () => {
+  const name = `${'ã'.repeat(60)}${'b'.repeat(100)}.pdf`
+  expect(bytes(name)).toBeLessThanOrEqual(255)
+  expect(name.length).toBeGreaterThan(120)
+  expect(cleanName(name)).toBe(name)
+})
+
+test('a name is never cut inside an emoji sequence', () => {
+  const family = '👨‍👩‍👧‍👦'
+  const clean = cleanName(family.repeat(20))
+  expect(clean).toBe(family.repeat(clean.length / family.length))
+  expect(bytes(clean)).toBeLessThanOrEqual(255)
+})
+
+test('a number added to a long name still leaves at most 255 bytes and the extension', () => {
+  for (const [, name, ext] of longNames) {
+    const taken = numbered(cleanName(name), 20)
+    expect(bytes(taken)).toBeLessThanOrEqual(255)
+    expect(taken.endsWith(ext)).toBe(true)
+    if (ext !== '') expect(taken.endsWith(` (20)${ext}`)).toBe(true)
+  }
 })
 
 test('a taken name gets a number before its extension', () => {
