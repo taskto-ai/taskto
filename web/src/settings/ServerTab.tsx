@@ -49,6 +49,7 @@ export function ServerTab({ workspace }: { workspace: number }) {
   const [note, setNote] = useState<Note | null>(null)
   const [polled, setPolled] = useState<Polled | null>(null)
   const [watching, setWatching] = useState(false)
+  const generation = useRef(0)
   const fresh = saved?.workspace === workspace ? saved : null
   const loaded = fresh ? fresh.list.settings : settings.data === 'forbidden' ? undefined : settings.data?.settings
   const models = polled?.workspace === workspace ? polled.models : undefined
@@ -56,13 +57,14 @@ export function ServerTab({ workspace }: { workspace: number }) {
   useModelRefresh({
     workspace,
     on: watching || (list !== undefined && isDownloading(list)),
-    saves: fresh?.count ?? 0,
+    generation,
     onRefreshed: (answer) => {
       setPolled(answer)
       setWatching(false)
     },
   })
   const onSaved = (answer: ServerSettings, item: ServerSetting | undefined) => {
+    generation.current += 1
     setSaved((was) => ({ workspace, list: answer, count: (was?.count ?? 0) + 1 }))
     setNote(item ? { name: item.name, restart: item.pending_restart } : null)
     setPolled(null)

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { LocalmodelInfo, ServerSetting } from '../api'
 import { setPreferences } from '../i18n'
 import { beginSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
+import { useModelRefresh } from './ServerModels'
 import { ServerTab } from './ServerTab'
 
 const get = 'GET /api/workspaces/1/server-settings'
@@ -478,4 +479,30 @@ test('another workspace shows its own models, never the refresh of the one befor
   watch.disconnect()
   expect(mixed).toBe(false)
   expect(screen.queryByRole('progressbar')).toBeNull()
+})
+
+test('an answer asked before a save that lands before the screen draws again is dropped', async () => {
+  let release: (value: unknown) => void = () => {}
+  const generation = { current: 0 }
+  const refreshed = vi.fn()
+  fakeFetch({
+    [get]: () =>
+      new Promise((resolve) => {
+        release = resolve
+      }) as never,
+  })
+  renderHook(() => useModelRefresh({ workspace: 1, on: true, generation, onRefreshed: refreshed }))
+  await pass(3_100)
+  generation.current += 1
+  release({ body: { settings: [dictation([model('parakeet-v3', 'ready')])] } })
+  await pass(0)
+  expect(refreshed).not.toHaveBeenCalled()
+})
+
+test('an answer asked after the last save is applied', async () => {
+  const refreshed = vi.fn()
+  fakeFetch({ [get]: { body: { settings: [dictation([model('parakeet-v3', 'downloading', { progress: 0.2 })])] } } })
+  renderHook(() => useModelRefresh({ workspace: 1, on: true, generation: { current: 4 }, onRefreshed: refreshed }))
+  await pass(3_100)
+  expect(refreshed).toHaveBeenCalledTimes(1)
 })

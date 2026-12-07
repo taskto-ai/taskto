@@ -133,26 +133,26 @@ export type Polled = { workspace: number; models: Record<string, LocalmodelInfo[
 export function useModelRefresh({
   workspace,
   on,
-  saves,
+  generation,
   onRefreshed,
 }: {
   workspace: number
   on: boolean
-  saves: number
+  generation: { readonly current: number }
   onRefreshed: (polled: Polled) => void
 }) {
-  const latest = useRef({ saves, onRefreshed })
-  latest.current = { saves, onRefreshed }
+  const latest = useRef({ onRefreshed, generation })
+  latest.current = { onRefreshed, generation }
   useEffect(() => {
     if (!on) return
     return pollSources({
       seconds: MODEL_REFRESH_SECONDS,
       load: async () => [
-        { at: latest.current.saves, answer: await api<ServerSettings>(serverSettingsPath(workspace)) },
+        { at: latest.current.generation.current, answer: await api<ServerSettings>(serverSettingsPath(workspace)) },
       ],
       apply: (messages) => {
         const message = messages[0] as { at: number; answer: ServerSettings }
-        if (message.at !== latest.current.saves) return
+        if (message.at !== latest.current.generation.current) return
         const models: Record<string, LocalmodelInfo[]> = {}
         for (const s of message.answer.settings) if (s.models) models[s.name] = s.models
         latest.current.onRefreshed({ workspace, models })
