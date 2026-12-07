@@ -153,6 +153,7 @@ type State struct {
 	StopsAt   *time.Time `json:"stops_at,omitempty"`
 	Tabs      []Tab      `json:"tabs,omitempty"`
 	Reason    string     `json:"reason,omitempty"`
+	Detail    string     `json:"detail,omitempty"`
 }
 
 func (m *Manager) Availability(context.Context) map[Kind]bool {

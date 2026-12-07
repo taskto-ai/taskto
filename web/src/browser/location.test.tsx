@@ -491,13 +491,16 @@ test('the nodes list names the login that asked', async () => {
   expect(calls.find((c) => c.path === '/api/me/nodes')?.headers[EXPECTED_USER_HEADER.toLowerCase()]).toBe('1')
 })
 
-test('a nodes list that answers after the login changed offers nothing', async () => {
+test('a nodes list that answers after the login changed is not used, and is asked for again', async () => {
   let release: () => void = () => {}
   const held = new Promise<void>((resolve) => {
     release = resolve
   })
-  fakeFetch({
+  let asked = 0
+  const calls = fakeFetch({
     'GET /api/me/nodes': async () => {
+      asked += 1
+      if (asked > 1) return { body: { nodes: [node(3, 'Fresh PC')], workspaces_off: [] } }
       await held
       return { body: { nodes: NODES, workspaces_off: [] } }
     },
@@ -511,7 +514,13 @@ test('a nodes list that answers after the login changed offers nothing', async (
   await act(async () => {
     await held
   })
-  expect(within(selector()).getAllByRole('option')).toHaveLength(1)
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(2))
+  expect(
+    within(selector())
+      .getAllByRole('option')
+      .map((o) => o.textContent),
+  ).toEqual(['This server', 'Fresh PC'])
+  expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(2)
 })
 
 const help = { reason: 'login', message: '<b>Sign in</b> **now**' }
@@ -764,6 +773,28 @@ test('no Chrome on a computer is never reported as a server fault, even with bot
   expect(await screen.findByText(/Chrome or Chromium isn't installed on that computer/)).toBeTruthy()
   expect(screen.queryByText(/isn't installed on this server/)).toBeNull()
 })
+
+test('a computer that refused its Chrome says why, and a detail outside the closed list says nothing more', async () => {
+  fakeFetch(nodesRoute())
+  const refused = (detail: string) => ({ available: false, running: false, live: false, reason: 'no_chrome', detail })
+  const view = mount(status(ON(2, 'Studio Mac'), refused('writable')))
+  expect(await screen.findByText(/other users on that computer can change it/)).toBeTruthy()
+  expect(screen.queryByText(/isn't installed on that computer/)).toBeNull()
+  view.unmount()
+  mount(status(ON(2, 'Studio Mac'), refused('/home/person/chromium is broken')))
+  expect(await screen.findByText(/Chrome or Chromium isn't installed on that computer/)).toBeTruthy()
+  expect(screen.queryByText(/broken/)).toBeNull()
+})
+
+test.each(Object.entries(en.browser.location.noChromeWhy))(
+  'a refused Chrome with the detail %s says its own words',
+  async (detail, words) => {
+    fakeFetch(nodesRoute())
+    mount(status(ON(2, 'Studio Mac'), { available: false, running: false, live: false, reason: 'no_chrome', detail }))
+    expect(await screen.findByText(words)).toBeTruthy()
+    expect(screen.queryByText(/isn't installed on that computer/)).toBeNull()
+  },
+)
 
 test('two computers with the same name are two places for a pending help card', async () => {
   const { whereOf } = await import('./computers')

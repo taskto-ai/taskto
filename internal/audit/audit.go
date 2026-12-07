@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"taskto.ai/taskto/internal/retention"
 )
 
 type Event struct {
@@ -245,34 +247,56 @@ const DefaultRetention = 365 * 24 * time.Hour
 
 const pruneBatch = 5000
 
-func Prune(ctx context.Context, db *sql.DB, cutoff time.Time) (int64, error) {
-	at := cutoff.UTC().Format("2006-01-02T15:04:05.000Z")
+func CountBefore(ctx context.Context, q retention.Counter, cutoff time.Time) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM audit_events WHERE at < ?`, retention.Stamp(cutoff)).Scan(&n)
+	return n, err
+}
+
+func Sweep(ctx context.Context, db *sql.DB, policy retention.Policy, now time.Time) (int64, error) {
 	var total int64
 	for {
-		res, err := db.ExecContext(ctx, `DELETE FROM audit_events WHERE id IN
-			(SELECT id FROM audit_events WHERE at < ? LIMIT ?)`, at, pruneBatch)
-		if err != nil {
-			return total, err
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return total, err
-		}
+		n, done, err := sweepBatch(ctx, db, policy, now)
 		total += n
-		if n < pruneBatch {
-			return total, nil
+		if err != nil || done {
+			return total, err
 		}
 	}
 }
 
-func Retain(ctx context.Context, db *sql.DB, keep, every time.Duration) {
-	if keep <= 0 {
-		return
+func sweepBatch(ctx context.Context, db *sql.DB, policy retention.Policy, now time.Time) (int64, bool, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, err
 	}
+	defer func() { _ = tx.Rollback() }()
+	decision, err := policy(ctx, tx)
+	if err != nil || decision.Off() {
+		return 0, true, err
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM audit_events WHERE id IN
+		(SELECT id FROM audit_events WHERE at < ? LIMIT ?)`, retention.Stamp(decision.Cutoff(now)), pruneBatch)
+	if err != nil {
+		return 0, false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, false, err
+	}
+	done := n < pruneBatch
+	if done {
+		if err := decision.End(ctx, tx, now); err != nil {
+			return 0, false, err
+		}
+	}
+	return n, done, tx.Commit()
+}
+
+func Retain(ctx context.Context, db *sql.DB, policy retention.Policy, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		switch n, err := Prune(ctx, db, time.Now().Add(-keep)); {
+		switch n, err := Sweep(ctx, db, policy, time.Now()); {
 		case err != nil && ctx.Err() == nil:
 			slog.Warn("audit: removing old events", "err", err)
 		case n > 0:

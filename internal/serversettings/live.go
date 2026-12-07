@@ -2,11 +2,13 @@ package serversettings
 
 import (
 	"context"
+	"time"
 
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/localmodel"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/retention"
 )
 
 type Consumers struct {
@@ -16,6 +18,10 @@ type Consumers struct {
 	Accounts      interface{ SetWorkspaceCreation(string) }
 	Dictation     localmodel.Selector
 	Speech        localmodel.Selector
+	Grace         interface {
+		SetAccountDeletionGrace(time.Duration)
+		SetAccountDeletionGraceReader(retention.GraceReader)
+	}
 }
 
 func (s *Service) BindLive(c Consumers) {
@@ -28,6 +34,9 @@ func (s *Service) BindLive(c Consumers) {
 		s.selectors["speech_local"] = c.Speech
 	}
 	s.mu.Unlock()
+	if c.Grace != nil {
+		c.Grace.SetAccountDeletionGraceReader(s.GraceReader())
+	}
 	s.subscribe(func(cfg config.Config, saved map[string]bool) {
 		if c.Knowledge != nil {
 			c.Knowledge.SetLimits(knowledge.Options{
@@ -55,6 +64,9 @@ func (s *Service) BindLive(c Consumers) {
 			if saved["speech_local"] {
 				c.Speech.WarmLocal()
 			}
+		}
+		if c.Grace != nil {
+			c.Grace.SetAccountDeletionGrace(retentionRules[2].keep(cfg))
 		}
 	})
 }

@@ -349,8 +349,7 @@ func TestAnInterruptedSweepLeavesNothingDanglingAndTheNextFinishes(t *testing.T)
 		t.Fatalf("a stopped sweep removed %d records: %v", n, err)
 	}
 
-	cutoff := w.e.s.stamp(w.e.s.clock().Add(-w.e.s.DeletedRetention()))
-	if n, err := w.e.s.purgeBatch(context.Background(), cutoff); err != nil || n != retentionBatch {
+	if n, _, err := w.e.s.purgeBatch(context.Background(), w.e.s.policy(), w.e.s.clock()); err != nil || n != retentionBatch {
 		t.Fatalf("a batch removed %d records: %v", n, err)
 	}
 	dangling()

@@ -276,9 +276,7 @@ func TestAnExpensePhotoIsPrivateToItsOwner(t *testing.T) {
 
 func TestTheMonthlySumCountsTheCurrentMonthOnly(t *testing.T) {
 	w := newWorld(t)
-	was := currentMonth
-	currentMonth = func() string { return "2026-11" }
-	t.Cleanup(func() { currentMonth = was })
+	pinClock(t, time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC))
 	s := w.alicePrivate
 	a := w.publish(w.alice, s, w.mustInstall(w.alice, s, "expense-tracker", nil))
 	for _, e := range []struct {
@@ -681,9 +679,7 @@ func TestOnlyAnAdministratorKeepsTheRightToManageRoles(t *testing.T) {
 
 func TestAMonthlySumIgnoresValuesThatAreNotDates(t *testing.T) {
 	w := newWorld(t)
-	was := currentMonth
-	currentMonth = func() string { return "2026-11" }
-	t.Cleanup(func() { currentMonth = was })
+	pinClock(t, time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC))
 	s := w.alicePrivate
 	a := w.publish(w.alice, s, w.mustInstall(w.alice, s, "expense-tracker", nil))
 	expect(t, w.alice.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "add_expense", map[string]any{
@@ -1231,15 +1227,13 @@ func TestRemindersAreEachPersonsOwn(t *testing.T) {
 }
 
 func TestADayOfSummaryCountsTodayOnly(t *testing.T) {
-	was := currentDay
-	currentDay = func() string { return "2026-11-23" }
-	t.Cleanup(func() { currentDay = was })
+	pinClock(t, time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC))
 	c := Collection{Fields: []Field{{Name: "day", Type: TypeDate}, {Name: "amount", Type: TypeNumber}}}
 	rows := []Row{{Data: map[string]any{"day": "2026-11-23", "amount": 3.0}}, {Data: map[string]any{"day": "2026-11-22", "amount": 4.0}}, {Data: map[string]any{"day": "bad", "amount": 5.0}}}
-	if got := summarize(Summary{Kind: "count", DayOf: "day"}, c, rows); got != "1" {
+	if got := summarize(Summary{Kind: "count", DayOf: "day"}, c, rows, utcCalendar()); got != "1" {
 		t.Fatalf("count = %s", got)
 	}
-	if got := summarize(Summary{Kind: "sum", Field: "amount", DayOf: "day"}, c, rows); got != "3.00" {
+	if got := summarize(Summary{Kind: "sum", Field: "amount", DayOf: "day"}, c, rows, utcCalendar()); got != "3.00" {
 		t.Fatalf("sum = %s", got)
 	}
 	d := example(t)
@@ -1269,9 +1263,7 @@ func TestDayOfAndMonthOfTogetherAreRefused(t *testing.T) {
 
 func TestTeamTasksMoveOnTheBoard(t *testing.T) {
 	w := newWorld(t)
-	old := currentDay
-	currentDay = func() string { return "2026-11-30" }
-	t.Cleanup(func() { currentDay = old })
+	pinClock(t, time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC))
 	s := w.crew()
 	a := w.publish(w.alice, s, w.mustInstall(w.alice, s, "team-tasks", nil))
 	for _, v := range []map[string]any{{"title": "Today", "status": "todo", "due_on": "2026-11-30"}, {"title": "Later", "status": "doing", "due_on": "2026-12-01"}} {
@@ -1293,10 +1285,7 @@ func TestTeamTasksMoveOnTheBoard(t *testing.T) {
 
 func TestDailyReportsAreReadByAllAndEditedByTheirAuthor(t *testing.T) {
 	w := newWorld(t)
-	oldDay, oldSeries := currentDay, seriesNow
-	currentDay = func() string { return "2026-11-30" }
-	seriesNow = func() time.Time { return time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC) }
-	t.Cleanup(func() { currentDay, seriesNow = oldDay, oldSeries })
+	pinClock(t, time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC))
 	s := w.crew()
 	w.e.addMember(w.owner, s, w.mallory, access.RoleEditor)
 	a := w.publish(w.alice, s, w.mustInstall(w.alice, s, "daily-report", nil))

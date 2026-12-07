@@ -661,6 +661,7 @@ export type BrowserState = {
   stops_at?: string
   tabs?: BrowserTab[]
   reason?: string
+  detail?: string
 }
 
 export type BrowserStatus = {
@@ -1438,6 +1439,7 @@ export type ServerSettingsImpact = {
   settings: ServersettingsResolvedSetting[]
   over: ServersettingsOverCount[]
   receipts: ServersettingsReceipt[]
+  removals: ServersettingsRemoval[]
 }
 
 export type ServerSettingsProxyPreview = {
@@ -1473,6 +1475,12 @@ export type ServersettingsReceipt = {
   setting: string
   count: number
   receipt: string
+}
+
+export type ServersettingsRemoval = {
+  setting: string
+  unit: string
+  count: number
 }
 
 export type ServersettingsResolvedSetting = {

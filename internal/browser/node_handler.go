@@ -15,9 +15,25 @@ import (
 
 const nodeBodyLimit = 1 << 20
 
+const acceptDetailHeader = "X-Taskto-Accept-Detail"
+
 var nodeErrorOrder = []string{"closed", "unavailable", "busy", "not_running", "too_many_live", "no_tab", "stale_ref", "not_agent_tab"}
 
-func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Context, Kind) string) (http.Handler, error) {
+type nodeOptions struct {
+	detail func(context.Context, Kind) string
+}
+
+type NodeOption func(*nodeOptions)
+
+func WithChromeDetail(detail func(context.Context, Kind) string) NodeOption {
+	return func(o *nodeOptions) { o.detail = detail }
+}
+
+func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Context, Kind) string, opts ...NodeOption) (http.Handler, error) {
+	var options nodeOptions
+	for _, opt := range opts {
+		opt(&options)
+	}
 	if b == nil || !pin.Valid() {
 		return nil, errors.New("a node's browser needs a browser and the paired account")
 	}
@@ -55,10 +71,15 @@ func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Contex
 		}
 		out := map[Kind]State{}
 		for kind, st := range states {
-			st.Live, st.Reason, st.Tabs = false, "", capTabs(st.Tabs)
+			st.Live, st.Reason, st.Detail, st.Tabs = false, "", "", capTabs(st.Tabs)
 			if !st.Available && reason != nil {
 				if why := reason(r.Context(), kind); why == "no_chrome" || why == "no_display" {
 					st.Reason = why
+					if why == "no_chrome" && options.detail != nil && r.Header.Get(acceptDetailHeader) == "1" {
+						if detail := options.detail(r.Context(), kind); ValidChromeDetail(detail) {
+							st.Detail = detail
+						}
+					}
 				}
 			}
 			out[kind] = st

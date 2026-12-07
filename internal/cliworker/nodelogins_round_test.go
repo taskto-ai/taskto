@@ -155,7 +155,7 @@ func TestNodeLoginSlotStaysHeldWhileItsGroupRemains(t *testing.T) {
 	defer cliworker.SetRecordWaitForTest(25 * time.Millisecond)()
 	var mu sync.Mutex
 	present := true
-	defer cliworker.SetGroupExistsForTest(func(pid int) bool {
+	defer h.w.SetGroupExistsForTest(func(pid int) bool {
 		mu.Lock()
 		defer mu.Unlock()
 		return pid == firstPID && present
