@@ -217,7 +217,7 @@ func (s *Service) ChangeProvider(ctx context.Context, tx *sql.Tx, actor int64, c
 		return err
 	}
 	after := s.build(rows)
-	if after.invalid != nil && before.invalid == nil {
+	if (after.invalid != nil && before.invalid == nil) || (before.cfg.DisablePasswordLogin && !after.cfg.DisablePasswordLogin) {
 		reason := ReasonCombination
 		if c.remove {
 			reason = ReasonLastProvider

@@ -426,7 +426,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
 | `server_setting_confirmation` | 400 | A guarded change lacks the confirmation the server checks: `params.reason` is `phrase` (the fixed phrase for widening egress or trust), `address` (the address the server reads for this request under the new trusted proxies) or `chain` (a trusted proxy that sent no usable forwarded address). Nothing was saved. |
-| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url`, `last_provider` or `provider_sign_in` (the last four are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)). |
+| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url`, `last_provider` or `provider_sign_in` (the last four are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)). `provider_sign_in` is not a configuration a start would refuse: the session making the change, a `PATCH` of `disable_password_login` or `public_url` as well as a provider edit, didn't prove a way back in ([sso.md](sso.md#turning-passwords-off-from-the-screen)). |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -6551,7 +6551,7 @@ operator saved ([sso.md](sso.md#providers-saved-by-the-operator)); a provider in
  "pinned_by": "", "public_url_set": true, "pending_restart": true, "password_only_members": 2}
 ```
 
-`password_only_members` is how many enabled people have a password and no identity at any provider that would start next (each counted once, whatever the workspaces; `0` when no provider would start).
+`password_only_members` is how many enabled people have a password and no identity at any provider that would start next (each counted once, whatever the workspaces; `0` when no provider would start). When the host names a providers file, it counts against the providers the server started with: a file the host replaced since is read only at the next start.
 
 `client_secret` is `set` or `unusable` (it can't be opened: the row was changed outside the screen, or the server's key changed),
 never the value. `active` is whether the running server offers the provider; a saved change waits for a restart, and

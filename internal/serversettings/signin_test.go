@@ -420,3 +420,20 @@ func TestTheCountFollowsTheHostsProvidersWhenTheHostNamesThem(t *testing.T) {
 		t.Fatalf("count = %d, want 2", got)
 	}
 }
+
+func TestAProviderChangeCantDropTheSwitchBecauseAnotherSavedValueIsBad(t *testing.T) {
+	w := newSignInWorld(t)
+	w.s = w.service(host(t, withPublicURL, nil), "public_url", "smtp_port")
+	w.s.accounts = w.acc
+	w.twoProviders()
+	signIn := w.signedIn("a", testSecret, "sub-a")
+	if err := w.patch(w.op, signIn, Set("disable_password_login", "true")); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`DELETE FROM sso_providers WHERE id = 'b'`)
+	w.exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('smtp_port', '25', '2026-12-05T00:00:00Z')`)
+	w.unchanged("the last provider with an unrelated bad value saved", func() {
+		refusal(t, w.remove(w.op, "a", signIn), KindInvalid, ReasonLastProvider)
+		refusal(t, w.remove(w.op, "a", auth.SignIn{}), KindInvalid, ReasonLastProvider)
+	})
+}
