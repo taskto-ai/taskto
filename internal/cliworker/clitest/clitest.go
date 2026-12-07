@@ -597,10 +597,12 @@ func (f *fake) streamTurn(prompt, session string, resume bool) int {
 	if len(prompts) > 1 {
 		answer += fmt.Sprintf(" (turn %d of this session)", len(prompts))
 	}
-	f.emit(map[string]any{"type": "assistant", "session_id": session, "message": map[string]any{"role": "assistant", "content": []any{
-		map[string]any{"type": "thinking", "thinking": "thinking about it"},
-		map[string]any{"type": "text", "text": answer},
-	}}})
+	f.emit(map[string]any{"type": "assistant", "session_id": session, "parent_tool_use_id": nil, "message": map[string]any{"role": "assistant",
+		"usage": map[string]any{"input_tokens": 7, "output_tokens": 5, "cache_read_input_tokens": 2, "cache_creation_input_tokens": 1},
+		"content": []any{
+			map[string]any{"type": "thinking", "thinking": "thinking about it"},
+			map[string]any{"type": "text", "text": answer},
+		}}})
 	f.emit(map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": answer, "session_id": session,
 		"usage": map[string]any{"input_tokens": 10, "output_tokens": 5, "cache_read_input_tokens": 3, "cache_creation_input_tokens": 2}})
 	return 0
@@ -705,7 +707,9 @@ func (f *fake) writeRollout(thread string) {
 	} else {
 		limits = map[string]any{"limit_id": "codex", "primary": nil, "secondary": nil}
 	}
-	line, _ := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]any{"type": "token_count", "info": nil, "rate_limits": limits}})
+	line, _ := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]any{"type": "token_count", "rate_limits": limits, "info": map[string]any{
+		"last_token_usage": map[string]any{"input_tokens": 8, "cached_input_tokens": 3, "cache_write_input_tokens": 1, "output_tokens": 4},
+	}}})
 	file, err := os.OpenFile(filepath.Join(dir, "rollout-2026-11-19T10-00-00-"+thread+".jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err == nil {
 		_, _ = file.Write(append(line, '\n'))

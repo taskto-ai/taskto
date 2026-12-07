@@ -4271,7 +4271,7 @@
     },
     "context": {
       "label": "Context {percent} full",
-      "details": "At most {used} of {window} tokens in use after the last turn ({percent}); {cached} of them came from the cache."
+      "details": "{used} of {window} tokens in use after the last turn ({percent}); {cached} of them came from the cache."
     },
     "dictation": {
       "noSpeech": "No speech was heard.",

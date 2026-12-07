@@ -14,6 +14,12 @@ const (
 	maxLookbackPages = 3
 )
 
+type CallUsage struct {
+	InputTokens      int64 `json:"input_tokens"`
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+}
+
 type TurnMetrics struct {
 	FirstEntry       int64      `json:"first_entry"`
 	LastEntry        int64      `json:"last_entry"`
@@ -24,6 +30,7 @@ type TurnMetrics struct {
 	OutputTokens     int64      `json:"output_tokens"`
 	CacheReadTokens  int64      `json:"cache_read_tokens"`
 	CacheWriteTokens int64      `json:"cache_write_tokens"`
+	LastCall         *CallUsage `json:"last_call,omitempty"`
 }
 
 type EntriesPage struct {
@@ -107,6 +114,32 @@ func usageCounts(raw json.RawMessage) (counts, bool) {
 	return c, ok[0] && ok[1] && ok[2] && ok[3]
 }
 
+func callUsage(raw json.RawMessage) *CallUsage {
+	var u metricUsage
+	if len(raw) == 0 || json.Unmarshal(raw, &u) != nil {
+		return nil
+	}
+	input, okInput := count(u.Input)
+	read, okRead := count(u.CacheRead)
+	write, okWrite := count(u.CacheWrite)
+	if !okInput || !okRead || !okWrite || add(add(input, read), write) == 0 {
+		return nil
+	}
+	return &CallUsage{InputTokens: input, CacheReadTokens: read, CacheWriteTokens: write}
+}
+
+func cliLastCall(details json.RawMessage) *CallUsage {
+	var d struct {
+		Usage struct {
+			Last json.RawMessage `json:"last"`
+		} `json:"usage"`
+	}
+	if len(details) == 0 || json.Unmarshal(details, &d) != nil {
+		return nil
+	}
+	return callUsage(d.Usage.Last)
+}
+
 func cliUsage(details json.RawMessage) (counts, bool) {
 	var d struct {
 		Usage json.RawMessage `json:"usage"`
@@ -146,16 +179,19 @@ type metricTurn struct {
 	assistant   counts
 	cli         counts
 	hasCLI      bool
+	piLast      *CallUsage
+	cliLast     *CallUsage
 	calls       map[string]bool
 	paired      map[string]bool
 }
 
 func (t *metricTurn) metrics() TurnMetrics {
 	out := TurnMetrics{FirstEntry: t.first, LastEntry: t.last}
-	used := t.assistant
+	used, last := t.assistant, t.piLast
 	if t.hasCLI {
-		used = t.cli
+		used, last = t.cli, t.cliLast
 	}
+	out.LastCall = last
 	out.InputTokens, out.OutputTokens, out.CacheReadTokens, out.CacheWriteTokens = used.input, used.output, used.cacheRead, used.cacheWrite
 	if t.started > 0 {
 		at := time.UnixMilli(t.started).UTC()
@@ -183,6 +219,9 @@ func (t *metricTurn) see(entry int64, m metricMessage) {
 		}
 		if u, ok := usageCounts(m.Usage); ok {
 			t.assistant = t.assistant.plus(u)
+			if last := callUsage(m.Usage); last != nil {
+				t.piLast = last
+			}
 		}
 		at, stamped := millis(m.Timestamp)
 		wait, timed := count(m.Duration)
@@ -197,6 +236,7 @@ func (t *metricTurn) see(entry int64, m metricMessage) {
 		if m.ToolName == cliTool && t.calls[m.ToolCallID] && !t.paired[m.ToolCallID] {
 			t.paired[m.ToolCallID] = true
 			t.hasCLI = true
+			t.cliLast = cliLastCall(m.Details)
 			if u, ok := cliUsage(m.Details); ok {
 				t.cli = t.cli.plus(u)
 			}

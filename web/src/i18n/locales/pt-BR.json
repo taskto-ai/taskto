@@ -4304,7 +4304,7 @@
     },
     "context": {
       "label": "Contexto {percent} cheio",
-      "details": "No máximo {used} de {window} tokens em uso após o último turno ({percent}); {cached} vieram do cache."
+      "details": "{used} de {window} tokens em uso após o último turno ({percent}); {cached} vieram do cache."
     },
     "dictation": {
       "noSpeech": "Nenhuma fala foi ouvida.",

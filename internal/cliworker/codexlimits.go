@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 )
 
-func codexLimits(codexHome, thread string) []Limit {
+func openRollout(codexHome, thread string) *os.File {
 	if thread == "" || !sessionPattern.MatchString(thread) {
 		return nil
 	}
@@ -17,6 +17,43 @@ func codexLimits(codexHome, thread string) []Limit {
 	}
 	f, err := os.Open(matches[len(matches)-1])
 	if err != nil {
+		return nil
+	}
+	return f
+}
+
+func codexLastCall(codexHome, thread string) *Tokens {
+	f := openRollout(codexHome, thread)
+	if f == nil {
+		return nil
+	}
+	defer f.Close()
+	var last *Tokens
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	for sc.Scan() {
+		var line struct {
+			Payload struct {
+				Type string `json:"type"`
+				Info *struct {
+					Last *codexUsage `json:"last_token_usage"`
+				} `json:"info"`
+			} `json:"payload"`
+		}
+		if json.Unmarshal(sc.Bytes(), &line) != nil || line.Payload.Type != "token_count" || line.Payload.Info == nil || line.Payload.Info.Last == nil {
+			continue
+		}
+		u := line.Payload.Info.Last
+		if call := callTokens(u.Input, u.CacheRead, u.CacheWrite); call != nil {
+			last = call
+		}
+	}
+	return last
+}
+
+func codexLimits(codexHome, thread string) []Limit {
+	f := openRollout(codexHome, thread)
+	if f == nil {
 		return nil
 	}
 	defer f.Close()

@@ -86,3 +86,52 @@ func TestAChainThatEndsOnAnUnreadableRecordKeepsTheTokensAlreadySpent(t *testing
 		t.Fatalf("done tokens = %+v, want what the first pass spent: %+v", got, want)
 	}
 }
+
+func lastOf(ev cliworker.Event) *cliworker.Tokens { return ev.Last }
+
+func TestTheDoneEventCarriesTheLastCallOfEachCLI(t *testing.T) {
+	for cli, want := range map[cliworker.CLI]cliworker.Tokens{
+		cliworker.Claude: {Input: 7, CacheRead: 2, CacheWrite: 1},
+		cliworker.Codex:  {Input: 8, CacheRead: 3, CacheWrite: 1},
+	} {
+		t.Run(string(cli), func(t *testing.T) {
+			e := newTurnEnv(t)
+			e.owner.connect(cli)
+			conv := e.conversation(e.owner)
+			events := e.turn(conv, turnBody{Turn: "last", CLI: string(cli), Model: "default", Prompt: "hello"})
+			if got := lastOf(done(events)); got == nil || *got != want {
+				t.Fatalf("done last = %+v, want %+v", got, want)
+			}
+			if tokensOf(t, done(events)) != (cliworker.Tokens{Input: 10, Output: 5, CacheRead: 3, CacheWrite: 2}) {
+				t.Fatalf("the totals must stay the sums: %+v", tokensOf(t, done(events)))
+			}
+			again := e.turn(conv, turnBody{Turn: "last", CLI: string(cli), Model: "default", Prompt: "hello"})
+			if got := lastOf(done(again)); got == nil || *got != want {
+				t.Fatalf("a reattached turn's last = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestTheDoneEventOfAnAccountSwitchCarriesTheLastCallOfTheFinalPass(t *testing.T) {
+	e, conv, _ := switchEnv(t, true)
+	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Claude), clitest.Scenario{Fail: "You've hit your usage limit · resets 3pm", FailWithUsage: true})
+	events := e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "opus", Prompt: "do it", History: history})
+	got := lastOf(done(events))
+	if got == nil || got.Output != 0 || got.Input+got.CacheRead+got.CacheWrite == 0 {
+		t.Fatalf("done last = %+v, want the final pass's last call only", got)
+	}
+	if got.Input >= 100 {
+		t.Fatalf("done last = %+v is a sum over both passes", got)
+	}
+}
+
+func TestATurnWithNoCallFigureHasNoLastCallOnItsDoneEvent(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Codex)
+	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Codex), clitest.Scenario{Fail: "provider failed"})
+	events := e.turn(e.conversation(e.owner), turnBody{Turn: "none", CLI: "codex", Model: "default", Prompt: "hello"})
+	if got := lastOf(done(events)); got != nil {
+		t.Fatalf("done last = %+v, want none", got)
+	}
+}

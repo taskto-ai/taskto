@@ -2,6 +2,12 @@ import { type CliName, isCliName } from '../api'
 import { t } from '../i18n'
 import { type Changed, changeOf, checkChanged, isId } from './changes'
 
+export type LastCall = {
+  input_tokens: number
+  cache_read_tokens: number
+  cache_write_tokens: number
+}
+
 export type TurnMetrics = {
   first_entry: number
   last_entry: number
@@ -12,6 +18,7 @@ export type TurnMetrics = {
   output_tokens: number
   cache_read_tokens: number
   cache_write_tokens: number
+  last_call?: LastCall
 }
 
 export type ConversationView = {
@@ -326,6 +333,14 @@ export function parseTurns(value: unknown): TurnMetrics[] {
       output_tokens: v.output_tokens as number,
       cache_read_tokens: v.cache_read_tokens as number,
       cache_write_tokens: v.cache_write_tokens as number,
+    }
+    const call = (typeof v.last_call === 'object' && v.last_call !== null ? v.last_call : {}) as Record<string, unknown>
+    if ([call.input_tokens, call.cache_read_tokens, call.cache_write_tokens].every(isCount)) {
+      turn.last_call = {
+        input_tokens: call.input_tokens as number,
+        cache_read_tokens: call.cache_read_tokens as number,
+        cache_write_tokens: call.cache_write_tokens as number,
+      }
     }
     if (isTime(v.started_at)) turn.started_at = v.started_at
     if (isTime(v.ended_at)) turn.ended_at = v.ended_at

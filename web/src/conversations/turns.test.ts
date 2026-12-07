@@ -35,6 +35,20 @@ test('anything that is not a turn is dropped, and nothing is guessed', () => {
   expect(odd).toEqual([turn(1, 2)])
 })
 
+test('a turn keeps the figure of its last model call, and a bad figure is dropped with the turn kept', () => {
+  const last_call = { input_tokens: 5, cache_read_tokens: 6, cache_write_tokens: 7 }
+  expect(parseTurns([turn(1, 2, { last_call })])).toEqual([turn(1, 2, { last_call })])
+  const bad: unknown[] = [
+    { ...last_call, input_tokens: -1 },
+    { ...last_call, cache_read_tokens: 1.5 },
+    { ...last_call, cache_write_tokens: undefined },
+    { input_tokens: 5 },
+    'x',
+    null,
+  ]
+  for (const figure of bad) expect(parseTurns([{ ...turn(1, 2), last_call: figure }])).toEqual([turn(1, 2)])
+})
+
 test('a turn seen again with more entries replaces the shorter one', () => {
   const merged = mergeTurns([turn(5, 6), turn(1, 2)], [turn(5, 8, { output_tokens: 9 }), turn(3, 4)])
   expect(merged.map((t) => [t.first_entry, t.last_entry])).toEqual([

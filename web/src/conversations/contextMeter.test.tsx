@@ -45,10 +45,11 @@ const providers = {
 const turn = (input: number, cacheRead = 0, cacheWrite = 0, extra: Partial<TurnMetrics> = {}): TurnMetrics => ({
   first_entry: 1,
   last_entry: 2,
-  input_tokens: input,
+  input_tokens: input * 3,
   output_tokens: 10,
-  cache_read_tokens: cacheRead,
-  cache_write_tokens: cacheWrite,
+  cache_read_tokens: cacheRead * 3,
+  cache_write_tokens: cacheWrite * 3,
+  last_call: { input_tokens: input, cache_read_tokens: cacheRead, cache_write_tokens: cacheWrite },
   ...extra,
 })
 const user = (id: number) => ({
@@ -131,10 +132,32 @@ test('a half full context shows half the ring, the figures and what came from th
   expect(gauge.getAttribute('aria-label')).toBe('Context 50% full')
   expect(gauge.textContent).toBe('50%')
   expect(gauge.hasAttribute('data-nearly-full')).toBe(false)
-  expect(tip()).toBe(
-    'At most 100,000 of 200,000 tokens in use after the last turn (50%); 50,000 of them came from the cache.',
-  )
+  expect(tip()).toBe('100,000 of 200,000 tokens in use after the last turn (50%); 50,000 of them came from the cache.')
   expect(document.querySelector('.ui-chat-context-fill')?.getAttribute('stroke-dasharray')).toBe('50 100')
+})
+
+test('a turn of three model calls shows the last call’s figure, not the sum of the calls', async () => {
+  const calls = turn(10_000, 20_000, 0, {
+    input_tokens: 30_000,
+    cache_read_tokens: 60_000,
+    last_call: { input_tokens: 10_000, cache_read_tokens: 40_000, cache_write_tokens: 0 },
+  })
+  const { streams } = setup({ provider: 'script', model_id: 'big' }, [calls])
+  await opened(streams)
+  const gauge = await meter()
+  expect(gauge.textContent).toBe('25%')
+  expect(gauge.hasAttribute('data-nearly-full')).toBe(false)
+  expect(tip()).toBe('50,000 of 200,000 tokens in use after the last turn (25%); 40,000 of them came from the cache.')
+})
+
+test('a turn with no last call figure has no meter, whatever its totals', async () => {
+  const { last_call: _, ...totalsOnly } = turn(40_000, 50_000, 10_000)
+  const { calls, streams } = setup({ provider: 'script', model_id: 'big' }, [totalsOnly])
+  await opened(streams)
+  await screen.findByRole('button', { name: /^Model:/ })
+  await waitFor(() => expect(entriesReads(calls)).toBeGreaterThan(0))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(noMeter()).toBeNull()
 })
 
 test('a nearly full context is marked, and one past the window stops at the window', async () => {
@@ -147,7 +170,7 @@ test('a nearly full context is marked, and one past the window stops at the wind
   const second = setup({ provider: 'script', model_id: 'big' }, [turn(500_000, 100_000)])
   await opened(second.streams)
   expect((await meter()).textContent).toBe('100%')
-  expect(tip()).toContain('At most 200,000 of 200,000 tokens')
+  expect(tip()).toContain('200,000 of 200,000 tokens')
 })
 
 test('a model whose window is not known has no meter', async () => {
@@ -199,7 +222,7 @@ test('after switching from Claude Code to Codex the last turn is still counted a
   expect((await meter()).textContent).toBe('50%')
   await pick('Small')
   await waitFor(() => expect(noMeter()?.textContent).toBe('100%'))
-  expect(tip()).toContain('At most 50,000 of 50,000 tokens')
+  expect(tip()).toContain('50,000 of 50,000 tokens')
 })
 
 test('a figure kept from a Claude Code turn is not recounted the Codex way when a Codex turn ends and its read fails', async () => {
@@ -219,9 +242,7 @@ test('what the tooltip says came from the cache never exceeds what it says is in
   const { streams } = setup({ provider: 'script', model_id: 'small' }, [turn(10_000, 100_000)])
   await opened(streams)
   await meter()
-  expect(tip()).toBe(
-    'At most 50,000 of 50,000 tokens in use after the last turn (100%); 50,000 of them came from the cache.',
-  )
+  expect(tip()).toBe('50,000 of 50,000 tokens in use after the last turn (100%); 50,000 of them came from the cache.')
 })
 
 test('when the last turn’s engine cannot be told there is no meter', async () => {
@@ -265,13 +286,14 @@ test('the last turn’s engine is told from its own messages, and a turn still r
 })
 
 test('the fill counts follow the engine and the window is the chosen model’s', () => {
-  const counts = turn(10, 20, 30)
-  expect(contextTokens(counts, 'pi')).toBe(60)
-  expect(contextTokens(counts, 'claude')).toBe(60)
-  expect(contextTokens(counts, 'codex')).toBe(10)
-  expect(contextTokens(counts, 'grok')).toBeNull()
-  expect(contextTokens(counts, 'opencode')).toBeNull()
-  expect(contextTokens(counts, null)).toBeNull()
+  const call = turn(10, 20, 30).last_call
+  expect(contextTokens(call, 'pi')).toBe(60)
+  expect(contextTokens(call, 'claude')).toBe(60)
+  expect(contextTokens(call, 'codex')).toBe(10)
+  expect(contextTokens(call, 'grok')).toBeNull()
+  expect(contextTokens(call, 'opencode')).toBeNull()
+  expect(contextTokens(call, null)).toBeNull()
+  expect(contextTokens(undefined, 'pi')).toBeNull()
   expect(contextWindowOf(providers.providers, { provider: 'script', model_id: 'big' })).toBe(200_000)
   expect(contextWindowOf(providers.providers, { provider: 'script', model_id: 'unknown' })).toBeUndefined()
   expect(contextWindowOf(providers.providers, { provider: 'script', model_id: 'gone' })).toBeUndefined()

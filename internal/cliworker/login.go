@@ -762,6 +762,24 @@ func (w *Worker) codexLimits(acct account, slot Slot, thread string) []Limit {
 	return limits
 }
 
+func (w *Worker) codexLastCall(acct account, slot Slot, thread string) *Tokens {
+	if thread == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, _, err := w.runQuick(ctx, acct, helperRequest{Op: "lastcall", CLI: Codex, Slot: slot, Thread: thread})
+	if err != nil {
+		slog.Warn("cliworker: reading Codex's last call", "err", err)
+		return nil
+	}
+	var last *Tokens
+	if err := json.Unmarshal(bytes.TrimSpace(out), &last); err != nil {
+		return nil
+	}
+	return last
+}
+
 func (w *Worker) runQuick(ctx context.Context, acct account, req helperRequest) (stdoutBytes, stderrBytes []byte, err error) {
 	ctx, release, err := w.admit(ctx, acct, req.CLI, req.Slot)
 	if err != nil {

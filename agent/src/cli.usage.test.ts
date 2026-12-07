@@ -14,7 +14,7 @@ const context = BACKGROUND_CONTEXT
 
 type Message = { role: string; toolName?: string; details?: { usage?: CliUsage } }
 
-type Reply = { status: string; text: string; tokens?: unknown }
+type Reply = { status: string; text: string; tokens?: unknown; last?: unknown }
 
 describe('the usage a CLI turn leaves on its result', () => {
   let dir: string
@@ -105,6 +105,35 @@ describe('the usage a CLI turn leaves on its result', () => {
     expect(kept?.details?.usage).toEqual({ input: 11, output: 22, cacheRead: 33, cacheWrite: 44 })
   })
 
+  it('keeps the last call of the turn beside the counts, and the sums stay sums', async () => {
+    const kept = await run([
+      { status: 'ok', text: 'hi', tokens: tokens(900, 20, 3000, 400), last: tokens(30, 0, 300, 7) },
+    ])
+    expect(kept?.details?.usage).toEqual({
+      input: 900,
+      output: 20,
+      cacheRead: 3000,
+      cacheWrite: 400,
+      last: { input: 30, cacheRead: 300, cacheWrite: 7 },
+    })
+  })
+
+  it('takes the last call from the last round that had one', async () => {
+    const kept = await run([
+      { status: 'login_required', text: 'sign in again', tokens: tokens(10, 20, 30, 40), last: tokens(1, 0, 2, 3) },
+      { status: 'ok', text: 'hi', tokens: tokens(1, 2, 3, 4), last: tokens(5, 0, 6, 7) },
+    ])
+    expect(kept?.details?.usage?.last).toEqual({ input: 5, cacheRead: 6, cacheWrite: 7 })
+  })
+
+  it('keeps an earlier round’s last call when the final round reported none', async () => {
+    const later = await run([
+      { status: 'login_required', text: 'sign in again', tokens: tokens(10, 20, 30, 40), last: tokens(1, 0, 2, 3) },
+      { status: 'ok', text: 'hi', tokens: tokens(1, 2, 3, 4) },
+    ])
+    expect(later?.details?.usage?.last).toEqual({ input: 1, cacheRead: 2, cacheWrite: 3 })
+  })
+
   it('leaves no usage when the server sent none', async () => {
     const kept = await run([{ status: 'ok', text: 'hi' }])
     expect(kept?.details?.usage).toBeUndefined()
@@ -123,6 +152,18 @@ describe('reading the counts of a done event', () => {
     expect(usageOf({})).toBeUndefined()
     expect(usageOf(undefined)).toBeUndefined()
     expect(usageOf('x' as never)).toBeUndefined()
+  })
+
+  it('reads a last call figure as safe counts and drops one with nothing in it', () => {
+    const totals = { input: 1, output: 2, cache_read: 3, cache_write: 4 }
+    expect(usageOf(totals, { input: -1, cache_read: '5', cache_write: 2 ** 60 })?.last).toEqual({
+      input: 0,
+      cacheRead: 0,
+      cacheWrite: 2 ** 40,
+    })
+    expect(usageOf(totals, { input: 0, cache_read: 0, cache_write: 0 })).not.toHaveProperty('last')
+    expect(usageOf(totals, 'x' as never)).not.toHaveProperty('last')
+    expect(usageOf(undefined, { input: 5 })).toBeUndefined()
   })
 
   it('puts usage in the details only when there is some', () => {

@@ -757,6 +757,11 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		if limits := w.codexLimits(t.acct, spec.Slot, thread); len(limits) > 0 {
 			t.emit(Event{Type: EventUsage, Limits: limits})
 		}
+		if p.counted {
+			if last := w.codexLastCall(t.acct, spec.Slot, thread); last != nil {
+				t.emit(Event{Type: EventUsage, Last: last})
+			}
+		}
 	}
 
 	if exitPauseForTest != nil {

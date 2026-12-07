@@ -5,19 +5,20 @@ import { Button } from '../ui/Button'
 import { Tooltip } from '../ui/Tooltip'
 import './ContextMeter.css'
 import type { ModelProvider, ModelRef } from './ModelPicker'
-import { type ChatMessage, mergeTurns, parseTurns, type TurnMetrics } from './transcript'
+import { type ChatMessage, type LastCall, mergeTurns, parseTurns, type TurnMetrics } from './transcript'
 
 export type Engine = CliName | 'pi'
 
 export const NEARLY_FULL = 0.9
 
-export function contextTokens(turn: TurnMetrics, engine: Engine | null): number | null {
+export function contextTokens(call: LastCall | undefined, engine: Engine | null): number | null {
+  if (!call) return null
   switch (engine) {
     case 'pi':
     case 'claude':
-      return turn.input_tokens + turn.cache_read_tokens + turn.cache_write_tokens
+      return call.input_tokens + call.cache_read_tokens + call.cache_write_tokens
     case 'codex':
-      return turn.input_tokens
+      return call.input_tokens
     default:
       return null
   }
@@ -88,7 +89,7 @@ export function ContextMeter({
   const f = useFormat()
   const kept = useLatestTurn(base, running ? null : (lastEntry ?? 0), engine)
   const turn = kept?.turn
-  const counted = turn ? contextTokens(turn, kept.engine) : null
+  const counted = turn ? contextTokens(turn.last_call, kept.engine) : null
   if (!turn || counted === null || window === undefined) return null
   const used = Math.min(counted, window)
   const ratio = used / window
@@ -97,7 +98,7 @@ export function ContextMeter({
     percent,
     used: f.number(used),
     window: f.number(window),
-    cached: f.number(Math.min(turn.cache_read_tokens, used)),
+    cached: f.number(Math.min(turn.last_call?.cache_read_tokens ?? 0, used)),
   }
   return (
     <Tooltip content={t('conversations.context.details', numbers)}>

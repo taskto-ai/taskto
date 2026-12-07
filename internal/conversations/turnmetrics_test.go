@@ -52,6 +52,11 @@ type turnsReply struct {
 		OutputTokens     int64   `json:"output_tokens"`
 		CacheReadTokens  int64   `json:"cache_read_tokens"`
 		CacheWriteTokens int64   `json:"cache_write_tokens"`
+		LastCall         *struct {
+			InputTokens      int64 `json:"input_tokens"`
+			CacheReadTokens  int64 `json:"cache_read_tokens"`
+			CacheWriteTokens int64 `json:"cache_write_tokens"`
+		} `json:"last_call"`
 	} `json:"turns"`
 }
 
@@ -460,5 +465,127 @@ func TestAFinishedTurnBeforeANoteAtAPageBoundaryIsReported(t *testing.T) {
 	te.set(userEntry(1, 0), assistantEntry(2, 10, 10, "toolUse", usageOf(1, 1, 0, 0)), note, userEntry(4, 1000))
 	if got := te.read(te.owner, "?before=3").Turns; len(got) != 0 {
 		t.Fatalf("a turn still waiting on a tool is reported: %+v", got)
+	}
+}
+
+func lastOf(input, read, write any) map[string]any {
+	return map[string]any{"input": input, "cacheRead": read, "cacheWrite": write}
+}
+
+func cliUsageWithLast(total, last any) map[string]any {
+	u := usageOf(0, 0, 0, 0)
+	for k, v := range total.(map[string]any) {
+		u[k] = v
+	}
+	u["last"] = last
+	return map[string]any{"usage": u}
+}
+
+func wantLastCall(t *testing.T, turn turnsReply, input, read, write int64) {
+	t.Helper()
+	if len(turn.Turns) != 1 || turn.Turns[0].LastCall == nil {
+		t.Fatalf("turns = %+v, want one with a last call", turn.Turns)
+	}
+	got := turn.Turns[0].LastCall
+	if got.InputTokens != input || got.CacheReadTokens != read || got.CacheWriteTokens != write {
+		t.Fatalf("last call = %+v, want %d, %d, %d", got, input, read, write)
+	}
+}
+
+func TestAPiTurnWithThreeCallsReportsTheLastCallNotTheSum(t *testing.T) {
+	te := newTurnsEnv(t,
+		userEntry(1, 0),
+		assistantEntry(2, 100, 900, "toolUse", usageOf(10, 5, 1000, 70)),
+		assistantEntry(3, 1500, 500, "toolUse", usageOf(20, 6, 2000, 0)),
+		assistantEntry(4, 2500, 500, "stop", usageOf(30, 7, 3000, 5)),
+	)
+	got := te.read(te.owner, "")
+	if one := got.Turns[0]; one.InputTokens != 60 || one.CacheReadTokens != 6000 {
+		t.Fatalf("the totals must stay the sums: %+v", one)
+	}
+	wantLastCall(t, got, 30, 3000, 5)
+}
+
+func TestAPiTurnSkipsAFinalMessageWithNoUsableCounts(t *testing.T) {
+	te := newTurnsEnv(t,
+		userEntry(1, 0),
+		assistantEntry(2, 100, 900, "toolUse", usageOf(10, 5, 1000, 70)),
+		assistantEntry(3, 1500, 500, "error", usageOf(0, 0, 0, 0)),
+	)
+	wantLastCall(t, te.read(te.owner, ""), 10, 1000, 70)
+	te.set(userEntry(1, 0), assistantEntry(2, 100, 900, "stop", usageOf(-1, 5, "x", 7)))
+	if got := te.read(te.owner, "").Turns; len(got) != 1 || got[0].LastCall != nil {
+		t.Fatalf("turns = %+v, want no last call", got)
+	}
+}
+
+func TestACLITurnReportsTheCLIsLastCallNotTheTotalsOrTheFauxAssistants(t *testing.T) {
+	te := newTurnsEnv(t,
+		userEntry(1, 0),
+		cliTurnEntry(2, 100, cliUsageWithLast(usageOf(900, 22, 3000, 400), lastOf(11, 33, 44)), usageOf(800, 800, 800, 800)),
+		assistantEntry(3, 4200, 10, "stop", usageOf(700, 700, 700, 700)),
+	)
+	got := te.read(te.owner, "")
+	if turn := got.Turns[0]; turn.InputTokens != 900 || turn.CacheReadTokens != 3000 {
+		t.Fatalf("the totals must stay the CLI's sums: %+v", turn)
+	}
+	wantLastCall(t, got, 11, 33, 44)
+}
+
+func TestACLITurnWithNoLastCallFigureHasNoLastCallNeverTheTotals(t *testing.T) {
+	te := newTurnsEnv(t,
+		userEntry(1, 0),
+		cliTurnEntry(2, 100, map[string]any{"usage": usageOf(11, 22, 33, 44)}, usageOf(900, 900, 900, 900)),
+		assistantEntry(3, 4200, 10, "stop", usageOf(800, 800, 800, 800)),
+	)
+	if got := te.read(te.owner, "").Turns; len(got) != 1 || got[0].InputTokens != 11 || got[0].LastCall != nil {
+		t.Fatalf("turns = %+v, want the totals and no last call", got)
+	}
+}
+
+func TestTheLastCliCallOfATurnDecidesItsLastCall(t *testing.T) {
+	first := cliUsageWithLast(usageOf(1, 2, 3, 4), lastOf(1, 1, 1))
+	second := cliUsageWithLast(usageOf(10, 20, 30, 40), lastOf(7, 8, 9))
+	messages := append(cliCall("a", first), cliCall("b", second)...)
+	te := newTurnsEnv(t, userEntry(1, 0), map[string]any{"id": 2, "model": messages}, assistantEntry(3, 40, 1, "stop", nil))
+	wantLastCall(t, te.read(te.owner, ""), 7, 8, 9)
+	noFigure := append(cliCall("a", first), cliCall("b", map[string]any{"usage": usageOf(10, 20, 30, 40)})...)
+	te.set(userEntry(1, 0), map[string]any{"id": 2, "model": noFigure}, assistantEntry(3, 40, 1, "stop", nil))
+	if got := te.read(te.owner, "").Turns; len(got) != 1 || got[0].LastCall != nil {
+		t.Fatalf("turns = %+v, a final call with no figure leaves none", got)
+	}
+}
+
+func TestHostileLastCallFiguresAreNeverReported(t *testing.T) {
+	for name, last := range map[string]any{
+		"negative":      lastOf(-1, 0, 0),
+		"fractional":    lastOf(1.5, 0, 0),
+		"text":          lastOf("9", 0, 0),
+		"missing":       map[string]any{"input": 5},
+		"too large":     lastOf(float64(1<<41), 0, 0),
+		"not an object": []any{1, 2, 3},
+		"all zero":      lastOf(0, 0, 0),
+	} {
+		te := newTurnsEnv(t,
+			userEntry(1, 0),
+			cliTurnEntry(2, 100, cliUsageWithLast(usageOf(1, 2, 3, 4), last), nil),
+			assistantEntry(3, 4200, 10, "stop", nil),
+		)
+		if got := te.read(te.owner, "").Turns; len(got) != 1 || got[0].LastCall != nil || got[0].InputTokens != 1 {
+			t.Errorf("%s: turns = %+v, want the totals and no last call", name, got)
+		}
+	}
+}
+
+func TestOnlyReadersGetTheLastCallAndAViewerGetsItToo(t *testing.T) {
+	te := newTurnsEnv(t)
+	reader := te.e.invite(te.owner, te.ws, "reader@example.com")
+	stranger := te.e.invite(te.owner, te.ws, "stranger@example.com")
+	te.e.shareWith(te.owner, te.ws, te.conv.ID, reader)
+	te.set(userEntry(1, 0), assistantEntry(2, 10, 5, "stop", usageOf(1, 2, 3, 4)))
+	wantLastCall(t, te.read(reader, ""), 1, 3, 4)
+	body := stranger.expect(http.StatusNotFound, http.MethodGet, te.url, nil).Body.String()
+	if strings.Contains(body, "last_call") {
+		t.Fatalf("a stranger's refusal carries a last call: %s", body)
 	}
 }

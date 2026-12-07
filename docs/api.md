@@ -8189,6 +8189,17 @@ that ran on a CLI (a `cli_turn` call with its result) uses the counts the server
 CLI, which the sidecar keeps in the result's `details.usage`, and never the estimate of the
 placeholder model message beside it; a result with no usable counts adds nothing. The counts
 are the CLI's own: Codex's `input_tokens` includes its cached reads, Claude Code's doesn't.
+The counts are sums over every model call of the turn, so they say how much was spent, never how
+full the context is. `last_call` (`input_tokens`, `cache_read_tokens` and `cache_write_tokens`;
+absent when the engine gave none) is the context of the turn's **last** model call, which is the
+figure for how full it is. A Pi turn's is the last assistant message with usable counts (a message
+with no counts, or all zero, is skipped). A CLI turn's is the last `cli_turn` call's
+`details.usage.last`, which the sidecar keeps from the server's `done` event, never the totals and
+never an estimate: Claude Code's is the usage of its last assistant message on the main thread
+(a subagent's messages are left out), Codex's the last `last_token_usage` of its session file after
+a turn that reported usage, and OpenCode and Grok Build give none. A figure that is not a plain
+count, or that is all zero, is left out. The same readers get it as the counts: anyone who may read
+the conversation, a shared viewer too, and nobody else.
 Daily totals (`/usage`) are unchanged: input and output only. A turn still running (no
 message that ends it yet) is not listed, and one that began before the page is added up from the
 older entries (at most three pages back; a turn longer than that is left out rather than
