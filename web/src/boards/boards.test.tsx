@@ -1083,6 +1083,21 @@ test('with two boards side by side, closing a card just archived gives the focus
   await waitFor(() => expect(todo.contains(document.activeElement)).toBe(true))
 })
 
+test('with a card open in each of two boards side by side, each drawer keeps the focus in itself', async () => {
+  server('write', withPlanning)
+  const { left, right } = sideBySide()
+  fireEvent.click(await within(left).findByRole('button', { name: /^Write the post/ }))
+  const first = await screen.findByRole('region', { name: 'Write the post' })
+  fireEvent.click(await within(right).findByRole('button', { name: /^Get approval/ }))
+  const second = await screen.findByRole('region', { name: 'Get approval' })
+  expect(first.isConnected).toBe(true)
+  for (const view of [second, first]) {
+    press(within(view).getByRole('button', { name: 'Add a label' }))
+    press(within(view).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(document.activeElement).toBe(within(view).getByRole('button', { name: 'Add a label' })))
+  }
+})
+
 test('with two boards side by side, opening a card brings its tile into view in its own board', async () => {
   server('read')
   const seen: Element[] = []
