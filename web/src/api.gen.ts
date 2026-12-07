@@ -1328,6 +1328,13 @@ export type RoutinesModel = {
   model_id: string
 }
 
+export type SSOProviderList = {
+  providers: ServersettingsProviderInfo[]
+  pinned_by: string
+  public_url_set: boolean
+  pending_restart: boolean
+}
+
 export type ScheduleCalendar = {
   days?: string[]
   at?: string
@@ -1435,6 +1442,18 @@ export type ServerSettingsProxyPreview = {
   current_address: string
   widens: boolean
   phrase: string
+}
+
+export type ServersettingsProviderInfo = {
+  id: string
+  name: string
+  issuer: string
+  client_id: string
+  scopes: string[]
+  trust_email: boolean
+  client_secret: string
+  callback_url: string
+  active: boolean
 }
 
 export type ServersettingsSetting = {

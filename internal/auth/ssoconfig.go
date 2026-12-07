@@ -23,6 +23,7 @@ type SSOProvider struct {
 	ClientSecret string
 	Scopes       []string
 	TrustEmail   bool
+	Screen       bool
 }
 
 var providerID = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
@@ -92,28 +93,11 @@ func jsonProblem(err error) string {
 func (e providerEntry) provider(getenv func(string) string) (SSOProvider, error) {
 	p := SSOProvider{ID: e.ID, Name: strings.TrimSpace(e.Name), Issuer: e.Issuer, ClientID: e.ClientID,
 		Scopes: e.Scopes, TrustEmail: e.TrustEmail}
-	switch {
-	case !providerID.MatchString(e.ID):
-		return p, errors.New(".id: want 1 to 32 characters of a-z, 0-9 and -")
-	case p.Name == "" || len(p.Name) > 64:
-		return p, errors.New(".name: want 1 to 64 characters")
-	case !validIssuer(e.Issuer):
-		return p, errors.New(".issuer: want an https URL (http only for localhost) without a query or fragment")
-	case e.ClientID == "":
-		return p, errors.New(".client_id: required")
-	case e.ClientSecret == nil || (e.ClientSecret.File == "") == (e.ClientSecret.Env == ""):
+	if err := p.normalize(); err != nil {
+		return p, err
+	}
+	if e.ClientSecret == nil || (e.ClientSecret.File == "") == (e.ClientSecret.Env == "") {
 		return p, errors.New(`.client_secret: want exactly one of {"file": "/absolute/path"} or {"env": "VAR"}`)
-	}
-	if len(p.Scopes) == 0 {
-		p.Scopes = []string{"openid", "email", "profile"}
-	}
-	if !slices.Contains(p.Scopes, "openid") {
-		return p, errors.New(`.scopes: must include "openid"`)
-	}
-	for _, s := range p.Scopes {
-		if s == "" || strings.ContainsAny(s, " \t\r\n") {
-			return p, errors.New(".scopes: a scope is a word without spaces")
-		}
 	}
 	if f := e.ClientSecret.File; f != "" {
 		if !filepath.IsAbs(f) {
@@ -131,6 +115,31 @@ func (e providerEntry) provider(getenv func(string) string) (SSOProvider, error)
 		return p, errors.New(".client_secret: the file or variable is empty")
 	}
 	return p, nil
+}
+
+func (p *SSOProvider) normalize() error {
+	switch {
+	case !providerID.MatchString(p.ID):
+		return errors.New(".id: want 1 to 32 characters of a-z, 0-9 and -")
+	case p.Name == "" || len(p.Name) > 64:
+		return errors.New(".name: want 1 to 64 characters")
+	case !validIssuer(p.Issuer):
+		return errors.New(".issuer: want an https URL (http only for localhost) without a query or fragment")
+	case p.ClientID == "":
+		return errors.New(".client_id: required")
+	}
+	if len(p.Scopes) == 0 {
+		p.Scopes = []string{"openid", "email", "profile"}
+	}
+	if !slices.Contains(p.Scopes, "openid") {
+		return errors.New(`.scopes: must include "openid"`)
+	}
+	for _, s := range p.Scopes {
+		if s == "" || strings.ContainsAny(s, " \t\r\n") {
+			return errors.New(".scopes: a scope is a word without spaces")
+		}
+	}
+	return nil
 }
 
 func validIssuer(v string) bool {

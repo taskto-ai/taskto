@@ -28,6 +28,9 @@ func Routes(mux *http.ServeMux, accounts *auth.Service, s *Service) {
 	mux.Handle("GET "+path, list)
 	mux.Handle("PATCH "+path, change)
 	mux.Handle("POST "+path+"/preview/trusted-proxies", guarded(accounts, s.handlePreviewProxies))
+	mux.Handle("GET "+path+"/sso-providers", guarded(accounts, s.handleProviders))
+	mux.Handle("PUT "+path+"/sso-providers/{id}", guarded(accounts, s.handleProviderChange(false)))
+	mux.Handle("DELETE "+path+"/sso-providers/{id}", guarded(accounts, s.handleProviderChange(true)))
 	s.accounts = accounts
 }
 
@@ -155,7 +158,12 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := auth.UserFrom(r.Context())
-	if !s.anyGuarded(req.changes) {
+	guarded, err := s.anyGuarded(r.Context(), req.changes)
+	if err != nil {
+		writeFailure(w, r, err)
+		return
+	}
+	if !guarded {
 		list, err := s.Apply(r.Context(), u.ID, req.changes)
 		if err != nil {
 			writeFailure(w, r, err)
@@ -186,15 +194,19 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Service) anyGuarded(changes []Change) bool {
+func (s *Service) anyGuarded(ctx context.Context, changes []Change) (bool, error) {
+	configured, err := s.providersConfigured(ctx, s.db)
+	if err != nil {
+		return false, err
+	}
 	for _, c := range changes {
 		for _, d := range s.descs {
-			if d.Name == c.Name && d.Guarded {
-				return true
+			if d.Name == c.Name && guardsNow(d, configured) {
+				return true, nil
 			}
 		}
 	}
-	return false
+	return false, nil
 }
 
 func (s *Service) handlePreviewProxies(w http.ResponseWriter, r *http.Request) {
@@ -209,7 +221,7 @@ func (s *Service) handlePreviewProxies(w http.ResponseWriter, r *http.Request) {
 		badBody(w)
 		return
 	}
-	rows, err := loadRows(r.Context(), s.db)
+	rows, err := s.loadRows(r.Context(), s.db)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "server settings: previewing the proxies", "err", err)
 		apierr.Internal(w)

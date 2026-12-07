@@ -62,6 +62,8 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `sso_login_succeeded` | a single sign-on login | | user | `provider` |
 | `sso_login_failed` | a refused single sign-on login | | | `provider`, `reason` |
 | `sso_identity_linked` | an identity is linked to an account | | user | `provider`, `created_account` |
+| `sso_provider_saved` | the server's operator saves a single sign-on provider (`PUT …/server-settings/sso-providers/{id}`, [sso.md](sso.md#providers-saved-by-the-operator)), after a fresh password check; none for a request refused | the setup workspace | workspace | `provider` (its id), `created`, `secret_replaced`; never the issuer, client or secret |
+| `sso_provider_removed` | the operator removes one (`DELETE …/sso-providers/{id}`) | the setup workspace | workspace | `provider` |
 | `workspace_created` | a person creates a workspace (`POST /api/workspaces`) | the new one (in its own log, not the first workspace's) | workspace | `allowed_by` (`admins` or `anyone`: the setting that let them) |
 | `workspace_updated` | an admin changes the workspace | the workspace | workspace | `fields` (`locale`, `public_links`, `nodes`, `public_form_daily_cap`), `locale`; `enabled` (public links on or off); `allowed` (paired computers allowed or off); `cap` (the forms' daily limit) |
 | `invite_created`, `invite_revoked` | an admin invites someone, or withdraws it | the invite's | invite | `email` (the full address), `role` |
