@@ -245,7 +245,7 @@ func TestNodeLoginKeepsItsSlotWhileItsStatusRecordRemains(t *testing.T) {
 	defer cliworker.SetRecordWaitForTest(25 * time.Millisecond)()
 	var present atomic.Bool
 	present.Store(true)
-	defer cliworker.SetGroupExistsForTest(func(pid int) bool { return pid != loginPID && present.Load() })()
+	defer h.w.SetGroupExistsForTest(func(pid int) bool { return pid != loginPID && present.Load() })()
 	if err := h.w.NodeSubmitLoginCode(a, cliworker.Claude, "", l.AttemptForTest(), clitest.GoodCode); err != nil {
 		t.Fatal(err)
 	}

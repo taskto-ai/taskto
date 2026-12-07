@@ -207,7 +207,7 @@ func TestNodeConversationStaysReservedUntilTheGroupIsGone(t *testing.T) {
 		return err == nil && n > 1
 	})
 	release := make(chan struct{})
-	restore := cliworker.SetGroupExistsForTest(func(int) bool {
+	restore := h.w.SetGroupExistsForTest(func(int) bool {
 		select {
 		case <-release:
 			return false
@@ -681,7 +681,7 @@ func TestNodeConversationStaysReservedWhileAGroupSurvivesItsTurn(t *testing.T) {
 	defer cliworker.SetRecordWaitForTest(200 * time.Millisecond)()
 	var survives atomic.Bool
 	survives.Store(true)
-	defer cliworker.SetGroupExistsForTest(func(int) bool { return survives.Load() })()
+	defer h.w.SetGroupExistsForTest(func(int) bool { return survives.Load() })()
 	if _, err := h.w.StopNode(nacct(1), "first"); err != nil {
 		t.Fatal(err)
 	}
@@ -699,7 +699,7 @@ func TestNodeMissingSessionIsNotRetriedBesideASurvivingGroup(t *testing.T) {
 	h := newNode(t, nil)
 	d := h.dirs(t, 1, cliworker.Claude, clitest.Scenario{})
 	defer cliworker.SetRecordWaitForTest(100 * time.Millisecond)()
-	defer cliworker.SetGroupExistsForTest(func(int) bool { return true })()
+	defer h.w.SetGroupExistsForTest(func(int) bool { return true })()
 	s := nspec("retry", 1, cliworker.Claude, "x")
 	s.Resume, s.FallbackSession = true, "00000000-0000-4000-8000-0000000000ff"
 	done := last(waitDone(t, h.start(t, s), 30*time.Second))
@@ -753,7 +753,7 @@ func TestNodeConversationIsFreeOnceItsGroupWasConfirmedGoneEvenIfTheNumberIsReus
 		t.Fatal(err)
 	}
 	waitDone(t, turn, 20*time.Second)
-	defer cliworker.SetGroupExistsForTest(func(int) bool { return true })()
+	defer h.w.SetGroupExistsForTest(func(int) bool { return true })()
 	if _, err := h.w.StartNode(nspec("second", 1, cliworker.Claude, "x")); err != nil {
 		t.Fatalf("a group number that another group now holds kept the conversation reserved: %v", err)
 	}
@@ -767,7 +767,7 @@ func TestNodeConversationStaysReservedPastRetentionWhileAGroupSurvives(t *testin
 	defer cliworker.SetRecordWaitForTest(100 * time.Millisecond)()
 	var survives atomic.Bool
 	survives.Store(true)
-	defer cliworker.SetGroupExistsForTest(func(int) bool { return survives.Load() })()
+	defer h.w.SetGroupExistsForTest(func(int) bool { return survives.Load() })()
 	if _, err := h.w.StopNode(nacct(1), "first"); err != nil {
 		t.Fatal(err)
 	}
@@ -831,7 +831,7 @@ func TestNodeStartWhoseTimePassesWhilePairingIsBoundIsRefused(t *testing.T) {
 func TestAMissingSessionIsRetriedByTheContainerWorkerWhateverItsGroupDoes(t *testing.T) {
 	h := newHarness(t, nil)
 	dirs := h.user(t, 1, cliworker.Claude, clitest.Scenario{}, true)
-	defer cliworker.SetGroupExistsForTest(func(int) bool { return true })()
+	defer h.w.SetGroupExistsForTest(func(int) bool { return true })()
 	s := spec("container-missing", 1, cliworker.Claude, "hi")
 	s.Session, s.Resume, s.FreshPrompt = "00000000-0000-4000-8000-00000000dead", true, "the story so far, then: hi"
 	if done := last(run(t, h.w, s)); done.Status != cliworker.StatusOK || len(clitest.Calls(t, dirs.Config(cliworker.Claude))) != 2 {
