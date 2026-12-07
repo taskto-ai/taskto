@@ -17,7 +17,7 @@ import { FieldDictation } from './FieldDictation'
 import { LocationField } from './LocationInput'
 import type { AppFiles } from './PhotoInput'
 import { SignatureField } from './SignaturePad'
-import { createDetector, DecoderError, NATIVE_STALL_MS, START_FAILURES, scan } from './scanner'
+import { BUNDLED_FAILURES, createDetector, DecoderError, NATIVE_STALL_MS, START_FAILURES, scan } from './scanner'
 import { SubmitCaptures, SubmitCapturesContext } from './submit'
 import { insertText, workspaceOf } from './TextDictation'
 
@@ -642,6 +642,58 @@ test('a native detector that finds nothing for a while is helped by the bundled 
   } finally {
     vi.useRealTimers()
   }
+})
+
+test('a bundled decoder that keeps failing after the native one emptied then threw ends the scan', async () => {
+  const native = {
+    detect: vi.fn().mockResolvedValueOnce([]).mockRejectedValue(new TypeError('native failed')),
+  }
+  const failing = vi.fn(async () => {
+    throw new TypeError('bundled failed')
+  })
+  const original = bundled.detect
+  bundled.detect = failing
+  onTestFinished(() => {
+    bundled.detect = original
+  })
+  vi.stubGlobal(
+    'BarcodeDetector',
+    class {
+      static getSupportedFormats = async () => ['qr_code']
+      detect = native.detect
+    },
+  )
+  const { detector } = await createDetector()
+  await expect(scan(readyVideo, detector, 1).result).rejects.toBeInstanceOf(DecoderError)
+  expect(failing).toHaveBeenCalledTimes(BUNDLED_FAILURES)
+})
+
+test('a stopped scan does not start the bundled decoder when its native read ends later', async () => {
+  let failNative: (e: unknown) => void = () => {}
+  const native = {
+    detect: vi.fn(() => new Promise<{ rawValue: string }[]>((_, reject) => (failNative = reject))),
+  }
+  const decoded = vi.fn(bundled.detect)
+  const original = bundled.detect
+  bundled.detect = decoded
+  onTestFinished(() => {
+    bundled.detect = original
+  })
+  vi.stubGlobal(
+    'BarcodeDetector',
+    class {
+      static getSupportedFormats = async () => ['qr_code']
+      detect = native.detect
+    },
+  )
+  const { detector } = await createDetector()
+  const session = scan(readyVideo, detector, 1)
+  await waitFor(() => expect(native.detect).toHaveBeenCalledTimes(1))
+  session.stop()
+  failNative(new TypeError('native failed'))
+  await expect(session.result).resolves.toBeNull()
+  await new Promise((r) => setTimeout(r, 30))
+  expect(decoded).not.toHaveBeenCalled()
 })
 
 test('a native detector that reads the code keeps the bundled decoder unloaded', async () => {

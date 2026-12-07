@@ -1,7 +1,7 @@
 export type Detected = { rawValue: string; format?: string }
 
 export type Detector = {
-  detect(source: ImageBitmapSource): Promise<Detected[]>
+  detect(source: ImageBitmapSource, signal?: AbortSignal): Promise<Detected[]>
 }
 
 export type Scanner = { detector: Detector; native: boolean }
@@ -27,10 +27,19 @@ async function bundledDetector(formats: string[]): Promise<Detector> {
   return new BarcodeDetector(options) as Detector
 }
 
+export const BUNDLED_FAILURES = 3
+
+export class DetectorGaveUp extends Error {
+  constructor(readonly cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause))
+  }
+}
+
 function withBundledFallback(primary: Detector, formats: string[]): Detector {
   let bundled: Promise<Detector> | undefined
   let switched = false
   let firstFrame: number | undefined
+  let bundledFailures = 0
   const load = () => {
     bundled ??= bundledDetector(formats).catch((e) => {
       bundled = undefined
@@ -38,9 +47,21 @@ function withBundledFallback(primary: Detector, formats: string[]): Detector {
     })
     return bundled
   }
+  const runBundled = async (fallback: Detector, source: ImageBitmapSource, signal?: AbortSignal) => {
+    if (signal?.aborted) return []
+    try {
+      const found = await fallback.detect(source, signal)
+      bundledFailures = 0
+      return found
+    } catch (e) {
+      bundledFailures++
+      if (bundledFailures >= BUNDLED_FAILURES) throw new DetectorGaveUp(e)
+      throw e
+    }
+  }
   return {
-    async detect(source) {
-      if (switched) return (await load()).detect(source)
+    async detect(source, signal) {
+      if (switched) return runBundled(await load(), source, signal)
       firstFrame ??= Date.now()
       let found: Detected[]
       try {
@@ -53,11 +74,11 @@ function withBundledFallback(primary: Detector, formats: string[]): Detector {
           throw e
         }
         switched = true
-        return fallback.detect(source)
+        return runBundled(fallback, source, signal)
       }
-      if (found.some((d) => d.rawValue) || Date.now() - firstFrame < NATIVE_STALL_MS) return found
+      if (found.some((d) => d.rawValue) || Date.now() - firstFrame < NATIVE_STALL_MS || signal?.aborted) return found
       try {
-        return await (await load()).detect(source)
+        return await runBundled(await load(), source, signal)
       } catch {
         return found
       }
@@ -89,12 +110,16 @@ export class DecoderError extends Error {
 }
 
 function isFatal(e: unknown): boolean {
-  return e instanceof DOMException && (e.name === 'NotSupportedError' || e.name === 'SecurityError')
+  return (
+    e instanceof DetectorGaveUp ||
+    (e instanceof DOMException && (e.name === 'NotSupportedError' || e.name === 'SecurityError'))
+  )
 }
 
 export type ScanSession = { result: Promise<Detected | null>; stop: () => void }
 
 export function scan(video: HTMLVideoElement, detector: Detector, every = 200): ScanSession {
+  const aborter = new AbortController()
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let finish: (d: Detected | null) => void = () => {}
@@ -109,7 +134,7 @@ export function scan(video: HTMLVideoElement, detector: Detector, every = 200): 
     if (stopped) return
     try {
       if (video.readyState >= 2) {
-        const found = await detector.detect(video)
+        const found = await detector.detect(video, aborter.signal)
         worked = true
         failures = 0
         const first = found.find((d) => d.rawValue)
@@ -133,6 +158,7 @@ export function scan(video: HTMLVideoElement, detector: Detector, every = 200): 
   return {
     result,
     stop: () => {
+      aborter.abort()
       if (!stopped) {
         stopped = true
         finish(null)
