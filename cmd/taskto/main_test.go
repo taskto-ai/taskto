@@ -66,6 +66,13 @@ func literalSeconds(e ast.Expr) int {
 	if !ok || product.Op != token.MUL {
 		return 0
 	}
+	unit, ok := product.Y.(*ast.SelectorExpr)
+	if !ok || unit.Sel.Name != "Second" {
+		return 0
+	}
+	if pkg, ok := unit.X.(*ast.Ident); !ok || pkg.Name != "time" {
+		return 0
+	}
 	count, ok := product.X.(*ast.BasicLit)
 	if !ok {
 		return 0
