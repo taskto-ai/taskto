@@ -7,6 +7,7 @@ import { onSessionChange } from '../session'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
+import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Spinner } from '../ui/Spinner'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -271,7 +272,7 @@ export function AttachButton({ attachments, off }: { attachments: Attachments; o
           else input.current?.click()
         }}
       />
-      <input
+      <Input
         ref={input}
         type="file"
         multiple
