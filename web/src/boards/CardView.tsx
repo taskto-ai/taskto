@@ -60,7 +60,7 @@ export function CardView({
   } = useCard(url, moved, onChanged)
   const people = usePeople(workspace, space, canWrite)
   const t = useT()
-  useFocusKeeper('.ui-drawer')
+  const keepFocus = useFocusKeeper()
   const held = busy || conflict !== null
   const drafts = useMemo(makeDrafts, [])
   const [confirmDialog, confirm] = useConfirm()
@@ -104,6 +104,7 @@ export function CardView({
         open
         onClose={close}
         className="ui-board-drawer"
+        sectionRef={keepFocus}
         title={card?.title ?? t('boards.card')}
         headerActions={
           card && (

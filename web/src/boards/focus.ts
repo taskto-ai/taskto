@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { focusables } from '../ui/layers'
 
 export const focusLost = () => {
@@ -16,27 +16,19 @@ export function useFocusBack<T extends HTMLElement>(open: boolean) {
   return ref
 }
 
-export function useFocusKeeper(scope: string) {
+export function useFocusKeeper() {
+  const [root, setRoot] = useState<HTMLElement | null>(null)
   const last = useRef<{ el: HTMLElement; group: Element | null } | null>(null)
   useEffect(() => {
+    if (!root) return
     const focused = (e: FocusEvent) => {
       const el = e.target
       last.current =
-        el instanceof HTMLElement && el.closest(scope) ? { el, group: el.closest('[data-focus-group]') } : null
+        el instanceof HTMLElement && root.contains(el) ? { el, group: el.closest('[data-focus-group]') } : null
     }
     const pressed = (e: PointerEvent) => {
-      if (!(e.target instanceof Element && e.target.closest(scope))) last.current = null
+      if (!(e.target instanceof Node && root.contains(e.target))) last.current = null
     }
-    document.addEventListener('focusin', focused)
-    document.addEventListener('pointerdown', pressed, true)
-    return () => {
-      document.removeEventListener('focusin', focused)
-      document.removeEventListener('pointerdown', pressed, true)
-    }
-  }, [scope])
-  useEffect(() => {
-    const root = document.querySelector<HTMLElement>(scope)
-    if (!root) return
     const restore = () => {
       const held = last.current
       if (!held || !focusLost()) return
@@ -49,8 +41,16 @@ export function useFocusKeeper(scope: string) {
       const inGroup = preferred ?? (group ? focusables(group)[0] : undefined)
       ;(inGroup ?? root).focus()
     }
+    document.addEventListener('focusin', focused)
+    document.addEventListener('pointerdown', pressed, true)
     const observer = new MutationObserver(restore)
     observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] })
-    return () => observer.disconnect()
-  }, [scope])
+    return () => {
+      document.removeEventListener('focusin', focused)
+      document.removeEventListener('pointerdown', pressed, true)
+      observer.disconnect()
+      last.current = null
+    }
+  }, [root])
+  return setRoot
 }

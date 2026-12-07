@@ -1,6 +1,8 @@
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type Ref,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -21,6 +23,7 @@ export interface DrawerProps {
   footer?: ReactNode
   className?: string
   modal?: boolean
+  sectionRef?: Ref<HTMLElement>
 }
 
 const MODAL = { role: 'dialog', 'aria-modal': true } as const
@@ -38,9 +41,37 @@ export function Drawer(props: DrawerProps) {
   return createPortal(<OpenDrawer {...props} />, document.body)
 }
 
-function OpenDrawer({ onClose, title, children, headerActions, footer, className, modal = false }: DrawerProps) {
+function OpenDrawer({
+  onClose,
+  title,
+  children,
+  headerActions,
+  footer,
+  className,
+  modal = false,
+  sectionRef,
+}: DrawerProps) {
   const t = useT()
   const ref = useRef<HTMLElement>(null)
+  const attach = useCallback(
+    (el: HTMLElement | null) => {
+      ref.current = el
+      if (typeof sectionRef === 'function') {
+        const cleanup = sectionRef(el)
+        return () => {
+          ref.current = null
+          if (typeof cleanup === 'function') cleanup()
+          else sectionRef(null)
+        }
+      }
+      if (sectionRef) sectionRef.current = el
+      return () => {
+        ref.current = null
+        if (sectionRef) sectionRef.current = null
+      }
+    },
+    [sectionRef],
+  )
   const id = useId()
   const close = useRef(onClose)
   useLayoutEffect(() => {
@@ -111,7 +142,7 @@ function OpenDrawer({ onClose, title, children, headerActions, footer, className
 
   return (
     <section
-      ref={ref}
+      ref={attach}
       className={['ui-drawer', className].filter(Boolean).join(' ')}
       {...(modal ? MODAL : undefined)}
       aria-labelledby={`${id}-title`}
