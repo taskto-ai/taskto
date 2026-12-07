@@ -58,6 +58,15 @@ function Harness() {
   return <Desk me={me} workspace={me.workspaces[0]} path={path} failed={null} />
 }
 
+function Alone() {
+  const open = useOpenInTab()
+  return (
+    <button type="button" onClick={() => open('/w/1/conversations/7')}>
+      Open 7
+    </button>
+  )
+}
+
 const shown = () => screen.getAllByTestId('page').map((p) => p.dataset.page)
 const tabsOf = (pane: number) => within(screen.getAllByRole('region')[pane]).getAllByRole('tab').length
 
@@ -125,14 +134,6 @@ test('opening in a tab asks the page it hides and waits for it', async () => {
 
 test('outside a desk opening in a tab navigates in place', async () => {
   window.history.replaceState(null, '', '/w/1/conversations/5')
-  function Alone() {
-    const open = useOpenInTab()
-    return (
-      <button type="button" onClick={() => open('/w/1/conversations/7')}>
-        Open 7
-      </button>
-    )
-  }
   render(<Alone />)
   fireEvent.click(screen.getByRole('button', { name: 'Open 7' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/7'))
