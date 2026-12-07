@@ -216,6 +216,14 @@ export function MenuList({ children, label }: { children: ReactNode; label?: str
     }
   }, [open, start, list, button, align, closeMenu])
 
+  useLayoutEffect(() => {
+    const el = list.current
+    if (!el || !open) return
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    ;(el.querySelector<HTMLElement>(`[data-menu-search], ${ITEM}`) ?? el).focus()
+  })
+
   useEffect(() => {
     if (!open) return
     const outside = (e: PointerEvent) => {

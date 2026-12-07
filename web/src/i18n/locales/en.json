@@ -2366,7 +2366,7 @@
         "search": "Search models",
         "noMatch": "No model matches.",
         "more": "Showing {shown} of {count}: search to narrow them down.",
-        "rest": "Conversations offer the models you tick. The endpoint's other listed models can be searched in the conversation's model menu.",
+        "rest": "Conversations offer the models you tick. With more than eight models in all, the endpoint's other listed models can be searched in the conversation's model menu.",
         "context": "{tokens} context"
       },
       "answered": "Answered",

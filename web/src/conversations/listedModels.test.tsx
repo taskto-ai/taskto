@@ -188,3 +188,32 @@ test('opening the menu fetches the model list again and shows a model listed sin
   fireEvent.change(await screen.findByLabelText('Search models'), { target: { value: 'fresh' } })
   await waitFor(() => expect(rows(menu).map((r) => r.textContent)).toEqual(['Fresh ArrivalFrom the endpoint']))
 })
+
+test('a refreshed list that no longer needs the search field keeps the focus inside the menu', async () => {
+  let served = catalogue(7)
+  let release = () => {}
+  let hold: Promise<void> | null = null
+  setup([], undefined, {
+    'GET /api/workspaces/1/models': async () => {
+      if (hold) await hold
+      return { body: { providers: [gateway(served)] } }
+    },
+  })
+  const c = await chip()
+  await waitFor(() => expect(c.textContent).toContain('Small'))
+
+  served = catalogue(3)
+  hold = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  fireEvent.click(c)
+  const menu = await screen.findByRole('menu')
+  const search = await screen.findByLabelText('Search models')
+  await waitFor(() => expect(document.activeElement).toBe(search))
+
+  release()
+  await waitFor(() => expect(screen.queryByLabelText('Search models')).toBeNull())
+  expect(menu.contains(document.activeElement)).toBe(true)
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+})
