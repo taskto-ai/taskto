@@ -22,8 +22,8 @@ const (
 const maxScreenBytes = knowledge.MaxLimit
 
 var liveSettings = strings.Fields(`workspace_creation push_contact kb_max_file_size kb_large_file_size kb_max_repo_size
-	kb_max_unversioned_size storage_quota_workspace storage_quota_user smtp_host smtp_port smtp_security smtp_from
-	smtp_username smtp_egress smtp_password account_deletion_days audit_retention app_deleted_retention`)
+	kb_max_unversioned_size storage_quota_workspace storage_quota_user dictation_local speech_local smtp_host smtp_port smtp_security
+	smtp_from smtp_username smtp_egress smtp_password account_deletion_days audit_retention app_deleted_retention`)
 
 var screenSettings = append(slices.Clone(liveSettings), "search_vector_cache", "public_url")
 

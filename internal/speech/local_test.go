@@ -662,3 +662,27 @@ func TestARelativeCacheDirectoryStillRunsTheRuntime(t *testing.T) {
 		t.Fatalf("audio %d bytes, err = %v", len(audio.Bytes), err)
 	}
 }
+
+func TestAVerifiedVoiceLeftStagedByACrashIsInstalledWithoutFetchingAgain(t *testing.T) {
+	l := newLocalFixture(t)
+	l.ready()
+	fetched := l.f.hitCount()
+	if err := os.Rename(l.root(), l.root()+".partial"); err != nil {
+		t.Fatal(err)
+	}
+	restarted := newLocal(l.files, l.dir, testPlatform, l.f.Client())
+	if restarted.State().State != LocalNotDownloaded {
+		t.Fatalf("a staged voice reads as %+v", restarted.State())
+	}
+	restarted.Warm()
+	deadline := time.Now().Add(10 * time.Second)
+	for restarted.State().State != LocalReady {
+		if time.Now().After(deadline) {
+			t.Fatalf("state = %+v", restarted.State())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := l.f.hitCount(); got != fetched {
+		t.Fatalf("a verified staged voice was fetched again: %d requests, then %d", fetched, got)
+	}
+}

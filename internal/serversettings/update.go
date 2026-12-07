@@ -272,6 +272,10 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 			return List{}, nil, err
 		}
 	}
+	saved := make(map[string]bool, len(p.writes))
+	for _, w := range p.writes {
+		saved[w.d.Name] = w.change.Value != nil && p.after.applied[w.d.Name]
+	}
 	installs, err := s.prepare(p.after)
 	if err != nil {
 		return List{}, nil, err
@@ -280,7 +284,7 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 		for _, install := range installs {
 			install()
 		}
-		s.publish(p.after.cfg)
+		s.publish(p.after.cfg, saved)
 	}
 	return s.render(p.next, p.after), finish, nil
 }

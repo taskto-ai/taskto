@@ -121,7 +121,7 @@ func TestAPreviewWritesAndAnnouncesNothingAndRecordsNoEvent(t *testing.T) {
 	if w.rows() != 0 || w.events() != 0 || heard != 0 {
 		t.Fatalf("a preview wrote %d rows and %d events and told %d subscribers", w.rows(), w.events(), heard)
 	}
-	if after := find(t, s, "storage_quota_user"); after != before {
+	if after := find(t, s, "storage_quota_user"); !reflect.DeepEqual(after, before) {
 		t.Fatalf("a preview changed the list: %+v", after)
 	}
 	refused := [][]Change{{Set("workspace_creation", "nobody")}, {Set("nope", "x")}, {Set("workspace_creation", "off"), Set("workspace_creation", "off")}}

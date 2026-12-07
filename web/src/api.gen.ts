@@ -1104,6 +1104,15 @@ export type InviteCreated = {
   email_sent?: boolean
 }
 
+export type LocalmodelInfo = {
+  model: string
+  size_bytes: number
+  state: string
+  progress?: number
+  error_code?: string
+  error_params?: Record<string, string | number>
+}
+
 export type ManagedConnectResult = {
   state: string
 }
@@ -1518,6 +1527,7 @@ export type ServersettingsSetting = {
   pending_restart: boolean
   saved_ignored: boolean
   guarded: boolean
+  models?: LocalmodelInfo[]
 }
 
 export type ShapesShape = {

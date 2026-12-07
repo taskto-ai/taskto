@@ -107,6 +107,24 @@ model (`dictation_local`). sherpa-onnx with Parakeet v3 is the default:
 When Cactus publishes a Parakeet v3 or Whisper `.cact` for its 4.x runtime, it is one more
 row in the manifest.
 
+### The local model from the screen
+
+An operator changes `dictation_local` with `PATCH /api/workspaces/{workspace}/server-settings`
+(the screen's own controls come later), unless the host pins it. The save applies at once: the next dictation uses the chosen model. The server keeps
+**one engine per model** for as long as it runs, so choosing a model, `off`, and the model again, or saving an
+unrelated setting, never starts a second download: a download that is running goes on, and a model that is
+ready is not fetched again. Choosing a model that isn't downloaded starts the download from the committed
+choice (a refused or rolled-back save starts nothing). Saving a choice, including the default model for the first time, is what starts the download;
+saving it again, or any other setting, starts nothing. The one local job at a time is shared by all the models,
+so a switch while someone is dictating makes the next dictation wait for that one. `off` stops the server using a model and removes
+nothing from `<data>/cache/dictation/`. A choice saved on the screen whose download was unfinished when the
+server stopped is resumed at the next start, through the same checks; a model that is only the default is
+downloaded on first use, as before. The settings list reports, for each model, its pinned size for this
+platform (the sum of its runtime and its files), its state (`not_downloaded`, `downloading` with its
+progress, `ready`, `failed`, or `unavailable` for a platform with no build, with the platform) and nothing
+else about the files. Each request reads one engine: a save that lands while a status or a transcription is
+being made never gives it half of each.
+
 - **Never in the repo or the image.** The manifest in Go pins each file by URL (a fixed
   commit or release) and **sha256**. Files are downloaded on first use into
   `<data>/cache/dictation/`, written to a temporary name, verified, then renamed. A file

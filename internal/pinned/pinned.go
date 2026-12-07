@@ -143,20 +143,11 @@ var rename, writeFile = os.Rename, os.WriteFile
 
 func Install(ctx context.Context, client *http.Client, root string, files []File, done *atomic.Int64) error {
 	partial, old := root+".partial", root+".old"
-	if err := os.RemoveAll(partial); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(partial, 0o700); err != nil {
-		return err
-	}
 	defer os.RemoveAll(partial)
-	for _, f := range files {
-		if err := fetch(ctx, client, f, partial, done); err != nil {
+	if !new(Checker).Ready(partial, files) {
+		if err := stage(ctx, client, partial, files, done); err != nil {
 			return err
 		}
-	}
-	if err := writeMarker(partial, files); err != nil {
-		return err
 	}
 	if err := os.RemoveAll(old); err != nil {
 		return err
@@ -169,6 +160,21 @@ func Install(ctx context.Context, client *http.Client, root string, files []File
 		return err
 	}
 	return os.RemoveAll(old)
+}
+
+func stage(ctx context.Context, client *http.Client, partial string, files []File, done *atomic.Int64) error {
+	if err := os.RemoveAll(partial); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(partial, 0o700); err != nil {
+		return err
+	}
+	for _, f := range files {
+		if err := fetch(ctx, client, f, partial, done); err != nil {
+			return err
+		}
+	}
+	return writeMarker(partial, files)
 }
 
 func fetch(ctx context.Context, client *http.Client, f File, dst string, done *atomic.Int64) error {
