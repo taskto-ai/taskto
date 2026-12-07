@@ -37,6 +37,7 @@ export function ModelPicker({
   cli,
   claim,
   disabled,
+  onOpen,
 }: {
   workspace: number
   url: string
@@ -45,6 +46,7 @@ export function ModelPicker({
   cli: CliAccounts | null | undefined
   claim: () => (m: ModelRef) => void
   disabled: boolean
+  onOpen?: () => void
 }) {
   const t = useT()
   const [pending, setPending] = useState<ModelRef | null>(null)
@@ -89,7 +91,7 @@ export function ModelPicker({
 
   return (
     <div className="ui-chat-model">
-      <Menu align="start">
+      <Menu align="start" onOpen={onOpen}>
         <MenuButton
           size="sm"
           className="ui-chat-toolbar-chip"

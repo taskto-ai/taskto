@@ -418,6 +418,7 @@ export function ConversationView({
                 cli={cli.data}
                 claim={claimModel}
                 disabled={archived || unreadable || continuing}
+                onOpen={providers.reload}
               />
             )}
             {!readOnly && meta.data && !archived && !unreadable && effortSupported(providers.data, model) && (

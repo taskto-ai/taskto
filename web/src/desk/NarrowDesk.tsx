@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
 import { PHONE, useMediaQuery, WIDE } from '../media'
-import { askPlace, navigate, type Place, PlaceContext, parseRoute } from '../router'
+import { askPlace, navigate, type Place, PlaceContext, type PlaceSide, PlaceSideContext, parseRoute } from '../router'
 import { ErrorBoundary } from '../shell/ErrorBoundary'
 import { SECTION_ICON } from '../shell/nav'
 import { SectionPage } from '../shell/SectionPage'
@@ -13,7 +13,7 @@ import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Row, Rows } from '../ui/Rows'
 import { DeskDialogs, DeskMenu, type SwitcherArgs, useDeskSwitcher } from './DeskSwitcher'
-import { activate, closeTab, groupsOf, type Layout, tabCount } from './layout'
+import { activate, closeTab, groupsOf, type Layout, setSide, tabCount } from './layout'
 import { type ChangeFn, type Titles, tabTitle } from './Pane'
 
 export function NarrowDesk({
@@ -61,6 +61,12 @@ export function NarrowDesk({
       },
     }),
     [active.id, active.path, setTitle],
+  )
+
+  const activeId = active.id
+  const side = useMemo<PlaceSide>(
+    () => ({ side: active.side, setSide: (next) => change((l) => setSide(l, activeId, next)) }),
+    [active.side, activeId, change],
   )
 
   useEffect(() => {
@@ -116,13 +122,15 @@ export function NarrowDesk({
       >
         <div className="desk-panel">
           <PlaceContext.Provider value={place}>
-            <ErrorBoundary fallback={failed} resetKey={active.path}>
-              {route ? (
-                <SectionPage key={`${active.id}/${route.section}`} route={route} me={me} workspace={workspace} />
-              ) : (
-                failed
-              )}
-            </ErrorBoundary>
+            <PlaceSideContext.Provider value={side}>
+              <ErrorBoundary fallback={failed} resetKey={active.path}>
+                {route ? (
+                  <SectionPage key={`${active.id}/${route.section}`} route={route} me={me} workspace={workspace} />
+                ) : (
+                  failed
+                )}
+              </ErrorBoundary>
+            </PlaceSideContext.Provider>
           </PlaceContext.Provider>
         </div>
       </section>

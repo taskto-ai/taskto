@@ -16,6 +16,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/quota"
 )
@@ -38,6 +39,7 @@ func (s *Store) Routes(mux *http.ServeMux, c *access.Checker) {
 	mux.Handle("GET "+space+"/history/{path...}", read(s.handleHistory))
 	mux.Handle("POST "+space+"/restore/{path...}", write(s.handleRestore))
 	mux.Handle("DELETE "+space+"/history/{path...}", c.RequireSpaceAdmin(http.HandlerFunc(s.handleRemoveOldVersions)))
+	mux.Handle("GET "+space+"/history-removal/{path...}", c.RequireSpaceAdmin(http.HandlerFunc(s.handlePreviewRemoval)))
 }
 
 const maxBody = 64 << 10
@@ -315,6 +317,25 @@ func (s *Store) handleRemoveOldVersions(w http.ResponseWriter, r *http.Request) 
 	u, _ := auth.UserFrom(r.Context())
 	slog.InfoContext(r.Context(), "knowledge: an admin removed a file's old versions from history",
 		"user_id", u.ID, "workspace_id", sp.WorkspaceID, "space", sp.ID, "path", name, "versions", res.Removed, "commit", res.Commit)
+	if res.Removed > 0 && s.audit != nil {
+		audit.Log(r.Context(), s.audit, audit.Event{
+			Workspace: sp.WorkspaceID, Action: audit.DocumentVersionsRemoved, TargetType: audit.TargetSpace, Target: sp.ID,
+			Details: audit.Details{"versions": res.Removed, "freed_bytes": max(res.SizeBefore-res.SizeAfter, 0)},
+		})
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Store) handlePreviewRemoval(w http.ResponseWriter, r *http.Request) {
+	sp, ok := space(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.PreviewRemoval(r.Context(), sp, r.PathValue("path"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, res)
 }
 

@@ -55,13 +55,14 @@ function view(
   act: (action: ActionPayload) => Promise<unknown[]> = async () => [],
   extra: unknown[] = [],
   asksBefore?: (name: string) => boolean,
+  simulate?: () => Promise<[]>,
 ) {
   render(
     <AppView
       surfaceId="app-1"
       label="App"
       release={{ definition_version: DEFINITION_VERSION, requires: [] }}
-      transport={{ load: async () => [...opened(definition, screenName), ...extra], act, asksBefore }}
+      transport={{ load: async () => [...opened(definition, screenName), ...extra], act, asksBefore, simulate }}
     />,
   )
 }
@@ -223,6 +224,8 @@ test('a refusal after a save takes the saved note away and it stays away', async
 test('both Portuguese messages of the saved note exist', () => {
   expect(ptBR.apps.screen.saved).toBeTruthy()
   expect(ptBR.apps.screen.deleted).toBeTruthy()
+  expect(ptBR.apps.screen.savedPreview).toBeTruthy()
+  expect(ptBR.apps.screen.deletedPreview).toBeTruthy()
 })
 
 test('a required Markdown field the server names is marked invalid', async () => {
@@ -344,6 +347,38 @@ test('an action on a record that did not change says nothing while another recor
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
   await new Promise((resolve) => setTimeout(resolve, 30))
   expect(status.textContent).toBe('')
+})
+
+test('a save in a preview says it was kept in the preview, not saved', async () => {
+  view(
+    expenses.definition as never,
+    'new',
+    async () => listed,
+    [],
+    undefined,
+    async () => [],
+  )
+  await screen.findByRole('heading', { name: 'New expense' })
+  const status = document.querySelector('[aria-live="polite"]') as HTMLElement
+  fireEvent.click(screen.getByRole('button', { name: 'Save expense' }))
+  await waitFor(() => expect(status.textContent).toBe('Saved in the preview.'))
+})
+
+test('a delete in a preview says it was deleted in the preview', async () => {
+  const first = { id: 1, _revision: 1, description: 'A' }
+  view(
+    expenses.definition as never,
+    'detail',
+    async () => [listing()],
+    [listing(first), record(1)],
+    (name) => name === 'delete_expense',
+    async () => [],
+  )
+  await screen.findByRole('button', { name: 'Delete' })
+  const status = document.querySelector('[aria-live="polite"]') as HTMLElement
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await confirmDelete()
+  await waitFor(() => expect(status.textContent).toBe('Deleted in the preview.'))
 })
 
 test('an action the transport asks before says deleted, not saved', async () => {

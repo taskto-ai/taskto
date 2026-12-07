@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useT } from '../i18n'
 import {
   disablePush,
@@ -39,7 +39,13 @@ export function NotificationsTab({
   const action = useAction()
 
   const { platform, installed } = install
-  const refresh = useCallback(() => pushState({ platform, installed }).then(setState), [platform, installed])
+  const latestRefresh = useRef(0)
+  const refresh = useCallback(() => {
+    const run = ++latestRefresh.current
+    return pushState({ platform, installed }).then((next) => {
+      if (run === latestRefresh.current) setState(next)
+    })
+  }, [platform, installed])
   useEffect(() => {
     void refresh()
   }, [refresh])
@@ -80,7 +86,7 @@ export function NotificationsTab({
       </Badge>
     ) : state === 'denied' ? (
       <Badge tone="warning">{t('notifications.settings.blockedBadge')}</Badge>
-    ) : state === null ? undefined : (
+    ) : state === null || state === 'unavailable' ? undefined : (
       <Badge tone="neutral">{t('notifications.settings.offBadge')}</Badge>
     )
 
@@ -102,6 +108,7 @@ export function NotificationsTab({
         <Panel padded className="settings-panel-body">
           {state === null && <Loading lines={1} />}
           {state === 'unsupported' && <Notice tone="neutral">{t('notifications.settings.unsupported')}</Notice>}
+          {state === 'unavailable' && <Notice tone="neutral">{t('notifications.settings.unavailable')}</Notice>}
           {state === 'ios-install' && <Notice tone="info">{t('notifications.settings.iosInstall')}</Notice>}
           {state === 'denied' && <Notice tone="warning">{t('notifications.settings.denied')}</Notice>}
           {state === 'off' && (

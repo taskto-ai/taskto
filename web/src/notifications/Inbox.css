@@ -51,7 +51,8 @@
 
   @media (pointer: coarse) {
     .inbox-settings-link {
-      display: inline-flex;
+      display: flex;
+      inline-size: fit-content;
       align-items: center;
       min-block-size: var(--control-touch);
     }

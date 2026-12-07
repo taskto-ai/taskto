@@ -139,6 +139,7 @@ export function KnowledgePage({
         path={deleted.path}
         versioned={deleted.versioned}
         canWrite={canWrite}
+        admin={admin}
         onChanged={() => listChanged(deleted.base)}
         onRestored={(path) => {
           if (now.current.base === deleted.base) finished(path)

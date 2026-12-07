@@ -90,6 +90,55 @@ func TestUnknownCredentialIsAnotherCanonicalCredential(t *testing.T) {
 	}
 }
 
+func credentialsOneCharacterAway(credential string) []string {
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	var variants []string
+	for i := range len(credential) {
+		replacements := []byte{'A'}
+		if credential[i] == 'A' {
+			replacements = []byte{'B'}
+		}
+		if i == len(credential)-1 {
+			at := strings.IndexByte(alphabet, credential[i])
+			for j := range len(alphabet) {
+				if j>>2 == at>>2 && j != at && alphabet[j] != replacements[0] {
+					replacements = append(replacements, alphabet[j])
+				}
+			}
+		}
+		for _, c := range replacements {
+			variants = append(variants, credential[:i]+string(c)+credential[i+1:])
+		}
+	}
+	return variants
+}
+
+func TestNoCredentialOneCharacterAwayFromARealOneIsAccepted(t *testing.T) {
+	f := newFixture(t)
+	n := f.granted(1)
+	seen := f.recordTools()
+	polls := f.recordApprovals("pending")
+	toolsRefusal := f.toolsCall(owner, unknownCredential(n.Credential), toolsTurnHeader, goodTurnValue)
+	pollRefusal := f.poll(owner, unknownCredential(n.Credential), goodApprovalID, toolsTurnHeader, goodTurnValue)
+	if toolsRefusal.Code != http.StatusNotFound || pollRefusal.Code != http.StatusNotFound {
+		t.Fatalf("an unknown credential: %d and %d", toolsRefusal.Code, pollRefusal.Code)
+	}
+	variants := credentialsOneCharacterAway(n.Credential)
+	if len(variants) < len(n.Credential)+2 {
+		t.Fatalf("%d variants of a %d character credential", len(variants), len(n.Credential))
+	}
+	for _, variant := range variants {
+		sameReply(t, "tools "+variant, f.toolsCall(owner, variant, toolsTurnHeader, goodTurnValue), toolsRefusal)
+		sameReply(t, "poll "+variant, f.poll(owner, variant, goodApprovalID, toolsTurnHeader, goodTurnValue), pollRefusal)
+	}
+	if len(*seen) != 0 || len(*polls) != 0 {
+		t.Fatalf("a changed credential reached the tools %v or the poll %v", *seen, *polls)
+	}
+	if w := f.toolsCall(owner, n.Credential, toolsTurnHeader, goodTurnValue); w.Code != http.StatusAccepted {
+		t.Fatalf("the real credential: %d %s", w.Code, w.Body)
+	}
+}
+
 func TestEveryRefusalOfTheToolsRouteIsOneReply(t *testing.T) {
 	f := newFixture(t)
 	n := f.granted(1)

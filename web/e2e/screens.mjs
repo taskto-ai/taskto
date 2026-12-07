@@ -395,7 +395,7 @@ export const SCREENS = [
     show: (s) => s.go(s.path('apps', 'templates')),
     ready: (s) => [
       heading(s, 'Start from a template'),
-      s.page.getByRole('button', { name: 'Use the template Expense tracker', exact: true }),
+      s.page.getByRole('button', { name: 'Use this template: Expense tracker', exact: true }),
     ],
   },
   {

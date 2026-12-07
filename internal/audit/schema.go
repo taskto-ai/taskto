@@ -154,6 +154,8 @@ var schemas = map[string]map[string]kind{
 	SpaceMemberRoleChanged: {"user_id": number, "from": spaceRoles, "to": spaceRoles},
 	SpaceMemberRemoved:     {"user_id": number, "role": spaceRoles, "cascade": cascadeFlag},
 
+	DocumentVersionsRemoved: {"versions": number, "freed_bytes": number},
+
 	ConversationShared:       {"user_id": number, "role": conversationRoles},
 	ConversationShareChanged: {"user_id": number, "role": conversationRoles},
 	ConversationUnshared:     {"user_id": number},

@@ -3,7 +3,7 @@ import { type App, api, type Space, ws } from '../api'
 import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
-import { PHONE, useMediaQuery } from '../media'
+import { useSmallScreen } from '../media'
 import { OfflinePanel } from '../offline/OfflinePanel'
 import { BRAND } from '../shell/nav'
 import { Button, ButtonLink } from '../ui/Button'
@@ -73,7 +73,7 @@ function LaunchedAppInner({
   }
   const running = data && !data.archived_at
   const revoke = !!consent.consent?.granted
-  const phone = useMediaQuery(PHONE)
+  const phone = useSmallScreen()
   const name = data?.name
   useEffect(() => {
     if (!standalone || !name) return

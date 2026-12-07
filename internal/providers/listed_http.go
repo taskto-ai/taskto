@@ -130,7 +130,10 @@ func (s *Service) listFresh(ctx context.Context, o owner, id int64) error {
 
 func (s *Service) listOnSave(r *http.Request, rec record) {
 	if err := s.listFresh(r.Context(), rec.owner, rec.ID); err != nil {
-		slog.InfoContext(r.Context(), "providers: listing a saved account's models", "account", rec.ID, "err", err)
+		var bad *apierr.Error
+		if !errors.As(err, &bad) {
+			slog.InfoContext(r.Context(), "providers: listing a saved account's models", "account", rec.ID, "err", err)
+		}
 		return
 	}
 	s.changed(r)

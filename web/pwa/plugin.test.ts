@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { PLACEHOLDER, precacheEntries, pwa, renderServiceWorker } from './plugin'
+import { DEFERRED_STYLESHEET, deferStylesheets, PLACEHOLDER, precacheEntries, pwa, renderServiceWorker } from './plugin'
 
 const template = `const VERSION = ${PLACEHOLDER.version}\nconst PRECACHE = ${PLACEHOLDER.precache}\n`
 
@@ -100,4 +100,31 @@ test('the plugin writes sw.js from the built files, and its version follows thei
   expect(run()).toBe(first)
   outWrite('index.html', '<html lang="en">')
   expect(run()).not.toBe(first)
+})
+
+test('the built page links its stylesheets without blocking the first paint', () => {
+  const html = [
+    '<link rel="modulepreload" crossorigin href="/assets/a.js">',
+    '<link rel="stylesheet" crossorigin href="/assets/a.css">',
+    '<link rel="stylesheet" media="print" href="/assets/b.css">',
+  ].join('\n')
+  const out = deferStylesheets(html)
+  expect(out).toContain(`${DEFERRED_STYLESHEET} crossorigin href="/assets/a.css">`)
+  expect(out.match(/media=/g)).toHaveLength(2)
+  expect(deferStylesheets(out)).toBe(out)
+  const settled = DEFERRED_STYLESHEET.match(/on(load|error)="this\.dataset\.settled=1"/g)
+  expect(settled).toHaveLength(2)
+  expect(out).toContain('<link rel="modulepreload" crossorigin href="/assets/a.js">')
+})
+
+test("the plugin defers the built page's stylesheets before it takes the version", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'taskto-pwa-'))
+  const out = join(dir, 'dist')
+  mkdirSync(out)
+  writeFileSync(join(dir, 'template.js'), template)
+  writeFileSync(join(out, 'index.html'), '<link rel="stylesheet" href="/assets/a.css">')
+  const plugin = pwa(join(dir, 'template.js'))
+  ;(plugin.configResolved as (c: unknown) => void)({ root: dir, build: { outDir: 'dist' } })
+  ;(plugin.closeBundle as { handler: () => void }).handler()
+  expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain('media="print"')
 })

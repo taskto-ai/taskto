@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { type AppDefinition, type AppField, type AppRecord, api, type RecordPage } from '../api'
 import { type Format, type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -37,22 +37,9 @@ import { RecordDetail } from './RecordDetail'
 import { optionLabel, shown, whenLine } from './RecordParts'
 import './AppExplorer.css'
 import { byPlace } from '../byPlace'
+import { useSmallScreen } from '../media'
 
-const NARROW = '(max-width: 48rem)'
-
-export function useNarrow(): boolean {
-  const media = useMemo(
-    () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(NARROW) : null),
-    [],
-  )
-  return useSyncExternalStore(
-    (notify) => {
-      media?.addEventListener('change', notify)
-      return () => media?.removeEventListener('change', notify)
-    },
-    () => media?.matches ?? false,
-  )
-}
+export const useNarrow = useSmallScreen
 
 export function AppExplorer({
   base,

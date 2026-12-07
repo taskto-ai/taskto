@@ -466,6 +466,28 @@ func (s *Service) isStopped(id string) bool {
 	return ok
 }
 
+func (s *Service) beginSending(execution string) func() {
+	s.mu.Lock()
+	if s.sending == nil {
+		s.sending = map[string]int{}
+	}
+	s.sending[execution]++
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.sending[execution]--; s.sending[execution] <= 0 {
+			delete(s.sending, execution)
+		}
+	}
+}
+
+func (s *Service) isSending(execution string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sending[execution] > 0
+}
+
 func chainID(id string, n int) string {
 	if n == 0 {
 		return id

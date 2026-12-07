@@ -5,6 +5,8 @@ export const NARROW = '(max-width: 37.5rem)'
 
 export const PHONE = '(max-width: 48rem)'
 
+export const SHORT_LANDSCAPE = '(orientation: landscape) and (max-height: 30rem)'
+
 export const WIDE = '(width > 56.25rem)'
 
 export const COARSE = '(pointer: coarse)'
@@ -27,6 +29,12 @@ export function useMediaQuery(query: string): boolean {
     () => window.matchMedia?.(query).matches ?? false,
     () => false,
   )
+}
+
+export function useSmallScreen(): boolean {
+  const phone = useMediaQuery(PHONE)
+  const short = useMediaQuery(SHORT_LANDSCAPE)
+  return phone || short
 }
 
 function useContainerNarrow(ref: RefObject<Element | null>, on: boolean, pane: string): boolean {

@@ -21,6 +21,13 @@ export function precacheEntries(files: string[]): string[] {
   return urls
 }
 
+export const DEFERRED_STYLESHEET =
+  '<link rel="stylesheet" media="print" onload="this.dataset.settled=1" onerror="this.dataset.settled=1"'
+
+export function deferStylesheets(html: string): string {
+  return html.replace(/<link rel="stylesheet"(?![^>]*\bmedia=)/g, DEFERRED_STYLESHEET)
+}
+
 export const PLACEHOLDER = {
   version: "'__VERSION__'",
   precache: "['__PRECACHE__']",
@@ -53,6 +60,8 @@ export function pwa(template: string): Plugin {
     closeBundle: {
       order: 'post',
       handler() {
+        const page = join(outDir, 'index.html')
+        writeFileSync(page, deferStylesheets(readFileSync(page, 'utf8')))
         const files = walk(outDir).map((p) => relative(outDir, p).split(sep).join('/'))
         const entries = precacheEntries(files)
         const hash = createHash('sha256')

@@ -57,6 +57,22 @@ The server serves `sw.js` and the manifest with `Cache-Control: no-cache` and an
 page, and the manifest as `application/manifest+json` (`internal/webui`); hashed assets stay
 cached for a year. `sw.js` is registered with `updateViaCache: 'none'`.
 
+## The first paint
+
+The first launch of a new Home Screen install has nothing cached, and on a slow connection the
+page used to stay white until every stylesheet had arrived: a build's `index.html` links about
+eighteen of them, and a stylesheet link blocks painting. The page now paints by itself: it has
+the ground colour (the `--color-bg` role's two values, kept equal by `src/theme.test.ts`) and a
+spinner in `#root` in an inline `<style>`, and React replaces the spinner when it renders. The
+build (`web/pwa/plugin.ts`, `deferStylesheets`) marks the stylesheet links `media="print"`, so they
+no longer block, and marks each one as settled (`data-settled`, from its own `onload` and
+`onerror`) as soon as it loads or fails, even before the script runs. `src/pwa/styles.ts` switches
+them to `all` together, once every one is settled (or after 8 seconds), before the app's first
+render. A stylesheet still downloading at the 8-second limit applies when it arrives, so the app
+can paint unstyled until then; the limit stays, since waiting for every stylesheet would bring the
+white screen back. The spinner stands still under `prefers-reduced-motion`. Neither the shell nor
+the spinner has text to translate.
+
 ## Updates
 
 A new version of the app installs in the background, then **waits**: the worker doesn't call
@@ -238,7 +254,7 @@ isn't. Nothing runs in the background, and nothing here is needed to use an app.
 |---|---|---|---|
 | Location | `navigator.geolocation.getCurrentPosition`, once, on *Capture location* or when a form whose field says `capture: "submit"` is submitted. Never `watchPosition` (a test searches the source for it), never a background or periodic read. The accuracy and the device's time of the reading are kept. | Denied, unsupported, an insecure page, no fix, a timeout: each has its own message and the person **types the coordinates**, stored as entered by hand. A form that needs a location and can't get one isn't sent. | Works where the device has a fix (GPS needs no connection); the record is saved when the app can reach the server. |
 | Signature | A canvas with pointer events and `touch-action: none` **on the pad only**, so the page scrolls everywhere else. Strokes are kept as fractions of the pad's size, so turning the device redraws them. | A **typed name** confirmed with a checkbox, for the keyboard, switch devices and screen readers. | Saving uploads a PNG to the server; offline, the picture is kept on the device with the record, like a photo, and sent with it ([offline.md](offline.md)). |
-| Barcode and QR | The camera (`getUserMedia`) with the browser's own `BarcodeDetector` when it has one (it isn't in every browser), else zxing-wasm (MIT; it is ZXing-C++, Apache-2.0, compiled to WebAssembly) through the `barcode-detector` package (MIT), loaded the first time and served from the app's own assets, never from a CDN. Their licence notices are built into `/assets/THIRD_PARTY_NOTICES.txt`, beside the `.wasm` (see below). | **Typed entry**, always shown: a blocked, missing or insecure camera, or a decoder that can't load or can't run (it says it isn't supported, or fails every frame from the start): the camera is turned off and the field says why. | Scanning works offline: the decoder's `.wasm` (about 950 kB) is one of the precached files. |
+| Barcode and QR | The camera (`getUserMedia`) with the browser's own `BarcodeDetector` when it has one (it isn't in every browser), else zxing-wasm (which also takes over the same scan, on the same camera stream, when the browser's detector throws, or reads nothing for 4 seconds of frames) (MIT; it is ZXing-C++, Apache-2.0, compiled to WebAssembly) through the `barcode-detector` package (MIT), loaded the first time and served from the app's own assets, never from a CDN. Their licence notices are built into `/assets/THIRD_PARTY_NOTICES.txt`, beside the `.wasm` (see below). | **Typed entry**, always shown: a blocked, missing or insecure camera, or a decoder that can't load or can't run (it says it isn't supported, or fails every frame from the start, including a bundled decoder that fails three frames in a row after taking over): the camera is turned off and the field says why. | Scanning works offline: the decoder's `.wasm` (about 950 kB) is one of the precached files. |
 | Dictation | The chat box's recorder (`getUserMedia`, 16 kHz WAV) and the workspace's transcription route ([dictation.md](dictation.md)), beside free-text fields. | Off, with the reason, where the workspace has dictation off or the microphone is blocked; **the keyboard's own dictation key** still works and is named in the note. | **Needs a connection**: the speech goes to the server. Offline, the button is disabled and says so. |
 
 Browsers show their own prompt for the location, the camera and the microphone, and remember the answer

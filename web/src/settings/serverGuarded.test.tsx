@@ -51,6 +51,11 @@ const edit = (name: string) => {
 const typeInto = (row: HTMLElement, label: string, value: string) =>
   fireEvent.change(within(row).getByLabelText(label), { target: { value } })
 const press = (row: HTMLElement, name: string) => fireEvent.click(within(row).getByRole('button', { name }))
+const clickAdd = async (panel: HTMLElement) => {
+  const add = (await within(panel).findByRole('button', { name: 'Add a provider' })) as HTMLButtonElement
+  await waitFor(() => expect(add.disabled).toBe(false))
+  fireEvent.click(add)
+}
 const bodies = (calls: { method: string; body: unknown }[], method = 'PATCH') =>
   calls.filter((c) => c.method === method).map((c) => c.body)
 
@@ -395,7 +400,10 @@ const signIn = setting({ name: 'sso_providers', group: 'signin', editable: false
 const openProviders = async (list: SSOProviderList, routes: Record<string, unknown> = {}) => {
   const calls = fakeFetch({
     [get]: { body: { settings: [signIn] } },
-    [`GET ${providersRoute}`]: { body: list },
+    [`GET ${providersRoute}`]: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      return { body: list }
+    },
     ...(routes as Record<string, never>),
   })
   render(<ServerTab workspace={1} />)
@@ -436,7 +444,7 @@ test('a provider is added with the password, and its secret leaves the screen th
         answer = done
       }),
   })
-  fireEvent.click(await within(panel).findByRole('button', { name: 'Add a provider' }))
+  await clickAdd(panel)
   typeInto(panel, 'Short name', 'google')
   typeInto(panel, 'Name people see', 'Google')
   typeInto(panel, 'Issuer address', ' https://accounts.example.org ')
@@ -477,7 +485,7 @@ test('a refused provider save keeps the form, shows the reason in words and neve
             answer = done
           }),
   })
-  fireEvent.click(await within(panel).findByRole('button', { name: 'Add a provider' }))
+  await clickAdd(panel)
   typeInto(panel, 'Short name', 'google')
   typeInto(panel, 'Name people see', 'Google')
   typeInto(panel, 'Issuer address', 'https://accounts.example.org')
@@ -688,7 +696,7 @@ test('a phrase the server asks for after a check that said none was needed makes
 
 test('a provider short name that is already listed can not be added again', async () => {
   const { calls, panel } = await openProviders(providerList())
-  fireEvent.click(await within(panel).findByRole('button', { name: 'Add a provider' }))
+  await clickAdd(panel)
   typeInto(panel, 'Short name', 'okta')
   typeInto(panel, 'Name people see', 'Other')
   typeInto(panel, 'Issuer address', 'https://other.example.org')
@@ -803,7 +811,7 @@ test.each([
 
 test('a provider form submitted before the password is typed sends nothing', async () => {
   const { calls, panel } = await openProviders(providerList({ providers: [] }))
-  fireEvent.click(await within(panel).findByRole('button', { name: 'Add a provider' }))
+  await clickAdd(panel)
   typeInto(panel, 'Short name', 'google')
   typeInto(panel, 'Name people see', 'Google')
   typeInto(panel, 'Issuer address', 'https://accounts.example.org')
@@ -940,7 +948,7 @@ test('while the providers are loaded again after a save, Add still knows the nam
           })
         : { body: providerList() },
   })
-  fireEvent.click(await within(panel).findByRole('button', { name: 'Add a provider' }))
+  await clickAdd(panel)
   typeInto(panel, 'Short name', 'okta')
   typeInto(panel, 'Name people see', 'Other')
   typeInto(panel, 'Issuer address', 'https://other.example.org')
@@ -1030,7 +1038,7 @@ const openAfterAnAdd = async (reloads: () => Promise<{ body: unknown }> | { body
       return { body: addedList }
     },
   })
-  fireEvent.click(await within(panel).findByRole('button', { name: 'Add a provider' }))
+  await clickAdd(panel)
   typeInto(panel, 'Short name', 'okta')
   typeInto(panel, 'Name people see', 'Okta')
   typeInto(panel, 'Issuer address', 'https://login.example.org')

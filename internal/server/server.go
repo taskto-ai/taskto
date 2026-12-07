@@ -247,6 +247,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		return nil, err
 	}
 	mux.Handle("/", web)
+	if kb != nil {
+		kb.SetAudit(sqlDB)
+	}
 	if kb != nil && opts.Auth.Key != nil {
 		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
 		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService)
