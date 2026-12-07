@@ -122,7 +122,11 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		if err != nil {
 			return nil, Target{}, false, err
 		}
-		return map[string]string{"integration": name}, Target{Section: "settings"}, true, nil
+		target := Target{Section: "admin", Item: "integration-events"}
+		if n.kind == KindMailboxLoginRefused {
+			target.Item = "integrations"
+		}
+		return map[string]string{"integration": name}, target, true, nil
 	case KindRoutineFinished, KindRoutineFailed:
 		var title string
 		var note sql.NullString

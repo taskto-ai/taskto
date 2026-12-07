@@ -428,3 +428,18 @@ test('a refusal held while the login was replaced is never shown: the answer of 
   expect(screen.queryByText("Only the server's operators can see these settings.")).toBeNull()
   expect(asked).toBe(2)
 })
+
+test("an admin's old address of a workspace tab is replaced by the Workspace admin one, and a member's by their first tab", async () => {
+  fakeFetch({})
+  window.history.replaceState(null, '', '/w/1/settings/members')
+  render(<SettingsPage me={me} workspace={admin} tab="members" />)
+  await screen.findByRole('heading', { name: 'Members', level: 1 })
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/admin/members'))
+  expect(screen.getByRole('navigation', { name: 'Workspace admin' })).toBeTruthy()
+  cleanup()
+  window.history.replaceState(null, '', '/w/1/admin/members')
+  render(<SettingsPage me={{ ...me, is_operator: false }} workspace={member} area="admin" tab="members" />)
+  await screen.findByRole('heading', { name: 'Profile', level: 1 })
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
+  expect(screen.queryByRole('link', { name: 'Members' })).toBeNull()
+})
