@@ -1040,6 +1040,28 @@ test('closing the card as the board refreshes still gives the focus back to it',
   )
 })
 
+test('with two boards side by side, closing a card gives the focus back to its tile in its own board', async () => {
+  server('write')
+  render(
+    <>
+      <section aria-label="Left pane">
+        <BoardsPage workspace={1} />
+      </section>
+      <section aria-label="Right pane">
+        <BoardsPage workspace={1} />
+      </section>
+    </>,
+  )
+  const right = await screen.findByRole('region', { name: 'Right pane' })
+  fireEvent.click(await within(right).findByRole('button', { name: /^Write the post/ }))
+  const view = await screen.findByRole('region', { name: 'Write the post' })
+  fireEvent.keyDown(view, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Write the post' })).toBeNull())
+  await waitFor(() =>
+    expect(document.activeElement).toBe(within(right).getByRole('button', { name: /^Write the post/ })),
+  )
+})
+
 test('the card being viewed is marked on the board', async () => {
   server('read')
   render(<BoardsPage workspace={1} />)

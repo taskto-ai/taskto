@@ -67,6 +67,7 @@ export function BoardView({
   const focusCard = useRef<{ id: number; afterClose: boolean } | null>(null)
   const openColumn = useRef<Card['column'] | null>(null)
   const leave = useRef<(() => Promise<boolean>) | null>(null)
+  const root = useRef<HTMLDivElement>(null)
   const t = useT()
   const movedText = (c: Card, place: MovedTo) => {
     const column = t(COLUMN_LABELS[c.column])
@@ -99,7 +100,9 @@ export function BoardView({
     const wanted = focusCard.current
     if (wanted === null || !visible || (wanted.afterClose && open === wanted.id)) return
     const id = wanted.id
-    const button = document.querySelector<HTMLElement>(`[data-card-open="${id}"]`)
+    const here = root.current
+    if (!here) return
+    const button = here.querySelector<HTMLElement>(`[data-card-open="${id}"]`)
     if (button) {
       if (!refreshing) focusCard.current = null
       if (focusLost()) button.focus()
@@ -108,9 +111,9 @@ export function BoardView({
     if (open === id || visible.some((c) => c.id === id)) return
     focusCard.current = null
     if (!focusLost()) return
-    const column = document.querySelector(`[data-column="${openColumn.current}"]`)
-    const board = document.querySelector('.ui-board-columns')
-    const toggle = document.querySelector<HTMLElement>('[data-archived-toggle]')
+    const column = here.querySelector(`[data-column="${openColumn.current}"]`)
+    const board = here.querySelector('.ui-board-columns')
+    const toggle = here.querySelector<HTMLElement>('[data-archived-toggle]')
     ;((column && focusables(column)[0]) ?? (board && focusables(board)[0]) ?? toggle)?.focus()
   }, [visible, open, refreshing])
 
@@ -121,7 +124,7 @@ export function BoardView({
       return
     }
     if (shownTile.current === open || !visible) return
-    const tile = document.querySelector(`[data-card-open="${open}"]`)
+    const tile = root.current?.querySelector(`[data-card-open="${open}"]`)
     if (!tile) return
     shownTile.current = open
     tile.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
@@ -164,7 +167,7 @@ export function BoardView({
   if (open !== null) openColumn.current = all.find((c) => c.id === open)?.column ?? openColumn.current
 
   return (
-    <div className="ui-board" data-drawer={open !== null || undefined}>
+    <div ref={root} className="ui-board" data-drawer={open !== null || undefined}>
       {header(
         <BoardFilters
           labels={allLabels}
