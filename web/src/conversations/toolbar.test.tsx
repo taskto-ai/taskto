@@ -273,7 +273,12 @@ test('a failed change tells the owner and leaves the chip on what the server hol
   expect((chip as HTMLButtonElement).disabled).toBe(false)
 })
 
-test('the permissions chip shows the warning line while everything is allowed', async () => {
+test('the permissions chip shows the warning line only while everything is allowed', async () => {
+  const asking = setup([codex], { provider: 'cli-codex', model_id: 'default' })
+  expect(value(await permissionsChip())).toBe('Ask')
+  expect(screen.queryByText(/It runs commands, edits files and fetches pages without asking/)).toBeNull()
+  asking.unmount()
+
   setup([codex], { provider: 'cli-codex', model_id: 'default' }, {}, { cli_permissions: 'allow_all' })
   expect(value(await permissionsChip())).toBe('Allow all')
   expect(screen.getByText(/It runs commands, edits files and fetches pages without asking/)).toBeTruthy()
