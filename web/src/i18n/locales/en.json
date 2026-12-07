@@ -1223,6 +1223,7 @@
   },
   "errors": {
     "http": "The server answered {status}.",
+    "network": "Can’t reach the server. Nothing was saved. Check your connection and try again.",
     "internal": "Something went wrong on the server. Try again; if it keeps happening, the server's log says why.",
     "bad_request": "The server refused the request.",
     "audit_time_invalid": "A date in the filters is outside the years 1000 to 9999.",
