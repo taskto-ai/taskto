@@ -17,6 +17,7 @@ type ConversationListItem struct {
 	Running          bool      `json:"running"`
 	PendingQuestions int       `json:"pending_questions"`
 	Model            *modelRef `json:"model"`
+	StateUnknown     bool      `json:"state_unknown"`
 }
 
 func plainItems(list []Conversation) []ConversationListItem {
@@ -27,17 +28,21 @@ func plainItems(list []Conversation) []ConversationListItem {
 	return out
 }
 
-func (s *Service) listItems(ctx context.Context, workspace, user int64, list []Conversation, archived, shared bool) []ConversationListItem {
+func (s *Service) listItems(ctx context.Context, workspace, user int64, list []Conversation, archived, shared bool) ([]ConversationListItem, error) {
 	items := plainItems(list)
 	if archived || s.agent == nil || len(items) == 0 {
-		return items
+		return items, nil
 	}
-	s.fillAll(ctx, user, items[:min(len(items), listLiveRows)])
+	window := items[:min(len(items), listLiveRows)]
+	for i := range window {
+		window[i].StateUnknown = true
+	}
+	s.fillAll(ctx, user, window)
 	fresh, err := s.list(ctx, workspace, user, archived, shared)
 	if err != nil {
-		return plainItems(list)
+		return nil, err
 	}
-	return stillReachable(items, fresh)
+	return stillReachable(items, fresh), nil
 }
 
 func stillReachable(items []ConversationListItem, fresh []Conversation) []ConversationListItem {
@@ -89,14 +94,20 @@ func (s *Service) fillLive(ctx context.Context, rt Runtime, user int64, item *Co
 		item.Model = &modelRef{Provider: state.Provider, ModelID: state.ModelID}
 	}
 	running, err := rt.Busy(ctx, item.agentID)
-	if err != nil || !running {
+	if err != nil {
+		return
+	}
+	if !running {
+		item.StateUnknown = false
 		return
 	}
 	item.Running = true
 	if item.Role != RoleOwner || s.questions == nil {
+		item.StateUnknown = false
 		return
 	}
 	if asked, err := s.questions.Questions(ctx, user, item.ID); err == nil && ctx.Err() == nil {
 		item.PendingQuestions = len(asked)
+		item.StateUnknown = false
 	}
 }

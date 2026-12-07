@@ -17,6 +17,7 @@ const row = (id, title, extra = {}) => ({
   owner: { id: 1, name: 'Ana' },
   running: false,
   pending_questions: 0,
+  state_unknown: false,
   model: { provider: 'p', model_id: 'script-1' },
   ...extra,
 })

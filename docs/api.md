@@ -7678,11 +7678,17 @@ permission questions of its turn wait for an answer: always `0` for a row the ca
 so a person a conversation is shared with never learns of the owner's questions) and `model`
 (`{"provider", "model_id"}`, or `null` when the conversation has none or it could not be read).
 The server reads these for the newest 100 rows of the list, at most 8 at a time and for at most
-3 seconds in all; a row it did not read in that time, or that the agent runtime failed to answer
-for, has `running: false`, `pending_questions: 0` and `model: null`, and the list is still `200`.
-The archived list is never read this way. A row whose owner, agent conversation or the caller's
-role changed, or that the caller can no longer reach, while its state was read is given with none
-of it or left out.
+3 seconds in all, and the list is still `200` when the agent runtime fails or is slow. Each field
+falls back on its own: a row's `model` is `null` when its read failed, and `running` and
+`pending_questions` stay `false` and `0` when theirs did (a question read that failed after the
+runtime said the turn runs leaves `running: true` and `pending_questions: 0`). A row whose
+`running` or `pending_questions` could not be read, because the runtime failed or ran out of time,
+has `state_unknown: true`, so a client can ask again; rows past the first 100, the archived list
+and a server with the agent runtime off are not read at all and have `state_unknown: false` with
+`running: false`, `pending_questions: 0` and `model: null`. A row whose owner, agent conversation
+or the caller's role changed while its state was read is given with none of it, and one the caller
+can no longer reach is left out; if the list can't be read again for that check, the answer is a
+`500` and no rows.
 
 ### `POST /api/workspaces/{workspace}/conversations`
 

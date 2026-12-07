@@ -53,12 +53,13 @@
 
   .ui-chat-dot[data-state="running"] {
     background: var(--color-success);
-    box-shadow: 0 0 0 var(--line-focus-offset) var(--color-success-soft);
+    box-shadow: 0 0 0 var(--line-focus-offset) var(--color-text);
     animation: ui-chat-dot-pulse 1.6s var(--ease-out) infinite;
   }
 
   .ui-chat-dot[data-state="unread"] {
     background: var(--color-accent);
+    box-shadow: 0 0 0 var(--line-focus-offset) var(--color-text);
   }
 
   .ui-chat-rows .ui-row-detail {

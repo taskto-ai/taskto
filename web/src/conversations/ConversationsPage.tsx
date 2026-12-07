@@ -42,16 +42,20 @@ function listPath(workspace: number, archived: boolean, shared: boolean): string
   return `${ws(workspace)}/conversations${q ? `?${q}` : ''}`
 }
 
-function fetchList(workspace: number, archived: boolean, shared: boolean): Promise<ConversationListItem[]> {
+type Listed = { view: string; rows: ConversationListItem[] }
+
+const viewOf = (workspace: number, archived: boolean, shared: boolean) => `${workspace}:${archived}:${shared}`
+
+function fetchList(workspace: number, archived: boolean, shared: boolean): Promise<Listed> {
   const mine = sameLogin()
   return api<{ conversations: ConversationListItem[] }>(listPath(workspace, archived, shared)).then((r) => {
     if (!mine()) throw new SessionEnded()
-    return r.conversations
+    return { view: viewOf(workspace, archived, shared), rows: r.conversations }
   })
 }
 
 function needsAttention(rows: ConversationListItem[] | undefined): boolean {
-  return rows?.some((c) => c.running || c.pending_questions > 0) ?? false
+  return rows?.some((c) => c.running || c.pending_questions > 0 || c.state_unknown) ?? false
 }
 
 function RowMark({ c, unread }: { c: ConversationListItem; unread: boolean }) {
@@ -71,16 +75,13 @@ function Conversations({ workspace, open, streams }: Props) {
   const [archived, setArchived] = useState(false)
   const [shared, setShared] = useState(false)
   const list = useLoad(() => fetchList(workspace, archived, shared), [workspace, archived, shared])
-  const [polled, setPolled] = useState<{
-    settled: number | undefined
-    view: string
-    rows: ConversationListItem[]
-  } | null>(null)
-  const view = `${workspace}:${archived}:${shared}`
-  const rows = polled && polled.settled === list.settled && polled.view === view ? polled.rows : list.data
+  const view = viewOf(workspace, archived, shared)
+  const [polled, setPolled] = useState<(Listed & { settled: number | undefined }) | null>(null)
+  const current = polled && polled.settled === list.settled && polled.view === view ? polled : list.data
+  const rows = current?.view === view ? current.rows : undefined
   usePoll(
     needsAttention(rows) ? () => fetchList(workspace, archived, shared) : null,
-    (next) => setPolled({ settled: list.settled, view, rows: next }),
+    (next) => setPolled({ ...next, settled: list.settled }),
     [workspace, archived, shared, list.settled, needsAttention(rows)],
   )
   const openId = open && /^\d+$/.test(open) ? Number(open) : null

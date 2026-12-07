@@ -241,7 +241,12 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string][]ConversationListItem{"conversations": s.listItems(r.Context(), workspace, user, list, archived, shared)})
+	items, err := s.listItems(r.Context(), workspace, user, list, archived, shared)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string][]ConversationListItem{"conversations": items})
 }
 
 type modelRef struct {

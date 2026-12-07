@@ -95,6 +95,11 @@ func TestListReportsRunningPendingQuestionsAndTheModel(t *testing.T) {
 	if i := got[idle.ID]; i.Running || i.PendingQuestions != 0 || i.Model == nil {
 		t.Fatalf("an idle conversation = %+v", i)
 	}
+	for id, item := range got {
+		if item.StateUnknown {
+			t.Fatalf("a row the runtime answered for is unknown: %d %+v", id, item)
+		}
+	}
 	if b := got[bare.ID]; b.Model != nil || b.Running {
 		t.Fatalf("a conversation with no model = %+v", b)
 	}
@@ -143,7 +148,7 @@ func TestListSurvivesARuntimeThatFailsOrHangs(t *testing.T) {
 	e.svc.SetCLIQuestions(&askedQuestions{waits: map[int64]int{conv.ID: 1}})
 
 	e.rt.busyErr = fmt.Errorf("the runtime is down")
-	if got := itemsOf(t, owner, ws, "")[conv.ID]; got.Running || got.PendingQuestions != 0 {
+	if got := itemsOf(t, owner, ws, "")[conv.ID]; got.Running || got.PendingQuestions != 0 || !got.StateUnknown {
 		t.Fatalf("with the runtime failing: %+v", got)
 	}
 	e.rt.busyErr = nil
@@ -158,7 +163,7 @@ func TestListSurvivesARuntimeThatFailsOrHangs(t *testing.T) {
 	e.svc.listWait = 100 * time.Millisecond
 	start := time.Now()
 	got := itemsOf(t, owner, ws, "")[conv.ID]
-	if got.ID != conv.ID || got.Running || got.PendingQuestions != 0 {
+	if got.ID != conv.ID || got.Running || got.PendingQuestions != 0 || !got.StateUnknown {
 		t.Fatalf("with the runtime hanging: %+v", got)
 	}
 	if time.Since(start) > 2*time.Second {
@@ -172,7 +177,7 @@ func TestListWorksWithTheAgentOff(t *testing.T) {
 	conv := owner.create(ws, nil)
 	e.svc.agent = nil
 	got := itemsOf(t, owner, ws, "")[conv.ID]
-	if got.ID != conv.ID || got.Running || got.PendingQuestions != 0 || got.Model != nil {
+	if got.ID != conv.ID || got.Running || got.PendingQuestions != 0 || got.Model != nil || got.StateUnknown {
 		t.Fatalf("with the agent off: %+v", got)
 	}
 }
@@ -185,7 +190,7 @@ func TestArchivedListMakesNoRuntimeCall(t *testing.T) {
 	e.rt.busy = map[int64]bool{e.agentID(conv.ID): true}
 	before := e.rt.busyCalls.Load()
 	got := itemsOf(t, owner, ws, "?archived=true")[conv.ID]
-	if got.ID != conv.ID || got.Running || got.Model != nil {
+	if got.ID != conv.ID || got.Running || got.Model != nil || got.StateUnknown {
 		t.Fatalf("an archived row = %+v", got)
 	}
 	if n := e.rt.busyCalls.Load(); n != before {
@@ -224,7 +229,7 @@ func TestListReadsOfAHangingQuestionSourceEndWithTheReply(t *testing.T) {
 	e.svc.SetCLIQuestions(asked)
 	e.svc.listWait = 100 * time.Millisecond
 	got := itemsOf(t, owner, ws, "")[conv.ID]
-	if got.ID != conv.ID || !got.Running || got.PendingQuestions != 0 {
+	if got.ID != conv.ID || !got.Running || got.PendingQuestions != 0 || !got.StateUnknown {
 		t.Fatalf("with the questions source hanging: %+v", got)
 	}
 }
@@ -320,4 +325,25 @@ func TestListReadsTheStateOfAtMostTheNewestHundredRows(t *testing.T) {
 	if n := e.rt.busyCalls.Load(); n != listLiveRows {
 		t.Fatalf("the runtime was asked about %d rows, want %d", n, listLiveRows)
 	}
+	for _, item := range itemsOf(t, owner, ws, "") {
+		if item.StateUnknown {
+			t.Fatalf("a row that was read or never asked for is unknown: %+v", item)
+		}
+	}
+}
+
+func TestAListWhoseSecondReadFailsIsAnErrorAndNotTheFirstRows(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	conv := owner.create(ws, nil)
+	e.rt.busy = map[int64]bool{e.agentID(conv.ID): true}
+	var once sync.Once
+	e.rt.busyHook = func() {
+		once.Do(func() {
+			if _, err := e.db.Exec(`ALTER TABLE conversation_members RENAME TO conversation_members_away`); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	owner.expect(http.StatusInternalServerError, http.MethodGet, path(ws, ""), nil)
 }

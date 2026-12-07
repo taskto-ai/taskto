@@ -22,6 +22,7 @@ const item = (id: number, title: string, extra: Partial<ConversationListItem> = 
   owner: { id: 1, name: 'Ana' },
   running: false,
   pending_questions: 0,
+  state_unknown: false,
   model: { provider: 'script', model_id: 'script-1' },
   ...extra,
 })
@@ -205,4 +206,54 @@ test('a row that is working shows that, not that it has news', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
   await waitFor(() => expect(within(rowOf('Both')).getByText('Working')).toBeTruthy())
   expect(within(rowOf('Both')).queryByText('New activity')).toBeNull()
+})
+
+test('a row the server could not read keeps the list polling until it is read', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let rows = [item(1, 'Unsure', { state_unknown: true })]
+  const calls = fakeFetch({ 'GET /api/workspaces/1/conversations': () => ({ body: { conversations: rows } }) })
+  render(<Page />)
+  await screen.findByText('Unsure')
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_100)
+  })
+  expect(calls).toHaveLength(2)
+  rows = [item(1, 'Unsure', { running: true })]
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_100)
+  })
+  await waitFor(() => expect(within(rowOf('Unsure')).getByText('Working')).toBeTruthy())
+})
+
+test('rows of another view that are still on screen never set the baseline of the main list', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': async () => {
+      await held
+      return { body: { conversations: [item(1, 'Mine')] } }
+    },
+    'GET /api/workspaces/1/conversations?shared=true': {
+      body: {
+        conversations: [
+          item(7, 'Theirs', { role: 'viewer', owner: { id: 2, name: 'Eve' }, updated_at: '2026-12-30T10:00:00.000Z' }),
+        ],
+      },
+    },
+  })
+  render(<Page />)
+  fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
+  await screen.findByText('Theirs')
+  fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
+  expect(screen.queryByText('Theirs')).toBeNull()
+  expect(readState('taskto:seen:1:1')).toBeNull()
+  await act(async () => {
+    release()
+    await held
+  })
+  await screen.findByText('Mine')
+  await waitFor(() => expect(readState('taskto:seen:1:1')).not.toBeNull())
+  expect(readState('taskto:seen:1:1')).not.toContain('2026-12-30')
 })
