@@ -175,6 +175,9 @@ test('the chip stays focusable while a choice is saved, and a second choice made
   await act(async () => save.resolve({ body: { provider: 'script', model_id: 'beta' } }))
   await waitFor(() => expect(value(chip)).toBe('Beta'))
   expect(chip.getAttribute('aria-busy')).toBeNull()
+  await act(async () => {})
+  expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
+  expect(value(chip)).toBe('Beta')
 })
 
 test('a model the server no longer lists shows on the chip as unavailable and is not a choice', async () => {
