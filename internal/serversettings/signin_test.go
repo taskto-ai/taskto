@@ -3,6 +3,7 @@ package serversettings
 import (
 	"context"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -228,6 +229,28 @@ func TestWhilePasswordsAreOffNoProviderChangeTakesTheOperatorsRouteAway(t *testi
 	})
 }
 
+func TestARenameThatLeavesTheSignInConfigurationAloneNeedsNoProviderSession(t *testing.T) {
+	w := newSavedURLWorld(t)
+	w.twoProviders()
+	signIn := w.signedIn("a", testSecret, "sub-a")
+	if err := w.patch(w.op, signIn, Set("disable_password_login", "true")); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"a", "b"} {
+		renamed := input(id, "")
+		renamed.Name = "Renamed " + id
+		if err := w.put(w.op, renamed, auth.SignIn{Method: "password"}); err != nil {
+			t.Fatalf("a name-only save of %s by a password session: %v", id, err)
+		}
+	}
+	w.exec(`UPDATE users SET password_hash = '' WHERE id = ?`, w.op)
+	renamed := input("b", "")
+	renamed.Name = "Renamed again"
+	if err := w.put(w.op, renamed, auth.SignIn{Method: "password"}); err != nil {
+		t.Fatalf("a name-only save by an operator with no password: %v", err)
+	}
+}
+
 func TestTurningPasswordsBackOnNeedsTheFreshProofAlone(t *testing.T) {
 	w := newSignInWorld(t)
 	w.twoProviders()
@@ -329,7 +352,7 @@ func TestASavedSwitchSurvivesAnUnrelatedBadValueOnlyWhileAProviderIsUsable(t *te
 			}
 			w.exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('disable_password_login', 'true', '2026-12-05T00:00:00Z')`)
 			w.exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('smtp_port', '25', '2026-12-05T00:00:00Z')`)
-			cfg, err := w.s.Overlay(context.Background())
+			cfg, err := w.service(host(t, withPublicURL, nil), "public_url", "smtp_port").Overlay(context.Background())
 			if err != nil || cfg.DisablePasswordLogin != usable {
 				t.Fatalf("passwords off = %v, want %v (%v)", cfg.DisablePasswordLogin, usable, err)
 			}
@@ -375,6 +398,67 @@ func TestTheListSaysHowManyMembersOnlyHaveAPassword(t *testing.T) {
 	none := w.service(host(t, nil, nil))
 	if list, _ := none.Providers(ctx); list.PasswordOnlyMembers != 0 {
 		t.Fatalf("with no public URL: %d", list.PasswordOnlyMembers)
+	}
+}
+
+func TestAnUnusableRowsIssuerDoesNotCountAsAWayToSignIn(t *testing.T) {
+	ctx := context.Background()
+	w := newSignInWorld(t)
+	w.save(w.s, "a", testSecret)
+	w.save(w.s, "b", testSecret)
+	w.exec(`UPDATE sso_providers SET issuer = 'https://c.example.com/' WHERE id = 'b'`)
+	w.link("c", "sub-c", w.member)
+	list, err := w.s.Providers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list.PasswordOnlyMembers != 3 {
+		t.Fatalf("count = %d: a person linked only at the issuer of a row that can't start is counted as having a way in", list.PasswordOnlyMembers)
+	}
+	w.link("a", "sub-a", w.member)
+	if list, err = w.s.Providers(ctx); err != nil || list.PasswordOnlyMembers != 2 {
+		t.Fatalf("count = %d, want 2 once the person is linked at a provider that starts (%v)", list.PasswordOnlyMembers, err)
+	}
+}
+
+func TestTheMemberCountIsReadFromTheSameMomentAsTheProviders(t *testing.T) {
+	ctx := context.Background()
+	w := newSignInWorld(t)
+	w.save(w.s, "a", testSecret)
+	before, err := w.s.Providers(ctx)
+	if err != nil || before.PasswordOnlyMembers != 3 {
+		t.Fatalf("%+v %v", before, err)
+	}
+	done := make(chan error, 1)
+	w.s.beforeCount = func() {
+		w.s.beforeCount = nil
+		go func() {
+			var err error
+			for _, q := range []string{
+				`DELETE FROM sso_providers WHERE id = 'a'`,
+				`INSERT INTO user_identities (issuer, subject, user_id) VALUES ('https://a.example.com/', 'sub-late', ` + strconv.FormatInt(w.member, 10) + `)`,
+			} {
+				if _, err = w.db.Exec(q); err != nil {
+					break
+				}
+			}
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			done <- err
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+	during, err := w.s.Providers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if during.PasswordOnlyMembers != before.PasswordOnlyMembers {
+		t.Fatalf("the count of %d was taken from another moment than the providers (before the change: %d)", during.PasswordOnlyMembers, before.PasswordOnlyMembers)
 	}
 }
 

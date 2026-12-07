@@ -68,6 +68,7 @@ type Service struct {
 	runningSSO     map[string]string
 	runningSSOURL  string
 	prepares       []Prepare
+	beforeCount    func()
 }
 
 func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Service, error) {

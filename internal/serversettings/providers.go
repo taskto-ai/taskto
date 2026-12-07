@@ -119,7 +119,12 @@ func (s *Service) passwordOnlyMembers(ctx context.Context, q providerReader, iss
 }
 
 func (s *Service) Providers(ctx context.Context) (ProviderList, error) {
-	return s.providersIn(ctx, s.db)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return ProviderList{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	return s.providersIn(ctx, tx)
 }
 
 func (s *Service) providersIn(ctx context.Context, q providerReader) (ProviderList, error) {
@@ -152,6 +157,9 @@ func (s *Service) providersIn(ctx context.Context, q providerReader) (ProviderLi
 		wanted = revisions(rows)
 	}
 	out.PendingRestart = out.PinnedBy == "" && (!maps.Equal(wanted, running) || (len(running) > 0 && publicURL != runningURL))
+	if s.beforeCount != nil {
+		s.beforeCount()
+	}
 	issuers := s.bootIssuers(rows, publicURL)
 	if out.PasswordOnlyMembers, err = s.passwordOnlyMembers(ctx, q, issuers); err != nil {
 		return ProviderList{}, err

@@ -122,6 +122,45 @@ func TestASessionOfTheOldShapeIsAPasswordSession(t *testing.T) {
 	}
 }
 
+func TestTheCallbackShowsNoSubjectSecretOrBindingAnywhere(t *testing.T) {
+	logs := captureLogs(t)
+	s := newSSOEnv(t)
+	s.setup()
+	b := s.browser()
+	rec := s.signIn(b, "/", verified("owner@example.com"))
+	s.wantLogin(b, rec, "/", "owner@example.com")
+	binding := s.svc.SignInBinding(s.provider(), "sub-1", testPublicURL)
+	if binding == "" {
+		t.Fatal("no binding")
+	}
+	var audits []string
+	rows, err := s.db.Query(`SELECT action || ' ' || target_type || ' ' || details FROM audit_events`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var row string
+		if err := rows.Scan(&row); err != nil {
+			t.Fatal(err)
+		}
+		audits = append(audits, row)
+	}
+	seen := map[string]string{
+		"the reply":   rec.Body.String() + rec.Header().Get("Location"),
+		"the headers": strings.Join(rec.Header().Values("Set-Cookie"), ";") + rec.Header().Get("Location"),
+		"the logs":    logs.String(),
+		"the audit":   strings.Join(audits, "\n"),
+	}
+	for where, text := range seen {
+		for what, canary := range map[string]string{"subject": "sub-1", "secret": testClientSecret, "binding": binding} {
+			if strings.Contains(text, canary) {
+				t.Errorf("the %s is in %s", what, where)
+			}
+		}
+	}
+}
+
 func TestTheBindingCoversTheWholeProviderConfigurationAndIsUnambiguous(t *testing.T) {
 	e := newEnv(t, Options{})
 	base := SSOProvider{ID: "p", Name: "P", Issuer: "https://idp.example/tenant", ClientID: "app", ClientSecret: "secret",
@@ -261,6 +300,24 @@ func TestASignInSurvivesOnlyWhileTheConfigurationThatMadeItDoes(t *testing.T) {
 	}
 }
 
+func TestASubjectLinkedAtAnotherIssuerAndAnEmptyOriginNeverCount(t *testing.T) {
+	s := newSSOEnv(t)
+	s.setup()
+	_, in := s.providerSession()
+	uid := s.uidOf("owner@example.com")
+	ctx := context.Background()
+	p := s.provider()
+	s.run(`UPDATE user_identities SET issuer = ? WHERE user_id = ?`, "https://elsewhere.example", uid)
+	if ok, err := s.svc.SignInSurvives(ctx, s.db, uid, in, []SSOProvider{p}, testPublicURL); err != nil || ok {
+		t.Fatalf("the same subject linked at another issuer counts: %v %v", ok, err)
+	}
+	s.run(`UPDATE user_identities SET issuer = ? WHERE user_id = ?`, p.Issuer, uid)
+	emptyOrigin := SignIn{Method: in.Method, Binding: s.svc.SignInBinding(p, "sub-1", "")}
+	if ok, err := s.svc.SignInSurvives(ctx, s.db, uid, emptyOrigin, []SSOProvider{p}, ""); err != nil || ok {
+		t.Fatalf("a binding made over no origin counts: %v %v", ok, err)
+	}
+}
+
 func (e *env) run(q string, args ...any) {
 	e.t.Helper()
 	if _, err := e.db.Exec(q, args...); err != nil {
@@ -397,6 +454,24 @@ func TestTheFreshnessOfAProviderSignInHasBothBounds(t *testing.T) {
 			}
 			wantCode(t, rec, http.StatusForbidden, apierr.CodeReauthSignInRequired)
 		}
+	}
+}
+
+func TestASessionThatExpiresBeforeTheTransactionReadsItNeverCounts(t *testing.T) {
+	r := newReauthEnv(t)
+	_, token := r.passwordless()
+	uid := r.uidOf("owner@example.com")
+	read := func() error {
+		return r.svc.write(context.Background(), func(tx *sql.Tx) error {
+			return r.svc.freshProviderSignIn(context.Background(), tx, uid, token)
+		})
+	}
+	if err := read(); err != nil {
+		t.Fatalf("before the expiry: %v", err)
+	}
+	r.run(`UPDATE sessions SET expires_at = ? WHERE token_hash = ?`, stamp(r.now.Add(-time.Second)), hashToken(token))
+	if err := read(); !errors.Is(err, errSessionGone) {
+		t.Fatalf("a session past its expiry counts: %v", err)
 	}
 }
 
