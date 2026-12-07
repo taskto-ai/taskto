@@ -1,7 +1,17 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, test, vi } from 'vitest'
-import { ACCESS_LOST, ApiError, api, apiBytes, errorText, forAccount, SESSION_LOST, WORKSPACE_REFUSED } from './api'
+import {
+  ACCESS_LOST,
+  ApiError,
+  api,
+  apiBytes,
+  errorText,
+  forAccount,
+  NetworkError,
+  SESSION_LOST,
+  WORKSPACE_REFUSED,
+} from './api'
 import { setPreferences } from './i18n'
 import { fakeFetch } from './test/fakes'
 
@@ -202,4 +212,45 @@ test('the browser’s time zone goes with the reads and actions that draw an app
   } finally {
     vi.unstubAllEnvs()
   }
+})
+
+const NETWORK_EN =
+  'Can’t reach the server. We can’t confirm whether your change was saved. Check the page before you try again.'
+
+test.each(['Load failed', 'Failed to fetch', 'NetworkError when attempting to fetch resource.'])(
+  'a dropped connection (%s) shows a translated message, never the browser’s words',
+  async (raw) => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError(raw)))
+    const failed = await api('/api/x', { method: 'POST', body: {} }).catch((e: unknown) => e)
+    expect(failed).toBeInstanceOf(NetworkError)
+    expect(failed).toBeInstanceOf(TypeError)
+    expect(errorText(failed)).toBe(NETWORK_EN)
+    expect(errorText(failed)).not.toContain(raw)
+    await setPreferences({ user: 'pt-BR' })
+    expect(errorText(failed)).toBe(
+      'Não foi possível falar com o servidor. Não dá para confirmar se sua alteração foi salva. Confira a página antes de tentar de novo.',
+    )
+  },
+)
+
+test('a dropped connection on a download shows the same translated message', async () => {
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+  const failed = await apiBytes('/api/x').catch((e: unknown) => e)
+  expect(errorText(failed)).toBe(NETWORK_EN)
+})
+
+test('an aborted request stays an abort, not a network failure', async () => {
+  const abort = new DOMException('aborted', 'AbortError')
+  vi.stubGlobal('fetch', () => Promise.reject(abort))
+  await expect(api('/api/x')).rejects.toBe(abort)
+})
+
+test('a cancelled request whose reason is a TypeError keeps its own rejection', async () => {
+  const reason = new TypeError('cancelled by the caller')
+  const controller = new AbortController()
+  controller.abort(reason)
+  vi.stubGlobal('fetch', () => Promise.reject(reason))
+  const failed = await api('/api/x', { signal: controller.signal }).catch((e: unknown) => e)
+  expect(failed).toBe(reason)
+  expect(failed).not.toBeInstanceOf(NetworkError)
 })
