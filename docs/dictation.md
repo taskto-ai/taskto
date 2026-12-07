@@ -109,8 +109,17 @@ row in the manifest.
 
 ### The local model from the screen
 
-An operator changes `dictation_local` with `PATCH /api/workspaces/{workspace}/server-settings`
-(the screen's own controls come later), unless the host pins it. The save applies at once: the next dictation uses the chosen model. The server keeps
+An operator changes `dictation_local` on Settings → Server → Server settings, or with
+`PATCH /api/workspaces/{workspace}/server-settings`, unless the host pins it (then the screen shows it
+read-only with where the host sets it). The screen's **Edit** opens a choice of each model the server lists and *Off*;
+every option names the model's pinned size for this platform and its state (*Downloaded*, *Downloading* with the
+percent, *Not downloaded*, *Download failed*, or *Unavailable on this server*, which can't be picked and says why, with
+the platform), and a list under the choice shows the same with a progress bar. Picking a model on the screen sends
+nothing and starts nothing: for a model that isn't downloaded the screen says that saving starts the download of its
+size, and **Save** is the only request. A default model that isn't downloaded can be saved as it is, which is what
+starts its download. While any model downloads, or right after a save that chose a model that isn't ready, the screen
+asks for the settings list again every few seconds, only while the page is visible, and stops when every download has
+finished, when the page is hidden, or when it is left. The save applies at once: the next dictation uses the chosen model. The server keeps
 **one engine per model** for as long as it runs, so choosing a model, `off`, and the model again, or saving an
 unrelated setting, never starts a second download: a download that is running goes on, and a model that is
 ready is not fetched again. Choosing a model that isn't downloaded starts the download from the committed

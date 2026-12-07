@@ -109,20 +109,27 @@ export const CHOICES: Readonly<Record<string, readonly string[]>> = {
   workspace_creation: ['admins', 'anyone', 'off'],
 }
 
-export type ValueKind = 'size' | 'days' | 'switch' | 'number' | 'choice' | 'text'
+export const MODEL_CHOICES: Readonly<Record<string, readonly string[]>> = {
+  dictation_local: ['parakeet-v3', 'whistle'],
+  speech_local: ['supertonic'],
+}
+
+export type ValueKind = 'size' | 'days' | 'switch' | 'number' | 'choice' | 'model' | 'text'
 
 export const valueKind = (name: string): ValueKind =>
-  name in CHOICES
-    ? 'choice'
-    : SIZES.includes(name)
-      ? 'size'
-      : DAYS.includes(name)
-        ? 'days'
-        : SWITCHES.includes(name)
-          ? 'switch'
-          : NUMBERS.includes(name)
-            ? 'number'
-            : 'text'
+  name in MODEL_CHOICES
+    ? 'model'
+    : name in CHOICES
+      ? 'choice'
+      : SIZES.includes(name)
+        ? 'size'
+        : DAYS.includes(name)
+          ? 'days'
+          : SWITCHES.includes(name)
+            ? 'switch'
+            : NUMBERS.includes(name)
+              ? 'number'
+              : 'text'
 
 export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
   smtp_host: ['smtp_from'],

@@ -1380,6 +1380,15 @@ export type UpdateRequested = { requested_at: string }
 
 export const updatesPath = (workspace: number) => `${ws(workspace)}/updates`
 
+export type LocalmodelInfo = {
+  model: string
+  size_bytes: number
+  state: string
+  progress?: number
+  error_code?: string
+  error_params?: Record<string, string | number>
+}
+
 export type ServerSetting = {
   name: string
   flag?: string
@@ -1394,6 +1403,7 @@ export type ServerSetting = {
   pending_restart: boolean
   saved_ignored: boolean
   guarded: boolean
+  models?: LocalmodelInfo[]
 }
 export type ServerSettings = { settings: ServerSetting[] }
 export type ServerSettingsSave = {

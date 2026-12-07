@@ -3481,6 +3481,23 @@
         "admins": "Admins",
         "anyone": "Anyone signed in",
         "off": "Nobody"
+      },
+      "model": {
+        "off": "Off",
+        "optionSized": "{name} ({size}, {state})",
+        "option": "{name} ({state})",
+        "state": {
+          "ready": "Downloaded",
+          "downloading": "Downloading, {percent}",
+          "not_downloaded": "Not downloaded",
+          "failed": "Download failed",
+          "unavailable": "Unavailable on this server"
+        },
+        "progress": "Download progress of {name}",
+        "willDownload": "Saving starts the download of {name} ({size}). Choosing it here starts nothing until you save.",
+        "alreadyDownloading": "{name} is already downloading. Saving it again starts nothing more.",
+        "offNote": "Off stops the server using a model. It removes no files and leaves a download that is running alone.",
+        "unavailableReason": "This server can't run {name}."
       }
     }
   },

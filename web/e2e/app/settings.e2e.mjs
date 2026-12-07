@@ -355,3 +355,50 @@ scenario(
   },
   { contextOptions: { hasTouch: true } },
 )
+
+for (const [width, dir, touch] of [
+  [1440, 'ltr', false],
+  [390, 'ltr', true],
+  [320, 'rtl', true],
+]) {
+  scenario(
+    `the operator sees the local models with their sizes, and picking one before saving sends nothing at ${width}px, ${dir}`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await page.setViewportSize({ width, height: 844 })
+      const writes = []
+      page.on('request', (req) => {
+        if (req.method() !== 'GET' && req.url().includes('/server-settings')) writes.push(req.url())
+      })
+      await page.goto('/w/1/settings/server')
+      await page.evaluate((d) => {
+        document.documentElement.dir = d
+      }, dir)
+      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+      const row = page.locator('.server-setting', { has: page.locator('code', { hasText: /^dictation_local$/ }) })
+      await row.locator('.server-model').first().waitFor()
+      await row.getByRole('button', { name: /^Edit / }).click()
+      const select = row.getByLabel('Local dictation model')
+      const options = await select.locator('option').allTextContents()
+      assert.equal(options.length, 3)
+      assert.match(options[0], /^parakeet-v3 \([\d.,]+ [A-Z]?B, /)
+      assert.match(options[1], /^whistle \([\d.,]+ [A-Z]?B, /)
+      assert.equal(options[2], 'Off')
+      await select.selectOption('whistle')
+      assert.match(await row.textContent(), /Saving starts the download of whistle|already downloading|Downloaded/)
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth <= 0), true)
+      const outside = await row.locator('.server-model, select, button').evaluateAll((els) =>
+        els
+          .map((el) => el.getBoundingClientRect())
+          .filter((r) => r.left < -0.5 || r.right > window.innerWidth + 0.5)
+          .map((r) => `${Math.round(r.left)}–${Math.round(r.right)}`),
+      )
+      assert.deepEqual(outside, [])
+      if (touch) assert.deepEqual(await smallTargets(page, '.server-edit select, .server-edit button'), [])
+      await row.getByRole('button', { name: 'Cancel' }).click()
+      assert.deepEqual(writes, [])
+    },
+    { touch },
+  )
+}

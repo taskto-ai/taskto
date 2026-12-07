@@ -3506,6 +3506,23 @@
         "admins": "Administradores",
         "anyone": "Qualquer pessoa conectada",
         "off": "Ninguém"
+      },
+      "model": {
+        "off": "Desligado",
+        "optionSized": "{name} ({size}, {state})",
+        "option": "{name} ({state})",
+        "state": {
+          "ready": "Baixado",
+          "downloading": "Baixando, {percent}",
+          "not_downloaded": "Não baixado",
+          "failed": "Falha no download",
+          "unavailable": "Indisponível neste servidor"
+        },
+        "progress": "Progresso do download de {name}",
+        "willDownload": "Salvar inicia o download de {name} ({size}). Escolher aqui não inicia nada até você salvar.",
+        "alreadyDownloading": "{name} já está sendo baixado. Salvar de novo não inicia mais nada.",
+        "offNote": "Desligado faz o servidor parar de usar um modelo. Não remove nenhum arquivo e deixa em paz um download em andamento.",
+        "unavailableReason": "Este servidor não consegue executar {name}."
       }
     }
   },
