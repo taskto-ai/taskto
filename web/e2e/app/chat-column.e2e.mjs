@@ -4,7 +4,7 @@ import { scenario, setUp } from '../support.mjs'
 const LONG_TITLE = `${'A very long conversation title '.repeat(8)}${'x'.repeat(60)}`
 const MODEL = 'a-model-with-a-rather-long-name-for-the-chip'
 
-const meta = (title = 'Plans') => ({
+const meta = (title = 'Plans', role = 'owner') => ({
   id: 1,
   workspace_id: 1,
   title,
@@ -13,7 +13,7 @@ const meta = (title = 'Plans') => ({
   updated_at: '2026-11-18T10:00:00.000Z',
   cli_permissions: 'ask',
   origin: { kind: 'routine', routine_id: 3 },
-  role: 'owner',
+  role,
   owner: { id: 1, name: 'Ana' },
 })
 
@@ -27,12 +27,12 @@ const PROSE = 'A long line of words that goes on and on without any break. '.rep
 const CODE = `\`\`\`\n${'const longLine = "a line of code that is wider than the reading measure of the prose" + more\n'.repeat(3)}\`\`\``
 const TABLE = '| one | two | three |\n| --- | --- | --- |\n| a | b | c |'
 
-async function mockConversation(page, { title = 'Plans', gone = false, stream = true } = {}) {
+async function mockConversation(page, { title = 'Plans', role = 'owner', gone = false, stream = true } = {}) {
   let metaReads = 0
   await page.route(/\/api\/workspaces\/1\/conversations\/1$/, (route) => {
     metaReads++
     if (gone && metaReads > 1) return route.fulfill({ status: 404, json: { error: 'gone', code: 'not_found' } })
-    return route.fulfill({ json: meta(title) })
+    return route.fulfill({ json: meta(title, role) })
   })
   await page.route(/\/api\/workspaces\/1\/conversations\/1\/model$/, (route) =>
     route.fulfill({ json: { provider: 'script', model_id: MODEL } }),
@@ -96,7 +96,24 @@ for (const width of [1500, 1920]) {
     if (width === 1920) assert.ok(m.column > 1000, `column ${m.column}px at ${width}px`)
     assert.ok(m.prose <= 760.5, `prose ${m.prose}px is wider than the reading measure`)
     assert.ok(m.pre > 760.5, `code ${m.pre}px does not use the column`)
-    assert.ok(m.table > 0, 'the table is drawn')
+    assert.ok(m.table > 760.5, `table ${m.table}px does not use the column`)
+  })
+
+  scenario(`a notice is as wide as the chat column up to 1100px at ${width}px`, async (s) => {
+    const { page } = s
+    await open(s, { width, role: 'viewer' })
+    await page.locator('.ui-chat-notices > *').first().waitFor()
+    const m = await page.evaluate(() => {
+      const notices = document.querySelector('.ui-chat-notices')
+      const style = getComputedStyle(notices)
+      return {
+        inner: notices.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd),
+        notice: document.querySelector('.ui-chat-notices > *').getBoundingClientRect().width,
+      }
+    })
+    const expected = Math.min(1100, m.inner)
+    assert.ok(m.inner > 800, `the notices area is ${m.inner}px`)
+    assert.ok(Math.abs(m.notice - expected) < 1.5, `notice ${m.notice}px, wanted ${expected}px`)
   })
 }
 

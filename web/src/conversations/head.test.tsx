@@ -229,6 +229,53 @@ test('the head shows the conversation model and where it came from, and no model
   )
 })
 
+test('the same view switched to another conversation never shows the first one’s model while the second is read', async () => {
+  const second = hold()
+  fakeFetch({
+    'GET /api/workspaces/1/models': {
+      body: {
+        providers: [
+          {
+            provider: 'script',
+            name: 'Scripted',
+            scope: 'instance',
+            models: [
+              { id: 's', name: 'Scripted S' },
+              { id: 'o', name: 'Scripted O' },
+            ],
+          },
+        ],
+      },
+    },
+    'GET /api/workspaces/1/conversations/7': { body: conversation() },
+    'GET /api/workspaces/1/conversations/7/model': { body: { provider: 'script', model_id: 's' } },
+    'GET /api/workspaces/1/conversations/8': { body: conversation({ id: 8, title: 'Other' }) },
+    'GET /api/workspaces/1/conversations/8/model': async () => {
+      await second.held
+      return { body: { provider: 'script', model_id: 'o' } }
+    },
+  })
+  const { factory } = fakeStreams()
+  const at = (id: number) => (
+    <ConversationView
+      workspace={1}
+      id={id}
+      backHref="/w/1/conversations"
+      onChanged={() => {}}
+      streams={factory}
+      embedApps={false}
+    />
+  )
+  const { container, rerender } = render(at(7))
+  const chips = () => [...container.querySelectorAll('.ui-chat-chip')].map((c) => c.textContent)
+  await waitFor(() => expect(chips()).toEqual(['Scripted S']))
+  rerender(at(8))
+  await screen.findByRole('heading', { name: 'Other' })
+  expect(chips()).not.toContain('Scripted S')
+  second.release()
+  await waitFor(() => expect(chips()).toEqual(['Scripted O']))
+})
+
 test('an app conversation is marked with its origin and an ordinary one has no origin chip', async () => {
   fakeFetch({
     ...MODELS,
