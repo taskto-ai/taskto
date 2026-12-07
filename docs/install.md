@@ -763,7 +763,7 @@ the server lists and *Off*, with each model's size for this server's platform an
 with a progress bar, not downloaded, failed, or unavailable on this server (an unsupported build, with the
 platform; it can't be picked). Picking a model sends nothing: when it isn't downloaded the screen says that saving
 starts the download of its size, and the save is what starts it, once ([dictation](dictation.md#the-local-model-from-the-screen),
-[speech](speech.md#the-local-voice-from-the-screen)); *Off* removes no file. While a model downloads, the screen
+[speech](speech.md#the-local-voice)); *Off* removes no file. While a model downloads, the screen
 refreshes its progress every few seconds while the page is visible and stops when every download has finished.
 
 **The SMTP password is write-only**: the screen shows *Set* or
@@ -813,7 +813,7 @@ held to this. A size saved from the screen is at most 1 PiB.
 **Choosing a local speech model** (`dictation_local`, `speech_local`) applies to the next request. A model
 that isn't downloaded yet starts its download when the save commits, the same pinned, sha256-checked download
 a first use starts ([dictation](dictation.md#the-local-model-from-the-screen),
-[speech](speech.md#the-local-voice-from-the-screen)), and the list says the model's size for this
+[speech](speech.md#the-local-voice)), and the list says the model's size for this
 platform and where its download is, so the operator sees what the choice costs. Each model has one engine
 for as long as the server runs: choosing it again, choosing `off` and then it again, or saving anything else
 never starts a second download. **`off` removes nothing**: the files stay in the cache and a download that
