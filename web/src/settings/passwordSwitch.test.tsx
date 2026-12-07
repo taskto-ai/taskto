@@ -813,3 +813,70 @@ test('leaving the editor while the settings are read again after a lost answer r
   expect(view.onSaved).not.toHaveBeenCalled()
   expect(patches(calls)).toHaveLength(1)
 })
+
+test('a save whose answer was lost, and whose stored row is ignored, keeps the failure and the editor', async () => {
+  const view = (() => {
+    fakeFetch({
+      [patch]: () => {
+        throw new TypeError('Failed to fetch')
+      },
+      [get]: {
+        body: { settings: [passwordSetting({ value: 'false', source: 'screen', saved_ignored: true })] },
+      },
+    })
+    return mountSwitch(turnedOn())
+  })()
+  typeAndSave()
+  await screen.findByRole('alert')
+  await new Promise((done) => setTimeout(done, 20))
+  expect(view.onSaved).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false)
+  expect(screen.getByRole('switch')).toBeTruthy()
+})
+
+test('a read that never answers after a lost save is given up, and the editor is released', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    let reads = 0
+    fakeFetch({
+      [patch]: () => {
+        throw new TypeError('Failed to fetch')
+      },
+      [get]: () => (++reads === 1 ? new Promise(() => {}) : { body: { settings: [] } }),
+    })
+    const view = mountSwitch(turnedOn())
+    typeAndSave()
+    await waitFor(() => expect(reads).toBe(1))
+    expect(view.onBusy).toHaveBeenLastCalledWith(true)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8100)
+    })
+    await waitFor(() => expect(view.onBusy).toHaveBeenLastCalledWith(false))
+    expect(view.onSaved).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', false)
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('Cancel works while the settings are read again after a lost save, and ends that read', async () => {
+  let reads = 0
+  const calls = fakeFetch({
+    [patch]: () => {
+      throw new TypeError('Failed to fetch')
+    },
+    [get]: () => (++reads === 1 ? new Promise(() => {}) : { body: { settings: [] } }),
+  })
+  const view = mountSwitch(turnedOn())
+  typeAndSave()
+  await waitFor(() => expect(reads).toBe(1))
+  const cancel = screen.getByRole('button', { name: 'Cancel' })
+  expect(cancel).toHaveProperty('disabled', false)
+  fireEvent.click(cancel)
+  expect(view.onCancel).toHaveBeenCalledTimes(1)
+  view.unmount()
+  const read = calls.find((c) => c.method === 'GET')
+  expect((read as unknown as { signal?: AbortSignal }).signal?.aborted).toBe(true)
+  await waitFor(() => expect(view.onBusy).toHaveBeenLastCalledWith(false))
+})

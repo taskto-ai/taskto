@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import {
   ApiError,
   api,
@@ -22,6 +22,7 @@ import { Alert } from './parts'
 import { refusalText } from './ServerEdit'
 
 const SIGN_IN_AGAIN = 'reauth_sign_in_required'
+const SETTLE_LIMIT_MS = 8000
 
 type Failure = { code?: string; reason?: string; text: string }
 
@@ -83,17 +84,34 @@ export function PasswordSwitch({
   const [opened] = useState(s.value === 'true')
   const [off, setOff] = useState(opened)
   const [busy, setBusy] = useState(false)
+  const [settling, setSettling] = useState(false)
   const [failure, setFailure] = useState<Failure | null>(null)
+  const reading = useRef<AbortController | null>(null)
+
+  useEffect(
+    () => () => {
+      reading.current?.abort()
+    },
+    [],
+  )
 
   const settle = async (mine: () => boolean, wanted: string) => {
+    const controller = new AbortController()
+    reading.current = controller
+    const limit = window.setTimeout(() => controller.abort(), SETTLE_LIMIT_MS)
+    setSettling(true)
     try {
-      const list = await api<ServerSettings>(serverSettingsPath(workspace))
+      const list = await api<ServerSettings>(serverSettingsPath(workspace), { signal: controller.signal })
       const found = list.settings.find((x) => x.name === s.name)
-      if (!mine() || !mounted.current || found?.value !== wanted) return
+      if (!mine() || !mounted.current || found?.value !== wanted || found?.saved_ignored) return
       setFailure(null)
       onSaved(list, found)
     } catch {
       return
+    } finally {
+      window.clearTimeout(limit)
+      if (reading.current === controller) reading.current = null
+      if (mounted.current) setSettling(false)
     }
   }
 
@@ -195,7 +213,7 @@ export function PasswordSwitch({
           <Button type="submit" variant="primary" loading={busy} disabled={off === opened || locked}>
             {t('settings.server.save')}
           </Button>
-          <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
+          <Button type="button" variant="ghost" disabled={busy && !settling} onClick={onCancel}>
             {t('common.cancel')}
           </Button>
         </div>
