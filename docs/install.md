@@ -488,7 +488,7 @@ unreadable or empty stops the server at startup, naming the file. The two variab
 account (`TASKTO_SMTP_USERNAME`, `TASKTO_SMTP_PASSWORD_FILE`) are removed from the server's
 environment once read, so the agent runtime and the CLI workers never inherit them.
 
-**Or save it on the server**, with no access to the host (through the route below; the server settings screen's own controls for it follow in a later release): the operator saves
+**Or save it on the server**, with no access to the host, on Settings → Server → Server settings (each email setting has its Edit button there, the password a Replace and a Clear, and **Send a test email** sits under them) or through the route below: the operator saves
 `smtp_host`, `smtp_from`, `smtp_port`, `smtp_security`, `smtp_username`, `smtp_egress` and the
 password ([`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings)),
 and the server **rebuilds its mailer at once, with no restart**. A message that is being sent when
