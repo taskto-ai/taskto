@@ -14,6 +14,7 @@ export function SpeakTurn({ keys }: { keys: string[] }) {
   useEffect(
     () => () => {
       run.current++
+      setPlaying(false)
       for (const key of joined.split(' ')) cancel?.(key)
     },
     [joined, cancel],

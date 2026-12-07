@@ -49,6 +49,14 @@ test('a turn is matched by its entry range and a reply outside every range gets 
   expect(got[1][1].turn?.output_tokens).toBe(99)
 })
 
+test('numbers that stop before the final reply of a turn are not shown under it', () => {
+  const messages = [user('1.0'), reply('2.0', 'first'), reply('4.0', 'final')]
+  const got = footers(messages, [turn(1, 2, { output_tokens: 5 })])
+  expect(got.map(([key]) => key)).toEqual(['4.0'])
+  expect(got[0][1].turn).toBeUndefined()
+  expect(footers(messages, [turn(1, 4, { output_tokens: 6 })])[0][1].turn?.output_tokens).toBe(6)
+})
+
 test('a turn that starts before the loaded page still gets its footer and numbers', () => {
   const messages = [reply('5.0', 'tail of a long turn'), reply('6.0', 'the end'), user('7.0'), reply('8.0')]
   const got = footers(messages, [turn(3, 6), turn(7, 8)])

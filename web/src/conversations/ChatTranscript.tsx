@@ -115,6 +115,9 @@ export function ChatTranscript({
             last?.key ?? null,
             last?.text ?? null,
             Boolean(footer),
+            [...placed]
+              .map(([key, p]) => `${key}${p.day ? 'd' : ''}${p.footer ? (p.footer.turn ? 't' : 'f') : ''}`)
+              .join(),
             (last && changes.get(last.key)?.length) ?? 0,
           ])}
           scroller={scroller}

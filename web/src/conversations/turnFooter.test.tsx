@@ -305,6 +305,26 @@ test('a page of the conversation that was left does not take the numbers of the 
   expect(screen.queryByRole('button', { name: /77 out/ })).toBeNull()
 })
 
+test('a footer that arrives under a reader at the bottom is followed', async () => {
+  let release!: (a: { body: unknown }) => void
+  const held = new Promise<{ body: unknown }>((r) => {
+    release = r
+  })
+  const { send } = open({ routes: { [`GET ${BASE}/entries`]: () => held } })
+  await send(talk)
+  await screen.findByText('Plan the week')
+  const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(777)
+  try {
+    await act(async () => {
+      release({ body: { entries: [], turns: [turn(1, 2)] } })
+      await Promise.resolve()
+    })
+    await waitFor(() => expect((document.querySelector('.ui-chat-transcript') as HTMLElement).scrollTop).toBe(777))
+  } finally {
+    height.mockRestore()
+  }
+})
+
 const withDay = (iso: string) => turn(1, 2, { started_at: iso })
 
 test.each([

@@ -73,3 +73,17 @@ test.each(['conversation', 'session'])('a change of %s ends the turn without rea
   expect(entries()).toEqual([12])
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Play reply' })).not.toBeNull())
 })
+
+test('the control is back to Play when the turn gains a part while it plays', async () => {
+  sounds(false)
+  const parts = (keys: string[]) => (
+    <SpeechProvider workspace={1} conversation={7} enabled>
+      <SpeakTurn keys={keys} />
+    </SpeechProvider>
+  )
+  const { rerender } = render(parts(['14.1']))
+  fireEvent.click(screen.getByRole('button', { name: 'Play reply' }))
+  await screen.findByRole('button', { name: 'Stop playback' })
+  rerender(parts(['12.0', '14.1']))
+  await screen.findByRole('button', { name: 'Play reply' })
+})

@@ -486,10 +486,6 @@
       min-block-size: var(--control-touch);
       min-inline-size: var(--control-touch);
     }
-
-    .ui-chat-fold-summary {
-      min-block-size: var(--control-touch);
-    }
   }
 
   .ui-chat-fold {
@@ -513,6 +509,12 @@
     list-style: none;
     cursor: pointer;
     overflow-wrap: anywhere;
+  }
+
+  @media (pointer: coarse) {
+    .ui-chat-fold-summary {
+      min-block-size: var(--control-touch);
+    }
   }
 
   .ui-chat-fold-summary::-webkit-details-marker {

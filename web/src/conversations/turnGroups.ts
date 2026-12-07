@@ -80,7 +80,8 @@ export function placeTurns(
       last,
     }
     if (draft.user) group.user = draft.user
-    if (turn) group.turn = turn
+    const final = turnOf(turns, [reply])
+    if (final) group.turn = final
     placed.set(reply.key, { ...placed.get(reply.key), footer: group })
   })
   return placed
