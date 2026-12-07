@@ -5432,7 +5432,11 @@ A version 1 layout has `v: 1`, a `focus` group id and a `root` node. A node is e
 `group`, `tabs` and `active`, or a split with `split` (`row` or `column`), `sizes` and `children`.
 Groups contain 1 to 20 tabs; there are at most 6 groups and 60 tabs, and at most 3 levels of nodes.
 Splits have 2 to 4 children and each size is from 0.1 to 0.9, with the sizes adding to 1 within
-0.01. Group and tab ids are distinct lowercase letters and digits, 1 to 16 characters. Paths are
+0.01. A tab may carry `side`, `{"collapsed":true|false,"width":N}`, the state of the list beside a page
+such as Conversations: `width` is a whole number of pixels from 200 to 600 (`invalid_side`
+otherwise; a width that isn't a whole number, an unknown field or another type is `invalid_json`),
+`"side": null` is dropped, and a tab without it is stored as before. It stays with the tab when it
+moves or is copied. Group and tab ids are distinct lowercase letters and digits, 1 to 16 characters. Paths are
 at most 512 bytes and must stay under the request's workspace, with one of `home`, `conversations`,
 `knowledge`, `boards`, `apps`, `notifications` or `settings` as the first route, optionally followed
 by one segment that has no slash, backslash, `?`, `#` or control character as written, and is
@@ -5445,7 +5449,8 @@ in the decoded path must be non-empty and neither `.` nor `..`, so a leading, tr
 slash and `..` are refused. Unknown fields, other workspace paths, malformed layouts, and layouts
 larger than 32 KiB, as sent or as stored, are refused; invalid layouts return `400` with code
 `desk_invalid` and a closed `reason` code: `active`, `focus`, `invalid_group`, `invalid_id`,
-`invalid_json`, `invalid_node`, `invalid_path`, `invalid_sizes`, `invalid_split`, `too_deep`,
+`invalid_json`, `invalid_node`, `invalid_path`, `invalid_side`, `invalid_sizes`, `invalid_split`,
+`too_deep`,
 `too_large`, `too_many_groups`, `too_many_tabs` or `version`. The web app shows each in the
 person's language.
 

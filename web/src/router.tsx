@@ -7,9 +7,11 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from 'react'
 import { besideHandler, type Opener, useBesideAvailable } from './desk/open'
+import type { SideList } from './desk/side'
 import { isRoutePath } from './routePath'
 
 const listeners = new Set<() => void>()
@@ -37,6 +39,16 @@ export type Place = {
 }
 
 export const PlaceContext = createContext<Place | null>(null)
+
+export type PlaceSide = { side: SideList | undefined; setSide: (next: SideList) => void }
+
+export const PlaceSideContext = createContext<PlaceSide | null>(null)
+
+export function usePlaceSide(): PlaceSide {
+  const held = useContext(PlaceSideContext)
+  const [local, setLocal] = useState<SideList | undefined>(undefined)
+  return held ?? { side: local, setSide: setLocal }
+}
 
 const askers = new Map<string | null, BeforeLeave[]>()
 let focusedPlace: string | null = null

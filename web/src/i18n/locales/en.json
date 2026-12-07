@@ -1724,6 +1724,7 @@
       "invalid_json": "it isn’t a layout in the expected shape",
       "invalid_node": "a pane is neither a group nor a split",
       "invalid_path": "a tab’s address isn’t a page of this workspace",
+      "invalid_side": "a tab’s side list needs a width from 200 to 600 pixels",
       "invalid_sizes": "a split’s sizes are out of range or don’t add up to 1",
       "invalid_split": "a split needs 2 to 4 panes, each with a size",
       "too_deep": "the panes are nested too deep",
@@ -4108,6 +4109,11 @@
     "saveBeforeDelete": "Save or discard your changes before deleting."
   },
   "conversations": {
+    "pane": {
+      "collapse": "Hide the conversations list",
+      "expand": "Show the conversations list",
+      "resize": "Resize the conversations list"
+    },
     "row": {
       "running": "Working",
       "unread": "New activity",

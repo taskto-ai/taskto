@@ -1735,6 +1735,7 @@
       "invalid_json": "não é um layout no formato esperado",
       "invalid_node": "um painel não é nem um grupo nem uma divisão",
       "invalid_path": "o endereço de uma aba não é uma página deste espaço de trabalho",
+      "invalid_side": "a lista lateral de uma aba precisa de uma largura de 200 a 600 pixels",
       "invalid_sizes": "os tamanhos de uma divisão estão fora do limite ou não somam 1",
       "invalid_split": "uma divisão precisa de 2 a 4 painéis, cada um com um tamanho",
       "too_deep": "os painéis estão aninhados fundo demais",
@@ -4139,6 +4140,11 @@
     "saveBeforeDelete": "Salve ou descarte suas alterações antes de excluir."
   },
   "conversations": {
+    "pane": {
+      "collapse": "Ocultar a lista de conversas",
+      "expand": "Mostrar a lista de conversas",
+      "resize": "Redimensionar a lista de conversas"
+    },
     "row": {
       "running": "Trabalhando",
       "unread": "Novidades",

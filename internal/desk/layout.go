@@ -18,9 +18,20 @@ const maxRequestBytes = maxLayoutBytes + 1024
 
 var layoutID = regexp.MustCompile(`^[a-z0-9]{1,16}$`)
 
+const (
+	minSideWidth = 200
+	maxSideWidth = 600
+)
+
+type sideList struct {
+	Collapsed bool `json:"collapsed"`
+	Width     int  `json:"width"`
+}
+
 type tab struct {
-	ID   string `json:"id"`
-	Path string `json:"path"`
+	ID   string    `json:"id"`
+	Path string    `json:"path"`
+	Side *sideList `json:"side,omitempty"`
 }
 
 type node struct {
@@ -156,6 +167,9 @@ func (c *layoutCheck) checkNode(n *node, depth int) error {
 		}
 		if len(item.Path) > 512 || !validRoute(c.workspace, item.Path) {
 			return invalid("invalid_path")
+		}
+		if item.Side != nil && (item.Side.Width < minSideWidth || item.Side.Width > maxSideWidth) {
+			return invalid("invalid_side")
 		}
 	}
 	if c.tabsCount > 60 {

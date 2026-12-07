@@ -605,7 +605,7 @@ export type Checklist = {
   items: { id: ChecklistStep; state: 'done' | 'todo' | 'skipped'; optional: boolean }[]
 }
 
-export type DeskTab = { id: string; path: string }
+export type DeskTab = { id: string; path: string; side?: { collapsed: boolean; width: number } }
 export type DeskLayoutNode = {
   split?: 'row' | 'column'
   sizes?: number[]

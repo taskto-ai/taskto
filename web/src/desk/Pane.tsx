@@ -2,7 +2,7 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect
 import { createPortal } from 'react-dom'
 import type { Me, Workspace } from '../api'
 import { type T, useT } from '../i18n'
-import { askPlace, navigate, type Place, PlaceContext, parseRoute } from '../router'
+import { askPlace, navigate, type Place, PlaceContext, type PlaceSide, PlaceSideContext, parseRoute } from '../router'
 import { ErrorBoundary } from '../shell/ErrorBoundary'
 import { SECTION_LABEL } from '../shell/nav'
 import { SectionPage } from '../shell/SectionPage'
@@ -16,6 +16,7 @@ import {
   type Layout,
   navigateTab,
   openTab,
+  setSide,
   splitGroup,
   type Tab,
 } from './layout'
@@ -255,15 +256,22 @@ function HeldPage({
     }),
     [tab.id, tab.path, focused, change, setTitle, groupId],
   )
+  const tabId = tab.id
+  const side = useMemo<PlaceSide>(
+    () => ({ side: tab.side, setSide: (next) => change((l) => setSide(l, tabId, next)) }),
+    [tab.side, tabId, change],
+  )
   return createPortal(
     <PlaceContext.Provider value={place}>
-      <ErrorBoundary fallback={failed} resetKey={tab.path}>
-        {route ? (
-          <SectionPage key={`${tab.id}/${route.section}`} route={route} me={me} workspace={workspace} />
-        ) : (
-          failed
-        )}
-      </ErrorBoundary>
+      <PlaceSideContext.Provider value={side}>
+        <ErrorBoundary fallback={failed} resetKey={tab.path}>
+          {route ? (
+            <SectionPage key={`${tab.id}/${route.section}`} route={route} me={me} workspace={workspace} />
+          ) : (
+            failed
+          )}
+        </ErrorBoundary>
+      </PlaceSideContext.Provider>
     </PlaceContext.Provider>,
     host.current,
   )
