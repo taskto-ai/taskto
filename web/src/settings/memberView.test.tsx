@@ -69,7 +69,7 @@ describe("the workspace's provider accounts", () => {
 
   test('empty: an admin is offered to add one', async () => {
     fakeFetch(routes([]))
-    render(<SettingsPage me={me} workspace={admin} tab="providers" />)
+    render(<SettingsPage me={me} workspace={admin} area="admin" tab="providers" />)
     const region = await workspaceAccounts()
     expect(await within(region).findByRole('button', { name: 'Add an account' })).toBeTruthy()
   })
@@ -85,12 +85,22 @@ describe("the workspace's provider accounts", () => {
 
   test('with an account: an admin has test, the more menu and add', async () => {
     fakeFetch(routes([gateway]))
-    render(<SettingsPage me={me} workspace={admin} tab="providers" />)
+    render(<SettingsPage me={me} workspace={admin} area="admin" tab="providers" />)
     const region = await workspaceAccounts()
     await within(region).findByText('Team gateway')
     expect(within(region).getByRole('button', { name: 'Test Team gateway' })).toBeTruthy()
     expect(within(region).getByRole('button', { name: 'More actions for Team gateway' })).toBeTruthy()
     expect(within(region).getByRole('button', { name: 'Add an account' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Your own accounts' })).toBeNull()
+  })
+
+  test('an admin in their own Settings reads the workspace accounts like a member, beside their own', async () => {
+    fakeFetch(routes([gateway]))
+    render(<SettingsPage me={me} workspace={admin} tab="providers" />)
+    const region = await workspaceAccounts()
+    await within(region).findByText('Team gateway')
+    expect(within(region).queryByRole('button')).toBeNull()
+    expect(await screen.findByRole('region', { name: 'Your own accounts' })).toBeTruthy()
   })
 })
 
@@ -124,13 +134,24 @@ describe("the workspace's shared CLI accounts", () => {
 
   test('an admin has add, test, the more menu and each member’s accounts', async () => {
     routes()
-    render(<SettingsPage me={me} workspace={admin} tab="cli-accounts" />)
+    render(<SettingsPage me={me} workspace={admin} area="admin" tab="cli-accounts" />)
     const region = await panel()
     await within(region).findByText('Codex · Company key')
     expect(within(region).getByRole('button', { name: 'Add a shared account' })).toBeTruthy()
     expect(within(region).getByRole('button', { name: 'Test Codex · Company key' })).toBeTruthy()
     expect(within(region).getByRole('button', { name: 'More actions for Codex · Company key' })).toBeTruthy()
     expect(await within(region).findByLabelText('Accounts for Bea')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Your CLI accounts' })).toBeNull()
+  })
+
+  test('an admin in their own Settings reads the shared accounts without managing them', async () => {
+    const calls = routes()
+    render(<SettingsPage me={me} workspace={admin} tab="cli-accounts" />)
+    const region = await panel()
+    await within(region).findByText('Codex · Company key')
+    expect(within(region).queryByRole('button')).toBeNull()
+    expect(calls.filter((c) => c.path.endsWith('/modes'))).toEqual([])
+    expect(screen.getByRole('region', { name: 'Your CLI accounts' })).toBeTruthy()
   })
 })
 

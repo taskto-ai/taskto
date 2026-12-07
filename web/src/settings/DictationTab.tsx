@@ -10,6 +10,7 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
+import type { Scope } from './areas'
 import { Alert, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
 const LOCAL_MODELS: Record<string, Key> = {
@@ -31,7 +32,8 @@ export function engineName(status: DictationStatus, engine: string): string {
   return addon ? translate('settings.dictation.engines.addon', { name: addon.name, vendor: addon.vendor }) : engine
 }
 
-export function DictationTab({ workspace, admin }: { workspace: number; admin: boolean }) {
+export function DictationTab({ workspace, scope }: { workspace: number; scope: Scope }) {
+  const admin = scope === 'workspace'
   const status = useLoad(() => api<DictationStatus>(dictationPath(workspace)), [workspace])
   const t = useT()
   return (

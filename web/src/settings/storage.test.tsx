@@ -56,7 +56,7 @@ const report: StorageReport = {
 
 test('admins see every space, the biggest first, and each private space under its owner', async () => {
   const calls = fakeFetch({ 'GET /api/workspaces/1/usage': { body: report } })
-  render(<SettingsPage me={me} workspace={admin} tab="storage" />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="storage" />)
   expect(await screen.findByText('14 MB of 100 MB')).toBeTruthy()
   expect(screen.getByText("Each member's private space may store up to 10 MB.")).toBeTruthy()
   const rows = within(screen.getByRole('list', { name: 'Spaces' })).getAllByRole('listitem')
@@ -74,7 +74,7 @@ test('admins see every space, the biggest first, and each private space under it
 
 test('without quotas the figures are shown with no bar', async () => {
   fakeFetch({ 'GET /api/workspaces/1/usage': { body: { ...report, quota: { workspace: 0, user: 0 } } } })
-  render(<SettingsPage me={me} workspace={admin} tab="storage" />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="storage" />)
   expect(await screen.findByText('14 MB, no limit')).toBeTruthy()
   expect(screen.getByText("A member's private space has no limit.")).toBeTruthy()
 })
@@ -100,13 +100,13 @@ test("a member sees their own space only, and never asks for the workspace's rep
 
 test('a refused report is shown as an error', async () => {
   fakeFetch({ 'GET /api/workspaces/1/usage': { status: 403, body: { error: 'no', code: 'admin_only' } } })
-  render(<SettingsPage me={me} workspace={admin} tab="storage" />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="storage" />)
   expect((await screen.findByRole('alert')).textContent).toBeTruthy()
 })
 
 test('a space without a limit labels its figure as the total, after the breakdown', async () => {
   fakeFetch({ 'GET /api/workspaces/1/usage': { body: { ...report, quota: { workspace: 0, user: 0 } } } })
-  render(<SettingsPage me={me} workspace={admin} tab="storage" />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="storage" />)
   const rows = within(await screen.findByRole('list', { name: 'Spaces' })).getAllByRole('listitem')
   expect(within(rows[1]).getByText('Documents 1 MB · Files 2 MB · Photos 0 B')).toBeTruthy()
   expect(within(rows[1]).getByText('Total 3 MB')).toBeTruthy()

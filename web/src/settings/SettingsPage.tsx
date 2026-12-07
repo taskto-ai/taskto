@@ -7,11 +7,11 @@ import { Select } from '../ui/Select'
 import { AboutTab, ServerStatusTab } from './AboutTab'
 import { ApprovalsTab } from './ApprovalsTab'
 import { AuditTab } from './AuditTab'
-import { type Area, AreaContext, areasFor, findTab, type Tab, type TabInfo, tabsOf } from './areas'
+import { type Area, AreaContext, areasFor, findTab, type Scope, type Tab, type TabInfo, tabsOf } from './areas'
 import { CliAccountsTab } from './CliAccountsTab'
 import { ComputersTab } from './ComputersTab'
 import { ConnectionsTab } from './ConnectionsTab'
-import { DataTab } from './DataTab'
+import { DataTab, WorkspaceExportTab } from './DataTab'
 import { DictationTab } from './DictationTab'
 import { IntegrationEventsTab } from './EventsTab'
 import { GeneralTab } from './GeneralTab'
@@ -45,7 +45,7 @@ export function SettingsPage({
   const t = useT()
   const go = useNavigate()
   const areas = areasFor(me, workspace)
-  const wanted = findTab(tab, areas, me)
+  const wanted = findTab(tab, area, areas, me)
   const shownArea = wanted?.area ?? (areas.includes(area) ? area : 'settings')
   const tabs = tabsOf(shownArea, me)
   const current = wanted ?? tabs[0]
@@ -114,14 +114,19 @@ export function SettingsPage({
           </Select>
         </div>
         <AreaContext.Provider value={shownArea}>
-          <Panel tab={current.tab} me={me} workspace={workspace} />
+          <Panel
+            tab={current.tab}
+            scope={current.area === 'admin' ? 'workspace' : 'mine'}
+            me={me}
+            workspace={workspace}
+          />
         </AreaContext.Provider>
       </div>
     </div>
   )
 }
 
-function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace }) {
+function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; workspace: Workspace }) {
   switch (tab) {
     case 'general':
       return <GeneralTab workspace={workspace} user={me.user.id} computers={me.computers === true} />
@@ -132,9 +137,9 @@ function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace 
     case 'audit':
       return <AuditTab workspace={workspace.id} />
     case 'storage':
-      return <StorageTab workspace={workspace.id} admin={workspace.role === 'admin'} />
+      return <StorageTab workspace={workspace.id} scope={scope} />
     case 'providers':
-      return <ProvidersTab workspace={workspace.id} admin={workspace.role === 'admin'} />
+      return <ProvidersTab workspace={workspace.id} scope={scope} />
     case 'integrations':
       return <IntegrationsTab workspace={workspace.id} />
     case 'integration-approvals':
@@ -145,21 +150,16 @@ function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace 
       return <ConnectionsTab workspace={workspace.id} />
     case 'cli-accounts':
       return (
-        <CliAccountsTab
-          workspace={workspace.id}
-          admin={workspace.role === 'admin'}
-          user={me.user.id}
-          computers={me.computers === true}
-        />
+        <CliAccountsTab workspace={workspace.id} scope={scope} user={me.user.id} computers={me.computers === true} />
       )
     case 'skills':
-      return <SkillsTab workspace={workspace.id} admin={workspace.role === 'admin'} />
+      return <SkillsTab workspace={workspace.id} scope={scope} />
     case 'search':
-      return <SearchTab workspace={workspace.id} admin={workspace.role === 'admin'} />
+      return <SearchTab workspace={workspace.id} scope={scope} />
     case 'voice':
       return <VoiceTab workspace={workspace.id} />
     case 'dictation':
-      return <DictationTab workspace={workspace.id} admin={workspace.role === 'admin'} />
+      return <DictationTab workspace={workspace.id} scope={scope} />
     case 'notifications':
       return <NotificationsTab me={me.user.id} workspace={workspace.id} timeZone={me.user.time_zone ?? ''} />
     case 'profile':
@@ -169,7 +169,9 @@ function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace 
     case 'sessions':
       return <SessionsTab />
     case 'data':
-      return <DataTab workspace={workspace.id} user={me.user.id} admin={workspace.role === 'admin'} />
+      return <DataTab workspace={workspace.id} user={me.user.id} />
+    case 'export':
+      return <WorkspaceExportTab workspace={workspace.id} />
     case 'tokens':
       return <TokensTab workspace={workspace.id} />
     case 'computers':

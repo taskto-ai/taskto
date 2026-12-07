@@ -223,8 +223,8 @@ the web app.
 
 ## OpenCode Go
 
-In Settings → Model providers, choose **Use OpenCode Go** when adding a personal or
-workspace account. Subscribe in the [OpenCode Console](https://opencode.ai/docs/go/),
+In Settings → Model providers (a personal account) or Workspace admin → Model providers (a
+workspace account), choose **Use OpenCode Go** when adding it. Subscribe in the [OpenCode Console](https://opencode.ai/docs/go/),
 then enter a Go-covered API key. Go and Go Plus cover the subscriber's personal key
 and workspace API keys; Go Teams covers members' personal keys, not service accounts.
 The preset uses the OpenAI Chat Completions endpoint and `glm-5.3-flash`; once the key is

@@ -11,7 +11,8 @@ skills. The routes are in [the API](api.md#skills).
 ## Where people manage them
 
 **Settings → Skills** lists, in three groups, the person's own skills, the skills of each shared
-space they can read, and the workspace's. It asks only the routes of [the API](api.md#skills) and
+space they can read, and the workspace's, which it only shows; admins manage the workspace's in
+**Workspace admin → Skills**. It asks only the routes of [the API](api.md#skills) and
 shows what they answer: whether a group can be changed follows the space's `access` and the
 person's role in the workspace, and the server refuses anything else. The people who only use a
 skill can read it (its description and its instructions as formatted text), not change it. A
@@ -142,4 +143,4 @@ An owner (a person, a space, the workspace) holds at most 200 skills.
 
 ## Installing from the gallery
 
-In Settings → Skills, choose **Browse the gallery**, select where to install, and choose a skill. You can install for yourself, into a shared space you can write, or, as an admin, for the workspace. The result is an enabled copy you can edit; later gallery updates do not change it. Its origin shows the gallery ID and version. Skills do not grant the agent extra permissions.
+In Settings → Skills, choose **Browse the gallery**, select where to install, and choose a skill. You can install for yourself or into a shared space you can write; an admin installs for the workspace from Workspace admin → Skills. The result is an enabled copy you can edit; later gallery updates do not change it. Its origin shows the gallery ID and version. Skills do not grant the agent extra permissions.

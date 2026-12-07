@@ -116,12 +116,14 @@ test('people manage what they own: a member their own and the spaces they write,
   unmount()
 
   world()
-  render(<SettingsPage me={me} workspace={admin} tab="skills" />)
-  await loaded()
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="skills" />)
+  await screen.findByText('Title of house-style')
   expect(
     within(list('Skills of Workspace skills')).getByRole('button', { name: 'Edit Title of house-style' }),
   ).toBeTruthy()
-  expect(screen.getAllByRole('button', { name: /^New skill/ })).toHaveLength(3)
+  expect(screen.getAllByRole('button', { name: /^New skill/ })).toHaveLength(1)
+  expect(screen.queryByText('Title of closing')).toBeNull()
+  expect(screen.queryByText('Title of team-way')).toBeNull()
 })
 
 test('a skill is read, not edited, by those who may only use it', async () => {

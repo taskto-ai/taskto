@@ -1889,7 +1889,8 @@
       "connections": "Connections",
       "computers": "Computers",
       "server": "Server settings",
-      "status": "Updates and backups"
+      "status": "Updates and backups",
+      "export": "Workspace export"
     },
     "general": {
       "language": "Default language",
@@ -3100,7 +3101,8 @@
       "providers": "The model endpoints conversations can use.",
       "search": "How search finds documents, and which spaces consent to semantic search.",
       "integrations": "Accounts at payment providers that apps may use.",
-      "computers": "Pair your own computer so the agent can work there with your files and your CLI logins."
+      "computers": "Pair your own computer so the agent can work there with your files and your CLI logins.",
+      "sharedCliAccounts": "Shared API keys that the workspace's members can use for Claude Code, Codex and Grok Build, and how each member may use them."
     },
     "skills": {
       "title": "Skills",

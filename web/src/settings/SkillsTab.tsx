@@ -15,10 +15,12 @@ import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
 import { Textarea } from '../ui/Textarea'
+import type { Scope } from './areas'
 import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 import './Skills.css'
 
-export function SkillsTab({ workspace, admin }: { workspace: number; admin: boolean }) {
+export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scope }) {
+  const admin = scope === 'workspace'
   const t = useT()
   const spaces = useLoad(
     () => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces.filter((s) => s.kind === 'shared')),
@@ -42,30 +44,34 @@ export function SkillsTab({ workspace, admin }: { workspace: number; admin: bool
           }}
         />
       )}
-      <Section title={t('settings.skills.mine.title')} help={t('settings.skills.mine.help')}>
-        <Skills
-          key={`mine-${revision}`}
-          base={`/api/me/workspaces/${workspace}/skills`}
-          manage
-          name={t('settings.skills.mine.title')}
-          showName={false}
-        />
-      </Section>
-      <Section title={t('settings.skills.spaces.title')} help={t('settings.skills.spaces.help')}>
-        <Alert error={spaces.error} />
-        {!spaces.data && !spaces.error && <Loading />}
-        {spaces.data?.length === 0 && <p className="settings-muted">{t('settings.skills.spaces.none')}</p>}
-        {spaces.data?.map((s) => (
-          <Skills
-            key={`${s.id}-${revision}`}
-            base={`${ws(workspace)}/spaces/${s.id}/skills`}
-            manage={s.access === 'write'}
-            name={s.name}
-            showName
-            onRefused={spaces.reload}
-          />
-        ))}
-      </Section>
+      {!admin && (
+        <>
+          <Section title={t('settings.skills.mine.title')} help={t('settings.skills.mine.help')}>
+            <Skills
+              key={`mine-${revision}`}
+              base={`/api/me/workspaces/${workspace}/skills`}
+              manage
+              name={t('settings.skills.mine.title')}
+              showName={false}
+            />
+          </Section>
+          <Section title={t('settings.skills.spaces.title')} help={t('settings.skills.spaces.help')}>
+            <Alert error={spaces.error} />
+            {!spaces.data && !spaces.error && <Loading />}
+            {spaces.data?.length === 0 && <p className="settings-muted">{t('settings.skills.spaces.none')}</p>}
+            {spaces.data?.map((s) => (
+              <Skills
+                key={`${s.id}-${revision}`}
+                base={`${ws(workspace)}/spaces/${s.id}/skills`}
+                manage={s.access === 'write'}
+                name={s.name}
+                showName
+                onRefused={spaces.reload}
+              />
+            ))}
+          </Section>
+        </>
+      )}
       <Section title={t('settings.skills.workspace.title')} help={t('settings.skills.workspace.help')}>
         <Skills
           key={`workspace-${revision}`}

@@ -174,7 +174,14 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['Members', '/w/1/admin/members'],
     ['Shared spaces', '/w/1/admin/spaces'],
     ['Audit log', '/w/1/admin/audit'],
+    ['Workspace export', '/w/1/admin/export'],
+    ['Model providers', '/w/1/admin/providers'],
+    ['CLI accounts', '/w/1/admin/cli-accounts'],
+    ['Skills', '/w/1/admin/skills'],
+    ['Search', '/w/1/admin/search'],
+    ['Dictation', '/w/1/admin/dictation'],
     ['Voice', '/w/1/admin/voice'],
+    ['Storage', '/w/1/admin/storage'],
     ['Integrations', '/w/1/admin/integrations'],
     ['Integration approvals', '/w/1/admin/integration-approvals'],
     ['Integration events', '/w/1/admin/integration-events'],
@@ -727,7 +734,7 @@ test('editing a workspace account keeps its models settings, and a failed test s
       body: { ok: false, error: 'in English', code: 'endpoint_key_refused', params: { status: 401 } },
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="providers" />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="providers" />)
   const shared = await screen.findByRole('region', { name: "This workspace's accounts" })
   fireEvent.click(await within(shared).findByRole('button', { name: 'Test Team gateway' }))
   expect((await within(shared).findByRole('alert')).textContent).toBe('The endpoint answered 401: check the API key.')
@@ -767,7 +774,7 @@ test('admins choose the embeddings model, and are told what a change does to con
     'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
     'GET /api/workspaces/1/members': { body: { members: people } },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="search" />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="search" />)
   await screen.findByText('No embeddings model: search is full text only.')
   const form = screen.getByRole('form', { name: 'Embeddings model' })
   expect(
@@ -785,6 +792,8 @@ test('admins choose the embeddings model, and are told what a change does to con
   expect(sent(calls, 'PUT', '/api/workspaces/1/search/settings').at(-1)).toEqual({
     embeddings: { account: 4, model: 'embed-model' },
   })
+  expect(screen.queryByRole('heading', { name: 'Your spaces' })).toBeNull()
+  expect(calls.filter((c) => c.path.endsWith('/spaces') || c.path.endsWith('/members'))).toEqual([])
 })
 
 test('after a save, the embeddings form shows what the server has, not what it held', async () => {
@@ -800,7 +809,7 @@ test('after a save, the embeddings form shows what the server has, not what it h
     'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
     'GET /api/workspaces/1/members': { body: { members: people } },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="search" />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="search" />)
   const form = await screen.findByRole('form', { name: 'Embeddings model' })
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'my-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
@@ -1176,8 +1185,9 @@ test('an admin has a second export, for the workspace, and says it holds only th
       body: { download: '/api/workspaces/1/export/workspace/xyz', expires_in: 60 },
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="data" />)
-  expect(screen.getByRole('heading', { name: 'Export the workspace' })).toBeTruthy()
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="export" />)
+  expect(screen.getByRole('heading', { name: 'Export the workspace', level: 1 })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Download my data' })).toBeNull()
   expect(screen.getByText(/join it first/)).toBeTruthy()
   expect(calls).toEqual([])
   fireEvent.click(screen.getByRole('button', { name: 'Download the workspace' }))
@@ -1185,11 +1195,16 @@ test('an admin has a second export, for the workspace, and says it holds only th
   expect(calls).toEqual([{ method: 'POST', path: '/api/workspaces/1/export/workspace', body: {} }])
 })
 
-test('a member has no workspace export on their data tab', () => {
+test('nobody has the workspace export on their data tab, and a member at its address gets their first tab', async () => {
   fakeFetch({})
-  render(<SettingsPage me={me} workspace={member} tab="data" />)
+  render(<SettingsPage me={me} workspace={admin} tab="data" />)
   expect(screen.queryByRole('heading', { name: 'Export the workspace' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Download the workspace' })).toBeNull()
+  cleanup()
+  window.history.replaceState(null, '', '/w/1/admin/export')
+  render(<SettingsPage me={me} workspace={member} area="admin" tab="export" />)
+  expect(screen.queryByRole('button', { name: 'Download the workspace' })).toBeNull()
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
 })
 
 test('on a phone, a choice at the top of the page goes to a tab, in the same groups', async () => {

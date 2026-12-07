@@ -431,7 +431,7 @@ test("a workspace's shared accounts: terms for API keys, the member's mode, and 
     },
     'POST /api/workspaces/1/cli-accounts/4/test': { body: { ok: true, message: 'the provider accepted the key' } },
   })
-  render(<CliAccountsTab workspace={1} admin />)
+  render(<CliAccountsTab workspace={1} scope="workspace" />)
   const panel = await screen.findByRole('region', { name: "This workspace's shared CLI accounts" })
   expect(within(panel).getByText(/never a subscription login/)).toBeTruthy()
   expect(within(panel).getByRole('link', { name: "OpenAI's Services Agreement" }).getAttribute('href')).toBe(

@@ -996,8 +996,13 @@ so nobody reads past what they can't change:
 - **Settings** (`/w/{id}/settings/…`), everyone: their account (profile, password, sessions,
   access tokens, computers, their data) and what they use in this workspace (notifications,
   model providers, CLI accounts, connections, skills, search, dictation, storage), and About.
+  What the workspace gives them there (its provider accounts, shared CLI accounts, skills, search
+  model and dictation engine) is shown, never changed, even to an admin.
 - **Workspace admin** (`/w/{id}/admin/…`), a workspace's admins: the workspace (general, members,
-  shared spaces, audit log), voice, and the integrations with their approvals and events.
+  shared spaces, audit log, its export), what it gives its members (model providers, shared CLI
+  accounts, skills, search, dictation, voice, storage), and the integrations with their approvals
+  and events. A tab of the same name in both areas (`providers`, `skills`, …) is one component
+  with a `scope`, `mine` or `workspace`; an address keeps the area it names.
 - **Server admin** (`/w/{id}/server/…`), an admin who runs the server (the operator): updates,
   backups and the CLI worker, then the server settings, one page per group (email and address,
   sign-in, limits and retention, network, host).

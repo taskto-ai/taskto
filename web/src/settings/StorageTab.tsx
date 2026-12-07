@@ -6,10 +6,11 @@ import { Badge } from '../ui/Badge'
 import { EmptyState } from '../ui/EmptyState'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
+import type { Scope } from './areas'
 import { Alert, Loading, Section, SettingsTab } from './parts'
 
-export function StorageTab({ workspace, admin }: { workspace: number; admin: boolean }) {
-  return admin ? <AdminStorage workspace={workspace} /> : <MemberStorage workspace={workspace} />
+export function StorageTab({ workspace, scope }: { workspace: number; scope: Scope }) {
+  return scope === 'workspace' ? <AdminStorage workspace={workspace} /> : <MemberStorage workspace={workspace} />
 }
 
 function AdminStorage({ workspace }: { workspace: number }) {

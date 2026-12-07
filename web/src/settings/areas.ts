@@ -9,6 +9,8 @@ export const AREAS: readonly Area[] = ['settings', 'admin', 'server']
 
 export const AreaContext = createContext<Area>('settings')
 
+export type Scope = 'mine' | 'workspace'
+
 export type Tab =
   | 'general'
   | 'members'
@@ -34,6 +36,7 @@ export type Tab =
   | 'storage'
   | 'about'
   | 'status'
+  | 'export'
   | SettingGroup
 
 export type TabInfo = { tab: Tab; label: Key; area: Area; group: Key; computers?: boolean }
@@ -69,7 +72,14 @@ export const TABS: readonly TabInfo[] = [
   { tab: 'members', label: 'settings.tabs.members', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'spaces', label: 'settings.tabs.spaces', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'audit', label: 'settings.tabs.audit', area: 'admin', group: 'settings.groups.workspace' },
+  { tab: 'export', label: 'settings.tabs.export', area: 'admin', group: 'settings.groups.workspace' },
+  { tab: 'providers', label: 'settings.tabs.providers', area: 'admin', group: 'settings.groups.features' },
+  { tab: 'cli-accounts', label: 'settings.tabs.cliAccounts', area: 'admin', group: 'settings.groups.features' },
+  { tab: 'skills', label: 'settings.tabs.skills', area: 'admin', group: 'settings.groups.features' },
+  { tab: 'search', label: 'settings.tabs.search', area: 'admin', group: 'settings.groups.features' },
+  { tab: 'dictation', label: 'settings.tabs.dictation', area: 'admin', group: 'settings.groups.features' },
   { tab: 'voice', label: 'settings.tabs.voice', area: 'admin', group: 'settings.groups.features' },
+  { tab: 'storage', label: 'settings.tabs.storage', area: 'admin', group: 'settings.groups.features' },
   { tab: 'integrations', label: 'settings.tabs.integrations', area: 'admin', group: 'settings.groups.integrations' },
   {
     tab: 'integration-approvals',
@@ -102,8 +112,11 @@ export function tabsOf(area: Area, me: Me): TabInfo[] {
   return TABS.filter((x) => x.area === area && (!x.computers || me.computers === true))
 }
 
-export function findTab(name: string | undefined, areas: readonly Area[], me: Me): TabInfo | undefined {
+export function findTab(name: string | undefined, area: Area, areas: readonly Area[], me: Me): TabInfo | undefined {
   if (name === undefined) return undefined
   const wanted = MOVED[name] ?? name
-  return TABS.find((x) => x.tab === wanted && areas.includes(x.area) && (!x.computers || me.computers === true))
+  const found = TABS.filter(
+    (x) => x.tab === wanted && areas.includes(x.area) && (!x.computers || me.computers === true),
+  )
+  return found.find((x) => x.area === area) ?? found[0]
 }
