@@ -171,3 +171,20 @@ test('a listed model the runtime rejects tells the owner and leaves the chip on 
   expect(c.querySelector('.ui-menu-button-value')?.textContent).toBe('Small')
   expect((c as HTMLButtonElement).disabled).toBe(false)
 })
+
+test('opening the menu fetches the model list again and shows a model listed since the first load', async () => {
+  let served = [{ id: 'zeta/big', name: 'Zeta Big' }, ...catalogue(10)]
+  const calls = setup([], undefined, {
+    'GET /api/workspaces/1/models': () => ({ body: { providers: [gateway(served)] } }),
+  })
+  const c = await chip()
+  const loads = () => calls.filter((x) => x.method === 'GET' && x.path === '/api/workspaces/1/models').length
+  expect(loads()).toBe(1)
+
+  served = [...served, { id: 'new/fresh', name: 'Fresh Arrival' }]
+  fireEvent.click(c)
+  const menu = await screen.findByRole('menu')
+  await waitFor(() => expect(loads()).toBe(2))
+  fireEvent.change(await screen.findByLabelText('Search models'), { target: { value: 'fresh' } })
+  await waitFor(() => expect(rows(menu).map((r) => r.textContent)).toEqual(['Fresh ArrivalFrom the endpoint']))
+})

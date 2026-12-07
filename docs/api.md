@@ -6111,7 +6111,8 @@ none: a conversation may use them too. A model of an account carries its `contex
 (tokens) and `reasoning` (true) when the account states them, and neither key otherwise, and a
 listed one its `context_window` when the endpoint gives one; the conversation's model menu shows
 them. The menu lists the ticked models, and only a search also lists the `listed` ones, marked as
-coming from the endpoint (at most 50 per account at a time, with a count of the rest). A person
+coming from the endpoint (at most 50 per account at a time, with a count of the rest); the web
+app reads this list again each time the menu opens. A person
 gets the `listed` models of the accounts they may use only: the workspace's accounts and their own.
 A model carries `effort` (true) when the conversation's effort setting means something for it,
 and no key otherwise: a model of an account or of the operator's providers that states

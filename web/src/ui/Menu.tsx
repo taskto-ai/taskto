@@ -44,18 +44,22 @@ function useMenu(part: string): MenuState {
 export interface MenuProps {
   children: ReactNode
   align?: 'start' | 'end'
+  onOpen?: () => void
 }
 
-export function Menu({ children, align = 'end' }: MenuProps) {
+export function Menu({ children, align = 'end', onOpen }: MenuProps) {
   const [open, setOpen] = useState(false)
   const [start, setStart] = useState<'first' | 'last'>('first')
   const button = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const id = useId()
+  const opened = useRef(onOpen)
+  opened.current = onOpen
 
   const openMenu = useCallback((from: 'first' | 'last') => {
     setStart(from)
     setOpen(true)
+    opened.current?.()
   }, [])
   const closeMenu = useCallback((refocus: boolean) => {
     setOpen(false)
