@@ -210,6 +210,24 @@ func TestADailyReportOnTheViewersTodayCountsWhileUTCIsOnTheNextDay(t *testing.T)
 			}
 		}
 	})
+
+	t.Run("the draft's simulated action", func(t *testing.T) {
+		rows := []PreviewRow{{ID: 1, Revision: 1, Data: map[string]any{"day": "2026-12-05", "author": "Bob", "done": "Work"}}}
+		save := action(a, "add_report", map[string]any{"author": "Bob", "day": "2026-12-06", "done": "More"})
+		for _, c := range []struct {
+			headers map[string]string
+			want    string
+		}{{newYork, "1"}, {nil, "0"}} {
+			rec := w.alice.doWith(c.headers, http.MethodPost, appPath(s, a.ID, "/preview"), PreviewRequest{Rows: rows, Action: &save})
+			expect(t, rec, http.StatusOK)
+			reply := decode[struct {
+				Messages []map[string]any `json:"messages"`
+			}](t, rec)
+			if got := dataAt(t, reply.Messages, "/reports_today"); got != c.want {
+				t.Errorf("zone %v: the simulated action's answer counts %v, want %s", c.headers, got, c.want)
+			}
+		}
+	})
 }
 
 func TestAMonthlySummaryUsesTheViewersMonth(t *testing.T) {

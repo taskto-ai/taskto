@@ -154,6 +154,37 @@ test('a report dated the device’s evening today counts offline while UTC is on
   expect(lastBucket(answered['/reports_by_day'])).toBe('2026-12-06')
 })
 
+test('a device east of UTC counts its own day on load and after an action while UTC is still on the day before', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-06T12:00:00Z'))
+  vi.stubEnv('TZ', 'Pacific/Auckland')
+  const row = { id: 1, day: '2026-12-07' }
+  const held = reports([row])
+  const [, data] = viewOf(held, []) as { updateDataModel: { value: Record<string, unknown> } }[]
+  expect(data.updateDataModel.value.reports_today).toBe('1')
+  expect(data.updateDataModel.value._items_today).toEqual([row])
+  expect(lastBucket(data.updateDataModel.value.reports_by_day)).toBe('2026-12-07')
+  const answered = asked(answerChange(held, [], 'save', 'update', 1))
+  expect(answered['/reports_today']).toBe('1')
+  expect(answered['/_items_today']).toEqual([row])
+  expect(lastBucket(answered['/reports_by_day'])).toBe('2026-12-07')
+})
+
+test('a monthly summary offline follows the device’s month on load and after an action', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-31T20:00:00Z'))
+  vi.stubEnv('TZ', 'Pacific/Auckland')
+  const held = download([
+    { id: 1, amount: 10, spent_on: '2027-01-02' },
+    { id: 2, amount: 5, spent_on: '2026-12-20' },
+  ])
+  held.definition.screens = [{ name: 'root' }]
+  const [, data] = viewOf(held, []) as { updateDataModel: { value: Record<string, unknown> } }[]
+  expect(data.updateDataModel.value.month).toBe('10.00')
+  const answered = asked(answerChange(held, [], 'save', 'update', 1))
+  expect(answered['/month']).toBe('10.00')
+})
+
 test('the same instant is the next day on a device east of UTC', () => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date(eveningInNewYork))

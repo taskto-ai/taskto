@@ -89,7 +89,7 @@ export type RequestInit = {
 
 export const TIME_ZONE_HEADER = 'X-Time-Zone'
 
-const APP_DATA_ROUTE = /\/apps\/\d+\/(?:surface|actions|offline|preview)(?:[/?]|$)/
+const APP_DATA_ROUTE = /^\/api\/workspaces\/\d+\/spaces\/\d+\/apps\/\d+\/(?:surface|actions|offline|preview)(?:[/?]|$)/
 
 async function send(path: string, init: RequestInit) {
   const method = init.method ?? 'GET'

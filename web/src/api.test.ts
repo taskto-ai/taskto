@@ -173,6 +173,8 @@ test('the browser’s time zone goes with the reads and actions that draw an app
       [`GET ${base}/offline`]: { body: [] },
       [`GET ${base}/records`]: { body: [] },
       'GET /api/me': { body: [] },
+      'GET /api/workspaces/1/spaces/2/docs/apps/3/surface/notes.md': { body: [] },
+      'GET /api/workspaces/1/spaces/2/docs/apps/3/offline': { body: [] },
     })
     await api(`${base}/surface`)
     await api(`${base}/surface?widget=reports`)
@@ -182,6 +184,8 @@ test('the browser’s time zone goes with the reads and actions that draw an app
     await api(`${base}/offline`)
     await api(`${base}/records`)
     await api('/api/me')
+    await api('/api/workspaces/1/spaces/2/docs/apps/3/surface/notes.md')
+    await api('/api/workspaces/1/spaces/2/docs/apps/3/offline')
     const sent = fake.map((c) => [c.path, c.headers['x-time-zone']])
     expect(sent).toEqual([
       [`${base}/surface`, 'America/New_York'],
@@ -192,6 +196,8 @@ test('the browser’s time zone goes with the reads and actions that draw an app
       [`${base}/offline`, 'America/New_York'],
       [`${base}/records`, undefined],
       ['/api/me', undefined],
+      ['/api/workspaces/1/spaces/2/docs/apps/3/surface/notes.md', undefined],
+      ['/api/workspaces/1/spaces/2/docs/apps/3/offline', undefined],
     ])
   } finally {
     vi.unstubAllEnvs()
