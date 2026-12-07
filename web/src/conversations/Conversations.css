@@ -709,6 +709,17 @@
     color: var(--color-text-muted);
   }
 
+  .ui-chat-model-listed-item {
+    overflow-wrap: anywhere;
+  }
+
+  .ui-chat-model-listed-more {
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+    font: var(--type-caption);
+    color: var(--color-text-muted);
+  }
+
   .ui-chat-model-empty {
     margin: 0;
     padding: var(--space-2) var(--space-3);

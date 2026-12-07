@@ -4132,6 +4132,10 @@
       "signInLink": "Entrar no {cli}",
       "reconnectLink": "Entrar no {cli} de novo",
       "noMatch": "Nenhum modelo corresponde à busca.",
+      "listedMark": "Do endpoint",
+      "listedMore_one": "mais {count} resultado: refine a busca para vê-lo",
+      "listedMore_many": "mais {count} resultados: refine a busca para vê-los",
+      "listedMore_other": "mais {count} resultados: refine a busca para vê-los",
       "found_one": "{count} modelo encontrado",
       "found_many": "{count} modelos encontrados",
       "found_other": "{count} modelos encontrados"
