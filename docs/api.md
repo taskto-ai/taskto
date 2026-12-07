@@ -7746,7 +7746,7 @@ A conversation as the API shows it:
   started, which is also when an account switch carries a reply on to another account, so a
   change made in between reaches the rest of that reply. In the agent runtime a reply keeps the
   level it started with: a message sent while it runs carries the new level, which the runtime
-  holds and applies when that reply has ended, before the next one starts. It is a model
+  holds and applies when that reply has answered, before the next one starts (a reply that failed or was stopped leaves it for the next message sent while idle). It is a model
   setting, not a permission: it changes nothing a CLI may run, writes no audit event, and is
   never put in a CLI's environment. For the agent
   runtime it is the reasoning effort sent to a provider that accepts one; for Claude Code it is
