@@ -607,11 +607,14 @@ Compose service, not the host, its LAN or a cloud's metadata service.
    - `session`: the id;
    - `text` and `thinking`: deltas;
    - `tool`: name, short input, status;
-   - `usage`: tokens and rate limits;
+   - `usage`: tokens (input, output, cache read and cache write, as the CLI reports them) and rate limits;
    - `permission`: the CLI asks to use a tool, and the answer;
    - `login_required`;
    - `error`;
-   - `done`: the final answer and exit code.
+   - `done`: the final answer and exit code. On the server's `/cli/turn` stream it also carries
+     `tokens`, the sum of every pass of the turn (an account switch runs several), which the sidecar
+     keeps, added up over the rounds of one `cli_turn` call, as `details.usage` of its result
+     (`input`, `output`, `cacheRead`, `cacheWrite`); the conversation's `…/entries` reports it per turn.
    It keeps a bounded log of them per turn, so a caller that lost the stream can re-attach
    by turn id and read on from where it was.
 5. When the turn ends, whatever is left in its process group is stopped (risk 6 of the spike:

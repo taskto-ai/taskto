@@ -8070,6 +8070,26 @@ The conversation's history before the events stream's window, a page at a time:
 entry just before the page, absent when the page starts the conversation. For the page before
 that, ask with the page's first entry's ID as `before`. `400` for a bad `before` or `limit`.
 
+The reply also has `turns`, one object per **finished** turn whose last entry is on the page
+(never `null`; the shape is `ConversationEntriesPage`, with `TurnMetrics` for each turn). A turn
+runs from a user message to the next one. Each has `first_entry` and `last_entry` (entry IDs),
+`started_at`, `ended_at` and `duration_ms` (each absent when the runtime didn't record the time
+or the end isn't after the start), and the four counts `input_tokens`, `output_tokens`,
+`cache_read_tokens` and `cache_write_tokens`. The time runs from the user's message to the last
+message of the turn ending. A Pi turn's counts add up its assistant messages' usage. A turn
+that ran on a CLI (a `cli_turn` call with its result) uses the counts the server saw from the
+CLI, which the sidecar keeps in the result's `details.usage`, and never the estimate of the
+placeholder model message beside it; a result with no usable counts adds nothing. The counts
+are the CLI's own: Codex's `input_tokens` includes its cached reads, Claude Code's doesn't.
+Daily totals (`/usage`) are unchanged: input and output only. A turn still running (no
+message that ends it yet) is not listed, and one that began before the page is added up from the
+older entries (at most three pages back; a turn longer than that is left out rather than
+reported in part). A page that ends inside a turn lists nothing of that turn: the page with its
+last entry does, with all of it; a page that ends right before a user message lists the turn
+that came before. Anyone who may read the conversation, a shared viewer too, gets the numbers
+with the page, and nobody else does (`404 conversation_not_found` as for the entries).
+The events stream carries no `turns`: a client that wants them asks for the newest page.
+
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}/events`
 
 The conversation as it changes, as [Server-Sent

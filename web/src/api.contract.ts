@@ -1,6 +1,7 @@
 import type * as Api from './api'
 import type * as Gen from './api.gen'
 import type { Check } from './contract'
+import type { TurnMetrics } from './conversations/transcript'
 import type * as Notifications from './notifications/api'
 
 type Is<T extends true> = T
@@ -40,6 +41,7 @@ export type Contract = [
   Is<Check<Gen.SendReply, Api.SendReply>>,
   Is<Check<Gen.SubmissionReply, Api.SubmissionReply>>,
   Is<Check<Gen.ContinueModels, Api.ContinueModels>>,
+  Is<Check<Gen.TurnMetrics, TurnMetrics>>,
   Is<Check<Gen.ProviderModelList, Api.ProviderModelList>>,
   Is<Check<Gen.NotificationItem, Notifications.NotificationItem>>,
   Is<Check<Gen.NotificationList, Notifications.NotificationList>>,
