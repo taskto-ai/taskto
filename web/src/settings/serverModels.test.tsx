@@ -593,3 +593,30 @@ test('a saved model whose download failed says how to try again, since saving it
   choose(row, 'Local dictation model', 'parakeet-v3')
   expect(within(row).getByText(/Download of parakeet-v3 failed/)).toBeTruthy()
 })
+
+test('every refresh names the account it was asked for, so another login can not answer it', async () => {
+  const calls = fakeFetch({
+    [get]: { body: { settings: [dictation([model('parakeet-v3', 'downloading', { progress: 0.3 })])] } },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Local dictation model')
+  await pass(3_100)
+  const gets = calls.filter((c) => c.method === 'GET')
+  expect(gets.length).toBeGreaterThanOrEqual(2)
+  expect(gets[gets.length - 1]?.headers['x-taskto-expected-user']).toBe('1')
+})
+
+test('a model just saved and not yet downloaded does not say its download failed when Edit is opened again', async () => {
+  fakeFetch({
+    [get]: {
+      body: {
+        settings: [dictation([model('parakeet-v3', 'not_downloaded')], { value: 'parakeet-v3', source: 'screen' })],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Local dictation model')
+  const row = edit('dictation_local')
+  expect(within(row).queryByText(/failed/)).toBeNull()
+  expect(within(row).queryByText(/Saving starts the download/)).toBeNull()
+})

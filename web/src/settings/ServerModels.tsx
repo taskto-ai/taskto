@@ -1,8 +1,15 @@
 import { useEffect, useRef } from 'react'
-import { api, type LocalmodelInfo, type ServerSetting, type ServerSettings, serverSettingsPath } from '../api'
+import {
+  api,
+  forAccount,
+  type LocalmodelInfo,
+  type ServerSetting,
+  type ServerSettings,
+  serverSettingsPath,
+} from '../api'
 import { pollSources } from '../apps/sourcesPolling'
 import { has, type Key, t as translate, useFormat, useT } from '../i18n'
-import { SessionEnded, sameLogin } from '../session'
+import { SessionEnded, sameLogin, sessionUser } from '../session'
 import { MODEL_CHOICES } from './serverSettings'
 import './ServerModels.css'
 
@@ -131,8 +138,11 @@ export function ModelNote({ setting: m, draft }: { setting: ServerSetting; draft
   if (draft === 'off') return <p className="settings-muted">{t('settings.server.model.offNote')}</p>
   const info = infoOf(m, draft)
   if (!info) return null
-  if (STARTABLE.includes(info.state) && draft === m.value && !firstSave(m, draft))
-    return <p className="settings-muted">{t('settings.server.model.retry', { name: draft })}</p>
+  if (draft === m.value && !firstSave(m, draft)) {
+    if (info.state === 'failed')
+      return <p className="settings-muted">{t('settings.server.model.retry', { name: draft })}</p>
+    if (info.state === 'not_downloaded') return null
+  }
   if (STARTABLE.includes(info.state))
     return (
       <p className="settings-muted">
@@ -166,7 +176,10 @@ export function useModelRefresh({
       load: async () => {
         const mine = sameLogin()
         const at = latest.current.generation.current
-        const answer = await api<ServerSettings>(serverSettingsPath(workspace))
+        const user = sessionUser()
+        const answer = await api<ServerSettings>(serverSettingsPath(workspace), {
+          ...(user !== null ? { headers: forAccount(user) } : {}),
+        })
         if (!mine()) throw new SessionEnded()
         return [{ at, answer }]
       },
