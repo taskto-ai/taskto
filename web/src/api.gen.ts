@@ -829,6 +829,23 @@ export type Conversation = {
   owner: ConversationsPerson
 }
 
+export type ConversationListItem = {
+  id: number
+  workspace_id: number
+  title: string
+  archived_at: string | null
+  created_at: string
+  updated_at: string
+  cli_permissions: string
+  origin: ConversationOrigin | null
+  role: string
+  owner: ConversationsPerson
+  running: boolean
+  pending_questions: number
+  model: ConversationsModelRef | null
+  state_unknown: boolean
+}
+
 export type ConversationMember = {
   user: ConversationsPerson
   role: string

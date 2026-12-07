@@ -3977,6 +3977,12 @@
     "saveBeforeDelete": "Save or discard your changes before deleting."
   },
   "conversations": {
+    "row": {
+      "running": "Working",
+      "unread": "New activity",
+      "needsYou": "Needs you",
+      "needsYouMany": "Needs you ({count})"
+    },
     "archived": "Archived",
     "showArchivedTitle": "Show archived conversations",
     "new": "New",
