@@ -72,6 +72,19 @@ test('a name is never cut inside an emoji sequence', () => {
   expect(bytes(clean)).toBeLessThanOrEqual(255)
 })
 
+test('a first character with more than 255 bytes of marks is still cut to a name that is not empty', () => {
+  const clean = cleanName(`x${'̸'.repeat(128)}`)
+  expect(clean.startsWith('x')).toBe(true)
+  expect(bytes(clean)).toBeLessThanOrEqual(255)
+  expect(bytes(clean)).toBeGreaterThan(250)
+})
+
+test('a name that the cut leaves reserved gets the same fallback as one that was reserved', () => {
+  const name = `.gitx${'̸'.repeat(126)}`
+  expect(bytes(name)).toBeGreaterThan(255)
+  expect(cleanName(name)).toBe('file-git')
+})
+
 test('a number added to a long name still leaves at most 255 bytes and the extension', () => {
   for (const [, name, ext] of longNames) {
     const taken = numbered(cleanName(name), 20)

@@ -32,7 +32,10 @@ function byteLength(text: string): number {
 }
 
 function characters(text: string): string[] {
-  return segmenter ? Array.from(segmenter.segment(text), (part) => part.segment) : Array.from(text)
+  if (!segmenter) return Array.from(text)
+  return Array.from(segmenter.segment(text)).flatMap((part) =>
+    byteLength(part.segment) > NAME_LIMIT ? Array.from(part.segment) : [part.segment],
+  )
 }
 
 function truncated(text: string, budget: number): string {
@@ -58,11 +61,12 @@ export function cleanName(name: string): string {
     .map((ch) => (ch === '/' || ch === '\\' || ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? '_' : ch))
     .join('')
     .trim()
-  if (flat === '' || RESERVED.test(flat)) {
-    const rest = flat.replace(/^\.+/, '')
+  const fit = fitted(flat, '')
+  if (fit === '' || RESERVED.test(fit)) {
+    const rest = fit.replace(/^\.+/, '')
     return rest === '' ? 'file' : `file-${rest}`
   }
-  return fitted(flat, '')
+  return fit
 }
 
 export function numbered(name: string, n: number): string {
