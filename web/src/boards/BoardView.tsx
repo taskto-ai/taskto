@@ -64,7 +64,7 @@ export function BoardView({
   const [error, setError] = useState<string | null>(null)
   const [said, setSaid] = useState({ text: '', n: 0 })
   const [adding, setAdding] = useState<Card['column'] | null>(null)
-  const focusCard = useRef<number | null>(null)
+  const focusCard = useRef<{ id: number; afterClose: boolean } | null>(null)
   const openColumn = useRef<Card['column'] | null>(null)
   const leave = useRef<(() => Promise<boolean>) | null>(null)
   const t = useT()
@@ -79,7 +79,7 @@ export function BoardView({
     cards: cards.data,
     onMoved: (updated, place) => {
       if (updated.id === open) setMoved(updated)
-      focusCard.current = updated.id
+      focusCard.current = { id: updated.id, afterClose: false }
       setSaid((was) => ({ text: movedText(updated, place), n: was.n + 1 }))
     },
     onError: setError,
@@ -96,8 +96,9 @@ export function BoardView({
   }
 
   useEffect(() => {
-    const id = focusCard.current
-    if (id === null || !visible) return
+    const wanted = focusCard.current
+    if (wanted === null || !visible || (wanted.afterClose && open === wanted.id)) return
+    const id = wanted.id
     const button = document.querySelector<HTMLElement>(`[data-card-open="${id}"]`)
     if (button) {
       if (!refreshing) focusCard.current = null
@@ -233,7 +234,7 @@ export function BoardView({
           moved={moved?.id === open ? moved : null}
           onChanged={reloadAll}
           onClose={() => {
-            focusCard.current = open
+            focusCard.current = { id: open, afterClose: true }
             setOpen(null)
           }}
           leave={leave}
