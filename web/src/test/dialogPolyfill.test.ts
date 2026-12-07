@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 
-import { afterAll, describe, expect, test, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
 describe('the dialog polyfill in the test setup', () => {
+  beforeAll(() => {
+    vi.useFakeTimers()
+  })
+
   afterAll(() => {
     vi.useRealTimers()
   })
 
   test('a dialog that is opened and closed schedules its close event and the test ends at once', () => {
-    vi.useFakeTimers()
     const dialog = document.createElement('dialog')
     document.body.append(dialog)
     dialog.showModal()
