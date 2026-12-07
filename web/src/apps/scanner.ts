@@ -19,6 +19,52 @@ export function canUseCamera(): boolean {
   )
 }
 
+export const NATIVE_STALL_MS = 4000
+
+async function bundledDetector(formats: string[]): Promise<Detector> {
+  const { BarcodeDetector } = await import('./zxing')
+  const options = (formats.length > 0 ? { formats } : undefined) as ConstructorParameters<typeof BarcodeDetector>[0]
+  return new BarcodeDetector(options) as Detector
+}
+
+function withBundledFallback(primary: Detector, formats: string[]): Detector {
+  let bundled: Promise<Detector> | undefined
+  let switched = false
+  let firstFrame: number | undefined
+  const load = () => {
+    bundled ??= bundledDetector(formats).catch((e) => {
+      bundled = undefined
+      throw e
+    })
+    return bundled
+  }
+  return {
+    async detect(source) {
+      if (switched) return (await load()).detect(source)
+      firstFrame ??= Date.now()
+      let found: Detected[]
+      try {
+        found = await primary.detect(source)
+      } catch (e) {
+        let fallback: Detector
+        try {
+          fallback = await load()
+        } catch {
+          throw e
+        }
+        switched = true
+        return fallback.detect(source)
+      }
+      if (found.some((d) => d.rawValue) || Date.now() - firstFrame < NATIVE_STALL_MS) return found
+      try {
+        return await (await load()).detect(source)
+      } catch {
+        return found
+      }
+    },
+  }
+}
+
 export async function createDetector(formats: string[] = []): Promise<Scanner> {
   const native = (globalThis as { BarcodeDetector?: DetectorConstructor }).BarcodeDetector
   if (native) {
@@ -26,13 +72,12 @@ export async function createDetector(formats: string[] = []): Promise<Scanner> {
       const supported = (await native.getSupportedFormats?.()) ?? []
       const usable = formats.length === 0 ? supported : formats.filter((f) => supported.includes(f))
       if (formats.length === 0 || usable.length === formats.length) {
-        return { detector: new native(usable.length > 0 ? { formats: usable } : undefined), native: true }
+        const own = new native(usable.length > 0 ? { formats: usable } : undefined)
+        return { detector: withBundledFallback(own, formats), native: true }
       }
     } catch {}
   }
-  const { BarcodeDetector } = await import('./zxing')
-  const options = (formats.length > 0 ? { formats } : undefined) as ConstructorParameters<typeof BarcodeDetector>[0]
-  return { detector: new BarcodeDetector(options) as Detector, native: false }
+  return { detector: await bundledDetector(formats), native: false }
 }
 
 export const START_FAILURES = 3

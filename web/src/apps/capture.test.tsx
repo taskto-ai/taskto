@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
 import { ApiError } from '../api'
 import { forgetSharedDictationStatus } from '../conversations/Dictation'
 import { beginSession, endSession } from '../session'
@@ -17,7 +17,7 @@ import { FieldDictation } from './FieldDictation'
 import { LocationField } from './LocationInput'
 import type { AppFiles } from './PhotoInput'
 import { SignatureField } from './SignaturePad'
-import { DecoderError, START_FAILURES, scan } from './scanner'
+import { createDetector, DecoderError, NATIVE_STALL_MS, START_FAILURES, scan } from './scanner'
 import { SubmitCaptures, SubmitCapturesContext } from './submit'
 import { insertText, workspaceOf } from './TextDictation'
 
@@ -533,7 +533,14 @@ test('the browser’s own BarcodeDetector reads a code when it has one', async (
   expect(screen.getByText(/Reads EAN-13 codes/)).toBeTruthy()
 })
 
-test('a decoder that can’t start turns the camera off and leaves the typed field', async () => {
+test('when neither decoder can start the camera is turned off and the typed field is left', async () => {
+  const original = bundled.detect
+  bundled.detect = async () => {
+    throw new DOMException('no decoder', 'NotSupportedError')
+  }
+  onTestFinished(() => {
+    bundled.detect = original
+  })
   const track = { stop: vi.fn() }
   stubNavigator('mediaDevices', { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }) })
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
@@ -578,13 +585,84 @@ test('a decoder that fails every frame from the start is no decoder, but one fra
   await expect(scan(video, flaky, 1).result).resolves.toMatchObject({ rawValue: 'X-1' })
 })
 
+const bundled = vi.hoisted(() => ({
+  detect: async (): Promise<{ rawValue: string; format?: string }[]> => [
+    { rawValue: 'FALLBACK-77', format: 'qr_code' },
+  ],
+}))
+
 vi.mock('./zxing', () => ({
   BarcodeDetector: class {
-    async detect() {
-      return [{ rawValue: 'FALLBACK-77', format: 'qr_code' }]
+    detect() {
+      return bundled.detect()
     }
   },
 }))
+
+const readyVideo = { readyState: 4 } as HTMLVideoElement
+
+test('a native detector that throws hands the same session to the bundled decoder', async () => {
+  const native = { detect: vi.fn().mockRejectedValue(new DOMException('no decoder', 'NotSupportedError')) }
+  vi.stubGlobal(
+    'BarcodeDetector',
+    class {
+      static getSupportedFormats = async () => ['qr_code']
+      detect = native.detect
+    },
+  )
+  const { detector } = await createDetector()
+  await expect(scan(readyVideo, detector, 1).result).resolves.toMatchObject({ rawValue: 'FALLBACK-77' })
+  expect(native.detect).toHaveBeenCalledTimes(1)
+})
+
+test('a native detector that finds nothing for a while is helped by the bundled decoder', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const native = { detect: vi.fn().mockResolvedValue([]) }
+    const decoded = vi.fn(bundled.detect)
+    const original = bundled.detect
+    bundled.detect = decoded
+    vi.stubGlobal(
+      'BarcodeDetector',
+      class {
+        static getSupportedFormats = async () => ['qr_code']
+        detect = native.detect
+      },
+    )
+    const { detector } = await createDetector()
+    await expect(detector.detect(readyVideo)).resolves.toEqual([])
+    expect(decoded).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(NATIVE_STALL_MS - 1)
+    await expect(detector.detect(readyVideo)).resolves.toEqual([])
+    expect(decoded).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    await expect(detector.detect(readyVideo)).resolves.toMatchObject([{ rawValue: 'FALLBACK-77' }])
+    expect(native.detect).toHaveBeenCalledTimes(3)
+    bundled.detect = original
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a native detector that reads the code keeps the bundled decoder unloaded', async () => {
+  const decoded = vi.fn(bundled.detect)
+  const original = bundled.detect
+  bundled.detect = decoded
+  try {
+    vi.stubGlobal(
+      'BarcodeDetector',
+      class {
+        static getSupportedFormats = async () => ['qr_code']
+        detect = async () => [{ rawValue: 'NATIVE-1' }]
+      },
+    )
+    const { detector } = await createDetector()
+    await expect(detector.detect(readyVideo)).resolves.toEqual([{ rawValue: 'NATIVE-1' }])
+    expect(decoded).not.toHaveBeenCalled()
+  } finally {
+    bundled.detect = original
+  }
+})
 
 test('where the browser has no BarcodeDetector the bundled decoder reads the code', async () => {
   stubNavigator('mediaDevices', { getUserMedia: vi.fn().mockResolvedValue(stream()) })
