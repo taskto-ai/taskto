@@ -444,16 +444,24 @@ test('an address or chain refusal shows its words and no phrase box, which could
   expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
 })
 
-test('a retention has no Edit button until the preview and its receipt are on the screen', async () => {
+test('a retention has an Edit button, and a retention the host pins has none', async () => {
   const names = ['audit_retention', 'app_deleted_retention', 'account_deletion_days']
   fakeFetch({
-    [get]: { body: { settings: names.map((name) => setting({ name, group: 'limits', value: '365' })) } },
+    [get]: {
+      body: {
+        settings: [
+          ...names.slice(0, 2).map((name) => setting({ name, group: 'limits', value: '365' })),
+          setting({ name: names[2], group: 'limits', value: '30', source: 'host', editable: false }),
+        ],
+      },
+    },
   })
   render(<ServerTab workspace={1} />)
   await screen.findByText('account_deletion_days', { selector: 'code' })
-  for (const name of names) {
-    expect(within(rowOf(name)).queryByRole('button', { name: /^Edit / })).toBeNull()
+  for (const name of names.slice(0, 2)) {
+    expect(within(rowOf(name)).getByRole('button', { name: /^Edit / })).toBeTruthy()
   }
+  expect(within(rowOf(names[2] as string)).queryByRole('button', { name: /^Edit / })).toBeNull()
 })
 
 test('an egress policy asks for its own phrase', async () => {

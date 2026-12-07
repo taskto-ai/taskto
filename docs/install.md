@@ -725,10 +725,8 @@ Every setting in the README's settings table is a flag, an environment variable 
 line. The server settings screen is where an operator sees them and, setting by setting
 as releases switch them on, changes them. **The screen, Settings → Server → Server settings, lists
 every setting; the settings the README's table marks `yes`, and the SMTP password, have an Edit button**
-(a text box, a number, a size, a choice or a switch, by the kind of setting), except the three retentions
-(`audit_retention`, `app_deleted_retention`, `account_deletion_days`), which wait
-for the screen's preview of what a change would do and are shown read-only until then (the API saves them
-already, with the receipt of a preview for a shorter one), and the rest answer `server_setting_not_editable`.
+(a text box, a number, a size, a choice or a switch, by the kind of setting), and the rest answer
+`server_setting_not_editable`.
 The route that saves a value is
 [`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings).
 Only the server's operator (an admin of the
@@ -747,7 +745,22 @@ says, for each setting, whether the screen can change it: `yes`, `not yet`, or `
 that need each other: the SMTP server with its sender, the SMTP user with its password), and Use the
 default clears a saved value. A refusal is shown at the field, in words, and nothing is saved. A setting
 the host pins has no Edit button and says where the host sets it. A saved setting says whether it is in
-use now or after the server restarts. **The SMTP password is write-only**: the screen shows *Set* or
+use now or after the server restarts. **The limits, quotas and retentions ask first.** Saving a storage quota or a knowledge-base repository or
+unversioned-files cap asks the server's [preview](api.md#post-apiworkspacesworkspaceserver-settingsimpact)
+before it sends the save. When the new value is lower, a dialog says how many workspaces, private spaces or
+spaces it puts over it (counts only), that nothing is removed, and that a write which adds to what is over is
+refused; Cancel sends no save. A higher value, or the same, is saved at once. Saving any of the three retentions
+(`audit_retention`, `app_deleted_retention`, `account_deletion_days`) asks the preview too: a shorter one
+opens a dialog with what the next cleanup would remove, per kind and by counts only (audit events, deleted
+app records, up to; accounts already waiting for their deletion keep their date, and the new number applies only
+to deletions asked for after the save), and Shorten and save sends the preview's receipts with the save. If the
+server counts more than was shown (it refuses with `server_setting_confirmation_required`), the screen says so,
+previews again and asks again with the new numbers; nothing is saved without the confirmation of the numbers
+it shows. A longer retention, or off, is saved at once. The large-file size can only be raised on the screen, and
+says so; a lower value is refused in words. The search vector cache says it takes effect after a restart
+before it is saved.
+
+**The SMTP password is write-only**: the screen shows *Set* or
 *Not set*, never the value, never fills the box in, and forgets what was typed the moment it is sent.
 A guarded setting (the egress policies, and trusted proxies once its preview is on the screen) asks for the operator's own password, and the
 second-step code if the account has one, with the save; when the change widens access the server asks for
@@ -1202,7 +1215,7 @@ operator can cancel the deletion in Settings → Members ("Accounts waiting to b
 person can't sign in, but nothing is lost. It ends with the purge, which a server that was off at
 the time runs when it starts again. Telling people the period, and that an operator can cancel, is
 part of your own privacy notice: the web app says it where a person deletes their account. The operator
-can change the period through the server settings API (unless the host pins it; the Server screen shows it read-only until its preview step ships) and it applies at once,
+can change the period on the Server screen or through the server settings API (unless the host pins it) and it applies at once,
 but only to deletions asked for afterwards: an account already waiting keeps its date. A shorter period
 removes nothing now, and still asks for the preview's receipt like the other retentions
 ([below](#server-settings-screen)).
@@ -1322,9 +1335,9 @@ taskto -app-deleted-retention off    # keep deleted records for ever
 ```
 
 The setting is the server's, for every app of every workspace. The operator can change it through the
-server settings API (unless the host pins it; the Server screen shows it read-only until its preview step ships) without a restart; a shorter window removes records at
+Server screen or the server settings API (unless the host pins it) without a restart; a shorter window removes records at
 the next sweep, so the change needs the receipt of its preview, which counts the records it would remove
-([server settings screen](#server-settings-screen)). A sweep runs when the server
+(the screen shows the counts and asks, [server settings screen](#server-settings-screen)). A sweep runs when the server
 starts and every ten minutes, in batches of 200 records so that nobody's writes wait on it, and
 logs how many records it removed. What it does and doesn't touch:
 
