@@ -5,6 +5,7 @@ import { App } from './App'
 import { initLocale } from './i18n'
 import { publicToken } from './publish/route'
 import { listenForInstall } from './pwa/install'
+import { applyDeferredStyles } from './pwa/styles'
 import { UpdateBanner } from './pwa/UpdateBanner'
 import { registerServiceWorker } from './pwa/update'
 import { trackKeyboard } from './pwa/viewport'
@@ -21,7 +22,10 @@ const root = document.getElementById('root')
 if (!root) throw new Error('index.html has no #root element')
 
 applyTheme(storedTheme())
-await Promise.race([initLocale(), new Promise((resolve) => setTimeout(resolve, 1500))])
+await Promise.all([
+  Promise.race([initLocale(), new Promise((resolve) => setTimeout(resolve, 1500))]),
+  applyDeferredStyles(),
+])
 
 listenForInstall()
 trackKeyboard()
