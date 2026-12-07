@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -447,6 +448,31 @@ func liveServer(t *testing.T, h http.Handler) *httptest.Server {
 		}
 	})
 	return srv
+}
+
+func TestLiveServerEndsTheViewsItServedAndWaitsForTheirHandlers(t *testing.T) {
+	e := newEnv(t, newFake(), nil)
+	owner, _ := e.setup()
+	var inflight atomic.Int32
+	counting := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inflight.Add(1)
+		defer inflight.Add(-1)
+		e.h.ServeHTTP(w, r)
+	})
+	var ws *websocket.Conn
+	t.Run("serving", func(t *testing.T) {
+		srv := liveServer(t, counting)
+		ws = openLive(t, srv, owner)
+		if inflight.Load() != 1 {
+			t.Fatalf("handlers in flight with the live view open: %d", inflight.Load())
+		}
+	})
+	if n := inflight.Load(); n != 0 {
+		t.Fatalf("the cleanup returned with %d live view handlers still running", n)
+	}
+	if !liveEnds(ws) {
+		t.Fatal("the cleanup left the live view open")
+	}
 }
 
 func liveEnds(ws *websocket.Conn) bool {
