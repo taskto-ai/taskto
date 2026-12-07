@@ -44,18 +44,22 @@ function useMenu(part: string): MenuState {
 export interface MenuProps {
   children: ReactNode
   align?: 'start' | 'end'
+  onOpen?: () => void
 }
 
-export function Menu({ children, align = 'end' }: MenuProps) {
+export function Menu({ children, align = 'end', onOpen }: MenuProps) {
   const [open, setOpen] = useState(false)
   const [start, setStart] = useState<'first' | 'last'>('first')
   const button = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const id = useId()
+  const opened = useRef(onOpen)
+  opened.current = onOpen
 
   const openMenu = useCallback((from: 'first' | 'last') => {
     setStart(from)
     setOpen(true)
+    opened.current?.()
   }, [])
   const closeMenu = useCallback((refocus: boolean) => {
     setOpen(false)
@@ -211,6 +215,14 @@ export function MenuList({ children, label }: { children: ReactNode; label?: str
       el.hidePopover()
     }
   }, [open, start, list, button, align, closeMenu])
+
+  useLayoutEffect(() => {
+    const el = list.current
+    if (!el || !open) return
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    ;(el.querySelector<HTMLElement>(`[data-menu-search], ${ITEM}`) ?? el).focus()
+  })
 
   useEffect(() => {
     if (!open) return

@@ -2379,7 +2379,7 @@
         "search": "Pesquisar modelos",
         "noMatch": "Nenhum modelo corresponde.",
         "more": "Mostrando {shown} de {count}: pesquise para filtrar.",
-        "rest": "As conversas oferecem os modelos que você marcar.",
+        "rest": "As conversas oferecem os modelos que você marcar. Com mais de oito modelos no total, os outros modelos listados pelo endpoint podem ser pesquisados no menu de modelos da conversa.",
         "context": "contexto de {tokens}"
       },
       "modelsHint": "Um ID de modelo por linha, como o servidor o chama. Marcar um modelo acima o adiciona aqui.",
