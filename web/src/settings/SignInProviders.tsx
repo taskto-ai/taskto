@@ -1,4 +1,4 @@
-import { type FormEvent, useLayoutEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ApiError,
   api,
@@ -46,15 +46,20 @@ export function SignInProviders({
   onBusy: (busy: boolean) => void
 }) {
   const t = useT()
-  const loaded = useLoad(() => loadProviders(workspace), [workspace, saves])
-  const [changed, setChanged] = useState<{ workspace: number; saves: number; list: SSOProviderList } | null>(null)
+  const loaded = useLoad(() => loadProviders(workspace), [workspace])
+  const [changed, setChanged] = useState<{ workspace: number; settled: number; list: SSOProviderList } | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const closed = useRef<string | null>(null)
-  const kept = useRef<{ workspace: number; list: SSOProviderList } | null>(null)
-  const current = changed?.workspace === workspace && changed.saves === saves ? changed.list : loaded.data
-  if (current) kept.current = { workspace, list: current }
-  const list = current ?? (kept.current?.workspace === workspace ? kept.current.list : undefined)
+  const settled = loaded.settled ?? 0
+  const list = changed?.workspace === workspace && changed.settled === settled ? changed.list : loaded.data
+  const seen = useRef(saves)
+
+  useEffect(() => {
+    if (seen.current === saves) return
+    seen.current = saves
+    loaded.reload()
+  }, [saves, loaded.reload])
 
   useLayoutEffect(() => {
     if (editing !== null || closed.current === null) return
@@ -71,7 +76,7 @@ export function SignInProviders({
     setEditing(null)
   }
   const done = (id: string, answer: SSOProviderList) => {
-    setChanged({ workspace, saves, list: answer })
+    setChanged({ workspace, settled, list: answer })
     close(id)
   }
   const pinned = list?.pinned_by ?? ''
@@ -86,7 +91,9 @@ export function SignInProviders({
             <Button
               size="sm"
               data-provider-add
-              disabled={locked || editing !== null || list === undefined || !list.public_url_set}
+              disabled={
+                locked || editing !== null || list === undefined || !list.public_url_set || loaded.error !== null
+              }
               onClick={() => open({ mode: 'add' })}
             >
               {t('settings.server.providers.add')}

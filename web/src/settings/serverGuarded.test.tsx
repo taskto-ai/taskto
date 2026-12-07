@@ -1017,3 +1017,150 @@ test('a provider answer kept from before a settings save does not hide the list 
   expect(within(panel).queryByText('https://old.example.org/cb')).toBeNull()
   expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
 })
+
+const addedList = providerList({ providers: [okta], pending_restart: true })
+
+const openAfterAnAdd = async (reloads: () => Promise<{ body: unknown }> | { body: unknown; status?: number }) => {
+  let added = false
+  const { calls, panel } = await openWithPublicUrl({
+    [`GET ${providersRoute}`]: () => (added ? reloads() : { body: providerList({ providers: [] }) }),
+    [`PUT ${providersRoute}/okta`]: () => {
+      added = true
+      return { body: addedList }
+    },
+  })
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Add a provider' }))
+  typeInto(panel, 'Short name', 'okta')
+  typeInto(panel, 'Name people see', 'Okta')
+  typeInto(panel, 'Issuer address', 'https://login.example.org')
+  typeInto(panel, 'Client ID', 'client-1')
+  typeInto(panel, 'Client secret', hiddenSecret)
+  typeInto(panel, 'Your password', 'pass-one')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  await within(panel).findByText('Okta')
+  return { calls, panel }
+}
+
+test('a provider added here is still known to Add while the providers are loaded again after a save', async () => {
+  let release: (v: { body: unknown }) => void = () => {}
+  const { calls, panel } = await openAfterAnAdd(
+    () =>
+      new Promise((done) => {
+        release = done
+      }),
+  )
+  fireEvent.click(within(panel).getByRole('button', { name: 'Add a provider' }))
+  typeInto(panel, 'Short name', 'okta')
+  typeInto(panel, 'Name people see', 'Other')
+  typeInto(panel, 'Issuer address', 'https://other.example.org')
+  typeInto(panel, 'Client ID', 'client-9')
+  typeInto(panel, 'Client secret', hiddenSecret)
+  typeInto(panel, 'Your password', 'pass-two')
+  await savePublicAddress()
+  const forms = panel.querySelectorAll('form')
+  fireEvent.submit(forms[0] as HTMLFormElement)
+  await new Promise((r) => setTimeout(r, 20))
+  expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
+  await act(async () => release({ body: addedList }))
+})
+
+test('an edit of a provider added here keeps what was typed when the providers are loaded again after a save', async () => {
+  let release: (v: { body: unknown }) => void = () => {}
+  const { panel } = await openAfterAnAdd(
+    () =>
+      new Promise((done) => {
+        release = done
+      }),
+  )
+  fireEvent.click(within(panel).getByRole('button', { name: 'Edit Okta' }))
+  typeInto(panel, 'Name people see', 'Unsaved Okta')
+  await savePublicAddress()
+  await act(async () => release({ body: addedList }))
+  await new Promise((r) => setTimeout(r, 20))
+  expect((within(panel).getByLabelText('Name people see') as HTMLInputElement).value).toBe('Unsaved Okta')
+})
+
+test('when the providers can not be loaded again after a save, Add waits for the retry', async () => {
+  let fail = true
+  let saved = false
+  const { panel } = await openWithPublicUrl({
+    [`GET ${providersRoute}`]: () =>
+      fail && saved
+        ? { status: 500, body: { error: 'x', code: 'internal' } }
+        : { body: providerList({ providers: [] }) },
+    [patch]: () => {
+      saved = true
+      return {
+        body: {
+          settings: [
+            signIn,
+            setting({ name: 'public_url', group: 'signin', guarded: false, value: 'https://tt.example.org' }),
+          ],
+        },
+      }
+    },
+  })
+  const add = await within(panel).findByRole('button', { name: 'Add a provider' })
+  await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
+  await savePublicAddress()
+  const retry = await within(panel).findByRole('button', { name: 'Try again' })
+  expect((within(panel).getByRole('button', { name: 'Add a provider' }) as HTMLButtonElement).disabled).toBe(true)
+  fail = false
+  fireEvent.click(retry)
+  await waitFor(() =>
+    expect((within(panel).getByRole('button', { name: 'Add a provider' }) as HTMLButtonElement).disabled).toBe(false),
+  )
+})
+
+test('a check that is overtaken by a newer one does not end the newer one when its answer arrives', async () => {
+  const answers: ((v: { body: unknown }) => void)[] = []
+  const { row } = await openProxies({
+    [previewRoute]: () =>
+      new Promise((done) => {
+        answers.push(done)
+      }),
+  })
+  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  press(row, 'Check the address')
+  typeInto(row, 'Trusted proxies', '10.0.0.0/16')
+  press(row, 'Check the address')
+  await waitFor(() => expect(answers).toHaveLength(2))
+  await act(async () => (answers[0] as (v: { body: unknown }) => void)({ body: preview({ address: '198.51.100.1' }) }))
+  const busy = within(row).getByRole('button', { name: /Check the address/ })
+  expect(busy.getAttribute('aria-busy')).toBe('true')
+  await act(async () => (answers[1] as (v: { body: unknown }) => void)({ body: preview() }))
+  await within(row).findByText('203.0.113.7')
+  expect(within(row).queryByText('198.51.100.1')).toBeNull()
+})
+
+const refusedWidening = async () => {
+  const { row } = await openProxies({
+    [get]: { body: { settings: [setting({ value: '10.0.0.0/16', source: 'screen' })] } },
+    [previewRoute]: (call: { body: unknown }) => ({
+      body: preview({ widens: (call.body as { value: string }).value === '10.0.0.0/8' }),
+    }),
+    [patch]: { status: 400, body: { error: 'x', code: 'server_setting_confirmation', params: { reason: 'phrase' } } },
+  })
+  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  typeInto(row, 'Your password', 'pass-one')
+  press(row, 'Check the address')
+  await within(row).findByLabelText('Confirmation phrase')
+  typeInto(row, 'Confirmation phrase', 'wrong words')
+  press(row, 'Save')
+  await within(row).findByText('Type the confirmation phrase exactly as shown.')
+  return row
+}
+
+test('editing the list after a refused widening takes the phrase box away at once', async () => {
+  const row = await refusedWidening()
+  typeInto(row, 'Trusted proxies', '10.0.0.0/24')
+  expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
+})
+
+test('checking the default after a refused widening does not ask for the old phrase', async () => {
+  const row = await refusedWidening()
+  press(row, 'Use the default')
+  await within(row).findByText('203.0.113.7')
+  expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
+  expect(row.textContent).not.toContain('allow private network')
+})
