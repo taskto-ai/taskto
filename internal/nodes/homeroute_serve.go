@@ -289,7 +289,7 @@ func (s *Service) serveHomeConn(ctx context.Context, conn net.Conn, uid uint32, 
 	give()
 	_ = conn.SetReadDeadline(time.Time{})
 	s.at("home-registered")
-	identity, err := s.boundedHomeRow(st.ctx, st.g.node, st.g.user)
+	identity, err := s.boundedHomeRowAt(st.ctx, st.g.node, st.g.user, st.g.epochs)
 	switch {
 	case errors.Is(err, ErrRefused):
 		m.mu.Lock()
@@ -303,9 +303,14 @@ func (s *Service) serveHomeConn(ctx context.Context, conn net.Conn, uid uint32, 
 		homeReply(conn, homeStatusFailed)
 		return
 	}
+	s.at("home-row-checked")
 	res, client := s.homeTunnel(st.g.node)
 	if res == nil {
 		homeReply(conn, homeStatusOffline)
+		return
+	}
+	if res.epochs != st.g.epochs {
+		homeReply(conn, homeStatusOff)
 		return
 	}
 	if !res.HomeConnection() {

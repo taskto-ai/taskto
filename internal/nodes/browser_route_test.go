@@ -275,7 +275,9 @@ func TestADatabaseThatCannotBeReadRevokesTheGrantAtMembershipLoss(t *testing.T) 
 	e := newHomeEnv(t)
 	n := e.node(1, 1)
 	e.grant(1, n)
-	e.s.home.row = func(context.Context, int64, int64) (string, error) { return "", errors.New("database is locked") }
+	e.s.home.row = func(context.Context, int64, int64) (string, lossEpochs, error) {
+		return "", lossEpochs{}, errors.New("database is locked")
+	}
 	e.s.Recheck(1)
 	if _, ok := e.s.home.nodeOf(1); ok {
 		t.Fatal("a grant that could not be checked was kept")

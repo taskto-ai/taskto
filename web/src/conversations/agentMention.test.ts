@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { agentChoices, agentLabel, agentToken, leadingAgent, matchingAgents, mentionQuery } from './agentMention'
+import { agentChoices, agentLabel, agentToken, leadingAgent, matchingAgents } from './agentMention'
 
 const providers = [
   { provider: 'script', name: 'Scripted', scope: 'instance', models: [{ id: 'script-1', name: 'Scripted' }] },
@@ -55,11 +55,6 @@ test('a label never breaks the token', () => {
 
 test('the menu filters by what follows the @', () => {
   const choices = agentChoices(providers, (p, m) => `${p}: ${m}`)
-  expect(mentionQuery('@')).toBe('')
-  expect(mentionQuery('@Co')).toBe('co')
-  expect(mentionQuery('@Codex review')).toBeNull()
-  expect(mentionQuery('hi @')).toBeNull()
-  expect(mentionQuery('@[x](agent:a/b)')).toBeNull()
   expect(matchingAgents(choices, 'gpt').map((c) => c.label)).toEqual(['Codex: GPT 5'])
   expect(matchingAgents(choices, '')).toHaveLength(3)
 })

@@ -49,6 +49,7 @@ type homeGrant struct {
 	uid        uint32
 	hash       [sha256.Size]byte
 	expires    time.Time
+	epochs     lossEpochs
 	timer      homeTimer
 	streams    map[*homeSession]struct{}
 	ended      bool
@@ -77,7 +78,7 @@ type homeRoute struct {
 	openWait  time.Duration
 	preface   time.Duration
 	peerUID   func(net.Conn) (uint32, error)
-	row       func(ctx context.Context, node, user int64) (string, error)
+	row       func(ctx context.Context, node, user int64) (string, lossEpochs, error)
 }
 
 func newHomeRoute() *homeRoute {
@@ -100,22 +101,34 @@ func newHomeRoute() *homeRoute {
 	}
 }
 
-func (s *Service) homeRow(ctx context.Context, node, user int64) (string, error) {
+func (s *Service) homeRow(ctx context.Context, node, user int64) (string, lossEpochs, error) {
 	if s.home.row != nil {
 		return s.home.row(ctx, node, user)
 	}
 	var identity string
-	err := s.db.QueryRowContext(ctx, `SELECT identity FROM nodes WHERE id=? AND user_id=? AND `+nodeLive, node, user).Scan(&identity)
+	var epochs lossEpochs
+	err := s.db.QueryRowContext(ctx, `SELECT identity, loss_epoch, `+userLossEpoch+` FROM nodes WHERE id=? AND user_id=? AND `+nodeLive, node, user).Scan(&identity, &epochs.node, &epochs.user)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrRefused
+		return "", lossEpochs{}, ErrRefused
 	}
-	return identity, err
+	return identity, epochs, err
 }
 
-func (s *Service) boundedHomeRow(ctx context.Context, node, user int64) (string, error) {
+func (s *Service) boundedHomeRow(ctx context.Context, node, user int64) (string, lossEpochs, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.home.rowWait)
 	defer cancel()
 	return s.homeRow(ctx, node, user)
+}
+
+func (s *Service) boundedHomeRowAt(ctx context.Context, node, user int64, epochs lossEpochs) (string, error) {
+	identity, current, err := s.boundedHomeRow(ctx, node, user)
+	if err != nil {
+		return "", err
+	}
+	if current != epochs {
+		return "", ErrRefused
+	}
+	return identity, nil
 }
 
 func (s *Service) HomeGrant(ctx context.Context, user, node int64, uid uint32) (HomeGrant, error) {
@@ -144,7 +157,8 @@ func (s *Service) issueHome(ctx context.Context, user, node int64, uid uint32, r
 		}
 		m.mu.Unlock()
 	}()
-	if _, err := s.boundedHomeRow(ctx, node, user); err != nil {
+	_, epochs, err := s.boundedHomeRow(ctx, node, user)
+	if err != nil {
 		return HomeGrant{}, err
 	}
 	s.at("home-issue-row-read")
@@ -159,9 +173,12 @@ func (s *Service) issueHome(ctx context.Context, user, node int64, uid uint32, r
 	}
 	now := m.clock.now()
 	cur := m.byUser[user]
-	if cur != nil && !renew && cur.node == node && cur.uid == uid && now.Before(cur.expires) {
+	if cur != nil && !renew && cur.node == node && cur.uid == uid && now.Before(cur.expires) && cur.epochs == epochs {
 		out := HomeGrant{Fingerprint: cur.hash, Expires: cur.expires}
 		m.mu.Unlock()
+		if _, err := s.boundedHomeRowAt(ctx, node, user, epochs); err != nil {
+			return HomeGrant{}, err
+		}
 		return out, nil
 	}
 	if cur == nil && len(m.grants) >= homeMaxGrants {
@@ -179,7 +196,7 @@ func (s *Service) issueHome(ctx context.Context, user, node int64, uid uint32, r
 		}
 	}
 	g := &homeGrant{
-		user: user, node: node, uid: uid, hash: sha256.Sum256(secret[:]), expires: now.Add(homeGrantLife),
+		user: user, node: node, uid: uid, hash: sha256.Sum256(secret[:]), expires: now.Add(homeGrantLife), epochs: epochs,
 		streams: make(map[*homeSession]struct{}), stopped: make(chan struct{}), drained: make(chan struct{}),
 	}
 	m.grants[g.hash] = g
@@ -198,6 +215,10 @@ func (s *Service) issueHome(ctx context.Context, user, node int64, uid uint32, r
 	m.mu.Unlock()
 	if ended {
 		return HomeGrant{}, ErrRefused
+	}
+	if _, err := s.boundedHomeRowAt(ctx, node, user, epochs); err != nil {
+		m.retire(g)
+		return HomeGrant{}, err
 	}
 	return out, nil
 }
@@ -221,7 +242,7 @@ func (s *Service) watchHome(ctx context.Context, g *homeGrant) {
 		if len(m.streamsOf(g)) == 0 {
 			continue
 		}
-		_, err := s.boundedHomeRow(ctx, g.node, g.user)
+		_, err := s.boundedHomeRowAt(ctx, g.node, g.user, g.epochs)
 		switch {
 		case errors.Is(err, ErrRefused):
 			m.retire(g)
@@ -348,17 +369,41 @@ func (m *homeRoute) nodeOf(user int64) (int64, bool) {
 	return g.node, true
 }
 
-func (m *homeRoute) nodesOf(user int64) []int64 {
+type homeTarget struct {
+	node   int64
+	epochs lossEpochs
+	grant  *homeGrant
+}
+
+func (m *homeRoute) targetsOf(user int64) []homeTarget {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	var out []int64
+	var out []homeTarget
 	if g := m.byUser[user]; g != nil {
-		out = append(out, g.node)
+		out = append(out, homeTarget{node: g.node, epochs: g.epochs, grant: g})
 	}
 	for key := range m.issuing {
-		if key[0] == user && (len(out) == 0 || out[0] != key[1]) {
-			out = append(out, key[1])
+		if key[0] == user && (len(out) == 0 || out[0].node != key[1]) {
+			out = append(out, homeTarget{node: key[1]})
 		}
 	}
 	return out
+}
+
+func (m *homeRoute) revokeGrant(g *homeGrant) {
+	m.mu.Lock()
+	m.epoch++
+	var streams []*homeSession
+	if m.byUser[g.user] == g {
+		streams = m.endLocked(g)
+	}
+	m.mu.Unlock()
+	abortAll(streams)
+	<-g.drained
+}
+
+func (m *homeRoute) refuseIssuing() {
+	m.mu.Lock()
+	m.epoch++
+	m.mu.Unlock()
 }
