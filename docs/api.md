@@ -6647,7 +6647,7 @@ same value, a clear to a higher default and a setting that isn't counted add not
 `kb_max_repo_size` (a space's repository above it) and `kb_max_unversioned_size` (a space's unversioned
 files above it); `count` is how many are over and `of` how many there are on the whole server. Counts
 only, never a name, a path or a size. Lowering removes nothing: what is over stays, a write that
-adds to it is refused as before and a deletion is still admitted ([quotas](quotas.md#what-is-refused)). `kb_max_file_size` and
+adds to it is refused as before and a deletion is still admitted, though it does not shrink git's bytes ([quotas](quotas.md#what-is-refused)). `kb_max_file_size` and
 `kb_large_file_size` are not counted, since a file's size isn't kept per space. `removals` and
 `receipts` have one entry for every retention (`audit_retention`, `app_deleted_retention`,
 `account_deletion_days`) whose effective value the change makes shorter, named in the body or not (`off`

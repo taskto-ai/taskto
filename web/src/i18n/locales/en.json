@@ -3482,7 +3482,7 @@
         "stale": "What would be removed changed since you looked. These are the new numbers.",
         "overTitle": "Lower this limit?",
         "overConfirm": "Lower and save",
-        "overNote": "Nothing is removed. What is already over the new value stays, and a write that adds to it is refused. People can still delete to get under it.",
+        "overNote": "Nothing is removed. What is already over the new value stays, and a write that adds to it is refused. People can still delete, but a deleted document's older versions stay in history.",
         "over": {
           "workspaces": "Workspaces over the new quota: {count} of {of}.",
           "private_spaces": "Private spaces over the new quota: {count} of {of}.",

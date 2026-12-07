@@ -81,7 +81,9 @@ test('a lowered quota shows how many private spaces are over it, says nothing is
   expect(dialog.textContent).toContain('Private spaces over the new quota: 4 of 20.')
   expect(dialog.textContent).toContain('Nothing is removed.')
   expect(dialog.textContent).toContain('a write that adds to it is refused')
-  expect(dialog.textContent).toContain('People can still delete to get under it.')
+  expect(dialog.textContent).toContain(
+    "People can still delete, but a deleted document's older versions stay in history.",
+  )
   expect(only(calls, 'PATCH')).toEqual([])
   expect(only(calls, 'POST', 'impact')).toEqual([{ changes: [{ name: 'storage_quota_user', value: '1GiB' }] }])
   fireEvent.click(within(dialog).getByRole('button', { name: 'Lower and save' }))

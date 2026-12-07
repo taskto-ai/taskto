@@ -749,7 +749,7 @@ use now or after the server restarts. **The limits, quotas and retentions ask fi
 unversioned-files cap asks the server's [preview](api.md#post-apiworkspacesworkspaceserver-settingsimpact)
 before it sends the save. When the new value is lower, a dialog says how many workspaces, private spaces or
 spaces it puts over it (counts only), that nothing is removed, that a write which adds to what is over is
-refused and that people can still delete to get under it; Cancel sends no save. A higher value, or the same, is saved at once. Saving any of the three retentions
+refused and that people can still delete, though deleting a document leaves its older versions in history; Cancel sends no save. A higher value, or the same, is saved at once. Saving any of the three retentions
 (`audit_retention`, `app_deleted_retention`, `account_deletion_days`) asks the preview too: a shorter one
 opens a dialog with what the next cleanup would remove, per kind and by counts only (audit events, deleted
 app records, up to; accounts already waiting for their deletion keep their date, and the new number applies only
@@ -805,7 +805,11 @@ adds to a space or workspace already over it ([quotas](quotas.md#what-is-refused
 refuses any new upload or replacement above it, even a replacement smaller than the file it replaces. A
 lower repository size refuses every change that adds to a repository already over it (a new
 document, a replacement, a restore, a move) until the value is raised or the space is back under it; a
-deletion is still admitted there, so people can delete a large unversioned file to get under it. **The knowledge base's large-file size can only be raised
+deletion is still admitted there, though it does not by itself bring a space back under the cap: the
+repository cap counts git's bytes only, a deleted document's older versions stay in history and a deletion adds a
+commit, and an unversioned file's bytes are not counted by this cap at all (they count against the quotas and the
+unversioned-files cap). To bring a space under a lowered repository cap, raise the cap or take old versions out of
+history ([api.md](api.md#taking-a-files-old-versions-out-of-history)). **The knowledge base's large-file size can only be raised
 from the screen**: a file of a versioned kind that is between the new size and the old one would leave git
 at its next upload, and its old versions with it, so a lower size (or a lower maximum file size that lowers
 it, or clearing it to a lower default) is refused with `would_shorten_history`; the host's own flag is not
