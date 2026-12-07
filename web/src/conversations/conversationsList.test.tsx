@@ -136,6 +136,20 @@ test('the list is read again every ten seconds only while a row is working', asy
   expect(calls).toHaveLength(settled)
 })
 
+test('the list request and every poll of it are pinned to the account that started them', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': () => ({ body: { conversations: [item(1, 'Busy', { running: true })] } }),
+  })
+  render(<Page />)
+  await screen.findByText('Busy')
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_100)
+  })
+  expect(calls).toHaveLength(2)
+  expect(calls.map((c) => c.headers['x-taskto-expected-user'])).toEqual(['1', '1'])
+})
+
 test('the timer ends with the page', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const calls = fakeFetch({

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type Conversation, type ConversationListItem, errorText, ws } from '../api'
+import { api, type Conversation, type ConversationListItem, errorText, forAccount, ws } from '../api'
 import { builderPath } from '../apps/route'
 import { usePoll } from '../boards/poll'
 import { useFormat, useT } from '../i18n'
@@ -7,7 +7,7 @@ import { useLoad } from '../load'
 import { useMounted } from '../mounted'
 import { routePath, useNavigate, usePlaceTitle } from '../router'
 import { isRoutinesItem, RoutinesPage, routinesItem } from '../routines/RoutinesPage'
-import { SessionEnded, sameLogin, steps } from '../session'
+import { SessionEnded, sameLogin, sessionUser, steps } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -48,10 +48,14 @@ const viewOf = (workspace: number, archived: boolean, shared: boolean) => `${wor
 
 function fetchList(workspace: number, archived: boolean, shared: boolean): Promise<Listed> {
   const mine = sameLogin()
-  return api<{ conversations: ConversationListItem[] }>(listPath(workspace, archived, shared)).then((r) => {
-    if (!mine()) throw new SessionEnded()
-    return { view: viewOf(workspace, archived, shared), rows: r.conversations }
-  })
+  const user = sessionUser()
+  const headers = user === null ? {} : forAccount(user)
+  return api<{ conversations: ConversationListItem[] }>(listPath(workspace, archived, shared), { headers }).then(
+    (r) => {
+      if (!mine()) throw new SessionEnded()
+      return { view: viewOf(workspace, archived, shared), rows: r.conversations }
+    },
+  )
 }
 
 function needsAttention(rows: ConversationListItem[] | undefined): boolean {
