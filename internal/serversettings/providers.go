@@ -119,7 +119,7 @@ func (s *Service) passwordOnlyMembers(ctx context.Context, q providerReader, iss
 }
 
 func (s *Service) Providers(ctx context.Context) (ProviderList, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return ProviderList{}, err
 	}

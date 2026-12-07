@@ -401,6 +401,25 @@ func TestTheListSaysHowManyMembersOnlyHaveAPassword(t *testing.T) {
 	}
 }
 
+func TestTheProviderListIsReadWhileAnotherWriteIsOpen(t *testing.T) {
+	w := newSignInWorld(t)
+	w.save(w.s, "a", testSecret)
+	tx, err := w.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`INSERT INTO user_identities (issuer, subject, user_id) VALUES ('https://a.example.com/', 'sub-open', ?)`, w.member); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	list, err := w.s.Providers(ctx)
+	if err != nil || len(list.Providers) != 1 || list.PasswordOnlyMembers != 3 {
+		t.Fatalf("the list waits for the open write or reads it: %+v %v", list, err)
+	}
+}
+
 func TestAnUnusableRowsIssuerDoesNotCountAsAWayToSignIn(t *testing.T) {
 	ctx := context.Background()
 	w := newSignInWorld(t)

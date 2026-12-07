@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -127,8 +128,12 @@ func TestTheCallbackShowsNoSubjectSecretOrBindingAnywhere(t *testing.T) {
 	s := newSSOEnv(t)
 	s.setup()
 	b := s.browser()
-	rec := s.signIn(b, "/", verified("owner@example.com"))
-	s.wantLogin(b, rec, "/", "owner@example.com")
+	ok := s.signIn(b, "/", verified("owner@example.com"))
+	s.wantLogin(b, ok, "/", "owner@example.com")
+	stranger := verified("stranger@example.com")
+	stranger["sub"] = "sub-stranger"
+	refused := s.signIn(s.browser(), "", stranger)
+	s.wantFailure(refused, apierr.CodeSSONoAccount)
 	binding := s.svc.SignInBinding(s.provider(), "sub-1", testPublicURL)
 	if binding == "" {
 		t.Fatal("no binding")
@@ -146,14 +151,17 @@ func TestTheCallbackShowsNoSubjectSecretOrBindingAnywhere(t *testing.T) {
 		}
 		audits = append(audits, row)
 	}
+	reply := func(rec *httptest.ResponseRecorder) string {
+		return rec.Body.String() + fmt.Sprint(rec.Header())
+	}
 	seen := map[string]string{
-		"the reply":   rec.Body.String() + rec.Header().Get("Location"),
-		"the headers": strings.Join(rec.Header().Values("Set-Cookie"), ";") + rec.Header().Get("Location"),
-		"the logs":    logs.String(),
-		"the audit":   strings.Join(audits, "\n"),
+		"the reply":         reply(ok),
+		"the refused reply": reply(refused),
+		"the logs":          logs.String(),
+		"the audit":         strings.Join(audits, "\n"),
 	}
 	for where, text := range seen {
-		for what, canary := range map[string]string{"subject": "sub-1", "secret": testClientSecret, "binding": binding} {
+		for what, canary := range map[string]string{"subject": "sub-1", "refused subject": "sub-stranger", "secret": testClientSecret, "binding": binding} {
 			if strings.Contains(text, canary) {
 				t.Errorf("the %s is in %s", what, where)
 			}
