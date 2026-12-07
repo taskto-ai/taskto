@@ -202,6 +202,28 @@ test('after switching from Claude Code to Codex the last turn is still counted a
   expect(tip()).toContain('At most 50,000 of 50,000 tokens')
 })
 
+test('a figure kept from a Claude Code turn is not recounted the Codex way when a Codex turn ends and its read fails', async () => {
+  let answer: { status?: number; body: unknown } = { body: { entries: [], turns: [turn(100_000, 80_000)] } }
+  const { streams } = setup({ provider: 'cli-codex', model_id: 'default' }, [], {
+    [`GET ${base()}/entries`]: () => answer,
+  })
+  await opened(streams, 'claude')
+  expect((await meter()).textContent).toBe('45%')
+  answer = { status: 500, body: { error: 'down' } }
+  await snapshot(streams.sources[0], [user(1), reply(2, 'claude'), user(3), reply(4, 'codex')])
+  await new Promise((r) => setTimeout(r, 20))
+  expect(noMeter()?.textContent).toBe('45%')
+})
+
+test('what the tooltip says came from the cache never exceeds what it says is in use', async () => {
+  const { streams } = setup({ provider: 'script', model_id: 'small' }, [turn(10_000, 100_000)])
+  await opened(streams)
+  await meter()
+  expect(tip()).toBe(
+    'At most 50,000 of 50,000 tokens in use after the last turn (100%); 50,000 of them came from the cache.',
+  )
+})
+
 test('when the last turn’s engine cannot be told there is no meter', async () => {
   const { calls, streams } = setup({ provider: 'cli-codex', model_id: 'default' }, [turn(40_000)])
   await waitFor(() => expect(streams.sources).toHaveLength(1))

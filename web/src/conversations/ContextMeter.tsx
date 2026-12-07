@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, type CliName } from '../api'
 import { useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
@@ -48,15 +48,19 @@ export function engineOfLastTurn(messages: ChatMessage[], running: boolean): Eng
   return turn.flatMap((m) => m.tools).find((tool) => tool.cli)?.cli ?? 'pi'
 }
 
-function useLatestTurn(base: string, settledAt: number | null) {
-  const [kept, setKept] = useState<{ base: string; turn: TurnMetrics } | null>(null)
+function useLatestTurn(base: string, settledAt: number | null, engine: Engine | null) {
+  const [kept, setKept] = useState<{ base: string; turn: TurnMetrics; engine: Engine | null } | null>(null)
+  const current = useRef(engine)
+  useEffect(() => {
+    current.current = engine
+  })
   useEffect(() => {
     if (settledAt === null) return
     let live = true
     api<{ turns?: unknown }>(`${base}/entries`).then(
       (page) => {
         const turn = mergeTurns([], parseTurns(page?.turns)).at(-1)
-        if (live && turn) setKept({ base, turn })
+        if (live && turn) setKept({ base, turn, engine: current.current })
       },
       () => {},
     )
@@ -64,7 +68,7 @@ function useLatestTurn(base: string, settledAt: number | null) {
       live = false
     }
   }, [base, settledAt])
-  return kept?.base === base ? kept.turn : null
+  return kept?.base === base ? kept : null
 }
 
 export function ContextMeter({
@@ -82,8 +86,9 @@ export function ContextMeter({
 }) {
   const t = useT()
   const f = useFormat()
-  const turn = useLatestTurn(base, running ? null : (lastEntry ?? 0))
-  const counted = turn ? contextTokens(turn, engine) : null
+  const kept = useLatestTurn(base, running ? null : (lastEntry ?? 0), engine)
+  const turn = kept?.turn
+  const counted = turn ? contextTokens(turn, kept.engine) : null
   if (!turn || counted === null || window === undefined) return null
   const used = Math.min(counted, window)
   const ratio = used / window
@@ -92,7 +97,7 @@ export function ContextMeter({
     percent,
     used: f.number(used),
     window: f.number(window),
-    cached: f.number(turn.cache_read_tokens),
+    cached: f.number(Math.min(turn.cache_read_tokens, used)),
   }
   return (
     <Tooltip content={t('conversations.context.details', numbers)}>

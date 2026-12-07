@@ -27,7 +27,7 @@
   }
 
   .ui-chat-context-fill {
-    stroke: var(--color-accent);
+    stroke: var(--color-link);
   }
 
   .ui-chat-context[data-nearly-full] {
