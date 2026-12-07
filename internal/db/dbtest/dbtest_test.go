@@ -187,7 +187,7 @@ func TestEachRestoredDatabaseHasItsOwnInstallation(t *testing.T) {
 	if first == "" || first == installation(t, b) {
 		t.Fatalf("two databases share the installation %q", first)
 	}
-	if _, err := db.Migrate(ctx, a); err != nil {
+	if _, err := dbtest.Migrate(ctx, a); err != nil {
 		t.Fatal(err)
 	}
 	if installation(t, a) != first {
@@ -197,7 +197,7 @@ func TestEachRestoredDatabaseHasItsOwnInstallation(t *testing.T) {
 
 type fileSettings struct {
 	userVersion, applicationID, pageSize int
-	journalMode                          string
+	journalMode, encoding                string
 }
 
 func settingsOf(t *testing.T, d *sql.DB) fileSettings {
@@ -208,6 +208,7 @@ func settingsOf(t *testing.T, d *sql.DB) fileSettings {
 		`PRAGMA application_id`: &s.applicationID,
 		`PRAGMA page_size`:      &s.pageSize,
 		`PRAGMA journal_mode`:   &s.journalMode,
+		`PRAGMA encoding`:       &s.encoding,
 	} {
 		if err := d.QueryRow(query).Scan(dest); err != nil {
 			t.Fatal(err)
@@ -216,7 +217,7 @@ func settingsOf(t *testing.T, d *sql.DB) fileSettings {
 	return s
 }
 
-func plainFileWithSettings(t *testing.T) *sql.DB {
+func plainFile(t *testing.T, statements ...string) *sql.DB {
 	t.Helper()
 	d, err := sql.Open("sqlite", filepath.Join(t.TempDir(), db.FileName))
 	if err != nil {
@@ -224,12 +225,7 @@ func plainFileWithSettings(t *testing.T) *sql.DB {
 	}
 	d.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = d.Close() })
-	for _, stmt := range []string{
-		`PRAGMA page_size = 8192`,
-		`PRAGMA journal_mode = DELETE`,
-		`PRAGMA application_id = 127`,
-		`PRAGMA user_version = 578`,
-	} {
+	for _, stmt := range statements {
 		if _, err := d.Exec(stmt); err != nil {
 			t.Fatal(err)
 		}
@@ -237,20 +233,36 @@ func plainFileWithSettings(t *testing.T) *sql.DB {
 	return d
 }
 
-func TestMigrateKeepsTheSettingsOfAnEmptyDatabaseFileAsTheRealMigrationDoes(t *testing.T) {
-	ctx := context.Background()
-	real, restored := plainFileWithSettings(t), plainFileWithSettings(t)
-	if _, err := db.Migrate(ctx, real); err != nil {
-		t.Fatal(err)
+func TestMigrateKeepsEachSettingOfAnEmptyDatabaseFileAsTheRealMigrationDoes(t *testing.T) {
+	cases := []struct {
+		name       string
+		statements []string
+		changed    func(fileSettings) bool
+	}{
+		{"user_version", []string{`PRAGMA journal_mode = WAL`, `PRAGMA user_version = 578`}, func(s fileSettings) bool { return s.userVersion == 578 }},
+		{"application_id", []string{`PRAGMA journal_mode = WAL`, `PRAGMA application_id = 127`}, func(s fileSettings) bool { return s.applicationID == 127 }},
+		{"page_size", []string{`PRAGMA page_size = 8192`, `VACUUM`, `PRAGMA journal_mode = WAL`}, func(s fileSettings) bool { return s.pageSize == 8192 }},
+		{"journal_mode", []string{`PRAGMA user_version = 0`}, func(s fileSettings) bool { return s.journalMode == "delete" }},
+		{"encoding", []string{`PRAGMA encoding = 'UTF-16le'`, `PRAGMA journal_mode = WAL`}, func(s fileSettings) bool { return s.encoding == "UTF-16le" }},
 	}
-	if _, err := dbtest.Migrate(ctx, restored); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := settingsOf(t, restored), settingsOf(t, real); got != want {
-		t.Fatalf("settings after dbtest.Migrate %+v, after db.Migrate %+v", got, want)
-	}
-	if got := settingsOf(t, restored); got.userVersion != 578 || got.applicationID != 127 {
-		t.Fatalf("the database's own settings were overwritten: %+v", got)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := context.Background()
+			real, restored := plainFile(t, c.statements...), plainFile(t, c.statements...)
+			if _, err := db.Migrate(ctx, real); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := dbtest.Migrate(ctx, restored); err != nil {
+				t.Fatal(err)
+			}
+			got, want := settingsOf(t, restored), settingsOf(t, real)
+			if got != want {
+				t.Fatalf("settings after dbtest.Migrate %+v, after db.Migrate %+v", got, want)
+			}
+			if !c.changed(got) {
+				t.Fatalf("the setting under test was not kept: %+v", got)
+			}
+		})
 	}
 }
 

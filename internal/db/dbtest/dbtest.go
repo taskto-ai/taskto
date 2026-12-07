@@ -29,6 +29,7 @@ type fileSettings struct {
 	ApplicationID int
 	PageSize      int
 	JournalMode   string
+	Encoding      string
 }
 
 type migrated struct {
@@ -41,6 +42,8 @@ var (
 	buildMu       sync.Mutex
 	built         *migrated
 	buildTemplate = build
+	beforeBackup  = func(string) {}
+	afterRestore  = func() {}
 )
 
 func template(ctx context.Context) (*migrated, error) {
@@ -75,9 +78,7 @@ func Migrate(ctx context.Context, sqlDB *sql.DB) ([]string, error) {
 	if err := restore(ctx, sqlDB, tpl.image); err != nil {
 		return nil, err
 	}
-	if _, err := sqlDB.ExecContext(ctx, `INSERT OR REPLACE INTO cli_installation (id, installation) VALUES (1, lower(hex(randomblob(16))))`); err != nil {
-		return nil, err
-	}
+	afterRestore()
 	return slices.Clone(tpl.names), nil
 }
 
@@ -103,6 +104,7 @@ func readSettings(ctx context.Context, sqlDB *sql.DB) (fileSettings, error) {
 		`PRAGMA application_id`: &s.ApplicationID,
 		`PRAGMA page_size`:      &s.PageSize,
 		`PRAGMA journal_mode`:   &s.JournalMode,
+		`PRAGMA encoding`:       &s.Encoding,
 	} {
 		if err := sqlDB.QueryRowContext(ctx, query).Scan(dest); err != nil {
 			return fileSettings{}, err
@@ -158,6 +160,10 @@ func restore(ctx context.Context, sqlDB *sql.DB, image []byte) error {
 	if err := os.WriteFile(source, image, 0o600); err != nil {
 		return err
 	}
+	if err := renewInstallation(ctx, source); err != nil {
+		return err
+	}
+	beforeBackup(source)
 	sourceURI := url.URL{Scheme: "file", Path: filepath.ToSlash(source), RawQuery: "mode=ro"}
 	conn, err := sqlDB.Conn(ctx)
 	if err != nil {
@@ -185,4 +191,16 @@ func restore(ctx context.Context, sqlDB *sql.DB, image []byte) error {
 		}
 		return b.Finish()
 	})
+}
+
+func renewInstallation(ctx context.Context, source string) error {
+	copied, err := db.Open(ctx, source)
+	if err != nil {
+		return err
+	}
+	_, err = copied.ExecContext(ctx, `INSERT OR REPLACE INTO cli_installation (id, installation) VALUES (1, lower(hex(randomblob(16))))`)
+	if closeErr := copied.Close(); err == nil {
+		err = closeErr
+	}
+	return err
 }
