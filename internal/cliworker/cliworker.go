@@ -3,6 +3,7 @@ package cliworker
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"regexp"
 	"strings"
@@ -122,7 +123,20 @@ type Tokens struct {
 }
 
 func (t Tokens) Plus(o Tokens) Tokens {
-	return Tokens{Input: t.Input + o.Input, Output: t.Output + o.Output, CacheRead: t.CacheRead + o.CacheRead, CacheWrite: t.CacheWrite + o.CacheWrite}
+	return Tokens{Input: saturatingAdd(t.Input, o.Input), Output: saturatingAdd(t.Output, o.Output), CacheRead: saturatingAdd(t.CacheRead, o.CacheRead), CacheWrite: saturatingAdd(t.CacheWrite, o.CacheWrite)}
+}
+
+func saturatingAdd(a, b int64) int64 {
+	if a < 0 {
+		a = 0
+	}
+	if b < 0 {
+		b = 0
+	}
+	if a > math.MaxInt64-b {
+		return math.MaxInt64
+	}
+	return a + b
 }
 
 type Limit struct {
