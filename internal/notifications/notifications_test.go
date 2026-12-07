@@ -23,6 +23,7 @@ import (
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/mail"
 	"taskto.ai/taskto/internal/notifications"
@@ -109,7 +110,7 @@ func newEnvWith(t *testing.T, tls bool, change func(*env, *notifications.Options
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	key, err := serverkey.Load(t.TempDir())

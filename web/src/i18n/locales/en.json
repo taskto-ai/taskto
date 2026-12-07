@@ -3434,12 +3434,15 @@
       "save": "Save",
       "useDefault": "Use the default",
       "clearSecret": "Remove it",
+      "changedElsewhere": "{name} was changed somewhere else and is now {value}. Nothing was saved. Look at the preview again and save if you still mean this value.",
       "clearIgnoredHint": "These saved email settings are ignored together, so they are removed together: {names}.",
       "saved": "Saved. It is in use now.",
       "savedRestart": "Saved. It takes effect after the server restarts.",
       "secretHint": "The saved value is never shown. Saving replaces it.",
       "sizeHint": "A size such as 512MiB or 2GiB, or a number of bytes.",
       "daysHint": "A number of days, or off to keep them for ever.",
+      "graceHint": "A number of days, from 1 to 365. It applies to deletions asked for after the save: accounts already waiting keep their date.",
+      "raiseOnly": "It can only be raised here: a lower value would move versioned files out of git. Only the host can lower it.",
       "proveHint": "This setting protects the server, so confirm it is you.",
       "phraseLabel": "Confirmation phrase",
       "phraseHint": "This change widens access. Type exactly: {phrase}",
@@ -3447,6 +3450,27 @@
         "title": "Change the public address?",
         "body": "The public address is in the links of the emails this server sends, and sign-in sends people back to it. A wrong one breaks those links. The change takes effect after the server restarts.",
         "confirm": "Save the address"
+      },
+      "impact": {
+        "stale": "What would be removed changed since you looked. These are the new numbers.",
+        "overTitle": "Lower this limit?",
+        "overConfirm": "Lower and save",
+        "overNote": "Nothing is removed. What is already over the new value stays, and a write that adds to it is refused.",
+        "over": {
+          "workspaces": "Workspaces over the new quota: {count} of {of}.",
+          "private_spaces": "Private spaces over the new quota: {count} of {of}.",
+          "spaces": "Spaces over the new limit: {count} of {of}."
+        },
+        "removeTitle": "Keep records for a shorter time?",
+        "removeConfirm": "Shorten and save",
+        "removalNote": "The next cleanup removes these, and they can't be brought back. Anything older than the new value at the moment you save is included; nothing that ages past it later is.",
+        "accounts": "Accounts already waiting for their deletion keep their date. The new number applies to deletions asked for after the save.",
+        "removed": {
+          "audit_events_one": "{count} audit event would be removed.",
+          "audit_events_other": "{count} audit events would be removed.",
+          "app_records_one": "Up to {count} deleted app record would be removed.",
+          "app_records_other": "Up to {count} deleted app records would be removed."
+        }
       },
       "mailTest": {
         "needsHost": "Set an SMTP server first."

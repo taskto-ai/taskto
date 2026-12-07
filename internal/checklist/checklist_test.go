@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 type world struct {
@@ -25,7 +26,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if _, err := db.Migrate(ctx, d); err != nil {
+	if _, err := dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
 	w := &world{t: t, db: d}
