@@ -4,13 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
+	"maps"
 	"math"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/doctext"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/search"
 )
@@ -21,6 +26,7 @@ const (
 	maxListLimit    = 200
 	maxHistoryLimit = 50
 	maxTextFile     = 1 << 20
+	documentTimeout = 20 * time.Second
 )
 
 type spaceReply struct {
@@ -241,25 +247,66 @@ func (s *Service) readDoc(ctx context.Context, c *call, args json.RawMessage) (a
 	if imageName(a.Path) {
 		return s.readImage(ctx, sp, a.Path, a.At)
 	}
+	if doctext.Supported(a.Path) {
+		return s.readDocument(ctx, sp, a.Path, a.At, a.Offset)
+	}
 	doc, err := s.o.Knowledge.ReadText(ctx, sp, a.Path, a.At, maxTextFile)
 	if err != nil {
 		return nil, err
 	}
-	if a.Offset < 0 || a.Offset > len(doc.Content) {
-		return nil, invalidf("offset must be 0 to %d, the document's size", len(doc.Content))
+	return readPiece(doc.Entry, string(doc.Content), a.At, a.Offset, nil)
+}
+
+func (s *Service) readDocument(ctx context.Context, sp access.Space, name, at string, offset int) (any, error) {
+	entry, f, err := s.o.Knowledge.Open(ctx, sp, name, at)
+	if err != nil {
+		return nil, err
 	}
-	if a.Offset < len(doc.Content) && !utf8.RuneStart(doc.Content[a.Offset]) {
-		return nil, invalidf("offset %d is inside a character: use 0 or a next_offset from an earlier read", a.Offset)
+	defer f.Close()
+	ra, ok := f.(io.ReaderAt)
+	if !ok {
+		return nil, errors.New("the file can't be read at random")
 	}
-	rest := string(doc.Content[a.Offset:])
-	content, more := cut(rest, readChunk)
+	lim := doctext.DefaultLimits()
+	lim.MaxInput = min(lim.MaxInput, s.o.Knowledge.MaxFileSize())
+	readCtx, cancel := context.WithTimeout(ctx, documentTimeout)
+	defer cancel()
+	res, err := doctext.Extract(readCtx, name, ra, entry.Size, lim)
+	switch {
+	case ctx.Err() != nil:
+		return nil, ctx.Err()
+	case errors.Is(err, context.DeadlineExceeded):
+		return nil, invalidf("%s took longer than %d seconds to read: it is too large or too complex", name, int(documentTimeout.Seconds()))
+	case errors.Is(err, doctext.ErrTooLarge), errors.Is(err, doctext.ErrCorrupt):
+		return nil, invalidf("%s: %s", name, strings.TrimPrefix(err.Error(), "doctext: "))
+	case err != nil:
+		return nil, err
+	}
+	extra := map[string]any{"format": res.Format, "file_size": entry.Size}
+	entry.Size = int64(len(res.Text))
+	if res.Truncated {
+		extra["truncated"] = true
+		extra["reached"] = res.Reached
+	}
+	return readPiece(entry, res.Text, at, offset, extra)
+}
+
+func readPiece(entry knowledge.Entry, text, at string, offset int, extra map[string]any) (any, error) {
+	if offset < 0 || offset > len(text) {
+		return nil, invalidf("offset must be 0 to %d, the document's size", len(text))
+	}
+	if offset < len(text) && !utf8.RuneStart(text[offset]) {
+		return nil, invalidf("offset %d is inside a character: use 0 or a next_offset from an earlier read", offset)
+	}
+	content, more := cut(text[offset:], readChunk)
 	for {
-		reply := map[string]any{"path": doc.Path, "version": doc.Version, "size": doc.Size, "offset": a.Offset, "content": content}
-		if a.At != "" {
-			reply["at"] = a.At
+		reply := map[string]any{"path": entry.Path, "version": entry.Version, "size": entry.Size, "offset": offset, "content": content}
+		maps.Copy(reply, extra)
+		if at != "" {
+			reply["at"] = at
 		}
 		if more {
-			reply["next_offset"] = a.Offset + len(content)
+			reply["next_offset"] = offset + len(content)
 		}
 		if out, err := json.Marshal(reply); err != nil || len(out) <= MaxResult || len(content) == 0 {
 			return reply, err
