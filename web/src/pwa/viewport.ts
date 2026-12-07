@@ -32,11 +32,14 @@ export function trackKeyboard(win: Window = window): () => void {
   }
   vv.addEventListener('resize', update)
   vv.addEventListener('scroll', update)
-  win.addEventListener('orientationchange', turned)
+  const orientation = win.screen?.orientation
+  if (orientation) orientation.addEventListener('change', turned)
+  else win.addEventListener('orientationchange', turned)
   update()
   return () => {
     vv.removeEventListener('resize', update)
     vv.removeEventListener('scroll', update)
-    win.removeEventListener('orientationchange', turned)
+    if (orientation) orientation.removeEventListener('change', turned)
+    else win.removeEventListener('orientationchange', turned)
   }
 }

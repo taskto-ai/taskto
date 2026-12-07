@@ -295,3 +295,48 @@ test('turning the device scrolls a scrolled-down page back to the top, and stops
   stop()
   expect(win.removeEventListener).toHaveBeenCalledWith('orientationchange', winHandlers.orientationchange)
 })
+
+test('where screen.orientation exists, its change event is used and the legacy event is not', () => {
+  const { win, winHandlers, window: w } = scrolledWindow(142)
+  const orientationHandlers: Record<string, () => void> = {}
+  const orientation = {
+    addEventListener: (t: string, h: () => void) => {
+      orientationHandlers[t] = h
+    },
+    removeEventListener: vi.fn(),
+  }
+  Object.assign(win, { screen: { orientation } })
+  const stop = trackKeyboard(w)
+  expect(winHandlers.orientationchange).toBeUndefined()
+  expect(win.scrollTo).not.toHaveBeenCalled()
+  orientationHandlers.change()
+  expect(win.scrollTo).toHaveBeenCalledWith(0, 0)
+  stop()
+  expect(orientation.removeEventListener).toHaveBeenCalledWith('change', orientationHandlers.change)
+  expect(win.removeEventListener).not.toHaveBeenCalledWith('orientationchange', expect.anything())
+})
+
+test('a pinch-zoomed page is not scrolled by a turn of the device on either path', () => {
+  const legacy = scrolledWindow(142)
+  trackKeyboard(legacy.window)
+  Object.assign(legacy.vv, { scale: 2 })
+  legacy.winHandlers.orientationchange()
+  expect(legacy.win.scrollTo).not.toHaveBeenCalled()
+
+  const modern = scrolledWindow(142)
+  const handlers: Record<string, () => void> = {}
+  Object.assign(modern.win, {
+    screen: {
+      orientation: {
+        addEventListener: (t: string, h: () => void) => {
+          handlers[t] = h
+        },
+        removeEventListener: vi.fn(),
+      },
+    },
+  })
+  trackKeyboard(modern.window)
+  Object.assign(modern.vv, { scale: 2 })
+  handlers.change()
+  expect(modern.win.scrollTo).not.toHaveBeenCalled()
+})
