@@ -87,7 +87,7 @@ export function PasswordSwitch({
         setBusy(true)
         onBusy(true)
         const providers = await api<SSOProviderList>(ssoProvidersPath(workspace))
-        if (!mine()) return
+        if (!mine() || !mounted.current) return
         setBusy(false)
         onBusy(false)
         const yes = await confirm({

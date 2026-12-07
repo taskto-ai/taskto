@@ -9,6 +9,26 @@ import { fakeFetch } from '../test/fakes'
 import { PasswordSwitch } from './PasswordSwitch'
 import { ServerTab } from './ServerTab'
 
+const asked = vi.hoisted(() => ({ count: 0 }))
+
+vi.mock('../ui/ConfirmDialog', async (original) => {
+  const actual = await original<typeof import('../ui/ConfirmDialog')>()
+  return {
+    ...actual,
+    useConfirm: () => {
+      const [dialog, confirm, dismiss] = actual.useConfirm()
+      return [
+        dialog,
+        (options: Parameters<typeof confirm>[0]) => {
+          asked.count += 1
+          return confirm(options)
+        },
+        dismiss,
+      ] as ReturnType<typeof actual.useConfirm>
+    },
+  }
+})
+
 const get = 'GET /api/workspaces/1/server-settings'
 const patch = 'PATCH /api/workspaces/1/server-settings'
 const providersGet = 'GET /api/workspaces/1/server-settings/sso-providers'
@@ -18,6 +38,7 @@ const running = (...names: string[]) => ({
 })
 
 beforeEach(async () => {
+  asked.count = 0
   await setPreferences({ user: null, workspace: null })
 })
 afterEach(() => {
@@ -426,7 +447,7 @@ test('leaving the editor while the list loads opens no confirmation and saves no
   view.unmount()
   await act(async () => list.release({ body: providerList() }))
   await new Promise((done) => setTimeout(done, 20))
-  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(asked.count).toBe(0)
   expect(patches(calls)).toEqual([])
 })
 
