@@ -345,3 +345,87 @@ test.each([
     else process.env.TZ = was
   }
 })
+
+test('a copy that finishes after another person signed in shows nothing to them', async () => {
+  beginSession(1)
+  let release!: () => void
+  const held = new Promise<void>((r) => {
+    release = r
+  })
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: () => held } })
+  const { send } = open({ turns: [turn(1, 2)] })
+  await send(talk)
+  fireEvent.click(await screen.findByRole('button', { name: 'Copy the reply' }))
+  act(() => beginSession(2))
+  await act(async () => {
+    release()
+    await Promise.resolve()
+  })
+  expect(screen.queryByRole('button', { name: 'Copied' })).toBeNull()
+})
+
+test('a send that fails after another person signed in leaves no notice for them and no stuck button', async () => {
+  beginSession(1)
+  let release!: (a: { status: number; body: unknown }) => void
+  const held = new Promise<{ status: number; body: unknown }>((r) => {
+    release = r
+  })
+  const { calls, send } = open({
+    turns: [turn(1, 2)],
+    routes: { [`POST ${BASE}/messages`]: () => held },
+  })
+  await send(talk)
+  fireEvent.click(await screen.findByRole('button', { name: 'Send again' }))
+  await waitFor(() => expect(sendsOf(calls)).toHaveLength(1))
+  act(() => beginSession(2))
+  await act(async () => {
+    release({ status: 500, body: { error: 'the server is busy' } })
+    await Promise.resolve()
+  })
+  expect(screen.queryByText(/busy/)).toBeNull()
+  const again = await screen.findByRole('button', { name: 'Send again' })
+  await waitFor(() => expect((again as HTMLButtonElement).disabled).toBe(false))
+})
+
+const olderTalk = [asked(5, 'Old question'), answered(6, 'Old answer')]
+const newestPage = { entries: [asked(9), answered(10)], before: 8, docs: {} }
+
+test('the request for an earlier page carries the account that is signed in', async () => {
+  beginSession(1)
+  const { calls, sources } = open({
+    turns: [turn(9, 10)],
+    routes: {
+      [`GET ${BASE}/entries?before=9`]: { body: { entries: olderTalk, turns: [turn(5, 6)] } },
+    },
+  })
+  await waitFor(() => expect(sources).toHaveLength(1))
+  act(() => sources[0].open())
+  act(() => sources[0].send({ type: 'value', value: newestPage }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Load earlier messages' }))
+  await screen.findByText('Old question')
+  const page = calls.find((c) => c.path === `${BASE}/entries?before=9`)
+  expect(page?.headers['x-taskto-expected-user']).toBe('1')
+})
+
+test('numbers of an earlier page that answers after another person signed in are dropped', async () => {
+  beginSession(1)
+  let release!: (a: { body: unknown }) => void
+  const held = new Promise<{ body: unknown }>((r) => {
+    release = r
+  })
+  const { calls, sources } = open({
+    turns: [turn(9, 10)],
+    routes: { [`GET ${BASE}/entries?before=9`]: () => held },
+  })
+  await waitFor(() => expect(sources).toHaveLength(1))
+  act(() => sources[0].open())
+  act(() => sources[0].send({ type: 'value', value: newestPage }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Load earlier messages' }))
+  await waitFor(() => expect(calls.some((c) => c.path === `${BASE}/entries?before=9`)).toBe(true))
+  act(() => beginSession(2))
+  await act(async () => {
+    release({ body: { entries: olderTalk, turns: [turn(5, 6, { output_tokens: 77 })] } })
+    await Promise.resolve()
+  })
+  expect(screen.queryByRole('button', { name: /77 out/ })).toBeNull()
+})

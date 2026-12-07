@@ -9,6 +9,7 @@ import {
   type Conversation,
   type ConversationMembers,
   cliOfProvider,
+  forAccount,
   ws,
 } from '../api'
 import { BrowserPanel } from '../browser/BrowserPanel'
@@ -17,6 +18,7 @@ import { HelpCard } from '../browser/HelpCard'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useChanged } from '../memo'
+import { sameSession, sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -114,11 +116,17 @@ export function ConversationView({
   }, [status])
   const keepTurns = useRef<(forBase: string, value: unknown) => void>(() => {})
   const loadPage = useCallback(
-    (before: number) =>
-      api<History & { turns?: unknown }>(`${base}/entries?before=${before}`).then((page) => {
-        keepTurns.current(base, page.turns)
+    (before: number) => {
+      const same = sameSession()
+      const user = sessionUser()
+      return api<History & { turns?: unknown }>(
+        `${base}/entries?before=${before}`,
+        user === null ? {} : { headers: forAccount(user) },
+      ).then((page) => {
+        if (same()) keepTurns.current(base, page.turns)
         return page
-      }),
+      })
+    },
     [base],
   )
   const older = useHistory(view, loadPage)

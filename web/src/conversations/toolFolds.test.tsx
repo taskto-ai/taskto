@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useLayoutEffect, useRef } from 'react'
 import { afterEach, expect, test } from 'vitest'
 import { ToolRuns, toolRuns } from './ToolLine'
 import { CLI_TOOL, type ToolUse } from './transcript'
@@ -65,4 +66,29 @@ test('a CLI run that built an app keeps the app in view', () => {
   const built = cli('b', { app: { space: 1, app: 2 } })
   const runs = toolRuns([cli('a'), built, cli('c')])
   expect(runs.map((r) => (Array.isArray(r) ? r.map((t) => t.id) : r.id))).toEqual(['a', 'b', 'c'])
+})
+
+function Probe({ tools, seen }: { tools: ToolUse[]; seen: boolean[] }) {
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const fold = box.current?.querySelector('details')
+    if (fold) seen.push(fold.open)
+  }, [seen])
+  return (
+    <div ref={box}>
+      <ToolRuns tools={tools} workspace={1} apps={new Set()} />
+    </div>
+  )
+}
+
+function firstCommitOpen(tools: ToolUse[]) {
+  const seen: boolean[] = []
+  render(<Probe tools={tools} seen={seen} />)
+  return seen
+}
+
+test('a fold with a running tool is open in its very first commit, before any effect runs', () => {
+  expect(firstCommitOpen([tool('a'), tool('b', { running: true })])).toEqual([true])
+  cleanup()
+  expect(firstCommitOpen([tool('a'), tool('b')])).toEqual([false])
 })

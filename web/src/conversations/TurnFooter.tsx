@@ -70,8 +70,11 @@ function CopyReply({ markdown }: { markdown: string }) {
       icon={copied ? 'check' : 'copy'}
       label={copied ? t('common.copied') : t('conversations.footer.copy')}
       onClick={() => {
+        const same = sameSession()
         navigator.clipboard.writeText(markdown).then(
-          () => setCopied(true),
+          () => {
+            if (same()) setCopied(true)
+          },
           () => {},
         )
       }}
@@ -94,7 +97,8 @@ function Retry({ base, text, onSent }: { base: string; text: string; onSent: () 
       pending.current = null
       if (same()) onSent()
     } catch (e) {
-      setError(errorText(e))
+      if (same()) setError(errorText(e))
+      else pending.current = null
     } finally {
       setBusy(false)
     }
