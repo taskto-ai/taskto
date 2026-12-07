@@ -53,10 +53,11 @@ describe('a level change made while a reply runs', () => {
     })
     const levels: (string | undefined)[] = []
     const api = fauxProvider({ provider: 'api', models: [{ id: 'big', reasoning: true }] })
-    const record = (answer: () => ReturnType<typeof fauxAssistantMessage>) => (_c: unknown, options?: { reasoning?: string }) => {
-      levels.push(options?.reasoning)
-      return answer()
-    }
+    const record =
+      (answer: () => ReturnType<typeof fauxAssistantMessage>) => (_c: unknown, options?: { reasoning?: string }) => {
+        levels.push(options?.reasoning)
+        return answer()
+      }
     api.setResponses([
       record(() => fauxAssistantMessage(fauxToolCall('hold', { n: 1 }), { stopReason: 'toolUse' })),
       record(() => fauxAssistantMessage(fauxText('first reply'))),
