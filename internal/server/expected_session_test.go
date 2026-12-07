@@ -108,3 +108,38 @@ func TestANamedLoginMustBeTheSessionThatSendsTheRequest(t *testing.T) {
 		t.Fatalf("no header: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestASaveNamingAReplacedLoginAndAStaleValueIsRefusedForTheLoginFirst(t *testing.T) {
+	s, _ := settingsStackWith(t, nil, writableSettings...)
+	path := settingsPath(s.one)
+	held := s.sessionOf(s.alice.cookie)
+	second := s.signInAgain("alice@example.com", fakePassword)
+	current := s.sessionOf(second)
+	if code, body := s.patchSettings(second, s.one, changes("push_contact", "mailto:b@example.org")); code != http.StatusOK {
+		t.Fatalf("the other tab's save: %d %v", code, body)
+	}
+	rows, events := s.settingRows(), s.settingEvents()
+	stale := expecting("push_contact", "mailto:a@example.org", "")
+
+	rec := s.request(http.MethodPatch, path, stale, naming(second, held))
+	if rec.Code != http.StatusConflict || decode(rec)["code"] != "session_replaced" {
+		t.Fatalf("a replaced login with a stale value: %d %s", rec.Code, rec.Body)
+	}
+	if s.savedValue("push_contact") != "mailto:b@example.org" || s.settingRows() != rows || s.settingEvents() != events {
+		t.Fatal("a refused save wrote")
+	}
+
+	rec = s.request(http.MethodPatch, path, stale, naming(second, current))
+	if rec.Code != http.StatusConflict || decode(rec)["code"] != "server_setting_changed" {
+		t.Fatalf("the current login with a stale value: %d %s", rec.Code, rec.Body)
+	}
+	if s.savedValue("push_contact") != "mailto:b@example.org" || s.settingRows() != rows || s.settingEvents() != events {
+		t.Fatal("a refused save wrote")
+	}
+
+	fresh := expecting("push_contact", "mailto:a@example.org", "mailto:b@example.org")
+	rec = s.request(http.MethodPatch, path, fresh, naming(second, current))
+	if rec.Code != http.StatusOK || s.savedValue("push_contact") != "mailto:a@example.org" {
+		t.Fatalf("the current login with the current value: %d %s", rec.Code, rec.Body)
+	}
+}

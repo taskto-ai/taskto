@@ -78,7 +78,7 @@ func (s *Service) handleCheck(ownerOf func(*http.Request) owner) http.HandlerFun
 		}
 		check := s.check(r.Context(), s.client(ownerOf(r)), ep, rec.Models)
 		u, _ := auth.UserFrom(r.Context())
-		slog.InfoContext(r.Context(), "provider account tested", "account", rec.ID, "provider", ep, "by", u.ID, "ok", check.OK)
+		slog.InfoContext(r.Context(), "provider account tested", "account", rec.ID, "provider", rec.Provider, "by", u.ID, "ok", check.OK)
 		writeJSON(w, http.StatusOK, check)
 	}
 }

@@ -33,6 +33,7 @@ const (
 	KindConfirm     Kind = "confirmation"
 	KindGallery     Kind = "gallery_unverified"
 	KindReceipt     Kind = "receipt_required"
+	KindChanged     Kind = "changed"
 )
 
 type Reason string
@@ -68,6 +69,7 @@ type Error struct {
 	Kind    Kind
 	Reason  Reason
 	Count   int64
+	Current *string
 }
 
 func (e *Error) Error() string {
@@ -78,8 +80,9 @@ func (e *Error) Error() string {
 }
 
 type Change struct {
-	Name  string
-	Value *string
+	Name     string
+	Value    *string
+	Expected *string
 }
 
 func Set(name, value string) Change { return Change{Name: name, Value: &value} }
@@ -168,6 +171,9 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []C
 		d, err := s.checkChange(c, byName, seen, proven, configured)
 		if err != nil {
 			return plan{}, err
+		}
+		if current := s.shown(d, p.before); c.Expected != nil && *c.Expected != current {
+			return plan{}, &Error{Setting: c.Name, Kind: KindChanged, Current: &current}
 		}
 		p.named = append(p.named, d)
 		w := write{d: d, change: c}

@@ -417,6 +417,30 @@ and *Sync now* for the whole queue. A **permanent failure stops retrying**: ever
 *Needs attention* waits for the person, and *Sync now* leaves alone what only they can settle
 (conflicts, deleted records, what no longer fits). An item that needs a decision has *Review*.
 
+### A save the network dropped while online
+
+An app that is downloaded and open online queues a button's save that **failed on the network**
+(`NetworkError`: no answer at all, never a refusal) instead of leaving the person to press it
+again. The online stage hands the dropped request to the offline code (`web/src/offline/dropped.ts`)
+with **the operation key that request carried**, and the item is queued under that very key and
+the same action, context and revision, so a request the server did receive and answered too late
+is the same operation when the queue sends it: the server answers it with its receipt and the
+record is made once. It is queued only when all of these hold, and otherwise the person sees
+the network error as before:
+
+- this browser's offline runtime is running for the signed-in account and holds a download of that
+  app, **of the release the request was made for** (the server's hash of the request includes the
+  release, so another release would be a different request under the same key);
+- the action is an insert, an update or a delete in that release's definition, and the change is
+  one the offline code accepts as it does offline: for an update or a delete, this tab is the
+  [offline writer](#one-writer-a-single-tab-changes-existing-records), the record is one the person
+  may change, and the revision the stage showed is the one the device holds;
+- an update or a delete is queued only when the record has no other item waiting: the key is never
+  coalesced into another request.
+
+The stage then says the change is saved on this device. A server's refusal (any status) is never
+queued.
+
 ## Changing and deleting records
 
 A button that **changes** (`update`) or **deletes** a record the person downloaded queues an item

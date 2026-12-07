@@ -85,10 +85,14 @@ test('a lowered quota shows how many private spaces are over it, says nothing is
     "People can still delete, but a deleted document's older versions stay in history.",
   )
   expect(only(calls, 'PATCH')).toEqual([])
-  expect(only(calls, 'POST', 'impact')).toEqual([{ changes: [{ name: 'storage_quota_user', value: '1GiB' }] }])
+  expect(only(calls, 'POST', 'impact')).toEqual([
+    { changes: [{ name: 'storage_quota_user', value: '1GiB', expected: '10GiB' }] },
+  ])
   fireEvent.click(within(dialog).getByRole('button', { name: 'Lower and save' }))
   await screen.findByText('Saved. It is in use now.')
-  expect(only(calls, 'PATCH')).toEqual([{ changes: [{ name: 'storage_quota_user', value: '1GiB' }] }])
+  expect(only(calls, 'PATCH')).toEqual([
+    { changes: [{ name: 'storage_quota_user', value: '1GiB', expected: '10GiB' }] },
+  ])
 })
 
 test('Cancel on the over-limit dialog sends no save and keeps the edit open', async () => {
@@ -121,7 +125,9 @@ test('a raised limit is saved at once: the preview has nothing to show, so there
   save(row)
   await screen.findByText('Saved. It is in use now.')
   expect(screen.queryByRole('alertdialog')).toBeNull()
-  expect(only(calls, 'PATCH')).toEqual([{ changes: [{ name: 'storage_quota_user', value: '20GiB' }] }])
+  expect(only(calls, 'PATCH')).toEqual([
+    { changes: [{ name: 'storage_quota_user', value: '20GiB', expected: '10GiB' }] },
+  ])
   expect(Object.keys(only(calls, 'PATCH')[0] as object)).toEqual(['changes'])
 })
 
@@ -184,7 +190,7 @@ test('a shorter retention shows what the next cleanup removes per kind and sends
   await screen.findByText('Saved. It is in use now.')
   expect(only(calls, 'PATCH')).toEqual([
     {
-      changes: [{ name: 'audit_retention', value: '30' }],
+      changes: [{ name: 'audit_retention', value: '30', expected: '365' }],
       receipts: [auditReceipt, { setting: 'account_deletion_days', count: 0, receipt: 'r-grace' }],
     },
   ])
@@ -230,7 +236,7 @@ test('a retention that would remove nothing now is still confirmed, and its rece
   fireEvent.click(within(dialog).getByRole('button', { name: 'Shorten and save' }))
   await screen.findByText('Saved. It is in use now.')
   expect(only(calls, 'PATCH')).toEqual([
-    { changes: [{ name: 'audit_retention', value: '30' }], receipts: [{ ...auditReceipt, count: 0 }] },
+    { changes: [{ name: 'audit_retention', value: '30', expected: '365' }], receipts: [{ ...auditReceipt, count: 0 }] },
   ])
 })
 
@@ -247,7 +253,7 @@ test('a longer retention, or off, needs no dialog and carries no receipts', asyn
   save(row)
   await screen.findByText('Saved. It is in use now.')
   expect(screen.queryByRole('alertdialog')).toBeNull()
-  expect(only(calls, 'PATCH')).toEqual([{ changes: [{ name: 'audit_retention', value: 'off' }] }])
+  expect(only(calls, 'PATCH')).toEqual([{ changes: [{ name: 'audit_retention', value: 'off', expected: '30' }] }])
   expect(Object.keys(only(calls, 'PATCH')[0] as object)).toEqual(['changes'])
 })
 
@@ -265,9 +271,11 @@ test('clearing a saved retention is previewed too, and sends the receipts of the
     await within(await screen.findByRole('alertdialog')).findByRole('button', { name: 'Shorten and save' }),
   )
   await screen.findByText('Saved. It is in use now.')
-  expect(only(calls, 'POST', 'impact')).toEqual([{ changes: [{ name: 'audit_retention', value: null }] }])
+  expect(only(calls, 'POST', 'impact')).toEqual([
+    { changes: [{ name: 'audit_retention', value: null, expected: 'off' }] },
+  ])
   expect(only(calls, 'PATCH')).toEqual([
-    { changes: [{ name: 'audit_retention', value: null }], receipts: [auditReceipt] },
+    { changes: [{ name: 'audit_retention', value: null, expected: 'off' }], receipts: [auditReceipt] },
   ])
 })
 
@@ -313,11 +321,11 @@ test('a stale receipt is shown, previewed again, and asked again with the new nu
   await screen.findByText('Saved. It is in use now.')
   expect(only(calls, 'PATCH')).toEqual([
     {
-      changes: [{ name: 'audit_retention', value: '30' }],
+      changes: [{ name: 'audit_retention', value: '30', expected: '365' }],
       receipts: [{ ...auditReceipt, count: 1234, receipt: 'r-1' }],
     },
     {
-      changes: [{ name: 'audit_retention', value: '30' }],
+      changes: [{ name: 'audit_retention', value: '30', expected: '365' }],
       receipts: [{ ...auditReceipt, count: 2000, receipt: 'r-2' }],
     },
   ])
@@ -607,7 +615,9 @@ test('the large-file size is saved at once when it is raised, with no dialog', a
   save(row)
   await screen.findByText('Saved. It is in use now.')
   expect(screen.queryByRole('alertdialog')).toBeNull()
-  expect(only(calls, 'PATCH')).toEqual([{ changes: [{ name: 'kb_large_file_size', value: '20MiB' }] }])
+  expect(only(calls, 'PATCH')).toEqual([
+    { changes: [{ name: 'kb_large_file_size', value: '20MiB', expected: '10MiB' }] },
+  ])
 })
 
 test('the search vector cache says it takes effect after a restart before it is saved, and after', async () => {
@@ -664,7 +674,7 @@ test('the grace preview says accounts that already wait keep their date', async 
   await screen.findByText('Saved. It is in use now.')
   expect(only(calls, 'PATCH')).toEqual([
     {
-      changes: [{ name: 'account_deletion_days', value: '7' }],
+      changes: [{ name: 'account_deletion_days', value: '7', expected: '14' }],
       receipts: [{ setting: 'account_deletion_days', count: 0, receipt: 'r-grace' }],
     },
   ])
@@ -725,7 +735,7 @@ test('a field cannot change while its preview is pending: the save sends what th
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Shorten and save' }))
   await screen.findByText('Saved. It is in use now.')
   expect(only(calls, 'PATCH')).toEqual([
-    { changes: [{ name: 'audit_retention', value: '30' }], receipts: [auditReceipt] },
+    { changes: [{ name: 'audit_retention', value: '30', expected: '365' }], receipts: [auditReceipt] },
   ])
 })
 
@@ -791,7 +801,9 @@ test('a previewed raise is not saved when the setting moved elsewhere while the 
   await waitFor(() => expect(only(calls, 'POST', 'impact')).toHaveLength(2))
   await act(async () => answer(preview()))
   await screen.findByText('Saved. It is in use now.')
-  expect(only(calls, 'PATCH')).toEqual([{ changes: [{ name: 'storage_quota_user', value: '20GiB' }] }])
+  expect(only(calls, 'PATCH')).toEqual([
+    { changes: [{ name: 'storage_quota_user', value: '20GiB', expected: '30GiB' }] },
+  ])
 })
 
 test.each([

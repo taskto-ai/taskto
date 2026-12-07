@@ -1018,6 +1018,28 @@ test('closing the card gives the focus back to it on the board, wherever it move
   )
 })
 
+test('closing the card as the board refreshes still gives the focus back to it', async () => {
+  server('write')
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const doing = screen.getByRole('region', { name: 'Doing' })
+  const landed = new Promise<void>((resolve) => {
+    const watch = new MutationObserver(() => {
+      if (!doing.querySelector('[data-card-open="1"]')) return
+      watch.disconnect()
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      resolve()
+    })
+    watch.observe(doing, { subtree: true, childList: true })
+  })
+  await choose(view, 'Status: To do', 'Doing')
+  await landed
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Write the post' })).toBeNull())
+  await waitFor(() =>
+    expect(document.activeElement).toBe(within(doing).getByRole('button', { name: /^Write the post/ })),
+  )
+})
+
 test('the card being viewed is marked on the board', async () => {
   server('read')
   render(<BoardsPage workspace={1} />)

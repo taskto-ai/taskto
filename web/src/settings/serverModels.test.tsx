@@ -172,7 +172,7 @@ test('picking a model that is not downloaded sends nothing; saving says it downl
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await screen.findByText('Saved. It is in use now.')
   expect(calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.body])).toEqual([
-    ['PATCH', { changes: [{ name: 'dictation_local', value: 'whistle' }] }],
+    ['PATCH', { changes: [{ name: 'dictation_local', value: 'whistle', expected: 'parakeet-v3' }] }],
   ])
 })
 
@@ -211,7 +211,7 @@ test('a default model that is not downloaded can be saved as it is, which is wha
   fireEvent.click(save)
   await screen.findByText('Saved. It is in use now.')
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
-    { changes: [{ name: 'dictation_local', value: 'parakeet-v3' }] },
+    { changes: [{ name: 'dictation_local', value: 'parakeet-v3', expected: 'parakeet-v3' }] },
   ])
 })
 

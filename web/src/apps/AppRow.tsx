@@ -291,6 +291,7 @@ export function AppRow({
     <Row
       leading={<AppAvatar name={app.name} icon={app.icon} size="lg" decorative />}
       title={app.name}
+      href={!offline && (app.live || reviewer) ? appPath(workspace, space.id, app.id) : undefined}
       detail={detail}
       status={status}
       actions={
