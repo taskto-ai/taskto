@@ -469,7 +469,7 @@ like an insert does. What is defined, and why:
   with it.
 - **Deleting is the server's soft deletion**: the record is a tombstone there, kept with its
   history and restorable for the operator's retention window (90 days by default,
-  `-app-deleted-retention`), after which the server removes it. A change queued for a record
+  `-app-deleted-retention`, which the operator can also change on the server settings screen), after which the server removes it. A change queued for a record
   that was removed meanwhile is answered `app_row_not_found` like one for a record that never
   was, so it needs attention as *deleted*, and *Restore it and apply my change* is refused
   (`404`, *refused*), leaving *Discard my change*; a deletion of it has nothing left to send

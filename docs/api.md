@@ -6410,7 +6410,7 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `host_source` | with `host`, which one: `flag`, `env` or `file` |
 | `secret` | the value is sealed in the database and write-only |
 | `editable` | the screen can change it now: the setting is one the screen may change, and the host doesn't pin it. Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
-| `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas, and the email settings and the SMTP password): their `pending_restart` is never `true` |
+| `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas, the three retentions, and the email settings and the SMTP password): their `pending_restart` is never `true` |
 | `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret with `restart_required`, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing. A live secret (the SMTP password) is used at once and is never pending |
 | `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then only the saved network restrictions that pass on their own are used), or a secret's sealed value can't be opened |
 
@@ -6483,6 +6483,35 @@ a batch that holds one of them also carries, at the top level of the body:
 Nothing of this applies before the next start: the server builds its client addresses, provider
 connections and integration traffic once.
 
+**Shorter retentions.** A batch whose effective `audit_retention`, `app_deleted_retention` or
+`account_deletion_days` becomes shorter than it is now (`off` counts as the longest, a clear counts by
+its default, and every one of the three is compared, not only the ones named: a saved value that a
+combination had left unused and another change makes effective counts too) removes data at the next
+cleanup, so it also carries, at the top level of the body, the `receipts` the
+[preview](#post-apiworkspacesworkspaceserver-settingsimpact) of that same change returned:
+
+```json
+{"changes": [{"name": "audit_retention", "value": "30"}],
+ "receipts": [{"setting": "audit_retention", "count": 1234, "receipt": "…"}]}
+```
+
+`receipts` is an array of up to 64 entries with exactly these three members, one per setting and with a
+count that isn't negative (`400` `invalid_json` otherwise; an entry for a retention the change doesn't
+shorten is ignored). The server counts again inside the write and refuses with `409`
+`server_setting_confirmation_required` (`params.setting` and `params.count`, the number it counts now)
+unless every shortened retention has a receipt whose MAC it can compute again for this operator, this
+setting and these before and after values, with a count at least the one it counts now. A count of zero
+needs a receipt too. So a receipt is refused for another value, another setting, another operator, a
+value that has changed since (the before value is read in the write), or when more has become eligible
+since the preview; nothing is saved and no audit event is recorded. A raised retention needs none. The
+check is the save's own, so the service's `Update` without receipts is refused too.
+
+The cleanup after a shorter `audit_retention` or `app_deleted_retention` is bounded by what was shown:
+the write records the moment it was saved, and the first cleanup removes only what was older than the new
+value at that moment, so what ages past it afterwards is not in it, and a restart before it ends resumes
+with the same bound. Later cleanups use the time they run. Every batch of a cleanup reads the retention
+in its own transaction, so a raise or `off` saved meanwhile stops the next batch.
+
 The reply is `200` and the same `{"settings": [...]}` as the `GET`, as it stands in the write's own
 transaction, so a secret is `set` or `not set`, a saved value has the source `screen` and a setting that
 needs a restart has `pending_restart`. Nothing is read after the commit.
@@ -6499,6 +6528,7 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | `429` | `too_many_passwords`, `too_many_two_factor_codes` | the re-authentication's limits are used up; `Retry-After` says when to try again |
 | `403` | `operator_only` | not the operator, or not any more when the write ran |
 | `404` | `server_setting_unknown` | no such setting; the reply never repeats the name |
+| `409` | `server_setting_confirmation_required` | a shorter retention without the receipt of its preview, or with one that no longer holds (see above); `params.setting`, `params.count` |
 | `409` | `server_setting_not_editable` | a `bootstrap` setting, or one no release has switched on for the screen yet (`editable` is `false` in the list) |
 | `409` | `server_setting_pinned` | the host's flag, environment variable or config file sets it |
 
@@ -6555,7 +6585,7 @@ as an unproven save is, so a preview never carries a credential.
 ```json
 {"settings": [{"name": "storage_quota_user", "value": "1GiB"}],
  "over": [{"setting": "storage_quota_user", "unit": "private_spaces", "count": 4, "of": 20}],
- "receipts": []}
+ "receipts": [], "removals": []}
 ```
 
 `settings` has one entry for each change in the body, in its order, with the value the setting would
@@ -6569,13 +6599,22 @@ same value, a clear to a higher default and a setting that isn't counted add not
 files above it); `count` is how many are over and `of` how many there are on the whole server. Counts
 only, never a name, a path or a size. Lowering removes nothing: what is over stays, and a write that
 adds to it is refused as before ([quotas](quotas.md#what-is-refused)). `kb_max_file_size` and
-`kb_large_file_size` are not counted, since a file's size isn't kept per space. `receipts` is
-`[{"setting", "count", "receipt"}]`, one for each retention the change would shorten, which a save of
-that retention returns to prove it was previewed; no retention is editable yet, so it is `[]`.
+`kb_large_file_size` are not counted, since a file's size isn't kept per space. `removals` and
+`receipts` have one entry for every retention (`audit_retention`, `app_deleted_retention`,
+`account_deletion_days`) whose effective value the change makes shorter, named in the body or not (`off`
+is the longest; a clear counts by its default; a retention a host pins is refused, as for a save): a
+`removal` is `{"setting", "unit", "count"}`, what the next cleanup would remove, by counts only and never
+a name: `audit_events` older than the new value, `app_records` deleted for longer than it (a record whose
+effect is still waiting is counted, since it may be done by then) and `accounts`, which is always `0`:
+an account already waiting for its deletion keeps its date, and only a deletion asked for after the save
+uses the new value. A `receipt` is `{"setting", "count", "receipt"}`, the server's proof that this exact
+change was previewed: a keyed MAC over the operator, the setting, its effective value before and after and
+the count, which a save of the change returns in its `receipts` member. Raising a retention, or turning
+it off, has neither.
 
 | Status | `code` | |
 |---|---|---|
-| `400` | `invalid_json`, `server_setting_invalid` | as for the `PATCH`; `invalid_json` also for a `password`, `code`, `confirm` or `confirm_address` member, whatever its value |
+| `400` | `invalid_json`, `server_setting_invalid` | as for the `PATCH`; `invalid_json` also for a `password`, `code`, `confirm`, `confirm_address` or `receipts` member, whatever its value |
 | `400` | `current_password_required` | a change to a setting that needs the fresh-password step |
 | `403` | `operator_only` | not the operator |
 | `404` | `server_setting_unknown` | as for the `PATCH` |

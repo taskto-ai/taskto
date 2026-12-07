@@ -473,3 +473,39 @@ func TestASecondDeletionRefusedAsStaleLeavesANewerSessionsCookie(t *testing.T) {
 	}
 	expect(t, tm.owner.do(http.MethodGet, "/api/me", nil), http.StatusOK)
 }
+
+func TestAShorterGraceAppliesOnlyToDeletionsAskedForAfterIt(t *testing.T) {
+	tm, sched := newDeletionTeam(t)
+	e := tm.e
+	second, _ := e.join(e.invite(tm.owner, tm.ws, "second@example.com", RoleMember), "Second")
+	secondID := e.userID(second)
+
+	before := e.now
+	expect(t, tm.member.do(http.MethodPost, tm.deletionPath(), map[string]string{"password": otherPassword}), http.StatusAccepted)
+	waiting := stamp(before.Add(14 * 24 * time.Hour))
+
+	e.svc.SetAccountDeletionGrace(3 * 24 * time.Hour)
+	if status := decode[DeletionStatus](t, second.do(http.MethodGet, tm.deletionPath(), nil)); status.GraceDays != 3 {
+		t.Fatalf("the status says %d days after the grace was set", status.GraceDays)
+	}
+	rec := second.do(http.MethodPost, tm.deletionPath(), map[string]string{"password": otherPassword})
+	expect(t, rec, http.StatusAccepted)
+	if reply := decode[DeletionReply](t, rec); reply.PurgeAt != stamp(e.now.Add(3*24*time.Hour)) {
+		t.Fatalf("a deletion asked for after the change purges at %s", reply.PurgeAt)
+	}
+	if at := sched.scheduled[secondID]; !at.Equal(e.now.Add(3 * 24 * time.Hour)) {
+		t.Fatalf("the second purge was scheduled for %v", at)
+	}
+	var purge string
+	if err := e.db.QueryRow(`SELECT purge_at FROM account_deletions WHERE user_id = ?`, tm.memberID).Scan(&purge); err != nil || purge != waiting {
+		t.Fatalf("the account already waiting purges at %q (%v), want %s", purge, err, waiting)
+	}
+	if at := sched.scheduled[tm.memberID]; !at.Equal(before.Add(14 * 24 * time.Hour)) {
+		t.Fatalf("the waiting account's job moved to %v", at)
+	}
+
+	e.svc.SetAccountDeletionGrace(0)
+	if status := decode[DeletionStatus](t, tm.owner.do(http.MethodGet, tm.deletionPath(), nil)); status.GraceDays != 14 {
+		t.Fatalf("an unset grace is %d days, want the default of 14", status.GraceDays)
+	}
+}

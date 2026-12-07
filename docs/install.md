@@ -758,7 +758,9 @@ fail the checks, none of them is used, except the saved network restrictions tha
 
 **Most limits apply at once, without a restart**: who may create a workspace, the push contact, the
 knowledge base's four size limits and the two storage quotas are handed to the part of the server that
-uses them the moment the save commits, and the next request, upload or push sees them. `search_vector_cache`
+uses them the moment the save commits, and the next request, upload or push sees them. So are the
+account deletion period (for deletions asked for afterwards) and the two retentions, whose cleanups read
+the saved value for each batch. `search_vector_cache`
 is saved and waits for a restart ("takes effect after a restart"). **Lowering a limit or a quota removes
 nothing**: what is already stored stays and stays readable. A lower storage quota refuses only a write that
 adds to a space or workspace already over it ([quotas](quotas.md#what-is-refused)). A lower file size limit
@@ -769,6 +771,17 @@ from the screen**: a file of a versioned kind that is between the new size and t
 at its next upload, and its old versions with it, so a lower size (or a lower maximum file size that lowers
 it, or clearing it to a lower default) is refused with `would_shorten_history`; the host's own flag is not
 held to this. A size saved from the screen is at most 1 PiB.
+
+**Lowering a retention does remove data, so it asks first.** A shorter `audit_retention`,
+`app_deleted_retention` or `account_deletion_days` (`off` is the longest; a clear counts by its default)
+is saved only with the receipt of a preview of that exact change
+([`POST …/server-settings/impact`](api.md#post-apiworkspacesworkspaceserver-settingsimpact)), which says how
+many audit events and deleted app records the next cleanup would remove, and that no account moves: the
+server counts again when it saves and refuses a receipt for another change, another operator, a value that
+changed since, or a count that has grown. A raise needs none. The first cleanup after a lowering removes
+only what was past the new value at the moment of the save, so what ages past it later waits for the next
+one; every cleanup batch reads the saved value in its own transaction, so a raise saved meanwhile stops the
+next batch. Nothing here removes more than the preview showed.
 
 **A change waits for a restart** unless the setting says otherwise. The screen marks a setting
 whose saved value is not the one the running server uses until the server starts again, and a
@@ -1141,7 +1154,11 @@ leaves the account, and what it owns, as it is. This is what happens, and what d
 operator can cancel the deletion in Settings → Members ("Accounts waiting to be deleted"); the
 person can't sign in, but nothing is lost. It ends with the purge, which a server that was off at
 the time runs when it starts again. Telling people the period, and that an operator can cancel, is
-part of your own privacy notice: the web app says it where a person deletes their account.
+part of your own privacy notice: the web app says it where a person deletes their account. The operator
+can change the period on the server settings screen (unless the host pins it) and it applies at once,
+but only to deletions asked for afterwards: an account already waiting keeps its date. A shorter period
+removes nothing now, and still asks for the preview's receipt like the other retentions
+([below](#server-settings-screen)).
 
 **What the purge deletes** (what the person owned alone): their private spaces in every workspace
 (documents and unversioned files, personal boards, private apps with their records and photos), their
@@ -1257,7 +1274,10 @@ taskto -app-deleted-retention 30     # or TASKTO_APP_DELETED_RETENTION=30, or ap
 taskto -app-deleted-retention off    # keep deleted records for ever
 ```
 
-The setting is the server's, for every app of every workspace. A sweep runs when the server
+The setting is the server's, for every app of every workspace. The operator can change it on the
+server settings screen (unless the host pins it) without a restart; a shorter window removes records at
+the next sweep, so the change needs the receipt of its preview, which counts the records it would remove
+([server settings screen](#server-settings-screen)). A sweep runs when the server
 starts and every ten minutes, in batches of 200 records so that nobody's writes wait on it, and
 logs how many records it removed. What it does and doesn't touch:
 

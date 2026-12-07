@@ -62,6 +62,7 @@ type Service struct {
 	setupHash []byte
 	setupDone atomic.Bool
 	creation  atomic.Pointer[string]
+	grace     atomic.Int64
 
 	afterCreationCheck func()
 
@@ -155,6 +156,7 @@ func New(sqlDB *sql.DB, opts Options) *Service {
 		hasher: newHasher(opts.HashParams), publicationHasher: newHasher(opts.HashParams),
 	}
 	s.SetWorkspaceCreation(opts.WorkspaceCreation)
+	s.SetAccountDeletionGrace(opts.AccountDeletionGrace)
 	if opts.SetupToken != "" {
 		sum := sha256.Sum256([]byte(opts.SetupToken))
 		s.setupHash = sum[:]

@@ -204,8 +204,9 @@ func TestEverySettingSwitchedOnIsPinnedByTheHostWhateverTheSource(t *testing.T) 
 		"kb_max_file_size": {"-kb-max-file-size", "5GiB"}, "kb_large_file_size": {"-kb-large-file-size", "40MiB"},
 		"kb_max_repo_size": {"-kb-max-repo-size", "3GiB"}, "kb_max_unversioned_size": {"-kb-max-unversioned-size", "40GiB"},
 		"storage_quota_workspace": {"-storage-quota-workspace", "9GiB"}, "storage_quota_user": {"-storage-quota-user", "2GiB"},
-		"search_vector_cache": {"-search-vector-cache", "off"},
-		"public_url":          {"-public-url", "https://taskto.example.org"}, "smtp_port": {"-smtp-port", "2525"},
+		"search_vector_cache": {"-search-vector-cache", "off"}, "account_deletion_days": {"-account-deletion-days", "30"},
+		"audit_retention": {"-audit-retention", "30"}, "app_deleted_retention": {"-app-deleted-retention", "30"},
+		"public_url": {"-public-url", "https://taskto.example.org"}, "smtp_port": {"-smtp-port", "2525"},
 		"smtp_security": {"-smtp-security", "tls"}, "smtp_from": {"-smtp-from", "taskto@example.org"},
 		"smtp_egress": {"-smtp-egress", "public"}, "smtp_host": {"-smtp-host", "mail.example.org"}, "smtp_username": {"-smtp-username", "taskto"},
 	}
@@ -248,11 +249,15 @@ type fakeConsumers struct {
 	quota     []quota.Limits
 	contact   []string
 	creation  []string
+	grace     []time.Duration
 }
 
 func (f *fakeConsumers) SetLimits(o knowledge.Options) { f.knowledge = append(f.knowledge, o) }
 func (f *fakeConsumers) SetContact(c string)           { f.contact = append(f.contact, c) }
 func (f *fakeConsumers) SetWorkspaceCreation(m string) { f.creation = append(f.creation, m) }
+func (f *fakeConsumers) SetAccountDeletionGrace(d time.Duration) {
+	f.grace = append(f.grace, d)
+}
 
 type quotaSink struct{ f *fakeConsumers }
 
@@ -262,7 +267,7 @@ func TestBindLiveHandsEachConsumerTheValueItNeeds(t *testing.T) {
 	w := newWorld(t)
 	s := w.production(host(t, nil, nil))
 	f := &fakeConsumers{}
-	s.BindLive(Consumers{Knowledge: f, Quota: quotaSink{f}, Notifications: f, Accounts: f})
+	s.BindLive(Consumers{Knowledge: f, Quota: quotaSink{f}, Notifications: f, Accounts: f, Grace: f})
 	ctx := context.Background()
 	err := s.Update(ctx, w.op, []Change{
 		Set("workspace_creation", "off"), Set("push_contact", "mailto:ops@example.org"), Set("kb_max_file_size", "3GiB"),
@@ -293,6 +298,16 @@ func TestBindLiveHandsEachConsumerTheValueItNeeds(t *testing.T) {
 	}
 	if last := f.creation[len(f.creation)-1]; last != "admins" {
 		t.Fatalf("a cleared mode: %q", last)
+	}
+	if err := s.Update(ctx, w.op, []Change{Set("account_deletion_days", "30")}); err != nil {
+		t.Fatal(err)
+	}
+	if last := f.grace[len(f.grace)-1]; last != 30*day {
+		t.Fatalf("a saved grace reached the consumer as %v", last)
+	}
+	w.lowered(s, Clear("account_deletion_days"))
+	if last := f.grace[len(f.grace)-1]; last != 14*day {
+		t.Fatalf("a cleared grace reached the consumer as %v, want the default of 14 days", last)
 	}
 }
 

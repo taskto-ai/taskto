@@ -84,9 +84,11 @@ func (s *Service) deletionRoutes(mux *http.ServeMux) {
 		refuseTokens(s.RequireOperator(http.HandlerFunc(s.handleCancelDeletion)).ServeHTTP))
 }
 
+func (s *Service) SetAccountDeletionGrace(d time.Duration) { s.grace.Store(int64(d)) }
+
 func (s *Service) graceOf() time.Duration {
-	if s.opts.AccountDeletionGrace > 0 {
-		return s.opts.AccountDeletionGrace
+	if d := time.Duration(s.grace.Load()); d > 0 {
+		return d
 	}
 	return defaultDeletionGrace
 }
