@@ -404,7 +404,7 @@ test('a private app is published in one step, and the panel says who can use it 
   expect(within(panel('preview')).queryByText('Preview · sample data')).toBeNull()
   expect(within(panel('preview')).queryByRole('button', { name: 'Back to the live release' })).toBeNull()
   expect(within(panel('preview')).queryByRole('button', { name: 'Preview the draft' })).toBeNull()
-  expect(within(panel('preview')).getByText(/Nothing is unpublished/)).toBeTruthy()
+  expect(within(panel('preview')).getByText(/no unpublished changes/)).toBeTruthy()
   expect(within(section).queryByRole('button', { name: /ublish/ })).toBeNull()
 })
 

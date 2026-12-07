@@ -1,0 +1,31 @@
+@layer components {
+  .ui-scroll-cue[data-more="end"] {
+    mask-image: linear-gradient(to right, var(--color-text) calc(100% - var(--space-8)), transparent);
+  }
+
+  .ui-scroll-cue[data-more="start"] {
+    mask-image: linear-gradient(to left, var(--color-text) calc(100% - var(--space-8)), transparent);
+  }
+
+  .ui-scroll-cue[data-more="both"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      var(--color-text) var(--space-8),
+      var(--color-text) calc(100% - var(--space-8)),
+      transparent
+    );
+  }
+
+  .ui-scroll-cue[data-more="end"]:dir(rtl) {
+    mask-image: linear-gradient(to left, var(--color-text) calc(100% - var(--space-8)), transparent);
+  }
+
+  .ui-scroll-cue[data-more="start"]:dir(rtl) {
+    mask-image: linear-gradient(to right, var(--color-text) calc(100% - var(--space-8)), transparent);
+  }
+
+  .ui-scroll-cue[data-more]:focus-visible {
+    mask-image: none;
+  }
+}

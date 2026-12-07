@@ -191,7 +191,16 @@ test('the on-screen keyboard: the app is sized to the visible viewport, and only
     },
     removeEventListener: vi.fn(),
   }
-  const win = { innerHeight: 800, visualViewport: vv, document } as unknown as Window
+  const win = {
+    innerHeight: 800,
+    scrollX: 0,
+    scrollY: 0,
+    scrollTo: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    visualViewport: vv,
+    document,
+  } as unknown as Window
   const stop = trackKeyboard(win)
   expect(document.documentElement.dataset.keyboard).toBeUndefined()
 
@@ -210,4 +219,124 @@ test('the on-screen keyboard: the app is sized to the visible viewport, and only
   expect(document.documentElement.dataset.keyboard).toBeUndefined()
   stop()
   expect(vv.removeEventListener).toHaveBeenCalled()
+})
+
+function scrolledWindow(scrollY: number) {
+  const vvHandlers: Record<string, () => void> = {}
+  const winHandlers: Record<string, () => void> = {}
+  const vv = {
+    height: 800,
+    offsetTop: 0,
+    scale: 1,
+    addEventListener: (t: string, h: () => void) => {
+      vvHandlers[t] = h
+    },
+    removeEventListener: vi.fn(),
+  }
+  const win = {
+    innerHeight: 800,
+    scrollX: 0,
+    scrollY,
+    scrollTo: vi.fn(),
+    addEventListener: (t: string, h: () => void) => {
+      winHandlers[t] = h
+    },
+    removeEventListener: vi.fn(),
+    visualViewport: vv,
+    document,
+  }
+  return { vv, win, vvHandlers, winHandlers, window: win as unknown as Window }
+}
+
+test('when the keyboard closes the page is scrolled back to the top, so the top bar is not left hidden', () => {
+  const { vv, win, vvHandlers, window: w } = scrolledWindow(0)
+  const stop = trackKeyboard(w)
+
+  Object.assign(vv, { height: 480, offsetTop: 142 })
+  win.scrollY = 142
+  vvHandlers.resize()
+  expect(document.documentElement.dataset.keyboard).toBe('open')
+  expect(win.scrollTo).not.toHaveBeenCalled()
+
+  Object.assign(vv, { height: 800, offsetTop: 0 })
+  vvHandlers.resize()
+  expect(document.documentElement.dataset.keyboard).toBeUndefined()
+  expect(win.scrollTo).toHaveBeenCalledWith(0, 0)
+  stop()
+})
+
+test('a pinch zoom that ends the keyboard state leaves the scroll alone', () => {
+  const { vv, win, vvHandlers, window: w } = scrolledWindow(0)
+  trackKeyboard(w)
+  Object.assign(vv, { height: 480, offsetTop: 100 })
+  win.scrollY = 100
+  vvHandlers.resize()
+  Object.assign(vv, { scale: 2 })
+  vvHandlers.resize()
+  expect(win.scrollTo).not.toHaveBeenCalled()
+})
+
+test('a page that is already at the top is not scrolled again', () => {
+  const { vv, win, vvHandlers, window: w } = scrolledWindow(0)
+  trackKeyboard(w)
+  Object.assign(vv, { height: 480, offsetTop: 0 })
+  vvHandlers.resize()
+  Object.assign(vv, { height: 800 })
+  vvHandlers.resize()
+  expect(win.scrollTo).not.toHaveBeenCalled()
+})
+
+test('turning the device scrolls a scrolled-down page back to the top, and stops listening with the tracker', () => {
+  const { win, winHandlers, window: w } = scrolledWindow(142)
+  const stop = trackKeyboard(w)
+  expect(win.scrollTo).not.toHaveBeenCalled()
+  winHandlers.orientationchange()
+  expect(win.scrollTo).toHaveBeenCalledWith(0, 0)
+  stop()
+  expect(win.removeEventListener).toHaveBeenCalledWith('orientationchange', winHandlers.orientationchange)
+})
+
+test('where screen.orientation exists, its change event is used and the legacy event is not', () => {
+  const { win, winHandlers, window: w } = scrolledWindow(142)
+  const orientationHandlers: Record<string, () => void> = {}
+  const orientation = {
+    addEventListener: (t: string, h: () => void) => {
+      orientationHandlers[t] = h
+    },
+    removeEventListener: vi.fn(),
+  }
+  Object.assign(win, { screen: { orientation } })
+  const stop = trackKeyboard(w)
+  expect(winHandlers.orientationchange).toBeUndefined()
+  expect(win.scrollTo).not.toHaveBeenCalled()
+  orientationHandlers.change()
+  expect(win.scrollTo).toHaveBeenCalledWith(0, 0)
+  stop()
+  expect(orientation.removeEventListener).toHaveBeenCalledWith('change', orientationHandlers.change)
+  expect(win.removeEventListener).not.toHaveBeenCalledWith('orientationchange', expect.anything())
+})
+
+test('a pinch-zoomed page is not scrolled by a turn of the device on either path', () => {
+  const legacy = scrolledWindow(142)
+  trackKeyboard(legacy.window)
+  Object.assign(legacy.vv, { scale: 2 })
+  legacy.winHandlers.orientationchange()
+  expect(legacy.win.scrollTo).not.toHaveBeenCalled()
+
+  const modern = scrolledWindow(142)
+  const handlers: Record<string, () => void> = {}
+  Object.assign(modern.win, {
+    screen: {
+      orientation: {
+        addEventListener: (t: string, h: () => void) => {
+          handlers[t] = h
+        },
+        removeEventListener: vi.fn(),
+      },
+    },
+  })
+  trackKeyboard(modern.window)
+  Object.assign(modern.vv, { scale: 2 })
+  handlers.change()
+  expect(modern.win.scrollTo).not.toHaveBeenCalled()
 })

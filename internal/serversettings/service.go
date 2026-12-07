@@ -191,6 +191,18 @@ func (s *Service) pinnedBy(d Descriptor) string {
 	return ""
 }
 
+func (s *Service) pinnedVia(d Descriptor, pin string) (string, string) {
+	if pin == "" || d.Name != "disable_password_login" || s.host.PinnedBy(d.Flag) != "" {
+		return d.Flag, d.Env
+	}
+	for _, p := range s.descs {
+		if p.Name == "sso_providers" {
+			return p.Flag, p.Env
+		}
+	}
+	return d.Flag, d.Env
+}
+
 func (s *Service) live(d Descriptor) bool { return s.editable(d) && s.pinnedBy(d) == "" }
 
 func (s *Service) open(name string, r row) (string, bool) {
@@ -348,8 +360,9 @@ func (s *Service) render(rows map[string]row, st state) List {
 	out := List{Settings: make([]Setting, 0, len(s.descs))}
 	for _, d := range s.descs {
 		pin := s.pinnedBy(d)
+		flag, env := s.pinnedVia(d, pin)
 		item := Setting{
-			Name: d.Name, Flag: d.Flag, Env: d.Env, Group: d.Group, Secret: d.Secret,
+			Name: d.Name, Flag: flag, Env: env, Group: d.Group, Secret: d.Secret,
 			Editable: s.live(d), RestartRequired: d.RestartRequired, SavedIgnored: st.ignored[d.Name],
 			Guarded: d.Guarded, Source: SourceDefault, HostSource: pin,
 		}

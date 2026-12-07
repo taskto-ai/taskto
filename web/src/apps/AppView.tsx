@@ -200,7 +200,15 @@ export function AppView({
           setSaved(
             wrote
               ? {
-                  text: translate(asking ? 'apps.screen.deleted' : 'apps.screen.saved'),
+                  text: translate(
+                    transportRef.current.simulate
+                      ? asking
+                        ? 'apps.screen.deletedPreview'
+                        : 'apps.screen.savedPreview'
+                      : asking
+                        ? 'apps.screen.deleted'
+                        : 'apps.screen.saved',
+                  ),
                   n: ++savedCount.current,
                 }
               : null,

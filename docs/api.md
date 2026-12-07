@@ -3759,7 +3759,11 @@ saying what is wrong) unless:
   (up to 24) and up to 120 points; a value that is not a number, or is beyond 10^15, is a gap in the
   drawing and a dash in the table. The server's own keys are translated or formatted for the
   viewer: `true` and `false` as yes and no, `other` as "Other", and day, week and month keys as
-  dates. The plot reads left to right in every language. `app_catalog` describes `Chart` and how
+  dates. The value axis of a chart whose numbers are all whole (a count, say) has whole-number ticks
+  only, though not every whole number is a tick (the ticks of a largest value of 7 are 0, 2, 4, 6
+  and 8); an axis from 0 to 1, as for all zeros or a largest value of 1, has the ticks 0 and 1. A
+  chart with any fractional number keeps the scale's ordinary ticks, which can be whole or
+  fractional. The plot reads left to right in every language. `app_catalog` describes `Chart` and how
   to feed it.
 - **Icons**: an `Icon`'s `name` is `{"svgPath": "<path data>"}`, A2UI's own form, and a path is
   the way to give an icon: one SVG path, drawn on a fixed 24 by 24 view box (`0 0 24 24`) and
@@ -6113,14 +6117,16 @@ none: a conversation may use them too. A model of an account carries its `contex
 (tokens) and `reasoning` (true) when the account states them, and neither key otherwise, and a
 listed one its `context_window` when the endpoint gives one; the conversation's model menu shows
 them. The menu lists the ticked models, and only a search also lists the `listed` ones, marked as
-coming from the endpoint (at most 50 per account at a time, with a count of the rest). A person
+coming from the endpoint (at most 50 per account at a time, with a count of the rest); the search
+field appears only when the ticked and listed models together number more than eight, and the web
+app reads this list again each time the menu opens. A person
 gets the `listed` models of the accounts they may use only: the workspace's accounts and their own.
 A model carries `effort` (true) when the conversation's effort setting means something for it,
 and no key otherwise: a model of an account or of the operator's providers that states
 `reasoning` while its provider's `compat` sets `supportsReasoningEffort` to `true`, and the models
-of the Claude Code and Codex CLI workers. The scripted offline model never carries it: it does not
-reason. The Grok Build and OpenCode
-CLI workers have no effort control at their pinned versions, so their models never carry it.
+of the Claude Code, Codex and Grok Build CLI workers. The scripted offline model never carries it: it does not
+reason. The OpenCode
+CLI worker has no effort control at its pinned version, so its models never carry it.
 The conversation's chat box shows its effort chip only for such a model.
 
 ```json
@@ -6433,7 +6439,7 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | Field | |
 |---|---|
 | `name` | the setting's config-file key (`smtp_host`); the name an [audit event](audit.md) uses |
-| `flag`, `env` | the flag and the environment variable, absent for the SMTP password |
+| `flag`, `env` | the flag and the environment variable, absent for the SMTP password; for `disable_password_login` while the host's `sso_providers` pins it (and the switch's own flag and variable are not set), the providers' flag and variable, so the screen names what really pins it |
 | `group` | `email`, `signin`, `limits`, `network` or `host`, the groups of the screen |
 | `value` | what the next start uses, as the config file would write it (`587` for an unset SMTP port, `365` for an unset audit retention, `2GiB` for an unset knowledge file size: the value the server falls back on). A value that is blank with the source `default` means the setting has no fixed value: it is off or unset (no SMTP host, no sign-in providers file), unlimited (the two storage quotas), or found when the server starts (the agent entry point next to the binary, Chromium on `PATH`, the CLI proxy's free loopback port and the URL built from it). A secret is `set` or `not set` and never its value, here or anywhere else |
 | `source` | `host` (a flag, environment variable or config-file line sets it: the host wins and the screen can't change it), `screen` (a value saved on the screen applies), or `default` |
@@ -7782,8 +7788,8 @@ A conversation as the API shows it:
   setting, not a permission: it changes nothing a CLI may run, writes no audit event, and is
   never put in a CLI's environment. For the agent
   runtime it is the reasoning effort sent to a provider that accepts one; for Claude Code it is
-  the CLI's `--effort` and for Codex `-c model_reasoning_effort`, on a local, a container and a
-  paired computer's turn alike. A CLI with no such control (Grok Build, OpenCode) ignores it.
+  the CLI's `--effort`, for Grok Build its `--effort` too and for Codex `-c model_reasoning_effort`, on a local, a container and a
+  paired computer's turn alike. A CLI with no such control (OpenCode) ignores it.
 - `id` is the server's, not the agent runtime's (which the API never shows): a board card
   links a conversation by this `id`, as a string, and only its owner can add the link
   ([Cards](#cards)).

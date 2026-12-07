@@ -51,18 +51,34 @@ func TestATurnWithNoEffortGetsNoEffortFlag(t *testing.T) {
 	}
 }
 
-func TestCLIsWithoutAnEffortControlGetNoFlag(t *testing.T) {
-	for _, cli := range []CLI{Grok, openCode} {
-		if cli.SupportsEffort() {
-			t.Fatalf("%s reports an effort control", cli)
-		}
-		with := turnCommand(effortSpec(cli, EffortHigh, false)).args
-		without := turnCommand(effortSpec(cli, "", false)).args
-		if !slices.Equal(with, without) {
-			t.Fatalf("%s: the effort changed the arguments: %q vs %q", cli, with, without)
+func TestAGrokTurnAsksForTheEffortWithItsOwnFlag(t *testing.T) {
+	for _, resume := range []bool{false, true} {
+		for _, e := range []Effort{EffortLow, EffortMedium, EffortHigh} {
+			args := turnCommand(effortSpec(Grok, e, resume)).args
+			i := slices.Index(args, "--effort")
+			if i < 0 || i+1 >= len(args) || args[i+1] != string(e) {
+				t.Fatalf("resume=%v effort %q: args %q", resume, e, args)
+			}
+			if slices.Contains(args, "--reasoning-effort") || slices.Contains(args, "-c") {
+				t.Fatalf("resume=%v effort %q: another spelling in %q", resume, e, args)
+			}
+			if !slices.Contains(args, "--prompt-file") {
+				t.Fatalf("the prompt is no longer read from its file: %q", args)
+			}
 		}
 	}
-	for _, cli := range []CLI{Claude, Codex} {
+}
+
+func TestOpenCodeHasNoEffortControlAndGetsNoFlag(t *testing.T) {
+	if openCode.SupportsEffort() {
+		t.Fatal("OpenCode reports an effort control")
+	}
+	with := turnCommand(effortSpec(openCode, EffortHigh, false)).args
+	without := turnCommand(effortSpec(openCode, "", false)).args
+	if !slices.Equal(with, without) {
+		t.Fatalf("the effort changed the arguments: %q vs %q", with, without)
+	}
+	for _, cli := range []CLI{Claude, Codex, Grok} {
 		if !cli.SupportsEffort() {
 			t.Fatalf("%s reports no effort control", cli)
 		}

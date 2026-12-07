@@ -57,6 +57,7 @@ func turnCommand(spec TurnSpec) command {
 		if spec.Model != "" {
 			args = append(args, "-m", spec.Model)
 		}
+		args = append(args, effortArgs(Grok, spec.Effort)...)
 		return command{args: args, promptFile: true}
 	}
 }
