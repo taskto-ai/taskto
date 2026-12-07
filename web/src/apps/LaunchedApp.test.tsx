@@ -396,6 +396,23 @@ test('on a phone the ways to open the app elsewhere and the consent are one menu
   expect(calls.some((c) => c.method === 'DELETE' && c.path === `${base}/agent-consent`)).toBe(true)
 })
 
+test('in a short landscape window the ways to open the app elsewhere are one menu too', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(orientation: landscape) and (max-height: 30rem)',
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }))
+  serve()
+  render(<LaunchedApp workspace={1} space={2} app={1} writable />)
+  const heading = await screen.findByRole('heading', { level: 1, name: 'Expenses' })
+  const header = heading.closest('header') as HTMLElement
+  await within(header).findByRole('button', { name: 'More actions' })
+  expect(within(header).queryByRole('button', { name: 'Open in a new window' })).toBeNull()
+  expect(within(header).queryByRole('link', { name: 'Open in a new tab' })).toBeNull()
+  expect(within(header).getByRole('button', { name: 'Records and history' })).toBeTruthy()
+})
+
 test('on a wide screen the header keeps its buttons, each with an icon', async () => {
   phone(false)
   serve()

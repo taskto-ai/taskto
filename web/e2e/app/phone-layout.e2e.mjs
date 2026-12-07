@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict'
+import { addExpense, installExpenseTracker, scenario, setUp } from '../support.mjs'
+
+const meta = {
+  id: 1,
+  workspace_id: 1,
+  title: 'Plans',
+  archived_at: null,
+  created_at: '2026-11-18T10:00:00.000Z',
+  updated_at: '2026-11-18T10:00:00.000Z',
+  cli_permissions: 'ask',
+  origin: null,
+  role: 'owner',
+  owner: { id: 1, name: 'Ana' },
+}
+
+const entry = (id, role, text) => ({
+  id,
+  kind: role === 'user' ? 'pi.user' : 'pi.assistant',
+  model: [{ role, content: role === 'user' ? text : [{ type: 'text', text }] }],
+})
+
+async function mockConversation(page) {
+  await page.route(/\/api\/workspaces\/1\/conversations\/1$/, (route) => route.fulfill({ json: meta }))
+  await page.route(/\/api\/workspaces\/1\/models$/, (route) =>
+    route.fulfill({
+      json: {
+        providers: [
+          { provider: 'script', name: 'Script', scope: 'workspace', models: [{ id: 'Scripted', name: 'Scripted' }] },
+        ],
+      },
+    }),
+  )
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/model$/, (route) =>
+    route.fulfill({ json: { provider: 'script', model_id: 'Scripted' } }),
+  )
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/events$/, (route) => {
+    const value = {
+      type: 'value',
+      value: {
+        entries: [entry(1, 'user', 'Hello'), entry(2, 'assistant', 'Hi there')],
+        docs: { 'pi.live': {} },
+      },
+    }
+    return route.fulfill({
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' },
+      body: `data: ${JSON.stringify(value)}\n\n`,
+    })
+  })
+}
+
+async function openConversation(s, { width, height }) {
+  const { page } = s
+  await setUp(s)
+  await page.setViewportSize({ width, height })
+  await mockConversation(page)
+  await page.goto('/w/1/conversations/1')
+  await page.locator('.ui-chat-send').waitFor()
+  await page.getByRole('button', { name: 'Model' }).waitFor()
+  await page.waitForTimeout(200)
+}
+
+const toolbarRows = (page) =>
+  page.evaluate(() => {
+    const box = document.querySelector('.ui-chat-box').getBoundingClientRect()
+    const buttons = [...document.querySelectorAll('.ui-chat-toolbar button')]
+      .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+      .filter(({ rect }) => rect.width > 0)
+      .sort((a, b) => a.rect.top + a.rect.height / 2 - (b.rect.top + b.rect.height / 2))
+    const rows = []
+    for (const item of buttons) {
+      const center = item.rect.top + item.rect.height / 2
+      const last = rows.at(-1)
+      if (last && Math.abs(center - last.center) < 20) last.items.push(item)
+      else rows.push({ center, items: [item] })
+    }
+    const send = document.querySelector('.ui-chat-send').getBoundingClientRect()
+    const sendRow = rows.find((row) => row.items.some((item) => item.el.classList.contains('ui-chat-send')))
+    return {
+      rows: rows.length,
+      sendRowSize: sendRow.items.length,
+      sendGapToEnd: box.right - send.right,
+      sendInside: send.right <= box.right + 0.5 && send.left >= box.left - 0.5,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }
+  })
+
+for (const width of [320, 360, 393, 412]) {
+  scenario(
+    `the chat box keeps Send at the end of a row with other controls at ${width}px`,
+    async (s) => {
+      await openConversation(s, { width, height: 800 })
+      assert.ok(await s.page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the touch controls are used')
+      const m = await toolbarRows(s.page)
+      assert.ok(m.sendInside, 'Send is inside the chat box')
+      assert.ok(m.sendGapToEnd <= 12, `Send is ${m.sendGapToEnd}px from the end of the chat box`)
+      assert.ok(m.sendRowSize >= 3, `Send shares its row with ${m.sendRowSize - 1} other control(s)`)
+      assert.ok(m.rows <= (width >= 393 ? 1 : 2), `${m.rows} toolbar rows at ${width}px`)
+      assert.equal(m.overflow, 0, 'the page scrolls sideways')
+    },
+    { touch: true, contextOptions: { isMobile: true } },
+  )
+}
+
+scenario('in a short landscape window the chat box is compact and Send stays above the keyboard', async (s) => {
+  const { page } = s
+  await openConversation(s, { width: 844, height: 390 })
+  const compact = await page.evaluate(() => ({
+    box: document.querySelector('.ui-chat-box').getBoundingClientRect().height,
+    transcript: document.querySelector('.ui-chat-transcript').getBoundingClientRect().height,
+  }))
+  assert.ok(compact.box <= 104, `the chat box is ${compact.box}px tall`)
+  assert.ok(compact.transcript >= 150, `the transcript is ${compact.transcript}px tall`)
+  await page.locator('.ui-chat-input').fill('A message while the keyboard is up')
+  await page.evaluate(() => {
+    const root = document.documentElement
+    root.dataset.keyboard = 'open'
+    root.style.setProperty('--tt-viewport-h', '170px')
+    root.style.setProperty('--tt-viewport-top', '0px')
+  })
+  await page.waitForTimeout(200)
+  const open = await page.evaluate(() => ({
+    sendBottom: document.querySelector('.ui-chat-send').getBoundingClientRect().bottom,
+    sendTop: document.querySelector('.ui-chat-send').getBoundingClientRect().top,
+    inputTop: document.querySelector('.ui-chat-input').getBoundingClientRect().top,
+    transcript: document.querySelector('.ui-chat-transcript').getBoundingClientRect().height,
+    head: getComputedStyle(document.querySelector('.ui-chat-head-wrap')).display,
+    bar: getComputedStyle(document.querySelector('.desk-narrow-bar')).display,
+  }))
+  assert.ok(open.sendTop >= 0 && open.sendBottom <= 170, `Send is at ${open.sendTop}–${open.sendBottom}px of 170px`)
+  assert.ok(open.inputTop >= 0, 'the message box is on screen')
+  assert.ok(open.transcript >= 40, `the transcript keeps ${open.transcript}px`)
+  assert.equal(open.head, 'none')
+  assert.equal(open.bar, 'none')
+})
+
+scenario('in a short landscape window an app has one row of header buttons and its records are rows', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await installExpenseTracker({ page, context })
+  for (const [what, amount] of [
+    ['Checked the landscape layout of the records page with a long line of text to see how it wraps', 12],
+    ['Lunch', 20],
+  ])
+    await addExpense(page, { what, amount })
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.waitForTimeout(300)
+  const header = await page.evaluate(() => {
+    const actions = [...document.querySelectorAll('.ui-page-header-actions > *')].filter(
+      (el) => el.getBoundingClientRect().width > 0,
+    )
+    return {
+      count: actions.length,
+      tops: [...new Set(actions.map((el) => Math.round(el.getBoundingClientRect().top / 8)))].length,
+      more: Boolean(document.querySelector('.ui-page-header-actions [aria-label="More actions"]')),
+    }
+  })
+  assert.ok(header.count >= 2, `${header.count} header buttons`)
+  assert.equal(header.tops, 1, 'the header buttons wrap')
+  assert.ok(header.more, 'the extra ways to open the app are in the menu')
+  await page.getByRole('button', { name: 'Records and history' }).click()
+  await page.locator('.ui-rows').waitFor()
+  assert.equal(await page.locator('.ui-table').count(), 0, 'the records are a table')
+  assert.equal(await page.locator('.ui-rows .ui-row').count(), 2)
+})
