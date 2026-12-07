@@ -15,7 +15,7 @@ providers in a file, or the server's operator saves them in the server ([below](
 
 1. On the login screen, or an invite page, the person clicks "Continue with *name*". The web
    app calls `POST /api/sso/{provider}/start`. The server makes a random state, nonce and PKCE
-   verifier, keeps them in memory for 10 minutes, sets a short-lived cookie with the state, and
+   verifier, keeps them in memory for 10 minutes, sets a short-lived cookie of its own for this attempt with the state, and
    answers with the provider's authorization URL, which the web app opens.
 2. The provider signs the person in and redirects the browser to
    `<public_url>/api/sso/{provider}/callback`. The server checks the state against the cookie
@@ -308,12 +308,15 @@ only on the password.
 
 - **The callback is a state-changing `GET`**, the one such route, because the provider's
   redirect is a browser navigation. It is safe because it acts only on a state that is in
-  the browser's own `__Host-taskto_sso` cookie (`HttpOnly`, `SameSite=Lax`) *and* in the
+  the browser's own cookie for that attempt, `__Host-taskto_sso_<id>` (`HttpOnly`,
+  `SameSite=Lax`; the id is the first 8 bytes of the state's SHA-256, in hex) *and* in the
   server's memory, compared in constant time and used once: a forged link finds no matching
   cookie, and a replayed one finds no state. The authorization code is bound to the login by
   PKCE (S256), and the ID token by its nonce. The start is a `POST`, so the CSRF guard covers it.
 - **Pending logins are bounded:** at most 10 000 at a time, held 10 minutes, and 30 starts per
-  client address per 15 minutes.
+  client address per 15 minutes. One browser keeps at most 8 attempts: a start that finds 8 live
+  cookies of its own drops the oldest attempt (its state and its cookie), and clears the cookies
+  of attempts the server no longer holds.
 - **No open redirect.** Where the person returns to is a path on this server: it starts with
   one `/`, and is rejected if it starts with `//` or `/\`, or has a backslash or a control
   character, or is longer than 2048 bytes. Anything else goes to `/`.
@@ -329,9 +332,11 @@ only on the password.
   a fixed category and, when the provider answered, its HTTP status (and a standard OAuth error
   code such as `invalid_grant`), never its response body, `error_description` or other text,
   which could carry anything. The login's redirect never carries it either.
-- **The cookie is never cleared by a callback.** It lives 10 minutes, as long as the state, which
-  works once: a leftover cookie is harmless, and a slow or stale callback (an older sign-in in
-  another tab, or one still waiting on the provider) can't take away the newer sign-in's. A
-  callback to another provider than the login's consumes nothing.
+- **Each attempt has its own cookie.** A start sets a cookie named for its own state, so
+  attempts that share a browser (two tabs, or a start that was abandoned before its answer
+  arrived) never overwrite each other: an abandoned one is only a pending state that expires,
+  and can't make another's callback fail as expired. A callback clears only its own attempt's
+  cookie, and only once it has used up that attempt's state; a callback to another provider
+  than the login's, or one for a state the server doesn't hold, consumes and clears nothing.
 - Calls to the provider (discovery, keys, tokens, UserInfo) use a 15-second timeout. They are
   not covered by the [egress policies](agent-providers.md), which are for model providers.

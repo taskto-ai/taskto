@@ -437,7 +437,7 @@ func TestSSOStateIsBoundToTheBrowserAndWorksOnce(t *testing.T) {
 		b := s.browser()
 		q := s.start(b, "")
 		s.wantFailure(callback(b, q, "another-state"), apierr.CodeSSOExpired)
-		if _, ok := b.cookies[s.svc.ssoCookieName()]; !ok {
+		if _, ok := b.cookies[s.svc.ssoCookieName(q.Get("state"))]; !ok {
 			t.Fatal("the sign-in cookie was cleared by a callback that didn't match")
 		}
 	})
@@ -450,7 +450,7 @@ func TestSSOStateIsBoundToTheBrowserAndWorksOnce(t *testing.T) {
 	t.Run("no cookie", func(t *testing.T) {
 		b := s.browser()
 		q := s.start(b, "")
-		delete(b.cookies, s.svc.ssoCookieName())
+		delete(b.cookies, s.svc.ssoCookieName(q.Get("state")))
 		s.wantFailure(callback(b, q, q.Get("state")), apierr.CodeSSOExpired)
 	})
 	t.Run("no state", func(t *testing.T) {
@@ -467,7 +467,7 @@ func TestSSOStateIsBoundToTheBrowserAndWorksOnce(t *testing.T) {
 	t.Run("replayed", func(t *testing.T) {
 		b := s.browser()
 		q := s.start(b, "")
-		saved := *b.cookies[s.svc.ssoCookieName()]
+		saved := *b.cookies[s.svc.ssoCookieName(q.Get("state"))]
 		s.wantLogin(b, callback(b, q, q.Get("state")), "/", "owner@example.com")
 		b.cookies[saved.Name] = &saved
 		s.wantFailure(callback(b, q, q.Get("state")), apierr.CodeSSOExpired)
@@ -488,8 +488,8 @@ func TestSSOStartAndCallbackAnswers(t *testing.T) {
 	b := s.browser()
 	q := s.start(b, "/x")
 
-	c := b.cookies[s.svc.ssoCookieName()]
-	if c == nil || !strings.HasPrefix(c.Name, "__Host-") || c.Value != q.Get("state") || !c.HttpOnly || !c.Secure ||
+	c := b.cookies[s.svc.ssoCookieName(q.Get("state"))]
+	if c == nil || !strings.HasPrefix(c.Name, "__Host-taskto_sso_") || c.Value != q.Get("state") || !c.HttpOnly || !c.Secure ||
 		c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.Domain != "" {
 		t.Fatalf("sso cookie %+v", c)
 	}
