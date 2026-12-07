@@ -147,6 +147,18 @@ test('saving a title twice in a row sends one request', async () => {
   await waitFor(() => expect(screen.queryByLabelText('Title')).toBeNull())
 })
 
+test('Rename in the menu is unavailable while a title draft is open and keeps the draft', async () => {
+  fakeFetch({ ...MODELS, 'GET /api/workspaces/1/conversations/7': { body: conversation() } })
+  render(view(fakeStreams().factory))
+  fireEvent.click(await screen.findByRole('button', { name: 'Plans' }))
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Launch plan' } })
+  fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+  const rename = await screen.findByRole('menuitem', { name: 'Rename' })
+  expect(rename.getAttribute('aria-disabled')).toBe('true')
+  fireEvent.click(rename)
+  expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Launch plan')
+})
+
 test('a failed rename keeps the field open with the error and can be tried again', async () => {
   let fail = true
   const calls = fakeFetch({

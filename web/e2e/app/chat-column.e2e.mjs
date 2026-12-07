@@ -117,6 +117,48 @@ for (const width of [1500, 1920]) {
   })
 }
 
+for (const title of ['Plans', LONG_TITLE]) {
+  scenario(
+    `the title button's focus ring is not clipped for ${title.length > 10 ? 'a long' : 'a short'} title`,
+    async (s) => {
+      const { page } = s
+      await open(s, { width: 1280, title })
+      const button = page.locator('.ui-chat-title-button')
+      await button.waitFor()
+      await button.focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.className),
+        await button.evaluate((el) => el.className),
+        'the title button takes focus after the back link',
+      )
+      const m = await page.evaluate(() => {
+        const button = document.activeElement
+        const box = button.closest('.ui-chat-title').getBoundingClientRect()
+        const r = button.getBoundingClientRect()
+        const style = getComputedStyle(button)
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+        const heading = getComputedStyle(button.closest('.ui-chat-title'))
+        return {
+          isTitle: button.classList.contains('ui-chat-title-button'),
+          ring,
+          left: r.left - ring - box.left,
+          right: box.right - (r.right + ring),
+          top: r.top - ring - box.top,
+          bottom: box.bottom - (r.bottom + ring),
+          clips: heading.overflowX !== 'visible',
+        }
+      })
+      assert.ok(m.isTitle, 'the title button takes focus after the back link')
+      assert.ok(m.ring >= 4, `the focus ring is ${m.ring}px`)
+      assert.ok(m.clips, 'the title still clips a long title')
+      for (const side of ['left', 'right', 'top', 'bottom'])
+        assert.ok(m[side] >= -0.5, `the focus ring is cut ${-m[side]}px on the ${side} by the title`)
+    },
+  )
+}
+
 for (const width of [320, 390, 1000, 1280]) {
   for (const root of [16, 20]) {
     scenario(`the header is one line at ${width}px with a ${root}px root font`, async (s) => {

@@ -115,6 +115,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font: var(--type-section);
+    padding: calc(var(--line-focus) + var(--line-focus-offset));
+    margin: calc(-1 * (var(--line-focus) + var(--line-focus-offset)));
   }
 
   .ui-chat-title-button {

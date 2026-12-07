@@ -205,7 +205,7 @@ export function ConversationHead({
         {(conversation && !reader) || showBuild || showBrowser ? (
           <MoreMenu>
             {conversation && !reader && (
-              <MenuItem icon="edit" onSelect={startEditing}>
+              <MenuItem icon="edit" disabled={editing} onSelect={startEditing}>
                 {t('conversations.rename')}
               </MenuItem>
             )}
