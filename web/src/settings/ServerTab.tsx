@@ -11,13 +11,13 @@ import { Alert, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
 import { ServerMailTest } from './ServerMailTest'
 import {
+  API_ONLY,
   blankWord,
   CHOICES,
   COMPANIONS,
   groupOf,
   ignoredTogether,
   isSettingName,
-  NEEDS_PREVIEW,
   parseSize,
   SETTING_GROUPS,
   valueKind,
@@ -157,7 +157,7 @@ function SettingRow({
         <Badge tone={SOURCE_TONE[s.source] ?? 'neutral'} className="server-setting-source">
           {sourceText(t, s)}
         </Badge>
-        {s.editable && !NEEDS_PREVIEW.includes(s.name) ? (
+        {s.editable && !API_ONLY.includes(s.name) ? (
           !open && (
             <Button
               ref={edit}

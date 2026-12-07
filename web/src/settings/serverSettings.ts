@@ -135,7 +135,7 @@ export const ignoredTogether = (name: string): string => (name.startsWith('smtp_
 
 export const PHRASE = 'allow private network'
 
-export const NEEDS_PREVIEW: readonly string[] = ['trusted_proxies']
+export const API_ONLY: readonly string[] = ['trusted_proxies', 'disable_password_login']
 
 export const REAUTH_CODES: ReadonlySet<string> = new Set([
   'current_password_required',
