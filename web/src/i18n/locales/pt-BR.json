@@ -3508,7 +3508,7 @@
         "stale": "O que seria removido mudou desde que você olhou. Estes são os números novos.",
         "overTitle": "Diminuir este limite?",
         "overConfirm": "Diminuir e salvar",
-        "overNote": "Nada é removido. O que já passa do novo valor continua, e uma gravação que aumente isso é recusada.",
+        "overNote": "Nada é removido. O que já passa do novo valor continua, e uma gravação que aumente isso é recusada. As pessoas ainda podem apagar, mas as versões anteriores de um documento apagado continuam no histórico.",
         "over": {
           "workspaces": "Espaços de trabalho acima da nova cota: {count} de {of}.",
           "private_spaces": "Espaços privados acima da nova cota: {count} de {of}.",

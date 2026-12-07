@@ -717,7 +717,7 @@ func (s *Store) delete(_ context.Context, sp access.Space, name, base string, by
 		return Result{}, err
 	}
 	var res Result
-	err := s.write(sp, 0, false, func(r *repo) error {
+	err := s.write(sp, -1, false, func(r *repo) error {
 		head, err := r.head()
 		if err != nil {
 			return err
