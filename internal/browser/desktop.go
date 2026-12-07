@@ -40,12 +40,13 @@ var displayVariables = []string{"DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG
 var displaySelectors = []string{"DISPLAY", "WAYLAND_DISPLAY"}
 
 type DesktopHost struct {
-	State    string
-	Chrome   string
-	Path     string
-	Grace    time.Duration
-	Display  func() ([]string, error)
-	Filtered bool
+	State     string
+	StateRoot *os.Root
+	Chrome    string
+	Path      string
+	Grace     time.Duration
+	Display   func() ([]string, error)
+	Filtered  bool
 
 	mu   sync.Mutex
 	held map[Kind]*launch

@@ -19,12 +19,9 @@ func writeCLISettings(t *testing.T, dir, content string, mode os.FileMode) {
 }
 
 func TestCLISettingsMissingMeansDefaults(t *testing.T) {
-	got, err := LoadNodeCLISettings(t.TempDir())
+	got, err := LoadNodeCLISettings(stateRoot(t, t.TempDir()))
 	if err != nil || got != (NodeCLISettings{}) {
 		t.Fatalf("%+v %v", got, err)
-	}
-	if _, err := LoadNodeCLISettings(filepath.Join(t.TempDir(), "missing")); err == nil {
-		t.Fatal("a missing state directory was read as an empty one")
 	}
 }
 
@@ -38,7 +35,7 @@ func TestCLISettingsAreRead(t *testing.T) {
 	} {
 		dir := t.TempDir()
 		writeCLISettings(t, dir, content, 0o600)
-		if got, err := LoadNodeCLISettings(dir); err != nil || got != want {
+		if got, err := LoadNodeCLISettings(stateRoot(t, dir)); err != nil || got != want {
 			t.Errorf("%s: %+v %v", content, got, err)
 		}
 	}
@@ -70,7 +67,7 @@ func TestCLISettingsAreReadStrictly(t *testing.T) {
 	} {
 		dir := t.TempDir()
 		writeCLISettings(t, dir, content, 0o600)
-		if got, err := LoadNodeCLISettings(dir); err == nil {
+		if got, err := LoadNodeCLISettings(stateRoot(t, dir)); err == nil {
 			t.Errorf("%s was read as %+v", name, got)
 		}
 	}
@@ -80,7 +77,7 @@ func TestCLISettingsFileMustBeARegularPrivateFile(t *testing.T) {
 	for _, mode := range []os.FileMode{0o640, 0o604, 0o644, 0o666} {
 		dir := t.TempDir()
 		writeCLISettings(t, dir, `{"allow_unprompted":true}`, mode)
-		if _, err := LoadNodeCLISettings(dir); err == nil {
+		if _, err := LoadNodeCLISettings(stateRoot(t, dir)); err == nil {
 			t.Errorf("mode %o was accepted", mode)
 		}
 	}
@@ -91,7 +88,7 @@ func TestCLISettingsFileMustBeARegularPrivateFile(t *testing.T) {
 	if err := os.Symlink("real.json", filepath.Join(dir, nodeCLISettingsFile)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadNodeCLISettings(dir); err == nil {
+	if _, err := LoadNodeCLISettings(stateRoot(t, dir)); err == nil {
 		t.Error("a link was accepted")
 	}
 }
@@ -99,13 +96,13 @@ func TestCLISettingsFileMustBeARegularPrivateFile(t *testing.T) {
 func TestCLISettingsAreNotTheBrowsers(t *testing.T) {
 	dir := t.TempDir()
 	writeSettings(t, dir, `{"chrome":"/opt/chrome/chrome","allow_lan":true}`, 0o600)
-	got, err := LoadNodeCLISettings(dir)
+	got, err := LoadNodeCLISettings(stateRoot(t, dir))
 	if err != nil || got != (NodeCLISettings{}) {
 		t.Errorf("the browser's file changed the CLI settings: %+v %v", got, err)
 	}
 	dir = t.TempDir()
 	writeCLISettings(t, dir, `{"allow_unprompted":true}`, 0o600)
-	if b, err := LoadNodeBrowserSettings(dir); err != nil || b != (NodeBrowserSettings{}) {
+	if b, err := LoadNodeBrowserSettings(stateRoot(t, dir)); err != nil || b != (NodeBrowserSettings{}) {
 		t.Errorf("the CLI's file changed the browser settings: %+v %v", b, err)
 	}
 }
@@ -116,13 +113,13 @@ func TestCLISettingsFileMustBeOwnedByTheNodesUser(t *testing.T) {
 	}
 	dir := t.TempDir()
 	writeCLISettings(t, dir, `{"allow_unprompted":true}`, 0o600)
-	if got, err := LoadNodeCLISettings(dir); err != nil || !got.AllowUnprompted {
+	if got, err := LoadNodeCLISettings(stateRoot(t, dir)); err != nil || !got.AllowUnprompted {
 		t.Fatalf("the node's own file: %+v %v", got, err)
 	}
 	was := thisUserID
 	t.Cleanup(func() { thisUserID = was })
 	thisUserID = func() int { return os.Getuid() + 1 }
-	if got, err := LoadNodeCLISettings(dir); err == nil {
+	if got, err := LoadNodeCLISettings(stateRoot(t, dir)); err == nil {
 		t.Errorf("a file of another user was read as %+v", got)
 	}
 }

@@ -1290,7 +1290,16 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   `browser.json`), `~/.local/state/taskto/node` (the home is the account database's for the node's
   user, never `$HOME`, which the supervisor's environment does not set; `.local` and `.local/state`
   are real directories of the person that others cannot write, `taskto` and `node` are real
-  directories of the person with mode 0700, none a link). The file is read once at start, strictly:
+  directories of the person with mode 0700, none a link). The state directory is opened once, by
+  descriptor (`nodes.OpenNodeState`): each folder from the home down is opened from the one before
+  it and checked on the opened handle (and found to be the one that was looked at, so a folder
+  swapped between the look and the open is refused), and that one handle is what `browser.json`,
+  `cli.json`, `home-connection.json` and the browser host (`browser.DesktopHost.StateRoot`) read
+  and write through, so a person's own process that swaps a folder above it after the start changes
+  nothing the node reads or writes there (`TestTheOpenedStateStaysTheDirectoryItWasWhenAFolderAboveIsSwapped`,
+  `TestAHostWithAHeldStateIgnoresAFolderSwappedAfterItWasOpened`). What still goes by path:
+  Chrome is started with its profile, home and temporary folder named by path (it opens them
+  itself), and the CLI worker keeps its own folder, `<state>/cli`, opening it by path. The file is read once at start, strictly:
   a regular file of the person's with mode no wider than 0600, no link (a dangling one included),
   at most 4 KiB, valid UTF-8, one object with only `chrome` (an absolute, clean path) and
   `allow_lan` (`true` or `false`), exact key names, no duplicate keys, no `null`, no trailing data.
@@ -1307,7 +1316,12 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   inherited), so Chrome reads end of file and exits with its helpers; on Linux the launched process
   also dies with its parent. The real-Chrome test `TestChromeEndsWhenTheNodeIsKilledWithSIGKILL`
   kills a node running as an unprivileged user with Chrome's sandbox on and requires the recorded
-  process group to have no live member within 10 seconds, twice from the same profile. At the next
+  process group to have no live member within 10 seconds, twice from the same profile. A helper that
+  ignores TERM and outlives Chrome's main process while the node is still reaping it ends with the
+  node as well: the lifetime watcher ignores TERM from the moment it is forked and kills the group
+  when the node's end of the lifetime pipe closes, which `Manager` also does as soon as the leader
+  has exited (`TestAHelperThatIgnoresTermEndsWithTheNodeAfterItsLeaderIsGone`,
+  `TestTheLifetimeWatcherSurvivesTheGroupsTerm`). At the next
   start the record and the sweep of an earlier run (`StopLeftovers`, and the downloads older than
   7 days) run first; a failed sweep is logged and the start refuses by itself.
 - **Every start goes through the filter.** The node's Manager starts the filter before Chrome and
