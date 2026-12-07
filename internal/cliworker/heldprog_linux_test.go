@@ -222,10 +222,10 @@ func TestAProgramThatIsNotTrustedIsNeverOpened(t *testing.T) {
 }
 
 func TestOnlyRootAndTheEffectiveUserOwnATrustedProgramOrFolder(t *testing.T) {
-	me := os.Geteuid() + 7
+	const me = 4242
 	was := trustedUID
 	t.Cleanup(func() { trustedUID = was })
-	trustedUID = func() int { return me }
+	trustedUID = func() int { return int(me) }
 	file := func(uid uint32, mode uint32) *unix.Stat_t {
 		return &unix.Stat_t{Mode: unix.S_IFREG | mode, Uid: uid}
 	}
@@ -237,17 +237,17 @@ func TestOnlyRootAndTheEffectiveUserOwnATrustedProgramOrFolder(t *testing.T) {
 		dir  bool
 		want bool
 	}{
-		"a file of the user":         {file(uint32(me), 0o755), false, true},
+		"a file of the user":         {file(me, 0o755), false, true},
 		"a file of root":             {file(0, 0o755), false, true},
-		"a file of another user":     {file(uint32(me)+1, 0o755), false, false},
-		"a folder of the user":       {dir(uint32(me), 0o755), true, true},
+		"a file of another user":     {file(me+1, 0o755), false, false},
+		"a folder of the user":       {dir(me, 0o755), true, true},
 		"a folder of root":           {dir(0, 0o755), true, true},
-		"a folder of another user":   {dir(uint32(me)+1, 0o755), true, false},
-		"a file others can write":    {file(uint32(me), 0o757), false, false},
-		"a file the group can write": {file(uint32(me), 0o775), false, false},
-		"a file with no execute bit": {file(uint32(me), 0o644), false, false},
-		"a folder as a file":         {dir(uint32(me), 0o755), false, false},
-		"a file as a folder":         {file(uint32(me), 0o755), true, false},
+		"a folder of another user":   {dir(me+1, 0o755), true, false},
+		"a file others can write":    {file(me, 0o757), false, false},
+		"a file the group can write": {file(me, 0o775), false, false},
+		"a file with no execute bit": {file(me, 0o644), false, false},
+		"a folder as a file":         {dir(me, 0o755), false, false},
+		"a file as a folder":         {file(me, 0o755), true, false},
 	} {
 		if got := trustedInfo(tc.st, tc.dir); got != tc.want {
 			t.Errorf("%s: %v, want %v", name, got, tc.want)

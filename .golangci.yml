@@ -45,6 +45,22 @@ linters:
         linters: [gosec]
         text: 'G204'
         source: 'cmd := exec\.CommandContext\(context\.Background\(\), shell\[0\], shell\[1:\]\.\.\.\)'
+      # The CLI helper starts a node's program from the descriptor it opened and checked
+      # (internal/cliworker/heldprog_linux.go): the path is the program's own, absolute and clean
+      # and refused unless it is a trusted file in a trusted folder, or /proc/self/fd/N of the
+      # helper's own descriptor; nothing from a request reaches it unchecked.
+      - path: '^internal/cliworker/heldprog_linux\.go$'
+        linters: [gosec]
+        text: 'G703'
+        source: 'f, err := os\.OpenFile\(p\.descriptorPath\(\)'
+      - path: '^internal/cliworker/heldprog_linux\.go$'
+        linters: [gosec]
+        text: 'G703'
+        source: 'now, err := os\.Stat\(p\.path\)'
+      - path: '^internal/cliworker/heldprog_linux\.go$'
+        linters: [gosec]
+        text: 'G204|G702'
+        source: 'return syscall\.Exec\(target, argv, env\)'
       # The node's link to the gate is one socketpair of a process that only the supervisor started,
       # not a listener: a header timer would end an idle link that waits for a pairing or a backoff,
       # and the gate's 90-second no-frame drop is the link's liveness.
