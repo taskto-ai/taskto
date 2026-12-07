@@ -2130,9 +2130,10 @@ the caller can't read is `404` on every route.
 - **Limits.** A file is at most 2 GiB (`kb_max_file_size`), and a Markdown document at
   most 50 MiB (`kb_large_file_size`): over it, `413`. A space's repository, history
   included, is at most 1 GiB (`kb_max_repo_size`); unversioned files' bytes don't count
-  there. Every change counts: its content plus about 1 KiB for the commit and trees,
-  moves and deletes included. A change that wouldn't fit is `507`, so a full repository
-  is read-only until the limit is raised; deleting doesn't free space, since history
+  there. Every change that adds counts: its content plus about 1 KiB for the commit and
+  trees, moves included. A change that wouldn't fit is `507`, so a full repository
+  takes no new content until the limit is raised or old versions are taken out of
+  history; a delete is always admitted there, but it doesn't free space, since history
   keeps every version. A space's unversioned files are at most 20 GiB together
   (`kb_max_unversioned_size`, `507` over it); deleting or replacing one frees its bytes.
   A `.md` file whose bytes aren't UTF-8 (an upload renamed to `.md`) reads back in
@@ -3757,7 +3758,11 @@ saying what is wrong) unless:
   (up to 24) and up to 120 points; a value that is not a number, or is beyond 10^15, is a gap in the
   drawing and a dash in the table. The server's own keys are translated or formatted for the
   viewer: `true` and `false` as yes and no, `other` as "Other", and day, week and month keys as
-  dates. The plot reads left to right in every language. `app_catalog` describes `Chart` and how
+  dates. The value axis of a chart whose numbers are all whole (a count, say) has whole-number ticks
+  only, though not every whole number is a tick (the ticks of a largest value of 7 are 0, 2, 4, 6
+  and 8); an axis from 0 to 1, as for all zeros or a largest value of 1, has the ticks 0 and 1. A
+  chart with any fractional number keeps the scale's ordinary ticks, which can be whole or
+  fractional. The plot reads left to right in every language. `app_catalog` describes `Chart` and how
   to feed it.
 - **Icons**: an `Icon`'s `name` is `{"svgPath": "<path data>"}`, A2UI's own form, and a path is
   the way to give an icon: one SVG path, drawn on a fixed 24 by 24 view box (`0 0 24 24`) and
@@ -6111,14 +6116,16 @@ none: a conversation may use them too. A model of an account carries its `contex
 (tokens) and `reasoning` (true) when the account states them, and neither key otherwise, and a
 listed one its `context_window` when the endpoint gives one; the conversation's model menu shows
 them. The menu lists the ticked models, and only a search also lists the `listed` ones, marked as
-coming from the endpoint (at most 50 per account at a time, with a count of the rest). A person
+coming from the endpoint (at most 50 per account at a time, with a count of the rest); the search
+field appears only when the ticked and listed models together number more than eight, and the web
+app reads this list again each time the menu opens. A person
 gets the `listed` models of the accounts they may use only: the workspace's accounts and their own.
 A model carries `effort` (true) when the conversation's effort setting means something for it,
 and no key otherwise: a model of an account or of the operator's providers that states
 `reasoning` while its provider's `compat` sets `supportsReasoningEffort` to `true`, and the models
-of the Claude Code and Codex CLI workers. The scripted offline model never carries it: it does not
-reason. The Grok Build and OpenCode
-CLI workers have no effort control at their pinned versions, so their models never carry it.
+of the Claude Code, Codex and Grok Build CLI workers. The scripted offline model never carries it: it does not
+reason. The OpenCode
+CLI worker has no effort control at its pinned version, so its models never carry it.
 The conversation's chat box shows its effort chip only for such a model.
 
 ```json
@@ -6655,8 +6662,8 @@ same value, a clear to a higher default and a setting that isn't counted add not
 `private_spaces` for `storage_quota_user` (a person's private space above it) and `spaces` for
 `kb_max_repo_size` (a space's repository above it) and `kb_max_unversioned_size` (a space's unversioned
 files above it); `count` is how many are over and `of` how many there are on the whole server. Counts
-only, never a name, a path or a size. Lowering removes nothing: what is over stays, and a write that
-adds to it is refused as before ([quotas](quotas.md#what-is-refused)). `kb_max_file_size` and
+only, never a name, a path or a size. Lowering removes nothing: what is over stays, a write that
+adds to it is refused as before and a deletion is still admitted, though it does not shrink git's bytes ([quotas](quotas.md#what-is-refused)). `kb_max_file_size` and
 `kb_large_file_size` are not counted, since a file's size isn't kept per space. `removals` and
 `receipts` have one entry for every retention (`audit_retention`, `app_deleted_retention`,
 `account_deletion_days`) whose effective value the change makes shorter, named in the body or not (`off`
@@ -7752,8 +7759,8 @@ A conversation as the API shows it:
   setting, not a permission: it changes nothing a CLI may run, writes no audit event, and is
   never put in a CLI's environment. For the agent
   runtime it is the reasoning effort sent to a provider that accepts one; for Claude Code it is
-  the CLI's `--effort` and for Codex `-c model_reasoning_effort`, on a local, a container and a
-  paired computer's turn alike. A CLI with no such control (Grok Build, OpenCode) ignores it.
+  the CLI's `--effort`, for Grok Build its `--effort` too and for Codex `-c model_reasoning_effort`, on a local, a container and a
+  paired computer's turn alike. A CLI with no such control (OpenCode) ignores it.
 - `id` is the server's, not the agent runtime's (which the API never shows): a board card
   links a conversation by this `id`, as a string, and only its owner can add the link
   ([Cards](#cards)).

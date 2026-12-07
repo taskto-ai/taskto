@@ -44,7 +44,7 @@ its environment and never as something it may do:
 |---|---|---|
 | Claude Code | `--effort <level>` | `--effort` takes `low`, `medium`, `high`, `xhigh` and `max`; the three are the ones every model that has an effort accepts |
 | Codex | `-c model_reasoning_effort="<level>"`, before `resume` | the config key `model_reasoning_effort` |
-| Grok Build | none | not used: the documented spellings of its flag disagree with each other and an unsupported level fails the turn, so the chip is hidden for it until a version that can be checked is pinned |
+| Grok Build | `--effort <level>` | `--effort` (also spelled `--reasoning-effort`) is in the pinned 1.0.89 binary's own help text and flag table, works headless, and names `none`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`, of which a model accepts the levels its own menu lists; a level the model does not list is refused by the CLI (`unknown effort level`), so the chip offers only the three levels the CLI's documentation names for every reasoning model, and a model whose menu lacks one fails that turn with the CLI's own error |
 | OpenCode | none | its ACP turn has no such argument |
 
 A turn on a paired computer carries the same value in its start request, and the computer runs

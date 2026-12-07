@@ -2,7 +2,7 @@ import { api, forAccount } from '../api'
 import type { InstallInfo } from '../pwa/install'
 import { SessionEnded, sameSession, sessionUser, steps } from '../session'
 
-export type PushState = 'unsupported' | 'ios-install' | 'denied' | 'off' | 'on'
+export type PushState = 'unsupported' | 'unavailable' | 'ios-install' | 'denied' | 'off' | 'on'
 
 const FLAG = 'taskto.push'
 const KEY_PATH = '/api/me/push/key'
@@ -127,13 +127,36 @@ async function registration(): Promise<ServiceWorkerRegistration | undefined> {
   }
 }
 
+const PUSH_STATE_WAIT_MS = 5000
+
+const NO_ANSWER = Symbol('no answer')
+
+async function answeredIn<T>(work: Promise<T>, ms: number): Promise<T | typeof NO_ANSWER> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      work,
+      new Promise<typeof NO_ANSWER>((resolve) => {
+        timer = setTimeout(() => resolve(NO_ANSWER), ms)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function currentSubscription(): Promise<PushSubscription | null | undefined> {
+  const reg = await registration()
+  return reg ? reg.pushManager.getSubscription() : undefined
+}
+
 export async function pushState(install: Pick<InstallInfo, 'platform' | 'installed'>): Promise<PushState> {
   if (install.platform === 'ios' && !install.installed) return 'ios-install'
   if (!pushSupported()) return 'unsupported'
   if (Notification.permission === 'denied') return 'denied'
-  const reg = await registration()
-  if (!reg) return 'unsupported'
-  const sub = await reg.pushManager.getSubscription()
+  const sub = await answeredIn(currentSubscription(), PUSH_STATE_WAIT_MS)
+  if (sub === NO_ANSWER) return 'unavailable'
+  if (sub === undefined) return 'unsupported'
   const flag = read()
   return sub && Notification.permission === 'granted' && flag !== null && !flag.startsWith(TURNING_OFF) ? 'on' : 'off'
 }

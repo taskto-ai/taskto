@@ -127,6 +127,13 @@ func (s *Service) openNodeTurns(ctx context.Context, user, conversation int64) (
 	return out, rows.Err()
 }
 
+func nextAttempt(c choice) int {
+	if c.replaces != nil {
+		return c.replaces.attempt + 1
+	}
+	return 1
+}
+
 func (s *Service) insertNodeTurn(ctx context.Context, p conversations.Principal, c choice, id, boot string) (nodeRow, error) {
 	now := s.clock().UnixMilli()
 	attempt, deadline := 1, now+cliworker.DefaultTurnTimeout.Milliseconds()

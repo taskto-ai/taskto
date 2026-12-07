@@ -221,9 +221,9 @@
         "documentRoute": "Abrir a base de conhecimento"
       },
       "preview": {
-        "title": "Prévia: nada foi salvo",
-        "intro": "Esta ação colocaria em andamento:",
-        "none": "Esta ação não colocaria nada em andamento.",
+        "title": "Só uma prévia: fica nesta prévia, não é salvo",
+        "intro": "Isto também:",
+        "none": "Nada mais aconteceria.",
         "wouldFail": "Falharia para você: {error}"
       },
       "paymentLinkNoAmount": "Valor vindo do registro"
@@ -312,7 +312,7 @@
       "notPublished": "Este app ainda não foi publicado: ele poderá ser aberto quando alguém com permissão para publicá-lo o fizer.",
       "liveNote": "Esta é a versão no ar. Os botões dela alteram dados reais.",
       "queued": "Não foi possível falar com o servidor. Sua alteração foi salva neste dispositivo e será enviada quando a conexão voltar.",
-      "nothingUnpublished": "Não há nada sem publicar: o rascunho é a versão no ar, então este é o app no ar. Os botões dele alteram dados reais."
+      "nothingUnpublished": "Este é o app no ar, e ele não tem alterações sem publicar. Os botões dele alteram dados reais."
     },
     "photos": {
       "label": "Fotos",
@@ -394,6 +394,7 @@
       "privateNote": "Só você pode ver e usar. Você pode compartilhá-lo depois, movendo-o para um espaço compartilhado.",
       "sharedNote": "Quem pode abrir esse espaço poderá usar o app depois de publicado, e só quem tem o papel de publicador no app pode publicá-lo.",
       "noSharedSpaces": "Você não pode alterar nenhum espaço compartilhado, então o app só pode ficar no seu espaço privado.",
+      "noSharedSpaceAtAll": "Ele fica no seu espaço privado.",
       "inThisConversation": "O agente vai criar o app nesta conversa.",
       "backToConversation": "Voltar à conversa",
       "start": "Começar a criar",
@@ -510,7 +511,9 @@
     "screen": {
       "deleteQuestion": "Excluir este registro?",
       "saved": "Salvo.",
-      "deleted": "Excluído."
+      "deleted": "Excluído.",
+      "savedPreview": "Salvo na prévia.",
+      "deletedPreview": "Excluído na prévia."
     },
     "explorer": {
       "back": "Voltar aos registros",
@@ -695,7 +698,7 @@
       "title": "Começar de um modelo",
       "intro": "Um modelo é um app pronto. Instalar um cria um app novo, só seu, no espaço que você escolher, como rascunho: nada fica no ar até você testar e publicar, e ele não traz dados de ninguém.",
       "use": "Usar este modelo",
-      "useNamed": "Usar o modelo {name}",
+      "useNamed": "Usar este modelo: {name}",
       "install": "Instalar como rascunho",
       "nameTaken": "Este espaço já tem um app chamado “{name}”. Instalar cria um segundo com o mesmo nome: dê outro nome se quiser distingui-los.",
       "why": {
@@ -2381,7 +2384,7 @@
         "search": "Pesquisar modelos",
         "noMatch": "Nenhum modelo corresponde.",
         "more": "Mostrando {shown} de {count}: pesquise para filtrar.",
-        "rest": "As conversas oferecem os modelos que você marcar.",
+        "rest": "As conversas oferecem os modelos que você marcar. Com mais de oito modelos no total, os outros modelos listados pelo endpoint podem ser pesquisados no menu de modelos da conversa.",
         "context": "contexto de {tokens}"
       },
       "modelsHint": "Um ID de modelo por linha, como o servidor o chama. Marcar um modelo acima o adiciona aqui.",
@@ -3510,7 +3513,7 @@
         "stale": "O que seria removido mudou desde que você olhou. Estes são os números novos.",
         "overTitle": "Diminuir este limite?",
         "overConfirm": "Diminuir e salvar",
-        "overNote": "Nada é removido. O que já passa do novo valor continua, e uma gravação que aumente isso é recusada.",
+        "overNote": "Nada é removido. O que já passa do novo valor continua, e uma gravação que aumente isso é recusada. As pessoas ainda podem apagar, mas as versões anteriores de um documento apagado continuam no histórico.",
         "over": {
           "workspaces": "Espaços de trabalho acima da nova cota: {count} de {of}.",
           "private_spaces": "Espaços privados acima da nova cota: {count} de {of}.",
@@ -4861,6 +4864,7 @@
       "pushTitle": "Notificações push neste dispositivo",
       "pushIntro": "Opcional. Quando ativadas, este dispositivo é avisado de uma nova notificação mesmo com o taskto.ai fechado. Nada é enviado a ele até você ativar.",
       "unsupported": "Este navegador não consegue receber notificações push aqui. Suas notificações continuam aparecendo na caixa de entrada.",
+      "unavailable": "O serviço de push do navegador não respondeu, então o push não está disponível neste dispositivo agora. Suas notificações continuam aparecendo na caixa de entrada. Recarregue a página para tentar de novo.",
       "iosInstall": "No iPhone e no iPad, as notificações push só funcionam no app instalado. Adicione o taskto.ai à Tela de Início (veja Sobre), abra-o por lá e volte a esta página. Suas notificações aparecem na caixa de entrada de qualquer forma.",
       "denied": "As notificações estão bloqueadas para este site no seu navegador. Para ativar o push, permita notificações para este site nas configurações do navegador e volte aqui. Suas notificações continuam aparecendo na caixa de entrada.",
       "dismissed": "Você não respondeu à pergunta do navegador, então o push continua desativado.",
