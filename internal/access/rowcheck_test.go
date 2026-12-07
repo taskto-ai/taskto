@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 func TestSpaceRowCheckTellsTheSameSpaceFromOneThatTookItsID(t *testing.T) {
@@ -15,7 +16,7 @@ func TestSpaceRowCheckTellsTheSameSpaceFromOneThatTookItsID(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlDB.Exec(`INSERT INTO workspaces (id, name) VALUES (1, 'One'), (2, 'Two')`); err != nil {

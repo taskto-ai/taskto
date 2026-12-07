@@ -12,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/audit/audittest"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/retention"
 )
 
@@ -23,7 +24,7 @@ func open(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	return sqlDB
