@@ -614,37 +614,45 @@ func TestNodeDeadlineCountsFromTheRequestsArrivalNotFromItsBody(t *testing.T) {
 	h := newNode(t, nil)
 	n := newNodeAPI(t, h)
 	h.dirs(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60_000})
+	const ttl = time.Second
 	s := nspec("slowbody", 1, cliworker.Claude, "x")
-	s.TTLMillis = 2000
+	s.TTLMillis = ttl.Milliseconds()
 	body, err := json.Marshal(s)
 	if err != nil {
 		t.Fatal(err)
 	}
 	pr, pw := io.Pipe()
-	req := httptest.NewRequest(http.MethodPost, "/turns", pr)
+	reading := &firstReadBody{r: pr, first: make(chan struct{})}
+	req := httptest.NewRequest(http.MethodPost, "/turns", reading)
 	req.Header.Set("X-Taskto-Identity", cliworker.IdentityForTest(1))
 	rec := httptest.NewRecorder()
-	entered := time.Now()
 	served := make(chan struct{})
 	go func() {
 		n.handler.ServeHTTP(rec, req)
 		close(served)
 	}()
-	time.Sleep(1500 * time.Millisecond)
+	<-reading.first
+	time.Sleep(ttl + 100*time.Millisecond)
 	_, _ = pw.Write(body)
 	_ = pw.Close()
 	<-served
-	if rec.Code != http.StatusOK {
-		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("start: %d %s, want a refusal: the time to live ran out before the body came", rec.Code, rec.Body.String())
 	}
-	turn, err := h.w.NodeTurnOf(nacct(1), "slowbody")
-	if err != nil {
-		t.Fatal(err)
+	if turns, _ := h.w.NodeTurnList(nacct(1)); len(turns) != 0 {
+		t.Fatalf("a turn started whose deadline had passed before its body arrived: %v", turns)
 	}
-	done := last(waitDone(t, turn, 20*time.Second))
-	if took := time.Since(entered); done.Status != cliworker.StatusFailed || took > 2800*time.Millisecond {
-		t.Fatalf("done = %+v after %v, want the deadline 2s after the request arrived", done, took)
-	}
+}
+
+type firstReadBody struct {
+	r     io.Reader
+	once  sync.Once
+	first chan struct{}
+}
+
+func (b *firstReadBody) Read(p []byte) (int, error) {
+	b.once.Do(func() { close(b.first) })
+	return b.r.Read(p)
 }
 
 func TestNodeTurnIgnoresTheContainerWorkersTimeout(t *testing.T) {
