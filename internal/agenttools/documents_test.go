@@ -91,7 +91,7 @@ func TestReadDocOfOfficeFilesComesInPiecesAndSaysWhenTruncated(t *testing.T) {
 	if pieces < 8 || !strings.HasPrefix(read.String(), "Paragraph 1 of") {
 		t.Fatalf("%d pieces", pieces)
 	}
-	if last["truncated"] != true || !strings.HasPrefix(last["reached"].(string), "paragraph ") || !strings.Contains(read.String(), "[Truncated: the output limit of 1048576 characters.") {
+	if last["truncated"] != true || !strings.HasPrefix(last["reached"].(string), "paragraph ") || !strings.Contains(read.String(), "[Truncated: the output limit of 1048576 bytes.") {
 		t.Fatalf("last piece: %v", last)
 	}
 	if read.Len() > 1<<20+400 {

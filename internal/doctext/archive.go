@@ -56,9 +56,10 @@ func (l *limitedReader) Read(p []byte) (int, error) {
 }
 
 type archive struct {
-	files map[string]*zip.File
-	b     *budget
-	lim   Limits
+	files   map[string]*zip.File
+	b       *budget
+	lim     Limits
+	clipped bool
 }
 
 func openArchive(ctx context.Context, r io.ReaderAt, size int64, lim Limits) (*archive, error) {
@@ -70,6 +71,9 @@ func openArchive(ctx context.Context, r io.ReaderAt, size int64, lim Limits) (*a
 		return nil, err
 	}
 	zr, err := zip.NewReader(r, size)
+	if cerr := ctx.Err(); cerr != nil {
+		return nil, cerr
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: it is not an Office Open XML file (an encrypted or older-format file can't be read)", ErrCorrupt)
 	}
@@ -135,6 +139,9 @@ func (a *archive) open(name string) (io.ReadCloser, error) {
 		return nil, fmt.Errorf("%w: %s is missing", ErrCorrupt, name)
 	}
 	rc, err := f.Open()
+	if cerr := a.b.ctx.Err(); cerr != nil {
+		return nil, cerr
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s can't be opened", ErrCorrupt, name)
 	}
@@ -144,6 +151,7 @@ func (a *archive) open(name string) (io.ReadCloser, error) {
 type walker struct {
 	d     *xml.Decoder
 	depth int
+	a     *archive
 }
 
 func (a *archive) walk(name string, handle func(w *walker, t xml.Token) (bool, error)) error {
@@ -154,7 +162,7 @@ func (a *archive) walk(name string, handle func(w *walker, t xml.Token) (bool, e
 	defer rc.Close()
 	d := xml.NewDecoder(rc)
 	d.Strict = false
-	w := &walker{d: d}
+	w := &walker{d: d, a: a}
 	for {
 		t, err := w.next()
 		if err != nil {
@@ -217,8 +225,14 @@ func (w *walker) text(limit int) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if c, ok := t.(xml.CharData); ok && b.Len() < limit {
-			b.Write(clampRunes(c, limit-b.Len()))
+		if c, ok := t.(xml.CharData); ok && len(c) > 0 {
+			room := limit - b.Len()
+			if len(c) > room {
+				w.a.clipped = true
+			}
+			if room > 0 {
+				b.Write(clampRunes(c, room))
+			}
 		}
 	}
 	return b.String(), nil

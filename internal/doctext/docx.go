@@ -27,6 +27,20 @@ type textBlocks struct {
 	count      int
 	track      bool
 	skipEmpty  bool
+	inRowProps bool
+	rowDeleted bool
+}
+
+func (b *textBlocks) flush() {
+	text := b.para.String()
+	if b.paraDepth == 0 || strings.TrimSpace(text) == "" {
+		return
+	}
+	if b.tableDepth > 0 {
+		b.s.add(strings.Join(append(b.row, strings.Join(append(b.cell, strings.TrimSpace(text)), " ")), "\t") + "\n")
+		return
+	}
+	b.s.add(text + "\n")
 }
 
 func (b *textBlocks) reach() {
@@ -86,6 +100,10 @@ func (b *textBlocks) endRow() bool {
 	}
 	line := strings.Join(b.row, "\t")
 	b.row = b.row[:0]
+	if b.rowDeleted {
+		b.rowDeleted = false
+		return true
+	}
 	b.reach()
 	return b.s.add(line + "\n")
 }
@@ -102,8 +120,14 @@ func readDocx(a *archive, s *sink) error {
 		switch t := t.(type) {
 		case xml.StartElement:
 			switch t.Name.Local {
-			case "Fallback":
+			case "Fallback", "moveFrom":
 				return true, w.skip()
+			case "trPr":
+				b.inRowProps = true
+			case "del":
+				if b.inRowProps && b.tableDepth == 1 {
+					b.rowDeleted = true
+				}
 			case "p":
 				b.startParagraph()
 			case "t":
@@ -127,6 +151,8 @@ func readDocx(a *archive, s *sink) error {
 				return b.endParagraph(), nil
 			case "tc":
 				b.endCell()
+			case "trPr":
+				b.inRowProps = false
 			case "tr":
 				ok := b.endRow()
 				return ok, nil
@@ -136,5 +162,8 @@ func readDocx(a *archive, s *sink) error {
 		}
 		return true, nil
 	})
+	if errors.Is(err, errBudget) {
+		b.flush()
+	}
 	return s.finish(err)
 }

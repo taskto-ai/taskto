@@ -72,6 +72,9 @@ func Extract(ctx context.Context, name string, r io.ReaderAt, size int64, lim Li
 	if err != nil {
 		return Result{}, err
 	}
+	if a != nil && a.clipped {
+		s.note(fmt.Sprintf("a piece of text over %d bytes was cut", maxCellText))
+	}
 	res := Result{Format: format, Text: s.b.String(), Truncated: s.truncated, Reached: s.reached}
 	if s.truncated {
 		res.Text += s.marker()
@@ -104,7 +107,7 @@ func (s *sink) add(text string) bool {
 	s.b.WriteString(text[:n])
 	s.full = true
 	s.truncated = true
-	s.notes = append(s.notes, fmt.Sprintf("the output limit of %d characters", s.max))
+	s.notes = append(s.notes, fmt.Sprintf("the output limit of %d bytes", s.max))
 	return false
 }
 

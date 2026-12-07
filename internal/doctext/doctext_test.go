@@ -94,7 +94,7 @@ func TestOutputIsTruncatedWithAMarkerNamingWhereItStopped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Truncated || !strings.Contains(res.Text, "[Truncated: the output limit of 301 characters.") || !strings.Contains(res.Text, "Reached paragraph") {
+	if !res.Truncated || !strings.Contains(res.Text, "[Truncated: the output limit of 301 bytes.") || !strings.Contains(res.Text, "Reached paragraph") {
 		t.Fatalf("got %q", res.Text)
 	}
 	body2 := strings.Index(res.Text, "\n\n[Truncated")
@@ -239,7 +239,51 @@ func TestAStrayParagraphEndDoesNotRepeatText(t *testing.T) {
 
 func TestOneHugeTextNodeIsCut(t *testing.T) {
 	res := mustExtract(t, "huge.docx", docxFile(t, `<w:p><w:r><w:t>`+strings.Repeat("é", 3<<20)+`</w:t></w:r></w:p>`))
-	if len(res.Text) > maxCellText+4 || !utf8.ValidString(res.Text) {
-		t.Fatalf("%d bytes, valid %v", len(res.Text), utf8.ValidString(res.Text))
+	if len(res.Text) > maxCellText+200 || !utf8.ValidString(res.Text) || !res.Truncated || !strings.Contains(res.Text, "a piece of text over 32768 bytes was cut") {
+		t.Fatalf("%d bytes, valid %v, truncated %v", len(res.Text), utf8.ValidString(res.Text), res.Truncated)
+	}
+}
+
+func TestTrackedMovesAndDeletedRowsAreLeftOut(t *testing.T) {
+	body := `<w:p><w:moveFrom><w:r><w:t>moved away</w:t></w:r></w:moveFrom><w:moveTo><w:r><w:t>moved here</w:t></w:r></w:moveTo></w:p>` +
+		`<w:tbl><w:tr><w:trPr><w:del w:id="1"/></w:trPr><w:tc><w:p><w:r><w:t>removed row</w:t></w:r></w:p></w:tc></w:tr>` +
+		`<w:tr><w:tc><w:p><w:r><w:t>kept row</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`
+	res := mustExtract(t, "tracked.docx", docxFile(t, body))
+	if res.Text != "moved here\nkept row\n" {
+		t.Fatalf("got %q", res.Text)
+	}
+}
+
+func TestTextBufferedWhenTheSizeLimitEndsTheReadIsKept(t *testing.T) {
+	body := `<w:p>` + strings.Repeat(`<w:r><w:t>word </w:t></w:r>`, 20000) + `</w:p>`
+	lim := DefaultLimits()
+	lim.MaxPartBytes = 20000
+	res, err := extract(t, "long.docx", docxFile(t, body), lim)
+	if err != nil || !res.Truncated || !strings.HasPrefix(res.Text, "word word word") || !strings.Contains(res.Text, "the size limit for reading this file") {
+		t.Fatalf("%.80q %v", res.Text, err)
+	}
+}
+
+type cancelAfter struct {
+	r      io.ReaderAt
+	cancel context.CancelFunc
+	calls  int
+}
+
+func (c *cancelAfter) ReadAt(p []byte, off int64) (int, error) {
+	c.calls++
+	n, err := c.r.ReadAt(p, off)
+	if c.calls == 1 {
+		c.cancel()
+	}
+	return n, err
+}
+
+func TestAContextEndedWhileOpeningTheZipIsNotReportedAsADamagedFile(t *testing.T) {
+	data := docxFile(t, `<w:p><w:r><w:t>x</w:t></w:r></w:p>`)
+	ctx, cancel := context.WithCancel(context.Background())
+	_, err := Extract(ctx, "a.docx", &cancelAfter{r: bytes.NewReader(data), cancel: cancel}, int64(len(data)), DefaultLimits())
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
 	}
 }

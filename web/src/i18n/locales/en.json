@@ -4341,7 +4341,7 @@
       "hidden": "Note · the agent doesn’t see this"
     },
     "attach": {
-      "label": "Attach files. The agent opens text and Markdown files and the text of Word files; other files are saved in your private space and the agent can list them.",
+      "label": "Attach files. The agent opens text and Markdown files and the text of Word (.docx) files; other files are saved in your private space and the agent can list them.",
       "ownerOnly": "Only the conversation's owner can attach files.",
       "shared": "Files can't be attached to a conversation that other people can read.",
       "unavailable": "Your private space can't be reached, so files can't be attached. Reload and try again.",
