@@ -475,7 +475,7 @@ the payer sees a blank page), and `POST /hooks/*` once webhooks are used.
 | `smtp_egress` | `-smtp-egress`, `TASKTO_SMTP_EGRESS` | Where the connection may go: `any` (the default), `public`, or a comma-separated list of `public`, hosts, addresses and CIDR prefixes, as for [provider accounts](#where-provider-accounts-may-connect). Every connection is checked after name resolution. An internal relay on a private address needs it listed here, or `any`. |
 | `integration_egress` | `-integration-egress`, `TASKTO_INTEGRATION_EGRESS` | Where calls to [integrations](integrations.md)' providers may go: `public` (the default, and what an empty value means: every connection's address is checked after name resolution, so loopback, private, link-local and metadata addresses are refused), `any`, or a list as for [provider accounts](#where-provider-accounts-may-connect). Don't list a provider's name: a listed name is trusted wherever it resolves, which switches the address check off, and each adapter already pins its own hosts. A restricted policy ignores the environment's proxy, so a server that reaches the internet only through a mandatory proxy needs `any`. |
 | `managed_oauth_url` | `-managed-oauth-url`, `TASKTO_MANAGED_OAUTH_URL` | The `https` origin of a TaskTo managed Google sign-in broker, with no credentials, path, query or fragment, and a TCP port from 1 to 65535 if it names one. Empty, the default, means off: members connect Google Drive only through the workspace's own OAuth client, and no managed route exists. When set, members can connect through the broker ([integrations](integrations.md#managed-google-sign-in)), and the broker is called through the integration egress policy, with the credential the operator sets for it ([managed sign-in credential](api.md#managed-sign-in-credential)). A value that is not an `https` origin, or whose port is out of range, stops the server at startup. |
-| `app_gallery_url` | `-app-gallery-url`, `TASKTO_APP_GALLERY_URL` | The `https` address of a signed [app gallery](gallery.md)'s catalog (the directory that holds `catalog.json`), with no credentials, query or fragment. Empty, the default, means no gallery. There is no built-in gallery: the operator opts in. Needs `app_gallery_key`, or the server stops at startup. |
+| `app_gallery_url` | `-app-gallery-url`, `TASKTO_APP_GALLERY_URL` | The `https` address of a signed [app gallery](gallery.md)'s catalog (the directory that holds `catalog.json`), with no credentials, query or fragment, at most 2048 characters. Empty, the default, means no gallery. There is no built-in gallery: the operator opts in. Needs `app_gallery_key`, or the server stops at startup. |
 | `app_gallery_key` | `-app-gallery-key`, `TASKTO_APP_GALLERY_KEY` | The base64 Ed25519 public key (32 bytes) the catalog is signed with; two, comma-separated, while the gallery changes its key. A catalog signed by no listed key is refused and the one already stored stays. Needs `app_gallery_url`. |
 | `app_gallery_egress` | `-app-gallery-egress`, `TASKTO_APP_GALLERY_EGRESS` | Where the gallery's fetches may go: `public` (the default, and what an empty value means), `any`, or a list as for [provider accounts](#where-provider-accounts-may-connect). Redirects are never followed. Needs `app_gallery_url`. |
 | `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Settings → About, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
@@ -821,7 +821,7 @@ who, which setting and, for a setting whose values are numbers, sizes or words o
 the value before and after; for text a person types and for a secret, only that it changed.
 
 **The network group is guarded.** `trusted_proxies`, `provider_egress_workspace`,
-`provider_egress_personal` and `integration_egress` can be changed from the screen by the operator
+`provider_egress_personal`, `integration_egress` and the three `app_gallery_*` settings can be changed from the screen by the operator
 only, and each change asks for the operator's own password (and second-step code) again, checked in
 the write itself, so a left-open browser can't change them. An operator with no password (a provider-only
 account) can't change them yet; the host's flags stay the way. They apply after a restart. The host
@@ -833,8 +833,22 @@ accounts and integrations can reach the host's private network, so the server as
 the login limits, so a preview route tells the operator what address the server would read for the current request,
 and the server checks that same address again when it saves, and trusting an address the list did not
 cover needs the phrase `trust these addresses`. If a later start finds the saved values don't pass
-the checks together, the saved network restrictions that pass on their own still apply, so an unrelated
-bad value never turns provider egress back to `any`.
+the checks together, the saved network restrictions that pass on their own still apply (the gallery's three
+settings together, since each needs the others), so an unrelated bad value never turns provider egress back
+to `any`.
+
+**The app gallery is checked before it is saved.** Changing `app_gallery_url`, `app_gallery_key` or
+`app_gallery_egress` makes the server fetch the new gallery's catalog and check it as a refresh does (its
+signature, expiry, format, every app and skill file), through the egress policy being saved, after the
+password and every other check and before anything is written. A catalog that doesn't verify refuses the
+change, and the stored catalog and the running gallery stay. The server also won't go back to an older
+catalog of the same gallery: a new key, another egress policy or turning the gallery off and on again keep
+the floor the stored catalog set, and only a different gallery address may start lower. The change applies
+after a restart: until then the old gallery's apps and skills stay listed, and the first refresh after the
+restart replaces them together with the new gallery's, which must not be older than the catalog that was
+checked. A gallery that the host sets with a flag, a variable or the config file stays as the host set it,
+and a saved change the host's pins no longer allow at a start is dropped without effect. To turn the gallery
+off, clear the address, the keys and the policy together.
 
 **Single sign-on providers can be saved by the operator too**, through the API for now, as sealed rows of their own, by the same guarded
 gate ([sso.md](sso.md#providers-saved-by-the-operator)). A host that names a providers file (`sso_providers`, even

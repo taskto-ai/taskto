@@ -1482,6 +1482,7 @@
     "server_setting_pinned": "O host define este valor (uma opção, uma variável de ambiente ou o arquivo de configuração), então a tela não pode alterá-lo.",
     "server_setting_invalid": "Esse valor não é aceito: o servidor não iniciaria com ele. Nada foi salvo.",
     "server_setting_confirmation": "Esta alteração precisa da confirmação que a tela pede: a frase a digitar ou o endereço que o servidor leria. Nada foi salvo.",
+    "server_setting_gallery_unverified": "O catálogo da galeria não passou na verificação (não foi possível buscá-lo, a assinatura, a validade, o formato ou um app ou uma skill falhou, ou ele é mais antigo que o que este servidor já aceita dessa galeria), ou as configurações mudaram durante a verificação. Nada foi salvo.",
     "server_setting_confirmation_required": "Esta alteração encurta por quanto tempo os registros são mantidos, então precisa da prévia que a tela mostra antes. O que seria removido mudou ou a prévia está desatualizada: veja de novo. Nada foi salvo.",
     "integration_connection_not_found": "Esta conexão não existe.",
     "files_not_connected": "Conecte sua conta do Google Drive primeiro.",

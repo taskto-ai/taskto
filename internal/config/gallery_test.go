@@ -47,6 +47,8 @@ func TestAGalleryNeedsItsURLAndKeyTogether(t *testing.T) {
 			"TASKTO_APP_GALLERY_KEY": base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 31))},
 		"three keys": {"TASKTO_APP_GALLERY_URL": "https://gallery.example.org",
 			"TASKTO_APP_GALLERY_KEY": strings.Join([]string{galleryKey(t), galleryKey(t), galleryKey(t)}, ",")},
+		"an address longer than the staged one":             {"TASKTO_APP_GALLERY_URL": "https://gallery.example.org/" + strings.Repeat("a", MaxAppGalleryURLLength), "TASKTO_APP_GALLERY_KEY": key},
+		"an address that grows past the limit once escaped": {"TASKTO_APP_GALLERY_URL": "https://gallery.example.org/" + strings.Repeat("a ", MaxAppGalleryURLLength/3), "TASKTO_APP_GALLERY_KEY": key},
 		"a bad egress": {"TASKTO_APP_GALLERY_URL": "https://gallery.example.org", "TASKTO_APP_GALLERY_KEY": key, "TASKTO_APP_GALLERY_EGRESS": "nonsense!"},
 	} {
 		if _, err := Load(nil, env(vars), io.Discard); err == nil {

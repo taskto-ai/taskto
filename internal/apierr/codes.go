@@ -443,6 +443,7 @@ const (
 	CodeServerSettingInvalid              Code = "server_setting_invalid"
 	CodeServerSettingConfirmation         Code = "server_setting_confirmation"
 	CodeServerSettingConfirmationRequired Code = "server_setting_confirmation_required"
+	CodeServerSettingGalleryUnverified    Code = "server_setting_gallery_unverified"
 	CodeFilesNotConnected                 Code = "files_not_connected"
 	CodeFilesItemNotFound                 Code = "files_item_not_found"
 	CodeFilesTooLarge                     Code = "files_too_large"

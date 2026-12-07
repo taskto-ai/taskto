@@ -7,6 +7,7 @@ import (
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/gallery"
 )
 
 const (
@@ -18,10 +19,16 @@ const (
 	ForwardedUnusable = "unusable"
 )
 
+type Probed struct {
+	Triple   gallery.Triple
+	Verified gallery.Verified
+}
+
 type Proof struct {
 	Confirm        string
 	ConfirmAddress string
 	Request        *http.Request
+	Probed         *Probed
 	Receipts       []Receipt
 }
 
@@ -46,7 +53,7 @@ func (s *Service) confirm(d Descriptor, before, after config.Config, proof *Proo
 
 func isEgress(d Descriptor) bool {
 	switch d.Name {
-	case "provider_egress_workspace", "provider_egress_personal", "integration_egress":
+	case "provider_egress_workspace", "provider_egress_personal", "integration_egress", "app_gallery_egress":
 		return true
 	}
 	return false
@@ -56,6 +63,8 @@ func egressOf(d Descriptor, c config.Config) egress.Policy {
 	switch d.Name {
 	case "integration_egress":
 		return c.IntegrationEgressPolicy()
+	case "app_gallery_egress":
+		return c.AppGalleryEgressPolicy()
 	}
 	value, _ := c.Value(d.Flag)
 	p, _ := egress.Parse(value)
