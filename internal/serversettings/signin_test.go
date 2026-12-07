@@ -2,6 +2,7 @@ package serversettings
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"testing"
@@ -340,6 +341,38 @@ func TestAHostThatNamesTheProvidersOwnsThePasswordSwitchToo(t *testing.T) {
 	s := w.service(host(t, append([]string{"-sso-providers", "/etc/taskto/sso.json", "-disable-password-login"}, withPublicURL...), nil))
 	_, err := w.proven(s, w.op, Proof{}, Clear("disable_password_login"))
 	refusal(t, err, KindPinned, "")
+}
+
+func TestThePasswordSwitchNamesWhatPinsItWhetherTheSwitchOrTheProviders(t *testing.T) {
+	for name, tt := range map[string]struct {
+		args     []string
+		vars     map[string]string
+		flag     string
+		variable string
+		source   string
+	}{
+		"its own flag":            {[]string{"-sso-providers", "/etc/taskto/sso.json", "-disable-password-login"}, nil, "disable-password-login", "TASKTO_DISABLE_PASSWORD_LOGIN", "flag"},
+		"its own variable":        {[]string{"-sso-providers", "/etc/taskto/sso.json"}, map[string]string{"TASKTO_DISABLE_PASSWORD_LOGIN": "true"}, "disable-password-login", "TASKTO_DISABLE_PASSWORD_LOGIN", "env"},
+		"the providers' flag":     {[]string{"-sso-providers", "/etc/taskto/sso.json"}, nil, "sso-providers", "TASKTO_SSO_PROVIDERS", "flag"},
+		"the providers' empty":    {[]string{"-sso-providers="}, nil, "sso-providers", "TASKTO_SSO_PROVIDERS", "flag"},
+		"the providers' variable": {nil, map[string]string{"TASKTO_SSO_PROVIDERS": "/etc/taskto/sso.json"}, "sso-providers", "TASKTO_SSO_PROVIDERS", "env"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			env := map[string]string{"TASKTO_PUBLIC_URL": "https://taskto.example.com"}
+			maps.Copy(env, tt.vars)
+			s := w.service(host(t, tt.args, env))
+			got := find(t, s, "disable_password_login")
+			if got.Source != SourceHost || got.HostSource != tt.source || got.Flag != tt.flag || got.Env != tt.variable || got.Editable {
+				t.Fatalf("%+v", got)
+			}
+		})
+	}
+	w := newWorld(t)
+	s := w.service(host(t, withPublicURL, nil))
+	if got := find(t, s, "disable_password_login"); got.Source == SourceHost || got.Flag != "disable-password-login" || got.Env != "TASKTO_DISABLE_PASSWORD_LOGIN" {
+		t.Fatalf("an unpinned switch: %+v", got)
+	}
 }
 
 func TestASavedSwitchSurvivesAnUnrelatedBadValueOnlyWhileAProviderIsUsable(t *testing.T) {

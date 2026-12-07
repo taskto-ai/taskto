@@ -204,14 +204,11 @@ test('a list that can not be read saves nothing and says why', async () => {
 const submit = (r: HTMLElement) => fireEvent.submit(r.querySelector('form') as HTMLFormElement)
 
 test('a second press while the list loads makes one read and one save', async () => {
-  let release: (v: { body: unknown }) => void = () => {}
+  const list = held({ body: providerList() })
   const { row: r } = await open(passwordSetting())
   const calls = fakeFetch({
     [get]: { body: { settings: [passwordSetting()] } },
-    [providersGet]: () =>
-      new Promise((done) => {
-        release = done
-      }),
+    [providersGet]: list.reply,
     [patch]: saved(),
   })
   edit(r)
@@ -221,7 +218,7 @@ test('a second press while the list loads makes one read and one save', async ()
     submit(r)
     submit(r)
   })
-  await act(async () => release({ body: providerList() }))
+  await act(async () => list.release({ body: providerList() }))
   const dialog = await screen.findByRole('alertdialog')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Turn passwords off' }))
   await screen.findByText('Saved. It takes effect after the server restarts.')
@@ -232,7 +229,7 @@ test('a second press while the list loads makes one read and one save', async ()
         calls.findIndex((c) => c.method === 'PATCH'),
       ),
     ),
-  ).toBe(1)
+  ).toBe(2)
   expect(patches(calls)).toHaveLength(1)
 })
 
@@ -362,7 +359,7 @@ test('a wrong password is shown at the prompt, with no sign-in button', async ()
 
 test('a switch the host owns is read-only, with its source and why', async () => {
   const { calls, row: r } = await open(
-    passwordSetting({ value: 'true', source: 'host', host_source: 'file', editable: false }),
+    passwordSetting({ value: 'true', source: 'host', editable: false }),
     {},
     providerList({ pinned_by: 'file' }),
   )
@@ -417,12 +414,16 @@ test('the second-step code is sent with the password', async () => {
   ])
 })
 
-const held = () => {
+const held = (rest?: { body?: unknown; status?: number }) => {
   let release: (v: { body?: unknown; status?: number }) => void = () => {}
-  const reply = () =>
-    new Promise<{ body?: unknown; status?: number }>((done) => {
+  let first = true
+  const reply = () => {
+    if (!first && rest) return Promise.resolve(rest)
+    first = false
+    return new Promise<{ body?: unknown; status?: number }>((done) => {
       release = done
     })
+  }
   return { reply, release: (v: { body?: unknown; status?: number }) => release(v) }
 }
 
@@ -546,7 +547,7 @@ test('a provider sign-in started after the same account signed in again still le
 })
 
 test('a password typed while the provider list loads is the one that is sent', async () => {
-  const list = held()
+  const list = held({ body: providerList() })
   const calls = fakeFetch({ [providersGet]: list.reply, [patch]: saved() })
   mountSwitch(passwordSetting())
   typeAndSave()
@@ -567,4 +568,248 @@ test('cancelling the confirmation keeps what was typed', async () => {
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect((screen.getByLabelText('Your password') as HTMLInputElement).value).toBe('pass-one')
+})
+
+test.each([
+  [
+    'its own flag',
+    { host_source: 'flag', flag: 'disable-password-login' },
+    'Set on the host with -disable-password-login',
+  ],
+  [
+    'its own variable',
+    { host_source: 'env', env: 'TASKTO_DISABLE_PASSWORD_LOGIN' },
+    'Set on the host with TASKTO_DISABLE_PASSWORD_LOGIN',
+  ],
+  ['the providers flag', { host_source: 'flag', flag: 'sso-providers' }, 'Set on the host with -sso-providers'],
+  [
+    'the providers variable',
+    { host_source: 'env', env: 'TASKTO_SSO_PROVIDERS' },
+    'Set on the host with TASKTO_SSO_PROVIDERS',
+  ],
+  [
+    'the providers in the config file',
+    { host_source: 'file', flag: 'sso-providers' },
+    'Set on the host in the config file as sso_providers',
+  ],
+  ['a host that names no flag', { host_source: 'host' }, 'Set on the host'],
+])('the badge of a switch the host owns names %s', async (_name, source, text) => {
+  const { row: r } = await open(passwordSetting({ value: 'true', source: 'host', editable: false, ...source }))
+  expect(within(r).getByText(text)).toBeTruthy()
+})
+
+const lists = (...counts: number[]) => {
+  const answers = [counts[0], ...counts]
+  let at = 0
+  return () => ({ body: providerList({ password_only_members: answers[Math.min(at++, answers.length - 1)] }) })
+}
+
+const dialogText = () =>
+  within(screen.getByRole('alertdialog')).getByText(/have a password and no provider linked|has a password/).textContent
+
+test('a member re-enabled while the confirmation is open asks again with the new count before anything is sent', async () => {
+  const { calls, row: r } = await open(passwordSetting(), { [patch]: saved(), [providersGet]: lists(3, 4, 4) })
+  edit(r)
+  flip(r)
+  typePassword(r, 'pass-one')
+  save(r)
+  await screen.findByRole('alertdialog')
+  expect(dialogText()).toMatch(/^3 members/)
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Turn passwords off' }))
+  await waitFor(() => expect(dialogText()).toMatch(/^4 members/))
+  expect(patches(calls)).toEqual([])
+  expect(asked.count).toBe(2)
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Turn passwords off' }))
+  await screen.findByText('Saved. It takes effect after the server restarts.')
+  expect(patches(calls)).toHaveLength(1)
+  expect(asked.count).toBe(2)
+})
+
+test('a count that is the same after the accept sends at once with one question', async () => {
+  const { calls, row: r } = await open(passwordSetting(), { [patch]: saved(), [providersGet]: lists(3, 3) })
+  edit(r)
+  flip(r)
+  typePassword(r, 'pass-one')
+  save(r)
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn passwords off' }))
+  await screen.findByText('Saved. It takes effect after the server restarts.')
+  expect(asked.count).toBe(1)
+  expect(patches(calls)).toHaveLength(1)
+})
+
+test('cancelling the second question sends nothing', async () => {
+  const { calls, row: r } = await open(passwordSetting(), { [patch]: saved(), [providersGet]: lists(3, 4) })
+  edit(r)
+  flip(r)
+  typePassword(r, 'pass-one')
+  save(r)
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn passwords off' }))
+  await waitFor(() => expect(dialogText()).toMatch(/^4 members/))
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(patches(calls)).toEqual([])
+})
+
+test('a count that can not be read again after the accept sends nothing and says why', async () => {
+  let reads = 0
+  const { calls, row: r } = await open(passwordSetting(), {
+    [patch]: saved(),
+    [providersGet]: () =>
+      ++reads <= 2 ? { body: providerList() } : { status: 500, body: { error: 'x', code: 'internal' } },
+  })
+  edit(r)
+  flip(r)
+  typePassword(r, 'pass-one')
+  save(r)
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn passwords off' }))
+  await within(r).findByRole('alert')
+  expect(patches(calls)).toEqual([])
+})
+
+test.each([
+  ['the person signs out', () => endSession()],
+  ['the same account signs in again', () => beginSession(1)],
+  ['another account signs in', () => beginSession(2)],
+])('%s while the count is read again after the accept: nothing is asked again or sent', async (_name, change) => {
+  beginSession(1)
+  const again = held()
+  let reads = 0
+  const { calls, row: r } = await open(passwordSetting(), {
+    [patch]: saved(),
+    [providersGet]: () => (++reads <= 2 ? { body: providerList() } : again.reply()),
+  })
+  edit(r)
+  flip(r)
+  typePassword(r, 'pass-one')
+  save(r)
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn passwords off' }))
+  await waitFor(() => expect(reads).toBe(3))
+  change()
+  await act(async () => again.release({ body: providerList({ password_only_members: 9 }) }))
+  await new Promise((done) => setTimeout(done, 20))
+  expect(asked.count).toBe(1)
+  expect(patches(calls)).toEqual([])
+})
+
+test('leaving the editor while the count is read again after the accept sends nothing', async () => {
+  const again = held()
+  let reads = 0
+  const calls = fakeFetch({
+    [providersGet]: () => (++reads === 1 ? { body: providerList() } : again.reply()),
+    [patch]: saved(),
+  })
+  const view = mountSwitch(passwordSetting())
+  typeAndSave()
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn passwords off' }))
+  await waitFor(() => expect(reads).toBe(2))
+  view.unmount()
+  await act(async () => again.release({ body: providerList() }))
+  await new Promise((done) => setTimeout(done, 20))
+  expect(patches(calls)).toEqual([])
+})
+
+const turnedOn = () => passwordSetting({ value: 'true', source: 'screen' })
+
+const lost = {
+  'the network drops': () => {
+    throw new TypeError('Failed to fetch')
+  },
+  'the server answers with a failure': () => ({ status: 502, body: { error: 'x', code: 'internal' } }),
+}
+
+test.each(Object.entries(lost))(
+  'a save that committed but whose answer was lost, because %s, shows the new value without a reload',
+  async (_name, fail) => {
+    let stored = turnedOn()
+    const { calls, row: r } = await open(stored, {
+      [patch]: () => {
+        stored = passwordSetting({ value: 'false', source: 'screen', pending_restart: true })
+        return fail()
+      },
+      [get]: () => ({ body: { settings: [stored] } }),
+    })
+    edit(r)
+    flip(r)
+    typePassword(r, 'pass-one')
+    save(r)
+    await screen.findByText('Saved. It takes effect after the server restarts.')
+    expect(within(row()).queryByRole('alert')).toBeNull()
+    expect(patches(calls)).toHaveLength(1)
+    expect(within(row()).queryByRole('switch')).toBeNull()
+  },
+)
+
+test.each(Object.entries(lost))(
+  'a save that did not commit and whose answer was lost, because %s, keeps the failure and the editor',
+  async (_name, fail) => {
+    const { calls, row: r } = await open(turnedOn(), { [patch]: fail })
+    edit(r)
+    flip(r)
+    typePassword(r, 'pass-one')
+    save(r)
+    await within(r).findByRole('alert')
+    expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/workspaces/1/server-settings').length).toBe(2)
+    expect(screen.queryByText('Saved. It takes effect after the server restarts.')).toBeNull()
+    expect(within(r).getByRole('switch')).toBeTruthy()
+    expect(within(r).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false)
+  },
+)
+
+test('a refusal is final and reads nothing again', async () => {
+  const { calls, row: r } = await open(turnedOn(), {
+    [patch]: { status: 403, body: { error: 'RAW', code: 'wrong_password' } },
+  })
+  edit(r)
+  flip(r)
+  typePassword(r, 'nope')
+  save(r)
+  await within(r).findByRole('alert')
+  expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/workspaces/1/server-settings').length).toBe(1)
+})
+
+test.each([
+  ['the person signs out', () => endSession()],
+  ['another account signs in', () => beginSession(2)],
+])('%s while the settings are read again after a lost answer: the screen is not changed', async (_name, change) => {
+  beginSession(1)
+  const again = held()
+  let reads = 0
+  const { row: r } = await open(turnedOn(), {
+    [patch]: () => {
+      throw new TypeError('Failed to fetch')
+    },
+    [get]: () => (++reads === 1 ? { body: { settings: [turnedOn()] } } : again.reply()),
+  })
+  edit(r)
+  flip(r)
+  typePassword(r, 'pass-one')
+  save(r)
+  await waitFor(() => expect(reads).toBe(2))
+  change()
+  await act(async () =>
+    again.release({
+      body: { settings: [passwordSetting({ value: 'false', source: 'screen', pending_restart: true })] },
+    }),
+  )
+  await new Promise((done) => setTimeout(done, 20))
+  expect(screen.queryByText('Saved. It takes effect after the server restarts.')).toBeNull()
+})
+
+test('leaving the editor while the settings are read again after a lost answer reports nothing', async () => {
+  const again = held()
+  let reads = 0
+  const calls = fakeFetch({
+    [patch]: () => {
+      throw new TypeError('Failed to fetch')
+    },
+    [get]: () => (++reads === 1 ? again.reply() : { body: { settings: [] } }),
+  })
+  const view = mountSwitch(turnedOn())
+  typeAndSave()
+  await waitFor(() => expect(reads).toBe(1))
+  view.unmount()
+  await act(async () => again.release({ body: { settings: [passwordSetting({ value: 'false', source: 'screen' })] } }))
+  await new Promise((done) => setTimeout(done, 20))
+  expect(view.onSaved).not.toHaveBeenCalled()
+  expect(patches(calls)).toHaveLength(1)
 })
