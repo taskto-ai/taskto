@@ -2,7 +2,9 @@ package nodes
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -63,6 +65,31 @@ func sameReply(t *testing.T, name string, got, want *httptest.ResponseRecorder) 
 	}
 }
 
+func unknownCredential(credential string) string {
+	first := "A"
+	if strings.HasPrefix(credential, first) {
+		first = "B"
+	}
+	return first + credential[1:]
+}
+
+func TestUnknownCredentialIsAnotherCanonicalCredential(t *testing.T) {
+	for _, credential := range []string{
+		base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0}, 32)),
+		base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0xff}, 32)),
+		"x" + base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0x5a}, 32))[1:],
+	} {
+		other := unknownCredential(credential)
+		if other == credential {
+			t.Fatalf("%q is unchanged", credential)
+		}
+		raw, err := base64.RawURLEncoding.Strict().DecodeString(other)
+		if err != nil || len(raw) != 32 {
+			t.Fatalf("%q is not a canonical credential: %v", other, err)
+		}
+	}
+}
+
 func TestEveryRefusalOfTheToolsRouteIsOneReply(t *testing.T) {
 	f := newFixture(t)
 	n := f.granted(1)
@@ -71,11 +98,7 @@ func TestEveryRefusalOfTheToolsRouteIsOneReply(t *testing.T) {
 	if err := f.s.Revoke(t.Context(), 1, gone.NodeID); err != nil {
 		t.Fatal(err)
 	}
-	last := "a"
-	if strings.HasSuffix(n.Credential, last) {
-		last = "b"
-	}
-	refusal := f.toolsCall(owner, n.Credential[:len(n.Credential)-1]+last, toolsTurnHeader, goodTurnValue)
+	refusal := f.toolsCall(owner, unknownCredential(n.Credential), toolsTurnHeader, goodTurnValue)
 	if refusal.Code != http.StatusNotFound {
 		t.Fatalf("an unknown credential: %d %s", refusal.Code, refusal.Body)
 	}
