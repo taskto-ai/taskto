@@ -154,3 +154,19 @@ func TestAStreamThatPassedItsRowCheckDoesNotUseATunnelPublishedAfterTheRestore(t
 		t.Fatal("the node was asked for a stream whose grant was from before the loss")
 	}
 }
+
+func TestAReuseThatSpansALossAndItsRestoreIsNotReportedReusable(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.grant(1, node)
+	step := e.pause("home-issue-row-read")
+	done := make(chan error, 1)
+	go func() { _, err := e.s.HomeGrant(t.Context(), 1, node, homeTestUID); done <- err }()
+	e.wait(step)
+	e.loseLastWorkspace(node)
+	e.restoreWorkspace(node, 1)
+	e.resume("home-issue-row-read", step)
+	if err := <-done; err == nil {
+		t.Fatal("a grant from before the loss was reported reusable after the access came back")
+	}
+}

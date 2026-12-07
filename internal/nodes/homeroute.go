@@ -176,6 +176,9 @@ func (s *Service) issueHome(ctx context.Context, user, node int64, uid uint32, r
 	if cur != nil && !renew && cur.node == node && cur.uid == uid && now.Before(cur.expires) && cur.epochs == epochs {
 		out := HomeGrant{Fingerprint: cur.hash, Expires: cur.expires}
 		m.mu.Unlock()
+		if _, err := s.boundedHomeRowAt(ctx, node, user, epochs); err != nil {
+			return HomeGrant{}, err
+		}
 		return out, nil
 	}
 	if cur == nil && len(m.grants) >= homeMaxGrants {
