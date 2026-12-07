@@ -1,0 +1,377 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { rememberLogin } from '../offline/pendingSignOut'
+import { beginSession, resetSession } from '../session'
+import { fakeFetch } from '../test/fakes'
+import type { AgentChoice } from './agentMention'
+import { Composer } from './Composer'
+
+afterEach(() => {
+  cleanup()
+  resetSession()
+  window.localStorage.clear()
+  vi.unstubAllGlobals()
+})
+
+const BASE = '/api/workspaces/1/conversations/7'
+
+const agent: AgentChoice = {
+  ref: { provider: 'cli-codex', model_id: 'default' },
+  label: 'Codex',
+  menu: 'Codex',
+  cli: true,
+}
+
+const doc = (title: string, path = 'notes/plan.md', space = 3) => ({
+  space_id: space,
+  space_name: 'Team',
+  path,
+  title,
+  snippet: [],
+  score: 1,
+  match: 'text',
+  version: 'v',
+  commit: 'c',
+})
+
+const talk = (id: number, title: string) => ({
+  conversation_id: id,
+  title,
+  archived: false,
+  updated_at: '2026-12-01T10:00:00Z',
+  snippet: [],
+})
+
+function setUp(
+  routes: Parameters<typeof fakeFetch>[0] = {},
+  props: Partial<Parameters<typeof Composer>[0]> = {},
+  base = BASE,
+) {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/search': { body: { results: [] } },
+    'GET /api/workspaces/1/search/conversations': { body: { results: [] } },
+    'POST /api/workspaces/1/conversations/7/messages': { status: 202, body: { submission_id: 1 } },
+    ...routes,
+  })
+  const element = (b: string, extra: Partial<Parameters<typeof Composer>[0]> = {}) => (
+    <Composer workspace={1} base={b} archived={false} running={false} onSent={() => {}} {...props} {...extra} />
+  )
+  const view = render(element(base))
+  const box = screen.getByLabelText('Message') as HTMLTextAreaElement
+  return { calls, box, view, element }
+}
+
+const type = (box: HTMLTextAreaElement, value: string) => fireEvent.change(box, { target: { value } })
+
+const labels = () => screen.queryAllByRole('option').map((o) => o.textContent)
+
+test.each([
+  ['a person', 'see @b', [{ id: 2, name: 'Bo' }], /^Bo$/, 'see @[Bo](user:2) '],
+  ['an agent', '@co', [], /^Codex$/, '@[Codex](agent:cli-codex/default) '],
+  ['a document', 'see @pla', [], /Quarterly plan/, 'see [Quarterly plan](/w/1/knowledge/3%3Anotes%2Fplan.md) '],
+  ['a conversation', 'see @lau', [], /Launch notes/, 'see [Launch notes](/w/1/conversations/5) '],
+])(
+  'choosing %s writes the token the server reads and keeps the text around it',
+  async (_, typed, people, name, want) => {
+    const { box } = setUp(
+      {
+        'GET /api/workspaces/1/search': { body: { results: [doc('Quarterly plan')] } },
+        'GET /api/workspaces/1/search/conversations': { body: { results: [talk(5, 'Launch notes')] } },
+      },
+      { agents: [agent], people },
+    )
+    type(box, typed)
+    fireEvent.click(await screen.findByRole('option', { name }))
+    expect(box.value).toBe(want)
+    expect(screen.queryByRole('listbox')).toBeNull()
+  },
+)
+
+test('an agent is offered only for an @ at the start of the text', async () => {
+  const { box } = setUp({}, { agents: [agent], people: [{ id: 2, name: 'Bo' }] })
+  type(box, '@')
+  expect(labels()).toEqual(['Codex', 'Bo'])
+  type(box, 'ask @')
+  expect(labels()).toEqual(['Bo'])
+  type(box, 'mail a@')
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+test('the menu reads only the two search routes of the workspace', async () => {
+  const { box, calls } = setUp({
+    'GET /api/workspaces/1/search': { body: { results: [doc('Quarterly plan')] } },
+  })
+  type(box, '@pla')
+  await screen.findByRole('option', { name: /Quarterly plan/ })
+  const reads = calls.filter((c) => c.method === 'GET' && c.path.includes('/search')).map((c) => c.path.split('?')[0])
+  expect(reads.sort()).toEqual(['/api/workspaces/1/search', '/api/workspaces/1/search/conversations'])
+  expect(calls.filter((c) => c.path.includes('doc') || c.path.includes('knowledge')).length).toBe(0)
+})
+
+test("another person's menu shows only what the search answers for them", async () => {
+  let who: 'ana' | 'cy' = 'ana'
+  const routes = {
+    'GET /api/workspaces/1/search': () => ({
+      body: { results: who === 'ana' ? [doc('Private plan', 'ana/plan.md', 9), doc('Team plan')] : [doc('Team plan')] },
+    }),
+  }
+  const first = setUp(routes)
+  type(first.box, '@plan')
+  await screen.findByRole('option', { name: /Private plan/ })
+  cleanup()
+  who = 'cy'
+  const second = setUp(routes)
+  type(second.box, '@plan')
+  await screen.findByRole('option', { name: /Team plan/ })
+  expect(labels().some((l) => l?.includes('Private plan'))).toBe(false)
+})
+
+test('an answer for an older query never shows, and what showed goes at once when the query changes', async () => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const { box } = setUp({
+    'GET /api/workspaces/1/search': async (call) => {
+      if (call.path.includes('q=pla&')) {
+        await held
+        return { body: { results: [doc('Old plan')] } }
+      }
+      return { body: { results: [doc('New plan', 'new.md')] } }
+    },
+  })
+  type(box, '@pla')
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+  type(box, '@plan')
+  await screen.findByRole('option', { name: /New plan/ })
+  release()
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 50))
+  })
+  expect(labels().some((l) => l?.includes('Old plan'))).toBe(false)
+  expect(labels().some((l) => l?.includes('New plan'))).toBe(true)
+  type(box, '@plank')
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+test('an answer held across a sign-in of someone else shows nothing', async () => {
+  beginSession(1)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const { box, calls } = setUp({
+    'GET /api/workspaces/1/search': async () => {
+      await held
+      return { body: { results: [doc('Ana only')] } }
+    },
+  })
+  type(box, '@ana')
+  await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/search?'))).toBe(true))
+  beginSession(2)
+  release()
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 50))
+  })
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+test('an answer on screen goes when a newer login of the same account starts', async () => {
+  beginSession(1)
+  const { box, view, element } = setUp({
+    'GET /api/workspaces/1/search': { body: { results: [doc('Quarterly plan')] } },
+  })
+  type(box, '@pla')
+  await screen.findByRole('option', { name: /Quarterly plan/ })
+  beginSession(1)
+  view.rerender(element(BASE, { running: true }))
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+test('an answer on screen goes when another tab records a newer login of the same account', async () => {
+  beginSession(1)
+  rememberLogin(1, 's1', 1)
+  const { box, view, element } = setUp({
+    'GET /api/workspaces/1/search': { body: { results: [doc('Old login only')] } },
+  })
+  type(box, '@old')
+  await screen.findByRole('option', { name: /Old login only/ })
+  rememberLogin(1, 's2', 2)
+  view.rerender(element(BASE, { running: true }))
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(box.value).toBe('@old')
+})
+
+test('an answer held across another tab recording a newer login shows nothing', async () => {
+  beginSession(1)
+  rememberLogin(1, 's1', 1)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const { box, calls } = setUp({
+    'GET /api/workspaces/1/search': async () => {
+      await held
+      return { body: { results: [doc('Old login only')] } }
+    },
+  })
+  type(box, '@old')
+  await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/search?'))).toBe(true))
+  rememberLogin(1, 's2', 2)
+  release()
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 50))
+  })
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+test('another workspace never reuses an answer', async () => {
+  const { box, view, element } = setUp({
+    'GET /api/workspaces/1/search': { body: { results: [doc('Quarterly plan')] } },
+  })
+  type(box, '@pla')
+  await screen.findByRole('option', { name: /Quarterly plan/ })
+  view.rerender(element('/api/workspaces/2/conversations/7', { workspace: 2 }))
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+test('the conversation being written in is never offered, and the one just left is', async () => {
+  const { box, view, element } = setUp({
+    'GET /api/workspaces/1/search/conversations': { body: { results: [talk(7, 'Seven'), talk(5, 'Five')] } },
+  })
+  type(box, '@e')
+  await screen.findByRole('option', { name: 'Five' })
+  expect(labels()).toEqual(['Five'])
+  view.rerender(element('/api/workspaces/1/conversations/5'))
+  expect(labels()).toEqual(['Seven'])
+})
+
+test('a failed search leaves the rest working and the next search fills the menu', async () => {
+  let failing = true
+  const { box, calls } = setUp(
+    {
+      'GET /api/workspaces/1/search': () =>
+        failing ? { status: 500, body: { error: 'down' } } : { body: { results: [doc('Quarterly plan')] } },
+      'GET /api/workspaces/1/search/conversations': () =>
+        failing ? { status: 400, body: { error: 'no words' } } : { body: { results: [] } },
+    },
+    { people: [{ id: 2, name: 'Platt' }] },
+  )
+  type(box, '@pla')
+  await waitFor(() => expect(calls.filter((c) => c.path.startsWith('/api/workspaces/1/search?')).length).toBe(1))
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 30))
+  })
+  expect(labels()).toEqual(['Platt'])
+  failing = false
+  type(box, '')
+  type(box, '@pla')
+  await screen.findByRole('option', { name: /Quarterly plan/ })
+  expect(calls.filter((c) => c.path.startsWith('/api/workspaces/1/search?')).length).toBe(2)
+})
+
+test('the box is a combobox with only documents to offer, and Enter chooses instead of sending', async () => {
+  const { box, calls } = setUp({
+    'GET /api/workspaces/1/search': { body: { results: [doc('Quarterly plan')] } },
+  })
+  expect(box.getAttribute('role')).toBe('combobox')
+  expect(box.getAttribute('aria-expanded')).toBe('false')
+  type(box, '@pla')
+  await screen.findByRole('option', { name: /Quarterly plan/ })
+  expect(box.getAttribute('aria-expanded')).toBe('true')
+  const list = document.getElementById(box.getAttribute('aria-controls') ?? '')
+  expect(list?.getAttribute('role')).toBe('listbox')
+  const active = document.getElementById(box.getAttribute('aria-activedescendant') ?? '')
+  expect(active?.getAttribute('role')).toBe('option')
+  expect(screen.getAllByRole('option')).toHaveLength(1)
+  fireEvent.keyDown(box, { key: 'Enter', isComposing: true })
+  expect(box.value).toBe('@pla')
+  fireEvent.keyDown(box, { key: 'Escape' })
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(box.getAttribute('aria-expanded')).toBe('false')
+  type(box, '@plan')
+  await screen.findByRole('option', { name: /Quarterly plan/ })
+  fireEvent.keyDown(box, { key: 'Enter' })
+  expect(box.value).toBe('[Quarterly plan](/w/1/knowledge/3%3Anotes%2Fplan.md) ')
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})
+
+test('the arrow keys move through every group and Tab chooses', async () => {
+  const { box } = setUp(
+    {
+      'GET /api/workspaces/1/search': { body: { results: [doc('Plan A')] } },
+      'GET /api/workspaces/1/search/conversations': { body: { results: [talk(5, 'Plan talk')] } },
+    },
+    { people: [{ id: 2, name: 'Plank' }] },
+  )
+  type(box, 'x @plan')
+  await screen.findByRole('option', { name: /Plan talk/ })
+  expect(labels().length).toBe(3)
+  fireEvent.keyDown(box, { key: 'ArrowUp' })
+  expect(screen.getByRole('option', { selected: true }).textContent).toContain('Plan talk')
+  fireEvent.keyDown(box, { key: 'Tab' })
+  expect(box.value).toBe('x [Plan talk](/w/1/conversations/5) ')
+})
+
+test('a note takes no mention: no menu, no @ button, no combobox, no search', async () => {
+  const { box, calls } = setUp({}, { people: [{ id: 2, name: 'Bo' }], agents: [agent] })
+  expect(screen.getByRole('button', { name: 'Mention someone' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  type(box, '@bo')
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 250))
+  })
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Mention someone' })).toBeNull()
+  expect(box.getAttribute('role')).toBeNull()
+  expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/search'))).toBe(false)
+})
+
+test('the @ button writes an @ at the caret and opens the menu', async () => {
+  const { box } = setUp({}, { people: [{ id: 2, name: 'Bo' }] })
+  type(box, 'hello world')
+  box.setSelectionRange(5, 5)
+  fireEvent.click(screen.getByRole('button', { name: 'Mention someone' }))
+  expect(box.value).toBe('hello @ world')
+  expect(labels()).toEqual(['Bo'])
+})
+
+test('the documents show while the conversations are still being searched', async () => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const { box } = setUp({
+    'GET /api/workspaces/1/search': { body: { results: [doc('Quarterly plan')] } },
+    'GET /api/workspaces/1/search/conversations': async () => {
+      await held
+      return { body: { results: [talk(5, 'Launch plan')] } }
+    },
+  })
+  type(box, '@pla')
+  await screen.findByRole('option', { name: /Quarterly plan/ })
+  expect(labels().some((l) => l?.includes('Launch plan'))).toBe(false)
+  release()
+  await screen.findByRole('option', { name: 'Launch plan' })
+  expect(labels().some((l) => l?.includes('Quarterly plan'))).toBe(true)
+})
+
+test('an option that has the focus is chosen with Enter or Space', async () => {
+  const { box } = setUp(
+    {},
+    {
+      people: [
+        { id: 2, name: 'Bo' },
+        { id: 3, name: 'Bea' },
+      ],
+    },
+  )
+  type(box, '@b')
+  fireEvent.keyDown(screen.getByRole('option', { name: 'Bea' }), { key: ' ' })
+  expect(box.value).toBe('@[Bea](user:3) ')
+  type(box, '@b')
+  fireEvent.keyDown(screen.getByRole('option', { name: 'Bo' }), { key: 'Enter' })
+  expect(box.value).toBe('@[Bo](user:2) ')
+})
