@@ -17,13 +17,13 @@ import (
 
 func (s *Service) Routes(mux *http.ServeMux) {
 	read := func(h http.HandlerFunc) http.Handler {
-		return s.access.ExpectUser(s.access.RequireSpace(access.Read, h))
+		return withViewerZone(s.access.ExpectUser(s.access.RequireSpace(access.Read, h)))
 	}
 	write := func(h http.HandlerFunc) http.Handler {
-		return s.access.ExpectUser(s.access.RequireSpace(access.Write, h))
+		return withViewerZone(s.access.ExpectUser(s.access.RequireSpace(access.Write, h)))
 	}
 	tokenRead := func(h http.HandlerFunc) http.Handler {
-		return s.access.ExpectUser(auth.AcceptTokens(s.access.RequireSpace(access.Read, h)))
+		return withViewerZone(s.access.ExpectUser(auth.AcceptTokens(s.access.RequireSpace(access.Read, h))))
 	}
 	const apps = "/api/workspaces/{workspace}/spaces/{space}/apps"
 

@@ -3643,8 +3643,8 @@ saying what is wrong) unless:
   default, or 1–90 when `last` is set. A series can filter rows with `where` and split into one line
   per choice option or boolean value. The model at `/<name>` is `{"x":[{"key":"2026-11","label":"2026-11"}],"series":[{"key":"","label":"","values":[3]}]}`.
   Choice groups follow their declared option order and labels; boolean groups are false then true;
-  text groups keep the 20 most frequent values and combine the rest as `other`. Buckets use UTC and
-  weeks start Monday. Empty averages are `null`. The server computes series over all records the
+  text groups keep the 20 most frequent values and combine the rest as `other`. Buckets are days, weeks
+  and months of the viewer's calendar ([time zone](#the-viewers-time-zone)) and weeks start Monday. Empty averages are `null`. The server computes series over all records the
   viewer may read, independently of the bounded `/items` list, and reports the `data.series`
   capability in `requires`.
 - **requires** lists the catalog **capabilities** the screen needs: `component.<Name>` for
@@ -3818,15 +3818,15 @@ saying what is wrong) unless:
 - An insert or an update may have **effects**, at most 5 (see [Effects](#effects-of-actions)).
 - **summaries**, at most 20: `{"kind": "count"}` or `{"kind": "sum", "field": …}` of a
   number field, shown as text; `"where"`, a rule, narrows either to the rows it holds of, and
-  `"month_of"`, the name of a date field, to the rows dated in the current calendar month (UTC,
-  by the server's clock; the device's own clock offline). Only a value that is a real date of the
+  `"month_of"`, the name of a date field, to the rows dated in the current calendar month (the viewer's,
+  by the server's clock and the [time zone](#the-viewers-time-zone) the client sends; the device's own clock and zone offline). Only a value that is a real date of the
   field counts (`2026-11-31`, or text stored before the field was retyped, is in no month). A
-  `"day_of"` instead selects the current UTC day; it cannot be combined with `month_of`. A
+  `"day_of"` instead selects the current day of the viewer's calendar; it cannot be combined with `month_of`. A
   definition that uses `day_of` requires `summary.day_of`. A definition that uses `month_of` requires the capability `summary.month_of`, so a client that
   predates it says it must be updated, instead of showing every month's total as this month's.
 - **items_day_of** (optional, version 2) names a date field. A list bound to `/_items_today`
-  shows only readable rows dated on the current UTC day. `/items`, summaries and chart series
-  keep their own behavior. Offline, the device supplies the UTC day. This requires
+  shows only readable rows dated on the viewer's current day. `/items`, summaries and chart series
+  keep their own behavior. Offline, the device supplies the day in its own time zone. This requires
   `data.items_day_of`.
 - **contributions** (optional, version 2): what the app offers the platform's [Home page and
   navigation](#home-widgets-and-pins), in versioned slots:
@@ -4493,6 +4493,18 @@ once, and the draft of an unapproved contract shows none. A duplicate carries th
 approval, and moving an app deletes its approvals. The [audit log](audit.md) records
 `app_data_source_requested`, `_approved`, `_rejected` and `_revoked`, with the kind and the app,
 never the slot's name or what it reads. The offline copy has no `/_sources`.
+
+### The viewer's time zone
+
+What an app shows as *today* is the viewer's day, not the server's: a summary's `day_of` and
+`month_of`, the `items_day_of` list (`/_items_today`) and the day, week and month buckets of a
+`series` (which end at the current one). The web app sends the browser's IANA zone name in the
+`X-Time-Zone` header on `GET …/apps/{app}/surface` (including `?widget=`), `POST …/apps/{app}/actions`,
+`POST …/apps/{app}/actions/preview`, `POST …/apps/{app}/preview` and `GET …/apps/{app}/offline`, and every
+data message those answer is worked out in that zone. A header that is missing, empty, longer
+than 64 characters, `Local` or not a zone this server knows is not an error: the day is the UTC
+day. A client that sends none (an access token's reader, the agent's tools) gets UTC. The offline
+copy on a device works out the same days from the device's own clock and zone.
 
 ### `GET …/apps/{app}/surface`
 

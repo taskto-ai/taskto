@@ -714,7 +714,7 @@ func (s *Service) widgetSurface(ctx context.Context, sp access.Space, actor Acto
 			return nil, err
 		}
 	}
-	return WidgetSurface(SurfaceID(a.ID), *a.liveDef, w, rows), nil
+	return WidgetSurface(SurfaceID(a.ID), *a.liveDef, w, rows, calendarOf(ctx)), nil
 }
 
 func (s *Service) handleHome(w http.ResponseWriter, r *http.Request) {

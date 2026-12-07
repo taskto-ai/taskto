@@ -129,7 +129,7 @@ func TestDataModelSeriesUseAllRowsWhenItemsAreBounded(t *testing.T) {
 	for i := range rows {
 		rows[i] = Row{ID: int64(i + 1), Revision: 1, Data: map[string]any{"kind": "a"}}
 	}
-	message := dataModel("app", def, rows, "", 25)
+	message := dataModel("app", def, rows, "", 25, utcCalendar())
 	model := message["updateDataModel"].(map[string]any)["value"].(map[string]any)
 	if len(model[ItemsKey].([]map[string]any)) != 25 {
 		t.Fatalf("shown items = %d", len(model[ItemsKey].([]map[string]any)))
