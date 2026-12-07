@@ -366,3 +366,62 @@ func TestChromeSearchSaysWhyACandidateWasRefused(t *testing.T) {
 		t.Errorf("a trusted Chrome after a refused one: %q, %v", got, err)
 	}
 }
+
+func TestAChromeSearchGivesAClosedDetail(t *testing.T) {
+	chromeAppPaths = nil
+	t.Cleanup(func() {
+		chromeAppPaths = []string{"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"}
+	})
+	base := resolved(t, t.TempDir())
+	t.Chdir(resolved(t, t.TempDir()))
+
+	writable := filepath.Join(base, "writable", "chromium")
+	writeProgram(t, writable, "#!/bin/sh\n", 0o775)
+	plain := filepath.Join(base, "plain", "chromium")
+	writeProgram(t, plain, "#!/bin/sh\n", 0o644)
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inside := filepath.Join(cwd, "bin", "chromium")
+	writeProgram(t, inside, "#!/bin/sh\n", 0o755)
+
+	for name, tc := range map[string]struct {
+		path string
+		want string
+	}{
+		"nothing there":         {filepath.Join(base, "missing"), ChromeNotFound},
+		"a program others edit": {filepath.Join(base, "writable"), ChromeWritable},
+		"not executable":        {filepath.Join(base, "plain"), ChromeNotAProgram},
+		"under the directory":   {filepath.Join(cwd, "bin"), ChromeInWorkingDir},
+		"a relative folder":     {"bin", ChromeNotAbsolute},
+	} {
+		_, err := FindChrome("", tc.path)
+		got := ChromeDetail(err)
+		if got != tc.want || !ValidChromeDetail(got) {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
+		if err != nil && strings.Contains(got, string(filepath.Separator)) {
+			t.Errorf("%s: the detail holds a path: %q", name, got)
+		}
+	}
+
+	if os.Getuid() != 0 {
+		hidden := filepath.Join(base, "hidden")
+		writeProgram(t, filepath.Join(hidden, "chromium"), "#!/bin/sh\n", 0o755)
+		if err := os.Chmod(hidden, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(hidden, 0o755) })
+		if got := ChromeDetail(func() error { _, err := FindChrome("", hidden); return err }()); got != ChromeUnreadable {
+			t.Errorf("a folder this user can't read: %q", got)
+		}
+	}
+
+	if got := ChromeDetail(nil); got != "" {
+		t.Errorf("no error: %q", got)
+	}
+	if ValidChromeDetail("/home/person: not found") || ValidChromeDetail("") {
+		t.Error("a detail outside the closed list was accepted")
+	}
+}

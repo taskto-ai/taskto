@@ -95,9 +95,9 @@ func (f *nodeFake) Forget(context.Context, cliowner.Account) error {
 	return nil
 }
 
-func nodeServer(t *testing.T, f *nodeFake, reason func(context.Context, Kind) string) *httptest.Server {
+func nodeServer(t *testing.T, f *nodeFake, reason func(context.Context, Kind) string, opts ...NodeOption) *httptest.Server {
 	t.Helper()
-	h, err := NewNodeHandler(f, cliowner.Account{User: 7, Identity: nodePinIdentity}, reason)
+	h, err := NewNodeHandler(f, cliowner.Account{User: 7, Identity: nodePinIdentity}, reason, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,6 +355,37 @@ func TestNodeBrowserStatusGivesAClosedReason(t *testing.T) {
 	_, body = nodeCall(t, srv, "GET", "/browser/users/7", "", nil)
 	if strings.Contains(body, "/home") || strings.Contains(body, "reason") {
 		t.Fatalf("a reason outside the closed list: %s", body)
+	}
+}
+
+func TestNodeBrowserStatusKeepsOnlyAClosedChromeDetailAndOnlyForNoChrome(t *testing.T) {
+	f := &nodeFake{status: map[Kind]State{Personal: {}, Testing: {}}}
+	reasons := map[Kind]string{Personal: "no_chrome", Testing: "no_display"}
+	details := map[Kind]string{Personal: ChromeWritable, Testing: ChromeWritable}
+	srv := nodeServer(t, f, func(_ context.Context, k Kind) string { return reasons[k] }, WithChromeDetail(func(_ context.Context, k Kind) string { return details[k] }))
+	read := func() map[Kind]State {
+		_, body := nodeCall(t, srv, "GET", "/browser/users/7", "", nil)
+		var got map[Kind]State
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			t.Fatalf("%s: %v", body, err)
+		}
+		return got
+	}
+	got := read()
+	if got[Personal].Reason != "no_chrome" || got[Personal].Detail != ChromeWritable {
+		t.Errorf("the detail of no_chrome: %+v", got[Personal])
+	}
+	if got[Testing].Reason != "no_display" || got[Testing].Detail != "" {
+		t.Errorf("a detail beside another reason: %+v", got[Testing])
+	}
+	details[Personal] = "/home/person/chromium: not found"
+	if got := read(); got[Personal].Reason != "no_chrome" || got[Personal].Detail != "" {
+		t.Errorf("a detail outside the closed list: %+v", got[Personal])
+	}
+	f.status[Personal] = State{Available: true, Detail: ChromeWritable}
+	details[Personal] = ChromeWritable
+	if got := read(); got[Personal].Detail != "" || got[Personal].Reason != "" {
+		t.Errorf("a detail the node's manager supplied or on an available browser: %+v", got[Personal])
 	}
 }
 

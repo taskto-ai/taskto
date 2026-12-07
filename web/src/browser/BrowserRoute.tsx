@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, api, BROWSER, type BrowserRouteStatus, codeText, forAccount, type NodeList } from '../api'
+import { ApiError, api, BROWSER, type BrowserRouteStatus, codeText } from '../api'
 import { useT } from '../i18n'
-import { useLoad } from '../load'
-import { onSessionChange, sameLogin, sessionUser } from '../session'
+import { onSessionChange, sameLogin } from '../session'
 import { useReauth } from '../settings/ComputersTab'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -10,11 +9,13 @@ import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import { offered } from './BrowserLocation'
 import './Browser.css'
+import type { Nodes } from './useNodeList'
 
 const SERVER = 'server'
 
 export function BrowserRoute({
   route,
+  nodes,
   onChanged,
   onBusy,
   onRefresh,
@@ -22,6 +23,7 @@ export function BrowserRoute({
   offOnly,
 }: {
   route: BrowserRouteStatus
+  nodes: Nodes
   onChanged: () => void
   onBusy: (busy: boolean) => void
   onRefresh: () => void
@@ -29,20 +31,7 @@ export function BrowserRoute({
   offOnly: boolean
 }) {
   const t = useT()
-  const nodes = useLoad(() => {
-    const mine = sameLogin()
-    const user = sessionUser()
-    return api<NodeList | null>('/api/me/nodes', user === null ? {} : { headers: forAccount(user) }).then(
-      (r) => (mine() ? r : null),
-      (e: unknown) => {
-        if (mine()) throw e
-        return null
-      },
-    )
-  }, [])
   const list = nodes.data ?? undefined
-  const ignored = nodes.data === null
-  const reloadList = nodes.reload
   const reauth = useReauth()
   const [target, setTarget] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
@@ -56,10 +45,6 @@ export function BrowserRoute({
   const clear = reauth.clear
   const picked = target === null ? undefined : listed.find((n) => n.id === target)
   const dropped = target !== null && picked === undefined && list !== undefined
-
-  useEffect(() => {
-    if (ignored) reloadList()
-  }, [ignored, reloadList])
 
   useEffect(() => {
     if (!dropped) return
@@ -152,18 +137,6 @@ export function BrowserRoute({
           ))}
         </Select>
       </Field>
-      {nodes.error && (
-        <Notice
-          tone="danger"
-          action={
-            <Button size="sm" variant="ghost" onClick={nodes.reload}>
-              {t('browser.route.retry')}
-            </Button>
-          }
-        >
-          {t('browser.route.computersFailed')}
-        </Notice>
-      )}
       {route.state === 'routed' && <p className="ui-browser-note">{t('browser.route.routed', { name })}</p>}
       {route.state === 'offline' && <Notice tone="warning">{t('browser.route.offline', { name })}</Notice>}
       {route.state === 'gone' && <Notice tone="warning">{t('browser.route.gone')}</Notice>}

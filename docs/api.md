@@ -7488,7 +7488,7 @@ server with more than one user, the status says why, and the other routes answer
   never asked, and a computer that is offline (`browser_node_offline`), removed (`browser_node_gone`), no
   longer serving the conversation's workspace (`node_workspace_removed`) or no longer the person's choice
   never falls back to them (this holds once the server is given the paired-computer service; without it a saved choice reads as the server). The status contacts a computer only when it is online, once, and gives each
-  browser's `reason` (`no_chrome` or `no_display`, only for an unavailable browser; the status is
+  browser's `reason` (`no_chrome` or `no_display`, only for an unavailable browser; a `no_chrome` may carry a `detail`, one word of a closed list that says why the node's search for a Chrome failed: `not_found`, `not_absolute`, `not_a_program`, `writable`, `foreign_owner`, `in_working_directory` or `unreadable`, never a path or text from the computer, and the web app translates each; the status is
   `enabled: false` with `reason_code` `browser_no_display` or `browser_not_installed` when neither works).
   The live view answers `409 browser_on_computer` before anything else is done. When the server's own
   `-browser` is off the operator's switch comes first and they answer `browser_off`. The choice is read

@@ -52,7 +52,7 @@ func NewRemoteWith(client *http.Client) *NodeRemote {
 
 var nodeKeys = map[string]bool{
 	"personal": true, "testing": true, "available": true, "running": true, "live": true, "routed": true,
-	"stops_at": true, "tabs": true, "reason": true, "id": true, "title": true, "url": true, "agent": true,
+	"stops_at": true, "tabs": true, "reason": true, "detail": true, "id": true, "title": true, "url": true, "agent": true,
 	"tab": true, "snapshot": true, "error": true, "code": true,
 }
 
@@ -237,7 +237,10 @@ func (c *NodeRemote) Status(ctx context.Context, a cliowner.Account) (map[Kind]S
 		if !ok || (st.Reason != "" && (st.Available || (st.Reason != "no_chrome" && st.Reason != "no_display"))) {
 			return nil, ErrNodeFailed
 		}
-		out[kind] = State{Available: st.Available, Running: st.Running, StopsAt: st.StopsAt, Tabs: tabs, Reason: st.Reason}
+		if st.Detail != "" && (st.Reason != "no_chrome" || !ValidChromeDetail(st.Detail)) {
+			return nil, ErrNodeFailed
+		}
+		out[kind] = State{Available: st.Available, Running: st.Running, StopsAt: st.StopsAt, Tabs: tabs, Reason: st.Reason, Detail: st.Detail}
 	}
 	if len(raw) != len(out) {
 		return nil, ErrNodeFailed

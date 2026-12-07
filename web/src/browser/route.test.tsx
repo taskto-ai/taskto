@@ -121,6 +121,17 @@ test('shows nothing without computers or without a route in the status, and asks
   expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(1)
 })
 
+test('the location control and the route control share one list of computers', async () => {
+  const calls = fakeFetch(nodesRoute())
+  mount(status(DIRECT))
+  expect(screen.getByLabelText('The agent browser runs on')).toBeTruthy()
+  await ready(3)
+  expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(1)
+  expect(
+    within(screen.getByLabelText('The agent browser runs on') as HTMLSelectElement).getAllByRole('option'),
+  ).toHaveLength(3)
+})
+
 test('offers this server and the computers that serve a workspace, with what the computer sees', async () => {
   fakeFetch(
     nodesRoute([...NODES, node(4, 'No workspace', { workspaces: [] }), node(5, 'Unpaired', { confirmed: false })]),
@@ -341,7 +352,7 @@ test('a failed list of computers says so and can be tried again', async () => {
   const calls = fakeFetch({
     'GET /api/me/nodes': () => {
       count += 1
-      return count === 2 ? { status: 500, body: { code: 'internal' } } : { body: { nodes: NODES, workspaces_off: [] } }
+      return count === 1 ? { status: 500, body: { code: 'internal' } } : { body: { nodes: NODES, workspaces_off: [] } }
     },
   })
   mount(status(DIRECT))
@@ -349,7 +360,7 @@ test('a failed list of computers says so and can be tried again', async () => {
   expect(options()).toEqual(["This server's address"])
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await ready(3)
-  expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(3)
+  expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(2)
   expect(screen.queryByText("Your computers couldn't be listed, so none can be offered here.")).toBeNull()
 })
 
@@ -366,13 +377,13 @@ test('a list of computers that arrives after a newer login is not used, and is a
     const calls = fakeFetch({
       'GET /api/me/nodes': async () => {
         asked += 1
-        if (asked > 2) return { body: { nodes: NODES, workspaces_off: [] } }
+        if (asked > 1) return { body: { nodes: NODES, workspaces_off: [] } }
         await held
         return { body: { nodes: [node(7, 'Stale PC')], workspaces_off: [] } }
       },
     })
     mount(status(DIRECT))
-    await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(2))
+    await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(1))
     expect(rememberLogin(1, 'second-login', 2)).toBe('ok')
     await act(async () => {
       release()
@@ -628,13 +639,13 @@ test('a failed list of computers that comes after a newer login of the same acco
     const calls = fakeFetch({
       'GET /api/me/nodes': async () => {
         asked += 1
-        if (asked > 2) return { body: { nodes: NODES, workspaces_off: [] } }
+        if (asked > 1) return { body: { nodes: NODES, workspaces_off: [] } }
         await held
         return { status: 500, body: { code: 'internal' } }
       },
     })
     mount(status(DIRECT))
-    await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(2))
+    await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(1))
     expect(rememberLogin(1, 'second-login', 2)).toBe('ok')
     await act(async () => {
       release()

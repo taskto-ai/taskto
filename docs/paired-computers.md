@@ -1263,7 +1263,7 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
 - An error is `{"error","code"}` with a code of the closed list (`unavailable`, `busy`,
   `not_running`, `no_tab`, `stale_ref`, `not_agent_tab`, `closed`, `too_many_live`, `invalid`);
   anything else is `500 failed` with fixed text, so no path or process text leaves the node. A
-  status never says `live`; an unavailable browser says why (`reason`: `no_chrome` or `no_display`).
+  status never says `live`; an unavailable browser says why (`reason`: `no_chrome` or `no_display`; a `no_chrome` from the node's own search of its `PATH` also carries `detail`, the search's first refusal as one word of a closed list: `not_found`, `not_absolute`, `not_a_program`, `writable`, `foreign_owner`, `in_working_directory` or `unreadable`, so the page can tell a Chrome that is missing from one that was found and refused; the server drops any other detail, and one beside another reason, as a failed reply, and the node never sends a path).
 - **Display discovery** (`internal/nodes/display_linux.go`, run at each personal start; the node's
   environment has no `DISPLAY`): Wayland first, from a socket `wayland-<n>` of the person's in
   `/run/user/<uid>`, which must be a real directory, theirs, mode 0700; then X11, only if
@@ -1298,7 +1298,7 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   absent. A flag on the command line wins for `chrome`; the filter's LAN switch is on when the flag
   or the file says so. The supervisor reads none of it, and nothing the server sends reaches it. With
   no `chrome` anywhere the node looks on its fixed `PATH` (`google-chrome`, `google-chrome-stable`,
-  `chromium`, `chromium-browser`) when it starts, and reports `no_chrome` when none is there, so a
+  `chromium`, `chromium-browser`) when it starts, and reports `no_chrome` when none is there (with the closed `detail` of the first candidate it refused), so a
   Chrome installed later needs a node restart. The file is writable by the person's own processes,
   so it keeps a remote adversary (the server) from lifting the filter, not a command already running
   as the person.
