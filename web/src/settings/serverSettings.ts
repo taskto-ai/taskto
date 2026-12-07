@@ -102,10 +102,75 @@ const SWITCHES: readonly string[] = [
   'paired_computers',
 ]
 
-export type ValueKind = 'size' | 'days' | 'switch' | 'text'
+const NUMBERS: readonly string[] = ['smtp_port']
+
+export const CHOICES: Readonly<Record<string, readonly string[]>> = {
+  smtp_security: ['starttls', 'tls', 'none'],
+  workspace_creation: ['admins', 'anyone', 'off'],
+}
+
+export type ValueKind = 'size' | 'days' | 'switch' | 'number' | 'choice' | 'text'
 
 export const valueKind = (name: string): ValueKind =>
-  SIZES.includes(name) ? 'size' : DAYS.includes(name) ? 'days' : SWITCHES.includes(name) ? 'switch' : 'text'
+  name in CHOICES
+    ? 'choice'
+    : SIZES.includes(name)
+      ? 'size'
+      : DAYS.includes(name)
+        ? 'days'
+        : SWITCHES.includes(name)
+          ? 'switch'
+          : NUMBERS.includes(name)
+            ? 'number'
+            : 'text'
+
+export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
+  smtp_host: ['smtp_from'],
+  smtp_from: ['smtp_host'],
+  smtp_username: ['smtp_password'],
+  smtp_password: ['smtp_username'],
+}
+
+export const ignoredTogether = (name: string): string => (name.startsWith('smtp_') ? 'smtp' : name)
+
+export const PHRASE = 'allow private network'
+
+export const NEEDS_PREVIEW: readonly string[] = ['trusted_proxies']
+
+export const REAUTH_CODES: ReadonlySet<string> = new Set([
+  'current_password_required',
+  'wrong_password',
+  'wrong_two_factor_code',
+  'reauth_unavailable',
+  'too_many_passwords',
+  'too_many_two_factor_codes',
+  'password_changed',
+])
+
+export const SAVE_REFUSALS = [
+  'server_setting_unknown',
+  'server_setting_not_editable',
+  'server_setting_pinned',
+  'server_setting_invalid',
+  'server_setting_confirmation',
+  'operator_only',
+  'invalid_json',
+  ...REAUTH_CODES,
+] as const
+
+export const INVALID_REASONS = [
+  'rejected',
+  'combination',
+  'duplicate',
+  'nul',
+  'control',
+  'too_long',
+  'secret_unusable',
+  'too_big',
+  'would_shorten_history',
+] as const
+
+export const CONFIRMATION_REASONS = ['phrase', 'address', 'chain'] as const
 
 const SIZE_UNITS: Record<string, number> = { '': 1, KiB: 1024, MiB: 1024 ** 2, GiB: 1024 ** 3 }
 
