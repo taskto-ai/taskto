@@ -3,6 +3,7 @@ package cliworker
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"regexp"
 	"strings"
@@ -115,8 +116,27 @@ type SavedApp struct {
 }
 
 type Tokens struct {
-	Input  int64 `json:"input"`
-	Output int64 `json:"output"`
+	Input      int64 `json:"input"`
+	Output     int64 `json:"output"`
+	CacheRead  int64 `json:"cache_read,omitempty"`
+	CacheWrite int64 `json:"cache_write,omitempty"`
+}
+
+func (t Tokens) Plus(o Tokens) Tokens {
+	return Tokens{Input: saturatingAdd(t.Input, o.Input), Output: saturatingAdd(t.Output, o.Output), CacheRead: saturatingAdd(t.CacheRead, o.CacheRead), CacheWrite: saturatingAdd(t.CacheWrite, o.CacheWrite)}
+}
+
+func saturatingAdd(a, b int64) int64 {
+	if a < 0 {
+		a = 0
+	}
+	if b < 0 {
+		b = 0
+	}
+	if a > math.MaxInt64-b {
+		return math.MaxInt64
+	}
+	return a + b
 }
 
 type Limit struct {

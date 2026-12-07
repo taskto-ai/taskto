@@ -77,6 +77,8 @@ func Roots() []Root {
 		root[conversations.SendReply]("SendReply"),
 		root[conversations.SubmissionReply]("SubmissionReply"),
 		root[conversations.ReplyLocator]("ReplyLocator"),
+		root[conversations.EntriesPage]("ConversationEntriesPage"),
+		root[conversations.TurnMetrics]("TurnMetrics"),
 		root[conversations.ContinueModels]("ContinueModels"),
 		root[providers.ModelList]("ProviderModelList"),
 		root[conversations.NoteReply]("NoteReply"),

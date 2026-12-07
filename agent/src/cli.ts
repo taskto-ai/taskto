@@ -80,6 +80,7 @@ type CliEvent = {
   status?: string
   continue?: boolean
   note?: string
+  tokens?: { input?: unknown; output?: unknown; cache_read?: unknown; cache_write?: unknown }
   tool?: {
     id?: string
     name: string
@@ -92,7 +93,35 @@ type CliEvent = {
   permission?: { id: string; tool: string; input?: string; status: string; reason?: string }
 }
 
-type Done = { status: string; text: string; continueWith?: string }
+export type CliUsage = { input: number; output: number; cacheRead: number; cacheWrite: number }
+
+type Done = { status: string; text: string; continueWith?: string; usage?: CliUsage }
+
+const MAX_TOKEN_COUNT = 2 ** 40
+
+const tokenCount = (v: unknown): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(Math.trunc(v), 0), MAX_TOKEN_COUNT) : 0
+
+export function usageOf(tokens: CliEvent['tokens']): CliUsage | undefined {
+  if (!tokens || typeof tokens !== 'object') return undefined
+  const usage = {
+    input: tokenCount(tokens.input),
+    output: tokenCount(tokens.output),
+    cacheRead: tokenCount(tokens.cache_read),
+    cacheWrite: tokenCount(tokens.cache_write),
+  }
+  return usage.input || usage.output || usage.cacheRead || usage.cacheWrite ? usage : undefined
+}
+
+function addUsage(a: CliUsage | undefined, b: CliUsage | undefined): CliUsage | undefined {
+  if (!a || !b) return a ?? b
+  return {
+    input: Math.min(a.input + b.input, MAX_TOKEN_COUNT),
+    output: Math.min(a.output + b.output, MAX_TOKEN_COUNT),
+    cacheRead: Math.min(a.cacheRead + b.cacheRead, MAX_TOKEN_COUNT),
+    cacheWrite: Math.min(a.cacheWrite + b.cacheWrite, MAX_TOKEN_COUNT),
+  }
+}
 
 export type SavedApp = { space: number; app: number }
 
@@ -230,12 +259,14 @@ export function result(
   help?: Help,
   apps: SavedApp[] = [],
   changes: CliChange[] = [],
+  usage?: CliUsage,
 ) {
   const details = {
     ...(transcript ? { transcript: transcript.slice(-MAX_TRANSCRIPT) } : {}),
     ...(help ? { help } : {}),
     ...(apps.length > 0 ? { apps: apps.slice(-MAX_APPS) } : {}),
     ...(changes.length > 0 ? { changes: changes.slice(-MAX_CHANGES) } : {}),
+    ...(usage ? { usage } : {}),
   }
   return {
     output: [{ type: 'text' as const, text: value }],
@@ -557,6 +588,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
                 status: e.status ?? 'failed',
                 text: e.text ?? '',
                 ...(e.continue && e.note ? { continueWith: e.note } : {}),
+                ...(usageOf(e.tokens) ? { usage: usageOf(e.tokens) } : {}),
               }
               return
             }
@@ -645,6 +677,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       const { prompt, history } = splitTurn(view.messages, runStartOf(view, live?.run?.first))
       if (!prompt) return result('there is no new message for the CLI', '', true)
       const helps = new Helps()
+      let used: CliUsage | undefined
       for (;;) {
         const started = (await api.memo<string>(`turn-${round}`, context)) !== undefined
         const modelRevision =
@@ -672,8 +705,9 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           throw error
         }
         replay = false
+        used = addUsage(used, done.usage)
         if (done.continueWith) {
-          return result(done.continueWith, rec.text(), false, helps.latest(), helps.savedApps(), helps.changes())
+          return result(done.continueWith, rec.text(), false, helps.latest(), helps.savedApps(), helps.changes(), used)
         }
         if (done.status === 'login_required') {
           api.output(
@@ -684,7 +718,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
             connected = await waitForLogin(access.capability, cli, signal)
           } catch (error) {
             if (error instanceof HttpRefusal)
-              return result(error.message, rec.text(), true, helps.latest(), helps.savedApps(), helps.changes())
+              return result(error.message, rec.text(), true, helps.latest(), helps.savedApps(), helps.changes(), used)
             throw error
           }
           if (!connected) {
@@ -695,6 +729,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
               helps.latest(),
               helps.savedApps(),
               helps.changes(),
+              used,
             )
           }
           api.output(`✓ ${PRODUCT[cli]} is signed in again: continuing.\n`)
@@ -702,7 +737,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           continue
         }
         if (done.status === 'ok')
-          return result(done.text, rec.text(), false, helps.latest(), helps.savedApps(), helps.changes())
+          return result(done.text, rec.text(), false, helps.latest(), helps.savedApps(), helps.changes(), used)
         return result(
           done.text || `the ${PRODUCT[cli]} turn failed`,
           rec.text(),
@@ -710,6 +745,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           helps.latest(),
           helps.savedApps(),
           helps.changes(),
+          used,
         )
       }
     },
