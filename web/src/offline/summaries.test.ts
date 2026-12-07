@@ -1,8 +1,13 @@
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { answerChange, viewOf } from './local'
 import type { Download, OutboxItem } from './store'
 
-afterEach(() => vi.useRealTimers())
+beforeEach(() => vi.stubEnv('TZ', 'UTC'))
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllEnvs()
+})
 
 function download(items: Record<string, unknown>[]): Download {
   return {
@@ -79,7 +84,7 @@ test('a queued insert the server will refuse is neither drawn nor counted offlin
   expect(data.updateDataModel.value.all).toBe('25.00')
 })
 
-test('a daily summary offline counts only today in UTC', () => {
+test('a daily summary offline counts only today', () => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-11-23T12:00:00Z'))
   const d = download([
@@ -91,7 +96,7 @@ test('a daily summary offline counts only today in UTC', () => {
   expect(data.updateDataModel.value.today).toBe('3.00')
 })
 
-test('an offline list uses the UTC day on load and when an action refreshes the rows', () => {
+test('an offline list uses the day on load and when an action refreshes the rows', () => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-11-22T22:15:00-05:00'))
   const today = { id: 1, spent_on: '2026-11-23' }
@@ -106,4 +111,56 @@ test('an offline list uses the UTC day on load and when an action refreshes the 
     version: 'v0.9',
     updateDataModel: { surfaceId: 'app-1', path: '/_items_today', value: [today] },
   })
+})
+
+const reports = (rows: Record<string, unknown>[]): Download => {
+  const d = download(rows)
+  d.definition.collection.fields = [{ name: 'day', type: 'date' }] as Download['definition']['collection']['fields']
+  d.definition.summaries = { reports_today: { kind: 'count', day_of: 'day' } }
+  d.definition.items_day_of = 'day'
+  d.definition.series = { reports_by_day: { kind: 'count', group_by: 'day', bucket: 'day', last: 3 } }
+  d.definition.screens = [{ name: 'root' }]
+  return d
+}
+
+const eveningInNewYork = '2026-12-07T00:35:00Z'
+
+const asked = (messages: unknown[]) =>
+  Object.fromEntries(
+    (messages as { updateDataModel: { path: string; value: unknown } }[]).map((m) => [
+      m.updateDataModel.path,
+      m.updateDataModel.value,
+    ]),
+  )
+
+const lastBucket = (series: unknown): string => {
+  const x = (series as { x: { key: string }[] }).x
+  return x[x.length - 1].key
+}
+
+test('a report dated the device’s evening today counts offline while UTC is on the next day', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date(eveningInNewYork))
+  vi.stubEnv('TZ', 'America/New_York')
+  const row = { id: 1, day: '2026-12-06' }
+  const held = reports([row])
+  const [, data] = viewOf(held, []) as { updateDataModel: { value: Record<string, unknown> } }[]
+  expect(data.updateDataModel.value.reports_today).toBe('1')
+  expect(data.updateDataModel.value._items_today).toEqual([row])
+  expect(lastBucket(data.updateDataModel.value.reports_by_day)).toBe('2026-12-06')
+  const answered = asked(answerChange(held, [], 'save', 'update', 1))
+  expect(answered['/reports_today']).toBe('1')
+  expect(answered['/_items_today']).toEqual([row])
+  expect(lastBucket(answered['/reports_by_day'])).toBe('2026-12-06')
+})
+
+test('the same instant is the next day on a device east of UTC', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date(eveningInNewYork))
+  vi.stubEnv('TZ', 'Pacific/Auckland')
+  const held = reports([{ id: 1, day: '2026-12-06' }])
+  const [, data] = viewOf(held, []) as { updateDataModel: { value: Record<string, unknown> } }[]
+  expect(data.updateDataModel.value.reports_today).toBe('0')
+  expect(data.updateDataModel.value._items_today).toEqual([])
+  expect(lastBucket(data.updateDataModel.value.reports_by_day)).toBe('2026-12-07')
 })
