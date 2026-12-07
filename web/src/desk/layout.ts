@@ -1,4 +1,5 @@
 import { isRoutePath } from '../routePath'
+import { isSideList, type SideList, sameSideList } from './side'
 
 export const MAX_GROUPS = 6
 export const MAX_TABS = 60
@@ -10,7 +11,7 @@ export const MIN_SIZE = 0.1
 export const MAX_SIZE = 0.9
 const SIZE_SLACK = 0.01
 
-export type Tab = { id: string; path: string }
+export type Tab = { id: string; path: string; side?: SideList }
 export type GroupNode = { group: string; active: string; tabs: Tab[] }
 export type SplitNode = { split: 'row' | 'column'; sizes: number[]; children: LayoutNode[] }
 export type LayoutNode = GroupNode | SplitNode
@@ -23,6 +24,7 @@ export type Reason =
   | 'invalid_sizes'
   | 'invalid_group'
   | 'invalid_path'
+  | 'invalid_side'
   | 'duplicate_id'
   | 'active'
   | 'focus'
@@ -72,7 +74,8 @@ function violation(l: Layout): Reason | null {
         seen.add(key)
       }
       if (!n.tabs.some((x) => x.id === n.active)) return 'active'
-      return n.tabs.some((x) => !isRoutePath(stored(x.path))) ? 'invalid_path' : null
+      if (n.tabs.some((x) => !isRoutePath(stored(x.path)))) return 'invalid_path'
+      return n.tabs.some((x) => x.side !== undefined && !isSideList(x.side)) ? 'invalid_side' : null
     }
     if (n.children.length < MIN_CHILDREN || n.children.length > MAX_CHILDREN || n.sizes.length !== n.children.length) {
       return 'invalid_split'
@@ -182,6 +185,14 @@ export function activate(l: Layout, tabId: string): Change {
   if (!found) return refuse(l, 'not_found')
   if (found.group.active === tabId && l.focus === found.group.group) return { layout: l }
   return { layout: withGroup(l, { ...found.group, active: tabId }, found.group.group) }
+}
+
+export function setSide(l: Layout, tabId: string, side: SideList): Change {
+  const found = locate(l, tabId)
+  if (!found) return refuse(l, 'not_found')
+  if (sameSideList(found.tab.side, side)) return { layout: l }
+  const tabs = found.group.tabs.map((x) => (x.id === tabId ? { ...x, side } : x))
+  return commit(l, withGroup(l, { ...found.group, tabs }))
 }
 
 export function openTab(l: Layout, groupId: string, path: string): Change {
