@@ -57,6 +57,18 @@ The server serves `sw.js` and the manifest with `Cache-Control: no-cache` and an
 page, and the manifest as `application/manifest+json` (`internal/webui`); hashed assets stay
 cached for a year. `sw.js` is registered with `updateViaCache: 'none'`.
 
+## The first paint
+
+The first launch of a new Home Screen install has nothing cached, and on a slow connection the
+page used to stay white until every stylesheet had arrived: a build's `index.html` links about
+eighteen of them, and a stylesheet link blocks painting. The page now paints by itself: it has
+the ground colour (the `--color-bg` role's two values, kept equal by `src/theme.test.ts`) and a
+spinner in `#root` in an inline `<style>`, and React replaces the spinner when it renders. The
+build (`web/pwa/plugin.ts`, `deferStylesheets`) marks the stylesheet links `media="print"`, so they
+no longer block, and `src/pwa/styles.ts` switches them to `all` together, once the last has loaded
+(or after 8 seconds), before the app's first render, so the app never shows unstyled. Neither
+the shell nor the spinner has text to translate.
+
 ## Updates
 
 A new version of the app installs in the background, then **waits**: the worker doesn't call

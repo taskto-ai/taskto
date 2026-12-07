@@ -17,6 +17,44 @@
     <style>
       @layer tokens, themes, base, components, screens;
     </style>
+    <!-- The first paint, which waits for nothing: until the script and the stylesheets arrive (the first
+         launch of a Home Screen app on a slow connection, before anything is cached) the page has the
+         ground colour and a mark, and React replaces what is in #root when it renders. The colours are
+         the ground role's (src/theme.test.ts keeps them equal), and the mark has no text to translate. -->
+    <style>
+      html {
+        background: #faf8f4;
+      }
+      .boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+      }
+      .boot span {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 3px solid rgb(128 128 128 / 0.3);
+        border-top-color: #00a86b;
+        animation: boot-spin 0.9s linear infinite;
+      }
+      @keyframes boot-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-color-scheme: dark) {
+        html {
+          background: #111110;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot span {
+          animation-duration: 3s;
+        }
+      }
+    </style>
     <meta name="theme-color" content="#faf8f4" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -31,7 +69,7 @@
     <title>taskto.ai</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot"><span></span></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
