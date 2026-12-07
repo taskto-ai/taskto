@@ -263,6 +263,10 @@ func (s *Service) userByEmail(ctx context.Context, email string) (User, string, 
 }
 
 func (s *Service) insertSession(ctx context.Context, tx *sql.Tx, userID int64) (string, error) {
+	return s.insertSessionVia(ctx, tx, userID, loginPassword, "")
+}
+
+func (s *Service) insertSessionVia(ctx context.Context, tx *sql.Tx, userID int64, method, binding string) (string, error) {
 	now := s.now()
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, stamp(now)); err != nil {
 		return "", err
@@ -277,8 +281,9 @@ func (s *Service) insertSession(ctx context.Context, tx *sql.Tx, userID int64) (
 	token, hash := newToken()
 	browser, os := deviceOf(ctx)
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO sessions (public_id, token_hash, user_id, created_at, expires_at, browser, os) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		newSessionPublicID(), hash, userID, stamp(now), stamp(now.Add(s.opts.SessionTTL)), browser, os)
+		INSERT INTO sessions (public_id, token_hash, user_id, created_at, expires_at, browser, os, login_method, sso_binding)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		newSessionPublicID(), hash, userID, stamp(now), stamp(now.Add(s.opts.SessionTTL)), browser, os, method, binding)
 	return token, err
 }
 

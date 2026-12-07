@@ -1359,6 +1359,7 @@ export type SSOProviderList = {
   pinned_by: string
   public_url_set: boolean
   pending_restart: boolean
+  password_only_members: number
 }
 
 export type ScheduleCalendar = {

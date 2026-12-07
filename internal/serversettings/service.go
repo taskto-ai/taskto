@@ -76,6 +76,7 @@ type Service struct {
 	runningSSO     map[string]string
 	runningSSOURL  string
 	prepares       []Prepare
+	beforeCount    func()
 }
 
 func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Service, error) {
@@ -180,7 +181,15 @@ func (s *Service) pinFlag(d Descriptor) string {
 	return d.Flag
 }
 
-func (s *Service) pinnedBy(d Descriptor) string { return s.host.PinnedBy(s.pinFlag(d)) }
+func (s *Service) pinnedBy(d Descriptor) string {
+	if by := s.host.PinnedBy(s.pinFlag(d)); by != "" {
+		return by
+	}
+	if d.Name == "disable_password_login" {
+		return s.pinnedProviders()
+	}
+	return ""
+}
 
 func (s *Service) live(d Descriptor) bool { return s.editable(d) && s.pinnedBy(d) == "" }
 
