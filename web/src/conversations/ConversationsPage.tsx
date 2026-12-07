@@ -5,7 +5,7 @@ import { usePoll } from '../boards/poll'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
-import { routePath, useNavigate, usePlaceTitle } from '../router'
+import { routePath, useNavigate, useOpenInTab, usePlaceTitle } from '../router'
 import { isRoutinesItem, RoutinesPage, routinesItem } from '../routines/RoutinesPage'
 import { SessionEnded, sameLogin, sessionUser, steps } from '../session'
 import { Badge } from '../ui/Badge'
@@ -76,6 +76,7 @@ function RowMark({ c, unread }: { c: ConversationListItem; unread: boolean }) {
 function Conversations({ workspace, open, streams }: Props) {
   const t = useT()
   const go = useNavigate()
+  const openInTab = useOpenInTab()
   const f = useFormat()
   const [archived, setArchived] = useState(false)
   const [shared, setShared] = useState(false)
@@ -101,6 +102,7 @@ function Conversations({ workspace, open, streams }: Props) {
   const mounted = useMounted()
   const [error, setError] = useState<string | null>(null)
   const link = (id?: number) => routePath({ workspace, section: 'conversations', item: id ? String(id) : undefined })
+  const openConversation = (href: string) => (openId ? openInTab(href) : go(href))
   const buildHref = builderPath(workspace)
   const pane = useListPane()
   const layout = useRef<HTMLDivElement>(null)
@@ -125,7 +127,7 @@ function Conversations({ workspace, open, streams }: Props) {
       const c = await api<Conversation>(`${ws(workspace)}/conversations`, { method: 'POST', body: {} })
       if (!s.ok()) return
       list.reload()
-      go(link(c.id))
+      openConversation(link(c.id))
     } catch (e) {
       if (s.ok()) setError(errorText(e))
     } finally {
@@ -223,6 +225,7 @@ function Conversations({ workspace, open, streams }: Props) {
                 <Row
                   key={c.id}
                   href={link(c.id)}
+                  open={openConversation}
                   current={c.id === openId}
                   title={conversationTitle(c)}
                   leading={<RowMark c={c} unread={isUnread(seen, c)} />}

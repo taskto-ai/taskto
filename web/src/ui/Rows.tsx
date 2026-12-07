@@ -25,6 +25,7 @@ export interface RowProps {
   actions?: ReactNode
   actionsBelow?: boolean
   href?: string
+  open?: (href: string) => void
   onOpen?: () => void
   current?: boolean
   children?: ReactNode
@@ -38,6 +39,7 @@ export function Row({
   actions,
   actionsBelow,
   href,
+  open,
   onOpen,
   current,
   children,
@@ -52,7 +54,13 @@ export function Row({
       {leading && <span className="ui-row-leading">{leading}</span>}
       <span className="ui-row-main">
         {href ? (
-          <Link className="ui-row-title" href={href} onClick={onOpen} aria-current={current ? 'page' : undefined}>
+          <Link
+            className="ui-row-title"
+            href={href}
+            open={open}
+            onClick={onOpen}
+            aria-current={current ? 'page' : undefined}
+          >
             {title}
           </Link>
         ) : onOpen ? (

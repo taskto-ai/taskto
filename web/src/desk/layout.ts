@@ -202,6 +202,13 @@ export function openTab(l: Layout, groupId: string, path: string): Change {
   return commit(l, withGroup(l, { ...group, active: tab, tabs: [...group.tabs, { id: tab, path }] }, groupId))
 }
 
+export function openInTab(l: Layout, groupId: string, path: string): Change {
+  const group = groupsOf(l).find((g) => g.group === groupId)
+  if (!group) return refuse(l, 'not_found')
+  const open = group.tabs.find((x) => x.path === path)
+  return open ? activate(l, open.id) : openTab(l, groupId, path)
+}
+
 export function navigateTab(l: Layout, tabId: string, path: string): Change {
   const found = locate(l, tabId)
   if (!found) return refuse(l, 'not_found')

@@ -27,3 +27,13 @@ export function useBesideAvailable(): boolean {
     () => handler !== null,
   )
 }
+
+export type TabHandler = (path: string, group: string | undefined) => boolean
+
+let tabHandler: TabHandler | null = null
+
+export function setTabHandler(next: TabHandler | null) {
+  tabHandler = next
+}
+
+export const openTabHandler = (): TabHandler | null => tabHandler

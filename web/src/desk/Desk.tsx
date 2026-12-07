@@ -18,12 +18,13 @@ import {
   type Layout,
   navigateTab,
   openBeside,
+  openInTab,
   resize,
   tabCount,
 } from './layout'
 import { useDeskMoves } from './moves'
 import { NarrowDesk } from './NarrowDesk'
-import { setBesideHandler } from './open'
+import { setBesideHandler, setTabHandler } from './open'
 import { DeskPages, Pane, type Titles } from './Pane'
 import { Resizer } from './Resizer'
 import { useDesk } from './useDesk'
@@ -155,6 +156,21 @@ function DeskView({
       })
     })
     return () => setBesideHandler(null)
+  }, [narrow, ready, change])
+
+  useEffect(() => {
+    if (narrow || !ready) return
+    setTabHandler((to, pane) => {
+      const l = current.current
+      const group = groupsOf(l).find((g) => g.group === (pane ?? l.focus))
+      const tried = group ? openInTab(l, group.group, to) : null
+      if (!group || !tried || tried.reason || tried.layout === l) return false
+      askPlace(group.active, () => {
+        if (change((x) => openInTab(x, group.group, to))) navigate(to)
+      })
+      return true
+    })
+    return () => setTabHandler(null)
   }, [narrow, ready, change])
 
   useEffect(() => {
