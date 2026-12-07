@@ -81,7 +81,12 @@ func build(ctx context.Context) ([]byte, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	raw, err := os.ReadFile(file)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer root.Close()
+	raw, err := root.ReadFile(db.FileName)
 	return raw, applied, err
 }
 
