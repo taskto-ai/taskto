@@ -14,7 +14,7 @@ func TestTheLinkTheMentionMenuWritesIsFound(t *testing.T) {
 	}{
 		{"a one word title", "read [Plans](/w/1/conversations/42) first", []int64{42}},
 		{"a title of several words", "read [Q3 plan review](/w/1/conversations/42) first", []int64{42}},
-		{"a title that is only the number", "[#42](/w/1/conversations/42) ", []int64{42}},
+		{"a title that is only digits", "[42](/w/1/conversations/42) ", []int64{42}},
 		{"at the start of the message", "[Plans](/w/1/conversations/42) and then this", []int64{42}},
 		{"another workspace", "[Plans](/w/2/conversations/42)", nil},
 		{"the conversation itself", "[Plans](/w/1/conversations/7)", nil},
