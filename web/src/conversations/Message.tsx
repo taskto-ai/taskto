@@ -6,6 +6,7 @@ import { inAppPath, Link, routePath, useOpenBeside } from '../router'
 import { AgentDot } from '../ui/AgentDot'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { SentFiles } from './Attach'
 import { leadingAgent } from './agentMention'
 import type { Changed } from './changes'
 import { SpeakButton } from './Speech'
@@ -101,6 +102,7 @@ export function Message({
             ))}
           </ul>
         )}
+        {message.files && message.files.length > 0 && <SentFiles files={message.files} workspace={workspace} />}
         {message.error && <Notice tone="danger">{message.error}</Notice>}
       </article>
     )

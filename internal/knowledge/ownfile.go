@@ -1,0 +1,19 @@
+package knowledge
+
+import (
+	"context"
+
+	"taskto.ai/taskto/internal/access"
+)
+
+func (s *Store) IsOwnPrivateFile(ctx context.Context, spaces *access.Checker, workspace, user, space int64, name string) bool {
+	sp, err := spaces.Check(ctx, user, space)
+	if err != nil || sp.WorkspaceID != workspace || sp.Role != access.RoleOwner {
+		return false
+	}
+	_, f, err := s.Open(ctx, sp, name, "")
+	if err != nil {
+		return false
+	}
+	return f.Close() == nil
+}

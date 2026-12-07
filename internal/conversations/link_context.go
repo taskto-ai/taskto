@@ -41,6 +41,7 @@ type inputData struct {
 	Provider string                 `json:"provider,omitempty"`
 	Text     string                 `json:"text,omitempty"`
 	Attached []attachedConversation `json:"attached,omitempty"`
+	Files    []FileRef              `json:"files,omitempty"`
 }
 
 func tail(text string, limit int) string {
