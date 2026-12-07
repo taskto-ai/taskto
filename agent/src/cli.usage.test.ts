@@ -126,12 +126,13 @@ describe('the usage a CLI turn leaves on its result', () => {
     expect(kept?.details?.usage?.last).toEqual({ input: 5, cacheRead: 6, cacheWrite: 7 })
   })
 
-  it('keeps an earlier round’s last call when the final round reported none', async () => {
+  it('drops an earlier round’s last call when the final round reported usage without one, and sums the counts', async () => {
     const later = await run([
       { status: 'login_required', text: 'sign in again', tokens: tokens(10, 20, 30, 40), last: tokens(1, 0, 2, 3) },
       { status: 'ok', text: 'hi', tokens: tokens(1, 2, 3, 4) },
     ])
-    expect(later?.details?.usage?.last).toEqual({ input: 1, cacheRead: 2, cacheWrite: 3 })
+    expect(later?.details?.usage?.last).toBeUndefined()
+    expect(later?.details?.usage).toMatchObject({ input: 11, output: 22, cacheRead: 33, cacheWrite: 44 })
   })
 
   it('leaves no usage when the server sent none', async () => {

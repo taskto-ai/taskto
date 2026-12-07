@@ -113,16 +113,34 @@ func TestTheDoneEventCarriesTheLastCallOfEachCLI(t *testing.T) {
 	}
 }
 
-func TestTheDoneEventOfAnAccountSwitchCarriesTheLastCallOfTheFinalPass(t *testing.T) {
+func TestTheDoneEventOfAnAccountSwitchToAnotherEngineHasNoLastCall(t *testing.T) {
 	e, conv, _ := switchEnv(t, true)
 	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Claude), clitest.Scenario{Fail: "You've hit your usage limit · resets 3pm", FailWithUsage: true})
-	events := e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "opus", Prompt: "do it", History: history})
-	got := lastOf(done(events))
-	if got == nil || got.Output != 0 || got.Input+got.CacheRead+got.CacheWrite == 0 {
-		t.Fatalf("done last = %+v, want the final pass's last call only", got)
+	d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "opus", Prompt: "do it", History: history}))
+	if d.Status != cliworker.StatusOK {
+		t.Fatalf("done = %+v", d)
 	}
-	if got.Input >= 100 {
-		t.Fatalf("done last = %+v is a sum over both passes", got)
+	if got := lastOf(d); got != nil {
+		t.Fatalf("done last = %+v, want none: the turn's engine is not the one that made the call", got)
+	}
+	if tokensOf(t, d) == (cliworker.Tokens{}) {
+		t.Fatal("the totals of both passes must stay")
+	}
+}
+
+func TestTheDoneEventOfAnAccountSwitchWithinOneEngineCarriesTheLastCallOfTheFinalPass(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Claude)
+	e.owner.connectAccount("claude-2")
+	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Claude), clitest.Scenario{Fail: "You've hit your usage limit · resets 3pm", FailWithUsage: true})
+	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"account": "claude"}, {"account": "claude-2"}}})
+	e.counting()
+	e.idle()
+	conv := e.conversation(e.owner)
+	d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"}))
+	got := lastOf(d)
+	if d.Status != cliworker.StatusOK || got == nil || got.Input+got.CacheRead+got.CacheWrite == 0 {
+		t.Fatalf("done = %+v, last = %+v", d, got)
 	}
 }
 

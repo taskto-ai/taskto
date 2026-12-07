@@ -130,9 +130,8 @@ export function usageOf(tokens: CliEvent['tokens'], last?: CliEvent['last']): Cl
 
 function addUsage(a: CliUsage | undefined, b: CliUsage | undefined): CliUsage | undefined {
   if (!a || !b) return a ?? b
-  const last = b.last ?? a.last
   return {
-    ...(last ? { last } : {}),
+    ...(b.last ? { last: b.last } : {}),
     input: Math.min(a.input + b.input, MAX_TOKEN_COUNT),
     output: Math.min(a.output + b.output, MAX_TOKEN_COUNT),
     cacheRead: Math.min(a.cacheRead + b.cacheRead, MAX_TOKEN_COUNT),

@@ -478,6 +478,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 	offset := 0
 	var total cliworker.Tokens
 	var last *cliworker.Tokens
+	engine := t.Spec().CLI
 	for n := 0; ; n++ {
 		if c, ok := s.choiceOf(ctx, p, t.Spec()); ok {
 			tried[c.key()] = true
@@ -487,7 +488,9 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			return
 		}
 		total = total.Plus(res.tokens)
-		if res.call != nil {
+		if t.Spec().CLI != engine {
+			last = nil
+		} else if res.call != nil {
 			last = res.call
 		}
 		nextID := chainID(id, n+1)

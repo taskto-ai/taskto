@@ -3,6 +3,8 @@ package cliworker
 import (
 	"bufio"
 	"encoding/json"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -11,11 +13,16 @@ func openRollout(codexHome, thread string) *os.File {
 	if thread == "" || !sessionPattern.MatchString(thread) {
 		return nil
 	}
-	matches, _ := filepath.Glob(filepath.Join(codexHome, "sessions", "*", "*", "*", "rollout-*-"+thread+".jsonl"))
+	root, err := os.OpenRoot(filepath.Join(codexHome, "sessions"))
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	matches, _ := fs.Glob(root.FS(), "*/*/*/rollout-*-"+thread+".jsonl")
 	if len(matches) == 0 {
 		return nil
 	}
-	f, err := os.Open(matches[len(matches)-1])
+	f, err := root.Open(matches[len(matches)-1])
 	if err != nil {
 		return nil
 	}
@@ -28,8 +35,12 @@ func codexLastCall(codexHome, thread string) *Tokens {
 		return nil
 	}
 	defer f.Close()
+	return lastCallOf(f)
+}
+
+func lastCallOf(r io.Reader) *Tokens {
 	var last *Tokens
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
 	for sc.Scan() {
 		var line struct {
@@ -47,6 +58,9 @@ func codexLastCall(codexHome, thread string) *Tokens {
 		if call := callTokens(u.Input, u.CacheRead, u.CacheWrite); call != nil {
 			last = call
 		}
+	}
+	if sc.Err() != nil {
+		return nil
 	}
 	return last
 }

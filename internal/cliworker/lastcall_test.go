@@ -1,6 +1,7 @@
 package cliworker
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,6 +109,40 @@ func TestCodexLastCallIsNotReportedWhenTheFileHasNoUsableFigure(t *testing.T) {
 	)
 	if got := codexLastCall(home, thread); got != nil {
 		t.Fatalf("last = %+v, want none", got)
+	}
+}
+
+func TestCodexLastCallFindsTheRolloutUnderARootWithGlobCharacters(t *testing.T) {
+	home, thread := filepath.Join(t.TempDir(), "cli[local]"), "01a1f475-29de-7321-a396-a9604888dacd"
+	writeRollout(t, home, thread, tokenCount(`{}`, `{"input_tokens":7,"cached_input_tokens":2}`))
+	if got := codexLastCall(home, thread); got == nil || *got != (Tokens{Input: 7, CacheRead: 2}) {
+		t.Fatalf("last = %+v, want 7 and 2", got)
+	}
+	if got := codexLimits(home, thread); got != nil {
+		t.Fatalf("limits = %+v", got)
+	}
+}
+
+type failingReader struct {
+	data string
+	read bool
+}
+
+func (r *failingReader) Read(p []byte) (int, error) {
+	if r.read {
+		return 0, errors.New("read failed")
+	}
+	r.read = true
+	return copy(p, r.data), nil
+}
+
+func TestCodexLastCallIsDroppedWhenTheScanFails(t *testing.T) {
+	good := tokenCount(`{}`, `{"input_tokens":7,"cached_input_tokens":2}`) + "\n"
+	if got := lastCallOf(&failingReader{data: good}); got != nil {
+		t.Fatalf("last = %+v, want none after a failed read", got)
+	}
+	if got := lastCallOf(strings.NewReader(good)); got == nil {
+		t.Fatal("a clean read must keep its figure")
 	}
 }
 
