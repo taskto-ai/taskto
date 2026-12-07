@@ -30,11 +30,6 @@
     padding: var(--space-2) var(--space-3);
   }
 
-  .ui-chat-rows .ui-rows,
-  .ui-chat-rows .ui-row-main {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .ui-chat-rows .ui-row {
     min-block-size: var(--control-touch);
     padding: var(--space-2) var(--space-3);
@@ -364,11 +359,6 @@
 
   .ui-chat-msg-body > * {
     max-inline-size: 100%;
-  }
-
-  .ui-chat-rows .ui-row-detail > * {
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
   }
 
   .ui-chat-markdown {
