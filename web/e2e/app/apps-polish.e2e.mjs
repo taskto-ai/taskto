@@ -51,7 +51,7 @@ for (const width of [390, 320]) {
         [conversation.id, space.id],
       )
       await page.goto('/w/1/apps/build-7')
-      await page.getByRole('button', { name: 'Archive' }).waitFor()
+      await page.getByRole('button', { name: 'More actions' }).first().waitFor()
       await page.getByRole('radio', { name: 'Preview' }).waitFor({ state: 'attached' })
       const selector = '.apps-builder button, .apps-builder a, .apps-builder input, .apps-builder textarea'
       assert.deepEqual(await smallTargets(page, selector), [])
@@ -64,7 +64,7 @@ for (const width of [390, 320]) {
           ),
       )
       assert.deepEqual(outside, [])
-      for (const name of ['Archive', 'Rename', 'Share']) {
+      for (const name of ['More actions', 'Voice message', 'Share']) {
         const box = await page.getByRole('button', { name }).first().boundingBox()
         assert.ok(box.width >= 44 - 0.5, `${name} is ${box.width}px wide`)
       }
@@ -76,7 +76,7 @@ for (const width of [390, 320]) {
 }
 
 scenario(
-  'at 320px in Portuguese with a larger text size the chat header’s buttons wrap inside the screen and can be tapped',
+  'at 320px in Portuguese with a larger text size the chat header’s buttons stay inside the screen and can be tapped',
   async (s) => {
     const { page, context } = s
     await setUp(s)
@@ -94,9 +94,9 @@ scenario(
       [conversation.id, space.id],
     )
     await page.goto('/w/1/apps/build-7')
-    await page.getByRole('button', { name: 'Arquivar' }).waitFor()
+    await page.locator('.ui-chat-actions button').first().waitFor()
     await page.addStyleTag({ content: 'html { font-size: 20px; }' })
-    const outside = await page.locator('.ui-chat-actions button, .ui-chat-actions a').evaluateAll((els) =>
+    const outside = await page.locator('.ui-chat-head button, .ui-chat-head a').evaluateAll((els) =>
       els
         .map((el) => ({ el, r: el.getBoundingClientRect() }))
         .filter(({ r }) => r.width > 0 && (r.left < -0.5 || r.right > document.documentElement.clientWidth + 0.5))

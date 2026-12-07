@@ -160,7 +160,7 @@ func (s *Service) preview(ctx context.Context, sp access.Space, actor Actor, app
 		return PreviewReply{}, err
 	}
 	if req.Action == nil {
-		return PreviewReply{Messages: Surface(surfaceID, def, rows), Rows: previewReply(rows)}, nil
+		return PreviewReply{Messages: Surface(surfaceID, def, rows, calendarOf(ctx)), Rows: previewReply(rows)}, nil
 	}
 
 	if named, ok := def.Actions[req.Action.Name]; ok && named.Kind == ActionDelete && !slices.Contains(req.Confirm, req.Action.Name) {
@@ -184,7 +184,7 @@ func (s *Service) preview(ctx context.Context, sp access.Space, actor Actor, app
 	if rows, err = simulate(def, rows, ch); err != nil {
 		return PreviewReply{}, err
 	}
-	reply := PreviewReply{Messages: answer(a.ID, def, rows, ch), Rows: previewReply(rows)}
+	reply := PreviewReply{Messages: answer(a.ID, def, rows, ch, calendarOf(ctx)), Rows: previewReply(rows)}
 	if ch.Kind == ActionInsert || ch.Kind == ActionUpdate {
 		reply.Effects = s.simulatedEffects(ctx, actor.UserID, def, ch, rows)
 	}

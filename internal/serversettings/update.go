@@ -30,6 +30,7 @@ const (
 	KindInvalid     Kind = "invalid"
 	KindProof       Kind = "proof_required"
 	KindConfirm     Kind = "confirmation"
+	KindReceipt     Kind = "receipt_required"
 )
 
 type Reason string
@@ -56,6 +57,7 @@ type Error struct {
 	Setting string
 	Kind    Kind
 	Reason  Reason
+	Count   int64
 }
 
 func (e *Error) Error() string {
@@ -80,6 +82,10 @@ func (s *Service) Update(ctx context.Context, actor int64, changes []Change) err
 }
 
 func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (List, error) {
+	return s.ApplyReceipts(ctx, actor, changes, nil)
+}
+
+func (s *Service) ApplyReceipts(ctx context.Context, actor int64, changes []Change, receipts []Receipt) (List, error) {
 	select {
 	case s.apply <- struct{}{}:
 		defer func() { <-s.apply }()
@@ -91,7 +97,7 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 		return List{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	list, finish, err := s.applyIn(ctx, tx, actor, changes, nil)
+	list, finish, err := s.applyIn(ctx, tx, actor, changes, nil, receipts)
 	if err != nil {
 		return List{}, err
 	}
@@ -103,7 +109,7 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 }
 
 func (s *Service) ApplyProven(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof Proof) (List, func(), error) {
-	return s.applyIn(ctx, tx, actor, changes, &proof)
+	return s.applyIn(ctx, tx, actor, changes, &proof, proof.Receipts)
 }
 
 type write struct {
@@ -119,6 +125,7 @@ type plan struct {
 	after  state
 	writes []write
 	named  []Descriptor
+	cuts   []cut
 }
 
 func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proven bool) (plan, error) {
@@ -184,10 +191,13 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []C
 	if largeFileThreshold(p.after.cfg) < largeFileThreshold(p.before.cfg) {
 		return plan{}, &Error{Setting: "kb_large_file_size", Kind: KindInvalid, Reason: ReasonShortensHistory}
 	}
+	if p.cuts, err = s.cuts(ctx, tx, p); err != nil {
+		return plan{}, err
+	}
 	return p, nil
 }
 
-func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (List, func(), error) {
+func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof, receipts []Receipt) (List, func(), error) {
 	p, err := s.plan(ctx, tx, actor, changes, proof != nil)
 	if err != nil {
 		return List{}, nil, err
@@ -202,6 +212,12 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 			return List{}, nil, err
 		}
 		widened[w.d.Name] = wide
+	}
+	if err := s.checkReceipts(actor, p.cuts, receipts); err != nil {
+		return List{}, nil, err
+	}
+	if err := s.recordTransitions(ctx, tx, p.cuts); err != nil {
+		return List{}, nil, err
 	}
 	at := s.now().UTC().Format("2006-01-02T15:04:05Z")
 	for _, w := range p.writes {

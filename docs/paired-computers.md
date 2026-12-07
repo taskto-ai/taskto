@@ -1263,7 +1263,7 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
 - An error is `{"error","code"}` with a code of the closed list (`unavailable`, `busy`,
   `not_running`, `no_tab`, `stale_ref`, `not_agent_tab`, `closed`, `too_many_live`, `invalid`);
   anything else is `500 failed` with fixed text, so no path or process text leaves the node. A
-  status never says `live`; an unavailable browser says why (`reason`: `no_chrome` or `no_display`).
+  status never says `live`; an unavailable browser says why (`reason`: `no_chrome` or `no_display`; a `no_chrome` from the node's own search of its `PATH` also carries `detail`, the search's first refusal as one word of a closed list: `not_found`, `not_absolute`, `not_a_program`, `writable`, `foreign_owner`, `in_working_directory` or `unreadable`, so the page can tell a Chrome that is missing from one that was found and refused; the server drops any other detail, and one beside another reason, as a failed reply, and the node never sends a path; the node sends `detail` only to a status read that carries `X-Taskto-Accept-Detail: 1`, which this server's client sets on that read alone, so a computer updated before its server still gets a reply the older server accepts).
 - **Display discovery** (`internal/nodes/display_linux.go`, run at each personal start; the node's
   environment has no `DISPLAY`): Wayland first, from a socket `wayland-<n>` of the person's in
   `/run/user/<uid>`, which must be a real directory, theirs, mode 0700; then X11, only if
@@ -1298,7 +1298,7 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   absent. A flag on the command line wins for `chrome`; the filter's LAN switch is on when the flag
   or the file says so. The supervisor reads none of it, and nothing the server sends reaches it. With
   no `chrome` anywhere the node looks on its fixed `PATH` (`google-chrome`, `google-chrome-stable`,
-  `chromium`, `chromium-browser`) when it starts, and reports `no_chrome` when none is there, so a
+  `chromium`, `chromium-browser`) when it starts, and reports `no_chrome` when none is there (with the closed `detail` of the first candidate it refused), so a
   Chrome installed later needs a node restart. The file is writable by the person's own processes,
   so it keeps a remote adversary (the server) from lifting the filter, not a command already running
   as the person.
@@ -1694,9 +1694,30 @@ Each is one pull request. This note is the first.
    file is strict (two keys, no link, owned by the person, owner-only, 4 KiB) and a flag wins over it,
    `--allow-unprompted=false` included. The program found is checked again each time it is used, and what runs is the file the check
    resolved to (a link is followed once, by the check), never the link a later update could retarget. The check is made again right before a version probe.
-   What stays open: the program is started by its path, not opened by a descriptor, so a person or root
-   who replaces the file in the instant between the check and the start is not stopped; nobody else can,
-   since the file and its folder are closed to group and others. The CLIs are found
+   **The helper starts the program from a descriptor it holds.** In node mode (a worker with a trust
+   check) every request that starts a CLI, a turn, a sign-in, a status or logout command and the version
+   probe, carries `held_bin`; the helper (`internal/cliworker/heldprog_linux.go`) then does not look
+   the program up by name again. It opens the program's folder (`O_PATH|O_DIRECTORY|O_NOFOLLOW`) and the
+   program inside it (`O_PATH|O_NOFOLLOW`), and checks both on the opened descriptors: the folder is a
+   directory, the program a regular file with an execute bit, both owned by root or the person and not
+   writable by group or others (a link, a pipe, a path that is not absolute and clean, or a file of
+   another owner is refused, and nothing is tried by path instead). A compiled program, and one the
+   helper cannot read (execute-only), is then executed from that descriptor (`/proc/self/fd/N`, close-on-exec,
+   so nothing is inherited): the kernel opens the very file that was checked, whatever happens to the path
+   afterwards. A script (it starts with `#!`) keeps its own path, since the interpreter and a wrapper's
+   `$0` need the real name: the helper checks that the path still names the file it checked, in the
+   instant before the start, and refuses if it does not. The guarantee is therefore exact for compiled
+   programs and a narrow window (between that check and the kernel's own lookup, and the interpreter's own
+   lookups, such as Node.js loading its entry by name) for scripts, and it covers the program only:
+   the folder's ancestors are not part of the check, so a person's own process or root who can change
+   an ancestor can still make the path lead to another file that passes the same check. A program that
+   fails the helper's check ends the turn as any helper failure does, with no path in the text; the
+   worker's own earlier check is what answers whether a CLI is available. Container workers keep
+   starting the program by path. The tests: `TestAProgramReplacedAfterItWasOpenedStillRunsTheFileThatWasChecked`,
+   `TestAScriptReplacedBeforeItIsStartedIsRefused`, `TestAProgramThatIsNotTrustedIsNeverOpened`,
+   `TestANodeStartsATurnAndAProbeFromTheCheckedFile`, `TestANodeThatChecksProgramsRefusesALinkAsTheTurnsProgram`,
+   `TestANodeThatChecksProgramsRefusesALinkAsTheProbesProgram`, `TestAScriptThatFindsItsSiblingsByItsOwnNameRunsInATurnAndAProbe`
+   and, with Node.js on the helper's fixed `PATH`, `TestAnNpmStyleLauncherRunsInATurnAndAProbe`. The CLIs are found
    only in the account's `~/.local/bin` (the home taken from the effective uid, never `$HOME`),
    `/usr/local/bin`, `/usr/bin` and `/bin`, and only if the program and the folder it really is in
    belong to root or the person and are closed to group and others. A working folder is

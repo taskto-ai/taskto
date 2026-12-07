@@ -70,6 +70,7 @@ func Roots() []Root {
 		root[boards.Thread]("CardThread"),
 
 		root[conversations.Conversation]("Conversation"),
+		root[conversations.ConversationListItem]("ConversationListItem"),
 		root[conversations.Members]("ConversationMembers"),
 		root[conversations.Member]("ConversationMember"),
 		root[conversations.ConversationOrigin]("ConversationOrigin"),

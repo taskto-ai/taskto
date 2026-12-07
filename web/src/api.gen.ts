@@ -661,6 +661,7 @@ export type BrowserState = {
   stops_at?: string
   tabs?: BrowserTab[]
   reason?: string
+  detail?: string
 }
 
 export type BrowserStatus = {
@@ -832,6 +833,23 @@ export type ConversationEntriesPage = {
   entries: unknown[]
   before?: number
   turns: TurnMetrics[]
+}
+
+export type ConversationListItem = {
+  id: number
+  workspace_id: number
+  title: string
+  archived_at: string | null
+  created_at: string
+  updated_at: string
+  cli_permissions: string
+  origin: ConversationOrigin | null
+  role: string
+  owner: ConversationsPerson
+  running: boolean
+  pending_questions: number
+  model: ConversationsModelRef | null
+  state_unknown: boolean
 }
 
 export type ConversationMember = {
@@ -1209,6 +1227,8 @@ export type ProvidersListedModel = {
 export type ProvidersModelChoice = {
   id: string
   name: string
+  context_window?: number
+  reasoning?: boolean
 }
 
 export type PublicFormList = {
@@ -1435,6 +1455,7 @@ export type ServerSettingsImpact = {
   settings: ServersettingsResolvedSetting[]
   over: ServersettingsOverCount[]
   receipts: ServersettingsReceipt[]
+  removals: ServersettingsRemoval[]
 }
 
 export type ServerSettingsProxyPreview = {
@@ -1472,6 +1493,12 @@ export type ServersettingsReceipt = {
   receipt: string
 }
 
+export type ServersettingsRemoval = {
+  setting: string
+  unit: string
+  count: number
+}
+
 export type ServersettingsResolvedSetting = {
   name: string
   value: string
@@ -1490,6 +1517,7 @@ export type ServersettingsSetting = {
   restart_required: boolean
   pending_restart: boolean
   saved_ignored: boolean
+  guarded: boolean
 }
 
 export type ShapesShape = {

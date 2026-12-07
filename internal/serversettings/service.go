@@ -37,6 +37,7 @@ type Setting struct {
 	RestartRequired bool   `json:"restart_required"`
 	PendingRestart  bool   `json:"pending_restart"`
 	SavedIgnored    bool   `json:"saved_ignored"`
+	Guarded         bool   `json:"guarded"`
 }
 
 type List struct {
@@ -226,7 +227,7 @@ func (s *Service) keepGuarded(failed state, rows map[string]row) state {
 		if !failed.applied[d.Name] {
 			continue
 		}
-		if !d.Guarded || d.Secret {
+		if (!d.Guarded && !d.Standalone) || d.Secret {
 			st.ignored[d.Name] = true
 			continue
 		}
@@ -279,7 +280,7 @@ func (s *Service) Overlay(ctx context.Context) (config.Config, error) {
 		slog.WarnContext(ctx, "server settings: a saved value is ignored", "setting", name)
 	}
 	if st.invalid != nil {
-		slog.WarnContext(ctx, "server settings: the saved values together don't pass the checks of a start, so only the saved network restrictions that pass on their own are used")
+		slog.WarnContext(ctx, "server settings: the saved values together don't pass the checks of a start, so only the saved network restrictions and retentions that pass on their own are used")
 	}
 	s.mu.Lock()
 	s.running, s.runningSecrets = st.cfg.Clone(), s.appliedSecrets(rows, st)
@@ -307,7 +308,7 @@ func (s *Service) render(rows map[string]row, st state) List {
 		item := Setting{
 			Name: d.Name, Flag: d.Flag, Env: d.Env, Group: d.Group, Secret: d.Secret,
 			Editable: s.live(d), RestartRequired: d.RestartRequired, SavedIgnored: st.ignored[d.Name],
-			Source: SourceDefault, HostSource: pin,
+			Guarded: d.Guarded, Source: SourceDefault, HostSource: pin,
 		}
 		switch {
 		case pin != "":

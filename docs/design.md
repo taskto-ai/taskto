@@ -79,7 +79,7 @@ with the last old rule.
 | Elevation | `--shadow-lift` and `--shadow-lift-hover` (the primary button's hard lift), `--shadow-pop` (a menu, a popover), `--shadow-dialog` |
 | Motion | `--duration-fast` 120ms, `-base` 160, `-slow` 240; `--ease-out`, `--ease-in-out`; all of it stops under `prefers-reduced-motion` |
 | Stacking | the `--z-*` levels, below |
-| Width | `--width-reading` 760px (reading and forms), `--width-list` 1,040px (lists), `--width-sidebar` 232px; a board is the window's width, its columns at least `--width-board-column` 248px |
+| Width | `--width-reading` 760px (reading and forms), `--width-chat` 1,100px (a conversation's transcript, notices and chat box, which are always the same width; prose keeps the reading measure inside it, code and tables use the whole column), `--width-list` 1,040px (lists), `--width-sidebar` 232px; a board is the window's width, its columns at least `--width-board-column` 248px |
 
 ### Stacking
 
@@ -439,6 +439,12 @@ knowledge base, settings) is two panes, the detail a `Page` of its own.
   a line of help, and the page's actions at the end, which wrap under the title on a phone. A list
   pane's head (conversations, the knowledge base, settings) is the smaller `title` size: the pane is
   beside its detail, whose own title is the display one. One `h1` per page; a section's heading is `Heading` at level 2.
+- **A conversation's head is one line** (`ConversationHead`): the title, which is the button that
+  renames it, chips for the model and, for an app's or a routine's conversation, where it came from
+  (hidden when the head is narrower than 40rem, whatever the window), a status badge only while the
+  stream is not live (a polite live region says each change, the return to live included), and icons for
+  share and voice with Rename, Archive and the rest in the more menu. The conversation has no space of
+  its own, so there is no space chip.
 - **One primary button per screen.** The thing the screen asks you to do is `variant="primary"`;
   everything else is a plain button, a ghost button, or, past three actions on one object, a
   `MoreMenu`. In a dialog the actions are at its foot, the primary last; in a form on the page they

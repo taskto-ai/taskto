@@ -190,3 +190,84 @@ for (const [width, dir] of [
     { serverArgs: ['-push-contact', contact, '-config', configFile] },
   )
 }
+
+for (const [width, dir] of [
+  [1440, 'ltr'],
+  [320, 'ltr'],
+  [320, 'rtl'],
+]) {
+  scenario(
+    `the operator saves an SMTP server and a quota on the Server screen and they stay after a reload at ${width}px, ${dir}`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto('/w/1/settings/server')
+      await page.evaluate((d) => {
+        document.documentElement.dir = d
+      }, dir)
+      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+      const row = (name) =>
+        page.locator('.server-setting', { has: page.locator('code', { hasText: new RegExp(`^${name}$`) }) })
+
+      const smtp = row('smtp_host')
+      await smtp.getByRole('button', { name: /^Edit / }).click()
+      await smtp.getByLabel('SMTP server', { exact: true }).fill('mail.example.org')
+      await smtp.getByLabel('Email sender').fill('taskto@example.org')
+      const inside = await smtp.locator('input, button, select').evaluateAll((els) =>
+        els
+          .map((el) => ({ box: el.getBoundingClientRect(), text: el.textContent || el.getAttribute('aria-label') }))
+          .filter(({ box }) => box.left < -0.5 || box.right > window.innerWidth + 0.5)
+          .map(({ text }) => text),
+      )
+      assert.deepEqual(inside, [])
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth <= 0), true)
+      await smtp.getByRole('button', { name: 'Save' }).click()
+      await smtp.getByText('Saved. It is in use now.').waitFor()
+      assert.equal(await smtp.locator('.server-setting-value').textContent(), 'mail.example.org')
+      assert.match(await row('smtp_from').locator('.server-setting-value').textContent(), /taskto@example\.org/)
+      assert.match(await smtp.locator('.server-setting-source').textContent(), /Saved on this screen/)
+      const focused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+      assert.equal(focused, 'Edit SMTP server')
+
+      const quota = row('storage_quota_workspace')
+      await quota.getByRole('button', { name: /^Edit / }).click()
+      await quota.getByLabel('Storage quota per workspace').fill('2GiB')
+      await quota.getByRole('button', { name: 'Save' }).click()
+      await quota.getByText('Saved. It is in use now.').waitFor()
+      assert.match(await quota.locator('.server-setting-value').textContent(), /2GiB$/)
+
+      const bad = row('smtp_port')
+      await bad.getByRole('button', { name: /^Edit / }).click()
+      await bad.getByLabel('SMTP port').fill('99999')
+      await bad.getByRole('button', { name: 'Save' }).click()
+      await bad.locator('.ui-field-error').waitFor()
+      assert.equal(await bad.locator('.ui-field-error').isVisible(), true)
+
+      await page.reload()
+      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+      assert.equal(await row('smtp_host').locator('.server-setting-value').textContent(), 'mail.example.org')
+      assert.match(await row('storage_quota_workspace').locator('.server-setting-value').textContent(), /2GiB$/)
+      await page.getByRole('button', { name: 'Send a test email' }).waitFor()
+    },
+  )
+}
+
+scenario(
+  'the Server screen keeps its edit buttons and fields at a size a finger can hit',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/w/1/settings/server')
+    await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+    const smtp = page.locator('.server-setting', { has: page.locator('code', { hasText: /^smtp_host$/ }) })
+    await smtp.getByRole('button', { name: /^Edit / }).click()
+    assert.deepEqual(
+      await smallTargets(page, '.server-setting button, .server-setting input, .server-setting select'),
+      [],
+    )
+    await page.keyboard.press('Escape')
+  },
+  { contextOptions: { hasTouch: true } },
+)

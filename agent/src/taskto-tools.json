@@ -1587,11 +1587,11 @@
                   },
                   "day_of": {
                     "type": "string",
-                    "description": "date field: only rows dated today (UTC); cannot be combined with month_of"
+                    "description": "date field: only rows dated today for the viewer (UTC when their time zone is not known); cannot be combined with month_of"
                   },
                   "month_of": {
                     "type": "string",
-                    "description": "date field: only rows dated in the current UTC month"
+                    "description": "date field: only rows dated in the current month for the viewer (UTC when their time zone is not known)"
                   },
                   "where": {
                     "type": "object",
@@ -2246,11 +2246,11 @@
                   },
                   "day_of": {
                     "type": "string",
-                    "description": "date field: only rows dated today (UTC); cannot be combined with month_of"
+                    "description": "date field: only rows dated today for the viewer (UTC when their time zone is not known); cannot be combined with month_of"
                   },
                   "month_of": {
                     "type": "string",
-                    "description": "date field: only rows dated in the current UTC month"
+                    "description": "date field: only rows dated in the current month for the viewer (UTC when their time zone is not known)"
                   },
                   "where": {
                     "type": "object",

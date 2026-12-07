@@ -16,8 +16,9 @@ import (
 )
 
 type sweepRig struct {
-	state string
-	work  string
+	state       string
+	work        string
+	groupExists func(int) bool
 }
 
 func newSweepRig(t *testing.T) *sweepRig {
@@ -34,7 +35,7 @@ func newSweepRig(t *testing.T) *sweepRig {
 func (r *sweepRig) records() string { return filepath.Join(r.state, "cli", ".worker") }
 
 func (r *sweepRig) start() (*Worker, error) {
-	return New(Config{Node: &NodeMode{StateDir: r.state, WorkDir: r.work}})
+	return New(Config{Node: &NodeMode{StateDir: r.state, WorkDir: r.work}, groupExists: r.groupExists})
 }
 
 func (r *sweepRig) plant(t *testing.T, name, content string) string {
@@ -207,8 +208,7 @@ func TestAStartRefusesToServeWhileAGroupOfAnEarlierRunIsNotConfirmedGone(t *test
 	_ = exited(cmd)
 	rec := r.plant(t, "turn-old-1.pid", recordFor(t, bootID(), cmd.Process.Pid))
 	defer SetRecordWaitForTest(200 * time.Millisecond)()
-	old := swapGroupChecker(func(int) bool { return true })
-	defer func() { swapGroupChecker(old) }()
+	r.groupExists = func(int) bool { return true }
 	if w, err := r.start(); err == nil {
 		w.Close()
 		t.Fatal("a worker started with a group of an earlier run still there")

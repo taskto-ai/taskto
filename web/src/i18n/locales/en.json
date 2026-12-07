@@ -1471,6 +1471,7 @@
     "server_setting_pinned": "The host sets this value (a flag, an environment variable or the config file), so the screen can't change it.",
     "server_setting_invalid": "That value isn't accepted: the server would not start with it. Nothing was saved.",
     "server_setting_confirmation": "This change needs the confirmation the screen asks for: the phrase to type, or the address the server would read. Nothing was saved.",
+    "server_setting_confirmation_required": "This change shortens how long records are kept, so it needs the preview the screen shows first. What would be removed has changed or the preview is out of date: look at it again. Nothing was saved.",
     "integration_connection_not_found": "This connection doesn't exist.",
     "files_not_connected": "Connect your Google Drive account first.",
     "files_item_not_found": "The file was not found.",
@@ -1525,7 +1526,7 @@
     "mail_not_configured": "Outgoing email isn't set up. The person who runs the server sets the SMTP server (docs/install.md, Email).",
     "mail_connect_failed": "The SMTP server at {host} didn't answer. Check its address, port and the server's network.",
     "mail_tls_failed": "The connection to the SMTP server couldn't be made secure: its certificate isn't trusted, or it doesn't offer STARTTLS.",
-    "mail_auth_failed": "The SMTP server refused the sign-in. Check the user name and the password file.",
+    "mail_auth_failed": "The SMTP server refused the sign-in. Check the user name and the password.",
     "mail_rejected": "The SMTP server refused the message (reply {smtp_code}). The server's log has its answer.",
     "mail_failed": "The message couldn't be sent. The server's log says why.",
     "mail_test_rate_limited": "You sent a test email a moment ago, or the server is busy sending others. Wait a little and try again.",
@@ -1782,7 +1783,23 @@
     "nodes_disabled": "The account this computer belongs to is disabled or being deleted, so the server refuses its connection for now.",
     "node_no_workspaces": "This computer serves no workspace yet, so the server refuses its connection until one is chosen.",
     "node_not_found": "That computer isn't one of yours, or it isn't paired any more.",
-    "node_workspace_removed": "This computer no longer serves this workspace."
+    "node_workspace_removed": "This computer no longer serves this workspace.",
+    "server_setting_invalid_reason": {
+      "rejected": "That value isn't valid for this setting. Nothing was saved.",
+      "combination": "These settings don't work together: for example a sender is needed with an SMTP server, and a user name goes with a password. Nothing was saved.",
+      "duplicate": "The same setting was given twice. Nothing was saved.",
+      "nul": "The value has a character that can't be saved.",
+      "control": "The value has a line break or another control character.",
+      "too_long": "The value is too long.",
+      "secret_unusable": "A password can't be empty, too long or hold a line break.",
+      "too_big": "That size is over the largest the server accepts (1 PiB).",
+      "would_shorten_history": "That would make the large-file size smaller than it is now, which only the host can do."
+    },
+    "server_setting_confirmation_reason": {
+      "phrase": "Type the confirmation phrase exactly as shown.",
+      "address": "The address the server would read for you changed. Check it and try again.",
+      "chain": "The server couldn't find your address behind the proxies in that list, so every visitor would look like the proxy. Nothing was saved."
+    }
   },
   "payment": {
     "done": {
@@ -3319,7 +3336,7 @@
     },
     "server": {
       "title": "Server settings",
-      "intro": "What this server runs with, and where each value comes from. These settings are read-only here for now: change one on the host, where it was set.",
+      "intro": "What this server runs with, and where each value comes from. A setting with an Edit button can be changed here; one set on the host can only be changed there.",
       "forbidden": "Only the server's operators can see these settings.",
       "groups": {
         "email": "Email and address",
@@ -3336,7 +3353,6 @@
         "hostFile": "Set on the host in the config file as {name}",
         "screen": "Saved on this screen"
       },
-      "editable": "Can be changed here",
       "readOnly": "Can't be changed here",
       "restart": "Takes effect after a restart",
       "pending": "A saved change waits for a restart",
@@ -3410,6 +3426,36 @@
         "app_deleted_retention": "Deleted app records retention",
         "push_contact": "Push contact",
         "config": "Config file"
+      },
+      "edit": "Edit",
+      "editSetting": "Edit {name}",
+      "save": "Save",
+      "useDefault": "Use the default",
+      "clearSecret": "Remove it",
+      "clearIgnoredHint": "These saved email settings are ignored together, so they are removed together: {names}.",
+      "saved": "Saved. It is in use now.",
+      "savedRestart": "Saved. It takes effect after the server restarts.",
+      "secretHint": "The saved value is never shown. Saving replaces it.",
+      "sizeHint": "A size such as 512MiB or 2GiB, or a number of bytes.",
+      "daysHint": "A number of days, or off to keep them for ever.",
+      "proveHint": "This setting protects the server, so confirm it is you.",
+      "phraseLabel": "Confirmation phrase",
+      "phraseHint": "This change widens access. Type exactly: {phrase}",
+      "publicUrl": {
+        "title": "Change the public address?",
+        "body": "The public address is in the links of the emails this server sends, and sign-in sends people back to it. A wrong one breaks those links. The change takes effect after the server restarts.",
+        "confirm": "Save the address"
+      },
+      "mailTest": {
+        "needsHost": "Set an SMTP server first."
+      },
+      "choice": {
+        "starttls": "STARTTLS (upgraded to TLS)",
+        "tls": "TLS",
+        "none": "Not encrypted",
+        "admins": "Admins",
+        "anyone": "Anyone signed in",
+        "off": "Nobody"
       }
     }
   },
@@ -3929,6 +3975,12 @@
     "saveBeforeDelete": "Save or discard your changes before deleting."
   },
   "conversations": {
+    "row": {
+      "running": "Working",
+      "unread": "New activity",
+      "needsYou": "Needs you",
+      "needsYouMany": "Needs you ({count})"
+    },
     "archived": "Archived",
     "showArchivedTitle": "Show archived conversations",
     "new": "New",
@@ -4032,6 +4084,12 @@
       "label": "Let {cli} act without asking in this conversation",
       "on": "It runs commands, edits files and fetches pages without asking. A change applies from the next message."
     },
+    "permissions": {
+      "label": "Permissions",
+      "ask": "Ask",
+      "allowAll": "Allow all",
+      "askOption": "Ask before acting"
+    },
     "reconnect": {
       "label": "Reconnect {name}",
       "text": "{account} needs you to sign in again — this conversation continues once you have.",
@@ -4040,16 +4098,22 @@
     },
     "model": {
       "label": "Model",
-      "cliGroup": "CLI workers (your own subscription)",
       "unavailable": "{model} ({provider}, not available)",
       "cliOption": "{provider}: {model}",
-      "cliOptionNotConnected": "{provider}: {model} (not connected)",
       "signInAgain": "{cli} needs you to sign in again: reconnect it here or in <link>Settings → CLI accounts</link>.",
-      "notConnected": "{cli} isn't connected: connect it in <link>Settings → CLI accounts</link>."
+      "notConnected": "{cli} isn't connected: connect it in <link>Settings → CLI accounts</link>.",
+      "search": "Search models",
+      "searchPlaceholder": "Search models",
+      "context": "{size} context",
+      "reasoning": "Reasoning",
+      "notSignedIn": "Not signed in",
+      "signInLink": "Sign in to {cli}",
+      "reconnectLink": "Sign in to {cli} again",
+      "noMatch": "No model matches your search.",
+      "found_one": "{count} model found",
+      "found_other": "{count} models found"
     },
     "note": {
-      "toggle": "What you are writing",
-      "modeMessage": "To the agent",
       "modeNote": "Note",
       "placeholder": "Add a note for the record",
       "hint": "A note stays in this conversation but the agent never sees it.",
@@ -4153,6 +4217,14 @@
       "running": "Running on {name}",
       "filter": "A computer's browser can't open that computer's local network or private addresses. A public address that your network routes into a private one isn't recognised. The browser's logins stay on that computer.",
       "noChrome": "Chrome or Chromium isn't installed on that computer. Install it there, then refresh.",
+      "noChromeWhy": {
+        "not_absolute": "A folder on that computer's program search path isn't a full path, so no program in it was used. Then restart the node.",
+        "not_a_program": "A Chrome or Chromium file was found there, but it isn't a program that can be run. Then restart the node.",
+        "writable": "A Chrome or Chromium was found there, but other users on that computer can change it, so it wasn't used. Make it writable only by its owner. Then restart the node.",
+        "foreign_owner": "A Chrome or Chromium was found there, but it belongs to neither root nor the person running the node, so it wasn't used. Then restart the node.",
+        "in_working_directory": "A Chrome or Chromium was found inside the node's working folder, so it wasn't used. Install it somewhere else. Then restart the node.",
+        "unreadable": "A Chrome or Chromium may be installed there, but the node couldn't read it, so it wasn't used. Then restart the node."
+      },
       "otherWorkspace": "That computer doesn't serve this conversation's workspace, so the agent can't use it here. Add the workspace to the computer in Settings, or choose another.",
       "workspaceOff": "An admin turned off computers for this workspace, so that computer can't be used here. Choose another place.",
       "refresh": "Refresh",

@@ -22,6 +22,7 @@ type Proof struct {
 	Confirm        string
 	ConfirmAddress string
 	Request        *http.Request
+	Receipts       []Receipt
 }
 
 func (s *Service) confirm(d Descriptor, before, after config.Config, proof *Proof) (bool, error) {
