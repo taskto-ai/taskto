@@ -7672,6 +7672,18 @@ The caller's conversations in the workspace, most recently updated first:
 with the caller (their `role` is `viewer`; archived ones are left out the same way), leaving out
 those whose owner has left the workspace or is disabled.
 
+Each row is the conversation as the other routes give it, with three fields of what the agent
+runtime says now: `running` (a turn is in progress or waiting), `pending_questions` (how many CLI
+permission questions of its turn wait for an answer: always `0` for a row the caller does not own,
+so a person a conversation is shared with never learns of the owner's questions) and `model`
+(`{"provider", "model_id"}`, or `null` when the conversation has none or it could not be read).
+The server reads these for the newest 100 rows of the list, at most 8 at a time and for at most
+3 seconds in all; a row it did not read in that time, or that the agent runtime failed to answer
+for, has `running: false`, `pending_questions: 0` and `model: null`, and the list is still `200`.
+The archived list is never read this way. A row whose owner, agent conversation or the caller's
+role changed, or that the caller can no longer reach, while its state was read is given with none
+of it or left out.
+
 ### `POST /api/workspaces/{workspace}/conversations`
 
 Creates one: `{}`, or with `"title"` and `"model"`. Without a model it runs on the agent

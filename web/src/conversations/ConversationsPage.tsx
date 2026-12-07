@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import { api, type Conversation, errorText, ws } from '../api'
+import { api, type Conversation, type ConversationListItem, errorText, ws } from '../api'
 import { builderPath } from '../apps/route'
+import { usePoll } from '../boards/poll'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
 import { routePath, useNavigate, usePlaceTitle } from '../router'
 import { isRoutinesItem, RoutinesPage, routinesItem } from '../routines/RoutinesPage'
-import { steps } from '../session'
+import { SessionEnded, sameLogin, steps } from '../session'
+import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
@@ -17,6 +19,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { ConversationView } from './ConversationView'
 import './Conversations.css'
+import { isUnread, useSeen } from './seen'
 import { conversationTitle } from './title'
 import type { EventSourceFactory } from './useConversationStream'
 
@@ -31,21 +34,57 @@ export function ConversationsPage(props: Props) {
   return <Conversations {...props} />
 }
 
+function listPath(workspace: number, archived: boolean, shared: boolean): string {
+  const query = new URLSearchParams()
+  if (archived) query.set('archived', 'true')
+  if (shared) query.set('shared', 'true')
+  const q = query.toString()
+  return `${ws(workspace)}/conversations${q ? `?${q}` : ''}`
+}
+
+function fetchList(workspace: number, archived: boolean, shared: boolean): Promise<ConversationListItem[]> {
+  const mine = sameLogin()
+  return api<{ conversations: ConversationListItem[] }>(listPath(workspace, archived, shared)).then((r) => {
+    if (!mine()) throw new SessionEnded()
+    return r.conversations
+  })
+}
+
+function needsAttention(rows: ConversationListItem[] | undefined): boolean {
+  return rows?.some((c) => c.running || c.pending_questions > 0) ?? false
+}
+
+function RowMark({ c, unread }: { c: ConversationListItem; unread: boolean }) {
+  const t = useT()
+  const state = c.running ? 'running' : unread ? 'unread' : 'none'
+  return (
+    <span className="ui-chat-dot" data-state={state}>
+      {state !== 'none' && <VisuallyHidden>{t(`conversations.row.${state}`)}</VisuallyHidden>}
+    </span>
+  )
+}
+
 function Conversations({ workspace, open, streams }: Props) {
   const t = useT()
   const go = useNavigate()
   const f = useFormat()
   const [archived, setArchived] = useState(false)
   const [shared, setShared] = useState(false)
-  const list = useLoad(() => {
-    const query = new URLSearchParams()
-    if (archived) query.set('archived', 'true')
-    if (shared) query.set('shared', 'true')
-    const q = query.toString()
-    return api<{ conversations: Conversation[] }>(`${ws(workspace)}/conversations${q ? `?${q}` : ''}`).then(
-      (r) => r.conversations,
-    )
-  }, [workspace, archived, shared])
+  const list = useLoad(() => fetchList(workspace, archived, shared), [workspace, archived, shared])
+  const [polled, setPolled] = useState<{
+    settled: number | undefined
+    view: string
+    rows: ConversationListItem[]
+  } | null>(null)
+  const view = `${workspace}:${archived}:${shared}`
+  const rows = polled && polled.settled === list.settled && polled.view === view ? polled.rows : list.data
+  usePoll(
+    needsAttention(rows) ? () => fetchList(workspace, archived, shared) : null,
+    (next) => setPolled({ settled: list.settled, view, rows: next }),
+    [workspace, archived, shared, list.settled, needsAttention(rows)],
+  )
+  const openId = open && /^\d+$/.test(open) ? Number(open) : null
+  const seen = useSeen(workspace, rows, openId, !archived && !shared)
   const title = shared
     ? t('conversations.sharedWithMe')
     : archived
@@ -55,7 +94,6 @@ function Conversations({ workspace, open, streams }: Props) {
   const [creating, setCreating] = useState(false)
   const mounted = useMounted()
   const [error, setError] = useState<string | null>(null)
-  const openId = open && /^\d+$/.test(open) ? Number(open) : null
   const link = (id?: number) => routePath({ workspace, section: 'conversations', item: id ? String(id) : undefined })
   const buildHref = builderPath(workspace)
 
@@ -79,7 +117,7 @@ function Conversations({ workspace, open, streams }: Props) {
     <div className="ui-chat-layout" data-open={openId ? 'conversation' : 'list'}>
       <section className="ui-chat-list" aria-label={t('shell.sections.conversations')}>
         <div className="ui-chat-list-head">
-          <Heading level={1} size="title" className="ui-chat-list-title">
+          <Heading level={1} size="title" className="ui-visually-hidden">
             {title}
           </Heading>
           <Button variant="ghost" size="sm" aria-pressed={shared} onClick={() => setShared((s) => !s)}>
@@ -102,7 +140,7 @@ function Conversations({ workspace, open, streams }: Props) {
         </div>
         {error && <Notice tone="danger">{error}</Notice>}
         {list.error && <Notice tone="danger">{list.error}</Notice>}
-        {list.data === undefined && !list.error && (
+        {rows === undefined && !list.error && (
           <div className="ui-chat-list-loading" aria-busy="true">
             <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
             <Skeleton width="70%" />
@@ -111,7 +149,7 @@ function Conversations({ workspace, open, streams }: Props) {
             <Skeleton width="35%" />
           </div>
         )}
-        {list.data?.length === 0 &&
+        {rows?.length === 0 &&
           (shared ? (
             <EmptyState title={t('conversations.nothingShared')} />
           ) : archived ? (
@@ -128,19 +166,34 @@ function Conversations({ workspace, open, streams }: Props) {
               {t('conversations.noneHelp')}
             </EmptyState>
           ))}
-        {list.data && list.data.length > 0 && (
+        {rows && rows.length > 0 && (
           <div className="ui-chat-rows">
             <Rows label={title}>
-              {list.data.map((c) => (
+              {rows.map((c) => (
                 <Row
                   key={c.id}
                   href={link(c.id)}
                   current={c.id === openId}
                   title={conversationTitle(c)}
+                  leading={<RowMark c={c} unread={isUnread(seen, c)} />}
+                  status={
+                    c.pending_questions > 0 ? (
+                      <Badge tone="warning">
+                        {c.pending_questions > 1
+                          ? t('conversations.row.needsYouMany', { count: c.pending_questions })
+                          : t('conversations.row.needsYou')}
+                      </Badge>
+                    ) : undefined
+                  }
                   detail={
                     <>
+                      {c.model && (
+                        <span className="ui-chat-row-model" title={`${c.model.provider} / ${c.model.model_id}`}>
+                          {c.model.model_id}
+                        </span>
+                      )}
                       {c.origin && <span className="ui-chat-origin">{t(`conversations.origin.${c.origin.kind}`)}</span>}
-                      {c.role !== 'owner' && <span>{t('conversations.sharedBy', { owner: c.owner.name })} </span>}
+                      {c.role !== 'owner' && <span>{t('conversations.sharedBy', { owner: c.owner.name })}</span>}
                       <time dateTime={c.updated_at} title={f.dateTime(c.updated_at)}>
                         {f.relative(c.updated_at)}
                       </time>
@@ -151,7 +204,7 @@ function Conversations({ workspace, open, streams }: Props) {
             </Rows>
           </div>
         )}
-        {list.data && list.data.length > 0 && !archived && !shared && (
+        {rows && rows.length > 0 && !archived && !shared && (
           <div className="ui-chat-list-foot">
             <ButtonLink href={buildHref} icon="apps" variant="ghost" size="sm">
               {t('apps.builder.build')}
