@@ -92,6 +92,41 @@
     min-inline-size: 0;
   }
 
+  .server-password-signin,
+  .server-password-confirm {
+    display: grid;
+    gap: var(--space-3);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .server-password-confirm p,
+  .server-password-signin p {
+    margin: 0;
+  }
+
+  .server-password-signin .ui-button {
+    block-size: auto;
+    min-block-size: var(--control-md);
+    padding-block: var(--space-2);
+    white-space: normal;
+  }
+
+  @media (pointer: coarse) {
+    .server-password-signin .ui-button {
+      min-block-size: var(--control-touch);
+    }
+  }
+
+  .server-password-signin .ui-button-label {
+    text-align: center;
+  }
+
+  .server-password-count {
+    color: var(--color-text);
+    font: var(--type-ui-strong);
+  }
+
   .server-impact {
     display: grid;
     gap: var(--space-3);

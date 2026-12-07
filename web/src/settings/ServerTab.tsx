@@ -7,6 +7,7 @@ import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { PasswordSwitch } from './PasswordSwitch'
 import { Alert, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
 import { ServerMailTest } from './ServerMailTest'
@@ -18,12 +19,13 @@ import {
   groupOf,
   ignoredTogether,
   isSettingName,
-  NEEDS_PREVIEW,
   parseSize,
   SETTING_GROUPS,
   valueKind,
 } from './serverSettings'
 import './Server.css'
+
+const PASSWORD_SWITCH = 'disable_password_login'
 
 const SOURCE_TONE: Record<string, BadgeTone> = { default: 'neutral', host: 'info', screen: 'success' }
 
@@ -139,7 +141,19 @@ function SettingRow({
         <code className="server-setting-key">{s.name}</code>
       </div>
       <div className="server-setting-value">
-        {open ? (
+        {open && s.name === PASSWORD_SWITCH ? (
+          <PasswordSwitch
+            setting={s}
+            workspace={workspace}
+            locked={locked}
+            onBusy={onBusy}
+            onCancel={() => setOpen(false)}
+            onSaved={(list, item) => {
+              setOpen(false)
+              onSaved(list, item)
+            }}
+          />
+        ) : open ? (
           <SettingEditor
             setting={s}
             companions={companions}
@@ -161,7 +175,7 @@ function SettingRow({
         <Badge tone={SOURCE_TONE[s.source] ?? 'neutral'} className="server-setting-source">
           {sourceText(t, s)}
         </Badge>
-        {s.editable && !NEEDS_PREVIEW.includes(s.name) ? (
+        {s.editable ? (
           !open && (
             <Button
               ref={edit}
@@ -175,6 +189,9 @@ function SettingRow({
           )
         ) : (
           <span className="settings-muted">{t('settings.server.readOnly')}</span>
+        )}
+        {s.name === PASSWORD_SWITCH && s.source === 'host' && !s.editable && (
+          <span className="settings-muted">{t('settings.server.passwordSwitch.hostOwned')}</span>
         )}
         {s.restart_required && <span className="settings-muted">{t('settings.server.restart')}</span>}
         {s.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
@@ -192,6 +209,7 @@ function SettingRow({
 function sourceText(t: ReturnType<typeof useT>, s: ServerSetting): string {
   if (s.source === 'screen') return t('settings.server.source.screen')
   if (s.source !== 'host') return t('settings.server.source.default')
+  if (s.name === PASSWORD_SWITCH) return t('settings.server.source.host')
   if (s.host_source === 'flag' && s.flag) return t('settings.server.source.hostFlag', { name: `-${s.flag}` })
   if (s.host_source === 'env' && s.env) return t('settings.server.source.hostEnv', { name: s.env })
   if (s.host_source === 'file') return t('settings.server.source.hostFile', { name: s.name })
