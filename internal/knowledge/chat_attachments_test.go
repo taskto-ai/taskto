@@ -152,8 +152,6 @@ func TestARawReadNamesAnImagesTypeSoABrowserShowsItAndAnythingElseStaysOctetStre
 		}
 	}
 }
-||||||| parent of e99cf2dab (test: an owner's own image is read as an image, nobody else's)
-
 
 func TestOnlyTheOwnersOwnImageInTheirPrivateSpaceIsReadAsAnImage(t *testing.T) {
 	w := newWorld(t, Options{})
