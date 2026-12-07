@@ -212,6 +212,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if cfg, err = settings.Overlay(ctx); err != nil {
 		return err
 	}
+	if cfg.SSOProviders == "" {
+		if ssoProviders, err = settings.RowProviders(ctx, cfg); err != nil {
+			return err
+		}
+	}
 	mailer, err := startMail(ctx, settings, hostMailPassword, cfg.PublicURL)
 	if err != nil {
 		return err

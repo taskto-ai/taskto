@@ -322,7 +322,7 @@ func TestEgressThatFillsTheGapBetweenTwoSavedRangesNeedsThePhrase(t *testing.T) 
 
 func mustRows(t *testing.T, w *world, s *Service) map[string]row {
 	t.Helper()
-	rows, err := loadRows(context.Background(), w.db)
+	rows, err := readRows(context.Background(), w.db)
 	if err != nil {
 		t.Fatal(err)
 	}
