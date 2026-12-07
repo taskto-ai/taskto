@@ -22,6 +22,8 @@ type parser struct {
 	login    bool
 	result   bool
 	activity bool
+	counted  bool
+	last     *Tokens
 	tools    map[string]string
 	inputs   map[string]string
 }
@@ -93,13 +95,20 @@ func (p *parser) streamJSON(typ string, b []byte) {
 		}
 	case "assistant":
 		var e struct {
-			Error   string `json:"error"`
-			Message struct {
+			Error           string          `json:"error"`
+			ParentToolUseID json.RawMessage `json:"parent_tool_use_id"`
+			Message         struct {
 				Content []json.RawMessage `json:"content"`
+				Usage   *claudeUsage      `json:"usage"`
 			} `json:"message"`
 		}
 		if json.Unmarshal(b, &e) != nil {
 			return
+		}
+		if p.cli == Claude && e.Message.Usage != nil && (len(e.ParentToolUseID) == 0 || string(e.ParentToolUseID) == "null") {
+			if last := e.Message.Usage.call(); last != nil {
+				p.last = last
+			}
 		}
 		if e.Error == "authentication_failed" {
 			p.loginRequired("the CLI's login was refused")
@@ -180,7 +189,7 @@ func (p *parser) streamJSON(typ string, b []byte) {
 		}
 		p.result = true
 		if e.Usage != nil {
-			p.emit(Event{Type: EventUsage, Tokens: e.Usage.tokens()})
+			p.emit(Event{Type: EventUsage, Tokens: e.Usage.tokens(), Last: p.last})
 		}
 		if !e.IsError {
 			p.answer = e.Result
@@ -270,6 +279,7 @@ func (p *parser) codex(typ string, b []byte) {
 			Usage *codexUsage `json:"usage"`
 		}
 		if json.Unmarshal(b, &e) == nil && e.Usage != nil {
+			p.counted = true
 			p.emit(Event{Type: EventUsage, Tokens: e.Usage.tokens()})
 		}
 	case "turn.failed":
@@ -483,6 +493,17 @@ type claudeUsage struct {
 
 func (u claudeUsage) tokens() *Tokens {
 	return &Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}
+}
+
+func (u claudeUsage) call() *Tokens {
+	return callTokens(u.Input, u.CacheRead, u.CacheWrite)
+}
+
+func callTokens(input, read, write int64) *Tokens {
+	if input < 0 || read < 0 || write < 0 || input+read+write == 0 {
+		return nil
+	}
+	return &Tokens{Input: input, CacheRead: read, CacheWrite: write}
 }
 
 type codexUsage struct {

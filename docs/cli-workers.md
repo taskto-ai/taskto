@@ -632,6 +632,13 @@ Compose service, not the host, its LAN or a cloud's metadata service.
      `tokens`, the sum of every pass of the turn (an account switch runs several), which the sidecar
      keeps, added up over the rounds of one `cli_turn` call, as `details.usage` of its result
      (`input`, `output`, `cacheRead`, `cacheWrite`); the conversation's `…/entries` reports it per turn.
+     The `done` event also carries `last`, the context of the turn's last model call (`input`,
+     `cache_read`, `cache_write`), and the sidecar keeps it as `details.usage.last` (the last
+     round's that had one). It is the last call, never a sum, and only where the CLI reports one:
+     Claude Code's usage on its last main-thread assistant message, and Codex's `last_token_usage`
+     from its session file (the helper's `lastcall` op, run after a turn that reported usage, as
+     the user, like `limits`). OpenCode and Grok Build send none, and an older helper that does not
+     know `lastcall` makes the figure absent, never wrong.
    It keeps a bounded log of them per turn, so a caller that lost the stream can re-attach
    by turn id and read on from where it was.
 5. When the turn ends, whatever is left in its process group is stopped (risk 6 of the spike:

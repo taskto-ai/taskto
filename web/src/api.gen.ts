@@ -871,6 +871,12 @@ export type ConversationOrigin = {
   routine_id?: number
 }
 
+export type ConversationsCallUsage = {
+  input_tokens: number
+  cache_read_tokens: number
+  cache_write_tokens: number
+}
+
 export type ConversationsLinkSkip = {
   conversation: number
   reason: string
@@ -1690,6 +1696,7 @@ export type TurnMetrics = {
   output_tokens: number
   cache_read_tokens: number
   cache_write_tokens: number
+  last_call?: ConversationsCallUsage
 }
 
 export type UnlockRequest = {

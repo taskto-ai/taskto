@@ -163,6 +163,7 @@ func (g *NodeEventGuard) event(e Event, pin *codexPin) (Event, bool, error) {
 		out.Permission = perm
 	case EventUsage:
 		out.Tokens = clampTokens(e.Tokens)
+		out.Last = clampLast(e.Last)
 		out.Limits = g.checkLimits(e.Limits)
 	case EventDone:
 		if !doneStatuses[e.Status] {
@@ -223,6 +224,15 @@ func clampTokens(t *Tokens) *Tokens {
 	}
 	clamp := func(n int64) int64 { return min(max(n, 0), maxTokenCount) }
 	return &Tokens{Input: clamp(t.Input), Output: clamp(t.Output), CacheRead: clamp(t.CacheRead), CacheWrite: clamp(t.CacheWrite)}
+}
+
+func clampLast(t *Tokens) *Tokens {
+	c := clampTokens(t)
+	if c == nil {
+		return nil
+	}
+	c.Output = 0
+	return c
 }
 
 func (g *NodeEventGuard) checkLimits(in []Limit) []Limit {

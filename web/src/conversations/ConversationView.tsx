@@ -27,6 +27,7 @@ import { agentChoices } from './agentMention'
 import { ChatTranscript } from './ChatTranscript'
 import { CliPermissionsChip, CliQuestions, useCliQuestions } from './CliPermissions'
 import { Composer } from './Composer'
+import { ContextMeter, contextWindowOf, engineOfLastTurn } from './ContextMeter'
 import { ContinueBar } from './ContinueBar'
 import { ConversationHead, modelLabel } from './ConversationHead'
 import './Conversations.css'
@@ -396,6 +397,16 @@ export function ConversationView({
             people={people}
             canNote={!readOnly}
             onSwitching={startRead}
+            meter={
+              model ? (
+                <ContextMeter
+                  base={base}
+                  turns={turns}
+                  engine={engineOfLastTurn(messages, running)}
+                  window={contextWindowOf(providers.data, model)}
+                />
+              ) : undefined
+            }
             attachments={attachments}
           >
             {(!readOnly || unavailableComposer) && providers.data && model && (

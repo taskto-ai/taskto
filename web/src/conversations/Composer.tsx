@@ -46,6 +46,7 @@ export function Composer({
   people = [],
   canNote = true,
   onSwitching,
+  meter,
   attachments,
   children,
 }: {
@@ -59,6 +60,7 @@ export function Composer({
   people?: MentionPerson[]
   canNote?: boolean
   onSwitching?: () => () => void
+  meter?: ReactNode
   attachments?: Attachments
   children?: ReactNode
 }) {
@@ -370,6 +372,7 @@ export function Composer({
                 {running && (
                   <IconButton icon="stop" label={t('conversations.composer.stop')} onClick={stop} disabled={stopping} />
                 )}
+                {meter}
                 {dictation.controls}
                 <Tooltip content={steering ? t('conversations.composer.steerTitle') : sendLabel} describes={steering}>
                   <Button

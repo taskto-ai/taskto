@@ -81,6 +81,7 @@ type CliEvent = {
   continue?: boolean
   note?: string
   tokens?: { input?: unknown; output?: unknown; cache_read?: unknown; cache_write?: unknown }
+  last?: { input?: unknown; cache_read?: unknown; cache_write?: unknown }
   tool?: {
     id?: string
     name: string
@@ -93,7 +94,9 @@ type CliEvent = {
   permission?: { id: string; tool: string; input?: string; status: string; reason?: string }
 }
 
-export type CliUsage = { input: number; output: number; cacheRead: number; cacheWrite: number }
+export type CliCall = { input: number; cacheRead: number; cacheWrite: number }
+
+export type CliUsage = { input: number; output: number; cacheRead: number; cacheWrite: number; last?: CliCall }
 
 type Done = { status: string; text: string; continueWith?: string; usage?: CliUsage }
 
@@ -102,7 +105,17 @@ const MAX_TOKEN_COUNT = 2 ** 40
 const tokenCount = (v: unknown): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(Math.trunc(v), 0), MAX_TOKEN_COUNT) : 0
 
-export function usageOf(tokens: CliEvent['tokens']): CliUsage | undefined {
+function callOf(last: CliEvent['last']): CliCall | undefined {
+  if (!last || typeof last !== 'object') return undefined
+  const call = {
+    input: tokenCount(last.input),
+    cacheRead: tokenCount(last.cache_read),
+    cacheWrite: tokenCount(last.cache_write),
+  }
+  return call.input || call.cacheRead || call.cacheWrite ? call : undefined
+}
+
+export function usageOf(tokens: CliEvent['tokens'], last?: CliEvent['last']): CliUsage | undefined {
   if (!tokens || typeof tokens !== 'object') return undefined
   const usage = {
     input: tokenCount(tokens.input),
@@ -110,12 +123,15 @@ export function usageOf(tokens: CliEvent['tokens']): CliUsage | undefined {
     cacheRead: tokenCount(tokens.cache_read),
     cacheWrite: tokenCount(tokens.cache_write),
   }
-  return usage.input || usage.output || usage.cacheRead || usage.cacheWrite ? usage : undefined
+  if (!(usage.input || usage.output || usage.cacheRead || usage.cacheWrite)) return undefined
+  const call = callOf(last)
+  return call ? { ...usage, last: call } : usage
 }
 
 function addUsage(a: CliUsage | undefined, b: CliUsage | undefined): CliUsage | undefined {
   if (!a || !b) return a ?? b
   return {
+    ...(b.last ? { last: b.last } : {}),
     input: Math.min(a.input + b.input, MAX_TOKEN_COUNT),
     output: Math.min(a.output + b.output, MAX_TOKEN_COUNT),
     cacheRead: Math.min(a.cacheRead + b.cacheRead, MAX_TOKEN_COUNT),
@@ -588,7 +604,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
                 status: e.status ?? 'failed',
                 text: e.text ?? '',
                 ...(e.continue && e.note ? { continueWith: e.note } : {}),
-                ...(usageOf(e.tokens) ? { usage: usageOf(e.tokens) } : {}),
+                ...(usageOf(e.tokens, e.last) ? { usage: usageOf(e.tokens, e.last) } : {}),
               }
               return
             }

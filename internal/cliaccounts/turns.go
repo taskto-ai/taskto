@@ -499,6 +499,8 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 	tried := map[string]bool{}
 	offset := 0
 	var total cliworker.Tokens
+	var last *cliworker.Tokens
+	engine := t.Spec().CLI
 	for n := 0; ; n++ {
 		if c, ok := s.choiceOf(ctx, p, t.Spec()); ok {
 			tried[c.key()] = true
@@ -508,6 +510,11 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			return
 		}
 		total = total.Plus(res.tokens)
+		if t.Spec().CLI != engine {
+			last = nil
+		} else if res.call != nil {
+			last = res.call
+		}
 		nextID := chainID(id, n+1)
 		next, found, nextErr := s.placed().FindTurn(ctx, p.User, nextID, s.Usable(ctx) == nil)
 		if errors.Is(nextErr, ErrNodeOffline) || errors.Is(nextErr, errNodeRow) {
@@ -542,7 +549,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			}
 		}
 		if next == nil {
-			s.finish(out, res, total, offset)
+			s.finish(out, res, total, last, offset)
 			return
 		}
 		offset += res.last + 1
@@ -557,6 +564,7 @@ type passed struct {
 	limited  bool
 	text     string
 	tokens   cliworker.Tokens
+	call     *cliworker.Tokens
 	hasUsage bool
 	hop      *modelHop
 }
@@ -568,8 +576,9 @@ func spent(total cliworker.Tokens) *cliworker.Tokens {
 	return &total
 }
 
-func (s *Service) finish(out *eventWriter, res passed, total cliworker.Tokens, offset int) {
+func (s *Service) finish(out *eventWriter, res passed, total cliworker.Tokens, last *cliworker.Tokens, offset int) {
 	res.done.Tokens = spent(total)
+	res.done.Last = last
 	if res.hop == nil {
 		res.done.Seq += offset
 		out.write(res.done)
@@ -605,6 +614,9 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 				if e.Tokens != nil {
 					res.tokens = res.tokens.Plus(*e.Tokens)
 					res.hasUsage = true
+				}
+				if e.Last != nil {
+					res.call = e.Last
 				}
 				for _, l := range e.Limits {
 					if l.Status == "rejected" || (l.UsedPercent != nil && *l.UsedPercent >= 100) {

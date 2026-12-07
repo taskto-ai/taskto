@@ -93,6 +93,9 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	case "limits":
 		dirs := layout.Home(req.Home)
 		return json.NewEncoder(stdout).Encode(codexLimits(dirs.ConfigOf(Codex, req.Slot), req.Thread))
+	case "lastcall":
+		dirs := layout.Home(req.Home)
+		return json.NewEncoder(stdout).Encode(codexLastCall(dirs.ConfigOf(Codex, req.Slot), req.Thread))
 	case "authfile":
 		dirs := layout.Home(req.Home)
 		info, err := os.Stat(filepath.Join(dirs.ConfigOf(req.CLI, req.Slot), credentials(req.CLI)))

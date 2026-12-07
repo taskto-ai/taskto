@@ -1,0 +1,40 @@
+@layer screens {
+  .ui-chat-context {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .ui-chat-context-body {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .ui-chat-context-ring {
+    inline-size: var(--space-5);
+    block-size: var(--space-5);
+    flex: 0 0 auto;
+    transform: rotate(-90deg);
+  }
+
+  .ui-chat-context-ring circle {
+    fill: none;
+    stroke-width: 3;
+  }
+
+  .ui-chat-context-track {
+    stroke: var(--color-border);
+  }
+
+  .ui-chat-context-fill {
+    stroke: var(--color-link);
+  }
+
+  .ui-chat-context[data-nearly-full] {
+    color: var(--color-warning);
+  }
+
+  .ui-chat-context[data-nearly-full] .ui-chat-context-fill {
+    stroke: var(--color-warning);
+  }
+}
