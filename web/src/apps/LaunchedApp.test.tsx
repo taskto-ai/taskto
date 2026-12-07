@@ -415,3 +415,82 @@ test('an offline app has no menu of ways to open it on a phone', async () => {
   await screen.findByText(/This app is offline/)
   expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
 })
+
+const privateSpace = {
+  id: 2,
+  workspace_id: 1,
+  kind: 'private' as const,
+  name: 'Private',
+  archived_at: null,
+  role: 'owner' as const,
+  access: 'write' as const,
+}
+const draftOnly = { live: null, unpublished_changes: true }
+const draftNeeds = { definition_version: 1, requires: [] }
+
+function serveDraft(over: Record<string, unknown> = {}) {
+  return fakeFetch({
+    [`GET ${base}`]: { body: app({ ...draftOnly, ...over }) },
+    [`POST ${base}/preview`]: { body: { messages: surface, rows: [] } },
+    [`GET ${base}/effects`]: { body: { effects: [], active: 0, failed: 0 } },
+    [`GET ${base}/records/query`]: { body: { records: [], next_cursor: null, total: 0, aggregates: [] } },
+  })
+}
+
+test('a draft that was never published, reopened from the list, offers its Publish panel', async () => {
+  serveDraft({ draft: draftNeeds })
+  render(<LaunchedApp workspace={1} space={2} app={1} writable spaceInfo={privateSpace} />)
+  await screen.findByRole('heading', { level: 1, name: 'Expenses' })
+  const panel = await screen.findByRole('region', { name: 'Publish' })
+  expect(within(panel).getByRole('button', { name: 'Publish' })).toBeTruthy()
+})
+
+test('a live app with changes not yet published offers its Publish panel, and keeps it to say what was published', async () => {
+  let published = false
+  const live = app().live
+  fakeFetch({
+    [`GET ${base}`]: () => ({ body: app({ unpublished_changes: !published }) }),
+    [`GET ${base}/surface?release=1`]: { body: surface },
+    [`POST ${base}/preview`]: { body: { messages: surface, rows: [] } },
+    [`POST ${base}/publish`]: () => {
+      published = true
+      return { body: app({ live, unpublished_changes: false }) }
+    },
+    [`GET ${base}/effects`]: { body: { effects: [], active: 0, failed: 0 } },
+    [`GET ${base}/records/query`]: { body: { records: [], next_cursor: null, total: 0, aggregates: [] } },
+  })
+  render(<LaunchedApp workspace={1} space={2} app={1} writable spaceInfo={privateSpace} />)
+  const panel = await screen.findByRole('region', { name: 'Publish' })
+  fireEvent.click(within(panel).getByRole('button', { name: 'Publish' }))
+  await within(panel).findByText(/Published as release 1/)
+  expect(screen.getByRole('region', { name: 'Publish' })).toBeTruthy()
+})
+
+test('no Publish panel when there is nothing to publish, for a reader, offline, or in the app’s own window', async () => {
+  serve()
+  const { unmount } = render(<LaunchedApp workspace={1} space={2} app={1} writable spaceInfo={privateSpace} />)
+  await screen.findByRole('heading', { level: 1, name: 'Expenses' })
+  await screen.findByText('Live · release 1')
+  expect(screen.queryByRole('region', { name: 'Publish' })).toBeNull()
+  unmount()
+  cleanup()
+
+  serveDraft({ access: { ...everything, design: false, publish: false } })
+  const reader = render(<LaunchedApp workspace={1} space={2} app={1} writable spaceInfo={privateSpace} />)
+  await screen.findByRole('heading', { level: 1, name: 'Expenses' })
+  expect(screen.queryByRole('region', { name: 'Publish' })).toBeNull()
+  reader.unmount()
+  cleanup()
+
+  serveDraft({ archived_at: '2026-11-18T00:00:00.000Z' })
+  const offline = render(<LaunchedApp workspace={1} space={2} app={1} writable spaceInfo={privateSpace} />)
+  await screen.findByText(/This app is offline/)
+  expect(screen.queryByRole('region', { name: 'Publish' })).toBeNull()
+  offline.unmount()
+  cleanup()
+
+  serveDraft()
+  render(<LaunchedApp workspace={1} space={2} app={1} writable spaceInfo={privateSpace} standalone />)
+  await screen.findByRole('heading', { level: 1, name: 'Expenses' })
+  expect(screen.queryByRole('region', { name: 'Publish' })).toBeNull()
+})

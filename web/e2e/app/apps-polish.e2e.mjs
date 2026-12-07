@@ -176,3 +176,21 @@ scenario(
   },
   { viewport: { width: 390, height: 844 }, touch: true },
 )
+
+scenario(
+  'a draft reopened from the Apps list by its name offers Publish, and publishing it makes it live',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const space = await privateSpace(context)
+    const base = `/api/workspaces/1/spaces/${space.id}/apps`
+    await api(context, 'POST', base, { name: 'Expenses', definition: expenses.definition })
+    await page.goto('/w/1/apps')
+    await page.getByRole('link', { name: 'Expenses', exact: true }).click()
+    await page.getByRole('heading', { name: 'Publish', level: 2 }).waitFor()
+    await page.getByRole('button', { name: 'Publish', exact: true }).click()
+    await page.getByText('Published as release 1.').waitFor()
+    const { apps } = await api(context, 'GET', base)
+    assert.equal(apps[0].live.number, 1)
+  },
+)
