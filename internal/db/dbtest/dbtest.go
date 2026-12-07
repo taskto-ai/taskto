@@ -24,25 +24,37 @@ type restorer interface {
 }
 
 var (
-	buildOnce sync.Once
-	image     []byte
-	names     []string
-	buildErr  error
+	buildMu sync.Mutex
+	image   []byte
+	names   []string
 )
+
+func template(ctx context.Context) ([]byte, []string, error) {
+	buildMu.Lock()
+	defer buildMu.Unlock()
+	if image == nil {
+		built, applied, err := build(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		image, names = built, applied
+	}
+	return image, slices.Clone(names), nil
+}
 
 func Migrate(ctx context.Context, sqlDB *sql.DB) ([]string, error) {
 	fresh, err := isFresh(ctx, sqlDB)
 	if err != nil || !fresh {
 		return db.Migrate(ctx, sqlDB)
 	}
-	buildOnce.Do(func() { image, names, buildErr = build(ctx) })
-	if buildErr != nil {
-		return nil, buildErr
-	}
-	if err := restore(ctx, sqlDB); err != nil {
+	bytes, applied, err := template(ctx)
+	if err != nil {
 		return nil, err
 	}
-	return slices.Clone(names), nil
+	if err := restore(ctx, sqlDB, bytes); err != nil {
+		return nil, err
+	}
+	return applied, nil
 }
 
 func isFresh(ctx context.Context, sqlDB *sql.DB) (bool, error) {
@@ -90,7 +102,7 @@ func build(ctx context.Context) ([]byte, []string, error) {
 	return raw, applied, err
 }
 
-func restore(ctx context.Context, sqlDB *sql.DB) error {
+func restore(ctx context.Context, sqlDB *sql.DB, image []byte) error {
 	dir, err := os.MkdirTemp("", "taskto-dbtest-")
 	if err != nil {
 		return err
