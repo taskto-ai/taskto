@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/drain"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -486,8 +488,7 @@ func TestLiveViewEndsWhenTheChoiceMovesToAComputer(t *testing.T) {
 	liveRecheck = 20 * time.Millisecond
 	l := newLocEnv(t)
 	n := l.node(l.owner.id, l.ws)
-	srv := httptest.NewServer(l.h)
-	defer srv.Close()
+	srv := liveServer(t, l.h)
 	ws := openLive(t, srv, l.owner)
 	other := openLive(t, srv, l.member)
 	l.choose(n)
@@ -499,6 +500,59 @@ func TestLiveViewEndsWhenTheChoiceMovesToAComputer(t *testing.T) {
 	}
 	if got := readLine(t, other); got != "ping" {
 		t.Fatalf("another person's live view: %q", got)
+	}
+}
+
+type holdingLocations struct {
+	Locations
+	armed   atomic.Bool
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (h *holdingLocations) BrowserLocation(ctx context.Context, user int64) (browser.Location, error) {
+	if h.armed.Load() {
+		h.once.Do(func() { close(h.entered) })
+		<-h.release
+	}
+	return h.Locations.BrowserLocation(ctx, user)
+}
+
+func TestLiveViewHandlerWaitsForItsLocationCheck(t *testing.T) {
+	old := liveRecheck
+	t.Cleanup(func() { liveRecheck = old })
+	liveRecheck = 20 * time.Millisecond
+	l := newLocEnv(t)
+	hold := &holdingLocations{Locations: l.nodes, entered: make(chan struct{}), release: make(chan struct{})}
+	l.svc.WithLocations(hold)
+	tracker := drain.New()
+	srv := httptest.NewServer(tracker.Handler(l.h))
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(hold.release) }) }
+	t.Cleanup(func() {
+		release()
+		if err := tracker.Shutdown(srv.Config, 0, 5*time.Second); err != nil {
+			t.Errorf("a live view outlived the test: %v", err)
+		}
+	})
+	ws := openLive(t, srv, l.owner)
+	hold.armed.Store(true)
+	select {
+	case <-hold.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the live view never checked where the browser runs")
+	}
+	if err := ws.Close(); err != nil {
+		t.Fatal(err)
+	}
+	tracker.Stop()
+	if err := tracker.Wait(100 * time.Millisecond); !errors.Is(err, drain.ErrBusy) {
+		t.Fatalf("the live view's handler returned while its check of the location was still running: %v", err)
+	}
+	release()
+	if err := tracker.Wait(5 * time.Second); err != nil {
+		t.Fatalf("the live view's handler never returned after its check ended: %v", err)
 	}
 }
 
