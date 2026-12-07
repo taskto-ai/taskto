@@ -1379,8 +1379,16 @@ export type ServerSetting = {
   restart_required: boolean
   pending_restart: boolean
   saved_ignored: boolean
+  guarded: boolean
 }
 export type ServerSettings = { settings: ServerSetting[] }
+export type ServerSettingsSave = {
+  changes: { name: string; value: string | null }[]
+  password?: string
+  code?: string
+  confirm?: string
+}
+export type MailTestResult = { sent_to: string }
 export type ServerSettingsProxyPreview = {
   peer: string
   address: string
@@ -1410,6 +1418,13 @@ export type SSOProviderList = {
 }
 
 export const serverSettingsPath = (workspace: number) => `${ws(workspace)}/server-settings`
+export const serverSettingsImpactPath = (workspace: number) => `${serverSettingsPath(workspace)}/impact`
+
+export type ServerSettingsImpact = {
+  settings: { name: string; value: string }[]
+  over: { setting: string; unit: 'workspaces' | 'private_spaces' | 'spaces'; count: number; of: number }[]
+  receipts: { setting: string; count: number; receipt: string }[]
+}
 
 export type CLIWorkerStatus = {
   mode: string

@@ -49,6 +49,11 @@ func settingsStackFrom(t *testing.T, args []string, mutate func([]serversettings
 
 func settingsStackBound(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, extra ...serversettings.Descriptor) (*stack, *serversettings.Service) {
 	t.Helper()
+	return settingsStackMeasured(t, args, mutate, bindAccounts, noFiles{}, extra...)
+}
+
+func settingsStackMeasured(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, files quota.Files, extra ...serversettings.Descriptor) (*stack, *serversettings.Service) {
+	t.Helper()
 	var svc *serversettings.Service
 	s := newStackDB(t, func(o *Options, sqlDB *sql.DB) {
 		o.Auth.WorkspaceCreation = "anyone"
@@ -69,7 +74,8 @@ func settingsStackBound(t *testing.T, args []string, mutate func([]serversetting
 			t.Fatal(err)
 		}
 		o.ServerSettings = svc
-		o.Quota = quota.New(sqlDB, quota.Limits{}, noFiles{})
+		o.Quota = quota.New(sqlDB, quota.Limits{}, files)
+		svc.SetUsage(o.Quota)
 		o.AccountsReady = func(accounts *auth.Service) {
 			consumers := serversettings.Consumers{Quota: o.Quota}
 			if bindAccounts {

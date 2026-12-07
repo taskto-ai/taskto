@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -66,7 +67,7 @@ func publishRecord(req helperRequest) error {
 
 func waitGroupGone(pgid int, limit time.Duration) bool {
 	deadline := time.Now().Add(limit)
-	for groupExistsNow(pgid) {
+	for groupCheckerNow()(pgid) {
 		if time.Now().After(deadline) {
 			return false
 		}
@@ -75,7 +76,16 @@ func waitGroupGone(pgid int, limit time.Duration) bool {
 	return true
 }
 
-var groupExistsNow = groupExists
+type groupChecker func(int) bool
+
+var groupExistsOverride atomic.Pointer[groupChecker]
+
+func groupCheckerNow() groupChecker {
+	if f := groupExistsOverride.Load(); f != nil {
+		return *f
+	}
+	return groupExists
+}
 
 func (w *Worker) dropRecord(t *Turn, record string, pgid int) {
 	if gone, _ := w.removeRecord(record, pgid); gone {

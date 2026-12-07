@@ -6414,6 +6414,7 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret with `restart_required`, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing. A live secret (the SMTP password) is used at once and is never pending |
 | `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then only the saved network restrictions that pass on their own are used), or a secret's sealed value can't be opened |
 | `models` | only on `dictation_local` and `speech_local`: each model the setting can choose, as `{model, size_bytes, state, progress?, error_code?, error_params?}`. `size_bytes` is the pinned download for this platform (0 when there is no build), `state` is `not_downloaded`, `downloading` (with `progress` from 0 to 1), `ready`, `failed` or `unavailable` (no build for this platform: `error_code` `dictation_local_no_build` or `speech_local_no_build`, with the `platform` in `error_params`, and for a dictation model its `model` too). Reading it downloads nothing; saving a model that isn't downloaded starts its download once |
+| `guarded` | a change needs the operator's own password and, for a widening, a typed phrase ([guarded settings](#patch-apiworkspacesworkspaceserver-settings)): the screen asks for them before it saves |
 
 The web app's Settings → Server → Server settings draws this list for operators, grouped, with a
 translated word in place of a blank value (*Unlimited*, *Found at start*, *Off*, *None*,
@@ -6538,6 +6539,54 @@ character, more than 4 KiB), is `400` `server_setting_invalid`, and a body that 
 Every change that changed something is one `server_setting_changed` [audit event](audit.md) in the
 setup workspace, in the same transaction as the write; a refused request records none. The agent's tools
 and the MCP endpoint have no tool for the server's settings.
+
+### `POST /api/workspaces/{workspace}/server-settings/impact`
+
+What a [`PATCH`](#patch-apiworkspacesworkspaceserver-settings) of the same body would do, without doing
+it: the same access (the server's [operator](#operators) only, a browser session, a same-origin JSON
+body, `Cache-Control: no-store`) and the same body, `{"changes": [...]}`, where a `null` value is a
+clear and a batch whose settings need each other is resolved together. It saves no setting, records no
+[audit event](audit.md) and tells nothing in the running server (the session's last use is renewed, as
+for every request it makes, and nothing else is written); it is what the screen asks before a save, to
+say what the save would put over a limit. A request the save would refuse is refused the same way
+(the planning is one function that the save runs too), with the same codes as the `PATCH`. The body is
+only `changes`: a `password`, `code` or confirmation member, even an empty or `null` one, is `400`
+`invalid_json`, and a setting that needs the fresh-password step is `400` `current_password_required`
+as an unproven save is, so a preview never carries a credential.
+
+```json
+{"settings": [{"name": "storage_quota_user", "value": "1GiB"}],
+ "over": [{"setting": "storage_quota_user", "unit": "private_spaces", "count": 4, "of": 20}],
+ "receipts": []}
+```
+
+`settings` has one entry for each change in the body, in its order, with the value the setting would
+have after the save, as the list's `value` writes it (a secret is `set` or `not set`). `over` has one
+entry for each change that **lowers** a limit that is counted, with the effective value after the save
+lower than before (a quota that was unlimited counts; clearing to a lower default counts; a raise, the
+same value, a clear to a higher default and a setting that isn't counted add nothing): `unit` is
+`workspaces` for `storage_quota_workspace` (a workspace's whole storage above the new value),
+`private_spaces` for `storage_quota_user` (a person's private space above it) and `spaces` for
+`kb_max_repo_size` (a space's repository above it) and `kb_max_unversioned_size` (a space's unversioned
+files above it); `count` is how many are over and `of` how many there are on the whole server. Counts
+only, never a name, a path or a size. Lowering removes nothing: what is over stays, and a write that
+adds to it is refused as before ([quotas](quotas.md#what-is-refused)). `kb_max_file_size` and
+`kb_large_file_size` are not counted, since a file's size isn't kept per space. `receipts` is
+`[{"setting", "count", "receipt"}]`, one for each retention the change would shorten, which a save of
+that retention returns to prove it was previewed; no retention is editable yet, so it is `[]`.
+
+| Status | `code` | |
+|---|---|---|
+| `400` | `invalid_json`, `server_setting_invalid` | as for the `PATCH`; `invalid_json` also for a `password`, `code`, `confirm` or `confirm_address` member, whatever its value |
+| `400` | `current_password_required` | a change to a setting that needs the fresh-password step |
+| `403` | `operator_only` | not the operator |
+| `404` | `server_setting_unknown` | as for the `PATCH` |
+| `409` | `server_setting_not_editable`, `server_setting_pinned` | as for the `PATCH` |
+| `503` | `quota_unavailable` | a space couldn't be measured: it can be tried again |
+
+The measuring reads each space's usage, which the knowledge base keeps as it commits; on a server
+that was just started it measures the spaces it hasn't yet. The agent's tools and the MCP endpoint
+have no tool for it.
 
 ### `GET /api/workspaces/{workspace}/server-settings/sso-providers`
 

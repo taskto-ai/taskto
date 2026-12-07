@@ -45,6 +45,16 @@ func (s *stack) rawPatchSettings(cookie string, ws int64, body []byte, with ...f
 	return rec
 }
 
+func (s *stack) rawPostSettings(cookie string, ws int64, body []byte) *httptest.ResponseRecorder {
+	s.t.Helper()
+	r := httptest.NewRequest(http.MethodPost, settingsPath(ws)+"/impact", bytes.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	sameOrigin(cookie)(r)
+	rec := httptest.NewRecorder()
+	s.h.ServeHTTP(rec, r)
+	return rec
+}
+
 func (s *stack) settingRows() int64 { return s.scalar(`SELECT count(*) FROM server_settings`) }
 
 func (s *stack) settingEvents() int64 {

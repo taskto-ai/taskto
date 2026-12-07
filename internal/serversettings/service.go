@@ -38,6 +38,7 @@ type Setting struct {
 	RestartRequired bool   `json:"restart_required"`
 	PendingRestart  bool   `json:"pending_restart"`
 	SavedIgnored    bool   `json:"saved_ignored"`
+	Guarded         bool   `json:"guarded"`
 
 	Models []localmodel.Info `json:"models,omitempty"`
 }
@@ -65,6 +66,7 @@ type Service struct {
 	sso *auth.SSOStore
 
 	mu             sync.RWMutex
+	usage          Usage
 	running        config.Config
 	runningSecrets map[string][]byte
 	selectors      map[string]localmodel.Selector
@@ -314,7 +316,7 @@ func (s *Service) render(rows map[string]row, st state) List {
 		item := Setting{
 			Name: d.Name, Flag: d.Flag, Env: d.Env, Group: d.Group, Secret: d.Secret,
 			Editable: s.live(d), RestartRequired: d.RestartRequired, SavedIgnored: st.ignored[d.Name],
-			Source: SourceDefault, HostSource: pin,
+			Guarded: d.Guarded, Source: SourceDefault, HostSource: pin,
 		}
 		switch {
 		case pin != "":
