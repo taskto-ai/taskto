@@ -12,6 +12,7 @@ import { ServerTab } from './ServerTab'
 import {
   CHOICES,
   CONFIRMATION_REASONS,
+  GALLERY_REASONS,
   INVALID_REASONS,
   REAUTH_CODES,
   SAVE_REFUSALS,
@@ -414,7 +415,7 @@ test('a change the server says widens access asks for its typed phrase and sends
   typeInto(row, 'Your password', 'pass-one')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await within(row).findByText('Type the confirmation phrase exactly as shown.')
-  expect(within(row).getByText('This change widens access. Type exactly: allow private network')).toBeTruthy()
+  expect(within(row).getByText(/Type exactly: allow private network$/)).toBeTruthy()
   asked = false
   typeInto(row, 'Confirmation phrase', 'allow private network')
   typeInto(row, 'Your password', 'pass-two')
@@ -441,13 +442,6 @@ test('an address or chain refusal shows its words and no phrase box, which could
   await screen.findByRole('alert')
   expect(row.textContent).toContain('The address the server would read for you changed')
   expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
-})
-
-test('trusted proxies have no Edit button until the address preview is on the screen', async () => {
-  fakeFetch({ [get]: { body: { settings: [{ ...guarded, name: 'trusted_proxies', value: '' }] } } })
-  render(<ServerTab workspace={1} />)
-  await screen.findByText('Trusted proxies')
-  expect(within(rowOf('trusted_proxies')).queryByRole('button', { name: /^Edit / })).toBeNull()
 })
 
 test('the password switch has no Edit button until its own control is on the screen', async () => {
@@ -488,7 +482,7 @@ test('an egress policy asks for its own phrase', async () => {
   typeInto(row, 'Where personal provider accounts may connect', '10.0.0.0/8')
   typeInto(row, 'Your password', 'p')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
-  await within(row).findByText('This change widens access. Type exactly: allow private network')
+  await within(row).findByText(/lets provider accounts and integrations reach this server's private network/)
 })
 
 const refusals: [number, string, Record<string, string>, RegExp][] = [
@@ -535,6 +529,8 @@ test.each(['en', 'pt-BR'])('every refusal and every reason of the save route has
   for (const reason of INVALID_REASONS) expect(typeof invalid[reason], reason).toBe('string')
   const confirmation = errors.server_setting_confirmation_reason as Record<string, string>
   for (const reason of CONFIRMATION_REASONS) expect(typeof confirmation[reason], reason).toBe('string')
+  const unverified = errors.server_setting_gallery_unverified_reason as Record<string, string>
+  for (const reason of GALLERY_REASONS) expect(typeof unverified[reason], reason).toBe('string')
   for (const code of [
     'mail_not_configured',
     'mail_connect_failed',

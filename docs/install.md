@@ -488,7 +488,7 @@ unreadable or empty stops the server at startup, naming the file. The two variab
 account (`TASKTO_SMTP_USERNAME`, `TASKTO_SMTP_PASSWORD_FILE`) are removed from the server's
 environment once read, so the agent runtime and the CLI workers never inherit them.
 
-**Or save it on the server**, with no access to the host (through the route below; the server settings screen's own controls for it follow in a later release): the operator saves
+**Or save it on the server**, with no access to the host (on the server settings screen, or through the route below): the operator saves
 `smtp_host`, `smtp_from`, `smtp_port`, `smtp_security`, `smtp_username`, `smtp_egress` and the
 password ([`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings)),
 and the server **rebuilds its mailer at once, with no restart**. A message that is being sent when
@@ -725,9 +725,8 @@ Every setting in the README's settings table is a flag, an environment variable 
 line. The server settings screen is where an operator sees them and, setting by setting
 as releases switch them on, changes them. **The screen, Settings → Server → Server settings, lists
 every setting; the settings the README's table marks `yes`, and the SMTP password, have an Edit button**
-(a text box, a number, a size, a choice or a switch, by the kind of setting), except trusted proxies,
-which waits for the screen's preview of the address it would read and is shown read-only until then, and
-the rest answer `server_setting_not_editable`.
+(a text box, a number, a size, a choice or a switch, by the kind of setting), and the rest answer
+`server_setting_not_editable`.
 The route that saves a value is
 [`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings).
 Only the server's operator (an admin of the
@@ -865,6 +864,22 @@ the checks together, the saved network restrictions that pass on their own still
 settings together, since each needs the others), so an unrelated bad value never turns provider egress back
 to `any`.
 
+**On the screen, the guarded settings ask in this order.** Each editor asks for your password (and the
+second-step code, when the account has one) beside the value, and keeps the Save button off until the password is typed.
+The password isn't kept after a try: after a refusal you type it again. Trusted proxies add a step: the
+button first says **Check the address**, and the screen shows the address the server would read for you with
+the new list, the one it reads now, the address your connection comes from and how the forwarded header was
+used (ignored, read, or unusable). Only then does it say **Save**, and it sends that address with the save, so
+the server can compare it again. A list that reads no usable address behind a listed proxy can't be saved (every
+visitor would look like the proxy), and changing the list after the check asks for a new check. A list that
+trusts addresses the old one did not cover also asks for the phrase the check names. Going back to the default
+checks the address of the empty list the same way. An egress policy asks for its typed phrase only when the server
+says the change widens it, and explains that widening lets accounts reach the host's private network; narrowing
+needs only the password. The gallery's address, key and egress policy are one editor and one save; while the server
+fetches and checks the catalog the screen says so, and a catalog that doesn't verify is refused with its reason
+(it couldn't be fetched, its signature, its expiry, its format, an app or skill in it, an older catalog than the one
+trusted, or settings that changed meanwhile). **Turn the gallery off** clears the three together.
+
 **The app gallery is checked before it is saved.** Changing `app_gallery_url`, `app_gallery_key` or
 `app_gallery_egress` makes the server fetch the new gallery's catalog and check it as a refresh does (its
 signature, expiry, format, every app and skill file), through the egress policy being saved, after the
@@ -878,7 +893,7 @@ checked. A gallery that the host sets with a flag, a variable or the config file
 and a saved change the host's pins no longer allow at a start is dropped without effect. To turn the gallery
 off, clear the address, the keys and the policy together.
 
-**Single sign-on providers can be saved by the operator too**, through the API for now, as sealed rows of their own, by the same guarded
+**Single sign-on providers can be saved by the operator too**, on the screen's **Sign-in providers** list or through the API, as sealed rows of their own, by the same guarded
 gate ([sso.md](sso.md#providers-saved-by-the-operator)). A host that names a providers file (`sso_providers`, even
 with an empty flag or config line) keeps them: its file is used and the rows are left alone. They apply after a restart.
 

@@ -23,10 +23,13 @@ import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
 import { useReauth } from './ComputersTab'
+import { ProxyResult, unusableChain, useProxyCheck } from './ProxyPreview'
 import { Alert } from './parts'
 import { ImpactBody, labelOf, needsAsk, shortens } from './ServerImpact'
 import {
   CHOICES,
+  EGRESS_SETTINGS,
+  GALLERY_SETTINGS,
   IMPACT_PREVIEWED,
   PHRASE,
   parseSize,
@@ -36,21 +39,24 @@ import {
   valueKind,
 } from './serverSettings'
 
+const REASONED = ['server_setting_invalid', 'server_setting_confirmation', 'server_setting_gallery_unverified']
+
 export function refusalText(e: unknown): string {
-  if (e instanceof ApiError && (e.code === 'server_setting_invalid' || e.code === 'server_setting_confirmation')) {
+  if (e instanceof ApiError && e.code !== undefined && REASONED.includes(e.code)) {
     const key = `errors.${e.code}_reason.${String(e.params?.reason)}`
     if (has(key)) return translate(key as Key, e.params)
   }
   return errorText(e)
 }
 
-type Failure = { code?: string; text: string; setting?: string }
+type Failure = { code?: string; text: string; setting?: string; reason?: string }
 type Fresh = { replaced: true } | { replaced: false; failure?: Failure; moved?: { name: string; value: string } }
 
 const failureOf = (e: unknown): Failure => ({
   code: e instanceof ApiError ? e.code : undefined,
   text: refusalText(e),
   setting: e instanceof ApiError && typeof e.params?.setting === 'string' ? e.params.setting : undefined,
+  reason: e instanceof ApiError && typeof e.params?.reason === 'string' ? e.params.reason : undefined,
 })
 
 const draftOf = (m: ServerSetting) => (m.secret ? '' : m.value)
@@ -97,6 +103,8 @@ function Control({
       ? t(m.name === 'account_deletion_days' ? 'settings.server.graceHint' : 'settings.server.daysHint')
       : null,
     RAISE_ONLY.includes(m.name) ? t('settings.server.raiseOnly') : null,
+    EGRESS_SETTINGS.includes(m.name) ? t('settings.server.egressHint') : null,
+    m.name === 'app_gallery_url' ? t('settings.server.gallery.hint') : null,
     m.restart_required ? t('settings.server.restart') : null,
   ]
     .filter(Boolean)
@@ -163,6 +171,9 @@ export function SettingEditor({
   const [frozen, setFrozen] = useState(false)
   const seen = useRef<Record<string, string>>(Object.fromEntries(members.map((m) => [m.name, m.value])))
   const [failure, setFailure] = useState<Failure | null>(null)
+  const proxies = s.name === 'trusted_proxies'
+  const gallery = GALLERY_SETTINGS.includes(s.name)
+  const proxy = useProxyCheck(workspace, (e) => setFailure(failureOf(e)))
   const guarded = members.some((m) => m.guarded)
   const withIgnored = members.some((m) => m.saved_ignored)
   const clearing = withIgnored ? [...members, ...ignoredWith] : members
@@ -205,8 +216,28 @@ export function SettingEditor({
     return { replaced: false }
   }
 
+  const typed = (drafts[s.name] ?? '').trim()
+  const shown = proxy.check?.forClear || proxy.check?.value === typed ? proxy.check : null
+  const forSave = shown && !shown.forClear ? shown : null
+  const forClear = shown?.forClear ? shown : null
+  const needPhrase = askPhrase || (shown?.preview.widens ?? false)
+
+  const dropPhrase = () => {
+    setPhrase('')
+    setAskPhrase(false)
+  }
+
   const send = async (clear: boolean) => {
     if (inflight.current || locked) return
+    const kept = clear ? forClear : forSave
+    const checked = kept?.mine() ? kept : null
+    if (proxies && !checked) {
+      setFailure(null)
+      dropPhrase()
+      await proxy.run(clear ? '' : typed, clear)
+      return
+    }
+    if (checked && unusableChain(checked)) return
     inflight.current = true
     setFrozen(true)
     const mine = sameLogin()
@@ -278,6 +309,7 @@ export function SettingEditor({
           if (code) body.code = code
           if (phrase) body.confirm = phrase
         }
+        if (checked) body.confirm_address = checked.preview.address
         setDrafts(Object.fromEntries(members.map((m) => [m.name, m.secret ? '' : (drafts[m.name] ?? '')])))
         setBusy(true)
         onBusy(true)
@@ -296,9 +328,12 @@ export function SettingEditor({
             setFailure(failureOf(e))
             continue
           }
-          if (e instanceof ApiError && e.code === 'server_setting_confirmation' && e.params?.reason === 'phrase')
-            setAskPhrase(true)
-          setFailure(failureOf(e))
+          const next = failureOf(e)
+          if (next.code === 'server_setting_confirmation') {
+            if (next.reason === 'phrase' && (!proxies || shown?.preview.widens)) setAskPhrase(true)
+            else proxy.forget()
+          }
+          setFailure(next)
           return
         }
       }
@@ -319,6 +354,7 @@ export function SettingEditor({
 
   const atPrompt = failure !== null && failure.code !== undefined && REAUTH_CODES.has(failure.code)
   const atPhrase = failure?.code === 'server_setting_confirmation'
+  const atPhraseBox = atPhrase && failure?.reason === 'phrase' && needPhrase
   const atValue = failure !== null && !atPrompt && !atPhrase ? failure : null
   const errorAt = (m: ServerSetting) =>
     atValue && (atValue.setting === m.name || (m === s && !members.some((x) => x.name === atValue.setting)))
@@ -326,6 +362,16 @@ export function SettingEditor({
       : undefined
   const changed = members.some((m) => changedIn(m, drafts[m.name] ?? '', opened[m.name] ?? ''))
   const proven = !guarded || reauth.ready
+  const blocked = (checked: typeof shown) =>
+    checked !== null && (unusableChain(checked) || !proven || (checked.preview.widens && phrase === ''))
+  const saveLabel = proxies && !forSave ? 'settings.server.proxies.check' : 'settings.server.save'
+  const clearLabel = members.some((m) => m.secret && clearable(m))
+    ? 'settings.server.clearSecret'
+    : gallery && members.some((m) => m.name === 'app_gallery_url')
+      ? 'settings.server.gallery.off'
+      : proxies && forClear
+        ? 'settings.server.proxies.confirmDefault'
+        : 'settings.server.useDefault'
   const canClear = members.some(clearable)
   const alsoCleared = withIgnored ? ignoredWith.map((m) => nameOf(t, m)).join(', ') : ''
 
@@ -340,22 +386,37 @@ export function SettingEditor({
             error={errorAt(m)}
             frozen={frozen}
             onChange={(value) => {
-              if (!inflight.current) setDrafts((was) => ({ ...was, [m.name]: value }))
+              if (inflight.current) return
+              if (proxies && m === s) {
+                proxy.forget()
+                dropPhrase()
+              }
+              setDrafts((was) => ({ ...was, [m.name]: value }))
             }}
           />
         ))}
         {alsoCleared && (
           <p className="settings-muted">{t('settings.server.clearIgnoredHint', { names: alsoCleared })}</p>
         )}
+        {shown && <ProxyResult check={shown} />}
+        {busy && gallery && (
+          <p className="settings-muted" role="status">
+            {t('settings.server.gallery.checking')}
+          </p>
+        )}
         {guarded && (
           <div className="server-edit-prove">
             <p className="settings-muted">{t('settings.server.proveHint')}</p>
             {reauth.fields}
-            {askPhrase && (
+            {needPhrase && (
               <Field
                 label={t('settings.server.phraseLabel')}
-                hint={t('settings.server.phraseHint', { phrase: PHRASE })}
-                error={atPhrase ? failure?.text : undefined}
+                hint={
+                  shown?.preview.widens
+                    ? t('settings.server.proxies.phraseHint', { phrase: shown.preview.phrase })
+                    : t('settings.server.phraseHint', { phrase: PHRASE })
+                }
+                error={atPhraseBox ? failure?.text : undefined}
               >
                 <Input
                   value={phrase}
@@ -366,20 +427,25 @@ export function SettingEditor({
                 />
               </Field>
             )}
-            {(atPrompt || (atPhrase && !askPhrase)) && <Alert error={failure?.text} />}
+            {(atPrompt || (atPhrase && !atPhraseBox)) && <Alert error={failure?.text} />}
           </div>
         )}
         <div className="server-edit-actions">
-          <Button type="submit" variant="primary" loading={busy} disabled={!changed || !proven || locked}>
-            {t('settings.server.save')}
+          <Button
+            type="submit"
+            variant="primary"
+            loading={busy || (proxy.checking && !forClear)}
+            disabled={!changed || locked || proxy.checking || (forSave ? blocked(forSave) : !proxies && !proven)}
+          >
+            {t(saveLabel)}
           </Button>
           {canClear && (
-            <Button type="button" disabled={busy || !proven || locked} onClick={() => void send(true)}>
-              {t(
-                members.some((m) => m.secret && clearable(m))
-                  ? 'settings.server.clearSecret'
-                  : 'settings.server.useDefault',
-              )}
+            <Button
+              type="button"
+              disabled={busy || locked || proxy.checking || (forClear ? blocked(forClear) : !proxies && !proven)}
+              onClick={() => void send(true)}
+            >
+              {t(clearLabel)}
             </Button>
           )}
           <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>

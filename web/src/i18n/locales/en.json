@@ -1795,12 +1795,24 @@
       "too_long": "The value is too long.",
       "secret_unusable": "A password can't be empty, too long or hold a line break.",
       "too_big": "That size is over the largest the server accepts (1 PiB).",
-      "would_shorten_history": "That would make the large-file size smaller than it is now, which only the host can do."
+      "would_shorten_history": "That would make the large-file size smaller than it is now, which only the host can do.",
+      "secret_required": "A new or changed provider needs its client secret typed again. Nothing was saved.",
+      "public_url": "Set the public address first: the sign-in links point back to it. Nothing was saved.",
+      "last_provider": "That would leave password sign-in off with no provider to sign in with. Nothing was saved."
     },
     "server_setting_confirmation_reason": {
       "phrase": "Type the confirmation phrase exactly as shown.",
       "address": "The address the server would read for you changed. Check it and try again.",
       "chain": "The server couldn't find your address behind the proxies in that list, so every visitor would look like the proxy. Nothing was saved."
+    },
+    "server_setting_gallery_unverified_reason": {
+      "fetch": "The server couldn't fetch the catalog from that address. Check the address and the egress policy. Nothing was saved.",
+      "signature": "The catalog's signature doesn't match the key. Nothing was saved.",
+      "expired": "The catalog has expired. Nothing was saved.",
+      "parse": "The catalog isn't in the format this server reads. Nothing was saved.",
+      "app": "An app or skill in the catalog didn't check out. Nothing was saved.",
+      "rollback": "That catalog is older than the one this server already trusts from this gallery. Nothing was saved.",
+      "changed": "The settings changed while the catalog was checked. Try again. Nothing was saved."
     }
   },
   "payment": {
@@ -3445,7 +3457,7 @@
       "raiseOnly": "It can only be raised here: a lower value would move versioned files out of git. Only the host can lower it.",
       "proveHint": "This setting protects the server, so confirm it is you.",
       "phraseLabel": "Confirmation phrase",
-      "phraseHint": "This change widens access. Type exactly: {phrase}",
+      "phraseHint": "This lets provider accounts and integrations reach this server's private network: addresses inside the host's network, this machine itself, link-local and cloud metadata addresses. Type exactly: {phrase}",
       "publicUrl": {
         "title": "Change the public address?",
         "body": "The public address is in the links of the emails this server sends, and sign-in sends people back to it. A wrong one breaks those links. The change takes effect after the server restarts.",
@@ -3482,6 +3494,66 @@
         "admins": "Admins",
         "anyone": "Anyone signed in",
         "off": "Nobody"
+      },
+      "egressHint": "public allows only public internet addresses; any, or a list with private, link-local or metadata addresses, lets accounts reach the host's private network and asks you to type a phrase. Narrowing needs only your password.",
+      "gallery": {
+        "hint": "Saving fetches the catalog from this address and checks its signature with the key first. If it doesn't check out, nothing is saved.",
+        "checking": "The server is fetching the catalog and checking its signature. This can take a few seconds.",
+        "off": "Turn the gallery off"
+      },
+      "proxies": {
+        "title": "The address the server would read for you",
+        "address": "With this list",
+        "current": "Right now",
+        "peer": "This connection comes from",
+        "forwarded": {
+          "ignored": "This connection is not from a listed proxy, so the forwarded header is ignored and the connection's own address is used.",
+          "read": "This connection is from a listed proxy, and the address was read from the forwarded header.",
+          "unusable": "This connection is from a listed proxy but its forwarded header gives no usable address, so every visitor would look like the proxy and the login limits would stop working. It can't be saved."
+        },
+        "check": "Check the address",
+        "confirmDefault": "Use the default after this check",
+        "phraseHint": "These addresses are new to the list, and the server believes what they say about a visitor's address. Type exactly: {phrase}"
+      },
+      "providers": {
+        "title": "Sign-in providers",
+        "intro": "People can sign in with these single sign-on providers. A change takes effect after the server restarts, and each one asks for your password.",
+        "add": "Add a provider",
+        "none": "No provider is saved on this screen.",
+        "needsUrl": "Set the public address first: the providers' sign-in links point back to it.",
+        "pinned": "The host sets the providers ({source}), so they can't be changed here.",
+        "source": {
+          "flag": "a flag",
+          "env": "an environment variable",
+          "file": "the config file",
+          "host": "the host's providers file"
+        },
+        "issuer": "Issuer address",
+        "issuerHint": "The provider's https address, for example https://accounts.example.org",
+        "clientId": "Client ID",
+        "callback": "Redirect address to give the provider",
+        "secret": {
+          "set": "Secret set",
+          "unusable": "Secret unusable: enter it again",
+          "notSet": "No secret"
+        },
+        "active": "In use",
+        "editNamed": "Edit {name}",
+        "removeNamed": "Remove {name}",
+        "remove": "Remove",
+        "removeTitle": "Remove {name}?",
+        "removeBody": "People can't sign in with it after the server restarts. Members who only used it keep their account but need another way in.",
+        "id": "Short name",
+        "idHint": "Lowercase letters, digits and dashes, up to 32. It is part of the sign-in link and can't change later.",
+        "name": "Name people see",
+        "clientSecret": "Client secret",
+        "secretRequired": "Required. It is sealed on the server and never shown again.",
+        "secretKept": "Leave empty to keep the saved secret. Typing one replaces it.",
+        "scopes": "Scopes",
+        "scopesHint": "Separated by spaces. Empty means openid, email and profile.",
+        "trustEmail": "Trust the email address the provider reports",
+        "changedElsewhere": "{name} was changed somewhere else. Nothing was saved. Cancel, open it again and make your change on what it is now.",
+        "idTaken": "That short name is already used by another provider."
       }
     }
   },

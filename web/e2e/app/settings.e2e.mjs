@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { api, scenario, setUp, smallTargets } from '../support.mjs'
+import { api, owner, scenario, setUp, smallTargets } from '../support.mjs'
 
 for (const [label, viewport] of [
   ['wide', { width: 1440, height: 900 }],
@@ -257,6 +257,105 @@ for (const [width, dir] of [
     },
   )
 }
+
+for (const [width, dir] of [
+  [1440, 'ltr'],
+  [320, 'ltr'],
+  [320, 'rtl'],
+]) {
+  scenario(
+    `the operator narrows an egress policy, trusts a proxy after its check, and adds a sign-in provider at ${width}px, ${dir}`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto('/w/1/settings/server')
+      await page.evaluate((d) => {
+        document.documentElement.dir = d
+      }, dir)
+      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+      const row = (name) =>
+        page.locator('.server-setting', { has: page.locator('code', { hasText: new RegExp(`^${name}$`) }) })
+      const noOverflow = async () =>
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth <= 0), true)
+
+      const egress = row('provider_egress_workspace')
+      await egress.getByRole('button', { name: /^Edit / }).click()
+      await egress.getByLabel('Where workspace provider accounts may connect').fill('public')
+      await egress.getByLabel('Your password').fill(owner.password)
+      await egress.getByRole('button', { name: 'Save' }).click()
+      await egress.getByText('Saved. It takes effect after the server restarts.').waitFor()
+      assert.equal(await egress.locator('.server-setting-value').textContent(), 'public')
+
+      const proxies = row('trusted_proxies')
+      await proxies.getByRole('button', { name: /^Edit / }).click()
+      await proxies.getByLabel('Trusted proxies').fill('10.0.0.0/8')
+      await proxies.getByRole('button', { name: 'Check the address' }).click()
+      await proxies.getByText('The address the server would read for you').waitFor()
+      assert.match(await proxies.locator('.server-proxy-facts').textContent(), /127\.0\.0\.1/)
+      await proxies.getByLabel('Confirmation phrase').fill('trust these addresses')
+      await proxies.getByLabel('Your password').fill(owner.password)
+      await noOverflow()
+      await proxies.getByRole('button', { name: 'Save' }).click()
+      await proxies.getByText('Saved. It takes effect after the server restarts.').waitFor()
+      assert.equal(await proxies.locator('.server-setting-value').textContent(), '10.0.0.0/8')
+
+      const panel = page.locator('.server-providers')
+      await panel.getByRole('button', { name: 'Add a provider' }).click()
+      await panel.getByLabel('Short name').fill('okta')
+      await panel.getByLabel('Name people see').fill('Okta')
+      await panel.getByLabel('Issuer address').fill('https://login.example.org')
+      await panel.getByLabel('Client ID').fill('client-1')
+      await panel.getByLabel('Client secret').fill('e2e-secret-value')
+      await panel.getByLabel('Your password').fill(owner.password)
+      await noOverflow()
+      await panel.getByRole('button', { name: 'Save' }).click()
+      await panel.getByText('Okta', { exact: true }).waitFor()
+      assert.equal(await panel.getByText('Secret set').isVisible(), true)
+      assert.equal(
+        await page
+          .locator('body')
+          .textContent()
+          .then((t) => t.includes('e2e-secret-value')),
+        false,
+      )
+      await noOverflow()
+
+      await page.reload()
+      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+      assert.equal(await row('provider_egress_workspace').locator('.server-setting-value').textContent(), 'public')
+      assert.equal(await row('trusted_proxies').locator('.server-setting-value').textContent(), '10.0.0.0/8')
+      await page.locator('.server-providers').getByText('Okta', { exact: true }).waitFor()
+      assert.equal(await page.locator('.server-providers').getByText('A saved change waits for a restart').count(), 1)
+    },
+    { publicUrl: true },
+  )
+}
+
+scenario(
+  'the providers and the proxy check keep their buttons and fields at a size a finger can hit',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/w/1/settings/server')
+    await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+    const panel = page.locator('.server-providers')
+    await panel.getByRole('button', { name: 'Add a provider' }).click()
+    assert.deepEqual(
+      await smallTargets(page, '.server-providers button, .server-providers input, .server-providers [role=switch]'),
+      [],
+    )
+    await panel.getByRole('button', { name: 'Cancel' }).click()
+    const proxies = page.locator('.server-setting', { has: page.locator('code', { hasText: /^trusted_proxies$/ }) })
+    await proxies.getByRole('button', { name: /^Edit / }).click()
+    await proxies.getByLabel('Trusted proxies').fill('10.0.0.0/8')
+    await proxies.getByRole('button', { name: 'Check the address' }).click()
+    await proxies.getByText('The address the server would read for you').waitFor()
+    assert.deepEqual(await smallTargets(page, '.server-setting button, .server-setting input'), [])
+  },
+  { contextOptions: { hasTouch: true }, publicUrl: true },
+)
 
 for (const [width, dir] of [
   [1440, 'ltr'],
