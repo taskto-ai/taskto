@@ -170,7 +170,7 @@ function MethodsPending({ state, retry }: { state: MethodsState; retry: () => vo
   )
 }
 
-function SsoButtons({ providers, next }: { providers: LoginMethods['sso']; next: string }) {
+export function SsoButtons({ providers, next }: { providers: LoginMethods['sso']; next: string }) {
   const t = useT()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)

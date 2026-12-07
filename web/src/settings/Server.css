@@ -92,6 +92,24 @@
     min-inline-size: 0;
   }
 
+  .server-password-signin,
+  .server-password-confirm {
+    display: grid;
+    gap: var(--space-3);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .server-password-confirm p,
+  .server-password-signin p {
+    margin: 0;
+  }
+
+  .server-password-count {
+    color: var(--color-text);
+    font: var(--type-ui-strong);
+  }
+
   .server-impact {
     display: grid;
     gap: var(--space-3);

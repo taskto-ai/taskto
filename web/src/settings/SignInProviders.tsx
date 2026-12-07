@@ -32,7 +32,7 @@ const splitScopes = (text: string) => text.split(/\s+/).filter(Boolean)
 const saved = (p?: SSOProviderInfo) =>
   p && JSON.stringify([p.name, p.issuer, p.client_id, p.client_secret, p.trust_email, p.scopes])
 
-function loadProviders(workspace: number): Promise<SSOProviderList> {
+export function loadProviders(workspace: number): Promise<SSOProviderList> {
   const mine = sameLogin()
   return api<SSOProviderList>(ssoProvidersPath(workspace)).then((list) => (mine() ? list : loadProviders(workspace)))
 }

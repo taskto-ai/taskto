@@ -770,7 +770,7 @@ restart. **Send a test email** sits under the email settings: it goes to the ope
 through the mailer as just saved, with the same limits as the API's (one per person every 30 seconds,
 three at once on the server).
 
-`disable_password_login` is guarded too, and until its control arrives it is changed through [the API](api.md#patch-apiworkspacesworkspaceserver-settings): it turns on only for an operator who signed in with a provider that will start again, and it is the host's when the host names the providers ([docs/sso.md](sso.md#turning-passwords-off-from-the-screen)).
+`disable_password_login` is guarded too and has a control of its own on the screen, **Password login disabled**. Turning passwords off first reads how many members have a password and no provider linked, shows that number in a confirmation, and only then sends the change with the operator's password; turning them back on asks only for the password. It turns on only for an operator who signed in with a provider that will start again in this session: otherwise the screen says to sign in with one of the providers first and offers a button for each one in use, which brings the operator back to this screen. An operator whose account has no password leaves the password empty and confirms with a sign-in through a provider made in the last five minutes, with the same buttons. The switch is the host's, and read-only on the screen, when the host sets it or names the providers ([docs/sso.md](sso.md#turning-passwords-off-from-the-screen)).
 
 **The host wins.** A value set by a flag, an environment variable or the config file is pinned: the
 screen shows it as set on the host, with which of the three set it, and can't change it. A value

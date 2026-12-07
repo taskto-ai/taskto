@@ -263,6 +263,16 @@ existed before the release that added this record counts as a password session. 
 made it: the provider's id, issuer, client id and secret, its scopes, `trust_email`, whether it comes from the screen or the file, the callback origin it
 redirected to, and the person's linked subject at that issuer. The digest is never shown or logged.
 
+**On the screen**, Settings → Server → Sign-in has the switch **Password login disabled**:
+
+- Turning passwords off reads `GET …/sso-providers` first and shows `password_only_members` in a confirmation (no phrase is typed). Nothing is sent until it is
+  confirmed; Cancel sends nothing. Turning passwords on asks for no confirmation, only the operator's password and second-step code.
+- `provider_sign_in` is explained in words at the switch, with a **Continue with** button for each provider in use. It starts that provider's sign-in
+  and returns to the same screen; then the operator saves again.
+- An operator whose account has no password leaves the password empty. The screen shows the same buttons when the server answers `reauth_sign_in_required` (a provider
+  sign-in of the last five minutes is needed); a password account with the password left empty is asked for the password.
+- When the host owns the switch (it sets it, or names the providers) the screen shows it read-only, with where it is set.
+
 - **Turning passwords on or off only for someone who can come back.** Passwords go off only if the session making the change signed in with a provider and the
   digest of that sign-in is the digest the configuration that will start next gives: the same provider, issuer, client, secret, scopes and origin, and the
   same linked subject. Saved providers and the public URL are read in the write's transaction. Otherwise the change is refused (`provider_sign_in`) and nothing is saved.

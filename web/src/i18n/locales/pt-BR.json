@@ -1809,7 +1809,8 @@
       "would_shorten_history": "Isso deixaria o tamanho de arquivo grande menor do que é agora, e só o host pode fazer isso.",
       "secret_required": "Um provedor novo ou alterado precisa do segredo do cliente digitado de novo. Nada foi salvo.",
       "public_url": "Defina antes o endereço público: os links de entrada voltam para ele. Nada foi salvo.",
-      "last_provider": "Isso deixaria a entrada por senha desligada sem nenhum provedor para entrar. Nada foi salvo."
+      "last_provider": "Isso deixaria a entrada por senha desligada sem nenhum provedor para entrar. Nada foi salvo.",
+      "provider_sign_in": "Entre antes por um dos seus provedores nesta sessão, para continuar entrando depois que as senhas forem desligadas. Nada foi salvo."
     },
     "server_setting_confirmation_reason": {
       "phrase": "Digite a frase de confirmação exatamente como aparece.",
@@ -3479,6 +3480,21 @@
       "graceHint": "Um número de dias, de 1 a 365. Vale para exclusões pedidas depois de salvar: contas que já esperam mantêm a data.",
       "raiseOnly": "Aqui só pode ser aumentado: um valor menor tiraria arquivos versionados do git. Só o host pode diminuí-lo.",
       "proveHint": "Esta configuração protege o servidor: confirme que é você.",
+      "passwordSwitch": {
+        "confirmTitle": "Desligar a entrada por senha?",
+        "confirmBody": "Ninguém poderá entrar com senha depois que o servidor reiniciar, nem você. Todos entram por um provedor. As sessões já abertas continuam até acabar.",
+        "members_one": "{count} membro tem senha e nenhum provedor vinculado. Só poderá entrar de novo se o provedor confirmar o e-mail dele.",
+        "members_many": "{count} de membros têm senha e nenhum provedor vinculado. Só poderão entrar de novo se o provedor confirmar o e-mail deles.",
+        "members_other": "{count} membros têm senha e nenhum provedor vinculado. Só poderão entrar de novo se o provedor confirmar o e-mail deles.",
+        "members_zero": "Nenhum membro depende só de uma senha.",
+        "confirmOff": "Desligar as senhas",
+        "offHint": "As senhas só são desligadas se você entrou, nesta sessão, por um dos provedores. Vale depois que o servidor reiniciar.",
+        "onHint": "A entrada por senha continua ligada, ou volta depois que o servidor reiniciar. Ligue a chave para desligá-la.",
+        "noPasswordHint": "Sua conta não tem senha? Deixe em branco: uma entrada pelo seu provedor nos últimos cinco minutos confirma no lugar.",
+        "signInHint": "Entre por um provedor nesta sessão, volte aqui e salve de novo.",
+        "noneActive": "Nenhum provedor está em uso ainda: um provedor salvo nesta tela passa a valer depois que o servidor reiniciar.",
+        "hostOwned": "O host define esta chave, ou define os provedores, então a tela não pode mudá-la. Defina -disable-password-login no host."
+      },
       "phraseLabel": "Frase de confirmação",
       "phraseHint": "Isto permite que contas de provedores e integrações alcancem a rede privada deste servidor: endereços da rede do host, a própria máquina, endereços de link local e de metadados da nuvem. Digite exatamente: {phrase}",
       "publicUrl": {
