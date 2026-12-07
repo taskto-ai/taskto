@@ -121,7 +121,7 @@ async function send(path: string, init: RequestInit) {
           ? { headers: extra }
           : {}),
   }).catch((e: unknown) => {
-    throw e instanceof TypeError && !(e instanceof NetworkError) ? new NetworkError(e) : e
+    throw e instanceof TypeError && !(e instanceof NetworkError) && !init.signal?.aborted ? new NetworkError(e) : e
   })
   return { res, extra, same, replaced, method }
 }

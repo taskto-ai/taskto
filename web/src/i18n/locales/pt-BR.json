@@ -1234,7 +1234,7 @@
   },
   "errors": {
     "http": "O servidor respondeu {status}.",
-    "network": "Não foi possível falar com o servidor. Nada foi salvo. Confira sua conexão e tente de novo.",
+    "network": "Não foi possível falar com o servidor. Não dá para confirmar se sua alteração foi salva. Confira a página antes de tentar de novo.",
     "internal": "Algo deu errado no servidor. Tente de novo; se continuar acontecendo, o log do servidor diz por quê.",
     "bad_request": "O servidor recusou a solicitação.",
     "audit_time_invalid": "Uma data nos filtros está fora dos anos 1000 a 9999.",
