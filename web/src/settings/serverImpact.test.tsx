@@ -683,14 +683,189 @@ test.each([
 
 const messages = (tag: string) =>
   JSON.parse(readFileSync(resolve(__dirname, `../i18n/locales/${tag}.json`), 'utf8')) as {
-    settings: { server: { impact: { over: Record<string, string>; removed: Record<string, string> } } }
+    settings: {
+      server: { impact: { accounts: string; over: Record<string, string>; removed: Record<string, string> } }
+    }
   }
 
 test.each(['en', 'pt-BR'])('every unit the preview names has its words in %s', (tag) => {
-  const { over, removed } = messages(tag).settings.server.impact
+  const { accounts, over, removed } = messages(tag).settings.server.impact
+  expect(typeof accounts).toBe('string')
   for (const unit of ['workspaces', 'private_spaces', 'spaces']) expect(typeof over[unit], unit).toBe('string')
   for (const unit of ['audit_events', 'app_records']) {
     expect(typeof removed[`${unit}_one`], unit).toBe('string')
     expect(typeof removed[`${unit}_other`], unit).toBe('string')
   }
+})
+
+const loginMarker = (session: string) =>
+  window.localStorage.setItem('taskto:login', JSON.stringify({ user: 1, session, at: 1 }))
+
+test('a field cannot change while its preview is pending: the save sends what the preview was for', async () => {
+  let answer: (v: { body: unknown }) => void = () => {}
+  const calls = fakeFetch({
+    [get]: { body: { settings: [setting({ name: 'audit_retention', value: '365' })] } },
+    [impact]: () =>
+      new Promise((done) => {
+        answer = done
+      }),
+    [patch]: { body: { settings: [setting({ name: 'audit_retention', value: '30' })] } },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Audit log retention')
+  const row = edit('audit_retention')
+  typeInto(row, 'Audit log retention', '30')
+  save(row)
+  typeInto(row, 'Audit log retention', '7')
+  expect((within(row).getByLabelText('Audit log retention') as HTMLInputElement).value).toBe('30')
+  await act(async () => answer(preview({ removals: [auditCut], receipts: [auditReceipt] })))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Shorten and save' }))
+  await screen.findByText('Saved. It is in use now.')
+  expect(only(calls, 'PATCH')).toEqual([
+    { changes: [{ name: 'audit_retention', value: '30' }], receipts: [auditReceipt] },
+  ])
+})
+
+test('a stale receipt whose new preview has nothing to remove is not saved without a second confirmation', async () => {
+  let previews = 0
+  let saves = 0
+  const calls = fakeFetch({
+    [get]: { body: { settings: [setting({ name: 'audit_retention', value: '365' })] } },
+    [impact]: () => {
+      previews += 1
+      return previews === 1 ? preview({ removals: [auditCut], receipts: [auditReceipt] }) : preview()
+    },
+    [patch]: () => {
+      saves += 1
+      return saves === 1
+        ? {
+            status: 409,
+            body: {
+              error: 'x',
+              code: 'server_setting_confirmation_required',
+              params: { setting: 'audit_retention', count: 5 },
+            },
+          }
+        : { body: { settings: [setting({ name: 'audit_retention', value: '30' })] } }
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Audit log retention')
+  const row = edit('audit_retention')
+  typeInto(row, 'Audit log retention', '30')
+  save(row)
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Shorten and save' }))
+  await waitFor(() => expect(previews).toBe(2))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(only(calls, 'PATCH')).toHaveLength(1)
+  expect(row.textContent).toContain('What would be removed has changed or the preview is out of date')
+})
+
+test('a previewed raise is not saved when the setting moved elsewhere while the preview was held', async () => {
+  let answer: (v: { body: unknown }) => void = () => {}
+  let reads = 0
+  const calls = fakeFetch({
+    [get]: () => {
+      reads += 1
+      return { body: { settings: [setting({ value: reads === 1 ? '10GiB' : '30GiB' })] } }
+    },
+    [impact]: () =>
+      new Promise((done) => {
+        answer = done
+      }),
+    [patch]: { body: { settings: [setting({ value: '20GiB' })] } },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Storage quota per private space')
+  const row = edit('storage_quota_user')
+  typeInto(row, 'Storage quota per private space', '20GiB')
+  save(row)
+  await act(async () => answer(preview()))
+  await waitFor(() => expect(row.textContent).toContain('was changed somewhere else and is now 30GiB'))
+  expect(only(calls, 'PATCH')).toEqual([])
+  save(row)
+  await waitFor(() => expect(only(calls, 'POST', 'impact')).toHaveLength(2))
+  await act(async () => answer(preview()))
+  await screen.findByText('Saved. It is in use now.')
+  expect(only(calls, 'PATCH')).toEqual([{ changes: [{ name: 'storage_quota_user', value: '20GiB' }] }])
+})
+
+test.each([
+  ['audit_retention', undefined],
+  ['app_deleted_retention', undefined],
+  ['account_deletion_days', 'numeric'],
+])('%s asks for the keyboard that can type its values', async (name, mode) => {
+  fakeFetch({ [get]: { body: { settings: [setting({ name, value: '14' })] } } })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText(name, { selector: 'code' })
+  const row = edit(name)
+  const field = row.querySelector('input') as HTMLInputElement
+  expect(field.getAttribute('inputmode') ?? undefined).toBe(mode)
+})
+
+test('a login replaced in another tab while the preview is held shows no dialog and sends no save', async () => {
+  let answer: (v: { body: unknown }) => void = () => {}
+  loginMarker('a')
+  const calls = fakeFetch({
+    [get]: { body: { settings: [setting()] } },
+    [impact]: () =>
+      new Promise((done) => {
+        answer = done
+      }),
+    [patch]: { body: { settings: [] } },
+  })
+  beginSession(1)
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Storage quota per private space')
+  const row = edit('storage_quota_user')
+  typeInto(row, 'Storage quota per private space', '1GiB')
+  save(row)
+  loginMarker('b')
+  await act(async () => answer(preview({ over: [quotaOver] })))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(only(calls, 'PATCH')).toEqual([])
+})
+
+test('a login replaced in another tab while the dialog is open sends no save on confirm', async () => {
+  loginMarker('a')
+  const calls = fakeFetch({
+    [get]: { body: { settings: [setting({ name: 'audit_retention', value: '365' })] } },
+    [impact]: preview({ removals: [auditCut], receipts: [auditReceipt] }),
+    [patch]: { body: { settings: [] } },
+  })
+  beginSession(1)
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Audit log retention')
+  const row = edit('audit_retention')
+  typeInto(row, 'Audit log retention', '30')
+  save(row)
+  const dialog = await screen.findByRole('alertdialog')
+  loginMarker('b')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Shorten and save' }))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(only(calls, 'PATCH')).toEqual([])
+})
+
+test('a login replaced in another tab while a refused preview is held shows nothing', async () => {
+  let answer: (v: { status: number; body: unknown }) => void = () => {}
+  loginMarker('a')
+  fakeFetch({
+    [get]: { body: { settings: [setting()] } },
+    [impact]: () =>
+      new Promise((done) => {
+        answer = done
+      }),
+  })
+  beginSession(1)
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Storage quota per private space')
+  const row = edit('storage_quota_user')
+  typeInto(row, 'Storage quota per private space', '1GiB')
+  save(row)
+  loginMarker('b')
+  await act(async () => answer({ status: 503, body: { error: 'x', code: 'quota_unavailable' } }))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(document.body.textContent).not.toMatch(/couldn't be measured/)
 })

@@ -3432,6 +3432,7 @@
       "save": "Save",
       "useDefault": "Use the default",
       "clearSecret": "Remove it",
+      "changedElsewhere": "{name} was changed somewhere else and is now {value}. Nothing was saved. Look at the preview again and save if you still mean this value.",
       "clearIgnoredHint": "These saved email settings are ignored together, so they are removed together: {names}.",
       "saved": "Saved. It is in use now.",
       "savedRestart": "Saved. It takes effect after the server restarts.",

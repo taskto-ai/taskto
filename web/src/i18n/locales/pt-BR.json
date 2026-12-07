@@ -3455,6 +3455,7 @@
       "save": "Salvar",
       "useDefault": "Usar o padrão",
       "clearSecret": "Remover",
+      "changedElsewhere": "{name} foi alterado em outro lugar e agora é {value}. Nada foi salvo. Veja a prévia de novo e salve se ainda quiser este valor.",
       "clearIgnoredHint": "Estas configurações de e-mail salvas são ignoradas em conjunto, então são removidas em conjunto: {names}.",
       "saved": "Salvo. Já está em uso.",
       "savedRestart": "Salvo. Vale depois que o servidor reiniciar.",

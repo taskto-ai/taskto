@@ -60,11 +60,13 @@ function Control({
   member: m,
   draft,
   error,
+  frozen,
   onChange,
 }: {
   member: ServerSetting
   draft: string
   error: string | undefined
+  frozen: boolean
   onChange: (value: string) => void
 }) {
   const t = useT()
@@ -74,7 +76,12 @@ function Control({
   if (kind === 'switch') {
     return (
       <>
-        <Switch label={label} checked={draft === 'true'} onChange={(e) => onChange(String(e.target.checked))} />
+        <Switch
+          label={label}
+          checked={draft === 'true'}
+          disabled={frozen}
+          onChange={(e) => onChange(String(e.target.checked))}
+        />
         <Alert error={error} />
       </>
     )
@@ -94,7 +101,7 @@ function Control({
   return (
     <Field label={label} hint={hint || undefined} error={error}>
       {kind === 'choice' ? (
-        <Select value={draft} onChange={(e) => onChange(e.target.value)}>
+        <Select value={draft} disabled={frozen} onChange={(e) => onChange(e.target.value)}>
           {(CHOICES[m.name] ?? []).map((v) => (
             <option key={v} value={v}>
               {t(`settings.server.choice.${v}` as Key)}
@@ -104,8 +111,9 @@ function Control({
       ) : (
         <Input
           type={m.secret ? 'password' : kind === 'number' ? 'number' : 'text'}
-          inputMode={kind === 'number' || kind === 'days' ? 'numeric' : undefined}
+          inputMode={kind === 'number' || m.name === 'account_deletion_days' ? 'numeric' : undefined}
           value={draft}
+          readOnly={frozen}
           onChange={(e) => onChange(e.target.value)}
           autoComplete={m.secret ? 'new-password' : 'off'}
           autoCapitalize="none"
@@ -149,6 +157,8 @@ export function SettingEditor({
   const [phrase, setPhrase] = useState('')
   const [askPhrase, setAskPhrase] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [frozen, setFrozen] = useState(false)
+  const seen = useRef<Record<string, string>>(Object.fromEntries(members.map((m) => [m.name, m.value])))
   const [failure, setFailure] = useState<Failure | null>(null)
   const guarded = members.some((m) => m.guarded)
   const withIgnored = members.some((m) => m.saved_ignored)
@@ -158,9 +168,31 @@ export function SettingEditor({
     form.current?.querySelector<HTMLElement>('select, input')?.focus()
   }, [])
 
+  const movedElsewhere = async (changes: { name: string }[]) => {
+    try {
+      const now = await api<ServerSettings>(serverSettingsPath(workspace))
+      for (const c of changes) {
+        const current = now.settings.find((x) => x.name === c.name)?.value
+        if (current !== undefined && current !== seen.current[c.name]) {
+          seen.current[c.name] = current
+          setFailure({
+            text: t('settings.server.changedElsewhere', { name: labelOf(t, c.name), value: current }),
+            setting: c.name,
+          })
+          return true
+        }
+      }
+      return false
+    } catch (e) {
+      setFailure(failureOf(e))
+      return true
+    }
+  }
+
   const send = async (clear: boolean) => {
     if (inflight.current || locked) return
     inflight.current = true
+    setFrozen(true)
     const mine = sameLogin()
     try {
       const changes = (clear ? clearing : members)
@@ -199,6 +231,7 @@ export function SettingEditor({
           setBusy(false)
           onBusy(false)
           if (!mine() || !mounted.current) return
+          if (stale && !shortens(impact)) return
           if (needsAsk(impact)) {
             const removes = shortens(impact)
             const yes = await confirm({
@@ -210,6 +243,11 @@ export function SettingEditor({
             if (!yes || !mine()) return
           }
           if (shortens(impact)) receipts = impact.receipts
+          else {
+            const moved = await movedElsewhere(changes)
+            if (!mine() || !mounted.current) return
+            if (moved) return
+          }
         }
         const body: ServerSettingsSave = { changes }
         if (receipts) body.receipts = receipts
@@ -246,7 +284,10 @@ export function SettingEditor({
     } finally {
       inflight.current = false
       onBusy(false)
-      if (mounted.current) setBusy(false)
+      if (mounted.current) {
+        setBusy(false)
+        setFrozen(false)
+      }
     }
   }
 
@@ -276,7 +317,10 @@ export function SettingEditor({
             member={m}
             draft={drafts[m.name] ?? ''}
             error={errorAt(m)}
-            onChange={(value) => setDrafts((was) => ({ ...was, [m.name]: value }))}
+            frozen={frozen}
+            onChange={(value) => {
+              if (!inflight.current) setDrafts((was) => ({ ...was, [m.name]: value }))
+            }}
           />
         ))}
         {alsoCleared && (
