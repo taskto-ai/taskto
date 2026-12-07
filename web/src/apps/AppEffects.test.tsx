@@ -237,7 +237,7 @@ test('a preview says that nothing was saved, and what would be set going', () =>
       ]}
     />,
   )
-  expect(screen.getByText('Preview: nothing was saved')).toBeTruthy()
+  expect(screen.getByText('Preview only: kept in this preview, not saved')).toBeTruthy()
   const items = screen.getAllByRole('listitem')
   expect(items[0].textContent).toContain('Simulated')
   expect(items[0].textContent).toContain('Fix East gate (inspection new)')
@@ -245,7 +245,7 @@ test('a preview says that nothing was saved, and what would be set going', () =>
   expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull()
   unmount()
   render(<EffectPreview effects={[]} />)
-  expect(screen.getByText('This action would set nothing going.')).toBeTruthy()
+  expect(screen.getByText('Nothing else would happen.')).toBeTruthy()
 })
 
 test('a result links to its target, in the target’s own workspace', async () => {

@@ -33,6 +33,7 @@ export function WhereChoice({
   const t = useT()
   const { mine, shared: sharedSpaces } = writableSpaces(spaces)
   const label = t('apps.builder.where')
+  const anyShared = (spaces ?? []).some((s) => s.kind === 'shared' && !s.archived_at)
   const root = useRef<HTMLDivElement>(null)
   const narrow = usePageNarrow(root)
   const choose = (next: Where) => {
@@ -75,7 +76,9 @@ export function WhereChoice({
         </Field>
       )}
       <p className="apps-note">{t(where === 'private' ? 'apps.builder.privateNote' : 'apps.builder.sharedNote')}</p>
-      {sharedSpaces.length === 0 && spaces && <p className="apps-note">{t('apps.builder.noSharedSpaces')}</p>}
+      {sharedSpaces.length === 0 && spaces && (
+        <p className="apps-note">{t(anyShared ? 'apps.builder.noSharedSpaces' : 'apps.builder.noSharedSpaceAtAll')}</p>
+      )}
       {children}
     </div>
   )

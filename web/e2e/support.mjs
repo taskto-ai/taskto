@@ -176,7 +176,7 @@ export async function api(context, method, path, body) {
 export async function installExpenseTracker({ page, context }) {
   await page.getByRole('link', { name: 'Apps', exact: true }).click()
   await page.getByRole('link', { name: 'Start from a template' }).first().click()
-  await page.getByRole('button', { name: 'Use the template Expense tracker' }).click()
+  await page.getByRole('button', { name: 'Use this template: Expense tracker' }).click()
   await page.getByRole('button', { name: 'Install as a draft' }).click()
   await page.getByText('This is a draft: nothing is live yet.').waitFor()
   await page.getByRole('button', { name: 'Publish', exact: true }).click()
