@@ -6449,8 +6449,9 @@ at most 512 KiB. The changes are all-or-nothing and the whole combination is che
 leaves a setting as it is (the same value, clearing what isn't saved, the same secret again) is not an
 error and records nothing.
 
-**Guarded settings.** `trusted_proxies`, `provider_egress_workspace`, `provider_egress_personal` and
-`integration_egress` (`editable: true` in the list unless the host pins them) are security boundaries, so
+**Guarded settings.** `trusted_proxies`, `provider_egress_workspace`, `provider_egress_personal`,
+`integration_egress` and `disable_password_login` (`editable: true` in the list unless the host pins them;
+the switch is also the host's whenever the host names the providers) are security boundaries, so
 a batch that holds one of them also carries, at the top level of the body:
 
 ```json
@@ -6491,7 +6492,7 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | Status | `code` | |
 |---|---|---|
 | `400` | `invalid_json` | the body isn't `{"changes": [...]}` as above: not JSON, a member given twice or one that isn't known, no `name` or `value`, none or more than 64 changes, more than 512 KiB or anything after the JSON |
-| `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB) or `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do) |
+| `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB), `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do), `public_url` (the address can't be set or cleared while a provider sign-in depends on it) or `provider_sign_in` (a change to `disable_password_login` or `public_url` that the operator's own session, by its provider sign-in, can't show will still open after a restart; see [passwords off](sso.md#turning-passwords-off-from-the-screen)) |
 | `400` | `server_setting_confirmation` | a guarded change without the confirmation the server checks: `params.reason` is `phrase`, `address` or `chain` (see above) |
 | `400` | `current_password_required` | a guarded change with no `password` |
 | `403` | `wrong_password`, `wrong_two_factor_code`, `reauth_sign_in_required` | the operator's own check of a guarded change failed |

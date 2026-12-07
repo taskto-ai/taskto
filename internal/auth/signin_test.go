@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/serverkey"
 )
 
 type sessionRow struct{ method, binding string }
@@ -182,6 +183,21 @@ func TestTheBindingCoversTheWholeProviderConfigurationAndIsUnambiguous(t *testin
 	}
 	if (&Service{}).SignInBinding(base, "sub", origin) != "" {
 		t.Error("a server with no key makes a binding")
+	}
+}
+
+func TestTheSameProviderUnderAnotherServerKeyHasAnotherBinding(t *testing.T) {
+	e := newEnv(t, Options{})
+	p := SSOProvider{ID: "p", Name: "P", Issuer: "https://idp.example/tenant", ClientID: "app", ClientSecret: "secret",
+		Scopes: []string{"openid", "email"}}
+	first := e.svc.SignInBinding(p, "sub", "https://taskto.example.com")
+	other, err := serverkey.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.svc.key = other
+	if second := e.svc.SignInBinding(p, "sub", "https://taskto.example.com"); first == "" || second == first {
+		t.Fatalf("the binding does not depend on the server key: %q %q", first, second)
 	}
 }
 
@@ -426,6 +442,37 @@ func TestAnAccessTokenIsRefusedBesideAFreshCookie(t *testing.T) {
 	}
 	if r.acted != 0 || r.marks() != 0 {
 		t.Fatal("acted")
+	}
+}
+
+func TestTheConfirmationItselfRefusesAnAccessToken(t *testing.T) {
+	r := newReauthEnv(t)
+	owner, ws := r.setup()
+	tok := r.accessToken(owner, ws)
+	r.run(`UPDATE users SET password_hash = ''`)
+	b, _ := r.providerSession()
+	acted := false
+	for _, orSignIn := range []bool{true, false} {
+		req := httptest.NewRequest(http.MethodPost, "/t/sign-in", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		req.Header.Add("Cookie", r.svc.cookieName()+"="+r.token(b))
+		u, err := r.svc.sessionUser(req.Context(), r.token(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req = req.WithContext(context.WithValue(req.Context(), userKey{}, u))
+		act := func(context.Context, *sql.Tx, int64) error { acted = true; return nil }
+		rec := httptest.NewRecorder()
+		var done bool
+		if orSignIn {
+			done, err = r.svc.ReauthenticateOrSignIn(rec, req, "", "", act)
+		} else {
+			done, err = r.svc.Reauthenticate(rec, req, "", "", act)
+		}
+		if err != nil || done || acted {
+			t.Fatalf("orSignIn=%v: done=%v acted=%v err=%v", orSignIn, done, acted, err)
+		}
+		wantCode(t, rec, http.StatusForbidden, apierr.CodeTokenRefused)
 	}
 }
 
