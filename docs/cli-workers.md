@@ -34,6 +34,23 @@ Each CLI is driven through its own documented headless mode, one process per tur
 Grok Build's `streaming-messages-json` is Claude Code's stream-json shape, so one parser reads
 both. Its `streaming-json` is the xAI-native alternative if that shape drifts.
 
+### Effort
+
+A conversation's effort setting (`low`, `medium` or `high`, [api.md](api.md#conversations)) is
+read from the conversation when each turn starts and goes to the CLI as an argument, never in
+its environment and never as something it may do:
+
+| CLI | Argument | Pinned version's control |
+|---|---|---|
+| Claude Code | `--effort <level>` | `--effort` takes `low`, `medium`, `high`, `xhigh` and `max`; the three are the ones every model that has an effort accepts |
+| Codex | `-c model_reasoning_effort="<level>"`, before `resume` | the config key `model_reasoning_effort` |
+| Grok Build | none | not used: the documented spellings of its flag disagree with each other and an unsupported level fails the turn, so the chip is hidden for it until a version that can be checked is pinned |
+| OpenCode | none | its ACP turn has no such argument |
+
+A turn on a paired computer carries the same value in its start request, and the computer runs
+the same arguments. A conversation with no effort sets no argument, and the CLI uses its own
+default.
+
 ACP (Agent Client Protocol), which some agent platforms use, was considered. It was not
 chosen, for now:
 

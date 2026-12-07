@@ -94,6 +94,7 @@ type NodeTurnSpec struct {
 	Prompt          string      `json:"prompt"`
 	FreshPrompt     string      `json:"fresh_prompt,omitempty"`
 	Permissions     Permissions `json:"permissions,omitempty"`
+	Effort          Effort      `json:"effort,omitempty"`
 	ToolsToken      string      `json:"tools_token,omitempty"`
 	TTLMillis       int64       `json:"ttl_ms"`
 }
@@ -102,7 +103,7 @@ func (s NodeTurnSpec) TurnSpec() TurnSpec {
 	return TurnSpec{
 		ID: s.ID, User: s.User, Identity: s.Identity, CLI: s.CLI, Slot: s.Slot, Model: s.Model,
 		Conversation: s.Conversation, Session: s.Session, Resume: s.Resume, Prompt: s.Prompt,
-		FreshPrompt: s.FreshPrompt, Permissions: s.Permissions,
+		FreshPrompt: s.FreshPrompt, Permissions: s.Permissions, Effort: s.Effort,
 	}
 }
 

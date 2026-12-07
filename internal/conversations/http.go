@@ -312,6 +312,10 @@ func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func validEffort(v string) bool {
+	return v == "low" || v == "medium" || v == "high" || v == "default"
+}
+
 func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.ownedInPath(w, r)
 	if !ok {
@@ -321,12 +325,17 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		Title          *string `json:"title"`
 		Archived       *bool   `json:"archived"`
 		CLIPermissions *string `json:"cli_permissions"`
+		Effort         *string `json:"effort"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if req.Title == nil && req.Archived == nil && req.CLIPermissions == nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change: send title, archived or cli_permissions")
+	if req.Title == nil && req.Archived == nil && req.CLIPermissions == nil && req.Effort == nil {
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change: send title, archived, cli_permissions or effort")
+		return
+	}
+	if e := req.Effort; e != nil && !validEffort(*e) {
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `effort must be "low", "medium", "high" or "default"`)
 		return
 	}
 	if p := req.CLIPermissions; p != nil && *p != "ask" && *p != "allow_all" {
@@ -348,7 +357,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		defer unlock()
 	}
 	user, workspace := caller(r)
-	c, err := s.update(r.Context(), workspace, user, c.ID, req.Title, req.Archived, req.CLIPermissions)
+	c, err := s.update(r.Context(), workspace, user, c.ID, req.Title, req.Archived, req.CLIPermissions, req.Effort)
 	if errors.Is(err, errNotFound) {
 		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return
@@ -529,6 +538,10 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
 		}
 	}
+	if in.Effort, err = s.effortNow(ctx, c.ID); err != nil {
+		serverError(w, r, err)
+		return
+	}
 	maybeSent = true
 	sub, recipients, err := s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
 	if err != nil {
@@ -688,7 +701,16 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	sub, admitted, err := rt.Continue(ctx, c.agentID, a.id, current.Revision, model, req.AfterEntry)
+	effort, err := s.effortNow(ctx, c.ID)
+	if err != nil {
+		if ctx.Err() != nil {
+			unavailable(w)
+			return
+		}
+		serverError(w, r, err)
+		return
+	}
+	sub, admitted, err := rt.Continue(ctx, c.agentID, a.id, current.Revision, model, req.AfterEntry, agentrt.WithEffort(effort))
 	if err != nil {
 		if sub, err = s.continueOutcome(r.Context(), rt, a, err); err != nil {
 			conversationError(w, r, c, err)

@@ -6106,6 +6106,12 @@ lists beyond its own `models` ([listed models](#listed-models)), left out when t
 none: a conversation may use them too. A model of an account carries its `context_window`
 (tokens) and `reasoning` (true) when the account states them, and neither key otherwise; the
 conversation's model menu shows them.
+A model carries `effort` (true) when the conversation's effort setting means something for it,
+and no key otherwise: a model of an account or of the operator's providers that states
+`reasoning` while its provider's `compat` sets `supportsReasoningEffort` to `true`, the scripted
+model, and the models of the Claude Code and Codex CLI workers. The Grok Build and OpenCode
+CLI workers have no effort control at their pinned versions, so their models never carry it.
+The conversation's chat box shows its effort chip only for such a model.
 
 ```json
 {"providers": [
@@ -7696,6 +7702,14 @@ A conversation as the API shows it:
 - `cli_permissions`: on a CLI worker, `ask` (the default: the CLI asks the owner before it
   runs a command, edits a file or fetches a page) or `allow_all` (nothing asks). See
   [Permission questions](#permission-questions) and [agent-safety.md](agent-safety.md).
+- `effort`: how hard a model that reasons thinks in this conversation, `"low"`, `"medium"` or
+  `"high"`, or `null` (the default: the engine's own). The owner sets it, like the model, and it
+  applies from the next turn; it is read when the turn is admitted, so a change made after that
+  affects only the turn after. It is a model setting, not a permission: it changes nothing a CLI
+  may run, writes no audit event, and is never put in a CLI's environment. For the agent
+  runtime it is the reasoning effort sent to a provider that accepts one; for Claude Code it is
+  the CLI's `--effort` and for Codex `-c model_reasoning_effort`, on a local, a container and a
+  paired computer's turn alike. A CLI with no such control (Grok Build, OpenCode) ignores it.
 - `id` is the server's, not the agent runtime's (which the API never shows): a board card
   links a conversation by this `id`, as a string, and only its owner can add the link
   ([Cards](#cards)).
@@ -7759,8 +7773,11 @@ The conversation.
 Renames, archives or unarchives: `{"title": "New title"}`, `{"archived": true}`,
 `{"archived": false}`, or several at once. `{"cli_permissions": "allow_all"}` lets a CLI act
 without asking in this conversation, from its next turn, and `"ask"` turns the questions
-back on. Archiving an archived conversation keeps its first `archived_at`. `200` with the
-conversation; `400` for an empty body, a bad title or a bad `cli_permissions`.
+back on. `{"effort": "high"}` (`"low"`, `"medium"` or `"high"`) sets the conversation's effort and
+`{"effort": "default"}` clears it back to the engine's own. Only the owner may change any of
+these: a viewer or participant gets `403 conversation_read_only`. Archiving an archived
+conversation keeps its first `archived_at`. `200` with the conversation; `400` for an empty body,
+a bad title, a bad `cli_permissions` or a bad `effort`.
 
 ### Sharing a conversation
 

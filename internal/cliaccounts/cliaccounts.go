@@ -302,7 +302,7 @@ func (s *Service) Providers() []providers.CLIProvider {
 			if m == "default" {
 				name = cli.Name() + " (its default model)"
 			}
-			p.Models = append(p.Models, providers.ModelChoice{ID: m, Name: name})
+			p.Models = append(p.Models, providers.ModelChoice{ID: m, Name: name, Effort: cli.SupportsEffort()})
 		}
 		out = append(out, p)
 	}

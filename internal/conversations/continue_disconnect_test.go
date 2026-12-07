@@ -23,7 +23,7 @@ type decidingRuntime struct {
 	called bool
 }
 
-func (d *decidingRuntime) Continue(ctx context.Context, conv int64, attempt string, revision int64, model agentrt.ModelRef, after int64) (int64, agentrt.ModelRef, error) {
+func (d *decidingRuntime) Continue(ctx context.Context, conv int64, attempt string, revision int64, model agentrt.ModelRef, after int64, opts ...agentrt.ContinueOption) (int64, agentrt.ModelRef, error) {
 	d.mu.Lock()
 	d.called = true
 	d.mu.Unlock()
@@ -34,7 +34,7 @@ func (d *decidingRuntime) Continue(ctx context.Context, conv int64, attempt stri
 		d.mu.Lock()
 		d.ended = ctx.Err()
 		d.mu.Unlock()
-		return d.fake.Continue(ctx, conv, attempt, revision, model, after)
+		return d.fake.Continue(ctx, conv, attempt, revision, model, after, opts...)
 	case <-ctx.Done():
 		d.mu.Lock()
 		d.ended = ctx.Err()

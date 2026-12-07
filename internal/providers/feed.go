@@ -68,9 +68,11 @@ func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 			Kind   string `json:"kind"`
 			Name   string `json:"name"`
 			Models []struct {
-				ID   string `json:"id"`
-				Name string `json:"name"`
+				ID        string `json:"id"`
+				Name      string `json:"name"`
+				Reasoning bool   `json:"reasoning"`
 			} `json:"models"`
+			Compat json.RawMessage `json:"compat"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("providers file %s: providers[%d] is not an object", cfg.OperatorFile, i)
@@ -83,13 +85,13 @@ func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 			c.Name = p.ID
 		}
 		if p.Kind == "script" {
-			c.Models = append(c.Models, ModelChoice{ID: "script-1", Name: "Scripted"})
+			c.Models = append(c.Models, ModelChoice{ID: "script-1", Name: "Scripted", Effort: true})
 		}
 		for _, m := range p.Models {
 			if m.Name == "" {
 				m.Name = m.ID
 			}
-			c.Models = append(c.Models, ModelChoice{ID: m.ID, Name: m.Name})
+			c.Models = append(c.Models, ModelChoice{ID: m.ID, Name: m.Name, Reasoning: m.Reasoning, Effort: m.Reasoning && allowsEffort(p.Compat)})
 		}
 		f.instance = append(f.instance, instanceProvider{raw: raw, choice: c})
 	}
@@ -386,6 +388,14 @@ type ModelChoice struct {
 	Name          string `json:"name"`
 	ContextWindow int64  `json:"context_window,omitempty"`
 	Reasoning     bool   `json:"reasoning,omitempty"`
+	Effort        bool   `json:"effort,omitempty"`
+}
+
+func allowsEffort(compat json.RawMessage) bool {
+	var c struct {
+		SupportsReasoningEffort bool `json:"supportsReasoningEffort"`
+	}
+	return json.Unmarshal(compat, &c) == nil && c.SupportsReasoningEffort
 }
 
 func (c Choice) Has(model string) bool {
@@ -403,7 +413,7 @@ func choiceOf(rec record, listed []ListedModel) Choice {
 	c := Choice{Provider: rec.Provider, Name: rec.DisplayName, Scope: rec.Scope, Account: rec.ID, Models: make([]ModelChoice, len(rec.Models))}
 	offered := make(map[string]bool, len(rec.Models))
 	for i, m := range rec.Models {
-		c.Models[i] = ModelChoice{ID: m.ID, Name: m.Name, ContextWindow: m.ContextWindow, Reasoning: m.Reasoning}
+		c.Models[i] = ModelChoice{ID: m.ID, Name: m.Name, ContextWindow: m.ContextWindow, Reasoning: m.Reasoning, Effort: m.Reasoning && allowsEffort(rec.Compat)}
 		offered[m.ID] = true
 	}
 	for _, m := range listed {

@@ -27,6 +27,7 @@ import { Composer } from './Composer'
 import { ContinueBar } from './ContinueBar'
 import { ConversationHead, modelLabel } from './ConversationHead'
 import './Conversations.css'
+import { EffortChip, effortSupported } from './EffortChip'
 import { type History, useHistory } from './history'
 import { ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
@@ -375,6 +376,15 @@ export function ConversationView({
                 cli={cli.data}
                 claim={claimModel}
                 disabled={archived || unreadable || continuing}
+              />
+            )}
+            {!readOnly && meta.data && !archived && !unreadable && effortSupported(providers.data, model) && (
+              <EffortChip
+                key={base}
+                conversation={meta.data}
+                url={base}
+                disabled={continuing}
+                onChanged={meta.reload}
               />
             )}
             {cliName && meta.data && !archived && !unreadable && (

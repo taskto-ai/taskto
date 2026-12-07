@@ -120,6 +120,7 @@ func TestAParticipantChangesNothingButTheirOwnShare(t *testing.T) {
 	denied(http.MethodPatch, "", map[string]any{"title": "mine"})
 	denied(http.MethodPatch, "", map[string]any{"archived": true})
 	denied(http.MethodPatch, "", map[string]any{"cli_permissions": "allow_all"})
+	denied(http.MethodPatch, "", map[string]any{"effort": "high"})
 	denied(http.MethodPost, "/notes", map[string]any{"content": "n"})
 	denied(http.MethodPut, "/model", map[string]any{"provider": "backup", "model_id": "b-1"})
 	denied(http.MethodGet, "/continue-models", nil)

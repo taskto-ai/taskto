@@ -788,6 +788,22 @@
     color: var(--color-danger);
   }
 
+  .ui-chat-effort {
+    display: contents;
+  }
+
+  .ui-chat-effort-note {
+    order: 1;
+    flex-basis: 100%;
+    padding-inline: var(--space-2);
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .ui-chat-effort-note[data-tone="danger"] {
+    color: var(--color-danger);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .ui-chat-tool-chevron {
       transition: none;

@@ -322,7 +322,11 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if err != nil {
 		return nil, err
 	}
-	spec := cliworker.TurnSpec{ID: id, User: p.User, CLI: cli, Slot: acct.ref.slot, Conversation: p.Conversation, Prompt: req.Prompt, Permissions: perms}
+	effort, err := s.conversationEffort(ctx, p.Conversation)
+	if err != nil {
+		return nil, err
+	}
+	spec := cliworker.TurnSpec{ID: id, User: p.User, CLI: cli, Slot: acct.ref.slot, Conversation: p.Conversation, Prompt: req.Prompt, Permissions: perms, Effort: effort}
 	if req.Model != "default" && cli == req.CLI {
 		spec.Model = req.Model
 	}
@@ -1258,6 +1262,21 @@ func (s *Service) conversationPermissions(ctx context.Context, conversation int6
 		return cliworker.AllowAll, nil
 	}
 	return cliworker.Ask, nil
+}
+
+func (s *Service) conversationEffort(ctx context.Context, conversation int64) (cliworker.Effort, error) {
+	var v sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT effort FROM conversations WHERE id = ?`, conversation).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if e := cliworker.Effort(v.String); e.Valid() {
+		return e, nil
+	}
+	return "", nil
 }
 
 func (s *Service) stopSegment(ctx context.Context, p conversations.Principal, seg string) error {

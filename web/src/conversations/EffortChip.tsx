@@ -1,0 +1,111 @@
+import { useEffect, useRef, useState } from 'react'
+import { api, type Conversation, type Effort, errorText, type ModelRef } from '../api'
+import { useT } from '../i18n'
+import { useChanged } from '../memo'
+import { sameLogin } from '../session'
+import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
+
+export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high']
+
+type Offered = { provider: string; models: { id: string; effort?: boolean }[] }
+
+export function effortSupported(providers: Offered[] | undefined, model: ModelRef | undefined): boolean {
+  if (!providers || !model) return false
+  const owner = providers.find((p) => p.provider === model.provider)
+  return owner?.models.find((m) => m.id === model.model_id)?.effort === true
+}
+
+export function EffortChip({
+  conversation,
+  url,
+  disabled,
+  onChanged,
+}: {
+  conversation: Conversation
+  url: string
+  disabled: boolean
+  onChanged: () => void
+}) {
+  const t = useT()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [confirmed, setConfirmed] = useState<{ value: Effort | null } | null>(null)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  if (useChanged(`${conversation.effort ?? ''}:${conversation.updated_at}`) && confirmed) setConfirmed(null)
+
+  const current = confirmed ? confirmed.value : (conversation.effort ?? null)
+  const set = async (effort: Effort | null) => {
+    if (busy || effort === current) return
+    const same = sameLogin()
+    setBusy(true)
+    setError(null)
+    try {
+      const reply = await api<Conversation>(url, { method: 'PATCH', body: { effort: effort ?? 'default' } })
+      if (!alive.current || !same()) return
+      setConfirmed({ value: reply.effort ?? null })
+      onChanged()
+    } catch (e) {
+      if (alive.current && same()) setError(errorText(e))
+    } finally {
+      if (alive.current && same()) setBusy(false)
+    }
+  }
+  const name = (effort: Effort | null) => {
+    switch (effort) {
+      case 'low':
+        return t('conversations.effort.low')
+      case 'medium':
+        return t('conversations.effort.medium')
+      case 'high':
+        return t('conversations.effort.high')
+      default:
+        return t('conversations.effort.unset')
+    }
+  }
+  const option = (effort: Effort | null) => {
+    switch (effort) {
+      case 'low':
+        return t('conversations.effort.optionLow')
+      case 'medium':
+        return t('conversations.effort.optionMedium')
+      case 'high':
+        return t('conversations.effort.optionHigh')
+      default:
+        return t('conversations.effort.optionDefault')
+    }
+  }
+  return (
+    <div className="ui-chat-effort">
+      <Menu align="start">
+        <MenuButton
+          size="sm"
+          className="ui-chat-toolbar-chip"
+          data-effort={current ?? 'default'}
+          label={t('conversations.effort.label')}
+          disabled={disabled}
+          aria-busy={busy || undefined}
+        >
+          {name(current)}
+        </MenuButton>
+        <MenuList>
+          {[null, ...EFFORTS].map((effort) => (
+            <MenuItem key={effort ?? 'default'} checked={effort === current} onSelect={() => set(effort)}>
+              {option(effort)}
+            </MenuItem>
+          ))}
+        </MenuList>
+      </Menu>
+      {error && (
+        <span role="alert" className="ui-chat-effort-note" data-tone="danger">
+          {error}
+        </span>
+      )}
+    </div>
+  )
+}
