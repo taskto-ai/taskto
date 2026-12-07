@@ -22,7 +22,7 @@ import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { agentChoices } from './agentMention'
 import { ChatTranscript } from './ChatTranscript'
-import { CliPermissionsSwitch, CliQuestions, useCliQuestions } from './CliPermissions'
+import { CliPermissionsChip, CliQuestions, useCliQuestions } from './CliPermissions'
 import { Composer } from './Composer'
 import { ContinueBar } from './ContinueBar'
 import { ConversationHead } from './ConversationHead'
@@ -286,9 +286,6 @@ export function ConversationView({
           {cliName && !(voiceOpen && !readOnly && !archived && !unreadable) && (
             <CliQuestions url={base} cli={cliName} questions={questions} />
           )}
-          {cliName && meta.data && !archived && (
-            <CliPermissionsSwitch conversation={meta.data} url={base} cli={cliName} onChanged={meta.reload} />
-          )}
           {help && !archived && (
             <HelpCard
               help={help}
@@ -377,6 +374,15 @@ export function ConversationView({
                 cli={cli.data}
                 claim={claimModel}
                 disabled={archived || unreadable || continuing}
+              />
+            )}
+            {cliName && meta.data && !archived && !unreadable && (
+              <CliPermissionsChip
+                conversation={meta.data}
+                url={base}
+                cli={cliName}
+                disabled={continuing}
+                onChanged={meta.reload}
               />
             )}
           </Composer>

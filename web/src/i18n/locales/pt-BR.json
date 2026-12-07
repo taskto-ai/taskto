@@ -4060,6 +4060,12 @@
       "label": "Deixar {cli} agir sem perguntar nesta conversa",
       "on": "Ele executa comandos, edita arquivos e abre páginas sem perguntar. Uma mudança vale a partir da próxima mensagem."
     },
+    "permissions": {
+      "label": "Permissões",
+      "ask": "Perguntar",
+      "allowAll": "Permitir tudo",
+      "askOption": "Perguntar antes de agir"
+    },
     "reconnect": {
       "label": "Reconectar {name}",
       "text": "{account} precisa que você entre de novo — esta conversa continua assim que você entrar.",
@@ -4068,16 +4074,23 @@
     },
     "model": {
       "label": "Modelo",
-      "cliGroup": "Workers de CLI (sua própria assinatura)",
       "unavailable": "{model} ({provider}, indisponível)",
       "cliOption": "{provider}: {model}",
-      "cliOptionNotConnected": "{provider}: {model} (não conectado)",
       "signInAgain": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Contas de CLI</link>.",
-      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Contas de CLI</link>."
+      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Contas de CLI</link>.",
+      "search": "Buscar modelos",
+      "searchPlaceholder": "Buscar modelos",
+      "context": "{size} de contexto",
+      "reasoning": "Raciocínio",
+      "notSignedIn": "Sem login",
+      "signInLink": "Entrar no {cli}",
+      "reconnectLink": "Entrar no {cli} de novo",
+      "noMatch": "Nenhum modelo corresponde à busca.",
+      "found_one": "{count} modelo encontrado",
+      "found_many": "{count} modelos encontrados",
+      "found_other": "{count} modelos encontrados"
     },
     "note": {
-      "toggle": "O que você está escrevendo",
-      "modeMessage": "Para o agente",
       "modeNote": "Nota",
       "placeholder": "Adicione uma nota para o registro",
       "hint": "Uma nota fica nesta conversa, mas o agente nunca a vê.",

@@ -4032,6 +4032,12 @@
       "label": "Let {cli} act without asking in this conversation",
       "on": "It runs commands, edits files and fetches pages without asking. A change applies from the next message."
     },
+    "permissions": {
+      "label": "Permissions",
+      "ask": "Ask",
+      "allowAll": "Allow all",
+      "askOption": "Ask before acting"
+    },
     "reconnect": {
       "label": "Reconnect {name}",
       "text": "{account} needs you to sign in again — this conversation continues once you have.",
@@ -4040,16 +4046,22 @@
     },
     "model": {
       "label": "Model",
-      "cliGroup": "CLI workers (your own subscription)",
       "unavailable": "{model} ({provider}, not available)",
       "cliOption": "{provider}: {model}",
-      "cliOptionNotConnected": "{provider}: {model} (not connected)",
       "signInAgain": "{cli} needs you to sign in again: reconnect it here or in <link>Settings → CLI accounts</link>.",
-      "notConnected": "{cli} isn't connected: connect it in <link>Settings → CLI accounts</link>."
+      "notConnected": "{cli} isn't connected: connect it in <link>Settings → CLI accounts</link>.",
+      "search": "Search models",
+      "searchPlaceholder": "Search models",
+      "context": "{size} context",
+      "reasoning": "Reasoning",
+      "notSignedIn": "Not signed in",
+      "signInLink": "Sign in to {cli}",
+      "reconnectLink": "Sign in to {cli} again",
+      "noMatch": "No model matches your search.",
+      "found_one": "{count} model found",
+      "found_other": "{count} models found"
     },
     "note": {
-      "toggle": "What you are writing",
-      "modeMessage": "To the agent",
       "modeNote": "Note",
       "placeholder": "Add a note for the record",
       "hint": "A note stays in this conversation but the agent never sees it.",

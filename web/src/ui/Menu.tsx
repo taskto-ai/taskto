@@ -182,7 +182,11 @@ export function MenuList({ children, label }: { children: ReactNode; label?: str
     }
     position()
     const items = el.querySelectorAll<HTMLElement>(ITEM)
-    ;(items[start === 'first' ? 0 : items.length - 1] ?? el).focus()
+    ;(
+      el.querySelector<HTMLElement>('[data-menu-search]') ??
+      items[start === 'first' ? 0 : items.length - 1] ??
+      el
+    ).focus()
 
     let frame = 0
     const follow = () => {
@@ -226,15 +230,22 @@ export function MenuList({ children, label }: { children: ReactNode; label?: str
       e.preventDefault()
       items[(i + items.length) % items.length]?.focus()
     }
+    const typing = e.target instanceof HTMLInputElement
     switch (e.key) {
       case 'ArrowDown':
         return go(at + 1)
-      case 'ArrowUp':
-        return go(at - 1)
+      case 'ArrowUp': {
+        const search = list.current?.querySelector<HTMLElement>('[data-menu-search]')
+        if (search && at === 0) {
+          e.preventDefault()
+          return search.focus()
+        }
+        return go(at < 0 ? items.length - 1 : at - 1)
+      }
       case 'Home':
-        return go(0)
+        return typing ? undefined : go(0)
       case 'End':
-        return go(items.length - 1)
+        return typing ? undefined : go(items.length - 1)
       case 'Escape':
         if (e.defaultPrevented) return
         e.preventDefault()
@@ -243,7 +254,7 @@ export function MenuList({ children, label }: { children: ReactNode; label?: str
       case 'Tab':
         return closeMenu(false)
     }
-    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
+    if (!typing && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
       const now = Date.now()
       const typedSoFar = (now - typed.current.at < 600 ? typed.current.text : '') + e.key.toLocaleLowerCase()
       typed.current = { text: typedSoFar, at: now }

@@ -6091,13 +6091,15 @@ it, and only while the agent runtime is on), the CLI workers installed on the se
 `cli`, while `-cli-workers` is on, [cli-workers.md](cli-workers.md)), then the workspace's
 accounts, then the caller's own. An account's `listed` holds the models its endpoint
 lists beyond its own `models` ([listed models](#listed-models)), left out when there are
-none: a conversation may use them too.
+none: a conversation may use them too. A model of an account carries its `context_window`
+(tokens) and `reasoning` (true) when the account states them, and neither key otherwise; the
+conversation's model menu shows them.
 
 ```json
 {"providers": [
   {"provider": "script", "name": "Scripted (offline)", "scope": "instance", "models": [{"id": "script-1", "name": "Scripted"}]},
   {"provider": "cli-claude", "name": "Claude Code", "scope": "cli", "models": [{"id": "default", "name": "Claude Code (its default model)"}, {"id": "opus", "name": "opus"}]},
-  {"provider": "ws1-gateway", "name": "Team gateway", "scope": "workspace", "account": 4, "models": [{"id": "some-model", "name": "Some model"}], "listed": [{"id": "other-model", "name": "Other model"}]},
+  {"provider": "ws1-gateway", "name": "Team gateway", "scope": "workspace", "account": 4, "models": [{"id": "some-model", "name": "Some model", "context_window": 200000, "reasoning": true}], "listed": [{"id": "other-model", "name": "Other model"}]},
   {"provider": "u2-home", "name": "My Ollama", "scope": "user", "account": 9, "models": [{"id": "llama3.1:8b", "name": "llama3.1:8b"}]}
 ]}
 ```
