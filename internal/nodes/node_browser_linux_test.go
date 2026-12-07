@@ -443,3 +443,21 @@ func TestTheStopLimitStartsWhenTheLinkEnds(t *testing.T) {
 		t.Fatal("the node left before its browsers were closed, as the limit had run while it served")
 	}
 }
+
+func TestTheNodeGivesItsBrowserHostTheStateItHolds(t *testing.T) {
+	dir := t.TempDir()
+	held, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = held.Close() })
+	probe := &factoryProbe{}
+	opts := NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, State: dir, StateRoot: held, Browsers: probe.factory(&countedBrowsers{})}
+	link, _ := serveOptions(t, opts)
+	if status, _ := link.doWith(t, http.MethodGet, "/health", "", map[string]string{"X-Taskto-Identity": nodeTestIdentity}); status != http.StatusOK {
+		t.Fatalf("health %d", status)
+	}
+	if probe.got.Host == nil || probe.got.Host.StateRoot != held || probe.got.Host.State != dir {
+		t.Fatalf("the host reopens the state by its path: %+v", probe.got.Host)
+	}
+}

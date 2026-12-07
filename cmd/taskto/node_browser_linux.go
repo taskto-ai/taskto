@@ -10,12 +10,8 @@ import (
 
 const nodeBrowserStopGrace = 2 * time.Second
 
-func withNodeBrowser(opts nodes.NodeOptions, stateDir func() (string, error)) (nodes.NodeOptions, error) {
-	state, err := stateDir()
-	if err != nil {
-		return opts, err
-	}
-	settings, err := nodes.LoadNodeBrowserSettings(state)
+func withNodeBrowser(opts nodes.NodeOptions, state *nodes.NodeState) (nodes.NodeOptions, error) {
+	settings, err := nodes.LoadNodeBrowserSettings(state.Root)
 	if err != nil {
 		return opts, err
 	}
@@ -23,8 +19,9 @@ func withNodeBrowser(opts nodes.NodeOptions, stateDir func() (string, error)) (n
 		opts.Chrome = settings.Chrome
 	}
 	opts.AllowLAN = opts.AllowLAN || settings.AllowLAN
-	opts.State = state
-	opts.HomeState = state
+	opts.State = state.Path
+	opts.StateRoot = state.Root
+	opts.HomeState = state.Root
 	opts.Browsers = desktopBrowsers
 	return opts, nil
 }

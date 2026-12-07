@@ -45,13 +45,8 @@ func homeConnectionFileOK(info fs.FileInfo) bool {
 	return info.Mode().IsRegular() && info.Mode().Perm()&^homeConnectionMode == 0 && ownedByThisUser(info)
 }
 
-func readStateFile(stateDir, name, what string, maxBytes int) ([]byte, bool, error) {
+func readStateFile(root *os.Root, name, what string, maxBytes int) ([]byte, bool, error) {
 	notOK := fmt.Errorf("%s must be a regular file of this user, with mode 0600", what)
-	root, err := os.OpenRoot(stateDir)
-	if err != nil {
-		return nil, false, err
-	}
-	defer func() { _ = root.Close() }()
 	file, err := root.OpenFile(name, homeConnectionOpenFlags, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		if _, present := root.Lstat(name); present == nil {
@@ -78,8 +73,8 @@ func readStateFile(stateDir, name, what string, maxBytes int) ([]byte, bool, err
 	return data, true, nil
 }
 
-func loadHomeConnectionSettings(stateDir string) (homeConnectionSettings, error) {
-	data, found, err := readStateFile(stateDir, homeConnectionFile, "the home connection file", homeConnectionMaxBytes)
+func loadHomeConnectionSettings(state *os.Root) (homeConnectionSettings, error) {
+	data, found, err := readStateFile(state, homeConnectionFile, "the home connection file", homeConnectionMaxBytes)
 	if err != nil || !found {
 		return homeConnectionSettings{}, err
 	}
