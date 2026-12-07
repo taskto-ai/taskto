@@ -1888,7 +1888,8 @@
       "voice": "Voice",
       "connections": "Connections",
       "computers": "Computers",
-      "server": "Server settings"
+      "server": "Server settings",
+      "status": "Updates and backups"
     },
     "general": {
       "language": "Default language",
@@ -3074,8 +3075,14 @@
     },
     "groups": {
       "workspace": "Workspace",
-      "you": "You",
-      "server": "Server"
+      "server": "Server",
+      "account": "Account",
+      "yourWorkspace": "In this workspace",
+      "help": "Help",
+      "features": "Features",
+      "integrations": "Integrations",
+      "running": "Running",
+      "configuration": "Configuration"
     },
     "choose": "Settings page",
     "moreFor": "More actions for {name}",
@@ -3622,7 +3629,17 @@
         "trustEmail": "Trust the email address the provider reports",
         "changedElsewhere": "{name} was changed somewhere else. Nothing was saved. Cancel, open it again and make your change on what it is now.",
         "idTaken": "That short name is already used by another provider."
+      },
+      "intros": {
+        "email": "The server's public address and the SMTP server it sends email through.",
+        "signin": "How people sign in, and who may create workspaces.",
+        "limits": "File sizes, storage quotas, and how long deleted and logged records are kept.",
+        "network": "Proxies the server trusts, and the addresses its outside calls may reach.",
+        "host": "Values set where the server runs. They change only there, and most after a restart."
       }
+    },
+    "status": {
+      "intro": "Whether this server is up to date, its nightly backups, and the CLI worker."
     }
   },
   "pwa": {
@@ -3707,7 +3724,9 @@
       "apps": "Apps",
       "settings": "Settings",
       "home": "Home",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "admin": "Workspace admin",
+      "server": "Server admin"
     },
     "noWorkspace": "You aren't a member of any workspace. Ask an admin for an invite.",
     "logOut": "Log out",

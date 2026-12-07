@@ -187,7 +187,7 @@ func TestCheckKeepsEveryRouteInsideTheWorkspaceAndItsFirstSegment(t *testing.T) 
 	}
 	for _, path := range []string{
 		"/w/12/home", "/w/12/conversations", "/w/12/knowledge", "/w/12/boards", "/w/12/apps", "/w/12/notifications", "/w/12/settings",
-		"/w/12/conversations/9", "/w/12/settings/members", "/w/12/knowledge/3:notes.md", "/w/12/apps/a%3Fb", "/w/12/apps/a%23b",
+		"/w/12/conversations/9", "/w/12/settings/members", "/w/12/admin", "/w/12/admin/members", "/w/12/server/email", "/w/12/knowledge/3:notes.md", "/w/12/apps/a%3Fb", "/w/12/apps/a%23b",
 	} {
 		if err := check(path); err != nil {
 			t.Errorf("Check refused %q: %v", path, err)

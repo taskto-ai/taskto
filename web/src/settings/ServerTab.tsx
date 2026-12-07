@@ -21,7 +21,7 @@ import {
   ignoredTogether,
   isSettingName,
   parseSize,
-  SETTING_GROUPS,
+  type SettingGroup,
   valueKind,
 } from './serverSettings'
 import './Server.css'
@@ -44,7 +44,15 @@ function loadSettings(workspace: number): Promise<ServerSettings | 'forbidden'> 
 
 type Note = { name: string; restart: boolean }
 
-export function ServerTab({ workspace, session }: { workspace: number; session?: string }) {
+export function ServerTab({
+  workspace,
+  session,
+  groups,
+}: {
+  workspace: number
+  session?: string
+  groups: readonly SettingGroup[]
+}) {
   const t = useT()
   const settings = useLoad(() => loadSettings(workspace), [workspace])
   const [saved, setSaved] = useState<{ workspace: number; list: ServerSettings; count: number } | null>(null)
@@ -73,18 +81,22 @@ export function ServerTab({ workspace, session }: { workspace: number; session?:
     setPolled(null)
     setWatching(chosenNotReady(item))
   }
+  const only = groups.length === 1 ? groups[0] : undefined
   const hasHost = list?.some((s) => s.name === 'smtp_host' && s.value !== '') ?? false
   return (
-    <SettingsTab title={t('settings.server.title')} help={t('settings.server.intro')}>
+    <SettingsTab
+      title={only ? t(`settings.server.groups.${only}`) : t('settings.server.title')}
+      help={only ? t(`settings.server.intros.${only}`) : t('settings.server.intro')}
+    >
       <Alert error={settings.error} />
       {settings.data === undefined && !settings.error && <Loading lines={6} />}
       {settings.data === 'forbidden' && <Notice tone="neutral">{t('settings.server.forbidden')}</Notice>}
       {list &&
-        SETTING_GROUPS.map((group) => {
+        groups.map((group) => {
           const rows = list.filter((s) => groupOf(s.group) === group)
-          if (rows.length === 0) return null
+          if (rows.length === 0 && !only) return null
           return (
-            <Section key={group} title={t(`settings.server.groups.${group}`)}>
+            <Section key={group} title={only ? undefined : t(`settings.server.groups.${group}`)}>
               <Panel>
                 <ul className="server-settings">
                   {rows.map((s) => (

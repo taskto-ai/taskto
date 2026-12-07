@@ -124,7 +124,17 @@ test('a person pins an app and places a widget, and both show: the widget on Hom
     within(nav)
       .getAllByRole('link')
       .map((a) => a.textContent),
-  ).toEqual(['Home', 'Conversations', 'Knowledge base', 'Boards', 'Apps', 'Files', 'Notifications', 'Settings'])
+  ).toEqual([
+    'Home',
+    'Conversations',
+    'Knowledge base',
+    'Boards',
+    'Apps',
+    'Files',
+    'Notifications',
+    'Settings',
+    'Workspace admin',
+  ])
   expect(within(nav).queryByText('Pinned apps')).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
@@ -147,7 +157,7 @@ test('a person pins an app and places a widget, and both show: the widget on Hom
   expect(nav.compareDocumentPosition(pinned) & Node.DOCUMENT_POSITION_CONTAINED_BY).toBeTruthy()
   const links = within(nav).getAllByRole('link')
   expect(links.indexOf(link)).toBe(links.findIndex((a) => a.getAttribute('href') === '/w/1/notifications') + 1)
-  expect(links.at(-1)?.getAttribute('href')).toBe('/w/1/settings')
+  expect(links.slice(-2).map((a) => a.getAttribute('href'))).toEqual(['/w/1/settings', '/w/1/admin'])
   expect(calls.filter((c) => c.method === 'POST').at(-1)?.body).toEqual({ kind: 'pin', space_id: 2, app_id: 1 })
 
   fireEvent.click(await screen.findByRole('button', { name: 'Unpin Spend' }))

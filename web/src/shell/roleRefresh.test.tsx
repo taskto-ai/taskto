@@ -87,15 +87,15 @@ test('a demoted admin whose change is refused on the search tab loses its contro
   render(<Holder first={asAdmin} />)
   const form = await screen.findByRole('form', { name: 'Embeddings model' })
   const nav = screen.getByRole('navigation', { name: 'Settings' })
-  expect(within(nav).getByRole('link', { name: 'Members' })).toBeTruthy()
+  const sections = screen.getByRole('navigation', { name: 'Sections' })
+  expect(within(sections).getByRole('link', { name: 'Workspace admin' })).toBeTruthy()
   expect(reads(calls)).toHaveLength(0)
 
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'embed-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
 
   await waitFor(() => expect(screen.queryByRole('form', { name: 'Embeddings model' })).toBeNull())
-  expect(within(nav).queryByRole('link', { name: 'Members' })).toBeNull()
-  expect(within(nav).queryByRole('link', { name: 'Audit log' })).toBeNull()
+  expect(within(sections).queryByRole('link', { name: 'Workspace admin' })).toBeNull()
   expect(within(nav).getByRole('link', { name: 'Search' })).toBeTruthy()
   expect(reads(calls)).toHaveLength(1)
 })

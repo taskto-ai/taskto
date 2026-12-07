@@ -119,8 +119,8 @@ the default.
 | `-app-gallery-key` | `TASKTO_APP_GALLERY_KEY` | `app_gallery_key` | | the base64 Ed25519 public key the catalog is signed with; two, comma-separated, while the gallery changes its key | yes |
 | `-app-gallery-egress` | `TASKTO_APP_GALLERY_EGRESS` | `app_gallery_egress` | `public` | where the gallery fetch may go, as the integrations' policy above | yes |
 | `-paired-computers` | `TASKTO_PAIRED_COMPUTERS` | `paired_computers` | `false` | let members pair their own computers to this server; the reverse proxy must pass WebSocket upgrades on `/node/tunnel` ([docs/paired-computers.md](docs/paired-computers.md)) | not yet |
-| `-update-status-dir` | `TASKTO_UPDATE_STATUS_DIR` | `update_status_dir` | | where the host's updater writes the status operators see in Settings → About (read-only; an absolute path; [docs/install.md](docs/install.md#automatic-updates)) | never |
-| `-update-request-dir` | `TASKTO_UPDATE_REQUEST_DIR` | `update_request_dir` | | where Update now (Settings → About) puts its request for the host's updater to take (writable; an absolute path; [docs/install.md](docs/install.md#update-now)) | never |
+| `-update-status-dir` | `TASKTO_UPDATE_STATUS_DIR` | `update_status_dir` | | where the host's updater writes the status operators see in Server admin → Updates and backups (read-only; an absolute path; [docs/install.md](docs/install.md#automatic-updates)) | never |
+| `-update-request-dir` | `TASKTO_UPDATE_REQUEST_DIR` | `update_request_dir` | | where Update now (Server admin → Updates and backups) puts its request for the host's updater to take (writable; an absolute path; [docs/install.md](docs/install.md#update-now)) | never |
 | `-agent` | `TASKTO_AGENT` | `agent` | `false` | run the agent runtime (see below) | never |
 | `-agent-node` | `TASKTO_AGENT_NODE` | `agent_node` | `node` | Node.js executable for the agent runtime, looked up in `PATH` unless it is a path | never |
 | `-agent-entry` | `TASKTO_AGENT_ENTRY` | `agent_entry` | see below | the agent runtime's entry point | never |
@@ -203,7 +203,7 @@ an empty data directory. Both find the data directory as the server does. The in
 guide sets up backups the server can't delete: restic into an append-only rest-server, or
 a bucket with object lock, with pruning done elsewhere. `taskto backup-schedule` sends one
 there every night, retries a failed night, and keeps the outcome where admins see it
-(Settings → About) and monitoring can (`/healthz/backup`). See
+(Server admin → Updates and backups) and monitoring can (`/healthz/backup`). See
 [docs/install.md](docs/install.md#backups).
 
 `taskto conversations check` finds conversations the server and the agent runtime disagree

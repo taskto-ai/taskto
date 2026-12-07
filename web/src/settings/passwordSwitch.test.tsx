@@ -9,6 +9,7 @@ import { fakeFetch } from '../test/fakes'
 import { PasswordSwitch } from './PasswordSwitch'
 import { ServerTab } from './ServerTab'
 import { SettingsPage } from './SettingsPage'
+import { SETTING_GROUPS } from './serverSettings'
 
 const asked = vi.hoisted(() => ({ count: 0 }))
 
@@ -102,7 +103,7 @@ const open = async (
     [methodsGet]: running('Okta'),
     ...(routes as Record<string, never>),
   })
-  render(<ServerTab workspace={1} session={session} />)
+  render(<ServerTab workspace={1} session={session} groups={SETTING_GROUPS} />)
   await screen.findByText('Password login disabled')
   await screen.findByText('Okta')
   return { calls, row: row() }
@@ -652,7 +653,7 @@ test('the Server screen of the settings page hands the login the page was loaded
     computers: false,
     session: 'login-first',
   }
-  render(<SettingsPage me={me} workspace={me.workspaces[0]} tab="server" />)
+  render(<SettingsPage me={me} workspace={me.workspaces[0]} area="server" tab="signin" />)
   await screen.findByText('Password login disabled')
   const r = row()
   edit(r)

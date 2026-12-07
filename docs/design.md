@@ -527,7 +527,8 @@ square avatar, the person's workspaces, and "New workspace" when the server lets
 with the command palette's shortcut; the sections (Home, Conversations, Knowledge base, Boards,
 Apps), the current one marked; the inbox with
 its unread count; the pinned apps, in a group of their own, each with a small avatar; then, at the
-foot, Settings and the account (avatar, name and email), whose menu has the theme, the language,
+foot, Settings, Workspace admin (for a workspace's admins) and Server admin (for an admin who
+runs the server), then the account (avatar, name and email), whose menu has the theme, the language,
 "Install the app" while it isn't installed, and log out. The page owns its title: the shell never
 repeats the section's name over it, not even in the phone's bar: the page's own title is the one
 place the section's name appears, within its place.
@@ -600,8 +601,8 @@ shell, or later a pane of the desk, gives it, and never assumes it is the only p
   room for both; the labels would take a fifth of the width. The end to end suite
   (`web/e2e/app/shell.e2e.mjs`) checks in Chromium that every link of the rail has a name.
 - **Phone** (48rem and narrower): a slim bar with the menu button, the logo's mark and Search, a landmark
-  named "App bar"; the section's name is the page's own title under it (in Settings, whose title is
-  the tab's, the line above it says "Settings"). The sidebar is a drawer from the start edge, over a scrim: focus moves into it,
+  named "App bar"; the section's name is the page's own title under it (in Settings, Workspace admin
+  and Server admin, whose title is the tab's, the line above it names the area). The sidebar is a drawer from the start edge, over a scrim: focus moves into it,
   the page behind it is inert, Escape (one no menu or dialog took) closes it, a press on the scrim
   closes it, and focus goes back to the button, or to the page when a link in it was followed.
 
@@ -986,3 +987,23 @@ When you add a screen, add it to `SCREENS` in the script with its `ready` check;
 are unique, that every screen has a ready check and that every Settings tab is there. The same test
 covers starting and stopping the server against fake server processes, the cleanup on a signal, the
 HTTP client's error text and what is left in the output folder.
+
+## Settings areas
+
+Settings are three areas, each with its own page and its own entry at the foot of the sidebar,
+so nobody reads past what they can't change:
+
+- **Settings** (`/w/{id}/settings/…`), everyone: their account (profile, password, sessions,
+  access tokens, computers, their data) and what they use in this workspace (notifications,
+  model providers, CLI accounts, connections, skills, search, dictation, storage), and About.
+- **Workspace admin** (`/w/{id}/admin/…`), a workspace's admins: the workspace (general, members,
+  shared spaces, audit log), voice, and the integrations with their approvals and events.
+- **Server admin** (`/w/{id}/server/…`), an admin who runs the server (the operator): updates,
+  backups and the CLI worker, then the server settings, one page per group (email and address,
+  sign-in, limits and retention, network, host).
+
+`web/src/settings/areas.ts` is the one list of which tab is in which area. An address of a tab in
+another area the person has is replaced by that area's (an old `/settings/members` becomes
+`/admin/members`, `/settings/server` becomes `/server/email`); a tab or area the person doesn't
+have is replaced by the first tab they do.
+

@@ -121,7 +121,7 @@ test('signed in, an invite joins the new workspace and goes to it', async () => 
   expect(window.location.pathname).toBe('/w/9/conversations')
 })
 
-test('members see the providers, CLI accounts, skills, search, dictation, notifications, profile, password, sessions, data, tokens, storage and about tabs only; admins see them all', async () => {
+test('members see only the Settings area, an admin tab of theirs going to its first tab; admins see the workspace admin tabs in their own area', async () => {
   fakeFetch({
     'GET /api/workspaces/1/providers': { body: { providers: [] } },
     'GET /api/me/providers': { body: { providers: [] } },
@@ -133,19 +133,19 @@ test('members see the providers, CLI accounts, skills, search, dictation, notifi
       .getAllByRole('link')
       .map((a) => a.textContent),
   ).toEqual([
+    'Profile',
+    'Password',
+    'Sessions',
+    'Access tokens',
+    'Your data',
+    'Notifications',
     'Model providers',
-    'Connections',
     'CLI accounts',
+    'Connections',
     'Skills',
     'Search',
     'Dictation',
     'Storage',
-    'Notifications',
-    'Profile',
-    'Password',
-    'Sessions',
-    'Your data',
-    'Access tokens',
     'About',
   ])
   expect(
@@ -156,9 +156,9 @@ test('members see the providers, CLI accounts, skills, search, dictation, notifi
           l.getAttribute('aria-labelledby') &&
           document.getElementById(l.getAttribute('aria-labelledby') ?? '')?.textContent,
       ),
-  ).toEqual(['Workspace', 'You', 'Server'])
-  expect(within(tabs).getByRole('link', { name: 'Model providers' }).getAttribute('aria-current')).toBe('page')
-  await screen.findByRole('region', { name: 'Your own accounts' })
+  ).toEqual(['Account', 'In this workspace', 'Help'])
+  expect(within(tabs).getByRole('link', { name: 'Profile' }).getAttribute('aria-current')).toBe('page')
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
   cleanup()
   fakeFetch({
     'GET /api/workspaces/1/members': { body: { members: people } },
@@ -166,32 +166,18 @@ test('members see the providers, CLI accounts, skills, search, dictation, notifi
   })
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   expect(
-    within(screen.getByRole('navigation', { name: 'Settings' }))
+    within(screen.getByRole('navigation', { name: 'Workspace admin' }))
       .getAllByRole('link')
       .map((a) => [a.textContent, a.getAttribute('href')]),
   ).toEqual([
-    ['General', '/w/1/settings/general'],
-    ['Members', '/w/1/settings/members'],
-    ['Shared spaces', '/w/1/settings/spaces'],
-    ['Audit log', '/w/1/settings/audit'],
-    ['Model providers', '/w/1/settings/providers'],
-    ['Integrations', '/w/1/settings/integrations'],
-    ['Integration approvals', '/w/1/settings/integration-approvals'],
-    ['Integration events', '/w/1/settings/integration-events'],
-    ['Connections', '/w/1/settings/connections'],
-    ['CLI accounts', '/w/1/settings/cli-accounts'],
-    ['Skills', '/w/1/settings/skills'],
-    ['Search', '/w/1/settings/search'],
-    ['Dictation', '/w/1/settings/dictation'],
-    ['Voice', '/w/1/settings/voice'],
-    ['Storage', '/w/1/settings/storage'],
-    ['Notifications', '/w/1/settings/notifications'],
-    ['Profile', '/w/1/settings/profile'],
-    ['Password', '/w/1/settings/password'],
-    ['Sessions', '/w/1/settings/sessions'],
-    ['Your data', '/w/1/settings/data'],
-    ['Access tokens', '/w/1/settings/tokens'],
-    ['About', '/w/1/settings/about'],
+    ['General', '/w/1/admin/general'],
+    ['Members', '/w/1/admin/members'],
+    ['Shared spaces', '/w/1/admin/spaces'],
+    ['Audit log', '/w/1/admin/audit'],
+    ['Voice', '/w/1/admin/voice'],
+    ['Integrations', '/w/1/admin/integrations'],
+    ['Integration approvals', '/w/1/admin/integration-approvals'],
+    ['Integration events', '/w/1/admin/integration-events'],
   ])
   await screen.findByText('alice@example.com')
 })
@@ -201,7 +187,7 @@ test("admins set the workspace's default language, which members without a pick 
     'PATCH /api/workspaces/1': (call) => ({ body: { ...admin, ...(call.body as object) } }),
   })
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['fr-FR'])
-  render(<SettingsPage me={me} workspace={admin} />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" />)
   const language = await screen.findByRole('combobox', { name: 'Default language' })
   expect((language as HTMLSelectElement).value).toBe('en')
   expect(
@@ -232,7 +218,7 @@ test('a default language saved after the tab went (the session ended) changes no
   })
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['fr-FR'])
   const lang = document.documentElement.lang
-  const { unmount } = render(<SettingsPage me={me} workspace={admin} />)
+  const { unmount } = render(<SettingsPage me={me} workspace={admin} area="admin" />)
   fireEvent.change(await screen.findByRole('combobox', { name: 'Default language' }), { target: { value: 'pt-BR' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   unmount()
@@ -1214,7 +1200,7 @@ test('on a phone, a choice at the top of the page goes to a tab, in the same gro
   render(<SettingsPage me={me} workspace={member} tab="providers" />)
   const picker = screen.getByRole('combobox', { name: 'Settings page' }) as HTMLSelectElement
   expect(picker.value).toBe('providers')
-  expect([...picker.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Workspace', 'You', 'Server'])
+  expect([...picker.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Account', 'In this workspace', 'Help'])
   expect([...picker.options].map((o) => o.value)).not.toContain('members')
   fireEvent.change(picker, { target: { value: 'tokens' } })
   expect(window.location.pathname).toBe('/w/1/settings/tokens')

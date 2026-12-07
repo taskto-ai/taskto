@@ -117,7 +117,7 @@ export function SlotsSection({
 
   if (error) return <Notice tone="danger">{error}</Notice>
   if (!slots) return <Loading lines={2} />
-  const queue = routePath({ workspace, section: 'settings', item: 'integration-approvals' })
+  const queue = routePath({ workspace, section: 'admin', item: 'integration-approvals' })
   return (
     <div className="apps-slots">
       <p>{t('apps.integrations.intro')}</p>
@@ -321,7 +321,7 @@ export function ApproveAndPublishDialog({
               <Notice
                 tone="warning"
                 action={
-                  <Link href={routePath({ workspace, section: 'settings', item: 'integrations' })}>
+                  <Link href={routePath({ workspace, section: 'admin', item: 'integrations' })}>
                     {t('apps.integrations.approve.openSettings')}
                   </Link>
                 }

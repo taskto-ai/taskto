@@ -372,7 +372,7 @@ CASES.push({
   name: "asking the host's updater for an update",
   me: operator,
   workspace: admin,
-  tab: 'about',
+  tab: 'status',
   routes: {
     'GET /api/workspaces/1/backup': { body: { health: 'none' } },
     'GET /api/workspaces/1/updates': { body: updaterStatus },

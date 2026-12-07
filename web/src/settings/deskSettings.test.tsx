@@ -111,7 +111,7 @@ describe.each([
   test('the saved tab itself is replaced by the first tab the viewer has', async () => {
     stubScreen(wide)
     await mount(saved([{ id: 'ta', path: '/w/1/settings/members' }], 'ta'), '/w/1/settings/members')
-    await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/providers'))
+    await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
   })
 })
 
@@ -127,9 +127,9 @@ test('selecting the saved tab the viewer no longer has again leaves the first ta
     ),
     '/w/1/settings/members',
   )
-  await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/providers'))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
   fireEvent.click(screen.getAllByRole('tab')[0])
   await act(async () => {})
-  await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/providers'))
-  expect(current()).toBe('Model providers')
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
+  expect(current()).toBe('Profile')
 })

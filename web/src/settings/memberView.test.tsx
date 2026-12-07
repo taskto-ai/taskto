@@ -142,7 +142,7 @@ describe('a settings address the viewer cannot use', () => {
     window.history.replaceState(null, '', '/w/1/settings/members')
     const length = before()
     render(<SettingsPage me={me} workspace={member} tab="members" />)
-    await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/providers'))
+    await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
     expect(window.history.length).toBe(length)
     expect(screen.queryByRole('link', { name: 'Members' })).toBeNull()
   })
@@ -151,7 +151,7 @@ describe('a settings address the viewer cannot use', () => {
     fakeFetch({ 'GET /api/workspaces/1/providers': { body: { accounts: [] } } })
     window.history.replaceState(null, '', '/w/1/settings/computers')
     render(<SettingsPage me={{ ...me, computers: false }} workspace={member} tab="computers" />)
-    await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/providers'))
+    await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
   })
 
   test('a tab the viewer has, and the bare settings address, are left where they are', async () => {

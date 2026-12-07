@@ -16,6 +16,7 @@ import {
   INVALID_REASONS,
   REAUTH_CODES,
   SAVE_REFUSALS,
+  SETTING_GROUPS,
   SETTING_NAMES,
   valueKind,
 } from './serverSettings'
@@ -71,7 +72,7 @@ test('a text setting is edited, saved with one change, and the list comes from t
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const row = edit('smtp_host')
   typeInto(row, 'SMTP server', ' mail.example.org ')
@@ -88,7 +89,7 @@ test('focus is on the Edit button in the same commit that closes the editor', as
     [get]: { body: { settings: [setting()] } },
     [patch]: { body: { settings: [setting({ value: 'a.example', source: 'screen' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const row = edit('smtp_host')
   typeInto(row, 'SMTP server', 'a.example')
@@ -120,7 +121,7 @@ test('the kind of each setting picks the control: number, size, choice, switch, 
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP port')
   const port = within(edit('smtp_port')).getByLabelText('SMTP port') as HTMLInputElement
   expect(port.type).toBe('number')
@@ -152,7 +153,7 @@ test('a choice and a switch are sent as their words', async () => {
     },
     [patch]: { body: { settings: [setting({ name: 'smtp_security', value: 'tls', source: 'screen' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP security')
   let row = edit('smtp_security')
   fireEvent.change(within(row).getByLabelText('SMTP security'), { target: { value: 'tls' } })
@@ -164,7 +165,7 @@ test('a choice and a switch are sent as their words', async () => {
     [get]: { body: { settings: [setting({ name: 'insecure_cookies', group: 'signin', value: 'false' })] } },
     [patch]: { body: { settings: [] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Cookies over plain HTTP')
   row = edit('insecure_cookies')
   fireEvent.click(within(row).getByRole('switch'))
@@ -185,7 +186,7 @@ test('"Use the default" clears a saved value and is offered only for one', async
     },
     [patch]: { body: { settings: [setting({ name: 'smtp_from' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Email sender')
   expect(within(edit('smtp_username')).queryByRole('button', { name: 'Use the default' })).toBeNull()
   const row = edit('smtp_from')
@@ -210,7 +211,7 @@ test('a host-pinned or read-only setting gets no control and shows its source', 
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const row = rowOf('smtp_host')
   expect(within(row).queryByRole('button', { name: /^Edit / })).toBeNull()
@@ -235,7 +236,7 @@ test('after a save of a setting that needs a restart the row says so', async () 
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Public address')
   const row = edit('public_url')
   typeInto(row, 'Public address', 'https://tasks.example.com')
@@ -249,7 +250,7 @@ test('the public address asks first, and cancelling sends nothing', async () => 
     [get]: { body: { settings: [setting({ name: 'public_url', restart_required: true })] } },
     [patch]: { body: { settings: [setting({ name: 'public_url', value: 'https://a.example', source: 'screen' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Public address')
   const row = edit('public_url')
   typeInto(row, 'Public address', 'https://a.example')
@@ -272,7 +273,7 @@ test('clearing the public address asks too', async () => {
     [get]: { body: { settings: [setting({ name: 'public_url', value: 'https://a.example', source: 'screen' })] } },
     [patch]: { body: { settings: [setting({ name: 'public_url' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Public address')
   fireEvent.click(within(edit('public_url')).getByRole('button', { name: 'Use the default' }))
   await screen.findByRole('alertdialog')
@@ -290,7 +291,7 @@ test('a secret is never shown or prefilled, and it is dropped from the screen th
         answer = done
       }),
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP password')
   expect(rowOf('smtp_password').textContent).toContain('Set')
   const row = edit('smtp_password')
@@ -319,7 +320,7 @@ test('a saved secret is replaced or removed and the screen only ever says Set or
     [get]: { body: { settings: [setting({ name: 'smtp_password', secret: true, value: 'set', source: 'screen' })] } },
     [patch]: { body: { settings: [setting({ name: 'smtp_password', secret: true, value: 'not set' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP password')
   const row = edit('smtp_password')
   fireEvent.click(within(row).getByRole('button', { name: 'Remove it' }))
@@ -346,7 +347,7 @@ test('a guarded setting is saved with the password and the second-step code, and
         ? { status: 403, body: { error: 'x', code: 'wrong_password' } }
         : { body: { settings: [{ ...guarded, value: 'public', source: 'screen', pending_restart: true }] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Where personal provider accounts may connect')
   const row = edit('provider_egress_personal')
   typeInto(row, 'Where personal provider accounts may connect', 'public')
@@ -380,7 +381,7 @@ test('a setting that is not guarded sends no password', async () => {
     [get]: { body: { settings: [setting()] } },
     [patch]: { body: { settings: [setting({ value: 'a.example' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const row = edit('smtp_host')
   expect(within(row).queryByLabelText('Your password')).toBeNull()
@@ -407,7 +408,7 @@ test('a change the server says widens access asks for its typed phrase and sends
           }
         : { body: { settings: [{ ...wide, value: 'any', source: 'screen', pending_restart: true }] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Where workspace provider accounts may connect')
   const row = edit('provider_egress_workspace')
   expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
@@ -433,7 +434,7 @@ test('an address or chain refusal shows its words and no phrase box, which could
     [get]: { body: { settings: [guarded] } },
     [patch]: { status: 400, body: { error: 'x', code: 'server_setting_confirmation', params: { reason: 'address' } } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Where personal provider accounts may connect')
   const row = edit('provider_egress_personal')
   typeInto(row, 'Where personal provider accounts may connect', 'public')
@@ -446,7 +447,7 @@ test('an address or chain refusal shows its words and no phrase box, which could
 
 test('the password switch opens its own editor, not the generic one', async () => {
   fakeFetch({ [get]: { body: { settings: [{ ...guarded, name: 'disable_password_login', value: 'false' }] } } })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Password login disabled')
   const row = rowOf('disable_password_login')
   fireEvent.click(within(row).getByRole('button', { name: /^Edit / }))
@@ -466,7 +467,7 @@ test('a retention has an Edit button, and a retention the host pins has none', a
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('account_deletion_days', { selector: 'code' })
   for (const name of names.slice(0, 2)) {
     expect(within(rowOf(name)).getByRole('button', { name: /^Edit / })).toBeTruthy()
@@ -479,7 +480,7 @@ test('an egress policy asks for its own phrase', async () => {
     [get]: { body: { settings: [guarded] } },
     [patch]: { status: 400, body: { error: 'x', code: 'server_setting_confirmation', params: { reason: 'phrase' } } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Where personal provider accounts may connect')
   const row = edit('provider_egress_personal')
   typeInto(row, 'Where personal provider accounts may connect', '10.0.0.0/8')
@@ -505,7 +506,7 @@ test.each(refusals)(
       [get]: { body: { settings: [setting()] } },
       [patch]: { status, body: { error: 'RAW SERVER WORDS', code, params } },
     })
-    render(<ServerTab workspace={1} />)
+    render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
     await screen.findByText('SMTP server')
     const row = edit('smtp_host')
     typeInto(row, 'SMTP server', 'x.example')
@@ -577,7 +578,7 @@ test('Save pressed twice with the first reply held sends one request', async () 
         answer = done
       }),
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const row = edit('smtp_host')
   typeInto(row, 'SMTP server', 'a.example')
@@ -602,7 +603,7 @@ test('a saved user with a trailing space is not rewritten when only the password
     },
     [patch]: { body: { settings: [] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP user')
   const row = edit('smtp_username')
   typeInto(row, 'SMTP password', canary)
@@ -623,7 +624,7 @@ test('an SMTP user and password the server ignores can be cleared together', asy
     },
     [patch]: { body: { settings: [] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP user')
   const row = edit('smtp_username')
   fireEvent.click(within(row).getByRole('button', { name: 'Remove it' }))
@@ -638,7 +639,7 @@ test('an SMTP user and password the server ignores can be cleared together', asy
 
 test('padding a value with spaces is not a change when the server already has that value', async () => {
   const calls = fakeFetch({ [get]: { body: { settings: [setting({ value: '2GiB' })] } } })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const row = edit('smtp_host')
   typeInto(row, 'SMTP server', ' 2GiB ')
@@ -662,7 +663,7 @@ test('ignored saved email settings are removed together, whichever row clears th
     ['smtp_egress', 'Use the default'],
   ] as const) {
     const calls = fakeFetch({ [get]: { body: ignored() }, [patch]: { body: { settings: [] } } })
-    render(<ServerTab workspace={1} />)
+    render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
     await screen.findByText('SMTP user')
     const row = edit(name)
     expect(within(row).getByText(/removed together/)).toBeTruthy()
@@ -684,7 +685,7 @@ test('while one save is in flight no other row can start one', async () => {
         answer = done
       }),
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const row = edit('smtp_host')
   typeInto(row, 'SMTP server', 'a.example')
@@ -714,7 +715,7 @@ test('a save answered after the session ended changes nothing on the screen', as
       }),
   })
   beginSession(1)
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const row = edit('smtp_host')
   typeInto(row, 'SMTP server', 'a.example')
@@ -736,7 +737,7 @@ test('a refusal that arrives after the session ended is not shown', async () => 
       }),
   })
   beginSession(1)
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const row = edit('smtp_host')
   typeInto(row, 'SMTP server', 'a.example')
@@ -749,7 +750,7 @@ test('a refusal that arrives after the session ended is not shown', async () => 
 
 test('Cancel closes the editor and sends nothing, and focus returns to Edit', async () => {
   const calls = fakeFetch({ [get]: { body: { settings: [setting()] } } })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const row = edit('smtp_host')
   fireEvent.click(within(row).getByRole('button', { name: 'Cancel' }))
@@ -772,7 +773,7 @@ test('Send a test email posts once, says where it went, and is cleared when a se
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   const button = (await screen.findByRole('button', { name: 'Send a test email' })) as HTMLButtonElement
   act(() => {
     button.click()
@@ -796,7 +797,7 @@ test('a failed test email is shown in words with the host it tried', async () =>
       body: { error: 'RAW', code: 'mail_connect_failed', params: { host: 'mail.example.org' } },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Send a test email' }))
   await screen.findByText(/The SMTP server at mail.example.org didn't answer/)
   expect(document.body.textContent).not.toContain('RAW')
@@ -807,14 +808,14 @@ test('the server’s limit on test emails is shown as its own words', async () =
     [get]: { body: { settings: [setting({ value: 'mail.example.org' })] } },
     [test_]: { status: 429, body: { error: 'RAW', code: 'mail_test_rate_limited' } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Send a test email' }))
   await screen.findByText(/You sent a test email a moment ago/)
 })
 
 test('without an SMTP server the test button waits and sends nothing', async () => {
   const calls = fakeFetch({ [get]: { body: { settings: [setting()] } } })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   const button = (await screen.findByRole('button', { name: 'Send a test email' })) as HTMLButtonElement
   expect(button.disabled).toBe(true)
   expect(screen.getByText('Set an SMTP server first.')).toBeTruthy()
@@ -832,7 +833,7 @@ test('a test email answered after the session ended is not said', async () => {
       }),
   })
   beginSession(1)
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Send a test email' }))
   endSession()
   await act(async () => answer({ body: { sent_to: 'owner@example.com' } }))
@@ -849,7 +850,7 @@ test('the SMTP server and its sender are saved together, so a host never goes wi
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const row = edit('smtp_host')
   typeInto(row, 'SMTP server', 'mail.example.org')
@@ -883,7 +884,7 @@ test('the SMTP user and password are saved together, and the password never stay
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP user')
   const row = edit('smtp_username')
   typeInto(row, 'SMTP user', 'robot')
@@ -911,7 +912,7 @@ test('a companion the host pins is not offered', async () => {
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const row = edit('smtp_host')
   expect(within(row).queryByLabelText('Email sender')).toBeNull()
@@ -934,7 +935,7 @@ test('a companion another save changed is not written back from an editor opened
       }
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const hostRow = edit('smtp_host')
   const fromRow = edit('smtp_from')
@@ -956,7 +957,7 @@ test('while one save is in flight an editor that was already open cannot save or
         answer = done
       }),
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const hostRow = edit('smtp_host')
   const portRow = edit('smtp_port')
@@ -990,7 +991,7 @@ test('a save the server refuses because the setting moved shows the current valu
       return { body: { settings: [setting({ value: 'mine.example', source: 'screen' })] } }
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const row = edit('smtp_host')
   typeInto(row, 'SMTP server', 'mine.example')

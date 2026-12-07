@@ -19,7 +19,7 @@ the same for every workspace and every member of the server; they are defaults t
 sets once, not settings admins change. A member who belongs to several workspaces has a
 private space in each, and each has the allowance.
 
-The operator can also change both from Settings → Server (`PATCH /api/workspaces/{workspace}/server-settings`,
+The operator can also change both from Server admin (`PATCH /api/workspaces/{workspace}/server-settings`,
 [install.md](install.md#server-settings-screen)), unless the host pins them with a flag, variable or config
 file line. A saved quota applies to the next write, with no restart; a request that was measuring a space when
 the save committed is checked against the new quota before it is let through. A quota saved from the screen is
@@ -87,7 +87,7 @@ Before a lower value is saved, the server's operator can ask how many it would p
 (`POST …/server-settings/impact`, [api.md](api.md#post-apiworkspacesworkspaceserver-settingsimpact))
 counts the workspaces over a lower workspace quota, the private spaces over a lower per-person quota and
 the spaces over a lower repository or unversioned-files cap, as numbers only, and writes nothing. The Server
-screen (Settings → Server) asks it before it saves a quota or either cap: when the value is lower it shows those
+screen (Server admin) asks it before it saves a quota or either cap: when the value is lower it shows those
 counts in a dialog, says nothing is removed, that a write which adds to what is over is refused and that people can still delete, though a deleted document's older versions stay in history, and saves only
 after Lower and save; Cancel sends nothing, and a higher value is saved with no dialog.
 

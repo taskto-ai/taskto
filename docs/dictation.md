@@ -109,7 +109,7 @@ row in the manifest.
 
 ### The local model from the screen
 
-An operator changes `dictation_local` on Settings → Server → Server settings, or with
+An operator changes `dictation_local` on Server admin, or with
 `PATCH /api/workspaces/{workspace}/server-settings`, unless the host pins it (then the screen shows it
 read-only with where the host sets it). The screen's **Edit** opens a choice of each model the server lists and *Off*;
 every option names the model's pinned size for this platform and its state (*Downloaded*, *Downloading* with the

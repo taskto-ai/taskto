@@ -28,9 +28,11 @@ const go = (section: Section) => (ctx: ActionContext) => {
   ctx.open(routePath({ workspace: ctx.workspace, section }))
 }
 
-const settings = (tab: string) => (ctx: ActionContext) => {
-  ctx.open(routePath({ workspace: ctx.workspace, section: 'settings', item: tab }))
-}
+const settings =
+  (tab: string, section: Section = 'settings') =>
+  (ctx: ActionContext) => {
+    ctx.open(routePath({ workspace: ctx.workspace, section, item: tab }))
+  }
 
 const theme = (next: Theme) => (ctx: ActionContext) => {
   ctx.setTheme(next)
@@ -111,14 +113,14 @@ const STATIC: PaletteAction[] = [
     label: 'palette.actions.settingsMembers',
     keywords: 'palette.keywords.settingsMembers',
     admin: true,
-    run: settings('members'),
+    run: settings('members', 'admin'),
   },
   {
     id: 'settingsSpaces',
     label: 'palette.actions.settingsSpaces',
     keywords: 'palette.keywords.settingsSpaces',
     admin: true,
-    run: settings('spaces'),
+    run: settings('spaces', 'admin'),
   },
 ]
 

@@ -1,8 +1,9 @@
-import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, type Ref, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../api'
 import { format, useT } from '../i18n'
 import { useMounted } from '../mounted'
 import { sameSession } from '../session'
+import { SECTION_LABEL } from '../shell/nav'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
@@ -13,6 +14,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import './Settings.css'
 import { placeholders } from '../byPlace'
+import { AreaContext } from './areas'
 
 export function useAction(labels?: ReadonlyMap<string, string>) {
   const [busy, setBusy] = useState(false)
@@ -75,10 +77,11 @@ export function SettingsTab({
   children: ReactNode
 }) {
   const t = useT()
+  const area = useContext(AreaContext)
   return (
     <Page width="reading" className="settings-page">
       <PageHeader
-        path={<span className="settings-path">{t('settings.title')}</span>}
+        path={<span className="settings-path">{t(SECTION_LABEL[area])}</span>}
         title={title}
         help={help}
         actions={actions}

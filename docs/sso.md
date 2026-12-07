@@ -129,7 +129,7 @@ address without confirming it.
 
 The server's operator can save providers in the server instead of writing the file, through the API
 (`GET`, `PUT` and `DELETE` [`/api/workspaces/{workspace}/server-settings/sso-providers`](api.md#get-apiworkspacesworkspaceserver-settingssso-providers));
-the screen's own list is **Settings → Server → Sign-in providers**: each provider with its issuer, client ID, the
+the screen's own list is **Server admin → Sign-in providers**: each provider with its issuer, client ID, the
 redirect address to give the provider, and whether its secret is set or unusable, and **Add a provider**, **Edit** and
 **Remove**, each asking for your password (and second-step code) with the change. When the host names a providers file the
 list is read-only and says where the host sets it; without a public address a provider can't be added, and the screen says so.
@@ -238,7 +238,7 @@ provider's `sub` is what counts.
 - A new person can't create an account with a password from an invite (`403`); they sign in
   with a provider. Someone who is logged in can still join with their invite.
 - Reset links can't be made or used (`403 password_login_disabled`), since nobody could use one:
-  Settings → Members has no "Reset link" action, and a reset link that was made earlier opens a
+  Workspace admin → Members has no "Reset link" action, and a reset link that was made earlier opens a
   page that says password login is turned off.
 - The login and invite screens show the provider buttons only.
 
@@ -263,7 +263,7 @@ existed before the release that added this record counts as a password session. 
 made it: the provider's id, issuer, client id and secret, its scopes, `trust_email`, whether it comes from the screen or the file, the callback origin it
 redirected to, and the person's linked subject at that issuer. The digest is never shown or logged.
 
-**On the screen**, Settings → Server → Sign-in has the switch **Password login disabled**:
+**On the screen**, Server admin → Sign-in has the switch **Password login disabled**:
 
 - Turning passwords off reads `GET …/sso-providers` first and shows `password_only_members` in a confirmation (no phrase is typed). Nothing is sent until it is
   confirmed; Cancel sends nothing. Turning passwords on asks for no confirmation, only the operator's password and second-step code.

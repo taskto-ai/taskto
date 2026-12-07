@@ -9,6 +9,7 @@ import { beginSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { useModelRefresh } from './ServerModels'
 import { ServerTab } from './ServerTab'
+import { SETTING_GROUPS } from './serverSettings'
 
 const get = 'GET /api/workspaces/1/server-settings'
 const patch = 'PATCH /api/workspaces/1/server-settings'
@@ -75,7 +76,7 @@ const two = [model('parakeet-v3', 'ready'), model('whistle', 'not_downloaded', {
 
 test('each option shows the model size and its state, off included', async () => {
   fakeFetch({ [get]: { body: { settings: [dictation(two)] } } })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   const row = edit('dictation_local')
   const select = within(row).getByLabelText('Local dictation model') as HTMLSelectElement
@@ -100,7 +101,7 @@ test('the list says what each model is: downloaded, downloading with progress, f
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   const row = rowOf('dictation_local')
   expect(within(row).getByText('600 MB · Downloading, 42%')).toBeTruthy()
@@ -127,7 +128,7 @@ test('an unsupported build says so with the platform and cannot be picked', asyn
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local voice for spoken replies')
   const row = edit('speech_local')
   expect(within(row).getByText("The server's voice can't run on plan9/arm.")).toBeTruthy()
@@ -144,7 +145,7 @@ test('a code the screen has no words for still gives a reason for an unavailable
       body: { settings: [voice([model('supertonic', 'unavailable', { size_bytes: 0, error_code: 'x_new_code' })])] },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local voice for spoken replies')
   expect(within(edit('speech_local')).getByText("This server can't run supertonic.")).toBeTruthy()
 })
@@ -162,7 +163,7 @@ test('picking a model that is not downloaded sends nothing; saving says it downl
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   const row = edit('dictation_local')
   expect(within(row).queryByText(/Saving starts the download/)).toBeNull()
@@ -182,7 +183,7 @@ test('picking a model that is already downloaded makes no promise of a download'
       body: { settings: [dictation([model('parakeet-v3', 'ready'), model('whistle', 'ready')], { value: 'whistle' })] },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   const row = edit('dictation_local')
   choose(row, 'Local dictation model', 'parakeet-v3')
@@ -191,7 +192,7 @@ test('picking a model that is already downloaded makes no promise of a download'
 
 test('off says it removes nothing', async () => {
   fakeFetch({ [get]: { body: { settings: [dictation(two)] } } })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   const row = edit('dictation_local')
   choose(row, 'Local dictation model', 'off')
@@ -203,7 +204,7 @@ test('a default model that is not downloaded can be saved as it is, which is wha
     [get]: { body: { settings: [dictation([model('parakeet-v3', 'not_downloaded')], { source: 'default' })] } },
     [patch]: { body: { settings: [dictation([model('parakeet-v3', 'downloading', { progress: 0 })])] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   const row = edit('dictation_local')
   const save = within(row).getByRole('button', { name: 'Save' }) as HTMLButtonElement
@@ -217,7 +218,7 @@ test('a default model that is not downloaded can be saved as it is, which is wha
 
 test('a saved model that is ready leaves Save off until something changes', async () => {
   fakeFetch({ [get]: { body: { settings: [dictation(two)] } } })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   const row = edit('dictation_local')
   expect((within(row).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
@@ -231,7 +232,7 @@ test('a value the host pins is read-only and says where the host sets it', async
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   const row = rowOf('dictation_local')
   expect(within(row).queryByRole('button', { name: /^Edit / })).toBeNull()
@@ -247,7 +248,7 @@ test('while a model downloads the screen asks again every few seconds and shows 
       return { body: { settings: [dictation([model('parakeet-v3', 'downloading', { progress })])] } }
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   expect(reads(calls)).toBe(1)
   await pass(2_900)
@@ -266,7 +267,7 @@ test('it stops asking when every download has finished', async () => {
   const calls = fakeFetch({
     [get]: () => ({ body: { settings: [dictation([model('parakeet-v3', state, { progress: 0.5 })])] } }),
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   state = 'ready'
   await pass(3_100)
@@ -279,7 +280,7 @@ test('it stops asking when every download has finished', async () => {
 
 test('nothing downloading means nothing is asked again', async () => {
   const calls = fakeFetch({ [get]: { body: { settings: [dictation(two)] } } })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   await pass(120_000)
   expect(reads(calls)).toBe(1)
@@ -289,7 +290,7 @@ test('a hidden page asks for nothing, and asks at once when it is shown again', 
   const calls = fakeFetch({
     [get]: { body: { settings: [dictation([model('parakeet-v3', 'downloading', { progress: 0.3 })])] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   visibility = 'hidden'
   document.dispatchEvent(new Event('visibilitychange'))
@@ -305,7 +306,7 @@ test('leaving the screen stops the asking', async () => {
   const calls = fakeFetch({
     [get]: { body: { settings: [dictation([model('parakeet-v3', 'downloading', { progress: 0.3 })])] } },
   })
-  const view = render(<ServerTab workspace={1} />)
+  const view = render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   view.unmount()
   await pass(60_000)
@@ -324,7 +325,7 @@ test('an answer that arrives after another person signed in is dropped', async (
       }) as never
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   await pass(3_100)
   beginSession(2)
@@ -361,7 +362,7 @@ test('a refresh asked before a save never replaces what the save returned', asyn
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   await pass(3_100)
   const row = edit('dictation_local')
@@ -398,7 +399,7 @@ test('a save that chose a model which is not ready is followed until it is, then
     },
   })
   state = 'ready'
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   expect(reads(calls)).toBe(1)
   const row = edit('dictation_local')
@@ -438,7 +439,7 @@ test('what a save returned replaces what an earlier refresh showed', async () =>
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   await pass(3_100)
   expect((screen.getByRole('progressbar') as HTMLProgressElement).value).toBeCloseTo(0.6)
@@ -464,7 +465,7 @@ test('another workspace shows its own models, never the refresh of the one befor
       },
     },
   })
-  const view = render(<ServerTab workspace={1} />)
+  const view = render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   await pass(3_100)
   expect((screen.getByRole('progressbar') as HTMLProgressElement).value).toBeCloseTo(0.6)
@@ -474,7 +475,7 @@ test('another workspace shows its own models, never the refresh of the one befor
     if (text.includes('Set on the host with -dictation-local') && text.includes('Downloading')) mixed = true
   })
   watch.observe(document.body, { childList: true, subtree: true, characterData: true })
-  view.rerender(<ServerTab workspace={2} />)
+  view.rerender(<ServerTab workspace={2} groups={SETTING_GROUPS} />)
   await screen.findByText('Set on the host with -dictation-local')
   await pass(0)
   watch.disconnect()
@@ -522,7 +523,7 @@ test('an answer that arrives after the same account signed in again elsewhere is
       }) as never
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   await pass(3_100)
   rememberLogin(1, 'second', Date.now() + 1)
@@ -544,7 +545,7 @@ test('a download that goes on after the model is switched off stays visible in t
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   const row = rowOf('dictation_local')
   expect(within(row).getByText('Off')).toBeTruthy()
@@ -564,7 +565,7 @@ test('a download of a model that is not the chosen one stays visible beside the 
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   const row = rowOf('dictation_local')
   expect(within(row).getByText('600 MB · Downloaded')).toBeTruthy()
@@ -583,7 +584,7 @@ test('a saved model whose download failed says how to try again, since saving it
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   const row = edit('dictation_local')
   expect(within(row).queryByText(/Saving starts the download/)).toBeNull()
@@ -598,7 +599,7 @@ test('every refresh names the account it was asked for, so another login can not
   const calls = fakeFetch({
     [get]: { body: { settings: [dictation([model('parakeet-v3', 'downloading', { progress: 0.3 })])] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   await pass(3_100)
   const gets = calls.filter((c) => c.method === 'GET')
@@ -614,7 +615,7 @@ test('a model just saved and not yet downloaded does not say its download failed
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local dictation model')
   const row = edit('dictation_local')
   expect(within(row).queryByText(/failed/)).toBeNull()

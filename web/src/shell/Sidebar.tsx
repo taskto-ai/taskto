@@ -5,6 +5,7 @@ import { PinnedNav } from '../home/PinnedNav'
 import { type T, useFormat } from '../i18n'
 import { useUnread } from '../notifications/useUnread'
 import { type Route, routePath } from '../router'
+import { areasFor } from '../settings/areas'
 import type { Theme } from '../theme'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -13,7 +14,7 @@ import { AccountMenu } from './AccountMenu'
 import { ErrorBoundary } from './ErrorBoundary'
 import { NavLink } from './NavLink'
 import type { StartWorkspace } from './NewWorkspace'
-import { BRAND, NAV, SIDEBAR_ID } from './nav'
+import { BRAND, NAV, SECTION_ICON, SECTION_LABEL, SIDEBAR_ID } from './nav'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 export interface SidebarProps {
@@ -78,12 +79,15 @@ export function Sidebar({
           <PinnedNav workspace={workspace.id} path={path} />
         </ErrorBoundary>
         <span className="ui-shell-nav-end">
-          <NavLink
-            href={routePath({ workspace: workspace.id, section: 'settings' })}
-            current={route.section === 'settings'}
-            leading={<Icon name="settings" size={18} />}
-            label={t('shell.sections.settings')}
-          />
+          {areasFor(me, workspace).map((area) => (
+            <NavLink
+              key={area}
+              href={routePath({ workspace: workspace.id, section: area })}
+              current={route.section === area}
+              leading={<Icon name={SECTION_ICON[area]} size={18} />}
+              label={t(SECTION_LABEL[area])}
+            />
+          ))}
         </span>
       </nav>
       <AccountMenu me={me} workspace={workspace.id} onLogout={onLogout} t={t} theme={theme} setTheme={setTheme} />

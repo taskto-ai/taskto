@@ -168,8 +168,10 @@ test('a pin can’t stand in for a platform page: pins come after the sections a
     'Files',
     'Notifications',
     'Settings',
+    'Workspace admin',
   ])
-  expect(platform.at(-1)?.getAttribute('href')).toBe('/w/1/settings')
+  expect(platform.at(-2)?.getAttribute('href')).toBe('/w/1/settings')
+  expect(platform.at(-1)?.getAttribute('href')).toBe('/w/1/admin')
   expect(within(pins).getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/w/1/apps/2-1')
   expect(container.querySelector('img')).toBeNull()
   expect(within(pins).getByRole('link', { name: '<img src=x onerror=alert(1)>' })).toBeTruthy()

@@ -150,7 +150,7 @@ instead of choosing a password.
 
 Everyone changes their own password in **Settings → Password**, with their current one;
 that signs them out everywhere else. Someone who lost theirs asks an admin for a reset link
-(**Settings → Members → Reset link**), which works once, for 24 hours; the admin sends the
+(**Workspace admin → Members → Reset link**), which works once, for 24 hours; the admin sends the
 link. An admin can make one only for a member whose every workspace they administer
 ([API](api.md#passwords)). Once [email](#email) is set up, the login page also offers
 **Forgot your password?**, which emails the person the same kind of link.
@@ -240,7 +240,7 @@ Compose project, as the bundled Caddy does.
 ### Webhooks from payment providers
 
 A payment provider (Stripe) tells the server about a payment by calling an address of the
-integration's own, `https://<your domain>/hooks/<id>`, which Settings → Integrations shows
+integration's own, `https://<your domain>/hooks/<id>`, which Workspace admin → Integrations shows
 (see [integrations.md](integrations.md#webhooks-and-the-public-url)). Two things make it work:
 
 - **`-public-url`** (`TASKTO_PUBLIC_URL`, the server's external https origin) is set. Without it
@@ -478,8 +478,8 @@ the payer sees a blank page), and `POST /hooks/*` once webhooks are used.
 | `app_gallery_url` | `-app-gallery-url`, `TASKTO_APP_GALLERY_URL` | The `https` address of a signed [app gallery](gallery.md)'s catalog (the directory that holds `catalog.json`), with no credentials, query or fragment, at most 2048 characters. Empty, the default, means no gallery. There is no built-in gallery: the operator opts in. Needs `app_gallery_key`, or the server stops at startup. |
 | `app_gallery_key` | `-app-gallery-key`, `TASKTO_APP_GALLERY_KEY` | The base64 Ed25519 public key (32 bytes) the catalog is signed with; two, comma-separated, while the gallery changes its key. A catalog signed by no listed key is refused and the one already stored stays. Needs `app_gallery_url`. |
 | `app_gallery_egress` | `-app-gallery-egress`, `TASKTO_APP_GALLERY_EGRESS` | Where the gallery's fetches may go: `public` (the default, and what an empty value means), `any`, or a list as for [provider accounts](#where-provider-accounts-may-connect). Redirects are never followed. Needs `app_gallery_url`. |
-| `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Settings → About, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
-| `update_request_dir` | `-update-request-dir`, `TASKTO_UPDATE_REQUEST_DIR` | The directory where Update now (Settings → About) puts its request for the host's updater to take, an absolute path. The one place of the updater's that the server writes: the Compose install mounts the updater's `request` directory there, read-write ([Update now](#update-now)); empty, the button says it is unavailable. |
+| `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Server admin → Updates and backups, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
+| `update_request_dir` | `-update-request-dir`, `TASKTO_UPDATE_REQUEST_DIR` | The directory where Update now (Server admin → Updates and backups) puts its request for the host's updater to take, an absolute path. The one place of the updater's that the server writes: the Compose install mounts the updater's `request` directory there, read-write ([Update now](#update-now)); empty, the button says it is unavailable. |
 
 **The password comes from a file, or is saved on the server.** A password file is read when the
 server starts, kept only in memory, and is never logged, never returned by the API (the settings
@@ -488,7 +488,7 @@ unreadable or empty stops the server at startup, naming the file. The two variab
 account (`TASKTO_SMTP_USERNAME`, `TASKTO_SMTP_PASSWORD_FILE`) are removed from the server's
 environment once read, so the agent runtime and the CLI workers never inherit them.
 
-**Or save it on the server**, with no access to the host, on Settings → Server → Server settings (each email setting the host leaves open has its **Edit** button there, and one the host sets says **Set on the host** instead; the password is never shown, saving a new one replaces it and **Remove it** clears it; **Send a test email** sits under them) or through the route below: the operator saves
+**Or save it on the server**, with no access to the host, on Server admin (each email setting the host leaves open has its **Edit** button there, and one the host sets says **Set on the host** instead; the password is never shown, saving a new one replaces it and **Remove it** clears it; **Send a test email** sits under them) or through the route below: the operator saves
 `smtp_host`, `smtp_from`, `smtp_port`, `smtp_security`, `smtp_username`, `smtp_egress` and the
 password ([`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings)),
 and the server **rebuilds its mailer at once, with no restart**. A message that is being sent when
@@ -560,7 +560,7 @@ TASKTO_SMTP_PASSWORD_FILE=/etc/taskto/smtp/password   # as the container sees it
 Then `docker compose up -d taskto` (a change to `.env` needs the container recreated). The server's
 log says `outgoing email is on`, with the host, port and security, never the account.
 
-**Check it:** an admin opens Settings → General → Email, which shows the server, the port, how it
+**Check it:** an admin opens Server admin → Email and address, which shows the server, the port, how it
 is secured and the sender (the sender is shown to the operators, the admins of the first workspace; the user name and the
 password never are, so give the account a name that isn't also the sender's address if you
 would rather not show it), and presses **Send a test email**. The message goes to the admin's own
@@ -673,11 +673,11 @@ makes on first run. What to know as the operator:
 
 - **Back up `server.key` with the database.** The secrets are sealed with it. A restore with
   a different key leaves every user's secret unreadable, so their logins fail at the code until
-  an admin clears it (Settings → Members → **Clear two-factor**) and they turn it on again.
+  an admin clears it (Workspace admin → Members → **Clear two-factor**) and they turn it on again.
   Restore the `server.key` that goes with the database. If it is lost and no admin who may clear
   the member can sign in (an owner who is the only admin, say), use the stopped-server recovery
   below.
-- **A lost phone and lost recovery codes** is an admin's job: Settings → Members → *Clear
+- **A lost phone and lost recovery codes** is an admin's job: Workspace admin → Members → *Clear
   two-factor* for that member. It works under the rule for a password reset link: only
   an admin of every workspace the member belongs to may do it, and the member's sessions end.
   The member then signs in with their password and turns it on again. An owner who is the
@@ -723,7 +723,7 @@ What to know as the operator:
 
 Every setting in the README's settings table is a flag, an environment variable or a config-file
 line. The server settings screen is where an operator sees them and, setting by setting
-as releases switch them on, changes them. **The screen, Settings → Server → Server settings, lists
+as releases switch them on, changes them. **The screen, Server admin, lists
 every setting; the settings the README's table marks `yes`, and the SMTP password, have an Edit button**
 (a text box, a number, a size, a choice or a switch, by the kind of setting), and the rest answer
 `server_setting_not_editable`.
@@ -1031,7 +1031,7 @@ census reaches it ([cli-workers.md](cli-workers.md#one-installation)). A restore
 server's data is the same installation. A new data directory (a move to another host, a fresh
 install) is another: the worker refuses its census, deletions and new accounts until an operator
 hands the volume over (`taskto cli-worker trust-server -boot <boot> -installation <installation>`,
-with both values from Settings → About or the server's log; [cli-workers.md](cli-workers.md#authority-lost)
+with both values from Server admin → Updates and backups or the server's log; [cli-workers.md](cli-workers.md#authority-lost)
 has the steps). Stop the old server before the new one starts, and never run two copies of one
 data directory against one worker: to the worker they are one installation.
 
@@ -1236,7 +1236,7 @@ leaves the account, and what it owns, as it is. This is what happens, and what d
 
 **Grace period.** The account is switched off at once and kept for `-account-deletion-days`
 (`TASKTO_ACCOUNT_DELETION_DAYS`, `account_deletion_days`; default 14, at most 365). During it an
-operator can cancel the deletion in Settings → Members ("Accounts waiting to be deleted"); the
+operator can cancel the deletion in Workspace admin → Members ("Accounts waiting to be deleted"); the
 person can't sign in, but nothing is lost. It ends with the purge, which a server that was off at
 the time runs when it starts again. Telling people the period, and that an operator can cancel, is
 part of your own privacy notice: the web app says it where a person deletes their account. The operator
@@ -1423,7 +1423,7 @@ and encrypt it before it leaves the machine.
 That includes the keys of [payment integrations](integrations.md#secrets): a payment provider's
 secret key and webhook signing secret are sealed with `server.key`, and the archive holds both.
 After restoring a backup **on another machine**, treat those keys as exposed to whoever handled the
-archive: create new ones at the provider, enter them in Settings → Integrations, and delete the old
+archive: create new ones at the provider, enter them in Workspace admin → Integrations, and delete the old
 ones. (Restoring on the same machine, from your own backup, is not a reason to rotate.) A restore
 with a `server.key` other than the one that sealed them leaves the keys unreadable: **Check** says
 so, and you enter them again.
@@ -1559,7 +1559,7 @@ docker compose run --rm -T backup-schedule -now   # one backup now, recorded lik
   that was killed left in the data volume (its databases' copies, in `.backup-*`) is
   removed after the failure, and by the next backup.
 - **Seeing it.** Admins see the last successful backup, the last error and the next backup
-  in **Settings → About**. Monitoring asks `https://<domain>/healthz/backup`: `200` while
+  in **Server admin → Updates and backups**. Monitoring asks `https://<domain>/healthz/backup`: `200` while
   backups are on time, `503` once a night is missed (no success by an hour after its last
   retry was due) or when no schedule runs ([api.md](api.md#backups)). It says when, never
   why: the error stays with the admins. On the server, the file itself:
@@ -2082,7 +2082,7 @@ never over an interrupted or stopped update.
    three by the time in their names (regular files with the updater's name only, never this
    run's), and nothing else in that directory, nor the nightly backups.
 
-**What operators see.** Settings → About shows the operators (the admins of the workspace the
+**What operators see.** Server admin → Updates and backups shows the operators (the admins of the workspace the
 server's setup made, who run it; an admin of a workspace someone made later doesn't see it)
 the version the server runs, the version on record in `.env`, the updater's channel and hold,
 its last run and last change (the result, when, the versions, a reason, whether it made a
@@ -2150,7 +2150,7 @@ run again from it (or a newer version), the host has no check timer and its upda
 
 ### Update now
 
-Settings → About has an **Update now** button for the operators. It asks the host's updater to
+Server admin → Updates and backups has an **Update now** button for the operators. It asks the host's updater to
 do what its nightly run would do, now: install the newest version of its configured channel,
 with the same checks, the backup and the way back. It is a request, and **the request carries
 nothing**: no version, no repository, no flag. A compromised server can ask for an update to
