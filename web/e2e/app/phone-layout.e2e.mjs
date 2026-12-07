@@ -20,7 +20,7 @@ const entry = (id, role, text) => ({
   model: [{ role, content: role === 'user' ? text : [{ type: 'text', text }] }],
 })
 
-async function mockConversation(page) {
+async function mockConversation(page, { running = false } = {}) {
   await page.route(/\/api\/workspaces\/1\/conversations\/1$/, (route) => route.fulfill({ json: meta }))
   await page.route(/\/api\/workspaces\/1\/models$/, (route) =>
     route.fulfill({
@@ -39,7 +39,7 @@ async function mockConversation(page) {
       type: 'value',
       value: {
         entries: [entry(1, 'user', 'Hello'), entry(2, 'assistant', 'Hi there')],
-        docs: { 'pi.live': {} },
+        docs: { 'pi.live': running ? { run: { taskId: 3 } } : {} },
       },
     }
     return route.fulfill({
@@ -50,11 +50,11 @@ async function mockConversation(page) {
   })
 }
 
-async function openConversation(s, { width, height }) {
+async function openConversation(s, { width, height, running = false }) {
   const { page } = s
   await setUp(s)
   await page.setViewportSize({ width, height })
-  await mockConversation(page)
+  await mockConversation(page, { running })
   await page.goto('/w/1/conversations/1')
   await page.locator('.ui-chat-send').waitFor()
   await page.getByRole('button', { name: 'Model' }).waitFor()
@@ -164,3 +164,103 @@ scenario('in a short landscape window an app has one row of header buttons and i
   assert.equal(await page.locator('.ui-table').count(), 0, 'the records are a table')
   assert.equal(await page.locator('.ui-rows .ui-row').count(), 2)
 })
+
+const microphone = () => {
+  navigator.mediaDevices.getUserMedia = async () => {
+    const audio = new AudioContext()
+    await audio.resume()
+    const tone = audio.createOscillator()
+    const out = audio.createMediaStreamDestination()
+    tone.connect(out)
+    tone.start()
+    return out.stream
+  }
+}
+
+for (const width of [320, 360, 412]) {
+  scenario(
+    `while a run is active and dictation records, every chat box control stays inside the box at ${width}px`,
+    async (s) => {
+      const { page } = s
+      await page.addInitScript(microphone)
+      await page.route('**/api/workspaces/1/dictation', (route) =>
+        route.fulfill({ json: { engine: 'local', max_seconds: 600 } }),
+      )
+      await page.route('**/api/workspaces/1/dictation/warm', (route) => route.fulfill({ json: {} }))
+      await openConversation(s, { width, height: 800, running: true })
+      await page.getByRole('button', { name: 'Dictate' }).click()
+      await page.getByRole('timer').waitFor()
+      const m = await page.evaluate(() => {
+        const box = document.querySelector('.ui-chat-box').getBoundingClientRect()
+        const controls = [...document.querySelectorAll('.ui-chat-toolbar button')]
+          .map((el) => ({
+            name: el.getAttribute('aria-label') || el.textContent.trim(),
+            rect: el.getBoundingClientRect(),
+          }))
+          .filter(({ rect }) => rect.width > 0)
+        const outside = controls
+          .filter(({ rect }) => rect.left < box.left - 0.5 || rect.right > box.right + 0.5)
+          .map(({ name }) => name)
+        const timer = document.querySelector('.ui-chat-toolbar [role="timer"]').getBoundingClientRect()
+        return {
+          count: controls.length,
+          outside,
+          timerInside: timer.left >= box.left - 0.5 && timer.right <= box.right + 0.5,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        }
+      })
+      assert.ok(m.count >= 7, `${m.count} controls in the toolbar`)
+      assert.deepEqual(m.outside, [], 'controls outside the chat box')
+      assert.ok(m.timerInside, 'the recording clock is inside the chat box')
+      assert.equal(m.overflow, 0, 'the page scrolls sideways')
+    },
+    { touch: true, contextOptions: { isMobile: true } },
+  )
+}
+
+scenario(
+  'in a short landscape window with the keyboard open, the rename form stays and the header does not',
+  async (s) => {
+    const { page } = s
+    await openConversation(s, { width: 844, height: 390 })
+    await page.evaluate(() => {
+      const root = document.documentElement
+      root.dataset.keyboard = 'open'
+      root.style.setProperty('--tt-viewport-h', '170px')
+      root.style.setProperty('--tt-viewport-top', '0px')
+    })
+    await page.waitForTimeout(200)
+    assert.equal(await page.locator('.ui-chat-head-wrap').evaluate((el) => getComputedStyle(el).display), 'none')
+    await page.evaluate(() => {
+      document.documentElement.removeAttribute('data-keyboard')
+    })
+    await page.locator('.ui-chat-head').getByRole('button', { name: 'Plans' }).click()
+    const field = page.getByRole('textbox', { name: 'Title' })
+    await field.waitFor()
+    await page.evaluate(() => {
+      document.documentElement.dataset.keyboard = 'open'
+    })
+    await page.waitForTimeout(200)
+    const rect = async (locator) =>
+      locator.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return {
+          display: getComputedStyle(el.closest('.ui-chat-head-wrap')).display,
+          top: r.top,
+          bottom: r.bottom,
+          width: r.width,
+        }
+      })
+    for (const locator of [
+      field,
+      page.getByRole('button', { name: 'Save', exact: true }),
+      page.getByRole('button', { name: 'Cancel', exact: true }),
+    ]) {
+      const r = await rect(locator)
+      assert.notEqual(r.display, 'none', 'the header with the rename form is shown')
+      assert.ok(r.width > 0 && r.top >= 0 && r.bottom <= 170, `a rename control is at ${r.top}–${r.bottom}px of 170px`)
+    }
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    assert.equal(await page.locator('.ui-chat-head-wrap').evaluate((el) => getComputedStyle(el).display), 'none')
+  },
+)
