@@ -869,3 +869,89 @@ test('a login replaced in another tab while a refused preview is held shows noth
   await new Promise((r) => setTimeout(r, 20))
   expect(document.body.textContent).not.toMatch(/couldn't be measured/)
 })
+
+const raiseHeld = () => {
+  let answer: (v: { body: unknown }) => void = () => {}
+  const wait = () =>
+    new Promise<{ body: unknown }>((done) => {
+      answer = done
+    })
+  return { wait, release: () => answer(preview()) }
+}
+
+test('the field is read-only while the save runs', async () => {
+  const held = raiseHeld()
+  fakeFetch({
+    [get]: { body: { settings: [setting()] } },
+    [impact]: held.wait,
+    [patch]: { body: { settings: [] } },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Storage quota per private space')
+  const row = edit('storage_quota_user')
+  typeInto(row, 'Storage quota per private space', '20GiB')
+  save(row)
+  await waitFor(() =>
+    expect((within(row).getByLabelText('Storage quota per private space') as HTMLInputElement).readOnly).toBe(true),
+  )
+  await act(async () => held.release())
+})
+
+test('a login of the same account that another tab made before its marker was written sends no save', async () => {
+  const held = raiseHeld()
+  loginMarker('a')
+  const calls = fakeFetch({
+    [get]: { body: { settings: [setting()] } },
+    'GET /api/me': { body: { session: 'b' } },
+    [impact]: held.wait,
+    [patch]: { body: { settings: [] } },
+  })
+  beginSession(1)
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Storage quota per private space')
+  const row = edit('storage_quota_user')
+  typeInto(row, 'Storage quota per private space', '20GiB')
+  save(row)
+  await act(async () => held.release())
+  await new Promise((r) => setTimeout(r, 20))
+  expect(only(calls, 'PATCH')).toEqual([])
+  expect(row.textContent).not.toContain('somewhere else')
+})
+
+test.each([
+  ['a changed value', () => ({ body: { settings: [setting({ value: '30GiB' })] } }), '30GiB'],
+  ['a failed read', () => ({ status: 500, body: { error: 'x', code: 'internal' } }), 'server'],
+  ['an unchanged value', () => ({ body: { settings: [setting()] } }), ''],
+])(
+  'a login replaced while the settings are read again (%s) shows nothing and sends no save',
+  async (_, reply, word) => {
+    let reads = 0
+    let answer: (v: { status?: number; body?: unknown }) => void = () => {}
+    loginMarker('a')
+    const calls = fakeFetch({
+      [get]: () => {
+        reads += 1
+        return reads === 1
+          ? { body: { settings: [setting()] } }
+          : new Promise((done) => {
+              answer = done
+            })
+      },
+      'GET /api/me': { body: { session: 'a' } },
+      [impact]: preview(),
+      [patch]: { body: { settings: [] } },
+    })
+    beginSession(1)
+    render(<ServerTab workspace={1} />)
+    await screen.findByText('Storage quota per private space')
+    const row = edit('storage_quota_user')
+    typeInto(row, 'Storage quota per private space', '20GiB')
+    save(row)
+    await waitFor(() => expect(reads).toBe(2))
+    loginMarker('b')
+    await act(async () => answer(reply()))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(only(calls, 'PATCH')).toEqual([])
+    if (word) expect(row.textContent).not.toContain(word)
+  },
+)

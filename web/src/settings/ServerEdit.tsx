@@ -3,6 +3,7 @@ import {
   ApiError,
   api,
   errorText,
+  type Me,
   type ServerSetting,
   type ServerSettings,
   type ServerSettingsImpact,
@@ -13,6 +14,7 @@ import {
 } from '../api'
 import { has, type Key, t as translate, useFormat, useT } from '../i18n'
 import { useMounted } from '../mounted'
+import { browserLogin } from '../offline/pendingSignOut'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -43,6 +45,7 @@ export function refusalText(e: unknown): string {
 }
 
 type Failure = { code?: string; text: string; setting?: string }
+type Fresh = { replaced: true } | { replaced: false; failure?: Failure; moved?: { name: string; value: string } }
 
 const failureOf = (e: unknown): Failure => ({
   code: e instanceof ApiError ? e.code : undefined,
@@ -168,24 +171,30 @@ export function SettingEditor({
     form.current?.querySelector<HTMLElement>('select, input')?.focus()
   }, [])
 
-  const movedElsewhere = async (changes: { name: string }[]) => {
+  const checkFresh = async (changes: { name: string }[]): Promise<Fresh> => {
+    const marker = browserLogin()?.session
     try {
-      const now = await api<ServerSettings>(serverSettingsPath(workspace))
+      const [now, me] = await Promise.all([
+        api<ServerSettings>(serverSettingsPath(workspace)),
+        marker ? api<Me>('/api/me') : Promise.resolve(null),
+      ])
+      if (me && me.session !== undefined && me.session !== marker) return { replaced: true }
       for (const c of changes) {
         const current = now.settings.find((x) => x.name === c.name)?.value
         if (current !== undefined && current !== seen.current[c.name]) {
-          seen.current[c.name] = current
-          setFailure({
-            text: t('settings.server.changedElsewhere', { name: labelOf(t, c.name), value: current }),
-            setting: c.name,
-          })
-          return true
+          return {
+            replaced: false,
+            moved: { name: c.name, value: current },
+            failure: {
+              text: t('settings.server.changedElsewhere', { name: labelOf(t, c.name), value: current }),
+              setting: c.name,
+            },
+          }
         }
       }
-      return false
+      return { replaced: false }
     } catch (e) {
-      setFailure(failureOf(e))
-      return true
+      return { replaced: false, failure: failureOf(e) }
     }
   }
 
@@ -244,9 +253,14 @@ export function SettingEditor({
           }
           if (shortens(impact)) receipts = impact.receipts
           else {
-            const moved = await movedElsewhere(changes)
+            const fresh = await checkFresh(changes)
             if (!mine() || !mounted.current) return
-            if (moved) return
+            if (fresh.replaced) return
+            if (fresh.failure) {
+              if (fresh.moved) seen.current[fresh.moved.name] = fresh.moved.value
+              setFailure(fresh.failure)
+              return
+            }
           }
         }
         const body: ServerSettingsSave = { changes }
