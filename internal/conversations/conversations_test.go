@@ -71,10 +71,16 @@ type fakeRuntime struct {
 	noModel        map[int64]bool
 	deadlines      []time.Time
 
-	busy     map[int64]bool
-	busyErr  error
-	cleared  []int64
-	clearErr error
+	busy      map[int64]bool
+	busyCalls atomic.Int64
+	hangBusy  bool
+	busyHook  func()
+	busyDelay time.Duration
+	inflight  atomic.Int64
+	peak      atomic.Int64
+	busyErr   error
+	cleared   []int64
+	clearErr  error
 
 	keyed       map[string]int64
 	attempts    map[string]int64
@@ -401,7 +407,26 @@ func (f *fakeRuntime) Abort(ctx context.Context, conv int64) error {
 	return nil
 }
 
-func (f *fakeRuntime) Busy(_ context.Context, conv int64) (bool, error) {
+func (f *fakeRuntime) Busy(ctx context.Context, conv int64) (bool, error) {
+	f.busyCalls.Add(1)
+	now := f.inflight.Add(1)
+	defer f.inflight.Add(-1)
+	for {
+		peak := f.peak.Load()
+		if now <= peak || f.peak.CompareAndSwap(peak, now) {
+			break
+		}
+	}
+	if f.busyHook != nil {
+		f.busyHook()
+	}
+	if f.busyDelay > 0 {
+		time.Sleep(f.busyDelay)
+	}
+	if f.hangBusy {
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.busy[conv], f.busyErr

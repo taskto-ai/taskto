@@ -7726,6 +7726,24 @@ The caller's conversations in the workspace, most recently updated first:
 with the caller (their `role` is `viewer`; archived ones are left out the same way), leaving out
 those whose owner has left the workspace or is disabled.
 
+Each row is the conversation as the other routes give it, with three fields of what the agent
+runtime says now: `running` (a turn is in progress or waiting), `pending_questions` (how many CLI
+permission questions of its turn wait for an answer: always `0` for a row the caller does not own,
+so a person a conversation is shared with never learns of the owner's questions) and `model`
+(`{"provider", "model_id"}`, or `null` when the conversation has none or it could not be read).
+The server reads these for the newest 100 rows of the list, at most 8 at a time and for at most
+3 seconds in all, and the list is still `200` when the agent runtime fails or is slow. Each field
+falls back on its own: a row's `model` is `null` when its read failed, and `running` and
+`pending_questions` stay `false` and `0` when theirs did (a question read that failed after the
+runtime said the turn runs leaves `running: true` and `pending_questions: 0`). A row whose
+`running` or `pending_questions` could not be read, because the runtime failed or ran out of time,
+has `state_unknown: true`, so a client can ask again; rows past the first 100, the archived list
+and a server with the agent runtime off are not read at all and have `state_unknown: false` with
+`running: false`, `pending_questions: 0` and `model: null`. A row whose owner, agent conversation
+or the caller's role changed while its state was read is given with none of it, and one the caller
+can no longer reach is left out; if the list can't be read again for that check, the answer is a
+`500` and no rows.
+
 ### `POST /api/workspaces/{workspace}/conversations`
 
 Creates one: `{}`, or with `"title"` and `"model"`. Without a model it runs on the agent

@@ -4003,6 +4003,12 @@
     "saveBeforeDelete": "Salve ou descarte suas alterações antes de excluir."
   },
   "conversations": {
+    "row": {
+      "running": "Trabalhando",
+      "unread": "Novidades",
+      "needsYou": "Precisa de você",
+      "needsYouMany": "Precisa de você ({count})"
+    },
     "archived": "Arquivadas",
     "showArchivedTitle": "Mostrar as conversas arquivadas",
     "new": "Nova",
