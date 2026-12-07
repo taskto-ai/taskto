@@ -70,9 +70,8 @@ func TestSSOAnAttemptsStateNeedsItsOwnCookie(t *testing.T) {
 		b := s.browser()
 		qa := s.start(b, "/a")
 		qb := s.start(b, "/b")
-		forged := *b.cookies[s.svc.ssoCookieName(qb.Get("state"))]
-		forged.Name = s.svc.ssoCookieName(qa.Get("state"))
-		b.cookies[forged.Name] = &forged
+		forged := s.svc.ssoCookie(s.svc.ssoCookieName(qa.Get("state")), qb.Get("state"), int(ssoTTL/time.Second))
+		b.cookies[forged.Name] = forged
 		s.wantFailure(s.callback(b, qa), apierr.CodeSSOExpired)
 	})
 	t.Run("only another attempt's cookie", func(t *testing.T) {
@@ -176,8 +175,8 @@ func TestSSOABrowserKeepsAtMostSomeAttemptsAndDropsTheOldest(t *testing.T) {
 	}
 
 	oldest := all[0]
-	b.cookies[s.svc.ssoCookieName(oldest.Get("state"))] = &http.Cookie{
-		Name: s.svc.ssoCookieName(oldest.Get("state")), Value: oldest.Get("state")}
+	oldestName := s.svc.ssoCookieName(oldest.Get("state"))
+	b.cookies[oldestName] = s.svc.ssoCookie(oldestName, oldest.Get("state"), int(ssoTTL/time.Second))
 	s.wantFailure(s.callback(b, oldest), apierr.CodeSSOExpired)
 	for _, q := range all[len(all)-ssoMaxPerBrowser:] {
 		s.wantLogin(b, s.callback(b, q), "/", "owner@example.com")
