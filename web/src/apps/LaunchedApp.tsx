@@ -16,6 +16,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { useAgentConsent } from './AgentConsent'
 import { AppAvatar } from './AppAvatar'
 import { AppEffects } from './AppEffects'
+import { PublishPanel } from './AppPublish'
 import { AppRecords, RecordsButton } from './AppRecords'
 import { AppSchedules } from './AppSchedules'
 import { AppStage } from './AppStage'
@@ -72,6 +73,10 @@ function LaunchedAppInner({
     }
   }
   const running = data && !data.archived_at
+  const [offersPublish, setOffersPublish] = useState(false)
+  const unpublished = !!data && (!data.live || data.unpublished_changes)
+  const mayPublishHere = !standalone && !!running && writable && (data.access.design || data.access.publish)
+  if (mayPublishHere && unpublished && !offersPublish) setOffersPublish(true)
   const revoke = !!consent.consent?.granted
   const phone = useSmallScreen()
   const name = data?.name
@@ -218,6 +223,16 @@ function LaunchedAppInner({
             onAgentConsentRequired={() => consent.ask(false, true)}
             onAction={() => setActions((n) => n + 1)}
           />
+          {mayPublishHere && offersPublish && spaceInfo && (
+            <PublishPanel
+              base={base}
+              spaceBase={`${ws(workspace)}/spaces/${space}`}
+              app={data}
+              space={spaceInfo}
+              onChanged={info.reload}
+              headingLevel={2}
+            />
+          )}
           <AppEffects
             workspace={workspace}
             base={base}

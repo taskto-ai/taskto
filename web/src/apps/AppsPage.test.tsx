@@ -1010,3 +1010,25 @@ test('an icon saved by a login that has ended tells nothing to the sidebar of th
   expect(loads()).toBe(before)
   expect(within(pinned).getByRole('link', { name: 'Expenses' })).toBeTruthy()
 })
+
+test("an app's name in the list opens it, like Open and Preview draft, and an offline app's name is no link", async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    'GET /api/workspaces/1/spaces/2/apps?archived=true': {
+      body: {
+        apps: [
+          app({ id: 1, name: 'Expenses' }),
+          app({ id: 2, name: 'Sketch', live: null, unpublished_changes: true }),
+          app({ id: 3, name: 'Old tracker', archived_at: '2026-11-18T00:00:00.000Z' }),
+        ],
+      },
+    },
+    'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
+  })
+  render(<Routed />)
+  const link = (name: string) => screen.findByRole('link', { name: new RegExp(`^${name}$`) })
+  expect((await link('Expenses')).getAttribute('href')).toBe('/w/1/apps/2-1')
+  expect((await link('Sketch')).getAttribute('href')).toBe('/w/1/apps/2-2')
+  expect(screen.queryByRole('link', { name: /^Old tracker$/ })).toBeNull()
+  await screen.findByText('Old tracker')
+})
