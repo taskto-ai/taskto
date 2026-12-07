@@ -3758,7 +3758,11 @@ saying what is wrong) unless:
   (up to 24) and up to 120 points; a value that is not a number, or is beyond 10^15, is a gap in the
   drawing and a dash in the table. The server's own keys are translated or formatted for the
   viewer: `true` and `false` as yes and no, `other` as "Other", and day, week and month keys as
-  dates. The plot reads left to right in every language. `app_catalog` describes `Chart` and how
+  dates. The value axis of a chart whose numbers are all whole (a count, say) has whole-number ticks
+  only, though not every whole number is a tick (the ticks of a largest value of 7 are 0, 2, 4, 6
+  and 8); an axis from 0 to 1, as for all zeros or a largest value of 1, has the ticks 0 and 1. A
+  chart with any fractional number keeps the scale's ordinary ticks, which can be whole or
+  fractional. The plot reads left to right in every language. `app_catalog` describes `Chart` and how
   to feed it.
 - **Icons**: an `Icon`'s `name` is `{"svgPath": "<path data>"}`, A2UI's own form, and a path is
   the way to give an icon: one SVG path, drawn on a fixed 24 by 24 view box (`0 0 24 24`) and
