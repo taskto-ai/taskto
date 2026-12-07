@@ -288,7 +288,7 @@ test('a participant can mention a conversation reader in a message', async () =>
   })
   render(view(fakeStreams().factory))
   fireEvent.click(await screen.findByRole('button', { name: 'Mention someone' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Bo' }))
+  fireEvent.pointerUp(await screen.findByRole('option', { name: 'Bo' }))
   expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('@[Bo](user:2) ')
   expect(screen.queryByText('This conversation is read-only.')).toBeNull()
   expect(screen.queryByLabelText('Model')).toBeNull()
@@ -315,14 +315,14 @@ test('a roster refresh stops offering removed members and drops stale results on
   render(view(factory))
   act(() => sources[0].open())
   fireEvent.click(await screen.findByRole('button', { name: 'Mention someone' }))
-  expect(await screen.findByRole('menuitem', { name: 'Cy' })).toBeTruthy()
+  expect(await screen.findByRole('option', { name: 'Cy' })).toBeTruthy()
 
   roster = 'changed'
   fireEvent.focus(window)
-  expect(await screen.findByRole('menuitem', { name: 'Beatrice' })).toBeTruthy()
-  expect(screen.queryByRole('menuitem', { name: 'Cy' })).toBeNull()
+  expect(await screen.findByRole('option', { name: 'Beatrice' })).toBeTruthy()
+  expect(screen.queryByRole('option', { name: 'Cy' })).toBeNull()
 
   roster = 'failed'
   fireEvent.focus(window)
-  await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Beatrice' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('option', { name: 'Beatrice' })).toBeNull())
 })

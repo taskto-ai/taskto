@@ -1,0 +1,42 @@
+import { useEffect, useState } from 'react'
+import { api, ws } from '../api'
+import type { ConversationResult, SearchResult } from '../search/Search'
+import { sameSession } from '../session'
+
+type Found = { key: string; same: () => boolean; documents: SearchResult[]; conversations: ConversationResult[] }
+
+const NONE = { documents: [] as SearchResult[], conversations: [] as ConversationResult[] }
+const DELAY = 150
+const LIMIT = 5
+
+async function results<T>(path: string, signal: AbortSignal): Promise<T[]> {
+  try {
+    return (await api<{ results?: T[] }>(path, { signal }))?.results ?? []
+  } catch {
+    return []
+  }
+}
+
+export function useMentionSearch(workspace: number, query: string, enabled: boolean) {
+  const [found, setFound] = useState<Found | null>(null)
+  const wanted = enabled && query.trim() !== ''
+  const key = `${workspace}\n${query}`
+  useEffect(() => {
+    if (!wanted) return
+    const same = sameSession()
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      const q = encodeURIComponent(query)
+      const [documents, conversations] = await Promise.all([
+        results<SearchResult>(`${ws(workspace)}/search?q=${q}&limit=${LIMIT}`, controller.signal),
+        results<ConversationResult>(`${ws(workspace)}/search/conversations?q=${q}&limit=${LIMIT}`, controller.signal),
+      ])
+      setFound({ key, same, documents, conversations })
+    }, DELAY)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [wanted, workspace, query, key])
+  return wanted && found?.key === key && found.same() ? found : NONE
+}

@@ -4018,7 +4018,14 @@
     },
     "agentWorking": "The agent is working.",
     "agentReplied": "The agent replied.",
-    "mentionAgent": "Hand this conversation to an agent",
+    "mentionMenu": "Mention a person, an agent, a document or a conversation",
+    "mentionUntitled": "Untitled conversation",
+    "mentionGroup": {
+      "person": "People",
+      "agent": "Hand this conversation to an agent",
+      "document": "Documents",
+      "conversation": "Conversations"
+    },
     "attached": "Attached: {title}",
     "attachedLabel": "Conversations attached to this message",
     "linkSkipped": {

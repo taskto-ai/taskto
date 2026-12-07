@@ -922,14 +922,16 @@ test('"@" at the start offers the agents, a choice inserts its token, and a send
   await waitFor(() => expect(select.value).toBe(modelKey('script', 'script-1')))
 
   fireEvent.change(box, { target: { value: 'ask @' } })
+  expect(screen.queryByRole('option', { name: /Codex|Scripted/ })).toBeNull()
+  fireEvent.change(box, { target: { value: 'mail a@' } })
   expect(screen.queryByRole('listbox')).toBeNull()
   fireEvent.change(box, { target: { value: '@' } })
-  const menu = screen.getByRole('listbox', { name: 'Hand this conversation to an agent' })
+  const menu = screen.getByRole('listbox', { name: 'Mention a person, an agent, a document or a conversation' })
   expect(
     within(menu)
       .getAllByRole('option')
       .map((o) => o.textContent),
-  ).toEqual(['Codex: Default', 'Scripted'])
+  ).toEqual(['Codex: Default', 'Scripted', 'Ana'])
 
   fireEvent.keyDown(box, { key: 'Escape' })
   expect(screen.queryByRole('listbox')).toBeNull()
