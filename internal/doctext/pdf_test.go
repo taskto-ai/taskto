@@ -471,3 +471,93 @@ func TestPDFRefusalsAndLimits(t *testing.T) {
 		t.Fatalf("%q after %v", res.Text, time.Since(start))
 	}
 }
+
+func TestPDFHostileStreamLengthIsNotFollowed(t *testing.T) {
+	for _, length := range []string{"9223372036854775807", "9223372036854775800", "4000000000"} {
+		f := newPDFFile(t)
+		f.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+		f.obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+		f.obj(3, "<< /Type /Page /Contents 5 0 R /Resources << /Font << /F1 << /Subtype /Type1 >> >> >> >>")
+		f.offs[5] = f.buf.Len()
+		fmt.Fprintf(&f.buf, "5 0 obj\n<< /Length %s >>\nstream\nBT /F1 9 Tf (hi) Tj ET\nendstream\nendobj\n", length)
+		if res := mustPDF(t, f.classic(6, "/Root 1 0 R")); res.Text != "## Page 1\nhi\n\n" {
+			t.Fatalf("length %s: got %q", length, res.Text)
+		}
+	}
+}
+
+func TestPDFFlateBombWithDecodeParmsSaysItWasCut(t *testing.T) {
+	zeros := bytes.Repeat([]byte("BT ET "), 1<<20)
+	var big bytes.Buffer
+	zw := zlib.NewWriter(&big)
+	for i := 0; i < 200; i++ {
+		if _, err := zw.Write(zeros); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f := newPDFFile(t)
+	f.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	f.obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+	f.obj(3, "<< /Type /Page /Contents 5 0 R >>")
+	f.stream(5, "/Filter /FlateDecode /DecodeParms << >>", big.Bytes())
+	res := mustPDF(t, f.classic(6, "/Root 1 0 R"))
+	if !res.Truncated || !strings.Contains(res.Text, "size limit") {
+		t.Fatalf("truncated %v: %q", res.Truncated, res.Text)
+	}
+}
+
+type failingContext struct {
+	context.Context
+	calls     int
+	failAfter int
+}
+
+func (c *failingContext) Err() error {
+	c.calls++
+	if c.calls > c.failAfter {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+func TestPDFDeadlineDuringARebuildIsADeadlineNotADamagedFile(t *testing.T) {
+	f := newPDFFile(t)
+	f.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	f.obj(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+	for i := 0; i < 200; i++ {
+		f.obj(20+i, "<< >>")
+	}
+	data := bytes.Replace(f.classic(3, "/Root 1 0 R"), []byte("startxref"), []byte("startxxxx"), 1)
+	counter := &failingContext{Context: context.Background(), failAfter: 1 << 30}
+	if _, err := Extract(counter, "a.pdf", bytes.NewReader(data), int64(len(data)), DefaultLimits()); err != nil || counter.calls < 100 {
+		t.Fatalf("calls %d, err %v", counter.calls, err)
+	}
+	ctx := &failingContext{Context: context.Background(), failAfter: 20}
+	if _, err := Extract(ctx, "a.pdf", bytes.NewReader(data), int64(len(data)), DefaultLimits()); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestPDFObjectStreamsCannotGrowTheTableBeyondItsCap(t *testing.T) {
+	const inner = maxRebuilt + 50000
+	var head, body bytes.Buffer
+	for i := 0; i < inner; i++ {
+		fmt.Fprintf(&head, "%d %d ", 1000+i, body.Len())
+		body.WriteString("0 ")
+	}
+	f := newPDFFile(t)
+	f.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	f.obj(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+	f.stream(3, fmt.Sprintf("/Type /ObjStm /N %d /First %d /Filter /FlateDecode", inner, head.Len()), deflate(t, append(head.Bytes(), body.Bytes()...)))
+	data := bytes.Replace(f.classic(4, "/Root 1 0 R"), []byte("startxref"), []byte("startxxxx"), 1)
+	d := newPDF(context.Background(), data, DefaultLimits())
+	if err := d.open(); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.xref) > maxRebuilt {
+		t.Fatalf("%d entries, at most %d are kept", len(d.xref), maxRebuilt)
+	}
+}

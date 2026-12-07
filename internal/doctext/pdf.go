@@ -54,10 +54,14 @@ func (d *pdfDoc) open() error {
 			return d.ctx.Err()
 		}
 		d.xref, d.trailer, d.cache, d.stms = map[int]xrefEntry{}, nil, map[int]any{}, map[int]map[int]any{}
-		if err := d.rebuild(); err != nil {
-			return fmt.Errorf("%w: it is not a PDF file, or its structure is damaged", ErrCorrupt)
+		err := d.rebuild()
+		if err == nil {
+			err = d.checkRoot()
 		}
-		if err := d.checkRoot(); err != nil {
+		if err != nil {
+			if d.ctx.Err() != nil {
+				return d.ctx.Err()
+			}
 			return fmt.Errorf("%w: it is not a PDF file, or its structure is damaged", ErrCorrupt)
 		}
 	}
@@ -170,9 +174,7 @@ func (d *pdfDoc) table(l *lexer) (pdfDict, error) {
 				return nil, errPDFSyntax
 			}
 			if kind == pdfOp("n") {
-				if _, has := d.xref[first+k]; !has {
-					d.xref[first+k] = xrefEntry{offset: offset}
-				}
+				d.addXref(first+k, xrefEntry{offset: offset})
 			}
 		}
 	}
@@ -219,14 +221,11 @@ func (d *pdfDoc) xrefStream(st *pdfStream) error {
 			a := beInt(data[pos+width[0] : pos+width[0]+width[1]])
 			b := beInt(data[pos+width[0]+width[1] : pos+rec])
 			pos += rec
-			if _, has := d.xref[first+n]; has {
-				continue
-			}
 			switch kind {
 			case 1:
-				d.xref[first+n] = xrefEntry{offset: a}
+				d.addXref(first+n, xrefEntry{offset: a})
 			case 2:
-				d.xref[first+n] = xrefEntry{stm: a, index: b}
+				d.addXref(first+n, xrefEntry{stm: a, index: b})
 			}
 		}
 	}
@@ -324,10 +323,15 @@ func (d *pdfDoc) rebuild() error {
 func (d *pdfDoc) registerObjStm(n int) {
 	objs := d.objStm(n)
 	for inner := range objs {
-		if _, has := d.xref[inner]; !has {
-			d.xref[inner] = xrefEntry{stm: n, index: -1}
-		}
+		d.addXref(inner, xrefEntry{stm: n, index: -1})
 	}
+}
+
+func (d *pdfDoc) addXref(n int, e xrefEntry) {
+	if _, has := d.xref[n]; has || len(d.xref) >= maxRebuilt {
+		return
+	}
+	d.xref[n] = e
 }
 
 func (d *pdfDoc) get(n int) any {
@@ -398,7 +402,7 @@ func (d *pdfDoc) indirectAt(off, want int) (any, error) {
 		start++
 	}
 	end := -1
-	if length, ok := d.res(dict["Length"]).(int); ok && length >= 0 && start+length <= len(d.b) {
+	if length, ok := d.res(dict["Length"]).(int); ok && length >= 0 && length <= len(d.b)-start {
 		rest := &lexer{b: d.b, i: start + length}
 		rest.skipSpace()
 		if bytes.HasPrefix(d.b[rest.i:], []byte("endstream")) {
@@ -488,7 +492,7 @@ func (d *pdfDoc) decode(st *pdfStream) ([]byte, error) {
 			data, err = d.inflate(data)
 			if len(data) > 0 {
 				if p, ok := params[i].(pdfDict); ok {
-					data, err = d.unpredict(data, p), nil
+					data = d.unpredict(data, p)
 				}
 			}
 		case "ASCIIHexDecode", "AHx":
