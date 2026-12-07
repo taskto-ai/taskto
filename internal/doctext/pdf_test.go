@@ -228,7 +228,7 @@ func objStmPDF(t testing.TB) []byte {
 	f := newPDFFile(t)
 	inner := []string{
 		"<< /Type /Catalog /Pages 2 0 R >>",
-		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /Encoding /WinAnsiEncoding >> >> >> >>",
 		"<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>",
 	}
 	var head, body strings.Builder
@@ -352,5 +352,122 @@ func TestPDFWithManyObjectsWithoutEndsStaysCheap(t *testing.T) {
 	err := d.open()
 	if time.Since(start) > 20*time.Second {
 		t.Fatalf("took %v (err %v)", time.Since(start), err)
+	}
+}
+
+func mustPDF(t testing.TB, data []byte) Result {
+	t.Helper()
+	res, err := extract(t, "doc.pdf", data, DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestPDFTextPerPageWithLinesAndSpaces(t *testing.T) {
+	res := mustPDF(t, simplePDF(t, helloContent, "BT /F1 12 Tf 10 10 Td (Page two \\351t\\351) Tj ET"))
+	want := "## Page 1\nHello (PDF) World\nsecond line\n\n## Page 2\nPage two été\n\n"
+	if res.Text != want || res.Truncated || res.Format != FormatPDF {
+		t.Fatalf("got %q, want %q", res.Text, want)
+	}
+}
+
+func TestPDFFontsMapThroughToUnicodeAndDifferences(t *testing.T) {
+	f := newPDFFile(t)
+	f.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	f.obj(2, "<< /Type /Pages /Kids [4 0 R] /Count 1 /Resources << /Font << /F1 3 0 R /F2 7 0 R >> >> >>")
+	f.obj(3, "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /ToUnicode 6 0 R /DescendantFonts [] >>")
+	f.obj(4, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>")
+	f.stream(5, "", []byte("BT /F1 12 Tf 0 0 Td <000100020003> Tj 0 -20 Td /F2 12 Tf (A\\101B\\102) Tj ET"))
+	f.stream(6, "", []byte("/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange "+
+		"2 beginbfchar <0001> <0416> <0002> <D83DDE00> endbfchar 1 beginbfrange <0003> <0004> <0061> endbfrange endcmap"))
+	f.obj(7, "<< /Type /Font /Subtype /Type1 /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [65 /fi /eacute 66 /uni20AC] >> >>")
+	res := mustPDF(t, f.classic(8, "/Root 1 0 R"))
+	if res.Text != "## Page 1\nЖ😀a\nﬁﬁ€€\n\n" {
+		t.Fatalf("got %q", res.Text)
+	}
+}
+
+func TestPDFWithNoTextSaysSo(t *testing.T) {
+	res := mustPDF(t, simplePDF(t, "q 100 0 0 100 0 0 cm /Im0 Do Q BI /W 1 /H 1 ID \x00\x01 EI"))
+	if !strings.Contains(res.Text, "No text found") {
+		t.Fatalf("got %q", res.Text)
+	}
+}
+
+func TestPDFTruncatesWithThePageReached(t *testing.T) {
+	var pages []string
+	for i := 1; i <= 50; i++ {
+		pages = append(pages, fmt.Sprintf("BT /F1 12 Tf 0 0 Td (text of page %d which is somewhat long) Tj ET", i))
+	}
+	lim := DefaultLimits()
+	lim.MaxOutput = 200
+	res, err := extract(t, "p.pdf", simplePDF(t, pages...), lim)
+	if err != nil || !res.Truncated || !strings.HasPrefix(res.Reached, "page ") || !strings.Contains(res.Text, "Reached page") {
+		t.Fatalf("%q %v", res.Text, err)
+	}
+}
+
+func TestPDFPageTreeCyclesAndHugeCountsEndInOnePass(t *testing.T) {
+	f := newPDFFile(t)
+	f.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	f.obj(2, "<< /Type /Pages /Kids [3 0 R 2 0 R 4 0 R] /Count 1000000000 >>")
+	f.obj(3, "<< /Type /Pages /Kids [2 0 R 3 0 R 4 0 R] /Count 2 >>")
+	f.obj(4, "<< /Type /Page /Contents 5 0 R /Resources << /Font << /F1 << /Subtype /Type1 >> >> >> >>")
+	f.stream(5, "", []byte("BT /F1 9 Tf (once) Tj ET"))
+	if res := mustPDF(t, f.classic(6, "/Root 1 0 R")); res.Text != "## Page 1\nonce\n\n" {
+		t.Fatalf("got %q", res.Text)
+	}
+}
+
+func TestPDFReadStopsWithTheContext(t *testing.T) {
+	data := simplePDF(t, helloContent)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := Extract(ctx, "a.pdf", bytes.NewReader(data), int64(len(data)), DefaultLimits()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestPDFTextOfObjectStreamsAndDamagedFiles(t *testing.T) {
+	if res := mustPDF(t, objStmPDF(t)); res.Text != "## Page 1\nHello (PDF) World\nsecond line\n\n" {
+		t.Fatalf("object streams: %q", res.Text)
+	}
+	data := simplePDF(t, helloContent)
+	broken := bytes.Replace(data, []byte("startxref"), []byte("startxxxx"), 1)
+	if res := mustPDF(t, broken); res.Text != "## Page 1\nHello (PDF) World\nsecond line\n\n" {
+		t.Fatalf("damaged: %q", res.Text)
+	}
+}
+
+func TestPDFRefusalsAndLimits(t *testing.T) {
+	if _, err := extract(t, "a.pdf", []byte("not a pdf at all"), DefaultLimits()); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("not a pdf: %v", err)
+	}
+	lim := DefaultLimits()
+	lim.MaxInput = 100
+	if _, err := extract(t, "a.pdf", simplePDF(t, helloContent), lim); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("size: %v", err)
+	}
+	f := newPDFFile(t)
+	f.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	f.obj(2, "<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 >>")
+	f.obj(3, "<< /Type /Page /Contents 4 0 R >>")
+	zeros := bytes.Repeat([]byte("BT ET "), 1<<20)
+	var big bytes.Buffer
+	zw := zlib.NewWriter(&big)
+	for i := 0; i < 200; i++ {
+		if _, err := zw.Write(zeros); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.stream(4, "/Filter /FlateDecode", big.Bytes())
+	start := time.Now()
+	res := mustPDF(t, f.classic(5, "/Root 1 0 R"))
+	if !res.Truncated || !strings.Contains(res.Text, "the size limit for reading this file") || time.Since(start) > 30*time.Second {
+		t.Fatalf("%q after %v", res.Text, time.Since(start))
 	}
 }

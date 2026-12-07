@@ -21,6 +21,7 @@ const (
 	FormatDOCX = "docx"
 	FormatXLSX = "xlsx"
 	FormatPPTX = "pptx"
+	FormatPDF  = "pdf"
 )
 
 type Limits struct {
@@ -62,6 +63,8 @@ func Format(name string) string {
 		return FormatXLSX
 	case ".pptx":
 		return FormatPPTX
+	case ".pdf":
+		return FormatPDF
 	}
 	return ""
 }
@@ -77,8 +80,11 @@ func Extract(ctx context.Context, name string, r io.ReaderAt, size int64, lim Li
 		return Result{}, fmt.Errorf("%w: %d bytes, and at most %d are read", ErrTooLarge, size, lim.MaxInput)
 	}
 	s := &sink{max: lim.MaxOutput}
-	a, err := openArchive(ctx, r, size, lim)
-	if err == nil {
+	var a *archive
+	var err error
+	if format == FormatPDF {
+		err = readPDF(ctx, r, size, s, lim)
+	} else if a, err = openArchive(ctx, r, size, lim); err == nil {
 		switch format {
 		case FormatDOCX:
 			err = readDocx(a, s)

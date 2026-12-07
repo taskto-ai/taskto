@@ -47,11 +47,12 @@ Attached files (in the user's knowledge base):
 ```
 
 The agent opens a file with its knowledge-base tools. `read_doc` reads Markdown and UTF-8 text of
-up to 1 MiB, the text of Word (`.docx`), Excel (`.xlsx`) and PowerPoint (`.pptx`) files ([agent-tools.md](agent-tools.md#reading-office-files)), and a PNG,
+up to 1 MiB, the text of Word (`.docx`), Excel (`.xlsx`) and PowerPoint (`.pptx`) files and PDFs ([agent-tools.md](agent-tools.md#reading-office-files)), and a PNG,
 JPEG, GIF or WebP image of up to 5 MiB, which it returns as the image itself
 ([agent-tools.md](agent-tools.md#images-from-tools)); it refuses other binaries, large files, audio, video and
-archives. So a PDF, an older `.doc`, `.xls` or `.ppt`, or an archive is stored and listed
-(`list_docs`) and the agent can name it, but not open it: the paperclip's tooltip says so.
+archives. So an older `.doc`, `.xls` or `.ppt`, or an archive is stored and listed
+(`list_docs`) and the agent can name it, but not open it: the paperclip's tooltip says so. A scanned PDF
+opens, but has no text to read.
 
 ## Images the agent sees
 
