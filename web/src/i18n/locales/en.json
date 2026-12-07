@@ -4821,6 +4821,7 @@
       "pushTitle": "Push notifications on this device",
       "pushIntro": "Optional. When on, this device is told about a new notification even when taskto.ai isn't open. Nothing is sent to it until you turn this on.",
       "unsupported": "This browser can't receive push notifications here. Your notifications still appear in the inbox.",
+      "unavailable": "This browser's push service didn't answer, so push isn't available on this device right now. Your notifications still appear in the inbox. Reload the page to try again.",
       "iosInstall": "On iPhone and iPad, push notifications work only in the installed app. Add taskto.ai to your Home Screen (see About), open it from there and come back to this page. Your notifications appear in the inbox either way.",
       "denied": "Notifications are blocked for this site in your browser. To turn push on, allow notifications for this site in the browser's settings, then come back. Your notifications still appear in the inbox.",
       "dismissed": "You didn't answer the browser's question, so push is still off.",

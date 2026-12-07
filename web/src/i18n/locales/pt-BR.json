@@ -4863,6 +4863,7 @@
       "pushTitle": "Notificações push neste dispositivo",
       "pushIntro": "Opcional. Quando ativadas, este dispositivo é avisado de uma nova notificação mesmo com o taskto.ai fechado. Nada é enviado a ele até você ativar.",
       "unsupported": "Este navegador não consegue receber notificações push aqui. Suas notificações continuam aparecendo na caixa de entrada.",
+      "unavailable": "O serviço de push do navegador não respondeu, então o push não está disponível neste dispositivo agora. Suas notificações continuam aparecendo na caixa de entrada. Recarregue a página para tentar de novo.",
       "iosInstall": "No iPhone e no iPad, as notificações push só funcionam no app instalado. Adicione o taskto.ai à Tela de Início (veja Sobre), abra-o por lá e volte a esta página. Suas notificações aparecem na caixa de entrada de qualquer forma.",
       "denied": "As notificações estão bloqueadas para este site no seu navegador. Para ativar o push, permita notificações para este site nas configurações do navegador e volte aqui. Suas notificações continuam aparecendo na caixa de entrada.",
       "dismissed": "Você não respondeu à pergunta do navegador, então o push continua desativado.",
