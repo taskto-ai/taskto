@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
-import { resetInstallInfo } from '../pwa/install'
+import { listenForInstall, resetInstallInfo } from '../pwa/install'
 import { beginSession, endSession, SessionEnded } from '../session'
 import { NotificationsTab } from '../settings/NotificationsTab'
 import { Shell } from '../shell/Shell'
@@ -1638,6 +1638,36 @@ test.each([
     }
   },
 )
+
+test('an older lookup that times out after a newer one answered does not replace the newer state', async () => {
+  pushBrowser({ permission: 'granted' })
+  const registration = await navigator.serviceWorker.getRegistration()
+  vi.mocked(registration?.pushManager.getSubscription as () => Promise<unknown>).mockImplementationOnce(
+    () => new Promise<never>(() => {}),
+  )
+  listenForInstall()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const calls = fakeFetch({})
+  try {
+    render(<NotificationsTab me={1} workspace={1} />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    await act(async () => {
+      window.dispatchEvent(new Event('appinstalled'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByRole('button', { name: /Turn on push/ })).toBeTruthy()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000)
+    })
+    expect(screen.queryByText(/push service didn't answer/)).toBeNull()
+    expect(screen.getByRole('button', { name: /Turn on push/ })).toBeTruthy()
+    expect(pushCalls(calls)).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 test('a push service that answers is shown at once, with no timer left running', async () => {
   pushBrowser({ permission: 'granted' })
