@@ -82,6 +82,27 @@ test('a text setting is edited, saved with one change, and the list comes from t
   expect(document.activeElement).toBe(within(rowOf('smtp_host')).getByRole('button', { name: /^Edit / }))
 })
 
+test('focus is on the Edit button in the same commit that closes the editor', async () => {
+  fakeFetch({
+    [get]: { body: { settings: [setting()] } },
+    [patch]: { body: { settings: [setting({ value: 'a.example', source: 'screen' })] } },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('SMTP server')
+  const row = edit('smtp_host')
+  typeInto(row, 'SMTP server', 'a.example')
+  let focusWhenTheNoteAppeared: Element | null | undefined
+  const watch = new MutationObserver(() => {
+    if (focusWhenTheNoteAppeared === undefined && screen.queryByText('Saved. It is in use now.'))
+      focusWhenTheNoteAppeared = document.activeElement
+  })
+  watch.observe(document.body, { childList: true, subtree: true })
+  fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
+  await screen.findByText('Saved. It is in use now.')
+  watch.disconnect()
+  expect(focusWhenTheNoteAppeared).toBe(within(rowOf('smtp_host')).getByRole('button', { name: /^Edit / }))
+})
+
 const shown = (name: string) => rowOf(name).querySelector('.server-setting-value')?.textContent
 
 test('the kind of each setting picks the control: number, size, choice, switch, text', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, api, type ServerSetting, type ServerSettings, serverSettingsPath } from '../api'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -123,7 +123,7 @@ function SettingRow({
   const [open, setOpen] = useState(false)
   const edit = useRef<HTMLButtonElement>(null)
   const wasOpen = useRef(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (wasOpen.current && !open) edit.current?.focus()
     wasOpen.current = open
   }, [open])
