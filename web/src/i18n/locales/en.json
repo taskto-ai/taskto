@@ -218,9 +218,9 @@
         "documentRoute": "Open the knowledge base"
       },
       "preview": {
-        "title": "Preview: nothing was saved",
-        "intro": "This action would set going:",
-        "none": "This action would set nothing going.",
+        "title": "Preview only: kept in this preview, not saved",
+        "intro": "This would also:",
+        "none": "Nothing else would happen.",
         "wouldFail": "It would fail for you: {error}"
       },
       "paymentLinkNoAmount": "Amount from the record"
@@ -306,7 +306,7 @@
       "newDraft": "A new draft is ready. You are still on the live release, and its buttons change real data; preview the draft when you are done here.",
       "notPublished": "This app isn’t published yet: it can be launched once someone who may publish it does.",
       "liveNote": "This is the live release. Its buttons change real data.",
-      "nothingUnpublished": "Nothing is unpublished: the draft is the live release, so this is the live app. Its buttons change real data."
+      "nothingUnpublished": "This is the live app, and it has no unpublished changes. Its buttons change real data."
     },
     "photos": {
       "label": "Photos",
@@ -386,6 +386,7 @@
       "privateNote": "Only you can see and use it. You can share it later by moving it to a shared space.",
       "sharedNote": "Everyone who can open that space may use it once it is published, and only someone with the publisher role in the app can publish it.",
       "noSharedSpaces": "You can’t change any shared space, so the app can only go in your private space.",
+      "noSharedSpaceAtAll": "It goes in your private space.",
       "inThisConversation": "The agent will build in this conversation.",
       "backToConversation": "Back to the conversation",
       "start": "Start building",
@@ -502,7 +503,9 @@
     "screen": {
       "deleteQuestion": "Delete this record?",
       "saved": "Saved.",
-      "deleted": "Deleted."
+      "deleted": "Deleted.",
+      "savedPreview": "Saved in the preview.",
+      "deletedPreview": "Deleted in the preview."
     },
     "explorer": {
       "back": "Back to the records",
@@ -687,7 +690,7 @@
       "title": "Start from a template",
       "intro": "A template is a ready-made app. Installing one makes a new app of your own in the space you choose, as a draft: nothing is live until you try it and publish it, and it comes with no data from anyone.",
       "use": "Use this template",
-      "useNamed": "Use the template {name}",
+      "useNamed": "Use this template: {name}",
       "install": "Install as a draft",
       "nameTaken": "This space already has an app named “{name}”. Installing makes a second one with the same name: give it another name if you want to tell them apart.",
       "why": {
@@ -1223,6 +1226,7 @@
   },
   "errors": {
     "http": "The server answered {status}.",
+    "network": "Can’t reach the server. We can’t confirm whether your change was saved. Check the page before you try again.",
     "internal": "Something went wrong on the server. Try again; if it keeps happening, the server's log says why.",
     "bad_request": "The server refused the request.",
     "audit_time_invalid": "A date in the filters is outside the years 1000 to 9999.",
@@ -2366,7 +2370,7 @@
         "search": "Search models",
         "noMatch": "No model matches.",
         "more": "Showing {shown} of {count}: search to narrow them down.",
-        "rest": "Conversations offer the models you tick.",
+        "rest": "Conversations offer the models you tick. With more than eight models in all, the endpoint's other listed models can be searched in the conversation's model menu.",
         "context": "{tokens} context"
       },
       "answered": "Answered",

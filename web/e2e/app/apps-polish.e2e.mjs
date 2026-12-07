@@ -149,7 +149,7 @@ scenario(
     await popup.close()
 
     await page.goto('/w/1/apps/templates')
-    await page.getByRole('button', { name: 'Use the template Expense tracker' }).waitFor()
+    await page.getByRole('button', { name: 'Use this template: Expense tracker' }).waitFor()
     await page.waitForTimeout(500)
     assert.deepEqual(
       logged.filter((line) => line.includes('MarkdownDirective')),
@@ -193,4 +193,50 @@ scenario(
     const { apps } = await api(context, 'GET', base)
     assert.equal(apps[0].live.number, 1)
   },
+)
+
+scenario(
+  "a record's summary in Records and history stays clear of its open chevron on a phone",
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const space = await privateSpace(context)
+    const base = `/api/workspaces/1/spaces/${space.id}`
+    const app = await api(context, 'POST', `${base}/app-templates/expense-tracker/install`, {})
+    await api(context, 'POST', `${base}/apps/${app.id}/publish`, { version: app.version, acknowledge: [] })
+    await page.goto(`/w/1/apps/${space.id}-${app.id}`)
+    await page.getByRole('button', { name: 'New expense' }).click()
+    await page.getByRole('textbox', { name: 'What was it for?' }).fill('Train to the client with the whole team')
+    await page.getByRole('spinbutton', { name: 'Amount' }).fill('42.5')
+    await page.getByLabel('Date', { exact: true }).fill('2026-12-05')
+    await page.getByRole('button', { name: 'Transport', exact: true }).click()
+    await page.getByRole('button', { name: 'Save expense' }).click()
+    await page.getByText('Saved.').first().waitFor()
+
+    await page.getByRole('button', { name: 'Records and history' }).click()
+    const open = page.getByRole('button', { name: /^Open record/ }).first()
+    await open.waitFor()
+    const chevron = await open.boundingBox()
+    const row = page.locator('.ui-explorer .ui-row').first()
+    const lines = await row.locator('.ui-row-detail').evaluate((detail) => {
+      const range = document.createRange()
+      const rights = []
+      for (const text of detail.querySelectorAll('*')) {
+        if (text.children.length > 0) continue
+        range.selectNodeContents(text)
+        for (const r of range.getClientRects()) rights.push({ top: r.top, bottom: r.bottom, right: r.right })
+      }
+      return rights
+    })
+    assert.ok(lines.length > 0, 'the summary has text')
+    for (const line of lines) {
+      const beside = line.bottom > chevron.y && line.top < chevron.y + chevron.height
+      assert.ok(
+        !beside || line.right <= chevron.x,
+        `a line of the summary reaches ${line.right}px, under the chevron that starts at ${chevron.x}px`,
+      )
+      assert.ok(line.right <= page.viewportSize().width, `a line of the summary leaves the screen at ${line.right}px`)
+    }
+  },
+  { viewport: { width: 390, height: 844 }, touch: true },
 )

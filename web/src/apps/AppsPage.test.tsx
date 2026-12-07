@@ -573,7 +573,7 @@ test('a launched app says it is live, and those who may review it can try the dr
   await waitFor(() => expect(shown(screen.getAllByText('Coffee'))).toHaveLength(1))
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
   await confirmDelete()
-  await screen.findByText('Preview: nothing was saved')
+  await screen.findByText('Preview only: kept in this preview, not saved')
   await screen.findByText('Fix Coffee')
   const sent = calls.filter((c) => c.method === 'POST')
   expect(sent.map((c) => c.path)).toEqual(Array(2).fill('/api/workspaces/1/spaces/2/apps/1/preview'))

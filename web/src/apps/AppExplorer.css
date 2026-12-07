@@ -92,7 +92,7 @@
   .ui-explorer-when {
     font: var(--type-small);
     color: var(--color-text-muted);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .ui-explorer-card-fields {

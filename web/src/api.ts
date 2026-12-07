@@ -23,6 +23,12 @@ export class ApiError extends Error {
   }
 }
 
+export class NetworkError extends TypeError {
+  constructor(readonly cause: unknown) {
+    super(cause instanceof Error ? cause.message : 'network error')
+  }
+}
+
 export const SESSION_LOST = 'taskto:session-lost'
 
 export const ACCESS_LOST = 'taskto:access-lost'
@@ -114,6 +120,8 @@ async function send(path: string, init: RequestInit) {
         : Object.keys(extra).length > 0
           ? { headers: extra }
           : {}),
+  }).catch((e: unknown) => {
+    throw e instanceof TypeError && !(e instanceof NetworkError) && !init.signal?.aborted ? new NetworkError(e) : e
   })
   return { res, extra, same, replaced, method }
 }
@@ -194,6 +202,7 @@ export function errorText(e: unknown, fieldLabels?: ReadonlyMap<string, string>)
     const said = (e.body as { error?: unknown } | undefined)?.error
     if (typeof said !== 'string') return t('errors.http', { status: String(e.status) })
   }
+  if (e instanceof NetworkError) return t('errors.network')
   return e instanceof Error ? e.message : String(e)
 }
 
