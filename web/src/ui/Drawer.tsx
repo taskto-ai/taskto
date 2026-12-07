@@ -56,8 +56,19 @@ function OpenDrawer({
   const attach = useCallback(
     (el: HTMLElement | null) => {
       ref.current = el
-      if (typeof sectionRef === 'function') return sectionRef(el)
+      if (typeof sectionRef === 'function') {
+        const cleanup = sectionRef(el)
+        return () => {
+          ref.current = null
+          if (typeof cleanup === 'function') cleanup()
+          else sectionRef(null)
+        }
+      }
       if (sectionRef) sectionRef.current = el
+      return () => {
+        ref.current = null
+        if (sectionRef) sectionRef.current = null
+      }
     },
     [sectionRef],
   )
