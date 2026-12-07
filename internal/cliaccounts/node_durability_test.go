@@ -403,6 +403,68 @@ func TestTwoReplaysStartOneReplacement(t *testing.T) {
 	}
 }
 
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func TestAReplayThatFindsTheReplacementBeforeItsStartIsSentDoesNotEndIt(t *testing.T) {
+	e, n, _, conv, id := lostSetup(t)
+	e.lose(id)
+	var once, answered sync.Once
+	absent := make(chan struct{})
+	n.mu.Lock()
+	n.tamper = func(rw http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodGet || !strings.HasPrefix(r.URL.Path, "/turns/r2-"+id) {
+			return false
+		}
+		sw := &statusWriter{ResponseWriter: rw}
+		n.handler.ServeHTTP(sw, r)
+		if sw.status == http.StatusNotFound {
+			answered.Do(func() { close(absent) })
+		}
+		return true
+	}
+	n.mu.Unlock()
+	secondDone := make(chan []cliworker.Event, 1)
+	e.svc.beforeNodeSend = func() {
+		once.Do(func() {
+			go func() {
+				_, events := e.replay(conv, id)
+				secondDone <- events
+			}()
+			select {
+			case <-absent:
+			case <-time.After(10 * time.Second):
+				t.Error("the computer never answered the second replay that the replacement is absent")
+			}
+		})
+	}
+	_, first := e.replay(conv, id)
+	second := <-secondDone
+	if len(n.starts()) != 1 || e.rows() != 2 {
+		t.Fatalf("starts = %d, rows = %d, first = %+v, second = %+v", len(n.starts()), e.rows(), lastEvent(first), lastEvent(second))
+	}
+	for _, events := range [][]cliworker.Event{first, second} {
+		if d := lastEvent(events); d.Status != cliworker.StatusOK {
+			t.Fatalf("done = %+v", d)
+		}
+	}
+}
+
 func TestAnotherUsersReplayFindsNoRow(t *testing.T) {
 	e, n, _, conv, id := lostSetup(t)
 	e.lose(id)
