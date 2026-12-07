@@ -65,9 +65,11 @@ func (s *Service) WatchSession(r *http.Request, every time.Duration) (context.Co
 	s.at("watch-session-looked-up")
 	w := &liveWatch{hash: hashToken(token), cancel: cancel}
 	s.live.add(u.ID, w)
+	var polling sync.WaitGroup
 	stop := func() {
 		s.live.remove(u.ID, w)
 		cancel()
+		polling.Wait()
 	}
 	if _, err := s.sessionUser(ctx, token); err != nil {
 		if !errors.Is(err, errNotFound) && ctx.Err() == nil {
@@ -76,7 +78,9 @@ func (s *Service) WatchSession(r *http.Request, every time.Duration) (context.Co
 		stop()
 		return ctx, stop
 	}
+	polling.Add(1)
 	go func() {
+		defer polling.Done()
 		t := time.NewTicker(every)
 		defer t.Stop()
 		for {
@@ -84,6 +88,7 @@ func (s *Service) WatchSession(r *http.Request, every time.Duration) (context.Co
 			case <-ctx.Done():
 				return
 			case <-t.C:
+				s.at("watch-session-checking")
 				if _, err := s.sessionUser(ctx, token); err != nil {
 					if errors.Is(err, errNotFound) {
 						cancel()

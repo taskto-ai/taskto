@@ -294,7 +294,15 @@ func (s *Service) live(a *auth.Service, w http.ResponseWriter, r *http.Request) 
 		locationError(w, r, err)
 		return
 	}
-	go s.endLiveOnComputer(ctx, end, user, liveRecheck)
+	watching := make(chan struct{})
+	go func() {
+		defer close(watching)
+		s.endLiveOnComputer(ctx, end, user, liveRecheck)
+	}()
+	defer func() {
+		end()
+		<-watching
+	}()
 	acct, err := s.acct(ctx, user)
 	if err != nil {
 		browserError(w, r, err)

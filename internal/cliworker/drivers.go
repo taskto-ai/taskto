@@ -35,12 +35,14 @@ func turnCommand(spec TurnSpec) command {
 		if spec.Model != "" {
 			args = append(args, "--model", spec.Model)
 		}
+		args = append(args, effortArgs(Claude, spec.Effort)...)
 		return command{args: args}
 	case Codex:
 		args := []string{"exec", "--json", "--skip-git-repo-check", "--dangerously-bypass-hook-trust"}
 		if spec.Model != "" {
 			args = append(args, "--model", spec.Model)
 		}
+		args = append(args, effortArgs(Codex, spec.Effort)...)
 		if spec.Resume {
 			args = append(args, "resume", spec.Session)
 		}

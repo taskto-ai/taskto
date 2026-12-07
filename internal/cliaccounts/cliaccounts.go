@@ -209,10 +209,11 @@ type Service struct {
 	reapCursor    int
 	reapEvery     time.Duration
 
-	beforeNodeSend   func()
-	beforeNodeAnswer func()
-	afterNodePage    func(done bool)
-	afterReread      func(done bool)
+	beforeNodeSend    func()
+	beforeServerStart func()
+	beforeNodeAnswer  func()
+	afterNodePage     func(done bool)
+	afterReread       func(done bool)
 }
 
 type watchKey struct {
@@ -302,7 +303,7 @@ func (s *Service) Providers() []providers.CLIProvider {
 			if m == "default" {
 				name = cli.Name() + " (its default model)"
 			}
-			p.Models = append(p.Models, providers.ModelChoice{ID: m, Name: name})
+			p.Models = append(p.Models, providers.ModelChoice{ID: m, Name: name, Effort: cli.SupportsEffort()})
 		}
 		out = append(out, p)
 	}

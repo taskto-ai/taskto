@@ -1,5 +1,6 @@
 import { type CliName, isCliName } from '../api'
 import { t } from '../i18n'
+import { type FileRef, parseRefs, typedText } from './attachmentFiles'
 import { type Changed, changeOf, checkChanged, isId } from './changes'
 
 export type LastCall = {
@@ -64,6 +65,7 @@ export type ChatMessage = {
   failed?: boolean
   pending?: boolean
   attached?: { conversation: number; title: string }[]
+  files?: FileRef[]
 }
 
 export type Transcript = {
@@ -203,10 +205,16 @@ function inputData(value: unknown): {
   author?: number
   text?: string
   attached?: { conversation: number; title: string }[]
+  files?: FileRef[]
 } {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
   const data = value as Record<string, unknown>
-  const parsed: { author?: number; text?: string; attached?: { conversation: number; title: string }[] } = {}
+  const parsed: {
+    author?: number
+    text?: string
+    attached?: { conversation: number; title: string }[]
+    files?: FileRef[]
+  } = {}
   if (isId(data.author)) parsed.author = data.author
   if (typeof data.text === 'string') parsed.text = data.text
   if (Array.isArray(data.attached)) {
@@ -218,6 +226,10 @@ function inputData(value: unknown): {
         : []
     })
     if (attached.length) parsed.attached = attached
+  }
+  if (Array.isArray(data.files)) {
+    const files = parseRefs(JSON.stringify(data.files))
+    if (files.length) parsed.files = files
   }
   return parsed
 }
@@ -293,6 +305,10 @@ export function transcript(view: ConversationView | null | undefined): Transcrip
         if (data.text !== undefined) m.text = data.text
         if (data.author !== undefined) m.author = data.author
         if (data.attached !== undefined) m.attached = data.attached
+        if (data.files !== undefined) {
+          m.files = data.files
+          if (data.text === undefined) m.text = typedText(m.text)
+        }
       }
       if (m) messages.push(m)
     })

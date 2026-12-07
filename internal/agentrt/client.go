@@ -36,6 +36,7 @@ type Input struct {
 	AdmissionProof string      `json:"admissionProof,omitempty"`
 	Capability     string      `json:"capability,omitempty"`
 	Language       string      `json:"language"`
+	Effort         string      `json:"effort"`
 	Skills         string      `json:"skills"`
 	Entry          *InputEntry `json:"entry,omitempty"`
 
@@ -238,18 +239,30 @@ func (c *Client) SubmitWithProof(ctx context.Context, conversation int64, in Inp
 	return out, err
 }
 
-func (c *Client) Continue(ctx context.Context, conversation int64, attempt string, revision int64, model ModelRef, afterEntry int64) (int64, ModelRef, error) {
+type ContinueOption func(*ContinueBody)
+
+func WithEffort(effort string) ContinueOption {
+	return func(b *ContinueBody) { b.Effort = &effort }
+}
+
+type ContinueBody struct {
+	Model          ModelRef `json:"model"`
+	AfterEntry     int64    `json:"afterEntry"`
+	ExpectRevision int64    `json:"expectRevision"`
+	AdmitBy        int64    `json:"admitBy,omitempty"`
+	AttemptID      string   `json:"attemptId"`
+	Effort         *string  `json:"effort,omitempty"`
+}
+
+func (c *Client) Continue(ctx context.Context, conversation int64, attempt string, revision int64, model ModelRef, afterEntry int64, opts ...ContinueOption) (int64, ModelRef, error) {
 	var out struct {
 		SubmissionID int64    `json:"submissionId"`
 		Model        ModelRef `json:"model"`
 	}
-	in := struct {
-		Model          ModelRef `json:"model"`
-		AfterEntry     int64    `json:"afterEntry"`
-		ExpectRevision int64    `json:"expectRevision"`
-		AdmitBy        int64    `json:"admitBy,omitempty"`
-		AttemptID      string   `json:"attemptId"`
-	}{model, afterEntry, revision, admitBy(ctx), attempt}
+	in := ContinueBody{Model: model, AfterEntry: afterEntry, ExpectRevision: revision, AdmitBy: admitBy(ctx), AttemptID: attempt}
+	for _, opt := range opts {
+		opt(&in)
+	}
 	err := c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/continue", in, &out)
 	return out.SubmissionID, out.Model, err
 }

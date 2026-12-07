@@ -232,6 +232,8 @@ export const continueConversation = (base: string, body: ContinueRequest) =>
 
 export const continueModels = (base: string) => api<ContinueModels>(`${base}/continue-models`)
 
+export type Effort = 'low' | 'medium' | 'high'
+
 export type Conversation = {
   id: number
   workspace_id: number
@@ -240,6 +242,7 @@ export type Conversation = {
   created_at: string
   updated_at: string
   cli_permissions?: 'ask' | 'allow_all'
+  effort?: Effort | null
   origin: { kind: 'app' | 'routine'; space_id?: number; app_id?: number; routine_id?: number } | null
   role: 'owner' | 'viewer' | 'participant'
   owner: { id: number; name: string }
@@ -861,7 +864,14 @@ export type Session = {
   current: boolean
 }
 
-export type Model = { id: string; name?: string; context_window?: number; max_tokens?: number; reasoning?: boolean }
+export type Model = {
+  id: string
+  name?: string
+  context_window?: number
+  max_tokens?: number
+  reasoning?: boolean
+  effort?: boolean
+}
 
 export type ProviderAccount = {
   id: number

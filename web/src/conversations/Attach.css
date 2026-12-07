@@ -1,0 +1,107 @@
+@layer screens {
+  .ui-chat-attach-button[aria-disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .ui-chat-box[data-dropping] {
+    border-style: dashed;
+    border-color: var(--color-focus);
+    background: var(--color-hover);
+  }
+
+  .ui-chat-attach {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .ui-chat-attach-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ui-chat-attach-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    min-inline-size: 0;
+    padding-inline-start: var(--space-2);
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-sunken);
+    font: var(--type-small);
+  }
+
+  .ui-chat-attach-item[data-status="failed"] {
+    border-color: var(--color-danger);
+  }
+
+  .ui-chat-attach-state {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--color-text-soft);
+  }
+
+  .ui-chat-attach-item[data-status="failed"] .ui-chat-attach-state {
+    color: var(--color-danger);
+  }
+
+  .ui-chat-attach-name {
+    min-inline-size: 0;
+    max-inline-size: 16rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ui-chat-attach-error {
+    flex-basis: 100%;
+    padding-inline-end: var(--space-2);
+    padding-block-end: var(--space-1);
+    color: var(--color-danger);
+    overflow-wrap: anywhere;
+  }
+
+  .ui-chat-attach-sent {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ui-chat-attach-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    max-inline-size: 100%;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--color-hover);
+    color: var(--color-link);
+    font: var(--type-small);
+  }
+
+  .ui-chat-attach-chip-name {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 40rem) {
+    .ui-chat-attach-list {
+      display: grid;
+    }
+
+    .ui-chat-attach-name {
+      flex: 1 1 0;
+      max-inline-size: none;
+    }
+  }
+}

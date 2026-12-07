@@ -371,7 +371,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_no_model` | 409 | The conversation has no model: choose one. |
 | `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner and the people it lets post (participants) can send to it or stop it. Only the owner can add a note, continue it or list its continue models, rename or archive it, change its model (a message that names a model included), answer its permission questions or share it, and a reader or participant can only remove themself. |
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
-| `conversation_private_attachments` | 409 | The conversation contains an attached private transcript and cannot be shared. |
+| `conversation_private_attachments` | 409 | The conversation contains an attached private transcript or attached files and cannot be shared. |
+| `conversation_files_shared` | 409 | A message with `attachments` was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
+| `conversation_file_invalid` | 400 | An entry of `attachments` is not an existing file under `attachments/` in the caller's own private space, is repeated, is longer than 1024 bytes or holds a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
 | `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
 | `conversation_shared_tools` | 403 | The agent's tool call for a conversation that has participants: taskto's tools, the browser's and the CLI turns are off in it (the tool's error says so). |
 | `conversation_members_limit` | 409 | A conversation is shared with at most `max` people. |
@@ -6111,6 +6113,13 @@ listed one its `context_window` when the endpoint gives one; the conversation's 
 them. The menu lists the ticked models, and only a search also lists the `listed` ones, marked as
 coming from the endpoint (at most 50 per account at a time, with a count of the rest). A person
 gets the `listed` models of the accounts they may use only: the workspace's accounts and their own.
+A model carries `effort` (true) when the conversation's effort setting means something for it,
+and no key otherwise: a model of an account or of the operator's providers that states
+`reasoning` while its provider's `compat` sets `supportsReasoningEffort` to `true`, and the models
+of the Claude Code and Codex CLI workers. The scripted offline model never carries it: it does not
+reason. The Grok Build and OpenCode
+CLI workers have no effort control at their pinned versions, so their models never carry it.
+The conversation's chat box shows its effort chip only for such a model.
 
 ```json
 {"providers": [
@@ -7732,6 +7741,19 @@ A conversation as the API shows it:
 - `cli_permissions`: on a CLI worker, `ask` (the default: the CLI asks the owner before it
   runs a command, edits a file or fetches a page) or `allow_all` (nothing asks). See
   [Permission questions](#permission-questions) and [agent-safety.md](agent-safety.md).
+- `effort`: how hard a model that reasons thinks in this conversation, `"low"`, `"medium"` or
+  `"high"`, or `null` (the default: the engine's own). The owner sets it, like the model, and it
+  applies from the next turn; it is read when a message is admitted, so a change made after that
+  affects only the turn after. One limit of that: a CLI worker reads it again when its CLI is
+  started, which is also when an account switch carries a reply on to another account, so a
+  change made in between reaches the rest of that reply. In the agent runtime a reply keeps the
+  level it started with: a message sent while it runs carries the new level, which the runtime
+  holds and applies when that reply has answered, before the next one starts (a reply that failed or was stopped leaves it for the next message sent while idle). It is a model
+  setting, not a permission: it changes nothing a CLI may run, writes no audit event, and is
+  never put in a CLI's environment. For the agent
+  runtime it is the reasoning effort sent to a provider that accepts one; for Claude Code it is
+  the CLI's `--effort` and for Codex `-c model_reasoning_effort`, on a local, a container and a
+  paired computer's turn alike. A CLI with no such control (Grok Build, OpenCode) ignores it.
 - `id` is the server's, not the agent runtime's (which the API never shows): a board card
   links a conversation by this `id`, as a string, and only its owner can add the link
   ([Cards](#cards)).
@@ -7795,8 +7817,11 @@ The conversation.
 Renames, archives or unarchives: `{"title": "New title"}`, `{"archived": true}`,
 `{"archived": false}`, or several at once. `{"cli_permissions": "allow_all"}` lets a CLI act
 without asking in this conversation, from its next turn, and `"ask"` turns the questions
-back on. Archiving an archived conversation keeps its first `archived_at`. `200` with the
-conversation; `400` for an empty body, a bad title or a bad `cli_permissions`.
+back on. `{"effort": "high"}` (`"low"`, `"medium"` or `"high"`) sets the conversation's effort and
+`{"effort": "default"}` clears it back to the engine's own. Only the owner may change any of
+these: a viewer or participant gets `403 conversation_read_only`. Archiving an archived
+conversation keeps its first `archived_at`. `200` with the conversation; `400` for an empty body,
+a bad title, a bad `cli_permissions` or a bad `effort`.
 
 ### Sharing a conversation
 
@@ -7899,7 +7924,17 @@ without `allow`.
 
 Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", "browser_locale": "pt-BR"}`.
 
-- `content`: not empty.
+- `content`: not empty, unless `attachments` is given.
+- `attachments`: optional, `[{"space": 7, "path": "attachments/2026-12-06/report.pdf"}]`, up to 10
+  files that are in the knowledge base of the caller's own private space ([chat-attachments.md](chat-attachments.md)).
+  Only the conversation's owner may send them (`403 conversation_read_only` for anyone else), and
+  only while nobody else can read the conversation (`409 conversation_files_shared`). Each file is
+  checked when the message is sent: it must exist now, under `attachments/`, in a space the caller
+  owns as their private space of this workspace (`400 conversation_file_invalid` otherwise, and
+  nothing is sent). The files are kept in the entry's data as `files`, and the agent's copy of the
+  message ends with a line `Attached files (in the user's knowledge base):` and a line
+  `- <path> (space_id <id>)` for each. Text typed by hand in that form is only text. A conversation
+  with an entry that has `files` can't be shared (`409 conversation_private_attachments`).
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the
@@ -7926,6 +7961,18 @@ the message again or duplicating existing notifications. The web app offers the 
 members in its mention menu and displays their current names. A person who has left or been deleted
 is shown as a former member; the token remains in the agent runtime history. The skipped-recipient
 notice does not reveal names unavailable to the sender.
+
+The chat box has one `@` menu for people, agents, documents and the person's other conversations
+(an `@` at the start of the text or after whitespace, up to the caret; never in a note). Each
+choice writes a token that exists for it: a person, `@[Name](user:ID)`; an agent (only offered for
+an `@` at the very start), the agent token below; a conversation, a Markdown link to its page,
+`[Title](/w/{workspace}/conversations/{id})`, which the message's conversation links read (the
+conversation being written in is never offered); a document, a Markdown link to its page,
+`[Title](/w/{workspace}/knowledge/{space}%3A{path})`, which the server does not parse: it is text
+the agent reads, carrying the space and path its `read_doc` takes, and reading the document still
+asks that agent's own access check. The menu lists documents and conversations only from `GET
+…/search` and `GET …/search/conversations` of the workspace, so it never offers what the person
+can't read.
 
 A message that starts with an agent token, `@[Codex](agent:<provider>/<model id>)` (the label
 is up to 100 characters with no brackets, backslash or line break; the token is followed by

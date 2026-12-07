@@ -68,6 +68,7 @@ type inputEntryData struct {
 		Conversation int64  `json:"conversation"`
 		Title        string `json:"title"`
 	} `json:"attached"`
+	Files []FileRef `json:"files"`
 }
 
 func newLinkEnv(t *testing.T) (linkEnv, *client) {

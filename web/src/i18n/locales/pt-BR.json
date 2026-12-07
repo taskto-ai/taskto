@@ -1430,7 +1430,9 @@
     "conversation_busy": "Esta conversa está trabalhando: tente de novo quando ela terminar.",
     "conversation_queued": "Há mensagens esperando nesta conversa: envie a próxima mensagem e elas serão respondidas primeiro, cada uma com a sua resposta, e depois a sua.",
     "conversation_rate_limited": "Você está enviando mensagens para esta conversa rápido demais. Tente de novo em alguns minutos.",
-    "conversation_private_attachments": "Esta conversa contém transcrições privadas anexadas e não pode ser compartilhada.",
+    "conversation_private_attachments": "Esta conversa contém transcrições privadas ou arquivos anexados e não pode ser compartilhada.",
+    "conversation_file_invalid": "Um arquivo anexado não é um dos seus arquivos em attachments, ou uma mensagem excede o limite de {max} arquivos.",
+    "conversation_files_shared": "Não é possível anexar arquivos a uma conversa que outras pessoas podem ler.",
     "conversation_shared_cli": "Uma conversa do Claude Code, Codex ou Grok não pode ser compartilhada para que outros escrevam nela: seus turnos usam o login do próprio dono. Escolha outro modelo antes.",
     "conversation_shared_tools": "As ferramentas ficam desligadas numa conversa em que outras pessoas podem escrever.",
     "conversation_moved": "Esta conversa mudou enquanto você escolhia: confira a resposta mais recente e tente de novo.",
@@ -4186,7 +4188,14 @@
     },
     "agentWorking": "O agente está trabalhando.",
     "agentReplied": "O agente respondeu.",
-    "mentionAgent": "Passar esta conversa a um agente",
+    "mentionMenu": "Mencionar uma pessoa, um agente, um documento ou uma conversa",
+    "mentionUntitled": "Conversa sem título",
+    "mentionGroup": {
+      "person": "Pessoas",
+      "agent": "Passar esta conversa a um agente",
+      "document": "Documentos",
+      "conversation": "Conversas"
+    },
     "attached": "Anexada: {title}",
     "attachedLabel": "Conversas anexadas a esta mensagem",
     "linkSkipped": {
@@ -4246,6 +4255,18 @@
       "label": "Deixar {cli} agir sem perguntar nesta conversa",
       "on": "Ele executa comandos, edita arquivos e abre páginas sem perguntar. Uma mudança vale a partir da próxima mensagem."
     },
+    "effort": {
+      "label": "Esforço",
+      "unset": "Esforço",
+      "low": "Esforço baixo",
+      "medium": "Esforço médio",
+      "high": "Esforço alto",
+      "optionDefault": "Padrão",
+      "optionLow": "Baixo",
+      "optionMedium": "Médio",
+      "optionHigh": "Alto",
+      "note": "Quanto o modelo pensa. Uma mudança vale a partir da próxima mensagem."
+    },
     "permissions": {
       "label": "Permissões",
       "ask": "Perguntar",
@@ -4286,6 +4307,21 @@
       "hint": "Uma nota fica nesta conversa, mas o agente nunca a vê.",
       "send": "Adicionar nota",
       "hidden": "Nota · o agente não vê isto"
+    },
+    "attach": {
+      "label": "Anexar arquivos. O agente abre arquivos de texto e Markdown; os outros ficam no seu espaço privado e o agente consegue listá-los.",
+      "ownerOnly": "Só o dono da conversa pode anexar arquivos.",
+      "shared": "Não é possível anexar arquivos a uma conversa que outras pessoas podem ler.",
+      "unavailable": "Não foi possível acessar o seu espaço privado, então não dá para anexar arquivos. Recarregue e tente de novo.",
+      "tooMany": "Uma mensagem aceita no máximo {max} arquivos.",
+      "nameTaken": "Não foi possível salvar {name}: já existem arquivos demais com esse nome hoje.",
+      "listLabel": "Arquivos para anexar",
+      "uploading": "Enviando {count}. O envio da mensagem espera terminar.",
+      "failed": "{count} não puderam ser enviados. Tente de novo ou remova para poder enviar.",
+      "ready": "Os arquivos estão prontos para enviar.",
+      "retry": "Tentar de novo",
+      "remove": "Remover {name}",
+      "sentLabel": "Arquivos anexados"
     },
     "composer": {
       "archived": "Esta conversa está arquivada.",

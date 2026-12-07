@@ -63,10 +63,11 @@ type fakeRuntime struct {
 	stallContinue bool
 	continueErr   error
 
-	lateContinue  bool
-	admitsOn      *agentrt.ModelRef
-	continueCalls int
-	landing       func() error
+	lateContinue    bool
+	admitsOn        *agentrt.ModelRef
+	continueCalls   int
+	continueEfforts []string
+	landing         func() error
 
 	enforceAdmitBy bool
 	noModel        map[int64]bool
@@ -205,7 +206,16 @@ type continueCall struct {
 	after int64
 }
 
-func (f *fakeRuntime) Continue(ctx context.Context, conv int64, attempt string, revision int64, model agentrt.ModelRef, after int64) (int64, agentrt.ModelRef, error) {
+func (f *fakeRuntime) Continue(ctx context.Context, conv int64, attempt string, revision int64, model agentrt.ModelRef, after int64, opts ...agentrt.ContinueOption) (int64, agentrt.ModelRef, error) {
+	var body agentrt.ContinueBody
+	for _, opt := range opts {
+		opt(&body)
+	}
+	if body.Effort != nil {
+		f.mu.Lock()
+		f.continueEfforts = append(f.continueEfforts, *body.Effort)
+		f.mu.Unlock()
+	}
 	if f.onContinue != nil {
 		f.onContinue()
 	}
@@ -1144,7 +1154,7 @@ func TestUpdateRechecksAccess(t *testing.T) {
 	conv := member.create(ws, nil)
 	owner.expect(http.StatusNoContent, http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/members/%d", ws, member.id), nil)
 	title := "renamed after leaving"
-	if _, err := e.svc.update(context.Background(), ws, member.id, conv.ID, &title, nil, nil); !errors.Is(err, errNotFound) {
+	if _, err := e.svc.update(context.Background(), ws, member.id, conv.ID, &title, nil, nil, nil); !errors.Is(err, errNotFound) {
 		t.Fatalf("update = %v, want errNotFound", err)
 	}
 	var got string

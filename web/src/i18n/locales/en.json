@@ -1419,7 +1419,9 @@
     "conversation_busy": "This conversation is working: try again when it has finished.",
     "conversation_queued": "Messages are waiting in this conversation: send your next message and they are answered first, each with its own reply, then yours.",
     "conversation_rate_limited": "You are sending messages to this conversation too fast. Try again in a few minutes.",
-    "conversation_private_attachments": "This conversation contains attached private transcripts and cannot be shared.",
+    "conversation_private_attachments": "This conversation contains attached private transcripts or files and cannot be shared.",
+    "conversation_file_invalid": "An attached file is not one of your files in attachments, or a message takes more than {max} files.",
+    "conversation_files_shared": "Files can't be attached to a conversation that other people can read.",
     "conversation_shared_cli": "A Claude Code, Codex or Grok conversation can't be shared for others to post in: its turns run with the owner's own login. Choose another model first.",
     "conversation_shared_tools": "Tools are off in a conversation that others can post in.",
     "conversation_moved": "This conversation changed while you were choosing: check its latest reply and try again.",
@@ -4155,7 +4157,14 @@
     },
     "agentWorking": "The agent is working.",
     "agentReplied": "The agent replied.",
-    "mentionAgent": "Hand this conversation to an agent",
+    "mentionMenu": "Mention a person, an agent, a document or a conversation",
+    "mentionUntitled": "Untitled conversation",
+    "mentionGroup": {
+      "person": "People",
+      "agent": "Hand this conversation to an agent",
+      "document": "Documents",
+      "conversation": "Conversations"
+    },
     "attached": "Attached: {title}",
     "attachedLabel": "Conversations attached to this message",
     "linkSkipped": {
@@ -4215,6 +4224,18 @@
       "label": "Let {cli} act without asking in this conversation",
       "on": "It runs commands, edits files and fetches pages without asking. A change applies from the next message."
     },
+    "effort": {
+      "label": "Effort",
+      "unset": "Effort",
+      "low": "Low effort",
+      "medium": "Medium effort",
+      "high": "High effort",
+      "optionDefault": "Default",
+      "optionLow": "Low",
+      "optionMedium": "Medium",
+      "optionHigh": "High",
+      "note": "How hard the model thinks. A change applies from the next message."
+    },
     "permissions": {
       "label": "Permissions",
       "ask": "Ask",
@@ -4253,6 +4274,21 @@
       "hint": "A note stays in this conversation but the agent never sees it.",
       "send": "Add note",
       "hidden": "Note · the agent doesn’t see this"
+    },
+    "attach": {
+      "label": "Attach files. The agent opens text and Markdown files; other files are saved in your private space and the agent can list them.",
+      "ownerOnly": "Only the conversation's owner can attach files.",
+      "shared": "Files can't be attached to a conversation that other people can read.",
+      "unavailable": "Your private space can't be reached, so files can't be attached. Reload and try again.",
+      "tooMany": "A message takes at most {max} files.",
+      "nameTaken": "{name} can't be saved: too many files with that name today.",
+      "listLabel": "Files to attach",
+      "uploading": "Uploading {count}. Sending waits until it is done.",
+      "failed": "{count} could not be uploaded. Retry or remove them to send.",
+      "ready": "The files are ready to send.",
+      "retry": "Retry",
+      "remove": "Remove {name}",
+      "sentLabel": "Attached files"
     },
     "composer": {
       "archived": "This conversation is archived.",

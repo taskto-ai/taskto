@@ -824,6 +824,7 @@ export type Conversation = {
   created_at: string
   updated_at: string
   cli_permissions: string
+  effort: string | null
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
@@ -843,6 +844,7 @@ export type ConversationListItem = {
   created_at: string
   updated_at: string
   cli_permissions: string
+  effort: string | null
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
@@ -1244,6 +1246,7 @@ export type ProvidersModelChoice = {
   name: string
   context_window?: number
   reasoning?: boolean
+  effort?: boolean
 }
 
 export type PublicFormList = {
