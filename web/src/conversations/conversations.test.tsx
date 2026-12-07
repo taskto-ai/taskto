@@ -155,7 +155,7 @@ test('shows the stream as it comes, and sends a message', async () => {
   const es = sources[0]
 
   act(() => es.open())
-  expect(screen.getByText('Live')).toBeTruthy()
+  expect(screen.queryByText('Live')).toBeNull()
   act(() => {
     for (const event of stream.slice(0, 6)) es.send(event)
   })
@@ -461,7 +461,7 @@ test('renames and archives the conversation', async () => {
     },
   })
   const pane = screen.getByLabelText('Conversation')
-  fireEvent.click(await screen.findByRole('button', { name: 'Rename' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Hello' }))
   const field = screen.getByLabelText('Title') as HTMLInputElement
   expect(field.value).toBe('Hello')
   fireEvent.change(field, { target: { value: 'Launch plan' } })
@@ -469,22 +469,25 @@ test('renames and archives the conversation', async () => {
   await waitFor(() => expect(pane.querySelector('h2')?.textContent).toBe('Launch plan'))
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ title: 'Launch plan' }])
 
-  fireEvent.click(screen.getByRole('button', { name: 'Rename' }))
-  expect(screen.getByRole('button', { name: 'Archive' })).toBeTruthy()
+  const titleButton = () => screen.getByRole('button', { name: 'Launch plan' })
+  fireEvent.click(titleButton())
   fireEvent.keyDown(screen.getByLabelText('Title'), { key: 'Escape' })
   expect(screen.queryByLabelText('Title')).toBeNull()
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename' })))
-  fireEvent.click(screen.getByRole('button', { name: 'Rename' }))
-  screen.getByRole('button', { name: 'Archive' }).focus()
+  await waitFor(() => expect(document.activeElement).toBe(titleButton()))
+  fireEvent.click(titleButton())
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByLabelText('Title')).toBeNull()
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename' })))
+  await waitFor(() => expect(document.activeElement).toBe(titleButton()))
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1)
 
-  fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
+  const menu = async (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name }))
+  }
+  await menu('Archive')
   expect(await screen.findByText('This conversation is archived.')).toBeTruthy()
   expect((screen.getByLabelText('Message') as HTMLTextAreaElement).disabled).toBe(true)
-  fireEvent.click(screen.getByRole('button', { name: 'Unarchive' }))
+  await menu('Unarchive')
   await waitFor(() => expect((screen.getByLabelText('Message') as HTMLTextAreaElement).disabled).toBe(false))
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
     { title: 'Launch plan' },

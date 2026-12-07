@@ -1,5 +1,5 @@
-import { type FormEvent, useRef, useState } from 'react'
-import { api, type Conversation, errorText } from '../api'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { api, type Conversation, errorText, type ModelRef } from '../api'
 import { useT } from '../i18n'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
@@ -9,6 +9,8 @@ import { Input } from '../ui/Input'
 import { MenuItem, MenuLink, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
+import { VisuallyHidden } from '../ui/VisuallyHidden'
+import type { ModelProvider } from './ModelPicker'
 import { ShareDialog } from './ShareDialog'
 import { conversationTitle } from './title'
 import type { StreamStatus } from './useConversationStream'
@@ -27,6 +29,12 @@ const STATUS_TONE = {
   gone: 'danger',
 } as const satisfies Record<StreamStatus, BadgeTone>
 
+export function modelLabel(providers: ModelProvider[] | undefined, model: ModelRef | undefined) {
+  if (!model) return undefined
+  const named = providers?.find((p) => p.provider === model.provider)?.models.find((m) => m.id === model.model_id)?.name
+  return named ?? model.model_id
+}
+
 export function ConversationHead({
   workspace,
   backHref,
@@ -41,6 +49,7 @@ export function ConversationHead({
   status,
   voiceOpen,
   onToggleVoice,
+  modelName,
 }: {
   workspace: number
   backHref: string
@@ -55,6 +64,7 @@ export function ConversationHead({
   status: StreamStatus
   voiceOpen: boolean
   onToggleVoice: () => void
+  modelName?: string
 }) {
   const t = useT()
   const archived = Boolean(conversation?.archived_at)
@@ -65,8 +75,23 @@ export function ConversationHead({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const renameButton = useRef<HTMLButtonElement>(null)
+  const saving = useRef(false)
+  const lastStatus = useRef(status)
+  const [recovered, setRecovered] = useState(false)
+  useEffect(() => {
+    setRecovered(status === 'live' && (lastStatus.current === 'reconnecting' || lastStatus.current === 'gone'))
+    lastStatus.current = status
+  }, [status])
+  const startEditing = () => {
+    if (!conversation) return
+    setTitle(conversation.title)
+    setError(null)
+    setEditing(true)
+  }
 
   const patch = async (body: { title?: string; archived?: boolean }) => {
+    if (saving.current) return
+    saving.current = true
     setBusy(true)
     setError(null)
     try {
@@ -76,6 +101,7 @@ export function ConversationHead({
     } catch (e) {
       setError(errorText(e))
     } finally {
+      saving.current = false
       setBusy(false)
     }
   }
@@ -126,7 +152,19 @@ export function ConversationHead({
         ) : (
           <Heading level={2} size="subsection" className="ui-chat-title">
             {conversation ? (
-              conversationTitle(conversation)
+              reader ? (
+                conversationTitle(conversation)
+              ) : (
+                <Button
+                  ref={renameButton}
+                  variant="ghost"
+                  className="ui-chat-title-button"
+                  title={t('conversations.rename')}
+                  onClick={startEditing}
+                >
+                  {conversationTitle(conversation)}
+                </Button>
+              )
             ) : failed ? (
               t('conversations.conversation')
             ) : (
@@ -134,42 +172,48 @@ export function ConversationHead({
             )}
           </Heading>
         )}
-        <Badge tone={STATUS_TONE[status]} dot className="ui-chat-status">
-          {t(STATUS_LABEL[status])}
-        </Badge>
-        {conversation && !reader && (
-          <span className="ui-chat-actions">
-            {!archived && (
-              <Button variant="ghost" size="sm" aria-pressed={voiceOpen} onClick={onToggleVoice}>
-                {t('conversations.voice.panel')}
-              </Button>
+        {!editing && (modelName || conversation?.origin) && (
+          <span className="ui-chat-chips">
+            {modelName && <Badge className="ui-chat-chip">{modelName}</Badge>}
+            {conversation?.origin && (
+              <Badge className="ui-chat-chip">{t(`conversations.origin.${conversation.origin.kind}`)}</Badge>
             )}
-            <Button variant="ghost" size="sm" onClick={() => setSharing(true)}>
-              {t('conversations.share.button')}
-            </Button>
-            {!editing && (
-              <IconButton
-                ref={renameButton}
-                icon="edit"
-                label={t('conversations.rename')}
-                onClick={() => {
-                  setTitle(conversation.title)
-                  setError(null)
-                  setEditing(true)
-                }}
-              />
-            )}
-            <IconButton
-              icon="archive"
-              label={archived ? t('conversations.unarchive') : t('conversations.archive')}
-              aria-pressed={archived}
-              disabled={busy}
-              onClick={() => patch({ archived: !archived })}
-            />
           </span>
         )}
-        {(showBuild || showBrowser) && (
+        <span className="ui-chat-status-slot" aria-live="polite">
+          {status !== 'live' ? (
+            <Badge tone={STATUS_TONE[status]} dot className="ui-chat-status">
+              {t(STATUS_LABEL[status])}
+            </Badge>
+          ) : recovered ? (
+            <VisuallyHidden>{t(STATUS_LABEL.live)}</VisuallyHidden>
+          ) : null}
+        </span>
+        {conversation && !reader && !editing && (
+          <span className="ui-chat-actions">
+            <IconButton icon="upload" label={t('conversations.share.button')} onClick={() => setSharing(true)} />
+            {!archived && (
+              <IconButton
+                icon="mic"
+                label={t('conversations.voice.panel')}
+                aria-pressed={voiceOpen}
+                onClick={onToggleVoice}
+              />
+            )}
+          </span>
+        )}
+        {(conversation && !reader) || showBuild || showBrowser ? (
           <MoreMenu>
+            {conversation && !reader && (
+              <MenuItem icon="edit" onSelect={startEditing}>
+                {t('conversations.rename')}
+              </MenuItem>
+            )}
+            {conversation && !reader && (
+              <MenuItem icon="archive" disabled={busy} onSelect={() => patch({ archived: !archived })}>
+                {archived ? t('conversations.unarchive') : t('conversations.archive')}
+              </MenuItem>
+            )}
             {showBuild && buildHref && (
               <MenuLink icon="apps" href={buildHref}>
                 {t('apps.builder.buildHere')}
@@ -181,7 +225,7 @@ export function ConversationHead({
               </MenuItem>
             )}
           </MoreMenu>
-        )}
+        ) : null}
       </div>
       {error && <Notice tone="danger">{error}</Notice>}
       {conversation && !reader && sharing && (

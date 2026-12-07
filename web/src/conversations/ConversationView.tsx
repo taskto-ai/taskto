@@ -25,7 +25,7 @@ import { ChatTranscript } from './ChatTranscript'
 import { CliPermissionsSwitch, CliQuestions, useCliQuestions } from './CliPermissions'
 import { Composer } from './Composer'
 import { ContinueBar } from './ContinueBar'
-import { ConversationHead } from './ConversationHead'
+import { ConversationHead, modelLabel } from './ConversationHead'
 import './Conversations.css'
 import { type History, useHistory } from './history'
 import { ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
@@ -245,6 +245,7 @@ export function ConversationView({
           status={status}
           voiceOpen={voiceOpen}
           onToggleVoice={() => setVoiceOpen((open) => !open)}
+          modelName={modelLabel(providers.data, model)}
         />
         <div className="ui-chat-notices">
           {voiceOpen && !readOnly && !archived && !unreadable && (
