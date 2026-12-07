@@ -533,6 +533,27 @@ test('switching workspace while the preview is held leaves the other workspaceâ€
   expect(only(calls, 'PATCH')).toEqual([])
 })
 
+test('leaving the screen while the preview is held sends no save even when the preview has nothing to ask', async () => {
+  let answer: (v: { body: unknown }) => void = () => {}
+  const calls = fakeFetch({
+    [get]: { body: { settings: [setting()] } },
+    [impact]: () =>
+      new Promise((done) => {
+        answer = done
+      }),
+    [patch]: { body: { settings: [] } },
+  })
+  const view = render(<ServerTab workspace={1} />)
+  await screen.findByText('Storage quota per private space')
+  const row = edit('storage_quota_user')
+  typeInto(row, 'Storage quota per private space', '20GiB')
+  save(row)
+  view.unmount()
+  await act(async () => answer(preview()))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(only(calls, 'PATCH')).toEqual([])
+})
+
 test('a setting that has no preview is saved without asking', async () => {
   const calls = fakeFetch({
     [get]: { body: { settings: [setting({ name: 'push_contact', value: '' })] } },
@@ -635,6 +656,7 @@ test('the grace preview says accounts that already wait keep their date', async 
   save(row)
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toContain('The new number applies to deletions asked for after the save.')
+  expect(dialog.textContent).not.toContain('The next cleanup removes these')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Shorten and save' }))
   await screen.findByText('Saved. It is in use now.')
   expect(only(calls, 'PATCH')).toEqual([

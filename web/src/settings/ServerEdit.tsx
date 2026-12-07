@@ -198,7 +198,7 @@ export function SettingEditor({
           }
           setBusy(false)
           onBusy(false)
-          if (!mine()) return
+          if (!mine() || !mounted.current) return
           if (needsAsk(impact)) {
             const removes = shortens(impact)
             const yes = await confirm({
