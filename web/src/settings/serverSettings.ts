@@ -135,12 +135,21 @@ export const ignoredTogether = (name: string): string => (name.startsWith('smtp_
 
 export const PHRASE = 'allow private network'
 
-export const NEEDS_PREVIEW: readonly string[] = [
-  'trusted_proxies',
+export const NEEDS_PREVIEW: readonly string[] = ['trusted_proxies']
+
+export const IMPACT_PREVIEWED: readonly string[] = [
+  'storage_quota_workspace',
+  'storage_quota_user',
+  'kb_max_repo_size',
+  'kb_max_unversioned_size',
   'audit_retention',
   'app_deleted_retention',
   'account_deletion_days',
 ]
+
+export const RAISE_ONLY: readonly string[] = ['kb_large_file_size']
+
+export const STALE_CODE = 'server_setting_confirmation_required'
 
 export const REAUTH_CODES: ReadonlySet<string> = new Set([
   'current_password_required',
@@ -158,6 +167,8 @@ export const SAVE_REFUSALS = [
   'server_setting_pinned',
   'server_setting_invalid',
   'server_setting_confirmation',
+  STALE_CODE,
+  'quota_unavailable',
   'operator_only',
   'invalid_json',
   ...REAUTH_CODES,

@@ -5,7 +5,10 @@ import {
   errorText,
   type ServerSetting,
   type ServerSettings,
+  type ServerSettingsImpact,
   type ServerSettingsSave,
+  type SettingsReceipt,
+  serverSettingsImpactPath,
   serverSettingsPath,
 } from '../api'
 import { has, type Key, t as translate, useFormat, useT } from '../i18n'
@@ -19,7 +22,17 @@ import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
 import { useReauth } from './ComputersTab'
 import { Alert } from './parts'
-import { CHOICES, isSettingName, PHRASE, parseSize, REAUTH_CODES, valueKind } from './serverSettings'
+import { ImpactBody, labelOf, needsAsk, shortens } from './ServerImpact'
+import {
+  CHOICES,
+  IMPACT_PREVIEWED,
+  PHRASE,
+  parseSize,
+  RAISE_ONLY,
+  REAUTH_CODES,
+  STALE_CODE,
+  valueKind,
+} from './serverSettings'
 
 export function refusalText(e: unknown): string {
   if (e instanceof ApiError && (e.code === 'server_setting_invalid' || e.code === 'server_setting_confirmation')) {
@@ -31,12 +44,17 @@ export function refusalText(e: unknown): string {
 
 type Failure = { code?: string; text: string; setting?: string }
 
+const failureOf = (e: unknown): Failure => ({
+  code: e instanceof ApiError ? e.code : undefined,
+  text: refusalText(e),
+  setting: e instanceof ApiError && typeof e.params?.setting === 'string' ? e.params.setting : undefined,
+})
+
 const draftOf = (m: ServerSetting) => (m.secret ? '' : m.value)
 const changedIn = (m: ServerSetting, draft: string, opened: string) =>
   m.secret ? draft !== '' : draft !== opened && draft.trim() !== opened
 const clearable = (m: ServerSetting) => (m.secret ? m.value === 'set' : m.source === 'screen') || m.saved_ignored
-const nameOf = (t: ReturnType<typeof useT>, m: ServerSetting) =>
-  isSettingName(m.name) ? t(`settings.server.names.${m.name}`) : m.name
+const nameOf = (t: ReturnType<typeof useT>, m: ServerSetting) => labelOf(t, m.name)
 
 function Control({
   member: m,
@@ -65,7 +83,10 @@ function Control({
   const hint = [
     m.secret ? t('settings.server.secretHint') : null,
     kind === 'size' ? (parsed !== null ? f.bytes(parsed) : t('settings.server.sizeHint')) : null,
-    kind === 'days' ? t('settings.server.daysHint') : null,
+    kind === 'days'
+      ? t(m.name === 'account_deletion_days' ? 'settings.server.graceHint' : 'settings.server.daysHint')
+      : null,
+    RAISE_ONLY.includes(m.name) ? t('settings.server.raiseOnly') : null,
     m.restart_required ? t('settings.server.restart') : null,
   ]
     .filter(Boolean)
@@ -157,34 +178,69 @@ export function SettingEditor({
         })
         if (!yes || !mine() || !mounted.current) return
       }
-      const body: ServerSettingsSave = { changes }
-      if (guarded) {
-        const { password, code } = reauth.take()
-        body.password = password
-        if (code) body.code = code
-        if (phrase) body.confirm = phrase
-      }
-      setDrafts(Object.fromEntries(members.map((m) => [m.name, m.secret ? '' : (drafts[m.name] ?? '')])))
-      setBusy(true)
-      onBusy(true)
+      const previewed = changes.some((c) => IMPACT_PREVIEWED.includes(c.name))
+      let stale = false
       setFailure(null)
-      try {
-        const list = await api<ServerSettings>(serverSettingsPath(workspace), { method: 'PATCH', body })
-        if (mine() && mounted.current)
-          onSaved(
-            list,
-            list.settings.find((x) => x.name === s.name),
-          )
-      } catch (e) {
-        if (mine() && mounted.current) {
-          const code = e instanceof ApiError ? e.code : undefined
-          if (code === 'server_setting_confirmation' && e instanceof ApiError && e.params?.reason === 'phrase')
+      for (;;) {
+        let receipts: SettingsReceipt[] | undefined
+        if (previewed) {
+          setBusy(true)
+          onBusy(true)
+          let impact: ServerSettingsImpact
+          try {
+            impact = await api<ServerSettingsImpact>(serverSettingsImpactPath(workspace), {
+              method: 'POST',
+              body: { changes },
+            })
+          } catch (e) {
+            if (mine()) setFailure(failureOf(e))
+            return
+          }
+          setBusy(false)
+          onBusy(false)
+          if (!mine()) return
+          if (needsAsk(impact)) {
+            const removes = shortens(impact)
+            const yes = await confirm({
+              title: t(removes ? 'settings.server.impact.removeTitle' : 'settings.server.impact.overTitle'),
+              body: <ImpactBody impact={impact} stale={stale} />,
+              confirmLabel: t(removes ? 'settings.server.impact.removeConfirm' : 'settings.server.impact.overConfirm'),
+              tone: removes ? 'danger' : 'primary',
+            })
+            if (!yes || !mine()) return
+          }
+          if (shortens(impact)) receipts = impact.receipts
+        }
+        const body: ServerSettingsSave = { changes }
+        if (receipts) body.receipts = receipts
+        if (guarded) {
+          const { password, code } = reauth.take()
+          body.password = password
+          if (code) body.code = code
+          if (phrase) body.confirm = phrase
+        }
+        setDrafts(Object.fromEntries(members.map((m) => [m.name, m.secret ? '' : (drafts[m.name] ?? '')])))
+        setBusy(true)
+        onBusy(true)
+        try {
+          const list = await api<ServerSettings>(serverSettingsPath(workspace), { method: 'PATCH', body })
+          if (mine() && mounted.current)
+            onSaved(
+              list,
+              list.settings.find((x) => x.name === s.name),
+            )
+          return
+        } catch (e) {
+          if (!mine() || !mounted.current) return
+          if (previewed && e instanceof ApiError && e.code === STALE_CODE) {
+            stale = true
+            setFailure(failureOf(e))
+            continue
+          }
+          if (e instanceof ApiError && e.code === 'server_setting_confirmation' && e.params?.reason === 'phrase')
             setAskPhrase(true)
-          setFailure({
-            code,
-            text: refusalText(e),
-            setting: e instanceof ApiError && typeof e.params?.setting === 'string' ? e.params.setting : undefined,
-          })
+          setFailure(failureOf(e))
+          return
         }
       }
     } finally {
