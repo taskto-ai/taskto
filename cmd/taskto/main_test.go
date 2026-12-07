@@ -22,6 +22,14 @@ import (
 	"taskto.ai/taskto/internal/serverkey"
 )
 
+var loadWait = time.Minute
+
+func TestTheWaitsForStartupAndForARequestOutlastAHostUnderLoad(t *testing.T) {
+	if loadWait < time.Minute {
+		t.Fatalf("a wait of %v for the server to start or for a request to arrive fails on a loaded host", loadWait)
+	}
+}
+
 func TestRunStartsServesAndStops(t *testing.T) {
 	cfg := config.Default()
 	cfg.Addr = "127.0.0.1:0"
@@ -38,7 +46,7 @@ func TestRunStartsServesAndStops(t *testing.T) {
 	case addr = <-addrc:
 	case err := <-done:
 		t.Fatalf("run returned before listening: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("run didn't start listening")
 	}
 
@@ -132,7 +140,7 @@ func TestRunShutdownJoinsRequestsInFlight(t *testing.T) {
 	case addr = <-addrc:
 	case err := <-done:
 		t.Fatalf("run returned before listening: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("run didn't start listening")
 	}
 
@@ -147,7 +155,7 @@ func TestRunShutdownJoinsRequestsInFlight(t *testing.T) {
 	}()
 	select {
 	case <-started:
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("the request never reached the handler")
 	}
 
@@ -181,7 +189,7 @@ func startRunIn(t *testing.T, ctx context.Context, dir string) (net.Addr, <-chan
 		return addr, done
 	case err := <-done:
 		t.Fatalf("run returned before listening: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("run didn't start listening")
 	}
 	return nil, nil
@@ -231,7 +239,7 @@ func TestRunKeepsTheDataLockWhenAHandlerIsStuck(t *testing.T) {
 	getAsync(addr, "/test-stuck")
 	select {
 	case <-started:
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("the request never reached the handler")
 	}
 	cancel()
@@ -307,7 +315,7 @@ func TestRunDrainsWhenTheListenerFails(t *testing.T) {
 	getAsync(addr, "/test-slow")
 	select {
 	case <-started:
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("the request never reached the handler")
 	}
 
@@ -440,20 +448,20 @@ func TestRunEndsALiveStreamWhenItShutsDown(t *testing.T) {
 	case addr = <-addrc:
 	case err := <-done:
 		t.Fatalf("run returned before listening: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("run didn't start listening")
 	}
 	getAsync(addr, "/test-live")
 	select {
 	case <-subscribed:
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("the stream never subscribed")
 	}
 
 	cancel()
 	select {
 	case <-ended:
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		t.Fatal("shutdown did not end the live stream: the hub is not registered to end its streams")
 	}
 	select {

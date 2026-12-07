@@ -130,7 +130,7 @@ func startRun(t *testing.T, cfg config.Config) (addr string, stop func() error) 
 	case err := <-done:
 		cancel()
 		t.Fatalf("run returned before listening: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		cancel()
 		t.Fatal("run didn't start listening")
 	}
