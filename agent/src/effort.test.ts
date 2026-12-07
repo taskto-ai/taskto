@@ -53,7 +53,7 @@ describe('writeEffort', () => {
       }, context)
     const level = async () => (await state()).level
     const write = (effort: Parameters<typeof writeEffort>[2]) =>
-      conversation.commit(async (tx) => writeEffort(tx, conversation.id, effort), context)
+      conversation.commit(async (tx) => writeEffort(tx, conversation.id, effort, false), context)
     return { harness, level, write, state, model: catalog.default }
   }
 

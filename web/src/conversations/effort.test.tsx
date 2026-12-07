@@ -66,6 +66,7 @@ function setup(
     [`GET ${other}/model`]: { body: current },
     [`PATCH ${base}`]: (call) => ({
       body: conversation(7, {
+        updated_at: '2026-12-06T10:00:05Z',
         effort:
           (call.body as { effort: string }).effort === 'default' ? null : (call.body as { effort: string }).effort,
       }),
@@ -251,4 +252,20 @@ test('a saved effort stays on the chip until the conversation read is newer than
   render(<EffortChip conversation={older} url={base} disabled={false} onChanged={() => {}} />)
   await pick('High')
   await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('High effort'))
+})
+
+test('a saved effort yields when another session replaces it in the same millisecond', async () => {
+  const save = deferred()
+  fakeFetch({ [`PATCH ${base}`]: () => save.promise })
+  const props = { url: base, disabled: false, onChanged: () => {} }
+  const before = conversation(7, { effort: null, updated_at: '2026-12-06T10:00:00.000Z' }) as unknown as Conversation
+  const { rerender } = render(<EffortChip conversation={before} {...props} />)
+  await pick('High')
+  const replaced = conversation(7, { effort: 'low', updated_at: '2026-12-06T10:05:00.123Z' }) as unknown as Conversation
+  rerender(<EffortChip conversation={replaced} {...props} />)
+  await act(async () => {
+    save.resolve({ body: conversation(7, { effort: 'high', updated_at: '2026-12-06T10:05:00.123Z' }) })
+    await new Promise((r) => setTimeout(r, 20))
+  })
+  expect(value(await chip())).toBe('Low effort')
 })

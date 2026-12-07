@@ -20,7 +20,7 @@ import {
 import { AdmissionProofs } from './admission.js'
 import { cliTools } from './cli.js'
 import { ContinueAttempts, ContinuePin, latestReplyEntryId, pinHolds, validAttemptId, withAttempt } from './continue.js'
-import { type Effort, validEffort, writeEffort } from './effort.js'
+import { type Effort, EffortExtension, replyRuns, validEffort, writeEffort } from './effort.js'
 import { InputError, type NoteInput, noteEntry, parseNote, type TasktoInputEntry, validInputEntry } from './input.js'
 import { Language, LanguageSection, validLanguage } from './language.js'
 import { Lifecycle } from './lifecycle.js'
@@ -73,6 +73,7 @@ const registry = createRegistry()
 if (testHooks.spikeTools) registry.install(SpikeTools)
 registry.install(LanguageSection)
 registry.install(SkillsSection)
+registry.install(EffortExtension)
 const toolsSocket = process.env.TASKTO_AGENT_TOOLS_SOCKET
 if (toolsSocket) {
   registry.install(tasktoTools(toolsSocket, { browser: process.env.TASKTO_AGENT_BROWSER === 'true' }))
@@ -398,6 +399,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         if (expected !== undefined) await requireRevision(tx, conv.id, expected)
         const existing =
           typeof body.requestId === 'string' ? await tx.submissionByRequest(conv.id, body.requestId) : undefined
+        const replyRunning = await replyRuns(tx, conv.id)
         submissionId = await conv.submit(tx, {
           type: 'input',
           content,
@@ -424,7 +426,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           const doc = await tx.doc(Skills, conv.id)
           if (doc.index !== skills) doc.index = skills
         }
-        if (effort !== undefined) await writeEffort(tx, conv.id, effort)
+        if (effort !== undefined) await writeEffort(tx, conv.id, effort, replyRunning)
         requireInTime(by)
       }, context)
       return send(res, 202, { submissionId, admissionProof })
@@ -474,7 +476,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
             at: Date.now(),
           })
           await writeModel(tx, conv.id, model)
-          if (effort !== undefined) await writeEffort(tx, conv.id, effort)
+          if (effort !== undefined) await writeEffort(tx, conv.id, effort, false)
           requireInTime(by)
           await testHooks.afterAdmitCheck?.()
         }, context)

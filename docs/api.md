@@ -7742,10 +7742,11 @@ A conversation as the API shows it:
 - `effort`: how hard a model that reasons thinks in this conversation, `"low"`, `"medium"` or
   `"high"`, or `null` (the default: the engine's own). The owner sets it, like the model, and it
   applies from the next turn; it is read when a message is admitted, so a change made after that
-  affects only the turn after. Two limits of that: a CLI worker reads it again when its CLI is
+  affects only the turn after. One limit of that: a CLI worker reads it again when its CLI is
   started, which is also when an account switch carries a reply on to another account, so a
-  change made in between reaches the rest of that reply; and in the agent runtime a message sent
-  while a reply is still running sets the level the running reply continues with. It is a model
+  change made in between reaches the rest of that reply. In the agent runtime a reply keeps the
+  level it started with: a message sent while it runs carries the new level, which the runtime
+  holds and applies when that reply has ended, before the next one starts. It is a model
   setting, not a permission: it changes nothing a CLI may run, writes no audit event, and is
   never put in a CLI's environment. For the agent
   runtime it is the reasoning effort sent to a provider that accepts one; for Claude Code it is

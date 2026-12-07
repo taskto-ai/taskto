@@ -39,7 +39,7 @@ export function EffortChip({
   }, [])
   if (useChanged(`${conversation.effort ?? ''}:${conversation.updated_at}`) && confirmed) setConfirmed(null)
 
-  const shown = confirmed && Date.parse(conversation.updated_at) <= confirmed.at ? confirmed : null
+  const shown = confirmed && Date.parse(conversation.updated_at) < confirmed.at ? confirmed : null
   const current = shown ? shown.value : (conversation.effort ?? null)
   const set = async (effort: Effort | null) => {
     if (busy || effort === current) return
