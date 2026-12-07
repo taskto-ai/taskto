@@ -1,12 +1,27 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, api, type ServerSetting, type ServerSettings, serverSettingsPath } from '../api'
-import { useFormat, useT } from '../i18n'
+import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
 import { Badge, type BadgeTone } from '../ui/Badge'
+import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Alert, Loading, Section, SettingsTab } from './parts'
-import { blankWord, groupOf, isSettingName, parseSize, SETTING_GROUPS, valueKind } from './serverSettings'
+import { SettingEditor } from './ServerEdit'
+import { ServerMailTest } from './ServerMailTest'
+import {
+  blankWord,
+  CHOICES,
+  COMPANIONS,
+  groupOf,
+  ignoredTogether,
+  isSettingName,
+  NEEDS_PREVIEW,
+  parseSize,
+  SETTING_GROUPS,
+  valueKind,
+} from './serverSettings'
 import './Server.css'
 
 const SOURCE_TONE: Record<string, BadgeTone> = { default: 'neutral', host: 'info', screen: 'success' }
@@ -23,10 +38,21 @@ function loadSettings(workspace: number): Promise<ServerSettings | 'forbidden'> 
   )
 }
 
+type Note = { name: string; restart: boolean }
+
 export function ServerTab({ workspace }: { workspace: number }) {
   const t = useT()
   const settings = useLoad(() => loadSettings(workspace), [workspace])
-  const list = settings.data === 'forbidden' ? undefined : settings.data?.settings
+  const [saved, setSaved] = useState<{ workspace: number; list: ServerSettings; count: number } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [note, setNote] = useState<Note | null>(null)
+  const fresh = saved?.workspace === workspace ? saved : null
+  const list = fresh ? fresh.list.settings : settings.data === 'forbidden' ? undefined : settings.data?.settings
+  const onSaved = (answer: ServerSettings, item: ServerSetting | undefined) => {
+    setSaved((was) => ({ workspace, list: answer, count: (was?.count ?? 0) + 1 }))
+    setNote(item ? { name: item.name, restart: item.pending_restart } : null)
+  }
+  const hasHost = list?.some((s) => s.name === 'smtp_host' && s.value !== '') ?? false
   return (
     <SettingsTab title={t('settings.server.title')} help={t('settings.server.intro')}>
       <Alert error={settings.error} />
@@ -41,10 +67,32 @@ export function ServerTab({ workspace }: { workspace: number }) {
               <Panel>
                 <ul className="server-settings">
                   {rows.map((s) => (
-                    <SettingRow key={s.name} setting={s} />
+                    <SettingRow
+                      key={s.name}
+                      setting={s}
+                      companions={(COMPANIONS[s.name] ?? [])
+                        .map((name) => list.find((x) => x.name === name))
+                        .filter((x): x is ServerSetting => x?.editable === true)}
+                      ignoredWith={list.filter(
+                        (x) =>
+                          ignoredTogether(x.name) === ignoredTogether(s.name) &&
+                          x.name !== s.name &&
+                          x.saved_ignored &&
+                          x.editable &&
+                          !(COMPANIONS[s.name] ?? []).includes(x.name),
+                      )}
+                      workspace={workspace}
+                      locked={saving}
+                      note={note?.name === s.name ? note : null}
+                      onBusy={setSaving}
+                      onSaved={onSaved}
+                    />
                   ))}
                 </ul>
               </Panel>
+              {group === 'email' && (
+                <ServerMailTest key={fresh?.count ?? 0} workspace={workspace} configured={hasHost} />
+              )}
             </Section>
           )
         })}
@@ -52,30 +100,87 @@ export function ServerTab({ workspace }: { workspace: number }) {
   )
 }
 
-function SettingRow({ setting: s }: { setting: ServerSetting }) {
+function SettingRow({
+  setting: s,
+  companions,
+  ignoredWith,
+  workspace,
+  locked,
+  note,
+  onBusy,
+  onSaved,
+}: {
+  setting: ServerSetting
+  companions: ServerSetting[]
+  ignoredWith: ServerSetting[]
+  workspace: number
+  locked: boolean
+  note: Note | null
+  onBusy: (busy: boolean) => void
+  onSaved: (list: ServerSettings, saved: ServerSetting | undefined) => void
+}) {
   const t = useT()
+  const [open, setOpen] = useState(false)
+  const edit = useRef<HTMLButtonElement>(null)
+  const wasOpen = useRef(false)
+  useLayoutEffect(() => {
+    if (wasOpen.current && !open) edit.current?.focus()
+    wasOpen.current = open
+  }, [open])
+  const label = isSettingName(s.name) ? t(`settings.server.names.${s.name}`) : s.name
   return (
     <li className="server-setting">
       <div className="server-setting-name">
-        <span className="server-setting-label">
-          {isSettingName(s.name) ? t(`settings.server.names.${s.name}`) : s.name}
-        </span>
+        <span className="server-setting-label">{label}</span>
         <code className="server-setting-key">{s.name}</code>
       </div>
       <div className="server-setting-value">
-        <Value setting={s} />
+        {open ? (
+          <SettingEditor
+            setting={s}
+            companions={companions}
+            ignoredWith={ignoredWith}
+            workspace={workspace}
+            locked={locked}
+            onBusy={onBusy}
+            onCancel={() => setOpen(false)}
+            onSaved={(list, item) => {
+              setOpen(false)
+              onSaved(list, item)
+            }}
+          />
+        ) : (
+          <Value setting={s} />
+        )}
       </div>
       <div className="server-setting-meta">
         <Badge tone={SOURCE_TONE[s.source] ?? 'neutral'} className="server-setting-source">
           {sourceText(t, s)}
         </Badge>
-        <span className="settings-muted">
-          {t(s.editable ? 'settings.server.editable' : 'settings.server.readOnly')}
-        </span>
+        {s.editable && !NEEDS_PREVIEW.includes(s.name) ? (
+          !open && (
+            <Button
+              ref={edit}
+              size="sm"
+              disabled={locked}
+              aria-label={t('settings.server.editSetting', { name: label })}
+              onClick={() => setOpen(true)}
+            >
+              {t('settings.server.edit')}
+            </Button>
+          )
+        ) : (
+          <span className="settings-muted">{t('settings.server.readOnly')}</span>
+        )}
         {s.restart_required && <span className="settings-muted">{t('settings.server.restart')}</span>}
         {s.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
         {s.saved_ignored && <Badge tone="warning">{t('settings.server.ignored')}</Badge>}
       </div>
+      {note && (
+        <div className="server-setting-note">
+          <Notice tone="success">{t(note.restart ? 'settings.server.savedRestart' : 'settings.server.saved')}</Notice>
+        </div>
+      )}
     </li>
   )
 }
@@ -110,6 +215,8 @@ function Value({ setting: s }: { setting: ServerSetting }) {
     if (/^\d+$/.test(s.value))
       return <>{f.number(Number(s.value), { style: 'unit', unit: 'day', unitDisplay: 'long' })}</>
   }
+  if (kind === 'choice' && CHOICES[s.name]?.includes(s.value))
+    return <>{t(`settings.server.choice.${s.value}` as Key)}</>
   if (kind === 'switch' && (s.value === 'true' || s.value === 'false')) {
     return <>{t(s.value === 'true' ? 'settings.server.value.on' : 'settings.server.value.off')}</>
   }

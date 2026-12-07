@@ -1536,7 +1536,7 @@
     "mail_not_configured": "O envio de e-mail não está configurado. Quem administra o servidor define o servidor SMTP (docs/install.md, Email).",
     "mail_connect_failed": "O servidor SMTP em {host} não respondeu. Confira o endereço, a porta e a rede do servidor.",
     "mail_tls_failed": "Não foi possível proteger a conexão com o servidor SMTP: o certificado dele não é confiável, ou ele não oferece STARTTLS.",
-    "mail_auth_failed": "O servidor SMTP recusou o login. Confira o usuário e o arquivo da senha.",
+    "mail_auth_failed": "O servidor SMTP recusou o login. Confira o usuário e a senha.",
     "mail_rejected": "O servidor SMTP recusou a mensagem (resposta {smtp_code}). O log do servidor tem a resposta dele.",
     "mail_failed": "Não foi possível enviar a mensagem. O log do servidor diz por quê.",
     "mail_test_rate_limited": "Você enviou um e-mail de teste há pouco, ou o servidor está ocupado enviando outros. Aguarde um pouco e tente de novo.",
@@ -1793,7 +1793,23 @@
     "nodes_disabled": "A conta deste computador está desativada ou sendo excluída, então o servidor recusa a conexão dele por enquanto.",
     "node_no_workspaces": "Este computador ainda não atende nenhum espaço de trabalho, então o servidor recusa a conexão dele até que um seja escolhido.",
     "node_not_found": "Esse computador não é um dos seus, ou não está mais pareado.",
-    "node_workspace_removed": "Este computador não atende mais este espaço de trabalho."
+    "node_workspace_removed": "Este computador não atende mais este espaço de trabalho.",
+    "server_setting_invalid_reason": {
+      "rejected": "Esse valor não é válido para esta configuração. Nada foi salvo.",
+      "combination": "Estas configurações não funcionam juntas: por exemplo, um servidor SMTP precisa de um remetente, e o usuário vai com a senha. Nada foi salvo.",
+      "duplicate": "A mesma configuração foi enviada duas vezes. Nada foi salvo.",
+      "nul": "O valor tem um caractere que não pode ser salvo.",
+      "control": "O valor tem uma quebra de linha ou outro caractere de controle.",
+      "too_long": "O valor é longo demais.",
+      "secret_unusable": "Uma senha não pode ser vazia, longa demais nem ter quebra de linha.",
+      "too_big": "Esse tamanho passa do maior que o servidor aceita (1 PiB).",
+      "would_shorten_history": "Isso deixaria o tamanho de arquivo grande menor do que é agora, e só o host pode fazer isso."
+    },
+    "server_setting_confirmation_reason": {
+      "phrase": "Digite a frase de confirmação exatamente como aparece.",
+      "address": "O endereço que o servidor leria para você mudou. Confira e tente de novo.",
+      "chain": "O servidor não achou seu endereço atrás dos proxies dessa lista, então todo visitante pareceria o proxy. Nada foi salvo."
+    }
   },
   "payment": {
     "done": {
@@ -3342,7 +3358,7 @@
     },
     "server": {
       "title": "Configurações do servidor",
-      "intro": "Com o que este servidor roda e de onde vem cada valor. Por enquanto estas configurações são somente leitura aqui: mude uma no host, onde ela foi definida.",
+      "intro": "Com o que este servidor roda e de onde vem cada valor. Uma configuração com o botão Editar pode ser alterada aqui; uma definida no host só pode ser alterada lá.",
       "forbidden": "Só os operadores do servidor podem ver estas configurações.",
       "groups": {
         "email": "E-mail e endereço",
@@ -3359,7 +3375,6 @@
         "hostFile": "Definido no host, no arquivo de configuração, como {name}",
         "screen": "Salvo nesta tela"
       },
-      "editable": "Pode ser alterado aqui",
       "readOnly": "Não pode ser alterado aqui",
       "restart": "Vale depois de reiniciar",
       "pending": "Uma alteração salva espera uma reinicialização",
@@ -3433,6 +3448,36 @@
         "app_deleted_retention": "Retenção de registros de apps excluídos",
         "push_contact": "Contato das notificações push",
         "config": "Arquivo de configuração"
+      },
+      "edit": "Editar",
+      "editSetting": "Editar {name}",
+      "save": "Salvar",
+      "useDefault": "Usar o padrão",
+      "clearSecret": "Remover",
+      "clearIgnoredHint": "Estas configurações de e-mail salvas são ignoradas em conjunto, então são removidas em conjunto: {names}.",
+      "saved": "Salvo. Já está em uso.",
+      "savedRestart": "Salvo. Vale depois que o servidor reiniciar.",
+      "secretHint": "O valor salvo nunca é mostrado. Salvar o substitui.",
+      "sizeHint": "Um tamanho como 512MiB ou 2GiB, ou um número de bytes.",
+      "daysHint": "Um número de dias, ou off para guardar para sempre.",
+      "proveHint": "Esta configuração protege o servidor: confirme que é você.",
+      "phraseLabel": "Frase de confirmação",
+      "phraseHint": "Esta alteração amplia o acesso. Digite exatamente: {phrase}",
+      "publicUrl": {
+        "title": "Mudar o endereço público?",
+        "body": "O endereço público está nos links dos e-mails que este servidor envia, e a entrada leva as pessoas de volta a ele. Um endereço errado quebra esses links. A mudança vale depois que o servidor reiniciar.",
+        "confirm": "Salvar o endereço"
+      },
+      "mailTest": {
+        "needsHost": "Defina antes um servidor SMTP."
+      },
+      "choice": {
+        "starttls": "STARTTLS (promovido a TLS)",
+        "tls": "TLS",
+        "none": "Sem criptografia",
+        "admins": "Administradores",
+        "anyone": "Qualquer pessoa conectada",
+        "off": "Ninguém"
       }
     }
   },

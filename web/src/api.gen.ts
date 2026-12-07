@@ -1484,6 +1484,7 @@ export type ServersettingsSetting = {
   restart_required: boolean
   pending_restart: boolean
   saved_ignored: boolean
+  guarded: boolean
 }
 
 export type ShapesShape = {
