@@ -249,8 +249,8 @@ above: it is not two hours, the worker is not asked, and a replay does not renew
 the relay. It is accepted while the server's row of the execution is open and before the row's
 deadline, and it ends with the row (a stop, a `done`, the deadline, or a loss of the person's access)
 or with the deadline. A replay of a turn the computer still runs attaches to it and sends no token; a
-replay after a Linux computer restarted, which the server recognises by a changed boot, starts one new
-execution with a new row and a new token on the first row's deadline, and the first row's token is not
+replay that finds a Linux computer restarted, which the server recognises by a changed boot, marks the
+row `lost`, and the next replay starts one new execution with a new row and a new token on the first row's deadline, and the first row's token is not
 accepted for it; on macOS, or when no restart is proven, the turn ends instead
 ([the replacement rule](paired-computers.md#the-cli-turn-on-a-node)). A server restart changes nothing
 (the key is persistent and the row is durable). A server-placed worker's tokens are not rotated

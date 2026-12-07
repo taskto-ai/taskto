@@ -951,8 +951,9 @@ leaves the server can still be read by whatever runs as the person, so it is bou
   only while its row is open, the deadline has not passed and the token's nonce and deadline are the
   row's, read from the database on every call.
   **The token ends with its turn's row or its deadline, and nothing else.** The row ends when the
-  turn is stopped or done, at the deadline, or when a loss of access ends it (the dispatch check
-  below); the node finishing a turn withdraws the node's own registration at once, and the server
+  turn is stopped or done, or when a loss of access ends it (the dispatch check below); at the
+  deadline the token is refused at once, and the row is marked `expired` by the next call or new
+  turn on the computer that finds it past its deadline, so the row itself may stay open for a while; the node finishing a turn withdraws the node's own registration at once, and the server
   learns of the finish when it reads the turn's end or the deadline passes, so in that interval the
   server's token still matches an open row and the node's own credential check still applies. There
   is no swap and no rotation of a token while a turn runs, and the schema's `tools_seq` column and its
@@ -1471,8 +1472,9 @@ computer at most), set in the browser panel with the password again and audited 
 - **A node offline** fails a turn with `cli_node_offline`; there is no silent fallback to the
   server's worker. The person chooses the account's location.
 - **A turn on a node** has the worker's limits where they apply: one turn per conversation at a
-  time, a wall-clock limit (`-cli-turn-timeout`) enforced by the node and by the server's own
-  record, and at most three turns running on a person's node.
+  time, a 30-minute wall-clock limit (`cliworker.DefaultTurnTimeout`) that the server sets as the
+  row's deadline and the node applies from the time left in its start request, and at most three
+  turns running on a person's node.
 - **The server restarts** with a turn running: `node_turns` is durable and holds the original
   deadline, so the node's token keeps working while the row is open and stops at the row's
   deadline, whatever the node says. The re-attach mints no new token. The CLI keeps
@@ -1557,9 +1559,9 @@ computer at most), set in the browser panel with the password again and audited 
   `internal/cliaccounts`, with an injected clock): a new service is built on the same database and
   key (the restart), and the same token that was minted before is accepted one millisecond before
   the row's deadline and refused at it and after it. A replacement after a node restart is a
-  separate case (`TestALostTurnIsReplacedOnceAtTheSameDeadline`): its row has the first row's deadline
-  and a new nonce, so a second start cannot move the deadline, and the first row's token does not
-  match it. A migration test
+  separate case: `TestALostTurnIsReplacedOnceAtTheSameDeadline` checks that the replacement's row has
+  the first row's deadline, and `TestEveryClaimOfATokenMustMatchTheRow` that a token whose nonce is not
+  its row's is refused (each row draws its own nonce). A migration test
   (`TestNodeTurnOnlyEnds`) shows that an update of `deadline_at` fails.
 - **Tools:** a node-bound token is refused at `/cli-mcp`, an unbound one at `/node/mcp`, a token of
   another node's turn is refused, the credential alone is refused, and both together act as the
