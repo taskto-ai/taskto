@@ -3,7 +3,7 @@ package nodes
 import "net/http"
 
 func (o NodeOptions) homeConnection() (*homeConnection, error) {
-	if o.HomeState == "" || !o.Account.Valid() {
+	if o.HomeState == nil || !o.Account.Valid() {
 		return nil, nil
 	}
 	settings, err := loadHomeConnectionSettings(o.HomeState)

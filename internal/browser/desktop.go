@@ -40,12 +40,13 @@ var displayVariables = []string{"DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG
 var displaySelectors = []string{"DISPLAY", "WAYLAND_DISPLAY"}
 
 type DesktopHost struct {
-	State    string
-	Chrome   string
-	Path     string
-	Grace    time.Duration
-	Display  func() ([]string, error)
-	Filtered bool
+	State     string
+	StateRoot *os.Root
+	Chrome    string
+	Path      string
+	Grace     time.Duration
+	Display   func() ([]string, error)
+	Filtered  bool
 
 	mu   sync.Mutex
 	held map[Kind]*launch
@@ -123,6 +124,10 @@ func (d *DesktopHost) prepare(kind Kind) (*os.Root, Paths, error) {
 	if err != nil {
 		return nil, p, err
 	}
+	if err := requireNamed(br, p); err != nil {
+		br.Close()
+		return nil, p, err
+	}
 	if kind == Testing {
 		if err = privateDir(br, "testing"); err == nil {
 			if err = clearProfileLocks(br, "testing"); err == nil {
@@ -195,7 +200,7 @@ func (d *DesktopHost) launch(l *launch, kind Kind, display, netFlags []string, e
 		return nil, fmt.Errorf("%s has an equals sign in its path", chrome)
 	}
 	argv, env := DesktopCommand(p, kind, chrome, d.path(), display, netFlags)
-	return d.run(l, kind, p, argv, env, extra)
+	return d.run(l, kind, p, argv, env, extra, func() error { return requireNamed(br, p) })
 }
 
 func (d *DesktopHost) DialVNC(context.Context, cliowner.Account) (io.ReadWriteCloser, error) {

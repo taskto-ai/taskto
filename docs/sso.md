@@ -129,14 +129,20 @@ address without confirming it.
 
 The server's operator can save providers in the server instead of writing the file, through the API
 (`GET`, `PUT` and `DELETE` [`/api/workspaces/{workspace}/server-settings/sso-providers`](api.md#get-apiworkspacesworkspaceserver-settingssso-providers));
-the controls on Settings → Server follow in a later release.
+the screen's own list is **Settings → Server → Sign-in providers**: each provider with its issuer, client ID, the
+redirect address to give the provider, and whether its secret is set or unusable, and **Add a provider**, **Edit** and
+**Remove**, each asking for your password (and second-step code) with the change. When the host names a providers file the
+list is read-only and says where the host sets it; without a public address a provider can't be added, and the screen says so.
+Changing the issuer or the client ID asks for the secret again, and a secret is typed only when it is new or changed:
+the screen never shows it, never fills it back in and drops it from the page the moment it is sent.
 They have the same fields and checks as the file's, with these differences:
 
 - **The host's file wins.** If the host names a providers file (`-sso-providers`, its variable or its config line; an empty flag or config line counts, an empty
   variable is the same as none, as the Compose file passes one when the host sets no file), that file is the only source: saved providers are kept but do nothing, and can't be changed. With no file, the saved providers
   are used. Either way, a provider takes effect after a restart; the list says `pending_restart` until then.
 - **Each save is guarded.** The operator's own password (and second-step code) is asked again and checked in the write itself; an access token
-  is refused. An operator with no password can't save providers yet.
+  is refused. An operator with no password confirms with a provider sign-in of their own made in the last five minutes instead
+  ([below](#turning-passwords-off-from-the-screen)).
 - **The secret is written, never read.** It is sent as text (never as a file or variable name, and the file's path is not a setting the
   operator can change this way), sealed with `server.key` bound to the provider's id, issuer and client id, and it is only ever reported as `set` or `unusable`.
   Changing the issuer or the client id needs a new secret: one saved for another issuer or client is never sent to the new one. A row
@@ -148,7 +154,8 @@ They have the same fields and checks as the file's, with these differences:
   endpoint on another host) belongs in the host's file.
 - **The public URL is part of sign-in.** It sets every provider's redirect URI, so once any provider is configured (a providers file, or one saved this way) changing `public_url` takes the operator's password, like saving a provider.
 - **A public URL is needed**, set by the host, to save one; without it at start, saved providers aren't used and the log says so.
-- **Passwords can't be left with no way in:** removing the last provider that opens is refused while passwords are turned off.
+- **Passwords can't be left with no way in:** removing the last provider that opens is refused while passwords are turned off, and so is a change that would take away
+  the way in of the operator making it ([below](#turning-passwords-off-from-the-screen)).
 
 ## Setting up Google
 
@@ -246,6 +253,46 @@ environment; `docker compose restart` keeps the old one and changes nothing.
 Accounts made by signing in have no password. They can't use the password login, and "change
 password" refuses them. If passwords are on, an admin's reset link still lets such a person
 set one.
+
+### Turning passwords off from the screen
+
+The operator can turn `disable_password_login` on and off through
+[`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings) like any guarded setting. It takes effect after a restart.
+Each session records how it signed in: **with a provider, or any other way** (a password, a reset link, an invite, a second step). A session that
+existed before the release that added this record counts as a password session. A provider session keeps a keyed digest of the provider's whole configuration that
+made it: the provider's id, issuer, client id and secret, its scopes, `trust_email`, whether it comes from the screen or the file, the callback origin it
+redirected to, and the person's linked subject at that issuer. The digest is never shown or logged.
+
+**On the screen**, Settings → Server → Sign-in has the switch **Password login disabled**:
+
+- Turning passwords off reads `GET …/sso-providers` first and shows `password_only_members` in a confirmation (no phrase is typed). Nothing is sent until it is
+  confirmed; Cancel sends nothing. Turning passwords on asks for no confirmation, only the operator's password and second-step code.
+- `provider_sign_in` is explained in words at the switch, with a **Continue with** button for each provider in use. It starts that provider's sign-in
+  and returns to the same screen; then the operator saves again.
+- An operator whose account has no password leaves the password empty. The screen shows the same buttons when the server answers `reauth_sign_in_required` (a provider
+  sign-in of the last five minutes is needed); a password account with the password left empty is asked for the password.
+- When the host owns the switch (it sets it, or names the providers) the screen shows it read-only, with where it is set.
+
+- **Turning passwords on or off only for someone who can come back.** Passwords go off only if the session making the change signed in with a provider and the
+  digest of that sign-in is the digest the configuration that will start next gives: the same provider, issuer, client, secret, scopes and origin, and the
+  same linked subject. Saved providers and the public URL are read in the write's transaction. Otherwise the change is refused (`provider_sign_in`) and nothing is saved.
+  Turning passwords back on, or clearing the setting, needs only the operator's fresh check.
+- **While passwords are off, nothing may take the operator's way in away.** A change to a provider (save or remove), or to `public_url` (which sets the callback
+  origin), is refused when the operator making it hasn't signed in with a provider whose configuration survives the change. Another provider can be added, edited or
+  removed; the one the operator signed in with can't be changed in a way that matters (its secret, client, issuer, scopes, `trust_email`) or removed, and the public URL can't change, until passwords are turned on again.
+- **An operator with no password always keeps a way in**, passwords on or off: the same rule holds for them for every change of a provider or the public URL.
+- **Other members are cut off.** Turning passwords off ends password sign-in for everyone, not only the operator. A member with a password and no identity linked at a provider
+  can sign in again only if the provider vouches for their email (the first sign-in links it). `GET …/sso-providers` says how many such members there are
+  (`password_only_members`); sessions already signed in stay until they end.
+- **The host owns the switch when it names the providers.** If a providers file (or an empty `-sso-providers`) is set by the host, the screen can't change
+  `disable_password_login` and a value saved earlier does nothing; set `-disable-password-login` on the host too. A host that sets
+  `-disable-password-login` with providers saved only on the screen is refused at start.
+- **A switch with no usable provider is ignored at start.** If the saved switch is on but no provider opens (the key changed, the public URL was removed, a row was edited),
+  the server starts with passwords on and says which setting it ignored. The way back for a person with no password is for the host to restore a provider that vouches for them
+  (the same issuer, and the subject linked to them); ignoring the switch restores password sign-in only.
+
+What the guarantee covers: the saved providers, the screen's settings and the running callback origin. It doesn't cover a providers file that changes on the host
+between starts, or what the provider publishes after the sign-in.
 
 ## Two-factor login
 

@@ -3,10 +3,23 @@ import { t } from '../i18n'
 import { type FileRef, parseRefs, typedText } from './attachmentFiles'
 import { type Changed, changeOf, checkChanged, isId } from './changes'
 
+export type TurnMetrics = {
+  first_entry: number
+  last_entry: number
+  started_at?: string
+  ended_at?: string
+  duration_ms?: number
+  input_tokens: number
+  output_tokens: number
+  cache_read_tokens: number
+  cache_write_tokens: number
+}
+
 export type ConversationView = {
   entries?: { id: number; kind: string; data?: unknown; model?: unknown[] }[]
   before?: number
   docs?: Record<string, unknown>
+  turns?: unknown
 }
 
 export type AppRef = { space: number; app: number }
@@ -50,6 +63,7 @@ export type ChatMessage = {
 
 export type Transcript = {
   messages: ChatMessage[]
+  turns: TurnMetrics[]
   lastEntry?: number
   running: boolean
   truncated: boolean
@@ -304,10 +318,45 @@ export function transcript(view: ConversationView | null | undefined): Transcrip
   const lastEntry = view?.entries?.findLast((e) => e?.kind !== NOTE_KIND)?.id
   return {
     messages,
+    turns: parseTurns(view?.turns),
     ...(lastEntry === undefined ? {} : { lastEntry }),
     running: Boolean(live?.run),
     truncated: view?.before !== undefined,
   }
+}
+
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
+
+const isTime = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v))
+
+export function parseTurns(value: unknown): TurnMetrics[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item: unknown) => {
+    const v = (typeof item === 'object' && item !== null ? item : {}) as Record<string, unknown>
+    if (!isId(v.first_entry) || !isId(v.last_entry) || v.last_entry < v.first_entry) return []
+    if (![v.input_tokens, v.output_tokens, v.cache_read_tokens, v.cache_write_tokens].every(isCount)) return []
+    const turn: TurnMetrics = {
+      first_entry: v.first_entry,
+      last_entry: v.last_entry,
+      input_tokens: v.input_tokens as number,
+      output_tokens: v.output_tokens as number,
+      cache_read_tokens: v.cache_read_tokens as number,
+      cache_write_tokens: v.cache_write_tokens as number,
+    }
+    if (isTime(v.started_at)) turn.started_at = v.started_at
+    if (isTime(v.ended_at)) turn.ended_at = v.ended_at
+    if (isCount(v.duration_ms)) turn.duration_ms = v.duration_ms
+    return [turn]
+  })
+}
+
+export function mergeTurns(kept: TurnMetrics[], more: TurnMetrics[]): TurnMetrics[] {
+  const byFirst = new Map<number, TurnMetrics>()
+  for (const turn of [...kept, ...more]) {
+    const have = byFirst.get(turn.first_entry)
+    if (!have || turn.last_entry >= have.last_entry) byFirst.set(turn.first_entry, turn)
+  }
+  return [...byFirst.values()].sort((a, b) => a.first_entry - b.first_entry)
 }
 
 export function pendingHelp(messages: ChatMessage[]): ToolUse['help'] | null {

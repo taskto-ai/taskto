@@ -21,6 +21,7 @@ import (
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 type fakeAgentSocket struct {
@@ -101,7 +102,7 @@ func TestConversationsCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sqlDB.Close()
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlDB.Exec(`INSERT INTO users (id, email, name, password_hash) VALUES (3, 'a@example.com', 'A', 'x');
@@ -207,7 +208,7 @@ func TestCleanRefusesToDeleteEveryConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sqlDB.Close()
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlDB.Exec(`INSERT INTO users (id, email, name, password_hash) VALUES (3, 'a@example.com', 'A', 'x');

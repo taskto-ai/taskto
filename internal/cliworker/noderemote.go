@@ -161,17 +161,6 @@ func (c *Remote) StopNodeTurn(ctx context.Context, a cliowner.Account, id string
 	return *out.Over, nil
 }
 
-func (c *Remote) SwapToolsToken(ctx context.Context, a cliowner.Account, id string, t NodeToolsToken) error {
-	if !c.strict {
-		return ErrNotStrictRemote
-	}
-	if err := t.Check(); err != nil {
-		return err
-	}
-	path := "/turns/" + url.PathEscape(id) + "/tools-token?user=" + strconv.FormatInt(a.User, 10)
-	return c.doLimit(ctx, a, http.MethodPost, path, t, nil, statusLimit(http.StatusNoContent), NodeMaxSmallBody)
-}
-
 func (c *Remote) NodePermissions(ctx context.Context, a cliowner.Account, conversation int64) ([]PermissionRequest, error) {
 	if !c.strict {
 		return nil, ErrNotStrictRemote

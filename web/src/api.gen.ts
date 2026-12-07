@@ -829,6 +829,12 @@ export type Conversation = {
   owner: ConversationsPerson
 }
 
+export type ConversationEntriesPage = {
+  entries: unknown[]
+  before?: number
+  turns: TurnMetrics[]
+}
+
 export type ConversationListItem = {
   id: number
   workspace_id: number
@@ -1098,6 +1104,15 @@ export type InviteCreated = {
   email_sent?: boolean
 }
 
+export type LocalmodelInfo = {
+  model: string
+  size_bytes: number
+  state: string
+  progress?: number
+  error_code?: string
+  error_params?: Record<string, string | number>
+}
+
 export type ManagedConnectResult = {
   state: string
 }
@@ -1344,6 +1359,7 @@ export type SSOProviderList = {
   pinned_by: string
   public_url_set: boolean
   pending_restart: boolean
+  password_only_members: number
 }
 
 export type ScheduleCalendar = {
@@ -1512,6 +1528,7 @@ export type ServersettingsSetting = {
   pending_restart: boolean
   saved_ignored: boolean
   guarded: boolean
+  models?: LocalmodelInfo[]
 }
 
 export type ShapesShape = {
@@ -1642,6 +1659,18 @@ export type TokenCreated = {
   expires_at: string | null
   last_used_at: string | null
   token: string
+}
+
+export type TurnMetrics = {
+  first_entry: number
+  last_entry: number
+  started_at?: string
+  ended_at?: string
+  duration_ms?: number
+  input_tokens: number
+  output_tokens: number
+  cache_read_tokens: number
+  cache_write_tokens: number
 }
 
 export type UnlockRequest = {

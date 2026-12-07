@@ -23,6 +23,7 @@ import (
 	"taskto.ai/taskto/internal/cliworker/clitest"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/privcheck"
 )
 
@@ -349,7 +350,7 @@ func TestPendingPurgeStepsDoNotHoldUpTheServersStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Migrate(context.Background(), sqlDB); err != nil {
+	if _, err := dbtest.Migrate(context.Background(), sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlDB.Exec(`INSERT INTO purge_cleanups (user_id, kind, target) VALUES (7, 'agent_conversation', '101')`); err != nil {

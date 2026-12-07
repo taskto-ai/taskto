@@ -25,7 +25,7 @@ func writeHomeFile(t *testing.T, dir, content string, mode os.FileMode) {
 }
 
 func TestNoHomeConnectionFileMeansOff(t *testing.T) {
-	settings, err := loadHomeConnectionSettings(t.TempDir())
+	settings, err := loadHomeConnectionSettings(stateRoot(t, t.TempDir()))
 	if err != nil || settings.AllowLAN || len(settings.AllowPorts) != 0 {
 		t.Fatalf("%+v %v", settings, err)
 	}
@@ -41,12 +41,12 @@ func TestNoHomeConnectionFileMeansOff(t *testing.T) {
 func TestAValidHomeConnectionFileIsRead(t *testing.T) {
 	dir := t.TempDir()
 	writeHomeFile(t, dir, `{"allow_lan": true, "allow_ports": [8080, 8443]}`, 0o600)
-	settings, err := loadHomeConnectionSettings(dir)
+	settings, err := loadHomeConnectionSettings(stateRoot(t, dir))
 	if err != nil || !settings.AllowLAN || !reflect.DeepEqual(settings.AllowPorts, []int{8080, 8443}) {
 		t.Fatalf("%+v %v", settings, err)
 	}
 	writeHomeFile(t, dir, `{}`, 0o400)
-	if settings, err := loadHomeConnectionSettings(dir); err != nil || settings.AllowLAN {
+	if settings, err := loadHomeConnectionSettings(stateRoot(t, dir)); err != nil || settings.AllowLAN {
 		t.Fatalf("%+v %v", settings, err)
 	}
 }
@@ -78,7 +78,7 @@ func TestADamagedHomeConnectionFileIsRefusedNeverTreatedAsFresh(t *testing.T) {
 	} {
 		dir := t.TempDir()
 		writeHomeFile(t, dir, content, 0o600)
-		if settings, err := loadHomeConnectionSettings(dir); err == nil {
+		if settings, err := loadHomeConnectionSettings(stateRoot(t, dir)); err == nil {
 			t.Errorf("%s: read as %+v", name, settings)
 		}
 	}
@@ -88,7 +88,7 @@ func TestTheHomeConnectionFileMustBeARegularPrivateFileOfThisUser(t *testing.T) 
 	for _, mode := range []os.FileMode{0o640, 0o604, 0o644, 0o660, 0o700, 0o666} {
 		dir := t.TempDir()
 		writeHomeFile(t, dir, `{"allow_lan": true}`, mode)
-		if _, err := loadHomeConnectionSettings(dir); err == nil {
+		if _, err := loadHomeConnectionSettings(stateRoot(t, dir)); err == nil {
 			t.Errorf("mode %o was accepted", mode)
 		}
 	}
@@ -96,7 +96,7 @@ func TestTheHomeConnectionFileMustBeARegularPrivateFileOfThisUser(t *testing.T) 
 	if err := os.Mkdir(filepath.Join(dir, homeConnectionFile), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadHomeConnectionSettings(dir); err == nil {
+	if _, err := loadHomeConnectionSettings(stateRoot(t, dir)); err == nil {
 		t.Error("a directory was accepted")
 	}
 	dir = t.TempDir()
@@ -106,7 +106,7 @@ func TestTheHomeConnectionFileMustBeARegularPrivateFileOfThisUser(t *testing.T) 
 	if err := os.Symlink("real.json", filepath.Join(dir, homeConnectionFile)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadHomeConnectionSettings(dir); err == nil {
+	if _, err := loadHomeConnectionSettings(stateRoot(t, dir)); err == nil {
 		t.Error("a symbolic link was accepted")
 	}
 	dir = t.TempDir()
@@ -115,7 +115,7 @@ func TestTheHomeConnectionFileMustBeARegularPrivateFileOfThisUser(t *testing.T) 
 	}
 	loaded := make(chan error, 1)
 	go func() {
-		_, err := loadHomeConnectionSettings(dir)
+		_, err := loadHomeConnectionSettings(stateRoot(t, dir))
 		loaded <- err
 	}()
 	select {
@@ -126,9 +126,6 @@ func TestTheHomeConnectionFileMustBeARegularPrivateFileOfThisUser(t *testing.T) 
 	case <-time.After(5 * time.Second):
 		t.Fatal("reading a named pipe blocked the start")
 	}
-	if _, err := loadHomeConnectionSettings(filepath.Join(dir, "missing")); err == nil {
-		t.Error("a missing state directory was read as an empty one")
-	}
 }
 
 func TestAHomeConnectionFileOfAnotherUserIsRefused(t *testing.T) {
@@ -137,7 +134,7 @@ func TestAHomeConnectionFileOfAnotherUserIsRefused(t *testing.T) {
 	if err := os.Chown(filepath.Join(dir, homeConnectionFile), os.Getuid()+1234, -1); err != nil {
 		t.Skip("cannot change an owner here: run as root in a Linux container")
 	}
-	if _, err := loadHomeConnectionSettings(dir); err == nil {
+	if _, err := loadHomeConnectionSettings(stateRoot(t, dir)); err == nil {
 		t.Fatal("a file of another user was accepted")
 	}
 }
@@ -150,7 +147,7 @@ func TestTheHomeConnectionFileIsReadOnlyUpToItsLimit(t *testing.T) {
 	}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	if _, err := loadHomeConnectionSettings(dir); err == nil {
+	if _, err := loadHomeConnectionSettings(stateRoot(t, dir)); err == nil {
 		t.Fatal("a file far over the limit was accepted")
 	}
 	runtime.ReadMemStats(&after)
@@ -202,7 +199,7 @@ func TestASymbolicLinkToAValidFileIsRefusedWhateverTheOpenFlags(t *testing.T) {
 	if err := os.Symlink("real.json", filepath.Join(dir, homeConnectionFile)); err != nil {
 		t.Fatal(err)
 	}
-	if settings, err := loadHomeConnectionSettings(dir); err == nil {
+	if settings, err := loadHomeConnectionSettings(stateRoot(t, dir)); err == nil {
 		t.Fatalf("a symbolic link to a valid file was read as %+v", settings)
 	}
 }

@@ -796,6 +796,7 @@ func (s *Service) handleEntries(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
+	turns := s.pageTurns(r.Context(), rt, c.agentID, page, before)
 	if !s.stillReadable(w, r, c) {
 		return
 	}
@@ -804,6 +805,10 @@ func (s *Service) handleEntries(w http.ResponseWriter, r *http.Request) {
 			serverError(w, r, err)
 			return
 		}
+	}
+	if page, err = withTurns(page, turns); err != nil {
+		serverError(w, r, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, page)
 }

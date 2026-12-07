@@ -464,6 +464,7 @@ func chainID(id string, n int) string {
 func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, id string, t Turn, rev int64, reattach, ownsModel bool) {
 	tried := map[string]bool{}
 	offset := 0
+	var total cliworker.Tokens
 	for n := 0; ; n++ {
 		if c, ok := s.choiceOf(ctx, p, t.Spec()); ok {
 			tried[c.key()] = true
@@ -472,6 +473,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		if !ok {
 			return
 		}
+		total = total.Plus(res.tokens)
 		nextID := chainID(id, n+1)
 		next, found, nextErr := s.placed().FindTurn(ctx, p.User, nextID, s.Usable(ctx) == nil)
 		if errors.Is(nextErr, ErrNodeOffline) || errors.Is(nextErr, errNodeRow) {
@@ -479,7 +481,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			if errors.Is(nextErr, errNodeRow) {
 				text = errNodeRow.Error()
 			}
-			out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: text})
+			out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: text, Tokens: spent(total)})
 			return
 		}
 		notice := s.switchNotice(nextID)
@@ -488,7 +490,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			if !written && t.Spec().CLI != next.Spec().CLI {
 				if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.Spec().CLI, rev); err != nil {
 					_ = s.placed().StopTurn(ctx, p.User, nextID)
-					out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: modelRefusal(err)})
+					out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: modelRefusal(err), Tokens: spent(total)})
 					return
 				}
 			}
@@ -506,7 +508,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			}
 		}
 		if next == nil {
-			s.finish(out, res, offset)
+			s.finish(out, res, total, offset)
 			return
 		}
 		offset += res.last + 1
@@ -520,13 +522,20 @@ type passed struct {
 	last     int
 	limited  bool
 	text     string
-	input    int64
-	output   int64
+	tokens   cliworker.Tokens
 	hasUsage bool
 	hop      *modelHop
 }
 
-func (s *Service) finish(out *eventWriter, res passed, offset int) {
+func spent(total cliworker.Tokens) *cliworker.Tokens {
+	if total == (cliworker.Tokens{}) {
+		return nil
+	}
+	return &total
+}
+
+func (s *Service) finish(out *eventWriter, res passed, total cliworker.Tokens, offset int) {
+	res.done.Tokens = spent(total)
 	if res.hop == nil {
 		res.done.Seq += offset
 		out.write(res.done)
@@ -549,7 +558,7 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 			s.wg.Add(1)
 			go func() {
 				defer s.wg.Done()
-				s.drain(record, p, t, seen, at, res.input, res.output, res.hasUsage)
+				s.drain(record, p, t, seen, at, res.tokens, res.hasUsage)
 			}()
 			return res, false
 		}
@@ -560,8 +569,7 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 			switch e.Type {
 			case cliworker.EventUsage:
 				if e.Tokens != nil {
-					res.input += e.Tokens.Input
-					res.output += e.Tokens.Output
+					res.tokens = res.tokens.Plus(*e.Tokens)
 					res.hasUsage = true
 				}
 				for _, l := range e.Limits {
@@ -591,7 +599,7 @@ func (s *Service) recordTokens(ctx context.Context, p conversations.Principal, s
 	if !res.hasUsage {
 		return
 	}
-	if err := usage.Record(ctx, s.db, usage.Entry{User: p.User, Workspace: p.Workspace, Source: "cli", Engine: string(spec.CLI), Input: res.input, Output: res.output, Turns: 1, At: time.Now(), Turn: spec.ID}); err != nil {
+	if err := usage.Record(ctx, s.db, usage.Entry{User: p.User, Workspace: p.Workspace, Source: "cli", Engine: string(spec.CLI), Input: res.tokens.Input, Output: res.tokens.Output, Turns: 1, At: time.Now(), Turn: spec.ID}); err != nil {
 		slog.ErrorContext(ctx, "cli turn: recording token usage", "conversation", p.Conversation, "err", err)
 	}
 }
@@ -1015,7 +1023,7 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, at
 	}
 }
 
-func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, input, output int64, hasUsage bool) {
+func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, tokens cliworker.Tokens, hasUsage bool) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
 	defer cancel()
 	go func() {
@@ -1047,12 +1055,11 @@ func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, 
 			e = s.seen(t.Spec(), e)
 			s.recordEvent(ctx, p, at, t.Spec().ID, e)
 			if e.Type == cliworker.EventUsage && e.Tokens != nil {
-				input += e.Tokens.Input
-				output += e.Tokens.Output
+				tokens = tokens.Plus(*e.Tokens)
 				hasUsage = true
 			}
 			if e.Type == cliworker.EventDone {
-				s.recordTokens(ctx, p, t.Spec(), passed{input: input, output: output, hasUsage: hasUsage})
+				s.recordTokens(ctx, p, t.Spec(), passed{tokens: tokens, hasUsage: hasUsage})
 			}
 		}
 		if done {

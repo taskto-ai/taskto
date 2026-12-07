@@ -422,7 +422,7 @@ revoked computer's turns and logins end at once; the person's `--workdir` and `-
   `GET /turns/{id}/events`, `POST /turns/{id}/stop`, `GET /permissions` and `POST /permissions/answer`.
   Any other path, an empty segment or a trailing `/` is `404 not_found`; a served path with another
   method, `HEAD` included, is `405 method_not_allowed` with `Allow`, and no body is read for either.
-  `/health` stays the node mux's (below), and the tools-token swap is not served yet; the sign-in routes are the next bullet. Every
+  `/health` stays the node mux's (below), and no route takes a new tools token: a turn has the one token it was started with; the sign-in routes are the next bullet. Every
   request names its account as exactly one `X-Taskto-Identity` value plus a canonical user number
   (`user` in the query, or in the body of a start and an answer; a repeated, signed or padded number or
   a query key a route does not name is refused), and a start's header must equal its body's identity.
@@ -607,11 +607,14 @@ Compose service, not the host, its LAN or a cloud's metadata service.
    - `session`: the id;
    - `text` and `thinking`: deltas;
    - `tool`: name, short input, status;
-   - `usage`: tokens and rate limits;
+   - `usage`: tokens (input, output, cache read and cache write, as the CLI reports them) and rate limits;
    - `permission`: the CLI asks to use a tool, and the answer;
    - `login_required`;
    - `error`;
-   - `done`: the final answer and exit code.
+   - `done`: the final answer and exit code. On the server's `/cli/turn` stream it also carries
+     `tokens`, the sum of every pass of the turn (an account switch runs several), which the sidecar
+     keeps, added up over the rounds of one `cli_turn` call, as `details.usage` of its result
+     (`input`, `output`, `cacheRead`, `cacheWrite`); the conversation's `…/entries` reports it per turn.
    It keeps a bounded log of them per turn, so a caller that lost the stream can re-attach
    by turn id and read on from where it was.
 5. When the turn ends, whatever is left in its process group is stopped (risk 6 of the spike:

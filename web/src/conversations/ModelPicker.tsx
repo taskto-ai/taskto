@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useMemo, useState } from 'react'
 import {
   api,
   CLI_PRODUCTS,
@@ -16,9 +16,16 @@ import { Menu, MenuButton, MenuGroup, MenuItem, MenuLink, MenuList } from '../ui
 
 export type { ModelRef }
 export type ModelEntry = { id: string; name: string; context_window?: number; reasoning?: boolean }
-export type ModelProvider = { provider: string; name: string; scope: string; models: ModelEntry[] }
+export type ModelProvider = {
+  provider: string
+  name: string
+  scope: string
+  models: ModelEntry[]
+  listed?: ModelEntry[]
+}
 
 export const MODEL_SEARCH_FROM = 8
+export const LISTED_ROWS_SHOWN = 50
 
 const modelKey = (m: ModelRef) => JSON.stringify([m.provider, m.model_id])
 
@@ -45,7 +52,8 @@ export function ModelPicker({
   const [error, setError] = useState<string | null>(null)
   const selected = pending ?? current
   const owner = providers.find((p) => p.provider === selected.provider)
-  const entry = owner?.models.find((m) => m.id === selected.model_id)
+  const entry =
+    owner?.models.find((m) => m.id === selected.model_id) ?? owner?.listed?.find((m) => m.id === selected.model_id)
   const account = (provider: string) => {
     const name = cliOfProvider(provider)
     return name && cli ? cliAccountFor(cli.accounts, name) : undefined
@@ -148,17 +156,39 @@ function ModelMenuItems({
   const t = useT()
   const format = useFormat()
   const [query, setQuery] = useState('')
-  const total = providers.reduce((n, p) => n + p.models.length, 0)
+  const index = useMemo(
+    () =>
+      providers.map((p) => {
+        const offered = new Set(p.models.map((m) => m.id))
+        return {
+          p,
+          models: p.models.map((m) => ({ m, text: `${p.name} ${m.name} ${m.id}`.toLocaleLowerCase() })),
+          listed: (p.listed ?? [])
+            .filter((m) => !offered.has(m.id))
+            .map((m) => ({ m, text: `${p.name} ${m.name} ${m.id}`.toLocaleLowerCase() })),
+        }
+      }),
+    [providers],
+  )
+  const total = index.reduce((n, g) => n + g.models.length + g.listed.length, 0)
   const searchable = total > MODEL_SEARCH_FROM
   const needle = searchable ? query.trim().toLocaleLowerCase() : ''
-  const groups = providers
-    .map((p) => ({
-      p,
-      models: needle
-        ? p.models.filter((m) => `${p.name} ${m.name} ${m.id}`.toLocaleLowerCase().includes(needle))
-        : p.models,
-    }))
-    .filter((g) => g.models.length > 0)
+  const selectedKey = modelKey(selected)
+  const groups = index
+    .map(({ p, models, listed }) => {
+      const matches = (list: typeof models) => (needle ? list.filter((e) => e.text.includes(needle)) : list)
+      const found = needle
+        ? matches(listed).map((e) => e.m)
+        : listed.filter((e) => modelKey({ provider: p.provider, model_id: e.m.id }) === selectedKey).map((e) => e.m)
+      return {
+        p,
+        models: matches(models).map((e) => e.m),
+        listed: found.slice(0, LISTED_ROWS_SHOWN),
+        hidden: Math.max(0, found.length - LISTED_ROWS_SHOWN),
+      }
+    })
+    .filter((g) => g.models.length + g.listed.length > 0)
+  const matched = groups.reduce((n, g) => n + g.models.length + g.listed.length + g.hidden, 0)
 
   const searchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
@@ -191,32 +221,36 @@ function ModelMenuItems({
           {unavailable}
         </MenuItem>
       )}
-      {groups.map(({ p, models }) => {
+      {groups.map(({ p, models, listed, hidden }) => {
         const state = cli && cliOfProvider(p.provider) ? (account(p.provider)?.state ?? 'disconnected') : 'connected'
         const signedIn = state === 'connected'
+        const row = (m: ModelEntry, fromEndpoint: boolean) => {
+          const meta = [
+            fromEndpoint ? t('conversations.model.listedMark') : '',
+            m.context_window ? t('conversations.model.context', { size: formatContext(format, m.context_window) }) : '',
+            m.reasoning ? t('conversations.model.reasoning') : '',
+            signedIn ? '' : t('conversations.model.notSignedIn'),
+          ].filter(Boolean)
+          return (
+            <MenuItem
+              key={m.id}
+              checked={modelKey({ provider: p.provider, model_id: m.id }) === selectedKey}
+              onSelect={() => onChoose({ provider: p.provider, model_id: m.id })}
+            >
+              <span className={fromEndpoint ? 'ui-chat-model-item ui-chat-model-listed-item' : 'ui-chat-model-item'}>
+                <span>{m.name}</span>
+                {meta.length > 0 && <span className="ui-chat-model-meta">{meta.join(' · ')}</span>}
+              </span>
+            </MenuItem>
+          )
+        }
         return (
           <MenuGroup key={p.provider} label={p.name}>
-            {models.map((m) => {
-              const meta = [
-                m.context_window
-                  ? t('conversations.model.context', { size: formatContext(format, m.context_window) })
-                  : '',
-                m.reasoning ? t('conversations.model.reasoning') : '',
-                signedIn ? '' : t('conversations.model.notSignedIn'),
-              ].filter(Boolean)
-              return (
-                <MenuItem
-                  key={m.id}
-                  checked={modelKey({ provider: p.provider, model_id: m.id }) === modelKey(selected)}
-                  onSelect={() => onChoose({ provider: p.provider, model_id: m.id })}
-                >
-                  <span className="ui-chat-model-item">
-                    <span>{m.name}</span>
-                    {meta.length > 0 && <span className="ui-chat-model-meta">{meta.join(' · ')}</span>}
-                  </span>
-                </MenuItem>
-              )
-            })}
+            {models.map((m) => row(m, false))}
+            {listed.map((m) => row(m, true))}
+            {hidden > 0 && (
+              <p className="ui-chat-model-listed-more">{t('conversations.model.listedMore', { count: hidden })}</p>
+            )}
             {!signedIn && (
               <MenuLink href={settingsHref}>
                 {t(state === 'reconnect' ? 'conversations.model.reconnectLink' : 'conversations.model.signInLink', {
@@ -232,7 +266,7 @@ function ModelMenuItems({
           {groups.length === 0
             ? t('conversations.model.noMatch')
             : needle
-              ? t('conversations.model.found', { count: groups.reduce((n, g) => n + g.models.length, 0) })
+              ? t('conversations.model.found', { count: matched })
               : ''}
         </p>
       )}

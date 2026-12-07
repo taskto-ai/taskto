@@ -148,6 +148,9 @@ func TestASavedAccountKeepsItsListedModels(t *testing.T) {
 	if team.Provider != acct.Provider || len(team.Models) != 2 || ids(team.Listed) != "alpha/small,odd/fields,zeta/big" {
 		t.Fatalf("the workspace's choice = %+v", team)
 	}
+	if big := team.Listed[2]; big.ID != "zeta/big" || big.ContextWindow != 200000 {
+		t.Fatalf("a listed choice = %+v, want the endpoint's context window", big)
+	}
 	if ok, err := e.api.Offers(context.Background(), acct.Provider, "zeta/big", member.id, ws); err != nil || !ok {
 		t.Fatalf("Offers of a listed model = %v, %v", ok, err)
 	}

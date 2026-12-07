@@ -149,6 +149,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `two_factor_not_started` | 409 | No secret waits to be confirmed: start with `enrol`. |
 | `two_factor_no_password` | 403 | The account has no password (it signs in with a provider), so there is no password login to protect. |
 | `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer, or adding a workspace to one) and the account has none. |
+| `reauth_sign_in_required` | 403 | The server settings routes, for an account with no password: the session didn't sign in with a provider, or did so more than five minutes ago. Sign in with the provider again and repeat the change. |
 | `node_name_invalid` | 400 | A computer's new name is blank, over 200 bytes, not valid text, holds a control character or holds a pairing code. |
 | `node_pairing_limit` | 409 | Three pairing codes are already open for this person. |
 | `nodes_off` | 409 | The workspace's admins turned paired computers off, so a computer can't be confirmed with it or given it. |
@@ -427,7 +428,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
 | `server_setting_confirmation` | 400 | A guarded change lacks the confirmation the server checks: `params.reason` is `phrase` (the fixed phrase for widening egress or trust), `address` (the address the server reads for this request under the new trusted proxies) or `chain` (a trusted proxy that sent no usable forwarded address). Nothing was saved. |
-| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url` or `last_provider` (the last three are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)). |
+| `server_setting_gallery_unverified` | 400 | The catalog of the app gallery a change names did not verify, so nothing was saved: `params.reason` is `fetch` (the gallery could not be read through the candidate egress policy), `signature`, `expired`, `parse` (not a valid catalog), `app` (an app or skill file is not the one the catalog pinned, or fails the checks of a bundled one), `rollback` (older than the catalog this server already trusts from the same gallery, or another one at the same sequence) or `changed` (a setting the check depended on changed while it ran; try again). |
+| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url`, `last_provider` or `provider_sign_in` (the last four are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)). `provider_sign_in` is not a configuration a start would refuse: the session making the change, a `PATCH` of `disable_password_login` or `public_url` as well as a provider edit, didn't prove a way back in ([sso.md](sso.md#turning-passwords-off-from-the-screen)). |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -6106,14 +6108,17 @@ it, and only while the agent runtime is on), the CLI workers installed on the se
 accounts, then the caller's own. An account's `listed` holds the models its endpoint
 lists beyond its own `models` ([listed models](#listed-models)), left out when there are
 none: a conversation may use them too. A model of an account carries its `context_window`
-(tokens) and `reasoning` (true) when the account states them, and neither key otherwise; the
-conversation's model menu shows them.
+(tokens) and `reasoning` (true) when the account states them, and neither key otherwise, and a
+listed one its `context_window` when the endpoint gives one; the conversation's model menu shows
+them. The menu lists the ticked models, and only a search also lists the `listed` ones, marked as
+coming from the endpoint (at most 50 per account at a time, with a count of the rest). A person
+gets the `listed` models of the accounts they may use only: the workspace's accounts and their own.
 
 ```json
 {"providers": [
   {"provider": "script", "name": "Scripted (offline)", "scope": "instance", "models": [{"id": "script-1", "name": "Scripted"}]},
   {"provider": "cli-claude", "name": "Claude Code", "scope": "cli", "models": [{"id": "default", "name": "Claude Code (its default model)"}, {"id": "opus", "name": "opus"}]},
-  {"provider": "ws1-gateway", "name": "Team gateway", "scope": "workspace", "account": 4, "models": [{"id": "some-model", "name": "Some model", "context_window": 200000, "reasoning": true}], "listed": [{"id": "other-model", "name": "Other model"}]},
+  {"provider": "ws1-gateway", "name": "Team gateway", "scope": "workspace", "account": 4, "models": [{"id": "some-model", "name": "Some model", "context_window": 200000, "reasoning": true}], "listed": [{"id": "other-model", "name": "Other model", "context_window": 128000}]},
   {"provider": "u2-home", "name": "My Ollama", "scope": "user", "account": 9, "models": [{"id": "llama3.1:8b", "name": "llama3.1:8b"}]}
 ]}
 ```
@@ -6426,9 +6431,10 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `host_source` | with `host`, which one: `flag`, `env` or `file` |
 | `secret` | the value is sealed in the database and write-only |
 | `editable` | the route can change it now: the setting is one the server settings may change, and the host doesn't pin it (the Server screen shows trusted proxies and the three retentions read-only until its preview step ships). Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
-| `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas, the three retentions, and the email settings and the SMTP password): their `pending_restart` is never `true` |
+| `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas, the two local speech models, the three retentions, and the email settings and the SMTP password): their `pending_restart` is never `true` |
 | `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret with `restart_required`, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing. A live secret (the SMTP password) is used at once and is never pending |
 | `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then only the saved network restrictions and the three retentions that pass on their own are used), or a secret's sealed value can't be opened |
+| `models` | only on `dictation_local` and `speech_local`: each model the setting can choose, as `{model, size_bytes, state, progress?, error_code?, error_params?}`. `size_bytes` is the pinned download for this platform (0 when there is no build), `state` is `not_downloaded`, `downloading` (with `progress` from 0 to 1), `ready`, `failed` or `unavailable` (no build for this platform: `error_code` `dictation_local_no_build` or `speech_local_no_build`, with the `platform` in `error_params`, and for a dictation model its `model` too). Reading it downloads nothing; saving a model that isn't downloaded starts its download once |
 | `guarded` | a change needs the operator's own password and, for a widening, a typed phrase ([guarded settings](#patch-apiworkspacesworkspaceserver-settings)): the screen asks for them before it saves |
 
 The web app's Settings → Server → Server settings draws this list for operators, grouped, with a
@@ -6465,8 +6471,10 @@ at most 512 KiB. The changes are all-or-nothing and the whole combination is che
 leaves a setting as it is (the same value, clearing what isn't saved, the same secret again) is not an
 error and records nothing.
 
-**Guarded settings.** `trusted_proxies`, `provider_egress_workspace`, `provider_egress_personal` and
-`integration_egress` (`editable: true` in the list unless the host pins them) are security boundaries, so
+**Guarded settings.** `trusted_proxies`, `provider_egress_workspace`, `provider_egress_personal`,
+`integration_egress`, `app_gallery_url`, `app_gallery_key`, `app_gallery_egress` and `disable_password_login`
+(`editable: true` in the list unless the host pins them; the switch is also the host's whenever the host names
+the providers) are security boundaries, so
 a batch that holds one of them also carries, at the top level of the body:
 
 ```json
@@ -6477,7 +6485,7 @@ a batch that holds one of them also carries, at the top level of the body:
 - `password` (and `code`, the second-step code or a recovery code, when the account has two-factor
   login) is the operator's own, checked in the same transaction as the write with the limits every
   re-authentication has. Without it the answer is `400` `current_password_required`, a wrong one `403`
-  `wrong_password`, and an operator whose account has no password `403` `reauth_unavailable`. A batch with one guarded setting is guarded as
+  `wrong_password`, and an operator whose account has no password and no provider sign-in of this session in the last five minutes `403` `reauth_sign_in_required` (a sign-in the session made with a provider, to the minute the change is written; nothing else counts). A batch with one guarded setting is guarded as
   a whole and rolls back as a whole. A change to other settings needs none of these members, and they
   are ignored for it, except `public_url`: once any sign-in provider is configured (a providers file, or one saved on the screen) it
   takes the password (and `code`) too, checked against the providers in the write's transaction.
@@ -6497,8 +6505,33 @@ a batch that holds one of them also carries, at the top level of the body:
 - A provider egress policy (`provider_egress_workspace`, `provider_egress_personal`) holds at most 256
   entries, the most the agent runtime reads; a longer one is `server_setting_invalid` `rejected`.
 
+**The app gallery.** `app_gallery_egress` takes the same `confirm` phrase as the other egress policies
+(an empty value means `public`). A change that leaves the gallery's address, keys or policy as they were
+is saved or ignored like any other and fetches nothing. A change to any of the three, with an address,
+first goes through the whole of the guarded check above (the operator, the password and code, the host's
+pins, the combination and the phrase), and only then does the server fetch the candidate gallery's
+catalog, through the candidate's own egress policy and outside any write transaction, and check it
+exactly as a refresh does: the signature over the raw bytes against the candidate keys, the expiry, the
+strict format, and every app and skill file it lists. Nothing is stored by that check. A catalog that does
+not verify is `400` `server_setting_gallery_unverified` and nothing is saved, so the catalog and the settings in
+use stay as they were. The write then checks again, inside its transaction, the operator, the pins, the
+phrase, that the three settings are the ones that were checked, that the catalog has not expired and
+that it is not older than the catalog the server already trusts from **the same gallery**
+(the same address, with other keys or another policy included; a trailing slash, a `.` or `..` segment and
+capitals in the host name are the same address, while an IPv6 zone name keeps its case, and an address is
+at most 2048 characters as the server stores it, with its escapes, or it is `server_setting_invalid`
+`rejected` before anything is fetched): a different address may start from a lower
+sequence, and the lower number applies from then on. The password and a second-step code are used for both
+steps; a code that runs out while the catalog is fetched is refused as any wrong one, and the same request
+can be sent again. The checked catalog (its sequence, hash and expiry, not its files) is staged with the
+settings, and the gallery in use, with its stored apps and skills, is left alone until the next start;
+the first refresh then, which fetches again, replaces them together, and it must not be older than the
+checked one. A gallery is turned off by clearing the address, the keys and the policy in one batch (any
+one of them left behind is `server_setting_invalid` `combination`, and one the host pins is
+`server_setting_pinned`); the stored catalog stays as the floor of that gallery.
+
 Nothing of this applies before the next start: the server builds its client addresses, provider
-connections and integration traffic once.
+connections, integration traffic and gallery once.
 
 **Shorter retentions.** A batch whose effective `audit_retention`, `app_deleted_retention` or
 `account_deletion_days` becomes shorter than it is now (`off` counts as the longest, a clear counts by
@@ -6536,10 +6569,11 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | Status | `code` | |
 |---|---|---|
 | `400` | `invalid_json` | the body isn't `{"changes": [...]}` as above: not JSON, a member given twice or one that isn't known, no `name` or `value`, none or more than 64 changes, more than 512 KiB or anything after the JSON |
-| `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB) or `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do) |
+| `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB), `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do), or `provider_sign_in` (a change to `disable_password_login` or `public_url` that the operator's own session, by its provider sign-in, can't show will still open after a restart; see [passwords off](sso.md#turning-passwords-off-from-the-screen)) |
 | `400` | `server_setting_confirmation` | a guarded change without the confirmation the server checks: `params.reason` is `phrase`, `address` or `chain` (see above) |
+| `400` | `server_setting_gallery_unverified` | a change of the app gallery whose catalog did not verify: `params.reason` is `fetch`, `signature`, `expired`, `parse`, `app`, `rollback` or `changed` (see above) |
 | `400` | `current_password_required` | a guarded change with no `password` |
-| `403` | `wrong_password`, `wrong_two_factor_code`, `reauth_unavailable` | the operator's own check of a guarded change failed |
+| `403` | `wrong_password`, `wrong_two_factor_code`, `reauth_sign_in_required` | the operator's own check of a guarded change failed |
 | `401` | `not_logged_in` | the session ended while the change was checked |
 | `409` | `password_changed` | the operator's password changed between the check and the write |
 | `429` | `too_many_passwords`, `too_many_two_factor_codes` | the re-authentication's limits are used up; `Retry-After` says when to try again |
@@ -6651,8 +6685,10 @@ operator saved ([sso.md](sso.md#providers-saved-by-the-operator)); a provider in
 {"providers": [{"id": "authentik", "name": "Authentik", "issuer": "https://auth.example.com/application/o/taskto/",
   "client_id": "taskto", "scopes": ["openid", "email", "profile"], "trust_email": false,
   "client_secret": "set", "callback_url": "https://taskto.example.com/api/sso/authentik/callback", "active": false}],
- "pinned_by": "", "public_url_set": true, "pending_restart": true}
+ "pinned_by": "", "public_url_set": true, "pending_restart": true, "password_only_members": 2}
 ```
+
+`password_only_members` is how many enabled people have a password and no identity at any provider that would start next (each counted once, whatever the workspaces; `0` when no provider would start). When the host names a providers file, it counts against the providers the server started with: a file the host replaced since is read only at the next start.
 
 `client_secret` is `set` or `unusable` (it can't be opened: the row was changed outside the screen, or the server's key changed),
 never the value. `active` is whether the running server offers the provider; a saved change waits for a restart, and
@@ -6664,7 +6700,7 @@ or `host` when the host names a providers file, or sets the flag or the config l
 
 Saves one provider, as a guarded change: the body also carries the operator's `password` (and `code`, with two-factor login), checked in
 the write like [the network settings'](#patch-apiworkspacesworkspaceserver-settings); an access token is `token_refused`, an operator with no
-password `reauth_unavailable`.
+password `reauth_sign_in_required` unless the session signed in with a provider in the last five minutes.
 
 ```json
 {"name": "Authentik", "issuer": "https://auth.example.com/application/o/taskto/", "client_id": "taskto",
@@ -6676,7 +6712,7 @@ Only these members are accepted, in a body of at most 64 KiB (`400 invalid_json`
 and its `issuer` and `client_id` are unchanged: otherwise `400 server_setting_invalid` `secret_required`. The rest follows the providers file's checks
 (`rejected`; the issuer must be `https` here), and here the `id` starts with a letter or a digit, and the `issuer` and `client_id` are at most 512 characters each (`rejected`).
 At most 16 providers (`too_big`), and the effective `public_url` must be set (`public_url`).
-A removal or change that would leave passwords off with no provider that opens is `last_provider` or `combination`. Replies with the list above.
+A removal or change that would leave passwords off with no provider that opens is `last_provider` or `combination`. While passwords are off, or for an operator with no password, a change that alters a provider that would start (its secret, client, issuer, scopes, `trust_email`, its removal, or an addition) is `provider_sign_in` unless the session signed in with a provider whose configuration survives it ([sso.md](sso.md#turning-passwords-off-from-the-screen)). Replies with the list above, built in the write's transaction.
 
 ### `DELETE /api/workspaces/{workspace}/server-settings/sso-providers/{id}`
 
@@ -8153,6 +8189,26 @@ The conversation's history before the events stream's window, a page at a time:
 `before`, oldest first, in the same shape as the view's `entries`, and `before`, the ID of the
 entry just before the page, absent when the page starts the conversation. For the page before
 that, ask with the page's first entry's ID as `before`. `400` for a bad `before` or `limit`.
+
+The reply also has `turns`, one object per **finished** turn whose last entry is on the page
+(never `null`; the shape is `ConversationEntriesPage`, with `TurnMetrics` for each turn). A turn
+runs from a user message to the next one. Each has `first_entry` and `last_entry` (entry IDs),
+`started_at`, `ended_at` and `duration_ms` (each absent when the runtime didn't record the time,
+when the turn's last message has no recorded duration, or when the end isn't after the start), and the four counts `input_tokens`, `output_tokens`,
+`cache_read_tokens` and `cache_write_tokens`. The time runs from the user's message to the last
+message of the turn ending. A Pi turn's counts add up its assistant messages' usage. A turn
+that ran on a CLI (a `cli_turn` call with its result) uses the counts the server saw from the
+CLI, which the sidecar keeps in the result's `details.usage`, and never the estimate of the
+placeholder model message beside it; a result with no usable counts adds nothing. The counts
+are the CLI's own: Codex's `input_tokens` includes its cached reads, Claude Code's doesn't.
+Daily totals (`/usage`) are unchanged: input and output only. A turn still running (no
+message that ends it yet) is not listed, and one that began before the page is added up from the
+older entries (at most three pages back; a turn longer than that is left out rather than
+reported in part). A page that ends inside a turn lists nothing of that turn: the page with its
+last entry does, with all of it; a page that ends right before a user message lists the turn
+that came before, and one that ends right before a note lists it too if its last message ends it. Anyone who may read the conversation, a shared viewer too, gets the numbers
+with the page, and nobody else does (`404 conversation_not_found` as for the entries).
+The events stream carries no `turns`: a client that wants them asks for the newest page.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}/events`
 

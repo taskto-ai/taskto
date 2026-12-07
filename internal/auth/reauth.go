@@ -19,6 +19,14 @@ func (s *Service) Reauthenticate(w http.ResponseWriter, r *http.Request, passwor
 }
 
 func (s *Service) ReauthenticateWhen(w http.ResponseWriter, r *http.Request, password, code string, needsCode func(ctx context.Context, tx *sql.Tx, userID int64) (bool, error), act func(ctx context.Context, tx *sql.Tx, userID int64) error) (bool, error) {
+	return s.reauthenticate(w, r, password, code, needsCode, act, false)
+}
+
+func (s *Service) ReauthenticateOrSignIn(w http.ResponseWriter, r *http.Request, password, code string, act func(ctx context.Context, tx *sql.Tx, userID int64) error) (bool, error) {
+	return s.reauthenticate(w, r, password, code, func(context.Context, *sql.Tx, int64) (bool, error) { return true, nil }, act, true)
+}
+
+func (s *Service) reauthenticate(w http.ResponseWriter, r *http.Request, password, code string, needsCode func(ctx context.Context, tx *sql.Tx, userID int64) (bool, error), act func(ctx context.Context, tx *sql.Tx, userID int64) error, orSignIn bool) (bool, error) {
 	if _, bearer := BearerToken(r); bearer {
 		writeError(w, http.StatusForbidden, apierr.CodeTokenRefused, "session required")
 		return false, nil
@@ -32,24 +40,33 @@ func (s *Service) ReauthenticateWhen(w http.ResponseWriter, r *http.Request, pas
 		serverError(w, r, err)
 		return false, nil
 	}
-	if hash == "" {
+	token := s.sessionToken(r)
+	var prove func(ctx context.Context, tx *sql.Tx) error
+	switch {
+	case hash != "":
+		verified, ok := s.checkOwnPassword(w, r, u, password)
+		if !ok {
+			return false, nil
+		}
+		prove = func(ctx context.Context, tx *sql.Tx) error {
+			if err := s.passwordUnchanged(ctx, tx, u.ID, verified); err != nil {
+				return err
+			}
+			_, err := s.callerSession(ctx, tx, u.ID, token)
+			return err
+		}
+	case orSignIn:
+		prove = func(ctx context.Context, tx *sql.Tx) error { return s.freshProviderSignIn(ctx, tx, u.ID, token) }
+	default:
 		writeError(w, http.StatusForbidden, apierr.CodeReauthUnavailable, "this account has no password to ask for again")
 		return false, nil
 	}
-	verified, ok := s.checkOwnPassword(w, r, u, password)
-	if !ok {
-		return false, nil
-	}
-	token := s.sessionToken(r)
 	limits := append([]limitKey{{s.codePerIP, s.clientIP(r)}}, s.accountLimits(s.clientIP(r), u.ID)...)
 	reserved := false
 	var actErr error
 	err = s.write(r.Context(), func(tx *sql.Tx) error {
 		ctx := r.Context()
-		if err := s.passwordUnchanged(ctx, tx, u.ID, verified); err != nil {
-			return err
-		}
-		if _, err := s.callerSession(ctx, tx, u.ID, token); err != nil {
+		if err := prove(ctx, tx); err != nil {
 			return err
 		}
 		needed, err := needsCode(ctx, tx, u.ID)
@@ -90,6 +107,8 @@ func (s *Service) ReauthenticateWhen(w http.ResponseWriter, r *http.Request, pas
 		tooManyCodes(w, refused.wait)
 	case errors.Is(err, errSessionGone):
 		writeError(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
+	case errors.Is(err, errSignInStale):
+		writeError(w, http.StatusForbidden, apierr.CodeReauthSignInRequired, err.Error())
 	default:
 		failTwoFactor(w, r, err)
 	}
