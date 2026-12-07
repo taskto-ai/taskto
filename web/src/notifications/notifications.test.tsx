@@ -1602,3 +1602,51 @@ test("turning push off over another account's stale flag, with no subscription h
   await off
   expect(localStorage.getItem('taskto.push')).toBe('2')
 })
+
+test.each([
+  ['a subscription lookup', 'getSubscription'],
+  ['a registration lookup', 'getRegistration'],
+])(
+  "%s the browser's push service never answers leaves the panel on a plain unavailable notice, not its placeholder",
+  async (_, hung) => {
+    const browser = pushBrowser({ permission: 'granted' })
+    const never = () => new Promise<never>(() => {})
+    const registration = await navigator.serviceWorker.getRegistration()
+    if (hung === 'getSubscription') {
+      vi.spyOn(registration?.pushManager as PushManager, 'getSubscription').mockImplementation(never)
+    } else {
+      vi.spyOn(navigator.serviceWorker, 'getRegistration').mockImplementation(never)
+    }
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const calls = fakeFetch({})
+    try {
+      render(<NotificationsTab me={1} workspace={1} />)
+      expect(screen.queryByText(/push service didn't answer/)).toBeNull()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4900)
+      })
+      expect(screen.queryByText(/push service didn't answer/)).toBeNull()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200)
+      })
+      expect(screen.getByText(/push service didn't answer/)).toBeTruthy()
+      expect(screen.queryByRole('button', { name: /Turn on push/ })).toBeNull()
+      expect(browser.subscribe).not.toHaveBeenCalled()
+      expect(pushCalls(calls)).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
+
+test('a push service that answers is shown at once, with no timer left running', async () => {
+  pushBrowser({ permission: 'granted' })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const { pushState } = await import('./push')
+    expect(await pushState({ platform: 'other', installed: false } as never)).toBe('off')
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})

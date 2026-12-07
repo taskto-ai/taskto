@@ -80,7 +80,7 @@ export function NotificationsTab({
       </Badge>
     ) : state === 'denied' ? (
       <Badge tone="warning">{t('notifications.settings.blockedBadge')}</Badge>
-    ) : state === null ? undefined : (
+    ) : state === null || state === 'unavailable' ? undefined : (
       <Badge tone="neutral">{t('notifications.settings.offBadge')}</Badge>
     )
 
@@ -102,6 +102,7 @@ export function NotificationsTab({
         <Panel padded className="settings-panel-body">
           {state === null && <Loading lines={1} />}
           {state === 'unsupported' && <Notice tone="neutral">{t('notifications.settings.unsupported')}</Notice>}
+          {state === 'unavailable' && <Notice tone="neutral">{t('notifications.settings.unavailable')}</Notice>}
           {state === 'ios-install' && <Notice tone="info">{t('notifications.settings.iosInstall')}</Notice>}
           {state === 'denied' && <Notice tone="warning">{t('notifications.settings.denied')}</Notice>}
           {state === 'off' && (
