@@ -4269,6 +4269,10 @@
       "steer": "Steer",
       "steerTitle": "Send now: the agent takes it in at its next step"
     },
+    "context": {
+      "label": "Context {percent} full",
+      "details": "At most {used} of {window} tokens in use after the last turn ({percent}); {cached} of them came from the cache."
+    },
     "dictation": {
       "noSpeech": "No speech was heard.",
       "failed": "Dictation failed: {error}",

@@ -4302,6 +4302,10 @@
       "steer": "Redirecionar",
       "steerTitle": "Enviar agora: o agente considera no próximo passo"
     },
+    "context": {
+      "label": "Contexto {percent} cheio",
+      "details": "No máximo {used} de {window} tokens em uso após o último turno ({percent}); {cached} vieram do cache."
+    },
     "dictation": {
       "noSpeech": "Nenhuma fala foi ouvida.",
       "failed": "O ditado falhou: {error}",
