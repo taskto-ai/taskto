@@ -49,6 +49,7 @@ function setup(
   const conv = `/api/workspaces/1/conversations/${id}`
   const calls = fakeFetch({
     [`GET ${conv}`]: { body: { ...conversation, id, ...opts.meta } },
+    [`GET ${conv}/members`]: { body: { members: [] } },
     'GET /api/workspaces/1/spaces': { body: { spaces: [privateSpace] } },
     [`POST ${conv}/messages`]: { status: 202, body: { submission_id: 1 } },
     [`POST ${conv}/notes`]: { status: 202, body: { submission_id: 2 } },
@@ -546,6 +547,18 @@ test('in a note a finished file does not make an empty note sendable, and pastin
   expect((screen.getByRole('button', { name: 'Add note' }) as HTMLButtonElement).disabled).toBe(true)
   expect(fireEvent.paste(box(), { clipboardData: { files: [pdf('p.pdf')], types: ['Files'] } })).toBe(true)
   expect(puts(calls)).toHaveLength(1)
+})
+
+test('when the people of the conversation cannot be read, nothing can be attached', async () => {
+  const { container, calls } = setup({ routes: { [`GET ${base}/members`]: { status: 500, body: { error: 'x' } } } })
+  await screen.findByRole('heading', { name: 'Talk' })
+  await waitFor(() => expect(calls.some((c) => c.path === `${base}/members`)).toBe(true))
+  await waitFor(() => expect(calls.some((c) => c.path === '/api/workspaces/1/spaces')).toBe(true))
+  await act(async () => {})
+
+  choose(container, pdf())
+  expect(puts(calls)).toHaveLength(0)
+  expect(screen.queryByText('report.pdf')).toBeNull()
 })
 
 test('until the people of the conversation are known nothing can be attached, and no reason is given', async () => {

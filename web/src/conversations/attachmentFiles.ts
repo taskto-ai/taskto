@@ -68,8 +68,8 @@ export function documentUrl(base: string, path: string): string {
 }
 
 export function typedText(content: string): string {
-  const own = content.startsWith(FILES_HEADER) ? 0 : content.lastIndexOf(`\n\n${FILES_HEADER}`)
-  return own < 0 ? content : content.slice(0, own)
+  const own = content.lastIndexOf(`\n\n${FILES_HEADER}`)
+  return own >= 0 ? content.slice(0, own) : content.startsWith(FILES_HEADER) ? '' : content
 }
 
 export function parseRefs(raw: string | null): FileRef[] {

@@ -1431,7 +1431,7 @@
     "conversation_queued": "Há mensagens esperando nesta conversa: envie a próxima mensagem e elas serão respondidas primeiro, cada uma com a sua resposta, e depois a sua.",
     "conversation_rate_limited": "Você está enviando mensagens para esta conversa rápido demais. Tente de novo em alguns minutos.",
     "conversation_private_attachments": "Esta conversa contém transcrições privadas ou arquivos anexados e não pode ser compartilhada.",
-    "conversation_file_invalid": "Um arquivo anexado não é um dos seus arquivos em attachments, ou uma mensagem aceita mais de {max} arquivos.",
+    "conversation_file_invalid": "Um arquivo anexado não é um dos seus arquivos em attachments, ou uma mensagem excede o limite de {max} arquivos.",
     "conversation_files_shared": "Não é possível anexar arquivos a uma conversa que outras pessoas podem ler.",
     "conversation_shared_cli": "Uma conversa do Claude Code, Codex ou Grok não pode ser compartilhada para que outros escrevam nela: seus turnos usam o login do próprio dono. Escolha outro modelo antes.",
     "conversation_shared_tools": "As ferramentas ficam desligadas numa conversa em que outras pessoas podem escrever.",

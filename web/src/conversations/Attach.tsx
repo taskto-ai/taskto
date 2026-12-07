@@ -14,6 +14,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
 import {
   cleanName,
+  documentUrl,
   type FileRef,
   folderFor,
   MAX_ATTACHMENTS,
@@ -117,8 +118,7 @@ export function useAttachments({
     const controller = controllers.current.get(item.key)
     if (!controller || controller.signal.aborted || !item.file) return
     const { signal } = controller
-    const url = (path: string) =>
-      `${ws(workspace)}/spaces/${target.id}/docs/${path.split('/').map(encodeURIComponent).join('/')}`
+    const url = (path: string) => documentUrl(`${ws(workspace)}/spaces/${target.id}`, path)
     let attempted = item.maybe
     try {
       if (item.maybe) {
@@ -187,8 +187,7 @@ export function useAttachments({
 
   const retry = (key: string) => {
     const item = itemsRef.current.find((it) => it.key === key)
-    if (!item || item.status !== 'failed' || !space) return
-    if (!enabled) return explain()
+    if (!item || item.status !== 'failed' || !space || !enabled) return
     patch(key, { status: 'uploading', error: undefined })
     setVersion((v) => v + 1)
     start({ ...item, status: 'uploading' }, space)

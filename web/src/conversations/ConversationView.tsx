@@ -81,7 +81,7 @@ export function ConversationView({
     () =>
       api<ConversationMembers>(`${base}/members`).then(
         (r) => ({ base, members: r.members ?? [] }),
-        () => ({ base, members: [] }),
+        () => ({ base, members: [], failed: true }),
       ),
     [base],
   )
@@ -131,7 +131,7 @@ export function ConversationView({
     workspace,
     base,
     owner: meta.data?.role === 'owner',
-    shared: members.data?.base === base ? members.data.members.length > 0 : null,
+    shared: members.data?.base === base && !('failed' in members.data) ? members.data.members.length > 0 : null,
   })
   const apps = embedApps ? liveApps(messages) : new Set<ToolUse>()
   const saved = lastSavedApp(messages, savedAfter)

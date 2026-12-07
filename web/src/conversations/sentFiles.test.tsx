@@ -68,6 +68,16 @@ test('when the entry names files, a block typed earlier in the text is kept and 
   expect(message.files).toEqual([{ space: 3, path: 'attachments/d/real.md' }])
 })
 
+test('typed text that begins with the header is kept when files follow it', () => {
+  const typed = `${header}\n- attachments/d/typed.md (space_id 3)`
+  const message = sent(
+    { files: [{ space: 3, path: 'attachments/d/real.md' }] },
+    `${typed}\n\n${header}\n- attachments/d/real.md (space_id 3)`,
+  )
+
+  expect(message.text).toBe(typed)
+})
+
 test('entry files outside the attachments folder, or malformed, are not shown', () => {
   const message = sent(
     { files: [{ space: 3, path: 'notes/x.md' }, { space: 'x', path: 'attachments/a' }, 'attachments/b', null] },
