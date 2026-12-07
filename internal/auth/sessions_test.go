@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -521,6 +522,54 @@ func TestWatchSessionEndedBeforeItIsRegistered(t *testing.T) {
 				phoneID = x.ID
 			}
 		}
+	}
+}
+
+func TestWatchSessionStopWaitsForTheCheckInFlight(t *testing.T) {
+	e := newEnv(t, Options{})
+	e.setup()
+	phone := e.loginAs("owner@example.com", ownerPassword, safariIOS)
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	e.svc.hook = func(point string) {
+		if point == "watch-session-checking" {
+			once.Do(func() { close(entered) })
+			<-release
+		}
+	}
+	var released sync.Once
+	releaseCheck := func() { released.Do(func() { close(release) }) }
+	t.Cleanup(func() { e.svc.hook = nil })
+	ctx, stop := e.svc.WatchSession(phone.req(http.MethodGet, "/api/me", nil), time.Millisecond)
+	t.Cleanup(func() {
+		releaseCheck()
+		stop()
+	})
+	if ctx.Err() != nil {
+		t.Fatal("the watch of a live session is already over")
+	}
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the watch never checked the login")
+	}
+	stopped := make(chan struct{})
+	go func() {
+		stop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+		t.Fatal("stopping a watch returned while its check of the login was still running")
+	case <-time.After(100 * time.Millisecond):
+	}
+	releaseCheck()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("stopping a watch never returned after its check ended")
 	}
 }
 
