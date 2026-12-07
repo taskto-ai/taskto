@@ -418,6 +418,34 @@ func TestAChromeSearchGivesAClosedDetail(t *testing.T) {
 		}
 	}
 
+	first := filepath.Join(base, "first-writable", "chromium")
+	writeProgram(t, first, "#!/bin/sh\n", 0o775)
+	second := filepath.Join(base, "second-plain", "chromium")
+	writeProgram(t, second, "#!/bin/sh\n", 0o644)
+	_, err = FindChrome("", filepath.Join(base, "first-writable")+":"+filepath.Join(base, "second-plain"))
+	if got := ChromeDetail(err); got != ChromeWritable {
+		t.Errorf("the first refusal is the one kept: %q", got)
+	}
+	_, err = FindChrome("", filepath.Join(base, "second-plain")+":"+filepath.Join(base, "first-writable"))
+	if got := ChromeDetail(err); got != ChromeNotAProgram {
+		t.Errorf("the first refusal is the one kept, the other way round: %q", got)
+	}
+
+	foreign := filepath.Join(base, "foreign", "chromium")
+	writeProgram(t, foreign, "#!/bin/sh\n", 0o755)
+	if os.Getuid() == 0 {
+		if err := os.Chown(foreign, 4242, 4242); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldUID := processUID
+	processUID = func() int { return os.Getuid() + 1 }
+	_, err = FindChrome("", filepath.Join(base, "foreign"))
+	processUID = oldUID
+	if got := ChromeDetail(err); got != ChromeForeignOwner {
+		t.Errorf("a program of another user: %q, %v", got, err)
+	}
+
 	if got := ChromeDetail(nil); got != "" {
 		t.Errorf("no error: %q", got)
 	}

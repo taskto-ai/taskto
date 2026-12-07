@@ -538,3 +538,27 @@ func TestACancelWhileTheUnavailableReasonIsLookedUpStaysACancel(t *testing.T) {
 		t.Errorf("%v, want context.Canceled", err)
 	}
 }
+
+func TestTheServerAsksForTheDetailOnItsStatusReadAndOnlyThere(t *testing.T) {
+	var gets, others atomic.Int64
+	c, _ := scripted(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			if r.Header.Get(acceptDetailHeader) == "1" {
+				gets.Add(1)
+			}
+			answer(200, bothKinds)(w, r)
+			return
+		}
+		if r.Header.Get(acceptDetailHeader) != "" {
+			others.Add(1)
+		}
+		answer(204, "")(w, r)
+	})
+	if _, err := c.Status(context.Background(), nodeAcct); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.Start(context.Background(), nodeAcct, Personal)
+	if gets.Load() != 1 || others.Load() != 0 {
+		t.Fatalf("status asks %d, other calls ask %d", gets.Load(), others.Load())
+	}
+}

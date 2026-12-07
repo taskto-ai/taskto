@@ -5,10 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -28,6 +32,49 @@ func TestTheWaitsForStartupAndForARequestOutlastAHostUnderLoad(t *testing.T) {
 	if loadWait < time.Minute {
 		t.Fatalf("a wait of %v for the server to start or for a request to arrive fails on a loaded host", loadWait)
 	}
+	for _, name := range []string{"main_test.go", "agent_test.go"} {
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) != 1 {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "After" {
+				return true
+			}
+			if pkg, ok := sel.X.(*ast.Ident); !ok || pkg.Name != "time" {
+				return true
+			}
+			if id, ok := call.Args[0].(*ast.Ident); ok && id.Name == "loadWait" {
+				return true
+			}
+			if seconds := literalSeconds(call.Args[0]); seconds >= 15 {
+				return true
+			}
+			t.Errorf("%s: a wait shorter than 15 seconds that is not loadWait", name)
+			return true
+		})
+	}
+}
+
+func literalSeconds(e ast.Expr) int {
+	product, ok := e.(*ast.BinaryExpr)
+	if !ok || product.Op != token.MUL {
+		return 0
+	}
+	count, ok := product.X.(*ast.BasicLit)
+	if !ok {
+		return 0
+	}
+	n, err := strconv.Atoi(count.Value)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 func TestRunStartsServesAndStops(t *testing.T) {

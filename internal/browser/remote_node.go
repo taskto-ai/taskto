@@ -151,6 +151,9 @@ func (c *NodeRemote) call(ctx context.Context, method, path string, in any, want
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	if method == http.MethodGet {
+		req.Header.Set(acceptDetailHeader, "1")
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		return c.transportError(ctx, err)

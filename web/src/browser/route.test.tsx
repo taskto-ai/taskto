@@ -121,6 +121,15 @@ test('shows nothing without computers or without a route in the status, and asks
   expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(1)
 })
 
+test('a status that offers neither control asks the nodes nothing', async () => {
+  const calls = fakeFetch(nodesRoute())
+  mount({ enabled: true, browsers: { personal: STOPPED, testing: STOPPED } })
+  await act(async () => {})
+  expect(screen.queryByLabelText('The agent browser connects from')).toBeNull()
+  expect(screen.queryByLabelText('The agent browser runs on')).toBeNull()
+  expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(0)
+})
+
 test('the location control and the route control share one list of computers', async () => {
   const calls = fakeFetch(nodesRoute())
   mount(status(DIRECT))

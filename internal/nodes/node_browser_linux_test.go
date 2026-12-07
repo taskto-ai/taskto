@@ -199,7 +199,10 @@ func TestNodeBrowserStatusKeepsWhyNoChromeWasFound(t *testing.T) {
 	} {
 		t.Setenv("PATH", tc.path)
 		link, _ := serveOptions(t, NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, Chrome: tc.chrome, Browsers: probe.factory(&countedBrowsers{}), Display: func() ([]string, error) { return nil, nil }})
-		_, body := link.doWith(t, http.MethodGet, "/browser/users/7", "", map[string]string{"X-Taskto-Identity": nodeTestIdentity})
+		_, body := link.doWith(t, http.MethodGet, "/browser/users/7", "", map[string]string{"X-Taskto-Identity": nodeTestIdentity, "X-Taskto-Accept-Detail": "1"})
+		if _, older := link.doWith(t, http.MethodGet, "/browser/users/7", "", map[string]string{"X-Taskto-Identity": nodeTestIdentity}); strings.Contains(older, "detail") || !strings.Contains(older, `"reason":"no_chrome"`) {
+			t.Errorf("%s: a server that did not ask got %s", name, older)
+		}
 		if !strings.Contains(body, `"reason":"no_chrome"`) || (tc.want != "" && !strings.Contains(body, tc.want)) || (tc.want == "" && strings.Contains(body, "detail")) {
 			t.Errorf("%s: %s", name, body)
 		}

@@ -15,6 +15,8 @@ import (
 
 const nodeBodyLimit = 1 << 20
 
+const acceptDetailHeader = "X-Taskto-Accept-Detail"
+
 var nodeErrorOrder = []string{"closed", "unavailable", "busy", "not_running", "too_many_live", "no_tab", "stale_ref", "not_agent_tab"}
 
 type nodeOptions struct {
@@ -73,7 +75,7 @@ func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Contex
 			if !st.Available && reason != nil {
 				if why := reason(r.Context(), kind); why == "no_chrome" || why == "no_display" {
 					st.Reason = why
-					if why == "no_chrome" && options.detail != nil {
+					if why == "no_chrome" && options.detail != nil && r.Header.Get(acceptDetailHeader) == "1" {
 						if detail := options.detail(r.Context(), kind); ValidChromeDetail(detail) {
 							st.Detail = detail
 						}

@@ -786,6 +786,16 @@ test('a computer that refused its Chrome says why, and a detail outside the clos
   expect(screen.queryByText(/broken/)).toBeNull()
 })
 
+test.each(Object.entries(en.browser.location.noChromeWhy))(
+  'a refused Chrome with the detail %s says its own words',
+  async (detail, words) => {
+    fakeFetch(nodesRoute())
+    mount(status(ON(2, 'Studio Mac'), { available: false, running: false, live: false, reason: 'no_chrome', detail }))
+    expect(await screen.findByText(words)).toBeTruthy()
+    expect(screen.queryByText(/isn't installed on that computer/)).toBeNull()
+  },
+)
+
 test('two computers with the same name are two places for a pending help card', async () => {
   const { whereOf } = await import('./computers')
   const props = { help, conversation: '/c', canTakeOver: true, onTakeOver: vi.fn(), onAnswered: vi.fn() }

@@ -358,13 +358,28 @@ func TestNodeBrowserStatusGivesAClosedReason(t *testing.T) {
 	}
 }
 
+func TestNodeBrowserStatusSendsNoDetailToAServerThatDidNotAskForOne(t *testing.T) {
+	f := &nodeFake{status: map[Kind]State{Personal: {}, Testing: {}}}
+	srv := nodeServer(t, f, func(context.Context, Kind) string { return "no_chrome" }, WithChromeDetail(func(context.Context, Kind) string { return ChromeWritable }))
+	for name, headers := range map[string]map[string]string{
+		"no header":      nil,
+		"another value":  {identityHeader: nodePinIdentity, acceptDetailHeader: "0"},
+		"an empty value": {identityHeader: nodePinIdentity, acceptDetailHeader: ""},
+	} {
+		_, body := nodeCall(t, srv, "GET", "/browser/users/7", "", headers)
+		if !strings.Contains(body, `"reason":"no_chrome"`) || strings.Contains(body, "detail") {
+			t.Errorf("%s: %s", name, body)
+		}
+	}
+}
+
 func TestNodeBrowserStatusKeepsOnlyAClosedChromeDetailAndOnlyForNoChrome(t *testing.T) {
 	f := &nodeFake{status: map[Kind]State{Personal: {}, Testing: {}}}
 	reasons := map[Kind]string{Personal: "no_chrome", Testing: "no_display"}
 	details := map[Kind]string{Personal: ChromeWritable, Testing: ChromeWritable}
 	srv := nodeServer(t, f, func(_ context.Context, k Kind) string { return reasons[k] }, WithChromeDetail(func(_ context.Context, k Kind) string { return details[k] }))
 	read := func() map[Kind]State {
-		_, body := nodeCall(t, srv, "GET", "/browser/users/7", "", nil)
+		_, body := nodeCall(t, srv, "GET", "/browser/users/7", "", map[string]string{identityHeader: nodePinIdentity, acceptDetailHeader: "1"})
 		var got map[Kind]State
 		if err := json.Unmarshal([]byte(body), &got); err != nil {
 			t.Fatalf("%s: %v", body, err)
