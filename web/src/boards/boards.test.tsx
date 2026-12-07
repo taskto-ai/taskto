@@ -1040,6 +1040,68 @@ test('closing the card as the board refreshes still gives the focus back to it',
   )
 })
 
+function sideBySide() {
+  render(
+    <>
+      <section aria-label="Left pane">
+        <BoardsPage workspace={1} />
+      </section>
+      <section aria-label="Right pane">
+        <BoardsPage workspace={1} />
+      </section>
+    </>,
+  )
+  return {
+    left: screen.getByRole('region', { name: 'Left pane' }),
+    right: screen.getByRole('region', { name: 'Right pane' }),
+  }
+}
+
+test('with two boards side by side, closing a card gives the focus back to its tile in its own board', async () => {
+  server('write')
+  const { right } = sideBySide()
+  fireEvent.click(await within(right).findByRole('button', { name: /^Write the post/ }))
+  const view = await screen.findByRole('region', { name: 'Write the post' })
+  fireEvent.keyDown(view, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Write the post' })).toBeNull())
+  await waitFor(() =>
+    expect(document.activeElement).toBe(within(right).getByRole('button', { name: /^Write the post/ })),
+  )
+})
+
+test('with two boards side by side, closing a card just archived gives the focus to its column in its own board', async () => {
+  server('write')
+  const { left, right } = sideBySide()
+  await within(left).findByRole('button', { name: /^Write the post/ })
+  fireEvent.click(await within(right).findByRole('button', { name: /^Write the post/ }))
+  const view = await screen.findByRole('region', { name: 'Write the post' })
+  await choose(view, 'Card actions', 'Archive')
+  const todo = within(right).getByRole('region', { name: 'To do' })
+  await waitFor(() => expect(within(todo).queryByRole('button', { name: /^Write the post/ })).toBeNull())
+  fireEvent.click(within(view).getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Write the post' })).toBeNull())
+  await waitFor(() => expect(todo.contains(document.activeElement)).toBe(true))
+})
+
+test('with two boards side by side, opening a card brings its tile into view in its own board', async () => {
+  server('read')
+  const seen: Element[] = []
+  Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+    seen.push(this)
+  })
+  try {
+    const { left, right } = sideBySide()
+    const other = await within(left).findByRole('button', { name: /^Get approval/ })
+    const tile = await within(right).findByRole('button', { name: /^Get approval/ })
+    fireEvent.click(tile)
+    await screen.findByRole('region', { name: 'Get approval' })
+    await waitFor(() => expect(seen).toContain(tile))
+    expect(seen).not.toContain(other)
+  } finally {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  }
+})
+
 test('the card being viewed is marked on the board', async () => {
   server('read')
   render(<BoardsPage workspace={1} />)
