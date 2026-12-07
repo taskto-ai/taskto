@@ -406,3 +406,23 @@ func TestALookbackThatDoesNotMoveBackwardsReportsNothing(t *testing.T) {
 		}
 	}
 }
+
+func cliCall(id string, details any) []any {
+	return []any{
+		map[string]any{"role": "assistant", "stopReason": "toolUse", "timestamp": baseMillis + 10,
+			"content": []any{map[string]any{"type": "toolCall", "id": id, "name": "cli_turn"}}},
+		map[string]any{"role": "toolResult", "toolCallId": id, "toolName": "cli_turn", "timestamp": baseMillis + 20, "details": details},
+	}
+}
+
+func TestCLITurnDuplicateResultsCountOnceAndEachCallCounts(t *testing.T) {
+	first := map[string]any{"usage": usageOf(1, 2, 3, 4)}
+	second := map[string]any{"usage": usageOf(10, 20, 30, 40)}
+	messages := append(cliCall("a", first), cliCall("b", second)...)
+	messages = append(messages, map[string]any{"role": "toolResult", "toolCallId": "a", "toolName": "cli_turn", "timestamp": baseMillis + 30, "details": first})
+	te := newTurnsEnv(t, userEntry(1, 0), map[string]any{"id": 2, "model": messages}, assistantEntry(3, 40, 1, "stop", nil))
+	turn := te.read(te.owner, "").Turns
+	if len(turn) != 1 || turn[0].InputTokens != 11 || turn[0].OutputTokens != 22 || turn[0].CacheReadTokens != 33 || turn[0].CacheWriteTokens != 44 {
+		t.Fatalf("turn = %+v, want both calls once: 11, 22, 33, 44", turn)
+	}
+}

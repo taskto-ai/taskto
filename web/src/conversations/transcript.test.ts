@@ -21,7 +21,7 @@ function views(): ConversationView[] {
 
 test('follows a message and its reply through the stream', () => {
   const steps = views().map(transcript)
-  expect(steps[0]).toEqual({ messages: [], running: false, truncated: false })
+  expect(steps[0]).toEqual({ messages: [], turns: [], running: false, truncated: false })
 
   expect(steps[1].running).toBe(true)
   expect(steps[1].messages.map((m) => [m.role, m.text])).toEqual([['user', 'Hello there, agent']])
