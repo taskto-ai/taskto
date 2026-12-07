@@ -94,7 +94,7 @@ export function notSavedText(e: NotSaved): string {
 export function offlineTransport(
   runtime: Runtime,
   copy: Download,
-  opts: { onSaved?: (item: OutboxItem) => void } = {},
+  opts: { onSaved?: (item: OutboxItem) => void; dropped?: string } = {},
 ): OfflineTransport {
   let download = copy
   const refresh = async () => {
@@ -173,9 +173,9 @@ export function offlineTransport(
         surfaceId: action.surfaceId,
         sourceComponentId: action.sourceComponentId ?? '',
         timestamp: typeof action.timestamp === 'string' ? action.timestamp : now,
-        context: kind === 'delete' ? { id } : context,
+        context: kind === 'delete' && !opts.dropped ? { id } : context,
       },
-      operation: newOperation(),
+      operation: opts.dropped ?? newOperation(),
       record: { id, revision: expected },
       original: fieldsOf(shown),
       attachments: [],
@@ -191,6 +191,7 @@ export function offlineTransport(
         id,
         (prev) => {
           if (!prev) return fresh
+          if (opts.dropped) throw new RecordBusy()
           if (mayBeOnServer(prev)) throw new RecordBusy()
           if (kindOf(prev) === 'delete') throw new RecordChanged()
           if (
@@ -301,7 +302,7 @@ export function offlineTransport(
           timestamp: typeof action.timestamp === 'string' ? action.timestamp : now,
           context,
         },
-        operation: newOperation(),
+        operation: opts.dropped ?? newOperation(),
         record: { id: -(1 + (Number.parseInt(hex(4), 16) >>> 1)), revision: null },
         attachments,
         state: 'queued',

@@ -1,5 +1,5 @@
 import type { MessageProcessor } from '@a2ui/web_core/v0_9'
-import { type AppEffect, api, type PreviewReply, type PreviewRow } from '../api'
+import { type AppEffect, api, NetworkError, type PreviewReply, type PreviewRow } from '../api'
 import { withOperation } from './operations'
 import type { AppFiles } from './PhotoInput'
 
@@ -42,7 +42,12 @@ export function previewTransport(base: string): AppTransport {
 export function httpTransport(
   base: string,
   release?: number | 'draft',
-  opts: { screen?: string; widget?: string; requireAgentConsent?: boolean } = {},
+  opts: {
+    screen?: string
+    widget?: string
+    requireAgentConsent?: boolean
+    onNetworkError?: (action: ActionPayload, operation: string) => Promise<unknown[] | undefined>
+  } = {},
 ): AppTransport {
   const query = (params: Record<string, string | number | undefined>) => {
     const q = new URLSearchParams()
@@ -62,6 +67,12 @@ export function httpTransport(
           ...(release === undefined ? {} : { release }),
           ...(opts.requireAgentConsent ? { require_agent_consent: true } : {}),
         },
+      }).catch(async (e: unknown) => {
+        if (e instanceof NetworkError && opts.onNetworkError) {
+          const queued = await opts.onNetworkError(action, operation)
+          if (queued) return queued
+        }
+        throw e
       }),
     )
   if (opts.widget !== undefined) {

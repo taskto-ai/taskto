@@ -311,6 +311,7 @@
       "newDraft": "Há um novo rascunho. Você continua na versão no ar, e os botões dela alteram dados reais; veja o rascunho quando terminar aqui.",
       "notPublished": "Este app ainda não foi publicado: ele poderá ser aberto quando alguém com permissão para publicá-lo o fizer.",
       "liveNote": "Esta é a versão no ar. Os botões dela alteram dados reais.",
+      "queued": "Não foi possível falar com o servidor. Sua alteração foi salva neste dispositivo e será enviada quando a conexão voltar.",
       "nothingUnpublished": "Este é o app no ar, e ele não tem alterações sem publicar. Os botões dele alteram dados reais."
     },
     "photos": {
