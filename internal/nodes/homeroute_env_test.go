@@ -172,7 +172,7 @@ func (e *homeEnv) tunnelWith(user, node int64, wrap func(http.Handler) http.Hand
 		e.t.Fatal(err)
 	}
 	current := e.s.reg.Current(node)
-	res, _, err := e.s.reg.ReserveFor(node, user, e.identity(user), current)
+	res, _, err := e.s.reg.reserveAt(node, user, e.identity(user), e.epochs(node, user), current)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -287,4 +287,15 @@ func (e *homeEnv) idle() bool {
 	e.s.home.mu.Lock()
 	defer e.s.home.mu.Unlock()
 	return len(e.s.home.grants) == 0 && len(e.s.home.retiring) == 0 && len(e.s.home.open) == 0 && len(e.s.home.byUser) == 0
+}
+
+func (e *homeEnv) loseLastWorkspace(node int64) {
+	e.t.Helper()
+	mustExec(e.t, e.d, `DELETE FROM node_workspaces WHERE node_id=?`, node)
+	mustExec(e.t, e.d, `UPDATE nodes SET loss_epoch=loss_epoch+1 WHERE id=?`, node)
+}
+
+func (e *homeEnv) restoreWorkspace(node, user int64) {
+	e.t.Helper()
+	mustExec(e.t, e.d, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) VALUES(?,?,?)`, node, 1, user)
 }

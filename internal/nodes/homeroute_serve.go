@@ -303,9 +303,14 @@ func (s *Service) serveHomeConn(ctx context.Context, conn net.Conn, uid uint32, 
 		homeReply(conn, homeStatusFailed)
 		return
 	}
+	s.at("home-row-checked")
 	res, client := s.homeTunnel(st.g.node)
 	if res == nil {
 		homeReply(conn, homeStatusOffline)
+		return
+	}
+	if res.epochs != st.g.epochs {
+		homeReply(conn, homeStatusOff)
 		return
 	}
 	if !res.HomeConnection() {

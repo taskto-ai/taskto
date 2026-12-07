@@ -264,6 +264,7 @@ func TestAGrantIssuedBeforeALossDoesNotServeAfterTheAccessCameBack(t *testing.T)
 	mustExec(t, e.d, `DELETE FROM node_workspaces WHERE node_id=?`, node)
 	mustExec(t, e.d, `UPDATE nodes SET loss_epoch=loss_epoch+1 WHERE id=?`, node)
 	mustExec(t, e.d, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) VALUES(?,?,?)`, node, 1, 1)
+	e.tunnel(1, node)
 	if _, status := e.openOrigin(g.Secret); status != int(homeStatusOff) {
 		t.Fatalf("a grant from before the loss served after it: %d", status)
 	}
@@ -288,6 +289,7 @@ func TestAGrantWhoseEpochsMovedIsReplacedRatherThanReportedReusable(t *testing.T
 	mustExec(t, e.d, `DELETE FROM node_workspaces WHERE node_id=?`, node)
 	mustExec(t, e.d, `UPDATE nodes SET loss_epoch=loss_epoch+1 WHERE id=?`, node)
 	mustExec(t, e.d, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) VALUES(?,?,?)`, node, 1, 1)
+	e.tunnel(1, node)
 	again, err := e.s.HomeGrant(t.Context(), 1, node, homeTestUID)
 	if err != nil {
 		t.Fatal(err)

@@ -1,6 +1,9 @@
 package nodes
 
 import (
+	"bytes"
+	"runtime/pprof"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -35,12 +38,8 @@ func TestTwoOverlappingReadsOfThePairedRecordAreBothPaired(t *testing.T) {
 	}
 	go read()
 	<-entered
-	second := make(chan struct{})
-	go func() {
-		close(second)
-		read()
-	}()
-	<-second
+	go read()
+	waitForAReadWaitingOnTheLock(t)
 	close(release)
 	done := make(chan struct{})
 	go func() { both.Wait(); close(done) }()
@@ -55,4 +54,23 @@ func TestTwoOverlappingReadsOfThePairedRecordAreBothPaired(t *testing.T) {
 			t.Fatalf("an overlapping read was state %d with %+v", got.state, got.record)
 		}
 	}
+}
+
+func waitForAReadWaitingOnTheLock(t *testing.T) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var dump bytes.Buffer
+		if err := pprof.Lookup("goroutine").WriteTo(&dump, 2); err != nil {
+			t.Fatal(err)
+		}
+		for _, stack := range strings.Split(dump.String(), "\n\n") {
+			header, _, _ := strings.Cut(stack, "\n")
+			if strings.Contains(stack, "nodes.readGateRecord") && (strings.Contains(header, "Mutex.Lock") || strings.Contains(header, "semacquire")) {
+				return
+			}
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("the second read never waited for the first")
 }

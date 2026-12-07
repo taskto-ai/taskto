@@ -589,7 +589,11 @@ replacement that began after the loss. A computer's removal counts too (its row 
 A home connection's grant keeps the counts of the row it was issued for, and every step that makes a
 stream usable compares them: a stream that was waiting on its grant when the last workspace went and came
 back is refused, and so is one whose five-second recheck reads a count that moved, while a grant issued
-after the loss serves.
+after the loss serves. A grant issue that spans a loss and its restore reads the row again once the grant
+is installed and, when the counts moved, retires it and issues again. A stream also refuses a tunnel whose
+counts are not its grant's, so a tunnel published after the restore never serves a stream that passed its
+row check before the loss. A membership recheck ends only the grant it read and returns after that grant's
+streams have left.
 
 What is **not** covered: the instant between a loss's commit and its hook, in which a tunnel that had
 passed its last check before the commit (published, being joined or being published, or a connect

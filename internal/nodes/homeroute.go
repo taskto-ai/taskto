@@ -213,6 +213,10 @@ func (s *Service) issueHome(ctx context.Context, user, node int64, uid uint32, r
 	if ended {
 		return HomeGrant{}, ErrRefused
 	}
+	if _, err := s.boundedHomeRowAt(ctx, node, user, epochs); err != nil {
+		m.retire(g)
+		return HomeGrant{}, err
+	}
 	return out, nil
 }
 
@@ -392,6 +396,7 @@ func (m *homeRoute) revokeGrant(g *homeGrant) {
 	}
 	m.mu.Unlock()
 	abortAll(streams)
+	<-g.drained
 }
 
 func (m *homeRoute) refuseIssuing() {
