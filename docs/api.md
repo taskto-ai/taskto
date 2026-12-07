@@ -4648,8 +4648,9 @@ is as it always was; a value that is no account's id is `400`.
 **For one login.** `X-Taskto-Expected-Session` holds the `session` that `GET /api/me` reported to the
 page (the login's public id, never the cookie). It is checked on every `/api` route that carries it, by the
 same step as `X-Taskto-Expected-User` and after it: when the session that sends the request is another
-login of the same account, or has no public id (an access token), the answer is `409 session_replaced`
-before the route's own checks, so nothing is read, spent or written under the newer login. The web app
+login of the same account, the answer is `409 session_replaced` before the route's own checks, so
+nothing is read, spent or written under the newer login. A request that carries an access token is
+refused with `403 token_refused`, since a login is what the header names. The web app
 sends it with the confirmed change of Settings → Server's password switch, which is sent a moment after
 the person confirmed it, and the page that holds an older login learns it must reload. A request without the
 header is as it always was.

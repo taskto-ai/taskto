@@ -99,6 +99,9 @@ func TestANamedLoginMustBeTheSessionThatSendsTheRequest(t *testing.T) {
 		if c.status == http.StatusConflict && decode(rec)["code"] != "session_replaced" {
 			t.Errorf("%s: %s", c.name, rec.Body)
 		}
+		if c.status == http.StatusForbidden && decode(rec)["code"] != "token_refused" {
+			t.Errorf("%s: %s", c.name, rec.Body)
+		}
 	}
 	rec := s.request(http.MethodGet, "/api/me", nil, sameOrigin(s.alice.cookie))
 	if rec.Code != http.StatusOK {
