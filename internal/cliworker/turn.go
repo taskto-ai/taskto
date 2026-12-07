@@ -62,7 +62,7 @@ func (t *Turn) groupHeld() bool {
 	t.mu.Lock()
 	pgid, released := t.pgid, t.released
 	t.mu.Unlock()
-	return !released && pgid > 1 && groupExistsNow(pgid)
+	return !released && pgid > 1 && groupCheckerNow()(pgid)
 }
 
 func (t *Turn) releaseGroup() {

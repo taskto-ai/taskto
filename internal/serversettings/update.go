@@ -113,23 +113,31 @@ type write struct {
 	sealed []byte
 }
 
-func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (List, func(), error) {
-	var err error
+type plan struct {
+	setup  int64
+	next   map[string]row
+	before state
+	after  state
+	writes []write
+	named  []Descriptor
+}
+
+func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proven bool) (plan, error) {
 	if err := s.requireOperator(ctx, tx, actor); err != nil {
-		return List{}, nil, err
+		return plan{}, err
 	}
-	var setup int64
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE is_setup = 1`).Scan(&setup); err != nil {
-		return List{}, nil, err
+	p := plan{}
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE is_setup = 1`).Scan(&p.setup); err != nil {
+		return plan{}, err
 	}
 	rows, err := s.loadRows(ctx, tx)
 	if err != nil {
-		return List{}, nil, err
+		return plan{}, err
 	}
-	before := s.build(rows)
-	next := make(map[string]row, len(rows))
+	p.before = s.build(rows)
+	p.next = make(map[string]row, len(rows))
 	for name, r := range rows {
-		next[name] = r
+		p.next[name] = r
 	}
 	byName := map[string]Descriptor{}
 	for _, d := range s.descs {
@@ -137,64 +145,72 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 	}
 	configured, err := s.providersConfigured(ctx, tx)
 	if err != nil {
-		return List{}, nil, err
+		return plan{}, err
 	}
-	var writes []write
 	seen := map[string]bool{}
 	for _, c := range changes {
-		d, err := s.checkChange(c, byName, seen, proof != nil, configured)
+		d, err := s.checkChange(c, byName, seen, proven, configured)
 		if err != nil {
-			return List{}, nil, err
+			return plan{}, err
 		}
+		p.named = append(p.named, d)
 		w := write{d: d, change: c}
 		_, exists := rows[c.Name]
 		switch {
 		case c.Value == nil && !exists:
 			continue
 		case c.Value == nil:
-			delete(next, c.Name)
+			delete(p.next, c.Name)
 		case d.Secret:
 			if same, ok := s.open(c.Name, rows[c.Name]); exists && ok && same == *c.Value {
 				continue
 			}
 			if w.sealed, err = s.key.Seal([]byte(*c.Value), sealAD(c.Name)); err != nil {
-				return List{}, nil, err
+				return plan{}, err
 			}
-			next[c.Name] = row{sealed: w.sealed}
+			p.next[c.Name] = row{sealed: w.sealed}
 		default:
 			if exists && rows[c.Name].value != nil && *rows[c.Name].value == *c.Value {
 				continue
 			}
 			v := *c.Value
-			next[c.Name] = row{value: &v}
+			p.next[c.Name] = row{value: &v}
 		}
-		writes = append(writes, w)
+		p.writes = append(p.writes, w)
 	}
-	after := s.build(next)
-	if after.invalid != nil {
-		return List{}, nil, &Error{Kind: KindInvalid, Reason: ReasonCombination}
+	p.after = s.build(p.next)
+	if p.after.invalid != nil {
+		return plan{}, &Error{Kind: KindInvalid, Reason: ReasonCombination}
 	}
-	if largeFileThreshold(after.cfg) < largeFileThreshold(before.cfg) {
-		return List{}, nil, &Error{Setting: "kb_large_file_size", Kind: KindInvalid, Reason: ReasonShortensHistory}
+	if largeFileThreshold(p.after.cfg) < largeFileThreshold(p.before.cfg) {
+		return plan{}, &Error{Setting: "kb_large_file_size", Kind: KindInvalid, Reason: ReasonShortensHistory}
+	}
+	return p, nil
+}
+
+func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (List, func(), error) {
+	p, err := s.plan(ctx, tx, actor, changes, proof != nil)
+	if err != nil {
+		return List{}, nil, err
 	}
 	widened := map[string]bool{}
-	for _, w := range writes {
+	for _, w := range p.writes {
 		if !w.d.Guarded {
 			continue
 		}
-		wide, err := s.confirm(w.d, before.cfg, after.cfg, proof)
+		wide, err := s.confirm(w.d, p.before.cfg, p.after.cfg, proof)
 		if err != nil {
 			return List{}, nil, err
 		}
 		widened[w.d.Name] = wide
 	}
 	if proof != nil {
-		if err := s.checkRoute(ctx, tx, actor, writes, after.cfg, proof.SignIn); err != nil {
+		if err := s.checkRoute(ctx, tx, actor, p.writes, p.after.cfg, proof.SignIn); err != nil {
 			return List{}, nil, err
 		}
 	}
 	at := s.now().UTC().Format("2006-01-02T15:04:05Z")
-	for _, w := range writes {
+	for _, w := range p.writes {
 		if w.change.Value == nil {
 			_, err = tx.ExecContext(ctx, `DELETE FROM server_settings WHERE name = ?`, w.d.Name)
 		} else if w.d.Secret {
@@ -214,18 +230,18 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 			details["widened"] = widened[w.d.Name]
 		}
 		if w.d.Closed {
-			details["from"], _ = before.cfg.Value(w.d.Flag)
-			details["to"], _ = after.cfg.Value(w.d.Flag)
+			details["from"], _ = p.before.cfg.Value(w.d.Flag)
+			details["to"], _ = p.after.cfg.Value(w.d.Flag)
 		}
 		err = audit.Record(ctx, tx, audit.Event{
-			Workspace: setup, Actor: actor, Action: audit.ServerSettingChanged,
-			TargetType: audit.TargetWorkspace, Target: setup, Details: details,
+			Workspace: p.setup, Actor: actor, Action: audit.ServerSettingChanged,
+			TargetType: audit.TargetWorkspace, Target: p.setup, Details: details,
 		})
 		if err != nil {
 			return List{}, nil, err
 		}
 	}
-	installs, err := s.prepare(after)
+	installs, err := s.prepare(p.after)
 	if err != nil {
 		return List{}, nil, err
 	}
@@ -233,9 +249,9 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 		for _, install := range installs {
 			install()
 		}
-		s.publish(after.cfg)
+		s.publish(p.after.cfg)
 	}
-	return s.render(next, after), finish, nil
+	return s.render(p.next, p.after), finish, nil
 }
 
 func (s *Service) checkRoute(ctx context.Context, tx *sql.Tx, actor int64, writes []write, after config.Config, signIn auth.SignIn) error {

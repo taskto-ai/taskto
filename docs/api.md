@@ -6539,6 +6539,54 @@ Every change that changed something is one `server_setting_changed` [audit event
 setup workspace, in the same transaction as the write; a refused request records none. The agent's tools
 and the MCP endpoint have no tool for the server's settings.
 
+### `POST /api/workspaces/{workspace}/server-settings/impact`
+
+What a [`PATCH`](#patch-apiworkspacesworkspaceserver-settings) of the same body would do, without doing
+it: the same access (the server's [operator](#operators) only, a browser session, a same-origin JSON
+body, `Cache-Control: no-store`) and the same body, `{"changes": [...]}`, where a `null` value is a
+clear and a batch whose settings need each other is resolved together. It saves no setting, records no
+[audit event](audit.md) and tells nothing in the running server (the session's last use is renewed, as
+for every request it makes, and nothing else is written); it is what the screen asks before a save, to
+say what the save would put over a limit. A request the save would refuse is refused the same way
+(the planning is one function that the save runs too), with the same codes as the `PATCH`. The body is
+only `changes`: a `password`, `code` or confirmation member, even an empty or `null` one, is `400`
+`invalid_json`, and a setting that needs the fresh-password step is `400` `current_password_required`
+as an unproven save is, so a preview never carries a credential.
+
+```json
+{"settings": [{"name": "storage_quota_user", "value": "1GiB"}],
+ "over": [{"setting": "storage_quota_user", "unit": "private_spaces", "count": 4, "of": 20}],
+ "receipts": []}
+```
+
+`settings` has one entry for each change in the body, in its order, with the value the setting would
+have after the save, as the list's `value` writes it (a secret is `set` or `not set`). `over` has one
+entry for each change that **lowers** a limit that is counted, with the effective value after the save
+lower than before (a quota that was unlimited counts; clearing to a lower default counts; a raise, the
+same value, a clear to a higher default and a setting that isn't counted add nothing): `unit` is
+`workspaces` for `storage_quota_workspace` (a workspace's whole storage above the new value),
+`private_spaces` for `storage_quota_user` (a person's private space above it) and `spaces` for
+`kb_max_repo_size` (a space's repository above it) and `kb_max_unversioned_size` (a space's unversioned
+files above it); `count` is how many are over and `of` how many there are on the whole server. Counts
+only, never a name, a path or a size. Lowering removes nothing: what is over stays, and a write that
+adds to it is refused as before ([quotas](quotas.md#what-is-refused)). `kb_max_file_size` and
+`kb_large_file_size` are not counted, since a file's size isn't kept per space. `receipts` is
+`[{"setting", "count", "receipt"}]`, one for each retention the change would shorten, which a save of
+that retention returns to prove it was previewed; no retention is editable yet, so it is `[]`.
+
+| Status | `code` | |
+|---|---|---|
+| `400` | `invalid_json`, `server_setting_invalid` | as for the `PATCH`; `invalid_json` also for a `password`, `code`, `confirm` or `confirm_address` member, whatever its value |
+| `400` | `current_password_required` | a change to a setting that needs the fresh-password step |
+| `403` | `operator_only` | not the operator |
+| `404` | `server_setting_unknown` | as for the `PATCH` |
+| `409` | `server_setting_not_editable`, `server_setting_pinned` | as for the `PATCH` |
+| `503` | `quota_unavailable` | a space couldn't be measured: it can be tried again |
+
+The measuring reads each space's usage, which the knowledge base keeps as it commits; on a server
+that was just started it measures the spaces it hasn't yet. The agent's tools and the MCP endpoint
+have no tool for it.
+
 ### `GET /api/workspaces/{workspace}/server-settings/sso-providers`
 
 The server's operator only, with a browser session, as the other server-settings routes. The single sign-on providers the

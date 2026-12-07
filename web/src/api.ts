@@ -1411,6 +1411,13 @@ export type SSOProviderList = {
 }
 
 export const serverSettingsPath = (workspace: number) => `${ws(workspace)}/server-settings`
+export const serverSettingsImpactPath = (workspace: number) => `${serverSettingsPath(workspace)}/impact`
+
+export type ServerSettingsImpact = {
+  settings: { name: string; value: string }[]
+  over: { setting: string; unit: 'workspaces' | 'private_spaces' | 'spaces'; count: number; of: number }[]
+  receipts: { setting: string; count: number; receipt: string }[]
+}
 
 export type CLIWorkerStatus = {
   mode: string
