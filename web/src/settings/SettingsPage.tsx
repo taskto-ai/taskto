@@ -1,11 +1,13 @@
 import { useEffect } from 'react'
 import type { Me, Workspace } from '../api'
-import { type Key, useT } from '../i18n'
+import { useT } from '../i18n'
 import { Link, routePath, useNavigate, usePath, usePlacePath } from '../router'
+import { SECTION_LABEL } from '../shell/nav'
 import { Select } from '../ui/Select'
-import { AboutTab } from './AboutTab'
+import { AboutTab, ServerStatusTab } from './AboutTab'
 import { ApprovalsTab } from './ApprovalsTab'
 import { AuditTab } from './AuditTab'
+import { type Area, AreaContext, areasFor, findTab, type Tab, type TabInfo, tabsOf } from './areas'
 import { CliAccountsTab } from './CliAccountsTab'
 import { ComputersTab } from './ComputersTab'
 import { ConnectionsTab } from './ConnectionsTab'
@@ -29,114 +31,61 @@ import { TokensTab } from './TokensTab'
 import { VoiceTab } from './VoiceTab'
 import './Settings.css'
 
-type Tab =
-  | 'general'
-  | 'members'
-  | 'spaces'
-  | 'audit'
-  | 'providers'
-  | 'integrations'
-  | 'integration-approvals'
-  | 'integration-events'
-  | 'connections'
-  | 'cli-accounts'
-  | 'skills'
-  | 'search'
-  | 'dictation'
-  | 'voice'
-  | 'notifications'
-  | 'profile'
-  | 'password'
-  | 'sessions'
-  | 'data'
-  | 'tokens'
-  | 'computers'
-  | 'storage'
-  | 'server'
-  | 'about'
-
-type Group = 'workspace' | 'you' | 'server'
-
-const TABS: { tab: Tab; label: Key; admin: boolean; group: Group; operator?: boolean }[] = [
-  { tab: 'general', label: 'settings.tabs.general', admin: true, group: 'workspace' },
-  { tab: 'members', label: 'settings.tabs.members', admin: true, group: 'workspace' },
-  { tab: 'spaces', label: 'settings.tabs.spaces', admin: true, group: 'workspace' },
-  { tab: 'audit', label: 'settings.tabs.audit', admin: true, group: 'workspace' },
-  { tab: 'providers', label: 'settings.tabs.providers', admin: false, group: 'workspace' },
-  { tab: 'integrations', label: 'settings.tabs.integrations', admin: true, group: 'workspace' },
-  { tab: 'integration-approvals', label: 'settings.tabs.integrationApprovals', admin: true, group: 'workspace' },
-  { tab: 'integration-events', label: 'settings.tabs.integrationEvents', admin: true, group: 'workspace' },
-  { tab: 'connections', label: 'settings.tabs.connections', admin: false, group: 'workspace' },
-  { tab: 'cli-accounts', label: 'settings.tabs.cliAccounts', admin: false, group: 'workspace' },
-  { tab: 'skills', label: 'settings.tabs.skills', admin: false, group: 'workspace' },
-  { tab: 'search', label: 'settings.tabs.search', admin: false, group: 'workspace' },
-  { tab: 'dictation', label: 'settings.tabs.dictation', admin: false, group: 'workspace' },
-  { tab: 'voice', label: 'settings.tabs.voice', admin: true, group: 'workspace' },
-  { tab: 'storage', label: 'settings.tabs.storage', admin: false, group: 'workspace' },
-  { tab: 'notifications', label: 'settings.tabs.notifications', admin: false, group: 'you' },
-  { tab: 'profile', label: 'settings.tabs.profile', admin: false, group: 'you' },
-  { tab: 'password', label: 'settings.tabs.password', admin: false, group: 'you' },
-  { tab: 'sessions', label: 'settings.tabs.sessions', admin: false, group: 'you' },
-  { tab: 'data', label: 'settings.tabs.data', admin: false, group: 'you' },
-  { tab: 'tokens', label: 'settings.tabs.tokens', admin: false, group: 'you' },
-  { tab: 'computers', label: 'settings.tabs.computers', admin: false, group: 'you' },
-  { tab: 'server', label: 'settings.tabs.server', admin: true, operator: true, group: 'server' },
-  { tab: 'about', label: 'settings.tabs.about', admin: false, group: 'server' },
-]
-
-const GROUPS: { group: Group; label: Key }[] = [
-  { group: 'workspace', label: 'settings.groups.workspace' },
-  { group: 'you', label: 'settings.groups.you' },
-  { group: 'server', label: 'settings.groups.server' },
-]
-
-export function SettingsPage({ me, workspace, tab }: { me: Me; workspace: Workspace; tab?: string }) {
+export function SettingsPage({
+  me,
+  workspace,
+  area = 'settings',
+  tab,
+}: {
+  me: Me
+  workspace: Workspace
+  area?: Area
+  tab?: string
+}) {
   const t = useT()
   const go = useNavigate()
-  const admin = workspace.role === 'admin'
-  const tabs = TABS.filter(
-    (x) =>
-      (admin || !x.admin) &&
-      (!x.operator || me.is_operator === true) &&
-      (x.tab !== 'computers' || me.computers === true),
-  )
-  const found = tabs.find((x) => x.tab === tab)
-  const current = found ?? tabs[0]
-  const href = (tab: Tab) => routePath({ workspace: workspace.id, section: 'settings', item: tab })
-  const missing = tab !== undefined && !found
-  const first = href(tabs[0].tab)
+  const areas = areasFor(me, workspace)
+  const wanted = findTab(tab, areas, me)
+  const shownArea = wanted?.area ?? (areas.includes(area) ? area : 'settings')
+  const tabs = tabsOf(shownArea, me)
+  const current = wanted ?? tabs[0]
+  const href = (x: TabInfo) => routePath({ workspace: workspace.id, section: x.area, item: x.tab })
+  const exact = shownArea === area && (tab === undefined || wanted?.tab === tab)
+  const target = exact ? null : href(current)
+  const groups = [...new Set(tabs.map((x) => x.group))]
+  const title = t(SECTION_LABEL[shownArea])
   const shown = usePath()
   const placed = usePlacePath()
   const settled = shown === placed
   useEffect(() => {
-    if (missing && settled) go(first, { replace: true })
-  }, [missing, settled, first, go])
+    if (target && settled) go(target, { replace: true })
+  }, [target, settled, go])
   return (
     <div className="settings-layout">
       <div className="settings-frame">
-        <nav className="settings-nav" aria-label={t('settings.title')}>
-          <p className="settings-nav-title">{t('settings.title')}</p>
-          {GROUPS.map((g) => {
-            const items = tabs.filter((x) => x.group === g.group)
-            if (items.length === 0) return null
-            const id = `settings-group-${g.group}`
+        <nav className="settings-nav" aria-label={title}>
+          <p className="settings-nav-title">{title}</p>
+          {groups.map((group) => {
+            const id = `settings-group-${group.replaceAll('.', '-')}`
             return (
-              <div key={g.group}>
+              <div key={group}>
                 <p className="settings-nav-label" id={id}>
-                  {t(g.label)}
+                  {t(group)}
                 </p>
                 <ul className="settings-nav-group" aria-labelledby={id}>
-                  {items.map((x) => (
-                    <li key={x.tab}>
-                      <Link
-                        className="settings-nav-link"
-                        href={href(x.tab)}
-                        aria-current={x === current ? 'page' : undefined}
-                      >
-                        {t(x.label)}
-                      </Link>
-                    </li>
-                  ))}
+                  {tabs
+                    .filter((x) => x.group === group)
+                    .map((x) => (
+                      <li key={x.tab}>
+                        <Link
+                          className="settings-nav-link"
+                          href={href(x)}
+                          aria-current={x === current ? 'page' : undefined}
+                        >
+                          {t(x.label)}
+                        </Link>
+                      </li>
+                    ))}
                 </ul>
               </div>
             )
@@ -146,24 +95,27 @@ export function SettingsPage({ me, workspace, tab }: { me: Me; workspace: Worksp
           <Select
             aria-label={t('settings.choose')}
             value={current.tab}
-            onChange={(e) => go(href(e.target.value as Tab))}
+            onChange={(e) => {
+              const picked = tabs.find((x) => x.tab === e.target.value)
+              if (picked) go(href(picked))
+            }}
           >
-            {GROUPS.map((g) => {
-              const items = tabs.filter((x) => x.group === g.group)
-              if (items.length === 0) return null
-              return (
-                <optgroup key={g.group} label={t(g.label)}>
-                  {items.map((x) => (
+            {groups.map((group) => (
+              <optgroup key={group} label={t(group)}>
+                {tabs
+                  .filter((x) => x.group === group)
+                  .map((x) => (
                     <option key={x.tab} value={x.tab}>
                       {t(x.label)}
                     </option>
                   ))}
-                </optgroup>
-              )
-            })}
+              </optgroup>
+            ))}
           </Select>
         </div>
-        <Panel tab={current.tab} me={me} workspace={workspace} />
+        <AreaContext.Provider value={shownArea}>
+          <Panel tab={current.tab} me={me} workspace={workspace} />
+        </AreaContext.Provider>
       </div>
     </div>
   )
@@ -172,15 +124,7 @@ export function SettingsPage({ me, workspace, tab }: { me: Me; workspace: Worksp
 function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace }) {
   switch (tab) {
     case 'general':
-      return (
-        <GeneralTab
-          workspace={workspace}
-          user={me.user.id}
-          email={me.user.email}
-          operator={me.is_operator === true}
-          computers={me.computers === true}
-        />
-      )
+      return <GeneralTab workspace={workspace} user={me.user.id} computers={me.computers === true} />
     case 'members':
       return <MembersTab workspace={workspace.id} me={me.user.id} operator={me.is_operator === true} />
     case 'spaces':
@@ -230,9 +174,15 @@ function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace 
       return <TokensTab workspace={workspace.id} />
     case 'computers':
       return <ComputersTab key={me.user.id} user={me.user.id} workspaces={me.workspaces} />
-    case 'server':
-      return <ServerTab workspace={workspace.id} session={me.session} />
     case 'about':
-      return <AboutTab workspace={workspace.id} operator={workspace.role === 'admin' && me.is_operator === true} />
+      return <AboutTab workspace={workspace.id} />
+    case 'status':
+      return <ServerStatusTab workspace={workspace.id} />
+    case 'email':
+    case 'signin':
+    case 'limits':
+    case 'network':
+    case 'host':
+      return <ServerTab workspace={workspace.id} session={me.session} groups={[tab]} />
   }
 }

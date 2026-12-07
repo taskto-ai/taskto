@@ -4682,7 +4682,7 @@ same step as `X-Taskto-Expected-User` and after it: when the session that sends 
 login of the same account, the answer is `409 session_replaced` before the route's own checks, so
 nothing is read, spent or written under the newer login. A request that carries an access token is
 refused with `403 token_refused`, since a login is what the header names. The web app
-sends it with the confirmed change of Settings → Server's password switch, which is sent a moment after
+sends it with the confirmed change of Server admin's password switch, which is sent a moment after
 the person confirmed it, and the page that holds an older login learns it must reload. A request without the
 header is as it always was.
 
@@ -5482,7 +5482,7 @@ otherwise; a width that isn't a whole number, an unknown field or another type i
 `"side": null` is dropped, and a tab without it is stored as before. It stays with the tab when it
 moves or is copied. Group and tab ids are distinct lowercase letters and digits, 1 to 16 characters. Paths are
 at most 512 bytes and must stay under the request's workspace, with one of `home`, `conversations`,
-`knowledge`, `boards`, `apps`, `notifications` or `settings` as the first route, optionally followed
+`knowledge`, `boards`, `apps`, `notifications`, `settings`, `admin` or `server` as the first route, optionally followed
 by one segment that has no slash, backslash, `?`, `#` or control character as written, and is
 neither `.` nor `..`; after percent-decoding it still has no backslash or control character and is
 still neither `.` nor `..`, and (except under `knowledge`) no slash. A percent-encoded `?`, `#` or
@@ -6501,7 +6501,7 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `models` | only on `dictation_local` and `speech_local`: each model the setting can choose, as `{model, size_bytes, state, progress?, error_code?, error_params?}`. `size_bytes` is the pinned download for this platform (0 when there is no build), `state` is `not_downloaded`, `downloading` (with `progress` from 0 to 1), `ready`, `failed` or `unavailable` (no build for this platform: `error_code` `dictation_local_no_build` or `speech_local_no_build`, with the `platform` in `error_params`, and for a dictation model its `model` too). Reading it downloads nothing; saving a model that isn't downloaded starts its download once |
 | `guarded` | a change needs the operator's own password and, for a widening, a typed phrase ([guarded settings](#patch-apiworkspacesworkspaceserver-settings)): the screen asks for them before it saves |
 
-The web app's Settings → Server → Server settings draws this list for operators, grouped, with a
+The web app's Server admin draws this list for operators, grouped, with a
 translated word in place of a blank value (*Unlimited*, *Found at start*, *Off*, *None*,
 *Not set*, chosen by setting in the web app), and a plain notice on a `403`.
 

@@ -8,6 +8,7 @@ import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { ServerTab } from './ServerTab'
+import { SETTING_GROUPS } from './serverSettings'
 
 const get = 'GET /api/workspaces/1/server-settings'
 const patch = 'PATCH /api/workspaces/1/server-settings'
@@ -72,7 +73,7 @@ const preview = (over: Partial<ServerSettingsProxyPreview> = {}): ServerSettings
 
 const openProxies = async (routes: Record<string, unknown>) => {
   const calls = fakeFetch({ [get]: { body: { settings: [setting()] } }, ...(routes as Record<string, never>) })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Trusted proxies')
   return { calls, row: edit('trusted_proxies') }
 }
@@ -211,7 +212,7 @@ test('going back to the default checks the address of an empty list first and se
     [previewRoute]: { body: preview({ address: '198.51.100.9' }) },
     [patch]: { body: { settings: [setting({ pending_restart: true })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Trusted proxies')
   const row = edit('trusted_proxies')
   typeInto(row, 'Your password', 'pass-one')
@@ -267,7 +268,7 @@ test('editing an egress policy explains that widening reaches the private networ
     [get]: { body: { settings: [{ ...egress, value: 'any' }] } },
     [patch]: { body: { settings: [{ ...egress, value: 'public', source: 'screen', pending_restart: true }] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Where workspace provider accounts may connect')
   const row = edit('provider_egress_workspace')
   expect(within(row).getByText(/lets accounts reach the host's private network/)).toBeTruthy()
@@ -289,7 +290,7 @@ const gallery = [
 
 const openGallery = async (routes: Record<string, unknown>) => {
   const calls = fakeFetch({ [get]: { body: { settings: gallery } }, ...(routes as Record<string, never>) })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('App gallery signing key')
   return { calls, row: edit('app_gallery_url') }
 }
@@ -415,7 +416,7 @@ const openProviders = async (list: SSOProviderList, routes: Record<string, unkno
     },
     ...(routes as Record<string, never>),
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   const panel = (await screen.findByText('Sign-in providers')).closest('.server-providers') as HTMLElement
   return { calls, panel }
 }
@@ -784,7 +785,7 @@ test('the providers are loaded again after the public address is saved, so Add o
       }
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   const panel = (await screen.findByText('Sign-in providers')).closest('.server-providers') as HTMLElement
   await within(panel).findByText(/Set the public address first/)
   const row = edit('public_url')
@@ -823,7 +824,7 @@ test('with the address and key set by the host, the gallery is not offered as tu
     setting({ name: 'app_gallery_egress', value: 'any', source: 'screen' }),
   ]
   fakeFetch({ [get]: { body: { settings: hostSet } } })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Where the app gallery may connect')
   const row = edit('app_gallery_egress')
   expect(within(row).queryByRole('button', { name: 'Turn the gallery off' })).toBeNull()
@@ -835,7 +836,7 @@ test.each([
   ['the egress policy', 'app_gallery_egress', 'Where the app gallery may connect', 'any', 'app_gallery_egress'],
 ])('the gallery is one editor and one request when it is opened from %s', async (_what, name, label, value) => {
   const calls = fakeFetch({ [get]: { body: { settings: gallery } }, [patch]: { body: { settings: gallery } } })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('App gallery signing key')
   const row = edit(name)
   expect(within(row).getByLabelText('App gallery catalog')).toBeTruthy()
@@ -963,7 +964,7 @@ const openWithPublicUrl = async (routes: Record<string, unknown>) => {
     },
     ...(routes as Record<string, never>),
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   const panel = (await screen.findByText('Sign-in providers')).closest('.server-providers') as HTMLElement
   return { calls, panel }
 }
@@ -1052,7 +1053,7 @@ test('a provider answer kept from before a settings save does not hide the list 
       }
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   const panel = (await screen.findByText('Sign-in providers')).closest('.server-providers') as HTMLElement
   fireEvent.click(await within(panel).findByRole('button', { name: 'Edit Okta' }))
   typeInto(panel, 'Name people see', 'Renamed')

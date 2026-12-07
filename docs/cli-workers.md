@@ -938,7 +938,7 @@ The UI shows what the command prints.
   holds at a time (a dying server's request in flight is a caller that has gone, and does nothing).
   Never run two copies of one data directory against one worker: they are one installation to it.
   Moving the volume to another installation (a cutover to a new data directory) is the operator's
-  handover below, with `-installation`: Settings → About shows it, with the command, when the
+  handover below, with `-installation`: Server admin → Updates and backups shows it, with the command, when the
   worker's volume is another installation's.
 - <a id="authority-lost"></a>**Authority lost.** A worker in this state (in container mode; the
   reason is in its log, at every start, and in `.worker/authority-lost`) refuses every census and
@@ -951,7 +951,7 @@ The UI shows what the command prints.
   1. Stop every other server that may still talk to this worker (a server a restore replaced, an
      older install during a move): from then on the worker takes censuses and deletions from the
      server it is handed to only, and a boot it can't place is taken for a later server.
-  2. Find the current server's boot and installation: Settings → About shows them, with the
+  2. Find the current server's boot and installation: Server admin → Updates and backups shows them, with the
      command, to the server's operators while the worker needs handing over, and the server logs
      them at every start (`this server's boot and installation, for the CLI worker`).
   3. Stop the worker, hand it over on its volume, and start it again:

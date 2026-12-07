@@ -105,12 +105,6 @@ test('without email on the server, or when it cannot be known, the dialog is as 
   }
 })
 
-test('a server with email but no public address says why links are not emailed', async () => {
-  fakeFetch({ 'GET /api/workspaces/1/mail': { body: mail(false) } })
-  render(<SettingsPage me={me} workspace={admin} />)
-  expect(await screen.findByText(/doesn't email reset or invite links yet/)).toBeTruthy()
-})
-
 test("the invite form says the server doesn't email invites only when it read the server's email status", async () => {
   for (const status of [{ configured: false } as MailStatus, mail(false)]) {
     cleanup()

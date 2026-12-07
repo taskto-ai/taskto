@@ -14,6 +14,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/integrations/testprovider"
+	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/paylink"
 )
 
@@ -1000,6 +1001,7 @@ func TestTheAdminsNotificationNamesTheIntegrationAndIsForAdminsOnly(t *testing.T
 		Params map[string]string `json:"params"`
 		Target struct {
 			Section string `json:"section"`
+			Item    string `json:"item"`
 		} `json:"target"`
 	}
 	inbox := func(c *client) []item {
@@ -1010,7 +1012,7 @@ func TestTheAdminsNotificationNamesTheIntegrationAndIsForAdminsOnly(t *testing.T
 		}](t, rec).Notifications
 	}
 	got := inbox(p.owner)
-	if len(got) != 1 || got[0].Kind != "integration_event" || got[0].Params["integration"] != "Stripe main" || got[0].Target.Section != "settings" {
+	if len(got) != 1 || got[0].Kind != "integration_event" || got[0].Params["integration"] != "Stripe main" || got[0].Target.Section != "admin" || got[0].Target.Item != "integration-events" {
 		t.Fatalf("the admin's inbox: %+v", got)
 	}
 	if b, _ := json.Marshal(got); strings.Contains(string(b), ref.token) || strings.Contains(string(b), "amount") {
@@ -1019,9 +1021,23 @@ func TestTheAdminsNotificationNamesTheIntegrationAndIsForAdminsOnly(t *testing.T
 	if n := len(inbox(member)); n != 0 {
 		t.Fatalf("a member has %d notifications", n)
 	}
+	tx, err := p.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := notifications.Add(context.Background(), tx, notifications.Notice{UserID: p.owner.id, WorkspaceID: p.ws, Kind: notifications.KindMailboxLoginRefused, Ref: notifications.Ref{Integration: p.in.ID}, DedupeKey: "mailbox:1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	refused := inbox(p.owner)
+	if len(refused) != 2 || refused[0].Kind != "mailbox_login_refused" || refused[0].Target.Section != "admin" || refused[0].Target.Item != "integrations" {
+		t.Fatalf("the refused mailbox login: %+v", refused)
+	}
 	p.exec(`UPDATE memberships SET role = 'member' WHERE workspace_id = ?`, p.ws)
 	got = inbox(p.owner)
-	if len(got) != 1 || got[0].Kind != "changed" || len(got[0].Params) != 0 {
+	if len(got) != 2 || got[0].Kind != "changed" || len(got[0].Params) != 0 {
 		t.Fatalf("after the role changed: %+v", got)
 	}
 }

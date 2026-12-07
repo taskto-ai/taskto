@@ -9,6 +9,7 @@ import { setPreferences } from '../i18n'
 import { beginSession, endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { ServerTab } from './ServerTab'
+import { SETTING_GROUPS } from './serverSettings'
 
 const get = 'GET /api/workspaces/1/server-settings'
 const patch = 'PATCH /api/workspaces/1/server-settings'
@@ -72,7 +73,7 @@ test('a lowered quota shows how many private spaces are over it, says nothing is
     [impact]: preview({ over: [quotaOver] }),
     [patch]: { body: { settings: [setting({ value: '1GiB' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '1GiB')
@@ -101,7 +102,7 @@ test('Cancel on the over-limit dialog sends no save and keeps the edit open', as
     [impact]: preview({ over: [quotaOver] }),
     [patch]: { body: { settings: [setting()] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '1GiB')
@@ -118,7 +119,7 @@ test('a raised limit is saved at once: the preview has nothing to show, so there
     [impact]: preview(),
     [patch]: { body: { settings: [setting({ value: '20GiB' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '20GiB')
@@ -137,7 +138,7 @@ test('a lowered quota that puts nothing over still says so before it saves', asy
     [impact]: preview({ over: [{ ...quotaOver, count: 0 }] }),
     [patch]: { body: { settings: [setting({ value: '9GiB' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '9GiB')
@@ -156,7 +157,7 @@ test.each([
     [impact]: preview({ over: [{ setting: name, unit, count: 2, of: 3 }] }),
     [patch]: { body: { settings: [setting({ name, value: '1GiB' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText(name, { selector: 'code' })
   const row = edit(name)
   fireEvent.change(within(row).getByRole('textbox'), { target: { value: '1GiB' } })
@@ -175,7 +176,7 @@ test('a shorter retention shows what the next cleanup removes per kind and sends
     }),
     [patch]: { body: { settings: [setting({ name: 'audit_retention', value: '30' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Audit log retention')
   const row = edit('audit_retention')
   typeInto(row, 'Audit log retention', '30')
@@ -205,7 +206,7 @@ test('deleted app records are counted as up to, and Cancel on the retention dial
     }),
     [patch]: { body: { settings: [] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Deleted app records retention')
   const row = edit('app_deleted_retention')
   typeInto(row, 'Deleted app records retention', '7')
@@ -226,7 +227,7 @@ test('a retention that would remove nothing now is still confirmed, and its rece
     }),
     [patch]: { body: { settings: [setting({ name: 'audit_retention', value: '30' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Audit log retention')
   const row = edit('audit_retention')
   typeInto(row, 'Audit log retention', '30')
@@ -246,7 +247,7 @@ test('a longer retention, or off, needs no dialog and carries no receipts', asyn
     [impact]: preview(),
     [patch]: { body: { settings: [setting({ name: 'audit_retention', value: 'off' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Audit log retention')
   const row = edit('audit_retention')
   typeInto(row, 'Audit log retention', 'off')
@@ -263,7 +264,7 @@ test('clearing a saved retention is previewed too, and sends the receipts of the
     [impact]: preview({ removals: [auditCut], receipts: [auditReceipt] }),
     [patch]: { body: { settings: [setting({ name: 'audit_retention', value: '90', source: 'default' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Audit log retention')
   const row = edit('audit_retention')
   fireEvent.click(within(row).getByRole('button', { name: 'Use the default' }))
@@ -306,7 +307,7 @@ test('a stale receipt is shown, previewed again, and asked again with the new nu
         : { body: { settings: [setting({ name: 'audit_retention', value: '30' })] } }
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Audit log retention')
   const row = edit('audit_retention')
   typeInto(row, 'Audit log retention', '30')
@@ -348,7 +349,7 @@ test('after a stale receipt, Cancel leaves the refusal in words and sends nothin
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Audit log retention')
   const row = edit('audit_retention')
   typeInto(row, 'Audit log retention', '30')
@@ -374,7 +375,7 @@ test('a refused preview is shown at the setting in words, ends the spinner and c
     },
     [patch]: { body: { settings: [setting({ value: '1GiB' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '1GiB')
@@ -400,7 +401,7 @@ test('Save pressed twice with the preview held sends one preview and one save', 
       }),
     [patch]: { body: { settings: [setting({ value: '20GiB' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '20GiB')
@@ -421,7 +422,7 @@ test('Save pressed again while the dialog is open starts nothing', async () => {
     [impact]: preview({ over: [quotaOver] }),
     [patch]: { body: { settings: [setting()] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '1GiB')
@@ -445,7 +446,7 @@ test('a preview answered after the session ended shows no dialog and sends no sa
     [patch]: { body: { settings: [] } },
   })
   beginSession(1)
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '1GiB')
@@ -467,7 +468,7 @@ test('a refused preview that arrives after the session ended is not shown', asyn
       }),
   })
   beginSession(1)
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '1GiB')
@@ -485,7 +486,7 @@ test('confirming after the session ended sends no save', async () => {
     [patch]: { body: { settings: [] } },
   })
   beginSession(1)
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Audit log retention')
   const row = edit('audit_retention')
   typeInto(row, 'Audit log retention', '30')
@@ -507,7 +508,7 @@ test('leaving the screen while the preview is held shows no dialog and sends no 
       }),
     [patch]: { body: { settings: [] } },
   })
-  const view = render(<ServerTab workspace={1} />)
+  const view = render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '1GiB')
@@ -529,12 +530,12 @@ test('switching workspace while the preview is held leaves the other workspaceâ€
       }),
     [patch]: { body: { settings: [] } },
   })
-  const view = render(<ServerTab workspace={1} />)
+  const view = render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '1GiB')
   save(row)
-  view.rerender(<ServerTab workspace={2} />)
+  view.rerender(<ServerTab workspace={2} groups={SETTING_GROUPS} />)
   await waitFor(() => expect(calls.some((c) => c.path === '/api/workspaces/2/server-settings')).toBe(true))
   await screen.findByText('Storage quota per private space')
   await act(async () => answer(preview({ over: [quotaOver] })))
@@ -554,7 +555,7 @@ test('leaving the screen while the preview is held sends no save even when the p
       }),
     [patch]: { body: { settings: [] } },
   })
-  const view = render(<ServerTab workspace={1} />)
+  const view = render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '20GiB')
@@ -570,7 +571,7 @@ test('a setting that has no preview is saved without asking', async () => {
     [get]: { body: { settings: [setting({ name: 'push_contact', value: '' })] } },
     [patch]: { body: { settings: [setting({ name: 'push_contact', value: 'mailto:a@example.org' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Push contact')
   const row = edit('push_contact')
   typeInto(row, 'Push contact', 'mailto:a@example.org')
@@ -591,7 +592,7 @@ test('the large-file size says it can only be raised, and the refusal of a lower
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Size where files are kept out of git')
   const row = edit('kb_large_file_size')
   expect(row.textContent).toContain('It can only be raised here')
@@ -608,7 +609,7 @@ test('the large-file size is saved at once when it is raised, with no dialog', a
     [get]: { body: { settings: [setting({ name: 'kb_large_file_size', value: '10MiB' })] } },
     [patch]: { body: { settings: [setting({ name: 'kb_large_file_size', value: '20MiB' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Size where files are kept out of git')
   const row = edit('kb_large_file_size')
   typeInto(row, 'Size where files are kept out of git', '20MiB')
@@ -636,7 +637,7 @@ test('the search vector cache says it takes effect after a restart before it is 
       },
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Search vector cache')
   const row = edit('search_vector_cache')
   expect(row.querySelector('.ui-field-hint')?.textContent).toContain('Takes effect after a restart')
@@ -647,7 +648,7 @@ test('the search vector cache says it takes effect after a restart before it is 
 
 test('the deletion grace says it applies to deletions asked for after the save', async () => {
   fakeFetch({ [get]: { body: { settings: [setting({ name: 'account_deletion_days', value: '14' })] } } })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Days a deleted account is kept')
   const row = edit('account_deletion_days')
   expect(row.textContent).toContain('accounts already waiting keep their date')
@@ -662,7 +663,7 @@ test('the grace preview says accounts that already wait keep their date', async 
     }),
     [patch]: { body: { settings: [setting({ name: 'account_deletion_days', value: '7' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Days a deleted account is kept')
   const row = edit('account_deletion_days')
   typeInto(row, 'Days a deleted account is kept', '7')
@@ -688,7 +689,7 @@ test.each([
   const calls = fakeFetch({
     [get]: { body: { settings: [setting({ name, source: 'host', editable: false })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText(name, { selector: 'code' })
   expect(within(rowOf(name)).queryByRole('button', { name: /^Edit / })).toBeNull()
   expect(only(calls, 'POST', 'impact')).toEqual([])
@@ -724,7 +725,7 @@ test('a field cannot change while its preview is pending: the save sends what th
       }),
     [patch]: { body: { settings: [setting({ name: 'audit_retention', value: '30' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Audit log retention')
   const row = edit('audit_retention')
   typeInto(row, 'Audit log retention', '30')
@@ -762,7 +763,7 @@ test('a stale receipt whose new preview has nothing to remove is not saved witho
         : { body: { settings: [setting({ name: 'audit_retention', value: '30' })] } }
     },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Audit log retention')
   const row = edit('audit_retention')
   typeInto(row, 'Audit log retention', '30')
@@ -789,7 +790,7 @@ test('a previewed raise is not saved when the setting moved elsewhere while the 
       }),
     [patch]: { body: { settings: [setting({ value: '20GiB' })] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '20GiB')
@@ -812,7 +813,7 @@ test.each([
   ['account_deletion_days', 'numeric'],
 ])('%s asks for the keyboard that can type its values', async (name, mode) => {
   fakeFetch({ [get]: { body: { settings: [setting({ name, value: '14' })] } } })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText(name, { selector: 'code' })
   const row = edit(name)
   const field = row.querySelector('input') as HTMLInputElement
@@ -831,7 +832,7 @@ test('a login replaced in another tab while the preview is held shows no dialog 
     [patch]: { body: { settings: [] } },
   })
   beginSession(1)
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '1GiB')
@@ -851,7 +852,7 @@ test('a login replaced in another tab while the dialog is open sends no save on 
     [patch]: { body: { settings: [] } },
   })
   beginSession(1)
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Audit log retention')
   const row = edit('audit_retention')
   typeInto(row, 'Audit log retention', '30')
@@ -874,7 +875,7 @@ test('a login replaced in another tab while a refused preview is held shows noth
       }),
   })
   beginSession(1)
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '1GiB')
@@ -901,7 +902,7 @@ test('the field is read-only while the save runs', async () => {
     [impact]: held.wait,
     [patch]: { body: { settings: [] } },
   })
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '20GiB')
@@ -922,7 +923,7 @@ test('a login of the same account that another tab made before its marker was wr
     [patch]: { body: { settings: [] } },
   })
   beginSession(1)
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '20GiB')
@@ -957,7 +958,7 @@ test.each([
       [patch]: { body: { settings: [] } },
     })
     beginSession(1)
-    render(<ServerTab workspace={1} />)
+    render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
     await screen.findByText('Storage quota per private space')
     const row = edit('storage_quota_user')
     typeInto(row, 'Storage quota per private space', '20GiB')
@@ -990,7 +991,7 @@ test('a login made while the settings reply is held is seen by the session read 
     [patch]: { body: { settings: [] } },
   })
   beginSession(1)
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '20GiB')
@@ -1017,7 +1018,7 @@ test('a refusal of the settings read under a new login is not shown in the old e
     [patch]: { body: { settings: [] } },
   })
   beginSession(1)
-  render(<ServerTab workspace={1} />)
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Storage quota per private space')
   const row = edit('storage_quota_user')
   typeInto(row, 'Storage quota per private space', '20GiB')

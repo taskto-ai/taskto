@@ -1,0 +1,109 @@
+import { createContext } from 'react'
+import type { Me, Workspace } from '../api'
+import type { Key } from '../i18n'
+import type { SettingGroup } from './serverSettings'
+
+export type Area = 'settings' | 'admin' | 'server'
+
+export const AREAS: readonly Area[] = ['settings', 'admin', 'server']
+
+export const AreaContext = createContext<Area>('settings')
+
+export type Tab =
+  | 'general'
+  | 'members'
+  | 'spaces'
+  | 'audit'
+  | 'providers'
+  | 'integrations'
+  | 'integration-approvals'
+  | 'integration-events'
+  | 'connections'
+  | 'cli-accounts'
+  | 'skills'
+  | 'search'
+  | 'dictation'
+  | 'voice'
+  | 'notifications'
+  | 'profile'
+  | 'password'
+  | 'sessions'
+  | 'data'
+  | 'tokens'
+  | 'computers'
+  | 'storage'
+  | 'about'
+  | 'status'
+  | SettingGroup
+
+export type TabInfo = { tab: Tab; label: Key; area: Area; group: Key; computers?: boolean }
+
+export const TABS: readonly TabInfo[] = [
+  { tab: 'profile', label: 'settings.tabs.profile', area: 'settings', group: 'settings.groups.account' },
+  { tab: 'password', label: 'settings.tabs.password', area: 'settings', group: 'settings.groups.account' },
+  { tab: 'sessions', label: 'settings.tabs.sessions', area: 'settings', group: 'settings.groups.account' },
+  { tab: 'tokens', label: 'settings.tabs.tokens', area: 'settings', group: 'settings.groups.account' },
+  {
+    tab: 'computers',
+    label: 'settings.tabs.computers',
+    area: 'settings',
+    group: 'settings.groups.account',
+    computers: true,
+  },
+  { tab: 'data', label: 'settings.tabs.data', area: 'settings', group: 'settings.groups.account' },
+  {
+    tab: 'notifications',
+    label: 'settings.tabs.notifications',
+    area: 'settings',
+    group: 'settings.groups.yourWorkspace',
+  },
+  { tab: 'providers', label: 'settings.tabs.providers', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  { tab: 'cli-accounts', label: 'settings.tabs.cliAccounts', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  { tab: 'connections', label: 'settings.tabs.connections', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  { tab: 'skills', label: 'settings.tabs.skills', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  { tab: 'search', label: 'settings.tabs.search', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  { tab: 'dictation', label: 'settings.tabs.dictation', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  { tab: 'storage', label: 'settings.tabs.storage', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  { tab: 'about', label: 'settings.tabs.about', area: 'settings', group: 'settings.groups.help' },
+  { tab: 'general', label: 'settings.tabs.general', area: 'admin', group: 'settings.groups.workspace' },
+  { tab: 'members', label: 'settings.tabs.members', area: 'admin', group: 'settings.groups.workspace' },
+  { tab: 'spaces', label: 'settings.tabs.spaces', area: 'admin', group: 'settings.groups.workspace' },
+  { tab: 'audit', label: 'settings.tabs.audit', area: 'admin', group: 'settings.groups.workspace' },
+  { tab: 'voice', label: 'settings.tabs.voice', area: 'admin', group: 'settings.groups.features' },
+  { tab: 'integrations', label: 'settings.tabs.integrations', area: 'admin', group: 'settings.groups.integrations' },
+  {
+    tab: 'integration-approvals',
+    label: 'settings.tabs.integrationApprovals',
+    area: 'admin',
+    group: 'settings.groups.integrations',
+  },
+  {
+    tab: 'integration-events',
+    label: 'settings.tabs.integrationEvents',
+    area: 'admin',
+    group: 'settings.groups.integrations',
+  },
+  { tab: 'status', label: 'settings.tabs.status', area: 'server', group: 'settings.groups.running' },
+  { tab: 'email', label: 'settings.server.groups.email', area: 'server', group: 'settings.groups.configuration' },
+  { tab: 'signin', label: 'settings.server.groups.signin', area: 'server', group: 'settings.groups.configuration' },
+  { tab: 'limits', label: 'settings.server.groups.limits', area: 'server', group: 'settings.groups.configuration' },
+  { tab: 'network', label: 'settings.server.groups.network', area: 'server', group: 'settings.groups.configuration' },
+  { tab: 'host', label: 'settings.server.groups.host', area: 'server', group: 'settings.groups.configuration' },
+]
+
+const MOVED: Readonly<Record<string, Tab>> = { server: 'email' }
+
+export function areasFor(me: Me, workspace: Workspace): Area[] {
+  const admin = workspace.role === 'admin'
+  return AREAS.filter((a) => a === 'settings' || (admin && (a === 'admin' || me.is_operator === true)))
+}
+
+export function tabsOf(area: Area, me: Me): TabInfo[] {
+  return TABS.filter((x) => x.area === area && (!x.computers || me.computers === true))
+}
+
+export function findTab(name: string | undefined, areas: readonly Area[], me: Me): TabInfo | undefined {
+  if (name === undefined) return undefined
+  const wanted = MOVED[name] ?? name
+  return TABS.find((x) => x.tab === wanted && areas.includes(x.area) && (!x.computers || me.computers === true))
+}

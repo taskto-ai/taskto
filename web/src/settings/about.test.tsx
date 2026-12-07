@@ -52,7 +52,7 @@ const asked = (calls: Call[]) => calls.filter((c) => c.path === '/api/workspaces
 
 test('admins see when the last backup succeeded, the error since, and the schedule', async () => {
   fakeFetch({ ...noUpdater, 'GET /api/workspaces/1/backup': { body: failing() } })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText('The last backup failed. The schedule tries again at the time below.')).toBeTruthy()
   expect(screen.getByText(/connection refused/).tagName).toBe('CODE')
   expect(screen.getByText('0123abcd')).toBeTruthy()
@@ -64,7 +64,7 @@ test('admins see when the last backup succeeded, the error since, and the schedu
 
 test('a missed night is an alert; a later success hides an old error; a running backup says so', async () => {
   fakeFetch({ ...noUpdater, 'GET /api/workspaces/1/backup': { body: failing({ health: 'late', due_by: ago(1) }) } })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect((await screen.findByRole('alert')).textContent).toMatch(/A night was missed/)
   cleanup()
 
@@ -74,7 +74,7 @@ test('a missed night is an alert; a later success hides an old error; a running 
       body: failing({ health: 'ok', last_success: ago(0.5), last_attempt: ago(0.1), last_error_at: ago(2) }),
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   await screen.findByText('Backups are on time.')
   expect(screen.queryByText(/connection refused/)).toBeNull()
   expect(screen.getByText(/A backup has been running since/)).toBeTruthy()
@@ -83,16 +83,27 @@ test('a missed night is an alert; a later success hides an old error; a running 
 test('a server without scheduled backups says so, in the admin language', async () => {
   fakeFetch({ ...noUpdater, ...noBackups })
   await act(() => setPreferences({ user: 'pt-BR' }))
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/Nenhum backup agendado rodou neste servidor/)).toBeTruthy()
   expect(screen.queryByText('Último backup bem-sucedido')).toBeNull()
   await act(() => setPreferences({ user: null }))
 })
 
+test("the About page shows no backups, even to an operator, and doesn't ask for them", async () => {
+  const calls = fakeFetch({})
+  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  await screen.findByText(/Nothing this workspace uses now asks for a credit/)
+  expect(screen.queryByRole('heading', { name: 'Backups' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Updates' })).toBeNull()
+  expect(asked(calls)).toEqual([])
+  expect(calls.filter((c) => c.path === '/api/workspaces/1/updates')).toEqual([])
+})
+
 test("members don't see backups, and don't ask for them", async () => {
   const calls = fakeFetch({})
-  render(<SettingsPage me={me} workspace={member} tab="about" />)
-  await screen.findByText(/Nothing this workspace uses now asks for a credit/)
+  render(<SettingsPage me={me} workspace={member} area="server" tab="status" />)
+  await screen.findByRole('heading', { name: 'Profile', level: 1 })
+  expect(screen.queryByRole('link', { name: 'Updates and backups' })).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Backups' })).toBeNull()
   expect(asked(calls)).toEqual([])
 })
@@ -134,7 +145,7 @@ const updates = (
 
 test('admins see the running version, the last run and change, and the version on record', async () => {
   fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': { body: updates() } })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText('Updates are working.')).toBeTruthy()
   expect(screen.getAllByText('v0.3.0').length).toBeGreaterThanOrEqual(2)
   expect(screen.getByText(/Already up to date/)).toBeTruthy()
@@ -163,7 +174,7 @@ test('a stop that needs a person is an alert with the command that clears it', a
       ),
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect((await screen.findByRole('alert')).textContent).toMatch(/An update needs a person/)
   expect(screen.getByText('taskto-update --clear-block').tagName).toBe('CODE')
   expect(screen.getAllByText(/Why: The new server failed after it started, so the stack was stopped/).length).toBe(2)
@@ -178,7 +189,7 @@ test('a fresh failed run is not reported as working, even when nothing waits for
       body: updates({}, { last_run: { finished: ago(1), result: 'failed', from: 'v0.3.0', code: 'disk' } }),
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/The last update run failed/)).toBeTruthy()
   expect(screen.queryByText('Updates are working.')).toBeNull()
   expect(screen.getByText(/Why: There wasn't enough free disk/)).toBeTruthy()
@@ -194,7 +205,7 @@ test('a release that needs manual steps says so, and a version that is not on re
       ),
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/A new release needs steps by hand/)).toBeTruthy()
   expect(screen.getByText('taskto-update --to VERSION').tagName).toBe('CODE')
   const sentence = screen.getByText(/This is not the version the install records/)
@@ -205,18 +216,18 @@ test('a release that needs manual steps says so, and a version that is not on re
 
 test('a stale status, a hold, and a server with no updater each say so, in the admin language', async () => {
   fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': { body: updates({ stale: true }) } })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/The updater hasn't reported for days/)).toBeTruthy()
   cleanup()
 
   fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': { body: updates({}, { hold: true }) } })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/Updates are on hold/)).toBeTruthy()
   cleanup()
 
   fakeFetch({ ...noBackups, ...noUpdater })
   await act(() => setPreferences({ user: 'pt-BR' }))
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/não está configurado para mostrar o estado do atualizador/)).toBeTruthy()
   await act(() => setPreferences({ user: null }))
   cleanup()
@@ -225,7 +236,7 @@ test('a stale status, a hold, and a server with no updater each say so, in the a
     ...noBackups,
     'GET /api/workspaces/1/updates': { body: { configured: true, running_version: 'dev', status: null } },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/The updater hasn't reported yet/)).toBeTruthy()
 })
 
@@ -236,7 +247,7 @@ test('a release whose updater has written nothing is told its updater is too old
       body: { configured: true, running_version: 'v0.9.0', expects_status: true, status: null },
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/The updater on this host is too old to report/)).toBeTruthy()
   expect(screen.getByText('taskto-update --publish-status').tagName).toBe('CODE')
   expect(screen.queryByText(/The updater hasn't reported yet/)).toBeNull()
@@ -252,7 +263,7 @@ test('the updater only gives words from a list: an unknown code or result is sho
       ),
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/Unknown, /)).toBeTruthy()
   expect(screen.getByText(/Why: The updater gave no more specific reason/)).toBeTruthy()
   expect(screen.queryByText(/backups\/taskto/)).toBeNull()
@@ -260,24 +271,27 @@ test('the updater only gives words from a list: an unknown code or result is sho
 
 test("an admin who doesn't run the server doesn't see updates or ask for them", async () => {
   const calls = fakeFetch({})
-  render(<SettingsPage me={notOperator} workspace={admin} tab="about" />)
-  await screen.findByText(/Nothing this workspace uses now asks for a credit/)
+  render(<SettingsPage me={notOperator} workspace={admin} area="server" tab="status" />)
+  await screen.findByRole('heading', { name: 'Profile', level: 1 })
+  expect(screen.queryByRole('link', { name: 'Updates and backups' })).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Updates' })).toBeNull()
   expect(calls.filter((c) => c.path === '/api/workspaces/1/updates')).toEqual([])
 })
 
 test("members don't see updates, and don't ask for them", async () => {
   const calls = fakeFetch({})
-  render(<SettingsPage me={me} workspace={member} tab="about" />)
-  await screen.findByText(/Nothing this workspace uses now asks for a credit/)
+  render(<SettingsPage me={me} workspace={member} area="server" tab="status" />)
+  await screen.findByRole('heading', { name: 'Profile', level: 1 })
+  expect(screen.queryByRole('link', { name: 'Updates and backups' })).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Updates' })).toBeNull()
   expect(calls.filter((c) => c.path === '/api/workspaces/1/updates')).toEqual([])
 })
 
 test("an admin of a workspace they made, who doesn't run the server, doesn't see backups or ask for them", async () => {
   const calls = fakeFetch({})
-  render(<SettingsPage me={notOperator} workspace={admin} tab="about" />)
-  await screen.findByText(/Nothing this workspace uses now asks for a credit/)
+  render(<SettingsPage me={notOperator} workspace={admin} area="server" tab="status" />)
+  await screen.findByRole('heading', { name: 'Profile', level: 1 })
+  expect(screen.queryByRole('link', { name: 'Updates and backups' })).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Backups' })).toBeNull()
   expect(asked(calls)).toEqual([])
 })
@@ -290,7 +304,7 @@ test('an operator confirms Update now, and the request carries nothing', async (
     'GET /api/workspaces/1/updates': { body: updates() },
     [requestRoute]: { status: 202, body: { requested_at: new Date().toISOString() } },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Update now' }))
   expect(screen.getByText(/after a backup\. The server restarts/)).toBeTruthy()
   expect(calls.filter((c) => c.method === 'POST')).toEqual([])
@@ -308,7 +322,7 @@ test('while an update runs the page says so, and the failed reads of its restart
     body: updates({}, { running: { since: ago(0.01), requested: true } }),
   }
   fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': () => answer })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/Updating\. The server restarts during this/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull()
   answer = { status: 502, body: { error: 'bad gateway' } }
@@ -342,7 +356,7 @@ test('the first status read after Update now may take longer than the polling in
     },
     [requestRoute]: { status: 202, body: { requested_at: new Date().toISOString() } },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Update now' }))
   vi.useFakeTimers()
   await act(async () => {
@@ -365,7 +379,7 @@ test("Update now's refusals are said in words, with the way on for the host", as
       body: updates({ request: { available: false, reason: 'unsupported' } }),
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/The host can't take an update request yet/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull()
   cleanup()
@@ -376,7 +390,7 @@ test("Update now's refusals are said in words, with the way on for the host", as
       body: updates({ request: { available: false, reason: 'off' } }, { channel: 'off' }),
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/Update now is off while automatic updates are off/)).toBeTruthy()
   cleanup()
 
@@ -385,7 +399,7 @@ test("Update now's refusals are said in words, with the way on for the host", as
     'GET /api/workspaces/1/updates': { body: updates() },
     [requestRoute]: { status: 409, body: { error: 'running', code: 'update_running' } },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Update now' }))
   fireEvent.click(screen.getByRole('button', { name: 'Yes, update now' }))
   expect((await screen.findByRole('alert')).textContent).toMatch(/An update is running now/)
@@ -400,7 +414,7 @@ test('an update a gate turned away says why, and points to the host', async () =
     },
     [requestRoute]: { status: 202, body: { requested_at: ago(1) } },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Update now' }))
   fireEvent.click(screen.getByRole('button', { name: 'Yes, update now' }))
   expect(await screen.findByText(/The update you asked for: Nothing done\./)).toBeTruthy()
@@ -410,8 +424,9 @@ test('an update a gate turned away says why, and points to the host', async () =
 
 test("an admin who doesn't run the server never sees Update now", async () => {
   fakeFetch({})
-  render(<SettingsPage me={notOperator} workspace={admin} tab="about" />)
-  await screen.findByText(/Nothing this workspace uses now asks for a credit/)
+  render(<SettingsPage me={notOperator} workspace={admin} area="server" tab="status" />)
+  await screen.findByRole('heading', { name: 'Profile', level: 1 })
+  expect(screen.queryByRole('link', { name: 'Updates and backups' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull()
 })
 
@@ -422,7 +437,7 @@ test('a request the host never took says so after a while, instead of waiting fo
       body: updates({ request: { available: false, reason: 'pending', pending_since: ago(0.5) } }),
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/The host hasn't started the update/)).toBeTruthy()
   expect(screen.queryByText(/Update requested\. Waiting/)).toBeNull()
   cleanup()
@@ -433,7 +448,7 @@ test('a request the host never took says so after a while, instead of waiting fo
       body: updates({ request: { available: false, reason: 'pending', pending_since: ago(0.01) } }),
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/Update requested\. Waiting/)).toBeTruthy()
   expect(screen.queryByText(/The host hasn't started the update/)).toBeNull()
 })
@@ -456,7 +471,7 @@ test('an update that waits shows its version, when it was published and its rele
       ),
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   const line = await screen.findByText(/^Update available:/)
   expect(line.textContent).toMatch(/Update available: v0\.4\.0 \(published .*2026/)
   expect(screen.getByText('v0.4.0').tagName).toBe('CODE')
@@ -483,7 +498,7 @@ test('a release that needs a person is badged, with the command that installs it
       ),
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   const badge = await screen.findByText('Needs a person')
   expect(badge.closest('.ui-badge')).toBeTruthy()
   expect(screen.getByText('taskto-update --to v0.4.0').tagName).toBe('CODE')
@@ -509,7 +524,7 @@ test('on the main channel a waiting commit is shown short, with what changed sin
       ),
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect((await screen.findByText(/^Update available:/)).textContent).toBe('Update available: 0123456789ab')
   expect(screen.getByText('0123456789ab').getAttribute('title')).toBe(sha)
   expect(screen.getByRole('link', { name: 'What changed' }).getAttribute('href')).toMatch(/\/compare\/f{40}\.\.\.0123/)
@@ -517,13 +532,13 @@ test('on the main channel a waiting commit is shown short, with what changed sin
 
 test('with nothing newer it says up to date, and an updater that never looked says nothing of it', async () => {
   fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': { body: updates({}, { looked: ago(1) }) } })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText('Up to date: nothing newer on this channel.')).toBeTruthy()
   expect(screen.queryByText(/^Update available/)).toBeNull()
   cleanup()
 
   fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': { body: updates() } })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   await screen.findByText('Updates are working.')
   expect(screen.queryByText(/Up to date: nothing newer/)).toBeNull()
   expect(screen.queryByText('Last looked for updates')).toBeNull()
@@ -539,7 +554,7 @@ test('operators see when the CLI worker lost its authority, with the command tha
       body: { mode: 'container', reachable: true, authority_lost: true, other_installation: false, boot, installation },
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/The CLI worker lost its history of this server's starts/)).toBeTruthy()
   expect(
     screen.getByText(`taskto cli-worker trust-server -homes /homes -boot ${boot} -installation ${installation}`)
@@ -554,7 +569,7 @@ test('operators see when the CLI worker lost its authority, with the command tha
       body: { mode: 'container', reachable: true, authority_lost: false, other_installation: false },
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   await screen.findByText(/No scheduled backup has run on this server/)
   expect(screen.queryByText(/lost its history/)).toBeNull()
 })
@@ -569,7 +584,7 @@ test('operators see when the CLI worker belongs to another installation, with th
       body: { mode: 'container', reachable: true, authority_lost: false, other_installation: true, boot, installation },
     },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="about" />)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/belongs to another taskto installation/)).toBeTruthy()
   expect(
     screen.getByText(`taskto cli-worker trust-server -homes /homes -boot ${boot} -installation ${installation}`)

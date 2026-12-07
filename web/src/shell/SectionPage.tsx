@@ -48,7 +48,9 @@ export function SectionPage({ route, me, workspace }: { route: Route; me: Me; wo
     case 'files':
       return <FilesPage key={route.workspace} workspace={route.workspace} />
     case 'settings':
-      return <SettingsPage me={me} workspace={workspace} tab={route.item} />
+    case 'admin':
+    case 'server':
+      return <SettingsPage me={me} workspace={workspace} area={route.section} tab={route.item} />
     case 'notifications':
       return <NotificationsPage workspace={route.workspace} />
   }

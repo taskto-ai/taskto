@@ -12,7 +12,7 @@ scenario(
     const { page, context, browser, base } = s
     await setUp(s)
 
-    await page.goto('/w/1/settings/general')
+    await page.goto('/w/1/admin/general')
     const toggle = page.getByRole('switch', { name: 'Allow public links' })
     await toggle.click()
     await page.waitForFunction(async () => {

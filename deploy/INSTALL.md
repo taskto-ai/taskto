@@ -799,7 +799,7 @@ If they lose their password later, another admin makes them a reset link (**Sett
 Members → Reset link**, [api.md](../docs/api.md#passwords)). The server has no other way
 back into an account, so an owner who is the only admin should make a second one.
 
-Everyone else joins by invitation from the owner (Settings → Members). There is no open
+Everyone else joins by invitation from the owner (Workspace admin → Members). There is no open
 sign-up.
 
 ## Step 12: the agent safety rules, in the running containers
@@ -1064,7 +1064,7 @@ version that changes the worker's firewall, and an update that was interrupted o
 gets the Docker socket. With `TASKTO_UPDATE_CHANNEL=off` this step removes the timer and the
 request path unit and keeps the script, for `taskto-update --to`, when `TASKTO_VERSION` has one.
 
-It also makes **Update now** work (Settings → About, for the server's operators; [docs/install.md](../docs/install.md#update-now)):
+It also makes **Update now** work (Server admin → Updates and backups, for the server's operators; [docs/install.md](../docs/install.md#update-now)):
 a systemd path unit, `taskto-update-request.path`, starts `taskto-update --requested` when the
 server puts its request, one small file, in `/var/lib/taskto-update/request`, the one directory
 of the updater's that `compose.yaml` mounts into the server read-write (and that
@@ -1074,7 +1074,7 @@ This step makes that directory, owned by the server's uid (65532), on the same f
 `/var/lib/taskto-update`.
 
 **This step is required again on a VM set up before the release that added the update status
-to Settings → About.** The updater is a script of the VM, and its timer runs the copy that is
+to Server admin → Updates and backups.** The updater is a script of the VM, and its timer runs the copy that is
 there; updating the server (by hand, or by an older updater) never updates it, and an updater
 that predates the status never writes one, so the page says "the updater on this host is too
 old to report". For that release: set `TASKTO_VERSION` in `~/.config/taskto-install.env` to it
@@ -1092,7 +1092,7 @@ says the host can't take a request yet.
 It also installs **the check for a newer version**: `taskto-update-check.timer` runs
 `taskto-update --check` every six hours, which chooses the version a run would install (the same
 channel, the same rules, `manual-upgrade` included), pulls no image, changes nothing, and
-publishes what it found, so Settings → About says "Update available" with the release notes
+publishes what it found, so Server admin → Updates and backups says "Update available" with the release notes
 before the nightly run (or Update now) installs it. **This step is required again on a VM set up
 before the release that added it**: until then the page shows no available update.
 
@@ -1114,7 +1114,7 @@ else
   for f in taskto-update.sh taskto-update.service taskto-update.timer taskto-update-request.service taskto-update-request.path taskto-update-check.service taskto-update-check.timer; do
     case $f in
     # The check's units came later than the rest: a version without them installs without them.
-    taskto-update-check.*) git cat-file -e "${TASKTO_VERSION}:deploy/$f" 2>/dev/null || { echo "NOTE: $TASKTO_VERSION has no deploy/$f: no check timer (Settings → About shows no available update)"; continue; } ;;
+    taskto-update-check.*) git cat-file -e "${TASKTO_VERSION}:deploy/$f" 2>/dev/null || { echo "NOTE: $TASKTO_VERSION has no deploy/$f: no check timer (Server admin → Updates and backups shows no available update)"; continue; } ;;
     esac
     git show "${TASKTO_VERSION}:deploy/$f" > "$d/$f" || exit 1
     [ -s "$d/$f" ] || { echo "FAIL: deploy/$f of $TASKTO_VERSION is empty"; exit 1; }
@@ -1144,8 +1144,8 @@ else
   systemctl enable --now taskto-update-request.path >/dev/null 2>&1
   [ ! -e /etc/systemd/system/taskto-update-check.timer ] || systemctl enable --now taskto-update-check.timer >/dev/null 2>&1
 fi
-# Last, so that it sees the path unit: the first status for Settings → About, which says whether this host can take a request.
-/usr/local/sbin/taskto-update --publish-status || echo "WARN: the first status for Settings → About wasn't written (the lines above say why)"
+# Last, so that it sees the path unit: the first status for Server admin → Updates and backups, which says whether this host can take a request.
+/usr/local/sbin/taskto-update --publish-status || echo "WARN: the first status for Server admin → Updates and backups wasn't written (the lines above say why)"
 # And what is available next, at once rather than at the check timer's next run (it pulls and changes nothing).
 [ "${TASKTO_UPDATE_CHANNEL:-release}" = off ] || [ ! -e /etc/systemd/system/taskto-update-check.timer ] || /usr/local/sbin/taskto-update --check || echo "WARN: the first look for a newer version failed (the lines above say why); the timer tries again"
 EOF
@@ -1209,7 +1209,7 @@ Use an `https://` address: an `http://` one (accepted, for a receiver on a netwo
 sends the address, secret included, and the message in the clear. It is optional, so no check here depends on it; the format is in
 [docs/install.md](../docs/install.md#when-an-update-fails).
 
-**Update now.** Settings → About has an Update now button for the server's operators. It asks
+**Update now.** Server admin → Updates and backups has an Update now button for the server's operators. It asks
 the updater above for one run, now, with no version: the newest of the channel, under the same
 gates as the nightly run (a hold, `manual-upgrade`, an interrupted or stopped update, the
 channel off), with the same backup and the same way back. The server only writes a request file
@@ -1220,7 +1220,7 @@ restarts during the update, and the page reconnects.
 
 To hold updates for a while, make `/etc/taskto/update.hold` on the VM (`touch`), and remove it
 to go on. The last run's result is in `/var/lib/taskto-update/status.json`, each run's line
-in `journalctl -u taskto-update`, and the server's operators see it in **Settings → About** (a
+in `journalctl -u taskto-update`, and the server's operators see it in **Server admin → Updates and backups** (a
 structured copy, codes and versions only, in `/var/lib/taskto-update/public/`, which the server
 mounts read-only). To run one by hand: `sudo taskto-update`, or `sudo
 taskto-update --to vX.Y.Z`. What the updater leaves to a person, and what to do then, is in
@@ -1469,7 +1469,7 @@ the one that failed (a failed release isn't tried again by itself, but a newer o
 
 Steps 15 and 17 set them up and prove a restore. After that:
 
-- The schedule runs by itself; admins see how it does in **Settings → About**, and
+- The schedule runs by itself; admins see how it does in **Server admin → Updates and backups**, and
   `/healthz/backup` answers `503` once a night is missed. An update pulls the new backup image
   with the others (the updater does, or step 7), and restarts the schedule on it (the updater's
   `docker compose up`, or step 9). The updater's own backups in `/var/backups/taskto` are

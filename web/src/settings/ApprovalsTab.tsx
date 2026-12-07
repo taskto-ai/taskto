@@ -376,7 +376,7 @@ function ReviewDialog({
                 <Notice
                   tone="warning"
                   action={
-                    <Link href={routePath({ workspace, section: 'settings', item: 'integrations' })}>
+                    <Link href={routePath({ workspace, section: 'admin', item: 'integrations' })}>
                       {t('apps.integrations.approve.openSettings')}
                     </Link>
                   }
@@ -387,7 +387,7 @@ function ReviewDialog({
               {picked && keepable === true && allowing && (
                 <p className="approvals-note">
                   {t('settings.approvals.allowSpace', { space })}{' '}
-                  <Link href={routePath({ workspace, section: 'settings', item: 'integrations' })}>
+                  <Link href={routePath({ workspace, section: 'admin', item: 'integrations' })}>
                     {t('settings.approvals.keepLink')}
                   </Link>
                 </p>

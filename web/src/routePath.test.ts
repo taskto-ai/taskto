@@ -61,5 +61,5 @@ test('the sections of the route path check are the router sections', () => {
   for (const section of SECTIONS) {
     expect(isRoutePath(`/w/1/${section}`)).toBe(true)
   }
-  expect(SECTIONS).toHaveLength(8)
+  expect(SECTIONS).toHaveLength(10)
 })

@@ -195,7 +195,7 @@ func validRoute(workspaceID int64, path string) bool {
 		return false
 	}
 	parts := path[len(prefix):]
-	for _, route := range []string{"home", "conversations", "knowledge", "boards", "apps", "files", "notifications", "settings"} {
+	for _, route := range []string{"home", "conversations", "knowledge", "boards", "apps", "files", "notifications", "settings", "admin", "server"} {
 		if parts == route {
 			return true
 		}

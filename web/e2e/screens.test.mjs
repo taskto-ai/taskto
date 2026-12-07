@@ -134,10 +134,12 @@ describe('screens', () => {
   })
 
   it('goes through every tab of the settings page', () => {
-    const source = readFileSync(new URL('../src/settings/SettingsPage.tsx', import.meta.url), 'utf8')
-    const tabs = [...source.matchAll(/\{ tab: '([a-z-]+)', label:/g)].map((m) => m[1])
+    const source = readFileSync(new URL('../src/settings/areas.ts', import.meta.url), 'utf8')
+    const tabs = [...source.matchAll(/\{\s*tab: '([a-z-]+)',\s*label: '[^']+',\s*area: '([a-z]+)'/g)].map(
+      (m) => `${m[2]}/${m[1]}`,
+    )
     expect(tabs.length).toBeGreaterThan(0)
-    const notServedByTheBinary = ['computers']
+    const notServedByTheBinary = ['settings/computers']
     expect(SETTINGS_TABS).toEqual(tabs.filter((tab) => !notServedByTheBinary.includes(tab)))
   })
 
@@ -150,7 +152,7 @@ describe('screens', () => {
     }
     expect(SCREENS.filter((s) => s.only).map((s) => [s.name, s.only])).toEqual([['drawer', 'phone']])
     for (const tab of SETTINGS_TABS) {
-      const ids = all.filter((c) => c.screen.name === `settings-${tab}`).map((c) => c.id)
+      const ids = all.filter((c) => c.screen.name === tab.replace('/', '-')).map((c) => c.id)
       expect(ids).toHaveLength(SIZES.length * THEMES.length)
     }
     expect(all).toHaveLength(SCREENS.reduce((n, s) => n + (s.only ? 1 : SIZES.length) * THEMES.length, 0))

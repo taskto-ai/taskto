@@ -1901,7 +1901,8 @@
       "voice": "Voz",
       "connections": "Conexões",
       "computers": "Computadores",
-      "server": "Configurações do servidor"
+      "server": "Configurações do servidor",
+      "status": "Atualizações e backups"
     },
     "general": {
       "language": "Idioma padrão",
@@ -3098,8 +3099,14 @@
     },
     "groups": {
       "workspace": "Espaço de trabalho",
-      "you": "Você",
-      "server": "Servidor"
+      "server": "Servidor",
+      "account": "Conta",
+      "yourWorkspace": "Neste espaço de trabalho",
+      "help": "Ajuda",
+      "features": "Recursos",
+      "integrations": "Integrações",
+      "running": "Funcionamento",
+      "configuration": "Configuração"
     },
     "choose": "Página de configurações",
     "moreFor": "Mais ações para {name}",
@@ -3650,7 +3657,17 @@
         "trustEmail": "Confiar no e-mail que o provedor informa",
         "changedElsewhere": "{name} foi alterado em outro lugar. Nada foi salvo. Cancele, abra de novo e faça a sua alteração sobre o que ele é agora.",
         "idTaken": "Esse nome curto já é usado por outro provedor."
+      },
+      "intros": {
+        "email": "O endereço público do servidor e o servidor SMTP pelo qual ele envia emails.",
+        "signin": "Como as pessoas entram, e quem pode criar espaços de trabalho.",
+        "limits": "Tamanhos de arquivo, cotas de armazenamento e por quanto tempo registros excluídos e de auditoria são guardados.",
+        "network": "Proxies em que o servidor confia, e os endereços que suas chamadas externas podem alcançar.",
+        "host": "Valores definidos onde o servidor roda. Só mudam lá, e a maioria depois de reiniciar."
       }
+    },
+    "status": {
+      "intro": "Se este servidor está atualizado, os backups noturnos e o CLI worker."
     }
   },
   "pwa": {
@@ -3736,7 +3753,9 @@
       "apps": "Apps",
       "settings": "Configurações",
       "home": "Início",
-      "notifications": "Notificações"
+      "notifications": "Notificações",
+      "admin": "Admin do espaço de trabalho",
+      "server": "Admin do servidor"
     },
     "noWorkspace": "Você não é membro de nenhum espaço de trabalho. Peça um convite a um administrador.",
     "logOut": "Sair",

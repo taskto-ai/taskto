@@ -10,6 +10,8 @@ const PATHS = {
   rows: 'M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4z',
   apps: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   settings: 'M4 6h9M17 6h3M15 4v4M4 12h3M11 12h9M9 10v4M4 18h11M19 18h1M17 16v4',
+  shield: 'M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6zM9 12l2 2 4-4',
+  server: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
   bell: 'M6 17h12l-1.5-2v-5a4.5 4.5 0 0 0-9 0v5L6 17zM10 20h4',
   browser: 'M3 5h18v14H3zM3 9h18M6 7h.01M9 7h.01',
   split: 'M3 5h18v14H3zM12 5v14',

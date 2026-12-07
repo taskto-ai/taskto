@@ -212,6 +212,7 @@ test('each person picks their language in the account menu; it is saved and foll
     'Arquivos',
     'Notificações',
     'Configurações',
+    'Admin do espaço de trabalho',
   ])
   expect(document.documentElement.lang).toBe('pt-BR')
   await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH' && c.path === '/api/me')).toHaveLength(1))

@@ -38,7 +38,7 @@ goes through the egress policy of the workspace's provider endpoints
 the manifest names for that file (the release's own host and GitHub's asset host), so a pinned
 URL can't send the download anywhere else.
 
-- **From the settings route and the screen.** An operator changes `speech_local` on Settings → Server → Server
+- **From the settings route and the screen.** An operator changes `speech_local` on Server admin → Server
   settings (its choice lists the voice and *Off*, each with its size and state, as the dictation model's does) or with
   `PATCH /api/workspaces/{workspace}/server-settings`, unless the host pins it, and
   the save applies to the next request. It follows the same rules as the dictation model

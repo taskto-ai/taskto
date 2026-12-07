@@ -17,16 +17,17 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 function stepPath(workspace: number, step: ChecklistStep): string {
   switch (step) {
     case 'invite':
-      return routePath({ workspace, section: 'settings', item: 'members' })
+      return routePath({ workspace, section: 'admin', item: 'members' })
     case 'provider':
       return routePath({ workspace, section: 'settings', item: 'providers' })
     case 'space':
-      return routePath({ workspace, section: 'settings', item: 'spaces' })
+      return routePath({ workspace, section: 'admin', item: 'spaces' })
     case 'app':
       return templatesPath(workspace)
     case 'email':
+      return routePath({ workspace, section: 'server', item: 'email' })
     case 'backups':
-      return routePath({ workspace, section: 'settings', item: 'about' })
+      return routePath({ workspace, section: 'server', item: 'status' })
   }
 }
 

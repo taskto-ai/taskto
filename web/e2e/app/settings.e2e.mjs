@@ -12,7 +12,7 @@ for (const [label, viewport] of [
     const { page } = s
     await setUp(s)
     await page.setViewportSize(viewport)
-    await page.goto('/w/1/settings/integrations')
+    await page.goto('/w/1/admin/integrations')
     await page.getByRole('button', { name: 'Connect an account' }).click()
     const dialog = page.getByRole('dialog', { name: 'New integration' })
     const form = dialog.getByRole('form', { name: 'New integration' })
@@ -62,13 +62,13 @@ scenario(
     })
     for (const [width, path, heading] of [
       [390, '/w/1/notifications', 'Notifications'],
-      [390, '/w/1/settings/general', 'General'],
-      [390, '/w/1/settings/integration-approvals', 'Integration approvals'],
-      [390, '/w/1/settings/integration-events', 'Integration events'],
+      [390, '/w/1/admin/general', 'General'],
+      [390, '/w/1/admin/integration-approvals', 'Integration approvals'],
+      [390, '/w/1/admin/integration-events', 'Integration events'],
       [390, '/w/1/settings/cli-accounts', 'CLI accounts'],
       [390, '/w/1/settings/about', 'About taskto.ai'],
-      [320, '/w/1/settings/integration-approvals', 'Integration approvals'],
-      [320, '/w/1/settings/integration-events', 'Integration events'],
+      [320, '/w/1/admin/integration-approvals', 'Integration approvals'],
+      [320, '/w/1/admin/integration-events', 'Integration events'],
     ]) {
       await page.setViewportSize({ width, height: 844 })
       await page.goto(path)
@@ -108,7 +108,7 @@ scenario(
     const { page } = s
     await setUp(s)
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/w/1/settings/general')
+    await page.goto('/w/1/admin/general')
     const picker = page.locator('.settings-picker')
     await picker.waitFor()
     const look = await picker.evaluate((el) => {
@@ -139,53 +139,63 @@ for (const [width, dir] of [
   const configFile = join(mkdtempSync(join(tmpdir(), 'tt-server-settings-')), 'taskto.conf')
   writeFileSync(configFile, 'kb_max_unversioned_size = "9007199254740992"\n')
   scenario(
-    `the operator's Server settings list every setting inside the screen at ${width}px, ${dir}`,
+    `the operator's server pages list every setting inside the screen at ${width}px, ${dir}`,
     async (s) => {
       const { page } = s
       await setUp(s)
       await page.setViewportSize({ width, height: 844 })
-      await page.goto('/w/1/settings/server')
-      await page.evaluate((d) => {
-        document.documentElement.dir = d
-      }, dir)
-      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
-      const rows = page.locator('.server-setting')
-      await rows.first().waitFor()
-      assert.ok((await rows.count()) >= 50, 'every setting of the README is listed')
-      const quota = page.locator('.server-setting', { hasText: 'storage_quota_workspace' })
-      assert.equal(await quota.locator('.server-setting-value').textContent(), 'Unlimited')
-      const lookup = page.locator('.server-setting', { hasText: 'browser_chromium' })
-      assert.equal(await lookup.locator('.server-setting-value').textContent(), 'Found at start')
-      assert.equal(await page.locator('.server-setting', { hasText: 'smtp_password' }).first().isVisible(), true)
-      const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-      assert.ok(sideways <= 0, `the page is ${sideways}px wider than the screen`)
-      const outside = await rows.evaluateAll((els) =>
-        els
-          .map((el) => el.getBoundingClientRect())
-          .filter((r) => r.left < -0.5 || r.right > window.innerWidth + 0.5)
-          .map((r) => `${Math.round(r.left)}–${Math.round(r.right)}`),
-      )
-      assert.deepEqual(outside, [])
-      const metaOutside = await page.locator('.server-setting-meta > *').evaluateAll((els) =>
-        els
-          .map((el) => ({ text: el.textContent, box: el.getBoundingClientRect() }))
-          .filter(({ box }) => box.left < -0.5 || box.right > window.innerWidth + 0.5)
-          .map(({ text }) => text),
-      )
-      assert.deepEqual(metaOutside, [])
-      const big = page.locator('.server-setting', { hasText: 'kb_max_unversioned_size' })
-      assert.match(await big.locator('.server-setting-value').textContent(), /^[\d.,]+ [A-Z]?B 1048576GiB$/)
-      const clipped = await page
-        .locator('.server-setting-value')
-        .evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent))
-      assert.deepEqual(clipped, [])
-      assert.equal(
-        await page
-          .locator('.server-setting', { hasText: 'push_contact' })
+      const shownValue = (name) =>
+        page
+          .locator('.server-setting', { has: page.locator('code', { hasText: new RegExp(`^${name}$`) }) })
           .locator('.server-setting-value')
-          .textContent(),
-        contact,
-      )
+          .textContent()
+      let listed = 0
+      for (const [group, heading] of [
+        ['email', 'Email and address'],
+        ['signin', 'Sign-in'],
+        ['limits', 'Limits and retention'],
+        ['network', 'Network'],
+        ['host', 'Host'],
+      ]) {
+        await page.goto(`/w/1/server/${group}`)
+        await page.evaluate((d) => {
+          document.documentElement.dir = d
+        }, dir)
+        await page.getByRole('heading', { name: heading, level: 1 }).waitFor()
+        const rows = page.locator('.server-setting')
+        await rows.first().waitFor()
+        listed += await rows.count()
+        const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+        assert.ok(sideways <= 0, `${group}: the page is ${sideways}px wider than the screen`)
+        const outside = await rows.evaluateAll((els) =>
+          els
+            .map((el) => el.getBoundingClientRect())
+            .filter((r) => r.left < -0.5 || r.right > window.innerWidth + 0.5)
+            .map((r) => `${Math.round(r.left)}–${Math.round(r.right)}`),
+        )
+        assert.deepEqual(outside, [], group)
+        const metaOutside = await page.locator('.server-setting-meta > *').evaluateAll((els) =>
+          els
+            .map((el) => ({ text: el.textContent, box: el.getBoundingClientRect() }))
+            .filter(({ box }) => box.left < -0.5 || box.right > window.innerWidth + 0.5)
+            .map(({ text }) => text),
+        )
+        assert.deepEqual(metaOutside, [], group)
+        const clipped = await page
+          .locator('.server-setting-value')
+          .evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent))
+        assert.deepEqual(clipped, [], group)
+        if (group === 'email') {
+          assert.equal(await page.locator('.server-setting', { hasText: 'smtp_password' }).first().isVisible(), true)
+          assert.equal(await shownValue('push_contact'), contact)
+        }
+        if (group === 'limits') {
+          assert.equal(await shownValue('storage_quota_workspace'), 'Unlimited')
+          assert.match(await shownValue('kb_max_unversioned_size'), /^[\d.,]+ [A-Z]?B 1048576GiB$/)
+        }
+        if (group === 'host') assert.equal(await shownValue('browser_chromium'), 'Found at start')
+      }
+      assert.ok(listed >= 50, 'every setting of the README is listed')
     },
     { serverArgs: ['-push-contact', contact, '-config', configFile] },
   )
@@ -202,11 +212,14 @@ for (const [width, dir] of [
       const { page } = s
       await setUp(s)
       await page.setViewportSize({ width, height: 844 })
-      await page.goto('/w/1/settings/server')
-      await page.evaluate((d) => {
-        document.documentElement.dir = d
-      }, dir)
-      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+      const open = async (group, heading) => {
+        await page.goto(`/w/1/server/${group}`)
+        await page.evaluate((d) => {
+          document.documentElement.dir = d
+        }, dir)
+        await page.getByRole('heading', { name: heading, level: 1 }).waitFor()
+      }
+      await open('email', 'Email and address')
       const row = (name) =>
         page.locator('.server-setting', { has: page.locator('code', { hasText: new RegExp(`^${name}$`) }) })
 
@@ -230,6 +243,14 @@ for (const [width, dir] of [
       const focused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
       assert.equal(focused, 'Edit SMTP server')
 
+      const bad = row('smtp_port')
+      await bad.getByRole('button', { name: /^Edit / }).click()
+      await bad.getByLabel('SMTP port').fill('99999')
+      await bad.getByRole('button', { name: 'Save' }).click()
+      await bad.locator('.ui-field-error').waitFor()
+      assert.equal(await bad.locator('.ui-field-error').isVisible(), true)
+
+      await open('limits', 'Limits and retention')
       const quota = row('storage_quota_workspace')
       await quota.getByRole('button', { name: /^Edit / }).click()
       await quota.getByLabel('Storage quota per workspace').fill('2GiB')
@@ -242,17 +263,11 @@ for (const [width, dir] of [
       await quota.getByText('Saved. It is in use now.').waitFor()
       assert.match(await quota.locator('.server-setting-value').textContent(), /2GiB$/)
 
-      const bad = row('smtp_port')
-      await bad.getByRole('button', { name: /^Edit / }).click()
-      await bad.getByLabel('SMTP port').fill('99999')
-      await bad.getByRole('button', { name: 'Save' }).click()
-      await bad.locator('.ui-field-error').waitFor()
-      assert.equal(await bad.locator('.ui-field-error').isVisible(), true)
-
       await page.reload()
-      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
-      assert.equal(await row('smtp_host').locator('.server-setting-value').textContent(), 'mail.example.org')
+      await page.getByRole('heading', { name: 'Limits and retention', level: 1 }).waitFor()
       assert.match(await row('storage_quota_workspace').locator('.server-setting-value').textContent(), /2GiB$/)
+      await open('email', 'Email and address')
+      assert.equal(await row('smtp_host').locator('.server-setting-value').textContent(), 'mail.example.org')
       await page.getByRole('button', { name: 'Send a test email' }).waitFor()
     },
   )
@@ -269,11 +284,11 @@ for (const [width, dir] of [
       const { page } = s
       await setUp(s)
       await page.setViewportSize({ width, height: 844 })
-      await page.goto('/w/1/settings/server')
+      await page.goto('/w/1/server/network')
       await page.evaluate((d) => {
         document.documentElement.dir = d
       }, dir)
-      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Network', level: 1 }).waitFor()
       const row = (name) =>
         page.locator('.server-setting', { has: page.locator('code', { hasText: new RegExp(`^${name}$`) }) })
       const noOverflow = async () =>
@@ -300,6 +315,8 @@ for (const [width, dir] of [
       await proxies.getByText('Saved. It takes effect after the server restarts.').waitFor()
       assert.equal(await proxies.locator('.server-setting-value').textContent(), '10.0.0.0/8')
 
+      await page.goto('/w/1/server/signin')
+      await page.getByRole('heading', { name: 'Sign-in', level: 1 }).waitFor()
       const panel = page.locator('.server-providers')
       await panel.getByRole('button', { name: 'Add a provider' }).click()
       await panel.getByLabel('Short name').fill('okta')
@@ -322,11 +339,13 @@ for (const [width, dir] of [
       await noOverflow()
 
       await page.reload()
-      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
-      assert.equal(await row('provider_egress_workspace').locator('.server-setting-value').textContent(), 'public')
-      assert.equal(await row('trusted_proxies').locator('.server-setting-value').textContent(), '10.0.0.0/8')
+      await page.getByRole('heading', { name: 'Sign-in', level: 1 }).waitFor()
       await page.locator('.server-providers').getByText('Okta', { exact: true }).waitFor()
       assert.equal(await page.locator('.server-providers').getByText('A saved change waits for a restart').count(), 1)
+      await page.goto('/w/1/server/network')
+      await page.getByRole('heading', { name: 'Network', level: 1 }).waitFor()
+      assert.equal(await row('provider_egress_workspace').locator('.server-setting-value').textContent(), 'public')
+      assert.equal(await row('trusted_proxies').locator('.server-setting-value').textContent(), '10.0.0.0/8')
     },
     { publicUrl: true },
   )
@@ -338,8 +357,8 @@ scenario(
     const { page } = s
     await setUp(s)
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/w/1/settings/server')
-    await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+    await page.goto('/w/1/server/signin')
+    await page.getByRole('heading', { name: 'Sign-in', level: 1 }).waitFor()
     const panel = page.locator('.server-providers')
     await panel.getByRole('button', { name: 'Add a provider' }).click()
     assert.deepEqual(
@@ -347,6 +366,8 @@ scenario(
       [],
     )
     await panel.getByRole('button', { name: 'Cancel' }).click()
+    await page.goto('/w/1/server/network')
+    await page.getByRole('heading', { name: 'Network', level: 1 }).waitFor()
     const proxies = page.locator('.server-setting', { has: page.locator('code', { hasText: /^trusted_proxies$/ }) })
     await proxies.getByRole('button', { name: /^Edit / }).click()
     await proxies.getByLabel('Trusted proxies').fill('10.0.0.0/8')
@@ -368,11 +389,11 @@ for (const [width, dir] of [
       const { page } = s
       await setUp(s)
       await page.setViewportSize({ width, height: 844 })
-      await page.goto('/w/1/settings/server')
+      await page.goto('/w/1/server/limits')
       await page.evaluate((d) => {
         document.documentElement.dir = d
       }, dir)
-      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Limits and retention', level: 1 }).waitFor()
       const row = page.locator('.server-setting', { has: page.locator('code', { hasText: /^audit_retention$/ }) })
       const before = await row.locator('.server-setting-value').textContent()
 
@@ -402,7 +423,7 @@ for (const [width, dir] of [
       assert.match(await row.locator('.server-setting-source').textContent(), /Saved on this screen/)
 
       await page.reload()
-      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Limits and retention', level: 1 }).waitFor()
       assert.equal(await row.locator('.server-setting-value').textContent(), '30 days')
 
       await row.getByRole('button', { name: /^Edit / }).click()
@@ -421,8 +442,8 @@ scenario(
     const { page } = s
     await setUp(s)
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/w/1/settings/server')
-    await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+    await page.goto('/w/1/server/limits')
+    await page.getByRole('heading', { name: 'Limits and retention', level: 1 }).waitFor()
     const row = page.locator('.server-setting', { has: page.locator('code', { hasText: /^audit_retention$/ }) })
     await row.getByRole('button', { name: /^Edit / }).click()
     await row.getByLabel('Audit log retention').fill('30')
@@ -442,8 +463,8 @@ scenario(
     const { page } = s
     await setUp(s)
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/w/1/settings/server')
-    await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+    await page.goto('/w/1/server/email')
+    await page.getByRole('heading', { name: 'Email and address', level: 1 }).waitFor()
     const smtp = page.locator('.server-setting', { has: page.locator('code', { hasText: /^smtp_host$/ }) })
     await smtp.getByRole('button', { name: /^Edit / }).click()
     assert.deepEqual(
@@ -470,11 +491,11 @@ for (const [width, dir, touch] of [
       page.on('request', (req) => {
         if (req.method() !== 'GET' && req.url().includes('/server-settings')) writes.push(req.url())
       })
-      await page.goto('/w/1/settings/server')
+      await page.goto('/w/1/server/host')
       await page.evaluate((d) => {
         document.documentElement.dir = d
       }, dir)
-      await page.getByRole('heading', { name: 'Server settings', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Host', level: 1 }).waitFor()
       const row = page.locator('.server-setting', { has: page.locator('code', { hasText: /^dictation_local$/ }) })
       await row.locator('.server-model').first().waitFor()
       await row.getByRole('button', { name: /^Edit / }).click()

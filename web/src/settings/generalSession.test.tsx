@@ -33,7 +33,7 @@ for (const ending of ['the person leaves the tab', 'the session ends'] as const)
   test(`"Saved." isn't said when ${ending} while the language's file loads`, async () => {
     fakeFetch({ 'PATCH /api/workspaces/1': { body: { ...admin, locale: 'pt-BR' } } })
     beginSession(1)
-    const { unmount } = render(<SettingsPage me={me} workspace={admin} />)
+    const { unmount } = render(<SettingsPage me={me} workspace={admin} area="admin" />)
     fireEvent.change(await screen.findByRole('combobox', { name: 'Default language' }), { target: { value: 'pt-BR' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await vi.waitFor(() => expect(files.release).toHaveLength(1))

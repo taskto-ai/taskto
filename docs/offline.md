@@ -58,7 +58,7 @@ A release that **requires a capability this client lacks** (a newer component, a
 format) isn't downloaded, and one already on the device shows *update required* instead of a broken
 app, with the same button online does.
 
-**Admins can turn offline downloads off for a shared space** (Settings → Spaces → *Allow offline
+**Admins can turn offline downloads off for a shared space** (Workspace admin → Shared spaces → *Allow offline
 downloads*, `offline_downloads` on the space): for data that shouldn't stay on devices. New
 downloads of the space's apps are refused (`403 offline_downloads_disabled`), and a device that
 already holds a copy removes it the next time it asks the server whether it may still keep each

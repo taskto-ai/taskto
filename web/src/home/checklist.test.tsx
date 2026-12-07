@@ -65,10 +65,10 @@ test('an admin sees each step with its state and a link to the page where it is 
     said(steps[5], 'Set up backups'),
   ]).toEqual([['To do'], ['Done'], ['To do'], ['To do'], ['To do', 'Optional'], ['To do', 'Optional']])
   const link = (name: string) => within(panel).getByRole('link', { name }).getAttribute('href')
-  expect(link('Invite people')).toBe('/w/1/settings/members')
-  expect(link('Create a space')).toBe('/w/1/settings/spaces')
+  expect(link('Invite people')).toBe('/w/1/admin/members')
+  expect(link('Create a space')).toBe('/w/1/admin/spaces')
   expect(link('Browse templates')).toBe('/w/1/apps/templates')
-  expect(link('See the backups')).toBe('/w/1/settings/about')
+  expect(link('See the backups')).toBe('/w/1/server/status')
   expect(within(steps[1]).queryByRole('link')).toBeNull()
   expect(within(steps[1]).queryByRole('button')).toBeNull()
   expect(within(panel).getByRole('link', { name: 'Invite people' }).className).toContain('ui-button-primary')

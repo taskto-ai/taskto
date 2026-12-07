@@ -1,33 +1,18 @@
 import { type FormEvent, useEffect, useState } from 'react'
-import { api, type MailStatus, mailPath, type Workspace } from '../api'
+import { api, type Workspace } from '../api'
 import { DEFAULT_LOCALE, LOCALES, localeName, setPreferences, t as translate, useT } from '../i18n'
-import { useLoad } from '../load'
 import { useMounted } from '../mounted'
 import { sameSession } from '../session'
-import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
-import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
 import { toast } from '../ui/Toast'
 import { ComputersSwitchPanel } from './ComputersSwitch'
 import { PublicLinksPanel } from './PublicLinks'
-import { Alert, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, FormActions, SettingsTab, useAction } from './parts'
 
-export function GeneralTab({
-  workspace,
-  user,
-  email,
-  operator,
-  computers,
-}: {
-  workspace: Workspace
-  user: number
-  email: string
-  operator: boolean
-  computers: boolean
-}) {
+export function GeneralTab({ workspace, user, computers }: { workspace: Workspace; user: number; computers: boolean }) {
   const t = useT()
   const [locale, setLocale] = useState(workspace.locale || DEFAULT_LOCALE)
   useEffect(() => setLocale(workspace.locale || DEFAULT_LOCALE), [workspace.locale])
@@ -67,67 +52,6 @@ export function GeneralTab({
       </Panel>
       <PublicLinksPanel workspace={workspace.id} />
       {computers && <ComputersSwitchPanel workspace={workspace.id} user={user} />}
-      {operator && <MailPanel workspace={workspace.id} email={email} />}
     </SettingsTab>
-  )
-}
-
-function MailPanel({ workspace, email }: { workspace: number; email: string }) {
-  const t = useT()
-  const status = useLoad(() => api<MailStatus>(mailPath(workspace)), [workspace])
-  const { busy, error, run } = useAction()
-  const send = async () => {
-    let to = ''
-    const ok = await run(async () => {
-      to = (await api<{ sent_to: string }>(`${mailPath(workspace)}/test`, { method: 'POST', body: {} })).sent_to
-    })
-    if (ok) toast({ message: t('settings.general.mail.sent', { email: to }), tone: 'success' })
-  }
-  const m = status.data
-  return (
-    <Section
-      title={t('settings.general.mail.title')}
-      actions={
-        m &&
-        (m.configured ? (
-          <Badge tone="success" dot>
-            {t('settings.general.mail.on')}
-          </Badge>
-        ) : (
-          <Badge tone="neutral">{t('settings.general.mail.offBadge')}</Badge>
-        ))
-      }
-    >
-      <Alert error={status.error} />
-      {!m && !status.error && <Loading lines={2} />}
-      {m && !m.configured && <Notice tone="neutral">{t('settings.general.mail.off')}</Notice>}
-      {m?.configured && (
-        <Panel padded className="settings-panel-body">
-          <Facts
-            items={[
-              {
-                term: t('settings.general.mail.server'),
-                value: <code>{t('settings.general.mail.serverValue', { host: m.host, port: String(m.port) })}</code>,
-              },
-              { term: t('settings.general.mail.security'), value: t(`settings.general.mail.securities.${m.security}`) },
-              { term: t('settings.general.mail.from'), value: <code>{m.from}</code> },
-              {
-                term: t('settings.general.mail.signIn'),
-                value:
-                  m.password === 'set' ? t('settings.general.mail.signInSet') : t('settings.general.mail.signInNone'),
-              },
-            ]}
-          />
-          {m.sends_links === false && <Notice tone="neutral">{t('settings.general.mail.noLinks')}</Notice>}
-          <FormActions>
-            <Button loading={busy} onClick={send}>
-              {t('settings.general.mail.test')}
-            </Button>
-            <span className="settings-muted">{t('settings.general.mail.testHelp', { email })}</span>
-          </FormActions>
-          <Alert error={error} />
-        </Panel>
-      )}
-    </Section>
   )
 }

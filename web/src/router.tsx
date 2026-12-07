@@ -372,6 +372,8 @@ export type Section =
   | 'apps'
   | 'files'
   | 'settings'
+  | 'admin'
+  | 'server'
   | 'notifications'
 export const SECTIONS: readonly Section[] = [
   'home',
@@ -381,6 +383,8 @@ export const SECTIONS: readonly Section[] = [
   'apps',
   'files',
   'settings',
+  'admin',
+  'server',
   'notifications',
 ]
 

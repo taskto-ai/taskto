@@ -27,7 +27,7 @@ import { Notice, type NoticeTone } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Alert, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
-export function AboutTab({ workspace, operator }: { workspace: number; operator: boolean }) {
+export function AboutTab({ workspace }: { workspace: number }) {
   const dictation = useLoad(
     () =>
       api<DictationStatus>(dictationPath(workspace)).catch((e) => {
@@ -55,9 +55,17 @@ export function AboutTab({ workspace, operator }: { workspace: number; operator:
           </ul>
         )}
       </Section>
-      {operator && <UpdatesPanel workspace={workspace} />}
-      {operator && <BackupsPanel workspace={workspace} />}
-      {operator && <CLIWorkerPanel workspace={workspace} />}
+    </SettingsTab>
+  )
+}
+
+export function ServerStatusTab({ workspace }: { workspace: number }) {
+  const t = useT()
+  return (
+    <SettingsTab title={t('settings.tabs.status')} help={t('settings.status.intro')}>
+      <UpdatesPanel workspace={workspace} />
+      <BackupsPanel workspace={workspace} />
+      <CLIWorkerPanel workspace={workspace} />
     </SettingsTab>
   )
 }

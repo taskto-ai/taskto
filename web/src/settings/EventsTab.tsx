@@ -55,7 +55,7 @@ export function IntegrationEventsTab({ workspace }: { workspace: number }) {
   )
   const [chosen, setChosen] = useState<number | null>(null)
   const integration = list.data?.find((i) => i.id === chosen) ?? list.data?.[0]
-  const settings = routePath({ workspace, section: 'settings', item: 'integrations' })
+  const settings = routePath({ workspace, section: 'admin', item: 'integrations' })
 
   return (
     <SettingsTab title={t('settings.events.title')} help={t('settings.events.intro')}>

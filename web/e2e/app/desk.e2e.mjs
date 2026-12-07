@@ -45,7 +45,7 @@ scenario(
     await page.getByRole('button', { name: 'Split to the side' }).first().click()
     await nav.getByRole('link', { name: 'Settings', exact: true }).click()
     assert.equal(await page.locator('.desk-pane').count(), 2)
-    const built = await tabsAre(page, [['Boards', 'Personal'], 'Knowledge base', 'General'])
+    const built = await tabsAre(page, [['Boards', 'Personal'], 'Knowledge base', 'Profile'])
     await savedTabs(context, 3)
     const address = new URL(page.url()).pathname
     assert.equal(address, '/w/1/settings')
