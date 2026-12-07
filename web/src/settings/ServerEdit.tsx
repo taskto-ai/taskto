@@ -173,29 +173,36 @@ export function SettingEditor({
 
   const checkFresh = async (changes: { name: string }[]): Promise<Fresh> => {
     const marker = browserLogin()?.session
+    let read: ServerSettings | null = null
+    let failed: unknown
     try {
-      const [now, me] = await Promise.all([
-        api<ServerSettings>(serverSettingsPath(workspace)),
-        marker ? api<Me>('/api/me') : Promise.resolve(null),
-      ])
-      if (me && me.session !== undefined && me.session !== marker) return { replaced: true }
-      for (const c of changes) {
-        const current = now.settings.find((x) => x.name === c.name)?.value
-        if (current !== undefined && current !== seen.current[c.name]) {
-          return {
-            replaced: false,
-            moved: { name: c.name, value: current },
-            failure: {
-              text: t('settings.server.changedElsewhere', { name: labelOf(t, c.name), value: current }),
-              setting: c.name,
-            },
-          }
+      read = await api<ServerSettings>(serverSettingsPath(workspace))
+    } catch (e) {
+      failed = e
+    }
+    if (marker) {
+      try {
+        const me = await api<Me>('/api/me')
+        if (me.session !== undefined && me.session !== marker) return { replaced: true }
+      } catch (e) {
+        failed ??= e
+      }
+    }
+    if (failed !== undefined || read === null) return { replaced: false, failure: failureOf(failed) }
+    for (const c of changes) {
+      const current = read.settings.find((x) => x.name === c.name)?.value
+      if (current !== undefined && current !== seen.current[c.name]) {
+        return {
+          replaced: false,
+          moved: { name: c.name, value: current },
+          failure: {
+            text: t('settings.server.changedElsewhere', { name: labelOf(t, c.name), value: current }),
+            setting: c.name,
+          },
         }
       }
-      return { replaced: false }
-    } catch (e) {
-      return { replaced: false, failure: failureOf(e) }
     }
+    return { replaced: false }
   }
 
   const send = async (clear: boolean) => {

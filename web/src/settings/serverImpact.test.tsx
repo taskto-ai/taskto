@@ -955,3 +955,60 @@ test.each([
     if (word) expect(row.textContent).not.toContain(word)
   },
 )
+
+test('a login made while the settings reply is held is seen by the session read that follows it', async () => {
+  let cookie = 'a'
+  let reads = 0
+  let answer: (v: { status?: number; body?: unknown }) => void = () => {}
+  loginMarker('a')
+  const calls = fakeFetch({
+    [get]: () => {
+      reads += 1
+      return reads === 1
+        ? { body: { settings: [setting()] } }
+        : new Promise((done) => {
+            answer = done
+          })
+    },
+    'GET /api/me': () => ({ body: { session: cookie } }),
+    [impact]: preview(),
+    [patch]: { body: { settings: [] } },
+  })
+  beginSession(1)
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Storage quota per private space')
+  const row = edit('storage_quota_user')
+  typeInto(row, 'Storage quota per private space', '20GiB')
+  save(row)
+  await waitFor(() => expect(reads).toBe(2))
+  cookie = 'b'
+  await act(async () => answer({ body: { settings: [setting()] } }))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(only(calls, 'PATCH')).toEqual([])
+})
+
+test('a refusal of the settings read under a new login is not shown in the old editor', async () => {
+  let reads = 0
+  loginMarker('a')
+  const calls = fakeFetch({
+    [get]: () => {
+      reads += 1
+      return reads === 1
+        ? { body: { settings: [setting()] } }
+        : { status: 403, body: { error: 'x', code: 'operator_only' } }
+    },
+    'GET /api/me': { body: { session: 'b' } },
+    [impact]: preview(),
+    [patch]: { body: { settings: [] } },
+  })
+  beginSession(1)
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Storage quota per private space')
+  const row = edit('storage_quota_user')
+  typeInto(row, 'Storage quota per private space', '20GiB')
+  save(row)
+  await waitFor(() => expect(reads).toBe(2))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(only(calls, 'PATCH')).toEqual([])
+  expect(row.textContent).not.toContain('Only the people who run this server')
+})
