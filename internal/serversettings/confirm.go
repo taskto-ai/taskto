@@ -28,6 +28,7 @@ type Proof struct {
 	Confirm        string
 	ConfirmAddress string
 	Request        *http.Request
+	SignIn         auth.SignIn
 	Probed         *Probed
 	Receipts       []Receipt
 }

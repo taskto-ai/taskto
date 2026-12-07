@@ -25,6 +25,7 @@ import (
 	"taskto.ai/taskto/internal/audit/audittest"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -71,7 +72,7 @@ func migratedTemplate() (string, error) {
 			return
 		}
 		defer func() { _ = sqlDB.Close() }()
-		if _, err := db.Migrate(ctx, sqlDB); err != nil {
+		if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 			migratedErr = err
 			return
 		}
@@ -92,7 +93,7 @@ func copyDatabase(ctx context.Context, template, path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	applied, err := db.Migrate(ctx, sqlDB)
+	applied, err := dbtest.Migrate(ctx, sqlDB)
 	if err != nil {
 		_ = sqlDB.Close()
 		return nil, err

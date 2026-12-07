@@ -25,13 +25,14 @@ const maxInFlight = 4
 const maxPerUser = 1
 
 type Config struct {
-	DB      *sql.DB
-	Key     *serverkey.Key
-	Docs    Docs
-	Egress  egress.Policy
-	Local   Local
-	Addons  []Installed
-	Scratch string
+	DB       *sql.DB
+	Key      *serverkey.Key
+	Docs     Docs
+	Egress   egress.Policy
+	Local    Local
+	NewLocal func(model string) (Local, error)
+	Addons   []Installed
+	Scratch  string
 }
 
 type Service struct {
@@ -40,7 +41,10 @@ type Service struct {
 	docs       Docs
 	egress     egress.Policy
 	client     *http.Client
+	localMu    sync.RWMutex
 	local      Local
+	locals     map[string]Local
+	newLocal   func(model string) (Local, error)
 	addons     map[string]*addonEngine
 	busy       chan struct{}
 	mu         sync.Mutex
@@ -54,7 +58,10 @@ func New(o Config) *Service {
 	s := &Service{
 		db: o.DB, key: o.Key, docs: o.Docs, egress: o.Egress, local: o.Local,
 		client: o.Egress.Client(apiTimeout), busy: make(chan struct{}, maxInFlight),
-		users: map[int64]int{}, addons: map[string]*addonEngine{},
+		users: map[int64]int{}, addons: map[string]*addonEngine{}, locals: map[string]Local{}, newLocal: o.NewLocal,
+	}
+	if o.Local != nil {
+		s.locals[o.Local.Model()] = o.Local
 	}
 	for _, a := range o.Addons {
 		if a.Kind == KindSpeechToText {
@@ -65,6 +72,10 @@ func New(o Config) *Service {
 }
 
 func (s *Service) engine(workspaceID int64, st settings) (string, Engine, error) {
+	return s.engineWith(workspaceID, st, s.selected())
+}
+
+func (s *Service) engineWith(workspaceID int64, st settings, local Local) (string, Engine, error) {
 	name := st.engine
 	switch name {
 	case EngineAPI:
@@ -74,13 +85,13 @@ func (s *Service) engine(workspaceID int64, st settings) (string, Engine, error)
 		}
 		return name, apiEngine{client: s.client, baseURL: st.baseURL, model: st.model, key: key}, nil
 	case EngineLocal:
-		if s.local == nil {
+		if local == nil {
 			return "", nil, &Unavailable{
 				Reason: "the server's local speech model is off (dictation_local): a workspace admin can choose another engine in Settings",
 				Code:   apierr.CodeDictationLocalOff,
 			}
 		}
-		return name, s.local, nil
+		return name, local, nil
 	}
 	if a, ok := s.addons[name]; ok {
 		return name, a, nil

@@ -10,6 +10,7 @@ import (
 
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -20,7 +21,7 @@ func cliWorkersDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(context.Background(), sqlDB); err != nil {
+	if _, err := dbtest.Migrate(context.Background(), sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	return sqlDB

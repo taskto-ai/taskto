@@ -23,6 +23,7 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 var migratedFile struct {
@@ -46,7 +47,7 @@ func migratedDatabase() ([]byte, error) {
 			migratedFile.err = err
 			return
 		}
-		if _, err := db.Migrate(ctx, sqlDB); err != nil {
+		if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 			_ = sqlDB.Close()
 			migratedFile.err = err
 			return

@@ -13,6 +13,7 @@ import (
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/gallery"
+	"taskto.ai/taskto/internal/localmodel"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -39,6 +40,8 @@ type Setting struct {
 	PendingRestart  bool   `json:"pending_restart"`
 	SavedIgnored    bool   `json:"saved_ignored"`
 	Guarded         bool   `json:"guarded"`
+
+	Models []localmodel.Info `json:"models,omitempty"`
 }
 
 type List struct {
@@ -61,7 +64,7 @@ type Service struct {
 
 	accounts *auth.Service
 	apply    chan struct{}
-	subs     []func(config.Config)
+	subs     []func(config.Config, map[string]bool)
 
 	sso *auth.SSOStore
 
@@ -69,9 +72,11 @@ type Service struct {
 	usage          Usage
 	running        config.Config
 	runningSecrets map[string][]byte
+	selectors      map[string]localmodel.Selector
 	runningSSO     map[string]string
 	runningSSOURL  string
 	prepares       []Prepare
+	beforeCount    func()
 }
 
 func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Service, error) {
@@ -94,14 +99,18 @@ func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Ser
 }
 
 func (s *Service) Subscribe(f func(config.Config)) {
+	s.subscribe(func(cfg config.Config, _ map[string]bool) { f(cfg) })
+}
+
+func (s *Service) subscribe(f func(config.Config, map[string]bool)) {
 	s.apply <- struct{}{}
 	defer func() { <-s.apply }()
 	s.subs = append(s.subs, f)
 }
 
-func (s *Service) publish(cfg config.Config) {
+func (s *Service) publish(cfg config.Config, saved map[string]bool) {
 	for _, f := range s.subs {
-		f(cfg.Clone())
+		f(cfg.Clone(), saved)
 	}
 }
 
@@ -172,7 +181,15 @@ func (s *Service) pinFlag(d Descriptor) string {
 	return d.Flag
 }
 
-func (s *Service) pinnedBy(d Descriptor) string { return s.host.PinnedBy(s.pinFlag(d)) }
+func (s *Service) pinnedBy(d Descriptor) string {
+	if by := s.host.PinnedBy(s.pinFlag(d)); by != "" {
+		return by
+	}
+	if d.Name == "disable_password_login" {
+		return s.pinnedProviders()
+	}
+	return ""
+}
 
 func (s *Service) live(d Descriptor) bool { return s.editable(d) && s.pinnedBy(d) == "" }
 
@@ -325,7 +342,7 @@ func (s *Service) Settings(ctx context.Context) (List, error) {
 func (s *Service) render(rows map[string]row, st state) List {
 	applied := s.appliedSecrets(rows, st)
 	s.mu.RLock()
-	running, runningSecrets := s.running, s.runningSecrets
+	running, runningSecrets, selectors := s.running, s.runningSecrets, s.selectors
 	s.mu.RUnlock()
 
 	out := List{Settings: make([]Setting, 0, len(s.descs))}
@@ -350,6 +367,9 @@ func (s *Service) render(rows map[string]row, st state) List {
 		} else {
 			item.Value = effective(d, st.cfg)
 			item.PendingRestart = d.RestartRequired && effective(d, running) != item.Value
+		}
+		if sel, ok := selectors[d.Name]; ok {
+			item.Models = sel.LocalModels()
 		}
 		out.Settings = append(out.Settings, item)
 	}

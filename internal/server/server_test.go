@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/audit/audittest"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/search"
@@ -142,7 +143,7 @@ func TestEmbeddedWebAppByDefault(t *testing.T) {
 
 func TestAccountSpaceRoutesAndCSRFAreMounted(t *testing.T) {
 	sqlDB := openDB(t)
-	if _, err := db.Migrate(context.Background(), sqlDB); err != nil {
+	if _, err := dbtest.Migrate(context.Background(), sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	h := newHandler(t, sqlDB, Options{})
@@ -174,7 +175,7 @@ func TestAccountSpaceRoutesAndCSRFAreMounted(t *testing.T) {
 
 func TestKnowledgeRoutesNeedADataDirectory(t *testing.T) {
 	sqlDB := openDB(t)
-	if _, err := db.Migrate(context.Background(), sqlDB); err != nil {
+	if _, err := dbtest.Migrate(context.Background(), sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	const docs = "/api/workspaces/1/spaces/1/docs"
@@ -188,7 +189,7 @@ func TestKnowledgeRoutesNeedADataDirectory(t *testing.T) {
 
 func TestSearchServesItsKnowledgeBase(t *testing.T) {
 	sqlDB := openDB(t)
-	if _, err := db.Migrate(context.Background(), sqlDB); err != nil {
+	if _, err := dbtest.Migrate(context.Background(), sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
@@ -207,7 +208,7 @@ func TestSearchServesItsKnowledgeBase(t *testing.T) {
 
 func TestAuditEventsCarryTheClientAddress(t *testing.T) {
 	sqlDB := openDB(t)
-	if _, err := db.Migrate(context.Background(), sqlDB); err != nil {
+	if _, err := dbtest.Migrate(context.Background(), sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	const token = "fake-setup-token-for-the-audit-test"

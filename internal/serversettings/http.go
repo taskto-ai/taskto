@@ -229,7 +229,10 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 	for {
 		var list List
 		var finish func()
-		done, err := s.accounts.Reauthenticate(w, r, req.password, req.code, func(ctx context.Context, tx *sql.Tx, user int64) (err error) {
+		done, err := s.accounts.ReauthenticateOrSignIn(w, r, req.password, req.code, func(ctx context.Context, tx *sql.Tx, user int64) (err error) {
+			if proof.SignIn, err = s.accounts.SessionSignIn(ctx, tx, r, user); err != nil {
+				return err
+			}
 			list, finish, err = s.ApplyProven(ctx, tx, user, req.changes, proof)
 			return err
 		})

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 func deskService(t *testing.T) (*sql.DB, *Service) {
@@ -18,7 +19,7 @@ func deskService(t *testing.T) (*sql.DB, *Service) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(context.Background(), sqlDB); err != nil {
+	if _, err := dbtest.Migrate(context.Background(), sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlDB.Exec(`INSERT INTO users (email, name, password_hash) VALUES ('person@example.test', 'Person', 'hash')`); err != nil {

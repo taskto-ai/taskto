@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 func open(t *testing.T) *sql.DB {
@@ -19,7 +20,7 @@ func open(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if _, err := db.Migrate(ctx, d); err != nil {
+	if _, err := dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
 	return d

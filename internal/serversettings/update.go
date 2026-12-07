@@ -60,6 +60,7 @@ const (
 	ReasonSecretRequired  Reason = "secret_required"
 	ReasonPublicURL       Reason = "public_url"
 	ReasonLastProvider    Reason = "last_provider"
+	ReasonProviderSignIn  Reason = "provider_sign_in"
 )
 
 type Error struct {
@@ -222,6 +223,11 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 		}
 		widened[w.d.Name] = wide
 	}
+	if proof != nil {
+		if err := s.checkRoute(ctx, tx, actor, p.writes, p.after.cfg, proof.SignIn); err != nil {
+			return List{}, nil, err
+		}
+	}
 	if err := s.checkReceipts(actor, p.cuts, receipts); err != nil {
 		return List{}, nil, err
 	}
@@ -272,6 +278,10 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 			return List{}, nil, err
 		}
 	}
+	saved := make(map[string]bool, len(p.writes))
+	for _, w := range p.writes {
+		saved[w.d.Name] = w.change.Value != nil && p.after.applied[w.d.Name]
+	}
 	installs, err := s.prepare(p.after)
 	if err != nil {
 		return List{}, nil, err
@@ -280,9 +290,24 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 		for _, install := range installs {
 			install()
 		}
-		s.publish(p.after.cfg)
+		s.publish(p.after.cfg, saved)
 	}
 	return s.render(p.next, p.after), finish, nil
+}
+
+func (s *Service) checkRoute(ctx context.Context, tx *sql.Tx, actor int64, writes []write, after config.Config, signIn auth.SignIn) error {
+	passwordless, err := s.passwordless(ctx, tx, actor)
+	if err != nil {
+		return err
+	}
+	for _, w := range writes {
+		switch {
+		case w.d.Name == "disable_password_login" && after.DisablePasswordLogin,
+			w.d.Name == "public_url" && (after.DisablePasswordLogin || passwordless):
+			return s.keepsRoute(ctx, tx, actor, signIn, after, w.d.Name)
+		}
+	}
+	return nil
 }
 
 func (s *Service) prepare(st state) ([]func(), error) {

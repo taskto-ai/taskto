@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/lockfile"
 )
 
@@ -64,7 +65,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.server.Close() })
-	if _, err := db.Migrate(ctx, f.server); err != nil {
+	if _, err := dbtest.Migrate(ctx, f.server); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.server.Exec(`INSERT INTO users (email, name, password_hash) VALUES ('owner@example.com', 'Owner', 'fake-hash')`); err != nil {
@@ -250,7 +251,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer server.Close()
-	if applied, err := db.Migrate(ctx, server); err != nil || len(applied) != 0 {
+	if applied, err := dbtest.Migrate(ctx, server); err != nil || len(applied) != 0 {
 		t.Fatalf("migrations on the restored database = %v, %v; want none to apply", applied, err)
 	}
 	if n := count(t, server, `SELECT count(*) FROM users WHERE email = 'owner@example.com'`); n != 1 {

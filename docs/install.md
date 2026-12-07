@@ -770,6 +770,8 @@ restart. **Send a test email** sits under the email settings: it goes to the ope
 through the mailer as just saved, with the same limits as the API's (one per person every 30 seconds,
 three at once on the server).
 
+`disable_password_login` is guarded too, and until its control arrives it is changed through [the API](api.md#patch-apiworkspacesworkspaceserver-settings): it turns on only for an operator who signed in with a provider that will start again, and it is the host's when the host names the providers ([docs/sso.md](sso.md#turning-passwords-off-from-the-screen)).
+
 **The host wins.** A value set by a flag, an environment variable or the config file is pinned: the
 screen shows it as set on the host, with which of the three set it, and can't change it. A value
 saved on the screen applies only while nothing pins its setting, so an existing install behaves
@@ -787,7 +789,7 @@ that names the setting and never its value, and the screen marks it. If the save
 fail the checks, none of them is used, except the saved network restrictions and the three retentions that pass on their own (below).
 
 **Most limits apply at once, without a restart**: who may create a workspace, the push contact, the
-knowledge base's four size limits and the two storage quotas are handed to the part of the server that
+knowledge base's four size limits, the two storage quotas and the two local speech models are handed to the part of the server that
 uses them the moment the save commits, and the next request, upload or push sees them. So are the
 account deletion period (for deletions asked for afterwards) and the two retentions, whose cleanups read
 the saved value for each batch. `search_vector_cache`
@@ -801,6 +803,18 @@ from the screen**: a file of a versioned kind that is between the new size and t
 at its next upload, and its old versions with it, so a lower size (or a lower maximum file size that lowers
 it, or clearing it to a lower default) is refused with `would_shorten_history`; the host's own flag is not
 held to this. A size saved from the screen is at most 1 PiB.
+
+**Choosing a local speech model** (`dictation_local`, `speech_local`) applies to the next request. A model
+that isn't downloaded yet starts its download when the save commits, the same pinned, sha256-checked download
+a first use starts ([dictation](dictation.md#the-local-model-from-the-screen),
+[speech](speech.md#the-local-voice-from-the-screen)), and the list says the model's size for this
+platform and where its download is, so the operator sees what the choice costs. Each model has one engine
+for as long as the server runs: choosing it again, choosing `off` and then it again, or saving anything else
+never starts a second download. **`off` removes nothing**: the files stay in the cache and a download that
+is running goes on; it only stops the server using the model. A choice saved on the screen whose download
+had not finished when the server stopped is resumed when it starts again (files already checked are kept); a
+model chosen by the host or left at its default is downloaded on first use, as before. A model with no build
+for the server's platform can be chosen and is listed as unavailable, with the platform.
 
 **Lowering a retention does remove data, so it asks first.** A shorter `audit_retention`,
 `app_deleted_retention` or `account_deletion_days` (`off` is the longest; a clear counts by its default)

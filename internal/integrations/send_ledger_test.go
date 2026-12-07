@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 func TestSendLedger(t *testing.T) {
@@ -16,7 +17,7 @@ func TestSendLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Migrate(ctx, d); err != nil {
+	if _, err = dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{

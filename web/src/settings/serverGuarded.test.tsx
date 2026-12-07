@@ -387,6 +387,7 @@ const providerList = (over: Partial<SSOProviderList> = {}): SSOProviderList => (
   pinned_by: '',
   public_url_set: true,
   pending_restart: false,
+  password_only_members: 0,
   ...over,
 })
 const signIn = setting({ name: 'sso_providers', group: 'signin', editable: false, guarded: false, value: '' })

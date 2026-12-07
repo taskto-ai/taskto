@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 var template struct {
@@ -40,7 +41,7 @@ func migratedDatabase(t *testing.T, dir string) string {
 			return
 		}
 		defer sqlDB.Close()
-		if _, err := db.Migrate(ctx, sqlDB); err != nil {
+		if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 			template.err = err
 			return
 		}

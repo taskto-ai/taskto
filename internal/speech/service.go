@@ -33,6 +33,7 @@ type Config struct {
 	Egress           egress.Policy
 	Replies          Replies
 	Local            Engine
+	NewLocal         func(model string) (Engine, error)
 	ClientTimeout    time.Duration
 	SynthesisTimeout time.Duration
 }
@@ -43,7 +44,10 @@ type Service struct {
 	egress     egress.Policy
 	client     *http.Client
 	replies    Replies
+	localMu    sync.RWMutex
 	local      Engine
+	locals     map[string]Engine
+	newLocal   func(model string) (Engine, error)
 	busy       chan struct{}
 	deadline   time.Duration
 	beforeCall func()
@@ -62,13 +66,21 @@ func New(o Config) *Service {
 	if o.SynthesisTimeout <= 0 {
 		o.SynthesisTimeout = speakTimeout
 	}
-	return &Service{
-		db: o.DB, key: o.Key, egress: o.Egress, replies: o.Replies, local: o.Local,
+	s := &Service{
+		db: o.DB, key: o.Key, egress: o.Egress, replies: o.Replies, local: o.Local, locals: map[string]Engine{}, newLocal: o.NewLocal,
 		client: o.Egress.Client(o.ClientTimeout), busy: make(chan struct{}, maxInFlight), deadline: o.SynthesisTimeout,
 	}
+	if o.Local != nil {
+		s.locals[ModelSupertonic] = o.Local
+	}
+	return s
 }
 
 func (s *Service) engine(workspaceID int64, st settings) (string, Engine, error) {
+	return s.engineWith(workspaceID, st, s.selected())
+}
+
+func (s *Service) engineWith(workspaceID int64, st settings, local Engine) (string, Engine, error) {
 	switch st.engine {
 	case EngineAPI:
 		key, err := s.apiKey(workspaceID, st)
@@ -77,13 +89,13 @@ func (s *Service) engine(workspaceID int64, st settings) (string, Engine, error)
 		}
 		return EngineAPI, apiEngine{client: s.client, baseURL: st.baseURL, model: st.model, voice: st.voice, key: key}, nil
 	case EngineLocal:
-		if s.local == nil {
+		if local == nil {
 			return "", nil, &Unavailable{
 				Reason: "the server's local voice is off (speech_local): a workspace admin can choose another engine in Settings",
 				Code:   apierr.CodeSpeechLocalOff,
 			}
 		}
-		return EngineLocal, s.local, nil
+		return EngineLocal, local, nil
 	}
 	return "", nil, &Unavailable{Reason: "spoken replies are off in this workspace", Code: apierr.CodeSpeechOff}
 }

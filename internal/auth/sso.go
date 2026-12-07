@@ -708,7 +708,11 @@ func (s *Service) ssoLogin(ctx context.Context, c *ssoClient, id ssoIdentity) (s
 		case err != nil:
 			return err
 		}
-		token, err := s.insertSession(ctx, tx, u.ID)
+		method, binding := loginPassword, ""
+		if s.key != nil {
+			method, binding = loginSSO, s.SignInBinding(c.cfg, id.subject, s.opts.PublicURL)
+		}
+		token, err := s.insertSessionVia(ctx, tx, u.ID, method, binding)
 		if err != nil {
 			return err
 		}

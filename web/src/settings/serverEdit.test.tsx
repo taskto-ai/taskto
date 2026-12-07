@@ -114,7 +114,7 @@ test('the kind of each setting picks the control: number, size, choice, switch, 
           setting({ name: 'smtp_port', value: '587' }),
           setting({ name: 'storage_quota_workspace', group: 'limits' }),
           setting({ name: 'smtp_security', value: 'starttls' }),
-          setting({ name: 'disable_password_login', group: 'signin', value: 'false' }),
+          setting({ name: 'insecure_cookies', group: 'signin', value: 'false' }),
           setting({ name: 'push_contact', group: 'limits', value: 'https://a.example' }),
         ],
       },
@@ -133,7 +133,7 @@ test('the kind of each setting picks the control: number, size, choice, switch, 
   const security = within(edit('smtp_security')).getByLabelText('SMTP security') as HTMLSelectElement
   expect(security.tagName).toBe('SELECT')
   expect([...security.options].map((o) => o.value)).toEqual(['starttls', 'tls', 'none'])
-  const switchBox = within(edit('disable_password_login')).getByRole('switch') as HTMLInputElement
+  const switchBox = within(edit('insecure_cookies')).getByRole('switch') as HTMLInputElement
   expect(switchBox.checked).toBe(false)
   const text = within(edit('push_contact')).getByLabelText('Push contact') as HTMLInputElement
   expect(text.type).toBe('text')
@@ -146,7 +146,7 @@ test('a choice and a switch are sent as their words', async () => {
       body: {
         settings: [
           setting({ name: 'smtp_security', value: 'starttls' }),
-          setting({ name: 'disable_password_login', group: 'signin', value: 'false' }),
+          setting({ name: 'insecure_cookies', group: 'signin', value: 'false' }),
         ],
       },
     },
@@ -161,16 +161,16 @@ test('a choice and a switch are sent as their words', async () => {
   expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_security', value: 'tls' }] })
   cleanup()
   const again = fakeFetch({
-    [get]: { body: { settings: [setting({ name: 'disable_password_login', group: 'signin', value: 'false' })] } },
+    [get]: { body: { settings: [setting({ name: 'insecure_cookies', group: 'signin', value: 'false' })] } },
     [patch]: { body: { settings: [] } },
   })
   render(<ServerTab workspace={1} />)
-  await screen.findByText('Password login disabled')
-  row = edit('disable_password_login')
+  await screen.findByText('Cookies over plain HTTP')
+  row = edit('insecure_cookies')
   fireEvent.click(within(row).getByRole('switch'))
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(bodies(again)).toHaveLength(1))
-  expect(bodies(again)[0]).toEqual({ changes: [{ name: 'disable_password_login', value: 'true' }] })
+  expect(bodies(again)[0]).toEqual({ changes: [{ name: 'insecure_cookies', value: 'true' }] })
 })
 
 test('"Use the default" clears a saved value and is offered only for one', async () => {
@@ -442,6 +442,13 @@ test('an address or chain refusal shows its words and no phrase box, which could
   await screen.findByRole('alert')
   expect(row.textContent).toContain('The address the server would read for you changed')
   expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
+})
+
+test('the password switch has no Edit button until its own control is on the screen', async () => {
+  fakeFetch({ [get]: { body: { settings: [{ ...guarded, name: 'disable_password_login', value: 'false' }] } } })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('Password login disabled')
+  expect(within(rowOf('disable_password_login')).queryByRole('button', { name: /^Edit / })).toBeNull()
 })
 
 test('a retention has an Edit button, and a retention the host pins has none', async () => {
