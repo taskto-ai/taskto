@@ -112,10 +112,7 @@ func (s *Store) serveRaw(w http.ResponseWriter, r *http.Request, sp access.Space
 		return
 	}
 	defer f.Close()
-	ctype := MediaType(entry.Path)
-	if ctype == "" {
-		ctype = "application/octet-stream"
-	}
+	ctype := RawType(entry.Path)
 	w.Header().Set("Content-Type", ctype)
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(entry.Path)}))
 	w.Header().Set("X-Content-Type-Options", "nosniff")

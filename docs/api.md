@@ -2287,7 +2287,9 @@ files, neither for an unversioned file.
 
 - `?at=<commit>`: the document as it was at that commit (`404` if it didn't exist then, or if the commit isn't in the space's history: one a failed change left behind is never read).
 - `?raw=true`: the bytes themselves, as a download: `application/octet-stream` (audio
-  and video: their media type, such as `video/mp4`, so the web app can play them),
+  and video: their media type, such as `video/mp4`, so the web app can play them; PNG,
+  JPEG, GIF, WebP and AVIF images: theirs, such as `image/png`, so the chat shows them as
+  thumbnails; never SVG),
   `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` and
   `Content-Security-Policy: sandbox`, so an uploaded file never runs as a page of this
   site. `Range` requests are served (`206`), so players can seek.

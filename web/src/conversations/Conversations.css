@@ -747,6 +747,43 @@
     font: var(--type-reading);
   }
 
+  .ui-chat-input-wrap {
+    position: relative;
+    display: grid;
+    min-inline-size: 0;
+    overflow: hidden;
+  }
+
+  .ui-chat-input-wrap[style] .ui-chat-input {
+    text-indent: calc(var(--ui-chat-lead) + var(--space-1));
+  }
+
+  .ui-chat-input-agent {
+    position: absolute;
+    z-index: var(--z-sticky);
+    inset-block-start: var(--space-1);
+    inset-inline-start: var(--space-2);
+    display: inline-flex;
+    align-items: center;
+    max-inline-size: calc(100% - var(--space-4));
+    font: var(--type-reading);
+  }
+
+  .ui-chat-input-agent-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-link);
+  }
+
+  .ui-chat-input-agent-remove {
+    flex: 0 0 auto;
+    block-size: 1.25em;
+    min-block-size: 0;
+    inline-size: 1.25em;
+    min-inline-size: 0;
+  }
+
   .ui-chat-send {
     inline-size: var(--control-md);
     padding-inline: 0;

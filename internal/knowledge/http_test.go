@@ -263,7 +263,7 @@ func TestHTTPDocs(t *testing.T) {
 	}
 	rec = alice.do(http.MethodGet, spacePath(sp, "/docs/img/logo.png?raw=true"), nil)
 	expect(t, rec, http.StatusOK)
-	if !bytes.Equal(rec.Body.Bytes(), png) || rec.Header().Get("Content-Type") != "application/octet-stream" ||
+	if !bytes.Equal(rec.Body.Bytes(), png) || rec.Header().Get("Content-Type") != "image/png" ||
 		rec.Header().Get("Content-Disposition") != `attachment; filename=logo.png` ||
 		rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("Content-Security-Policy") != "sandbox" {
 		t.Fatalf("download: headers %v, body %q", rec.Header(), rec.Body)

@@ -17,12 +17,14 @@ import {
   documentUrl,
   type FileRef,
   folderFor,
+  isImage,
   MAX_ATTACHMENTS,
   MAX_NAME_TRIES,
   nameOf,
   numbered,
   parseRefs,
   pastedName,
+  rawUrl,
 } from './attachmentFiles'
 import './Attach.css'
 
@@ -243,6 +245,7 @@ export function useAttachments({
   return {
     items,
     refs,
+    workspace,
     enabled,
     reason,
     frozen,
@@ -314,13 +317,22 @@ export function AttachChips({ attachments }: { attachments: Attachments }) {
         <ul className="ui-chat-attach-list" aria-label={t('conversations.attach.listLabel')}>
           {items.map((item) => (
             <li key={item.key} className="ui-chat-attach-item" data-status={item.status}>
-              <span className="ui-chat-attach-state" aria-hidden="true">
-                {item.status === 'uploading' ? (
-                  <Spinner size="sm" />
-                ) : (
-                  <Icon name={item.status === 'done' ? 'file' : 'alert'} size={14} />
-                )}
-              </span>
+              {isImage(item.name) && item.status !== 'failed' && (
+                <Thumb
+                  className="ui-chat-attach-thumb"
+                  file={item.file}
+                  src={item.ref ? rawUrl(ws(attachments.workspace), item.ref) : undefined}
+                />
+              )}
+              {(item.status !== 'done' || !isImage(item.name)) && (
+                <span className="ui-chat-attach-state" aria-hidden="true">
+                  {item.status === 'uploading' ? (
+                    <Spinner size="sm" />
+                  ) : (
+                    <Icon name={item.status === 'done' ? 'file' : 'alert'} size={14} />
+                  )}
+                </span>
+              )}
               <span className="ui-chat-attach-name" title={item.name}>
                 {item.name}
               </span>
@@ -358,18 +370,56 @@ export function SentFiles({ files, workspace }: { files: FileRef[]; workspace: n
   const t = useT()
   return (
     <ul className="ui-chat-attach-sent" aria-label={t('conversations.attach.sentLabel')}>
-      {files.map((file) => (
-        <li key={`${file.space}:${file.path}`}>
-          <Link
-            className="ui-chat-attach-chip"
-            href={routePath({ workspace, section: 'knowledge', item: documentItem(file.space, file.path) })}
-            title={file.path}
-          >
-            <Icon name="file" size={14} />
-            <span className="ui-chat-attach-chip-name">{nameOf(file.path)}</span>
-          </Link>
-        </li>
-      ))}
+      {files.map((file) => {
+        const name = nameOf(file.path)
+        const href = routePath({ workspace, section: 'knowledge', item: documentItem(file.space, file.path) })
+        return (
+          <li key={`${file.space}:${file.path}`}>
+            {isImage(name) ? (
+              <SentImage href={href} name={name} path={file.path} src={rawUrl(ws(workspace), file)} />
+            ) : (
+              <FileChip href={href} name={name} path={file.path} />
+            )}
+          </li>
+        )
+      })}
     </ul>
   )
+}
+
+function FileChip({ href, name, path }: { href: string; name: string; path: string }) {
+  return (
+    <Link className="ui-chat-attach-chip" href={href} title={path}>
+      <Icon name="file" size={14} />
+      <span className="ui-chat-attach-chip-name">{name}</span>
+    </Link>
+  )
+}
+
+function SentImage({ href, name, path, src }: { href: string; name: string; path: string; src: string }) {
+  const [broken, setBroken] = useState(false)
+  if (broken) return <FileChip href={href} name={name} path={path} />
+  return (
+    <Link className="ui-chat-attach-image" href={href} title={path}>
+      <img src={src} alt={name} loading="lazy" decoding="async" onError={() => setBroken(true)} />
+    </Link>
+  )
+}
+
+function Thumb({ file, src, className }: { file?: File; src?: string; className: string }) {
+  const [local, setLocal] = useState<string | null>(null)
+  const [broken, setBroken] = useState(false)
+  useEffect(() => {
+    setBroken(false)
+    if (!file || typeof URL.createObjectURL !== 'function') {
+      setLocal(null)
+      return
+    }
+    const url = URL.createObjectURL(file)
+    setLocal(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  const shown = local ?? src
+  if (!shown || broken) return null
+  return <img className={className} src={shown} alt="" aria-hidden="true" onError={() => setBroken(true)} />
 }

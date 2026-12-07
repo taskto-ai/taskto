@@ -948,11 +948,12 @@ test('"@" at the start offers the agents, a choice inserts its token, and a send
   fireEvent.keyDown(box, { key: 'ArrowDown' })
   fireEvent.keyDown(box, { key: 'ArrowUp' })
   fireEvent.keyDown(box, { key: 'Enter' })
-  expect(box.value).toBe('@[Codex](agent:cli-codex/default) ')
+  expect(box.value).toBe('')
+  expect(screen.getByText('@Codex')).toBeTruthy()
   expect(screen.queryByRole('listbox')).toBeNull()
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
 
-  fireEvent.change(box, { target: { value: '@[Codex](agent:cli-codex/default) review this' } })
+  fireEvent.change(box, { target: { value: 'review this' } })
   fireEvent.keyDown(box, { key: 'Enter' })
   await waitFor(() => expect(box.value).toBe(''))
   expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
@@ -966,8 +967,10 @@ test('a menu choice by pointer inserts the token too', async () => {
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
   fireEvent.change(box, { target: { value: '@' } })
   fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Scripted' }))
-  expect(box.value).toBe('@[Scripted](agent:script/script-1) ')
-  fireEvent.change(box, { target: { value: '' } })
+  expect(box.value).toBe('')
+  expect(screen.getByText('@Scripted')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Don’t send to Scripted' }))
+  expect(screen.queryByText('@Scripted')).toBeNull()
 })
 
 test('a leading agent token shows as a chip in the sent message, and a later one stays as typed', async () => {

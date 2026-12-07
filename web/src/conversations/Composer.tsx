@@ -1,10 +1,12 @@
 import {
+  type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
@@ -19,7 +21,7 @@ import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
 import { AttachButton, AttachChips, type Attachments } from './Attach'
-import { type AgentChoice, leadingAgent } from './agentMention'
+import { type AgentChoice, agentHead, headLength, leadingAgent } from './agentMention'
 import { useDictation } from './Dictation'
 import { MentionMenu, optionId } from './MentionMenu'
 import {
@@ -101,6 +103,15 @@ export function Composer({
   } | null>(null)
   const pendingId = useRef<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
+  const chip = useRef<HTMLSpanElement>(null)
+  const lead = noting ? null : agentHead(text)
+  const label = lead?.label ?? null
+  const shift = noting ? 0 : headLength(text)
+  const shown = text.slice(shift)
+  const [indent, setIndent] = useState(0)
+  useLayoutEffect(() => {
+    setIndent(label && chip.current ? chip.current.offsetWidth : 0)
+  }, [label])
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [active, setActive] = useState(0)
   const [caret, setCaret] = useState<number | null>(null)
@@ -124,12 +135,18 @@ export function Composer({
   useEffect(() => {
     if (menuOpen) document.getElementById(optionId(id, current))?.scrollIntoView?.({ block: 'nearest' })
   }, [menuOpen, current, id])
-  const placeCaret = (at: number) => {
+  const placeCaret = (at: number, next: string) => {
     setCaret(at)
+    const local = Math.max(at - (noting ? 0 : headLength(next)), 0)
     requestAnimationFrame(() => {
       box.current?.focus()
-      box.current?.setSelectionRange(at, at)
+      box.current?.setSelectionRange(local, local)
     })
+  }
+  const dropAgent = () => {
+    setText((current) => current.slice(noting ? 0 : headLength(current)))
+    pendingId.current = null
+    placeCaret(0, shown)
   }
   const chooseMention = (item: MentionItem) => {
     if (!mention) return
@@ -137,25 +154,26 @@ export function Composer({
     setText(next.text)
     setActive(0)
     pendingId.current = null
-    placeCaret(next.caret)
+    placeCaret(next.caret, next.text)
   }
   const openMentions = () => {
     const el = box.current
-    const start = el ? Math.min(el.selectionStart, text.length) : text.length
-    const end = el ? Math.min(el.selectionEnd, text.length) : text.length
+    const start = el ? Math.min(el.selectionStart + shift, text.length) : text.length
+    const end = el ? Math.min(el.selectionEnd + shift, text.length) : text.length
     const next = withAt(text, start, end)
     setText(next.text)
     setDismissed(null)
     setActive(0)
     pendingId.current = null
-    placeCaret(next.caret)
+    placeCaret(next.caret, next.text)
   }
 
   const insert = (spoken: string) => {
     const el = box.current
     setText((current) => {
-      const start = el ? Math.min(el.selectionStart, current.length) : current.length
-      const end = el ? Math.min(el.selectionEnd, current.length) : current.length
+      const offset = noting ? 0 : headLength(current)
+      const start = el ? Math.min(el.selectionStart + offset, current.length) : current.length
+      const end = el ? Math.min(el.selectionEnd + offset, current.length) : current.length
       const before = current.slice(0, start)
       const after = current.slice(end)
       const pad = (s: string, re: RegExp) => (s && !re.test(s) ? ' ' : '')
@@ -233,6 +251,29 @@ export function Composer({
         return
       }
     }
+    if (
+      e.key === 'Backspace' &&
+      lead &&
+      e.currentTarget.selectionStart === 0 &&
+      e.currentTarget.selectionEnd === 0 &&
+      !e.nativeEvent.isComposing
+    ) {
+      e.preventDefault()
+      dropAgent()
+      return
+    }
+    if (
+      e.key === 'Backspace' &&
+      lead &&
+      e.currentTarget.selectionStart === 0 &&
+      e.currentTarget.selectionEnd === shown.length &&
+      !e.nativeEvent.isComposing
+    ) {
+      e.preventDefault()
+      setText('')
+      pendingId.current = null
+      return
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       send(running && !noting ? 'steer' : undefined)
@@ -289,41 +330,69 @@ export function Composer({
           <VisuallyHidden>
             <label htmlFor={id}>{t('conversations.composer.message')}</label>
           </VisuallyHidden>
-          <Textarea
-            id={id}
-            ref={box}
-            rows={2}
-            className="ui-chat-input"
-            value={text}
-            placeholder={
-              noting
-                ? t('conversations.note.placeholder')
-                : running
-                  ? t('conversations.composer.steerPlaceholder')
-                  : t('conversations.composer.placeholder')
-            }
-            onChange={(e) => {
-              setText(e.target.value)
-              setCaret(e.target.selectionStart)
-              setDismissed(null)
-              setActive(0)
-              pendingId.current = null
-            }}
-            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-            onKeyDown={keyDown}
-            {...(attachments && !noting ? attachments.pasteProps : {})}
-            disabled={off}
-            aria-describedby={hint ? `${id}-hint` : undefined}
-            {...(noting
-              ? {}
-              : {
-                  role: 'combobox',
-                  'aria-autocomplete': 'list' as const,
-                  'aria-expanded': menuOpen,
-                  'aria-controls': menuOpen ? `${id}-menu` : undefined,
-                  'aria-activedescendant': menuOpen ? optionId(id, current) : undefined,
-                })}
-          />
+          <div
+            className="ui-chat-input-wrap"
+            style={lead ? ({ '--ui-chat-lead': `${indent}px` } as CSSProperties) : undefined}
+          >
+            {lead && (
+              <span className="ui-chat-input-agent" ref={chip}>
+                <span
+                  className="ui-chat-agent-chip ui-chat-input-agent-name"
+                  id={`${id}-agent`}
+                  title={t('conversations.composer.agentTo', { agent: lead.label })}
+                >
+                  {`@${lead.label}`}
+                  <VisuallyHidden>{t('conversations.composer.agentTo', { agent: lead.label })}</VisuallyHidden>
+                </span>
+                <IconButton
+                  size="sm"
+                  icon="close"
+                  className="ui-chat-input-agent-remove"
+                  label={t('conversations.composer.removeAgent', { agent: lead.label })}
+                  disabled={off || busy}
+                  onClick={dropAgent}
+                />
+              </span>
+            )}
+            <Textarea
+              id={id}
+              ref={box}
+              rows={2}
+              className="ui-chat-input"
+              value={shown}
+              placeholder={
+                noting
+                  ? t('conversations.note.placeholder')
+                  : running
+                    ? t('conversations.composer.steerPlaceholder')
+                    : t('conversations.composer.placeholder')
+              }
+              onChange={(e) => {
+                setText((lead?.head ?? '') + e.target.value)
+                setCaret(e.target.selectionStart + (lead ? lead.head.length : 0))
+                setDismissed(null)
+                setActive(0)
+                pendingId.current = null
+              }}
+              onSelect={(e) => setCaret(e.currentTarget.selectionStart + shift)}
+              onScroll={(e) => chip.current?.style.setProperty('translate', `0 ${-e.currentTarget.scrollTop}px`)}
+              onKeyDown={keyDown}
+              {...(attachments && !noting ? attachments.pasteProps : {})}
+              disabled={off}
+              aria-describedby={
+                [hint ? `${id}-hint` : '', lead ? `${id}-agent` : ''].filter(Boolean).join(' ') || undefined
+              }
+              {...(noting
+                ? {}
+                : {
+                    role: 'combobox',
+                    'aria-autocomplete': 'list' as const,
+                    'aria-expanded': menuOpen,
+                    'aria-controls': menuOpen ? `${id}-menu` : undefined,
+                    'aria-activedescendant': menuOpen ? optionId(id, current) : undefined,
+                  })}
+            />
+          </div>
           {menuOpen && <MentionMenu id={id} items={matches} current={current} onChoose={chooseMention} />}
           {attachments && !noting && <AttachChips attachments={attachments} />}
           <div className="ui-chat-toolbar">
