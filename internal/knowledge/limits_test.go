@@ -2,6 +2,7 @@ package knowledge
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -10,6 +11,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/quota"
 )
 
 func TestLimitsSetWhileRunningDecideTheNextWriteAndRemoveNothing(t *testing.T) {
@@ -118,4 +122,88 @@ func TestARawUploadRefusedAtItsCapNamesThatCapWhenTheLimitIsRaisedWhileItIsRead(
 	rec := httptest.NewRecorder()
 	w.e.h.ServeHTTP(rec, r)
 	expectCode(t, rec, http.StatusRequestEntityTooLarge, "file_too_large", map[string]any{"path": "board.whiteboard.json", "max": float64(100)})
+}
+
+func overTheRepoCap(t *testing.T) (*Store, string, access.Space, Result, Result) {
+	t.Helper()
+	s, dataDir := newStore(t, Options{LargeFileSize: 100})
+	sp := writable(1)
+	doc := must[Result](t)(s.Put(ctx, sp, "a.md", bytesOf(50, 'a'), "", alice, ""))
+	big := must[Result](t)(s.Put(ctx, sp, "big.bin", bytesOf(300, 'b'), "", alice, ""))
+	s.SetLimits(Options{LargeFileSize: 100, MaxRepoSize: 10})
+	return s, dataDir, sp, doc, big
+}
+
+func TestADeletionIsAdmittedInASpaceOverTheRepoCap(t *testing.T) {
+	deletes := map[string]func(*Store, access.Space, string, string) (Result, error){
+		"Delete": func(s *Store, sp access.Space, name, base string) (Result, error) {
+			return s.Delete(ctx, sp, name, base, alice, "")
+		},
+		"DeleteKept": func(s *Store, sp access.Space, name, base string) (Result, error) {
+			return s.DeleteKept(ctx, sp, name, base, alice, "")
+		},
+	}
+	for kind, del := range deletes {
+		t.Run(kind+" of a document", func(t *testing.T) {
+			s, _, sp, doc, _ := overTheRepoCap(t)
+			must[Result](t)(del(s, sp, "a.md", doc.Doc.Version))
+			if _, err := s.Read(ctx, sp, "a.md", ""); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("the document is still there: %v", err)
+			}
+		})
+	}
+	t.Run("Delete of an unversioned file frees its bytes", func(t *testing.T) {
+		s, dataDir, sp, _, big := overTheRepoCap(t)
+		if _, u, _ := s.Usage(sp); u != 300 {
+			t.Fatalf("unversioned usage before = %d, want 300", u)
+		}
+		must[Result](t)(s.Delete(ctx, sp, "big.bin", big.Doc.Version, alice, ""))
+		if got := objectsOnDisk(t, dataDir, sp); len(got) != 0 {
+			t.Fatalf("the deleted file's bytes are still on disk: %v", got)
+		}
+		if _, u, _ := s.Usage(sp); u != 0 {
+			t.Fatalf("unversioned usage after = %d, want 0", u)
+		}
+	})
+}
+
+func TestEverythingThatAddsIsStillRefusedInASpaceOverTheRepoCap(t *testing.T) {
+	s, _, sp, doc, big := overTheRepoCap(t)
+	changes := map[string]func() error{
+		"create":  func() error { _, err := s.Put(ctx, sp, "b.md", []byte("# B\n"), "", alice, ""); return err },
+		"replace": func() error { _, err := s.Put(ctx, sp, "a.md", []byte("hi"), doc.Doc.Version, alice, ""); return err },
+		"replace an unversioned file": func() error {
+			_, err := s.Put(ctx, sp, "big.bin", bytesOf(310, 'c'), big.Doc.Version, alice, "")
+			return err
+		},
+		"move": func() error { _, err := s.Move(ctx, sp, "a.md", "moved.md", doc.Doc.Version, alice, ""); return err },
+		"move an unversioned file": func() error {
+			_, err := s.Move(ctx, sp, "big.bin", "moved.bin", big.Doc.Version, alice, "")
+			return err
+		},
+		"restore": func() error {
+			h := must[History](t)(s.History(ctx, sp, "a.md", "", 10))
+			_, err := s.Restore(ctx, sp, "a.md", h.Commits[0].Commit, doc.Doc.Version, alice, "")
+			return err
+		},
+	}
+	for name, change := range changes {
+		if err := change(); !errors.Is(err, ErrRepoFull) {
+			t.Errorf("%s: err = %v, want %v", name, err, ErrRepoFull)
+		}
+	}
+}
+
+func TestADeletionNeverAsksAStorageQuota(t *testing.T) {
+	s, _, sp, doc, big := overTheRepoCap(t)
+	var asked int
+	s.SetQuota(func(access.Space, int64) (func(), error) {
+		asked++
+		return nil, &quota.Error{Scope: quota.ScopeWorkspace, Limit: 1, Used: 1}
+	})
+	must[Result](t)(s.Delete(ctx, sp, "big.bin", big.Doc.Version, alice, ""))
+	must[Result](t)(s.Delete(ctx, sp, "a.md", doc.Doc.Version, alice, ""))
+	if asked != 0 {
+		t.Fatalf("a deletion asked the storage quota %d times", asked)
+	}
 }

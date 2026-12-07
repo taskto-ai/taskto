@@ -3484,7 +3484,7 @@
         "stale": "What would be removed changed since you looked. These are the new numbers.",
         "overTitle": "Lower this limit?",
         "overConfirm": "Lower and save",
-        "overNote": "Nothing is removed. What is already over the new value stays, and a write that adds to it is refused.",
+        "overNote": "Nothing is removed. What is already over the new value stays, and a write that adds to it is refused. People can still delete, but a deleted document's older versions stay in history.",
         "over": {
           "workspaces": "Workspaces over the new quota: {count} of {of}.",
           "private_spaces": "Private spaces over the new quota: {count} of {of}.",
@@ -4347,7 +4347,19 @@
       "addonPrivacy": "Audio is processed by the {engine} add-on on this server. The add-on controls its own network traffic."
     },
     "notNotified": "One or more mentioned people could not be notified because they cannot see this conversation.",
-    "formerMember": "a former member"
+    "formerMember": "a former member",
+    "footer": {
+      "copy": "Copy the reply",
+      "retry": "Send again",
+      "tokens": "{input} in · {output} out",
+      "cache": "Cache: {read} read, {write} written"
+    },
+    "fold": {
+      "commands_one": "Ran {count} command",
+      "commands_other": "Ran {count} commands",
+      "tools_one": "Used {count} tool",
+      "tools_other": "Used {count} tools"
+    }
   },
   "browser": {
     "yours": "Your browser",

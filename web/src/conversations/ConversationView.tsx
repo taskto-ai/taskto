@@ -9,6 +9,7 @@ import {
   type Conversation,
   type ConversationMembers,
   cliOfProvider,
+  forAccount,
   ws,
 } from '../api'
 import { BrowserPanel } from '../browser/BrowserPanel'
@@ -17,6 +18,7 @@ import { HelpCard } from '../browser/HelpCard'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useChanged } from '../memo'
+import { sameSession, sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -37,6 +39,7 @@ import { SpeechScope } from './Speech'
 import { lastSavedApp, liveApps } from './savedApps'
 import { type AppRef, pendingHelp, type ToolUse, transcript } from './transcript'
 import { type EventSourceFactory, useConversationStream } from './useConversationStream'
+import { useTurns } from './useTurns'
 import { VoiceMode } from './VoiceMode'
 
 const REFUSED = new Set([403, 404, 410])
@@ -114,7 +117,21 @@ export function ConversationView({
   useEffect(() => {
     if (status === 'live') retryMeta()
   }, [status])
-  const loadPage = useCallback((before: number) => api<History>(`${base}/entries?before=${before}`), [base])
+  const keepTurns = useRef<(forBase: string, value: unknown) => void>(() => {})
+  const loadPage = useCallback(
+    (before: number) => {
+      const same = sameSession()
+      const user = sessionUser()
+      return api<History & { turns?: unknown }>(
+        `${base}/entries?before=${before}`,
+        user === null ? {} : { headers: forAccount(user) },
+      ).then((page) => {
+        if (same()) keepTurns.current(base, page.turns)
+        return page
+      })
+    },
+    [base],
+  )
   const older = useHistory(view, loadPage)
   const { messages, lastEntry, running, truncated } = transcript(
     view && older.history
@@ -125,6 +142,8 @@ export function ConversationView({
         }
       : view,
   )
+  const { turns, addTurns } = useTurns(base, Boolean(view), running, lastEntry)
+  keepTurns.current = addTurns
   const archived = Boolean(meta.data?.archived_at)
   const readOnly = meta.data?.role !== 'owner'
   const canPost = meta.data?.role === 'owner' || meta.data?.role === 'participant'
@@ -348,6 +367,10 @@ export function ConversationView({
           onLoadEarlier={older.loadEarlier}
           loadingEarlier={older.loading}
           earlierError={older.error}
+          turns={turns}
+          base={base}
+          canRetry={!readOnly && meta.data?.role === 'owner' && !archived && !unreadable && !continuing}
+          onSent={changed}
           footer={
             !readOnly && reply?.failed && !running && !archived && !unreadable && model && lastEntry !== undefined ? (
               <ContinueBar

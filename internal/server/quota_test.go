@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/quota"
 )
 
@@ -316,5 +317,42 @@ func TestWritesInDifferentSpacesCannotBothFitTheWorkspaceQuota(t *testing.T) {
 	}
 	if code, body := s.browser(s.bob.cookie, http.MethodPut, s.docs(s.one, s.team)+"/note.md", map[string]any{"content": "# Note\n"}); code != http.StatusCreated {
 		t.Fatalf("a note = %d %v", code, body)
+	}
+}
+
+func TestADeletionIsAdmittedOverTheRepoCapThroughEverySurface(t *testing.T) {
+	var kb *knowledge.Store
+	s := newStackDB(t, func(o *Options, _ *sql.DB) { kb = o.Search.Knowledge() })
+	token, _ := s.newToken(s.bob.cookie, s.one, "agent")
+	space := s.docs(s.one, s.bob.private)
+	for _, name := range []string{"route.md", "tool.md", "keep.md", "other.md"} {
+		if code, body := s.browser(s.bob.cookie, http.MethodPut, space+"/"+name, map[string]any{"content": "# " + name + "\n"}); code != http.StatusCreated {
+			t.Fatalf("%s = %d %v", name, code, body)
+		}
+	}
+	kb.SetLimits(knowledge.Options{MaxRepoSize: 10})
+
+	code, body := s.browser(s.bob.cookie, http.MethodPut, space+"/new.md", map[string]any{"content": "# New\n"})
+	if code != http.StatusInsufficientStorage || body["code"] != "knowledge_full" {
+		t.Fatalf("a write over the cap = %d %v, want 507 knowledge_full", code, body)
+	}
+	if code, body := s.browser(s.alice.cookie, http.MethodDelete, space+"/other.md", nil); code != http.StatusNotFound {
+		t.Fatalf("another person's delete over the cap = %d %v, want 404", code, body)
+	}
+	if code, body := s.browser(s.bob.cookie, http.MethodDelete, space+"/route.md", nil); code != http.StatusOK {
+		t.Fatalf("a delete over the cap = %d %v, want 200", code, body)
+	}
+	if code, _, out := s.tool(token, "delete_doc", map[string]any{"space_id": s.bob.private, "path": "tool.md"}); code != http.StatusOK {
+		t.Fatalf("the agent's delete over the cap = %d %s", code, out)
+	}
+	for _, name := range []string{"route.md", "tool.md"} {
+		if code, _ := s.browser(s.bob.cookie, http.MethodGet, space+"/"+name, nil); code != http.StatusNotFound {
+			t.Fatalf("%s after its delete = %d, want 404", name, code)
+		}
+	}
+	for _, name := range []string{"keep.md", "other.md"} {
+		if code, _ := s.browser(s.bob.cookie, http.MethodGet, space+"/"+name, nil); code != http.StatusOK {
+			t.Fatalf("%s = %d after another document's delete, want 200", name, code)
+		}
 	}
 }

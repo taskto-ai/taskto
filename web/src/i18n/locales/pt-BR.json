@@ -3508,7 +3508,7 @@
         "stale": "O que seria removido mudou desde que você olhou. Estes são os números novos.",
         "overTitle": "Diminuir este limite?",
         "overConfirm": "Diminuir e salvar",
-        "overNote": "Nada é removido. O que já passa do novo valor continua, e uma gravação que aumente isso é recusada.",
+        "overNote": "Nada é removido. O que já passa do novo valor continua, e uma gravação que aumente isso é recusada. As pessoas ainda podem apagar, mas as versões anteriores de um documento apagado continuam no histórico.",
         "over": {
           "workspaces": "Espaços de trabalho acima da nova cota: {count} de {of}.",
           "private_spaces": "Espaços privados acima da nova cota: {count} de {of}.",
@@ -4380,7 +4380,21 @@
       "addonPrivacy": "O áudio é processado pelo complemento {engine} neste servidor. O complemento controla seu próprio tráfego de rede."
     },
     "notNotified": "Uma ou mais pessoas mencionadas não foram notificadas porque não podem ver esta conversa.",
-    "formerMember": "um ex-membro"
+    "formerMember": "um ex-membro",
+    "footer": {
+      "copy": "Copiar a resposta",
+      "retry": "Enviar de novo",
+      "tokens": "{input} entrada · {output} saída",
+      "cache": "Cache: {read} lidos, {write} gravados"
+    },
+    "fold": {
+      "commands_many": "Executou {count} comandos",
+      "commands_one": "Executou {count} comando",
+      "commands_other": "Executou {count} comandos",
+      "tools_many": "Usou {count} ferramentas",
+      "tools_one": "Usou {count} ferramenta",
+      "tools_other": "Usou {count} ferramentas"
+    }
   },
   "browser": {
     "yours": "Seu navegador",

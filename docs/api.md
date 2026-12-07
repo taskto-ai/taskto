@@ -2130,9 +2130,10 @@ the caller can't read is `404` on every route.
 - **Limits.** A file is at most 2 GiB (`kb_max_file_size`), and a Markdown document at
   most 50 MiB (`kb_large_file_size`): over it, `413`. A space's repository, history
   included, is at most 1 GiB (`kb_max_repo_size`); unversioned files' bytes don't count
-  there. Every change counts: its content plus about 1 KiB for the commit and trees,
-  moves and deletes included. A change that wouldn't fit is `507`, so a full repository
-  is read-only until the limit is raised; deleting doesn't free space, since history
+  there. Every change that adds counts: its content plus about 1 KiB for the commit and
+  trees, moves included. A change that wouldn't fit is `507`, so a full repository
+  takes no new content until the limit is raised or old versions are taken out of
+  history; a delete is always admitted there, but it doesn't free space, since history
   keeps every version. A space's unversioned files are at most 20 GiB together
   (`kb_max_unversioned_size`, `507` over it); deleting or replacing one frees its bytes.
   A `.md` file whose bytes aren't UTF-8 (an upload renamed to `.md`) reads back in
@@ -6655,8 +6656,8 @@ same value, a clear to a higher default and a setting that isn't counted add not
 `private_spaces` for `storage_quota_user` (a person's private space above it) and `spaces` for
 `kb_max_repo_size` (a space's repository above it) and `kb_max_unversioned_size` (a space's unversioned
 files above it); `count` is how many are over and `of` how many there are on the whole server. Counts
-only, never a name, a path or a size. Lowering removes nothing: what is over stays, and a write that
-adds to it is refused as before ([quotas](quotas.md#what-is-refused)). `kb_max_file_size` and
+only, never a name, a path or a size. Lowering removes nothing: what is over stays, a write that
+adds to it is refused as before and a deletion is still admitted, though it does not shrink git's bytes ([quotas](quotas.md#what-is-refused)). `kb_max_file_size` and
 `kb_large_file_size` are not counted, since a file's size isn't kept per space. `removals` and
 `receipts` have one entry for every retention (`audit_retention`, `app_deleted_retention`,
 `account_deletion_days`) whose effective value the change makes shorter, named in the body or not (`off`
