@@ -410,6 +410,7 @@ function Thumb({ file, src, className }: { file?: File; src?: string; className:
   const [local, setLocal] = useState<string | null>(null)
   const [broken, setBroken] = useState(false)
   useEffect(() => {
+    setBroken(false)
     if (!file || typeof URL.createObjectURL !== 'function') {
       setLocal(null)
       return

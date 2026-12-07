@@ -262,6 +262,18 @@ export function Composer({
       dropAgent()
       return
     }
+    if (
+      e.key === 'Backspace' &&
+      lead &&
+      e.currentTarget.selectionStart === 0 &&
+      e.currentTarget.selectionEnd === shown.length &&
+      !e.nativeEvent.isComposing
+    ) {
+      e.preventDefault()
+      setText('')
+      pendingId.current = null
+      return
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       send(running && !noting ? 'steer' : undefined)

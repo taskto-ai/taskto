@@ -121,6 +121,18 @@ test('backspace at the start of the box removes the agent tag and keeps the text
   expect(box.value).toBe('hello')
 })
 
+test('select all and backspace clears the tag with the text, so nothing is left to send', async () => {
+  const { box } = setUp({}, { agents: [agent] })
+  type(box, '@co')
+  fireEvent.click(await screen.findByRole('option', { name: /^Codex$/ }))
+  type(box, 'hello')
+  box.setSelectionRange(0, 5)
+  fireEvent.keyDown(box, { key: 'Backspace' })
+  expect(screen.queryByText('@Codex')).toBeNull()
+  expect(box.value).toBe('')
+  expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
 test('text that starts with an agent token, pasted or restored, shows it as the tag', () => {
   const { box } = setUp({}, { agents: [agent] })
   type(box, '@[Codex](agent:cli-codex/default)\nline two')

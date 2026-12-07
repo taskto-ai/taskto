@@ -33,15 +33,15 @@ afterEach(() => {
 
 const message = (key: string, text: string): ChatMessage => ({ key, role: 'assistant', text, tools: [] })
 
-function transcript(sends = 0) {
+function transcript(sends = 0, messages = [message('1', 'Hello'), message('2', 'More')], truncated = false) {
   return (
     <ChatTranscript
       workspace={1}
-      messages={[message('1', 'Hello'), message('2', 'More')]}
+      messages={messages}
       people={[]}
       started
       running={false}
-      truncated={false}
+      truncated={truncated}
       apps={new Set()}
       onLoadEarlier={() => {}}
       loadingEarlier={false}
