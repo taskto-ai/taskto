@@ -23,7 +23,7 @@ type Usage interface {
 	Over(ctx context.Context, t quota.Thresholds) (quota.Overage, error)
 }
 
-type Resolved struct {
+type ResolvedSetting struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
 }
@@ -36,9 +36,9 @@ type OverCount struct {
 }
 
 type Impact struct {
-	Settings []Resolved  `json:"settings" apitypes:"nonnull"`
-	Over     []OverCount `json:"over" apitypes:"nonnull"`
-	Receipts []Receipt   `json:"receipts" apitypes:"nonnull"`
+	Settings []ResolvedSetting `json:"settings" apitypes:"nonnull"`
+	Over     []OverCount       `json:"over" apitypes:"nonnull"`
+	Receipts []Receipt         `json:"receipts" apitypes:"nonnull"`
 }
 
 func (s *Service) SetUsage(u Usage) {
@@ -57,7 +57,7 @@ func (s *Service) Impact(ctx context.Context, actor int64, changes []Change) (Im
 	if err != nil {
 		return Impact{}, err
 	}
-	out := Impact{Settings: []Resolved{}, Over: []OverCount{}, Receipts: []Receipt{}}
+	out := Impact{Settings: []ResolvedSetting{}, Over: []OverCount{}, Receipts: []Receipt{}}
 	for _, d := range p.named {
 		value := effective(d, p.after.cfg)
 		if d.Secret {
@@ -66,7 +66,7 @@ func (s *Service) Impact(ctx context.Context, actor int64, changes []Change) (Im
 				value = StateSet
 			}
 		}
-		out.Settings = append(out.Settings, Resolved{Name: d.Name, Value: value})
+		out.Settings = append(out.Settings, ResolvedSetting{Name: d.Name, Value: value})
 	}
 	var t quota.Thresholds
 	var asked []string

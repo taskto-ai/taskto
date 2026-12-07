@@ -78,6 +78,7 @@ type Options struct {
 	Mail              *mail.Service
 	PublishClock      func() time.Time
 	MailTestCooldown  time.Duration
+	MailTestClock     func() time.Time
 	AccountsReady     func(*auth.Service)
 	AppsReady         func(*apps.Service)
 	Export            export.Options
@@ -104,7 +105,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.ServerSettings != nil {
 		serversettings.Routes(mux, accounts, opts.ServerSettings)
 	}
-	mailRoutes(mux, accounts, opts.Mail, newMailTestGate(opts.MailTestCooldown, time.Now))
+	mailRoutes(mux, accounts, opts.Mail, newMailTestGate(opts.MailTestCooldown, orNow(opts.MailTestClock)))
 	checklist.New(sqlDB, checklist.Options{
 		Email: opts.Mail.Configured,
 		Backups: func() (bool, error) {
@@ -295,4 +296,11 @@ func providerKinds(provider string) []string {
 		return p.Kinds()
 	}
 	return nil
+}
+
+func orNow(clock func() time.Time) func() time.Time {
+	if clock == nil {
+		return time.Now
+	}
+	return clock
 }

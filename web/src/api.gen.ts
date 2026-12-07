@@ -1419,7 +1419,7 @@ export type ServerSettings = {
 }
 
 export type ServerSettingsImpact = {
-  settings: ServersettingsResolved[]
+  settings: ServersettingsResolvedSetting[]
   over: ServersettingsOverCount[]
   receipts: ServersettingsReceipt[]
 }
@@ -1447,7 +1447,7 @@ export type ServersettingsReceipt = {
   receipt: string
 }
 
-export type ServersettingsResolved = {
+export type ServersettingsResolvedSetting = {
   name: string
   value: string
 }

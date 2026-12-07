@@ -156,6 +156,7 @@ type Service struct {
 	reminders     ReminderSource
 	tidyEvery     time.Duration
 	afterReserve  func()
+	beforeSend    func()
 	betweenReads  func(*sql.Tx)
 	conversations ConversationReader
 }

@@ -95,7 +95,7 @@ func editable(names ...string) []Descriptor {
 		descs[i].Editable = descs[i].Guarded || slices.Contains(names, descs[i].Name)
 		descs[i].RestartRequired = true
 	}
-	return descs
+	return append(descs, Descriptor{Name: "test_secret", Group: GroupEmail, Secret: true, ScreenOnly: true, Editable: true, RestartRequired: true})
 }
 
 func (w *world) service(cfg config.Config, names ...string) *Service {

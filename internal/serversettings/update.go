@@ -88,20 +88,19 @@ func (s *Service) Apply(ctx context.Context, actor int64, changes []Change) (Lis
 		return List{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	list, cfg, err := s.applyIn(ctx, tx, actor, changes, nil)
+	list, finish, err := s.applyIn(ctx, tx, actor, changes, nil)
 	if err != nil {
 		return List{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return List{}, err
 	}
-	s.publish(cfg)
+	finish()
 	return list, nil
 }
 
-func (s *Service) ApplyProven(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof Proof) (List, error) {
-	list, _, err := s.applyIn(ctx, tx, actor, changes, &proof)
-	return list, err
+func (s *Service) ApplyProven(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof Proof) (List, func(), error) {
+	return s.applyIn(ctx, tx, actor, changes, &proof)
 }
 
 type write struct {
@@ -181,10 +180,10 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []C
 	return p, nil
 }
 
-func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (List, config.Config, error) {
+func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (List, func(), error) {
 	p, err := s.plan(ctx, tx, actor, changes, proof != nil)
 	if err != nil {
-		return List{}, config.Config{}, err
+		return List{}, nil, err
 	}
 	widened := map[string]bool{}
 	for _, w := range p.writes {
@@ -193,7 +192,7 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 		}
 		wide, err := s.confirm(w.d, p.before.cfg, p.after.cfg, proof)
 		if err != nil {
-			return List{}, config.Config{}, err
+			return List{}, nil, err
 		}
 		widened[w.d.Name] = wide
 	}
@@ -211,7 +210,7 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 				w.d.Name, *w.change.Value, actor, at)
 		}
 		if err != nil {
-			return List{}, config.Config{}, err
+			return List{}, nil, err
 		}
 		details := audit.Details{"setting": w.d.Name, "sealed": w.d.Secret}
 		if w.d.Guarded {
@@ -226,10 +225,37 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 			TargetType: audit.TargetWorkspace, Target: p.setup, Details: details,
 		})
 		if err != nil {
-			return List{}, config.Config{}, err
+			return List{}, nil, err
 		}
 	}
-	return s.render(p.next, p.after), p.after.cfg, nil
+	installs, err := s.prepare(p.after)
+	if err != nil {
+		return List{}, nil, err
+	}
+	finish := func() {
+		for _, install := range installs {
+			install()
+		}
+		s.publish(p.after.cfg)
+	}
+	return s.render(p.next, p.after), finish, nil
+}
+
+func (s *Service) prepare(st state) ([]func(), error) {
+	s.mu.RLock()
+	prepares := slices.Clone(s.prepares)
+	s.mu.RUnlock()
+	var installs []func()
+	for _, p := range prepares {
+		install, err := p(s.resolved(st))
+		if err != nil {
+			return nil, fmt.Errorf("serversettings: preparing the saved settings: %w", err)
+		}
+		if install != nil {
+			installs = append(installs, install)
+		}
+	}
+	return installs, nil
 }
 
 func (s *Service) requireOperator(ctx context.Context, tx *sql.Tx, actor int64) error {
@@ -287,6 +313,11 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 	probe := s.host.Clone()
 	if err := probe.Set(d.Flag, v); err != nil {
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
+	}
+	if d.Flag == "public-url" {
+		if _, err := config.ValidatePublicURL(v, s.host.InsecureCookies); err != nil {
+			return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
+		}
 	}
 	if slices.Contains(sizeSettings, d.Name) && sizeSetting(probe, d.Name) > maxScreenBytes {
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonTooBig}

@@ -24,17 +24,22 @@ func (noFiles) Usage(access.Space) (int64, int64, error) { return 0, 0, nil }
 
 func settingsStack(t *testing.T, args []string) (*stack, *serversettings.Service) {
 	t.Helper()
-	return settingsStackWith(t, args, "smtp_password", "push_contact")
+	return settingsStackWith(t, args, "test_secret", "push_contact")
 }
 
 func settingsStackWith(t *testing.T, args []string, editable ...string) (*stack, *serversettings.Service) {
 	t.Helper()
-	return settingsStackFrom(t, args, func(descs []serversettings.Descriptor) {
+	return settingsStackBound(t, args, func(descs []serversettings.Descriptor) {
 		for i := range descs {
 			descs[i].Editable = descs[i].Guarded || slices.Contains(editable, descs[i].Name)
-			descs[i].RestartRequired = true
+			descs[i].RestartRequired = !strings.HasPrefix(descs[i].Name, "smtp_")
 		}
-	})
+	}, false, serversettings.Descriptor{Name: "test_secret", Group: serversettings.GroupEmail, Secret: true, ScreenOnly: true, Editable: true, RestartRequired: true})
+}
+
+func productionSettingsStack(t *testing.T, args []string) (*stack, *serversettings.Service) {
+	t.Helper()
+	return settingsStackFrom(t, args, func([]serversettings.Descriptor) {})
 }
 
 func settingsStackFrom(t *testing.T, args []string, mutate func([]serversettings.Descriptor)) (*stack, *serversettings.Service) {
@@ -42,12 +47,12 @@ func settingsStackFrom(t *testing.T, args []string, mutate func([]serversettings
 	return settingsStackBound(t, args, mutate, false)
 }
 
-func settingsStackBound(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool) (*stack, *serversettings.Service) {
+func settingsStackBound(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, extra ...serversettings.Descriptor) (*stack, *serversettings.Service) {
 	t.Helper()
-	return settingsStackMeasured(t, args, mutate, bindAccounts, noFiles{})
+	return settingsStackMeasured(t, args, mutate, bindAccounts, noFiles{}, extra...)
 }
 
-func settingsStackMeasured(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, files quota.Files) (*stack, *serversettings.Service) {
+func settingsStackMeasured(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, files quota.Files, extra ...serversettings.Descriptor) (*stack, *serversettings.Service) {
 	t.Helper()
 	var svc *serversettings.Service
 	s := newStackDB(t, func(o *Options, sqlDB *sql.DB) {
@@ -63,6 +68,7 @@ func settingsStackMeasured(t *testing.T, args []string, mutate func([]serversett
 		}
 		descs := serversettings.Registry()
 		mutate(descs)
+		descs = append(descs, extra...)
 		svc, err = serversettings.New(sqlDB, key, host, serversettings.Options{Descriptors: descs})
 		if err != nil {
 			t.Fatal(err)
@@ -84,7 +90,7 @@ func settingsStackMeasured(t *testing.T, args []string, mutate func([]serversett
 func TestServerSettingsAreForTheOperatorAloneAndCarryNoSecret(t *testing.T) {
 	s, svc := settingsStack(t, []string{"-kb-max-file-size", "9MiB"})
 	canary := "canary-" + "smtp" + "-pw-value"
-	if err := svc.Update(context.Background(), s.alice.id, []serversettings.Change{serversettings.Set("smtp_password", canary)}); err != nil {
+	if err := svc.Update(context.Background(), s.alice.id, []serversettings.Change{serversettings.Set("test_secret", canary)}); err != nil {
 		t.Fatal(err)
 	}
 	path := func(ws int64) string { return fmt.Sprintf("/api/workspaces/%d/server-settings", ws) }
@@ -105,7 +111,7 @@ func TestServerSettingsAreForTheOperatorAloneAndCarryNoSecret(t *testing.T) {
 	if len(byName) < 50 {
 		t.Fatalf("only %d settings listed", len(byName))
 	}
-	if pw := byName["smtp_password"]; pw["value"] != "set" || pw["source"] != "screen" || pw["secret"] != true || pw["editable"] != true {
+	if pw := byName["test_secret"]; pw["value"] != "set" || pw["source"] != "screen" || pw["secret"] != true || pw["editable"] != true {
 		t.Fatalf("the secret: %v", pw)
 	}
 	if kb := byName["kb_max_file_size"]; kb["value"] != "9MiB" || kb["source"] != "host" || kb["host_source"] != "flag" || kb["editable"] != false {
@@ -140,7 +146,7 @@ func TestServerSettingsAreForTheOperatorAloneAndCarryNoSecret(t *testing.T) {
 			t.Fatalf("%s changed something: %d", method, code)
 		}
 	}
-	if n := s.scalar(`SELECT count(*) FROM server_settings WHERE name <> 'smtp_password'`); n != 0 {
+	if n := s.scalar(`SELECT count(*) FROM server_settings WHERE name <> 'test_secret'`); n != 0 {
 		t.Fatalf("a request wrote %d rows", n)
 	}
 }

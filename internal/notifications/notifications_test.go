@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/mail"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/serverkey"
@@ -92,6 +93,7 @@ type env struct {
 	skew   time.Duration
 	sched  *schedule.Service
 	box    *mailbox
+	mailer *mail.Service
 	bodies [][]byte
 	hooks  *db.Hooks
 }

@@ -10,6 +10,8 @@ import (
 
 func (s *Service) AfterReserve(f func()) { s.afterReserve = f }
 
+func (s *Service) BeforeSend(f func()) { s.beforeSend = f }
+
 func (s *Service) BetweenReads(f func(*sql.Tx)) { s.betweenReads = f }
 
 func (s *Service) SetMail(m *mail.Service) { s.mail = m }

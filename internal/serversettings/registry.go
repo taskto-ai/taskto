@@ -22,9 +22,10 @@ const (
 const maxScreenBytes = knowledge.MaxLimit
 
 var liveSettings = strings.Fields(`workspace_creation push_contact kb_max_file_size kb_large_file_size kb_max_repo_size
-	kb_max_unversioned_size storage_quota_workspace storage_quota_user`)
+	kb_max_unversioned_size storage_quota_workspace storage_quota_user smtp_host smtp_port smtp_security smtp_from
+	smtp_username smtp_egress smtp_password`)
 
-var screenSettings = append(slices.Clone(liveSettings), "search_vector_cache")
+var screenSettings = append(slices.Clone(liveSettings), "search_vector_cache", "public_url")
 
 var knowledgeSizeSettings = strings.Fields(`kb_max_file_size kb_large_file_size kb_max_repo_size kb_max_unversioned_size`)
 
@@ -102,7 +103,8 @@ func Registry() []Descriptor {
 		out = append(out, d)
 	}
 	return append(out, Descriptor{
-		Name: "smtp_password", Group: GroupEmail, Secret: true, ScreenOnly: true, PinnedWith: "smtp-password-file", RestartRequired: true,
+		Name: smtpPassword, Group: GroupEmail, Secret: true, ScreenOnly: true, PinnedWith: "smtp-password-file",
+		Editable: true, RestartRequired: false,
 	})
 }
 
