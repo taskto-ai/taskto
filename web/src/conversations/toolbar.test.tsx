@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { CliAccount } from '../api'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { ConversationView } from './ConversationView'
+import { ModelPicker } from './ModelPicker'
 
 const base = '/api/workspaces/1/conversations/7'
 const conversation = { id: 7, workspace_id: 1, title: 'Talk', role: 'owner', owner: { id: 1, name: 'Ana' } }
@@ -153,7 +154,7 @@ test('Home and End in the search move the caret, not the menu', async () => {
   expect(document.activeElement).toBe(search)
 })
 
-test('the chip stays focusable while a choice is saved, and a second choice waits for the first', async () => {
+test('the chip stays focusable while a choice is saved, and a second choice made meanwhile is ignored', async () => {
   const save = deferred()
   const { calls } = setup(
     [many],
@@ -273,4 +274,32 @@ test('the permissions chip shows the warning line while everything is allowed', 
   setup([codex], { provider: 'cli-codex', model_id: 'default' }, {}, { cli_permissions: 'allow_all' })
   expect(value(await permissionsChip())).toBe('Allow all')
   expect(screen.getByText(/It runs commands, edits files and fetches pages without asking/)).toBeTruthy()
+})
+
+test('a choice from a menu that was open when the picker was disabled sends nothing', async () => {
+  const calls = fakeFetch({ [`PUT ${base}/model`]: (call) => ({ body: call.body }) })
+  const props = {
+    workspace: 1,
+    url: `${base}/model`,
+    providers: [few],
+    current: { provider: 'script', model_id: 'plain' },
+    cli: null,
+    claim: () => () => {},
+  }
+  const { rerender } = render(<ModelPicker {...props} disabled={false} />)
+  fireEvent.click(screen.getByRole('button', { name: /^Model:/ }))
+  const row = await screen.findByRole('menuitemradio', { name: /Big/ })
+  rerender(<ModelPicker {...props} disabled />)
+  fireEvent.click(row)
+  expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0)
+})
+
+test('arrow keys in the search while an input method is composing leave focus in it', async () => {
+  setup([many], { provider: 'script', model_id: 'alpha' })
+  fireEvent.click(await modelChip())
+  const search = await screen.findByLabelText('Search models')
+  fireEvent.keyDown(search, { key: 'ArrowDown', isComposing: true })
+  expect(document.activeElement).toBe(search)
+  fireEvent.keyDown(search, { key: 'ArrowDown' })
+  expect(document.activeElement).not.toBe(search)
 })

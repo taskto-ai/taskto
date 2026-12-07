@@ -231,6 +231,7 @@ export function MenuList({ children, label }: { children: ReactNode; label?: str
       items[(i + items.length) % items.length]?.focus()
     }
     const typing = e.target instanceof HTMLInputElement
+    if (typing && e.nativeEvent.isComposing) return
     switch (e.key) {
       case 'ArrowDown':
         return go(at + 1)

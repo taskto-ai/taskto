@@ -55,7 +55,7 @@ export function ModelPicker({
   const unavailable = t('conversations.model.unavailable', { model: selected.model_id, provider: selected.provider })
 
   const choose = async (model: ModelRef) => {
-    if (busy) return
+    if (busy || disabled) return
     const choose = claim()
     setPending(model)
     setBusy(true)
