@@ -8,12 +8,55 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 )
 
 var ErrNoChrome = errors.New("no Chrome or Chromium was found on this computer")
+
+const (
+	ChromeNotFound     = "not_found"
+	ChromeNotAbsolute  = "not_absolute"
+	ChromeNotAProgram  = "not_a_program"
+	ChromeWritable     = "writable"
+	ChromeForeignOwner = "foreign_owner"
+	ChromeInWorkingDir = "in_working_directory"
+	ChromeUnreadable   = "unreadable"
+)
+
+var chromeDetails = []string{ChromeNotFound, ChromeNotAbsolute, ChromeNotAProgram, ChromeWritable, ChromeForeignOwner, ChromeInWorkingDir, ChromeUnreadable}
+
+func ValidChromeDetail(detail string) bool {
+	return slices.Contains(chromeDetails, detail)
+}
+
+type chromeRefusal struct {
+	detail string
+	text   string
+}
+
+func (e *chromeRefusal) Error() string { return e.text }
+
+func refuseChrome(detail, format string, args ...any) error {
+	return &chromeRefusal{detail: detail, text: fmt.Sprintf(format, args...)}
+}
+
+func ChromeDetail(err error) string {
+	var refusal *chromeRefusal
+	switch {
+	case err == nil:
+		return ""
+	case errors.As(err, &refusal):
+		return refusal.detail
+	case errors.Is(err, ErrNoChrome) && err.Error() != ErrNoChrome.Error():
+		return ChromeUnreadable
+	case errors.Is(err, ErrNoChrome):
+		return ChromeNotFound
+	}
+	return ChromeUnreadable
+}
 
 var chromeNames = []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser"}
 
@@ -54,7 +97,7 @@ func FindChrome(explicit, path string) (string, error) {
 
 func trustedChrome(path string) (string, error) {
 	if !filepath.IsAbs(path) {
-		return "", fmt.Errorf("the Chrome path %q is not absolute", path)
+		return "", refuseChrome(ChromeNotAbsolute, "the Chrome path %q is not absolute", path)
 	}
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
@@ -67,13 +110,13 @@ func trustedChrome(path string) (string, error) {
 	uid, known := ownerOf(fi)
 	switch {
 	case !fi.Mode().IsRegular() || fi.Mode().Perm()&0o111 == 0:
-		return "", fmt.Errorf("%s is not a program", real)
+		return "", refuseChrome(ChromeNotAProgram, "%s is not a program", real)
 	case fi.Mode().Perm()&0o022 != 0:
-		return "", fmt.Errorf("%s can be changed by other users", real)
+		return "", refuseChrome(ChromeWritable, "%s can be changed by other users", real)
 	case !known || (uid != 0 && int(uid) != processUID()):
-		return "", fmt.Errorf("%s belongs to neither root nor this user", real)
+		return "", refuseChrome(ChromeForeignOwner, "%s belongs to neither root nor this user", real)
 	case underWorkingDirectory(real):
-		return "", fmt.Errorf("%s is under the working directory", real)
+		return "", refuseChrome(ChromeInWorkingDir, "%s is under the working directory", real)
 	}
 	return real, nil
 }

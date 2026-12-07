@@ -1565,6 +1565,7 @@ export type BrowserState = {
   routed?: boolean
   tabs?: BrowserTab[]
   reason?: string
+  detail?: string
 }
 export type BrowserLocation = {
   kind: string

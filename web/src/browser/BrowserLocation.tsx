@@ -1,23 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  ApiError,
-  api,
-  BROWSER,
-  type BrowserStatus,
-  type ComputerNode,
-  errorText,
-  forAccount,
-  type NodeList,
-} from '../api'
+import { ApiError, api, BROWSER, type BrowserStatus, type ComputerNode, errorText } from '../api'
 import { useT } from '../i18n'
-import { useLoad } from '../load'
-import { onSessionChange, sameLogin, sessionUser } from '../session'
+import { onSessionChange, sameLogin } from '../session'
 import { useReauth } from '../settings/ComputersTab'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import './Browser.css'
+import type { Nodes } from './useNodeList'
 
 const SERVER = 'server'
 
@@ -25,6 +16,7 @@ export const offered = (n: ComputerNode) => n.confirmed && n.workspaces.length >
 
 export function BrowserLocation({
   status,
+  nodes,
   workspace,
   onChanged,
   onBusy,
@@ -32,6 +24,7 @@ export function BrowserLocation({
   locked,
 }: {
   status: BrowserStatus | undefined
+  nodes: Nodes
   workspace?: number
   onChanged: () => void
   onBusy: (busy: boolean) => void
@@ -39,13 +32,6 @@ export function BrowserLocation({
   locked: boolean
 }) {
   const t = useT()
-  const nodes = useLoad(() => {
-    const mine = sameLogin()
-    const user = sessionUser()
-    return api<NodeList>('/api/me/nodes', user === null ? {} : { headers: forAccount(user) }).then((r) =>
-      mine() ? r : { nodes: [], workspaces_off: [] },
-    )
-  }, [])
   const reauth = useReauth()
   const [target, setTarget] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
@@ -143,7 +129,6 @@ export function BrowserLocation({
           ))}
         </Select>
       </Field>
-      {nodes.error && <Notice tone="danger">{nodes.error}</Notice>}
       {target !== null && (
         <form
           className="ui-browser-reauth"

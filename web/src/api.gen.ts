@@ -661,6 +661,7 @@ export type BrowserState = {
   stops_at?: string
   tabs?: BrowserTab[]
   reason?: string
+  detail?: string
 }
 
 export type BrowserStatus = {
