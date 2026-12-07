@@ -270,7 +270,7 @@ func TestRunFailsFastWithoutTheAgentRuntime(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("run = %v, want an error containing %q", err, tt.wantErr)
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(loadWait):
 				t.Fatal("run didn't fail fast")
 			}
 		})
