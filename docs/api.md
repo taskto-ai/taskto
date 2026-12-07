@@ -2128,9 +2128,10 @@ the caller can't read is `404` on every route.
 - **Limits.** A file is at most 2 GiB (`kb_max_file_size`), and a Markdown document at
   most 50 MiB (`kb_large_file_size`): over it, `413`. A space's repository, history
   included, is at most 1 GiB (`kb_max_repo_size`); unversioned files' bytes don't count
-  there. Every change counts: its content plus about 1 KiB for the commit and trees,
-  moves and deletes included. A change that wouldn't fit is `507`, so a full repository
-  is read-only until the limit is raised; deleting doesn't free space, since history
+  there. Every change that adds counts: its content plus about 1 KiB for the commit and
+  trees, moves included. A change that wouldn't fit is `507`, so a full repository
+  takes no new content until the limit is raised or old versions are taken out of
+  history; a delete is always admitted there, but it doesn't free space, since history
   keeps every version. A space's unversioned files are at most 20 GiB together
   (`kb_max_unversioned_size`, `507` over it); deleting or replacing one frees its bytes.
   A `.md` file whose bytes aren't UTF-8 (an upload renamed to `.md`) reads back in
