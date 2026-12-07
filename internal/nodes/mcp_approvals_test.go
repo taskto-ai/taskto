@@ -45,7 +45,7 @@ func TestEveryRefusalOfTheApprovalPollIsOneReply(t *testing.T) {
 	n := f.granted(1)
 	idDigits := strings.Repeat("0123456789abcdef", 2)
 	seen := f.recordApprovals("pending")
-	refusal := f.poll(owner, "x"+n.Credential[1:], goodApprovalID, toolsTurnHeader, goodTurnValue)
+	refusal := f.poll(owner, unknownCredential(n.Credential), goodApprovalID, toolsTurnHeader, goodTurnValue)
 	if refusal.Code != http.StatusNotFound {
 		t.Fatalf("an unknown credential: %d %s", refusal.Code, refusal.Body)
 	}

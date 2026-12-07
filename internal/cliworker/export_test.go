@@ -186,10 +186,19 @@ func SetRecordWaitForTest(d time.Duration) func() {
 	return func() { recordWait = old }
 }
 
+func swapGroupChecker(f groupChecker) groupChecker {
+	old := groupCheckerNow()
+	if f == nil {
+		groupExistsOverride.Store(nil)
+		return old
+	}
+	groupExistsOverride.Store(&f)
+	return old
+}
+
 func SetGroupExistsForTest(f func(int) bool) func() {
-	old := groupExistsNow
-	groupExistsNow = f
-	return func() { groupExistsNow = old }
+	old := swapGroupChecker(f)
+	return func() { swapGroupChecker(old) }
 }
 
 func (w *Worker) StateDirForTest() string { return w.stateDir() }

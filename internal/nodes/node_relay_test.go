@@ -114,7 +114,7 @@ func TestTheGatesRefusalsReachTheCallerAsTheirOwnErrors(t *testing.T) {
 	}
 }
 
-func TestACallWithABadArgumentWritesNoFrameAndTakesNoNumber(t *testing.T) {
+func TestARelayCallWithABadArgumentWritesNoFrameAndTakesNoNumber(t *testing.T) {
 	r := startNodeRig(t, idleHandler(), linkLimits{})
 	link := r.nodeLink()
 	bad := []func() error{
