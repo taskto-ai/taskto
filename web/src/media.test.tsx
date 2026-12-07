@@ -4,7 +4,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { afterEach, expect, test, vi } from 'vitest'
-import { usePageNarrow } from './media'
+import { PHONE, SHORT_LANDSCAPE, usePageNarrow, useSmallScreen } from './media'
 import { type Place, PlaceContext } from './router'
 
 function Probe() {
@@ -162,4 +162,27 @@ test('with no place nothing is watched', () => {
   render(<Probe />)
   expect(seen.observed).toEqual([])
   expect(screen.getByTestId('probe').textContent).toBe('wide')
+})
+
+function onlyMatching(...matching: string[]) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: matching.includes(query),
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }))
+}
+
+function SmallProbe() {
+  return <div data-testid="small">{useSmallScreen() ? 'small' : 'large'}</div>
+}
+
+test.each([
+  ['a narrow window', [PHONE], 'small'],
+  ['a short landscape window', [SHORT_LANDSCAPE], 'small'],
+  ['a window that is neither', [], 'large'],
+])('%s decides whether the screen is small', (_name, matching, expected) => {
+  onlyMatching(...matching)
+  render(<SmallProbe />)
+  expect(screen.getByTestId('small').textContent).toBe(expected)
 })

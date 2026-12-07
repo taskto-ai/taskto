@@ -94,6 +94,19 @@ test('on a phone the sort list and the card show labels, and the sort still asks
   await waitFor(() => expect(params(calls.at(-1)?.path ?? '').get('sort')).toBe('spent_on'))
 })
 
+test('in a short landscape window the records are cards, not a table with squeezed columns', async () => {
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    matches: media === '(orientation: landscape) and (max-height: 30rem)',
+    media,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  explore(labelled)
+  await screen.findByText('Lunch')
+  expect(screen.queryByRole('table')).toBeNull()
+  expect(screen.getByText(/Date: /).textContent).toContain('Amount: ')
+})
+
 test('a filter shows its field by label and still sends the key', async () => {
   const calls = explore(labelled)
   await screen.findByText('Lunch')
