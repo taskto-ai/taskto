@@ -84,7 +84,7 @@ for (const status of [403, 404]) {
     const why = document.getElementById(box().getAttribute('aria-describedby') ?? '')
     expect(why?.textContent).toBe("This conversation can't be read, so nothing can be sent to it.")
     expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true)
-    expect(((await screen.findByLabelText('Model')) as HTMLSelectElement).disabled).toBe(true)
+    expect(((await screen.findByRole('button', { name: /^Model:/ })) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
 }
@@ -100,7 +100,7 @@ test('a first read that fails for another reason leaves no composer until the ro
   render(view(7, factory))
   const retry = await screen.findByRole('button', { name: 'Try again' })
   expect(screen.queryByLabelText('Message')).toBeNull()
-  expect(screen.queryByLabelText('Model')).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Model:/ })).toBeNull()
 
   fail = false
   await waitFor(() => expect(sources).toHaveLength(1))

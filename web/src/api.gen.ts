@@ -1204,6 +1204,8 @@ export type ProvidersListedModel = {
 export type ProvidersModelChoice = {
   id: string
   name: string
+  context_window?: number
+  reasoning?: boolean
 }
 
 export type PublicFormList = {

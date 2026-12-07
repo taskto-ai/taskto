@@ -268,7 +268,7 @@ test('a turn waiting for a new login shows the banner; Reconnect signs in right 
     },
     running('Looking at the tests\n'),
   )
-  await screen.findByLabelText('Model')
+  await screen.findByRole('button', { name: /^Model:/ })
   await waitFor(() => expect(count(calls, 'GET', '/api/me/cli-accounts')).toBeGreaterThan(0))
   const before = count(calls, 'GET', '/api/me/cli-accounts')
   expect(screen.queryByRole('region', { name: 'Reconnect Claude Code' })).toBeNull()
@@ -301,7 +301,7 @@ test('a turn waiting for a new login shows the banner; Reconnect signs in right 
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Reconnect Claude Code' })).toBeNull())
 })
 
-test('CLI models are their own group; one not connected is still offered, with a hint', async () => {
+test('each CLI is its own group; one not signed in is still offered, with a sign-in link and a hint', async () => {
   const { calls } = await open(
     {
       'GET /api/workspaces/1/models': MODELS,
@@ -313,25 +313,31 @@ test('CLI models are their own group; one not connected is still offered, with a
     },
     { type: 'value', value: { entries: [], docs: { 'pi.live': {} } } },
   )
-  const select = (await screen.findByLabelText('Model')) as HTMLSelectElement
-  await waitFor(() =>
-    expect(within(select).getByRole('option', { name: 'Codex: its default model (not connected)' })).toBeTruthy(),
+  const chip = await screen.findByRole('button', { name: /^Model:/ })
+  await waitFor(() => expect(count(calls, 'GET', '/api/me/cli-accounts')).toBeGreaterThan(0))
+  fireEvent.click(chip)
+  const menu = await screen.findByRole('menu')
+  const rows = (group: string) =>
+    within(within(menu).getByRole('group', { name: group }))
+      .getAllByRole('menuitemradio')
+      .map((o) => [
+        o.querySelector('.ui-chat-model-item > span')?.textContent,
+        o.querySelector('.ui-chat-model-meta')?.textContent,
+      ])
+  await waitFor(() => expect(rows('Codex')).toEqual([['its default model', 'Not signed in']]))
+  expect(rows('Scripted')).toEqual([['Scripted', undefined]])
+  expect(rows('Claude Code')).toEqual([
+    ['its default model', undefined],
+    ['opus', undefined],
+  ])
+  expect(rows('My Ollama')).toEqual([['Llama', undefined]])
+  expect(within(menu).getByRole('menuitem', { name: 'Sign in to Codex' }).getAttribute('href')).toBe(
+    '/w/1/settings/cli-accounts',
   )
-  const groups = [...select.querySelectorAll('optgroup')].map((g) => [
-    g.label,
-    [...g.querySelectorAll('option')].map((o) => o.textContent),
-  ])
-  expect(groups).toEqual([
-    ['Scripted', ['Scripted']],
-    [
-      'CLI workers (your own subscription)',
-      ['Claude Code: its default model', 'Claude Code: opus', 'Codex: its default model (not connected)'],
-    ],
-    ['My Ollama', ['Llama']],
-  ])
+  expect(within(menu).queryByRole('menuitem', { name: 'Sign in to Claude Code' })).toBeNull()
   expect(screen.queryByText(/isn't connected/)).toBeNull()
 
-  fireEvent.change(select, { target: { value: JSON.stringify(['cli-codex', 'default']) } })
+  fireEvent.click(within(within(menu).getByRole('group', { name: 'Codex' })).getByRole('menuitemradio'))
   await waitFor(() =>
     expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([
       { provider: 'cli-codex', model_id: 'default' },
@@ -358,7 +364,7 @@ test('without CLI models, the CLI accounts are never asked for', async () => {
     },
     { type: 'value', value: { entries: [], docs: { 'pi.live': {} } } },
   )
-  await screen.findByLabelText('Model')
+  await screen.findByRole('button', { name: /^Model:/ })
   expect(count(calls, 'GET', '/api/me/cli-accounts')).toBe(0)
 })
 
@@ -392,7 +398,7 @@ test("a CLI's question shows with Allow and Deny; the answer goes to the server 
     },
     running('Looking at the tests\n'),
   )
-  await screen.findByLabelText('Model')
+  await screen.findByRole('button', { name: /^Model:/ })
   act(() => es.send(running('Looking at the tests\n? Claude Code asks to use Bash: rm -rf build\n')))
   const question = await screen.findByRole('region', { name: 'Claude Code asks to use Bash' })
   expect(question.textContent).toContain('Claude Code asks to use Bash:')
@@ -421,25 +427,31 @@ test('allowing everything in a conversation asks first, and only for that conver
     },
     running(''),
   )
-  const box = (await screen.findByLabelText('Let Codex act without asking in this conversation')) as HTMLInputElement
-  expect(box.checked).toBe(false)
+  const chip = await screen.findByRole('button', { name: /^Permissions:/ })
+  const mode = () => chip.querySelector('.ui-menu-button-value')?.textContent
+  const choose = async (name: string) => {
+    fireEvent.click(chip)
+    fireEvent.click(await screen.findByRole('menuitemradio', { name }))
+  }
+  expect(mode()).toBe('Ask')
 
   const ask = () => screen.findByRole('alertdialog', { name: 'Let Codex act without asking?' })
-  fireEvent.click(box)
+  await choose('Let Codex act without asking in this conversation')
   const question = await ask()
   expect(question.textContent).toContain('without asking you first')
+  expect(mode()).toBe('Ask')
   fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(box.checked).toBe(false)
+  expect(mode()).toBe('Ask')
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
 
-  fireEvent.click(box)
+  await choose('Let Codex act without asking in this conversation')
   fireEvent.click(within(await ask()).getByRole('button', { name: 'Allow everything' }))
-  await waitFor(() => expect(box.checked).toBe(true))
+  await waitFor(() => expect(mode()).toBe('Allow all'))
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ cli_permissions: 'allow_all' }])
 
-  fireEvent.click(box)
-  await waitFor(() => expect(box.checked).toBe(false))
+  await choose('Ask before acting')
+  await waitFor(() => expect(mode()).toBe('Ask'))
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
     { cli_permissions: 'allow_all' },
@@ -457,7 +469,7 @@ test("a CLI's questions are read again once for each new question line, and not 
     },
     running('Looking at the tests\n'),
   )
-  await screen.findByLabelText('Model')
+  await screen.findByRole('button', { name: /^Model:/ })
   const reads = () => count(calls, 'GET', '/api/workspaces/1/conversations/7/cli-permissions')
   await waitFor(() => expect(reads()).toBeGreaterThan(0))
   await new Promise((done) => setTimeout(done, 50))
@@ -482,7 +494,7 @@ test('while a CLI works, its questions are read again now and then, even without
     },
     running('Working\n'),
   )
-  await screen.findByLabelText('Model')
+  await screen.findByRole('button', { name: /^Model:/ })
   const reads = () => count(calls, 'GET', '/api/workspaces/1/conversations/7/cli-permissions')
   await waitFor(() => expect(reads()).toBeGreaterThan(0))
   const before = reads()

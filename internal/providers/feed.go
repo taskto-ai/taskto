@@ -89,7 +89,7 @@ func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 			if m.Name == "" {
 				m.Name = m.ID
 			}
-			c.Models = append(c.Models, ModelChoice(m))
+			c.Models = append(c.Models, ModelChoice{ID: m.ID, Name: m.Name})
 		}
 		f.instance = append(f.instance, instanceProvider{raw: raw, choice: c})
 	}
@@ -107,7 +107,7 @@ func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 		}{ID: CLIProviderPrefix + p.CLI, Kind: "cli", Name: p.Name, CLI: p.CLI}
 		c := Choice{Provider: entry.ID, Name: p.Name, Scope: ScopeCLI, Models: append([]ModelChoice(nil), p.Models...)}
 		for _, m := range p.Models {
-			entry.Models = append(entry.Models, model(m))
+			entry.Models = append(entry.Models, model{ID: m.ID, Name: m.Name})
 		}
 		raw, err := json.Marshal(entry)
 		if err != nil {
@@ -382,8 +382,10 @@ type Choice struct {
 }
 
 type ModelChoice struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	ContextWindow int64  `json:"context_window,omitempty"`
+	Reasoning     bool   `json:"reasoning,omitempty"`
 }
 
 func (c Choice) Has(model string) bool {
@@ -401,7 +403,7 @@ func choiceOf(rec record, listed []ListedModel) Choice {
 	c := Choice{Provider: rec.Provider, Name: rec.DisplayName, Scope: rec.Scope, Account: rec.ID, Models: make([]ModelChoice, len(rec.Models))}
 	offered := make(map[string]bool, len(rec.Models))
 	for i, m := range rec.Models {
-		c.Models[i] = ModelChoice{ID: m.ID, Name: m.Name}
+		c.Models[i] = ModelChoice{ID: m.ID, Name: m.Name, ContextWindow: m.ContextWindow, Reasoning: m.Reasoning}
 		offered[m.ID] = true
 	}
 	for _, m := range listed {
