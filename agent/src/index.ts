@@ -21,6 +21,7 @@ import { AdmissionProofs } from './admission.js'
 import { cliTools } from './cli.js'
 import { ContinueAttempts, ContinuePin, latestReplyEntryId, pinHolds, validAttemptId, withAttempt } from './continue.js'
 import { type Effort, EffortExtension, replyRuns, validEffort, writeEffort } from './effort.js'
+import { ImagesError, MAX_SUBMIT_BODY, parseImages, userContent, withoutImageData } from './images.js'
 import { InputError, type NoteInput, noteEntry, parseNote, type TasktoInputEntry, validInputEntry } from './input.js'
 import { Language, LanguageSection, validLanguage } from './language.js'
 import { Lifecycle } from './lifecycle.js'
@@ -129,12 +130,12 @@ const MAX_BODY = 1 << 20
 
 const walBusyMs = testHooks.walBusyMs ?? 15_000
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readJson(req: IncomingMessage, limit = MAX_BODY): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of req) {
     size += (chunk as Buffer).length
-    if (size > MAX_BODY) throw new HttpError(413, 'body too large')
+    if (size > limit) throw new HttpError(413, 'body too large')
     chunks.push(chunk as Buffer)
   }
   const body = Buffer.concat(chunks).toString('utf8')
@@ -153,7 +154,7 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' })
-  res.end(redact(JSON.stringify(body)))
+  res.end(redact(withoutImageData(JSON.stringify(body))))
 }
 
 function modelRef(value: unknown): ModelRef {
@@ -263,7 +264,7 @@ async function entries(id: string, query: URLSearchParams) {
 }
 
 async function writeLine(res: ServerResponse, line: unknown): Promise<void> {
-  if (res.destroyed || res.write(`${redact(JSON.stringify(line))}\n`)) return
+  if (res.destroyed || res.write(`${redact(withoutImageData(JSON.stringify(line)))}\n`)) return
   await new Promise<void>((resolve) => {
     const done = () => {
       res.off('drain', done)
@@ -347,10 +348,17 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
 
   if (resource === 'conversations' && parts.length === 3) {
     if (req.method === 'POST' && action === 'submit') {
-      const body = await readJson(req)
+      const body = await readJson(req, MAX_SUBMIT_BODY)
       let entry: TasktoInputEntry | undefined
       if (typeof body.content !== 'string') throw new HttpError(400, 'content must be a string')
-      const content = body.content
+      let images: ReturnType<typeof parseImages>
+      try {
+        images = parseImages(body.images)
+      } catch (error) {
+        if (error instanceof ImagesError) throw new HttpError(400, error.message)
+        throw error
+      }
+      const content = userContent(body.content, images)
       const whenBusy = body.whenBusy
       if (whenBusy !== undefined && whenBusy !== 'steer' && whenBusy !== 'followUp' && whenBusy !== 'reject') {
         throw new HttpError(400, 'whenBusy must be steer, followUp or reject')

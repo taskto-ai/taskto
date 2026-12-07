@@ -129,13 +129,13 @@ func handler(tools *agenttools.Service, resolve callerFunc) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ctx, end := withRequestEnd(ctx)
 		defer end()
-		var out json.RawMessage
+		var out agenttools.Content
 		c, err := resolve(ctx, req.Params.Name, req.Params.Arguments)
 		if err == nil {
 			err = requestEnded(ctx)
 		}
 		if err == nil {
-			out, err = tools.Call(ctx, c, req.Params.Name, req.Params.Arguments)
+			out, err = tools.CallContent(ctx, c, req.Params.Name, req.Params.Arguments)
 		}
 		var refused *agenttools.Refusal
 		if errors.As(err, &refused) {
@@ -161,7 +161,11 @@ func handler(tools *agenttools.Service, resolve callerFunc) mcp.ToolHandler {
 		if err != nil {
 			return nil, err
 		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(out)}}}, nil
+		content := []mcp.Content{&mcp.TextContent{Text: string(out.JSON)}}
+		if out.Image != nil {
+			content = append(content, &mcp.ImageContent{Data: out.Image.Data, MIMEType: out.Image.MIME})
+		}
+		return &mcp.CallToolResult{Content: content}, nil
 	}
 }
 

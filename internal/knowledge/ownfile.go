@@ -17,3 +17,12 @@ func (s *Store) IsOwnPrivateFile(ctx context.Context, spaces *access.Checker, wo
 	}
 	return f.Close() == nil
 }
+
+func (s *Store) OwnPrivateImage(ctx context.Context, spaces *access.Checker, workspace, user, space int64, name string) (Image, bool) {
+	sp, err := spaces.Check(ctx, user, space)
+	if err != nil || sp.WorkspaceID != workspace || sp.Role != access.RoleOwner {
+		return Image{}, false
+	}
+	img, err := s.ReadImage(ctx, sp, name, "")
+	return img, err == nil
+}

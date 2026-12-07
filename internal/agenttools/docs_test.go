@@ -145,7 +145,7 @@ func TestReadDocTextFiles(t *testing.T) {
 	}
 	w.seed(sp, w.one, "data/rows.csv", []byte("a,b\n1,2\n"))
 	w.seed(sp, w.one, "src/main.go", []byte("package main\n"))
-	w.seed(sp, w.one, "photo.png", []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"))
+	w.seed(sp, w.one, "photo.bin", []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"))
 	w.seed(sp, w.one, "latin1.txt", []byte("caf\xe9"))
 	w.seed(sp, w.one, "big.txt", []byte(strings.Repeat("x", maxTextFile+1)))
 	w.seed(sp, w.one, "song.mp3", []byte("ID3"))
@@ -157,7 +157,7 @@ func TestReadDocTextFiles(t *testing.T) {
 	if code, out := read("src/main.go"); code != http.StatusOK || out["content"] != "package main\n" {
 		t.Fatalf("go file = %d %v", code, out)
 	}
-	for _, name := range []string{"photo.png", "latin1.txt", "big.txt", "song.mp3"} {
+	for _, name := range []string{"photo.bin", "latin1.txt", "big.txt", "song.mp3"} {
 		if code, out := read(name); code != http.StatusBadRequest {
 			t.Errorf("%s: %d %v, want a refusal", name, code, out)
 		}

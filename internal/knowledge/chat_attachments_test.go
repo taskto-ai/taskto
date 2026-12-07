@@ -152,3 +152,35 @@ func TestARawReadNamesAnImagesTypeSoABrowserShowsItAndAnythingElseStaysOctetStre
 		}
 	}
 }
+
+func TestOnlyTheOwnersOwnImageInTheirPrivateSpaceIsReadAsAnImage(t *testing.T) {
+	w := newWorld(t, Options{})
+	png := "\x89PNG\r\n\x1a\n\x00\x00"
+	name := "attachments/2026-12-06/shot.png"
+	for _, sp := range []access.Space{w.ownerPrivate, w.team} {
+		expect(t, w.owner.do(http.MethodPut, spacePath(sp, "/docs/"+name), rawBody(png)), http.StatusCreated)
+	}
+	expect(t, w.owner.do(http.MethodPut, spacePath(w.ownerPrivate, "/docs/attachments/2026-12-06/fake.png"), rawBody("not an image")), http.StatusCreated)
+	read := func(u *user, ws int64, space access.Space, name string) (Image, bool) {
+		return w.e.store.OwnPrivateImage(ctx, w.e.spaces, ws, u.id, space.ID, name)
+	}
+
+	img, ok := read(w.owner, w.ws, w.ownerPrivate, name)
+	if !ok || img.MIME != "image/png" || string(img.Data) != png {
+		t.Fatalf("the owner's own image = %q %q %v", img.MIME, img.Data, ok)
+	}
+	for label, got := range map[string]bool{
+		"another person's private space": func() bool { _, ok := read(w.alice, w.ws, w.ownerPrivate, name); return ok }(),
+		"a shared space":                 func() bool { _, ok := read(w.owner, w.ws, w.team, name); return ok }(),
+		"another workspace":              func() bool { _, ok := read(w.owner, w.ws+1, w.ownerPrivate, name); return ok }(),
+		"a file that is not an image": func() bool {
+			_, ok := read(w.owner, w.ws, w.ownerPrivate, "attachments/2026-12-06/fake.png")
+			return ok
+		}(),
+		"a missing file": func() bool { _, ok := read(w.owner, w.ws, w.ownerPrivate, "attachments/none.png"); return ok }(),
+	} {
+		if got {
+			t.Errorf("%s is read as the person's own image", label)
+		}
+	}
+}

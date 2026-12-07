@@ -47,9 +47,38 @@ Attached files (in the user's knowledge base):
 ```
 
 The agent opens a file with its knowledge-base tools. `read_doc` reads Markdown and UTF-8 text of
-up to 1 MiB; it refuses binaries, large files, audio, video and archives. So a PDF, an image or an
-archive is stored and listed (`list_docs`) and the agent can name it, but not open it: the
-paperclip's tooltip says so. Nothing here extracts text from files.
+up to 1 MiB, and a PNG, JPEG, GIF or WebP image of up to 5 MiB, which it returns as the image itself
+([agent-tools.md](agent-tools.md#images-from-tools)); it refuses other binaries, large files, audio, video and
+archives. So a PDF or an archive is stored and listed (`list_docs`) and the agent can name it, but not
+open it: the paperclip's tooltip says so. Nothing here extracts text from files.
+
+## Images the agent sees
+
+A picture is not only listed. When the conversation's model accepts images, the send reads the attached
+PNG, JPEG, GIF and WebP files (by their names, then by their first bytes) and the agent gets them as image
+parts of the user message, after its text, so it sees them without opening anything. This is decided
+and done on the server, never by the client:
+
+- **Access is asked again at the moment of the send.** The image reader (`conversations.ImageReader`,
+  `knowledge.Store.OwnPrivateImage`) checks that the space is the caller's own private space in this
+  conversation's workspace and reads the file through `internal/knowledge` as the owner; a file that
+  fails any check is left out as an image and stays in the text listing. A message that can't carry
+  files at all (another reader, a shared conversation) is refused before this, as above.
+- **Bounds.** At most 5 images per message (`conversations.MaxImages`), each at most 5 MiB, 15 MiB
+  together (`MaxImageTotal`), taken in the order attached; one that doesn't fit is only listed. The sidecar
+  checks the same bounds again, and that the bytes are the named image type.
+- **Which models.** A model's `images` flag (an account's model, the operator's providers file or an
+  endpoint's `architecture.input_modalities`, [api.md](api.md#model-providers)) says it takes
+  images; the sidecar gives such a model image input. For a model without it the text listing is all
+  there is, and no bytes are read. The built-in providers with no signal are text-only, so an admin
+  sets `images: true` on a model that sees.
+- **CLI turns** (Claude Code, Codex, Grok Build, OpenCode) get the text listing and no bytes in the prompt:
+  they open the picture with taskto's `read_doc` through MCP (`/cli-mcp`), which returns it as an MCP
+  image content, and a CLI shows that to its model as it does any tool's image. Whether a given CLI version
+  passes a tool's image to its model is the CLI's: where it doesn't, the model has the file's name only.
+- The bytes are part of the message in the agent runtime (they are what the model is shown on every
+  later turn), but the conversation's events and its entries pages the server relays carry an image
+  part with empty `data`, so the web app never downloads them; the chip's thumbnail is the document.
 
 A person's chip on the sent message is drawn from the entry's `files`, never from the text, so text
 typed in the same form stays text. A chip links to the document in the knowledge base. A PNG, JPEG,

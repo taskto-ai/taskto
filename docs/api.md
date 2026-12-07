@@ -6037,7 +6037,9 @@ An account looks like this:
 - **`models`**: 1–100 models, the ones offered by default. `id` is what the server calls
   the model (1–256 characters); `name` defaults to `id`; `context_window` and `max_tokens`,
   if given, are positive integers (defaults 128000 and 8192); `reasoning` defaults to
-  `false`. The cap stays at 100 for a large catalogue (OpenRouter lists hundreds): the
+  `false`; `images` (default `false`) says the model accepts images, so that pictures attached
+  to a chat message reach it as images ([chat-attachments.md](chat-attachments.md#what-the-agent-receives)).
+  The cap stays at 100 for a large catalogue (OpenRouter lists hundreds): the
   rest of what the endpoint lists is kept apart, as the account's [listed
   models](#listed-models), and a conversation can still pick any of them.
 
@@ -6123,7 +6125,8 @@ file with the account's own models, so a conversation may run on any of them.
 
 `name` is the endpoint's, or the `id`; `context_window` is its `context_length` (as
 OpenRouter's) or `context_window`, and `max_tokens` its `top_provider.max_completion_tokens`,
-each only when it is a positive integer. The endpoint's reply is never quoted otherwise.
+each only when it is a positive integer, and `images` (true) when its `architecture.input_modalities`
+(as OpenRouter's) names `image`. The endpoint's reply is never quoted otherwise.
 
 - **`GET /api/workspaces/{workspace}/providers/{account}/listed-models`**: admin only. The
   stored list, `{"models": []}` without `fetched_at` if none was fetched yet; `404` if the
@@ -6165,7 +6168,9 @@ coming from the endpoint (at most 50 per account at a time, with a count of the 
 field appears only when the ticked and listed models together number more than eight, and the web
 app reads this list again each time the menu opens. A person
 gets the `listed` models of the accounts they may use only: the workspace's accounts and their own.
-A model carries `effort` (true) when the conversation's effort setting means something for it,
+A model carries `images` (true) when its account, the operator's providers file or the endpoint's
+list says it accepts images; the conversation's send checks it, and never sends image bytes to a model
+without it or to a CLI worker's engine. A model carries `effort` (true) when the conversation's effort setting means something for it,
 and no key otherwise: a model of an account or of the operator's providers that states
 `reasoning` while its provider's `compat` sets `supportsReasoningEffort` to `true`, and the models
 of the Claude Code, Codex and Grok Build CLI workers. The scripted offline model never carries it: it does not

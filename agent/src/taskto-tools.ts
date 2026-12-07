@@ -20,10 +20,12 @@ export function validCapability(value: unknown): value is string {
 
 const MAX_OUTPUT = 65 << 10
 const MAX_REPLY = 128 << 10
+const MAX_IMAGE_REPLY = 8 << 20
+const IMAGE_REPLY = 'application/vnd.taskto.image+json'
 const CALL_TIMEOUT_MS = 60_000
 const CONNECT_RETRY_MS = 5_000
 
-type Reply = { status: number; body: string }
+type Reply = { status: number; body: string; image: boolean }
 
 function post(
   socketPath: string,
@@ -50,15 +52,19 @@ function post(
       (res) => {
         const chunks: Buffer[] = []
         let size = 0
+        const image = res.statusCode === 200 && res.headers['content-type'] === IMAGE_REPLY
+        const limit = image ? MAX_IMAGE_REPLY : MAX_REPLY
         res.on('data', (chunk: Buffer) => {
           size += chunk.length
-          if (size > MAX_REPLY) {
-            req.destroy(new Error('the server replied with more than 128 KiB'))
+          if (size > limit) {
+            req.destroy(new Error(`the server replied with more than ${limit >> 10} KiB`))
             return
           }
           chunks.push(chunk)
         })
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }))
+        res.on('end', () =>
+          resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8'), image }),
+        )
         res.on('error', reject)
       },
     )
@@ -83,6 +89,24 @@ async function callServer(socketPath: string, name: string, capability: string, 
 
 function text(value: string, isError = false) {
   return { output: [{ type: 'text' as const, text: value }], ...(isError ? { isError: true } : {}) }
+}
+
+const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+
+function imageResult(body: string) {
+  try {
+    const parsed = JSON.parse(body) as { meta?: unknown; image?: { mime?: unknown; data?: unknown } }
+    const { mime, data } = parsed.image ?? {}
+    if (typeof mime === 'string' && IMAGE_TYPES.has(mime) && typeof data === 'string' && data.length > 0) {
+      return {
+        output: [
+          { type: 'text' as const, text: JSON.stringify(parsed.meta ?? {}) },
+          { type: 'image' as const, data, mimeType: mime },
+        ],
+      }
+    }
+  } catch {}
+  return text('error: the server sent an image the agent could not read', true)
 }
 
 function refusal(reply: Reply): string {
@@ -127,6 +151,7 @@ function serverTool(socketPath: string, spec: ToolSpec) {
         return text('the server is unreachable right now: try again shortly', true)
       }
       if (reply.status !== 200) return text(`error: ${refusal(reply)}`, true)
+      if (reply.image) return imageResult(reply.body)
       return text(reply.body)
     },
   })

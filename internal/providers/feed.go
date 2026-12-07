@@ -71,6 +71,7 @@ func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 				ID        string `json:"id"`
 				Name      string `json:"name"`
 				Reasoning bool   `json:"reasoning"`
+				Images    bool   `json:"images"`
 			} `json:"models"`
 			Compat json.RawMessage `json:"compat"`
 		}
@@ -91,7 +92,7 @@ func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 			if m.Name == "" {
 				m.Name = m.ID
 			}
-			c.Models = append(c.Models, ModelChoice{ID: m.ID, Name: m.Name, Reasoning: m.Reasoning, Effort: m.Reasoning && allowsEffort(p.Compat)})
+			c.Models = append(c.Models, ModelChoice{ID: m.ID, Name: m.Name, Reasoning: m.Reasoning, Effort: m.Reasoning && allowsEffort(p.Compat), Images: m.Images})
 		}
 		f.instance = append(f.instance, instanceProvider{raw: raw, choice: c})
 	}
@@ -170,6 +171,7 @@ type sidecarModel struct {
 	ContextWindow int64  `json:"contextWindow,omitempty"`
 	MaxTokens     int64  `json:"maxTokens,omitempty"`
 	Reasoning     bool   `json:"reasoning"`
+	Images        bool   `json:"images,omitempty"`
 }
 
 func (f *Feed) write(ctx context.Context) (stale []string, err error) {
@@ -389,6 +391,7 @@ type ModelChoice struct {
 	ContextWindow int64  `json:"context_window,omitempty"`
 	Reasoning     bool   `json:"reasoning,omitempty"`
 	Effort        bool   `json:"effort,omitempty"`
+	Images        bool   `json:"images,omitempty"`
 }
 
 func allowsEffort(compat json.RawMessage) bool {
@@ -413,12 +416,12 @@ func choiceOf(rec record, listed []ListedModel) Choice {
 	c := Choice{Provider: rec.Provider, Name: rec.DisplayName, Scope: rec.Scope, Account: rec.ID, Models: make([]ModelChoice, len(rec.Models))}
 	offered := make(map[string]bool, len(rec.Models))
 	for i, m := range rec.Models {
-		c.Models[i] = ModelChoice{ID: m.ID, Name: m.Name, ContextWindow: m.ContextWindow, Reasoning: m.Reasoning, Effort: m.Reasoning && allowsEffort(rec.Compat)}
+		c.Models[i] = ModelChoice{ID: m.ID, Name: m.Name, ContextWindow: m.ContextWindow, Reasoning: m.Reasoning, Effort: m.Reasoning && allowsEffort(rec.Compat), Images: m.Images}
 		offered[m.ID] = true
 	}
 	for _, m := range listed {
 		if !offered[m.ID] {
-			c.Listed = append(c.Listed, ModelChoice{ID: m.ID, Name: m.Name, ContextWindow: m.ContextWindow})
+			c.Listed = append(c.Listed, ModelChoice{ID: m.ID, Name: m.Name, ContextWindow: m.ContextWindow, Images: m.Images})
 		}
 	}
 	return c

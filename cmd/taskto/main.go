@@ -382,6 +382,10 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	convs.SetFileCheck(func(ctx context.Context, workspace, user int64, file conversations.FileRef) bool {
 		return kb.IsOwnPrivateFile(ctx, spaces, workspace, user, file.Space, file.Path)
 	})
+	convs.SetImageReader(func(ctx context.Context, workspace, user int64, file conversations.FileRef) (conversations.ImageBytes, bool) {
+		img, ok := kb.OwnPrivateImage(ctx, spaces, workspace, user, file.Space, file.Path)
+		return conversations.ImageBytes{MIME: img.MIME, Data: img.Data}, ok
+	})
 	cliAccounts.SetSkillIndex(skillStore.Index)
 	if cfg.Agent {
 		index.SetConversations(convs)

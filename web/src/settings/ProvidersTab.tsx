@@ -238,6 +238,7 @@ function parseModels(text: string, before: Model[], listed: (id: string) => List
     const m: Model = { id, name: found.name }
     if (found.context_window) m.context_window = found.context_window
     if (found.max_tokens) m.max_tokens = found.max_tokens
+    if (found.images) m.images = true
     return m
   })
 }

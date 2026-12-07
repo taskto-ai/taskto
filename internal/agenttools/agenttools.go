@@ -303,13 +303,23 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the arguments are over %d KiB", maxBody>>10))
 		return
 	}
-	out, err := s.Call(r.Context(), Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation}, name, body)
+	out, err := s.CallContent(r.Context(), Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation}, name, body)
 	if err != nil {
 		s.fail(w, r, name, err)
 		return
 	}
+	if out.Image != nil {
+		reply, err := json.Marshal(out.Reply())
+		if err != nil {
+			s.fail(w, r, name, err)
+			return
+		}
+		w.Header().Set("Content-Type", ImageReplyType)
+		_, _ = w.Write(reply)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(out)
+	_, _ = w.Write(out.JSON)
 }
 
 func (s *Service) Authorize(r *http.Request) (conversations.Principal, error) {
@@ -341,26 +351,34 @@ const (
 )
 
 func (s *Service) Call(ctx context.Context, c Caller, name string, args json.RawMessage) (json.RawMessage, error) {
+	content, err := s.CallContent(ctx, c, name, args)
+	return content.JSON, err
+}
+
+func (s *Service) CallContent(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {
 	t := s.tools[name]
 	if t == nil {
-		return nil, &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
+		return Content{}, &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
 	}
 	k := &call{Caller: c}
 	if err := k.last(ctx); err != nil {
-		return nil, s.refusal(ctx, name, err)
+		return Content{}, s.refusal(ctx, name, err)
 	}
 	res, err := t(ctx, k, args)
 	if err != nil {
-		return nil, s.refusal(ctx, name, err)
+		return Content{}, s.refusal(ctx, name, err)
+	}
+	if img, ok := res.(*Image); ok {
+		return Content{JSON: img.Meta, Image: img}, nil
 	}
 	out, err := encode(res)
 	if err != nil {
-		return nil, s.refusal(ctx, name, err)
+		return Content{}, s.refusal(ctx, name, err)
 	}
 	if len(out) > MaxResult {
-		return nil, &Refusal{Status: http.StatusRequestEntityTooLarge, Message: fmt.Sprintf("the result is over %d KiB: ask for less", MaxResult>>10)}
+		return Content{}, &Refusal{Status: http.StatusRequestEntityTooLarge, Message: fmt.Sprintf("the result is over %d KiB: ask for less", MaxResult>>10)}
 	}
-	return out, nil
+	return Content{JSON: out}, nil
 }
 
 func encode(v any) ([]byte, error) {

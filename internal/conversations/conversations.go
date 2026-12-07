@@ -67,6 +67,7 @@ type Service struct {
 	userLanguage func(ctx context.Context, user int64) string
 	skillIndex   func(ctx context.Context, workspace, user int64) string
 	fileCheck    FileCheck
+	imageReader  ImageReader
 	watchSession func(r *http.Request, every time.Duration) (context.Context, context.CancelFunc)
 
 	closing    context.Context
