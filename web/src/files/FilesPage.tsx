@@ -14,40 +14,47 @@ import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
+import { Tabs, tabPanelProps } from '../ui/Tabs'
+import { MyFiles } from './MyFiles'
 import { useFileSources } from './sources'
 import './Files.css'
+
+const TABS = 'files-sources'
 
 export function FilesPage({ workspace }: { workspace: number }) {
   const t = useT()
   const { sources, error } = useFileSources(workspace)
   const [chosen, setChosen] = useState<number | null>(null)
-  const source = sources?.find((s) => s.id === chosen) ?? sources?.[0]
+  const source = chosen === null ? null : (sources?.find((s) => s.id === chosen) ?? null)
+  const tabs = [
+    { id: 'mine', label: t('files.mine.title') },
+    ...(sources ?? []).map((s) => ({ id: String(s.id), label: s.display_name })),
+  ]
   return (
     <Page>
       <PageHeader title={t('files.title')} />
-      {error && <Notice tone="danger">{t('files.sourcesError')}</Notice>}
-      {sources && sources.length === 0 && <EmptyState title={t('files.noSources')}>{t('files.askAdmin')}</EmptyState>}
+      {tabs.length > 1 && (
+        <Tabs
+          id={TABS}
+          label={t('files.source')}
+          items={tabs}
+          value={source ? String(source.id) : 'mine'}
+          onChange={(id) => setChosen(id === 'mine' ? null : Number(id))}
+        />
+      )}
+      {error && <Notice tone="warning">{t('files.sourcesError')}</Notice>}
+      <div {...(tabs.length > 1 ? tabPanelProps(TABS, 'mine') : {})} hidden={source !== null}>
+        <MyFiles key={workspace} workspace={workspace} />
+      </div>
       {source && (
-        <>
-          {sources && sources.length > 1 && (
-            <label htmlFor="files-source">
-              {t('files.source')}{' '}
-              <Select id="files-source" value={source.id} onChange={(e) => setChosen(Number(e.target.value))}>
-                {sources.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.display_name}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          )}
+        <div {...tabPanelProps(TABS, String(source.id))}>
           <Browser
             key={`${workspace}:${source.id}`}
             workspace={workspace}
             integration={source.id}
             microsoft={source.provider === 'microsoft_files'}
           />
-        </>
+        </div>
       )}
     </Page>
   )

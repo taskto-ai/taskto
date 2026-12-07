@@ -1,0 +1,40 @@
+# My files
+
+Every member has a Files section in the sidebar. Its first tab, **My files**, is the
+person's own private space in the knowledge base shown as a file manager; the outside file
+sources an admin set up (Google Drive, OneDrive) follow it as more tabs
+([integrations.md](integrations.md)).
+
+## Where the files are
+
+My files is the private space, not storage of its own. So everything that holds for a
+private space holds here: only its owner reads and writes it, admins don't get in, its size
+counts against the owner's private-space quota ([quotas.md](quotas.md)), Markdown and small
+files keep their history and large files are kept unversioned, and the person's export and
+the purge of a deleted account cover it. Chat attachments land in its `attachments/`
+folder ([chat-attachments.md](chat-attachments.md)), so they show up here too.
+
+The page only uses the knowledge base's own routes ([api.md](api.md)): the list of
+documents, a create with the raw `PUT` for an upload, `PATCH` to rename or move, `DELETE`
+with the version that was listed, and `?raw=true` for a download or an image's thumbnail.
+It adds no route and no access check of its own.
+
+## What a person can do
+
+- Browse folders, with breadcrumbs; images show a thumbnail.
+- Upload with the button or by dropping files on the page, into the folder that is open. An
+  upload is a create, so a name that is taken gets a number (`report (2).pdf`) and never
+  replaces a file; a refused file (size, quota) is named in the error with the server's
+  reason.
+- Make a new document (Markdown) in the open folder, or a new folder. A folder exists in
+  git only through its files, so a new folder is opened at once and is kept once a file is
+  in it.
+- Open a file in the knowledge base (to read, edit Markdown, see its history), download it,
+  rename or move it, or delete it.
+
+## Agents
+
+The agent acts for the conversation's owner, so it reaches the same files through its
+knowledge-base tools (`list_docs`, `read_doc`, `write_doc`, `move_doc`, `delete_doc`) on the
+owner's private space. What it can read is still limited to text and Markdown; reading
+images and documents, and giving CLI agents the files on disk, are separate changes.

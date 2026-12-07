@@ -32,4 +32,36 @@
     min-height: var(--width-reading);
     border: 0;
   }
+
+  .files-mine {
+    display: grid;
+    gap: var(--space-4);
+    min-inline-size: 0;
+    border-radius: var(--radius-lg);
+  }
+  .files-mine[data-dropping] {
+    outline: var(--line-focus) dashed var(--color-focus);
+    outline-offset: var(--space-2);
+    background: var(--color-hover);
+  }
+  .files-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .files-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .files-thumb {
+    display: block;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    border-radius: var(--radius-sm);
+    object-fit: cover;
+    background: var(--color-hover);
+  }
 }
