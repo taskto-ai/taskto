@@ -1401,6 +1401,7 @@ export type ServerSettingsSave = {
   password?: string
   code?: string
   confirm?: string
+  receipts?: SettingsReceipt[]
 }
 export type MailTestResult = { sent_to: string }
 export type ServerSettingsProxyPreview = {
@@ -1437,8 +1438,10 @@ export const serverSettingsImpactPath = (workspace: number) => `${serverSettings
 export type ServerSettingsImpact = {
   settings: { name: string; value: string }[]
   over: { setting: string; unit: 'workspaces' | 'private_spaces' | 'spaces'; count: number; of: number }[]
-  receipts: { setting: string; count: number; receipt: string }[]
+  receipts: SettingsReceipt[]
+  removals: { setting: string; unit: 'audit_events' | 'app_records' | 'accounts'; count: number }[]
 }
+export type SettingsReceipt = { setting: string; count: number; receipt: string }
 
 export type CLIWorkerStatus = {
   mode: string

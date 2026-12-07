@@ -3,13 +3,18 @@ import {
   ApiError,
   api,
   errorText,
+  type Me,
   type ServerSetting,
   type ServerSettings,
+  type ServerSettingsImpact,
   type ServerSettingsSave,
+  type SettingsReceipt,
+  serverSettingsImpactPath,
   serverSettingsPath,
 } from '../api'
 import { has, type Key, t as translate, useFormat, useT } from '../i18n'
 import { useMounted } from '../mounted'
+import { browserLogin } from '../offline/pendingSignOut'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -19,7 +24,17 @@ import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
 import { useReauth } from './ComputersTab'
 import { Alert } from './parts'
-import { CHOICES, isSettingName, PHRASE, parseSize, REAUTH_CODES, valueKind } from './serverSettings'
+import { ImpactBody, labelOf, needsAsk, shortens } from './ServerImpact'
+import {
+  CHOICES,
+  IMPACT_PREVIEWED,
+  PHRASE,
+  parseSize,
+  RAISE_ONLY,
+  REAUTH_CODES,
+  STALE_CODE,
+  valueKind,
+} from './serverSettings'
 
 export function refusalText(e: unknown): string {
   if (e instanceof ApiError && (e.code === 'server_setting_invalid' || e.code === 'server_setting_confirmation')) {
@@ -30,23 +45,31 @@ export function refusalText(e: unknown): string {
 }
 
 type Failure = { code?: string; text: string; setting?: string }
+type Fresh = { replaced: true } | { replaced: false; failure?: Failure; moved?: { name: string; value: string } }
+
+const failureOf = (e: unknown): Failure => ({
+  code: e instanceof ApiError ? e.code : undefined,
+  text: refusalText(e),
+  setting: e instanceof ApiError && typeof e.params?.setting === 'string' ? e.params.setting : undefined,
+})
 
 const draftOf = (m: ServerSetting) => (m.secret ? '' : m.value)
 const changedIn = (m: ServerSetting, draft: string, opened: string) =>
   m.secret ? draft !== '' : draft !== opened && draft.trim() !== opened
 const clearable = (m: ServerSetting) => (m.secret ? m.value === 'set' : m.source === 'screen') || m.saved_ignored
-const nameOf = (t: ReturnType<typeof useT>, m: ServerSetting) =>
-  isSettingName(m.name) ? t(`settings.server.names.${m.name}`) : m.name
+const nameOf = (t: ReturnType<typeof useT>, m: ServerSetting) => labelOf(t, m.name)
 
 function Control({
   member: m,
   draft,
   error,
+  frozen,
   onChange,
 }: {
   member: ServerSetting
   draft: string
   error: string | undefined
+  frozen: boolean
   onChange: (value: string) => void
 }) {
   const t = useT()
@@ -56,7 +79,12 @@ function Control({
   if (kind === 'switch') {
     return (
       <>
-        <Switch label={label} checked={draft === 'true'} onChange={(e) => onChange(String(e.target.checked))} />
+        <Switch
+          label={label}
+          checked={draft === 'true'}
+          disabled={frozen}
+          onChange={(e) => onChange(String(e.target.checked))}
+        />
         <Alert error={error} />
       </>
     )
@@ -65,7 +93,10 @@ function Control({
   const hint = [
     m.secret ? t('settings.server.secretHint') : null,
     kind === 'size' ? (parsed !== null ? f.bytes(parsed) : t('settings.server.sizeHint')) : null,
-    kind === 'days' ? t('settings.server.daysHint') : null,
+    kind === 'days'
+      ? t(m.name === 'account_deletion_days' ? 'settings.server.graceHint' : 'settings.server.daysHint')
+      : null,
+    RAISE_ONLY.includes(m.name) ? t('settings.server.raiseOnly') : null,
     m.restart_required ? t('settings.server.restart') : null,
   ]
     .filter(Boolean)
@@ -73,7 +104,7 @@ function Control({
   return (
     <Field label={label} hint={hint || undefined} error={error}>
       {kind === 'choice' ? (
-        <Select value={draft} onChange={(e) => onChange(e.target.value)}>
+        <Select value={draft} disabled={frozen} onChange={(e) => onChange(e.target.value)}>
           {(CHOICES[m.name] ?? []).map((v) => (
             <option key={v} value={v}>
               {t(`settings.server.choice.${v}` as Key)}
@@ -83,8 +114,9 @@ function Control({
       ) : (
         <Input
           type={m.secret ? 'password' : kind === 'number' ? 'number' : 'text'}
-          inputMode={kind === 'number' || kind === 'days' ? 'numeric' : undefined}
+          inputMode={kind === 'number' || m.name === 'account_deletion_days' ? 'numeric' : undefined}
           value={draft}
+          readOnly={frozen}
           onChange={(e) => onChange(e.target.value)}
           autoComplete={m.secret ? 'new-password' : 'off'}
           autoCapitalize="none"
@@ -128,6 +160,8 @@ export function SettingEditor({
   const [phrase, setPhrase] = useState('')
   const [askPhrase, setAskPhrase] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [frozen, setFrozen] = useState(false)
+  const seen = useRef<Record<string, string>>(Object.fromEntries(members.map((m) => [m.name, m.value])))
   const [failure, setFailure] = useState<Failure | null>(null)
   const guarded = members.some((m) => m.guarded)
   const withIgnored = members.some((m) => m.saved_ignored)
@@ -137,9 +171,44 @@ export function SettingEditor({
     form.current?.querySelector<HTMLElement>('select, input')?.focus()
   }, [])
 
+  const checkFresh = async (changes: { name: string }[]): Promise<Fresh> => {
+    const marker = browserLogin()?.session
+    let read: ServerSettings | null = null
+    let failed: unknown
+    try {
+      read = await api<ServerSettings>(serverSettingsPath(workspace))
+    } catch (e) {
+      failed = e
+    }
+    if (marker) {
+      try {
+        const me = await api<Me>('/api/me')
+        if (me.session !== undefined && me.session !== marker) return { replaced: true }
+      } catch (e) {
+        failed ??= e
+      }
+    }
+    if (failed !== undefined || read === null) return { replaced: false, failure: failureOf(failed) }
+    for (const c of changes) {
+      const current = read.settings.find((x) => x.name === c.name)?.value
+      if (current !== undefined && current !== seen.current[c.name]) {
+        return {
+          replaced: false,
+          moved: { name: c.name, value: current },
+          failure: {
+            text: t('settings.server.changedElsewhere', { name: labelOf(t, c.name), value: current }),
+            setting: c.name,
+          },
+        }
+      }
+    }
+    return { replaced: false }
+  }
+
   const send = async (clear: boolean) => {
     if (inflight.current || locked) return
     inflight.current = true
+    setFrozen(true)
     const mine = sameLogin()
     try {
       const changes = (clear ? clearing : members)
@@ -157,40 +226,89 @@ export function SettingEditor({
         })
         if (!yes || !mine() || !mounted.current) return
       }
-      const body: ServerSettingsSave = { changes }
-      if (guarded) {
-        const { password, code } = reauth.take()
-        body.password = password
-        if (code) body.code = code
-        if (phrase) body.confirm = phrase
-      }
-      setDrafts(Object.fromEntries(members.map((m) => [m.name, m.secret ? '' : (drafts[m.name] ?? '')])))
-      setBusy(true)
-      onBusy(true)
+      const previewed = changes.some((c) => IMPACT_PREVIEWED.includes(c.name))
+      let stale = false
       setFailure(null)
-      try {
-        const list = await api<ServerSettings>(serverSettingsPath(workspace), { method: 'PATCH', body })
-        if (mine() && mounted.current)
-          onSaved(
-            list,
-            list.settings.find((x) => x.name === s.name),
-          )
-      } catch (e) {
-        if (mine() && mounted.current) {
-          const code = e instanceof ApiError ? e.code : undefined
-          if (code === 'server_setting_confirmation' && e instanceof ApiError && e.params?.reason === 'phrase')
+      for (;;) {
+        let receipts: SettingsReceipt[] | undefined
+        if (previewed) {
+          setBusy(true)
+          onBusy(true)
+          let impact: ServerSettingsImpact
+          try {
+            impact = await api<ServerSettingsImpact>(serverSettingsImpactPath(workspace), {
+              method: 'POST',
+              body: { changes },
+            })
+          } catch (e) {
+            if (mine()) setFailure(failureOf(e))
+            return
+          }
+          setBusy(false)
+          onBusy(false)
+          if (!mine() || !mounted.current) return
+          if (stale && !shortens(impact)) return
+          if (needsAsk(impact)) {
+            const removes = shortens(impact)
+            const yes = await confirm({
+              title: t(removes ? 'settings.server.impact.removeTitle' : 'settings.server.impact.overTitle'),
+              body: <ImpactBody impact={impact} stale={stale} />,
+              confirmLabel: t(removes ? 'settings.server.impact.removeConfirm' : 'settings.server.impact.overConfirm'),
+              tone: removes ? 'danger' : 'primary',
+            })
+            if (!yes || !mine()) return
+          }
+          if (shortens(impact)) receipts = impact.receipts
+          else {
+            const fresh = await checkFresh(changes)
+            if (!mine() || !mounted.current) return
+            if (fresh.replaced) return
+            if (fresh.failure) {
+              if (fresh.moved) seen.current[fresh.moved.name] = fresh.moved.value
+              setFailure(fresh.failure)
+              return
+            }
+          }
+        }
+        const body: ServerSettingsSave = { changes }
+        if (receipts) body.receipts = receipts
+        if (guarded) {
+          const { password, code } = reauth.take()
+          body.password = password
+          if (code) body.code = code
+          if (phrase) body.confirm = phrase
+        }
+        setDrafts(Object.fromEntries(members.map((m) => [m.name, m.secret ? '' : (drafts[m.name] ?? '')])))
+        setBusy(true)
+        onBusy(true)
+        try {
+          const list = await api<ServerSettings>(serverSettingsPath(workspace), { method: 'PATCH', body })
+          if (mine() && mounted.current)
+            onSaved(
+              list,
+              list.settings.find((x) => x.name === s.name),
+            )
+          return
+        } catch (e) {
+          if (!mine() || !mounted.current) return
+          if (previewed && e instanceof ApiError && e.code === STALE_CODE) {
+            stale = true
+            setFailure(failureOf(e))
+            continue
+          }
+          if (e instanceof ApiError && e.code === 'server_setting_confirmation' && e.params?.reason === 'phrase')
             setAskPhrase(true)
-          setFailure({
-            code,
-            text: refusalText(e),
-            setting: e instanceof ApiError && typeof e.params?.setting === 'string' ? e.params.setting : undefined,
-          })
+          setFailure(failureOf(e))
+          return
         }
       }
     } finally {
       inflight.current = false
       onBusy(false)
-      if (mounted.current) setBusy(false)
+      if (mounted.current) {
+        setBusy(false)
+        setFrozen(false)
+      }
     }
   }
 
@@ -220,7 +338,10 @@ export function SettingEditor({
             member={m}
             draft={drafts[m.name] ?? ''}
             error={errorAt(m)}
-            onChange={(value) => setDrafts((was) => ({ ...was, [m.name]: value }))}
+            frozen={frozen}
+            onChange={(value) => {
+              if (!inflight.current) setDrafts((was) => ({ ...was, [m.name]: value }))
+            }}
           />
         ))}
         {alsoCleared && (

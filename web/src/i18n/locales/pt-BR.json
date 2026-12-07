@@ -3456,12 +3456,15 @@
       "save": "Salvar",
       "useDefault": "Usar o padrão",
       "clearSecret": "Remover",
+      "changedElsewhere": "{name} foi alterado em outro lugar e agora é {value}. Nada foi salvo. Veja a prévia de novo e salve se ainda quiser este valor.",
       "clearIgnoredHint": "Estas configurações de e-mail salvas são ignoradas em conjunto, então são removidas em conjunto: {names}.",
       "saved": "Salvo. Já está em uso.",
       "savedRestart": "Salvo. Vale depois que o servidor reiniciar.",
       "secretHint": "O valor salvo nunca é mostrado. Salvar o substitui.",
       "sizeHint": "Um tamanho como 512MiB ou 2GiB, ou um número de bytes.",
       "daysHint": "Um número de dias, ou off para guardar para sempre.",
+      "graceHint": "Um número de dias, de 1 a 365. Vale para exclusões pedidas depois de salvar: contas que já esperam mantêm a data.",
+      "raiseOnly": "Aqui só pode ser aumentado: um valor menor tiraria arquivos versionados do git. Só o host pode diminuí-lo.",
       "proveHint": "Esta configuração protege o servidor: confirme que é você.",
       "phraseLabel": "Frase de confirmação",
       "phraseHint": "Esta alteração amplia o acesso. Digite exatamente: {phrase}",
@@ -3469,6 +3472,29 @@
         "title": "Mudar o endereço público?",
         "body": "O endereço público está nos links dos e-mails que este servidor envia, e a entrada leva as pessoas de volta a ele. Um endereço errado quebra esses links. A mudança vale depois que o servidor reiniciar.",
         "confirm": "Salvar o endereço"
+      },
+      "impact": {
+        "stale": "O que seria removido mudou desde que você olhou. Estes são os números novos.",
+        "overTitle": "Diminuir este limite?",
+        "overConfirm": "Diminuir e salvar",
+        "overNote": "Nada é removido. O que já passa do novo valor continua, e uma gravação que aumente isso é recusada.",
+        "over": {
+          "workspaces": "Espaços de trabalho acima da nova cota: {count} de {of}.",
+          "private_spaces": "Espaços privados acima da nova cota: {count} de {of}.",
+          "spaces": "Espaços acima do novo limite: {count} de {of}."
+        },
+        "removeTitle": "Guardar os registros por menos tempo?",
+        "removeConfirm": "Encurtar e salvar",
+        "removalNote": "A próxima limpeza remove estes itens, e eles não voltam. Entra tudo o que for mais antigo que o novo valor no momento em que você salva; o que passar dele depois não entra.",
+        "accounts": "Contas que já esperam pela exclusão mantêm a data. O novo número vale para exclusões pedidas depois de salvar.",
+        "removed": {
+          "audit_events_one": "{count} evento de auditoria seria removido.",
+          "audit_events_other": "{count} eventos de auditoria seriam removidos.",
+          "audit_events_many": "{count} de eventos de auditoria seriam removidos.",
+          "app_records_one": "Até {count} registro de app excluído seria removido.",
+          "app_records_other": "Até {count} registros de app excluídos seriam removidos.",
+          "app_records_many": "Até {count} de registros de app excluídos seriam removidos."
+        }
       },
       "mailTest": {
         "needsHost": "Defina antes um servidor SMTP."
