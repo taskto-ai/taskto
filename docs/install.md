@@ -758,7 +758,13 @@ server counts more than was shown (it refuses with `server_setting_confirmation_
 previews again and asks again with the new numbers; nothing is saved without the confirmation of the numbers
 it shows. A longer retention, or off, is saved at once. The large-file size can only be raised on the screen, and
 says so; a lower value is refused in words. The search vector cache says it takes effect after a restart
-before it is saved.
+before it is saved. **The local speech models** (`dictation_local`, `speech_local`) open a choice of each model
+the server lists and *Off*, with each model's size for this server's platform and its state: downloaded, downloading
+with a progress bar, not downloaded, failed, or unavailable on this server (an unsupported build, with the
+platform; it can't be picked). Picking a model sends nothing: when it isn't downloaded the screen says that saving
+starts the download of its size, and the save is what starts it, once ([dictation](dictation.md#the-local-model-from-the-screen),
+[speech](speech.md#the-local-voice-from-the-screen)); *Off* removes no file. While a model downloads, the screen
+refreshes its progress every few seconds while the page is visible and stops when every download has finished.
 
 **The SMTP password is write-only**: the screen shows *Set* or
 *Not set*, never the value, never fills the box in, and forgets what was typed the moment it is sent.

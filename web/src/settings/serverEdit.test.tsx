@@ -565,7 +565,7 @@ test('the re-authentication codes are the ones the route answers', () => {
 
 test('every editable kind is known for every setting name', () => {
   for (const name of SETTING_NAMES)
-    expect(['size', 'days', 'switch', 'number', 'choice', 'text']).toContain(valueKind(name))
+    expect(['size', 'days', 'switch', 'number', 'choice', 'model', 'text']).toContain(valueKind(name))
 })
 
 test('Save pressed twice with the first reply held sends one request', async () => {

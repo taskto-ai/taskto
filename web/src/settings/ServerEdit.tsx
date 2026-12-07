@@ -26,6 +26,7 @@ import { useReauth } from './ComputersTab'
 import { ProxyResult, unusableChain, useProxyCheck } from './ProxyPreview'
 import { Alert } from './parts'
 import { ImpactBody, labelOf, needsAsk, shortens } from './ServerImpact'
+import { choicesOf, firstSave, infoOf, ModelNote, ModelRows, useOptionLabel } from './ServerModels'
 import {
   CHOICES,
   EGRESS_SETTINGS,
@@ -61,7 +62,7 @@ const failureOf = (e: unknown): Failure => ({
 
 const draftOf = (m: ServerSetting) => (m.secret ? '' : m.value)
 const changedIn = (m: ServerSetting, draft: string, opened: string) =>
-  m.secret ? draft !== '' : draft !== opened && draft.trim() !== opened
+  m.secret ? draft !== '' : (draft !== opened && draft.trim() !== opened) || firstSave(m, draft)
 const clearable = (m: ServerSetting) => (m.secret ? m.value === 'set' : m.source === 'screen') || m.saved_ignored
 const nameOf = (t: ReturnType<typeof useT>, m: ServerSetting) => labelOf(t, m.name)
 
@@ -80,8 +81,26 @@ function Control({
 }) {
   const t = useT()
   const f = useFormat()
+  const optionLabel = useOptionLabel()
   const kind = valueKind(m.name)
   const label = nameOf(t, m)
+  if (kind === 'model') {
+    return (
+      <>
+        <Field label={label} error={error}>
+          <Select value={draft} disabled={frozen} onChange={(e) => onChange(e.target.value)}>
+            {choicesOf(m).map((v) => (
+              <option key={v} value={v} disabled={infoOf(m, v)?.state === 'unavailable' && v !== m.value}>
+                {optionLabel(v, infoOf(m, v))}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <ModelRows setting={m} />
+        <ModelNote setting={m} draft={draft} />
+      </>
+    )
+  }
   if (kind === 'switch') {
     return (
       <>

@@ -11,6 +11,7 @@ import { PasswordSwitch } from './PasswordSwitch'
 import { Alert, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
 import { ServerMailTest } from './ServerMailTest'
+import { chosenNotReady, isDownloading, ModelValue, type Polled, useModelRefresh } from './ServerModels'
 import { SignInProviders } from './SignInProviders'
 import {
   blankWord,
@@ -49,11 +50,28 @@ export function ServerTab({ workspace }: { workspace: number }) {
   const [saved, setSaved] = useState<{ workspace: number; list: ServerSettings; count: number } | null>(null)
   const [saving, setSaving] = useState(false)
   const [note, setNote] = useState<Note | null>(null)
+  const [polled, setPolled] = useState<Polled | null>(null)
+  const [watching, setWatching] = useState(false)
+  const generation = useRef(0)
   const fresh = saved?.workspace === workspace ? saved : null
-  const list = fresh ? fresh.list.settings : settings.data === 'forbidden' ? undefined : settings.data?.settings
+  const loaded = fresh ? fresh.list.settings : settings.data === 'forbidden' ? undefined : settings.data?.settings
+  const models = polled?.workspace === workspace ? polled.models : undefined
+  const list = models ? loaded?.map((s) => (s.models && models[s.name] ? { ...s, models: models[s.name] } : s)) : loaded
+  useModelRefresh({
+    workspace,
+    on: watching || (list !== undefined && isDownloading(list)),
+    generation,
+    onRefreshed: (answer) => {
+      setPolled(answer)
+      setWatching(false)
+    },
+  })
   const onSaved = (answer: ServerSettings, item: ServerSetting | undefined) => {
+    generation.current += 1
     setSaved((was) => ({ workspace, list: answer, count: (was?.count ?? 0) + 1 }))
     setNote(item ? { name: item.name, restart: item.pending_restart } : null)
+    setPolled(null)
+    setWatching(chosenNotReady(item))
   }
   const hasHost = list?.some((s) => s.name === 'smtp_host' && s.value !== '') ?? false
   return (
@@ -220,6 +238,7 @@ function Value({ setting: s }: { setting: ServerSetting }) {
   const t = useT()
   const f = useFormat()
   if (s.secret) return <>{t(s.value === 'set' ? 'settings.server.value.set' : 'settings.server.value.notSet')}</>
+  if (valueKind(s.name) === 'model') return <ModelValue setting={s} />
   if (s.value === '') return <>{t(`settings.server.words.${blankWord(s.name)}`)}</>
   const kind = valueKind(s.name)
   if (kind === 'size') {
