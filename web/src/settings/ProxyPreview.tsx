@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, proxyPreviewPath, type ServerSettingsProxyPreview } from '../api'
 import { type Key, useT } from '../i18n'
 import { useMounted } from '../mounted'
@@ -15,9 +15,12 @@ export function useProxyCheck(workspace: number, onRefused: (e: unknown) => void
   const mounted = useMounted()
   const [check, setCheck] = useState<ProxyCheck | null>(null)
   const [checking, setChecking] = useState(false)
+  const epoch = useRef(0)
 
   const run = async (value: string, forClear: boolean) => {
     const mine = sameLogin()
+    const at = ++epoch.current
+    const current = () => mine() && mounted.current && at === epoch.current
     setChecking(true)
     setCheck(null)
     try {
@@ -25,14 +28,18 @@ export function useProxyCheck(workspace: number, onRefused: (e: unknown) => void
         method: 'POST',
         body: { value },
       })
-      if (mine() && mounted.current) setCheck({ value, forClear, preview })
+      if (current()) setCheck({ value, forClear, preview })
     } catch (e) {
-      if (mine() && mounted.current) onRefused(e)
+      if (current()) onRefused(e)
     } finally {
-      if (mounted.current) setChecking(false)
+      if (mounted.current && at === epoch.current) setChecking(false)
     }
   }
-  const forget = () => setCheck(null)
+  const forget = () => {
+    epoch.current++
+    setCheck(null)
+    setChecking(false)
+  }
   return { check, checking, run, forget }
 }
 

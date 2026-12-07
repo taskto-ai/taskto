@@ -51,7 +51,10 @@ export function SignInProviders({
   const [editing, setEditing] = useState<Editing | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const closed = useRef<string | null>(null)
-  const list = changed?.workspace === workspace && changed.saves === saves ? changed.list : loaded.data
+  const kept = useRef<{ workspace: number; list: SSOProviderList } | null>(null)
+  const current = changed?.workspace === workspace && changed.saves === saves ? changed.list : loaded.data
+  if (current) kept.current = { workspace, list: current }
+  const list = current ?? (kept.current?.workspace === workspace ? kept.current.list : undefined)
 
   useLayoutEffect(() => {
     if (editing !== null || closed.current === null) return

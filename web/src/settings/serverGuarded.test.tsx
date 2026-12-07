@@ -860,3 +860,160 @@ test('a provider save answered after another login of the same account began in 
   await new Promise((r) => setTimeout(r, 20))
   expect(within(panel).queryByText('Renamed')).toBeNull()
 })
+
+test('a check still on its way when the list is edited away and back shows nothing when it arrives', async () => {
+  let answer: (v: { body: unknown }) => void = () => {}
+  const { row } = await openProxies({
+    [previewRoute]: () =>
+      new Promise((done) => {
+        answer = done
+      }),
+  })
+  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  press(row, 'Check the address')
+  typeInto(row, 'Trusted proxies', '10.0.0.0/9')
+  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  await act(async () => answer({ body: preview() }))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(within(row).queryByText('203.0.113.7')).toBeNull()
+  expect(within(row).getByRole('button', { name: 'Check the address' })).toBeTruthy()
+})
+
+test('a refused widening leaves no phrase to ask for on a later list that trusts nothing new', async () => {
+  let widens = true
+  const { row } = await openProxies({
+    [previewRoute]: () => ({ body: preview({ widens }) }),
+    [patch]: { status: 400, body: { error: 'x', code: 'server_setting_confirmation', params: { reason: 'phrase' } } },
+  })
+  typeInto(row, 'Trusted proxies', '10.0.0.0/8')
+  typeInto(row, 'Your password', 'pass-one')
+  press(row, 'Check the address')
+  await within(row).findByLabelText('Confirmation phrase')
+  typeInto(row, 'Confirmation phrase', 'wrong words')
+  press(row, 'Save')
+  await within(row).findByText('Type the confirmation phrase exactly as shown.')
+  widens = false
+  typeInto(row, 'Trusted proxies', '10.0.0.0/24')
+  press(row, 'Check the address')
+  await within(row).findByText('203.0.113.7')
+  expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
+  expect(row.textContent).not.toContain('allow private network')
+})
+
+const openWithPublicUrl = async (routes: Record<string, unknown>) => {
+  const calls = fakeFetch({
+    [get]: {
+      body: { settings: [signIn, setting({ name: 'public_url', group: 'signin', guarded: false, value: '' })] },
+    },
+    [patch]: {
+      body: {
+        settings: [
+          signIn,
+          setting({ name: 'public_url', group: 'signin', guarded: false, value: 'https://tt.example.org' }),
+        ],
+      },
+    },
+    ...(routes as Record<string, never>),
+  })
+  render(<ServerTab workspace={1} />)
+  const panel = (await screen.findByText('Sign-in providers')).closest('.server-providers') as HTMLElement
+  return { calls, panel }
+}
+
+const savePublicAddress = async () => {
+  const row = edit('public_url')
+  typeInto(row, 'Public address', 'https://tt.example.org')
+  press(row, 'Save')
+  fireEvent.click(await screen.findByRole('button', { name: 'Save the address' }))
+  await waitFor(() => expect(within(row).getByRole('button', { name: /^Edit / })).toBeTruthy())
+}
+
+test('while the providers are loaded again after a save, Add still knows the names that are listed', async () => {
+  let reload = false
+  let release: (v: { body: unknown }) => void = () => {}
+  const { calls, panel } = await openWithPublicUrl({
+    [`GET ${providersRoute}`]: () =>
+      reload
+        ? new Promise((done) => {
+            release = done
+          })
+        : { body: providerList() },
+  })
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Add a provider' }))
+  typeInto(panel, 'Short name', 'okta')
+  typeInto(panel, 'Name people see', 'Other')
+  typeInto(panel, 'Issuer address', 'https://other.example.org')
+  typeInto(panel, 'Client ID', 'client-9')
+  typeInto(panel, 'Client secret', hiddenSecret)
+  typeInto(panel, 'Your password', 'pass-one')
+  const save = within(panel).getByRole('button', { name: 'Save' }) as HTMLButtonElement
+  expect(save.disabled).toBe(true)
+  reload = true
+  await savePublicAddress()
+  await waitFor(() => expect(calls.filter((c) => c.path.includes('sso-providers')).length).toBeGreaterThan(1))
+  expect(save.disabled).toBe(true)
+  fireEvent.submit(panel.querySelector('form') as HTMLFormElement)
+  await new Promise((r) => setTimeout(r, 20))
+  expect(calls.filter((c) => c.method === 'PUT')).toEqual([])
+  await act(async () => release({ body: providerList() }))
+})
+
+test('a provider edit that is open keeps what was typed when the providers are loaded again after a save', async () => {
+  let reload = false
+  let release: (v: { body: unknown }) => void = () => {}
+  const { panel } = await openWithPublicUrl({
+    [`GET ${providersRoute}`]: () =>
+      reload
+        ? new Promise((done) => {
+            release = done
+          })
+        : { body: providerList() },
+  })
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Edit Okta' }))
+  typeInto(panel, 'Name people see', 'Unsaved Okta')
+  reload = true
+  await savePublicAddress()
+  await act(async () => release({ body: providerList() }))
+  await new Promise((r) => setTimeout(r, 20))
+  expect((within(panel).getByLabelText('Name people see') as HTMLInputElement).value).toBe('Unsaved Okta')
+})
+
+test('a provider answer kept from before a settings save does not hide the list loaded after it', async () => {
+  let urlSet = false
+  const calls = fakeFetch({
+    [get]: {
+      body: { settings: [signIn, setting({ name: 'public_url', group: 'signin', guarded: false, value: '' })] },
+    },
+    [`GET ${providersRoute}`]: () => ({
+      body: providerList({
+        providers: [{ ...okta, callback_url: urlSet ? 'https://new.example.org/cb' : 'https://old.example.org/cb' }],
+      }),
+    }),
+    [`PUT ${providersRoute}/okta`]: {
+      body: providerList({ providers: [{ ...okta, name: 'Renamed', callback_url: 'https://old.example.org/cb' }] }),
+    },
+    [patch]: () => {
+      urlSet = true
+      return {
+        body: {
+          settings: [
+            signIn,
+            setting({ name: 'public_url', group: 'signin', guarded: false, value: 'https://tt.example.org' }),
+          ],
+        },
+      }
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  const panel = (await screen.findByText('Sign-in providers')).closest('.server-providers') as HTMLElement
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Edit Okta' }))
+  typeInto(panel, 'Name people see', 'Renamed')
+  typeInto(panel, 'Your password', 'pass-one')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  await within(panel).findByText('Renamed')
+  expect(within(panel).getByText('https://old.example.org/cb')).toBeTruthy()
+  await savePublicAddress()
+  await within(panel).findByText('https://new.example.org/cb')
+  expect(within(panel).queryByText('https://old.example.org/cb')).toBeNull()
+  expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
+})

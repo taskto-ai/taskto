@@ -222,12 +222,17 @@ export function SettingEditor({
   const forClear = shown?.forClear ? shown : null
   const needPhrase = askPhrase || (shown?.preview.widens ?? false)
 
+  const dropPhrase = () => {
+    setPhrase('')
+    setAskPhrase(false)
+  }
+
   const send = async (clear: boolean) => {
     if (inflight.current || locked) return
     const checked = clear ? forClear : forSave
     if (proxies && !checked) {
       setFailure(null)
-      setPhrase('')
+      dropPhrase()
       await proxy.run(clear ? '' : typed, clear)
       return
     }
@@ -381,7 +386,10 @@ export function SettingEditor({
             frozen={frozen}
             onChange={(value) => {
               if (inflight.current) return
-              if (proxies && m === s) proxy.forget()
+              if (proxies && m === s) {
+                proxy.forget()
+                dropPhrase()
+              }
               setDrafts((was) => ({ ...was, [m.name]: value }))
             }}
           />
