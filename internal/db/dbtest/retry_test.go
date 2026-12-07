@@ -17,7 +17,7 @@ func TestAFailedBuildOfTheTemplateIsTriedAgainByTheNextCall(t *testing.T) {
 	t.Cleanup(func() { _ = d.Close() })
 
 	buildMu.Lock()
-	image, names = nil, nil
+	built = nil
 	buildMu.Unlock()
 
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
@@ -27,5 +27,9 @@ func TestAFailedBuildOfTheTemplateIsTriedAgainByTheNextCall(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	if _, err := Migrate(ctx, d); err != nil {
 		t.Fatalf("a later call must build the template again: %v", err)
+	}
+	var recorded int
+	if err := d.QueryRow(`SELECT count(*) FROM schema_migrations`).Scan(&recorded); err != nil || recorded == 0 {
+		t.Fatalf("the later call must leave the migrations recorded: %d, err %v", recorded, err)
 	}
 }

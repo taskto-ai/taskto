@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,41 +24,64 @@ type restorer interface {
 	NewRestore(srcURI string) (*sqlite.Backup, error)
 }
 
+type fileSettings struct {
+	UserVersion   int
+	ApplicationID int
+	PageSize      int
+	JournalMode   string
+}
+
+type migrated struct {
+	image    []byte
+	names    []string
+	baseline fileSettings
+}
+
 var (
-	buildMu sync.Mutex
-	image   []byte
-	names   []string
+	buildMu       sync.Mutex
+	built         *migrated
+	buildTemplate = build
 )
 
-func template(ctx context.Context) ([]byte, []string, error) {
+func template(ctx context.Context) (*migrated, error) {
 	buildMu.Lock()
 	defer buildMu.Unlock()
-	if image == nil {
-		built, applied, err := build(ctx)
+	if built == nil {
+		m, err := buildTemplate(ctx)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		image, names = built, applied
+		built = m
 	}
-	return image, slices.Clone(names), nil
+	return built, nil
 }
 
 func Migrate(ctx context.Context, sqlDB *sql.DB) ([]string, error) {
-	fresh, err := isFresh(ctx, sqlDB)
+	fresh, err := isEmptyFile(ctx, sqlDB)
 	if err != nil || !fresh {
 		return db.Migrate(ctx, sqlDB)
 	}
-	bytes, applied, err := template(ctx)
+	tpl, err := template(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := restore(ctx, sqlDB, bytes); err != nil {
+	current, err := readSettings(ctx, sqlDB)
+	if err != nil {
 		return nil, err
 	}
-	return applied, nil
+	if current != tpl.baseline {
+		return db.Migrate(ctx, sqlDB)
+	}
+	if err := restore(ctx, sqlDB, tpl.image); err != nil {
+		return nil, err
+	}
+	if _, err := sqlDB.ExecContext(ctx, `INSERT OR REPLACE INTO cli_installation (id, installation) VALUES (1, lower(hex(randomblob(16))))`); err != nil {
+		return nil, err
+	}
+	return slices.Clone(tpl.names), nil
 }
 
-func isFresh(ctx context.Context, sqlDB *sql.DB) (bool, error) {
+func isEmptyFile(ctx context.Context, sqlDB *sql.DB) (bool, error) {
 	var file string
 	if err := sqlDB.QueryRowContext(ctx, `SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&file); err != nil {
 		return false, err
@@ -72,18 +96,37 @@ func isFresh(ctx context.Context, sqlDB *sql.DB) (bool, error) {
 	return objects == 0, nil
 }
 
-func build(ctx context.Context) ([]byte, []string, error) {
+func readSettings(ctx context.Context, sqlDB *sql.DB) (fileSettings, error) {
+	var s fileSettings
+	for query, dest := range map[string]any{
+		`PRAGMA user_version`:   &s.UserVersion,
+		`PRAGMA application_id`: &s.ApplicationID,
+		`PRAGMA page_size`:      &s.PageSize,
+		`PRAGMA journal_mode`:   &s.JournalMode,
+	} {
+		if err := sqlDB.QueryRowContext(ctx, query).Scan(dest); err != nil {
+			return fileSettings{}, err
+		}
+	}
+	return s, nil
+}
+
+func build(ctx context.Context) (*migrated, error) {
 	dir, err := os.MkdirTemp("", "taskto-dbtest-")
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer os.RemoveAll(dir)
 	file := filepath.Join(dir, db.FileName)
 	template, err := db.Open(ctx, file)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	applied, err := db.Migrate(ctx, template)
+	baseline, err := readSettings(ctx, template)
+	var applied []string
+	if err == nil {
+		applied, err = db.Migrate(ctx, template)
+	}
 	if err == nil {
 		_, err = template.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`)
 	}
@@ -91,15 +134,18 @@ func build(ctx context.Context) ([]byte, []string, error) {
 		err = closeErr
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer root.Close()
 	raw, err := root.ReadFile(db.FileName)
-	return raw, applied, err
+	if err != nil {
+		return nil, err
+	}
+	return &migrated{image: raw, names: applied, baseline: baseline}, nil
 }
 
 func restore(ctx context.Context, sqlDB *sql.DB, image []byte) error {
@@ -112,6 +158,7 @@ func restore(ctx context.Context, sqlDB *sql.DB, image []byte) error {
 	if err := os.WriteFile(source, image, 0o600); err != nil {
 		return err
 	}
+	sourceURI := url.URL{Scheme: "file", Path: filepath.ToSlash(source), RawQuery: "mode=ro"}
 	conn, err := sqlDB.Conn(ctx)
 	if err != nil {
 		return err
@@ -129,7 +176,7 @@ func restore(ctx context.Context, sqlDB *sql.DB, image []byte) error {
 		if !ok {
 			return errors.New("dbtest: the driver cannot restore a database")
 		}
-		b, err := r.NewRestore(source)
+		b, err := r.NewRestore(sourceURI.String())
 		if err != nil {
 			return err
 		}

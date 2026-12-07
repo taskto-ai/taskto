@@ -3,6 +3,7 @@ package dbtest_test
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -162,5 +163,112 @@ func TestMigrateRestoresADatabaseOpenedWithHooks(t *testing.T) {
 	again, err := db.Migrate(ctx, d)
 	if err != nil || len(again) != 0 {
 		t.Fatalf("applied %v, err %v", again, err)
+	}
+}
+
+func installation(t *testing.T, d *sql.DB) string {
+	t.Helper()
+	var id string
+	if err := d.QueryRow(`SELECT installation FROM cli_installation`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestEachRestoredDatabaseHasItsOwnInstallation(t *testing.T) {
+	ctx := context.Background()
+	a, b := open(t), open(t)
+	for _, d := range []*sql.DB{a, b} {
+		if _, err := dbtest.Migrate(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := installation(t, a)
+	if first == "" || first == installation(t, b) {
+		t.Fatalf("two databases share the installation %q", first)
+	}
+	if _, err := db.Migrate(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if installation(t, a) != first {
+		t.Fatal("migrating a restored database again changed its installation")
+	}
+}
+
+type fileSettings struct {
+	userVersion, applicationID, pageSize int
+	journalMode                          string
+}
+
+func settingsOf(t *testing.T, d *sql.DB) fileSettings {
+	t.Helper()
+	var s fileSettings
+	for query, dest := range map[string]any{
+		`PRAGMA user_version`:   &s.userVersion,
+		`PRAGMA application_id`: &s.applicationID,
+		`PRAGMA page_size`:      &s.pageSize,
+		`PRAGMA journal_mode`:   &s.journalMode,
+	} {
+		if err := d.QueryRow(query).Scan(dest); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return s
+}
+
+func plainFileWithSettings(t *testing.T) *sql.DB {
+	t.Helper()
+	d, err := sql.Open("sqlite", filepath.Join(t.TempDir(), db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = d.Close() })
+	for _, stmt := range []string{
+		`PRAGMA page_size = 8192`,
+		`PRAGMA journal_mode = DELETE`,
+		`PRAGMA application_id = 127`,
+		`PRAGMA user_version = 578`,
+	} {
+		if _, err := d.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return d
+}
+
+func TestMigrateKeepsTheSettingsOfAnEmptyDatabaseFileAsTheRealMigrationDoes(t *testing.T) {
+	ctx := context.Background()
+	real, restored := plainFileWithSettings(t), plainFileWithSettings(t)
+	if _, err := db.Migrate(ctx, real); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dbtest.Migrate(ctx, restored); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := settingsOf(t, restored), settingsOf(t, real); got != want {
+		t.Fatalf("settings after dbtest.Migrate %+v, after db.Migrate %+v", got, want)
+	}
+	if got := settingsOf(t, restored); got.userVersion != 578 || got.applicationID != 127 {
+		t.Fatalf("the database's own settings were overwritten: %+v", got)
+	}
+}
+
+func TestMigrateReadsTheTemplateFromADirectoryNamedWithQueryCharacters(t *testing.T) {
+	for _, name := range []string{"cache?name=1", "100%25 #1"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("TMPDIR", filepath.Join(t.TempDir(), name))
+			if err := os.MkdirAll(os.Getenv("TMPDIR"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			d := open(t)
+			if _, err := dbtest.Migrate(context.Background(), d); err != nil {
+				t.Fatal(err)
+			}
+			var n int
+			if err := d.QueryRow(`SELECT count(*) FROM schema_migrations`).Scan(&n); err != nil || n == 0 {
+				t.Fatalf("migrations recorded %d, err %v", n, err)
+			}
+		})
 	}
 }
