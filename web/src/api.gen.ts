@@ -1498,6 +1498,7 @@ export type ServersettingsProviderInfo = {
   client_secret: string
   callback_url: string
   active: boolean
+  revision: string
 }
 
 export type ServersettingsReceipt = {

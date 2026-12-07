@@ -92,7 +92,8 @@ func exactObject(data []byte, members ...string) (map[string]json.RawMessage, er
 }
 
 func decodeChange(data json.RawMessage) (Change, error) {
-	members, err := exactObject(data, "name", "value")
+	var c Change
+	members, err := exactObject(data, "name", "value", "expected")
 	if err != nil {
 		return Change{}, err
 	}
@@ -101,7 +102,11 @@ func decodeChange(data json.RawMessage) (Change, error) {
 	if !hasName || !hasValue || bytes.Equal(rawName, []byte("null")) {
 		return Change{}, errBadBody
 	}
-	var c Change
+	if rawExpected, ok := members["expected"]; ok {
+		if bytes.Equal(rawExpected, []byte("null")) || json.Unmarshal(rawExpected, &c.Expected) != nil {
+			return Change{}, errBadBody
+		}
+	}
 	if err := json.Unmarshal(rawName, &c.Name); err != nil {
 		return Change{}, errBadBody
 	}
@@ -360,6 +365,11 @@ func writeRefusal(w http.ResponseWriter, e *Error) {
 		apierr.Write(w, http.StatusConflict, apierr.CodeServerSettingNotEditable, "the screen can't change this setting", params)
 	case KindPinned:
 		apierr.Write(w, http.StatusConflict, apierr.CodeServerSettingPinned, "the host sets this setting", params)
+	case KindChanged:
+		if e.Current != nil {
+			params["current"] = *e.Current
+		}
+		apierr.Write(w, http.StatusConflict, apierr.CodeServerSettingChanged, "the setting changed since it was read", params)
 	case KindReceipt:
 		params["count"] = e.Count
 		apierr.Write(w, http.StatusConflict, apierr.CodeServerSettingConfirmationRequired, "the change needs a preview that was confirmed", params)

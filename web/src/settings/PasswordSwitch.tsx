@@ -20,6 +20,7 @@ import { Switch } from '../ui/Switch'
 import { useReauth } from './ComputersTab'
 import { Alert } from './parts'
 import { refusalText } from './ServerEdit'
+import { CHANGED_CODE } from './serverSettings'
 
 const SIGN_IN_AGAIN = 'reauth_sign_in_required'
 
@@ -76,6 +77,7 @@ export function PasswordSwitch({
   const reauth = useReauth()
   const [confirmDialog, confirm] = useConfirm()
   const [opened] = useState(s.value === 'true')
+  const expected = useRef(s.value)
   const [off, setOff] = useState(opened)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<Failure | null>(null)
@@ -110,7 +112,7 @@ export function PasswordSwitch({
       }
       const { password, code } = reauth.take()
       const body: ServerSettingsSave = {
-        changes: [{ name: s.name, value: String(off) }],
+        changes: [{ name: s.name, value: String(off), expected: expected.current }],
         password,
         ...(code ? { code } : {}),
       }
@@ -123,6 +125,8 @@ export function PasswordSwitch({
           list.settings.find((x) => x.name === s.name),
         )
     } catch (e) {
+      const current = e instanceof ApiError && e.code === CHANGED_CODE ? e.params?.current : undefined
+      if (typeof current === 'string') expected.current = current
       if (mine() && mounted.current) setFailure(failureOf(e))
     } finally {
       inflight.current = false

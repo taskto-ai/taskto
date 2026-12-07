@@ -88,7 +88,7 @@ test('trusted proxies are checked first, then saved with the address the check s
   await screen.findByText('Saved. It takes effect after the server restarts.')
   expect(bodies(calls)).toEqual([
     {
-      changes: [{ name: 'trusted_proxies', value: '10.0.0.0/8' }],
+      changes: [{ name: 'trusted_proxies', value: '10.0.0.0/8', expected: '' }],
       password: 'pass-one',
       confirm_address: '203.0.113.7',
     },
@@ -177,7 +177,7 @@ test('a list that trusts new addresses asks for the phrase the check names, and 
   await screen.findByText('Saved. It takes effect after the server restarts.')
   expect(bodies(calls)).toEqual([
     {
-      changes: [{ name: 'trusted_proxies', value: '10.0.0.0/8' }],
+      changes: [{ name: 'trusted_proxies', value: '10.0.0.0/8', expected: '' }],
       password: 'pass-one',
       confirm: 'trust these addresses',
       confirm_address: '203.0.113.7',
@@ -217,7 +217,11 @@ test('going back to the default checks the address of an empty list first and se
   press(row, 'Use the default after this check')
   await screen.findByText('Saved. It takes effect after the server restarts.')
   expect(bodies(calls)).toEqual([
-    { changes: [{ name: 'trusted_proxies', value: null }], password: 'pass-one', confirm_address: '198.51.100.9' },
+    {
+      changes: [{ name: 'trusted_proxies', value: null, expected: '10.0.0.0/8' }],
+      password: 'pass-one',
+      confirm_address: '198.51.100.9',
+    },
   ])
 })
 
@@ -268,7 +272,7 @@ test('editing an egress policy explains that widening reaches the private networ
   press(row, 'Save')
   await screen.findByText('Saved. It takes effect after the server restarts.')
   expect(bodies(calls)).toEqual([
-    { changes: [{ name: 'provider_egress_workspace', value: 'public' }], password: 'pass-one' },
+    { changes: [{ name: 'provider_egress_workspace', value: 'public', expected: 'any' }], password: 'pass-one' },
   ])
 })
 
@@ -304,8 +308,12 @@ test('the gallery address, key and egress are one editor and one request, and th
   expect(bodies(calls)).toEqual([
     {
       changes: [
-        { name: 'app_gallery_url', value: 'https://gallery.example.org/other.json' },
-        { name: 'app_gallery_key', value: 'RWQother' },
+        {
+          name: 'app_gallery_url',
+          value: 'https://gallery.example.org/other.json',
+          expected: 'https://gallery.example.org/catalog.json',
+        },
+        { name: 'app_gallery_key', value: 'RWQother', expected: 'RWQkey' },
       ],
       password: 'pass-one',
     },
@@ -362,9 +370,9 @@ test('turning the gallery off clears the address, the key and the egress in one 
   expect(bodies(calls)).toEqual([
     {
       changes: [
-        { name: 'app_gallery_url', value: null },
-        { name: 'app_gallery_key', value: null },
-        { name: 'app_gallery_egress', value: null },
+        { name: 'app_gallery_url', value: null, expected: 'https://gallery.example.org/catalog.json' },
+        { name: 'app_gallery_key', value: null, expected: 'RWQkey' },
+        { name: 'app_gallery_egress', value: null, expected: 'public' },
       ],
       password: 'pass-one',
     },
@@ -381,6 +389,7 @@ const okta: SSOProviderInfo = {
   client_secret: 'set',
   callback_url: 'https://tt.example.org/api/sso/okta/callback',
   active: true,
+  revision: 'rev-okta-1',
 }
 const providerList = (over: Partial<SSOProviderList> = {}): SSOProviderList => ({
   providers: [okta],
@@ -455,6 +464,7 @@ test('a provider is added with the password, and its secret leaves the screen th
     client_id: 'new-client',
     trust_email: false,
     password: 'pass-one',
+    revision: '',
     client_secret: hiddenSecret,
   })
   await act(async () => answer({ body: providerList({ providers: [added], pending_restart: true }) }))
@@ -527,6 +537,7 @@ test('changing the issuer or the client id needs the secret again, and a change 
     client_id: 'client-1',
     trust_email: false,
     password: 'pass-one',
+    revision: 'rev-okta-1',
     scopes: ['openid', 'email'],
   })
 })
@@ -560,7 +571,7 @@ test('a provider is removed only with the password, and Cancel sends nothing', a
   fireEvent.click(remove)
   await within(panel).findByText('No provider is saved on this screen.')
   expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.body)).toEqual([
-    { password: 'pass-one', code: '123456' },
+    { password: 'pass-one', revision: 'rev-okta-1', code: '123456' },
   ])
   expect(document.activeElement).toBe(within(panel).getByRole('button', { name: 'Add a provider' }))
 })
@@ -1302,4 +1313,28 @@ test('a provider that did not change since its form opened is saved after the ch
   fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
   await within(panel).findByText('Renamed')
   expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
+})
+
+test('a provider changed between the last read and the save is refused by the server, and the list shows what it is now', async () => {
+  let server = providerList()
+  const { calls, panel } = await openProviders(providerList(), {
+    [`GET ${providersRoute}`]: () => ({ body: server }),
+    [`PUT ${providersRoute}/okta`]: () => {
+      server = providerList({
+        providers: [{ ...okta, revision: 'rev-okta-2', callback_url: 'https://tt.example.org/moved' }],
+      })
+      return {
+        status: 409,
+        body: { error: 'changed', code: 'server_setting_changed', params: { setting: 'sso_providers' } },
+      }
+    },
+  })
+  await renameOkta(panel)
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  await within(panel).findByText(/Okta was changed somewhere else\. Nothing was saved/)
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => (c.body as { revision?: string }).revision)).toEqual([
+    'rev-okta-1',
+  ])
+  fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }))
+  expect(within(panel).getByText('https://tt.example.org/moved')).toBeTruthy()
 })

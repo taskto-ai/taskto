@@ -32,6 +32,7 @@ type ProviderInfo struct {
 	ClientSecret string   `json:"client_secret"`
 	CallbackURL  string   `json:"callback_url"`
 	Active       bool     `json:"active"`
+	Revision     string   `json:"revision"`
 }
 
 type ProviderList struct {
@@ -143,7 +144,7 @@ func (s *Service) providersIn(ctx context.Context, q providerReader) (ProviderLi
 	out := ProviderList{Providers: []ProviderInfo{}, PinnedBy: s.pinnedProviders(), PublicURLSet: publicURL != ""}
 	for _, r := range rows {
 		info := ProviderInfo{ID: r.ID, Name: r.Name, Issuer: r.Issuer, ClientID: r.ClientID, Scopes: r.Scopes, TrustEmail: r.TrustEmail,
-			ClientSecret: r.Secret, Active: out.PinnedBy == "" && r.Usable() && running[r.ID] == r.Revision}
+			ClientSecret: r.Secret, Active: out.PinnedBy == "" && r.Usable() && running[r.ID] == r.Revision, Revision: r.Revision}
 		if info.Scopes == nil {
 			info.Scopes = []string{}
 		}
@@ -182,9 +183,19 @@ func (s *Service) bootIssuers(rows []auth.SSORow, publicURL string) []string {
 }
 
 type providerChange struct {
-	id     string
-	remove bool
-	in     auth.SSOInput
+	id       string
+	remove   bool
+	in       auth.SSOInput
+	expected *string
+}
+
+func revisionOf(rows []auth.SSORow, id string) string {
+	for _, r := range rows {
+		if r.ID == id {
+			return r.Revision
+		}
+	}
+	return ""
 }
 
 func (s *Service) ChangeProvider(ctx context.Context, tx *sql.Tx, actor int64, c providerChange, signIn auth.SignIn) error {
@@ -206,6 +217,9 @@ func (s *Service) ChangeProvider(ctx context.Context, tx *sql.Tx, actor int64, c
 	savedRows, err := s.sso.List(ctx, tx)
 	if err != nil {
 		return err
+	}
+	if c.expected != nil && *c.expected != revisionOf(savedRows, c.id) {
+		return &Error{Setting: providersSetting, Kind: KindChanged}
 	}
 	if !c.remove && before.cfg.PublicURL == "" {
 		return &Error{Setting: "public_url", Kind: KindInvalid, Reason: ReasonPublicURL}
@@ -281,6 +295,7 @@ type providerBody struct {
 	input    auth.SSOInput
 	password string
 	code     string
+	revision *string
 }
 
 func decodeProviderBody(w http.ResponseWriter, r *http.Request, withProvider bool) (providerBody, bool) {
@@ -288,7 +303,7 @@ func decodeProviderBody(w http.ResponseWriter, r *http.Request, withProvider boo
 	if err != nil || !utf8.Valid(data) {
 		return providerBody{}, badBody(w)
 	}
-	members := []string{"password", "code"}
+	members := []string{"password", "code", "revision"}
 	if withProvider {
 		members = append(members, "name", "issuer", "client_id", "client_secret", "scopes", "trust_email")
 	}
@@ -297,7 +312,10 @@ func decodeProviderBody(w http.ResponseWriter, r *http.Request, withProvider boo
 		return providerBody{}, badBody(w)
 	}
 	var b providerBody
-	targets := map[string]any{"password": &b.password, "code": &b.code, "name": &b.input.Name, "issuer": &b.input.Issuer,
+	if raw, ok := top["revision"]; ok && bytes.Equal(raw, []byte("null")) {
+		return providerBody{}, badBody(w)
+	}
+	targets := map[string]any{"revision": &b.revision, "password": &b.password, "code": &b.code, "name": &b.input.Name, "issuer": &b.input.Issuer,
 		"client_id": &b.input.ClientID, "client_secret": &b.input.ClientSecret, "scopes": &b.input.Scopes, "trust_email": &b.input.TrustEmail}
 	for _, name := range members {
 		raw, ok := top[name]
@@ -330,7 +348,7 @@ func (s *Service) handleProviderChange(remove bool) http.HandlerFunc {
 			if err != nil {
 				return err
 			}
-			if err := s.ChangeProvider(ctx, tx, user, providerChange{id: b.input.ID, remove: remove, in: b.input}, signIn); err != nil {
+			if err := s.ChangeProvider(ctx, tx, user, providerChange{id: b.input.ID, remove: remove, in: b.input, expected: b.revision}, signIn); err != nil {
 				return err
 			}
 			list, err = s.providersIn(ctx, tx)

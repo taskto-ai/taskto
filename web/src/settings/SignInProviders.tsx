@@ -21,6 +21,7 @@ import { Switch } from '../ui/Switch'
 import { useReauth } from './ComputersTab'
 import { Alert, Loading } from './parts'
 import { refusalText } from './ServerEdit'
+import { CHANGED_CODE } from './serverSettings'
 
 type Editing = { mode: 'add' } | { mode: 'edit' | 'remove'; id: string }
 
@@ -279,8 +280,19 @@ function useProviderSend(
       const list = await api<SSOProviderList>(`${ssoProvidersPath(workspace)}/${id}`, { method, body })
       if (mine() && mounted.current) onDone(list, id)
     } catch (e) {
+      const code = e instanceof ApiError ? e.code : undefined
+      if (code === CHANGED_CODE && onList) {
+        const now = await loadProviders(workspace).catch(() => null)
+        if (now && mine()) onList(now)
+      }
       if (mine() && mounted.current)
-        setError({ code: e instanceof ApiError ? e.code : undefined, text: refusalText(e) })
+        setError({
+          code,
+          text:
+            code === CHANGED_CODE && reviewed
+              ? t('settings.server.providers.changedElsewhere', { name: reviewed.name })
+              : refusalText(e),
+        })
     } finally {
       inflight.current = false
       onBusy(false)
@@ -362,6 +374,7 @@ function ProviderForm({
       client_id: clientId.trim(),
       trust_email: trustEmail,
       password,
+      revision: reviewed?.revision ?? '',
       ...(code ? { code } : {}),
       ...(scopeList.length > 0 ? { scopes: scopeList } : {}),
       ...(sent !== '' ? { client_secret: sent } : {}),
@@ -471,7 +484,7 @@ function ProviderRemove({
     e.preventDefault()
     if (!reauth.ready) return
     const { password, code } = reauth.take()
-    void sending.send(p.id, 'DELETE', { password, ...(code ? { code } : {}) })
+    void sending.send(p.id, 'DELETE', { password, revision: p.revision, ...(code ? { code } : {}) })
   }
   return (
     <form className="server-edit server-provider-form" onSubmit={submit} noValidate>
