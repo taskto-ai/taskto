@@ -427,6 +427,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `server_setting_unknown` | 404 | The change names a setting the server doesn't have ([server settings](#patch-apiworkspacesworkspaceserver-settings)). |
 | `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
+| `server_setting_changed` | 409 | The setting, or the sign-in provider, is no longer what the request said it expected to replace: someone changed it since the screen read it. `params.setting` names it, and for a setting `params.current` is its value now, as the list shows it. Nothing was saved ([expected values](#patch-apiworkspacesworkspaceserver-settings)). |
 | `server_setting_confirmation` | 400 | A guarded change lacks the confirmation the server checks: `params.reason` is `phrase` (the fixed phrase for widening egress or trust), `address` (the address the server reads for this request under the new trusted proxies) or `chain` (a trusted proxy that sent no usable forwarded address). Nothing was saved. |
 | `server_setting_gallery_unverified` | 400 | The catalog of the app gallery a change names did not verify, so nothing was saved: `params.reason` is `fetch` (the gallery could not be read through the candidate egress policy), `signature`, `expired`, `parse` (not a valid catalog), `app` (an app or skill file is not the one the catalog pinned, or fails the checks of a bundled one), `rollback` (older than the catalog this server already trusts from the same gallery, or another one at the same sequence) or `changed` (a setting the check depended on changed while it ran; try again). |
 | `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url`, `last_provider` or `provider_sign_in` (the last four are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)). `provider_sign_in` is not a configuration a start would refuse: the session making the change, a `PATCH` of `disable_password_login` or `public_url` as well as a provider edit, didn't prove a way back in ([sso.md](sso.md#turning-passwords-off-from-the-screen)). |
@@ -6509,7 +6510,24 @@ waiting when the person lost the role changes nothing and answers `403` `operato
 `name` is a setting's `name` in the list. `value` is a string, which sets it (a secret too, which the
 server seals and never returns), or `null`, which clears the saved value so the setting goes back to
 its default. `value` must be present: leaving it out is an error, not a clear. One to 64 changes, in a body of
-at most 512 KiB. The changes are all-or-nothing and the whole combination is checked as a start checks it
+at most 512 KiB.
+
+A change may also carry `expected`, the value the screen showed for the setting when it opened the
+editor, exactly as the list's `value` writes it (`set` or `not set` for a secret; `""` for a setting
+with no fixed value):
+
+```json
+{"changes": [{"name": "storage_quota_user", "value": "20GiB", "expected": "10GiB"}]}
+```
+
+The server compares it, inside the write's own transaction, with what the list would show now, and
+when they differ refuses the whole batch with `409` `server_setting_changed`, `params.setting` and
+`params.current` (the value now), saving nothing and recording no audit event, even when the change
+would leave the value as it is. So of two saves made from the same view, only the first is written,
+and the second is told what the setting is now and can be sent again on it. `expected` is a string;
+`null` or any other type is `400 invalid_json`. A change without it is not compared. The web app sends
+it with every change it saves. The [preview](#post-apiworkspacesworkspaceserver-settingsimpact) takes
+it too and refuses the same way. The changes are all-or-nothing and the whole combination is checked as a start checks it
 (a host without a sender is refused), so a batch is how to save settings that need each other. A change that
 leaves a setting as it is (the same value, clearing what isn't saved, the same secret again) is not an
 error and records nothing.
@@ -6623,6 +6641,7 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | `403` | `operator_only` | not the operator, or not any more when the write ran |
 | `404` | `server_setting_unknown` | no such setting; the reply never repeats the name |
 | `409` | `server_setting_confirmation_required` | a shorter retention without the receipt of its preview, or with one that no longer holds (see above); `params.setting`, `params.count` |
+| `409` | `server_setting_changed` | a change's `expected` is not what the setting is now; `params.setting`, `params.current` |
 | `409` | `server_setting_not_editable` | a `bootstrap` setting, or one no release has switched on for the screen yet (`editable` is `false` in the list) |
 | `409` | `server_setting_pinned` | the host's flag, environment variable or config file sets it |
 
@@ -6712,7 +6731,7 @@ it off, has neither.
 | `400` | `current_password_required` | a change to a setting that needs the fresh-password step |
 | `403` | `operator_only` | not the operator |
 | `404` | `server_setting_unknown` | as for the `PATCH` |
-| `409` | `server_setting_not_editable`, `server_setting_pinned` | as for the `PATCH` |
+| `409` | `server_setting_not_editable`, `server_setting_pinned`, `server_setting_changed` | as for the `PATCH` |
 | `503` | `quota_unavailable` | a space couldn't be measured: it can be tried again |
 
 The measuring reads each space's usage, which the knowledge base keeps as it commits; on a server
@@ -6727,14 +6746,16 @@ operator saved ([sso.md](sso.md#providers-saved-by-the-operator)); a provider in
 ```json
 {"providers": [{"id": "authentik", "name": "Authentik", "issuer": "https://auth.example.com/application/o/taskto/",
   "client_id": "taskto", "scopes": ["openid", "email", "profile"], "trust_email": false,
-  "client_secret": "set", "callback_url": "https://taskto.example.com/api/sso/authentik/callback", "active": false}],
+  "client_secret": "set", "callback_url": "https://taskto.example.com/api/sso/authentik/callback", "active": false,
+  "revision": "…"}],
  "pinned_by": "", "public_url_set": true, "pending_restart": true, "password_only_members": 2}
 ```
 
 `password_only_members` is how many enabled people have a password and no identity at any provider that would start next (each counted once, whatever the workspaces; `0` when no provider would start). When the host names a providers file, it counts against the providers the server started with: a file the host replaced since is read only at the next start.
 
 `client_secret` is `set` or `unusable` (it can't be opened: the row was changed outside the screen, or the server's key changed),
-never the value. `active` is whether the running server offers the provider; a saved change waits for a restart, and
+never the value. `revision` is the provider's row version, a new random value at every save, which a `PUT` or `DELETE` sends
+back to say what it means to replace. `active` is whether the running server offers the provider; a saved change waits for a restart, and
 `pending_restart` says so (it also covers a removed provider, a replaced secret and a change of the public URL the callbacks are built from). `pinned_by` is `flag`, `env`, `file`
 or `host` when the host names a providers file, or sets the flag or the config line to an empty value (an empty variable is no setting): the host's file is used, the rows do nothing and
 `PUT` and `DELETE` answer `409 server_setting_pinned`.
@@ -6747,8 +6768,16 @@ password `reauth_sign_in_required` unless the session signed in with a provider 
 
 ```json
 {"name": "Authentik", "issuer": "https://auth.example.com/application/o/taskto/", "client_id": "taskto",
- "client_secret": "…", "scopes": ["openid", "email"], "trust_email": false, "password": "…"}
+ "client_secret": "…", "scopes": ["openid", "email"], "trust_email": false, "password": "…",
+ "revision": "…"}
 ```
+
+`revision` is the provider's `revision` from the list the form opened on, or `""` for a provider the form
+adds. The server compares it, in the write's transaction, with the provider's revision now (`""` when
+there is none) and, when they differ, refuses with `409 server_setting_changed` (`params.setting` is
+`sso_providers`) and saves nothing: a provider another tab changed, removed or added under the same `id`
+is not saved over. A `null` revision is `400 invalid_json`; a request without one is not compared. The
+web app sends it with every save and removal.
 
 Only these members are accepted, in a body of at most 64 KiB (`400 invalid_json` otherwise): there is no way to name a file or a variable for the secret, nor the providers file's path.
 `client_secret` is the literal secret, 1 to 1024 bytes without a line break or NUL (`400 server_setting_invalid` `secret_unusable`); it may be left out only when the provider exists, its secret opens,
@@ -6759,7 +6788,7 @@ A removal or change that would leave passwords off with no provider that opens i
 
 ### `DELETE /api/workspaces/{workspace}/server-settings/sso-providers/{id}`
 
-The same access, with the body `{"password": "…", "code": "…"}` (at most 64 KiB, `400 invalid_json` beyond it). `404 server_setting_unknown` when there is no such provider. Replies with the list.
+The same access, with the body `{"password": "…", "code": "…", "revision": "…"}` (at most 64 KiB, `400 invalid_json` beyond it; `revision` as for the `PUT`, so a provider changed since the list was read is `409 server_setting_changed` and stays). `404 server_setting_unknown` when there is no such provider. Replies with the list.
 Each saved or removed provider is one [audit event](audit.md) (`sso_provider_saved`, `sso_provider_removed`) in the write's transaction.
 
 ### `GET /api/workspaces/{workspace}/updates`

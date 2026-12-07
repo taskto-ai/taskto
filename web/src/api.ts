@@ -1426,7 +1426,7 @@ export type ServerSetting = {
 }
 export type ServerSettings = { settings: ServerSetting[] }
 export type ServerSettingsSave = {
-  changes: { name: string; value: string | null }[]
+  changes: { name: string; value: string | null; expected?: string }[]
   password?: string
   code?: string
   confirm?: string
@@ -1454,6 +1454,7 @@ export type SSOProviderInfo = {
   client_secret: string
   callback_url: string
   active: boolean
+  revision: string
 }
 export type SSOProviderList = {
   providers: SSOProviderInfo[]
@@ -1477,6 +1478,7 @@ export type SSOProviderSave = {
   trust_email: boolean
   password: string
   code?: string
+  revision?: string
 }
 
 export type ServerSettingsImpact = {

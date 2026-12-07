@@ -77,7 +77,7 @@ test('a text setting is edited, saved with one change, and the list comes from t
   typeInto(row, 'SMTP server', ' mail.example.org ')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await screen.findByText('Saved. It is in use now.')
-  expect(bodies(calls)).toEqual([{ changes: [{ name: 'smtp_host', value: 'mail.example.org' }] }])
+  expect(bodies(calls)).toEqual([{ changes: [{ name: 'smtp_host', value: 'mail.example.org', expected: '' }] }])
   expect(shown('smtp_host')).toContain('mail.example.org')
   expect(within(rowOf('smtp_host')).queryByRole('textbox')).toBeNull()
   expect(document.activeElement).toBe(within(rowOf('smtp_host')).getByRole('button', { name: /^Edit / }))
@@ -158,7 +158,7 @@ test('a choice and a switch are sent as their words', async () => {
   fireEvent.change(within(row).getByLabelText('SMTP security'), { target: { value: 'tls' } })
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(bodies(calls)).toHaveLength(1))
-  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_security', value: 'tls' }] })
+  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_security', value: 'tls', expected: 'starttls' }] })
   cleanup()
   const again = fakeFetch({
     [get]: { body: { settings: [setting({ name: 'insecure_cookies', group: 'signin', value: 'false' })] } },
@@ -170,7 +170,7 @@ test('a choice and a switch are sent as their words', async () => {
   fireEvent.click(within(row).getByRole('switch'))
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(bodies(again)).toHaveLength(1))
-  expect(bodies(again)[0]).toEqual({ changes: [{ name: 'insecure_cookies', value: 'true' }] })
+  expect(bodies(again)[0]).toEqual({ changes: [{ name: 'insecure_cookies', value: 'true', expected: 'false' }] })
 })
 
 test('"Use the default" clears a saved value and is offered only for one', async () => {
@@ -191,7 +191,7 @@ test('"Use the default" clears a saved value and is offered only for one', async
   const row = edit('smtp_from')
   fireEvent.click(within(row).getByRole('button', { name: 'Use the default' }))
   await waitFor(() => expect(bodies(calls)).toHaveLength(1))
-  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_from', value: null }] })
+  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_from', value: null, expected: 'a@example.com' }] })
 })
 
 test('a host-pinned or read-only setting gets no control and shows its source', async () => {
@@ -264,7 +264,7 @@ test('the public address asks first, and cancelling sends nothing', async () => 
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Save the address' }))
   await waitFor(() => expect(bodies(calls)).toHaveLength(1))
-  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'public_url', value: 'https://a.example' }] })
+  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'public_url', value: 'https://a.example', expected: '' }] })
 })
 
 test('clearing the public address asks too', async () => {
@@ -301,7 +301,7 @@ test('a secret is never shown or prefilled, and it is dropped from the screen th
   fireEvent.change(field, { target: { value: canary } })
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(bodies(calls)).toHaveLength(1))
-  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_password', value: canary }] })
+  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_password', value: canary, expected: 'set' }] })
   expect((within(row).getByLabelText('SMTP password') as HTMLInputElement).value).toBe('')
   await act(async () =>
     answer({
@@ -324,7 +324,7 @@ test('a saved secret is replaced or removed and the screen only ever says Set or
   const row = edit('smtp_password')
   fireEvent.click(within(row).getByRole('button', { name: 'Remove it' }))
   await screen.findByText('Saved. It is in use now.')
-  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_password', value: null }] })
+  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_password', value: null, expected: 'set' }] })
   expect(shown('smtp_password')).toBe('Not set')
   expect(document.body.innerHTML).not.toContain(canary)
 })
@@ -358,7 +358,7 @@ test('a guarded setting is saved with the password and the second-step code, and
   fireEvent.click(save)
   await within(row).findByText('The current password is wrong.')
   expect(bodies(calls)[0]).toEqual({
-    changes: [{ name: 'provider_egress_personal', value: 'public' }],
+    changes: [{ name: 'provider_egress_personal', value: 'public', expected: 'any' }],
     password: 'wrong-pass',
     code: '123456',
   })
@@ -369,7 +369,7 @@ test('a guarded setting is saved with the password and the second-step code, and
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await screen.findByText('Saved. It takes effect after the server restarts.')
   expect(bodies(calls)[1]).toEqual({
-    changes: [{ name: 'provider_egress_personal', value: 'public' }],
+    changes: [{ name: 'provider_egress_personal', value: 'public', expected: 'any' }],
     password: 'right-pass',
   })
   expect(document.body.innerHTML).not.toContain('right-pass')
@@ -387,7 +387,7 @@ test('a setting that is not guarded sends no password', async () => {
   typeInto(row, 'SMTP server', 'a.example')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(bodies(calls)).toHaveLength(1))
-  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_host', value: 'a.example' }] })
+  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_host', value: 'a.example', expected: '' }] })
 })
 
 test('a change the server says widens access asks for its typed phrase and sends it with the next save', async () => {
@@ -422,7 +422,7 @@ test('a change the server says widens access asks for its typed phrase and sends
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await screen.findByText('Saved. It takes effect after the server restarts.')
   expect(bodies(calls)[1]).toEqual({
-    changes: [{ name: 'provider_egress_workspace', value: 'any' }],
+    changes: [{ name: 'provider_egress_workspace', value: 'any', expected: 'public' }],
     password: 'pass-two',
     confirm: 'allow private network',
   })
@@ -608,7 +608,7 @@ test('a saved user with a trailing space is not rewritten when only the password
   typeInto(row, 'SMTP password', canary)
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(bodies(calls)).toHaveLength(1))
-  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_password', value: canary }] })
+  expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_password', value: canary, expected: 'set' }] })
 })
 
 test('an SMTP user and password the server ignores can be cleared together', async () => {
@@ -630,8 +630,8 @@ test('an SMTP user and password the server ignores can be cleared together', asy
   await waitFor(() => expect(bodies(calls)).toHaveLength(1))
   expect(bodies(calls)[0]).toEqual({
     changes: [
-      { name: 'smtp_username', value: null },
-      { name: 'smtp_password', value: null },
+      { name: 'smtp_username', value: null, expected: '' },
+      { name: 'smtp_password', value: null, expected: 'not set' },
     ],
   })
 })
@@ -858,8 +858,8 @@ test('the SMTP server and its sender are saved together, so a host never goes wi
   await waitFor(() => expect(bodies(calls)).toHaveLength(1))
   expect(bodies(calls)[0]).toEqual({
     changes: [
-      { name: 'smtp_host', value: 'mail.example.org' },
-      { name: 'smtp_from', value: 'a@b.example' },
+      { name: 'smtp_host', value: 'mail.example.org', expected: '' },
+      { name: 'smtp_from', value: 'a@b.example', expected: '' },
     ],
   })
 })
@@ -892,8 +892,8 @@ test('the SMTP user and password are saved together, and the password never stay
   await waitFor(() => expect(bodies(calls)).toHaveLength(1))
   expect(bodies(calls)[0]).toEqual({
     changes: [
-      { name: 'smtp_username', value: 'robot' },
-      { name: 'smtp_password', value: canary },
+      { name: 'smtp_username', value: 'robot', expected: '' },
+      { name: 'smtp_password', value: canary, expected: 'not set' },
     ],
   })
   const secret = within(row).getByLabelText('SMTP password')
@@ -944,7 +944,7 @@ test('a companion another save changed is not written back from an editor opened
   typeInto(fromRow, 'Email sender', 'c@d.example')
   fireEvent.click(within(fromRow).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(bodies(calls)).toHaveLength(2))
-  expect(bodies(calls)[1]).toEqual({ changes: [{ name: 'smtp_from', value: 'c@d.example' }] })
+  expect(bodies(calls)[1]).toEqual({ changes: [{ name: 'smtp_from', value: 'c@d.example', expected: 'a@b.example' }] })
 })
 
 test('while one save is in flight an editor that was already open cannot save or clear', async () => {
@@ -969,4 +969,38 @@ test('while one save is in flight an editor that was already open cannot save or
   fireEvent.submit(portRow.querySelector('form') as HTMLFormElement)
   expect(bodies(calls)).toHaveLength(1)
   await act(async () => answer({ body: { settings: [setting({ value: 'a.example' })] } }))
+})
+
+test('a save the server refuses because the setting moved shows the current value, keeps the draft and asks again on it', async () => {
+  let first = true
+  const calls = fakeFetch({
+    [get]: { body: { settings: [setting({ value: 'old.example', source: 'screen' })] } },
+    [patch]: () => {
+      if (first) {
+        first = false
+        return {
+          status: 409,
+          body: {
+            error: 'changed',
+            code: 'server_setting_changed',
+            params: { setting: 'smtp_host', current: 'other.example' },
+          },
+        }
+      }
+      return { body: { settings: [setting({ value: 'mine.example', source: 'screen' })] } }
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('SMTP server')
+  const row = edit('smtp_host')
+  typeInto(row, 'SMTP server', 'mine.example')
+  fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
+  await within(row).findByText(/SMTP server was changed somewhere else since you opened it and is now other\.example/)
+  expect((within(row).getByLabelText('SMTP server') as HTMLInputElement).value).toBe('mine.example')
+  fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
+  await screen.findByText('Saved. It is in use now.')
+  expect(bodies(calls)).toEqual([
+    { changes: [{ name: 'smtp_host', value: 'mine.example', expected: 'old.example' }] },
+    { changes: [{ name: 'smtp_host', value: 'mine.example', expected: 'other.example' }] },
+  ])
 })

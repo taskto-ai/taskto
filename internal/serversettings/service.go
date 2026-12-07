@@ -372,13 +372,10 @@ func (s *Service) render(rows map[string]row, st state) List {
 		case st.applied[d.Name]:
 			item.Source = SourceScreen
 		}
+		item.Value = s.shown(d, st)
 		if d.Secret {
-			item.Value, item.PendingRestart = StateNotSet, d.RestartRequired && !bytes.Equal(applied[d.Name], runningSecrets[d.Name])
-			if pin != "" || st.applied[d.Name] {
-				item.Value = StateSet
-			}
+			item.PendingRestart = d.RestartRequired && !bytes.Equal(applied[d.Name], runningSecrets[d.Name])
 		} else {
-			item.Value = effective(d, st.cfg)
 			item.PendingRestart = d.RestartRequired && effective(d, running) != item.Value
 		}
 		if sel, ok := selectors[d.Name]; ok {
@@ -387,6 +384,16 @@ func (s *Service) render(rows map[string]row, st state) List {
 		out.Settings = append(out.Settings, item)
 	}
 	return out
+}
+
+func (s *Service) shown(d Descriptor, st state) string {
+	switch {
+	case !d.Secret:
+		return effective(d, st.cfg)
+	case s.pinnedBy(d) != "" || st.applied[d.Name]:
+		return StateSet
+	}
+	return StateNotSet
 }
 
 func (s *Service) Secret(ctx context.Context, name string) (string, bool, error) {

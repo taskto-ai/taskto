@@ -58,6 +58,7 @@ const okta: SSOProviderInfo = {
   client_secret: 'set',
   callback_url: 'https://tt.example.org/api/sso/okta/callback',
   active: true,
+  revision: 'rev-okta-1',
 }
 const providerList = (over: Partial<SSOProviderList> = {}): SSOProviderList => ({
   providers: [okta],
@@ -127,7 +128,7 @@ test('turning passwords off shows how many members rely only on a password and s
   fireEvent.click(within(dialog).getByRole('button', { name: 'Turn passwords off' }))
   await screen.findByText('Saved. It takes effect after the server restarts.')
   expect(patches(calls).map((c) => c.body)).toEqual([
-    { changes: [{ name: 'disable_password_login', value: 'true' }], password: 'pass-one' },
+    { changes: [{ name: 'disable_password_login', value: 'true', expected: 'false' }], password: 'pass-one' },
   ])
 })
 
@@ -181,7 +182,7 @@ test('turning passwords back on asks for no confirmation and reads no list', asy
     ),
   ).toBe(before)
   expect(patches(calls).map((c) => c.body)).toEqual([
-    { changes: [{ name: 'disable_password_login', value: 'false' }], password: 'pass-one' },
+    { changes: [{ name: 'disable_password_login', value: 'false', expected: 'true' }], password: 'pass-one' },
   ])
 })
 
@@ -339,7 +340,7 @@ test('a passwordless operator who needs a fresh sign-in is told so and can start
   save(r)
   expect(await within(r).findByText(/A sign-in from the last five minutes is needed/)).toBeTruthy()
   expect(patches(calls).map((c) => c.body)).toEqual([
-    { changes: [{ name: 'disable_password_login', value: 'false' }], password: '' },
+    { changes: [{ name: 'disable_password_login', value: 'false', expected: 'true' }], password: '' },
   ])
   fireEvent.click(await within(r).findByRole('button', { name: 'Continue with Okta' }))
   await waitFor(() => expect(assign).toHaveBeenCalledWith('https://login.example.org/authorize?state=again'))
@@ -410,7 +411,11 @@ test('the second-step code is sent with the password', async () => {
   save(r)
   await screen.findByText('Saved. It takes effect after the server restarts.')
   expect(patches(calls).map((c) => c.body)).toEqual([
-    { changes: [{ name: 'disable_password_login', value: 'false' }], password: 'pass-one', code: '123456' },
+    {
+      changes: [{ name: 'disable_password_login', value: 'false', expected: 'true' }],
+      password: 'pass-one',
+      code: '123456',
+    },
   ])
 })
 
@@ -557,7 +562,7 @@ test('a password typed while the provider list loads is the one that is sent', a
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn passwords off' }))
   await waitFor(() => expect(patches(calls)).toHaveLength(1))
   expect(patches(calls).map((c) => c.body)).toEqual([
-    { changes: [{ name: 'disable_password_login', value: 'true' }], password: 'pass-two' },
+    { changes: [{ name: 'disable_password_login', value: 'true', expected: 'false' }], password: 'pass-two' },
   ])
 })
 
@@ -568,6 +573,36 @@ test('cancelling the confirmation keeps what was typed', async () => {
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect((screen.getByLabelText('Your password') as HTMLInputElement).value).toBe('pass-one')
+})
+
+test('a switch another tab moved is refused, says so, and the next save is made on what it is now', async () => {
+  let first = true
+  const { calls, row: r } = await open(passwordSetting({ value: 'true', source: 'screen' }), {
+    [patch]: () => {
+      if (!first) return saved({ value: 'false' })
+      first = false
+      return {
+        status: 409,
+        body: {
+          error: 'changed',
+          code: 'server_setting_changed',
+          params: { setting: 'disable_password_login', current: 'false' },
+        },
+      }
+    },
+  })
+  edit(r)
+  flip(r)
+  typePassword(r, 'pass-one')
+  save(r)
+  await within(r).findByText(/changed somewhere else since you opened it/)
+  typePassword(r, 'pass-two')
+  save(r)
+  await screen.findByText('Saved. It takes effect after the server restarts.')
+  expect(patches(calls).map((c) => c.body)).toEqual([
+    { changes: [{ name: 'disable_password_login', value: 'false', expected: 'true' }], password: 'pass-one' },
+    { changes: [{ name: 'disable_password_login', value: 'false', expected: 'false' }], password: 'pass-two' },
+  ])
 })
 
 test.each([

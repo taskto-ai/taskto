@@ -168,6 +168,8 @@ export const RAISE_ONLY: readonly string[] = ['kb_large_file_size']
 
 export const STALE_CODE = 'server_setting_confirmation_required'
 
+export const CHANGED_CODE = 'server_setting_changed'
+
 export const REAUTH_CODES: ReadonlySet<string> = new Set([
   'current_password_required',
   'wrong_password',
@@ -185,6 +187,7 @@ export const SAVE_REFUSALS = [
   'server_setting_invalid',
   'server_setting_confirmation',
   STALE_CODE,
+  CHANGED_CODE,
   'server_setting_gallery_unverified',
   'quota_unavailable',
   'operator_only',

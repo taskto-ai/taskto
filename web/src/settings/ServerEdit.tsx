@@ -28,6 +28,7 @@ import { Alert } from './parts'
 import { ImpactBody, labelOf, needsAsk, shortens } from './ServerImpact'
 import { choicesOf, firstSave, infoOf, ModelNote, ModelRows, useOptionLabel } from './ServerModels'
 import {
+  CHANGED_CODE,
   CHOICES,
   EGRESS_SETTINGS,
   GALLERY_SETTINGS,
@@ -235,6 +236,17 @@ export function SettingEditor({
     return { replaced: false }
   }
 
+  const refused = (e: unknown): Failure => {
+    const current = e instanceof ApiError ? e.params?.current : undefined
+    const failure = failureOf(e)
+    if (failure.code !== CHANGED_CODE || failure.setting === undefined || typeof current !== 'string') return failure
+    seen.current[failure.setting] = current
+    return {
+      ...failure,
+      text: t('settings.server.changedSince', { name: labelOf(t, failure.setting), value: current }),
+    }
+  }
+
   const typed = (drafts[s.name] ?? '').trim()
   const shown = proxy.check?.forClear || proxy.check?.value === typed ? proxy.check : null
   const forSave = shown && !shown.forClear ? shown : null
@@ -266,6 +278,7 @@ export function SettingEditor({
         .map((m) => ({
           name: m.name,
           value: clear ? null : m.secret ? (drafts[m.name] ?? '') : (drafts[m.name] ?? '').trim(),
+          ...(seen.current[m.name] !== undefined ? { expected: seen.current[m.name] } : {}),
         }))
       if (changes.length === 0) return
       if (changes.some((c) => c.name === 'public_url')) {
@@ -291,7 +304,7 @@ export function SettingEditor({
               body: { changes },
             })
           } catch (e) {
-            if (mine()) setFailure(failureOf(e))
+            if (mine()) setFailure(refused(e))
             return
           }
           setBusy(false)
@@ -347,7 +360,7 @@ export function SettingEditor({
             setFailure(failureOf(e))
             continue
           }
-          const next = failureOf(e)
+          const next = refused(e)
           if (next.code === 'server_setting_confirmation') {
             if (next.reason === 'phrase' && (!proxies || shown?.preview.widens)) setAskPhrase(true)
             else proxy.forget()
