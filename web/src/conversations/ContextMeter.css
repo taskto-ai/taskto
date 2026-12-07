@@ -37,10 +37,4 @@
   .ui-chat-context[data-nearly-full] .ui-chat-context-fill {
     stroke: var(--color-warning);
   }
-
-  @media (max-width: 48rem) {
-    .ui-chat-context-percent {
-      display: none;
-    }
-  }
 }

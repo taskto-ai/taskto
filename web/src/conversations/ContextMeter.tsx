@@ -120,9 +120,7 @@ export function ContextMeter({
               strokeDasharray={`${ratio * 100} 100`}
             />
           </svg>
-          <span className="ui-chat-context-percent" aria-hidden="true">
-            {percent}
-          </span>
+          <span aria-hidden="true">{percent}</span>
         </span>
       </Button>
     </Tooltip>
