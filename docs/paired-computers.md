@@ -946,7 +946,7 @@ leaves the server can still be read by whatever runs as the person, so it is bou
   `cliworker.DefaultTurnTimeout`** (30 minutes; the worker's own timeout setting does not feed it).
   The start carries the time left on the row, which the node anchors to the receipt of the request
   and uses as its own limit; the node's timer cannot extend what the server admits. Triggers refuse
-  any later change of a row except setting `ended_at` once, so `deadline_at` is written once and
+  any later change of a row except ending it once (and recording a lost start or a confirmed stop), so `deadline_at` is written once and
   never moved: not by a re-attach, not by a node's `done`, not by any code path. A token is accepted
   only while its row is open, the deadline has not passed and the token's nonce and deadline are the
   row's, read from the database on every call.
@@ -969,8 +969,9 @@ leaves the server can still be read by whatever runs as the person, so it is bou
   timeout from the node, and its body is decoded strictly; if the server is not back within the
   grace period, the node stops the turn. **So a turn with one minute left when the server restarts
   has one minute left after it.** When the **node** restarts, its relay is empty and the old
-  registration is gone with it; the server marks the row `lost` only when the computer's boot has
-  changed (below), and a replay then starts a **new execution**, a new row with a new nonce and a
+  registration is gone with it; the server marks the row `lost` only when both boots are known and different and the
+  computer is Linux (a macOS computer's restart ends the row `revoked`, see
+  the replacement rule above), and a replay then starts a **new execution**, a new row with a new nonce and a
   new token, whose deadline is the first row's. The old token is not accepted for the new row, and
   a second loss is final. Rows are kept a day after the turn ends and then swept. The tests are named
   under [Testing](#testing);
