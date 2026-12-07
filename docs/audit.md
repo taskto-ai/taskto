@@ -241,7 +241,7 @@ A number of days from 1 to 36500, or `off` to stop deleting events by age. (`off
 the events of a workspace that is deleted: they go with it.) Backups contain the log like the rest of
 the database.
 
-The server's operator can also change it on the screen, unless the host pins it, and it applies without
+The server's operator can also change it through the server settings API (the Server screen shows it read-only until its preview step ships), unless the host pins it, and it applies without
 a restart. A change that makes it **shorter** (`off` is the longest) removes events at the next sweep, so
 it is refused unless it carries the receipt of a
 [preview](api.md#post-apiworkspacesworkspaceserver-settingsimpact) of that exact change, which shows how

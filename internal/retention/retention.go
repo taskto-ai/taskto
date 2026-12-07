@@ -26,6 +26,8 @@ type Decision struct {
 	Revision int64
 }
 
+type GraceReader func(ctx context.Context, q Querier) (time.Duration, error)
+
 type Policy func(ctx context.Context, q Querier) (Decision, error)
 
 func Fixed(keep time.Duration) Policy {
@@ -42,8 +44,8 @@ func (d Decision) Cutoff(now time.Time) time.Time {
 	return at.Add(-d.Keep)
 }
 
-func (d Decision) End(ctx context.Context, q Querier) error {
-	if d.Revision == 0 {
+func (d Decision) End(ctx context.Context, q Querier, now time.Time) error {
+	if d.Revision == 0 || now.Before(d.AsOf) {
 		return nil
 	}
 	_, err := q.ExecContext(ctx, `DELETE FROM retention_transitions WHERE setting = ? AND revision = ?`, d.Setting, d.Revision)

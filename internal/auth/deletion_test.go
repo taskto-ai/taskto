@@ -15,6 +15,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/retention"
 )
 
 type purgeLog struct {
@@ -507,5 +508,26 @@ func TestAShorterGraceAppliesOnlyToDeletionsAskedForAfterIt(t *testing.T) {
 	e.svc.SetAccountDeletionGrace(0)
 	if status := decode[DeletionStatus](t, tm.owner.do(http.MethodGet, tm.deletionPath(), nil)); status.GraceDays != 14 {
 		t.Fatalf("an unset grace is %d days, want the default of 14", status.GraceDays)
+	}
+}
+
+func TestADeletionTakesItsGraceFromTheWriteItsDateIsStoredIn(t *testing.T) {
+	tm, sched := newDeletionTeam(t)
+	e := tm.e
+	e.svc.SetAccountDeletionGrace(3 * 24 * time.Hour)
+	e.svc.SetAccountDeletionGraceReader(func(context.Context, retention.Querier) (time.Duration, error) {
+		return 30 * 24 * time.Hour, nil
+	})
+	rec := tm.member.do(http.MethodPost, tm.deletionPath(), map[string]string{"password": otherPassword})
+	expect(t, rec, http.StatusAccepted)
+	if reply := decode[DeletionReply](t, rec); reply.PurgeAt != stamp(e.now.Add(30*24*time.Hour)) {
+		t.Fatalf("the deletion purges at %s, not 30 days on", reply.PurgeAt)
+	}
+	if at := sched.scheduled[tm.memberID]; !at.Equal(e.now.Add(30 * 24 * time.Hour)) {
+		t.Fatalf("the purge job was scheduled for %v", at)
+	}
+	var days string
+	if err := e.db.QueryRow(`SELECT json_extract(details, '$.purge_days') FROM audit_events WHERE action = 'account_deletion_requested' ORDER BY id DESC LIMIT 1`).Scan(&days); err != nil || days != "30" {
+		t.Fatalf("the audit event says %q days, %v", days, err)
 	}
 }

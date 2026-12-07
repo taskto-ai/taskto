@@ -99,7 +99,7 @@ func (s *Service) purgeBatch(ctx context.Context, policy retention.Policy, now t
 		}
 		if len(ids) < retentionBatch {
 			done = true
-			if err := decision.End(ctx, tx); err != nil {
+			if err := decision.End(ctx, tx, now); err != nil {
 				return err
 			}
 		}

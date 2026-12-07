@@ -770,7 +770,7 @@ it: `sso_providers` set by the host still needs a `public_url` set by the host.
 it is saved, and refused if it would stop one; a saved value that fails later (a release that
 retired an option, a host that now pins a setting it depended on) is ignored with a line in the log
 that names the setting and never its value, and the screen marks it. If the saved values together
-fail the checks, none of them is used, except the saved network restrictions that pass on their own (below).
+fail the checks, none of them is used, except the saved network restrictions and the three retentions that pass on their own (below).
 
 **Most limits apply at once, without a restart**: who may create a workspace, the push contact, the
 knowledge base's four size limits and the two storage quotas are handed to the part of the server that
@@ -797,7 +797,7 @@ server counts again when it saves and refuses a receipt for another change, anot
 changed since, or a count that has grown. A raise needs none. The first cleanup after a lowering removes
 only what was past the new value at the moment of the save, so what ages past it later waits for the next
 one; every cleanup batch reads the saved value in its own transaction, so a raise saved meanwhile stops the
-next batch. Nothing here removes more than the preview showed.
+next batch. A host that pins a finite retention is swept at its own value, never at the bound of a screen lowering saved before. A saved retention that passes on its own stays in effect when another saved value breaks the combination, so it never turns on later without its preview. A pass that stops before it reaches the saved moment (its clock earlier than the save) leaves the bound for the next one. A deletion asked for takes its grace from the write that stores its date, not from a value set after a save.
 
 **A change waits for a restart** unless the setting says otherwise. The screen marks a setting
 whose saved value is not the one the running server uses until the server starts again, and a
@@ -1171,7 +1171,7 @@ operator can cancel the deletion in Settings → Members ("Accounts waiting to b
 person can't sign in, but nothing is lost. It ends with the purge, which a server that was off at
 the time runs when it starts again. Telling people the period, and that an operator can cancel, is
 part of your own privacy notice: the web app says it where a person deletes their account. The operator
-can change the period on the server settings screen (unless the host pins it) and it applies at once,
+can change the period through the server settings API (unless the host pins it; the Server screen shows it read-only until its preview step ships) and it applies at once,
 but only to deletions asked for afterwards: an account already waiting keeps its date. A shorter period
 removes nothing now, and still asks for the preview's receipt like the other retentions
 ([below](#server-settings-screen)).
@@ -1290,8 +1290,8 @@ taskto -app-deleted-retention 30     # or TASKTO_APP_DELETED_RETENTION=30, or ap
 taskto -app-deleted-retention off    # keep deleted records for ever
 ```
 
-The setting is the server's, for every app of every workspace. The operator can change it on the
-server settings screen (unless the host pins it) without a restart; a shorter window removes records at
+The setting is the server's, for every app of every workspace. The operator can change it through the
+server settings API (unless the host pins it; the Server screen shows it read-only until its preview step ships) without a restart; a shorter window removes records at
 the next sweep, so the change needs the receipt of its preview, which counts the records it would remove
 ([server settings screen](#server-settings-screen)). A sweep runs when the server
 starts and every ten minutes, in batches of 200 records so that nobody's writes wait on it, and

@@ -6412,7 +6412,7 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `editable` | the screen can change it now: the setting is one the screen may change, and the host doesn't pin it. Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
 | `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas, the three retentions, and the email settings and the SMTP password): their `pending_restart` is never `true` |
 | `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret with `restart_required`, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing. A live secret (the SMTP password) is used at once and is never pending |
-| `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then only the saved network restrictions that pass on their own are used), or a secret's sealed value can't be opened |
+| `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then only the saved network restrictions and the three retentions that pass on their own are used), or a secret's sealed value can't be opened |
 | `guarded` | a change needs the operator's own password and, for a widening, a typed phrase ([guarded settings](#patch-apiworkspacesworkspaceserver-settings)): the screen asks for them before it saves |
 
 The web app's Settings → Server → Server settings draws this list for operators, grouped, with a
@@ -6510,8 +6510,8 @@ check is the save's own, so the service's `Update` without receipts is refused t
 The cleanup after a shorter `audit_retention` or `app_deleted_retention` is bounded by what was shown:
 the write records the moment it was saved, and the first cleanup removes only what was older than the new
 value at that moment, so what ages past it afterwards is not in it, and a restart before it ends resumes
-with the same bound. Later cleanups use the time they run. Every batch of a cleanup reads the retention
-in its own transaction, so a raise or `off` saved meanwhile stops the next batch.
+with the same bound; a pass whose own time is earlier than the save leaves the bound for the next one. A host that pins a finite retention is swept at its own value, never at a bound saved before. Later cleanups use the time they run. Every batch of a cleanup reads the retention
+in its own transaction, so a raise or `off` saved meanwhile stops the next batch. A receipt member that is `null` is `400 invalid_json`, as a missing one is. A deletion asked for reads `account_deletion_days` in the write that stores its date.
 
 The reply is `200` and the same `{"settings": [...]}` as the `GET`, as it stands in the write's own
 transaction, so a secret is `set` or `not set`, a saved value has the source `screen` and a setting that

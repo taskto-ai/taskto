@@ -35,6 +35,13 @@ func keepOrForever(d time.Duration) time.Duration {
 	return d
 }
 
+func keepOrOff(d time.Duration) time.Duration {
+	if d == forever {
+		return 0
+	}
+	return d
+}
+
 var retentionRules = []retentionRule{
 	{name: "audit_retention", unit: UnitAuditEvents, transition: true,
 		keep:  func(c config.Config) time.Duration { return keepOrForever(c.AuditRetention()) },
@@ -123,16 +130,32 @@ func (s *Service) Policy(setting string) retention.Policy {
 			rule = r
 		}
 	}
+	pinned := false
+	for _, d := range s.descs {
+		if d.Name == setting {
+			pinned = s.pinnedBy(d) != ""
+		}
+	}
 	return func(ctx context.Context, q retention.Querier) (retention.Decision, error) {
 		rows, err := s.loadRows(ctx, q)
 		if err != nil {
 			return retention.Decision{}, err
 		}
 		keep := rule.keep(s.build(rows).cfg)
-		if keep == forever {
-			return retention.Decision{Setting: setting}, nil
+		if keep == forever || pinned {
+			return retention.Decision{Setting: setting, Keep: keepOrOff(keep)}, nil
 		}
 		asOf, revision, err := retention.Pending(ctx, q, setting)
 		return retention.Decision{Setting: setting, Keep: keep, AsOf: asOf, Revision: revision}, err
+	}
+}
+
+func (s *Service) GraceReader() retention.GraceReader {
+	return func(ctx context.Context, q retention.Querier) (time.Duration, error) {
+		rows, err := s.loadRows(ctx, q)
+		if err != nil {
+			return 0, err
+		}
+		return retentionRules[2].keep(s.build(rows).cfg), nil
 	}
 }

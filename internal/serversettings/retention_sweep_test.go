@@ -169,3 +169,38 @@ func TestAPinnedRetentionIsNeverSweptByASavedRow(t *testing.T) {
 		t.Fatalf("the sweep removed %d under a saved row the host pins over, %v", n, err)
 	}
 }
+
+func TestAPassSampledBeforeTheSaveDoesNotEndTheTransitionItNeverReached(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	ctx := context.Background()
+	w.lowered(s, Set("audit_retention", "30"))
+	confirmed := savedAt.Add(-30 * day)
+	w.auditEventsAt(confirmed.Add(-time.Millisecond), 1)
+
+	if n, err := audit.Sweep(ctx, w.db, s.Policy("audit_retention"), savedAt.Add(-time.Second)); err != nil || n != 0 {
+		t.Fatalf("a pass sampled before the save removed %d, %v", n, err)
+	}
+	if w.transitions() != 1 {
+		t.Fatal("a pass that stopped short of the confirmed cutoff ended the transition")
+	}
+	if n, err := audit.Sweep(ctx, w.db, s.Policy("audit_retention"), savedAt.Add(time.Hour)); err != nil || n != 1 {
+		t.Fatalf("the pass that reached the confirmed cutoff removed %d, %v", n, err)
+	}
+	if w.transitions() != 0 {
+		t.Fatal("a pass that reached the confirmed cutoff left its transition")
+	}
+}
+
+func TestAFiniteHostPinSweepsAtItsOwnCutoffNotTheScreensOldTransition(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	w.lowered(s, Set("audit_retention", "30"))
+	later := savedAt.Add(10 * day)
+	w.auditEventsAt(later.Add(-370*day), 1)
+
+	pinned := w.production(host(t, []string{"-audit-retention", "365"}, nil))
+	if n, err := audit.Sweep(context.Background(), w.db, pinned.Policy("audit_retention"), later); err != nil || n != 1 {
+		t.Fatalf("the sweep under the host's 365 days removed %d, %v: want the event older than 365 days", n, err)
+	}
+}

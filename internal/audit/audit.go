@@ -285,7 +285,7 @@ func sweepBatch(ctx context.Context, db *sql.DB, policy retention.Policy, now ti
 	}
 	done := n < pruneBatch
 	if done {
-		if err := decision.End(ctx, tx); err != nil {
+		if err := decision.End(ctx, tx, now); err != nil {
 			return 0, false, err
 		}
 	}

@@ -176,6 +176,11 @@ func decodeReceipts(raw json.RawMessage) ([]Receipt, error) {
 		if err != nil || len(members) != 3 {
 			return nil, errBadBody
 		}
+		for _, m := range members {
+			if bytes.Equal(bytes.TrimSpace(m), []byte("null")) {
+				return nil, errBadBody
+			}
+		}
 		var r Receipt
 		if err := json.Unmarshal(e, &r); err != nil || r.Count < 0 || seen[r.Setting] {
 			return nil, errBadBody

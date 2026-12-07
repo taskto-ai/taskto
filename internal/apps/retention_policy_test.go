@@ -148,3 +148,27 @@ func TestARetentionRaisedBetweenBatchesStopsTheNextBatch(t *testing.T) {
 		t.Fatalf("%d left", left)
 	}
 }
+
+func TestAPassSampledBeforeTheSaveDoesNotEndTheTransitionItNeverReached(t *testing.T) {
+	w := newWorld(t)
+	a := w.editable(w.alice, w.shared)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	keep := 30 * day(1)
+	asOf := now.Add(-2 * day(1))
+	w.deletedAt(a.ID, asOf.Add(-keep-time.Millisecond), 1)
+	w.e.s.WithRetentionPolicy(w.storedPolicy("app_deleted_retention", keep))
+	if err := retention.Record(context.Background(), w.e.db, "app_deleted_retention", asOf); err != nil {
+		t.Fatal(err)
+	}
+	w.e.s.clock = func() time.Time { return asOf.Add(-time.Second) }
+	if n := w.purge(); n != 0 {
+		t.Fatalf("a pass sampled before the save removed %d", n)
+	}
+	if w.transitions() != 1 {
+		t.Fatal("a pass that stopped short of the confirmed cutoff ended the transition")
+	}
+	w.e.s.clock = func() time.Time { return now }
+	if n := w.purge(); n != 1 || w.transitions() != 0 {
+		t.Fatalf("the pass that reached the confirmed cutoff removed %d, %d transitions left", n, w.transitions())
+	}
+}

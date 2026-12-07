@@ -450,6 +450,18 @@ test('trusted proxies have no Edit button until the address preview is on the sc
   expect(within(rowOf('trusted_proxies')).queryByRole('button', { name: /^Edit / })).toBeNull()
 })
 
+test('a retention has no Edit button until the preview and its receipt are on the screen', async () => {
+  const names = ['audit_retention', 'app_deleted_retention', 'account_deletion_days']
+  fakeFetch({
+    [get]: { body: { settings: names.map((name) => setting({ name, group: 'limits', value: '365' })) } },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('account_deletion_days', { selector: 'code' })
+  for (const name of names) {
+    expect(within(rowOf(name)).queryByRole('button', { name: /^Edit / })).toBeNull()
+  }
+})
+
 test('an egress policy asks for its own phrase', async () => {
   fakeFetch({
     [get]: { body: { settings: [guarded] } },

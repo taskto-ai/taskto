@@ -18,6 +18,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/mail"
 	"taskto.ai/taskto/internal/ratelimit"
+	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -63,6 +64,7 @@ type Service struct {
 	setupDone atomic.Bool
 	creation  atomic.Pointer[string]
 	grace     atomic.Int64
+	graceRead atomic.Pointer[retention.GraceReader]
 
 	afterCreationCheck func()
 

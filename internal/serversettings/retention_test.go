@@ -72,8 +72,6 @@ func (w *world) wantUnchanged(was unchanged) {
 }
 
 func TestARaisedRetentionNeedsNoReceiptAndNeitherDoesTheSameOrOff(t *testing.T) {
-	w := newWorld(t)
-	s := w.production(host(t, nil, nil))
 	ctx := context.Background()
 	for name, batch := range map[string][]Change{
 		"audit raised":         {Set("audit_retention", "730")},
@@ -81,14 +79,23 @@ func TestARaisedRetentionNeedsNoReceiptAndNeitherDoesTheSameOrOff(t *testing.T) 
 		"records raised":       {Set("app_deleted_retention", "180")},
 		"records to off":       {Set("app_deleted_retention", "off")},
 		"the grace raised":     {Set("account_deletion_days", "30")},
-		"the same value again": {Set("account_deletion_days", "30")},
+		"the same value again": {Set("account_deletion_days", "14")},
 	} {
-		if err := s.Update(ctx, w.op, batch); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			s := w.production(host(t, nil, nil))
+			if err := s.Update(ctx, w.op, batch); err != nil {
+				t.Fatal(err)
+			}
+			if w.transitions() != 0 {
+				t.Fatal("a raise recorded a transition")
+			}
+		})
 	}
-	if w.transitions() != 0 {
-		t.Fatal("a raise recorded a transition")
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	if err := s.Update(ctx, w.op, []Change{Set("audit_retention", "off")}); err != nil {
+		t.Fatal(err)
 	}
 	if got := w.preview(s, Set("audit_retention", "off")); len(got.Receipts) != 0 || len(got.Removals) != 0 {
 		t.Fatalf("a retention that is already off was previewed with %+v", got)
@@ -276,24 +283,35 @@ func TestARetentionTheHostPinsIsRefusedBeforeAnyReceipt(t *testing.T) {
 	}
 }
 
-func TestARetentionRowIgnoredUntilAnotherSettingFixesTheCombinationNeedsItsReceipt(t *testing.T) {
+func TestASavedRetentionStaysInEffectWhileAnotherSavedValueBreaksTheCombination(t *testing.T) {
 	w := newWorld(t)
 	s := w.production(host(t, nil, nil))
 	ctx := context.Background()
-	w.exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('smtp_host', 'mail.example.org', 'x'), ('audit_retention', '30', 'x')`)
-	if got := find(t, s, "audit_retention"); got.Value != "365" || !got.SavedIgnored {
-		t.Fatalf("the saved row of an invalid combination is in effect: %+v", got)
+	w.lowered(s, Set("audit_retention", "30"))
+	policy := s.Policy("audit_retention")
+	keepNow := func() time.Duration {
+		d, err := policy(ctx, w.db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.Keep
+	}
+	if keepNow() != 30*day {
+		t.Fatalf("the confirmed retention isn't in effect: %v", keepNow())
+	}
+	w.exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('smtp_host', 'mail.example.org', 'x')`)
+	if got := find(t, s, "audit_retention"); got.Value != "30" || got.SavedIgnored {
+		t.Fatalf("the saved retention of a combination that fails is not in effect: %+v", got)
+	}
+	if keepNow() != 30*day {
+		t.Fatalf("the sweep fell back to the default while another saved value broke the combination: %v", keepNow())
 	}
 	fix := []Change{Set("smtp_from", "taskto@example.org")}
-	was := w.snapshot()
-	wantReceiptRefusal(t, s.Update(ctx, w.op, fix), "audit_retention", 0)
-	w.wantUnchanged(was)
-	im := w.preview(s, fix...)
-	if _, err := s.ApplyReceipts(ctx, w.op, fix, im.Receipts); err != nil {
-		t.Fatal(err)
+	if err := s.Update(ctx, w.op, fix); err != nil {
+		t.Fatalf("healing the combination changes no retention and needs no receipt: %v", err)
 	}
-	if got := find(t, s, "audit_retention"); got.Value != "30" {
-		t.Fatalf("%+v", got)
+	if keepNow() != 30*day {
+		t.Fatalf("healing the combination moved the retention: %v", keepNow())
 	}
 }
 
@@ -336,5 +354,24 @@ func TestEachKindOfRemovalIsCountedFromItsOwnTable(t *testing.T) {
 		if len(item) != 3 {
 			t.Fatalf("a removal says more than its setting, unit and count: %v", item)
 		}
+	}
+}
+
+func TestTheGraceReaderSeesASavedRowBeforeAnySubscriberRan(t *testing.T) {
+	w := newWorld(t)
+	s := w.production(host(t, nil, nil))
+	read := func() time.Duration {
+		d, err := s.GraceReader()(context.Background(), w.db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	if read() != 14*day {
+		t.Fatalf("the default grace is %v", read())
+	}
+	w.exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('account_deletion_days', '30', 'x')`)
+	if read() != 30*day {
+		t.Fatalf("the reader gave %v for a saved 30 days", read())
 	}
 }

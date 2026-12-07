@@ -13,6 +13,7 @@ import (
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/retention"
 )
 
 func (w *world) production(cfg config.Config) *Service {
@@ -258,6 +259,8 @@ func (f *fakeConsumers) SetWorkspaceCreation(m string) { f.creation = append(f.c
 func (f *fakeConsumers) SetAccountDeletionGrace(d time.Duration) {
 	f.grace = append(f.grace, d)
 }
+
+func (f *fakeConsumers) SetAccountDeletionGraceReader(retention.GraceReader) {}
 
 type quotaSink struct{ f *fakeConsumers }
 

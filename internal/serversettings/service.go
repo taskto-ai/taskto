@@ -227,7 +227,7 @@ func (s *Service) keepGuarded(failed state, rows map[string]row) state {
 		if !failed.applied[d.Name] {
 			continue
 		}
-		if !d.Guarded || d.Secret {
+		if (!d.Guarded && !d.Standalone) || d.Secret {
 			st.ignored[d.Name] = true
 			continue
 		}
