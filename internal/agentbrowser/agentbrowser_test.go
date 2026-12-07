@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -378,8 +379,7 @@ func readLine(t *testing.T, r io.Reader) string {
 func TestLiveView(t *testing.T) {
 	e := newEnv(t, newFake(), nil)
 	owner, member := e.setup()
-	srv := httptest.NewServer(e.h)
-	defer srv.Close()
+	srv := liveServer(t, e.h)
 
 	if _, err := liveView(t, srv, owner, srv.URL, nil); err == nil {
 		t.Fatal("a live view of no browser")
@@ -439,6 +439,43 @@ func TestLiveView(t *testing.T) {
 	}
 }
 
+func liveServer(t *testing.T, h http.Handler) *httptest.Server {
+	t.Helper()
+	tracker := drain.New()
+	srv := httptest.NewServer(tracker.Handler(h))
+	t.Cleanup(func() {
+		if err := tracker.Shutdown(srv.Config, 0, 5*time.Second); err != nil {
+			t.Errorf("a live view outlived the test: %v", err)
+		}
+	})
+	return srv
+}
+
+func TestLiveServerEndsTheViewsItServedAndWaitsForTheirHandlers(t *testing.T) {
+	e := newEnv(t, newFake(), nil)
+	owner, _ := e.setup()
+	var inflight atomic.Int32
+	counting := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inflight.Add(1)
+		defer inflight.Add(-1)
+		e.h.ServeHTTP(w, r)
+	})
+	var ws *websocket.Conn
+	t.Run("serving", func(t *testing.T) {
+		srv := liveServer(t, counting)
+		ws = openLive(t, srv, owner)
+		if inflight.Load() != 1 {
+			t.Fatalf("handlers in flight with the live view open: %d", inflight.Load())
+		}
+	})
+	if n := inflight.Load(); n != 0 {
+		t.Fatalf("the cleanup returned with %d live view handlers still running", n)
+	}
+	if !liveEnds(ws) {
+		t.Fatal("the cleanup left the live view open")
+	}
+}
+
 func liveEnds(ws *websocket.Conn) bool {
 	_ = ws.SetReadDeadline(time.Now().Add(5 * time.Second))
 	buf := make([]byte, 64)
@@ -470,8 +507,7 @@ func TestLiveViewEndsWithTheLogin(t *testing.T) {
 		liveRecheck = time.Hour
 		e := newEnv(t, newFake(), nil)
 		owner, member := e.setup()
-		srv := httptest.NewServer(e.h)
-		defer srv.Close()
+		srv := liveServer(t, e.h)
 		ws := openLive(t, srv, owner)
 		other := openLive(t, srv, member)
 		expect(t, owner.do(http.MethodPost, "/api/logout", nil), http.StatusNoContent)
@@ -489,8 +525,7 @@ func TestLiveViewEndsWithTheLogin(t *testing.T) {
 		liveRecheck = 20 * time.Millisecond
 		e := newEnv(t, newFake(), nil)
 		owner, _ := e.setup()
-		srv := httptest.NewServer(e.h)
-		defer srv.Close()
+		srv := liveServer(t, e.h)
 		ws := openLive(t, srv, owner)
 		if _, err := e.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, owner.id); err != nil {
 			t.Fatal(err)
@@ -507,8 +542,7 @@ func TestLiveViewEndsWhenTheMemberIsDisabled(t *testing.T) {
 	t.Cleanup(func() { liveRecheck = old })
 	e := newEnv(t, newFake(), nil)
 	owner, member := e.setup()
-	srv := httptest.NewServer(e.h)
-	defer srv.Close()
+	srv := liveServer(t, e.h)
 	ws := openLive(t, srv, member)
 	defer ws.Close()
 	other := openLive(t, srv, owner)

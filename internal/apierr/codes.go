@@ -272,6 +272,8 @@ const (
 	CodeConversationQueued             Code = "conversation_queued"
 	CodeConversationRateLimited        Code = "conversation_rate_limited"
 	CodeConversationPrivateAttachments Code = "conversation_private_attachments"
+	CodeConversationFileInvalid        Code = "conversation_file_invalid"
+	CodeConversationFilesShared        Code = "conversation_files_shared"
 	CodeConversationSharedCLI          Code = "conversation_shared_cli"
 	CodeConversationSharedTools        Code = "conversation_shared_tools"
 	CodeModelUnavailable               Code = "model_unavailable"

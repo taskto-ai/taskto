@@ -22,6 +22,7 @@ import { sameSession, sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { useAttachments } from './Attach'
 import { agentChoices } from './agentMention'
 import { ChatTranscript } from './ChatTranscript'
 import { CliPermissionsChip, CliQuestions, useCliQuestions } from './CliPermissions'
@@ -83,7 +84,7 @@ export function ConversationView({
     () =>
       api<ConversationMembers>(`${base}/members`).then(
         (r) => ({ base, members: r.members ?? [] }),
-        () => ({ base, members: [] }),
+        () => ({ base, members: [], failed: true }),
       ),
     [base],
   )
@@ -145,6 +146,12 @@ export function ConversationView({
   const readOnly = meta.data?.role !== 'owner'
   const canPost = meta.data?.role === 'owner' || meta.data?.role === 'participant'
   const unavailableComposer = unreadable && !meta.data
+  const attachments = useAttachments({
+    workspace,
+    base,
+    owner: meta.data?.role === 'owner',
+    shared: members.data?.base === base && !('failed' in members.data) ? members.data.members.length > 0 : null,
+  })
   const apps = embedApps ? liveApps(messages) : new Set<ToolUse>()
   const saved = lastSavedApp(messages, savedAfter)
   const savedKey = saved?.save
@@ -388,6 +395,7 @@ export function ConversationView({
             people={people}
             canNote={!readOnly}
             onSwitching={startRead}
+            attachments={attachments}
           >
             {(!readOnly || unavailableComposer) && providers.data && model && (
               <ModelPicker

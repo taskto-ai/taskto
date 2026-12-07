@@ -20,6 +20,7 @@ test("another account signing in on this browser finds none of the last one's un
   claimDrafts(1)
   writeState('taskto:message:/api/workspaces/1/conversations/5', 'half a thought')
   writeState('taskto:note:/api/workspaces/1/conversations/5', 'a private remark')
+  writeState('taskto:attachments:1:/api/workspaces/1/conversations/5', '[]')
   writeState('taskto:builder-start:1:private', 'an expense tracker')
   writeState('taskto:builder:1:last', '5')
   writeState('taskto:theme', 'dark')
@@ -30,6 +31,7 @@ test("another account signing in on this browser finds none of the last one's un
   claimDrafts(2)
   expect(readState('taskto:message:/api/workspaces/1/conversations/5')).toBeNull()
   expect(readState('taskto:note:/api/workspaces/1/conversations/5')).toBeNull()
+  expect(readState('taskto:attachments:1:/api/workspaces/1/conversations/5')).toBeNull()
   expect(readState('taskto:builder-start:1:private')).toBeNull()
   expect(readState('taskto:builder:1:last')).toBeNull()
   expect(readState('taskto:theme')).toBe('dark')
@@ -40,6 +42,16 @@ test('signing out forgets the drafts', () => {
   writeState('taskto:builder-pane:1:5', 'preview')
   forgetDrafts()
   expect(readState('taskto:builder-pane:1:5')).toBeNull()
+})
+
+test("signing one account out forgets that account's kept attachments and no other's", () => {
+  claimDrafts(1)
+  const mine = draftKey('attachments', '/api/workspaces/1/conversations/5') as string
+  writeState(mine, '[{"space":3,"path":"attachments/2026-12-07/a.pdf"}]')
+  writeState('taskto:attachments:2:/api/workspaces/1/conversations/5', '[]')
+  forgetDraftsOf(1)
+  expect(readState(mine)).toBeNull()
+  expect(readState('taskto:attachments:2:/api/workspaces/1/conversations/5')).toBe('[]')
 })
 
 async function tab() {

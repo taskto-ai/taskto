@@ -379,6 +379,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	liveHub := live.New(live.Config{})
 	convs.SetCapabilities(tools.Capability)
 	convs.SetSkillIndex(skillStore.Index)
+	convs.SetFileCheck(func(ctx context.Context, workspace, user int64, file conversations.FileRef) bool {
+		return kb.IsOwnPrivateFile(ctx, spaces, workspace, user, file.Space, file.Path)
+	})
 	cliAccounts.SetSkillIndex(skillStore.Index)
 	if cfg.Agent {
 		index.SetConversations(convs)

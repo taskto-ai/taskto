@@ -1,15 +1,23 @@
 import { api, type SendReply } from '../api'
 import { browserLocale } from '../i18n'
+import type { FileRef } from './attachmentFiles'
 
 export type WhenBusy = 'steer' | 'follow_up'
 
-export function sendMessage(base: string, content: string, requestId: string, whenBusy?: WhenBusy) {
+export function sendMessage(
+  base: string,
+  content: string,
+  requestId: string,
+  whenBusy?: WhenBusy,
+  attachments: FileRef[] = [],
+) {
   return api<SendReply>(`${base}/messages`, {
     method: 'POST',
     body: {
       content,
       request_id: requestId,
       browser_locale: browserLocale(),
+      ...(attachments.length > 0 ? { attachments } : {}),
       ...(whenBusy ? { when_busy: whenBusy } : {}),
     },
   })

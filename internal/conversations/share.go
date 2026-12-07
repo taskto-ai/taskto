@@ -327,7 +327,7 @@ func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conve
 				if err := json.Unmarshal(entry.Data, &input); err != nil {
 					return false, err
 				}
-				if len(input.Attached) > 0 {
+				if len(input.Attached) > 0 || len(input.Files) > 0 {
 					return true, nil
 				}
 			}
@@ -435,7 +435,7 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if attached {
-		writeError(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, "conversations with attached private transcripts cannot be shared")
+		writeError(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, "conversations with attached private transcripts or files cannot be shared")
 		return
 	}
 	if !others {
