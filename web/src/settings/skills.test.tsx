@@ -473,3 +473,34 @@ test('a switch or removal refused because the space can no longer be written rea
     vi.unstubAllGlobals()
   }
 })
+
+const GALLERY = {
+  'GET /api/workspaces/1/skill-gallery': {
+    body: { skills: [{ id: 'tidy', title: 'Tidy notes', description: 'Keeps notes short', version: '1' }] },
+  },
+  'POST /api/workspaces/1/skill-gallery/tidy/install': { status: 201, body: {} },
+}
+
+test('the gallery in Settings installs for the person or a space they write, never for the workspace', async () => {
+  const calls = world(GALLERY)
+  render(<SettingsPage me={me} workspace={admin} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Browse the gallery' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Skill gallery' })
+  const target = within(dialog).getByLabelText('Install to') as HTMLSelectElement
+  expect([...target.options].map((o) => o.textContent)).toEqual(['Me', 'Team'])
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Install' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ scope: 'user' }]))
+})
+
+test('the gallery in Workspace admin installs for the workspace, with no other place and no read of the spaces', async () => {
+  const calls = world(GALLERY)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Browse the gallery' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Skill gallery' })
+  expect(within(dialog).queryByLabelText('Install to')).toBeNull()
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Install' }))
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ scope: 'workspace' }]),
+  )
+  expect(calls.some((c) => c.path === '/api/workspaces/1/spaces')).toBe(false)
+})

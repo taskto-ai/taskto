@@ -79,7 +79,10 @@ test('without quotas the figures are shown with no bar', async () => {
   expect(screen.getByText("A member's private space has no limit.")).toBeTruthy()
 })
 
-test("a member sees their own space only, and never asks for the workspace's report", async () => {
+test.each([
+  ['a member', member],
+  ['an admin in their own Settings', admin],
+])("%s sees their own space only, and never asks for the workspace's report", async (_who, workspace) => {
   const mine: MyStorage = {
     quota: { workspace: 0, user: 10 * MB },
     space: space({
@@ -92,7 +95,7 @@ test("a member sees their own space only, and never asks for the workspace's rep
     }),
   }
   const calls = fakeFetch({ 'GET /api/workspaces/1/usage/me': { body: mine } })
-  render(<SettingsPage me={me} workspace={member} tab="storage" />)
+  render(<SettingsPage me={me} workspace={workspace} tab="storage" />)
   expect(await screen.findByText('Your private space')).toBeTruthy()
   expect(screen.getByText('4 MB of 10 MB')).toBeTruthy()
   expect(calls.map((c) => c.path)).toEqual(['/api/workspaces/1/usage/me'])

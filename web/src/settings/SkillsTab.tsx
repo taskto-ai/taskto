@@ -23,8 +23,11 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
   const admin = scope === 'workspace'
   const t = useT()
   const spaces = useLoad(
-    () => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces.filter((s) => s.kind === 'shared')),
-    [workspace],
+    () =>
+      admin
+        ? Promise.resolve([])
+        : api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces.filter((s) => s.kind === 'shared')),
+    [workspace, admin],
   )
   const [gallery, setGallery] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -105,7 +108,7 @@ function SkillGallery({
     () => api<{ skills: GallerySkill[] }>(`${ws(workspace)}/skill-gallery`).then((r) => r.skills),
     [workspace],
   )
-  const [target, setTarget] = useState('user')
+  const [target, setTarget] = useState(admin ? 'workspace' : 'user')
   const action = useAction()
   const install = async (id: string) => {
     const body = target.startsWith('space:') ? { scope: 'space', space_id: Number(target.slice(6)) } : { scope: target }
@@ -118,19 +121,20 @@ function SkillGallery({
   }
   return (
     <Dialog open dismissible={!action.busy} title={t('settings.skills.gallery.title')} onClose={onClose}>
-      <Field label={t('settings.skills.gallery.installTo')}>
-        <Select value={target} onChange={(e) => setTarget(e.target.value)}>
-          <option value="user">{t('settings.skills.gallery.me')}</option>
-          {spaces
-            .filter((s) => s.access === 'write')
-            .map((s) => (
-              <option key={s.id} value={`space:${s.id}`}>
-                {s.name}
-              </option>
-            ))}
-          {admin && <option value="workspace">{t('settings.skills.gallery.workspace')}</option>}
-        </Select>
-      </Field>
+      {!admin && (
+        <Field label={t('settings.skills.gallery.installTo')}>
+          <Select value={target} onChange={(e) => setTarget(e.target.value)}>
+            <option value="user">{t('settings.skills.gallery.me')}</option>
+            {spaces
+              .filter((s) => s.access === 'write')
+              .map((s) => (
+                <option key={s.id} value={`space:${s.id}`}>
+                  {s.name}
+                </option>
+              ))}
+          </Select>
+        </Field>
+      )}
       <Alert error={list.error ?? action.error} />
       {!list.data && !list.error && <Loading />}
       {list.data?.length === 0 && <p>{t('settings.skills.gallery.empty')}</p>}
