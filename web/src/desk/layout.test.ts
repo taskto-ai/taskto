@@ -24,6 +24,7 @@ import {
   neighbour,
   neighbourOnSide,
   openBeside,
+  openInTab,
   openTab,
   readLayout,
   type SplitNode,
@@ -59,6 +60,19 @@ test('opening a tab adds it to the group, activates it and focuses the group', (
   expect(layout.focus).toBe('gb')
   expect(paths(layout)[1]).toEqual([p('apps'), p('settings')])
   expect(focusedTab(layout)?.path).toBe(p('settings'))
+})
+
+test('opening in a tab adds a tab to the pane, or activates the tab of that pane that already has the path', () => {
+  const added = openInTab(twoPanes(), 'ga', p('settings'))
+  expect(added.reason).toBeUndefined()
+  expect(paths(added.layout)[0]).toEqual([p('home'), p('boards'), p('settings')])
+  expect(focusedTab(added.layout)?.path).toBe(p('settings'))
+  const again = openInTab(twoPanes(), 'ga', p('boards'))
+  expect(paths(again.layout)[0]).toEqual([p('home'), p('boards')])
+  expect(focusedTab(again.layout)?.id).toBe('tb')
+  const elsewhere = openInTab(twoPanes(), 'ga', p('apps'))
+  expect(paths(elsewhere.layout)[0]).toEqual([p('home'), p('boards'), p('apps')])
+  expect(openInTab(twoPanes(), 'gz', p('apps')).reason).toBe('not_found')
 })
 
 test('a group takes at most 20 tabs, and the desk 60, and a refused open leaves the layout as it was', () => {

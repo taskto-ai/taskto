@@ -2,6 +2,7 @@ import {
   type AnchorHTMLAttributes,
   createContext,
   type MouseEvent,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -10,7 +11,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { besideHandler, type Opener, useBesideAvailable } from './desk/open'
+import { besideHandler, type Opener, openTabHandler, useBesideAvailable } from './desk/open'
 import type { SideList } from './desk/side'
 import { isRoutePath } from './routePath'
 
@@ -327,6 +328,17 @@ export function useOpenBeside(): Opener {
   )
 }
 
+export function useOpenInTab(): (path: string) => void {
+  const pane = useContext(PlaceContext)?.pane
+  const go = useNavigate()
+  return useCallback(
+    (path: string) => {
+      if (!openTabHandler()?.(path, pane)) go(path)
+    },
+    [pane, go],
+  )
+}
+
 export function inAppPath(href: string, workspace: number): string | null {
   let url: URL
   try {
@@ -413,8 +425,14 @@ export function routePath(r: Route): string {
   return `/w/${r.workspace}/${r.section}${r.item ? `/${encodeURIComponent(r.item)}` : ''}`
 }
 
-export function Link({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
-  const go = useNavigate()
+export function Link({
+  href,
+  onClick,
+  open,
+  ...rest
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; open?: (href: string) => void }) {
+  const navigateHere = useNavigate()
+  const go = open ?? navigateHere
   const { beside, available } = useOpenBeside()
   const click = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e)
