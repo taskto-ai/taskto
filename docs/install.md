@@ -475,7 +475,7 @@ the payer sees a blank page), and `POST /hooks/*` once webhooks are used.
 | `smtp_egress` | `-smtp-egress`, `TASKTO_SMTP_EGRESS` | Where the connection may go: `any` (the default), `public`, or a comma-separated list of `public`, hosts, addresses and CIDR prefixes, as for [provider accounts](#where-provider-accounts-may-connect). Every connection is checked after name resolution. An internal relay on a private address needs it listed here, or `any`. |
 | `integration_egress` | `-integration-egress`, `TASKTO_INTEGRATION_EGRESS` | Where calls to [integrations](integrations.md)' providers may go: `public` (the default, and what an empty value means: every connection's address is checked after name resolution, so loopback, private, link-local and metadata addresses are refused), `any`, or a list as for [provider accounts](#where-provider-accounts-may-connect). Don't list a provider's name: a listed name is trusted wherever it resolves, which switches the address check off, and each adapter already pins its own hosts. A restricted policy ignores the environment's proxy, so a server that reaches the internet only through a mandatory proxy needs `any`. |
 | `managed_oauth_url` | `-managed-oauth-url`, `TASKTO_MANAGED_OAUTH_URL` | The `https` origin of a TaskTo managed Google sign-in broker, with no credentials, path, query or fragment, and a TCP port from 1 to 65535 if it names one. Empty, the default, means off: members connect Google Drive only through the workspace's own OAuth client, and no managed route exists. When set, members can connect through the broker ([integrations](integrations.md#managed-google-sign-in)), and the broker is called through the integration egress policy, with the credential the operator sets for it ([managed sign-in credential](api.md#managed-sign-in-credential)). A value that is not an `https` origin, or whose port is out of range, stops the server at startup. |
-| `app_gallery_url` | `-app-gallery-url`, `TASKTO_APP_GALLERY_URL` | The `https` address of a signed [app gallery](gallery.md)'s catalog (the directory that holds `catalog.json`), with no credentials, query or fragment. Empty, the default, means no gallery. There is no built-in gallery: the operator opts in. Needs `app_gallery_key`, or the server stops at startup. |
+| `app_gallery_url` | `-app-gallery-url`, `TASKTO_APP_GALLERY_URL` | The `https` address of a signed [app gallery](gallery.md)'s catalog (the directory that holds `catalog.json`), with no credentials, query or fragment, at most 2048 characters. Empty, the default, means no gallery. There is no built-in gallery: the operator opts in. Needs `app_gallery_key`, or the server stops at startup. |
 | `app_gallery_key` | `-app-gallery-key`, `TASKTO_APP_GALLERY_KEY` | The base64 Ed25519 public key (32 bytes) the catalog is signed with; two, comma-separated, while the gallery changes its key. A catalog signed by no listed key is refused and the one already stored stays. Needs `app_gallery_url`. |
 | `app_gallery_egress` | `-app-gallery-egress`, `TASKTO_APP_GALLERY_EGRESS` | Where the gallery's fetches may go: `public` (the default, and what an empty value means), `any`, or a list as for [provider accounts](#where-provider-accounts-may-connect). Redirects are never followed. Needs `app_gallery_url`. |
 | `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Settings → About, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
@@ -725,10 +725,9 @@ Every setting in the README's settings table is a flag, an environment variable 
 line. The server settings screen is where an operator sees them and, setting by setting
 as releases switch them on, changes them. **The screen, Settings → Server → Server settings, lists
 every setting; the settings the README's table marks `yes`, and the SMTP password, have an Edit button**
-(a text box, a number, a size, a choice or a switch, by the kind of setting), except trusted proxies
-and the three retentions (`audit_retention`, `app_deleted_retention`, `account_deletion_days`), which wait
-for the screen's preview of what a change would do and are shown read-only until then (the API saves them
-already, with the receipt of a preview for a shorter one), and the rest answer `server_setting_not_editable`.
+(a text box, a number, a size, a choice or a switch, by the kind of setting), except trusted proxies,
+which waits for the screen's preview of the address it would read and is shown read-only until then, and
+the rest answer `server_setting_not_editable`.
 The route that saves a value is
 [`PATCH /api/workspaces/{workspace}/server-settings`](api.md#patch-apiworkspacesworkspaceserver-settings).
 Only the server's operator (an admin of the
@@ -747,7 +746,22 @@ says, for each setting, whether the screen can change it: `yes`, `not yet`, or `
 that need each other: the SMTP server with its sender, the SMTP user with its password), and Use the
 default clears a saved value. A refusal is shown at the field, in words, and nothing is saved. A setting
 the host pins has no Edit button and says where the host sets it. A saved setting says whether it is in
-use now or after the server restarts. **The SMTP password is write-only**: the screen shows *Set* or
+use now or after the server restarts. **The limits, quotas and retentions ask first.** Saving a storage quota or a knowledge-base repository or
+unversioned-files cap asks the server's [preview](api.md#post-apiworkspacesworkspaceserver-settingsimpact)
+before it sends the save. When the new value is lower, a dialog says how many workspaces, private spaces or
+spaces it puts over it (counts only), that nothing is removed, and that a write which adds to what is over is
+refused; Cancel sends no save. A higher value, or the same, is saved at once. Saving any of the three retentions
+(`audit_retention`, `app_deleted_retention`, `account_deletion_days`) asks the preview too: a shorter one
+opens a dialog with what the next cleanup would remove, per kind and by counts only (audit events, deleted
+app records, up to; accounts already waiting for their deletion keep their date, and the new number applies only
+to deletions asked for after the save), and Shorten and save sends the preview's receipts with the save. If the
+server counts more than was shown (it refuses with `server_setting_confirmation_required`), the screen says so,
+previews again and asks again with the new numbers; nothing is saved without the confirmation of the numbers
+it shows. A longer retention, or off, is saved at once. The large-file size can only be raised on the screen, and
+says so; a lower value is refused in words. The search vector cache says it takes effect after a restart
+before it is saved.
+
+**The SMTP password is write-only**: the screen shows *Set* or
 *Not set*, never the value, never fills the box in, and forgets what was typed the moment it is sent.
 A guarded setting (the egress policies, and trusted proxies once its preview is on the screen) asks for the operator's own password, and the
 second-step code if the account has one, with the save; when the change widens access the server asks for
@@ -833,7 +847,7 @@ who, which setting and, for a setting whose values are numbers, sizes or words o
 the value before and after; for text a person types and for a secret, only that it changed.
 
 **The network group is guarded.** `trusted_proxies`, `provider_egress_workspace`,
-`provider_egress_personal` and `integration_egress` can be changed from the screen by the operator
+`provider_egress_personal`, `integration_egress` and the three `app_gallery_*` settings can be changed from the screen by the operator
 only, and each change asks for the operator's own password (and second-step code) again, checked in
 the write itself, so a left-open browser can't change them. An operator with no password (a provider-only
 account) can't change them yet; the host's flags stay the way. They apply after a restart. The host
@@ -845,8 +859,22 @@ accounts and integrations can reach the host's private network, so the server as
 the login limits, so a preview route tells the operator what address the server would read for the current request,
 and the server checks that same address again when it saves, and trusting an address the list did not
 cover needs the phrase `trust these addresses`. If a later start finds the saved values don't pass
-the checks together, the saved network restrictions that pass on their own still apply, so an unrelated
-bad value never turns provider egress back to `any`.
+the checks together, the saved network restrictions that pass on their own still apply (the gallery's three
+settings together, since each needs the others), so an unrelated bad value never turns provider egress back
+to `any`.
+
+**The app gallery is checked before it is saved.** Changing `app_gallery_url`, `app_gallery_key` or
+`app_gallery_egress` makes the server fetch the new gallery's catalog and check it as a refresh does (its
+signature, expiry, format, every app and skill file), through the egress policy being saved, after the
+password and every other check and before anything is written. A catalog that doesn't verify refuses the
+change, and the stored catalog and the running gallery stay. The server also won't go back to an older
+catalog of the same gallery: a new key, another egress policy or turning the gallery off and on again keep
+the floor the stored catalog set, and only a different gallery address may start lower. The change applies
+after a restart: until then the old gallery's apps and skills stay listed, and the first refresh after the
+restart replaces them together with the new gallery's, which must not be older than the catalog that was
+checked. A gallery that the host sets with a flag, a variable or the config file stays as the host set it,
+and a saved change the host's pins no longer allow at a start is dropped without effect. To turn the gallery
+off, clear the address, the keys and the policy together.
 
 **Single sign-on providers can be saved by the operator too**, through the API for now, as sealed rows of their own, by the same guarded
 gate ([sso.md](sso.md#providers-saved-by-the-operator)). A host that names a providers file (`sso_providers`, even
@@ -1184,7 +1212,7 @@ operator can cancel the deletion in Settings → Members ("Accounts waiting to b
 person can't sign in, but nothing is lost. It ends with the purge, which a server that was off at
 the time runs when it starts again. Telling people the period, and that an operator can cancel, is
 part of your own privacy notice: the web app says it where a person deletes their account. The operator
-can change the period through the server settings API (unless the host pins it; the Server screen shows it read-only until its preview step ships) and it applies at once,
+can change the period on the Server screen or through the server settings API (unless the host pins it) and it applies at once,
 but only to deletions asked for afterwards: an account already waiting keeps its date. A shorter period
 removes nothing now, and still asks for the preview's receipt like the other retentions
 ([below](#server-settings-screen)).
@@ -1304,9 +1332,9 @@ taskto -app-deleted-retention off    # keep deleted records for ever
 ```
 
 The setting is the server's, for every app of every workspace. The operator can change it through the
-server settings API (unless the host pins it; the Server screen shows it read-only until its preview step ships) without a restart; a shorter window removes records at
+Server screen or the server settings API (unless the host pins it) without a restart; a shorter window removes records at
 the next sweep, so the change needs the receipt of its preview, which counts the records it would remove
-([server settings screen](#server-settings-screen)). A sweep runs when the server
+(the screen shows the counts and asks, [server settings screen](#server-settings-screen)). A sweep runs when the server
 starts and every ten minutes, in batches of 200 records so that nobody's writes wait on it, and
 logs how many records it removed. What it does and doesn't touch:
 

@@ -152,11 +152,14 @@ func TestUsageIsClamped(t *testing.T) {
 	limits = append(limits, Limit{Window: "invented"}, Limit{Window: "plan", Detail: strings.Repeat("d", maxLimitText+1)})
 	g := newGuard(Claude)
 	got, err := g.Page(0, page(0, false,
-		Event{Type: EventUsage, Tokens: &Tokens{Input: -4, Output: 1 << 50}, Limits: limits},
+		Event{Type: EventUsage, Tokens: &Tokens{Input: -4, Output: 1 << 50, CacheRead: -1, CacheWrite: 1 << 60}, Limits: limits},
 		Event{Type: EventUsage, Limits: []Limit{{Window: "seven_day", UsedPercent: &under, ResetsAt: &far, WindowMinutes: -3}}},
 	))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got[0].Tokens.CacheRead != 0 || got[0].Tokens.CacheWrite != maxTokenCount {
+		t.Fatalf("cache counts = %+v", got[0].Tokens)
 	}
 	if got[0].Tokens.Input != 0 || got[0].Tokens.Output != maxTokenCount || len(got[0].Limits) != maxLimitsPerEvent || *got[0].Limits[0].UsedPercent != 100 || got[0].Limits[0].ResetsAt == nil {
 		t.Fatalf("usage = %+v", got[0])

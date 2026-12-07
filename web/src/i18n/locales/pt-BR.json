@@ -1482,6 +1482,7 @@
     "server_setting_pinned": "O host define este valor (uma opção, uma variável de ambiente ou o arquivo de configuração), então a tela não pode alterá-lo.",
     "server_setting_invalid": "Esse valor não é aceito: o servidor não iniciaria com ele. Nada foi salvo.",
     "server_setting_confirmation": "Esta alteração precisa da confirmação que a tela pede: a frase a digitar ou o endereço que o servidor leria. Nada foi salvo.",
+    "server_setting_gallery_unverified": "O catálogo da galeria não passou na verificação (não foi possível buscá-lo, a assinatura, a validade, o formato ou um app ou uma skill falhou, ou ele é mais antigo que o que este servidor já aceita dessa galeria), ou as configurações mudaram durante a verificação. Nada foi salvo.",
     "server_setting_confirmation_required": "Esta alteração encurta por quanto tempo os registros são mantidos, então precisa da prévia que a tela mostra antes. O que seria removido mudou ou a prévia está desatualizada: veja de novo. Nada foi salvo.",
     "integration_connection_not_found": "Esta conexão não existe.",
     "files_not_connected": "Conecte sua conta do Google Drive primeiro.",
@@ -3455,12 +3456,15 @@
       "save": "Salvar",
       "useDefault": "Usar o padrão",
       "clearSecret": "Remover",
+      "changedElsewhere": "{name} foi alterado em outro lugar e agora é {value}. Nada foi salvo. Veja a prévia de novo e salve se ainda quiser este valor.",
       "clearIgnoredHint": "Estas configurações de e-mail salvas são ignoradas em conjunto, então são removidas em conjunto: {names}.",
       "saved": "Salvo. Já está em uso.",
       "savedRestart": "Salvo. Vale depois que o servidor reiniciar.",
       "secretHint": "O valor salvo nunca é mostrado. Salvar o substitui.",
       "sizeHint": "Um tamanho como 512MiB ou 2GiB, ou um número de bytes.",
       "daysHint": "Um número de dias, ou off para guardar para sempre.",
+      "graceHint": "Um número de dias, de 1 a 365. Vale para exclusões pedidas depois de salvar: contas que já esperam mantêm a data.",
+      "raiseOnly": "Aqui só pode ser aumentado: um valor menor tiraria arquivos versionados do git. Só o host pode diminuí-lo.",
       "proveHint": "Esta configuração protege o servidor: confirme que é você.",
       "phraseLabel": "Frase de confirmação",
       "phraseHint": "Esta alteração amplia o acesso. Digite exatamente: {phrase}",
@@ -3468,6 +3472,29 @@
         "title": "Mudar o endereço público?",
         "body": "O endereço público está nos links dos e-mails que este servidor envia, e a entrada leva as pessoas de volta a ele. Um endereço errado quebra esses links. A mudança vale depois que o servidor reiniciar.",
         "confirm": "Salvar o endereço"
+      },
+      "impact": {
+        "stale": "O que seria removido mudou desde que você olhou. Estes são os números novos.",
+        "overTitle": "Diminuir este limite?",
+        "overConfirm": "Diminuir e salvar",
+        "overNote": "Nada é removido. O que já passa do novo valor continua, e uma gravação que aumente isso é recusada.",
+        "over": {
+          "workspaces": "Espaços de trabalho acima da nova cota: {count} de {of}.",
+          "private_spaces": "Espaços privados acima da nova cota: {count} de {of}.",
+          "spaces": "Espaços acima do novo limite: {count} de {of}."
+        },
+        "removeTitle": "Guardar os registros por menos tempo?",
+        "removeConfirm": "Encurtar e salvar",
+        "removalNote": "A próxima limpeza remove estes itens, e eles não voltam. Entra tudo o que for mais antigo que o novo valor no momento em que você salva; o que passar dele depois não entra.",
+        "accounts": "Contas que já esperam pela exclusão mantêm a data. O novo número vale para exclusões pedidas depois de salvar.",
+        "removed": {
+          "audit_events_one": "{count} evento de auditoria seria removido.",
+          "audit_events_other": "{count} eventos de auditoria seriam removidos.",
+          "audit_events_many": "{count} de eventos de auditoria seriam removidos.",
+          "app_records_one": "Até {count} registro de app excluído seria removido.",
+          "app_records_other": "Até {count} registros de app excluídos seriam removidos.",
+          "app_records_many": "Até {count} de registros de app excluídos seriam removidos."
+        }
       },
       "mailTest": {
         "needsHost": "Defina antes um servidor SMTP."
@@ -4003,6 +4030,12 @@
     "saveBeforeDelete": "Salve ou descarte suas alterações antes de excluir."
   },
   "conversations": {
+    "row": {
+      "running": "Trabalhando",
+      "unread": "Novidades",
+      "needsYou": "Precisa de você",
+      "needsYouMany": "Precisa de você ({count})"
+    },
     "archived": "Arquivadas",
     "showArchivedTitle": "Mostrar as conversas arquivadas",
     "new": "Nova",
@@ -4106,6 +4139,12 @@
       "label": "Deixar {cli} agir sem perguntar nesta conversa",
       "on": "Ele executa comandos, edita arquivos e abre páginas sem perguntar. Uma mudança vale a partir da próxima mensagem."
     },
+    "permissions": {
+      "label": "Permissões",
+      "ask": "Perguntar",
+      "allowAll": "Permitir tudo",
+      "askOption": "Perguntar antes de agir"
+    },
     "reconnect": {
       "label": "Reconectar {name}",
       "text": "{account} precisa que você entre de novo — esta conversa continua assim que você entrar.",
@@ -4114,16 +4153,27 @@
     },
     "model": {
       "label": "Modelo",
-      "cliGroup": "Workers de CLI (sua própria assinatura)",
       "unavailable": "{model} ({provider}, indisponível)",
       "cliOption": "{provider}: {model}",
-      "cliOptionNotConnected": "{provider}: {model} (não conectado)",
       "signInAgain": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Contas de CLI</link>.",
-      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Contas de CLI</link>."
+      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Contas de CLI</link>.",
+      "search": "Buscar modelos",
+      "searchPlaceholder": "Buscar modelos",
+      "context": "{size} de contexto",
+      "reasoning": "Raciocínio",
+      "notSignedIn": "Sem login",
+      "signInLink": "Entrar no {cli}",
+      "reconnectLink": "Entrar no {cli} de novo",
+      "noMatch": "Nenhum modelo corresponde à busca.",
+      "listedMark": "Do endpoint",
+      "listedMore_one": "mais {count} resultado: refine a busca para vê-lo",
+      "listedMore_many": "mais {count} resultados: refine a busca para vê-los",
+      "listedMore_other": "mais {count} resultados: refine a busca para vê-los",
+      "found_one": "{count} modelo encontrado",
+      "found_many": "{count} modelos encontrados",
+      "found_other": "{count} modelos encontrados"
     },
     "note": {
-      "toggle": "O que você está escrevendo",
-      "modeMessage": "Para o agente",
       "modeNote": "Nota",
       "placeholder": "Adicione uma nota para o registro",
       "hint": "Uma nota fica nesta conversa, mas o agente nunca a vê.",

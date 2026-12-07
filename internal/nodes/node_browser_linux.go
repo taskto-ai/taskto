@@ -47,7 +47,8 @@ type NodeOptions struct {
 	CLI      NodeCLIFactory
 	Sweep    func() error
 
-	HomeState string
+	HomeState *os.Root
+	StateRoot *os.Root
 
 	attach       func(*NodeLink)
 	watchSignals bool
@@ -102,7 +103,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		chrome, err = browser.FindChrome("", os.Getenv("PATH"))
 		chromeDetail = browser.ChromeDetail(err)
 	}
-	host := &browser.DesktopHost{State: o.State, Chrome: chrome, Display: display, Filtered: true}
+	host := &browser.DesktopHost{State: o.State, StateRoot: o.StateRoot, Chrome: chrome, Display: display, Filtered: true}
 	b, stop, err := o.Browsers(NodeBrowserSpec{Host: host, Filter: browser.FilterConfig{AllowLAN: o.AllowLAN}})
 	if err != nil {
 		_ = link.Close()

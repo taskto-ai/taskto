@@ -73,7 +73,9 @@ func TestOpenCodeWorkerApprovalAndCleanup(t *testing.T) {
 	}
 	events, _, _ := first.Events(0)
 	if !slices.ContainsFunc(events, func(e Event) bool { return e.Type == EventSession && e.Session == "ses_fixture" }) ||
-		!slices.ContainsFunc(events, func(e Event) bool { return e.Type == EventUsage && e.Tokens != nil && e.Tokens.Input == 12 }) {
+		!slices.ContainsFunc(events, func(e Event) bool {
+			return e.Type == EventUsage && e.Tokens != nil && *e.Tokens == Tokens{Input: 12, Output: 3, CacheRead: 7, CacheWrite: 4}
+		}) {
 		t.Fatalf("first turn events: %+v", events)
 	}
 	waitOpenCodeEvent(t, ctx, second, EventPermission)
@@ -222,7 +224,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":"permission","method":"session/request_perm
 IFS= read -r decision
 case "$decision" in *'"optionId":"once"'*) ;; *) exit 5 ;; esac
 printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_fixture","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}}'
-printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","usage":{"inputTokens":12,"outputTokens":3}}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","usage":{"inputTokens":12,"outputTokens":3,"cachedReadTokens":7,"cachedWriteTokens":4}}}'
 if IFS= read -r req; then exit 6; fi
 printf '%s\n' closed >> fixture.log
 `

@@ -1471,6 +1471,7 @@
     "server_setting_pinned": "The host sets this value (a flag, an environment variable or the config file), so the screen can't change it.",
     "server_setting_invalid": "That value isn't accepted: the server would not start with it. Nothing was saved.",
     "server_setting_confirmation": "This change needs the confirmation the screen asks for: the phrase to type, or the address the server would read. Nothing was saved.",
+    "server_setting_gallery_unverified": "The gallery's catalog didn't check out (it could not be fetched, its signature, expiry, format or an app or skill in it failed, or it is older than the one this server already trusts from that gallery), or the settings changed while it was checked. Nothing was saved.",
     "server_setting_confirmation_required": "This change shortens how long records are kept, so it needs the preview the screen shows first. What would be removed has changed or the preview is out of date: look at it again. Nothing was saved.",
     "integration_connection_not_found": "This connection doesn't exist.",
     "files_not_connected": "Connect your Google Drive account first.",
@@ -3432,12 +3433,15 @@
       "save": "Save",
       "useDefault": "Use the default",
       "clearSecret": "Remove it",
+      "changedElsewhere": "{name} was changed somewhere else and is now {value}. Nothing was saved. Look at the preview again and save if you still mean this value.",
       "clearIgnoredHint": "These saved email settings are ignored together, so they are removed together: {names}.",
       "saved": "Saved. It is in use now.",
       "savedRestart": "Saved. It takes effect after the server restarts.",
       "secretHint": "The saved value is never shown. Saving replaces it.",
       "sizeHint": "A size such as 512MiB or 2GiB, or a number of bytes.",
       "daysHint": "A number of days, or off to keep them for ever.",
+      "graceHint": "A number of days, from 1 to 365. It applies to deletions asked for after the save: accounts already waiting keep their date.",
+      "raiseOnly": "It can only be raised here: a lower value would move versioned files out of git. Only the host can lower it.",
       "proveHint": "This setting protects the server, so confirm it is you.",
       "phraseLabel": "Confirmation phrase",
       "phraseHint": "This change widens access. Type exactly: {phrase}",
@@ -3445,6 +3449,27 @@
         "title": "Change the public address?",
         "body": "The public address is in the links of the emails this server sends, and sign-in sends people back to it. A wrong one breaks those links. The change takes effect after the server restarts.",
         "confirm": "Save the address"
+      },
+      "impact": {
+        "stale": "What would be removed changed since you looked. These are the new numbers.",
+        "overTitle": "Lower this limit?",
+        "overConfirm": "Lower and save",
+        "overNote": "Nothing is removed. What is already over the new value stays, and a write that adds to it is refused.",
+        "over": {
+          "workspaces": "Workspaces over the new quota: {count} of {of}.",
+          "private_spaces": "Private spaces over the new quota: {count} of {of}.",
+          "spaces": "Spaces over the new limit: {count} of {of}."
+        },
+        "removeTitle": "Keep records for a shorter time?",
+        "removeConfirm": "Shorten and save",
+        "removalNote": "The next cleanup removes these, and they can't be brought back. Anything older than the new value at the moment you save is included; nothing that ages past it later is.",
+        "accounts": "Accounts already waiting for their deletion keep their date. The new number applies to deletions asked for after the save.",
+        "removed": {
+          "audit_events_one": "{count} audit event would be removed.",
+          "audit_events_other": "{count} audit events would be removed.",
+          "app_records_one": "Up to {count} deleted app record would be removed.",
+          "app_records_other": "Up to {count} deleted app records would be removed."
+        }
       },
       "mailTest": {
         "needsHost": "Set an SMTP server first."
@@ -3975,6 +4000,12 @@
     "saveBeforeDelete": "Save or discard your changes before deleting."
   },
   "conversations": {
+    "row": {
+      "running": "Working",
+      "unread": "New activity",
+      "needsYou": "Needs you",
+      "needsYouMany": "Needs you ({count})"
+    },
     "archived": "Archived",
     "showArchivedTitle": "Show archived conversations",
     "new": "New",
@@ -4078,6 +4109,12 @@
       "label": "Let {cli} act without asking in this conversation",
       "on": "It runs commands, edits files and fetches pages without asking. A change applies from the next message."
     },
+    "permissions": {
+      "label": "Permissions",
+      "ask": "Ask",
+      "allowAll": "Allow all",
+      "askOption": "Ask before acting"
+    },
     "reconnect": {
       "label": "Reconnect {name}",
       "text": "{account} needs you to sign in again — this conversation continues once you have.",
@@ -4086,16 +4123,25 @@
     },
     "model": {
       "label": "Model",
-      "cliGroup": "CLI workers (your own subscription)",
       "unavailable": "{model} ({provider}, not available)",
       "cliOption": "{provider}: {model}",
-      "cliOptionNotConnected": "{provider}: {model} (not connected)",
       "signInAgain": "{cli} needs you to sign in again: reconnect it here or in <link>Settings → CLI accounts</link>.",
-      "notConnected": "{cli} isn't connected: connect it in <link>Settings → CLI accounts</link>."
+      "notConnected": "{cli} isn't connected: connect it in <link>Settings → CLI accounts</link>.",
+      "search": "Search models",
+      "searchPlaceholder": "Search models",
+      "context": "{size} context",
+      "reasoning": "Reasoning",
+      "notSignedIn": "Not signed in",
+      "signInLink": "Sign in to {cli}",
+      "reconnectLink": "Sign in to {cli} again",
+      "noMatch": "No model matches your search.",
+      "listedMark": "From the endpoint",
+      "listedMore_one": "{count} more match: narrow your search to see it",
+      "listedMore_other": "{count} more matches: narrow your search to see them",
+      "found_one": "{count} model found",
+      "found_other": "{count} models found"
     },
     "note": {
-      "toggle": "What you are writing",
-      "modeMessage": "To the agent",
       "modeNote": "Note",
       "placeholder": "Add a note for the record",
       "hint": "A note stays in this conversation but the agent never sees it.",

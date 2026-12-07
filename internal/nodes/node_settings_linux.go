@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"unicode/utf8"
 )
 
@@ -21,8 +22,8 @@ type NodeBrowserSettings struct {
 
 var errNodeSettings = errors.New("browser.json is not valid: it holds one object with only \"chrome\" (an absolute path) and \"allow_lan\" (true or false)")
 
-func LoadNodeBrowserSettings(stateDir string) (NodeBrowserSettings, error) {
-	data, found, err := readStateFile(stateDir, nodeSettingsFile, "browser.json", nodeSettingsMaxBytes)
+func LoadNodeBrowserSettings(state *os.Root) (NodeBrowserSettings, error) {
+	data, found, err := readStateFile(state, nodeSettingsFile, "browser.json", nodeSettingsMaxBytes)
 	if err != nil || !found {
 		return NodeBrowserSettings{}, err
 	}

@@ -64,7 +64,7 @@ func (w *Worker) cliVersions() map[CLI]NodeCLI {
 }
 
 func (w *Worker) probeVersion(cli CLI, bin string) string {
-	header, err := json.Marshal(helperRequest{Op: "version", LayoutRoot: w.cfg.Layout.Root, CLI: cli, Bin: bin, Path: w.cfg.Path})
+	header, err := json.Marshal(helperRequest{Op: "version", LayoutRoot: w.cfg.Layout.Root, CLI: cli, Bin: bin, Path: w.cfg.Path, HeldBin: w.heldPrograms()})
 	if err != nil {
 		return ""
 	}
@@ -116,5 +116,10 @@ func runVersion(req helperRequest) error {
 	if err := os.Chdir(home); err != nil {
 		return err
 	}
-	return execve(req.Bin, []string{req.Bin, "--version"}, []string{"PATH=" + req.Path, "HOME=" + home})
+	prog, err := chooseProgram(req)
+	if err != nil {
+		return err
+	}
+	defer prog.close()
+	return prog.exec([]string{prog.name, "--version"}, []string{"PATH=" + req.Path, "HOME=" + home})
 }

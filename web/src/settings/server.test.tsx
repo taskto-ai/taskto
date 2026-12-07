@@ -396,7 +396,9 @@ test('every setting text the web app has in English is in Portuguese too', () =>
     typeof value === 'object' && value !== null
       ? Object.entries(value).flatMap(([k, v]) => keys(v, `${prefix}${k}.`))
       : [prefix]
-  expect(keys(read('pt-BR')).sort()).toEqual(keys(read('en')).sort())
+  const bases = (list: string[]) =>
+    [...new Set(list.map((k) => k.replace(/_(zero|one|two|few|many|other)\.$/, '.')))].sort()
+  expect(bases(keys(read('pt-BR')))).toEqual(bases(keys(read('en'))))
 })
 
 test('a refusal held while the login was replaced is never shown: the answer of the new login is', async () => {

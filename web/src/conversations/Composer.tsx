@@ -15,7 +15,6 @@ import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
-import { SegmentedControl } from '../ui/SegmentedControl'
 import { Textarea } from '../ui/Textarea'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -296,23 +295,17 @@ export function Composer({
               ))}
             </div>
           )}
-          <div className="ui-chat-box-row">
+          <div className="ui-chat-toolbar">
             {!off && canNote && (
-              <SegmentedControl
+              <IconButton
                 size="sm"
-                label={t('conversations.note.toggle')}
-                value={mode}
-                onChange={(next) => {
-                  setMode(next)
+                icon="sticky"
+                label={t('conversations.note.modeNote')}
+                aria-pressed={noting}
+                onClick={() => {
+                  setMode(noting ? 'message' : 'note')
                   pendingId.current = null
                 }}
-                options={[
-                  {
-                    value: 'message',
-                    label: t('conversations.note.modeMessage'),
-                  },
-                  { value: 'note', label: t('conversations.note.modeNote') },
-                ]}
               />
             )}
             {!noting && people.length > 0 && (
@@ -343,28 +336,29 @@ export function Composer({
               </Menu>
             )}
             {children}
-            <span className="ui-chat-box-spacer" />
-            {steering && !off && (
-              <Tooltip content={t('conversations.composer.queueTitle')}>
-                <Button size="sm" variant="ghost" disabled={busy || empty} onClick={() => send('follow_up')}>
-                  {t('conversations.composer.queue')}
-                </Button>
+            <div className="ui-chat-toolbar-end">
+              {steering && !off && (
+                <Tooltip content={t('conversations.composer.queueTitle')}>
+                  <Button size="sm" variant="ghost" disabled={busy || empty} onClick={() => send('follow_up')}>
+                    {t('conversations.composer.queue')}
+                  </Button>
+                </Tooltip>
+              )}
+              {running && (
+                <IconButton icon="stop" label={t('conversations.composer.stop')} onClick={stop} disabled={stopping} />
+              )}
+              {dictation.controls}
+              <Tooltip content={steering ? t('conversations.composer.steerTitle') : sendLabel} describes={steering}>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  icon="send"
+                  className="ui-chat-send"
+                  disabled={off || busy || empty}
+                  aria-label={sendLabel}
+                />
               </Tooltip>
-            )}
-            {running && (
-              <IconButton icon="stop" label={t('conversations.composer.stop')} onClick={stop} disabled={stopping} />
-            )}
-            {dictation.controls}
-            <Tooltip content={steering ? t('conversations.composer.steerTitle') : sendLabel} describes={steering}>
-              <Button
-                type="submit"
-                variant="primary"
-                icon="send"
-                className="ui-chat-send"
-                disabled={off || busy || empty}
-                aria-label={sendLabel}
-              />
-            </Tooltip>
+            </div>
           </div>
         </div>
       </div>

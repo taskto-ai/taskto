@@ -829,6 +829,29 @@ export type Conversation = {
   owner: ConversationsPerson
 }
 
+export type ConversationEntriesPage = {
+  entries: unknown[]
+  before?: number
+  turns: TurnMetrics[]
+}
+
+export type ConversationListItem = {
+  id: number
+  workspace_id: number
+  title: string
+  archived_at: string | null
+  created_at: string
+  updated_at: string
+  cli_permissions: string
+  origin: ConversationOrigin | null
+  role: string
+  owner: ConversationsPerson
+  running: boolean
+  pending_questions: number
+  model: ConversationsModelRef | null
+  state_unknown: boolean
+}
+
 export type ConversationMember = {
   user: ConversationsPerson
   role: string
@@ -1213,6 +1236,8 @@ export type ProvidersListedModel = {
 export type ProvidersModelChoice = {
   id: string
   name: string
+  context_window?: number
+  reasoning?: boolean
 }
 
 export type PublicFormList = {
@@ -1633,6 +1658,18 @@ export type TokenCreated = {
   expires_at: string | null
   last_used_at: string | null
   token: string
+}
+
+export type TurnMetrics = {
+  first_entry: number
+  last_entry: number
+  started_at?: string
+  ended_at?: string
+  duration_ms?: number
+  input_tokens: number
+  output_tokens: number
+  cache_read_tokens: number
+  cache_write_tokens: number
 }
 
 export type UnlockRequest = {

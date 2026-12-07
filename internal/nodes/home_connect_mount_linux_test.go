@@ -14,7 +14,7 @@ import (
 
 const otherNodeTestIdentity = "fedcba9876543210fedcba9876543210"
 
-func homeStateDir(t *testing.T, file string) string {
+func homeStateDir(t *testing.T, file string) *os.Root {
 	t.Helper()
 	dir := t.TempDir()
 	if file != "" {
@@ -22,10 +22,10 @@ func homeStateDir(t *testing.T, file string) string {
 			t.Fatal(err)
 		}
 	}
-	return dir
+	return stateRoot(t, dir)
 }
 
-func mountedOptions(state string) NodeOptions {
+func mountedOptions(state *os.Root) NodeOptions {
 	return NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, HomeState: state}
 }
 
@@ -117,7 +117,7 @@ func TestOnlyAMountedHomeConnectionAnnouncesItselfInTheHealthReply(t *testing.T)
 	if status, header := healthHeader(t, mounted, nil); status != http.StatusNotFound || header != "" {
 		t.Errorf("mounted, no identity: %d %q", status, header)
 	}
-	plain, _ := serveOptions(t, mountedOptions(""))
+	plain, _ := serveOptions(t, mountedOptions(nil))
 	if status, header := healthHeader(t, plain, pairedIdentity); status != http.StatusOK || header != "" {
 		t.Errorf("no state directory: %d %q", status, header)
 	}
@@ -165,12 +165,12 @@ func TestADamagedHomeConnectionFileMakesTheNodeRefuseToServe(t *testing.T) {
 			_ = gate.Close()
 		})
 	}
-	state := homeStateDir(t, "")
-	if err := os.WriteFile(filepath.Join(state, homeConnectionFile), []byte(`{}`), 0o644); err != nil {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, homeConnectionFile), []byte(`{}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	gate, node := tcpPair(t)
-	if err := mountedOptions(state).serve(context.Background(), node); err == nil {
+	if err := mountedOptions(stateRoot(t, dir)).serve(context.Background(), node); err == nil {
 		t.Error("a file others can read was accepted")
 	}
 	_ = gate.Close()
@@ -181,7 +181,7 @@ func TestTheHomeConnectionUsesTheIdentityTheNodeWasPairedWith(t *testing.T) {
 	if err != nil || h == nil || h.identity != nodeTestIdentity {
 		t.Fatalf("%v %v", h, err)
 	}
-	if h, err := mountedOptions("").homeConnection(); h != nil || err != nil {
+	if h, err := mountedOptions(nil).homeConnection(); h != nil || err != nil {
 		t.Errorf("no state directory: %v %v", h, err)
 	}
 }
