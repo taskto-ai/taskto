@@ -1,6 +1,7 @@
 import { api, forAccount, type Me } from './api'
+import { browserTimeZone } from './browserZone'
 
-export const browserTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+export { browserTimeZone }
 
 export function timeZones(current: string): string[] {
   const known =

@@ -1,4 +1,5 @@
 import type { Rule } from './apps/rules'
+import { browserTimeZone } from './browserZone'
 import { has, type Key, type Params, t } from './i18n'
 import { endSession, loginReplaced, sameSession, sessionUser } from './session'
 
@@ -86,16 +87,22 @@ export type RequestInit = {
   keepalive?: boolean
 }
 
+export const TIME_ZONE_HEADER = 'X-Time-Zone'
+
+const APP_DATA_ROUTE = /^\/api\/workspaces\/\d+\/spaces\/\d+\/apps\/\d+\/(?:surface|actions|offline|preview)(?:[/?]|$)/
+
 async function send(path: string, init: RequestInit) {
   const method = init.method ?? 'GET'
   const same = sameSession()
   const replaced = loginReplaced()
   const account = sessionUser()
   const named = Object.keys(init.headers ?? {}).find((h) => h.toLowerCase() === EXPECTED_USER_HEADER.toLowerCase())
-  const extra =
+  const identified =
     account !== null && method !== 'GET' && method !== 'HEAD' && named === undefined
       ? { ...init.headers, ...forAccount(account) }
       : (init.headers ?? {})
+  const zone = APP_DATA_ROUTE.test(path) ? browserTimeZone() : ''
+  const extra = zone === '' ? identified : { ...identified, [TIME_ZONE_HEADER]: zone }
   const res = await fetch(path, {
     method,
     ...(init.signal ? { signal: init.signal } : {}),
@@ -236,6 +243,13 @@ export type Conversation = {
   origin: { kind: 'app' | 'routine'; space_id?: number; app_id?: number; routine_id?: number } | null
   role: 'owner' | 'viewer' | 'participant'
   owner: { id: number; name: string }
+}
+
+export type ConversationListItem = Conversation & {
+  running: boolean
+  pending_questions: number
+  model: ModelRef | null
+  state_unknown: boolean
 }
 
 export type ConversationMember = {
@@ -1387,6 +1401,8 @@ export type ServerSettingsSave = {
   password?: string
   code?: string
   confirm?: string
+  confirm_address?: string
+  receipts?: SettingsReceipt[]
 }
 export type MailTestResult = { sent_to: string }
 export type ServerSettingsProxyPreview = {
@@ -1415,16 +1431,32 @@ export type SSOProviderList = {
   pinned_by: string
   public_url_set: boolean
   pending_restart: boolean
+  password_only_members: number
 }
 
 export const serverSettingsPath = (workspace: number) => `${ws(workspace)}/server-settings`
 export const serverSettingsImpactPath = (workspace: number) => `${serverSettingsPath(workspace)}/impact`
+export const proxyPreviewPath = (workspace: number) => `${serverSettingsPath(workspace)}/preview/trusted-proxies`
+export const ssoProvidersPath = (workspace: number) => `${serverSettingsPath(workspace)}/sso-providers`
+
+export type SSOProviderSave = {
+  name: string
+  issuer: string
+  client_id: string
+  client_secret?: string
+  scopes?: string[]
+  trust_email: boolean
+  password: string
+  code?: string
+}
 
 export type ServerSettingsImpact = {
   settings: { name: string; value: string }[]
   over: { setting: string; unit: 'workspaces' | 'private_spaces' | 'spaces'; count: number; of: number }[]
-  receipts: { setting: string; count: number; receipt: string }[]
+  receipts: SettingsReceipt[]
+  removals: { setting: string; unit: 'audit_events' | 'app_records' | 'accounts'; count: number }[]
 }
+export type SettingsReceipt = { setting: string; count: number; receipt: string }
 
 export type CLIWorkerStatus = {
   mode: string
@@ -1558,6 +1590,7 @@ export type BrowserState = {
   routed?: boolean
   tabs?: BrowserTab[]
   reason?: string
+  detail?: string
 }
 export type BrowserLocation = {
   kind: string

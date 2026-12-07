@@ -118,6 +118,8 @@ type request struct {
 	confirm        string
 	confirmAddress string
 	hasProof       bool
+	receipts       []Receipt
+	hasReceipts    bool
 }
 
 func decodeRequest(w http.ResponseWriter, r *http.Request) (request, bool) {
@@ -125,7 +127,7 @@ func decodeRequest(w http.ResponseWriter, r *http.Request) (request, bool) {
 	if err != nil || !utf8.Valid(data) {
 		return request{}, badBody(w)
 	}
-	top, err := exactObject(data, "changes", "password", "code", "confirm", "confirm_address")
+	top, err := exactObject(data, "changes", "password", "code", "confirm", "confirm_address", "receipts")
 	if err != nil {
 		return request{}, badBody(w)
 	}
@@ -144,6 +146,13 @@ func decodeRequest(w http.ResponseWriter, r *http.Request) (request, bool) {
 			return request{}, badBody(w)
 		}
 	}
+	if raw, ok := top["receipts"]; ok {
+		req.hasReceipts = true
+		var err error
+		if req.receipts, err = decodeReceipts(raw); err != nil {
+			return request{}, badBody(w)
+		}
+	}
 	req.changes = make([]Change, 0, len(entries))
 	for _, e := range entries {
 		c, err := decodeChange(e)
@@ -153,6 +162,33 @@ func decodeRequest(w http.ResponseWriter, r *http.Request) (request, bool) {
 		req.changes = append(req.changes, c)
 	}
 	return req, true
+}
+
+func decodeReceipts(raw json.RawMessage) ([]Receipt, error) {
+	var entries []json.RawMessage
+	if err := json.Unmarshal(raw, &entries); err != nil || entries == nil || len(entries) > maxChanges {
+		return nil, errBadBody
+	}
+	seen := map[string]bool{}
+	out := make([]Receipt, 0, len(entries))
+	for _, e := range entries {
+		members, err := exactObject(e, "setting", "count", "receipt")
+		if err != nil || len(members) != 3 {
+			return nil, errBadBody
+		}
+		for _, m := range members {
+			if bytes.Equal(bytes.TrimSpace(m), []byte("null")) {
+				return nil, errBadBody
+			}
+		}
+		var r Receipt
+		if err := json.Unmarshal(e, &r); err != nil || r.Count < 0 || seen[r.Setting] {
+			return nil, errBadBody
+		}
+		seen[r.Setting] = true
+		out = append(out, r)
+	}
+	return out, nil
 }
 
 func badBody(w http.ResponseWriter) bool {
@@ -172,7 +208,7 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !guarded {
-		list, err := s.Apply(r.Context(), u.ID, req.changes)
+		list, err := s.ApplyReceipts(r.Context(), u.ID, req.changes, req.receipts)
 		if err != nil {
 			writeFailure(w, r, err)
 			return
@@ -180,25 +216,58 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 		writeList(w, list)
 		return
 	}
-	select {
-	case s.apply <- struct{}{}:
-		defer func() { <-s.apply }()
-	case <-r.Context().Done():
+	if !s.take(r.Context()) {
 		return
 	}
-	var list List
-	var finish func()
-	proof := Proof{Confirm: req.confirm, ConfirmAddress: req.confirmAddress, Request: r}
-	done, err := s.accounts.Reauthenticate(w, r, req.password, req.code, func(ctx context.Context, tx *sql.Tx, user int64) (err error) {
-		list, finish, err = s.ApplyProven(ctx, tx, user, req.changes, proof)
-		return err
-	})
-	switch {
-	case err != nil:
-		writeFailure(w, r, err)
-	case done:
-		finish()
-		writeList(w, list)
+	held := true
+	defer func() {
+		if held {
+			<-s.apply
+		}
+	}()
+	proof := Proof{Confirm: req.confirm, ConfirmAddress: req.confirmAddress, Request: r, Receipts: req.receipts}
+	for {
+		var list List
+		var finish func()
+		done, err := s.accounts.ReauthenticateOrSignIn(w, r, req.password, req.code, func(ctx context.Context, tx *sql.Tx, user int64) (err error) {
+			if proof.SignIn, err = s.accounts.SessionSignIn(ctx, tx, r, user); err != nil {
+				return err
+			}
+			list, finish, err = s.ApplyProven(ctx, tx, user, req.changes, proof)
+			return err
+		})
+		var need *needsProbe
+		if errors.As(err, &need) && proof.Probed == nil {
+			<-s.apply
+			held = false
+			probed, err := s.probeGallery(r.Context(), need.cfg)
+			if err != nil {
+				writeFailure(w, r, err)
+				return
+			}
+			if held = s.take(r.Context()); !held {
+				return
+			}
+			proof.Probed = probed
+			continue
+		}
+		switch {
+		case err != nil:
+			writeFailure(w, r, err)
+		case done:
+			finish()
+			writeList(w, list)
+		}
+		return
+	}
+}
+
+func (s *Service) take(ctx context.Context) bool {
+	select {
+	case s.apply <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
 	}
 }
 
@@ -249,7 +318,7 @@ func (s *Service) handleImpact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if req.hasProof {
+	if req.hasProof || req.hasReceipts {
 		badBody(w)
 		return
 	}
@@ -291,11 +360,17 @@ func writeRefusal(w http.ResponseWriter, e *Error) {
 		apierr.Write(w, http.StatusConflict, apierr.CodeServerSettingNotEditable, "the screen can't change this setting", params)
 	case KindPinned:
 		apierr.Write(w, http.StatusConflict, apierr.CodeServerSettingPinned, "the host sets this setting", params)
+	case KindReceipt:
+		params["count"] = e.Count
+		apierr.Write(w, http.StatusConflict, apierr.CodeServerSettingConfirmationRequired, "the change needs a preview that was confirmed", params)
 	case KindProof:
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeCurrentPasswordRequired, "the current password is required")
 	case KindConfirm:
 		params["reason"] = string(e.Reason)
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeServerSettingConfirmation, "the change needs the confirmation the screen asks for", params)
+	case KindGallery:
+		params["reason"] = string(e.Reason)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeServerSettingGalleryUnverified, "the gallery's catalog didn't verify", params)
 	default:
 		params["reason"] = string(e.Reason)
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeServerSettingInvalid, "the value isn't accepted", params)

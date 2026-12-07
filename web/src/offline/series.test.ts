@@ -1,9 +1,14 @@
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import fixture from '../../../internal/apps/testdata/series.json'
 import { viewOf } from './local'
 import type { Download } from './store'
 
-afterEach(() => vi.useRealTimers())
+beforeEach(() => vi.stubEnv('TZ', 'UTC'))
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllEnvs()
+})
 
 test('offline series match the shared server fixture', () => {
   vi.useFakeTimers()

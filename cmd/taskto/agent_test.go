@@ -23,6 +23,7 @@ import (
 	"taskto.ai/taskto/internal/cliworker/clitest"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/privcheck"
 )
 
@@ -130,7 +131,7 @@ func startRun(t *testing.T, cfg config.Config) (addr string, stop func() error) 
 	case err := <-done:
 		cancel()
 		t.Fatalf("run returned before listening: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(loadWait):
 		cancel()
 		t.Fatal("run didn't start listening")
 	}
@@ -270,7 +271,7 @@ func TestRunFailsFastWithoutTheAgentRuntime(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("run = %v, want an error containing %q", err, tt.wantErr)
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(loadWait):
 				t.Fatal("run didn't fail fast")
 			}
 		})
@@ -349,7 +350,7 @@ func TestPendingPurgeStepsDoNotHoldUpTheServersStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Migrate(context.Background(), sqlDB); err != nil {
+	if _, err := dbtest.Migrate(context.Background(), sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlDB.Exec(`INSERT INTO purge_cleanups (user_id, kind, target) VALUES (7, 'agent_conversation', '101')`); err != nil {

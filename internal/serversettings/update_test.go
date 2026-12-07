@@ -152,7 +152,7 @@ func TestEachChangeIsOneAuditEventInTheSetupWorkspaceAndOnlyClosedValuesAreRecor
 	s := w.service(host(t, nil, nil), "push_contact", "test_secret", "audit_retention")
 	ctx := context.Background()
 	contact := "https://example.org/?" + strings.Repeat("&", 220)
-	if err := s.Update(ctx, w.op, []Change{Set("push_contact", contact), Set("test_secret", "hunter-two"), Set("audit_retention", "30")}); err != nil {
+	if err := s.Update(ctx, w.op, []Change{Set("push_contact", contact), Set("test_secret", "hunter-two"), Set("audit_retention", "730")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Update(ctx, w.op, []Change{Set("push_contact", contact)}); err != nil {
@@ -187,7 +187,7 @@ func TestEachChangeIsOneAuditEventInTheSetupWorkspaceAndOnlyClosedValuesAreRecor
 			t.Fatalf("the event is for workspace %d by %d about %s %d, want the setup workspace %d by the operator", workspace, actor, targetType, target, w.setup)
 		}
 	}
-	if got := details["audit_retention"][0]; got["from"] != "365" || got["to"] != "30" || got["sealed"] != false || len(got) != 4 {
+	if got := details["audit_retention"][0]; got["from"] != "365" || got["to"] != "730" || got["sealed"] != false || len(got) != 4 {
 		t.Fatalf("a closed setting's event: %v", got)
 	}
 	for _, got := range details["push_contact"] {

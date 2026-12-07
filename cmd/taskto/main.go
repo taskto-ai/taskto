@@ -37,6 +37,7 @@ import (
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/drain"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/hostmetrics"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
@@ -227,7 +228,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	auditDone := make(chan struct{})
 	go func() {
 		defer close(auditDone)
-		audit.Retain(auditCtx, sqlDB, cfg.AuditRetention(), time.Hour)
+		audit.Retain(auditCtx, sqlDB, settings.Policy("audit_retention"), time.Hour)
 	}()
 	defer func() {
 		stopAudit()
@@ -286,12 +287,12 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	hostSampler := hostmetrics.New(hostmetrics.Options{Dir: cfg.DataDir})
 	stopHostMetrics := hostSampler.Start(ctx)
 	defer stopHostMetrics()
-	gallerySvc, stopGallery, err := startGallery(ctx, cfg, sqlDB)
+	gallerySvc, stopGallery, err := startGallery(ctx, cfg, sqlDB, gallery.NewClient)
 	if err != nil {
 		return err
 	}
 	defer stopGallery()
-	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb}.WithIntegrations(integrationSvc)).WithDeletedRetention(cfg.AppDeletedRetention()).WithGallery(gallerySvc)
+	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb}.WithIntegrations(integrationSvc)).WithRetentionPolicy(settings.Policy("app_deleted_retention")).WithGallery(gallerySvc)
 	integrationSvc.UseRecords(appSvc)
 	integrationSvc.UseMessages(appSvc, appSvc)
 	if err := appSvc.EnableReminders(scheduler); err != nil {
@@ -462,11 +463,17 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer stopIntegrationMessages()
 	var accounts *auth.Service
 	var whiteboards *whiteboard.Service
+	dictationSvc := dictationService(cfg, sqlDB, key, kb)
+	speechSvc := speechService(cfg, sqlDB, key, convs)
+	liveConsumers := serversettings.Consumers{Dictation: dictationSvc, Speech: speechSvc}
+	settings.ResumeSaved(ctx, liveConsumers)
 	handler, err := server.New(version, sqlDB, server.Options{
 		AccountsReady: func(svc *auth.Service) {
 			accounts = svc
 			svc.SetDeletionScheduler(deletions)
-			settings.BindLive(serversettings.Consumers{Knowledge: kb, Quota: quotas, Notifications: notifier, Accounts: svc})
+			consumers := liveConsumers
+			consumers.Knowledge, consumers.Quota, consumers.Notifications, consumers.Accounts, consumers.Grace = kb, quotas, notifier, svc, svc
+			settings.BindLive(consumers)
 		},
 		Notifications:     notifier,
 		Routines:          routineSvc,
@@ -482,8 +489,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		CLIAccounts:       cliAccounts,
 		Browser:           browsers,
 		Nodes:             pairedComputers,
-		Dictation:         dictationService(cfg, sqlDB, key, kb),
-		Speech:            speechService(cfg, sqlDB, key, convs),
+		Dictation:         dictationSvc,
+		Speech:            speechSvc,
 		Integrations:      integrationSvc,
 		ManagedCredential: managedCredential,
 		ServerSettings:    settings,
@@ -638,8 +645,9 @@ func providerAPI(store *providers.Store, feed *providers.Feed, e providers.Egres
 
 func speechService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, replies speech.Replies) *speech.Service {
 	c := speech.Config{DB: sqlDB, Key: key, Egress: egressOf(cfg).Workspace, Replies: replies}
+	c.NewLocal = func(string) (speech.Engine, error) { return speech.NewLocal(cfg.SpeechCacheDir(), c.Egress), nil }
 	if cfg.LocalSpeech() != "off" {
-		c.Local = speech.NewLocal(cfg.SpeechCacheDir(), c.Egress)
+		c.Local, _ = c.NewLocal(cfg.LocalSpeech())
 	}
 	return speech.New(c)
 }
@@ -649,8 +657,9 @@ func dictationService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, kb *
 		DB: sqlDB, Key: key, Docs: kb, Egress: egressOf(cfg).Workspace,
 		Addons: dictation.DetectAddons(cfg.AddonsDirectory()), Scratch: cfg.DictationCacheDir(),
 	}
+	c.NewLocal = func(model string) (dictation.Local, error) { return dictation.NewLocal(model, cfg.DictationCacheDir()) }
 	if model := cfg.LocalDictation(); model != "off" {
-		local, err := dictation.NewLocal(model, cfg.DictationCacheDir())
+		local, err := c.NewLocal(model)
 		if err != nil {
 			slog.Error("dictation: no local speech model", "err", err)
 		} else {

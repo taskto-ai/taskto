@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 func TestASaveByIDAnswersWithTheRowItsOwnUpdateWrote(t *testing.T) {
@@ -25,7 +26,7 @@ func TestASaveByIDAnswersWithTheRowItsOwnUpdateWrote(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{

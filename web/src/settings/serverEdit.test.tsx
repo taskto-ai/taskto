@@ -12,6 +12,7 @@ import { ServerTab } from './ServerTab'
 import {
   CHOICES,
   CONFIRMATION_REASONS,
+  GALLERY_REASONS,
   INVALID_REASONS,
   REAUTH_CODES,
   SAVE_REFUSALS,
@@ -113,7 +114,7 @@ test('the kind of each setting picks the control: number, size, choice, switch, 
           setting({ name: 'smtp_port', value: '587' }),
           setting({ name: 'storage_quota_workspace', group: 'limits' }),
           setting({ name: 'smtp_security', value: 'starttls' }),
-          setting({ name: 'disable_password_login', group: 'signin', value: 'false' }),
+          setting({ name: 'insecure_cookies', group: 'signin', value: 'false' }),
           setting({ name: 'push_contact', group: 'limits', value: 'https://a.example' }),
         ],
       },
@@ -132,7 +133,7 @@ test('the kind of each setting picks the control: number, size, choice, switch, 
   const security = within(edit('smtp_security')).getByLabelText('SMTP security') as HTMLSelectElement
   expect(security.tagName).toBe('SELECT')
   expect([...security.options].map((o) => o.value)).toEqual(['starttls', 'tls', 'none'])
-  const switchBox = within(edit('disable_password_login')).getByRole('switch') as HTMLInputElement
+  const switchBox = within(edit('insecure_cookies')).getByRole('switch') as HTMLInputElement
   expect(switchBox.checked).toBe(false)
   const text = within(edit('push_contact')).getByLabelText('Push contact') as HTMLInputElement
   expect(text.type).toBe('text')
@@ -145,7 +146,7 @@ test('a choice and a switch are sent as their words', async () => {
       body: {
         settings: [
           setting({ name: 'smtp_security', value: 'starttls' }),
-          setting({ name: 'disable_password_login', group: 'signin', value: 'false' }),
+          setting({ name: 'insecure_cookies', group: 'signin', value: 'false' }),
         ],
       },
     },
@@ -160,16 +161,16 @@ test('a choice and a switch are sent as their words', async () => {
   expect(bodies(calls)[0]).toEqual({ changes: [{ name: 'smtp_security', value: 'tls' }] })
   cleanup()
   const again = fakeFetch({
-    [get]: { body: { settings: [setting({ name: 'disable_password_login', group: 'signin', value: 'false' })] } },
+    [get]: { body: { settings: [setting({ name: 'insecure_cookies', group: 'signin', value: 'false' })] } },
     [patch]: { body: { settings: [] } },
   })
   render(<ServerTab workspace={1} />)
-  await screen.findByText('Password login disabled')
-  row = edit('disable_password_login')
+  await screen.findByText('Cookies over plain HTTP')
+  row = edit('insecure_cookies')
   fireEvent.click(within(row).getByRole('switch'))
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(bodies(again)).toHaveLength(1))
-  expect(bodies(again)[0]).toEqual({ changes: [{ name: 'disable_password_login', value: 'true' }] })
+  expect(bodies(again)[0]).toEqual({ changes: [{ name: 'insecure_cookies', value: 'true' }] })
 })
 
 test('"Use the default" clears a saved value and is offered only for one', async () => {
@@ -414,7 +415,7 @@ test('a change the server says widens access asks for its typed phrase and sends
   typeInto(row, 'Your password', 'pass-one')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await within(row).findByText('Type the confirmation phrase exactly as shown.')
-  expect(within(row).getByText('This change widens access. Type exactly: allow private network')).toBeTruthy()
+  expect(within(row).getByText(/Type exactly: allow private network$/)).toBeTruthy()
   asked = false
   typeInto(row, 'Confirmation phrase', 'allow private network')
   typeInto(row, 'Your password', 'pass-two')
@@ -443,11 +444,31 @@ test('an address or chain refusal shows its words and no phrase box, which could
   expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
 })
 
-test('trusted proxies have no Edit button until the address preview is on the screen', async () => {
-  fakeFetch({ [get]: { body: { settings: [{ ...guarded, name: 'trusted_proxies', value: '' }] } } })
+test('the password switch has no Edit button until its own control is on the screen', async () => {
+  fakeFetch({ [get]: { body: { settings: [{ ...guarded, name: 'disable_password_login', value: 'false' }] } } })
   render(<ServerTab workspace={1} />)
-  await screen.findByText('Trusted proxies')
-  expect(within(rowOf('trusted_proxies')).queryByRole('button', { name: /^Edit / })).toBeNull()
+  await screen.findByText('Password login disabled')
+  expect(within(rowOf('disable_password_login')).queryByRole('button', { name: /^Edit / })).toBeNull()
+})
+
+test('a retention has an Edit button, and a retention the host pins has none', async () => {
+  const names = ['audit_retention', 'app_deleted_retention', 'account_deletion_days']
+  fakeFetch({
+    [get]: {
+      body: {
+        settings: [
+          ...names.slice(0, 2).map((name) => setting({ name, group: 'limits', value: '365' })),
+          setting({ name: names[2], group: 'limits', value: '30', source: 'host', editable: false }),
+        ],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} />)
+  await screen.findByText('account_deletion_days', { selector: 'code' })
+  for (const name of names.slice(0, 2)) {
+    expect(within(rowOf(name)).getByRole('button', { name: /^Edit / })).toBeTruthy()
+  }
+  expect(within(rowOf(names[2] as string)).queryByRole('button', { name: /^Edit / })).toBeNull()
 })
 
 test('an egress policy asks for its own phrase', async () => {
@@ -461,7 +482,7 @@ test('an egress policy asks for its own phrase', async () => {
   typeInto(row, 'Where personal provider accounts may connect', '10.0.0.0/8')
   typeInto(row, 'Your password', 'p')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
-  await within(row).findByText('This change widens access. Type exactly: allow private network')
+  await within(row).findByText(/lets provider accounts and integrations reach this server's private network/)
 })
 
 const refusals: [number, string, Record<string, string>, RegExp][] = [
@@ -508,6 +529,8 @@ test.each(['en', 'pt-BR'])('every refusal and every reason of the save route has
   for (const reason of INVALID_REASONS) expect(typeof invalid[reason], reason).toBe('string')
   const confirmation = errors.server_setting_confirmation_reason as Record<string, string>
   for (const reason of CONFIRMATION_REASONS) expect(typeof confirmation[reason], reason).toBe('string')
+  const unverified = errors.server_setting_gallery_unverified_reason as Record<string, string>
+  for (const reason of GALLERY_REASONS) expect(typeof unverified[reason], reason).toBe('string')
   for (const code of [
     'mail_not_configured',
     'mail_connect_failed',

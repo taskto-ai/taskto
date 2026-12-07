@@ -13,6 +13,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/serversettings"
@@ -49,10 +50,20 @@ func settingsStackFrom(t *testing.T, args []string, mutate func([]serversettings
 
 func settingsStackBound(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, extra ...serversettings.Descriptor) (*stack, *serversettings.Service) {
 	t.Helper()
-	return settingsStackMeasured(t, args, mutate, bindAccounts, noFiles{}, extra...)
+	return settingsStackFull(t, args, mutate, bindAccounts, noFiles{}, nil, extra...)
+}
+
+func settingsStackOptions(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, probe func(context.Context, gallery.Options) (gallery.Verified, error), extra ...serversettings.Descriptor) (*stack, *serversettings.Service) {
+	t.Helper()
+	return settingsStackFull(t, args, mutate, bindAccounts, noFiles{}, probe, extra...)
 }
 
 func settingsStackMeasured(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, files quota.Files, extra ...serversettings.Descriptor) (*stack, *serversettings.Service) {
+	t.Helper()
+	return settingsStackFull(t, args, mutate, bindAccounts, files, nil, extra...)
+}
+
+func settingsStackFull(t *testing.T, args []string, mutate func([]serversettings.Descriptor), bindAccounts bool, files quota.Files, probe func(context.Context, gallery.Options) (gallery.Verified, error), extra ...serversettings.Descriptor) (*stack, *serversettings.Service) {
 	t.Helper()
 	var svc *serversettings.Service
 	s := newStackDB(t, func(o *Options, sqlDB *sql.DB) {
@@ -69,7 +80,7 @@ func settingsStackMeasured(t *testing.T, args []string, mutate func([]serversett
 		descs := serversettings.Registry()
 		mutate(descs)
 		descs = append(descs, extra...)
-		svc, err = serversettings.New(sqlDB, key, host, serversettings.Options{Descriptors: descs})
+		svc, err = serversettings.New(sqlDB, key, host, serversettings.Options{Descriptors: descs, Probe: probe})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -80,6 +91,7 @@ func settingsStackMeasured(t *testing.T, args []string, mutate func([]serversett
 			consumers := serversettings.Consumers{Quota: o.Quota}
 			if bindAccounts {
 				consumers.Accounts = accounts
+				consumers.Grace = accounts
 			}
 			svc.BindLive(consumers)
 		}

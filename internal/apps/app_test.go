@@ -58,7 +58,7 @@ func golden(t *testing.T, name string, got any) {
 var seed = []Row{{ID: 1, Revision: 1, Data: map[string]any{"description": "Coffee", "amount": 4.5}}}
 
 func TestSurface(t *testing.T) {
-	golden(t, "expenses.surface.json", Surface(surfaceID, example(t), seed))
+	golden(t, "expenses.surface.json", Surface(surfaceID, example(t), seed, utcCalendar()))
 }
 
 func TestCatalogContract(t *testing.T) {
@@ -87,8 +87,8 @@ func TestStoredDefinitionDrawsTheSameSurface(t *testing.T) {
 	} else {
 		reloaded = again
 	}
-	a, _ := json.Marshal(Surface(surfaceID, def, seed))
-	b, _ := json.Marshal(Surface(surfaceID, reloaded, seed))
+	a, _ := json.Marshal(Surface(surfaceID, def, seed, utcCalendar()))
+	b, _ := json.Marshal(Surface(surfaceID, reloaded, seed, utcCalendar()))
 	if !bytes.Equal(a, b) {
 		t.Fatal("a definition stored and loaded again draws a different surface")
 	}
@@ -111,7 +111,7 @@ func TestPlanGoldenAction(t *testing.T) {
 	if ch.Kind != ActionInsert || ch.Data["description"] != "Lunch" || ch.Data["amount"] != 12.25 {
 		t.Fatalf("change = %+v", ch)
 	}
-	golden(t, "expenses.after-add.json", []Message{DataModel(surfaceID, def, append(seed, Row{ID: 2, Revision: 1, Data: ch.Data}))})
+	golden(t, "expenses.after-add.json", []Message{DataModel(surfaceID, def, append(seed, Row{ID: 2, Revision: 1, Data: ch.Data}), utcCalendar())})
 }
 
 func screen(t *testing.T, change func(map[string]map[string]any) []map[string]any) Definition {
@@ -394,7 +394,7 @@ func TestPlanRefusesBadActions(t *testing.T) {
 
 func TestDataModelShowsDeclaredFieldsOnly(t *testing.T) {
 	def := todo(t)
-	msg := DataModel(surfaceID, def, []Row{{ID: 3, Revision: 2, Data: map[string]any{"title": "Milk", "old": "hidden"}}})
+	msg := DataModel(surfaceID, def, []Row{{ID: 3, Revision: 2, Data: map[string]any{"title": "Milk", "old": "hidden"}}}, utcCalendar())
 	raw, _ := json.Marshal(msg)
 	if !strings.Contains(string(raw), `"items":[{"_revision":2,"id":3,"title":"Milk"}]`) || strings.Contains(string(raw), "hidden") {
 		t.Fatalf("data model = %s", raw)

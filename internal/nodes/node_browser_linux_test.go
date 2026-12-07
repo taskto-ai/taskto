@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -174,6 +175,39 @@ func TestNodeBrowserStatusSaysWhyAnUnavailableBrowserIs(t *testing.T) {
 		}
 		if tc.want == nil && strings.Contains(body, "reason") {
 			t.Errorf("%s: %s", name, body)
+		}
+	}
+}
+
+func TestNodeBrowserStatusKeepsWhyNoChromeWasFound(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "chromium"), []byte("#!/bin/sh\n"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(bin, "chromium"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	probe := &factoryProbe{}
+	for name, tc := range map[string]struct {
+		path   string
+		chrome string
+		want   string
+	}{
+		"a program others can change": {bin, "", `"detail":"writable"`},
+		"nothing on the path":         {t.TempDir(), "", `"detail":"not_found"`},
+		"a chosen program":            {t.TempDir(), "/opt/chrome/chrome", ""},
+	} {
+		t.Setenv("PATH", tc.path)
+		link, _ := serveOptions(t, NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, Chrome: tc.chrome, Browsers: probe.factory(&countedBrowsers{}), Display: func() ([]string, error) { return nil, nil }})
+		_, body := link.doWith(t, http.MethodGet, "/browser/users/7", "", map[string]string{"X-Taskto-Identity": nodeTestIdentity, "X-Taskto-Accept-Detail": "1"})
+		if _, older := link.doWith(t, http.MethodGet, "/browser/users/7", "", map[string]string{"X-Taskto-Identity": nodeTestIdentity}); strings.Contains(older, "detail") || !strings.Contains(older, `"reason":"no_chrome"`) {
+			t.Errorf("%s: a server that did not ask got %s", name, older)
+		}
+		if !strings.Contains(body, `"reason":"no_chrome"`) || (tc.want != "" && !strings.Contains(body, tc.want)) || (tc.want == "" && strings.Contains(body, "detail")) {
+			t.Errorf("%s: %s", name, body)
+		}
+		if strings.Contains(body, bin) {
+			t.Errorf("%s: a path left the node: %s", name, body)
 		}
 	}
 }
@@ -407,5 +441,23 @@ func TestTheStopLimitStartsWhenTheLinkEnds(t *testing.T) {
 	_ = waitEnded(t, link.ended)
 	if !finished.Load() {
 		t.Fatal("the node left before its browsers were closed, as the limit had run while it served")
+	}
+}
+
+func TestTheNodeGivesItsBrowserHostTheStateItHolds(t *testing.T) {
+	dir := t.TempDir()
+	held, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = held.Close() })
+	probe := &factoryProbe{}
+	opts := NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, State: dir, StateRoot: held, Browsers: probe.factory(&countedBrowsers{})}
+	link, _ := serveOptions(t, opts)
+	if status, _ := link.doWith(t, http.MethodGet, "/health", "", map[string]string{"X-Taskto-Identity": nodeTestIdentity}); status != http.StatusOK {
+		t.Fatalf("health %d", status)
+	}
+	if probe.got.Host == nil || probe.got.Host.StateRoot != held || probe.got.Host.State != dir {
+		t.Fatalf("the host reopens the state by its path: %+v", probe.got.Host)
 	}
 }

@@ -199,7 +199,7 @@ func TestEverySurfaceCountsBucketsFromTheSeriesClock(t *testing.T) {
 		}
 		return data.X[0].Key + "," + data.X[1].Key
 	}
-	model := dataModel("app", def, rows, "", 0)["updateDataModel"].(map[string]any)["value"].(map[string]any)["by_month"]
+	model := dataModel("app", def, rows, "", 0, utcCalendar())["updateDataModel"].(map[string]any)["value"].(map[string]any)["by_month"]
 	raw, _ := json.Marshal(model)
 	if got := keys(raw); got != "2031-04,2031-05" {
 		t.Fatalf("the data model's buckets = %s", got)
@@ -208,7 +208,7 @@ func TestEverySurfaceCountsBucketsFromTheSeriesClock(t *testing.T) {
 	screens.Screens = []Screen{{Name: "main", Root: "root"}}
 	screens.Entry = "main"
 	var refreshed json.RawMessage
-	for _, m := range Refreshed("app", screens, rows, false) {
+	for _, m := range Refreshed("app", screens, rows, false, utcCalendar()) {
 		update := m["updateDataModel"].(map[string]any)
 		if update["path"] == "/by_month" {
 			refreshed, _ = json.Marshal(update["value"])

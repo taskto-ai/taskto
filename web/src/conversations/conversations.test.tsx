@@ -9,6 +9,7 @@ import { confirmDelete } from '../apps/confirmDelete.testing'
 import { navigate, type Place, PlaceContext, parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
+import { modelKey, modelPicker, type PickerModel } from '../test/modelPicker'
 import { wholeText } from '../test/text'
 import { ConversationsPage } from './ConversationsPage'
 import stream from './testdata/stream.json'
@@ -155,7 +156,7 @@ test('shows the stream as it comes, and sends a message', async () => {
   const es = sources[0]
 
   act(() => es.open())
-  expect(screen.getByText('Live')).toBeTruthy()
+  expect(screen.queryByText('Live')).toBeNull()
   act(() => {
     for (const event of stream.slice(0, 6)) es.send(event)
   })
@@ -461,7 +462,7 @@ test('renames and archives the conversation', async () => {
     },
   })
   const pane = screen.getByLabelText('Conversation')
-  fireEvent.click(await screen.findByRole('button', { name: 'Rename' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Hello' }))
   const field = screen.getByLabelText('Title') as HTMLInputElement
   expect(field.value).toBe('Hello')
   fireEvent.change(field, { target: { value: 'Launch plan' } })
@@ -469,22 +470,25 @@ test('renames and archives the conversation', async () => {
   await waitFor(() => expect(pane.querySelector('h2')?.textContent).toBe('Launch plan'))
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ title: 'Launch plan' }])
 
-  fireEvent.click(screen.getByRole('button', { name: 'Rename' }))
-  expect(screen.getByRole('button', { name: 'Archive' })).toBeTruthy()
+  const titleButton = () => screen.getByRole('button', { name: 'Launch plan' })
+  fireEvent.click(titleButton())
   fireEvent.keyDown(screen.getByLabelText('Title'), { key: 'Escape' })
   expect(screen.queryByLabelText('Title')).toBeNull()
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename' })))
-  fireEvent.click(screen.getByRole('button', { name: 'Rename' }))
-  screen.getByRole('button', { name: 'Archive' }).focus()
+  await waitFor(() => expect(document.activeElement).toBe(titleButton()))
+  fireEvent.click(titleButton())
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByLabelText('Title')).toBeNull()
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename' })))
+  await waitFor(() => expect(document.activeElement).toBe(titleButton()))
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1)
 
-  fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
+  const menu = async (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name }))
+  }
+  await menu('Archive')
   expect(await screen.findByText('This conversation is archived.')).toBeTruthy()
   expect((screen.getByLabelText('Message') as HTMLTextAreaElement).disabled).toBe(true)
-  fireEvent.click(screen.getByRole('button', { name: 'Unarchive' }))
+  await menu('Unarchive')
   await waitFor(() => expect((screen.getByLabelText('Message') as HTMLTextAreaElement).disabled).toBe(false))
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
     { title: 'Launch plan' },
@@ -522,14 +526,21 @@ test('the model is chosen among the providers the user may use', async () => {
     'GET /api/workspaces/1/conversations/7/model': { body: { provider: 'script', model_id: 'script-1' } },
     'PUT /api/workspaces/1/conversations/7/model': (call) => ({ body: call.body }),
   })
-  const select = (await screen.findByLabelText('Model')) as HTMLSelectElement
-  expect([...select.options].map((o) => o.textContent)).toEqual(['Scripted', 'Llama'])
-  expect(select.selectedOptions[0].textContent).toBe('Scripted')
-  fireEvent.change(select, { target: { value: JSON.stringify(['u2-home', 'llama']) } })
+  const picker = await modelPicker(PICKER)
+  expect(picker.value).toBe(modelKey('script', 'script-1'))
+  fireEvent.click(picker.chip)
+  const list = document.getElementById(picker.chip.getAttribute('aria-controls') ?? '') as HTMLElement
+  expect(
+    within(list)
+      .getAllByRole('menuitemradio')
+      .map((o) => o.textContent),
+  ).toEqual(['Scripted', 'Llama'])
+  fireEvent.keyDown(list, { key: 'Escape' })
+  await picker.choose(modelKey('u2-home', 'llama'))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
   expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ provider: 'u2-home', model_id: 'llama' })
-  await waitFor(() => expect(select.disabled).toBe(false))
-  expect(select.selectedOptions[0].textContent).toBe('Llama')
+  await waitFor(() => expect(picker.value).toBe(modelKey('u2-home', 'llama')))
+  expect(picker.disabled).toBe(false)
 })
 
 test('a model the user may no longer use shows as such, and a refused choice goes back', async () => {
@@ -544,11 +555,11 @@ test('a model the user may no longer use shows as such, and a refused choice goe
     'GET /api/workspaces/1/conversations/7/model': { body: { provider: 'gone', model_id: 'old' } },
     'PUT /api/workspaces/1/conversations/7/model': { status: 400, body: { error: 'unknown model' } },
   })
-  const select = (await screen.findByLabelText('Model')) as HTMLSelectElement
-  expect(select.selectedOptions[0].textContent).toBe('old (gone, not available)')
-  fireEvent.change(select, { target: { value: JSON.stringify(['script', 'script-1']) } })
+  const picker = await modelPicker(PICKER)
+  expect(picker.value).toBe('old (gone, not available)')
+  await picker.choose(modelKey('script', 'script-1'))
   expect(await screen.findByText('unknown model')).toBeTruthy()
-  expect(select.selectedOptions[0].textContent).toBe('old (gone, not available)')
+  expect(picker.value).toBe('old (gone, not available)')
 })
 
 test('while the agent works, a message steers it and Stop stops it', async () => {
@@ -874,6 +885,13 @@ test('each app shows once, at its latest save, and older apps only link', async 
   ])
 })
 
+const PICKER: PickerModel[] = [
+  { key: modelKey('script', 'script-1'), group: 'Scripted', item: 'Scripted', shown: 'Scripted' },
+  { key: modelKey('script', 'script-2'), group: 'Scripted', item: 'Scripted two', shown: 'Scripted two' },
+  { key: modelKey('cli-codex', 'default'), group: 'Codex', item: 'Default', shown: 'Codex: Default' },
+  { key: modelKey('u2-home', 'llama'), group: 'My Ollama', item: 'Llama', shown: 'Llama' },
+]
+
 const agentCatalog = {
   'GET /api/workspaces/1/models': {
     body: {
@@ -900,8 +918,8 @@ test('"@" at the start offers the agents, a choice inserts its token, and a send
     },
   })
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
-  const select = (await screen.findByLabelText('Model')) as HTMLSelectElement
-  await waitFor(() => expect(select.value).toBe(JSON.stringify(['script', 'script-1'])))
+  const select = await modelPicker(PICKER)
+  await waitFor(() => expect(select.value).toBe(modelKey('script', 'script-1')))
 
   fireEvent.change(box, { target: { value: 'ask @' } })
   expect(screen.queryByRole('listbox')).toBeNull()
@@ -938,7 +956,7 @@ test('"@" at the start offers the agents, a choice inserts its token, and a send
   expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
     content: '@[Codex](agent:cli-codex/default) review this',
   })
-  await waitFor(() => expect(select.value).toBe(JSON.stringify(['cli-codex', 'default'])))
+  await waitFor(() => expect(select.value).toBe(modelKey('cli-codex', 'default')))
 })
 
 test('a menu choice by pointer inserts the token too', async () => {
@@ -982,17 +1000,17 @@ test('when the model cannot be read back after a switching send, the picker keep
     },
   })
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
-  const select = (await screen.findByLabelText('Model')) as HTMLSelectElement
-  await waitFor(() => expect(select.value).toBe(JSON.stringify(['script', 'script-1'])))
+  const select = await modelPicker(PICKER)
+  await waitFor(() => expect(select.value).toBe(modelKey('script', 'script-1')))
 
   fireEvent.change(box, { target: { value: '@[Codex](agent:cli-codex/default) one' } })
   fireEvent.keyDown(box, { key: 'Enter' })
-  await waitFor(() => expect(select.value).toBe(JSON.stringify(['cli-codex', 'default'])))
+  await waitFor(() => expect(select.value).toBe(modelKey('cli-codex', 'default')))
 
   fireEvent.change(box, { target: { value: '@[Codex](agent:cli-codex/default) two' } })
   fireEvent.keyDown(box, { key: 'Enter' })
   await waitFor(() => expect(read).toBe(3))
-  expect(select.value).toBe(JSON.stringify(['cli-codex', 'default']))
+  expect(select.value).toBe(modelKey('cli-codex', 'default'))
 })
 
 test('a send with no agent token does not read the model back', async () => {
@@ -1001,8 +1019,8 @@ test('a send with no agent token does not read the model back', async () => {
     'POST /api/workspaces/1/conversations/7/messages': { status: 202, body: { submission_id: 12 } },
   })
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
-  const select = (await screen.findByLabelText('Model')) as HTMLSelectElement
-  await waitFor(() => expect(select.value).toBe(JSON.stringify(['script', 'script-1'])))
+  const select = await modelPicker(PICKER)
+  await waitFor(() => expect(select.value).toBe(modelKey('script', 'script-1')))
   const reads = () => calls.filter((c) => c.method === 'GET' && c.path.endsWith('/conversations/7/model')).length
   const before = reads()
 
@@ -1036,8 +1054,8 @@ test('a model read back for a conversation left meanwhile does not reach the nex
     },
   })
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
-  const select = (await screen.findByLabelText('Model')) as HTMLSelectElement
-  await waitFor(() => expect(select.value).toBe(JSON.stringify(['script', 'script-1'])))
+  const select = await modelPicker(PICKER)
+  await waitFor(() => expect(select.value).toBe(modelKey('script', 'script-1')))
 
   fireEvent.change(box, { target: { value: '@[Codex](agent:cli-codex/default) one' } })
   fireEvent.keyDown(box, { key: 'Enter' })
@@ -1049,8 +1067,8 @@ test('a model read back for a conversation left meanwhile does not reach the nex
     release()
     await held
   })
-  const next = (await screen.findByLabelText('Model')) as HTMLSelectElement
-  await waitFor(() => expect(next.value).toBe(JSON.stringify(['script', 'script-1'])))
+  const next = await modelPicker(PICKER)
+  await waitFor(() => expect(next.value).toBe(modelKey('script', 'script-1')))
 })
 
 const threeModels = {
@@ -1092,14 +1110,14 @@ test('a send reply that arrives after the person picked another model leaves the
     },
   })
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
-  const select = (await screen.findByLabelText('Model')) as HTMLSelectElement
-  await waitFor(() => expect(select.value).toBe(JSON.stringify(['script', 'script-1'])))
+  const select = await modelPicker(PICKER)
+  await waitFor(() => expect(select.value).toBe(modelKey('script', 'script-1')))
 
   fireEvent.change(box, { target: { value: '@[Codex](agent:cli-codex/default) one' } })
   fireEvent.keyDown(box, { key: 'Enter' })
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
-  fireEvent.change(select, { target: { value: JSON.stringify(['script', 'script-2']) } })
-  await waitFor(() => expect(select.value).toBe(JSON.stringify(['script', 'script-2'])))
+  await select.choose(modelKey('script', 'script-2'))
+  await waitFor(() => expect(select.value).toBe(modelKey('script', 'script-2')))
   const reads = () => calls.filter((c) => c.method === 'GET' && c.path.endsWith('/conversations/7/model')).length
   const before = reads()
 
@@ -1110,7 +1128,7 @@ test('a send reply that arrives after the person picked another model leaves the
   await waitFor(() => expect(box.value).toBe(''))
   await act(async () => {})
   expect(reads()).toBe(before)
-  expect(select.value).toBe(JSON.stringify(['script', 'script-2']))
+  expect(select.value).toBe(modelKey('script', 'script-2'))
 })
 
 test('a failed model read back does not replace a model chosen while it was in flight', async () => {
@@ -1135,20 +1153,20 @@ test('a failed model read back does not replace a model chosen while it was in f
     },
   })
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
-  const select = (await screen.findByLabelText('Model')) as HTMLSelectElement
-  await waitFor(() => expect(select.value).toBe(JSON.stringify(['script', 'script-1'])))
+  const select = await modelPicker(PICKER)
+  await waitFor(() => expect(select.value).toBe(modelKey('script', 'script-1')))
 
   fireEvent.change(box, { target: { value: '@[Codex](agent:cli-codex/default) one' } })
   fireEvent.keyDown(box, { key: 'Enter' })
   await waitFor(() => expect(read).toBe(2))
-  fireEvent.change(select, { target: { value: JSON.stringify(['script', 'script-2']) } })
-  await waitFor(() => expect(select.value).toBe(JSON.stringify(['script', 'script-2'])))
+  await select.choose(modelKey('script', 'script-2'))
+  await waitFor(() => expect(select.value).toBe(modelKey('script', 'script-2')))
 
   await act(async () => {
     release()
     await held
   })
   await act(async () => {})
-  expect(select.value).toBe(JSON.stringify(['script', 'script-2']))
+  expect(select.value).toBe(modelKey('script', 'script-2'))
   expect(read).toBe(2)
 })

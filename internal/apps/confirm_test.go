@@ -43,16 +43,16 @@ func TestEverySurfaceNamesTheActionsThatDeleteSoTheScreenAsksFirst(t *testing.T)
 	want := []any{"delete_expense"}
 	rows := []Row{{ID: 1, Revision: 1, Data: map[string]any{"description": "Coffee", "amount": 4.5}}}
 
-	if got := confirmedIn(t, jsonMessages(t, Surface(surfaceID, def, rows))); !reflect.DeepEqual(got, want) {
+	if got := confirmedIn(t, jsonMessages(t, Surface(surfaceID, def, rows, utcCalendar()))); !reflect.DeepEqual(got, want) {
 		t.Fatalf("the surface names %v, want %v", got, want)
 	}
-	if got := confirmedIn(t, jsonMessages(t, Refreshed(surfaceID, def, rows, false))); !reflect.DeepEqual(got, want) {
+	if got := confirmedIn(t, jsonMessages(t, Refreshed(surfaceID, def, rows, false, utcCalendar()))); !reflect.DeepEqual(got, want) {
 		t.Fatalf("a refresh names %v, want %v", got, want)
 	}
 
 	planner := plannerDefinition(t)
 	tasks := Widget{ID: "tasks", Title: "Tasks", Kind: WidgetKindScreen, Screen: "tasks", Size: WidgetLarge}
-	if got := confirmedIn(t, jsonMessages(t, WidgetSurface(surfaceID, planner, tasks, nil))); !reflect.DeepEqual(got, []any{"delete_task"}) {
+	if got := confirmedIn(t, jsonMessages(t, WidgetSurface(surfaceID, planner, tasks, nil, utcCalendar()))); !reflect.DeepEqual(got, []any{"delete_task"}) {
 		t.Fatalf("a screen widget names %v", got)
 	}
 }
@@ -60,7 +60,7 @@ func TestEverySurfaceNamesTheActionsThatDeleteSoTheScreenAsksFirst(t *testing.T)
 func TestAScreenWithNoDeleteActionNamesNone(t *testing.T) {
 	def := example(t)
 	delete(def.Actions, "delete_expense")
-	if got, present := confirmEntry(t, jsonMessages(t, Surface(surfaceID, def, nil))); present {
+	if got, present := confirmEntry(t, jsonMessages(t, Surface(surfaceID, def, nil, utcCalendar()))); present {
 		t.Fatalf("an app that deletes nothing names %v", got)
 	}
 }
@@ -72,7 +72,7 @@ func TestTheNamesOfTheDeleteActionsAreSorted(t *testing.T) {
 	}
 	want := []any{"delete_expense", "remove_a", "remove_b", "remove_c", "remove_d", "remove_e", "remove_f", "remove_g"}
 	for range 5 {
-		if got := confirmedIn(t, jsonMessages(t, Surface(surfaceID, def, nil))); !reflect.DeepEqual(got, want) {
+		if got := confirmedIn(t, jsonMessages(t, Surface(surfaceID, def, nil, utcCalendar()))); !reflect.DeepEqual(got, want) {
 			t.Fatalf("the surface names %v, want %v", got, want)
 		}
 	}

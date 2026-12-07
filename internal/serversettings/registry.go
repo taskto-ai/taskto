@@ -22,8 +22,8 @@ const (
 const maxScreenBytes = knowledge.MaxLimit
 
 var liveSettings = strings.Fields(`workspace_creation push_contact kb_max_file_size kb_large_file_size kb_max_repo_size
-	kb_max_unversioned_size storage_quota_workspace storage_quota_user smtp_host smtp_port smtp_security smtp_from
-	smtp_username smtp_egress smtp_password`)
+	kb_max_unversioned_size storage_quota_workspace storage_quota_user dictation_local speech_local smtp_host smtp_port smtp_security
+	smtp_from smtp_username smtp_egress smtp_password account_deletion_days audit_retention app_deleted_retention`)
 
 var screenSettings = append(slices.Clone(liveSettings), "search_vector_cache", "public_url")
 
@@ -42,6 +42,7 @@ type Descriptor struct {
 	Bootstrap       bool
 	Editable        bool
 	Guarded         bool
+	Standalone      bool
 	RestartRequired bool
 	ScreenOnly      bool
 	PinnedWith      string
@@ -63,7 +64,10 @@ var closedValues = strings.Fields(`smtp_port smtp_security workspace_creation di
 	kb_max_repo_size kb_max_unversioned_size storage_quota_workspace storage_quota_user account_deletion_days search_vector_cache
 	audit_retention app_deleted_retention paired_computers dictation_local speech_local`)
 
-var guardedValues = strings.Fields(`trusted_proxies provider_egress_workspace provider_egress_personal integration_egress`)
+var standaloneValues = strings.Fields(`audit_retention app_deleted_retention account_deletion_days`)
+
+var guardedValues = strings.Fields(`trusted_proxies provider_egress_workspace provider_egress_personal integration_egress disable_password_login
+	app_gallery_url app_gallery_key app_gallery_egress`)
 
 func isBootstrap(flag string) bool {
 	switch flag {
@@ -97,6 +101,7 @@ func Registry() []Descriptor {
 		}
 		d := Descriptor{Name: name, Flag: c.Flag, Env: c.Env, Group: group, Bootstrap: isBootstrap(c.Flag),
 			Closed: slices.Contains(closedValues, name), Editable: slices.Contains(screenSettings, name), RestartRequired: !slices.Contains(liveSettings, name)}
+		d.Standalone = slices.Contains(standaloneValues, name)
 		if slices.Contains(guardedValues, name) {
 			d.Editable, d.Guarded = true, true
 		}

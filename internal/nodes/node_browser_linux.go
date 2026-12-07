@@ -47,7 +47,8 @@ type NodeOptions struct {
 	CLI      NodeCLIFactory
 	Sweep    func() error
 
-	HomeState string
+	HomeState *os.Root
+	StateRoot *os.Root
 
 	attach       func(*NodeLink)
 	watchSignals bool
@@ -96,11 +97,13 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 	if display == nil {
 		display = DiscoverDisplay
 	}
-	chrome := o.Chrome
+	chrome, chromeDetail := o.Chrome, ""
 	if chrome == "" {
-		chrome, _ = browser.FindChrome("", os.Getenv("PATH"))
+		var err error
+		chrome, err = browser.FindChrome("", os.Getenv("PATH"))
+		chromeDetail = browser.ChromeDetail(err)
 	}
-	host := &browser.DesktopHost{State: o.State, Chrome: chrome, Display: display, Filtered: true}
+	host := &browser.DesktopHost{State: o.State, StateRoot: o.StateRoot, Chrome: chrome, Display: display, Filtered: true}
 	b, stop, err := o.Browsers(NodeBrowserSpec{Host: host, Filter: browser.FilterConfig{AllowLAN: o.AllowLAN}})
 	if err != nil {
 		_ = link.Close()
@@ -112,7 +115,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 	}
 	cleanup := sync.OnceFunc(func() { runStopHook(stop, time.After(limit)) })
 	defer cleanup()
-	handler, err := browser.NewNodeHandler(b, o.Account, nodeReason(b, display))
+	handler, err := browser.NewNodeHandler(b, o.Account, nodeReason(b, display), browser.WithChromeDetail(func(context.Context, browser.Kind) string { return chromeDetail }))
 	if err != nil {
 		_ = link.Close()
 		return err

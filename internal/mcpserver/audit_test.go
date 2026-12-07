@@ -13,6 +13,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 const setupToken = "fake-setup-token-for-the-mcp-test-0000000"
@@ -40,7 +41,7 @@ func TestAuditAnMCPTokenUseIsOneEventPerLastUsedUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := db.Migrate(ctx, d); err != nil {
+	if _, err := dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
 	accounts := auth.New(d, auth.Options{SetupToken: setupToken, HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}})

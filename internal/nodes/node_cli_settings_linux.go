@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -30,8 +31,8 @@ func ValidNodeWorkDir(path string) error {
 	return nil
 }
 
-func LoadNodeCLISettings(stateDir string) (NodeCLISettings, error) {
-	data, found, err := readStateFile(stateDir, nodeCLISettingsFile, "cli.json", nodeCLISettingsMaxBytes)
+func LoadNodeCLISettings(state *os.Root) (NodeCLISettings, error) {
+	data, found, err := readStateFile(state, nodeCLISettingsFile, "cli.json", nodeCLISettingsMaxBytes)
 	if err != nil || !found {
 		return NodeCLISettings{}, err
 	}

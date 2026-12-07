@@ -3,6 +3,7 @@ import { holds, type Rule } from '../apps/rules'
 import { isCalendarDate, isInMonth } from './dates'
 import { type ChangeKind, type Download, kindOf, type OutboxItem } from './store'
 import { numberFromText, trimSpace } from './text'
+import { type Today, todayIn } from './today'
 
 type Definition = OfflineApp['definition']
 type Field = Definition['collection']['fields'][number] & {
@@ -338,11 +339,10 @@ function dataModelOf(messages: unknown[]): Record<string, unknown> | undefined {
   return undefined
 }
 
-function summarize(s: NonNullable<Definition['summaries']>[string], rows: Item[]): string {
-  const today = new Date().toISOString().slice(0, 10)
+function summarize(s: NonNullable<Definition['summaries']>[string], rows: Item[], today: Today): string {
   const { day_of, month_of } = s
-  const dated = month_of ? rows.filter((r) => isInMonth(r[month_of], today.slice(0, 7))) : rows
-  const daily = day_of ? dated.filter((r) => r[day_of] === today) : dated
+  const dated = month_of ? rows.filter((r) => isInMonth(r[month_of], today.month)) : rows
+  const daily = day_of ? dated.filter((r) => r[day_of] === today.day) : dated
   const kept = s.where ? daily.filter((r) => holds(s.where as Rule, r)) : daily
   if (s.kind === 'count') return String(kept.length)
   if (s.kind === 'sum') {
@@ -512,24 +512,24 @@ function surfaceOf(messages: unknown[]): string {
 
 const todayItemsKey = '_items_today'
 
-function itemsOnDay(items: Item[], dateField: string, now: Date): Item[] {
-  const day = now.toISOString().slice(0, 10)
-  return items.filter((row) => row[dateField] === day)
+function itemsOnDay(items: Item[], dateField: string, today: Today): Item[] {
+  return items.filter((row) => row[dateField] === today.day)
 }
 
 export function viewOf(download: Download, queue: OutboxItem[]): unknown[] {
   const surface = surfaceOf(download.messages)
   const items = itemsOf(download, queue)
-  const now = new Date()
+  const today = todayIn()
   return (download.messages as Message[]).map((m) => {
     const update = m.updateDataModel as { path?: string; value?: unknown } | undefined
     if (update?.path !== '/' || !update.value || typeof update.value !== 'object') return m
     const value: Record<string, unknown> = { ...(update.value as Record<string, unknown>), items }
     const dateField = download.definition.items_day_of
-    if (dateField) value[todayItemsKey] = itemsOnDay(items, dateField, now)
-    for (const [name, s] of Object.entries(download.definition.summaries ?? {})) value[name] = summarize(s, items)
+    if (dateField) value[todayItemsKey] = itemsOnDay(items, dateField, today)
+    for (const [name, s] of Object.entries(download.definition.summaries ?? {}))
+      value[name] = summarize(s, items, today)
     for (const [name, s] of Object.entries(download.definition.series ?? {}))
-      value[name] = computeSeries(s, download.definition, items, now)
+      value[name] = computeSeries(s, download.definition, items, today.anchor)
     return dataMessage(surface, '/', value)
   })
 }
@@ -544,17 +544,17 @@ export function answerChange(
   const surface = surfaceOf(download.messages)
   const items = itemsOf(download, queue)
   const def = download.definition
-  const now = new Date()
+  const today = todayIn()
   if (!def.screens?.length) return viewOf(download, queue).filter((m) => (m as Message).updateDataModel)
   const out: Message[] = [dataMessage(surface, '/items', items)]
   if (def.items_day_of) {
-    out.push(dataMessage(surface, `/${todayItemsKey}`, itemsOnDay(items, def.items_day_of, now)))
+    out.push(dataMessage(surface, `/${todayItemsKey}`, itemsOnDay(items, def.items_day_of, today)))
   }
   for (const [name, s] of Object.entries(def.summaries ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))) {
-    out.push(dataMessage(surface, `/${name}`, summarize(s, items)))
+    out.push(dataMessage(surface, `/${name}`, summarize(s, items, today)))
   }
   for (const [name, s] of Object.entries(def.series ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))) {
-    out.push(dataMessage(surface, `/${name}`, computeSeries(s, def, items, now)))
+    out.push(dataMessage(surface, `/${name}`, computeSeries(s, def, items, today.anchor)))
   }
   if (kind === 'insert') out.push(dataMessage(surface, '/draft', {}))
   if (kind === 'update') out.push(dataMessage(surface, '/record', items.find((i) => i.id === id) ?? {}))

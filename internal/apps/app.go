@@ -589,28 +589,27 @@ type Message map[string]any
 
 func SurfaceID(id int64) string { return "app-" + strconv.FormatInt(id, 10) }
 
-func Surface(surfaceID string, def Definition, rows []Row) []Message {
+func Surface(surfaceID string, def Definition, rows []Row, cal Calendar) []Message {
 	return []Message{
 		{"version": ProtocolVersion, "createSurface": map[string]any{"surfaceId": surfaceID, "catalogId": CatalogID}},
 		{"version": ProtocolVersion, "updateComponents": map[string]any{"surfaceId": surfaceID, "components": def.surfaceComponents()}},
-		DataModel(surfaceID, def, rows),
+		DataModel(surfaceID, def, rows, cal),
 	}
 }
 
-func DataModel(surfaceID string, def Definition, rows []Row) Message {
-	return dataModel(surfaceID, def, rows, def.Entry, 0)
+func DataModel(surfaceID string, def Definition, rows []Row, cal Calendar) Message {
+	return dataModel(surfaceID, def, rows, def.Entry, 0, cal)
 }
 
-func dataModel(surfaceID string, def Definition, rows []Row, screen string, limit int) Message {
+func dataModel(surfaceID string, def Definition, rows []Row, screen string, limit int, cal Calendar) Message {
 	shown := rows
 	if limit > 0 && len(shown) > limit {
 		shown = shown[len(shown)-limit:]
 	}
 	value := map[string]any{ItemsKey: Items(def, shown), DraftKey: map[string]any{}}
 	if def.ItemsDayOf != "" {
-		value[TodayItemsKey] = todayItems(def, rows, limit)
+		value[TodayItemsKey] = todayItems(def, rows, limit, cal)
 	}
-	now := seriesNow()
 	if files := def.filesModel(); files != nil {
 		value[FilesKey] = files
 	}
@@ -621,10 +620,10 @@ func dataModel(surfaceID string, def Definition, rows []Row, screen string, limi
 		value[ConfirmKey] = asked
 	}
 	for name, s := range def.Summaries {
-		value[name] = summarize(s, def.Collection, rows)
+		value[name] = summarize(s, def.Collection, rows, cal)
 	}
 	for name, s := range def.Series {
-		value[name] = computeSeries(s, def.Collection, rows, now)
+		value[name] = computeSeries(s, def.Collection, rows, cal.now)
 	}
 	if def.hasScreens() {
 		value[ScreenKey], value[RecordKey] = screen, map[string]any{}
@@ -647,20 +646,19 @@ func dataMessage(surfaceID, path string, value any) Message {
 	return Message{"version": ProtocolVersion, "updateDataModel": map[string]any{"surfaceId": surfaceID, "path": path, "value": value}}
 }
 
-func Refreshed(surfaceID string, def Definition, rows []Row, clearDraft bool) []Message {
+func Refreshed(surfaceID string, def Definition, rows []Row, clearDraft bool, cal Calendar) []Message {
 	if !def.hasScreens() {
-		return []Message{DataModel(surfaceID, def, rows)}
+		return []Message{DataModel(surfaceID, def, rows, cal)}
 	}
 	msgs := []Message{dataMessage(surfaceID, "/"+ItemsKey, Items(def, rows))}
 	if def.ItemsDayOf != "" {
-		msgs = append(msgs, dataMessage(surfaceID, "/"+TodayItemsKey, todayItems(def, rows, 0)))
+		msgs = append(msgs, dataMessage(surfaceID, "/"+TodayItemsKey, todayItems(def, rows, 0, cal)))
 	}
-	now := seriesNow()
 	for _, name := range sortedKeys(def.Summaries) {
-		msgs = append(msgs, dataMessage(surfaceID, "/"+name, summarize(def.Summaries[name], def.Collection, rows)))
+		msgs = append(msgs, dataMessage(surfaceID, "/"+name, summarize(def.Summaries[name], def.Collection, rows, cal)))
 	}
 	for _, name := range sortedKeys(def.Series) {
-		msgs = append(msgs, dataMessage(surfaceID, "/"+name, computeSeries(def.Series[name], def.Collection, rows, now)))
+		msgs = append(msgs, dataMessage(surfaceID, "/"+name, computeSeries(def.Series[name], def.Collection, rows, cal.now)))
 	}
 	if clearDraft {
 		msgs = append(msgs, dataMessage(surfaceID, "/"+DraftKey, map[string]any{}))
@@ -678,9 +676,9 @@ func Items(def Definition, rows []Row) []map[string]any {
 	return items
 }
 
-func todayItems(def Definition, rows []Row, limit int) []map[string]any {
+func todayItems(def Definition, rows []Row, limit int, cal Calendar) []map[string]any {
 	var dated []Row
-	day := currentDay()
+	day := cal.Day()
 	for _, row := range rows {
 		if inDay(def.Collection, def.ItemsDayOf, row.Data, day) {
 			dated = append(dated, row)
@@ -731,10 +729,6 @@ func declared(def Definition, data map[string]any) map[string]any {
 	return out
 }
 
-var currentDay = func() string { return time.Now().UTC().Format("2006-01-02") }
-
-var currentMonth = func() string { return time.Now().UTC().Format("2006-01") }
-
 func inMonth(c Collection, name string, row map[string]any, month string) bool {
 	f, ok := c.field(name)
 	if !ok {
@@ -754,10 +748,10 @@ func inDay(c Collection, name string, row map[string]any, day string) bool {
 	return present && ofType(f, v) && v == day
 }
 
-func summarize(s Summary, c Collection, rows []Row) string {
+func summarize(s Summary, c Collection, rows []Row, cal Calendar) string {
 	if s.Where != nil || s.MonthOf != "" || s.DayOf != "" {
-		month := currentMonth()
-		day := currentDay()
+		month := cal.Month()
+		day := cal.Day()
 		var kept []Row
 		for _, r := range rows {
 			if s.Where != nil && !c.holds(*s.Where, r.Data) {

@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/audit/audittest"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -30,7 +31,7 @@ func setup(t *testing.T) (*Service, *sql.DB) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	if _, err = db.Migrate(ctx, d); err != nil {
+	if _, err = dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
 	hash, err := auth.New(d, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}}).HashSecret(ctx, testPassword)

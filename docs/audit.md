@@ -238,8 +238,19 @@ then every hour, in small batches. The default is **365 days**. The operator set
 | `-audit-retention` | `TASKTO_AUDIT_RETENTION` | `audit_retention` | `365` |
 
 A number of days from 1 to 36500, or `off` to stop deleting events by age. (`off` doesn't keep
-the events of a workspace that is deleted: they go with it.) Shortening it removes the older
-events within the hour. Backups contain the log like the rest of the database.
+the events of a workspace that is deleted: they go with it.) Backups contain the log like the rest of
+the database.
+
+The server's operator can also change it on the Server screen or through the server settings API, unless the host pins it, and it applies without
+a restart. A change that makes it **shorter** (`off` is the longest) removes events at the next sweep, so
+it is refused unless it carries the receipt of a
+[preview](api.md#post-apiworkspacesworkspaceserver-settingsimpact) of that exact change, which shows how
+many events it would remove, never which; the server counts again when it saves, and a count that has
+grown since is refused. The first sweep under the shorter value removes only the events older than it at
+the moment of the save (the moment is kept until that sweep has run to its end, so a restart resumes it),
+and later sweeps use the time they run. Every batch of a sweep reads the retention in its own
+transaction, so turning it off while a sweep runs stops the next batch, and raising it to another finite value moves the next batch's cutoff back (events older than the new value are still removed). The change itself
+is an event, `server_setting_changed`, with the old and the new number.
 
 ## For code that adds an action
 

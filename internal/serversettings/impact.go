@@ -39,6 +39,7 @@ type Impact struct {
 	Settings []ResolvedSetting `json:"settings" apitypes:"nonnull"`
 	Over     []OverCount       `json:"over" apitypes:"nonnull"`
 	Receipts []Receipt         `json:"receipts" apitypes:"nonnull"`
+	Removals []Removal         `json:"removals" apitypes:"nonnull"`
 }
 
 func (s *Service) SetUsage(u Usage) {
@@ -57,7 +58,11 @@ func (s *Service) Impact(ctx context.Context, actor int64, changes []Change) (Im
 	if err != nil {
 		return Impact{}, err
 	}
-	out := Impact{Settings: []ResolvedSetting{}, Over: []OverCount{}, Receipts: []Receipt{}}
+	out := Impact{Settings: []ResolvedSetting{}, Over: []OverCount{}, Receipts: []Receipt{}, Removals: []Removal{}}
+	for _, c := range p.cuts {
+		out.Receipts = append(out.Receipts, s.IssueReceipt(actor, c.rule.name, c.before, c.after, c.count))
+		out.Removals = append(out.Removals, Removal{Setting: c.rule.name, Unit: c.rule.unit, Count: c.count})
+	}
 	for _, d := range p.named {
 		value := effective(d, p.after.cfg)
 		if d.Secret {

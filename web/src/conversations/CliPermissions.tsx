@@ -5,8 +5,8 @@ import { useLoad } from '../load'
 import { useChanged } from '../memo'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
-import { Switch } from '../ui/Switch'
 
 export const QUESTIONS_POLL_MS = 10_000
 
@@ -99,15 +99,17 @@ export function CliQuestions({
   )
 }
 
-export function CliPermissionsSwitch({
+export function CliPermissionsChip({
   conversation,
   url,
   cli,
+  disabled,
   onChanged,
 }: {
   conversation: Conversation
   url: string
   cli: CliName
+  disabled: boolean
   onChanged: () => void
 }) {
   const t = useT()
@@ -116,6 +118,7 @@ export function CliPermissionsSwitch({
   const [confirmDialog, confirm] = useConfirm()
   const allowAll = conversation.cli_permissions === 'allow_all'
   const set = async (on: boolean) => {
+    if (busy || on === allowAll) return
     if (
       on &&
       !(await confirm({
@@ -140,14 +143,32 @@ export function CliPermissionsSwitch({
   }
   return (
     <div className="ui-chat-permissions">
-      <Switch
-        label={t('conversations.allowAll.label', { cli: CLI_PRODUCTS[cli] })}
-        checked={allowAll}
-        disabled={busy}
-        onChange={(e) => set(e.target.checked)}
-      />
-      {allowAll && <Notice tone="warning">{t('conversations.allowAll.on')}</Notice>}
-      {error && <Notice tone="danger">{error}</Notice>}
+      <Menu align="start">
+        <MenuButton
+          size="sm"
+          className="ui-chat-toolbar-chip ui-chat-permissions-chip"
+          data-mode={allowAll ? 'allow_all' : 'ask'}
+          label={t('conversations.permissions.label')}
+          disabled={disabled}
+          aria-busy={busy || undefined}
+        >
+          {allowAll ? t('conversations.permissions.allowAll') : t('conversations.permissions.ask')}
+        </MenuButton>
+        <MenuList>
+          <MenuItem checked={!allowAll} onSelect={() => set(false)}>
+            {t('conversations.permissions.askOption')}
+          </MenuItem>
+          <MenuItem checked={allowAll} onSelect={() => set(true)}>
+            {t('conversations.allowAll.label', { cli: CLI_PRODUCTS[cli] })}
+          </MenuItem>
+        </MenuList>
+      </Menu>
+      {allowAll && <span className="ui-chat-model-note">{t('conversations.allowAll.on')}</span>}
+      {error && (
+        <span role="alert" className="ui-chat-model-note" data-tone="danger">
+          {error}
+        </span>
+      )}
       {confirmDialog}
     </div>
   )

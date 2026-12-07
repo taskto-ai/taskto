@@ -320,7 +320,7 @@ func TestAFieldPromotedFromAnEmbeddedStructIsNotNamedByTheContract(t *testing.T)
 func TestNoTypeOfTheNodeContractEmbeds(t *testing.T) {
 	roots := []any{
 		NodeHealth{}, NodeStartReply{}, NodeTurnList{}, NodeTurnInfo{}, NodeEventsPage{}, NodeStopReply{},
-		NodeToolsToken{}, NodePermissionList{}, NodeTurnSpec{}, NodeErrorReply{},
+		NodePermissionList{}, NodeTurnSpec{}, NodeErrorReply{},
 	}
 	seen := map[reflect.Type]bool{}
 	var walk func(reflect.Type)

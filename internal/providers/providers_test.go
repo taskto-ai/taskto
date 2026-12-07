@@ -18,6 +18,7 @@ import (
 
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -73,7 +74,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	key, err := serverkey.Load(dir)
@@ -681,5 +682,33 @@ func TestSyncAnswersAStaleKeyThatCouldNotBeRemoved(t *testing.T) {
 	}
 	if err := e.feed.Sync(context.Background()); err != nil {
 		t.Fatalf("Sync after the key went = %v", err)
+	}
+}
+
+func TestTheModelListCarriesEachModelsContextWindowAndReasoning(t *testing.T) {
+	e := newEnv(t)
+	owner, ws := e.setup()
+	member := e.invite(owner, ws, "member@example.com", "member")
+	expect(t, owner.do(http.MethodPost, wsPath(ws, "providers"), account("gateway", localURL, nil)), http.StatusCreated)
+
+	rec := member.do(http.MethodGet, wsPath(ws, "models"), nil)
+	expect(t, rec, http.StatusOK)
+	var models []ModelChoice
+	for _, c := range decode[struct{ Providers []Choice }](t, rec).Providers {
+		if c.Scope == ScopeWorkspace {
+			models = c.Models
+		}
+	}
+	if len(models) != 2 {
+		t.Fatalf("models = %+v", models)
+	}
+	if a := models[0]; a.ID != "model-a" || a.ContextWindow != 0 || a.Reasoning {
+		t.Fatalf("a model that states neither = %+v", a)
+	}
+	if b := models[1]; b.ID != "model-b" || b.ContextWindow != 32768 || !b.Reasoning {
+		t.Fatalf("a model that states both = %+v", b)
+	}
+	if strings.Contains(rec.Body.String(), `"reasoning":false`) || strings.Contains(rec.Body.String(), `"context_window":0`) {
+		t.Fatalf("an unstated value is sent as a number: %s", rec.Body.String())
 	}
 }

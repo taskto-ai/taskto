@@ -12,6 +12,8 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/audit/audittest"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
+	"taskto.ai/taskto/internal/retention"
 )
 
 func open(t *testing.T) *sql.DB {
@@ -22,7 +24,7 @@ func open(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
 	return sqlDB
@@ -251,9 +253,9 @@ func TestPruneRemovesOnlyOldEvents(t *testing.T) {
 	for _, at := range []string{old, old, recent} {
 		exec(t, d, `INSERT INTO audit_events (at, action) VALUES (?, 'login_succeeded')`, at)
 	}
-	n, err := audit.Prune(context.Background(), d, time.Now().Add(-audit.DefaultRetention))
+	n, err := audit.Sweep(context.Background(), d, retention.Fixed(audit.DefaultRetention), time.Now())
 	if err != nil || n != 2 {
-		t.Fatalf("Prune = %d, %v, want 2", n, err)
+		t.Fatalf("Sweep = %d, %v, want 2", n, err)
 	}
 	if rows, _ := audit.List(context.Background(), d, audit.Filter{}); len(rows) != 1 || rows[0].At != recent {
 		t.Fatalf("left %+v", rows)
@@ -267,9 +269,9 @@ func TestPruneWorksInBatches(t *testing.T) {
 		INSERT INTO audit_events (at, action) SELECT ?, 'logout' FROM n`, old); err != nil {
 		t.Fatal(err)
 	}
-	n, err := audit.Prune(context.Background(), d, time.Now())
+	n, err := audit.Sweep(context.Background(), d, retention.Fixed(time.Nanosecond), time.Now())
 	if err != nil || n != 12000 {
-		t.Fatalf("Prune = %d, %v, want 12000", n, err)
+		t.Fatalf("Sweep = %d, %v, want 12000", n, err)
 	}
 }
 
@@ -282,7 +284,7 @@ func TestRetainSweepsAtStartAndStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		audit.Retain(ctx, d, 24*time.Hour, time.Hour)
+		audit.Retain(ctx, d, retention.Fixed(24*time.Hour), time.Hour)
 		close(done)
 	}()
 	deadline := time.Now().Add(5 * time.Second)
@@ -307,15 +309,18 @@ func TestRetainSweepsAtStartAndStops(t *testing.T) {
 func TestRetainOffKeepsEverything(t *testing.T) {
 	d := open(t)
 	exec(t, d, `INSERT INTO audit_events (at, action) VALUES ('2000-01-01T00:00:00.000Z', 'logout')`)
+	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		audit.Retain(context.Background(), d, 0, time.Millisecond)
+		audit.Retain(ctx, d, retention.Fixed(0), time.Millisecond)
 		close(done)
 	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("Retain with no limit should return at once")
+		t.Fatal("Retain did not stop")
 	}
 	if rows, _ := audit.List(context.Background(), d, audit.Filter{}); len(rows) != 1 {
 		t.Fatalf("rows = %+v", rows)

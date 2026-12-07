@@ -10,6 +10,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/retention"
 )
 
 var (
@@ -84,9 +85,27 @@ func (s *Service) deletionRoutes(mux *http.ServeMux) {
 		refuseTokens(s.RequireOperator(http.HandlerFunc(s.handleCancelDeletion)).ServeHTTP))
 }
 
+func (s *Service) SetAccountDeletionGrace(d time.Duration) { s.grace.Store(int64(d)) }
+
+func (s *Service) SetAccountDeletionGraceReader(r retention.GraceReader) { s.graceRead.Store(&r) }
+
+func (s *Service) graceIn(ctx context.Context, q retention.Querier) (time.Duration, error) {
+	if r := s.graceRead.Load(); r != nil && *r != nil {
+		d, err := (*r)(ctx, q)
+		if err != nil {
+			return 0, err
+		}
+		if d > 0 {
+			return d, nil
+		}
+		return defaultDeletionGrace, nil
+	}
+	return s.graceOf(), nil
+}
+
 func (s *Service) graceOf() time.Duration {
-	if s.opts.AccountDeletionGrace > 0 {
-		return s.opts.AccountDeletionGrace
+	if d := time.Duration(s.grace.Load()); d > 0 {
+		return d
 	}
 	return defaultDeletionGrace
 }
@@ -273,8 +292,12 @@ func (s *Service) requestDeletion(ctx context.Context, tx *sql.Tx, userID int64)
 	if len(blockers) > 0 {
 		return time.Time{}, &blockedError{b: blockers[0]}
 	}
+	grace, err := s.graceIn(ctx, tx)
+	if err != nil {
+		return time.Time{}, err
+	}
 	now := s.now()
-	purgeAt := now.Add(s.graceOf())
+	purgeAt := now.Add(grace)
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO account_deletions (user_id, requested_at, purge_at, was_disabled)
 		VALUES (?, ?, ?, ?)`, userID, stamp(now), stamp(purgeAt), disabled); err != nil {
@@ -312,7 +335,7 @@ func (s *Service) requestDeletion(ctx context.Context, tx *sql.Tx, userID int64)
 	for _, ws := range workspaces.all {
 		if err := audit.Record(ctx, tx, audit.Event{Workspace: ws, Actor: userID, Action: audit.AccountDeletionRequested,
 			TargetType: audit.TargetUser, Target: userID,
-			Details: audit.Details{"purge_days": int64(s.graceOf() / (24 * time.Hour)), "logins_ended": sessions}}); err != nil {
+			Details: audit.Details{"purge_days": int64(grace / (24 * time.Hour)), "logins_ended": sessions}}); err != nil {
 			return time.Time{}, err
 		}
 	}

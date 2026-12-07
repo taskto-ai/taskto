@@ -12,6 +12,8 @@ import (
 
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/gallery"
+	"taskto.ai/taskto/internal/localmodel"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -38,6 +40,8 @@ type Setting struct {
 	PendingRestart  bool   `json:"pending_restart"`
 	SavedIgnored    bool   `json:"saved_ignored"`
 	Guarded         bool   `json:"guarded"`
+
+	Models []localmodel.Info `json:"models,omitempty"`
 }
 
 type List struct {
@@ -47,6 +51,7 @@ type List struct {
 type Options struct {
 	Descriptors []Descriptor
 	Now         func() time.Time
+	Probe       func(ctx context.Context, opts gallery.Options) (gallery.Verified, error)
 }
 
 type Service struct {
@@ -55,10 +60,11 @@ type Service struct {
 	host  config.Config
 	descs []Descriptor
 	now   func() time.Time
+	probe func(ctx context.Context, opts gallery.Options) (gallery.Verified, error)
 
 	accounts *auth.Service
 	apply    chan struct{}
-	subs     []func(config.Config)
+	subs     []func(config.Config, map[string]bool)
 
 	sso *auth.SSOStore
 
@@ -66,9 +72,11 @@ type Service struct {
 	usage          Usage
 	running        config.Config
 	runningSecrets map[string][]byte
+	selectors      map[string]localmodel.Selector
 	runningSSO     map[string]string
 	runningSSOURL  string
 	prepares       []Prepare
+	beforeCount    func()
 }
 
 func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Service, error) {
@@ -82,20 +90,27 @@ func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Ser
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	if opts.Probe == nil {
+		opts.Probe = gallery.Probe
+	}
 	host = host.Clone()
-	return &Service{apply: make(chan struct{}, 1), db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now,
+	return &Service{apply: make(chan struct{}, 1), db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now, probe: opts.Probe,
 		running: host.Clone(), runningSecrets: map[string][]byte{}, sso: auth.NewSSOStore(db, key)}, nil
 }
 
 func (s *Service) Subscribe(f func(config.Config)) {
+	s.subscribe(func(cfg config.Config, _ map[string]bool) { f(cfg) })
+}
+
+func (s *Service) subscribe(f func(config.Config, map[string]bool)) {
 	s.apply <- struct{}{}
 	defer func() { <-s.apply }()
 	s.subs = append(s.subs, f)
 }
 
-func (s *Service) publish(cfg config.Config) {
+func (s *Service) publish(cfg config.Config, saved map[string]bool) {
 	for _, f := range s.subs {
-		f(cfg.Clone())
+		f(cfg.Clone(), saved)
 	}
 }
 
@@ -166,7 +181,15 @@ func (s *Service) pinFlag(d Descriptor) string {
 	return d.Flag
 }
 
-func (s *Service) pinnedBy(d Descriptor) string { return s.host.PinnedBy(s.pinFlag(d)) }
+func (s *Service) pinnedBy(d Descriptor) string {
+	if by := s.host.PinnedBy(s.pinFlag(d)); by != "" {
+		return by
+	}
+	if d.Name == "disable_password_login" {
+		return s.pinnedProviders()
+	}
+	return ""
+}
 
 func (s *Service) live(d Descriptor) bool { return s.editable(d) && s.pinnedBy(d) == "" }
 
@@ -222,12 +245,13 @@ func (s *Service) build(rows map[string]row) state {
 
 func (s *Service) keepGuarded(failed state, rows map[string]row) state {
 	st := state{cfg: s.host.Clone(), applied: map[string]bool{}, ignored: failed.ignored, secrets: map[string]Secret{}, invalid: failed.invalid}
+	var together []Descriptor
 	st.cfg.SSORows = s.rowProvidersActive(rows, st.cfg)
 	for _, d := range s.descs {
 		if !failed.applied[d.Name] {
 			continue
 		}
-		if !d.Guarded || d.Secret {
+		if (!d.Guarded && !d.Standalone) || d.Secret {
 			st.ignored[d.Name] = true
 			continue
 		}
@@ -237,7 +261,26 @@ func (s *Service) keepGuarded(failed state, rows map[string]row) state {
 			st.applied[d.Name] = true
 			continue
 		}
-		st.ignored[d.Name] = true
+		together = append(together, d)
+	}
+	joint := st.cfg.Clone()
+	var names []string
+	for _, d := range together {
+		if joint.Set(d.Flag, *rows[d.Name].value) == nil {
+			names = append(names, d.Name)
+		} else {
+			st.ignored[d.Name] = true
+		}
+	}
+	if config.Validate(&joint) != nil {
+		for _, name := range names {
+			st.ignored[name] = true
+		}
+		return st
+	}
+	st.cfg = joint
+	for _, name := range names {
+		st.applied[name] = true
 	}
 	return st
 }
@@ -280,7 +323,7 @@ func (s *Service) Overlay(ctx context.Context) (config.Config, error) {
 		slog.WarnContext(ctx, "server settings: a saved value is ignored", "setting", name)
 	}
 	if st.invalid != nil {
-		slog.WarnContext(ctx, "server settings: the saved values together don't pass the checks of a start, so only the saved network restrictions that pass on their own are used")
+		slog.WarnContext(ctx, "server settings: the saved values together don't pass the checks of a start, so only the saved network restrictions and retentions that pass on their own are used")
 	}
 	s.mu.Lock()
 	s.running, s.runningSecrets = st.cfg.Clone(), s.appliedSecrets(rows, st)
@@ -299,7 +342,7 @@ func (s *Service) Settings(ctx context.Context) (List, error) {
 func (s *Service) render(rows map[string]row, st state) List {
 	applied := s.appliedSecrets(rows, st)
 	s.mu.RLock()
-	running, runningSecrets := s.running, s.runningSecrets
+	running, runningSecrets, selectors := s.running, s.runningSecrets, s.selectors
 	s.mu.RUnlock()
 
 	out := List{Settings: make([]Setting, 0, len(s.descs))}
@@ -324,6 +367,9 @@ func (s *Service) render(rows map[string]row, st state) List {
 		} else {
 			item.Value = effective(d, st.cfg)
 			item.PendingRestart = d.RestartRequired && effective(d, running) != item.Value
+		}
+		if sel, ok := selectors[d.Name]; ok {
+			item.Models = sel.LocalModels()
 		}
 		out.Settings = append(out.Settings, item)
 	}

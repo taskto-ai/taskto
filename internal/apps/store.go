@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/paylink"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -166,6 +167,7 @@ type Service struct {
 	thumbs           chan struct{}
 	quota            *quota.Service
 	deletedRetention time.Duration
+	retentionPolicy  retention.Policy
 	budget           *tokenBudget
 	sched            *schedule.Service
 	agentTurns       atomic.Pointer[AgentTurns]
@@ -841,7 +843,8 @@ func (s *Service) surface(ctx context.Context, sp access.Space, actor Actor, app
 	if err != nil {
 		return nil, err
 	}
-	return withSources(openedAt(Surface(SurfaceID(a.ID), def, rows), SurfaceID(a.ID), def, rows, screen), values), nil
+	cal := calendarOf(ctx)
+	return withSources(openedAt(Surface(SurfaceID(a.ID), def, rows, cal), SurfaceID(a.ID), def, rows, screen, cal), values), nil
 }
 
 func (s *Service) act(ctx context.Context, sp access.Space, actor Actor, appID int64, action ClientAction) ([]Message, error) {
@@ -891,7 +894,7 @@ func (s *Service) actOnce(ctx context.Context, sp access.Space, actor Actor, app
 		return nil, err
 	}
 	shown := shownBy(done.live, done.def)
-	return s.keepSources(ctx, sp, actor, appID, shown, answer(appID, shown, rows, done.change))
+	return s.keepSources(ctx, sp, actor, appID, shown, answer(appID, shown, rows, done.change, calendarOf(ctx)))
 }
 
 type changeDone struct {
@@ -1031,8 +1034,8 @@ func (s *Service) changeIn(ctx context.Context, tx *sql.Tx, actor Actor, spaceID
 	return out, nil
 }
 
-func answer(appID int64, shown Definition, rows []Row, change Change) []Message {
-	msgs := Refreshed(SurfaceID(appID), shown, rows, change.Kind == ActionInsert)
+func answer(appID int64, shown Definition, rows []Row, change Change, cal Calendar) []Message {
+	msgs := Refreshed(SurfaceID(appID), shown, rows, change.Kind == ActionInsert, cal)
 	if !shown.hasScreens() {
 		return msgs
 	}

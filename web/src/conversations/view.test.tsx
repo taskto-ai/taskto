@@ -37,7 +37,7 @@ function view(id: number, factory: ReturnType<typeof fakeStreams>['factory'], bu
   )
 }
 
-test("the stream's state is said in words in the head", async () => {
+test('the head says the stream state in words only while it is not live', async () => {
   fakeFetch({ 'GET /api/workspaces/1/conversations/7': { body: conversation(7) } })
   const { sources, factory } = fakeStreams()
   render(view(7, factory))
@@ -46,7 +46,12 @@ test("the stream's state is said in words in the head", async () => {
   expect(within(pane).getByText('Connecting…')).toBeTruthy()
   await waitFor(() => expect(sources).toHaveLength(1))
   act(() => sources[0].open())
-  expect(within(pane).getByText('Live')).toBeTruthy()
+  expect(within(pane).queryByText('Live')).toBeNull()
+  expect(within(pane).queryByText('Connecting…')).toBeNull()
+  act(() => sources[0].fail(false))
+  expect(within(pane).getByText('Reconnecting…')).toBeTruthy()
+  act(() => sources[0].open())
+  expect(within(pane).queryByText('Reconnecting…')).toBeNull()
   expect(head).toBeTruthy()
 })
 
@@ -79,7 +84,7 @@ for (const status of [403, 404]) {
     const why = document.getElementById(box().getAttribute('aria-describedby') ?? '')
     expect(why?.textContent).toBe("This conversation can't be read, so nothing can be sent to it.")
     expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true)
-    expect(((await screen.findByLabelText('Model')) as HTMLSelectElement).disabled).toBe(true)
+    expect(((await screen.findByRole('button', { name: /^Model:/ })) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
 }
@@ -95,7 +100,7 @@ test('a first read that fails for another reason leaves no composer until the ro
   render(view(7, factory))
   const retry = await screen.findByRole('button', { name: 'Try again' })
   expect(screen.queryByLabelText('Message')).toBeNull()
-  expect(screen.queryByLabelText('Model')).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Model:/ })).toBeNull()
 
   fail = false
   await waitFor(() => expect(sources).toHaveLength(1))
@@ -131,7 +136,7 @@ test('a failed read again keeps the conversation shown and the composer usable',
   })
   render(view(7, fakeStreams().factory))
   await screen.findByRole('heading', { name: 'Talk 7' })
-  fireEvent.click(screen.getByRole('button', { name: 'Rename' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Talk 7' }))
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Talk 7' })).toBeTruthy()

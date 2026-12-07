@@ -10,6 +10,7 @@ import { Panel } from '../ui/Panel'
 import { Alert, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
 import { ServerMailTest } from './ServerMailTest'
+import { SignInProviders } from './SignInProviders'
 import {
   blankWord,
   CHOICES,
@@ -90,6 +91,9 @@ export function ServerTab({ workspace }: { workspace: number }) {
                   ))}
                 </ul>
               </Panel>
+              {group === 'signin' && (
+                <SignInProviders workspace={workspace} saves={fresh?.count ?? 0} locked={saving} onBusy={setSaving} />
+              )}
               {group === 'email' && (
                 <ServerMailTest key={fresh?.count ?? 0} workspace={workspace} configured={hasHost} />
               )}

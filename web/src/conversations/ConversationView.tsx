@@ -22,10 +22,10 @@ import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { agentChoices } from './agentMention'
 import { ChatTranscript } from './ChatTranscript'
-import { CliPermissionsSwitch, CliQuestions, useCliQuestions } from './CliPermissions'
+import { CliPermissionsChip, CliQuestions, useCliQuestions } from './CliPermissions'
 import { Composer } from './Composer'
 import { ContinueBar } from './ContinueBar'
-import { ConversationHead } from './ConversationHead'
+import { ConversationHead, modelLabel } from './ConversationHead'
 import './Conversations.css'
 import { type History, useHistory } from './history'
 import { ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
@@ -245,6 +245,7 @@ export function ConversationView({
           status={status}
           voiceOpen={voiceOpen}
           onToggleVoice={() => setVoiceOpen((open) => !open)}
+          modelName={modelLabel(providers.data, model)}
         />
         <div className="ui-chat-notices">
           {voiceOpen && !readOnly && !archived && !unreadable && (
@@ -285,9 +286,6 @@ export function ConversationView({
           )}
           {cliName && !(voiceOpen && !readOnly && !archived && !unreadable) && (
             <CliQuestions url={base} cli={cliName} questions={questions} />
-          )}
-          {cliName && meta.data && !archived && (
-            <CliPermissionsSwitch conversation={meta.data} url={base} cli={cliName} onChanged={meta.reload} />
           )}
           {help && !archived && (
             <HelpCard
@@ -377,6 +375,15 @@ export function ConversationView({
                 cli={cli.data}
                 claim={claimModel}
                 disabled={archived || unreadable || continuing}
+              />
+            )}
+            {cliName && meta.data && !archived && !unreadable && (
+              <CliPermissionsChip
+                conversation={meta.data}
+                url={base}
+                cli={cliName}
+                disabled={continuing}
+                onChanged={meta.reload}
               />
             )}
           </Composer>

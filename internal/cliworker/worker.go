@@ -37,6 +37,8 @@ type Config struct {
 	HomeSocket       string
 	HomeSocketOwner  int
 
+	groupExists groupChecker
+
 	MaxTurns, MaxTurnsPerUser int
 	TurnTimeout               time.Duration
 	StopGrace                 time.Duration
@@ -63,6 +65,7 @@ type Worker struct {
 	groups               map[int]groupRec
 	groupWait            time.Duration
 	groupSeq             uint64
+	groupCheck           atomic.Pointer[groupChecker]
 	helperLaunches       atomic.Int64
 	helpersBuilt         atomic.Int64
 	processesStarted     atomic.Int64
@@ -189,6 +192,7 @@ func New(cfg Config) (*Worker, error) {
 		return nil, err
 	}
 	w := &Worker{cfg: cfg, turns: map[string]*Turn{}, logins: map[loginKey]*Login{}, perUser: map[string]int{}, accounts: map[string]accountRecord{}, freed: make(chan struct{}), named: make(chan struct{}), helpers: map[*helperRun]struct{}{}, groups: map[int]groupRec{}, groupWait: defaultGroupWait, loginRuns: map[*Login]struct{}{}}
+	w.setGroupCheck(cfg.groupExists)
 	if err := w.openVolume(); err != nil {
 		w.closeVolume()
 		return nil, err
@@ -242,6 +246,8 @@ func (w *Worker) bin(cli CLI) string {
 	}
 	return w.cfg.Node.Trust(bin)
 }
+
+func (w *Worker) heldPrograms() bool { return w.cfg.Node != nil && w.cfg.Node.Trust != nil }
 
 func (w *Worker) Available(cli CLI) bool { return w.bin(cli) != "" }
 
@@ -363,7 +369,7 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	}
 	if w.node != nil {
 		for _, other := range w.turns {
-			if other.spec.Conversation == spec.Conversation && (!other.Over() || other.groupHeld()) {
+			if other.spec.Conversation == spec.Conversation && (!other.Over() || w.groupHeld(other)) {
 				return nil, false, ErrTurnClash
 			}
 		}
@@ -539,7 +545,7 @@ func (w *Worker) run(ctx context.Context, t *Turn, bin string) {
 	defer w.release(t)
 	spec := t.spec
 	done, missing := w.runCLI(ctx, t, bin, spec)
-	if missing && ctx.Err() == nil && t.mayRetry(spec.CLI) && (w.node == nil || !t.groupHeld()) {
+	if missing && ctx.Err() == nil && t.mayRetry(spec.CLI) && (w.node == nil || !w.groupHeld(t)) {
 		t.emit(Event{Type: EventNotice, Text: "the CLI's session for this conversation was gone: starting a new one"})
 		spec.Resume, spec.Session = false, ""
 		if spec.CLI != Codex {
