@@ -428,3 +428,30 @@ func TestASweepRetriesAProvidersFileItCouldNotWrite(t *testing.T) {
 		t.Fatalf("the next sweep: %d reloads, %d calls; want the file written again without asking the endpoint", e.reloadCount()-reloads, srv.called()-calls)
 	}
 }
+
+func TestAFailedListingLogsItsCodeAndNoKey(t *testing.T) {
+	e := newEnv(t)
+	owner, ws := e.setup()
+	srv := newCatalogueServer(t)
+
+	rec := owner.do(http.MethodPost, wsPath(ws, "providers"), account("refused", srv.URL+"/v1", ptr(otherKey)))
+	expect(t, rec, http.StatusCreated)
+	acct := decode[Account](t, rec)
+	listed := wsPath(ws, fmt.Sprintf("providers/%d/listed-models", acct.ID))
+	expect(t, owner.do(http.MethodPost, listed, nil), http.StatusBadGateway)
+	expect(t, owner.do(http.MethodPost, wsPath(ws, fmt.Sprintf("providers/%d/test", acct.ID)), nil), http.StatusOK)
+
+	e.setEgress(Egress{Workspace: egress.MustParse("public"), Personal: egress.MustParse("public")})
+	expect(t, owner.do(http.MethodPost, listed, nil), http.StatusBadRequest)
+
+	log := e.logs.String()
+	for _, want := range []string{"code=endpoint_key_refused", "code=egress_refused", "provider=" + acct.Provider} {
+		if !strings.Contains(log, want) {
+			t.Fatalf("the log has no %q:\n%s", want, log)
+		}
+	}
+	if strings.Contains(log, "listing a saved account's models") {
+		t.Fatalf("a failed listing on save logged its error's text:\n%s", log)
+	}
+	e.assertNoKey()
+}
