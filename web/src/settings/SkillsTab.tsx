@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { api, type Skill, type SkillList, type Space, ws } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
@@ -333,7 +333,7 @@ function SkillDialog({
   const nameInput = useRef<HTMLInputElement>(null)
   const descriptionInput = useRef<HTMLTextAreaElement>(null)
   const bodyInput = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!field || !action.error) return
     const target = { title: titleInput, name: nameInput, description: descriptionInput, body: bodyInput }[field]
     target.current?.focus()
