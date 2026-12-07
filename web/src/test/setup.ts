@@ -15,6 +15,7 @@ afterEach(() => {
 if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
   const modals: HTMLDialogElement[] = []
   let refusedSinceActivation = false
+  const closeTimers = new Set<ReturnType<typeof setTimeout>>()
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     if (this.open) throw new DOMException('The dialog is already open.', 'InvalidStateError')
     this.setAttribute('open', '')
@@ -36,13 +37,15 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
     if (value !== undefined) this.returnValue = value
     if (this.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
     const delivered = closeQueued()
-    setTimeout(() => {
+    const timer = setTimeout(() => {
+      closeTimers.delete(timer)
       try {
         this.dispatchEvent(new Event('close'))
       } finally {
         delivered()
       }
     })
+    closeTimers.add(timer)
   }
   const activate = () => {
     refusedSinceActivation = false
@@ -51,6 +54,8 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
   afterEach(() => {
     refusedSinceActivation = false
     modals.length = 0
+    for (const timer of closeTimers) clearTimeout(timer)
+    closeTimers.clear()
     resetCloses()
   })
   window.addEventListener('keydown', (e) => {
