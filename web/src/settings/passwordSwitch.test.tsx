@@ -6,11 +6,16 @@ import type { ServerSetting, SSOProviderInfo, SSOProviderList } from '../api'
 import { setPreferences } from '../i18n'
 import { beginSession, endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
+import { PasswordSwitch } from './PasswordSwitch'
 import { ServerTab } from './ServerTab'
 
 const get = 'GET /api/workspaces/1/server-settings'
 const patch = 'PATCH /api/workspaces/1/server-settings'
 const providersGet = 'GET /api/workspaces/1/server-settings/sso-providers'
+const methodsGet = 'GET /api/login/methods'
+const running = (...names: string[]) => ({
+  body: { password: true, sso: names.map((name) => ({ id: name.toLowerCase(), name })) },
+})
 
 beforeEach(async () => {
   await setPreferences({ user: null, workspace: null })
@@ -66,6 +71,7 @@ const open = async (setting: ServerSetting, routes: Record<string, unknown> = {}
   const calls = fakeFetch({
     [get]: { body: { settings: [setting] } },
     [providersGet]: { body: list },
+    [methodsGet]: running('Okta'),
     ...(routes as Record<string, never>),
   })
   render(<ServerTab workspace={1} />)
@@ -190,8 +196,10 @@ test('a second press while the list loads makes one read and one save', async ()
   edit(r)
   flip(r)
   typePassword(r, 'pass-one')
-  submit(r)
-  submit(r)
+  act(() => {
+    submit(r)
+    submit(r)
+  })
   await act(async () => release({ body: providerList() }))
   const dialog = await screen.findByRole('alertdialog')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Turn passwords off' }))
@@ -209,19 +217,14 @@ test('a second press while the list loads makes one read and one save', async ()
 
 test('a sign-out while the list loads shows no confirmation and sends nothing', async () => {
   let release: (v: { body: unknown }) => void = () => {}
-  let asked = 0
   beginSession(1)
   const { row: r } = await open(passwordSetting(), { [patch]: saved() })
   const calls = fakeFetch({
     [get]: { body: { settings: [passwordSetting()] } },
-    [providersGet]: () => {
-      asked += 1
-      return asked === 1
-        ? new Promise((done) => {
-            release = done
-          })
-        : { body: providerList() }
-    },
+    [providersGet]: () =>
+      new Promise((done) => {
+        release = done
+      }),
     [patch]: saved(),
   })
   edit(r)
@@ -230,8 +233,8 @@ test('a sign-out while the list loads shows no confirmation and sends nothing', 
   save(r)
   endSession()
   await act(async () => release({ body: providerList() }))
-  await waitFor(() => expect(asked).toBe(2))
   await new Promise((done) => setTimeout(done, 20))
+  expect(providerReads(calls)).toBe(1)
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(patches(calls)).toEqual([])
 })
@@ -346,5 +349,132 @@ test('a switch the host owns is read-only, with its source and why', async () =>
   expect(within(r).getByText('Set on the host')).toBeTruthy()
   expect(within(r).getByText(/The host sets this switch, or names the providers/)).toBeTruthy()
   expect(within(r).queryByRole('switch')).toBeNull()
+  expect(patches(calls)).toEqual([])
+})
+
+test('a provider that still runs is offered for the sign-in although its saved row changed since', async () => {
+  stubLocation()
+  const changed = { ...okta, active: false }
+  const { row: r } = await open(
+    passwordSetting({ value: 'true', source: 'screen' }),
+    {
+      [patch]: { status: 403, body: { error: 'RAW', code: 'reauth_sign_in_required' } },
+      [methodsGet]: running('Okta'),
+    },
+    providerList({ providers: [changed], pending_restart: true }),
+  )
+  edit(r)
+  flip(r)
+  save(r)
+  expect(await within(r).findByRole('button', { name: 'Continue with Okta' })).toBeTruthy()
+})
+
+test('a refusal with no provider running says there is none to sign in with', async () => {
+  const { row: r } = await open(passwordSetting({ value: 'true', source: 'screen' }), {
+    [patch]: { status: 403, body: { error: 'RAW', code: 'reauth_sign_in_required' } },
+    [methodsGet]: running(),
+  })
+  edit(r)
+  flip(r)
+  save(r)
+  expect(await within(r).findByText(/No provider is in use yet/)).toBeTruthy()
+  expect(within(r).queryByRole('button', { name: /^Continue with/ })).toBeNull()
+})
+
+test('the second-step code is sent with the password', async () => {
+  const { calls, row: r } = await open(passwordSetting({ value: 'true', source: 'screen' }), {
+    [patch]: saved({ value: 'false' }),
+  })
+  edit(r)
+  flip(r)
+  typePassword(r, 'pass-one')
+  fireEvent.change(within(r).getByLabelText(/^Second-step code/), { target: { value: ' 123456 ' } })
+  save(r)
+  await screen.findByText('Saved. It takes effect after the server restarts.')
+  expect(patches(calls).map((c) => c.body)).toEqual([
+    { changes: [{ name: 'disable_password_login', value: 'false' }], password: 'pass-one', code: '123456' },
+  ])
+})
+
+const held = () => {
+  let release: (v: { body?: unknown; status?: number }) => void = () => {}
+  const reply = () =>
+    new Promise<{ body?: unknown; status?: number }>((done) => {
+      release = done
+    })
+  return { reply, release: (v: { body?: unknown; status?: number }) => release(v) }
+}
+
+const mountSwitch = (setting: ServerSetting) => {
+  const props = { onBusy: vi.fn(), onSaved: vi.fn(), onCancel: vi.fn() }
+  const view = render(<PasswordSwitch setting={setting} workspace={1} locked={false} {...props} />)
+  return { ...props, ...view }
+}
+
+const typeAndSave = () => {
+  fireEvent.click(screen.getByRole('switch'))
+  fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'pass-one' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+}
+
+test('leaving the editor while the list loads opens no confirmation and saves nothing', async () => {
+  const list = held()
+  const calls = fakeFetch({ [providersGet]: list.reply, [patch]: saved() })
+  const view = mountSwitch(passwordSetting())
+  typeAndSave()
+  await waitFor(() => expect(providerReads(calls)).toBe(1))
+  view.unmount()
+  await act(async () => list.release({ body: providerList() }))
+  await new Promise((done) => setTimeout(done, 20))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(patches(calls)).toEqual([])
+})
+
+test('leaving the editor while the save runs reports nothing to the screen', async () => {
+  const send = held()
+  const calls = fakeFetch({ [patch]: send.reply })
+  const view = mountSwitch(passwordSetting({ value: 'true', source: 'screen' }))
+  typeAndSave()
+  await waitFor(() => expect(patches(calls)).toHaveLength(1))
+  view.unmount()
+  await act(async () => send.release(saved({ value: 'false' })))
+  await new Promise((done) => setTimeout(done, 20))
+  expect(view.onSaved).not.toHaveBeenCalled()
+})
+
+const refused = { status: 403, body: { error: 'RAW', code: 'reauth_sign_in_required' } }
+
+test.each([
+  ['the editor is closed', (r: HTMLElement) => fireEvent.click(within(r).getByRole('button', { name: 'Cancel' }))],
+  ['the person signs out', () => endSession()],
+  ['the same account signs in again', () => beginSession(1)],
+  ['another account signs in', () => beginSession(2)],
+])('a provider sign-in that was started does not leave the page when %s before it answers', async (_name, change) => {
+  stubLocation()
+  assign.mockClear()
+  beginSession(1)
+  const start = held()
+  const { calls, row: r } = await open(passwordSetting({ value: 'true', source: 'screen' }), {
+    [patch]: refused,
+    'POST /api/sso/okta/start': start.reply,
+  })
+  edit(r)
+  flip(r)
+  save(r)
+  fireEvent.click(await within(r).findByRole('button', { name: 'Continue with Okta' }))
+  await waitFor(() => expect(calls.some((c) => c.path === '/api/sso/okta/start')).toBe(true))
+  change(r)
+  await act(async () => start.release({ body: { url: 'https://login.example.org/authorize?state=late' } }))
+  await new Promise((done) => setTimeout(done, 20))
+  expect(assign).not.toHaveBeenCalled()
+})
+
+test('leaving the editor while the confirmation is open sends nothing', async () => {
+  const calls = fakeFetch({ [providersGet]: { body: providerList() }, [patch]: saved() })
+  const view = mountSwitch(passwordSetting())
+  typeAndSave()
+  await screen.findByRole('alertdialog')
+  view.unmount()
+  await new Promise((done) => setTimeout(done, 20))
   expect(patches(calls)).toEqual([])
 })

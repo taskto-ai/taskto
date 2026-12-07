@@ -5,9 +5,11 @@ import {
   type ServerSetting,
   type ServerSettings,
   type ServerSettingsSave,
+  type SSOProviderList,
   serverSettingsPath,
+  ssoProvidersPath,
 } from '../api'
-import { SsoButtons } from '../auth/AuthScreens'
+import { loadMethods, SsoButtons } from '../auth/AuthScreens'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
@@ -18,7 +20,6 @@ import { Switch } from '../ui/Switch'
 import { useReauth } from './ComputersTab'
 import { Alert } from './parts'
 import { refusalText } from './ServerEdit'
-import { loadProviders } from './SignInProviders'
 
 const SIGN_IN_AGAIN = 'reauth_sign_in_required'
 
@@ -35,16 +36,18 @@ const needsProviderSignIn = (f: Failure) =>
 
 const here = () => window.location.pathname + window.location.search + window.location.hash
 
-function SignInAgain({ workspace }: { workspace: number }) {
+function SignInAgain() {
   const t = useT()
-  const providers = useLoad(() => loadProviders(workspace), [workspace])
-  const active = providers.data?.providers.filter((p) => p.active) ?? []
-  if (providers.data === undefined) return providers.error ? <Alert error={providers.error} /> : null
-  if (active.length === 0) return <p className="settings-muted">{t('settings.server.passwordSwitch.noneActive')}</p>
+  const mounted = useMounted()
+  const [mine] = useState(sameLogin)
+  const methods = useLoad(loadMethods, [])
+  if (methods.data === undefined) return methods.error ? <Alert error={methods.error} /> : null
+  if (methods.data.sso.length === 0)
+    return <p className="settings-muted">{t('settings.server.passwordSwitch.noneActive')}</p>
   return (
     <div className="server-password-signin">
       <p className="settings-muted">{t('settings.server.passwordSwitch.signInHint')}</p>
-      <SsoButtons providers={active.map((p) => ({ id: p.id, name: p.name }))} next={here()} />
+      <SsoButtons providers={methods.data.sso} next={here()} stillHere={() => mine() && mounted.current} />
     </div>
   )
 }
@@ -83,11 +86,8 @@ export function PasswordSwitch({
       if (off) {
         setBusy(true)
         onBusy(true)
-        const providers = await loadProviders(workspace).catch((e: unknown) => {
-          if (mine() && mounted.current) setFailure(failureOf(e))
-          return null
-        })
-        if (!providers || !mine() || !mounted.current) return
+        const providers = await api<SSOProviderList>(ssoProvidersPath(workspace))
+        if (!mine()) return
         setBusy(false)
         onBusy(false)
         const yes = await confirm({
@@ -103,7 +103,7 @@ export function PasswordSwitch({
           confirmLabel: t('settings.server.passwordSwitch.confirmOff'),
           tone: 'danger',
         })
-        if (!yes || !mine() || !mounted.current) return
+        if (!yes || !mine()) return
       }
       const { password, code } = reauth.take()
       const body: ServerSettingsSave = {
@@ -156,7 +156,7 @@ export function PasswordSwitch({
           {atSignIn && (
             <>
               <Alert error={failure.text} />
-              <SignInAgain workspace={workspace} />
+              <SignInAgain />
             </>
           )}
         </div>

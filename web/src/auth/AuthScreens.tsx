@@ -143,7 +143,7 @@ function passwordsOnlyWhenUnknown(err: unknown): LoginMethods {
   throw err
 }
 
-const loadMethods = () => api<unknown>('/api/login/methods').then(readMethods, passwordsOnlyWhenUnknown)
+export const loadMethods = () => api<unknown>('/api/login/methods').then(readMethods, passwordsOnlyWhenUnknown)
 
 function useLoginMethods(): { state: MethodsState; retry: () => void } {
   const loaded = useLoad(loadMethods, [])
@@ -170,7 +170,15 @@ function MethodsPending({ state, retry }: { state: MethodsState; retry: () => vo
   )
 }
 
-export function SsoButtons({ providers, next }: { providers: LoginMethods['sso']; next: string }) {
+export function SsoButtons({
+  providers,
+  next,
+  stillHere,
+}: {
+  providers: LoginMethods['sso']
+  next: string
+  stillHere?: () => boolean
+}) {
   const t = useT()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -186,6 +194,10 @@ export function SsoButtons({ providers, next }: { providers: LoginMethods['sso']
         method: 'POST',
         body: { next },
       })
+      if (stillHere && !stillHere()) {
+        inFlight.current = false
+        return
+      }
       window.location.assign(url)
     } catch (err) {
       setError(errorText(err))

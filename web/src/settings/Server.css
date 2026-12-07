@@ -105,6 +105,15 @@
     margin: 0;
   }
 
+  .server-password-signin .ui-auth-stack {
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+  }
+
+  .server-password-signin .ui-button {
+    max-inline-size: 100%;
+  }
+
   .server-password-count {
     color: var(--color-text);
     font: var(--type-ui-strong);
