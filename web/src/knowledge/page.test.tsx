@@ -30,6 +30,8 @@ const docs = [doc('notes/plan.md'), doc('notes/2026/q1.md'), doc('ideas.md'), do
 
 function kb(access: 'write' | 'read', extra: Parameters<typeof fakeFetch>[0] = {}) {
   return fakeFetch({
+    [`GET ${S}/recent-documents`]: { body: { docs: [] } },
+    [`GET ${S}/document-pins`]: { body: { docs: [] } },
     'GET /api/workspaces/1/spaces': { body: { spaces: [space(access)] } },
     [`GET ${S}/docs`]: { body: { docs } },
     [`GET ${S}/docs/notes/plan.md`]: { body: { ...doc('notes/plan.md'), content: '# Plan\n\nThe draft.\n' } },
@@ -160,7 +162,7 @@ test('one primary action on the screen, and a document heading with at most thre
     within(bar)
       .getAllByRole('menuitem')
       .map((m) => m.textContent),
-  ).toEqual(['Move', 'Delete'])
+  ).toEqual(['Move', 'Pin to space', 'Delete'])
   fireEvent.keyDown(within(bar).getByRole('menu'), { key: 'Escape' })
 
   fireEvent.click(within(article).getByRole('button', { name: 'Edit' }))
@@ -878,5 +880,5 @@ test('a reader has no Publish, and neither does a file that is not Markdown', as
     within(text)
       .getAllByRole('menuitem')
       .map((m) => m.textContent),
-  ).toEqual(['Move', 'Delete'])
+  ).toEqual(['Move', 'Pin to space', 'Delete'])
 })

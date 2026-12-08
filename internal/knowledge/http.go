@@ -92,6 +92,7 @@ type DocReply struct {
 	Entry
 	Content       *string `json:"content,omitempty"`
 	ContentBase64 *string `json:"content_base64,omitempty"`
+	Identity      string  `json:"identity,omitempty"`
 }
 
 func (s *Store) handleRead(w http.ResponseWriter, r *http.Request) {
@@ -113,12 +114,13 @@ func (s *Store) handleRead(w http.ResponseWriter, r *http.Request) {
 		s.serveRaw(w, r, sp, q.Get("at"))
 		return
 	}
-	doc, err := s.Read(r.Context(), sp, r.PathValue("path"), q.Get("at"))
+	at := q.Get("at")
+	doc, identity, err := s.readDocument(r.Context(), sp, r.PathValue("path"), at, at == "" && sp.Kind == access.Shared)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	reply := DocReply{Entry: doc.Entry}
+	reply := DocReply{Entry: doc.Entry, Identity: identity}
 	switch {
 	case !doc.Versioned:
 	case IsMarkdown(doc.Path) && utf8.Valid(doc.Content):

@@ -26,6 +26,7 @@ import (
 	"taskto.ai/taskto/internal/desk"
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/doccomments"
+	"taskto.ai/taskto/internal/docpins"
 	"taskto.ai/taskto/internal/export"
 	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/hostmetrics"
@@ -266,6 +267,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if kb != nil {
 		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
 		doccomments.New(sqlDB, spaces, kb).Routes(mux)
+		pins := docpins.New(sqlDB, spaces, kb)
+		kb.SetDocumentIdentity(pins.Identity)
+		pins.Routes(mux)
 	}
 
 	return accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...)), nil

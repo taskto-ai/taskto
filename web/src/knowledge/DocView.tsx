@@ -24,6 +24,7 @@ import { GuardContext } from './guard'
 import { History } from './History'
 import { useLoadingStatus } from './loading'
 import { Move } from './Move'
+import { usePin } from './PinButton'
 import { ShareDialog } from './ShareDialog'
 
 type Mode = 'view' | 'edit' | 'history'
@@ -71,6 +72,7 @@ export function DocView({
   const privateSpace = spaceInfo.kind === 'private' ? spaceInfo.id : undefined
   const url = `${base}/docs/${encodePath(path)}`
   const doc = useDoc(url)
+  const pin = usePin(base, path, doc.data?.identity, shared && canWrite)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')
   const [asking, setAsking] = useState<'move' | 'delete' | 'share' | 'copy' | null>(null)
@@ -223,6 +225,11 @@ export function DocView({
                 <MenuItem icon="move" onSelect={() => setAsking('move')}>
                   {t('knowledge.doc.move')}
                 </MenuItem>
+                {shared && (
+                  <MenuItem disabled={pin.disabled} onSelect={pin.toggle}>
+                    {t(pin.pinned ? 'knowledge.landing.unpin' : 'knowledge.landing.pin')}
+                  </MenuItem>
+                )}
                 <MenuSeparator />
                 <MenuItem tone="danger" onSelect={() => setAsking('delete')}>
                   {t('knowledge.doc.delete')}
@@ -232,6 +239,25 @@ export function DocView({
           </div>
         )}
       </div>
+      {shared && canWrite && pin.error && (
+        <Notice
+          tone="danger"
+          title={t('knowledge.landing.pinError')}
+          action={
+            <Button
+              size="sm"
+              onClick={() => {
+                doc.reload()
+                pin.retry()
+              }}
+            >
+              {t('app.tryAgain')}
+            </Button>
+          }
+        >
+          {pin.error}
+        </Notice>
+      )}
       {doc.error && (
         <Notice
           tone="danger"

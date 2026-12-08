@@ -965,6 +965,7 @@ export type Doc = {
   versioned: boolean
   content?: string
   content_base64?: string
+  identity?: string
 }
 
 export type DocEntry = {
@@ -1009,6 +1010,10 @@ export type DocumentCommentList = {
 
 export type DocumentCommentResolve = {
   resolved: boolean | null
+}
+
+export type DocumentPinList = {
+  docs: DocEntry[]
 }
 
 export type EffectTarget = {

@@ -143,7 +143,8 @@ type Store struct {
 
 	beforeLock func(sp access.Space)
 
-	removed func(sp access.Space, path string) error
+	removed          func(sp access.Space, path string) error
+	documentIdentity func(context.Context, access.Space, string) (string, error)
 
 	marks PathMarks
 
@@ -212,6 +213,10 @@ func (s *Store) SetSpaceCheck(exists func(sp access.Space) (bool, error)) { s.sp
 func (s *Store) SetAudit(x audit.Execer) { s.audit = x }
 
 func (s *Store) SetRemovalLog(record func(sp access.Space, path string) error) { s.removed = record }
+
+func (s *Store) SetDocumentIdentity(identify func(context.Context, access.Space, string) (string, error)) {
+	s.documentIdentity = identify
+}
 
 func (s *Store) SetPathMarks(m PathMarks) { s.marks = m }
 
@@ -333,10 +338,16 @@ func (s *Store) ListAt(ctx context.Context, sp access.Space, at, prefix, after s
 }
 
 func (s *Store) Read(ctx context.Context, sp access.Space, name, at string) (Doc, error) {
+	doc, _, err := s.readDocument(ctx, sp, name, at, false)
+	return doc, err
+}
+
+func (s *Store) readDocument(ctx context.Context, sp access.Space, name, at string, identify bool) (Doc, string, error) {
 	if err := checkPath(name); err != nil {
-		return Doc{}, err
+		return Doc{}, "", err
 	}
 	var doc Doc
+	var identity string
 	err := s.read(sp, func(r *repo) error {
 		r.hide(ctx)
 		c, err := r.revision(ctx, at)
@@ -344,9 +355,12 @@ func (s *Store) Read(ctx context.Context, sp access.Space, name, at string) (Doc
 			return err
 		}
 		doc, err = r.readDoc(c, name)
+		if err == nil && identify && s.documentIdentity != nil {
+			identity, err = s.documentIdentity(ctx, sp, name)
+		}
 		return err
 	})
-	return doc, err
+	return doc, identity, err
 }
 
 func (s *Store) ReadText(ctx context.Context, sp access.Space, name, at string, maxSize int64) (Doc, error) {

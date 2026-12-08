@@ -71,3 +71,26 @@ scenario('deep provider folders stay browsable and browser Back restores the pre
   await page.getByRole('navigation', { name: 'Folders' }).getByRole('button', { name: longName }).click()
   await page.getByRole('button', { name: 'Nested folder', exact: true }).waitFor()
 })
+
+scenario(
+  'on a phone Back from a recent document focuses the team space overview',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Research' })
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((candidate) => candidate.name === 'Research')
+    await api(context, 'PUT', `/api/workspaces/1/spaces/${space.id}/docs/findings.md`, { content: '# Findings' })
+
+    await page.goto(`/w/1/knowledge/${space.id}`)
+    const overview = page.getByRole('heading', { name: 'Research', exact: true })
+    await page
+      .getByRole('region', { name: 'Recently changed' })
+      .getByRole('button', { name: /findings\.md/ })
+      .click()
+    await page.getByRole('button', { name: 'Back to the documents' }).click()
+    await overview.waitFor()
+    await page.waitForFunction(() => document.activeElement?.hasAttribute('data-landing-title'))
+  },
+  { viewport: { width: 390, height: 844 }, touch: true },
+)
