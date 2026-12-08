@@ -958,6 +958,10 @@ export type DocEntry = {
   versioned: boolean
 }
 
+export type DocumentPinList = {
+  docs: DocEntry[]
+}
+
 export type EffectTarget = {
   space_id: number
   space?: string

@@ -14,6 +14,7 @@ import (
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/desk"
+	"taskto.ai/taskto/internal/docpins"
 	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
@@ -119,6 +120,7 @@ func Roots() []Root {
 		root[apps.HomeItem]("HomeItem"),
 		root[apps.HomeView]("HomeView"),
 		root[apps.AvailableApp]("AvailableApp"),
+		root[docpins.List]("DocumentPinList"),
 		root[desk.Desk]("Desk"),
 		root[desk.DeskList]("DeskList"),
 		root[desk.DeskSummary]("DeskSummary"),

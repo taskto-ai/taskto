@@ -2283,6 +2283,15 @@ retained Git changes, newest change first. Each entry has the same document meta
 list, plus `time`, the timestamp of its latest retained change. The scan covers up to 200
 commits. Deleted documents and folders are omitted.
 
+### Shared document pins
+
+`GET /api/workspaces/{workspace}/spaces/{space}/document-pins` lists pinned current files
+as `{"docs": [...]}` in path order, for readers of a shared space. Writers add or remove
+one with `PUT` or `DELETE` to the same route and `?path=<encoded path>`; both return
+`204`. The path must name an existing current file. Pins survive edits, but a delete or
+move ends the pin even if a file is later created at the same path. Private spaces do not
+have team pins.
+
 ### `GET /api/workspaces/{workspace}/spaces/{space}/docs/{path}`
 
 A document with its content: `content` (text) for Markdown, `content_base64` for other

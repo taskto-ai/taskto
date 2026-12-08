@@ -11,6 +11,7 @@ var kept = map[string]struct {
 	file  string
 	tests []string
 }{
+	"taskto.ai/taskto/internal/docpins":   {"server/docpins_test.go", []string{"TestDocumentPinsRespectAccessAndIdentity"}},
 	"taskto.ai/taskto/internal/access":    {"access/nonnull_test.go", []string{"TestAppAccessRolesAreNeverNil"}},
 	"taskto.ai/taskto/internal/knowledge": {"knowledge/recent_test.go", []string{"TestRecentDocuments"}},
 	"taskto.ai/taskto/internal/auth":      {"auth/nonnull_test.go", []string{"TestMeWorkspacesAreNeverNil"}},
