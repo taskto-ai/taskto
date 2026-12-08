@@ -200,6 +200,34 @@ The removal log gets the paths of the changes that are committed, right before t
 failure to write it fails the whole save; so does an unavailable quota (`quota_unavailable`,
 retryable), which is no refusal of one path.
 
+### As built: the copy service
+
+`internal/clifiles` is the server's side, with no HTTP of its own. It takes the worker (`FilesPut`,
+`FilesCollect`, `FilesRemove`), the access checker and the knowledge base as small interfaces. `Finish`
+saves a turn's changes and `Release` saves and then removes a conversation's folder (for an archive, a
+delete or the oldest folder of a person).
+
+- **Rows.** `cli_file_copies` has a row per conversation and space (generation, folder name, the head
+  it was made from, last use) and `cli_file_manifest` the files written (path, the version of the space
+  they came from, SHA-256, size, time). A row is made before its files are sent and is `ready` only
+  when they are written and the manifest is stored: a crash in between leaves a row whose folder is
+  never saved, only sent again, so files a half-finished send left can't be taken for the agent's.
+  A row has no reference to its space, so a removed space leaves it for the next turn to find, and a
+  space the owner no longer reads, or of another generation, is never saved.
+- **Finish** collects with the manifest of the spaces still readable in their generation, checks the
+  stream (`cliworker.ReadCollected`), refuses a path outside every folder or under a private mark,
+  spools each file to a temporary file named by the server, and saves each space with `Store.Apply`,
+  as the owner naming the CLI, only where the owner can still write; a space they only read reports
+  `space_read_only` for each change and saves nothing. `truncated` means gone is unknown, so no
+  deletion is made; `files_missing` forgets the rows (the folder is sent again) and deletes nothing; any
+  other failure keeps the rows and says `collect_failed`, and the save is retried by the next `Prepare`.
+  The manifest then takes what the folder holds: the saved version for a save, a move or a restore, and
+  the old base version for a numbered copy, so the next turn sends the newer file over the agent's.
+- The summary (`cliworker.FilesSummary`) has what was changed, added, moved, deleted, copied beside,
+  kept, restored or refused (with its code), what the worker skipped, what was left out over a limit,
+  and, when there is no folder, why (`shared`, `disabled`, `computer`, `failed` or `collect_failed`). It
+  holds ids, paths and codes only, never text for people.
+
 ## Limits
 
 Defaults, each a flag of the server:

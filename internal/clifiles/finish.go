@@ -1,0 +1,396 @@
+package clifiles
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentprivate"
+	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/knowledge"
+)
+
+const trailerLimit = 64 << 10
+
+type folderState struct {
+	row      *copyRow
+	sp       access.Space
+	writable bool
+	marks    agentprivate.Marks
+	manifest map[string]fileRow
+	files    map[string]spooled
+	ops      []knowledge.Op
+}
+
+type spooled struct {
+	name  string
+	sha   string
+	size  int64
+	mtime int64
+}
+
+type lazyFile struct {
+	name string
+	f    *os.File
+}
+
+func (l *lazyFile) Read(p []byte) (int, error) {
+	if l.f == nil {
+		f, err := os.Open(l.name)
+		if err != nil {
+			return 0, err
+		}
+		l.f = f
+	}
+	return l.f.Read(p)
+}
+
+func (l *lazyFile) close() {
+	if l.f != nil {
+		_ = l.f.Close()
+	}
+}
+
+func (s *Service) Finish(ctx context.Context, t Turn) cliworker.FilesSummary {
+	defer s.lock(t.Conversation)()
+	rows, err := s.rows(ctx, t.Conversation)
+	if err != nil || len(rows) == 0 {
+		return failedIf(ctx, t, err)
+	}
+	summary, err := s.finishLocked(ctx, t, rows)
+	if err != nil {
+		return failedIf(ctx, t, err)
+	}
+	return summary
+}
+
+func failedIf(ctx context.Context, t Turn, err error) cliworker.FilesSummary {
+	if err == nil {
+		return cliworker.FilesSummary{}
+	}
+	slog.WarnContext(ctx, "cli files: the working folder's changes could not be saved", "conversation", t.Conversation, "err", err)
+	return cliworker.FilesSummary{Unavailable: ReasonFailed}
+}
+
+func (s *Service) states(ctx context.Context, t Turn, rows []*copyRow) ([]*folderState, error) {
+	var out []*folderState
+	for _, r := range rows {
+		if !r.ready {
+			continue
+		}
+		sp, err := s.o.Spaces.Check(ctx, t.User, r.space)
+		if errors.Is(err, access.ErrNotFound) || errors.Is(err, access.ErrDisabled) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if sp.Generation != r.generation {
+			continue
+		}
+		st := &folderState{row: r, sp: sp, writable: sp.Access.Allows(access.Write), files: map[string]spooled{}}
+		if st.marks, err = agentprivate.Load(ctx, s.o.DB, sp); err != nil {
+			return nil, err
+		}
+		if st.manifest, err = s.manifest(ctx, r.id); err != nil {
+			return nil, err
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow) (cliworker.FilesSummary, error) {
+	var summary cliworker.FilesSummary
+	if off, err := s.o.Spaces.Disabled(ctx, t.User); err != nil || off {
+		return cliworker.FilesSummary{Unavailable: ReasonDisabled}, err
+	}
+	states, err := s.states(ctx, t, rows)
+	if err != nil || len(states) == 0 {
+		return summary, err
+	}
+	acct, err := s.o.Account(ctx, t.User)
+	if err != nil {
+		return summary, err
+	}
+	dir, err := os.MkdirTemp("", "taskto-cli-files-")
+	if err != nil {
+		return summary, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	got, err := s.collect(ctx, t, acct, states, rows, dir)
+	switch {
+	case errors.Is(err, cliworker.ErrFilesMissing):
+		slog.WarnContext(ctx, "cli files: the working folder is gone from the worker; it is sent again", "conversation", t.Conversation)
+		return summary, s.deleteCopies(ctx, ids(rows)...)
+	case err != nil:
+		return retryLater(ctx, t, err)
+	}
+	summary.Changes = got.refused
+	summary.Skipped = got.skipped
+	if err := s.save(ctx, t, states, got, &summary); err != nil {
+		return summary, err
+	}
+	return summary, nil
+}
+
+func retryLater(ctx context.Context, t Turn, cause error) (cliworker.FilesSummary, error) {
+	slog.WarnContext(ctx, "cli files: the working folder could not be collected; the save is tried again", "conversation", t.Conversation, "err", cause)
+	return cliworker.FilesSummary{Unavailable: ReasonCollect}, nil
+}
+
+func ids(rows []*copyRow) []int64 {
+	out := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.id)
+	}
+	return out
+}
+
+type collected struct {
+	report  cliworker.CollectReport
+	refused []cliworker.FilesChange
+	skipped []cliworker.FilesSkip
+}
+
+func (s *Service) collect(ctx context.Context, t Turn, acct cliowner.Account, states []*folderState, rows []*copyRow, dir string) (collected, error) {
+	byFolder := map[string]*folderState{}
+	var manifest []cliworker.FileState
+	for _, st := range states {
+		byFolder[st.row.folder] = st
+		for _, f := range st.manifest {
+			manifest = append(manifest, cliworker.FileState{Path: joinPath(st.row.folder, f.path), Size: f.size, SHA256: f.sha256, MTime: f.mtime})
+		}
+	}
+	ignored := map[string]bool{}
+	for _, r := range rows {
+		if byFolder[r.folder] == nil {
+			ignored[r.folder] = true
+		}
+	}
+	var got collected
+	lim := s.limits()
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := s.o.Worker.FilesCollect(ctx, acct, t.Conversation, lim, manifest, pw)
+		_ = pw.CloseWithError(err)
+		done <- err
+	}()
+	n := 0
+	report, rerr := cliworker.ReadCollected(pr, lim, func(f cliworker.CollectedFile, r io.Reader) error {
+		folder, rel, ok := splitFolder(f.Path)
+		st := byFolder[folder]
+		switch {
+		case ignored[folder]:
+			return nil
+		case !ok || st == nil:
+			got.refused = append(got.refused, cliworker.FilesChange{Path: f.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeOutside})
+			return nil
+		case st.marks.Hidden(rel):
+			got.refused = append(got.refused, cliworker.FilesChange{Space: st.sp.ID, Path: rel, Outcome: string(knowledge.OutcomeRefused), Code: CodePrivate})
+			return nil
+		}
+		n++
+		sp, err := spool(filepath.Join(dir, fmt.Sprintf("f%d", n)), r)
+		if err != nil {
+			return err
+		}
+		sp.mtime = f.ModTime.UnixNano()
+		st.files[rel] = sp
+		return nil
+	})
+	if rerr == nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(pr, trailerLimit))
+	}
+	_ = pr.CloseWithError(rerr)
+	werr := <-done
+	if errors.Is(werr, cliworker.ErrFilesMissing) || errors.Is(rerr, cliworker.ErrFilesMissing) {
+		return collected{}, cliworker.ErrFilesMissing
+	}
+	if rerr != nil {
+		return collected{}, rerr
+	}
+	if werr != nil {
+		return collected{}, werr
+	}
+	got.report = report
+	for _, sk := range report.Skipped {
+		folder, rel, ok := splitFolder(sk.Path)
+		if st := byFolder[folder]; ok && st != nil {
+			got.skipped = append(got.skipped, cliworker.FilesSkip{Space: st.sp.ID, Path: rel, Reason: string(sk.Reason)})
+		} else if !ignored[folder] {
+			got.skipped = append(got.skipped, cliworker.FilesSkip{Path: sk.Path, Reason: string(sk.Reason)})
+		}
+	}
+	if !report.Truncated {
+		for _, p := range report.Gone {
+			folder, rel, ok := splitFolder(p)
+			if st := byFolder[folder]; ok && st != nil && !st.marks.Hidden(rel) {
+				if m, known := st.manifest[rel]; known {
+					st.ops = append(st.ops, knowledge.Op{Kind: knowledge.OpDelete, Path: rel, Base: m.version})
+				}
+			}
+		}
+	}
+	return got, nil
+}
+
+func spool(name string, r io.Reader) (spooled, error) {
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return spooled{}, err
+	}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, h), r)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return spooled{}, err
+	}
+	return spooled{name: name, sha: hex.EncodeToString(h.Sum(nil)), size: n}, nil
+}
+
+func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got collected, summary *cliworker.FilesSummary) error {
+	var author knowledge.Author
+	var lazies []*lazyFile
+	defer func() {
+		for _, l := range lazies {
+			l.close()
+		}
+	}()
+	var changes []change
+	base := map[int64]string{}
+	for _, st := range states {
+		for _, rel := range slices.Sorted(maps.Keys(st.files)) {
+			f := st.files[rel]
+			l := &lazyFile{name: f.name}
+			lazies = append(lazies, l)
+			st.ops = append(st.ops, knowledge.Op{Kind: knowledge.OpPut, Path: rel, Base: st.manifest[rel].version, Content: l, SHA256: f.sha})
+		}
+		if len(st.ops) == 0 {
+			changes = append(changes, change{copyID: st.row.id})
+			continue
+		}
+		if !st.writable {
+			for _, op := range st.ops {
+				summary.Changes = append(summary.Changes, cliworker.FilesChange{Space: st.sp.ID, Path: op.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeReadOnly})
+			}
+			changes = append(changes, change{copyID: st.row.id})
+			continue
+		}
+		if author.Email == "" {
+			var err error
+			if author, err = s.o.Author(ctx, t.User); err != nil {
+				return err
+			}
+			author.Agent = t.Agent
+		}
+		res, err := s.o.Knowledge.Apply(ctx, st.sp, st.ops, author, "")
+		if err != nil {
+			slog.WarnContext(ctx, "cli files: a space's changes could not be saved", "conversation", t.Conversation, "space", st.sp.ID, "err", err)
+			for _, op := range st.ops {
+				summary.Changes = append(summary.Changes, cliworker.FilesChange{Space: st.sp.ID, Path: op.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeSaveFailed})
+			}
+			changes = append(changes, change{copyID: st.row.id})
+			continue
+		}
+		c := settle(st, res, summary)
+		changes = append(changes, c)
+		if head, err := s.o.Knowledge.Head(ctx, st.sp); err == nil {
+			base[st.row.id] = head
+		}
+	}
+	if len(summary.Changes) > maxChanges {
+		summary.More = len(summary.Changes) - maxChanges
+		summary.Changes = summary.Changes[:maxChanges]
+	}
+	return s.store(ctx, base, changes, false)
+}
+
+func settle(st *folderState, res knowledge.ApplyResult, summary *cliworker.FilesSummary) change {
+	c := change{copyID: st.row.id}
+	upsert := func(rel, version string) {
+		if f, ok := st.files[rel]; ok {
+			c.upserts = append(c.upserts, fileRow{path: rel, version: version, sha256: f.sha, size: f.size, mtime: f.mtime})
+		}
+	}
+	for _, fr := range res.Files {
+		if fr.Outcome != knowledge.OutcomeUnchanged {
+			summary.Changes = append(summary.Changes, cliworker.FilesChange{Space: st.sp.ID, Path: fr.Path, Outcome: string(fr.Outcome), To: fr.To, Code: string(fr.Code)})
+		}
+		_, put := st.files[fr.Path]
+		switch fr.Outcome {
+		case knowledge.OutcomeSaved, knowledge.OutcomeRestored:
+			upsert(fr.Path, fr.Version)
+		case knowledge.OutcomeMoved:
+			c.deletes = append(c.deletes, fr.Path)
+			upsert(fr.To, fr.Version)
+		case knowledge.OutcomeCopied:
+			upsert(fr.Path, st.manifest[fr.Path].version)
+		case knowledge.OutcomeUnchanged:
+			if put {
+				upsert(fr.Path, st.manifest[fr.Path].version)
+			} else {
+				c.deletes = append(c.deletes, fr.Path)
+			}
+		case knowledge.OutcomeDeleted, knowledge.OutcomeKept:
+			c.deletes = append(c.deletes, fr.Path)
+		}
+	}
+	return c
+}
+
+func (s *Service) releaseLocked(ctx context.Context, t Turn, rows []*copyRow, save bool) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	if save {
+		summary, err := s.finishLocked(ctx, t, rows)
+		if err != nil {
+			return err
+		}
+		if summary.Unavailable == ReasonCollect {
+			return errors.New("the working folder's changes could not be collected")
+		}
+		if rows, err = s.rows(ctx, t.Conversation); err != nil || len(rows) == 0 {
+			return err
+		}
+	}
+	acct, err := s.o.Account(ctx, t.User)
+	if err == nil {
+		_, err = s.o.Worker.FilesRemove(ctx, acct, t.Conversation)
+	}
+	if err != nil && !errors.Is(err, cliworker.ErrForgotten) && !errors.Is(err, cliworker.ErrUnknownAccount) {
+		return err
+	}
+	return s.deleteCopies(ctx, ids(rows)...)
+}
+
+func (s *Service) releaseConversation(ctx context.Context, conversation int64, save bool) error {
+	t, ok, err := s.turnOf(ctx, conversation)
+	if err != nil || !ok {
+		return err
+	}
+	rows, err := s.rows(ctx, conversation)
+	if err != nil {
+		return err
+	}
+	return s.releaseLocked(ctx, t, rows, save)
+}
+
+func (s *Service) Release(ctx context.Context, conversation int64, save bool) error {
+	defer s.lock(conversation)()
+	return s.releaseConversation(ctx, conversation, save)
+}
