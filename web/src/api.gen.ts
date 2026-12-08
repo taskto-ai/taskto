@@ -4,6 +4,16 @@
 // (internal/apitypes lists which). api.contract.ts checks the types api.ts declares against
 // these, so a field renamed or retyped in Go fails the web build. See docs/api.md#api-types.
 
+export type AgentPrivateMark = {
+  path: string
+  folder: boolean
+  created_at: string
+}
+
+export type AgentPrivateMarkList = {
+  paths: AgentPrivateMark[]
+}
+
 export type App = {
   id: number
   space_id: number
@@ -1144,6 +1154,14 @@ export type InviteCreated = {
   email_sent?: boolean
 }
 
+export type KnowledgeRecentDocument = {
+  path: string
+  version: string
+  size: number
+  versioned: boolean
+  time: string
+}
+
 export type LocalmodelInfo = {
   model: string
   size_bytes: number
@@ -1333,6 +1351,10 @@ export type PublishRequest = {
   title: string
   access: string
   password?: string
+}
+
+export type RecentDocumentList = {
+  docs: KnowledgeRecentDocument[]
 }
 
 export type RecordHistory = {

@@ -178,6 +178,42 @@ test('a stale save is a conflict to settle: the edit is kept, and overwriting is
   expect(puts).toEqual([V1, V2, 'd'.repeat(40)])
 })
 
+test('a conflict compares the server copy with the editable draft and keeps it through another conflict', async () => {
+  let current = { ...plan, version: V1, content: 'Original\n' }
+  const calls = kb('write', {
+    [`GET ${S}/docs/notes/plan.md`]: () => ({ body: current }),
+    [`PUT ${S}/docs/notes/plan.md`]: (call) =>
+      (call.body as { base_version: string }).base_version === current.version
+        ? { body: { commit: 'c9' } }
+        : { status: 409, body: { error: 'conflict' } },
+  })
+  render(<KnowledgePage workspace={1} />)
+  const doc = await openPlan()
+  fireEvent.click(await within(doc).findByRole('button', { name: 'Edit' }))
+  fireEvent.change(within(doc).getByLabelText('Text'), { target: { value: 'My draft\n' } })
+  current = { ...plan, version: V2, content: 'Server copy\n' }
+  fireEvent.click(within(doc).getByRole('button', { name: 'Save' }))
+  fireEvent.click(await within(doc).findByRole('button', { name: 'Compare changes' }))
+  const comparison = within(doc).getByRole('region', { name: 'Compare the server version and your draft' })
+  within(comparison).getByRole('cell', { name: /Removed:.*Server copy/ })
+  within(comparison).getByRole('cell', { name: /Added:.*My draft/ })
+  fireEvent.click(within(doc).getByRole('button', { name: 'Back to editing' }))
+  const text = within(doc).getByLabelText('Text') as HTMLTextAreaElement
+  expect(text.value).toBe('My draft\n')
+  fireEvent.change(text, { target: { value: 'Revised draft\n' } })
+  current = { ...plan, version: 'c'.repeat(40), content: 'New server copy\n' }
+  fireEvent.click(within(doc).getByRole('button', { name: 'Overwrite with mine' }))
+  await within(doc).findByRole('button', { name: 'Compare changes' })
+  expect(text.value).toBe('Revised draft\n')
+  fireEvent.click(within(doc).getByRole('button', { name: 'Compare changes' }))
+  const updated = within(doc).getByRole('region', { name: 'Compare the server version and your draft' })
+  within(updated).getByRole('cell', { name: /Removed:.*New server copy/ })
+  within(updated).getByRole('cell', { name: /Added:.*Revised draft/ })
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => (c.body as { base_version: string }).base_version)).toEqual(
+    [V1, V2],
+  )
+})
+
 test("a stale save whose document can't be reloaded offers no overwrite of an unseen version", async () => {
   let reads = 0
   kb('write', {

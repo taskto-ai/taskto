@@ -227,15 +227,22 @@ func (r *repo) hasObject(oid string) bool {
 
 type staged struct {
 	root *os.Root
+	own  bool
 	tmp  string
 	ptr  pointer
 }
 
 func (s *Store) stage(sp access.Space, name string, src io.Reader, limit int64) (*staged, error) {
-	if err := s.ensureRepo(sp); err != nil {
-		return nil, err
+	return s.stageIn(sp, nil, name, src, limit)
+}
+
+func (s *Store) stageIn(sp access.Space, shared *os.Root, name string, src io.Reader, limit int64) (*staged, error) {
+	if shared == nil {
+		if err := s.ensureRepo(sp); err != nil {
+			return nil, err
+		}
 	}
-	sg, f, err := s.openStaged(sp)
+	sg, f, err := s.openStaged(sp, shared)
 	if err != nil {
 		return nil, err
 	}
@@ -255,24 +262,27 @@ func (s *Store) stage(sp access.Space, name string, src io.Reader, limit int64) 
 	return sg, nil
 }
 
-func (s *Store) openStaged(sp access.Space) (*staged, *os.File, error) {
+func (s *Store) openStaged(sp access.Space, shared *os.Root) (*staged, *os.File, error) {
 	st := s.lockSpace(sp, false, true)
 	defer st.mu.RUnlock()
 	if err := s.admit(st, sp); err != nil {
 		return nil, nil, err
 	}
-	root, err := access.OpenRoot(s.dataDir, sp)
-	if err != nil {
+	sg := &staged{root: shared, tmp: path.Join(tmpDir, "upload-"+randomSuffix())}
+	if shared == nil {
+		root, err := access.OpenRoot(s.dataDir, sp)
+		if err != nil {
+			return nil, nil, err
+		}
+		sg.root, sg.own = root, true
+	}
+	if err := sg.root.MkdirAll(tmpDir, 0o700); err != nil {
+		sg.discard()
 		return nil, nil, err
 	}
-	if err := root.MkdirAll(tmpDir, 0o700); err != nil {
-		_ = root.Close()
-		return nil, nil, err
-	}
-	sg := &staged{root: root, tmp: path.Join(tmpDir, "upload-"+randomSuffix())}
-	f, err := root.OpenFile(sg.tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := sg.root.OpenFile(sg.tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		_ = root.Close()
+		sg.discard()
 		return nil, nil, err
 	}
 	return sg, f, nil
@@ -282,7 +292,9 @@ func (sg *staged) bytes() ([]byte, error) { return sg.root.ReadFile(sg.tmp) }
 
 func (sg *staged) discard() {
 	_ = sg.root.Remove(sg.tmp)
-	_ = sg.root.Close()
+	if sg.own {
+		_ = sg.root.Close()
+	}
 }
 
 func (r *repo) adopt(sg *staged) error {

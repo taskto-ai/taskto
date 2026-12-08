@@ -11,6 +11,7 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { Textarea } from '../ui/Textarea'
 import { GuardContext } from './guard'
 import { useDraft } from './useDraft'
+import { TextDiff } from './VersionDiff'
 import './prose.css'
 
 const DISCARD_QUESTION = {
@@ -42,6 +43,7 @@ export function Editor({
     },
   )
   const [tab, setTab] = useState<'write' | 'preview'>('write')
+  const [comparing, setComparing] = useState(false)
   const t = useT()
   useEffect(() => {
     report(me, dirty, busy)
@@ -112,14 +114,32 @@ export function Editor({
       <Field label={t('knowledge.editor.message')}>
         <Input value={message} maxLength={200} onChange={(e) => setMessage(e.target.value)} />
       </Field>
+      {comparing && conflict?.current && typeof conflict.current.content === 'string' && (
+        <section className="kb-version kb-diff" aria-label={t('knowledge.editor.comparison')}>
+          <p className="kb-note">{t('knowledge.editor.comparisonHelp')}</p>
+          <TextDiff oldText={conflict.current.content} newText={text} />
+        </section>
+      )}
       <div className="kb-editor-foot">
         {conflict && (
           <Notice
             tone="danger"
             action={
               <span className="kb-actions">
+                {conflict.current && typeof conflict.current.content === 'string' && (
+                  <Button size="sm" onClick={() => setComparing((show) => !show)}>
+                    {t(comparing ? 'knowledge.editor.hideComparison' : 'knowledge.editor.compare')}
+                  </Button>
+                )}
                 {conflict.current && (
-                  <Button size="sm" onClick={() => conflict.current && takeTheirs(conflict.current)}>
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      if (conflict.current) takeTheirs(conflict.current)
+                      setComparing(false)
+                    }}
+                  >
                     {t('knowledge.editor.loadTheirs')}
                   </Button>
                 )}
