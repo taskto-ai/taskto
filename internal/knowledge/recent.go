@@ -12,14 +12,15 @@ import (
 	"taskto.ai/taskto/internal/access"
 )
 
-// RecentDocument describes the latest retained change to a current document.
 type RecentDocument struct {
 	Entry
 	Time string `json:"time"`
 }
 
-// RecentDocuments scans a bounded portion of the space's history, newest first.
-// It returns only paths present at the same head, never deleted documents.
+type RecentDocumentList struct {
+	Docs []RecentDocument `json:"docs" apitypes:"nonnull"`
+}
+
 func (s *Store) RecentDocuments(ctx context.Context, sp access.Space) ([]RecentDocument, error) {
 	docs := []RecentDocument{}
 	err := s.read(sp, func(r *repo) error {
