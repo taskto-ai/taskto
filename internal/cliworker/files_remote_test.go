@@ -42,6 +42,9 @@ func TestReadCollectedRefusesAHostileStream(t *testing.T) {
 		"unknown reason":     {{name: "r", body: `{"gone":[],"skipped":[{"path":"a","reason":"nope"}]}`}},
 		"gone and sent":      {{name: "f/a", body: "x"}, {name: "r", body: `{"gone":["a"],"skipped":[]}`}},
 		"skipped and sent":   {{name: "f/a", body: "x"}, {name: "r", body: `{"gone":[],"skipped":[{"path":"a","reason":"link"}]}`}},
+		"gone twice":         {{name: "r", body: `{"gone":["a","a"],"skipped":[]}`}},
+		"skipped twice":      {{name: "r", body: `{"gone":[],"skipped":[{"path":"a","reason":"link"},{"path":"a","reason":"unreadable"}]}`}},
+		"gone and skipped":   {{name: "r", body: `{"gone":["a"],"skipped":[{"path":"a","reason":"link"}]}`}},
 		"data after report":  {{name: "r", body: `{"gone":[],"skipped":[]} {"gone":["a"]}`}},
 	} {
 		_, err := cliworker.ReadCollected(buildTar(t, entries...), lim, func(_ cliworker.CollectedFile, r io.Reader) error {
