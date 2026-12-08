@@ -422,6 +422,13 @@ func (s *Store) FindCommit(ctx context.Context, sp access.Space, message, agent 
 }
 
 func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src io.Reader, base string, by Author, message string) (Result, error) {
+	return s.PutFileIf(ctx, sp, name, src, base, by, message, nil)
+}
+
+// PutFileIf writes a file after running guard under the destination's write lock.
+// The guard runs after the input has been read and before any file is committed.
+// It must not acquire a lock that another writer holds while waiting for this space.
+func (s *Store) PutFileIf(ctx context.Context, sp access.Space, name string, src io.Reader, base string, by Author, message string, guard func() error) (Result, error) {
 	if err := s.checkWrite(sp, name, nil, by, message); err != nil {
 		return Result{}, err
 	}
@@ -441,7 +448,15 @@ func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src i
 		if IsMarkdown(name) && int64(len(content)) > limit {
 			return Result{}, errTooLarge(name, limit)
 		}
-		return s.Put(ctx, sp, name, content, base, by, message)
+		if err := s.checkWrite(sp, name, content, by, message); err != nil {
+			return Result{}, err
+		}
+		if err := checkWhiteboard(name, content); err != nil {
+			return Result{}, err
+		}
+		return s.putIf(sp, name, int64(len(content)), base, by, message, guard, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
+			return r.storeBlob(content)
+		})
 	}
 	sg, err := s.stage(sp, name, src, lim.MaxFileSize)
 	if err != nil {
@@ -454,16 +469,20 @@ func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src i
 			return Result{}, s.refusedIfRemoved(sp, err)
 		}
 		if _, isPtr := parsePointer(content); !isPtr {
-			return s.put(sp, name, int64(len(content)), base, by, message, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
+			return s.putIf(sp, name, int64(len(content)), base, by, message, guard, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
 				return r.storeBlob(content)
 			})
 		}
 	}
-	return s.putUnversioned(sp, name, sg, base, by, message)
+	return s.putUnversionedIf(sp, name, sg, base, by, message, guard)
 }
 
 func (s *Store) putUnversioned(sp access.Space, name string, sg *staged, base string, by Author, message string) (Result, error) {
-	return s.putCore(sp, name, maxPointerSize, false, base, by, message, nil, func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
+	return s.putUnversionedIf(sp, name, sg, base, by, message, nil)
+}
+
+func (s *Store) putUnversionedIf(sp access.Space, name string, sg *staged, base string, by Author, message string, guard func() error) (Result, error) {
+	return s.putCore(sp, name, maxPointerSize, false, base, by, message, guard, func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
 		r.collect = true
 		if !r.hasObject(sg.ptr.oid) {
 			used, err := r.unversionedSize()
