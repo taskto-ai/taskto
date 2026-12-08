@@ -173,3 +173,22 @@ test('each source tab owns its panel, and going back to My files keeps the open 
   fireEvent.click(screen.getByRole('tab', { name: 'My files' }))
   expect(screen.getByRole('button', { name: '2026-12-07' })).toBeTruthy()
 })
+
+test('sharing a private file copies its canonical document link without granting access', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+  const calls = setUp()
+  await screen.findByText('shot.png')
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for shot.png' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Share' }))
+  const dialog = screen.getByRole('dialog', { name: 'Share' })
+  expect(within(dialog).getByText(/Only you can open this link/)).toBeTruthy()
+  expect(within(dialog).queryByText('Published snapshot')).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Copy document link' }))
+  await waitFor(() =>
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/w/1/knowledge/${encodeURIComponent('4:shot.png')}`,
+    ),
+  )
+  expect(calls.some((c) => c.path === `${mine}/members`)).toBe(false)
+})

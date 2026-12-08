@@ -1,9 +1,8 @@
 import { useCallback, useContext, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { Doc } from '../api'
+import type { Doc, Space } from '../api'
 import { byPlace } from '../byPlace'
 import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { useFormat, useT } from '../i18n'
-import { PublishDialog } from '../publish/PublishDialog'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
@@ -22,6 +21,7 @@ import { GuardContext } from './guard'
 import { History } from './History'
 import { useLoadingStatus } from './loading'
 import { Move } from './Move'
+import { ShareDialog } from './ShareDialog'
 
 type Mode = 'view' | 'edit' | 'history'
 
@@ -29,6 +29,8 @@ export function DocView({
   base,
   path,
   space,
+  workspace,
+  spaceInfo,
   canWrite,
   admin,
   editing,
@@ -43,6 +45,8 @@ export function DocView({
   base: string
   path: string
   space: string
+  workspace: number
+  spaceInfo: Space
   canWrite: boolean
   admin: boolean
   editing: boolean
@@ -57,7 +61,7 @@ export function DocView({
   const url = `${base}/docs/${encodePath(path)}`
   const doc = useDoc(url)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')
-  const [asking, setAsking] = useState<'move' | 'delete' | 'publish' | null>(null)
+  const [asking, setAsking] = useState<'move' | 'delete' | 'share' | null>(null)
   const text = doc.data?.content
   const t = useT()
   const f = useFormat()
@@ -167,6 +171,9 @@ export function DocView({
         {doc.data && mode !== 'edit' && (
           <div className="kb-doc-actions">
             <OpenBesideButton />
+            <Button icon="share" onClick={() => setAsking('share')}>
+              {t('knowledge.share.title')}
+            </Button>
             {mode === 'history' ? (
               <Button ref={toggleButton} variant="ghost" icon="back" onClick={() => setMode('view')}>
                 {t(text !== undefined ? 'knowledge.doc.document' : 'knowledge.doc.file')}
@@ -185,11 +192,6 @@ export function DocView({
             )}
             {canWrite && (
               <MoreMenu>
-                {text !== undefined && isMarkdown(path) && (
-                  <MenuItem icon="upload" onSelect={() => setAsking('publish')}>
-                    {t('knowledge.doc.publish')}
-                  </MenuItem>
-                )}
                 <MenuItem icon="move" onSelect={() => setAsking('move')}>
                   {t('knowledge.doc.move')}
                 </MenuItem>
@@ -239,7 +241,7 @@ export function DocView({
           url={url}
           current={doc.data}
           canWrite={canWrite}
-          admin={admin}
+          admin={admin && canWrite}
           onLink={onLink}
           onRestored={restored}
           onReload={doc.reload}
@@ -264,8 +266,16 @@ export function DocView({
           onCancel={() => setAsking(null)}
         />
       )}
-      {doc.data && asking === 'publish' && (
-        <PublishDialog base={base} path={doc.data.path} onClose={() => setAsking(null)} />
+      {doc.data && asking === 'share' && (
+        <ShareDialog
+          workspace={workspace}
+          space={spaceInfo}
+          base={base}
+          path={doc.data.path}
+          canPublish={canWrite && text !== undefined && isMarkdown(path)}
+          admin={admin}
+          onClose={() => setAsking(null)}
+        />
       )}
       {doc.data && asking === 'delete' && (
         <ConfirmDelete
