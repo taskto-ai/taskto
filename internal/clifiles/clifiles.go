@@ -3,6 +3,7 @@ package clifiles
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io"
 	"sync"
 	"time"
@@ -40,6 +41,16 @@ type Worker interface {
 	FilesRemove(ctx context.Context, a cliowner.Account, conversation int64) (bool, error)
 }
 
+var (
+	ErrNodeOffline = errors.New("the person's computer can't be reached now")
+	ErrNodeGone    = errors.New("the computer isn't the person's any more")
+	errNoWorker    = errors.New("there is no worker for the working folder")
+)
+
+type Nodes interface {
+	Node(ctx context.Context, user, workspace, node int64) (Worker, cliowner.Account, error)
+}
+
 type Spaces interface {
 	Readable(ctx context.Context, userID, workspaceID int64) ([]access.Space, error)
 	Check(ctx context.Context, userID, spaceID int64) (access.Space, error)
@@ -64,6 +75,7 @@ type Options struct {
 	Knowledge     Knowledge
 	Conversations Conversations
 	Worker        Worker
+	Nodes         Nodes
 	Account       func(ctx context.Context, user int64) (cliowner.Account, error)
 	Author        func(ctx context.Context, user int64) (knowledge.Author, error)
 	Limits        cliworker.FileLimits
@@ -79,6 +91,7 @@ type Turn struct {
 	User         int64
 	Workspace    int64
 	Agent        string
+	Node         int64
 }
 
 type Service struct {
@@ -145,4 +158,22 @@ func authorOf(db *sql.DB) func(ctx context.Context, user int64) (knowledge.Autho
 
 func (s *Service) releaseTimeout() time.Duration {
 	return time.Duration(s.limits().Seconds)*time.Second + releaseSaveMargin
+}
+
+func (s *Service) placeOf(ctx context.Context, user, workspace, node int64) (Worker, cliowner.Account, error) {
+	if node != 0 {
+		if s.o.Nodes == nil {
+			return nil, cliowner.Account{}, ErrNodeGone
+		}
+		return s.o.Nodes.Node(ctx, user, workspace, node)
+	}
+	if s.o.Worker == nil {
+		return nil, cliowner.Account{}, errNoWorker
+	}
+	acct, err := s.o.Account(ctx, user)
+	return s.o.Worker, acct, err
+}
+
+func (s *Service) placeOfRows(ctx context.Context, t Turn, rows []*copyRow) (Worker, cliowner.Account, error) {
+	return s.placeOf(ctx, t.User, t.Workspace, rows[0].node)
 }

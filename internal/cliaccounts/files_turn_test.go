@@ -17,7 +17,6 @@ import (
 	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
-	"taskto.ai/taskto/internal/conversations"
 )
 
 type fakeFiles struct {
@@ -163,22 +162,6 @@ func TestATurnTheClientLeftStillSavesItsFiles(t *testing.T) {
 	<-served
 	if turn := <-ff.finished; turn.Conversation != conv {
 		t.Fatalf("finished %+v", turn)
-	}
-}
-
-func TestATurnOnAComputerNeverPreparesTheServersFolder(t *testing.T) {
-	e := newTurnEnv(t)
-	ff := newFakeFiles()
-	e.svc.SetFiles(ff)
-	note := e.svc.prepareFiles(context.Background(), conversations.Principal{Conversation: 1, User: e.owner.id, Workspace: e.ws}, "c1-x", cliworker.Claude, true)
-	if !strings.Contains(note, "not in files/") || len(ff.turns()) != 0 {
-		t.Fatalf("note = %q, prepared %d", note, len(ff.turns()))
-	}
-	e.svc.mu.Lock()
-	sum := e.svc.preparedFiles["c1-x"]
-	e.svc.mu.Unlock()
-	if sum.Unavailable != clifiles.ReasonComputer {
-		t.Fatalf("summary = %+v", sum)
 	}
 }
 

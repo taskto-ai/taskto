@@ -128,7 +128,7 @@ func (o NodeOptions) turnMounts() []nodeMount {
 		return nil
 	}
 	return []nodeMount{func(mux *http.ServeMux) {
-		for _, path := range []string{"/turns", "/turns/", "/permissions", "/permissions/", "/logins", "/logins/", "/status", "/status/", "/logout"} {
+		for _, path := range []string{"/turns", "/turns/", "/permissions", "/permissions/", "/logins", "/logins/", "/status", "/status/", "/logout", "/files/"} {
 			mux.Handle(path, o.Turns)
 		}
 	}}

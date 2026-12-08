@@ -441,6 +441,7 @@ like the worker's `decodeBody`):
 | `POST /turns`, `GET /turns/{id}`, `GET /turns/{id}/events`, `POST /turns/{id}/stop` | a turn's spec (below), its events, a stop |
 | `GET /permissions`, `POST /permissions/answer` | the CLI's permission questions, and the owner's answer |
 | `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker; a code, a cancel and (when it names one) a poll carry the sign-in's attempt in the query, so a delayed one cannot reach a newer sign-in of the slot ([cli-workers.md](cli-workers.md#worker-modes)); built, mounted behind the identity check and switched off |
+| `POST /files/{user}/{conversation}/put`, `POST …/collect`, `DELETE /files/{user}/{conversation}` | the person's files in a conversation's working folder: put and remove paths with a tar stream, collect the folder's changes as a tar stream ([cli-files.md](cli-files.md), [below](#the-working-folder-of-files)); the node is the worker's own code run with the conversation's directory held open |
 | `GET /browser/users/{user}`, `POST /browser/users/{user}/{start,stop,do}` | the browser's routes: no `live`, no `forget`, no `available` ([below](#the-browser-on-a-node)) |
 | `CONNECT host:port` | the home connection, when it is on |
 
@@ -1074,6 +1075,29 @@ the container worker can do with its token, which skips the question
 reaches another person's data or another conversation, and it ends with its turn's row or its
 deadline, at most 30 minutes after the turn started.
 
+### The working folder of files
+
+A conversation's folder of the person's files (`files/`, [cli-files.md](cli-files.md)) is made on the
+node by the node's own worker, as the person's OS user, inside the conversation's working directory
+under the node's state directory (`<workdir>/<pairing>/c<conversation>`), the directory the node already
+holds open for the turn. The helper ops are the container worker's (`filesput`, `filescollect`,
+`filesremove`), started with that directory as a held file descriptor (`HeldDir`) instead of a home, so
+they refuse links, hard links, pipes, escaping and reserved names, and the limits, exactly as there.
+
+- The routes are behind the identity header and the paired user, with no query and a closed path
+  (`TestNodeFilesAreOnlyForTheNodesOwnPerson`, `TestNodeFilesOfAnotherPersonNeverBindAnUnboundNode`); a put binds
+  the pinned account as a turn start does, a collect or remove on an unbound node finds no folder, and a
+  conversation with a turn running or its process group held is refused with a busy answer.
+- The server's side is `cliworker.Remote` built with the strict client: a 200 only, every reply
+  one JSON value of the route's shape with no unknown field, a put reply checked (`PutResult.check`), a
+  collect stream bounded by the limits plus a fixed allowance and then read by `clifiles.ReadCollected`,
+  which refuses bad names, private paths, duplicates and anything over the limits again, so a node's
+  stream is never trusted. The node of another person is never asked: `cliaccounts.NodeFiles` resolves
+  the node by the person's own id, and `clifiles` always asks as the turn's owner.
+- A node that is offline keeps its conversations' rows and their unsaved changes; the next `Prepare`,
+  the cleanup job and a release try again, and the turn that finds it offline runs without files and
+  says `unavailable: computer`. A node that is removed drops the rows with it.
+
 ### Replies from a node are untrusted
 
 The server parses a node's events and replies as it would a stranger's:
@@ -1641,7 +1665,8 @@ Each is one pull request. This note is the first.
    **the server-enforced approvals (`node_tool_approvals`, the owner's list and answer, the
    relay's wait), which are part of this slice and not after it**, the untrusted-reply rules, the
    node's local switches, the workspaces and the admins' switch, the CLI versions in Settings,
-   Settings → CLI accounts, and the cross-user tests.
+   Settings → CLI accounts, and the cross-user tests. The person's files in a node turn's working
+   folder (slice 6 of [cli-files.md](cli-files.md)) are built on `main` with this slice's routes.
 
    **`/node/mcp`, the server's half** (`internal/nodes/mcp_route.go`, `internal/mcpserver/nodes.go`,
    `internal/cliaccounts/nodetools.go`, [docs/api.md](api.md#post-nodemcp)): the route behind the

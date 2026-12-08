@@ -62,6 +62,9 @@ func NewNodeHandler(w *Worker, paired cliowner.Account) (http.Handler, error) {
 		newRoute("logins/{user}/{cli}/code", map[string]nodeFunc{http.MethodPost: s.loginCode}),
 		newRoute("status/{user}/{cli}", map[string]nodeFunc{http.MethodGet: s.status}),
 		newRoute("logout", map[string]nodeFunc{http.MethodPost: s.logout}),
+		newRoute("files/{user}/{conversation}/put", map[string]nodeFunc{http.MethodPost: s.filesRoute(servePut)}),
+		newRoute("files/{user}/{conversation}/collect", map[string]nodeFunc{http.MethodPost: s.filesRoute(serveCollect)}),
+		newRoute("files/{user}/{conversation}", map[string]nodeFunc{http.MethodDelete: s.filesRoute(serveRemove)}),
 	}
 	return s, nil
 }
@@ -70,7 +73,7 @@ func placeholderFits(kind, value string) bool {
 	switch kind {
 	case "{id}":
 		return turnIDPattern.MatchString(value)
-	case "{user}":
+	case "{user}", "{conversation}":
 		n, err := strconv.ParseInt(value, 10, 64)
 		return err == nil && n > 0 && strconv.FormatInt(n, 10) == value
 	}
@@ -391,4 +394,24 @@ func (s *nodeServer) answer(rw http.ResponseWriter, r *http.Request, _ string) {
 		return
 	}
 	rw.WriteHeader(http.StatusNoContent)
+}
+
+type filesServe func(rw http.ResponseWriter, r *http.Request, b filesBackend, a cliowner.Account, conversation int64, fail refusal)
+
+func (s *nodeServer) filesRoute(serve filesServe) nodeFunc {
+	return func(rw http.ResponseWriter, r *http.Request, _ string) {
+		user, _ := strconv.ParseInt(r.PathValue("user"), 10, 64)
+		conversation, _ := strconv.ParseInt(r.PathValue("conversation"), 10, 64)
+		identity, ok := headerIdentity(r)
+		if !ok || r.URL.RawQuery != "" {
+			refuseNode(rw, errInvalidAccount)
+			return
+		}
+		a := cliowner.Account{User: user, Identity: identity}
+		if err := s.pinned(a); err != nil {
+			refuseNode(rw, err)
+			return
+		}
+		serve(rw, r, nodeFiles{s.w}, a, conversation, refuseNode)
+	}
 }

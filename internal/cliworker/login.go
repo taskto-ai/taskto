@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"math"
 	"net/url"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -809,6 +810,7 @@ func (w *Worker) runHelperInput(ctx context.Context, acct account, req helperReq
 }
 
 type helperStreams struct {
+	extra          []*os.File
 	stdin          io.Reader
 	stdout, stderr io.Writer
 	timeout        time.Duration
@@ -827,6 +829,7 @@ func (w *Worker) runHelperStream(ctx context.Context, acct account, req helperRe
 	defer cancel()
 	cmd.Stdin = io.MultiReader(bytes.NewReader(header), streams.stdin)
 	cmd.Stdout, cmd.Stderr = streams.stdout, streams.stderr
+	cmd.ExtraFiles = streams.extra
 	cmd.WaitDelay = streams.waitDelay
 	if err := cmd.Start(); err != nil {
 		return err
