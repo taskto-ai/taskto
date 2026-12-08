@@ -2,6 +2,38 @@ import assert from 'node:assert/strict'
 import JSZip from 'jszip'
 import { api, scenario, setUp, smallTargets } from '../support.mjs'
 
+scenario(
+  'on a phone Files returns to the same nested folder from the document and browser Back',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((candidate) => candidate.kind === 'private')
+    const path = 'Plans #1/Drafts/plan.md'
+    const folder = `/w/1/files/${encodeURIComponent('folder:Plans #1/Drafts')}`
+    const document = `/w/1/knowledge/${encodeURIComponent(`${space.id}:${path}`)}`
+    await api(context, 'PUT', `/api/workspaces/1/spaces/${space.id}/docs/Plans%20%231/Drafts/plan.md`, {
+      content: '# Launch plan',
+    })
+    await page.goto('/w/1/files')
+    await page.getByRole('button', { name: /^Plans #1/ }).click()
+    await page.getByRole('button', { name: /^Drafts/ }).click()
+    await page.waitForURL((url) => url.pathname === folder)
+    const link = page.getByRole('link', { name: 'plan.md' })
+    await link.click()
+    await page.waitForURL((url) => url.pathname === document)
+    await page.getByRole('heading', { name: 'Launch plan', exact: true }).waitFor()
+
+    await page.goBack()
+    await page.waitForURL((url) => url.pathname === folder)
+    await link.click()
+    await page.getByRole('button', { name: 'Back to files' }).click()
+    await page.waitForURL((url) => url.pathname === folder)
+    await link.waitFor()
+  },
+  { viewport: { width: 390, height: 844 }, touch: true },
+)
+
 scenario('a document is created, edited, shown in its history and restored', async (s) => {
   const { page } = s
   await setUp(s)
@@ -21,8 +53,6 @@ scenario('a document is created, edited, shown in its history and restored', asy
   const tree = page.getByRole('list', { name: 'Documents' })
   await tree.getByRole('button', { name: /^plan\.md/ }).waitFor()
   await page.reload()
-  await tree.getByRole('button', { name: /^notes/ }).click()
-  await tree.getByRole('button', { name: /^plan\.md/ }).click()
   await page.getByText('First version of the plan.').waitFor()
 
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
@@ -393,9 +423,8 @@ scenario(
     await page.getByRole('list', { name: 'History' }).waitFor()
 
     await page.setViewportSize({ width: 390, height: 844 })
-    const tree = page.getByRole('list', { name: 'Documents' })
-    await tree.getByRole('button', { name: /^notes/ }).click()
-    await tree.getByRole('button', { name: /^plan\.md/ }).click()
+    await page.reload()
+    await page.getByText('Second version of the plan.').waitFor()
     await page.getByRole('button', { name: 'History', exact: true }).click()
     const versions = page.getByRole('list', { name: 'History' }).getByRole('listitem')
     await versions.nth(1).getByRole('button', { name: 'Restore this version' }).waitFor()
