@@ -319,3 +319,72 @@ func TestReleaseWithoutSavingDropsTheEditsAndTheFolder(t *testing.T) {
 		t.Fatal("the folder was kept")
 	}
 }
+
+func TestAWriteLostBetweenTheCollectAndTheSaveIsRefusedAsReadOnly(t *testing.T) {
+	w := newWorld(t, nil)
+	w.put(w.alice, w.team, "a.md", "a")
+	w.seed(w.alice, w.team, "Team")
+	w.fw.edit(w.conv, "Team/a.md", "edited")
+	w.fw.onCollect = func() {
+		w.exec(`UPDATE space_members SET role = 'viewer' WHERE space_id = ? AND user_id = ?`, w.team, w.alice)
+	}
+	sum := w.svc.Finish(bg, w.turn())
+	if c := changeOf(t, sum, "a.md"); c.Outcome != "refused" || c.Code != clifiles.CodeReadOnly {
+		t.Fatalf("change = %+v", c)
+	}
+	if got, _ := w.content(w.alice, w.team, "a.md"); got != "a" {
+		t.Fatalf("a.md = %q", got)
+	}
+}
+
+func TestASpaceTheOwnerLeftBetweenTheCollectAndTheSaveIsDropped(t *testing.T) {
+	w := newWorld(t, nil)
+	w.put(w.alice, w.team, "a.md", "a")
+	w.exec(`UPDATE space_members SET role = 'editor' WHERE space_id = ? AND user_id = ?`, w.reports, w.alice)
+	w.put(w.alice, w.reports, "r.md", "r")
+	w.seed(w.alice, w.team, "Team")
+	w.seed(w.alice, w.reports, "Reports")
+	w.fw.edit(w.conv, "Team/a.md", "edited")
+	w.fw.edit(w.conv, "Reports/r.md", "edited")
+	w.fw.onCollect = func() {
+		w.exec(`DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, w.team, w.alice)
+		w.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, w.team, w.bob)
+	}
+	sum := w.svc.Finish(bg, w.turn())
+	if c := changeOf(t, sum, "r.md"); c.Outcome != "saved" {
+		t.Fatalf("r.md: %+v", c)
+	}
+	for _, c := range sum.Changes {
+		if c.Space == w.team {
+			t.Fatalf("a change of a space the owner left: %+v", c)
+		}
+	}
+	if got, _ := w.content(w.bob, w.team, "a.md"); got != "a" {
+		t.Fatalf("a.md = %q", got)
+	}
+}
+
+func TestAnAccountDisabledBetweenTheCollectAndTheSaveSavesNothingAndKeepsTheRows(t *testing.T) {
+	w := newWorld(t, nil)
+	w.put(w.alice, w.team, "a.md", "a")
+	w.seed(w.alice, w.team, "Team")
+	w.fw.edit(w.conv, "Team/a.md", "edited")
+	w.fw.onCollect = func() {
+		w.exec(`UPDATE users SET disabled_at = '2026-12-01T00:00:00Z' WHERE id = ?`, w.alice)
+	}
+	sum := w.svc.Finish(bg, w.turn())
+	if sum.Unavailable != clifiles.ReasonDisabled || len(sum.Changes) != 0 {
+		t.Fatalf("summary = %+v", sum)
+	}
+	if w.rowCount(w.conv) != 1 {
+		t.Fatal("the rows were dropped")
+	}
+	w.fw.onCollect = nil
+	w.exec(`UPDATE users SET disabled_at = NULL WHERE id = ?`, w.alice)
+	if got, _ := w.content(w.alice, w.team, "a.md"); got != "a" {
+		t.Fatalf("a.md = %q", got)
+	}
+	if c := changeOf(t, w.svc.Finish(bg, w.turn()), "a.md"); c.Outcome != "saved" {
+		t.Fatalf("change = %+v", c)
+	}
+}

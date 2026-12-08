@@ -42,6 +42,7 @@ type fakeWorker struct {
 	skipped    []cliworker.Skipped
 	removed    []int64
 	putRemoves [][]string
+	onCollect  func()
 }
 
 func newFakeWorker() *fakeWorker {
@@ -96,6 +97,9 @@ func (f *fakeWorker) FilesPut(_ context.Context, _ cliowner.Account, conversatio
 func (f *fakeWorker) FilesCollect(_ context.Context, _ cliowner.Account, conversation int64, _ cliworker.FileLimits, manifest []cliworker.FileState, out io.Writer) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.onCollect != nil {
+		f.onCollect()
+	}
 	if f.collectErr != nil {
 		return f.collectErr
 	}

@@ -25,7 +25,6 @@ const trailerLimit = 64 << 10
 type folderState struct {
 	row      *copyRow
 	sp       access.Space
-	writable bool
 	marks    agentprivate.Marks
 	manifest map[string]fileRow
 	files    map[string]spooled
@@ -98,7 +97,7 @@ func (s *Service) states(ctx context.Context, t Turn, rows []*copyRow) ([]*folde
 		if sp.Generation != r.generation {
 			continue
 		}
-		st := &folderState{row: r, sp: sp, writable: sp.Access.Allows(access.Write), files: map[string]spooled{}}
+		st := &folderState{row: r, sp: sp, files: map[string]spooled{}}
 		if st.marks, err = agentprivate.Load(ctx, s.o.DB, sp); err != nil {
 			return nil, err
 		}
@@ -262,7 +261,24 @@ func spool(name string, r io.Reader) (spooled, error) {
 	return spooled{name: name, sha: hex.EncodeToString(h.Sum(nil)), size: n}, nil
 }
 
+func (s *Service) recheck(ctx context.Context, t Turn, st *folderState) (access.Space, bool, error) {
+	sp, err := s.o.Spaces.Check(ctx, t.User, st.row.space)
+	if errors.Is(err, access.ErrNotFound) || errors.Is(err, access.ErrDisabled) {
+		return access.Space{}, false, nil
+	}
+	if err != nil {
+		return access.Space{}, false, err
+	}
+	return sp, sp.Generation == st.row.generation, nil
+}
+
 func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got collected, summary *cliworker.FilesSummary) error {
+	if off, err := s.o.Spaces.Disabled(ctx, t.User); err != nil || off {
+		if off {
+			*summary = cliworker.FilesSummary{Unavailable: ReasonDisabled}
+		}
+		return err
+	}
 	var author knowledge.Author
 	var lazies []*lazyFile
 	defer func() {
@@ -283,7 +299,15 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 			changes = append(changes, change{copyID: st.row.id})
 			continue
 		}
-		if !st.writable {
+		sp, live, err := s.recheck(ctx, t, st)
+		if err != nil {
+			return err
+		}
+		if !live {
+			continue
+		}
+		st.sp = sp
+		if !sp.Access.Allows(access.Write) {
 			for _, op := range st.ops {
 				summary.Changes = append(summary.Changes, cliworker.FilesChange{Space: st.sp.ID, Path: op.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeReadOnly})
 			}
