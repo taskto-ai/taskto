@@ -51,8 +51,8 @@ func (w *Worker) mountFiles(mux *http.ServeMux) {
 		}
 	}
 	mux.HandleFunc("POST /files/{user}/{conversation}/put", withFiles(func(rw http.ResponseWriter, r *http.Request, a cliowner.Account, conversation int64) {
-		br := bufio.NewReaderSize(r.Body, 64<<10)
-		line, err := readLine(br, maxRemovalLine)
+		br := bufio.NewReaderSize(r.Body, maxRemovalLine)
+		line, err := br.ReadSlice('\n')
 		var env putEnvelope
 		dec := json.NewDecoder(bytes.NewReader(line))
 		dec.DisallowUnknownFields()
