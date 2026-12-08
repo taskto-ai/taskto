@@ -90,7 +90,7 @@ test('a document returns to the folder it was opened from in its own place', asy
   )
   const other = await screen.findByRole('article', { name: 'other.md' })
   fireEvent.click(within(other).getByRole('button', { name: 'Back to the documents' }))
-  expect(place.navigate).toHaveBeenLastCalledWith('/w/1/knowledge')
+  expect(place.navigate).toHaveBeenLastCalledWith('/w/1/knowledge/4')
 })
 
 test("my files are the private space's, in folders, with thumbnails for images, and no other space is listed", async () => {
