@@ -66,6 +66,37 @@ test('the list reports its title to its place, and the archived list its own', a
   expect(titles.at(-1)).toBeNull()
 })
 
+test('an open conversation gives its place its own title, an untitled one its date, and a rename the new one', async () => {
+  window.history.replaceState(null, '', '/w/1/conversations/7')
+  let current = conversation(7, 'Trip to Lisbon')
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [conversation(7, 'Trip to Lisbon')] } },
+    'GET /api/workspaces/1/conversations/7': () => ({ body: current }),
+    'GET /api/workspaces/1/conversations/8': { body: conversation(8, '') },
+  })
+  const titles: (string | null)[] = []
+  const at: Place = {
+    id: 'a',
+    path: '/w/1/conversations/7',
+    navigate: vi.fn(),
+    setTitle: (title) => titles.push(title),
+  }
+  const { factory } = fakeStreams()
+  render(
+    <PlaceContext.Provider value={at}>
+      <Page streams={factory} />
+    </PlaceContext.Provider>,
+  )
+  await waitFor(() => expect(titles.at(-1)).toBe('Trip to Lisbon'))
+  act(() => navigate('/w/1/conversations/8'))
+  await waitFor(() => expect(titles.at(-1)).toMatch(/^Conversation of /))
+  current = conversation(7, 'Lisbon, May')
+  act(() => navigate('/w/1/conversations/7'))
+  await waitFor(() => expect(titles.at(-1)).toBe('Lisbon, May'))
+  act(() => navigate('/w/1/conversations'))
+  await waitFor(() => expect(titles.at(-1)).toBe('Conversations'))
+})
+
 test('lists conversations, creates one and opens it', async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/conversations': { body: { conversations: [conversation(3, 'Plans')] } },
