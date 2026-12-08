@@ -29,7 +29,10 @@ type Row = {
   note?: string
 }
 
-const nameOf = (p: string) => p.slice(p.lastIndexOf('/') + 1)
+const nameOf = (p: string) => {
+  const trimmed = p.replace(/\/+$/, '')
+  return trimmed.slice(trimmed.lastIndexOf('/') + 1) || p
+}
 
 const folderOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
 

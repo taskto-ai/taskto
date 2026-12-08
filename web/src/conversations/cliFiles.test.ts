@@ -92,7 +92,7 @@ test("a turn's summaries are merged in order: the later word on a path wins, and
   const second = checkFiles({
     unavailable: 'collect_failed',
     changes: [{ space: 1, path: 'a.md', outcome: 'saved' }],
-    skipped: [{ path: 'big.bin', reason: 'too_large' }],
+    skipped: [{ path: 'big.bin', reason: 'link' }],
     left_out: [{ space: 1, path: 'z.zip', reason: 'over_count' }],
     more: 2,
   })
@@ -103,7 +103,7 @@ test("a turn's summaries are merged in order: the later word on a path wins, and
       { space: 1, path: 'b.md', outcome: 'saved' },
       { space: 1, path: 'a.md', outcome: 'saved' },
     ],
-    skipped: [{ path: 'big.bin', reason: 'too_large' }],
+    skipped: [{ path: 'big.bin', reason: 'link' }],
     leftOut: [{ space: 1, path: 'z.zip', reason: 'over_count' }],
     more: 3,
   })

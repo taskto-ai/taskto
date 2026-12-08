@@ -101,7 +101,7 @@ export function filesEmpty(s: Parts): boolean {
   return unavailable + s.changes.length + s.skipped.length + s.leftOut.length + s.more === 0
 }
 
-const place = (space: number | undefined, p: string, extra = '') => `${space ?? ''}\0${p}\0${extra}`
+const place = (space: number | undefined, p: string) => `${space ?? ''}\0${p}`
 
 function latest<T>(list: T[], next: T[], key: (item: T) => string) {
   for (const item of next) {
@@ -116,8 +116,8 @@ export function mergeFiles(summaries: FilesSummary[]): TurnFiles {
   for (const s of summaries) {
     if (s.unavailable && !out.unavailable.includes(s.unavailable)) out.unavailable.push(s.unavailable)
     latest(out.changes, s.changes, (c) => place(c.space, c.path))
-    latest(out.skipped, s.skipped, (c) => place(c.space, c.path, c.reason))
-    latest(out.leftOut, s.leftOut, (c) => place(c.space, c.path, c.reason))
+    latest(out.skipped, s.skipped, (c) => place(c.space, c.path))
+    latest(out.leftOut, s.leftOut, (c) => place(c.space, c.path))
     out.more += s.more
   }
   return out

@@ -98,6 +98,11 @@ test('a moved file links to where it is now and says where it came from', () => 
   expect(rows()[0].textContent).toContain('Moved')
 })
 
+test('a path ending in a slash is still named by its last part', () => {
+  line({ changes: [{ space: 4, path: 'a/old.md', outcome: 'moved', to: 'b/folder/' }] })
+  expect(screen.getByRole('link', { name: 'folder' })).toBeTruthy()
+})
+
 test('a numbered copy links to the copy and says the file changed meanwhile', () => {
   line({ changes: [{ space: 1, path: 'report.md', outcome: 'copied', to: 'report (2).md' }] })
   expect(href('report (2).md')).toBe(docHref(1, 'report (2).md'))
