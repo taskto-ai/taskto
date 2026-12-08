@@ -180,6 +180,17 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 		}
 		return out
 	}
+	withoutFilesNote := func(answer string) string {
+		const echo = "echo: The person's files are"
+		if !strings.HasPrefix(answer, echo) {
+			return answer
+		}
+		_, rest, ok := strings.Cut(answer, "\n\n")
+		if !ok {
+			return answer
+		}
+		return "echo: " + rest
+	}
 	ask := func(a *api, conv int64, content string) string {
 		before := len(answers(a, conv))
 		a.expect(http.StatusAccepted, http.MethodPost, fmt.Sprintf("%s/%d/messages", base, conv), map[string]string{"content": content})
@@ -188,7 +199,7 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 			got = answers(a, conv)
 			return len(got) > before
 		})
-		return got[len(got)-1]
+		return withoutFilesNote(got[len(got)-1])
 	}
 	claudeCalls := func(user int64) int {
 		home, ok := homeIfAny(t, layout, user)
@@ -201,6 +212,9 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 	conv := newConversation(owner, "cli-claude")
 	if got := ask(owner, conv, "hello from the test"); got != "echo: hello from the test" {
 		t.Fatalf("answer = %q", got)
+	}
+	if got := answers(owner, conv); !strings.HasPrefix(got[len(got)-1], "echo: The person's files are in files/") {
+		t.Fatalf("the turn was not told where the files are: %q", got[len(got)-1])
 	}
 	if got := ask(owner, conv, "and again"); got != "echo: and again (turn 2 of this session)" {
 		t.Fatalf("second answer = %q", got)
@@ -272,7 +286,7 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 		got = answers(owner, conv)
 		return len(got) > n
 	})
-	if last := got[len(got)-1]; !strings.HasPrefix(last, "echo: after the expiry") {
+	if last := withoutFilesNote(got[len(got)-1]); !strings.HasPrefix(last, "echo: after the expiry") {
 		t.Fatalf("answer after the Reconnect = %q", last)
 	}
 
@@ -294,7 +308,7 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 		got = answers(owner, conv)
 		return len(got) > n
 	})
-	if last := got[len(got)-1]; !strings.HasPrefix(last, "echo: slow work") {
+	if last := withoutFilesNote(got[len(got)-1]); !strings.HasPrefix(last, "echo: slow work") {
 		t.Fatalf("answer after the restart = %q", last)
 	}
 	if calls := claudeCalls(ownerID); calls != before+1 {

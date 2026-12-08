@@ -92,6 +92,7 @@ type CliEvent = {
     changed?: unknown
   }
   permission?: { id: string; tool: string; input?: string; status: string; reason?: string }
+  files?: unknown
 }
 
 export type CliCall = { input: number; cacheRead: number; cacheWrite: number }
@@ -166,6 +167,28 @@ export type CliChange = {
   from?: string
 }
 
+export type CliFilesChange = { space: number; path: string; outcome: string; to?: string; code?: string }
+
+export type CliFilesSkip = { space?: number; path: string; reason: string }
+
+export type CliFiles = {
+  unavailable?: string
+  changes?: CliFilesChange[]
+  skipped?: CliFilesSkip[]
+  left_out?: CliFilesSkip[]
+  more?: number
+}
+
+const FILE_OUTCOMES = new Set(['saved', 'deleted', 'moved', 'copied', 'kept', 'restored', 'refused'])
+
+const FILE_UNAVAILABLE = new Set(['shared', 'disabled', 'computer', 'failed', 'collect_failed'])
+
+const CODE_PATTERN = /^[a-z0-9_]{1,64}$/
+
+export const MAX_FILES_SUMMARIES = 10
+
+export const MAX_FILE_ENTRIES = 200
+
 const safeId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0
 
 const cutRunes = (s: string, n: number) => [...s].slice(0, n).join('')
@@ -205,7 +228,53 @@ function keptChange(value: unknown): CliChange | undefined {
   return out
 }
 
+const objects = (v: unknown): Record<string, unknown>[] =>
+  Array.isArray(v)
+    ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x))
+    : []
+
+const pathOf = (v: unknown): string | undefined =>
+  typeof v === 'string' ? cutBytes(v, MAX_CHANGE_PATH) || undefined : undefined
+
+function keptFilesChange(v: Record<string, unknown>): CliFilesChange | undefined {
+  const path = pathOf(v.path)
+  if (!path || !safeId(v.space) || typeof v.outcome !== 'string' || !FILE_OUTCOMES.has(v.outcome)) return undefined
+  const out: CliFilesChange = { space: v.space, path, outcome: v.outcome }
+  const to = pathOf(v.to)
+  if (to) out.to = to
+  if (typeof v.code === 'string' && CODE_PATTERN.test(v.code)) out.code = v.code
+  return out
+}
+
+function keptFilesSkip(v: Record<string, unknown>): CliFilesSkip | undefined {
+  const path = pathOf(v.path)
+  if (!path || typeof v.reason !== 'string' || !CODE_PATTERN.test(v.reason)) return undefined
+  const out: CliFilesSkip = { path, reason: v.reason }
+  if (safeId(v.space)) out.space = v.space
+  return out
+}
+
+export function keptFiles(value: unknown): CliFiles | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const v = value as Record<string, unknown>
+  const out: CliFiles = {}
+  if (typeof v.unavailable === 'string' && FILE_UNAVAILABLE.has(v.unavailable)) out.unavailable = v.unavailable
+  const changes = objects(v.changes)
+    .map(keptFilesChange)
+    .filter((c): c is CliFilesChange => !!c)
+  if (changes.length > 0) out.changes = changes.slice(0, MAX_FILE_ENTRIES)
+  for (const key of ['skipped', 'left_out'] as const) {
+    const skips = objects(v[key])
+      .map(keptFilesSkip)
+      .filter((c): c is CliFilesSkip => !!c)
+    if (skips.length > 0) out[key] = skips.slice(0, MAX_FILE_ENTRIES)
+  }
+  if (typeof v.more === 'number' && Number.isSafeInteger(v.more) && v.more > 0) out.more = v.more
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
 export class Helps {
+  private summaries: CliFiles[] = []
   private help?: Help
   private apps = new Map<string, SavedApp>()
   private mutations: CliChange[] = []
@@ -236,6 +305,15 @@ export class Helps {
   }
   changes(): CliChange[] {
     return [...this.mutations]
+  }
+  seeFiles(value: unknown): void {
+    const kept = keptFiles(value)
+    if (!kept) return
+    if (this.summaries.length === MAX_FILES_SUMMARIES) this.summaries.shift()
+    this.summaries.push(kept)
+  }
+  files(): CliFiles[] {
+    return [...this.summaries]
   }
 }
 
@@ -276,6 +354,7 @@ export function result(
   apps: SavedApp[] = [],
   changes: CliChange[] = [],
   usage?: CliUsage,
+  files: CliFiles[] = [],
 ) {
   const details = {
     ...(transcript ? { transcript: transcript.slice(-MAX_TRANSCRIPT) } : {}),
@@ -283,6 +362,7 @@ export function result(
     ...(apps.length > 0 ? { apps: apps.slice(-MAX_APPS) } : {}),
     ...(changes.length > 0 ? { changes: changes.slice(-MAX_CHANGES) } : {}),
     ...(usage ? { usage } : {}),
+    ...(files.length > 0 ? { files: files.slice(-MAX_FILES_SUMMARIES) } : {}),
   }
   return {
     output: [{ type: 'text' as const, text: value }],
@@ -545,6 +625,9 @@ function show(api: ToolExecutionApi, cli: CliName, e: CliEvent, helps: Helps): v
     case 'notice':
       if (e.text) api.output(`· ${e.text}\n`)
       break
+    case 'files':
+      helps.seeFiles(e.files)
+      break
     case 'interrupted':
       api.output(`⟲ ${e.text ?? 'interrupted by a restart; resuming'}\n`)
       break
@@ -723,7 +806,16 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
         replay = false
         used = addUsage(used, done.usage)
         if (done.continueWith) {
-          return result(done.continueWith, rec.text(), false, helps.latest(), helps.savedApps(), helps.changes(), used)
+          return result(
+            done.continueWith,
+            rec.text(),
+            false,
+            helps.latest(),
+            helps.savedApps(),
+            helps.changes(),
+            used,
+            helps.files(),
+          )
         }
         if (done.status === 'login_required') {
           api.output(
@@ -734,7 +826,16 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
             connected = await waitForLogin(access.capability, cli, signal)
           } catch (error) {
             if (error instanceof HttpRefusal)
-              return result(error.message, rec.text(), true, helps.latest(), helps.savedApps(), helps.changes(), used)
+              return result(
+                error.message,
+                rec.text(),
+                true,
+                helps.latest(),
+                helps.savedApps(),
+                helps.changes(),
+                used,
+                helps.files(),
+              )
             throw error
           }
           if (!connected) {
@@ -746,6 +847,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
               helps.savedApps(),
               helps.changes(),
               used,
+              helps.files(),
             )
           }
           api.output(`✓ ${PRODUCT[cli]} is signed in again: continuing.\n`)
@@ -753,7 +855,16 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           continue
         }
         if (done.status === 'ok')
-          return result(done.text, rec.text(), false, helps.latest(), helps.savedApps(), helps.changes(), used)
+          return result(
+            done.text,
+            rec.text(),
+            false,
+            helps.latest(),
+            helps.savedApps(),
+            helps.changes(),
+            used,
+            helps.files(),
+          )
         return result(
           done.text || `the ${PRODUCT[cli]} turn failed`,
           rec.text(),
@@ -762,6 +873,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           helps.savedApps(),
           helps.changes(),
           used,
+          helps.files(),
         )
       }
     },

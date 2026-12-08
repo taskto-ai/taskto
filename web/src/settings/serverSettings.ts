@@ -39,6 +39,11 @@ export const SETTING_NAMES = [
   'cli_worker_socket',
   'cli_proxy_listen',
   'cli_proxy_url',
+  'cli_files_max_files',
+  'cli_files_max_bytes',
+  'cli_files_max_file',
+  'cli_files_per_person',
+  'cli_files_seconds',
   'browser',
   'paired_computers',
   'browser_chromium',
@@ -91,6 +96,8 @@ const SIZES: readonly string[] = [
   'storage_quota_workspace',
   'storage_quota_user',
   'search_vector_cache',
+  'cli_files_max_bytes',
+  'cli_files_max_file',
 ]
 const DAYS: readonly string[] = ['account_deletion_days', 'audit_retention', 'app_deleted_retention']
 const SWITCHES: readonly string[] = [

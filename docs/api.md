@@ -8113,6 +8113,34 @@ Answers one: `{"allow": true}` or `{"allow": false}`. `204`; `404` for a questio
 waiting (answered already, timed out, its turn over) or isn't this conversation's; `400`
 without `allow`.
 
+### Files saved by a CLI turn
+
+A CLI conversation's turn works on a folder of the owner's files ([cli-files.md](cli-files.md)). Its
+result is one `files` event in the conversation's live stream, sent before the turn's `done`, and
+the sidecar keeps it as `details.files` of the turn's tool result, a list of at most the last ten
+summaries (one for each pass of the turn, so a switch of account can add more). Each is:
+
+```json
+{"unavailable": "shared", "changes": [{"space": 4, "path": "Plans/q3.md", "outcome": "saved"}],
+ "skipped": [{"path": "Plans/big.bin", "reason": "too_large"}], "left_out": [{"space": 4, "path": "Plans/old.zip", "reason": "over_total"}], "more": 0}
+```
+
+- `unavailable`: no folder was made, and why: `shared` (someone else can read the conversation),
+  `disabled`, `computer` (the conversation runs on a paired computer), `failed` (the folder could not be
+  made) or `collect_failed` (the changes of an earlier turn could not be saved yet and are tried again
+  before the next one).
+- `changes`: what was done with each file the agent changed, at most 200: `outcome` is `saved`,
+  `deleted`, `moved` (with `to`), `copied` (the person changed the file meanwhile, so the agent's is
+  saved beside it, `to` being its name), `kept`, `restored` or `refused`, with a `code` for `refused`:
+  `space_read_only`, `outside_space`, `agent_private`, `save_failed` or one of the knowledge base's own.
+- `skipped`: files the worker did not collect (`reason` as in
+  [cli-workers.md](cli-workers.md#the-working-folders-ops)); `left_out`: files not copied into the
+  folder over a limit.
+
+It holds ids, paths and codes only, never text meant to be shown as it is: the web app translates the
+codes. A turn with nothing to say sends no event. The `files` event is saved with the conversation like
+the other events.
+
 ### `POST /api/workspaces/{workspace}/conversations/{conversation}/messages`
 
 Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", "browser_locale": "pt-BR"}`.

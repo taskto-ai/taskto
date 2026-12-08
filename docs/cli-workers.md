@@ -661,6 +661,25 @@ CPU and memory:
 - Stopping a turn never depends on a cgroup: it uses the process group and the uid sweep
   below.
 
+### The person's files in a turn
+
+Before it starts a turn on a worker of the server, the server asks `internal/clifiles` to prepare the
+conversation's working folder ([cli-files.md](cli-files.md)), puts a short note in the turn's prompt that says
+where the files are (or that they are not there), and, when the turn is done, collects the folder and
+saves the agent's changes into the person's files, as the owner naming the CLI. The summary reaches
+the conversation as a `files` event before the turn's `done` ([api.md](api.md#files-saved-by-a-cli-turn)).
+
+- A turn on a paired computer has no folder and says so.
+- The save runs even when the browser left, since the turn's end is seen by the server and not by the page.
+- The folder is saved and removed when its conversation is archived, when the person has more than
+  `-cli-files-per-person` folders (the oldest goes), and by a daily job (`cli.files.cleanup`, on the general
+  scheduler, one per conversation with a folder) once it has been idle for 7 days; deleting the conversation or
+  the account removes its rows (a cascade) and the account's homes, where the folders are.
+- The limits are flags of the server: `-cli-files-max-files` (1 to 7000, default 5000),
+  `-cli-files-max-bytes` (512MiB), `-cli-files-max-file` (100MiB, never over the knowledge base's
+  file limit), `-cli-files-per-person` (1 to 50, default 3) and `-cli-files-seconds` (1 to 900, default 120),
+  each also a `TASKTO_CLI_FILES_…` variable and a line of the config file.
+
 ### Permissions inside the turn
 
 Turns run with the CLIs' permission prompts on, answered by the conversation's owner in the

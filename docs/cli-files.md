@@ -1,6 +1,6 @@
 # My files on disk for CLI agents
 
-Status: **agreed design**, built in the slices below.
+Status: **agreed design**, built in the slices below; the worker's side and the server's (the copy service, the events, the cleanup) are in, the web app's and the computers' are to come.
 
 A person's agents work with every file the person can read: their My files (their private
 space, [my-files.md](my-files.md)) and the shared spaces they are a member of, except what is
@@ -203,10 +203,10 @@ retryable), which is no refusal of one path.
 ### As built: the copy service
 
 `internal/clifiles` is the server's side, with no HTTP of its own. It takes the worker (`FilesPut`,
-`FilesCollect`, `FilesRemove`), the access checker and the knowledge base as small interfaces. `Finish`
+`FilesCollect`, `FilesRemove`), the access checker and the knowledge base as small interfaces.
 `Prepare` runs before a turn and `Finish` saves a turn's changes. `Release` saves and then removes a
-conversation's folder (for an archive, a delete or the oldest folder of a person), and `Sweep` does
-that for the folders idle for the given time.
+conversation's folder (for an archive, the oldest folder of a person or the cleanup), and the
+cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for 7 days.
 
 - **Rows.** `cli_file_copies` has a row per conversation and space (generation, folder name, the head
   it was made from, last use) and `cli_file_manifest` the files written (path, the version of the space
@@ -224,13 +224,19 @@ that for the folders idle for the given time.
   numbered when taken or not allowed as a file name), lists each space at its head with the private
   marks applied (`agentprivate`, through `knowledge.WithHidden`), leaves out what is over a limit or has
   a name the worker would refuse once the folder's name is its first element, and sends only the files
-  whose version differs from the manifest, streamed from the space at that same head. A failed send
-  removes the folder and its rows.
+  whose version differs from the manifest, streamed from the space at that same head. A failed send,
+  or a manifest that can't be stored after the send, removes the folder and its rows, so a folder is
+  never saved against a manifest that isn't its own. The paths to remove travel in the first line of the
+  send, which the worker reads up to 8 MiB; when a space's removals would pass 4 MiB with the rest, that
+  space's whole folder is removed and the space is sent in full, with its manifest rebuilt.
 - **Finish** collects with the manifest of the spaces still readable in their generation, checks the
   stream (`cliworker.ReadCollected`), refuses a path outside every folder or under a private mark,
   spools each file to a temporary file named by the server, and saves each space with `Store.Apply`,
   as the owner naming the CLI, only where the owner can still write; a space they only read reports
-  `space_read_only` for each change and saves nothing. `truncated` means gone is unknown, so no
+  `space_read_only` for each change and saves nothing. The collect can take minutes, so the save asks
+  again: a disabled account saves nothing and keeps the rows (`disabled`), and each space is checked
+  again right before its `Store.Apply`: a write lost since the collect is `space_read_only`, and a
+  space that is gone or of another generation is left out, as at the start. `truncated` means gone is unknown, so no
   deletion is made; `files_missing` forgets the rows (the folder is sent again) and deletes nothing; any
   other failure keeps the rows and says `collect_failed`, and the save is retried by the next `Prepare`.
   The manifest then takes what the folder holds: the saved version for a save, a move or a restore, and
@@ -240,9 +246,31 @@ that for the folders idle for the given time.
   and, when there is no folder, why (`shared`, `disabled`, `computer`, `failed` or `collect_failed`). It
   holds ids, paths and codes only, never text for people.
 
+- **In a turn** (`internal/cliaccounts/files.go`): `start` calls `Prepare` for a turn on the server's
+  worker and adds its note to the prompt (`The person's files are in files/ in your working directory…`, with
+  the files left out over a limit named, or `…are not in files/ in this turn.`); a turn on a paired
+  computer never prepares and its summary is `unavailable: computer`. The summary of the preparation is
+  sent as a `files` event when the turn's first pass starts, and `Finish` runs when a pass ends, before the
+  `done` is passed on, also in the goroutine that reads on after the client left, so the save never
+  depends on the browser. Its summary is a second `files` event. The sidecar keeps them as
+  `details.files` ([api.md](api.md#files-saved-by-a-cli-turn)).
+- **Cleanup**: every conversation with a folder has a recurring `cli.files.cleanup` job (the dedupe key is
+  the conversation), made when its folder is made and removed when it is; each run releases the folder
+  when its last use is 7 days old, and a run that finds no rows cancels the job. The scheduler's handler
+  limit is a minute, which a collect and a save of a large folder pass, so the run only starts the
+  release (idempotent, under the conversation's lock) on a deadline of its own, the collect limit plus
+  five minutes, and returns; a release that fails is tried again by the next daily run. An archive releases
+  at once (`conversations.Service.OnArchive`), unless a turn of the conversation is running: then the
+  turn's end releases the folder, saving first, instead of finishing it, and the cleanup job stays armed
+  until it does. The release of a disabled account's folder is refused: the folder and its rows stay,
+  with their unsaved work, until the account is enabled again. Deleting a conversation, or an account's purge, drops the
+  rows by the foreign key, and the account's homes, where the folders live, are removed by the CLI forget
+  step of the purge.
+
 ## Limits
 
-Defaults, each a flag of the server:
+Defaults, each a flag of the server (`-cli-files-max-files`, `-cli-files-max-bytes`, `-cli-files-max-file`,
+`-cli-files-per-person`, `-cli-files-seconds`):
 
 | Limit | Default | Over it |
 |---|---|---|

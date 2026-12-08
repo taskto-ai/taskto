@@ -243,3 +243,21 @@ func toolsSocket(tools *agenttools.Service, cli *cliaccounts.Service) http.Handl
 	mux.Handle("/cli/", cli.TurnRoutes(tools.Authorize))
 	return mux
 }
+
+func cliFileLimits(cfg config.Config) cliworker.FileLimits {
+	lim := cliworker.DefaultFileLimits()
+	if cfg.CLIFilesMax > 0 {
+		lim.Files = cfg.CLIFilesMax
+	}
+	if cfg.CLIFilesBytes > 0 {
+		lim.Bytes = cfg.CLIFilesBytes
+	}
+	if cfg.CLIFilesFile > 0 {
+		lim.File = cfg.CLIFilesFile
+	}
+	if cfg.CLIFilesSeconds > 0 {
+		lim.Seconds = cfg.CLIFilesSeconds
+	}
+	lim.File = min(lim.File, lim.Bytes)
+	return lim
+}

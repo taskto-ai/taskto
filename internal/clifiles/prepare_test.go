@@ -151,7 +151,7 @@ func TestASharedConversationHasNoFolderAndAnExistingOneIsSavedThenRemoved(t *tes
 	}
 }
 
-func TestADisabledAccountHasNoFolderAndNothingIsSavedForIt(t *testing.T) {
+func TestADisabledAccountHasNoNewFilesAndItsFolderAndUnsavedWorkAreKept(t *testing.T) {
 	w := newWorld(t, nil)
 	w.put(w.alice, w.team, "a.md", "a")
 	w.prepare()
@@ -165,12 +165,36 @@ func TestADisabledAccountHasNoFolderAndNothingIsSavedForIt(t *testing.T) {
 	if got, _ := w.content(w.alice, w.team, "a.md"); got != "a" {
 		t.Fatalf("a.md = %q", got)
 	}
-	w.exec(`UPDATE users SET disabled_at = '2026-12-01T00:00:00Z' WHERE id = ?`, w.alice)
-	if got := w.fw.paths(w.conv); len(got) != 0 || w.rowCount(w.conv) != 0 {
-		t.Fatalf("the folder was kept: %v", got)
+	if body, ok := w.fw.read(w.conv, "Team/a.md"); !ok || body != "edited" || w.rowCount(w.conv) != 3 {
+		t.Fatalf("the folder was thrown away: %q %v rows %d", body, ok, w.rowCount(w.conv))
 	}
-	if sum := w.svc.Finish(bg, w.turn()); !sum.Empty() {
-		t.Fatalf("summary = %+v", sum)
+	if p := w.prepare(); !p.Available {
+		t.Fatalf("prepared again = %+v", p)
+	}
+	if got, _ := w.content(w.alice, w.team, "a.md"); got != "edited" {
+		t.Fatalf("the unsaved work was lost: %q", got)
+	}
+}
+
+func TestReleaseOfADisabledAccountKeepsTheFolderRowsAndCleanup(t *testing.T) {
+	w := newWorld(t, nil)
+	w.scheduler()
+	w.put(w.alice, w.team, "a.md", "a")
+	w.prepare()
+	w.fw.edit(w.conv, "Team/a.md", "edited")
+	w.exec(`UPDATE users SET disabled_at = '2026-12-01T00:00:00Z' WHERE id = ?`, w.alice)
+	if err := w.svc.Release(bg, w.conv, true); err == nil {
+		t.Fatal("a release of a disabled account's folder reported success")
+	}
+	if body, ok := w.fw.read(w.conv, "Team/a.md"); !ok || body != "edited" || w.rowCount(w.conv) != 3 || w.jobs() != 1 {
+		t.Fatalf("kept nothing: %q %v rows %d jobs %d", body, ok, w.rowCount(w.conv), w.jobs())
+	}
+	w.exec(`UPDATE users SET disabled_at = NULL WHERE id = ?`, w.alice)
+	if err := w.svc.Release(bg, w.conv, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := w.content(w.alice, w.team, "a.md"); got != "edited" || w.rowCount(w.conv) != 0 || w.jobs() != 0 {
+		t.Fatalf("a.md = %q rows %d jobs %d", got, w.rowCount(w.conv), w.jobs())
 	}
 }
 
@@ -365,27 +389,6 @@ func TestOnlyThreeFoldersPerPersonTheOldestIsSavedAndRemoved(t *testing.T) {
 		if w.rowCount(c) == 0 {
 			t.Fatalf("conversation %d lost its folder", c)
 		}
-	}
-}
-
-func TestSweepSavesAndRemovesFoldersIdleForTheirTime(t *testing.T) {
-	w := newWorld(t, nil)
-	w.put(w.alice, w.team, "a.md", "a")
-	w.prepare()
-	w.fw.edit(w.conv, "Team/a.md", "edited")
-	w.now = w.now.Add(6 * 24 * time.Hour)
-	if n, err := w.svc.Sweep(bg, 7*24*time.Hour); err != nil || n != 0 {
-		t.Fatalf("sweep after 6 days = %d, %v", n, err)
-	}
-	w.now = w.now.Add(2 * 24 * time.Hour)
-	if n, err := w.svc.Sweep(bg, 7*24*time.Hour); err != nil || n != 1 {
-		t.Fatalf("sweep after 8 days = %d, %v", n, err)
-	}
-	if got, _ := w.content(w.alice, w.team, "a.md"); got != "edited" {
-		t.Fatalf("a.md = %q", got)
-	}
-	if len(w.fw.paths(w.conv)) != 0 || w.rowCount(w.conv) != 0 {
-		t.Fatal("the idle folder was kept")
 	}
 }
 

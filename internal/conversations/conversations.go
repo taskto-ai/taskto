@@ -59,6 +59,7 @@ type Agent func(ctx context.Context) (Runtime, error)
 
 type Service struct {
 	db           *sql.DB
+	onArchive    func(conversation int64)
 	agent        Agent
 	capability   func(conversation, agentConversation int64) string
 	questions    CLIQuestions
@@ -421,8 +422,13 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, title *
 	if err != nil {
 		return Conversation{}, err
 	}
+	if archived != nil && *archived && s.onArchive != nil {
+		s.onArchive(id)
+	}
 	return s.reach(ctx, workspace, user, id)
 }
+
+func (s *Service) OnArchive(h func(conversation int64)) { s.onArchive = h }
 
 func (s *Service) touch(ctx context.Context, id, agentID int64) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND agent_id = ?`, id, agentID)

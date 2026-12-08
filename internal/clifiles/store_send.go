@@ -34,20 +34,11 @@ func (s *Service) oldestElsewhere(ctx context.Context, user, except int64) ([]in
 	return out, rs.Err()
 }
 
-func (s *Service) idleSince(ctx context.Context, before time.Time) ([]int64, error) {
-	rs, err := s.o.DB.QueryContext(ctx, `SELECT conversation_id FROM cli_file_copies GROUP BY conversation_id HAVING max(last_used) < ? ORDER BY conversation_id`,
-		before.UTC().Format(timeFormat))
-	if err != nil {
-		return nil, err
+func (s *Service) lastUsed(ctx context.Context, conversation int64) (time.Time, bool, error) {
+	var last sql.NullString
+	if err := s.o.DB.QueryRowContext(ctx, `SELECT max(last_used) FROM cli_file_copies WHERE conversation_id = ?`, conversation).Scan(&last); err != nil || !last.Valid {
+		return time.Time{}, false, err
 	}
-	defer rs.Close()
-	var out []int64
-	for rs.Next() {
-		var id int64
-		if err := rs.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rs.Err()
+	at, err := time.Parse(timeFormat, last.String)
+	return at, err == nil, err
 }

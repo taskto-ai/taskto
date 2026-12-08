@@ -62,6 +62,11 @@ type Config struct {
 	StorageQuotaWorkspace int64
 	StorageQuotaUser      int64
 	AccountDeletionDays   int
+	CLIFilesMax           int
+	CLIFilesBytes         int64
+	CLIFilesFile          int64
+	CLIFilesPerPerson     int
+	CLIFilesSeconds       int
 	SearchVectorCache     int64
 
 	DictationLocal string
@@ -508,6 +513,46 @@ var settings = []setting{
 		},
 	},
 	{
+		flag: "cli-files-max-files", env: "TASKTO_CLI_FILES_MAX_FILES", key: "cli_files_max_files",
+		usage: "most files a CLI conversation's working folder of the person's files holds, from 1 to 7000 (default 5000); the rest aren't written and the CLI is told which",
+		get:   boundedGet(func(c Config) int { return c.CLIFilesMax }, 5000),
+		set:   boundedSet(func(c *Config) *int { return &c.CLIFilesMax }, 1, 7000),
+	},
+	{
+		flag: "cli-files-max-bytes", env: "TASKTO_CLI_FILES_MAX_BYTES", key: "cli_files_max_bytes",
+		usage: "most bytes a CLI conversation's working folder of the person's files holds, in bytes or with KiB, MiB or GiB (default 512MiB)",
+		get: func(c Config) string {
+			if c.CLIFilesBytes == 0 {
+				return "512MiB"
+			}
+			return formatSize(c.CLIFilesBytes)
+		},
+		set: setSize(func(c *Config) *int64 { return &c.CLIFilesBytes }),
+	},
+	{
+		flag: "cli-files-max-file", env: "TASKTO_CLI_FILES_MAX_FILE", key: "cli_files_max_file",
+		usage: "largest file written to a CLI conversation's working folder or saved back from it, never over the knowledge base's file limit (default 100MiB)",
+		get: func(c Config) string {
+			if c.CLIFilesFile == 0 {
+				return "100MiB"
+			}
+			return formatSize(c.CLIFilesFile)
+		},
+		set: setSize(func(c *Config) *int64 { return &c.CLIFilesFile }),
+	},
+	{
+		flag: "cli-files-per-person", env: "TASKTO_CLI_FILES_PER_PERSON", key: "cli_files_per_person",
+		usage: "working folders of CLI conversations kept per person, from 1 to 50; past it the oldest is saved and removed (default 3)",
+		get:   boundedGet(func(c Config) int { return c.CLIFilesPerPerson }, 3),
+		set:   boundedSet(func(c *Config) *int { return &c.CLIFilesPerPerson }, 1, 50),
+	},
+	{
+		flag: "cli-files-seconds", env: "TASKTO_CLI_FILES_SECONDS", key: "cli_files_seconds",
+		usage: "seconds a call that writes or collects a CLI conversation's working folder may take, from 1 to 900 (default 120)",
+		get:   boundedGet(func(c Config) int { return c.CLIFilesSeconds }, 120),
+		set:   boundedSet(func(c *Config) *int { return &c.CLIFilesSeconds }, 1, 900),
+	},
+	{
 		flag: "search-vector-cache", env: "TASKTO_SEARCH_VECTOR_CACHE", key: "search_vector_cache",
 		usage: "most memory semantic search keeps vectors in, in bytes or with KiB, MiB or GiB, or off (default 1GiB)",
 		get: func(c Config) string {
@@ -813,6 +858,26 @@ var sizeUnits = []struct {
 	suffix string
 	bytes  int64
 }{{"GiB", 1 << 30}, {"MiB", 1 << 20}, {"KiB", 1 << 10}}
+
+func boundedGet(field func(Config) int, def int) func(Config) string {
+	return func(c Config) string {
+		if n := field(c); n != 0 {
+			return strconv.Itoa(n)
+		}
+		return strconv.Itoa(def)
+	}
+}
+
+func boundedSet(field func(*Config) *int, lo, hi int) func(*Config, string) error {
+	return func(c *Config, v string) error {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < lo || n > hi {
+			return fmt.Errorf("want a number from %d to %d", lo, hi)
+		}
+		*field(c) = n
+		return nil
+	}
+}
 
 func setSize(field func(*Config) *int64) func(*Config, string) error {
 	return func(c *Config, v string) error {
