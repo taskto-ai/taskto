@@ -1,5 +1,10 @@
-// The return belongs to the place that opened the document, not the browser window.
+import { routePath } from '../router'
+
 const returns = new Map<string | null, { document: string; folder: string }>()
+
+export function filesFolderPath(workspace: number, folder: string): string {
+  return routePath({ workspace, section: 'files', item: folder ? `folder:${folder}` : undefined })
+}
 
 export function rememberFiles(place: string | null, document: string, folder: string) {
   returns.set(place, { document, folder })

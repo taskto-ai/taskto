@@ -1,4 +1,4 @@
-import { type DragEvent, type FormEvent, useContext, useId, useRef, useState } from 'react'
+import { type DragEvent, type FormEvent, useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, api, type Doc, errorText, type Space, ws } from '../api'
 import { cleanName, documentUrl, MAX_NAME_TRIES, numbered } from '../conversations/attachmentFiles'
 import { useFormat, useT } from '../i18n'
@@ -19,7 +19,7 @@ import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
-import { rememberFiles } from './returnToFiles'
+import { filesFolderPath, rememberFiles } from './returnToFiles'
 
 type Dialogs = { kind: 'new' } | { kind: 'folder' } | { kind: 'move'; doc: Doc } | { kind: 'delete'; doc: Doc } | null
 
@@ -54,6 +54,7 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
   const base = space.data ? `${ws(workspace)}/spaces/${space.data.id}` : null
   const docs = useDocs(base)
   const [folder, setFolder] = useState(initialFolder)
+  useLayoutEffect(() => setFolder(initialFolder), [initialFolder])
   const [dialog, setDialog] = useState<Dialogs>(null)
   const [uploading, setUploading] = useState(0)
   const [failures, setFailures] = useState<{ id: number; text: string }[]>([])
@@ -124,6 +125,11 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
   }
 
   const open = (path: string) => routePath({ workspace, section: 'knowledge', item: documentItem(spaceId, path) })
+  const openFolder = (path: string) => {
+    if (path === folder) return
+    setFolder(path)
+    navigate(filesFolderPath(workspace, path))
+  }
   const openFile = (path: string) => {
     rememberFiles(place, documentItem(spaceId, path), folder)
     navigate(open(path))
@@ -139,7 +145,7 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
     >
       <div className="files-toolbar">
         <nav aria-label={t('files.breadcrumbs')} className="files-breadcrumbs">
-          <Button variant="ghost" onClick={() => setFolder('')} aria-current={folder === '' || undefined}>
+          <Button variant="ghost" onClick={() => openFolder('')} aria-current={folder === '' || undefined}>
             {t('files.mine.title')}
           </Button>
           {crumbs.map((name, i) => {
@@ -148,7 +154,7 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
               <Button
                 key={path}
                 variant="ghost"
-                onClick={() => setFolder(path)}
+                onClick={() => openFolder(path)}
                 aria-current={path === folder || undefined}
               >
                 {name}
@@ -216,7 +222,7 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
               title={sub.name}
               leading={<Icon name="folder" />}
               detail={t('files.mine.items', { count: sub.count })}
-              onOpen={() => setFolder(sub.path)}
+              onOpen={() => openFolder(sub.path)}
             />
           ))}
           {here.files.map((doc) => {
@@ -271,7 +277,7 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
         <NewDoc
           base={base}
           folder={folder}
-          onCreated={(path) => navigate(open(path))}
+          onCreated={openFile}
           onChanged={docs.reload}
           onCancel={() => setDialog(null)}
         />
@@ -279,7 +285,7 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
       {dialog?.kind === 'folder' && (
         <NewFolder
           onCreate={(name) => {
-            setFolder(folder ? `${folder}/${name}` : name)
+            openFolder(folder ? `${folder}/${name}` : name)
             setDialog(null)
           }}
           onCancel={() => setDialog(null)}

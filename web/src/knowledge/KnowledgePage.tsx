@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ws } from '../api'
-import { clearFilesReturn, filesReturn } from '../files/returnToFiles'
+import { clearFilesReturn, filesFolderPath, filesReturn } from '../files/returnToFiles'
 import { useT } from '../i18n'
 import {
   documentItem,
@@ -104,7 +104,7 @@ export function KnowledgePage({
     setDeleted(null)
     if (spaceId !== undefined && link !== documentItem(spaceId, path)) {
       ownLink.current = documentItem(spaceId, path)
-      navigate(route(spaceId, path))
+      navigate(route(spaceId, path), { replace: true })
     }
   }
   const openDoc = (path: string, go: () => void) => {
@@ -330,14 +330,7 @@ export function KnowledgePage({
                     back={query ? 'results' : filesFolder !== null ? 'files' : 'list'}
                     onBack={() => {
                       if (query) return setResultsInFront(true)
-                      if (filesFolder !== null)
-                        return navigate(
-                          routePath({
-                            workspace,
-                            section: 'files',
-                            item: filesFolder ? `folder:${filesFolder}` : undefined,
-                          }),
-                        )
+                      if (filesFolder !== null) return navigate(filesFolderPath(workspace, filesFolder))
                       backFrom.current = open.path
                       setOpen(null)
                       navigate(listRoute)

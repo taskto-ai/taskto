@@ -752,7 +752,7 @@ test('a dirty editor in one place intercepts its own links, and leaves another p
   fireEvent.click(screen.getByRole('link', { name: 'Boards' }))
   expect(seen).toEqual([false])
   expect(asked()).toBeNull()
-  expect(a.navigate).toHaveBeenCalledWith('/w/1/knowledge/3%3Aideas.md')
+  expect(a.navigate).toHaveBeenCalledWith('/w/1/knowledge/3%3Aideas.md', { replace: true })
 
   fireEvent.click(screen.getByRole('link', { name: 'Apps' }))
   expect(asked()).toBeTruthy()
@@ -790,7 +790,7 @@ test('a link to the page of its own place is not intercepted, whatever the brows
   fireEvent.click(screen.getByRole('link', { name: 'Knowledge page' }))
   expect(seen).toEqual([false])
   expect(asked()).toBeNull()
-  expect(at.navigate).toHaveBeenCalledWith('/w/1/knowledge/3%3Aideas.md')
+  expect(at.navigate).toHaveBeenCalledWith('/w/1/knowledge/3%3Aideas.md', { replace: true })
 })
 
 test('an inaccessible addressed space never opens a same-path private document', async () => {
