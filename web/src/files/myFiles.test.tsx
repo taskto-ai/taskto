@@ -381,3 +381,14 @@ test('the lock appears once a file is marked and goes once it is cleared', async
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Not private' }))
   await waitFor(() => expect(screen.queryByRole('img', { name: 'Private: hidden from agents' })).toBeNull())
 })
+
+test('a private file offers copy to a team space, while whiteboards do not', async () => {
+  setUp({}, [doc('notes.md'), doc('drawing.whiteboard.json')])
+  await screen.findByText('notes.md')
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for notes.md' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy to team space' }))
+  expect(await screen.findByRole('dialog', { name: 'Copy to team space' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for drawing.whiteboard.json' }))
+  expect(screen.queryByRole('menuitem', { name: 'Copy to team space' })).toBeNull()
+})

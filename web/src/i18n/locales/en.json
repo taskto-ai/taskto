@@ -4001,6 +4001,19 @@
       "lock": "Private: hidden from agents",
       "lockInherited": "Private through its folder: hidden from agents",
       "note": "Agents can use these files. Private ones are hidden from them."
+    },
+    "copy": {
+      "title": "Copy to team space",
+      "noSpaces": "There are no team spaces you can write to.",
+      "space": "Team space",
+      "chooseSpace": "Choose a team space",
+      "confirm": "A copy will be visible in {space}. The original stays in your private space and will not change.",
+      "audience": "Members of this space can read the copy; editors can also change it.",
+      "folder": "Folder",
+      "root": "Top level",
+      "name": "File name",
+      "submit": "Copy to team space",
+      "exists": "{path} already exists. Choose another name or folder."
     }
   },
   "publish": {

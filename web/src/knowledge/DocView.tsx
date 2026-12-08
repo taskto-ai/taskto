@@ -3,6 +3,7 @@ import type { Doc, Space } from '../api'
 import { byPlace } from '../byPlace'
 import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { useFormat, useT } from '../i18n'
+import { documentItem, routePath, useNavigate } from '../router'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
@@ -13,6 +14,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { Whiteboard } from '../whiteboard/Whiteboard'
 import { Content } from './Content'
+import { CopyToTeam } from './CopyToTeam'
 import { ConfirmDelete } from './Delete'
 import { DocumentComments } from './DocumentComments'
 import { encodePath, isMarkdown, isWhiteboard, resolveDocLink, useDoc, useLatest, useMounted } from './docs'
@@ -65,11 +67,13 @@ export function DocView({
   onDeleted: (doc: Doc) => void
   onEditing?: (editing: boolean) => void
 }) {
+  const navigate = useNavigate()
+  const privateSpace = spaceInfo.kind === 'private' ? spaceInfo.id : undefined
   const url = `${base}/docs/${encodePath(path)}`
   const doc = useDoc(url)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')
-  const [asking, setAsking] = useState<'move' | 'delete' | 'share' | null>(null)
+  const [asking, setAsking] = useState<'move' | 'delete' | 'share' | 'copy' | null>(null)
   const text = doc.data?.content
   const t = useT()
   const f = useFormat()
@@ -211,6 +215,11 @@ export function DocView({
             )}
             {canWrite && (
               <MoreMenu>
+                {privateSpace && !isWhiteboard(path) && (
+                  <MenuItem icon="file" onSelect={() => setAsking('copy')}>
+                    {t('knowledge.copy.title')}
+                  </MenuItem>
+                )}
                 <MenuItem icon="move" onSelect={() => setAsking('move')}>
                   {t('knowledge.doc.move')}
                 </MenuItem>
@@ -281,6 +290,17 @@ export function DocView({
           archived={archived}
           open={commentsOpen && visible}
           onClose={() => setCommentsOpen(false)}
+        />
+      )}
+      {doc.data && asking === 'copy' && privateSpace && (
+        <CopyToTeam
+          workspace={workspace}
+          sourceSpace={privateSpace}
+          path={path}
+          onCancel={() => setAsking(null)}
+          onCopied={(id, copied) => {
+            navigate(routePath({ workspace, section: 'knowledge', item: documentItem(id, copied) }))
+          }}
         />
       )}
       {doc.data && asking === 'move' && (

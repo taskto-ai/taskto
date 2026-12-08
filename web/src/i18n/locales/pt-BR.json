@@ -4034,6 +4034,19 @@
       "lock": "Privado: escondido dos agentes",
       "lockInherited": "Privado pela pasta: escondido dos agentes",
       "note": "Os agentes podem usar estes arquivos. Os privados ficam escondidos deles."
+    },
+    "copy": {
+      "title": "Copiar para espaço da equipe",
+      "noSpaces": "Não há espaços de equipe nos quais você possa escrever.",
+      "space": "Espaço da equipe",
+      "chooseSpace": "Escolha um espaço da equipe",
+      "confirm": "Uma cópia ficará visível em {space}. O original permanece no seu espaço privado e não será alterado.",
+      "audience": "Os membros deste espaço podem ler a cópia; editores também podem alterá-la.",
+      "folder": "Pasta",
+      "root": "Nível principal",
+      "name": "Nome do arquivo",
+      "submit": "Copiar para espaço da equipe",
+      "exists": "{path} já existe. Escolha outro nome ou pasta."
     }
   },
   "publish": {
