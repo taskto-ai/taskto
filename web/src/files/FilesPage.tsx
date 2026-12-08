@@ -21,7 +21,7 @@ import './Files.css'
 
 const TABS = 'files-sources'
 
-export function FilesPage({ workspace }: { workspace: number }) {
+export function FilesPage({ workspace, folder = '' }: { workspace: number; folder?: string }) {
   const t = useT()
   const { sources, error } = useFileSources(workspace)
   const [chosen, setChosen] = useState<number | null>(null)
@@ -44,7 +44,7 @@ export function FilesPage({ workspace }: { workspace: number }) {
       )}
       {error && <Notice tone="warning">{t('files.sourcesError')}</Notice>}
       <div {...(tabs.length > 1 ? tabPanelProps(TABS, 'mine') : {})} hidden={source !== null}>
-        <MyFiles key={workspace} workspace={workspace} />
+        <MyFiles key={workspace} workspace={workspace} initialFolder={folder} />
       </div>
       {source && (
         <div {...tabPanelProps(TABS, String(source.id))}>

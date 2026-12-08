@@ -1,4 +1,4 @@
-import { type DragEvent, type FormEvent, useId, useRef, useState } from 'react'
+import { type DragEvent, type FormEvent, useContext, useId, useRef, useState } from 'react'
 import { ApiError, api, type Doc, errorText, type Space, ws } from '../api'
 import { cleanName, documentUrl, MAX_NAME_TRIES, numbered } from '../conversations/attachmentFiles'
 import { useFormat, useT } from '../i18n'
@@ -8,7 +8,7 @@ import { encodePath, isImage, useDocs } from '../knowledge/docs'
 import { Move } from '../knowledge/Move'
 import { NewDoc } from '../knowledge/NewDoc'
 import { useLoad } from '../load'
-import { documentItem, routePath, useNavigate } from '../router'
+import { documentItem, PlaceContext, routePath, useNavigate } from '../router'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
@@ -19,6 +19,7 @@ import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
+import { rememberFiles } from './returnToFiles'
 
 type Dialogs = { kind: 'new' } | { kind: 'folder' } | { kind: 'move'; doc: Doc } | { kind: 'delete'; doc: Doc } | null
 
@@ -44,14 +45,15 @@ export function useMySpace(workspace: number) {
   )
 }
 
-export function MyFiles({ workspace }: { workspace: number }) {
+export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; initialFolder?: string }) {
   const t = useT()
   const f = useFormat()
   const navigate = useNavigate()
+  const place = useContext(PlaceContext)?.id ?? null
   const space = useMySpace(workspace)
   const base = space.data ? `${ws(workspace)}/spaces/${space.data.id}` : null
   const docs = useDocs(base)
-  const [folder, setFolder] = useState('')
+  const [folder, setFolder] = useState(initialFolder)
   const [dialog, setDialog] = useState<Dialogs>(null)
   const [uploading, setUploading] = useState(0)
   const [failures, setFailures] = useState<{ id: number; text: string }[]>([])
@@ -122,6 +124,10 @@ export function MyFiles({ workspace }: { workspace: number }) {
   }
 
   const open = (path: string) => routePath({ workspace, section: 'knowledge', item: documentItem(spaceId, path) })
+  const openFile = (path: string) => {
+    rememberFiles(place, documentItem(spaceId, path), folder)
+    navigate(open(path))
+  }
   const raw = (path: string) => `${documentUrl(base, path)}?raw=true`
 
   return (
@@ -220,6 +226,7 @@ export function MyFiles({ workspace }: { workspace: number }) {
                 key={doc.path}
                 title={name}
                 href={open(doc.path)}
+                open={() => openFile(doc.path)}
                 leading={
                   isImage(doc.path) ? (
                     <img className="files-thumb" src={raw(doc.path)} alt="" loading="lazy" decoding="async" />
@@ -232,7 +239,7 @@ export function MyFiles({ workspace }: { workspace: number }) {
                   <Menu>
                     <MenuButton label={t('files.mine.actions', { name })} indicator={null} />
                     <MenuList>
-                      <MenuItem icon="file" onSelect={() => navigate(open(doc.path))}>
+                      <MenuItem icon="file" onSelect={() => openFile(doc.path)}>
                         {t('files.mine.open')}
                       </MenuItem>
                       <MenuItem

@@ -3796,6 +3796,8 @@
     "close": "Fechar"
   },
   "knowledge": {
+    "unavailable": "Este documento não está disponível.",
+    "backToDocuments": "Ir para documentos",
     "new": "Novo",
     "upload": "Enviar arquivo",
     "noSpaces": "Você não tem espaços neste espaço de trabalho.",
@@ -3865,6 +3867,7 @@
       "empty": "Este documento está vazio.",
       "download": "Baixar",
       "backToResults": "Voltar aos resultados",
+      "backToFiles": "Voltar aos arquivos",
       "separator": "/",
       "publish": "Publicar em um link…"
     },
