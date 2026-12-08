@@ -1710,7 +1710,7 @@ test('team pins appear above recent documents and writers can unpin the open doc
   ).toBeTruthy()
   fireEvent.click(open)
   const doc = await screen.findByRole('article', { name: 'notes/plan.md' })
-  fireEvent.click(within(doc).getByRole('button', { name: 'More actions' }))
+  fireEvent.click(await within(doc).findByRole('button', { name: 'More actions' }))
   fireEvent.click(await within(doc).findByRole('menuitem', { name: 'Unpin from space' }))
   await waitFor(() =>
     expect(
