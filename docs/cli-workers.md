@@ -739,6 +739,56 @@ Table `cli_sessions`: conversation, CLI account, CLI session id, created.
   the spike. The sidecar passes them with the turn, and the server uses them only when it
   starts a new session.
 
+### The working folder's ops
+
+A conversation's CLI can work on plain copies of the person's files. The worker only keeps and moves
+them: what goes in and what is saved is the server's decision. They live in
+`work/c<conversation>/files/` of the owner's home, next to the conversation's working directory, which
+stays the CLI's own. Three helper ops, each run as the owner's Unix user like every other op, and the
+same three methods on the worker (`FilesPut`, `FilesCollect` and `FilesRemove`; local mode runs them in
+the process, over `<data>/cli/h<home>/`). Their routes on the worker's socket and the client in `Remote`
+come next, and a paired computer's node doesn't serve them yet.
+
+- **`filesput`**: its input is a line with the paths to remove, then a tar stream of regular files
+  (each named `f/<path>`). It creates `files/` (mode 700) if it is missing, removes each listed path, and
+  writes each file at its path, replacing whatever is there. It answers with the path, size, SHA-256 and
+  modification time of every file it wrote, which the caller keeps as the manifest. Each file's time
+  is set two seconds in the past, so an edit that follows at once still changes it, and the time filter
+  of `filescollect` can't take a same-size edit for no change.
+- **`filescollect`**: its input is the manifest (path, size, SHA-256, optionally the time). It walks
+  `files/` and streams back a tar of the files that differ from the manifest (the size and time first,
+  when the manifest has the time, then the SHA-256) or are new, and ends with one entry, `r`, a JSON
+  report: the manifest's paths that are gone, and the entries it skipped with a reason: `link`,
+  `not_regular` (a device, pipe or socket), `hard_linked`, `too_large`, `over_count`, `over_total`,
+  `unreadable` or `bad_name` (a name the knowledge base refuses). A stream with no report entry didn't
+  finish.
+- **`filesremove`**: removes `files/` and nothing else of the conversation's directory (a link in place
+  of it is removed, never its target). With nothing to remove it answers `files_missing`, which
+  `FilesRemove` returns as `false`.
+
+The caller passes the limits, which the helper and the worker check (`FileLimits`: files 5,000, bytes
+512 MiB, one file 100 MiB, 2 minutes; `DefaultFileLimits`). The time is the worker's: it kills the
+helper when it runs out and answers `files_timeout`. Bytes are counted as they are read, never taken
+from a size. A refusal is one of `files_missing`, `files_invalid`, `files_limit` and `files_timeout`.
+
+What keeps them inside the folder:
+
+- The helper runs as the owner's Unix user, so another user's home isn't reachable. It opens the
+  home, then `work`, `c<conversation>` and `files` one level at a time, each checked as a real directory
+  and the same one that was opened (so a link planted by the CLI in place of any of them is refused, not
+  followed), and reaches everything below through that `os.Root`. A `files` that is missing or isn't a
+  directory is `files_missing`, never "everything is gone".
+- Every path is checked again with the knowledge base's rules (`access.CheckName`, its length, depth and
+  name limits, valid UTF-8): no `..`, absolute path, `.git` or managed folder.
+- `filesput` takes regular-file entries only, removes whatever is at a path first (a link, a file or a
+  folder), and creates the file with `O_EXCL|O_NOFOLLOW`, mode 600, in folders of mode 700. A removal
+  never goes through a link.
+- `filescollect` never follows a link and never reads one's target; it doesn't open a device, pipe or
+  socket (the type is read first, and opening is `O_NONBLOCK|O_NOFOLLOW` followed by an `fstat` that must
+  agree), skips a file with more than one hard link (it could be a file outside `files/`, such as the
+  login), and keeps the manifest's paths under a skipped entry out of `gone`. Past the file limit it stops
+  and reports `truncated` with no `gone` at all, so no file is taken as removed because it wasn't reached.
+
 ## Logins
 
 Each CLI's own login command, run by the worker as the user, in the user's config directory.
