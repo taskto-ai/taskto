@@ -2,139 +2,166 @@
 
 Status: **design, for review**. Nothing here is built yet.
 
-A conversation on a CLI worker (Claude Code, Codex, Grok Build) can work on the owner's
-own files with the CLI's own tools (`ls`, `grep`, an editor, a script) instead of only
-through taskto's knowledge-base tools. The files are the owner's private space, which the
-web app shows as My files ([my-files.md](my-files.md)).
+A person's agents work with every file the person can read: their My files (their private
+space, [my-files.md](my-files.md)) and the shared spaces they are a member of, except what is
+marked **private**. A conversation on a
+CLI worker (Claude Code, Codex, Grok Build) gets them as a folder of ordinary files, so the
+CLI's own tools (`ls`, `grep`, an editor, a script) work on them; the other agents keep
+reaching them through the knowledge-base tools. There is no setting to turn on.
 
-The CLI worker never sees the server's data directory ([cli-workers.md](cli-workers.md#worker-modes)),
-and only `internal/knowledge` writes a space's git repository (AGENTS.md). So the CLI never
-gets the space itself. It gets a **copy**, made by the server before a turn, and the server
-reads the changes back after the turn and saves them through `internal/knowledge` as the
-owner.
+## Why the CLI gets a working folder
+
+A space's files are not files on a disk: they are objects in the space's git repository
+(`internal/knowledge`, which keeps git's database only, with no checkout), and only
+`internal/knowledge` writes it (AGENTS.md). The CLI worker runs in its own container and
+never sees the server's data directory ([cli-workers.md](cli-workers.md#worker-modes)); that
+is what keeps one person's CLI out of everyone else's files and out of the server's keys.
+
+So the server writes the files out as plain files in the person's own home in the
+worker before a turn, and reads the changes back after it, saving them through
+`internal/knowledge` as the person. The person never sees this folder or manages it: for
+them the agent simply has their files, and what the agent changed shows in My files after
+the turn.
+
+A live mount instead of a working folder would need a FUSE filesystem in the worker, which
+needs `/dev/fuse` and `CAP_SYS_ADMIN`; the worker drops every capability but the four it
+needs to create users ([cli-workers.md](cli-workers.md#worker-modes)), and giving it that one
+is giving a way out of the container.
+
+## Private: hidden from every agent
+
+A file or folder has a **Private** mark (in its menu, in My files and in a shared space, and
+shown as a lock). A private file or folder, and everything under a private folder, is hidden
+from agents:
+
+- not written to a CLI's working folder;
+- not listed or read by the knowledge-base tools (`list_docs`, `read_doc`, `doc_history`,
+  `move_doc`, `delete_doc`, `write_doc` to its path), over the sidecar and MCP alike: it is
+  answered as not found, so an agent can't tell it is there;
+- not in the agent's search results (`search_docs`) and not in a routine's or an app's
+  agent;
+- not sent to a model as an image or document.
+
+Attaching a file in the chat is the person handing it to the agent, so an attachment is
+read even if it is private, for that message only.
+
+Who sets a mark, and whose agents it hides from:
+
+- **in My files**, only the owner, and it hides the file from their own agents (no one else's
+  agent reaches a private space anyway);
+- **in a shared space**, any member who can write the space, and it hides the file from every
+  member's agents, so a team can keep a folder (salaries, contracts) out of all agents at
+  once. Setting or clearing one there is recorded in the audit log, since it changes what
+  others' agents reach.
+
+The marks are paths in a space, kept in `agent_private_paths` (a new migration: space, its
+generation, path, whether it is a folder, who set it). A move or rename through
+`internal/knowledge` moves the mark with it (`Store.OnCommit` sees the change), and a delete
+removes it. The check is one function, `knowledge.HiddenFromAgents(space, path)`, called by
+the tools and by the working folder's copy, and a test runs every tool against a private
+path. A person's own mark in My files records no audit event: it changes nothing but their
+own agents.
 
 ## What the person sees
 
-- In a conversation's settings, next to the permission setting, the owner turns on **Work on
-  my files**: all of My files, or folders they pick. It is off by default, and it is the
-  owner's setting alone, like `cli_permissions`.
-- It is only on while nobody else can read the conversation, the rule chat attachments
-  follow ([chat-attachments.md](chat-attachments.md#who-may-attach)): turning it on in a
-  shared conversation is refused, and so is sharing a conversation that has it on.
-- Each turn's CLI is told where the files are (`files/` in its working directory) and that
-  they are a copy saved back after the turn.
-- After the turn, the conversation shows what was saved: changed, added, moved and deleted
+- My files and each shared space: a **Private** item in each file's and folder's menu, a lock
+  on what is private, and one line on the page: "Agents can use these files. Private ones are
+  hidden from them."
+- A CLI turn: its CLI is told the files are in `files/` in its working directory (`files/My
+  files/` and `files/<space name>/` for each shared space) and that changes are saved after
+  the turn.
+- A change in a space the person can only read is not saved, and the turn says so.
+- After a CLI turn, the conversation shows what was saved: changed, added, moved and deleted
   files, each linked, and anything that wasn't saved, with the reason. Every saved change is
-  one commit in the private space, so the file's history in the knowledge base shows it and
-  can restore the earlier version.
-- Permission prompts are unchanged: with `ask`, an edit or a command in the copy asks the
-  owner as it does today; Codex's and Grok's read-only policy already lets reads in the
-  working directory through.
+  one commit, so the file's history shows it and can restore the version before.
+- Permission prompts are unchanged: with `ask`, an edit or a command asks the owner as it does
+  today.
 
-## Where the copy lives
+The working folder is only made while nobody else can read the conversation, the rule chat
+attachments follow ([chat-attachments.md](chat-attachments.md#who-may-attach)): a
+conversation shared with a viewer runs its CLI turns without it, and says so.
 
-`work/c<conversation>/files/` in the owner's home in the worker, next to the working
-directory the conversation already has (`work/c<conversation>`). The CLI's working directory
-stays `work/c<conversation>`, so what the CLI writes for itself there (its notes, a
-`CLAUDE.md`) is not mistaken for a file of the person's.
+## The working folder
 
-- **Container mode**: the home is the owner's own Unix user's, mode 700, so another
-  person's CLI can't read the copy, as it can't read their login.
-- **Local mode**: `<data>/cli/h<home>/work/c<conversation>/files/`. Local mode has one user
-  only, so there is no one else to keep out.
+`work/c<conversation>/files/` in the owner's home in the worker, with `My files/` and a folder
+per shared space the owner reads (named after the space; a name that is taken or not allowed
+as a file name gets a number), next to the conversation's
+working directory (`work/c<conversation>`), which stays the CLI's working directory, so what
+the CLI writes for itself there (its notes, a `CLAUDE.md`) is never taken for a file of the
+person's.
+
+- **Container mode**: the home is the owner's own Unix user's, mode 700.
+- **Local mode**: `<data>/cli/h<home>/work/c<conversation>/files/`; local mode has one user.
 - **A paired computer**: not in the first version (see [Open questions](#open-questions)).
 
-The copy stays between turns, so the next turn only sends what changed. It is removed:
-
-- when the owner turns the setting off, or the conversation is archived or deleted (after its
-  changes are collected, below);
-- after 7 days without a turn, by a scheduled job (`schedule` kind `cli.files.cleanup`),
-  after its changes are collected;
-- with the account, by the purge, which already removes the person's CLI worker files;
-- without collecting, when the private space it was made from is gone (another generation).
-
-At most 3 copies per person exist at once; starting a turn in a fourth conversation collects
-and removes the copy whose last turn is oldest.
-
-## The copy, step by step
-
-The server keeps one row per copy, `cli_file_copies` (a new migration): conversation, owner,
-space and its generation, the folders, the commit the copy was made from, the state
-(`ready`, `collecting`) and when it was last used. Beside it, the manifest: for every file
-placed, its path, version (the blob id the knowledge base gives) and SHA-256. The manifest
-is the server's record of what the worker should have. Nothing the worker says about it is
-trusted.
+It stays between turns, so a turn only sends what changed. It is removed after its changes
+are saved: when the conversation is archived or deleted, after 7 days without a turn (a
+scheduled job, `cli.files.cleanup`), and beyond 3 per person (the oldest). The account's
+purge removes it with the person's other CLI files. A space's folder whose space is gone (another
+generation), or that the owner no longer reads, is removed without saving.
 
 ### Before a turn
 
-1. **Collect first.** If the row exists, the server collects the copy's changes and saves
-   them (below) before anything else. A turn whose save never happened (a crash between the
-   end of a turn and its save, a stop) is saved here, so no change is lost and none is
-   applied over a newer copy.
-2. **Check again.** The owner can still write the space (`access.Checker`), the space has
-   the generation the row has, the account isn't disabled, and the conversation isn't shared
-   (`conversations.PrincipalOf`). Any refusal: the turn runs without files, and says so.
-3. **Send the difference.** The server lists the space at its head (`Store.ListAt`) in the
-   chosen folders and compares it with the manifest. It sends the worker one tar stream of
-   files to place and a list of paths to remove, then writes the new manifest and commit.
-   File contents are read with `Store.Stream`, so a large, unversioned file isn't loaded
-   whole.
-4. **Place.** The worker hands the stream to the helper, running as the owner's Unix user,
-   which writes under `files/` through an `os.Root`:
-   - a path is checked again (no `..`, no absolute path, no `.git` element, nothing that
-     `access.CheckName` refuses), and an existing entry at it, whatever it is, is removed
-     first, then the file is created with `O_EXCL|O_NOFOLLOW`, mode 600 (folders 700);
-   - the helper is the user, so a link the CLI planted can only point the user's own writes
-     at the user's own files: there is nothing to gain, and the `os.Root` keeps even that
-     inside `files/`.
+The server keeps a row per working folder and space, `cli_file_copies` (conversation, owner,
+space and its generation, the commit it was made from, last used), and its manifest: for each file
+written, the path, version and SHA-256. Nothing the worker says about it is trusted.
+
+1. **Save first.** If the folder exists, its changes are saved (below) before anything else,
+   so a turn whose save never happened (a crash, a stop) loses nothing.
+2. **Check again.** For each space, the owner can still read it (`access.Checker`), it has the
+   generation the row has, the account isn't disabled, and the conversation isn't readable by
+   anyone else. Any refusal: the turn runs without files, and says so.
+3. **Send the difference.** The server lists each space at its head (`Store.ListAt`), leaves
+   out what is private, compares with the manifest, and sends one tar stream of files to write
+   and a list of paths to remove; a file that became private is removed. Contents are read
+   with `Store.Stream`, so a large file isn't loaded whole.
+4. **Write.** The helper, running as the owner's Unix user, writes under `files/` through an
+   `os.Root`: each path is checked again (no `..`, no absolute path, no `.git` element,
+   nothing `access.CheckName` refuses), an entry already at it is removed first, and the file
+   is created with `O_EXCL|O_NOFOLLOW`, mode 600 (folders 700). The helper is the user, so a
+   link the CLI planted could only point the user's writes at the user's own files, and the
+   `os.Root` keeps even that inside `files/`.
 
 ### After a turn
 
-5. **Collect.** At the end of every turn (done, failed or stopped), the server sends the
-   helper the manifest, and the helper, as the user, walks `files/` through the `os.Root`,
-   without following links, and answers one tar stream of the files that differ from the
-   manifest (size and time first, then SHA-256) and the list of manifest paths that are
-   gone. It leaves out, and names: a link, a folder or file it can't open, a device, a pipe
-   or socket (opened with `O_NONBLOCK|O_NOFOLLOW` and checked with `fstat`), a file with more
-   than one hard link, a file over the size limit, and anything past the count or total
-   limit.
-6. **Check on the server.** The server treats the stream as hostile: every name is checked
-   with the knowledge base's own path rules (`checkPath`: `access.CheckName`, length, depth)
-   and must be inside the chosen folders, a name may come once, only regular files are taken,
-   and sizes are counted from the bytes read, never from the tar header, within the same
-   limits.
-7. **Save.** The changes go to `internal/knowledge` in **one commit** for the turn, as the
-   owner, with the CLI named as the agent, through a new `Store.Apply` (below).
+5. **Collect.** After every turn (done, failed or stopped), the helper, as the user, walks
+   `files/` through the `os.Root` without following links and streams back the files that
+   differ from the manifest (size and time first, then SHA-256) and the paths that are gone.
+   It skips, and names, links, devices, pipes and sockets (opened `O_NONBLOCK|O_NOFOLLOW`,
+   checked with `fstat`), files with more than one hard link, and what is over a limit.
+6. **Check on the server.** The stream is hostile: every name goes through the knowledge
+   base's path rules (`access.CheckName`, length, depth), may come once, must not be private,
+   only regular files are taken, and sizes are counted from the bytes read, never from the tar
+   header.
+7. **Save.** One commit per space for the turn, as the owner, only in a space the owner can
+   still write (checked again in the commit), with the CLI named as the agent, through a
+   new `Store.Apply`.
 
 ### Saving: three versions of each file
 
-For each path, the server has the version the copy was made from (the manifest), the
-version in the space now, and the copy's. It never overwrites a change it didn't see:
+For each path: the version the folder was made from, the space's version now, the folder's.
+A change the agent didn't see is never overwritten:
 
-| The space since the copy | The copy | Saved |
+| The space since | The folder | Saved |
 |---|---|---|
-| unchanged | changed | the copy's version |
+| unchanged | changed | the folder's version |
 | unchanged | removed | the file is deleted |
-| changed | unchanged | nothing (the space's newer version stays) |
+| changed | unchanged | nothing (the newer version stays) |
 | changed | changed the same way | nothing |
-| changed | changed | the copy's version as a new file beside it, numbered as an upload is (`report (2).md`), and the turn says which |
+| changed | changed | the folder's version beside it, numbered as an upload is (`report (2).md`), and the turn says so |
 | changed | removed | nothing: the file stays, and the turn says so |
-| deleted | changed | the copy's version, at its path again, and the turn says so |
-| (not there) | added | the copy's file; a path taken meanwhile gets a number |
+| deleted | changed | the folder's version, at its path again, and the turn says so |
+| (not there) | added | the file; a path taken meanwhile gets a number |
 
-A removed file whose SHA-256 is that of an added one is saved as a move, so the file's
-history follows it. The space changing meanwhile includes the person's own edits in the web
-app and the agent's knowledge-base tools in the same turn (`write_doc` changes the space, and
-the copy then has the old version, unchanged, so the table keeps the tool's write).
+A removed file whose SHA-256 matches an added one is saved as a move, so its history follows
+it. "Changed meanwhile" includes the person's edits in the web app and the agent's own
+knowledge-base tools in the same turn.
 
-`Store.Apply` is the one new method in `internal/knowledge`: a list of puts (streamed),
-deletes and moves, each with its base version, made as one commit under the space's write
-lock. It checks each base against the tree it commits on, so the table above is decided
-there and not from an earlier read, and it goes through the same checks as single writes:
-the quota (`SetQuota`, for the bytes it adds), the whiteboard format (`*.whiteboard.json`),
-the removal log (`SetRemovalLog`, for published documents), large files kept unversioned. A
-file one of them refuses is left out of the commit and named in the turn's result with the
-API error's code; the others are saved.
+`Store.Apply` is the one new method in `internal/knowledge`: puts (streamed), deletes and
+moves, each with its base version, made as one commit under the space's write lock, deciding
+the table there and not from an earlier read, through the same checks as single writes (the
+quota, the whiteboard format, the removal log, large files kept unversioned). What one of
+them refuses is left out and named with the API error's code; the rest is saved.
 
 ## Limits
 
@@ -142,60 +169,58 @@ Defaults, each a flag of the server:
 
 | Limit | Default | Over it |
 |---|---|---|
-| Files in a copy | 5,000 | the rest aren't copied, and a note lists them to the CLI |
-| Bytes in a copy | 512 MiB | the same |
-| One file | 100 MiB, and never more than the knowledge base's file limit | not copied, or not saved back, and named |
-| Copies per person | 3 | the oldest is collected and removed |
-| Collect time | 2 minutes | the turn's save fails and is retried before the next turn |
+| Files in a working folder | 5,000 | the rest aren't written, and the CLI is told which |
+| Bytes in a working folder | 512 MiB | the same |
+| One file | 100 MiB, never over the knowledge base's file limit | not written, or not saved back, and named |
+| Working folders per person | 3 | the oldest is saved and removed |
+| Collect time | 2 minutes | the save is retried before the next turn |
 
-The copy is not counted in the person's quota (it is on the worker's volume, like their CLI
-sessions); what is saved back is.
+The working folder isn't counted in the person's quota (it is on the worker's volume, like
+their CLI sessions); what is saved back is.
 
 ## Security
 
 | Threat | What stops it |
 |---|---|
-| A CLI reads another person's files | Only the owner's private space is copied, only into the owner's home; container mode's Unix users keep homes apart. Shared spaces are never copied. |
-| Files reach someone else through a shared conversation | The setting is refused while the conversation is shared, and sharing is refused while it is on, as for attachments. |
-| A CLI writes outside `files/` through the copy | The server never reads the worker's disk: it only receives the helper's stream, whose names it checks with the knowledge base's own rules. |
-| A link or hard link pulls in a file of the home (the CLI's login) | The helper doesn't follow links and skips files with more than one link. (A CLI can still copy its own login's text into a file with a command the owner allowed; it can already write it with `write_doc` today. Neither leaves the owner's private space.) |
-| `.git`, reserved and over-long names | Refused by `access.CheckName` and `checkPath`, in the helper and again on the server. |
-| A huge or endless stream, a pipe that blocks the collect | Counted bytes, count and time limits on both sides; non-regular files are skipped by `fstat` before reading. |
-| A change saved over the person's newer edit | The three-version table, decided inside `Store.Apply` under the write lock. |
-| Access lost meanwhile (account disabled, space gone) | Checked again before every copy and every save; a space of another generation is never written. |
-| Secrets in the worker | None added: the copy is the person's own files, sent to their own Unix user; no key, token or server file goes with it. |
-
-No audit event: the setting gives no one new access; it moves the owner's own files to the
-owner's own agent, as `read_doc` already does.
+| A CLI reads files the person can't | Only spaces the owner reads now are written, into the owner's home, and checked again before each turn; container mode's Unix users keep homes apart. |
+| A CLI changes a space the person can only read | Not saved: write access is checked again in the commit. |
+| Someone hides files from others' agents unseen | A mark in a shared space needs write access to it and is in the audit log. |
+| An agent reads a private file | `HiddenFromAgents` in every tool, the search, the image and document reads and the working folder; a test per tool. |
+| Files reach someone else through a shared conversation | No working folder while anyone else can read the conversation, as for attachments. |
+| A CLI writes outside `files/` | The server never reads the worker's disk; it only receives the helper's stream, and checks each name. |
+| A link or hard link pulls in a file of the home (the CLI's login) | Links aren't followed, files with more than one link are skipped. |
+| `.git`, reserved or over-long names | Refused by `access.CheckName` and the knowledge base's path rules, in the helper and on the server. |
+| A huge stream, or a pipe that blocks the collect | Counted bytes, count and time limits on both sides; non-regular files are skipped by `fstat`. |
+| A change saved over the person's newer edit | The three-version table, decided in `Store.Apply` under the write lock. |
+| Access lost meanwhile | Checked again before every write and every save; a space of another generation is never written. |
+| Secrets in the worker | None added: the person's own files, in their own home; no key or server file. |
 
 ## Slices
 
 Each a pull request under the size limit, with the tests that fail without its guard:
 
-1. **`knowledge.Store.Apply`**: one commit of many changes with their bases; the table above;
-   moves by hash; quota, whiteboard and removal-log checks. Tests: every row of the table, a
-   base that changed between read and commit, names with `..`, `.git` and reserved names,
-   a quota refusal that leaves the rest saved.
-2. **The helper and the worker**: the `filesput` and `filescollect` helper ops, their worker
-   routes and the `Remote` client, and local mode's in-process version. Tests: a planted
-   link, a hard link to the login, a pipe, `..` and absolute names in the tar, the limits,
-   and (in the container job) one user's collect asked for another's home.
-3. **The server**: the migration, the conversation setting in the API (`cli_files`), the
-   steps around a turn, the turn's result event, the cleanup job, the purge, `docs/api.md`.
-   Tests: another person's conversation, a shared conversation, a space of another
-   generation, a disabled account, a crash between the turn and its save.
-4. **The web app**: the setting with its folder picker, the turn's saved-changes line, and
-   the CLI's note about `files/`; translations.
+1. **Private marks**: the migration, the routes to set and clear one (the owner in My files,
+   writers in a shared space, with its audit event), moves and
+   deletes following them, `HiddenFromAgents` in every knowledge-base tool, the search and the
+   image and document reads; the menu item and the lock in My files. Tests: each tool on a
+   private path and under a private folder, a reader setting a mark in a shared space, another
+   person's mark in My files, a move.
+2. **`knowledge.Store.Apply`**: the table above, moves by hash, the checks. Tests: every row, a
+   base changed between read and commit, `..`, `.git` and reserved names, a quota refusal.
+3. **The helper and the worker**: the `filesput` and `filescollect` ops, their routes, the
+   `Remote` client, local mode. Tests: a planted link, a hard link to the login, a pipe, bad
+   names in the tar, the limits, one user's collect aimed at another's home (container job).
+4. **The server**: the migration, the steps around a turn, the saved-changes event, the
+   cleanup job, the purge, the CLI's note. Tests: another person's conversation, a shared one,
+   a space the owner left, a read-only space, another generation, a disabled account, a crash between the turn and its save.
+5. **The web app**: the saved-changes line in the conversation; translations.
 
 ## Open questions
 
-These need the owner's answer before slice 3:
-
-1. **Save after every turn, or ask first?** This design saves at once, with history to undo.
-   The other choice is a review step ("Save these 4 changes?") after each turn.
-2. **The limits** above (5,000 files, 512 MiB, 100 MiB a file, 3 copies, 7 days idle).
-3. **Conflict copies** numbered like uploads (`report (2).md`), never a translated name,
-   because a file's name doesn't change with the reader's language.
-4. **Paired computers**: copying the files to the person's own computer is possible the same
-   way (the files are theirs, and the node runs as them), but it sends them over the tunnel
-   and leaves them on a machine the server doesn't manage. Later, or never?
+1. **Private in a shared space**: any member who can write it marks it, for every member's
+   agents (above). Or only the space's admins?
+2. **Limits**: 5,000 files, 512 MiB, 100 MiB a file, 3 working folders, 7 days idle.
+3. **Conflict copies** numbered like uploads (`report (2).md`).
+4. **Paired computers**: writing the files to the person's own computer works the same way,
+   but sends them over the tunnel and leaves them on a machine the server doesn't manage.
+   Later, or never?
