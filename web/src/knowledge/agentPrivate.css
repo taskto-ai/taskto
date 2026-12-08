@@ -1,0 +1,30 @@
+@layer screens {
+  .private-lock {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    color: var(--color-text-muted);
+  }
+
+  .private-note {
+    margin: 0;
+    font: var(--type-caption);
+    color: var(--color-text-muted);
+  }
+
+  .kb-tree-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .kb-tree-row .ui-tooltip-anchor {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .kb-tree-row .ui-menu {
+    flex: none;
+  }
+}

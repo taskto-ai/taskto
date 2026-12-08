@@ -239,7 +239,8 @@ Each a pull request under the size limit, with the tests that fail without its g
 1. **Private marks**: the migration, the routes to set and clear one (the owner in My files,
    any member in a shared space, with its audit event), moves and
    deletes following them, `HiddenFromAgents` in every knowledge-base tool, the search and the
-   image and document reads; the menu item and the lock in My files. Tests: each tool on a
+   image and document reads; the menu item and the lock in My files and in a shared space's
+   list (the web app's part, [my-files.md](my-files.md#private-files)). Tests: each tool on a
    private path and under a private folder, a non-member setting a mark in a shared space,
    another person's mark in My files, a move.
 2. **`knowledge.Store.Apply`**: the table above, moves by hash, the checks. Tests: every row, a
