@@ -10,6 +10,7 @@ import { KnowledgePage } from './KnowledgePage'
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  window.history.replaceState(null, '', '/')
 })
 
 const S = '/api/workspaces/1/spaces/3'
@@ -138,13 +139,13 @@ test('one primary action on the screen, and a document heading with at most thre
     within(bar)
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label') ?? b.textContent),
-  ).toEqual(['Back to the documents', 'Edit', 'History', 'More actions'])
+  ).toEqual(['Back to the documents', 'Share', 'Edit', 'History', 'More actions'])
   fireEvent.click(within(bar).getByRole('button', { name: 'More actions' }))
   expect(
     within(bar)
       .getAllByRole('menuitem')
       .map((m) => m.textContent),
-  ).toEqual(['Publish to a link…', 'Move', 'Delete'])
+  ).toEqual(['Move', 'Delete'])
   fireEvent.keyDown(within(bar).getByRole('menu'), { key: 'Escape' })
 
   fireEvent.click(within(article).getByRole('button', { name: 'Edit' }))
@@ -424,6 +425,7 @@ test('a delete from a search result is said beside the results, with the keyboar
   fireEvent.click(within(article).getByRole('menuitem', { name: 'Delete' }))
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
   const said = await screen.findByText(/Deleted ideas\.md/)
+  expect(window.location.pathname).toBe('/w/1/knowledge/3')
   const pane = await screen.findByRole('region', { name: 'Search results' })
   expect(pane.closest('[hidden]')).toBeNull()
   expect(said.closest('.kb-side')).toBeNull()
@@ -751,7 +753,7 @@ test('a dirty editor in one place intercepts its own links, and leaves another p
   fireEvent.click(screen.getByRole('link', { name: 'Boards' }))
   expect(seen).toEqual([false])
   expect(asked()).toBeNull()
-  expect(a.navigate).not.toHaveBeenCalled()
+  expect(a.navigate).toHaveBeenCalledWith('/w/1/knowledge/3%3Aideas.md', { replace: true })
 
   fireEvent.click(screen.getByRole('link', { name: 'Apps' }))
   expect(asked()).toBeTruthy()
@@ -789,7 +791,41 @@ test('a link to the page of its own place is not intercepted, whatever the brows
   fireEvent.click(screen.getByRole('link', { name: 'Knowledge page' }))
   expect(seen).toEqual([false])
   expect(asked()).toBeNull()
-  expect(at.navigate).not.toHaveBeenCalled()
+  expect(at.navigate).toHaveBeenCalledWith('/w/1/knowledge/3%3Aideas.md', { replace: true })
+})
+
+test('an inaccessible addressed space never opens a same-path private document', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space('write'), id: 4, kind: 'private' }] } },
+    'POST /api/workspaces/1/space-access-requests': { status: 204 },
+    'GET /api/workspaces/1/spaces/4/docs': { body: { docs: [doc('ideas.md')] } },
+    'GET /api/workspaces/1/spaces/4/docs/ideas.md': { body: { ...doc('ideas.md'), content: 'Private content' } },
+  })
+  const at: Place = { id: 'a', path: '/w/1/knowledge/3%3Aideas.md', navigate: vi.fn(), setTitle: vi.fn() }
+  render(
+    <PlaceContext.Provider value={at}>
+      <KnowledgePage workspace={1} open="3:ideas.md" />
+    </PlaceContext.Provider>,
+  )
+  await screen.findByText('This document is unavailable.')
+  fireEvent.click(screen.getByRole('button', { name: 'Request access' }))
+  await screen.findByText('If your request is eligible and within the request limit, a workspace admin can review it.')
+  expect(calls.find((c) => c.path === '/api/workspaces/1/space-access-requests')?.body).toEqual({ space_id: 3 })
+  expect(screen.queryByText('Private content')).toBeNull()
+  expect(calls.some((c) => c.path.includes('/spaces/4/docs'))).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Go to documents' }))
+  expect(at.navigate).toHaveBeenCalledWith('/w/1/knowledge')
+})
+
+test('a changed document route replaces the open document and a list route closes it', async () => {
+  kb('read')
+  const view = render(<KnowledgePage workspace={1} open="3:ideas.md" />)
+  await screen.findByRole('article', { name: 'ideas.md' })
+  view.rerender(<KnowledgePage workspace={1} open="3:notes/plan.md" />)
+  await screen.findByRole('article', { name: 'notes/plan.md' })
+  expect(screen.queryByRole('article', { name: 'ideas.md' })).toBeNull()
+  view.rerender(<KnowledgePage workspace={1} />)
+  await waitFor(() => expect(screen.queryByRole('article')).toBeNull())
 })
 
 test('Publish to a link is offered to a writer of a Markdown document, and opens the dialog for that document', async () => {
@@ -798,8 +834,10 @@ test('Publish to a link is offered to a writer of a Markdown document, and opens
   fireEvent.click(await screen.findByRole('button', { name: /^ideas\.md/ }))
   const article = await screen.findByRole('article', { name: 'ideas.md' })
   await within(article).findByRole('button', { name: 'Edit' })
-  fireEvent.click(within(article).getByRole('button', { name: 'More actions' }))
-  fireEvent.click(within(article).getByRole('menuitem', { name: 'Publish to a link…' }))
+  fireEvent.click(within(article).getByRole('button', { name: 'Share' }))
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: 'Share' })).getByRole('button', { name: 'Publish or manage snapshot…' }),
+  )
   const dialog = await screen.findByRole('dialog', { name: 'Publish to a link' })
   expect(((await within(dialog).findByLabelText('Title of the page')) as HTMLInputElement).value).toBe('ideas.md')
 })

@@ -11,9 +11,10 @@ var kept = map[string]struct {
 	file  string
 	tests []string
 }{
-	"taskto.ai/taskto/internal/access": {"access/nonnull_test.go", []string{"TestAppAccessRolesAreNeverNil"}},
-	"taskto.ai/taskto/internal/auth":   {"auth/nonnull_test.go", []string{"TestMeWorkspacesAreNeverNil"}},
-	"taskto.ai/taskto/internal/boards": {"boards/nonnull_test.go", []string{"TestCardListsAreNeverNil"}},
+	"taskto.ai/taskto/internal/access":    {"access/nonnull_test.go", []string{"TestAppAccessRolesAreNeverNil", "TestSpaceAccessRequestsAreNeverNil"}},
+	"taskto.ai/taskto/internal/knowledge": {"knowledge/recent_test.go", []string{"TestRecentDocuments"}},
+	"taskto.ai/taskto/internal/auth":      {"auth/nonnull_test.go", []string{"TestMeWorkspacesAreNeverNil"}},
+	"taskto.ai/taskto/internal/boards":    {"boards/nonnull_test.go", []string{"TestCardListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/conversations": {
 		"conversations/nonnull_test.go", []string{"TestEntriesPageListsAreNeverNil"},
 	},
@@ -23,7 +24,8 @@ var kept = map[string]struct {
 	"taskto.ai/taskto/internal/notifications": {
 		"notifications/nonnull_test.go", []string{"TestEmptyInboxIsNeverNil"},
 	},
-	"taskto.ai/taskto/internal/nodes": {"nodes/nonnull_test.go", []string{"TestNodeListsAreNeverNil"}},
+	"taskto.ai/taskto/internal/nodes":       {"nodes/nonnull_test.go", []string{"TestNodeListsAreNeverNil"}},
+	"taskto.ai/taskto/internal/doccomments": {"server/doccomments_test.go", []string{"TestDocumentCommentListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/desk": {
 		"desk/nonnull_test.go", []string{"TestDeskListsAreNeverNil"},
 	},
@@ -37,7 +39,8 @@ var kept = map[string]struct {
 	"taskto.ai/taskto/internal/serversettings": {
 		"serversettings/nonnull_test.go", []string{"TestServerSettingsListsAreNeverNil"},
 	},
-	"taskto.ai/taskto/internal/skills": {"skills/nonnull_test.go", []string{"TestSkillListsAreNeverNil"}},
+	"taskto.ai/taskto/internal/agentprivate": {"agentprivate/nonnull_test.go", []string{"TestMarkListsAreNeverNil"}},
+	"taskto.ai/taskto/internal/skills":       {"skills/nonnull_test.go", []string{"TestSkillListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/routines": {
 		"routines/nonnull_test.go", []string{"TestRoutineListsAreNeverNil"},
 	},

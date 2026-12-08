@@ -4,6 +4,16 @@
 // (internal/apitypes lists which). api.contract.ts checks the types api.ts declares against
 // these, so a field renamed or retyped in Go fails the web build. See docs/api.md#api-types.
 
+export type AgentPrivateMark = {
+  path: string
+  folder: boolean
+  created_at: string
+}
+
+export type AgentPrivateMarkList = {
+  paths: AgentPrivateMark[]
+}
+
 export type App = {
   id: number
   space_id: number
@@ -969,6 +979,38 @@ export type DocResult = {
   doc?: DocEntry
 }
 
+export type DoccommentsComment = {
+  id: number
+  author_id: number | null
+  author_name: string
+  body: string
+  created_at: string
+}
+
+export type DoccommentsThread = {
+  id: number
+  author_id: number | null
+  resolved: boolean
+  created_at: string
+  comments: DoccommentsComment[]
+}
+
+export type DocumentCommentCreate = {
+  body: string
+}
+
+export type DocumentCommentCreated = {
+  id: number
+}
+
+export type DocumentCommentList = {
+  threads: DoccommentsThread[]
+}
+
+export type DocumentCommentResolve = {
+  resolved: boolean | null
+}
+
 export type EffectTarget = {
   space_id: number
   space?: string
@@ -1121,6 +1163,14 @@ export type InviteCreated = {
   expires_at: string
   token: string
   email_sent?: boolean
+}
+
+export type KnowledgeRecentDocument = {
+  path: string
+  version: string
+  size: number
+  versioned: boolean
+  time: string
 }
 
 export type LocalmodelInfo = {
@@ -1312,6 +1362,10 @@ export type PublishRequest = {
   title: string
   access: string
   password?: string
+}
+
+export type RecentDocumentList = {
+  docs: KnowledgeRecentDocument[]
 }
 
 export type RecordHistory = {
@@ -1618,6 +1672,18 @@ export type Space = {
   offline_downloads: boolean
   role?: string
   access: string
+}
+
+export type SpaceAccessRequest = {
+  space_id: number
+  user_id: number
+  name: string
+  email: string
+  created_at: string
+}
+
+export type SpaceAccessRequestList = {
+  requests: SpaceAccessRequest[]
 }
 
 export type SpaceIntegration = {

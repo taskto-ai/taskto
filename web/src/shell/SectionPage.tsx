@@ -29,7 +29,7 @@ export function SectionPage({ route, me, workspace }: { route: Route; me: Me; wo
     case 'knowledge':
       return (
         <KnowledgePage
-          key={route.item ?? ''}
+          key={route.workspace}
           workspace={route.workspace}
           admin={workspace.role === 'admin'}
           open={route.item}
@@ -46,7 +46,7 @@ export function SectionPage({ route, me, workspace }: { route: Route; me: Me; wo
         </WorkspaceAdmin>
       )
     case 'files':
-      return <FilesPage key={route.workspace} workspace={route.workspace} />
+      return <FilesPage key={route.workspace} workspace={route.workspace} item={route.item} />
     case 'settings':
     case 'admin':
     case 'server':

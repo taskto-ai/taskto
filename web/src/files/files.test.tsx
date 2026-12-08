@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { parseRoute, usePath } from '../router'
 import { fakeFetch } from '../test/fakes'
 import { FilesPage } from './FilesPage'
 
@@ -15,9 +16,14 @@ const sources = {
     body: { integrations: [{ id: 7, display_name: 'Drive', kind: 'files', status: 'active' }] },
   },
 }
+function RoutedFiles() {
+  const path = usePath()
+  return <FilesPage workspace={1} item={parseRoute(path)?.item} />
+}
 const openSource = async (name: string) => {
-  render(<FilesPage workspace={1} />)
-  fireEvent.click(await screen.findByRole('tab', { name }))
+  window.history.replaceState(null, '', '/w/1/files')
+  render(<RoutedFiles />)
+  fireEvent.click(await screen.findByRole('link', { name }))
 }
 const item = (id: string, name: string, kind: string) => ({
   id,
@@ -160,4 +166,29 @@ test('browses OneDrive and searches within a SharePoint library', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Search files' }))
   expect(await screen.findByRole('button', { name: 'Plan' })).toBeTruthy()
   expect(calls.some((c) => c.path.endsWith('/search?q=plan&scope=drive%3AYWJj'))).toBe(true)
+})
+
+test('Library groups destinations and restores a provider folder from its address', async () => {
+  fakeFetch({
+    [`GET ${base}/spaces`]: { body: { spaces: [{ id: 2, kind: 'shared', name: 'Team', access: 'read' }] } },
+    [`GET ${base}/spaces/2/integrations`]: {
+      body: { integrations: [{ id: 7, display_name: 'Drive', kind: 'files', status: 'active' }] },
+    },
+    [`GET ${base}/files/7/items?folder=root`]: { body: { items: [item('folder', 'Projects', 'folder')], next: '' } },
+    [`GET ${base}/files/7/items?folder=folder`]: { body: { items: [item('a', 'Plan', 'doc')], next: '' } },
+  })
+  window.history.replaceState(null, '', '/w/1/files')
+  const view = render(<RoutedFiles />)
+  expect(await screen.findByRole('heading', { name: 'Personal' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Team spaces' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Connected sources' })).toBeTruthy()
+  expect((await screen.findByRole('link', { name: 'Team' })).getAttribute('href')).toBe('/w/1/knowledge/2')
+  fireEvent.click(await screen.findByRole('link', { name: 'Drive' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Projects' }))
+  await screen.findByRole('button', { name: 'Plan' })
+  const folderPath = window.location.pathname
+  view.unmount()
+  render(<FilesPage workspace={1} item={parseRoute(folderPath)?.item} />)
+  expect(await screen.findByRole('button', { name: 'Plan' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Projects' })).toBeTruthy()
 })

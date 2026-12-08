@@ -41,6 +41,7 @@ const plan = { path: 'notes/plan.md', version: V1, size: 7, versioned: true }
 function kb(access: 'write' | 'read', extra: Parameters<typeof fakeFetch>[0] = {}) {
   return fakeFetch({
     'GET /api/workspaces/1/spaces': { body: { spaces: [space(access)] } },
+    [`GET ${S}/agent-private`]: { body: { paths: [] } },
     [`GET ${S}/docs`]: { body: { docs: [plan] } },
     [`GET ${S}/docs/notes/plan.md`]: { body: { ...plan, content: '# Plan\n\nThe **first** draft.\n' } },
     ...extra,
@@ -176,6 +177,42 @@ test('a stale save is a conflict to settle: the edit is kept, and overwriting is
   await waitFor(() => expect(current.content).toBe('Mine again.'))
   const puts = calls.filter((c) => c.method === 'PUT').map((c) => (c.body as { base_version: string }).base_version)
   expect(puts).toEqual([V1, V2, 'd'.repeat(40)])
+})
+
+test('a conflict compares the server copy with the editable draft and keeps it through another conflict', async () => {
+  let current = { ...plan, version: V1, content: 'Original\n' }
+  const calls = kb('write', {
+    [`GET ${S}/docs/notes/plan.md`]: () => ({ body: current }),
+    [`PUT ${S}/docs/notes/plan.md`]: (call) =>
+      (call.body as { base_version: string }).base_version === current.version
+        ? { body: { commit: 'c9' } }
+        : { status: 409, body: { error: 'conflict' } },
+  })
+  render(<KnowledgePage workspace={1} />)
+  const doc = await openPlan()
+  fireEvent.click(await within(doc).findByRole('button', { name: 'Edit' }))
+  fireEvent.change(within(doc).getByLabelText('Text'), { target: { value: 'My draft\n' } })
+  current = { ...plan, version: V2, content: 'Server copy\n' }
+  fireEvent.click(within(doc).getByRole('button', { name: 'Save' }))
+  fireEvent.click(await within(doc).findByRole('button', { name: 'Compare changes' }))
+  const comparison = within(doc).getByRole('region', { name: 'Compare the server version and your draft' })
+  within(comparison).getByRole('cell', { name: /Removed:.*Server copy/ })
+  within(comparison).getByRole('cell', { name: /Added:.*My draft/ })
+  fireEvent.click(within(doc).getByRole('button', { name: 'Back to editing' }))
+  const text = within(doc).getByLabelText('Text') as HTMLTextAreaElement
+  expect(text.value).toBe('My draft\n')
+  fireEvent.change(text, { target: { value: 'Revised draft\n' } })
+  current = { ...plan, version: 'c'.repeat(40), content: 'New server copy\n' }
+  fireEvent.click(within(doc).getByRole('button', { name: 'Overwrite with mine' }))
+  await within(doc).findByRole('button', { name: 'Compare changes' })
+  expect(text.value).toBe('Revised draft\n')
+  fireEvent.click(within(doc).getByRole('button', { name: 'Compare changes' }))
+  const updated = within(doc).getByRole('region', { name: 'Compare the server version and your draft' })
+  within(updated).getByRole('cell', { name: /Removed:.*New server copy/ })
+  within(updated).getByRole('cell', { name: /Added:.*Revised draft/ })
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => (c.body as { base_version: string }).base_version)).toEqual(
+    [V1, V2],
+  )
 })
 
 test("a stale save whose document can't be reloaded offers no overwrite of an unseen version", async () => {
@@ -1632,4 +1669,54 @@ test("Restore this version at the bottom of a change's diff asks, and restores t
   fireEvent.click(within(ask).getByRole('button', { name: 'Restore this version' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1))
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2', base_version: V1 })
+})
+
+const treeMark = (path: string, folder = false) => ({ path, folder, created_at: '2026-12-07T10:00:00.000Z' })
+
+test('a reader of a shared space can mark a file private from the list, and a folder too', async () => {
+  const calls = kb('read', { [`POST ${S}/agent-private`]: { status: 201, body: treeMark('notes', true) } })
+  render(<KnowledgePage workspace={1} />)
+  expect(await screen.findByText('Agents can use these files. Private ones are hidden from them.')).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ path: 'notes', folder: true }))
+  fireEvent.click(screen.getByRole('button', { name: /^notes/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for plan.md' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+      { path: 'notes', folder: true },
+      { path: 'notes/plan.md', folder: false },
+    ]),
+  )
+})
+
+test('the list locks a marked folder and what is under it, and Not private clears the folder mark', async () => {
+  const calls = kb('write', {
+    [`GET ${S}/agent-private`]: { body: { paths: [treeMark('notes', true)] } },
+    [`DELETE ${S}/agent-private/notes`]: { status: 204 },
+  })
+  render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: /^notes/ }))
+  const list = screen.getByRole('list', { name: 'Documents' })
+  expect(within(list).getAllByRole('img', { name: 'Private: hidden from agents' })).toHaveLength(1)
+  expect(within(list).getAllByRole('img', { name: 'Private through its folder: hidden from agents' })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for notes' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Not private' }))
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === `${S}/agent-private/notes`)).toBe(true),
+  )
+})
+
+test('a refused mark in a shared space shows the translated error', async () => {
+  kb('read', {
+    [`POST ${S}/agent-private`]: {
+      status: 409,
+      body: { code: 'agent_private_limit', error: 'limit', params: { max: 500 } },
+    },
+  })
+  render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  expect(await screen.findByText('A space can hide at most 500 files and folders from agents.')).toBeTruthy()
 })
