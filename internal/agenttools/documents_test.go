@@ -53,14 +53,31 @@ func (w *world) putFile(space int64, user int64, name string, data []byte) {
 	}
 }
 
-func TestReadDocReturnsTheTextOfAWordFile(t *testing.T) {
+func TestReadDocReturnsTheTextOfOfficeFiles(t *testing.T) {
 	w := newWorld(t)
 	w.putFile(w.alicePrivate, w.alice, "files/report.docx", docxOf(t, "Quarterly report", "Revenue grew"))
+
+	xlsx := zipOf(t, map[string]io.Reader{
+		"xl/workbook.xml":            strings.NewReader(`<workbook xmlns="m" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Q1" r:id="rId1"/></sheets></workbook>`),
+		"xl/_rels/workbook.xml.rels": strings.NewReader(`<Relationships><Relationship Id="rId1" Type="x/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`),
+		"xl/worksheets/sheet1.xml":   strings.NewReader(`<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>item</t></is></c><c r="B1"><v>7</v></c></row></sheetData></worksheet>`),
+	})
+	w.putFile(w.alicePrivate, w.alice, "files/book.xlsx", xlsx)
+	pptx := zipOf(t, map[string]io.Reader{
+		"ppt/slides/slide1.xml": strings.NewReader(`<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>Kickoff</a:t></a:r></a:p></p:sld>`),
+	})
+	w.putFile(w.alicePrivate, w.alice, "files/deck.pptx", pptx)
 
 	args := func(path string) map[string]any { return map[string]any{"space_id": w.alicePrivate, "path": path} }
 	got := w.ok(w.aliceConv, "read_doc", args("files/report.docx"))
 	if got["content"] != "Quarterly report\nRevenue grew\n" || got["format"] != "docx" || got["truncated"] != nil || got["next_offset"] != nil || got["path"] != "files/report.docx" {
 		t.Fatalf("docx: %v", got)
+	}
+	if got := w.ok(w.aliceConv, "read_doc", args("files/book.xlsx")); got["content"] != "## Sheet: Q1\nitem\t7\n" || got["format"] != "xlsx" {
+		t.Fatalf("xlsx: %v", got)
+	}
+	if got := w.ok(w.aliceConv, "read_doc", args("files/deck.pptx")); got["content"] != "## Slide 1\nKickoff\n" || got["format"] != "pptx" {
+		t.Fatalf("pptx: %v", got)
 	}
 }
 

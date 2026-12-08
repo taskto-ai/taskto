@@ -19,23 +19,31 @@ var (
 
 const (
 	FormatDOCX = "docx"
+	FormatXLSX = "xlsx"
+	FormatPPTX = "pptx"
 )
 
 type Limits struct {
-	MaxInput      int64
-	MaxEntries    int
-	MaxPartBytes  int64
-	MaxTotalBytes int64
-	MaxOutput     int
+	MaxInput        int64
+	MaxEntries      int
+	MaxPartBytes    int64
+	MaxTotalBytes   int64
+	MaxOutput       int
+	MaxRows         int
+	MaxColumns      int
+	MaxSharedString int
 }
 
 func DefaultLimits() Limits {
 	return Limits{
-		MaxInput:      256 << 20,
-		MaxEntries:    4096,
-		MaxPartBytes:  32 << 20,
-		MaxTotalBytes: 64 << 20,
-		MaxOutput:     1 << 20,
+		MaxInput:        256 << 20,
+		MaxEntries:      4096,
+		MaxPartBytes:    32 << 20,
+		MaxTotalBytes:   64 << 20,
+		MaxOutput:       1 << 20,
+		MaxRows:         10000,
+		MaxColumns:      256,
+		MaxSharedString: 200000,
 	}
 }
 
@@ -50,6 +58,10 @@ func Format(name string) string {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".docx":
 		return FormatDOCX
+	case ".xlsx":
+		return FormatXLSX
+	case ".pptx":
+		return FormatPPTX
 	}
 	return ""
 }
@@ -67,7 +79,14 @@ func Extract(ctx context.Context, name string, r io.ReaderAt, size int64, lim Li
 	s := &sink{max: lim.MaxOutput}
 	a, err := openArchive(ctx, r, size, lim)
 	if err == nil {
-		err = readDocx(a, s)
+		switch format {
+		case FormatDOCX:
+			err = readDocx(a, s)
+		case FormatXLSX:
+			err = readXlsx(a, s, lim)
+		default:
+			err = readPptx(a, s)
+		}
 	}
 	if err != nil {
 		return Result{}, err
@@ -89,6 +108,7 @@ type sink struct {
 	truncated bool
 	reached   string
 	notes     []string
+	moreNotes int
 }
 
 func (s *sink) add(text string) bool {
@@ -116,6 +136,10 @@ func (s *sink) note(text string) {
 	if slices.Contains(s.notes, text) {
 		return
 	}
+	if len(s.notes) >= maxNotes {
+		s.moreNotes++
+		return
+	}
 	s.notes = append(s.notes, text)
 }
 
@@ -124,7 +148,28 @@ func (s *sink) marker() string {
 	if s.reached != "" {
 		where = " Reached " + s.reached + "."
 	}
-	return "\n\n[Truncated: " + strings.Join(s.notes, "; ") + "." + where + "]\n"
+	notes := strings.Join(s.notes, "; ")
+	if s.moreNotes > 0 {
+		notes += fmt.Sprintf("; and %d more limits", s.moreNotes)
+	}
+	return "\n\n[Truncated: " + notes + "." + where + "]\n"
+}
+
+const (
+	maxNotes     = 8
+	maxNameBytes = 120
+)
+
+func clampName(name string) string {
+	name = cleanCell(name)
+	if len(name) <= maxNameBytes {
+		return name
+	}
+	n := maxNameBytes
+	for n > 0 && !utf8.RuneStart(name[n]) {
+		n--
+	}
+	return name[:n] + "…"
 }
 
 func cleanCell(text string) string {
