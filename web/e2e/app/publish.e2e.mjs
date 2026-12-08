@@ -37,8 +37,11 @@ scenario(
       .getByRole('list', { name: 'Documents' })
       .getByRole('button', { name: /^plan\.md/ })
       .click()
-    await page.getByRole('button', { name: 'More actions' }).click()
-    await page.getByRole('menuitem', { name: 'Publish to a link…' }).click()
+    await page.getByRole('button', { name: 'Share', exact: true }).click()
+    await page
+      .getByRole('dialog', { name: 'Share' })
+      .getByRole('button', { name: 'Publish or manage snapshot…' })
+      .click()
     const dialog = page.getByRole('dialog', { name: 'Publish to a link' })
     await dialog.getByLabel('Title of the page').fill('Plan')
     await dialog.getByRole('radio', { name: 'Public', exact: true }).check()

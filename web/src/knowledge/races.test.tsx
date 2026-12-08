@@ -64,6 +64,7 @@ function kb(extra: Parameters<typeof fakeFetch>[0] = {}) {
     [`GET ${S}/recent-documents`]: { body: { docs: [] } },
     [`GET ${S}/document-pins`]: { body: { docs: [] } },
     'GET /api/workspaces/1/spaces': { body: { spaces: [space(3, 'Team')] } },
+    [`GET ${S}/agent-private`]: { body: { paths: [] } },
     [`GET ${S}/docs`]: { body: { docs: [plan, other] } },
     [`GET ${S}/docs/notes/plan.md`]: { body: { ...plan, content: '# Plan\n' } },
     [`GET ${S}/docs/notes/other.md`]: { body: { ...other, content: '# Other\n' } },

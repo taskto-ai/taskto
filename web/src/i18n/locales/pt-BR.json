@@ -3808,6 +3808,20 @@
     "close": "Fechar"
   },
   "knowledge": {
+    "share": {
+      "memberRole": "{name} — {role}",
+      "title": "Compartilhar",
+      "copy": "Copiar link do documento",
+      "link": "Link do documento",
+      "copyFailed": "Não foi possível copiar o link. Selecione-o acima e copie manualmente.",
+      "private": "Este documento está no seu espaço privado. Somente você pode abrir este link.",
+      "shared": "Pessoas com acesso a este espaço podem abrir o documento atual por este link. Editores podem fazer alterações; leitores podem ler. Copiar o link não concede acesso.",
+      "members": "Membros do espaço",
+      "manage": "Gerenciar acesso ao espaço",
+      "publishTitle": "Cópia publicada",
+      "publishHelp": "Crie um link separado para uma cópia somente leitura. O público pode incluir pessoas fora deste espaço, e alterações posteriores só aparecem quando você atualiza a cópia.",
+      "publishAction": "Publicar ou gerenciar cópia…"
+    },
     "unavailable": "Este documento não está disponível.",
     "backToDocuments": "Ir para documentos",
     "landing": {
@@ -4001,12 +4015,21 @@
       "count_one": "{count} documento",
       "count_other": "{count} documentos",
       "count_many": "{count} de documentos"
+    },
+    "private": {
+      "actions": "Ações para {name}",
+      "set": "Privado",
+      "clear": "Não privado",
+      "fromFolder": "Privado (a pasta é)",
+      "lock": "Privado: escondido dos agentes",
+      "lockInherited": "Privado pela pasta: escondido dos agentes",
+      "note": "Os agentes podem usar estes arquivos. Os privados ficam escondidos deles."
     }
   },
   "publish": {
     "title": "Publicar em um link",
     "off": "Os links públicos estão desativados, ou este servidor não tem endereço público, então nada pode ser publicado nem atualizado. Um administrador ativa os links públicos em Configurações, em Geral. Os links criados antes não funcionam até lá.",
-    "snapshot": "A página é uma cópia deste documento. Alterações posteriores aparecem somente após atualizar.",
+    "snapshot": "Este link publicado separado abre uma cópia somente leitura do documento. Alterações posteriores aparecem somente após atualizar a cópia.",
     "pageTitle": "Título da página",
     "publish": "Publicar",
     "live": "Publicado. A cópia foi tirada em {date}.",
@@ -4075,7 +4098,7 @@
     "unlock": "Desbloquear",
     "wrongPassword": "Essa senha não funcionou.",
     "access": "Quem pode ler",
-    "team": "Membros do espaço de trabalho com o link",
+    "team": "Membros do espaço de trabalho com o link, inclusive pessoas fora do espaço deste documento",
     "anyone": "Qualquer pessoa com o link",
     "noAddress": "Este servidor não tem endereço público, então não é possível criar ou atualizar links.",
     "publicOff": "Links públicos estão desativados. Membros ainda podem usar links do espaço de trabalho."
