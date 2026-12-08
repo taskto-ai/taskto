@@ -1,4 +1,5 @@
 import { api, type Doc } from '../api'
+import type { DocumentPinList } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
@@ -23,6 +24,7 @@ export function SpaceLanding({
 }) {
   const t = useT()
   const format = useFormat()
+  const pins = useLoad(() => api<DocumentPinList>(`${base}/document-pins`), [base])
   const recent = useLoad(() => api<{ docs: RecentDoc[] }>(`${base}/recent-documents`), [base])
   useLoadingStatus(!!recent.loading && !recent.data)
   return (
@@ -34,6 +36,41 @@ export function SpaceLanding({
         <p>{t('knowledge.landing.description')}</p>
         <Button onClick={onBrowse}>{t('knowledge.landing.browse')}</Button>
       </header>
+      <section aria-labelledby="kb-pinned-title">
+        <Heading level={3} size="section" id="kb-pinned-title">
+          {t('knowledge.landing.pinned')}
+        </Heading>
+        {pins.error ? (
+          <Notice
+            tone="danger"
+            title={t('knowledge.landing.pinError')}
+            action={
+              <Button size="sm" onClick={pins.reload}>
+                {t('app.tryAgain')}
+              </Button>
+            }
+          >
+            {pins.error}
+          </Notice>
+        ) : !pins.data ? (
+          <div className="kb-landing-loading">
+            <Skeleton />
+          </div>
+        ) : pins.data.docs.length === 0 ? (
+          <p className="kb-landing-empty">{t('knowledge.landing.noPins')}</p>
+        ) : (
+          <ul className="kb-recent-list">
+            {pins.data.docs.map((doc) => (
+              <li key={doc.path}>
+                <Button variant="ghost" className="kb-recent-item" onClick={() => onOpen(doc.path)}>
+                  <Icon name="file" size={18} />
+                  <span className="kb-recent-path">{doc.path}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <section aria-labelledby="kb-recent-title">
         <Heading level={3} size="section" id="kb-recent-title">
           {t('knowledge.landing.recent')}

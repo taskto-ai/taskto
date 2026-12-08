@@ -22,6 +22,7 @@ import { GuardContext } from './guard'
 import { History } from './History'
 import { useLoadingStatus } from './loading'
 import { Move } from './Move'
+import { usePin } from './PinButton'
 
 type Mode = 'view' | 'edit' | 'history'
 
@@ -30,6 +31,7 @@ export function DocView({
   path,
   space,
   canWrite,
+  shared,
   admin,
   editing,
   back,
@@ -44,6 +46,7 @@ export function DocView({
   path: string
   space: string
   canWrite: boolean
+  shared: boolean
   admin: boolean
   editing: boolean
   back: 'list' | 'results' | 'files'
@@ -56,6 +59,7 @@ export function DocView({
 }) {
   const url = `${base}/docs/${encodePath(path)}`
   const doc = useDoc(url)
+  const pin = usePin(base, path, shared && canWrite)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')
   const [asking, setAsking] = useState<'move' | 'delete' | 'publish' | null>(null)
   const text = doc.data?.content
@@ -191,6 +195,11 @@ export function DocView({
             )}
             {canWrite && (
               <MoreMenu>
+                {shared && (
+                  <MenuItem disabled={pin.disabled} onSelect={pin.toggle}>
+                    {t(pin.pinned ? 'knowledge.landing.unpin' : 'knowledge.landing.pin')}
+                  </MenuItem>
+                )}
                 {text !== undefined && isMarkdown(path) && (
                   <MenuItem icon="upload" onSelect={() => setAsking('publish')}>
                     {t('knowledge.doc.publish')}
@@ -208,6 +217,19 @@ export function DocView({
           </div>
         )}
       </div>
+      {shared && canWrite && pin.error && (
+        <Notice
+          tone="danger"
+          title={t('knowledge.landing.pinError')}
+          action={
+            <Button size="sm" onClick={pin.retry}>
+              {t('app.tryAgain')}
+            </Button>
+          }
+        >
+          {pin.error}
+        </Notice>
+      )}
       {doc.error && (
         <Notice
           tone="danger"

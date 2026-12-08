@@ -3807,6 +3807,11 @@
     "unavailable": "Este documento não está disponível.",
     "backToDocuments": "Ir para documentos",
     "landing": {
+      "pinned": "Documentos fixados",
+      "noPins": "Nenhum documento fixado ainda.",
+      "pin": "Fixar no espaço",
+      "unpin": "Desafixar do espaço",
+      "pinError": "Não foi possível carregar ou atualizar os documentos fixados",
       "back": "Visão geral do espaço",
       "description": "Documentos compartilhados neste espaço.",
       "browse": "Ver todos os documentos",

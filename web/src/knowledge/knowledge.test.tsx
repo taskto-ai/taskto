@@ -41,6 +41,7 @@ const plan = { path: 'notes/plan.md', version: V1, size: 7, versioned: true }
 function kb(access: 'write' | 'read', extra: Parameters<typeof fakeFetch>[0] = {}) {
   return fakeFetch({
     [`GET ${S}/recent-documents`]: { body: { docs: [] } },
+    [`GET ${S}/document-pins`]: { body: { docs: [] } },
     'GET /api/workspaces/1/spaces': { body: { spaces: [space(access)] } },
     [`GET ${S}/docs`]: { body: { docs: [plan] } },
     [`GET ${S}/docs/notes/plan.md`]: { body: { ...plan, content: '# Plan\n\nThe **first** draft.\n' } },
@@ -1653,4 +1654,25 @@ test('shared landing offers browse and retry when recent documents cannot load',
   expect(screen.getByRole('button', { name: 'Space overview' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Space overview' }))
   expect(await screen.findByText('Could not load recent documents')).toBeTruthy()
+})
+
+test('team pins appear above recent documents and writers can pin an open document', async () => {
+  const calls = kb('write', {
+    [`GET ${S}/document-pins`]: { body: { docs: [plan] } },
+    [`GET ${S}/recent-documents`]: { body: { docs: [] } },
+    [`DELETE ${S}/document-pins?path=notes%2Fplan.md`]: { status: 204 },
+  })
+  render(<KnowledgePage workspace={1} />)
+  const pinned = await screen.findByRole('region', { name: 'Pinned documents' })
+  expect(
+    screen
+      .getByRole('heading', { name: 'Pinned documents' })
+      .compareDocumentPosition(screen.getByRole('heading', { name: 'Recently changed' })) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  fireEvent.click(within(pinned).getByRole('button', { name: 'notes/plan.md' }))
+  const doc = await screen.findByRole('article', { name: 'notes/plan.md' })
+  fireEvent.click(within(doc).getByRole('button', { name: 'More actions' }))
+  fireEvent.click(await within(doc).findByRole('menuitem', { name: 'Unpin from space' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path.includes('document-pins'))).toBe(true))
 })
