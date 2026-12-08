@@ -139,13 +139,13 @@ test('one primary action on the screen, and a document heading with at most thre
     within(bar)
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label') ?? b.textContent),
-  ).toEqual(['Back to the documents', 'Edit', 'History', 'More actions'])
+  ).toEqual(['Back to the documents', 'Share', 'Edit', 'History', 'More actions'])
   fireEvent.click(within(bar).getByRole('button', { name: 'More actions' }))
   expect(
     within(bar)
       .getAllByRole('menuitem')
       .map((m) => m.textContent),
-  ).toEqual(['Publish to a link…', 'Move', 'Delete'])
+  ).toEqual(['Move', 'Delete'])
   fireEvent.keyDown(within(bar).getByRole('menu'), { key: 'Escape' })
 
   fireEvent.click(within(article).getByRole('button', { name: 'Edit' }))
@@ -830,8 +830,10 @@ test('Publish to a link is offered to a writer of a Markdown document, and opens
   fireEvent.click(await screen.findByRole('button', { name: /^ideas\.md/ }))
   const article = await screen.findByRole('article', { name: 'ideas.md' })
   await within(article).findByRole('button', { name: 'Edit' })
-  fireEvent.click(within(article).getByRole('button', { name: 'More actions' }))
-  fireEvent.click(within(article).getByRole('menuitem', { name: 'Publish to a link…' }))
+  fireEvent.click(within(article).getByRole('button', { name: 'Share' }))
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: 'Share' })).getByRole('button', { name: 'Publish or manage snapshot…' }),
+  )
   const dialog = await screen.findByRole('dialog', { name: 'Publish to a link' })
   expect(((await within(dialog).findByLabelText('Title of the page')) as HTMLInputElement).value).toBe('ideas.md')
 })

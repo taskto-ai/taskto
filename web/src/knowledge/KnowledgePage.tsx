@@ -317,14 +317,16 @@ export function KnowledgePage({
                     title={t('knowledge.unavailable')}
                     actions={<Button onClick={() => navigate(listRoute)}>{t('knowledge.backToDocuments')}</Button>}
                   />
-                ) : base && open ? (
+                ) : base && space && open ? (
                   <DocView
                     key={`${base}/${open.path}`}
                     base={base}
+                    workspace={workspace}
+                    spaceInfo={space}
                     path={open.path}
                     space={space ? spaceLabel(space) : ''}
                     canWrite={canWrite}
-                    admin={admin && canWrite}
+                    admin={admin}
                     editing={open.editing ?? false}
                     takeFocus={!open.fromTree}
                     onEditing={setEditing}
