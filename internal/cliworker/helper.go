@@ -46,6 +46,7 @@ type helperRequest struct {
 	Record       string            `json:"record,omitempty"`
 	Probe        bool              `json:"probe,omitempty"`
 	HeldBin      bool              `json:"held_bin,omitempty"`
+	FileLimits   *FileLimits       `json:"file_limits,omitempty"`
 }
 
 func RunHelper() int {
@@ -78,6 +79,9 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	layout := Layout{Root: req.LayoutRoot}
 	if strings.HasPrefix(req.Op, "browser") {
 		return runBrowserOp(req, layout, stdout)
+	}
+	if strings.HasPrefix(req.Op, "files") {
+		return runFilesOp(req, layout, stdin, stdout)
 	}
 	openCodeTurn := req.CLI == openCode && req.Op == "exec" && len(req.Args) == 1 &&
 		req.Args[0] == "acp" && !req.Slot.Shared() && req.Conversation > 0

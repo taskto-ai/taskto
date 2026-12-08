@@ -25,6 +25,7 @@ import (
 	"taskto.ai/taskto/internal/datasource"
 	"taskto.ai/taskto/internal/desk"
 	"taskto.ai/taskto/internal/dictation"
+	"taskto.ai/taskto/internal/doccomments"
 	"taskto.ai/taskto/internal/docpins"
 	"taskto.ai/taskto/internal/export"
 	"taskto.ai/taskto/internal/gallery"
@@ -254,10 +255,6 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		private := agentprivate.New(sqlDB, spaces)
 		kb.SetPathMarks(private)
 		private.Routes(mux, spaces)
-		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
-		pins := docpins.New(sqlDB, spaces, kb)
-		kb.SetDocumentIdentity(pins.Identity)
-		pins.Routes(mux)
 	}
 	if kb != nil && opts.Auth.Key != nil {
 		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService)
@@ -265,6 +262,14 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 			published.WithClock(opts.PublishClock)
 		}
 		published.Routes(mux, accounts, spaces, web)
+	}
+
+	if kb != nil {
+		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
+		doccomments.New(sqlDB, spaces, kb).Routes(mux)
+		pins := docpins.New(sqlDB, spaces, kb)
+		kb.SetDocumentIdentity(pins.Identity)
+		pins.Routes(mux)
 	}
 
 	return accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...)), nil
