@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -65,7 +66,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		return Prepared{}, err
 	}
 	if reason != "" {
-		if err := s.releaseLocked(ctx, t, rows, true); err != nil {
+		if err := s.releaseLocked(ctx, t, rows, true); err != nil && !errors.Is(err, errOwnerDisabled) {
 			return Prepared{}, err
 		}
 		return Prepared{Summary: cliworker.FilesSummary{Unavailable: reason}}, nil

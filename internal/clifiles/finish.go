@@ -372,6 +372,8 @@ func settle(st *folderState, res knowledge.ApplyResult, summary *cliworker.Files
 	return c
 }
 
+var errOwnerDisabled = errors.New("the owner's account is disabled; the working folder is kept")
+
 func (s *Service) releaseLocked(ctx context.Context, t Turn, rows []*copyRow, save bool) error {
 	if len(rows) == 0 {
 		return nil
@@ -380,6 +382,9 @@ func (s *Service) releaseLocked(ctx context.Context, t Turn, rows []*copyRow, sa
 		summary, err := s.finishLocked(ctx, t, rows)
 		if err != nil {
 			return err
+		}
+		if summary.Unavailable == ReasonDisabled {
+			return errOwnerDisabled
 		}
 		if summary.Unavailable == ReasonCollect {
 			return errors.New("the working folder's changes could not be collected")
