@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/knowledge"
@@ -484,5 +485,63 @@ func TestAManifestThatCannotBeStoredRemovesTheFolderSoItIsNeverSavedAgainstAStal
 	w.exec(`DROP TRIGGER no_ready`)
 	if p := w.prepare(); !p.Available {
 		t.Fatalf("prepared again = %+v", p)
+	}
+}
+
+func TestManyRemovalsBecomeOneFolderRemovalAndTheSpaceIsSentInFull(t *testing.T) {
+	w := newWorld(t, func(o *clifiles.Options) { o.RemovalBudget = 20 })
+	for _, name := range []string{"a.md", "b.md", "c.md", "keep.md"} {
+		w.put(w.alice, w.team, name, name)
+	}
+	w.prepare()
+	sp := w.space(w.alice, w.team)
+	sp.Access = access.Write
+	for _, name := range []string{"a.md", "b.md", "c.md"} {
+		doc, err := w.kb.Read(bg, sp, name, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.kb.Delete(bg, sp, name, doc.Version, editor, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.put(w.alice, w.team, "keep.md", "keep changed")
+	before := w.fw.clock
+	if p := w.prepare(); !p.Available {
+		t.Fatalf("prepared = %+v", p)
+	}
+	if last := w.fw.putRemoves[len(w.fw.putRemoves)-1]; !slices.Equal(last, []string{"Team"}) {
+		t.Fatalf("removals = %v", last)
+	}
+	if got := w.fw.paths(w.conv); !slices.Equal(got, []string{"Team/keep.md"}) {
+		t.Fatalf("paths = %v", got)
+	}
+	var rows int
+	if err := w.db.QueryRow(`SELECT count(*) FROM cli_file_manifest`).Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("manifest rows = %d (%v)", rows, err)
+	}
+	w.prepare()
+	if w.fw.clock != before+1 {
+		t.Fatalf("the next turn wrote files again: %d, %d", before, w.fw.clock)
+	}
+}
+
+func TestFewRemovalsStayPerFile(t *testing.T) {
+	w := newWorld(t, nil)
+	w.put(w.alice, w.team, "a.md", "a")
+	w.put(w.alice, w.team, "b.md", "b")
+	w.prepare()
+	sp := w.space(w.alice, w.team)
+	sp.Access = access.Write
+	doc, err := w.kb.Read(bg, sp, "a.md", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.kb.Delete(bg, sp, "a.md", doc.Version, editor, ""); err != nil {
+		t.Fatal(err)
+	}
+	w.prepare()
+	if last := w.fw.putRemoves[len(w.fw.putRemoves)-1]; !slices.Equal(last, []string{"Team/a.md"}) {
+		t.Fatalf("removals = %v", last)
 	}
 }

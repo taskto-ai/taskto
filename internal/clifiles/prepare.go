@@ -3,9 +3,11 @@ package clifiles
 import (
 	"archive/tar"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 
@@ -172,6 +174,7 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 		return nil, nil, nil, err
 	}
 	lim := s.limits()
+	spent := removalCost(remove)
 	var plans []*spacePlan
 	var left []cliworker.FilesSkip
 	var files int
@@ -198,6 +201,7 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 			folder = folderFor(sp, taken)
 			p.row = &copyRow{space: sp.ID, generation: sp.Generation, folder: folder}
 			remove = append(remove, folder)
+			spent += removalCost([]string{folder})
 		}
 		for _, e := range entries {
 			reason := ""
@@ -224,14 +228,24 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 				p.puts = append(p.puts, e.Path)
 			}
 		}
+		var gone []string
 		for rel := range p.manifest {
 			if _, ok := p.want[rel]; !ok {
 				p.removes = append(p.removes, rel)
-				remove = append(remove, joinPath(folder, rel))
+				gone = append(gone, joinPath(folder, rel))
 			}
 		}
-		slices.Sort(p.puts)
 		slices.Sort(p.removes)
+		if cost := removalCost(gone); len(gone) > 0 && spent+cost > s.o.RemovalBudget {
+			remove = append(remove, folder)
+			spent += removalCost([]string{folder})
+			p.removes = slices.Sorted(maps.Keys(p.manifest))
+			p.puts = slices.Sorted(maps.Keys(p.want))
+		} else {
+			remove = append(remove, gone...)
+			spent += cost
+			slices.Sort(p.puts)
+		}
 		if live[sp.ID] == nil {
 			if err := s.insertCopy(ctx, t.Conversation, p.row, p.head); err != nil {
 				return nil, nil, nil, err
@@ -321,4 +335,13 @@ func (s *Service) record(ctx context.Context, plans []*spacePlan, res cliworker.
 		all = append(all, *changes[id])
 	}
 	return s.store(ctx, base, all, true)
+}
+
+func removalCost(paths []string) int {
+	n := 0
+	for _, p := range paths {
+		b, _ := json.Marshal(p)
+		n += len(b) + 1
+	}
+	return n
 }

@@ -28,6 +28,7 @@ const (
 	maxLeftOut     = 50
 	listPage       = knowledge.MaxListLimit
 	defaultMaxCopy = 3
+	removalBudget  = 4 << 20
 )
 
 type Worker interface {
@@ -64,6 +65,7 @@ type Options struct {
 	Author        func(ctx context.Context, user int64) (knowledge.Author, error)
 	Limits        cliworker.FileLimits
 	MaxFolders    int
+	RemovalBudget int
 	Now           func() time.Time
 }
 
@@ -86,6 +88,9 @@ func New(o Options) *Service {
 	}
 	if o.MaxFolders <= 0 {
 		o.MaxFolders = defaultMaxCopy
+	}
+	if o.RemovalBudget <= 0 {
+		o.RemovalBudget = removalBudget
 	}
 	if o.Limits == (cliworker.FileLimits{}) {
 		o.Limits = cliworker.DefaultFileLimits()
