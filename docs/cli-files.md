@@ -164,6 +164,17 @@ the table there and not from an earlier read, through the same checks as single 
 quota, the whiteboard format, the removal log, large files kept unversioned). What one of
 them refuses is left out and named with the API error's code; the rest is saved.
 
+As built: the caller sends puts and deletes, and `Apply` itself pairs a delete with an added
+file of the same SHA-256 (and the same kind, versioned or not) into a move, so the helper never
+hashes; a move the caller already knows (`OpMove`, with the base of its source) is applied only if
+its source is unchanged, and is refused with `doc_changed` or `doc_deleted` otherwise, so a caller
+that can't tell sends the delete and the put instead and the table decides. A move that would
+make a versioned file unversioned, or the other way round, is two changes (a delete and a put),
+or refused as `doc_move_kind` when explicit. A put's SHA-256 is optional and, when given,
+checked against the bytes read. Each path gets one outcome: `saved`, `deleted`, `moved`,
+`unchanged`, `copied` (beside the file, with its new path), `kept`, `restored` or `refused` (with
+its code); a path listed twice is refused (`doc_conflict`) after the first.
+
 ## Limits
 
 Defaults, each a flag of the server:

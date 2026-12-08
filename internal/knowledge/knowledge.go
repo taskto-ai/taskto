@@ -464,35 +464,39 @@ func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src i
 
 func (s *Store) putUnversioned(sp access.Space, name string, sg *staged, base string, by Author, message string) (Result, error) {
 	return s.putCore(sp, name, maxPointerSize, false, base, by, message, nil, func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
-		r.collect = true
-		if !r.hasObject(sg.ptr.oid) {
-			used, err := r.unversionedSize()
-			if err != nil {
-				return plumbing.ZeroHash, err
-			}
-			var freed int64
-			if cur != nil {
-				if _, p, err := r.describe(name, cur.Hash); err != nil {
-					return plumbing.ZeroHash, err
-				} else if p != nil && r.hasObject(p.oid) {
-					freed = p.size
-					used -= p.size
-				}
-			}
-			if used+sg.ptr.size > s.limits().MaxUnversionedSize {
-				return plumbing.ZeroHash, fmt.Errorf("%w: its unversioned files would be over %d bytes", ErrRepoFull, s.limits().MaxUnversionedSize)
-			}
-			if err := s.reserveQuota(r, sp, sg.ptr.size-freed+changeOverhead); err != nil {
-				return plumbing.ZeroHash, err
-			}
-			if err := r.adopt(sg); err != nil {
-				return plumbing.ZeroHash, err
-			}
-		} else if err := s.reserveQuota(r, sp, changeOverhead); err != nil {
+		return s.storeUnversioned(r, sp, name, cur, sg)
+	})
+}
+
+func (s *Store) storeUnversioned(r *repo, sp access.Space, name string, cur *object.TreeEntry, sg *staged) (plumbing.Hash, error) {
+	r.collect = true
+	if !r.hasObject(sg.ptr.oid) {
+		used, err := r.unversionedSize()
+		if err != nil {
 			return plumbing.ZeroHash, err
 		}
-		return r.storeBlob(sg.ptr.encode())
-	})
+		var freed int64
+		if cur != nil {
+			if _, p, err := r.describe(name, cur.Hash); err != nil {
+				return plumbing.ZeroHash, err
+			} else if p != nil && r.hasObject(p.oid) {
+				freed = p.size
+				used -= p.size
+			}
+		}
+		if used+sg.ptr.size > s.limits().MaxUnversionedSize {
+			return plumbing.ZeroHash, fmt.Errorf("%w: its unversioned files would be over %d bytes", ErrRepoFull, s.limits().MaxUnversionedSize)
+		}
+		if err := s.reserveQuota(r, sp, sg.ptr.size-freed+changeOverhead); err != nil {
+			return plumbing.ZeroHash, err
+		}
+		if err := r.adopt(sg); err != nil {
+			return plumbing.ZeroHash, err
+		}
+	} else if err := s.reserveQuota(r, sp, changeOverhead); err != nil {
+		return plumbing.ZeroHash, err
+	}
+	return r.storeBlob(sg.ptr.encode())
 }
 
 func (s *Store) put(sp access.Space, name string, adding int64, base string, by Author, message string, store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
@@ -938,12 +942,26 @@ func errTooLarge(name string, limit int64) error {
 	return errorf(apierr.CodeFileTooLarge, apierr.Params{"path": name, "max": limit}, "%w: %s is over %d bytes", ErrTooLarge, name, limit)
 }
 
-func (s *Store) checkWrite(sp access.Space, name string, content []byte, by Author, message string) error {
+func checkAccess(sp access.Space) error {
 	switch {
 	case !sp.Access.Allows(access.Read):
 		return access.ErrNotFound
 	case !sp.Access.Allows(access.Write):
 		return ErrReadOnly
+	}
+	return nil
+}
+
+func checkAuthor(by Author, message string) error {
+	if strings.TrimSpace(by.Name) == "" || strings.TrimSpace(by.Email) == "" {
+		return fmt.Errorf("%w: a change needs its author's name and email", ErrInvalid)
+	}
+	return checkMessage(message)
+}
+
+func (s *Store) checkWrite(sp access.Space, name string, content []byte, by Author, message string) error {
+	if err := checkAccess(sp); err != nil {
+		return err
 	}
 	if err := checkPath(name); err != nil {
 		return err
@@ -961,10 +979,7 @@ func (s *Store) checkWrite(sp access.Space, name string, content []byte, by Auth
 	if _, isPtr := parsePointer(content); isPtr && IsMarkdown(name) {
 		return fmt.Errorf("%w: a Markdown document can't be exactly a Git LFS pointer", ErrInvalid)
 	}
-	if strings.TrimSpace(by.Name) == "" || strings.TrimSpace(by.Email) == "" {
-		return fmt.Errorf("%w: a change needs its author's name and email", ErrInvalid)
-	}
-	return checkMessage(message)
+	return checkAuthor(by, message)
 }
 
 func checkWhiteboard(name string, content []byte) error {
