@@ -116,8 +116,14 @@ func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow) (cl
 	if err != nil || len(states) == 0 {
 		return summary, err
 	}
-	acct, err := s.o.Account(ctx, t.User)
-	if err != nil {
+	worker, acct, err := s.placeOfRows(ctx, t, rows)
+	switch {
+	case errors.Is(err, ErrNodeGone):
+		slog.WarnContext(ctx, "cli files: the computer of a working folder is gone; its rows are dropped", "conversation", t.Conversation)
+		return summary, s.deleteCopies(ctx, ids(rows)...)
+	case errors.Is(err, ErrNodeOffline):
+		return retryLater(ctx, t, err)
+	case err != nil:
 		return summary, err
 	}
 	dir, err := os.MkdirTemp("", "taskto-cli-files-")
@@ -125,7 +131,7 @@ func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow) (cl
 		return summary, err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	got, err := s.collect(ctx, t, acct, states, rows, dir)
+	got, err := s.collect(ctx, t, worker, acct, states, rows, dir)
 	switch {
 	case errors.Is(err, cliworker.ErrFilesMissing):
 		slog.WarnContext(ctx, "cli files: the working folder is gone from the worker; it is sent again", "conversation", t.Conversation)
@@ -160,7 +166,7 @@ type collected struct {
 	skipped []cliworker.FilesSkip
 }
 
-func (s *Service) collect(ctx context.Context, t Turn, acct cliowner.Account, states []*folderState, rows []*copyRow, dir string) (collected, error) {
+func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliowner.Account, states []*folderState, rows []*copyRow, dir string) (collected, error) {
 	byFolder := map[string]*folderState{}
 	var manifest []cliworker.FileState
 	for _, st := range states {
@@ -180,7 +186,7 @@ func (s *Service) collect(ctx context.Context, t Turn, acct cliowner.Account, st
 	pr, pw := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		err := s.o.Worker.FilesCollect(ctx, acct, t.Conversation, lim, manifest, pw)
+		err := worker.FilesCollect(ctx, acct, t.Conversation, lim, manifest, pw)
 		_ = pw.CloseWithError(err)
 		done <- err
 	}()
@@ -393,11 +399,11 @@ func (s *Service) releaseLocked(ctx context.Context, t Turn, rows []*copyRow, sa
 			return err
 		}
 	}
-	acct, err := s.o.Account(ctx, t.User)
+	worker, acct, err := s.placeOfRows(ctx, t, rows)
 	if err == nil {
-		_, err = s.o.Worker.FilesRemove(ctx, acct, t.Conversation)
+		_, err = worker.FilesRemove(ctx, acct, t.Conversation)
 	}
-	if err != nil && !errors.Is(err, cliworker.ErrForgotten) && !errors.Is(err, cliworker.ErrUnknownAccount) {
+	if err != nil && !errors.Is(err, cliworker.ErrForgotten) && !errors.Is(err, cliworker.ErrUnknownAccount) && !errors.Is(err, ErrNodeGone) {
 		return err
 	}
 	if err := s.deleteCopies(ctx, ids(rows)...); err != nil {

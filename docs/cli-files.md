@@ -1,6 +1,6 @@
 # My files on disk for CLI agents
 
-Status: **agreed design**, built in the slices below; the worker's side, the server's (the copy service, the events, the cleanup) and the web app's are in, the computers' are to come.
+Status: **agreed design**, built in the slices below; all six are in: the worker's side, the server's (the copy service, the events, the cleanup), the web app's and the paired computers'.
 
 A person's agents work with every file the person can read: their My files (their private
 space, [my-files.md](my-files.md)) and the shared spaces they are a member of, except what is
@@ -103,8 +103,10 @@ person's.
 
 - **Container mode**: the home is the owner's own Unix user's, mode 700.
 - **Local mode**: `<data>/cli/h<home>/work/c<conversation>/files/`; local mode has one user.
-- **A paired computer**: the same working folder in the node's state directory, written and
-  collected over the tunnel by the node's own worker, as the person's OS user (slice 6).
+- **A paired computer**: `work/c<conversation>/files/` under the node's state directory (inside the
+  conversation's own working directory there, `<workdir>/<pairing>/c<conversation>`, which the node
+  holds open), written and collected over the tunnel by the node's own worker as the person's OS user,
+  through the same helper ops and checks (slice 6, below).
 
 It stays between turns, so a turn only sends what changed. It is removed after its changes
 are saved: when the conversation is archived or deleted, after 7 days without a turn (a
@@ -249,7 +251,8 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
 - **In a turn** (`internal/cliaccounts/files.go`): `start` calls `Prepare` for a turn on the server's
   worker and adds its note to the prompt (`The person's files are in files/ in your working directory…`, with
   the files left out over a limit named, or `…are not in files/ in this turn.`); a turn on a paired
-  computer never prepares and its summary is `unavailable: computer`. The summary of the preparation is
+  computer prepares through the node's worker, and only a computer that is offline, unpaired meanwhile
+  or too old to serve the routes says `unavailable: computer` (the turn runs without files and says so). The summary of the preparation is
   sent as a `files` event when the turn's first pass starts, and `Finish` runs when a pass ends, before the
   `done` is passed on, also in the goroutine that reads on after the client left, so the save never
   depends on the browser. Its summary is a second `files` event. The sidecar keeps them as
@@ -334,8 +337,27 @@ Each a pull request under the size limit, with the tests that fail without its g
    their reason in words. A code the web app doesn't know, for a reason or for `unavailable`,
    gets a general text, so a newer server never shows a raw code.
 
-6. **Paired computers**: the working folder on the person's own computer, through the node's
+6. **Paired computers** (built): the working folder on the person's own computer, through the node's
    worker and the tunnel; the same steps, limits and checks.
+   - *The node* serves `POST /files/{user}/{conversation}/put`, `POST …/collect` and `DELETE
+     /files/{user}/{conversation}` on its worker routes, behind the identity header and the paired user
+     (`pinned`), with no query. The bodies are the worker's (`filesBackend`, shared with the container
+     worker's routes), the helper ops are the same code (`filesput`, `filescollect`, `filesremove`),
+     run with the conversation's directory held open as a file descriptor (`HeldDir`) instead of the
+     container's home, so the folder is `files/` there, and links, hard links, pipes and bad names are
+     refused as on the worker. A put binds the pinned account like a turn start; a collect or remove on
+     an unbound node finds no folder. A conversation with a turn running or its process group still
+     held is `409` busy, and the server tries again later.
+   - *The server*: `cli_file_copies.node_id` (migration 0139; null is the server's worker) says where a
+     conversation's folder is, `cliaccounts.NodeFiles` resolves the person's own node (a node of
+     another person, an unconfirmed or removed one is gone; one that is not connected is offline), and
+     `Remote` talks to it with the strict client (a 200 only, bounded replies, one JSON value with no
+     unknown field, a collect stream read through `ReadCollected` like every other).
+   - *Offline and gone*: an offline node keeps its rows, its saves are retried by the next `Prepare`, the
+     cleanup job and a release, and the turn runs without files (`unavailable: computer`); nothing is
+     dropped. A node that is gone (removed or unpaired) takes its rows with it, since its folder is not
+     reachable by anyone. A conversation that moves between the server's worker and a node (or between
+     two nodes) is saved from its old place and the old folder removed before the new one is made.
 
 ## Decisions
 

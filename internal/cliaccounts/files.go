@@ -79,19 +79,16 @@ func (s *Service) FilesWorker() clifiles.Worker {
 	return w
 }
 
-func filesTurn(p conversations.Principal, cli cliworker.CLI) clifiles.Turn {
-	return clifiles.Turn{Conversation: p.Conversation, User: p.User, Workspace: p.Workspace, Agent: cli.Name()}
+func filesTurn(p conversations.Principal, cli cliworker.CLI, node int64) clifiles.Turn {
+	return clifiles.Turn{Conversation: p.Conversation, User: p.User, Workspace: p.Workspace, Agent: cli.Name(), Node: node}
 }
 
-func (s *Service) prepareFiles(ctx context.Context, p conversations.Principal, id string, cli cliworker.CLI, onComputer bool) string {
+func (s *Service) prepareFiles(ctx context.Context, p conversations.Principal, id string, cli cliworker.CLI, node int64) string {
 	if s.files == nil {
 		return ""
 	}
-	prepared := clifiles.Prepared{Summary: cliworker.FilesSummary{Unavailable: clifiles.ReasonComputer}}
-	if !onComputer {
-		s.beginFiles(p.Conversation)
-		prepared = s.files.Prepare(ctx, filesTurn(p, cli))
-	}
+	s.beginFiles(p.Conversation)
+	prepared := s.files.Prepare(ctx, filesTurn(p, cli, node))
 	s.mu.Lock()
 	if s.preparedFiles == nil {
 		s.preparedFiles = map[string]cliworker.FilesSummary{}
@@ -116,16 +113,13 @@ func (s *Service) finishFiles(ctx context.Context, p conversations.Principal, sp
 	if s.files == nil {
 		return cliworker.FilesSummary{}
 	}
-	if _, onNode, err := s.nodeRowOf(ctx, p.User, spec.ID); err != nil || onNode {
-		return cliworker.FilesSummary{}
-	}
 	if archived {
 		if err := s.files.Release(ctx, p.Conversation, true); err != nil {
 			slog.WarnContext(ctx, "cli files: the folder of an archived conversation could not be released; the cleanup tries again", "conversation", p.Conversation, "err", err)
 		}
 		return cliworker.FilesSummary{}
 	}
-	return s.files.Finish(ctx, filesTurn(p, spec.CLI))
+	return s.files.Finish(ctx, filesTurn(p, spec.CLI, 0))
 }
 
 func filesNote(p clifiles.Prepared) string {

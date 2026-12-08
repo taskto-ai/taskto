@@ -100,6 +100,9 @@ func TestNodeRoutesAreClosedAndEveryMethodIsAnswered(t *testing.T) {
 		"/logins/1/claude/code": "POST",
 		"/status/1/claude":      "GET",
 		"/logout":               "POST",
+		"/files/1/7/put":        "POST",
+		"/files/1/7/collect":    "POST",
+		"/files/1/7":            "DELETE",
 	}
 	methods := []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 	for path, allow := range served {
@@ -124,6 +127,7 @@ func TestNodeRoutesAreClosedAndEveryMethodIsAnswered(t *testing.T) {
 		"/", "/health", "/turns/", "//turns", "/turns//events", "/turns/x/events/", "/turns//", "/turns/x/tools-token",
 		"/turns/x/y/z", "/logins/0/claude", "/logins/01/claude", "/logins/+1/claude", "/logins/1/opencode", "/logins/1/claude/x", "/logins/1/claude/code/", "/logins//claude", "/logins/1/%63laude/%2F", "/status/1/claude/code", "/status", "/logins/", "/logout/", "/available", "/forget", "/reconcile",
 		"/permissions/", "/permissions/x", "/permissions/answer/", "/browser/users/1", "turns",
+		"/files", "/files/", "/files/1", "/files/1/7/", "/files/1/7/put/", "/files/1/7/x", "/files/1/7/put/x", "/files/x/7", "/files/1/x", "/files/1/7/collect/x",
 	} {
 		for _, method := range []string{"GET", "POST", "HEAD", "PUT", "DELETE"} {
 			body := &countingBody{r: strings.NewReader(`{}`)}

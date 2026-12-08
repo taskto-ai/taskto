@@ -6,13 +6,13 @@ import (
 	"time"
 )
 
-func (s *Service) insertCopy(ctx context.Context, conversation int64, r *copyRow, head string) error {
+func (s *Service) insertCopy(ctx context.Context, conversation, node int64, r *copyRow, head string) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM cli_file_copies WHERE conversation_id = ? AND space_id = ?`, conversation, r.space); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, `INSERT INTO cli_file_copies (conversation_id, space_id, generation, folder, base_commit, last_used)
-			VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, conversation, r.space, r.generation, r.folder, head, s.stamp()).Scan(&r.id)
+		return tx.QueryRowContext(ctx, `INSERT INTO cli_file_copies (conversation_id, space_id, generation, folder, base_commit, last_used, node_id)
+			VALUES (?, ?, ?, ?, ?, ?, nullif(?, 0)) RETURNING id`, conversation, r.space, r.generation, r.folder, head, s.stamp(), node).Scan(&r.id)
 	})
 }
 

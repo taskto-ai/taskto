@@ -326,7 +326,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		c.row = r
 	}
 	acct, cli := c.row, c.cli()
-	note += s.prepareFiles(ctx, p, id, cli, acct.node != 0)
+	note += s.prepareFiles(ctx, p, id, cli, acct.node)
 	started := false
 	defer func() {
 		if !started {

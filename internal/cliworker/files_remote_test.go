@@ -159,25 +159,3 @@ func TestFilesRoutesRefuseABadAccountAndConversation(t *testing.T) {
 		}
 	}
 }
-
-type noCalls struct{ t *testing.T }
-
-func (n noCalls) RoundTrip(*http.Request) (*http.Response, error) {
-	n.t.Error("a call was made to a paired computer")
-	return nil, errors.New("no calls")
-}
-
-func TestFilesAreNotAskedOfAPairedComputer(t *testing.T) {
-	r := cliworker.NewRemoteWith(&http.Client{Transport: noCalls{t}})
-	ctx := context.Background()
-	lim := cliworker.DefaultFileLimits()
-	if _, err := r.FilesPut(ctx, acct(1), conv, lim, nil, tarOf(t, nil)); !errors.Is(err, cliworker.ErrUnavailable) {
-		t.Errorf("put: %v", err)
-	}
-	if err := r.FilesCollect(ctx, acct(1), conv, lim, nil, io.Discard); !errors.Is(err, cliworker.ErrUnavailable) {
-		t.Errorf("collect: %v", err)
-	}
-	if _, err := r.FilesRemove(ctx, acct(1), conv); !errors.Is(err, cliworker.ErrUnavailable) {
-		t.Errorf("remove: %v", err)
-	}
-}

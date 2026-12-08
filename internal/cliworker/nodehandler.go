@@ -62,6 +62,9 @@ func NewNodeHandler(w *Worker, paired cliowner.Account) (http.Handler, error) {
 		newRoute("logins/{user}/{cli}/code", map[string]nodeFunc{http.MethodPost: s.loginCode}),
 		newRoute("status/{user}/{cli}", map[string]nodeFunc{http.MethodGet: s.status}),
 		newRoute("logout", map[string]nodeFunc{http.MethodPost: s.logout}),
+		newRoute("files/{user}/{conversation}/put", map[string]nodeFunc{http.MethodPost: s.filesPut}),
+		newRoute("files/{user}/{conversation}/collect", map[string]nodeFunc{http.MethodPost: s.filesCollect}),
+		newRoute("files/{user}/{conversation}", map[string]nodeFunc{http.MethodDelete: s.filesRemove}),
 	}
 	return s, nil
 }
@@ -70,7 +73,7 @@ func placeholderFits(kind, value string) bool {
 	switch kind {
 	case "{id}":
 		return turnIDPattern.MatchString(value)
-	case "{user}":
+	case "{user}", "{conversation}":
 		n, err := strconv.ParseInt(value, 10, 64)
 		return err == nil && n > 0 && strconv.FormatInt(n, 10) == value
 	}
@@ -391,4 +394,66 @@ func (s *nodeServer) answer(rw http.ResponseWriter, r *http.Request, _ string) {
 		return
 	}
 	rw.WriteHeader(http.StatusNoContent)
+}
+
+func (s *nodeServer) filesAccount(rw http.ResponseWriter, r *http.Request) (cliowner.Account, int64, bool) {
+	user, _ := strconv.ParseInt(r.PathValue("user"), 10, 64)
+	conversation, _ := strconv.ParseInt(r.PathValue("conversation"), 10, 64)
+	identity, ok := headerIdentity(r)
+	if !ok || r.URL.RawQuery != "" {
+		refuseNode(rw, errInvalidAccount)
+		return cliowner.Account{}, 0, false
+	}
+	a := cliowner.Account{User: user, Identity: identity}
+	if err := s.pinned(a); err != nil {
+		refuseNode(rw, err)
+		return cliowner.Account{}, 0, false
+	}
+	return a, conversation, true
+}
+
+func (s *nodeServer) filesPut(rw http.ResponseWriter, r *http.Request, _ string) {
+	a, conversation, ok := s.filesAccount(rw, r)
+	if !ok {
+		return
+	}
+	env, tarStream, err := readPutBody(r)
+	if err != nil {
+		refuseNode(rw, err)
+		return
+	}
+	res, err := nodeFiles{s.w}.FilesPut(r.Context(), a, conversation, env.Limits, env.Remove, tarStream)
+	if err != nil {
+		refuseNode(rw, err)
+		return
+	}
+	reply(rw, res)
+}
+
+func (s *nodeServer) filesCollect(rw http.ResponseWriter, r *http.Request, _ string) {
+	a, conversation, ok := s.filesAccount(rw, r)
+	if !ok {
+		return
+	}
+	var req collectRequest
+	if !decodeBodyLimit(rw, r, &req, maxManifest) {
+		return
+	}
+	out := &streamWriter{rw: rw}
+	if err := (nodeFiles{s.w}).FilesCollect(r.Context(), a, conversation, req.Limits, req.Files, out); err != nil && !out.started {
+		refuseNode(rw, err)
+	}
+}
+
+func (s *nodeServer) filesRemove(rw http.ResponseWriter, r *http.Request, _ string) {
+	a, conversation, ok := s.filesAccount(rw, r)
+	if !ok {
+		return
+	}
+	removed, err := nodeFiles{s.w}.FilesRemove(r.Context(), a, conversation)
+	if err != nil {
+		refuseNode(rw, err)
+		return
+	}
+	reply(rw, map[string]bool{"removed": removed})
 }

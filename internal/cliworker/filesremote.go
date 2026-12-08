@@ -14,6 +14,8 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 )
 
+const tarEntryFraming = 4096
+
 type putEnvelope struct {
 	Limits FileLimits `json:"limits"`
 	Remove []string   `json:"remove"`
@@ -37,6 +39,18 @@ func (s *streamWriter) Write(p []byte) (int, error) {
 	return s.rw.Write(p)
 }
 
+func readPutBody(r *http.Request) (putEnvelope, io.Reader, error) {
+	br := bufio.NewReaderSize(r.Body, maxRemovalLine)
+	line, err := br.ReadSlice('\n')
+	var env putEnvelope
+	dec := json.NewDecoder(bytes.NewReader(line))
+	dec.DisallowUnknownFields()
+	if err != nil || dec.Decode(&env) != nil {
+		return putEnvelope{}, nil, badRequest{errors.New("invalid body")}
+	}
+	return env, io.LimitReader(br, env.Limits.Bytes+int64(env.Limits.Files+1)*tarEntryFraming+(1<<20)), nil
+}
+
 func (w *Worker) mountFiles(mux *http.ServeMux) {
 	withFiles := func(h func(rw http.ResponseWriter, r *http.Request, a cliowner.Account, conversation int64)) http.HandlerFunc {
 		return func(rw http.ResponseWriter, r *http.Request) {
@@ -51,16 +65,11 @@ func (w *Worker) mountFiles(mux *http.ServeMux) {
 		}
 	}
 	mux.HandleFunc("POST /files/{user}/{conversation}/put", withFiles(func(rw http.ResponseWriter, r *http.Request, a cliowner.Account, conversation int64) {
-		br := bufio.NewReaderSize(r.Body, maxRemovalLine)
-		line, err := br.ReadSlice('\n')
-		var env putEnvelope
-		dec := json.NewDecoder(bytes.NewReader(line))
-		dec.DisallowUnknownFields()
-		if err != nil || dec.Decode(&env) != nil {
-			refuse(rw, badRequest{errors.New("invalid body")})
+		env, tarStream, err := readPutBody(r)
+		if err != nil {
+			refuse(rw, err)
 			return
 		}
-		tarStream := io.LimitReader(br, env.Limits.Bytes+int64(env.Limits.Files+1)*2048+(1<<20))
 		res, err := w.FilesPut(r.Context(), a, conversation, env.Limits, env.Remove, tarStream)
 		if err != nil {
 			refuse(rw, err)
@@ -93,9 +102,6 @@ func filesPath(a cliowner.Account, conversation int64, rest string) string {
 }
 
 func (c *Remote) filesRequest(ctx context.Context, a cliowner.Account, method, path, contentType string, body io.Reader) (*http.Response, error) {
-	if c.strict {
-		return nil, ErrUnavailable
-	}
 	req, err := http.NewRequestWithContext(ctx, method, c.origin()+path, body)
 	if err != nil {
 		return nil, err
@@ -104,13 +110,63 @@ func (c *Remote) filesRequest(ctx context.Context, a cliowner.Account, method, p
 	setAccountHeaders(req, a)
 	res, err := c.http.Do(req)
 	if err != nil {
+		if errors.Is(err, ErrRedirect) {
+			return nil, ErrRedirect
+		}
 		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
+	}
+	if c.strict {
+		if res.StatusCode != http.StatusOK {
+			defer res.Body.Close()
+			if err := c.strictReply(res, statusLimit(http.StatusOK), nil); err != nil {
+				return nil, err
+			}
+			return nil, fmt.Errorf("%w: status %d", ErrBadReply, res.StatusCode)
+		}
+		return res, nil
 	}
 	if res.StatusCode >= 300 {
 		defer res.Body.Close()
 		return nil, remoteFailure(res)
 	}
 	return res, nil
+}
+
+func (c *Remote) filesReply(res *http.Response, limit int64, out any) error {
+	if !c.strict {
+		return json.NewDecoder(res.Body).Decode(out)
+	}
+	return DecodeStrict(cutIsUnreachable{res.Body}, limit, out)
+}
+
+func (r PutResult) check(lim FileLimits) error {
+	if len(r.Written) > lim.Files {
+		return fmt.Errorf("%w: more files than were sent", ErrBadReply)
+	}
+	seen := map[string]bool{}
+	var total int64
+	for _, f := range r.Written {
+		if err := checkFilePath(f.Path); err != nil || seen[f.Path] || f.Size < 0 || f.Size > lim.File || !validSHA256(f.SHA256) {
+			return fmt.Errorf("%w: a written file", ErrBadReply)
+		}
+		seen[f.Path] = true
+		if total += f.Size; total > lim.Bytes {
+			return fmt.Errorf("%w: more bytes than were sent", ErrBadReply)
+		}
+	}
+	return nil
+}
+
+func validSHA256(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for _, r := range s {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func (c *Remote) FilesPut(ctx context.Context, a cliowner.Account, conversation int64, lim FileLimits, remove []string, tarStream io.Reader) (PutResult, error) {
@@ -126,8 +182,15 @@ func (c *Remote) FilesPut(ctx context.Context, a cliowner.Account, conversation 
 	}
 	defer res.Body.Close()
 	var out PutResult
-	err = json.NewDecoder(res.Body).Decode(&out)
-	return out, err
+	if err := c.filesReply(res, maxManifest, &out); err != nil {
+		return PutResult{}, err
+	}
+	if c.strict {
+		if err := out.check(lim); err != nil {
+			return PutResult{}, err
+		}
+	}
+	return out, nil
 }
 
 func (c *Remote) FilesCollect(ctx context.Context, a cliowner.Account, conversation int64, lim FileLimits, manifest []FileState, out io.Writer) error {
@@ -142,7 +205,15 @@ func (c *Remote) FilesCollect(ctx context.Context, a cliowner.Account, conversat
 		return err
 	}
 	defer res.Body.Close()
-	_, err = io.Copy(out, res.Body)
+	if !c.strict {
+		_, err = io.Copy(out, res.Body)
+		return err
+	}
+	budget := lim.Bytes + int64(lim.Files+1)*tarEntryFraming + maxManifest + 1<<20
+	n, err := io.Copy(out, io.LimitReader(cutIsUnreachable{res.Body}, budget+1))
+	if err == nil && n > budget {
+		err = ErrFilesLimit
+	}
 	return err
 }
 
@@ -157,6 +228,6 @@ func (c *Remote) FilesRemove(ctx context.Context, a cliowner.Account, conversati
 	var out struct {
 		Removed bool `json:"removed"`
 	}
-	err = json.NewDecoder(res.Body).Decode(&out)
+	err = c.filesReply(res, NodeMaxSmallReply, &out)
 	return out.Removed, err
 }

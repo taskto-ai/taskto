@@ -669,7 +669,7 @@ where the files are (or that they are not there), and, when the turn is done, co
 saves the agent's changes into the person's files, as the owner naming the CLI. The summary reaches
 the conversation as a `files` event before the turn's `done` ([api.md](api.md#files-saved-by-a-cli-turn)).
 
-- A turn on a paired computer has no folder and says so.
+- A turn on a paired computer gets its folder from the node's own worker over the tunnel, and says so when the computer is offline or too old to serve it ([cli-files.md](cli-files.md)).
 - The save runs even when the browser left, since the turn's end is seen by the server and not by the page.
 - The folder is saved and removed when its conversation is archived, when the person has more than
   `-cli-files-per-person` folders (the oldest goes), and by a daily job (`cli.files.cleanup`, on the general
@@ -767,8 +767,8 @@ stays the CLI's own. Three helper ops, each run as the owner's Unix user like ev
 same three methods on the worker (`FilesPut`, `FilesCollect` and `FilesRemove`; local mode runs them in
 the process, over `<data>/cli/h<home>/`), with routes on the worker's socket (`POST
 /files/{user}/{conversation}/put`, `POST …/collect` and `DELETE /files/{user}/{conversation}`) and the
-same methods in `Remote`. A paired computer's node doesn't serve them yet, and `Remote` for a node
-answers `unavailable`.
+same methods in `Remote`. A paired computer's node serves the same three routes on its own worker (the folder is
+`files/` of the conversation's directory there, held open by the node while the helper runs, `HeldDir`), and `Remote` for a node is the strict client of them ([cli-files.md](cli-files.md)).
 
 - **`filesput`**: its input is a line with the paths to remove, then a tar stream of regular files
   (each named `f/<path>`). It creates `files/` (mode 700) if it is missing, removes each listed path, and

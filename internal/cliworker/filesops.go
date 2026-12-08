@@ -47,6 +47,9 @@ func runFilesOp(req helperRequest, layout Layout, stdin *os.File, stdout io.Writ
 		return err
 	}
 	setUmask(0o077)
+	if req.HeldDir {
+		return runHeldFilesOp(req, stdin, stdout)
+	}
 	if req.Op == "filesput" {
 		if _, err := layout.Ensure(req.Home); err != nil {
 			return err
@@ -68,6 +71,42 @@ func runFilesOp(req helperRequest, layout Layout, stdin *os.File, stdout io.Writ
 		return filesErr("files_invalid", "invalid limits")
 	}
 	files, closeFiles, err := openFilesDir(home, req.Conversation, req.Op == "filesput")
+	if err != nil {
+		return missing(err)
+	}
+	defer closeFiles()
+	if req.Op == "filesput" {
+		return filesPut(files, stdin, *req.FileLimits, stdout)
+	}
+	return filesCollect(files, stdin, *req.FileLimits, stdout)
+}
+
+func heldConversation() (*os.Root, error) {
+	f := os.NewFile(uintptr(workFD), "work")
+	defer f.Close()
+	if err := f.Chdir(); err != nil {
+		return nil, err
+	}
+	return os.OpenRoot(".")
+}
+
+func runHeldFilesOp(req helperRequest, stdin *os.File, stdout io.Writer) error {
+	conv, err := heldConversation()
+	if err != nil {
+		return missing(err)
+	}
+	defer conv.Close()
+	switch req.Op {
+	case "filesremove":
+		return missing(filesRemoveIn(conv))
+	case "filesput", "filescollect":
+	default:
+		return fmt.Errorf("unknown op %q", req.Op)
+	}
+	if req.FileLimits == nil || req.FileLimits.check() != nil {
+		return filesErr("files_invalid", "invalid limits")
+	}
+	files, closeFiles, err := descendAll(conv, []string{"files"}, req.Op == "filesput", false)
 	if err != nil {
 		return missing(err)
 	}
@@ -203,6 +242,10 @@ func filesRemove(home *os.Root, conversation int64) error {
 		return err
 	}
 	defer closeConv()
+	return filesRemoveIn(conv)
+}
+
+func filesRemoveIn(conv *os.Root) error {
 	if _, err := conv.Lstat("files"); err != nil {
 		return err
 	}

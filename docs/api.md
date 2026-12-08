@@ -8126,7 +8126,7 @@ summaries (one for each pass of the turn, so a switch of account can add more). 
 ```
 
 - `unavailable`: no folder was made, and why: `shared` (someone else can read the conversation),
-  `disabled`, `computer` (the conversation runs on a paired computer), `failed` (the folder could not be
+  `disabled`, `computer` (the conversation runs on a paired computer that is offline, no longer paired or too old to hold the folder), `failed` (the folder could not be
   made) or `collect_failed` (the changes of an earlier turn could not be saved yet and are tried again
   before the next one).
 - `changes`: what was done with each file the agent changed, at most 200: `outcome` is `saved`,

@@ -39,9 +39,16 @@ func (s *Service) Prepare(ctx context.Context, t Turn) Prepared {
 	p, err := s.prepare(ctx, t)
 	if err != nil {
 		slog.WarnContext(ctx, "cli files: the working folder could not be prepared", "conversation", t.Conversation, "err", err)
-		return Prepared{Summary: cliworker.FilesSummary{Unavailable: ReasonFailed}}
+		return Prepared{Summary: cliworker.FilesSummary{Unavailable: unavailableBecause(t, err)}}
 	}
 	return p
+}
+
+func unavailableBecause(t Turn, err error) string {
+	if t.Node != 0 && (errors.Is(err, ErrNodeOffline) || errors.Is(err, ErrNodeGone) || errors.Is(err, cliworker.ErrUnreachable) || errors.Is(err, cliworker.ErrNotFound)) {
+		return ReasonComputer
+	}
+	return ReasonFailed
 }
 
 func (s *Service) refusal(ctx context.Context, t Turn) (string, error) {
@@ -82,10 +89,17 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		if rows, err = s.rows(ctx, t.Conversation); err != nil {
 			return Prepared{}, err
 		}
-	} else {
+		if len(rows) > 0 && rows[0].node != t.Node {
+			if err := s.releaseLocked(ctx, t, rows, false); err != nil {
+				return Prepared{}, fmt.Errorf("moving the working folder to another place: %w", err)
+			}
+			rows = nil
+		}
+	}
+	if len(rows) == 0 {
 		s.trim(ctx, t)
 	}
-	acct, err := s.o.Account(ctx, t.User)
+	worker, acct, err := s.placeOf(ctx, t.User, t.Workspace, t.Node)
 	if err != nil {
 		return Prepared{}, err
 	}
@@ -100,14 +114,14 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	lim := s.limits()
 	pr, pw := io.Pipe()
 	go func() { _ = pw.CloseWithError(s.writeTar(ctx, pw, plans)) }()
-	res, err := s.o.Worker.FilesPut(ctx, acct, t.Conversation, lim, remove, pr)
+	res, err := worker.FilesPut(ctx, acct, t.Conversation, lim, remove, pr)
 	_ = pr.CloseWithError(err)
 	if err != nil {
-		s.abandon(ctx, t, acct)
+		s.abandon(ctx, t, worker, acct)
 		return Prepared{}, fmt.Errorf("sending the files: %w", err)
 	}
 	if err := s.record(ctx, plans, res); err != nil {
-		s.abandon(ctx, t, acct)
+		s.abandon(ctx, t, worker, acct)
 		return Prepared{}, fmt.Errorf("recording the files: %w", err)
 	}
 	summary.LeftOut = left
@@ -115,8 +129,8 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	return Prepared{Available: true, Summary: summary}, nil
 }
 
-func (s *Service) abandon(ctx context.Context, t Turn, acct cliowner.Account) {
-	if _, err := s.o.Worker.FilesRemove(ctx, acct, t.Conversation); err != nil {
+func (s *Service) abandon(ctx context.Context, t Turn, worker Worker, acct cliowner.Account) {
+	if _, err := worker.FilesRemove(ctx, acct, t.Conversation); err != nil {
 		slog.WarnContext(ctx, "cli files: a half-written working folder could not be removed", "conversation", t.Conversation, "err", err)
 		return
 	}
@@ -249,7 +263,7 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 			slices.Sort(p.puts)
 		}
 		if live[sp.ID] == nil {
-			if err := s.insertCopy(ctx, t.Conversation, p.row, p.head); err != nil {
+			if err := s.insertCopy(ctx, t.Conversation, t.Node, p.row, p.head); err != nil {
 				return nil, nil, nil, err
 			}
 		}

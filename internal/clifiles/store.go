@@ -13,6 +13,7 @@ type copyRow struct {
 	generation int64
 	folder     string
 	ready      bool
+	node       int64
 }
 
 type fileRow struct {
@@ -28,7 +29,7 @@ const timeFormat = "2006-01-02T15:04:05.000Z"
 func (s *Service) stamp() string { return s.o.Now().UTC().Format(timeFormat) }
 
 func (s *Service) rows(ctx context.Context, conversation int64) ([]*copyRow, error) {
-	rs, err := s.o.DB.QueryContext(ctx, `SELECT id, space_id, generation, folder, ready FROM cli_file_copies
+	rs, err := s.o.DB.QueryContext(ctx, `SELECT id, space_id, generation, folder, ready, coalesce(node_id, 0) FROM cli_file_copies
 		WHERE conversation_id = ? ORDER BY id`, conversation)
 	if err != nil {
 		return nil, err
@@ -37,7 +38,7 @@ func (s *Service) rows(ctx context.Context, conversation int64) ([]*copyRow, err
 	var out []*copyRow
 	for rs.Next() {
 		r := &copyRow{}
-		if err := rs.Scan(&r.id, &r.space, &r.generation, &r.folder, &r.ready); err != nil {
+		if err := rs.Scan(&r.id, &r.space, &r.generation, &r.folder, &r.ready, &r.node); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

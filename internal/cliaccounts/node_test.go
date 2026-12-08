@@ -48,6 +48,8 @@ type realNode struct {
 	osName    string
 	scenario  clitest.Scenario
 	bins      map[cliworker.CLI]string
+	state     string
+	work      string
 }
 
 func (n *realNode) serve(rw http.ResponseWriter, r *http.Request) {
@@ -125,7 +127,8 @@ func (n *realNode) remote() *cliworker.Remote {
 func (n *realNode) spawn() {
 	n.t.Helper()
 	cfg := cliworker.Config{Bins: n.bins, Path: "/usr/bin:/bin", StopGrace: time.Second}
-	cfg.Node = &cliworker.NodeMode{StateDir: n.t.TempDir(), WorkDir: n.t.TempDir()}
+	n.state, n.work = n.t.TempDir(), n.t.TempDir()
+	cfg.Node = &cliworker.NodeMode{StateDir: n.state, WorkDir: n.work}
 	w, err := cliworker.New(cfg)
 	if err != nil {
 		n.t.Fatal(err)

@@ -388,9 +388,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return conversations.ImageBytes{MIME: img.MIME, Data: img.Data}, ok
 	})
 	cliAccounts.SetSkillIndex(skillStore.Index)
-	if worker := cliAccounts.FilesWorker(); worker != nil {
+	if worker := cliAccounts.FilesWorker(); worker != nil || cliAccounts.Placing() {
 		cliFiles := clifiles.New(clifiles.Options{
-			DB: sqlDB, Spaces: spaces, Knowledge: kb, Conversations: convs, Worker: worker,
+			DB: sqlDB, Spaces: spaces, Knowledge: kb, Conversations: convs, Worker: worker, Nodes: cliAccounts.NodeFiles(),
 			Account: cliAccounts.Account, Limits: cliFileLimits(cfg), MaxFolders: cfg.CLIFilesPerPerson,
 		})
 		if err := cliFiles.Attach(scheduler); err != nil {
