@@ -339,6 +339,9 @@ export function KnowledgePage({
                     path={open.path}
                     space={space ? spaceLabel(space) : ''}
                     canWrite={canWrite}
+                    shared={space?.kind === 'shared'}
+                    archived={!!space?.archived_at}
+                    visible={!showResults || asking}
                     admin={admin}
                     editing={open.editing ?? false}
                     takeFocus={!open.fromTree}

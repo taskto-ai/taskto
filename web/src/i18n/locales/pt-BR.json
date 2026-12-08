@@ -4009,6 +4009,23 @@
       "count_other": "{count} documentos",
       "count_many": "{count} de documentos"
     },
+    "comments": {
+      "title": "Comentários",
+      "loading": "Carregando comentários…",
+      "empty": "Ainda não há comentários. Inicie uma conversa sobre este documento.",
+      "archived": "Este espaço está arquivado. Os comentários são somente para leitura.",
+      "new": "Novo comentário",
+      "reply": "Responder",
+      "send": "Enviar",
+      "open": "Aberto",
+      "resolved": "Resolvido",
+      "resolve": "Resolver",
+      "reopen": "Reabrir",
+      "discardTitle": "Descartar rascunhos de comentários?",
+      "discard": "Descartar rascunhos",
+      "keep": "Continuar escrevendo",
+      "discardQuestion": "Seus comentários não enviados serão perdidos."
+    },
     "private": {
       "actions": "Ações para {name}",
       "set": "Privado",
