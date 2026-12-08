@@ -1,6 +1,6 @@
 # My files on disk for CLI agents
 
-Status: **design, for review**. Nothing here is built yet.
+Status: **agreed design**, built in the slices below.
 
 A person's agents work with every file the person can read: their My files (their private
 space, [my-files.md](my-files.md)) and the shared spaces they are a member of, except what is
@@ -49,8 +49,8 @@ Who sets a mark, and whose agents it hides from:
 
 - **in My files**, only the owner, and it hides the file from their own agents (no one else's
   agent reaches a private space anyway);
-- **in a shared space**, any member who can write the space, and it hides the file from every
-  member's agents, so a team can keep a folder (salaries, contracts) out of all agents at
+- **in a shared space**, any member of the space, reader or writer, and it hides the file from
+  every member's agents, so a team can keep a folder (salaries, contracts) out of all agents at
   once. Setting or clearing one there is recorded in the audit log, since it changes what
   others' agents reach.
 
@@ -92,7 +92,8 @@ person's.
 
 - **Container mode**: the home is the owner's own Unix user's, mode 700.
 - **Local mode**: `<data>/cli/h<home>/work/c<conversation>/files/`; local mode has one user.
-- **A paired computer**: not in the first version (see [Open questions](#open-questions)).
+- **A paired computer**: the same working folder in the node's state directory, written and
+  collected over the tunnel by the node's own worker, as the person's OS user (slice 6).
 
 It stays between turns, so a turn only sends what changed. It is removed after its changes
 are saved: when the conversation is archived or deleted, after 7 days without a turn (a
@@ -184,7 +185,7 @@ their CLI sessions); what is saved back is.
 |---|---|
 | A CLI reads files the person can't | Only spaces the owner reads now are written, into the owner's home, and checked again before each turn; container mode's Unix users keep homes apart. |
 | A CLI changes a space the person can only read | Not saved: write access is checked again in the commit. |
-| Someone hides files from others' agents unseen | A mark in a shared space needs write access to it and is in the audit log. |
+| Someone hides files from others' agents unseen | A mark in a shared space needs membership of it and is in the audit log. |
 | An agent reads a private file | `HiddenFromAgents` in every tool, the search, the image and document reads and the working folder; a test per tool. |
 | Files reach someone else through a shared conversation | No working folder while anyone else can read the conversation, as for attachments. |
 | A CLI writes outside `files/` | The server never reads the worker's disk; it only receives the helper's stream, and checks each name. |
@@ -200,11 +201,11 @@ their CLI sessions); what is saved back is.
 Each a pull request under the size limit, with the tests that fail without its guard:
 
 1. **Private marks**: the migration, the routes to set and clear one (the owner in My files,
-   writers in a shared space, with its audit event), moves and
+   any member in a shared space, with its audit event), moves and
    deletes following them, `HiddenFromAgents` in every knowledge-base tool, the search and the
    image and document reads; the menu item and the lock in My files. Tests: each tool on a
-   private path and under a private folder, a reader setting a mark in a shared space, another
-   person's mark in My files, a move.
+   private path and under a private folder, a non-member setting a mark in a shared space,
+   another person's mark in My files, a move.
 2. **`knowledge.Store.Apply`**: the table above, moves by hash, the checks. Tests: every row, a
    base changed between read and commit, `..`, `.git` and reserved names, a quota refusal.
 3. **The helper and the worker**: the `filesput` and `filescollect` ops, their routes, the
@@ -215,12 +216,14 @@ Each a pull request under the size limit, with the tests that fail without its g
    a space the owner left, a read-only space, another generation, a disabled account, a crash between the turn and its save.
 5. **The web app**: the saved-changes line in the conversation; translations.
 
-## Open questions
+6. **Paired computers**: the working folder on the person's own computer, through the node's
+   worker and the tunnel; the same steps, limits and checks.
 
-1. **Private in a shared space**: any member who can write it marks it, for every member's
-   agents (above). Or only the space's admins?
-2. **Limits**: 5,000 files, 512 MiB, 100 MiB a file, 3 working folders, 7 days idle.
-3. **Conflict copies** numbered like uploads (`report (2).md`).
-4. **Paired computers**: writing the files to the person's own computer works the same way,
-   but sends them over the tunnel and leaves them on a machine the server doesn't manage.
-   Later, or never?
+## Decisions
+
+The owner's answers to the design's questions (2026-12-07):
+
+1. Any member of a shared space can mark a file or folder in it private.
+2. The limits above stand.
+3. A conflict saves the agent's version beside the file, numbered as an upload is.
+4. Paired computers get the working folder too (slice 6).
