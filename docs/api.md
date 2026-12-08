@@ -2383,6 +2383,16 @@ has no diff.
 Every commit of the space, newest first, paged the same way, without `change` and
 `version`.
 
+### `GET /api/workspaces/{workspace}/spaces/{space}/recent-documents`
+
+Returns `{"docs": [...]}` for up to ten current documents, ordered by their most recent
+retained change in the space's history. Each entry has the same `path`, `version`, `size`
+and `versioned` fields as the document list, plus `time`, the change's commit time. Only
+the latest 200 commits are examined, so the list can be shorter than ten even when more
+documents exist. Deleted documents are omitted. This is a snapshot, not a persistent
+document identity: a caller must not use a path or version to identify a pin across a
+deletion or replacement. Requires read access to the space.
+
 ### `POST /api/workspaces/{workspace}/spaces/{space}/restore/{path}`
 
 Makes a document what it was at a past commit, as a new commit; it also brings back a

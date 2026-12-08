@@ -36,10 +36,26 @@ func (s *Store) Routes(mux *http.ServeMux, c *access.Checker) {
 	mux.Handle("PATCH "+space+"/docs/{path...}", write(s.handleMove))
 	mux.Handle("DELETE "+space+"/docs/{path...}", write(s.handleDelete))
 	mux.Handle("GET "+space+"/history", read(s.handleHistory))
+	mux.Handle("GET "+space+"/recent-documents", read(s.handleRecentDocuments))
 	mux.Handle("GET "+space+"/history/{path...}", read(s.handleHistory))
 	mux.Handle("POST "+space+"/restore/{path...}", write(s.handleRestore))
 	mux.Handle("DELETE "+space+"/history/{path...}", c.RequireSpaceAdmin(http.HandlerFunc(s.handleRemoveOldVersions)))
 	mux.Handle("GET "+space+"/history-removal/{path...}", c.RequireSpaceAdmin(http.HandlerFunc(s.handlePreviewRemoval)))
+}
+
+func (s *Store) handleRecentDocuments(w http.ResponseWriter, r *http.Request) {
+	sp, ok := space(w, r)
+	if !ok {
+		return
+	}
+	docs, err := s.RecentDocuments(r.Context(), sp)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Docs []RecentDocument `json:"docs"`
+	}{docs})
 }
 
 const maxBody = 64 << 10
