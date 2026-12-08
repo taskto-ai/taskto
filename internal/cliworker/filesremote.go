@@ -14,6 +14,8 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 )
 
+const tarEntryFraming = 4096
+
 type putEnvelope struct {
 	Limits FileLimits `json:"limits"`
 	Remove []string   `json:"remove"`
@@ -46,7 +48,7 @@ func readPutBody(r *http.Request) (putEnvelope, io.Reader, error) {
 	if err != nil || dec.Decode(&env) != nil {
 		return putEnvelope{}, nil, badRequest{errors.New("invalid body")}
 	}
-	return env, io.LimitReader(br, env.Limits.Bytes+int64(env.Limits.Files+1)*2048+(1<<20)), nil
+	return env, io.LimitReader(br, env.Limits.Bytes+int64(env.Limits.Files+1)*tarEntryFraming+(1<<20)), nil
 }
 
 func (w *Worker) mountFiles(mux *http.ServeMux) {
@@ -207,7 +209,7 @@ func (c *Remote) FilesCollect(ctx context.Context, a cliowner.Account, conversat
 		_, err = io.Copy(out, res.Body)
 		return err
 	}
-	budget := lim.Bytes + int64(lim.Files+1)*2048 + maxManifest + 1<<20
+	budget := lim.Bytes + int64(lim.Files+1)*tarEntryFraming + maxManifest + 1<<20
 	n, err := io.Copy(out, io.LimitReader(cutIsUnreachable{res.Body}, budget+1))
 	if err == nil && n > budget {
 		err = ErrFilesLimit
