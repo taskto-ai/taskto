@@ -4009,12 +4009,22 @@
       "count_other": "{count} documentos",
       "count_many": "{count} de documentos"
     },
-    "destination": {
-      "space": "Espaço de destino",
-      "private": "Privado",
-      "team": "Equipe",
-      "privateScope": "Somente você pode acessar arquivos no seu espaço privado.",
-      "teamScope": "Membros deste espaço de equipe podem acessar seus arquivos."
+    "comments": {
+      "title": "Comentários",
+      "loading": "Carregando comentários…",
+      "empty": "Ainda não há comentários. Inicie uma conversa sobre este documento.",
+      "archived": "Este espaço está arquivado. Os comentários são somente para leitura.",
+      "new": "Novo comentário",
+      "reply": "Responder",
+      "send": "Enviar",
+      "open": "Aberto",
+      "resolved": "Resolvido",
+      "resolve": "Resolver",
+      "reopen": "Reabrir",
+      "discardTitle": "Descartar rascunhos de comentários?",
+      "discard": "Descartar rascunhos",
+      "keep": "Continuar escrevendo",
+      "discardQuestion": "Seus comentários não enviados serão perdidos."
     },
     "private": {
       "actions": "Ações para {name}",
@@ -4024,6 +4034,13 @@
       "lock": "Privado: escondido dos agentes",
       "lockInherited": "Privado pela pasta: escondido dos agentes",
       "note": "Os agentes podem usar estes arquivos. Os privados ficam escondidos deles."
+    },
+    "destination": {
+      "space": "Espaço de destino",
+      "private": "Privado",
+      "team": "Equipe",
+      "privateScope": "Somente você pode acessar arquivos no seu espaço privado.",
+      "teamScope": "Membros deste espaço de equipe podem acessar seus arquivos."
     },
     "copy": {
       "title": "Copiar para espaço da equipe",

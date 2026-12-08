@@ -3976,12 +3976,22 @@
       "count_one": "{count} document",
       "count_other": "{count} documents"
     },
-    "destination": {
-      "space": "Destination space",
-      "private": "Private",
-      "team": "Team",
-      "privateScope": "Only you can access files in your private space.",
-      "teamScope": "Members of this team space can access its files."
+    "comments": {
+      "title": "Comments",
+      "loading": "Loading comments…",
+      "empty": "No comments yet. Start a conversation about this document.",
+      "archived": "This space is archived. Comments are read-only.",
+      "new": "New comment",
+      "reply": "Reply",
+      "send": "Send",
+      "open": "Open",
+      "resolved": "Resolved",
+      "resolve": "Resolve",
+      "reopen": "Reopen",
+      "discardTitle": "Discard comment drafts?",
+      "discard": "Discard drafts",
+      "keep": "Keep writing",
+      "discardQuestion": "Your unsent comments will be lost."
     },
     "private": {
       "actions": "Actions for {name}",
@@ -3991,6 +4001,13 @@
       "lock": "Private: hidden from agents",
       "lockInherited": "Private through its folder: hidden from agents",
       "note": "Agents can use these files. Private ones are hidden from them."
+    },
+    "destination": {
+      "space": "Destination space",
+      "private": "Private",
+      "team": "Team",
+      "privateScope": "Only you can access files in your private space.",
+      "teamScope": "Members of this team space can access its files."
     },
     "copy": {
       "title": "Copy to team space",

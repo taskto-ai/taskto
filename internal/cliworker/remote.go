@@ -40,6 +40,10 @@ var remoteErrors = map[string]error{
 	"authority_lost":        cliowner.ErrAuthorityLost,
 	"other_installation":    cliowner.ErrOtherInstallation,
 	"census_needed":         cliowner.ErrCensusNeeded,
+	"files_missing":         ErrFilesMissing,
+	"files_invalid":         ErrFilesInvalid,
+	"files_limit":           ErrFilesLimit,
+	"files_timeout":         ErrFilesTimeout,
 }
 
 const (
@@ -326,6 +330,7 @@ func (w *Worker) Handler() http.Handler {
 		}
 		rw.WriteHeader(http.StatusNoContent)
 	})
+	w.mountFiles(mux)
 	return mux
 }
 
@@ -373,8 +378,12 @@ func sentinelStatus(sentinel error) int {
 		return http.StatusBadGateway
 	case errors.Is(sentinel, ErrUnavailable), errors.Is(sentinel, ErrClosed), errors.Is(sentinel, ErrRevoked), errors.Is(sentinel, ErrFull), errors.Is(sentinel, ErrNodeState):
 		return http.StatusServiceUnavailable
-	case errors.Is(sentinel, ErrNoLogin), errors.Is(sentinel, ErrNoPermission):
+	case errors.Is(sentinel, ErrNoLogin), errors.Is(sentinel, ErrNoPermission), errors.Is(sentinel, ErrFilesMissing):
 		return http.StatusNotFound
+	case errors.Is(sentinel, ErrFilesLimit):
+		return http.StatusRequestEntityTooLarge
+	case errors.Is(sentinel, ErrFilesTimeout):
+		return http.StatusGatewayTimeout
 	case errors.Is(sentinel, ErrForgotten):
 		return http.StatusGone
 	case errors.Is(sentinel, ErrTurnClash), errors.Is(sentinel, ErrStopped), errors.Is(sentinel, ErrNoCodeNeeded), errors.Is(sentinel, ErrRemoving), errors.Is(sentinel, ErrBusy), errors.Is(sentinel, ErrIncomplete), errors.Is(sentinel, ErrUnknownAccount), errors.Is(sentinel, ErrStaleBoot), errors.Is(sentinel, ErrTooManyBarredBoots), errors.Is(sentinel, cliowner.ErrAuthorityLost), errors.Is(sentinel, cliowner.ErrOtherInstallation), errors.Is(sentinel, cliowner.ErrCensusNeeded):
@@ -466,15 +475,7 @@ func (c *Remote) doLimit(ctx context.Context, a cliowner.Account, method, path s
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if a.Identity != "" {
-		req.Header.Set(identityHeader, a.Identity)
-	}
-	if a.Boot != "" {
-		req.Header.Set(bootHeader, a.Boot)
-	}
-	if a.Installation != "" {
-		req.Header.Set(installationHeader, a.Installation)
-	}
+	setAccountHeaders(req, a)
 	res, err := c.http.Do(req)
 	if err != nil {
 		if errors.Is(err, ErrRedirect) {
@@ -487,23 +488,39 @@ func (c *Remote) doLimit(ctx context.Context, a cliowner.Account, method, path s
 		return c.strictReply(res, limit, out)
 	}
 	if res.StatusCode >= 300 {
-		var e struct {
-			Error string `json:"error"`
-			Code  string `json:"code"`
-		}
-		_ = json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&e)
-		if sentinel, ok := remoteErrors[e.Code]; ok {
-			return sentinel
-		}
-		if res.StatusCode == http.StatusNotFound {
-			return ErrNotFound
-		}
-		return fmt.Errorf("the CLI worker: %s", e.Error)
+		return remoteFailure(res)
 	}
 	if out == nil {
 		return nil
 	}
 	return json.NewDecoder(res.Body).Decode(out)
+}
+
+func setAccountHeaders(req *http.Request, a cliowner.Account) {
+	if a.Identity != "" {
+		req.Header.Set(identityHeader, a.Identity)
+	}
+	if a.Boot != "" {
+		req.Header.Set(bootHeader, a.Boot)
+	}
+	if a.Installation != "" {
+		req.Header.Set(installationHeader, a.Installation)
+	}
+}
+
+func remoteFailure(res *http.Response) error {
+	var e struct {
+		Error string `json:"error"`
+		Code  string `json:"code"`
+	}
+	_ = json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&e)
+	if sentinel, ok := remoteErrors[e.Code]; ok {
+		return sentinel
+	}
+	if res.StatusCode == http.StatusNotFound {
+		return ErrNotFound
+	}
+	return fmt.Errorf("the CLI worker: %s", e.Error)
 }
 
 var ErrNotFound = errors.New("not found")
