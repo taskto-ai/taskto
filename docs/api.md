@@ -222,6 +222,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `desk_name_invalid` | 400 | A desk's name is empty after trimming, longer than `max` (60) characters or has a control character. |
 | `desk_name_taken` | 409 | The person already has a named desk with that name in the workspace, compared without regard to case. |
 | `desk_limit` | 409 | A person has at most `max` (20) named desks in a workspace. |
+| `agent_private_limit` | 409 | A space has at most `max` (500) files and folders hidden from agents. |
 | `desk_main` | 400 | The main desk has no name to change and can't be deleted. |
 | `desk_order_invalid` | 400 | An order of desks must list each of the person's named desks exactly once. |
 | `audit_time_invalid` | 400 | The audit log's `from` or `to` is outside the years 1000 to 9999. |
@@ -2298,6 +2299,13 @@ Lists documents, by path, recursively: `{"docs": [ … ], "next": "…"}`. Query
 
 A space nothing was ever written to lists no documents.
 
+### `GET /api/workspaces/{workspace}/spaces/{space}/recent-documents`
+
+Requires read access to the space. Returns up to ten current documents from its most recent
+retained Git changes, newest change first. Each entry has the same document metadata as the
+list, plus `time`, the timestamp of its latest retained change. The scan covers up to 200
+commits. Deleted documents and folders are omitted.
+
 ### `GET /api/workspaces/{workspace}/spaces/{space}/docs/{path}`
 
 A document with its content: `content` (text) for Markdown, `content_base64` for other
@@ -2405,6 +2413,16 @@ has no diff.
 Every commit of the space, newest first, paged the same way, without `change` and
 `version`.
 
+### `GET /api/workspaces/{workspace}/spaces/{space}/recent-documents`
+
+Returns `{"docs": [...]}` for up to ten current documents, ordered by their most recent
+retained change in the space's history. Each entry has the same `path`, `version`, `size`
+and `versioned` fields as the document list, plus `time`, the change's commit time. Only
+the latest 200 commits are examined, so the list can be shorter than ten even when more
+documents exist. Deleted documents are omitted. This is a snapshot, not a persistent
+document identity: a caller must not use a path or version to identify a pin across a
+deletion or replacement. Requires read access to the space.
+
 ### `POST /api/workspaces/{workspace}/spaces/{space}/restore/{path}`
 
 Makes a document what it was at a past commit, as a new commit; it also brings back a
@@ -2481,6 +2499,33 @@ for the agent, through `knowledge.Store` with the user it acts for (after
 `access.Checker` allows it) and the agent's name in `knowledge.Author.Agent`, as the
 agent's tools do ([agent-tools.md](agent-tools.md)). Files
 written into the directory any other way aren't committed and aren't seen by the API.
+
+### Private paths
+
+A file or folder can be marked **private**: hidden from every agent (the knowledge-base tools over the
+agent runtime and MCP, the agent's search, the images and documents it reads), never from people
+([cli-files.md](cli-files.md#private-hidden-from-every-agent), [my-files.md](my-files.md#private-files)).
+A mark on a path hides the path and everything under it. These routes take a session only (an access
+token is `403 token_refused`).
+
+- `GET /api/workspaces/{workspace}/spaces/{space}/agent-private` lists the space's marks, by path:
+  `{"paths": [{"path": "Contracts", "folder": true, "created_at": "2026-12-07T10:00:00.000Z"}]}`.
+- `POST …/agent-private` with `{"path", "folder"}` (other fields are `400 invalid_json`; the path follows the
+  knowledge base's rules, `400 doc_name_invalid` and the like; it need not exist yet) marks the path and answers
+  `201` with the mark, or `200` with the one that exists. A space holds at most 500 marks (`409 agent_private_limit`).
+- `DELETE …/agent-private/{path}` clears the mark of exactly that path and answers `204`, also when there is
+  none (a file under a private folder has no mark of its own: clear the folder's).
+
+Who may: in a **private space** only its owner (everyone else `404 space_not_found`); in a **shared
+space** any member who can read it, readers included, since a mark changes what every member's agents
+reach (a non-member, and an admin who isn't a member, is `404 space_not_found`). The caller's access is
+read again in the transaction that changes a mark. A mark in a shared space records `agent_private_set` or
+`agent_private_cleared` on the [audit log](audit.md) in the same transaction (a repeated mark or a clear
+of nothing records nothing); a mark in a private space records nothing.
+
+A move or rename of a file or folder through the knowledge base carries the marks at and under it to the
+new path, and deleting a file removes its mark. The agent tools answer a private path as not found, the same
+as a path that isn't there ([agent-tools.md](agent-tools.md#private-paths)).
 
 ## Whiteboards
 

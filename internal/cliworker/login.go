@@ -794,25 +794,42 @@ func (w *Worker) runHelper(ctx context.Context, acct account, req helperRequest)
 }
 
 func (w *Worker) runHelperInput(ctx context.Context, acct account, req helperRequest, input []byte, discardOutput bool) (stdoutBytes, stderrBytes []byte, err error) {
-	if err := ctx.Err(); err != nil {
+	var stdout, stderr bytes.Buffer
+	streams := helperStreams{stdin: bytes.NewReader(input), timeout: 30 * time.Second}
+	if discardOutput {
+		streams.stdout, streams.stderr = io.Discard, io.Discard
+	} else {
+		streams.stdout, streams.stderr = &limitedWriter{w: &stdout, n: 64 << 10}, &limitedWriter{w: &stderr, n: 4 << 10}
+	}
+	err = w.runHelperStream(ctx, acct, req, streams)
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return nil, nil, err
+	}
+	return stdout.Bytes(), stderr.Bytes(), err
+}
+
+type helperStreams struct {
+	stdin          io.Reader
+	stdout, stderr io.Writer
+	timeout        time.Duration
+	waitDelay      time.Duration
+}
+
+func (w *Worker) runHelperStream(ctx context.Context, acct account, req helperRequest, streams helperStreams) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	cmd, header, err := w.helperCommand(acct, req)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, streams.timeout)
 	defer cancel()
-	cmd.Stdin = io.MultiReader(bytes.NewReader(header), bytes.NewReader(input))
-	var stdout, stderr bytes.Buffer
-	if discardOutput {
-		cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
-	} else {
-		cmd.Stdout = &limitedWriter{w: &stdout, n: 64 << 10}
-		cmd.Stderr = &limitedWriter{w: &stderr, n: 4 << 10}
-	}
+	cmd.Stdin = io.MultiReader(bytes.NewReader(header), streams.stdin)
+	cmd.Stdout, cmd.Stderr = streams.stdout, streams.stderr
+	cmd.WaitDelay = streams.waitDelay
 	if err := cmd.Start(); err != nil {
-		return nil, nil, err
+		return err
 	}
 	defer w.trackGroup(cmd.Process.Pid, acct.id, req.CLI, req.Slot)()
 	defer w.holdRecord(ctx, req.Record, cmd.Process.Pid)
@@ -835,9 +852,9 @@ func (w *Worker) runHelperInput(ctx context.Context, acct account, req helperReq
 		_ = signalGroup(cmd.Process.Pid, sigKill)
 	}
 	if ctx.Err() != nil {
-		return nil, nil, ctx.Err()
+		return ctx.Err()
 	}
-	return stdout.Bytes(), stderr.Bytes(), err
+	return err
 }
 
 type limitedWriter struct {

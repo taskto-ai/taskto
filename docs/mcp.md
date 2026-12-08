@@ -135,6 +135,8 @@ refusals are the conversation agent's: a refusal is a tool error (`isError`) say
 has one (`(code: cli_worker_not_ready)`: try again in a moment). Their bounds are the
 same too: results of at most 64 KiB, documents read 32 KiB at a time.
 
+A file or folder marked **private** in the web app is hidden from your agent too: the document tools and `search_docs` answer it as not found ([agent-tools.md](agent-tools.md#private-paths)).
+
 Start with `list_spaces`, for the tools that take a `space_id`. A card is assigned to a person by the `id` `list_members` returns.
 
 ## Who did what

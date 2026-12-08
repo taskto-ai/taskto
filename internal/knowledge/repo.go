@@ -39,6 +39,7 @@ type repo struct {
 	added    []plumbing.Hash
 	collect  bool
 	touched  []Change
+	hidden   func(string) bool
 	releases []func()
 }
 
@@ -181,13 +182,33 @@ func (a *ancestry) reaches(ctx context.Context, r *repo, head *object.Commit, wa
 }
 
 func (r *repo) entryAt(c *object.Commit, name string) (*object.TreeEntry, error) {
-	if c == nil {
+	if c == nil || r.isHidden(name) {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, name)
 	}
 	tree, err := c.Tree()
 	if err != nil {
 		return nil, err
 	}
+	return r.entryIn(tree, name)
+}
+
+func (r *repo) lookup(root plumbing.Hash, name string) (*object.TreeEntry, error) {
+	if root.IsZero() {
+		return nil, nil
+	}
+	tree, err := object.GetTree(r.st, root)
+	if err != nil {
+		return nil, err
+	}
+	e, err := r.entryIn(tree, name)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	return e, err
+}
+
+func (r *repo) entryIn(tree *object.Tree, name string) (*object.TreeEntry, error) {
+	var err error
 	elems := strings.Split(name, "/")
 	for i, elem := range elems {
 		e := findEntry(tree.Entries, elem)
@@ -728,6 +749,9 @@ func (r *repo) list(ctx context.Context, at, prefix, after string, limit int) (P
 		}
 		for _, e := range tree.Entries {
 			name := path.Join(dir, e.Name)
+			if r.isHidden(name) {
+				continue
+			}
 			if e.Mode == filemode.Dir {
 				if after > name+"/" && !strings.HasPrefix(after, name+"/") {
 					continue
@@ -796,7 +820,15 @@ func (r *repo) history(ctx context.Context, name, before string, limit int) (His
 				return History{}, err
 			}
 		}
-		if name == "" || cur != prev {
+		listed := name == "" || cur != prev
+		if listed {
+			hidden, err := r.touchesHidden(parent, c)
+			if err != nil {
+				return History{}, err
+			}
+			listed = !hidden
+		}
+		if listed {
 			if len(h.Commits) == limit {
 				h.Next = h.Commits[limit-1].Commit
 				break
