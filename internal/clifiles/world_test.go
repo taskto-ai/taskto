@@ -189,6 +189,14 @@ func (f *fakeWorker) paths(conversation int64) []string {
 	return slices.Sorted(keys(f.disk[conversation]))
 }
 
+type convs struct{ db *sql.DB }
+
+func (c convs) OthersCanRead(ctx context.Context, id int64) (bool, error) {
+	var found bool
+	err := c.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?)`, id).Scan(&found)
+	return found, err
+}
+
 type world struct {
 	t       *testing.T
 	db      *sql.DB
@@ -228,7 +236,7 @@ func newWorld(t *testing.T, tweak func(*clifiles.Options)) *world {
 	w.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor'), (?, ?, 'viewer'), (?, ?, 'editor')`, w.team, w.alice, w.reports, w.alice, w.reports, w.bob)
 	w.conv = w.conversation(w.alice)
 	opts := clifiles.Options{
-		DB: sqlDB, Spaces: w.checker, Knowledge: w.kb, Worker: w.fw,
+		DB: sqlDB, Spaces: w.checker, Knowledge: w.kb, Conversations: convs{sqlDB}, Worker: w.fw,
 		Account: func(_ context.Context, user int64) (cliowner.Account, error) {
 			return cliowner.Account{User: user, Identity: strings.Repeat("ab", 16)}, nil
 		},
@@ -334,6 +342,11 @@ func (w *world) seed(user, space int64, folder string) {
 		w.exec(`INSERT INTO cli_file_manifest (copy_id, path, version, sha256, size, mtime) VALUES (?, ?, ?, ?, ?, ?)`,
 			row, e.Path, e.Version, sum(string(doc.Content)), len(doc.Content), w.fw.disk[w.conv][folder+"/"+e.Path].mtime)
 	}
+}
+
+func (w *world) prepare() clifiles.Prepared {
+	w.t.Helper()
+	return w.svc.Prepare(bg, w.turn())
 }
 
 func (w *world) rowCount(conversation int64) int {

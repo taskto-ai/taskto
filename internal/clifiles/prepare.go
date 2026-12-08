@@ -1,0 +1,323 @@
+package clifiles
+
+import (
+	"archive/tar"
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"slices"
+	"strings"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentprivate"
+	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/knowledge"
+)
+
+type Prepared struct {
+	Available bool
+	Summary   cliworker.FilesSummary
+}
+
+type spacePlan struct {
+	sp       access.Space
+	row      *copyRow
+	head     string
+	want     map[string]knowledge.Entry
+	manifest map[string]fileRow
+	puts     []string
+	removes  []string
+}
+
+func (s *Service) Prepare(ctx context.Context, t Turn) Prepared {
+	defer s.lock(t.Conversation)()
+	p, err := s.prepare(ctx, t)
+	if err != nil {
+		slog.WarnContext(ctx, "cli files: the working folder could not be prepared", "conversation", t.Conversation, "err", err)
+		return Prepared{Summary: cliworker.FilesSummary{Unavailable: ReasonFailed}}
+	}
+	return p
+}
+
+func (s *Service) refusal(ctx context.Context, t Turn) (string, error) {
+	off, err := s.o.Spaces.Disabled(ctx, t.User)
+	if err != nil || off {
+		return ReasonDisabled, err
+	}
+	others, err := s.o.Conversations.OthersCanRead(ctx, t.Conversation)
+	if err != nil || others {
+		return ReasonShared, err
+	}
+	return "", nil
+}
+
+func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
+	rows, err := s.rows(ctx, t.Conversation)
+	if err != nil {
+		return Prepared{}, err
+	}
+	reason, err := s.refusal(ctx, t)
+	if err != nil {
+		return Prepared{}, err
+	}
+	if reason != "" {
+		if err := s.releaseLocked(ctx, t, rows, true); err != nil {
+			return Prepared{}, err
+		}
+		return Prepared{Summary: cliworker.FilesSummary{Unavailable: reason}}, nil
+	}
+	var summary cliworker.FilesSummary
+	if len(rows) > 0 {
+		if summary, err = s.finishLocked(ctx, t, rows); err != nil {
+			return Prepared{}, err
+		}
+		if summary.Unavailable != "" {
+			return Prepared{Summary: summary}, nil
+		}
+		if rows, err = s.rows(ctx, t.Conversation); err != nil {
+			return Prepared{}, err
+		}
+	} else {
+		s.trim(ctx, t)
+	}
+	acct, err := s.o.Account(ctx, t.User)
+	if err != nil {
+		return Prepared{}, err
+	}
+	spaces, err := s.o.Spaces.Readable(ctx, t.User, t.Workspace)
+	if err != nil {
+		return Prepared{}, err
+	}
+	plans, remove, left, err := s.plan(ctx, t, rows, spaces)
+	if err != nil {
+		return Prepared{}, err
+	}
+	lim := s.limits()
+	pr, pw := io.Pipe()
+	go func() { _ = pw.CloseWithError(s.writeTar(ctx, pw, plans)) }()
+	res, err := s.o.Worker.FilesPut(ctx, acct, t.Conversation, lim, remove, pr)
+	_ = pr.CloseWithError(err)
+	if err != nil {
+		s.abandon(ctx, t, acct)
+		return Prepared{}, fmt.Errorf("sending the files: %w", err)
+	}
+	if err := s.record(ctx, plans, res); err != nil {
+		return Prepared{}, err
+	}
+	summary.LeftOut = left
+	return Prepared{Available: true, Summary: summary}, nil
+}
+
+func (s *Service) abandon(ctx context.Context, t Turn, acct cliowner.Account) {
+	if _, err := s.o.Worker.FilesRemove(ctx, acct, t.Conversation); err != nil {
+		slog.WarnContext(ctx, "cli files: a half-written working folder could not be removed", "conversation", t.Conversation, "err", err)
+		return
+	}
+	rows, err := s.rows(ctx, t.Conversation)
+	if err != nil {
+		return
+	}
+	var ids []int64
+	for _, r := range rows {
+		ids = append(ids, r.id)
+	}
+	if err := s.deleteCopies(ctx, ids...); err != nil {
+		slog.WarnContext(ctx, "cli files: rows of a removed working folder were kept", "conversation", t.Conversation, "err", err)
+	}
+}
+
+func (s *Service) trim(ctx context.Context, t Turn) {
+	others, err := s.oldestElsewhere(ctx, t.User, t.Conversation)
+	if err != nil {
+		slog.WarnContext(ctx, "cli files: the person's working folders could not be counted", "user", t.User, "err", err)
+		return
+	}
+	for len(others) >= s.o.MaxFolders {
+		id := others[0]
+		others = others[1:]
+		m := s.mutex(id)
+		if !m.TryLock() {
+			continue
+		}
+		err := s.releaseConversation(ctx, id, true)
+		m.Unlock()
+		if err != nil {
+			slog.WarnContext(ctx, "cli files: the oldest working folder could not be removed", "conversation", id, "err", err)
+		}
+	}
+}
+
+func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []access.Space) ([]*spacePlan, []string, []cliworker.FilesSkip, error) {
+	byID := map[int64]access.Space{}
+	for _, sp := range spaces {
+		byID[sp.ID] = sp
+	}
+	live := map[int64]*copyRow{}
+	taken := map[string]bool{}
+	var remove []string
+	var drop []int64
+	for _, r := range rows {
+		if sp, ok := byID[r.space]; ok && sp.Generation == r.generation && r.ready {
+			live[r.space] = r
+			taken[strings.ToLower(r.folder)] = true
+			continue
+		}
+		remove = append(remove, r.folder)
+		drop = append(drop, r.id)
+	}
+	if err := s.deleteCopies(ctx, drop...); err != nil {
+		return nil, nil, nil, err
+	}
+	lim := s.limits()
+	var plans []*spacePlan
+	var left []cliworker.FilesSkip
+	var files int
+	var bytes int64
+	for _, sp := range spaces {
+		p := &spacePlan{sp: sp, want: map[string]knowledge.Entry{}, manifest: map[string]fileRow{}}
+		var err error
+		if p.head, err = s.o.Knowledge.Head(ctx, sp); err != nil {
+			return nil, nil, nil, err
+		}
+		if p.row = live[sp.ID]; p.row != nil {
+			if p.manifest, err = s.manifest(ctx, p.row.id); err != nil {
+				return nil, nil, nil, err
+			}
+		}
+		entries, err := s.listAll(ctx, sp, p.head)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		folder := ""
+		if p.row != nil {
+			folder = p.row.folder
+		} else {
+			folder = folderFor(sp, taken)
+			p.row = &copyRow{space: sp.ID, generation: sp.Generation, folder: folder}
+			remove = append(remove, folder)
+		}
+		for _, e := range entries {
+			reason := ""
+			switch {
+			case cliworker.CheckFilesPath(joinPath(folder, e.Path)) != nil:
+				reason = string(cliworker.SkipBadName)
+			case e.Size > lim.File:
+				reason = string(cliworker.SkipTooLarge)
+			case files+1 > lim.Files:
+				reason = string(cliworker.SkipOverCount)
+			case bytes+e.Size > lim.Bytes:
+				reason = string(cliworker.SkipOverTotal)
+			}
+			if reason != "" {
+				if len(left) < maxLeftOut {
+					left = append(left, cliworker.FilesSkip{Space: sp.ID, Path: e.Path, Reason: reason})
+				}
+				continue
+			}
+			files++
+			bytes += e.Size
+			p.want[e.Path] = e
+			if m, ok := p.manifest[e.Path]; !ok || m.version != e.Version {
+				p.puts = append(p.puts, e.Path)
+			}
+		}
+		for rel := range p.manifest {
+			if _, ok := p.want[rel]; !ok {
+				p.removes = append(p.removes, rel)
+				remove = append(remove, joinPath(folder, rel))
+			}
+		}
+		slices.Sort(p.puts)
+		slices.Sort(p.removes)
+		if live[sp.ID] == nil {
+			if err := s.insertCopy(ctx, t.Conversation, p.row, p.head); err != nil {
+				return nil, nil, nil, err
+			}
+		}
+		plans = append(plans, p)
+	}
+	return plans, remove, left, nil
+}
+
+func (s *Service) listAll(ctx context.Context, sp access.Space, head string) ([]knowledge.Entry, error) {
+	marks, err := agentprivate.Load(ctx, s.o.DB, sp)
+	if err != nil {
+		return nil, err
+	}
+	ctx = marks.Context(ctx)
+	var out []knowledge.Entry
+	after := ""
+	for {
+		page, err := s.o.Knowledge.ListAt(ctx, sp, head, "", after, listPage)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, page.Docs...)
+		if page.Next == "" {
+			return out, nil
+		}
+		after = page.Next
+	}
+}
+
+func (s *Service) writeTar(ctx context.Context, w io.Writer, plans []*spacePlan) error {
+	tw := tar.NewWriter(w)
+	for _, p := range plans {
+		for _, rel := range p.puts {
+			if err := s.writeFile(ctx, tw, p, rel); err != nil {
+				return err
+			}
+		}
+	}
+	return tw.Close()
+}
+
+func (s *Service) writeFile(ctx context.Context, tw *tar.Writer, p *spacePlan, rel string) error {
+	entry, rc, err := s.o.Knowledge.Stream(ctx, p.sp, rel, p.head)
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	hdr := &tar.Header{Name: "f/" + joinPath(p.row.folder, rel), Typeflag: tar.TypeReg, Size: entry.Size, Mode: 0o600}
+	if err := tw.WriteHeader(hdr); err != nil {
+		return err
+	}
+	n, err := io.Copy(tw, io.LimitReader(rc, entry.Size))
+	if err == nil && n != entry.Size {
+		err = io.ErrUnexpectedEOF
+	}
+	return err
+}
+
+func (s *Service) record(ctx context.Context, plans []*spacePlan, res cliworker.PutResult) error {
+	byFolder := map[string]*spacePlan{}
+	changes := map[int64]*change{}
+	base := map[int64]string{}
+	var order []int64
+	for _, p := range plans {
+		byFolder[p.row.folder] = p
+		changes[p.row.id] = &change{copyID: p.row.id, deletes: p.removes}
+		base[p.row.id] = p.head
+		order = append(order, p.row.id)
+	}
+	for _, w := range res.Written {
+		folder, rel, ok := splitFolder(w.Path)
+		p := byFolder[folder]
+		if !ok || p == nil {
+			continue
+		}
+		e, wanted := p.want[rel]
+		if !wanted {
+			continue
+		}
+		c := changes[p.row.id]
+		c.upserts = append(c.upserts, fileRow{path: rel, version: e.Version, sha256: w.SHA256, size: w.Size, mtime: w.MTime})
+	}
+	var all []change
+	for _, id := range order {
+		all = append(all, *changes[id])
+	}
+	return s.store(ctx, base, all, true)
+}

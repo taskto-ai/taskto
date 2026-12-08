@@ -204,8 +204,9 @@ retryable), which is no refusal of one path.
 
 `internal/clifiles` is the server's side, with no HTTP of its own. It takes the worker (`FilesPut`,
 `FilesCollect`, `FilesRemove`), the access checker and the knowledge base as small interfaces. `Finish`
-saves a turn's changes and `Release` saves and then removes a conversation's folder (for an archive, a
-delete or the oldest folder of a person).
+`Prepare` runs before a turn and `Finish` saves a turn's changes. `Release` saves and then removes a
+conversation's folder (for an archive, a delete or the oldest folder of a person), and `Sweep` does
+that for the folders idle for the given time.
 
 - **Rows.** `cli_file_copies` has a row per conversation and space (generation, folder name, the head
   it was made from, last use) and `cli_file_manifest` the files written (path, the version of the space
@@ -214,6 +215,17 @@ delete or the oldest folder of a person).
   never saved, only sent again, so files a half-finished send left can't be taken for the agent's.
   A row has no reference to its space, so a removed space leaves it for the next turn to find, and a
   space the owner no longer reads, or of another generation, is never saved.
+- **Prepare** saves the leftover changes first (a failed collect there ends the preparation: the turn
+  runs without files, and the folder is left as it is so the agent's edits are not overwritten), refuses
+  while anyone else can read the conversation or the account is disabled (saving what is there, which
+  a disabled account never does, and removing it), drops the rows of spaces the
+  owner no longer reads or of another generation (their folders are removed in the same call, never
+  saved), makes a row and a folder name for each readable space (`My files`, then the space's name,
+  numbered when taken or not allowed as a file name), lists each space at its head with the private
+  marks applied (`agentprivate`, through `knowledge.WithHidden`), leaves out what is over a limit or has
+  a name the worker would refuse once the folder's name is its first element, and sends only the files
+  whose version differs from the manifest, streamed from the space at that same head. A failed send
+  removes the folder and its rows.
 - **Finish** collects with the manifest of the spaces still readable in their generation, checks the
   stream (`cliworker.ReadCollected`), refuses a path outside every folder or under a private mark,
   spools each file to a temporary file named by the server, and saves each space with `Store.Apply`,
