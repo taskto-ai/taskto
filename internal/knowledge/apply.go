@@ -649,7 +649,7 @@ func (x *applying) place(st *step, hash plumbing.Hash) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if cur != nil && !(n == 1 && st.replace != nil) {
+		if cur != nil && (n != 1 || st.replace == nil) {
 			continue
 		}
 		if err = x.set(name, hash); err == nil {
