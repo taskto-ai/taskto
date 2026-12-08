@@ -280,8 +280,6 @@
 
   .ui-chat-notices > * {
     inline-size: 100%;
-    max-inline-size: var(--width-chat);
-    margin-inline: auto;
   }
 
   .ui-chat-question,
@@ -312,8 +310,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-5);
-    max-inline-size: var(--width-chat);
-    margin-inline: auto;
     font: var(--type-reading);
     color: var(--color-text);
   }
@@ -702,8 +698,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
-    max-inline-size: var(--width-chat);
-    margin-inline: auto;
   }
 
   .ui-chat-composer-hint {

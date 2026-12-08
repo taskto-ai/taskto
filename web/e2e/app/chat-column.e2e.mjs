@@ -84,14 +84,13 @@ const widths = (page) =>
     }
   })
 
-for (const width of [1500, 1920]) {
-  scenario(`the chat column and the chat box are as wide as the pane up to 1100px at ${width}px`, async (s) => {
+for (const width of [1500, 1920, 3440]) {
+  scenario(`the chat column and the chat box are as wide as the pane at ${width}px`, async (s) => {
     const { page } = s
     await open(s, { width })
     await page.locator('.ui-chat-markdown pre').waitFor()
     const m = await widths(page)
-    const expected = Math.min(1100, m.inner)
-    assert.ok(Math.abs(m.column - expected) < 1.5, `column ${m.column}px, wanted ${expected}px`)
+    assert.ok(Math.abs(m.column - m.inner) < 1.5, `column ${m.column}px, wanted ${m.inner}px`)
     assert.ok(Math.abs(m.composer - m.column) < 1.5, `chat box ${m.composer}px, column ${m.column}px`)
     if (width === 1920) assert.ok(m.column > 1000, `column ${m.column}px at ${width}px`)
     assert.ok(m.prose <= 760.5, `prose ${m.prose}px is wider than the reading measure`)
@@ -99,7 +98,7 @@ for (const width of [1500, 1920]) {
     assert.ok(m.table > 760.5, `table ${m.table}px does not use the column`)
   })
 
-  scenario(`a notice is as wide as the chat column up to 1100px at ${width}px`, async (s) => {
+  scenario(`a notice is as wide as the pane at ${width}px`, async (s) => {
     const { page } = s
     await open(s, { width, role: 'viewer' })
     await page.locator('.ui-chat-notices > *').first().waitFor()
@@ -111,9 +110,8 @@ for (const width of [1500, 1920]) {
         notice: document.querySelector('.ui-chat-notices > *').getBoundingClientRect().width,
       }
     })
-    const expected = Math.min(1100, m.inner)
     assert.ok(m.inner > 800, `the notices area is ${m.inner}px`)
-    assert.ok(Math.abs(m.notice - expected) < 1.5, `notice ${m.notice}px, wanted ${expected}px`)
+    assert.ok(Math.abs(m.notice - m.inner) < 1.5, `notice ${m.notice}px, wanted ${m.inner}px`)
   })
 }
 

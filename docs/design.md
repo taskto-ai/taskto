@@ -79,7 +79,7 @@ with the last old rule.
 | Elevation | `--shadow-lift` and `--shadow-lift-hover` (the primary button's hard lift), `--shadow-pop` (a menu, a popover), `--shadow-dialog` |
 | Motion | `--duration-fast` 120ms, `-base` 160, `-slow` 240; `--ease-out`, `--ease-in-out`; all of it stops under `prefers-reduced-motion` |
 | Stacking | the `--z-*` levels, below |
-| Width | `--width-reading` 760px (reading and forms), `--width-chat` 1,100px (a conversation's transcript, notices and chat box, which are always the same width; prose keeps the reading measure inside it, code and tables use the whole column), `--width-list` 1,040px (lists), `--width-sidebar` 232px; a board is the window's width, its columns at least `--width-board-column` 248px |
+| Width | `--width-reading` 760px (the measure of running text and of a form's field), `--width-list` 1,040px (the most a document's video or audio takes), `--width-sidebar` 232px; a page and a conversation take the whole width the shell leaves; a board is the window's width, its columns at least `--width-board-column` 248px |
 
 ### Stacking
 
@@ -429,10 +429,15 @@ language.
 
 ## The layout rule
 
-Every page in the shell is a `Page` (`web/src/ui/Page.tsx`) with a width that says what it holds:
-`reading` (`--width-reading`, 760px) for forms and reading, settings and the app builder; `list`
-(`--width-list`, 1,040px) for lists, Home, the inbox, the apps; `full` for a board. The content is
-centred in what the shell leaves. A page that is a list beside a detail (conversations, the
+Every page in the shell is a `Page` (`web/src/ui/Page.tsx`), and every page takes the whole width
+the shell leaves, from the inline start, never a column centred in it: a wide or ultra-wide window
+is used, not left as two margins. On every page a field, a copy field, a paragraph and the lists,
+quotes and headings of Markdown keep the reading measure (`--width-reading`, 760px), from the inline start.
+Its `width` says what it holds: `reading` for forms and reading, settings and the app builder; `list`
+for lists, Home, the inbox, the apps; `full` for a board. A conversation's transcript, notices and
+chat box are the whole pane too; its prose keeps the reading measure, and code and tables use the
+whole column. Only what stands alone stays centred: a dialog, the sign-in pages and a published
+document's public page. A page that is a list beside a detail (conversations, the
 knowledge base, settings) is two panes, the detail a `Page` of its own.
 
 - **One header.** `PageHeader`: where the page is (`path`, above), the title in the display face,
