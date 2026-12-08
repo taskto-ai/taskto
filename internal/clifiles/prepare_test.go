@@ -469,3 +469,20 @@ func TestANewFolderStartsEmptyEvenWhenSomethingWasLeftAtItsName(t *testing.T) {
 		t.Fatalf("paths = %v", got)
 	}
 }
+
+func TestAManifestThatCannotBeStoredRemovesTheFolderSoItIsNeverSavedAgainstAStaleOne(t *testing.T) {
+	w := newWorld(t, nil)
+	w.put(w.alice, w.team, "a.md", "a")
+	w.exec(`CREATE TRIGGER no_ready BEFORE UPDATE ON cli_file_copies BEGIN SELECT RAISE(ABORT, 'no'); END`)
+	p := w.prepare()
+	if p.Available || p.Summary.Unavailable != clifiles.ReasonFailed {
+		t.Fatalf("prepared = %+v", p)
+	}
+	if w.rowCount(w.conv) != 0 || !slices.Contains(w.fw.removed, w.conv) || len(w.fw.paths(w.conv)) != 0 {
+		t.Fatal("a folder whose manifest was not stored was kept")
+	}
+	w.exec(`DROP TRIGGER no_ready`)
+	if p := w.prepare(); !p.Available {
+		t.Fatalf("prepared again = %+v", p)
+	}
+}

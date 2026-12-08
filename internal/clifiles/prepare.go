@@ -104,7 +104,8 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		return Prepared{}, fmt.Errorf("sending the files: %w", err)
 	}
 	if err := s.record(ctx, plans, res); err != nil {
-		return Prepared{}, err
+		s.abandon(ctx, t, acct)
+		return Prepared{}, fmt.Errorf("recording the files: %w", err)
 	}
 	summary.LeftOut = left
 	return Prepared{Available: true, Summary: summary}, nil
