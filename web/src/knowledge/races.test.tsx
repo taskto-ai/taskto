@@ -61,6 +61,7 @@ const made = (calls: Call[], method: string, path?: string) =>
 
 function kb(extra: Parameters<typeof fakeFetch>[0] = {}) {
   return fakeFetch({
+    [`GET ${S}/recent-documents`]: { body: { docs: [] } },
     'GET /api/workspaces/1/spaces': { body: { spaces: [space(3, 'Team')] } },
     [`GET ${S}/docs`]: { body: { docs: [plan, other] } },
     [`GET ${S}/docs/notes/plan.md`]: { body: { ...plan, content: '# Plan\n' } },

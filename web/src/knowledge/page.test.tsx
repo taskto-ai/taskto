@@ -30,6 +30,7 @@ const docs = [doc('notes/plan.md'), doc('notes/2026/q1.md'), doc('ideas.md'), do
 
 function kb(access: 'write' | 'read', extra: Parameters<typeof fakeFetch>[0] = {}) {
   return fakeFetch({
+    [`GET ${S}/recent-documents`]: { body: { docs: [] } },
     'GET /api/workspaces/1/spaces': { body: { spaces: [space(access)] } },
     [`GET ${S}/docs`]: { body: { docs } },
     [`GET ${S}/docs/notes/plan.md`]: { body: { ...doc('notes/plan.md'), content: '# Plan\n\nThe draft.\n' } },

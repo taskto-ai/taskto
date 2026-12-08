@@ -3806,6 +3806,14 @@
   "knowledge": {
     "unavailable": "Este documento não está disponível.",
     "backToDocuments": "Ir para documentos",
+    "landing": {
+      "back": "Visão geral do espaço",
+      "description": "Documentos compartilhados neste espaço.",
+      "browse": "Ver todos os documentos",
+      "recent": "Alterados recentemente",
+      "error": "Não foi possível carregar os documentos recentes",
+      "empty": "Nenhuma alteração recente para mostrar. Veja todos os documentos para explorar este espaço."
+    },
     "new": "Novo",
     "upload": "Enviar arquivo",
     "noSpaces": "Você não tem espaços neste espaço de trabalho.",

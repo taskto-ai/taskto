@@ -29,6 +29,7 @@ import { focusLost } from './focus'
 import { type Guard, GuardContext, useGuard } from './guard'
 import { LoadingStatus } from './loading'
 import { NewDoc } from './NewDoc'
+import { SpaceLanding } from './SpaceLanding'
 import { Upload } from './Upload'
 import './knowledge.css'
 
@@ -61,6 +62,7 @@ export function KnowledgePage({
   const [adding, setAdding] = useState<'new' | 'upload' | null>(null)
   const [deleted, setDeleted] = useState<{ base: string; path: string; versioned: boolean } | null>(null)
   const [editing, setEditing] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
   const canWrite = space?.access === 'write'
   const t = useT()
   usePlaceTitle(t('shell.sections.knowledge'))
@@ -127,6 +129,15 @@ export function KnowledgePage({
   const backFrom = useRef<string | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const mounted = useRef(false)
+  const browseFocus = useRef(false)
+  useLayoutEffect(() => {
+    if (!browseFocus.current) return
+    browseFocus.current = false
+    const target = browsing
+      ? side.current?.querySelector<HTMLElement>('h1')
+      : main.current?.querySelector<HTMLElement>('[data-landing-title]')
+    target?.focus()
+  }, [browsing])
   useLayoutEffect(() => {
     const path = backFrom.current
     backFrom.current = null
@@ -156,6 +167,7 @@ export function KnowledgePage({
 
   const loadingList = (spaces.data === undefined || !!base) && docs.data === undefined && !docs.error && !spaces.error
   const empty = docs.data?.length === 0
+  const landing = !!base && !!docs.data?.length && space?.kind === 'shared' && !open && !query && !browsing
   const addButtons = (
     <>
       <Button icon="plus" onClick={() => setAdding('new')}>
@@ -188,7 +200,7 @@ export function KnowledgePage({
     <GuardContext.Provider value={pageGuard}>
       <LoadingStatus>
         <div className="kb-frame">
-          <div className="kb" data-open={open || query ? 'main' : 'list'}>
+          <div className="kb" data-open={open || query || landing ? 'main' : 'list'}>
             <div className="kb-side" ref={side}>
               <div className="kb-side-head">
                 <Heading level={1} size="title" tabIndex={-1}>
@@ -221,6 +233,7 @@ export function KnowledgePage({
                     const id = Number(e.target.value)
                     ask(() => {
                       setOpen(null)
+                      setBrowsing(false)
                       setAdding(null)
                       setDeleted(null)
                       choose(id)
@@ -234,6 +247,17 @@ export function KnowledgePage({
                     </option>
                   ))}
                 </Select>
+              )}
+              {space?.kind === 'shared' && browsing && !open && !query && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    browseFocus.current = true
+                    setBrowsing(false)
+                  }}
+                >
+                  {t('knowledge.landing.back')}
+                </Button>
               )}
               {spaces.data && spaces.data.length > 0 && (
                 <SearchBox
@@ -351,6 +375,17 @@ export function KnowledgePage({
                       }
                       setDeleted({ base, path: doc.path, versioned: doc.versioned !== false })
                     }}
+                  />
+                ) : landing && base && space ? (
+                  <SpaceLanding
+                    key={base}
+                    base={base}
+                    name={spaceLabel(space)}
+                    onBrowse={() => {
+                      browseFocus.current = true
+                      setBrowsing(true)
+                    }}
+                    onOpen={(path) => openDoc(path, () => show(path))}
                   />
                 ) : empty ? (
                   <div className="kb-empty">

@@ -40,6 +40,7 @@ const plan = { path: 'notes/plan.md', version: V1, size: 7, versioned: true }
 
 function kb(access: 'write' | 'read', extra: Parameters<typeof fakeFetch>[0] = {}) {
   return fakeFetch({
+    [`GET ${S}/recent-documents`]: { body: { docs: [] } },
     'GET /api/workspaces/1/spaces': { body: { spaces: [space(access)] } },
     [`GET ${S}/docs`]: { body: { docs: [plan] } },
     [`GET ${S}/docs/notes/plan.md`]: { body: { ...plan, content: '# Plan\n\nThe **first** draft.\n' } },
@@ -1632,4 +1633,24 @@ test("Restore this version at the bottom of a change's diff asks, and restores t
   fireEvent.click(within(ask).getByRole('button', { name: 'Restore this version' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1))
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2', base_version: V1 })
+})
+
+test('shared space landing opens recent documents and returns to browsing', async () => {
+  kb('read', { [`GET ${S}/recent-documents`]: { body: { docs: [{ ...plan, time: '2026-01-02T12:00:00Z' }] } } })
+  render(<KnowledgePage workspace={1} />)
+  const recent = await screen.findByRole('button', { name: /notes\/plan\.md/ })
+  expect(recent.querySelector('time')?.getAttribute('datetime')).toBe('2026-01-02T12:00:00Z')
+  fireEvent.click(recent)
+  expect(await screen.findByRole('article', { name: 'notes/plan.md' })).toBeTruthy()
+})
+
+test('shared landing offers browse and retry when recent documents cannot load', async () => {
+  kb('read', { [`GET ${S}/recent-documents`]: { status: 500, body: { error: 'Unavailable' } } })
+  render(<KnowledgePage workspace={1} />)
+  expect(await screen.findByText('Could not load recent documents')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Browse all documents' }))
+  expect(screen.getByRole('button', { name: 'Space overview' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Space overview' }))
+  expect(await screen.findByText('Could not load recent documents')).toBeTruthy()
 })

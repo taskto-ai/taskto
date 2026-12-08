@@ -3777,6 +3777,14 @@
   "knowledge": {
     "unavailable": "This document is unavailable.",
     "backToDocuments": "Go to documents",
+    "landing": {
+      "back": "Space overview",
+      "description": "Documents shared in this space.",
+      "browse": "Browse all documents",
+      "recent": "Recently changed",
+      "error": "Could not load recent documents",
+      "empty": "No recent document changes to show. Browse all documents to explore this space."
+    },
     "new": "New",
     "upload": "Upload",
     "noSpaces": "You have no spaces in this workspace.",
