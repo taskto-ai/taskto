@@ -309,3 +309,69 @@ test('the marks are read again after a file is deleted', async () => {
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /delete/i }))
   await waitFor(() => expect(markReads(calls)).toBe(2))
 })
+
+test('a mark on a folder locks only what is under it, never a file whose name starts the same', async () => {
+  setUp({ [`GET ${mine}/agent-private`]: { body: { paths: [mark('pay', true)] } } }, [
+    doc('pay/salaries.md'),
+    doc('payroll.md'),
+  ])
+  await screen.findByText('payroll.md')
+  expect(screen.getAllByRole('img', { name: 'Private: hidden from agents' })).toHaveLength(1)
+  expect(screen.queryByRole('img', { name: 'Private through its folder: hidden from agents' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for payroll.md' }))
+  const item = await screen.findByRole('menuitem', { name: 'Private' })
+  expect(item.getAttribute('aria-disabled')).not.toBe('true')
+})
+
+test('a mark is cleared at its path encoded segment by segment', async () => {
+  const calls = setUp(
+    {
+      [`GET ${mine}/agent-private`]: { body: { paths: [mark('report #1 é.pdf')] } },
+      [`DELETE ${mine}/agent-private/report%20%231%20%C3%A9.pdf`]: { status: 204 },
+    },
+    [doc('report #1 é.pdf')],
+  )
+  await screen.findByText('report #1 é.pdf')
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for report #1 é.pdf' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Not private' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'DELETE')?.path).toBe(`${mine}/agent-private/report%20%231%20%C3%A9.pdf`),
+  )
+})
+
+test('marks that fail to load are said so, and Try again reads them again', async () => {
+  let reads = 0
+  setUp({
+    [`GET ${mine}/agent-private`]: () => {
+      reads += 1
+      return reads === 1 ? { status: 500, body: { error: 'down' } } : { body: { paths: [mark('notes.md')] } }
+    },
+  })
+  await screen.findByText('notes.md')
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+  expect(await screen.findByRole('img', { name: 'Private: hidden from agents' })).toBeTruthy()
+  expect(reads).toBe(2)
+})
+
+test('the lock appears once a file is marked and goes once it is cleared', async () => {
+  let marked = false
+  setUp({
+    [`GET ${mine}/agent-private`]: () => ({ body: { paths: marked ? [mark('notes.md')] : [] } }),
+    [`POST ${mine}/agent-private`]: () => {
+      marked = true
+      return { status: 201, body: mark('notes.md') }
+    },
+    [`DELETE ${mine}/agent-private/notes.md`]: () => {
+      marked = false
+      return { status: 204 }
+    },
+  })
+  await screen.findByText('notes.md')
+  expect(screen.queryByRole('img', { name: 'Private: hidden from agents' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for notes.md' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  expect(await screen.findByRole('img', { name: 'Private: hidden from agents' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for notes.md' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Not private' }))
+  await waitFor(() => expect(screen.queryByRole('img', { name: 'Private: hidden from agents' })).toBeNull())
+})

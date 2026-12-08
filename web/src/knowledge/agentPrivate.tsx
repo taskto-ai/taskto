@@ -4,6 +4,7 @@ import type { AgentPrivateMarkList } from '../api.gen'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { Icon } from '../ui/Icon'
+import { Button } from '../ui/Button'
 import { MenuItem } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { encodePath } from './docs'
@@ -15,6 +16,7 @@ export type AgentPrivate = {
   state: (path: string) => PrivateState
   toggle: (path: string, folder: boolean) => Promise<void>
   error: string | null
+  reload: () => void
 }
 
 const above = (path: string) => {
@@ -30,11 +32,13 @@ export function useAgentPrivate(base: string | null, listing: unknown): AgentPri
   )
   const [failed, setFailed] = useState<{ base: string | null; text: string } | null>(null)
   const { reload } = marks
-  const seen = useRef(listing)
+  const seen = useRef({ base, listing })
   useEffect(() => {
-    if (seen.current !== listing && seen.current !== undefined) reload()
-    seen.current = listing
-  }, [listing, reload])
+    const before = seen.current
+    if (before.base === base && before.listing !== undefined && listing !== undefined && before.listing !== listing)
+      reload()
+    seen.current = { base, listing }
+  }, [base, listing, reload])
   const paths = useMemo(() => new Set((marks.data ?? []).map((m) => m.path)), [marks.data])
   const state = (path: string): PrivateState =>
     paths.has(path) ? 'own' : above(path).some((p) => paths.has(p)) ? 'inherited' : null
@@ -54,6 +58,7 @@ export function useAgentPrivate(base: string | null, listing: unknown): AgentPri
     state,
     toggle,
     error: shown ?? marks.error,
+    reload,
   }
 }
 
@@ -61,7 +66,7 @@ export function PrivateLock({ state }: { state: PrivateState }) {
   const t = useT()
   if (!state) return null
   return (
-    <span className="private-lock" data-state={state}>
+    <span className="private-lock">
       <Icon
         name="lock"
         size={16}
@@ -90,7 +95,18 @@ export function PrivateNotes({ marks }: { marks: AgentPrivate }) {
   return (
     <>
       <p className="private-note">{t('knowledge.private.note')}</p>
-      {marks.error && <Notice tone="danger">{marks.error}</Notice>}
+      {marks.error && (
+        <Notice
+          tone="danger"
+          action={
+            <Button size="sm" onClick={marks.reload}>
+              {t('app.tryAgain')}
+            </Button>
+          }
+        >
+          {marks.error}
+        </Notice>
+      )}
     </>
   )
 }

@@ -273,7 +273,7 @@ export function KnowledgePage({
                 </Notice>
               )}
               {spaces.data?.length === 0 && <EmptyState title={t('knowledge.noSpaces')} />}
-              {base && docs.data && docs.data.length > 0 && <PrivateNotes marks={marks} />}
+              {base && docs.data && (docs.data.length > 0 || marks.error) && <PrivateNotes marks={marks} />}
               <DocList
                 key={base ?? ''}
                 marks={marks}
