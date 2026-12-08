@@ -47,7 +47,8 @@ export function KnowledgePage({
   const unavailable = !!target?.path && !!spaces.data && !space
   const navigate = useNavigate()
   const place = useContext(PlaceContext)?.id ?? null
-  const [filesFolder] = useState(() => filesReturn(place, link))
+  const [filesOrigin] = useState(() => ({ link, folder: filesReturn(place, link) }))
+  const filesFolder = filesOrigin.link === link ? filesOrigin.folder : null
   useLayoutEffect(() => clearFilesReturn(place), [place])
   const base = space ? `${ws(workspace)}/spaces/${space.id}` : null
   const docs = useDocs(base)
@@ -342,7 +343,10 @@ export function KnowledgePage({
                       docs.reload()
                       if (now.current.path === doc.path) {
                         ask(() => {
-                          if (now.current.base === base && now.current.path === doc.path) setOpen(null)
+                          if (now.current.base === base && now.current.path === doc.path) {
+                            setOpen(null)
+                            navigate(listRoute, { replace: true })
+                          }
                         }, 'deleted')
                       }
                       setDeleted({ base, path: doc.path, versioned: doc.versioned !== false })

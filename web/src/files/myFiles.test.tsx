@@ -50,8 +50,9 @@ test('a document returns to the folder it was opened from in its own place', asy
     [`GET ${ws}/spaces`]: { body: spaces },
     [`GET ${ws}/spaces/2/integrations`]: { body: { integrations: [] } },
     [`GET ${ws}/spaces/4/integrations`]: { body: { integrations: [] } },
-    [`GET ${mine}/docs?limit=1000`]: { body: { docs: [doc(special)] } },
+    [`GET ${mine}/docs?limit=1000`]: { body: { docs: [doc(special), doc('other.md')] } },
     [`GET ${mine}/docs/a%20%23%20%25/report.pdf`]: { body: { ...doc(special), content: '' } },
+    [`GET ${mine}/docs/other.md`]: { body: { ...doc('other.md'), content: '# Other document' } },
   })
   const place: Place = { id: 'files-place', path: '/w/1/files', navigate: vi.fn(), setTitle: vi.fn() }
   const view = render(
@@ -75,7 +76,21 @@ test('a document returns to the folder it was opened from in its own place', asy
       <FilesPage workspace={1} folder="a # %" />
     </PlaceContext.Provider>,
   )
-  await screen.findByRole('link', { name: 'report.pdf' })
+  fireEvent.click(await screen.findByRole('link', { name: 'report.pdf' }))
+  view.rerender(
+    <PlaceContext.Provider value={place}>
+      <KnowledgePage workspace={1} open={`4:${special}`} />
+    </PlaceContext.Provider>,
+  )
+  await screen.findByRole('article', { name: special })
+  view.rerender(
+    <PlaceContext.Provider value={place}>
+      <KnowledgePage workspace={1} open="4:other.md" />
+    </PlaceContext.Provider>,
+  )
+  const other = await screen.findByRole('article', { name: 'other.md' })
+  fireEvent.click(within(other).getByRole('button', { name: 'Back to the documents' }))
+  expect(place.navigate).toHaveBeenLastCalledWith('/w/1/knowledge')
 })
 
 test("my files are the private space's, in folders, with thumbnails for images, and no other space is listed", async () => {
