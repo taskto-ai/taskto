@@ -53,6 +53,9 @@ const (
 
 	DocumentVersionsRemoved = "document_versions_removed"
 
+	AgentPrivateSet     = "agent_private_set"
+	AgentPrivateCleared = "agent_private_cleared"
+
 	DataExportStarted      = "data_export_started"
 	WorkspaceExportStarted = "workspace_export_started"
 

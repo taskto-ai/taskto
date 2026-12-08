@@ -37,10 +37,35 @@ func (s *Store) Routes(mux *http.ServeMux, c *access.Checker) {
 	mux.Handle("PATCH "+space+"/docs/{path...}", write(s.handleMove))
 	mux.Handle("DELETE "+space+"/docs/{path...}", write(s.handleDelete))
 	mux.Handle("GET "+space+"/history", read(s.handleHistory))
+	mux.Handle("GET "+space+"/recent-documents", read(func(w http.ResponseWriter, r *http.Request) {
+		s.handleRecentDocuments(w, r, c)
+	}))
 	mux.Handle("GET "+space+"/history/{path...}", read(s.handleHistory))
 	mux.Handle("POST "+space+"/restore/{path...}", write(s.handleRestore))
 	mux.Handle("DELETE "+space+"/history/{path...}", c.RequireSpaceAdmin(http.HandlerFunc(s.handleRemoveOldVersions)))
 	mux.Handle("GET "+space+"/history-removal/{path...}", c.RequireSpaceAdmin(http.HandlerFunc(s.handlePreviewRemoval)))
+}
+
+func (s *Store) handleRecentDocuments(w http.ResponseWriter, r *http.Request, c *access.Checker) {
+	sp, ok := space(w, r)
+	if !ok {
+		return
+	}
+	docs, err := s.RecentDocuments(r.Context(), sp)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	user, _ := auth.UserFrom(r.Context())
+	current, err := c.Check(r.Context(), user.ID, sp.ID)
+	if err == nil && (current.WorkspaceID != sp.WorkspaceID || current.Generation != sp.Generation) {
+		err = access.ErrNotFound
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, RecentDocumentList{Docs: docs})
 }
 
 const maxBody = 64 << 10

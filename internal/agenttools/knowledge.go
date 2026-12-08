@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/doctext"
 	"taskto.ai/taskto/internal/knowledge"
@@ -170,7 +171,7 @@ func (s *Service) searchDocs(ctx context.Context, c *call, args json.RawMessage)
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.o.Search.Search(ctx, s.o.Access, c.User, c.Workspace, spaces, search.Query{Text: a.Query, Limit: limit, Offset: a.offset})
+	res, err := s.o.Search.Search(ctx, s.o.Access, c.User, c.Workspace, spaces, search.Query{Text: a.Query, Limit: limit, Offset: a.offset, ExcludeAgentPrivate: true})
 	if err != nil {
 		return nil, err
 	}
@@ -213,6 +214,10 @@ func (s *Service) listDocs(ctx context.Context, c *call, args json.RawMessage) (
 	if err != nil {
 		return nil, err
 	}
+	ctx, err = s.hiding(ctx, sp)
+	if err != nil {
+		return nil, err
+	}
 	page, err := s.o.Knowledge.List(ctx, sp, strings.Trim(a.Folder, "/"), a.After, a.Limit)
 	if err != nil {
 		return nil, err
@@ -230,6 +235,14 @@ func (s *Service) listDocs(ctx context.Context, c *call, args json.RawMessage) (
 	return res, err
 }
 
+func (s *Service) hiding(ctx context.Context, sp access.Space) (context.Context, error) {
+	marks, err := agentprivate.Load(ctx, s.o.DB, sp)
+	if err != nil {
+		return nil, err
+	}
+	return marks.Context(ctx), nil
+}
+
 func (s *Service) readDoc(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 	var a struct {
 		SpaceID int64  `json:"space_id"`
@@ -241,6 +254,10 @@ func (s *Service) readDoc(ctx context.Context, c *call, args json.RawMessage) (a
 		return nil, err
 	}
 	sp, err := s.space(ctx, c, a.SpaceID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, err = s.hiding(ctx, sp)
 	if err != nil {
 		return nil, err
 	}
@@ -336,6 +353,10 @@ func (s *Service) docHistory(ctx context.Context, c *call, args json.RawMessage)
 	if err != nil {
 		return nil, err
 	}
+	ctx, err = s.hiding(ctx, sp)
+	if err != nil {
+		return nil, err
+	}
 	h, err := s.o.Knowledge.History(ctx, sp, a.Path, a.Before, a.Limit)
 	if err != nil {
 		return nil, err
@@ -368,6 +389,10 @@ func (s *Service) moveDoc(ctx context.Context, c *call, args json.RawMessage) (a
 	if err != nil {
 		return nil, err
 	}
+	ctx, err = s.hiding(ctx, sp)
+	if err != nil {
+		return nil, err
+	}
 	by, err := s.author(ctx, c)
 	if err != nil {
 		return nil, err
@@ -389,6 +414,10 @@ func (s *Service) deleteDoc(ctx context.Context, c *call, args json.RawMessage) 
 		return nil, err
 	}
 	sp, err := s.space(ctx, c, a.SpaceID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, err = s.hiding(ctx, sp)
 	if err != nil {
 		return nil, err
 	}
@@ -417,6 +446,10 @@ func (s *Service) restoreDoc(ctx context.Context, c *call, args json.RawMessage)
 	if err != nil {
 		return nil, err
 	}
+	ctx, err = s.hiding(ctx, sp)
+	if err != nil {
+		return nil, err
+	}
 	by, err := s.author(ctx, c)
 	if err != nil {
 		return nil, err
@@ -442,6 +475,10 @@ func (s *Service) writeDoc(ctx context.Context, c *call, args json.RawMessage) (
 		return nil, errInvalid("only Markdown documents (.md) can be written")
 	}
 	sp, err := s.space(ctx, c, a.SpaceID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, err = s.hiding(ctx, sp)
 	if err != nil {
 		return nil, err
 	}
