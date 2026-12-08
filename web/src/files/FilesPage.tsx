@@ -21,23 +21,37 @@ import './Files.css'
 
 type FolderPart = { id: string; name: string }
 
+const folderStoragePrefix = 'taskto:files:folders:'
+
 function sourcePath(workspace: number, id: number, folders: FolderPart[] = []) {
+  const json = JSON.stringify(folders)
   const encoded = folders.length
-    ? btoa(unescape(encodeURIComponent(JSON.stringify(folders))))
+    ? btoa(Array.from(new TextEncoder().encode(json), (byte) => String.fromCharCode(byte)).join(''))
         .replaceAll('+', '-')
         .replaceAll('/', '_')
         .replaceAll('=', '')
     : ''
-  return routePath({ workspace, section: 'files', item: `source:${id}${encoded ? `:${encoded}` : ''}` })
+  const path = routePath({ workspace, section: 'files', item: `source:${id}${encoded ? `:${encoded}` : ''}` })
+  if (new TextEncoder().encode(path).length <= 512) return path
+  const key = crypto.randomUUID()
+  sessionStorage.setItem(folderStoragePrefix + key, json)
+  return routePath({ workspace, section: 'files', item: `source:${id}:saved-${key}` })
 }
 
 function sourceRoute(item?: string): { id: number; folders: FolderPart[] } | null {
   const match = /^source:(\d+)(?::([A-Za-z0-9_-]+))?$/.exec(item ?? '')
   if (!match) return null
   try {
-    const folders: unknown = match[2]
-      ? JSON.parse(decodeURIComponent(escape(atob(match[2].replaceAll('-', '+').replaceAll('_', '/')))))
-      : []
+    const value = match[2]
+    const json = value?.startsWith('saved-')
+      ? sessionStorage.getItem(folderStoragePrefix + value.slice(6))
+      : value
+        ? new TextDecoder('utf-8', { fatal: true }).decode(
+            Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0)),
+          )
+        : '[]'
+    if (json === null) return null
+    const folders: unknown = JSON.parse(json)
     if (
       !Array.isArray(folders) ||
       !folders.every((part) => part && typeof part.id === 'string' && typeof part.name === 'string')

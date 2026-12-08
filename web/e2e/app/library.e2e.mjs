@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict'
+import { api, scenario, setUp } from '../support.mjs'
+
+for (const viewport of [
+  { width: 1280, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  scenario(
+    `Library opens personal and team spaces at ${viewport.width}px`,
+    async (s) => {
+      const { page, context } = s
+      await setUp(s)
+      await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Research' })
+      await page.goto('/w/1/home')
+      if (viewport.width < 500) await page.getByRole('button', { name: 'Open the menu' }).click()
+      await page.getByRole('link', { name: 'Library', exact: true }).click()
+      await page.getByRole('heading', { name: 'Library', exact: true }).waitFor()
+      await page.getByRole('heading', { name: 'Team spaces' }).waitFor()
+      await page.getByRole('link', { name: 'Research' }).click()
+      await page.waitForURL(/\/knowledge\//)
+      await page.goBack()
+      await page.getByRole('link', { name: 'My files' }).click()
+      await page.waitForURL(/\/files\/mine$/)
+    },
+    { viewport, touch: viewport.width < 500 },
+  )
+}
+
+scenario('deep provider folders stay browsable and browser Back restores the previous folder', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+  const space = spaces.find((candidate) => candidate.kind === 'private')
+  await page.route(`**/api/workspaces/1/spaces/${space.id}/integrations`, (route) =>
+    route.fulfill({ json: { integrations: [{ id: 777, display_name: 'Drive', kind: 'files', status: 'active' }] } }),
+  )
+  const longName = '資料😀'.repeat(35)
+  await page.route('**/api/workspaces/1/files/777/items?*', (route) => {
+    const folder = new URL(route.request().url()).searchParams.get('folder')
+    const items =
+      folder === 'root'
+        ? [{ id: 'first', name: longName, kind: 'folder', size: null, modifiedAt: '' }]
+        : folder === 'first'
+          ? [{ id: 'second', name: 'Nested folder', kind: 'folder', size: null, modifiedAt: '' }]
+          : [{ id: 'third', name: 'Deep document', kind: 'doc', size: null, modifiedAt: '' }]
+    return route.fulfill({ json: { items, next: '' } })
+  })
+  await page.goto('/w/1/files')
+  await page.getByRole('link', { name: 'Drive' }).click()
+  await page.getByRole('button', { name: longName, exact: true }).click()
+  await page.getByRole('button', { name: 'Nested folder', exact: true }).click()
+  await page.getByRole('button', { name: 'Deep document', exact: true }).waitFor()
+  assert.ok(new TextEncoder().encode(new URL(page.url()).pathname).length <= 512)
+  await page.goBack()
+  await page.getByRole('button', { name: 'Nested folder', exact: true }).waitFor()
+  await page.reload()
+  await page.getByRole('button', { name: 'Nested folder', exact: true }).waitFor()
+})
