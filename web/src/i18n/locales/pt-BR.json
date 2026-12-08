@@ -13,6 +13,14 @@
     "deviceNotCleared": "Você saiu, mas não foi possível limpar todas as cópias da sua conta neste dispositivo. Ele vai tentar de novo na próxima vez que o app abrir."
   },
   "files": {
+    "modified": "Modificado em {date}",
+    "library": "Biblioteca",
+    "personal": "Pessoal",
+    "teamSpaces": "Espaços da equipe",
+    "connectedSources": "Fontes conectadas",
+    "noTeamSpaces": "Nenhum espaço de equipe disponível.",
+    "noSources": "Nenhuma fonte conectada disponível.",
+    "sourceUnavailable": "Esta fonte não está mais disponível.",
     "mine": {
       "title": "Meus arquivos",
       "none": "Você não tem um espaço privado neste workspace, então não há onde guardar seus arquivos.",

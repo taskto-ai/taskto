@@ -22,7 +22,7 @@ scenario(
     const links = tree.split('\n').filter((line) => /^\s*- link\b/.test(line))
     assert.ok(links.length >= 8, `the sections, the inbox, Settings and the pin: ${tree}`)
     for (const line of links) assert.match(line, /- link "[^"]+"/, `a link with no name: ${line}`)
-    for (const name of ['Home', 'Conversations', 'Knowledge base', 'Boards', 'Apps', 'Notifications', 'Settings']) {
+    for (const name of ['Home', 'Conversations', 'Library', 'Boards', 'Apps', 'Notifications', 'Settings']) {
       assert.equal(await nav.getByRole('link', { name, exact: true }).count(), 1, name)
     }
     assert.equal(await nav.getByRole('region', { name: 'Pinned apps' }).getByRole('link').count(), 1)

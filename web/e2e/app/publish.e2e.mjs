@@ -32,7 +32,7 @@ scenario(
     }
     await write(PLAN + WIDE)
 
-    await page.getByRole('link', { name: 'Knowledge base' }).click()
+    await page.goto('/w/1/knowledge')
     await page
       .getByRole('list', { name: 'Documents' })
       .getByRole('button', { name: /^plan\.md/ })

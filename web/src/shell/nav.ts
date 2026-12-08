@@ -7,7 +7,6 @@ export type NavSection = Exclude<Section, 'notifications' | 'settings' | 'admin'
 export const NAV: { section: NavSection; label: Key; icon: IconName }[] = [
   { section: 'home', label: 'shell.sections.home', icon: 'home' },
   { section: 'conversations', label: 'shell.sections.conversations', icon: 'conversations' },
-  { section: 'knowledge', label: 'shell.sections.knowledge', icon: 'knowledge' },
   { section: 'boards', label: 'shell.sections.boards', icon: 'boards' },
   { section: 'apps', label: 'shell.sections.apps', icon: 'apps' },
 ]
@@ -18,7 +17,7 @@ export const SECTION_LABEL: Record<Section, Key> = {
   knowledge: 'shell.sections.knowledge',
   boards: 'shell.sections.boards',
   apps: 'shell.sections.apps',
-  files: 'files.title',
+  files: 'files.library',
   settings: 'shell.sections.settings',
   admin: 'shell.sections.admin',
   server: 'shell.sections.server',
