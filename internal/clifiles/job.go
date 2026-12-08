@@ -67,14 +67,15 @@ func (s *Service) cleanup(ctx context.Context, job schedule.Job) error {
 	if s.o.Now().Sub(last) < s.o.Idle {
 		return nil
 	}
-	return s.Release(ctx, p.Conversation, true)
+	s.ReleaseAsync(p.Conversation)
+	return nil
 }
 
 func (s *Service) ReleaseAsync(conversation int64) {
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), releaseTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), s.releaseTimeout())
 		defer cancel()
 		if err := s.Release(ctx, conversation, true); err != nil {
 			slog.Warn("cli files: a working folder could not be released; the cleanup tries again", "conversation", conversation, "err", err)

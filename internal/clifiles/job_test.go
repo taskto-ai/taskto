@@ -10,7 +10,13 @@ import (
 
 func (w *world) scheduler() *schedule.Service {
 	w.t.Helper()
-	sch := schedule.New(w.db, w.checker, schedule.Options{Clock: func() time.Time { return w.now }})
+	return w.schedulerWith(schedule.Options{})
+}
+
+func (w *world) schedulerWith(opts schedule.Options) *schedule.Service {
+	w.t.Helper()
+	opts.Clock = func() time.Time { return w.now }
+	sch := schedule.New(w.db, w.checker, opts)
 	if err := w.svc.Attach(sch); err != nil {
 		w.t.Fatal(err)
 	}
@@ -36,11 +42,13 @@ func TestACleanupSavesAndRemovesAFolderIdleForSevenDaysAndLeavesAYoungerOne(t *t
 	w.fw.edit(w.conv, "Team/a.md", "edited")
 	w.now = w.now.Add(6 * 24 * time.Hour)
 	sch.RunDue(bg)
+	w.svc.Close()
 	if w.rowCount(w.conv) == 0 || len(w.fw.paths(w.conv)) == 0 {
 		t.Fatal("a folder idle for six days was removed")
 	}
 	w.now = w.now.Add(2 * 24 * time.Hour)
 	sch.RunDue(bg)
+	w.svc.Close()
 	if got, _ := w.content(w.alice, w.team, "a.md"); got != "edited" {
 		t.Fatalf("a.md = %q", got)
 	}
@@ -95,5 +103,23 @@ func TestDeletingAConversationDropsItsCopiesAndManifests(t *testing.T) {
 	}
 	if w.rowCount(w.conv) != 0 || manifests != 0 {
 		t.Fatalf("copies = %d, manifests = %d", w.rowCount(w.conv), manifests)
+	}
+}
+
+func TestACleanupThatTakesLongerThanTheSchedulersTimeLimitStillSavesAndRemovesTheFolder(t *testing.T) {
+	w := newWorld(t, nil)
+	sch := w.schedulerWith(schedule.Options{Lease: time.Second, Timeout: 100 * time.Millisecond})
+	w.put(w.alice, w.team, "a.md", "a")
+	w.prepare()
+	w.fw.edit(w.conv, "Team/a.md", "edited")
+	w.fw.collectLag = 300 * time.Millisecond
+	w.now = w.now.Add(8 * 24 * time.Hour)
+	sch.RunDue(bg)
+	w.svc.Close()
+	if got, _ := w.content(w.alice, w.team, "a.md"); got != "edited" {
+		t.Fatalf("a.md = %q", got)
+	}
+	if w.rowCount(w.conv) != 0 || len(w.fw.paths(w.conv)) != 0 || w.jobs() != 0 {
+		t.Fatalf("the folder was kept: rows %d jobs %d", w.rowCount(w.conv), w.jobs())
 	}
 }

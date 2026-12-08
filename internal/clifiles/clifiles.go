@@ -14,7 +14,7 @@ import (
 	"taskto.ai/taskto/internal/schedule"
 )
 
-const releaseTimeout = 10 * time.Minute
+const releaseSaveMargin = 5 * time.Minute
 
 const (
 	ReasonShared   = "shared"
@@ -141,4 +141,8 @@ func authorOf(db *sql.DB) func(ctx context.Context, user int64) (knowledge.Autho
 		err := db.QueryRowContext(ctx, `SELECT name, email FROM users WHERE id = ?`, user).Scan(&a.Name, &a.Email)
 		return a, err
 	}
+}
+
+func (s *Service) releaseTimeout() time.Duration {
+	return time.Duration(s.limits().Seconds)*time.Second + releaseSaveMargin
 }
