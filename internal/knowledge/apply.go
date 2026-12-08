@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -20,6 +21,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
@@ -60,6 +62,7 @@ type FileResult struct {
 	Version string
 	Code    apierr.Code
 	Params  apierr.Params
+	skip    bool
 }
 
 type ApplyResult struct {
@@ -81,7 +84,6 @@ func (s *Store) Apply(ctx context.Context, sp access.Space, ops []Op, by Author,
 		results: make([]FileResult, len(ops)),
 		staged:  make([]*staged, len(ops)),
 		lfs:     make([]bool, len(ops)),
-		skip:    make([]bool, len(ops)),
 		claimed: map[string]bool{},
 	}
 	defer b.discard()
@@ -114,9 +116,9 @@ type batch struct {
 	message string
 	ops     []Op
 	results []FileResult
+	root    *os.Root
 	staged  []*staged
 	lfs     []bool
-	skip    []bool
 	claimed map[string]bool
 }
 
@@ -136,18 +138,16 @@ type step struct {
 	twin    int
 }
 
-func (st *step) rank() int {
-	if st.remove != "" {
-		return 0
-	}
-	return 1
-}
+func (st *step) removes() int { return min(len(st.remove), 1) }
 
 func (b *batch) discard() {
 	for _, sg := range b.staged {
 		if sg != nil {
 			sg.discard()
 		}
+	}
+	if b.root != nil {
+		_ = b.root.Close()
 	}
 }
 
@@ -156,18 +156,12 @@ func (b *batch) pending() bool {
 }
 
 func (b *batch) report() []FileResult {
-	files := make([]FileResult, 0, len(b.results))
-	for i, r := range b.results {
-		if !b.skip[i] {
-			files = append(files, r)
-		}
-	}
-	return files
+	return slices.DeleteFunc(b.results, func(r FileResult) bool { return r.skip })
 }
 
 func (b *batch) refuse(i int, err error) error {
 	refusal, ok := classify(err)
-	if !ok || errors.Is(err, access.ErrNotFound) || errors.Is(err, ErrReadOnly) {
+	if !ok || errors.Is(err, access.ErrNotFound) || errors.Is(err, ErrReadOnly) || errors.Is(err, quota.ErrUnavailable) {
 		return err
 	}
 	b.results[i].Outcome, b.results[i].Code, b.results[i].Params = OutcomeRefused, refusal.Code, refusal.Params
@@ -194,14 +188,9 @@ func (b *batch) vet(i int, names ...string) error {
 		if err := checkPath(name); err != nil {
 			return err
 		}
-	}
-	for _, name := range names {
 		if b.claimed[name] {
 			return errorf(apierr.CodeDocConflict, pathParams(name), "%w: %s is changed twice in one save", ErrConflict, name)
 		}
-	}
-	for _, name := range names {
-		b.claimed[name] = true
 	}
 	return nil
 }
@@ -222,7 +211,29 @@ func (b *batch) prepareRemoval(i int) error {
 	if op.Kind == OpMove && (op.From == op.Path || strings.HasPrefix(op.Path, op.From+"/")) {
 		return b.refuse(i, errorf(apierr.CodeDocMoveIntoItself, pathParams(op.From), "%w: can't move %s into itself", ErrInvalid, op.From))
 	}
+	for _, name := range names {
+		b.claimed[name] = true
+	}
 	return nil
+}
+
+func (b *batch) stage(name string, src io.Reader) (*staged, error) {
+	limit := b.s.limits().MaxFileSize
+	switch {
+	case shapes.IsPath(name):
+		limit = shapes.MaxFileBytes
+	case IsMarkdown(name):
+		limit = b.s.limits().LargeFileSize
+	}
+	sg, err := b.s.stageIn(b.sp, b.root, name, src, limit)
+	if err != nil {
+		return nil, err
+	}
+	if b.root == nil {
+		b.root = sg.root
+	}
+	sg.own = false
+	return sg, nil
 }
 
 func (b *batch) preparePut(i int) error {
@@ -233,7 +244,8 @@ func (b *batch) preparePut(i int) error {
 	if op.Content == nil {
 		return b.refuse(i, errorf(apierr.CodeBadRequest, nil, "%w: a put needs its content", ErrInvalid))
 	}
-	sg, err := b.s.stage(b.sp, op.Path, op.Content, b.s.limits().MaxFileSize)
+	b.claimed[op.Path] = true
+	sg, err := b.stage(op.Path, op.Content)
 	if err != nil {
 		return b.refuse(i, err)
 	}
@@ -249,25 +261,14 @@ func (b *batch) preparePut(i int) error {
 
 func (b *batch) checkContent(i int, sg *staged) error {
 	name := b.ops[i].Path
-	lim := b.s.limits()
-	if IsMarkdown(name) && sg.ptr.size > lim.LargeFileSize {
-		return errTooLarge(name, lim.LargeFileSize)
-	}
 	var content []byte
-	var err error
-	switch {
-	case shapes.IsPath(name):
-		content, err = sg.head(shapes.MaxFileBytes + 1)
-	case IsMarkdown(name) || sg.ptr.size <= maxPointerSize:
-		content, err = sg.bytes()
+	if shapes.IsPath(name) || IsMarkdown(name) || sg.ptr.size <= maxPointerSize {
+		var err error
+		if content, err = sg.bytes(); err != nil {
+			return err
+		}
 	}
-	if err != nil {
-		return err
-	}
-	if err := b.s.checkWrite(b.sp, name, content, b.by, ""); err != nil {
-		return err
-	}
-	if err := checkWhiteboard(name, content); err != nil {
+	if err := b.checkBytes(name, content); err != nil {
 		return err
 	}
 	_, isPtr := parsePointer(content)
@@ -275,13 +276,11 @@ func (b *batch) checkContent(i int, sg *staged) error {
 	return nil
 }
 
-func (sg *staged) head(n int64) ([]byte, error) {
-	f, err := sg.root.Open(sg.tmp)
-	if err != nil {
-		return nil, err
+func (b *batch) checkBytes(name string, content []byte) error {
+	if err := b.s.checkWrite(b.sp, name, content, b.by, ""); err != nil {
+		return err
 	}
-	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, n))
+	return checkWhiteboard(name, content)
 }
 
 func (b *batch) run(r *repo) (string, error) {
@@ -294,15 +293,14 @@ func (b *batch) run(r *repo) (string, error) {
 		root = head.TreeHash
 	}
 	steps, err := b.classify(r, root)
-	if err != nil {
-		return "", err
+	if err == nil {
+		steps, err = b.pair(r, steps)
 	}
-	steps, err = b.pair(r, steps)
 	if err != nil {
 		return "", err
 	}
 	x := &applying{b: b, r: r, root: root}
-	slices.SortStableFunc(steps, func(a, c *step) int { return cmp.Compare(a.rank(), c.rank()) })
+	slices.SortStableFunc(steps, func(a, c *step) int { return cmp.Compare(c.removes(), a.removes()) })
 	for _, st := range steps {
 		if err := x.try(st); err != nil {
 			return "", err
@@ -314,6 +312,13 @@ func (b *batch) run(r *repo) (string, error) {
 	if len(x.rewrite) > 0 {
 		if err := r.planRewrite(rewritePlan{after: head.Hash.String(), paths: x.rewrite}); err != nil {
 			return "", err
+		}
+	}
+	for _, e := range x.edits {
+		if e.hash.IsZero() {
+			if err := b.s.removed(b.sp, e.name); err != nil {
+				return "", err
+			}
 		}
 	}
 	commit, err := r.change(head, x.edits, b.by, orDefault(b.message, "Save changes"))
@@ -395,6 +400,15 @@ func (b *batch) classifyMove(r *repo, root plumbing.Hash, i int) (*step, error) 
 	}
 	if (p != nil) != b.s.unversioned(op.Path, entry.Size) {
 		return nil, errorf(apierr.CodeDocMoveKind, pathParams(op.From), "%w: %s can't change between a kept-outside-git file and a versioned one by moving", ErrInvalid, op.From)
+	}
+	if IsMarkdown(op.Path) || shapes.IsPath(op.Path) {
+		content, err := r.blobBytes(cur.Hash)
+		if err != nil {
+			return nil, err
+		}
+		if err := b.checkBytes(op.Path, content); err != nil {
+			return nil, err
+		}
 	}
 	return &step{op: i, remove: op.From, add: op.Path, hash: cur.Hash, held: cur, outcome: OutcomeMoved}, nil
 }
@@ -488,7 +502,7 @@ func (b *batch) pair(r *repo, steps []*step) ([]*step, error) {
 				continue
 			}
 			d.add, d.hash, d.outcome, d.twin, f.paired = f.add, d.held.Hash, OutcomeMoved, f.op+1, true
-			b.skip[f.op] = true
+			b.results[f.op].skip = true
 			b.results[d.op].To = f.add
 			break
 		}
@@ -519,7 +533,7 @@ func (x *applying) try(st *step) error {
 	}
 	if st.twin > 0 {
 		twin := st.twin - 1
-		b.skip[twin] = false
+		b.results[twin].skip = false
 		b.results[twin].Outcome, b.results[twin].Code, b.results[twin].Params = OutcomeRefused, b.results[st.op].Code, b.results[st.op].Params
 	}
 	return nil
@@ -538,7 +552,7 @@ func (x *applying) do(st *step) error {
 	res := &b.results[st.op]
 	if st.add == "" {
 		res.Outcome = st.outcome
-		return b.s.removed(b.sp, st.remove)
+		return nil
 	}
 	hash := st.hash
 	if hash.IsZero() {
@@ -566,9 +580,6 @@ func (x *applying) do(st *step) error {
 		res.To = name
 	case name != st.add:
 		res.Outcome, res.To = OutcomeCopied, name
-	}
-	if st.remove != "" {
-		return b.s.removed(b.sp, st.remove)
 	}
 	return nil
 }
@@ -602,7 +613,7 @@ func (x *applying) store(st *step) (plumbing.Hash, error) {
 		if err := x.fits(maxPointerSize); err != nil {
 			return plumbing.ZeroHash, err
 		}
-		return b.s.storeUnversioned(x.r, b.sp, st.add, st.replace, st.sg)
+		return b.s.unversionedStore(b.sp, st.add, st.sg)(x.r, st.replace)
 	}
 	if err := x.fits(st.sg.ptr.size); err != nil {
 		return plumbing.ZeroHash, err
@@ -627,6 +638,9 @@ func (x *applying) place(st *step, hash plumbing.Hash) (string, error) {
 		name := st.add
 		if n > 1 {
 			name = numberedName(st.add, n)
+			if x.b.claimed[name] {
+				continue
+			}
 			if err := checkPath(name); err != nil {
 				return "", err
 			}
@@ -662,12 +676,9 @@ func numberedName(name string, n int) string {
 }
 
 func truncated(text string, budget int) string {
-	used := 0
-	for i, r := range text {
-		used += utf8.RuneLen(r)
-		if used > budget {
-			return text[:i]
-		}
+	for len(text) > budget {
+		_, n := utf8.DecodeLastRuneInString(text)
+		text = text[:len(text)-n]
 	}
 	return text
 }

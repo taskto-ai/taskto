@@ -463,40 +463,40 @@ func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src i
 }
 
 func (s *Store) putUnversioned(sp access.Space, name string, sg *staged, base string, by Author, message string) (Result, error) {
-	return s.putCore(sp, name, maxPointerSize, false, base, by, message, nil, func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
-		return s.storeUnversioned(r, sp, name, cur, sg)
-	})
+	return s.putCore(sp, name, maxPointerSize, false, base, by, message, nil, s.unversionedStore(sp, name, sg))
 }
 
-func (s *Store) storeUnversioned(r *repo, sp access.Space, name string, cur *object.TreeEntry, sg *staged) (plumbing.Hash, error) {
-	r.collect = true
-	if !r.hasObject(sg.ptr.oid) {
-		used, err := r.unversionedSize()
-		if err != nil {
-			return plumbing.ZeroHash, err
-		}
-		var freed int64
-		if cur != nil {
-			if _, p, err := r.describe(name, cur.Hash); err != nil {
+func (s *Store) unversionedStore(sp access.Space, name string, sg *staged) func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
+	return func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
+		r.collect = true
+		if !r.hasObject(sg.ptr.oid) {
+			used, err := r.unversionedSize()
+			if err != nil {
 				return plumbing.ZeroHash, err
-			} else if p != nil && r.hasObject(p.oid) {
-				freed = p.size
-				used -= p.size
 			}
-		}
-		if used+sg.ptr.size > s.limits().MaxUnversionedSize {
-			return plumbing.ZeroHash, fmt.Errorf("%w: its unversioned files would be over %d bytes", ErrRepoFull, s.limits().MaxUnversionedSize)
-		}
-		if err := s.reserveQuota(r, sp, sg.ptr.size-freed+changeOverhead); err != nil {
+			var freed int64
+			if cur != nil {
+				if _, p, err := r.describe(name, cur.Hash); err != nil {
+					return plumbing.ZeroHash, err
+				} else if p != nil && r.hasObject(p.oid) {
+					freed = p.size
+					used -= p.size
+				}
+			}
+			if used+sg.ptr.size > s.limits().MaxUnversionedSize {
+				return plumbing.ZeroHash, fmt.Errorf("%w: its unversioned files would be over %d bytes", ErrRepoFull, s.limits().MaxUnversionedSize)
+			}
+			if err := s.reserveQuota(r, sp, sg.ptr.size-freed+changeOverhead); err != nil {
+				return plumbing.ZeroHash, err
+			}
+			if err := r.adopt(sg); err != nil {
+				return plumbing.ZeroHash, err
+			}
+		} else if err := s.reserveQuota(r, sp, changeOverhead); err != nil {
 			return plumbing.ZeroHash, err
 		}
-		if err := r.adopt(sg); err != nil {
-			return plumbing.ZeroHash, err
-		}
-	} else if err := s.reserveQuota(r, sp, changeOverhead); err != nil {
-		return plumbing.ZeroHash, err
+		return r.storeBlob(sg.ptr.encode())
 	}
-	return r.storeBlob(sg.ptr.encode())
 }
 
 func (s *Store) put(sp access.Space, name string, adding int64, base string, by Author, message string, store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {

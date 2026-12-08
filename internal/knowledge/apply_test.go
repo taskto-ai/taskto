@@ -2,6 +2,8 @@ package knowledge
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"math/rand"
 	"strings"
 	"sync"
@@ -13,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
 var cli = Author{Name: "Alice", Email: "alice@example.com", Agent: "Claude Code"}
@@ -784,5 +787,119 @@ func TestApplyOnASpaceWithNoDocumentsOnlyAnswersForWhatIsNotThere(t *testing.T) 
 	wantRefused(t, res, "b.md", apierr.CodeDocDeleted)
 	if res.Commit != "" || headOf(t, s, sp) != "" {
 		t.Fatal("a commit in an empty space")
+	}
+}
+
+func TestApplyNumbersAroundAPathAnotherChangeOfTheSameSaveDeclaredInEitherOrder(t *testing.T) {
+	for _, copyFirst := range []bool{true, false} {
+		s, _ := newStore(t, Options{})
+		sp := writable(1)
+		v1 := must[Result](t)(s.Put(ctx, sp, "a.md", []byte("one"), "", alice, "")).Doc.Version
+		must[Result](t)(s.Put(ctx, sp, "a.md", []byte("theirs"), v1, bob, ""))
+		ops := []Op{putOp("a.md", v1, "mine"), putOp("a (2).md", "", "added")}
+		if !copyFirst {
+			ops[0], ops[1] = ops[1], ops[0]
+		}
+
+		res := apply(t, s, sp, ops...)
+
+		wantOutcome(t, res, "a (2).md", OutcomeSaved)
+		if f := wantOutcome(t, res, "a.md", OutcomeCopied); f.To != "a (3).md" {
+			t.Fatalf("copy first %v: result = %+v", copyFirst, f)
+		}
+		if readText(t, s, sp, "a (2).md", "") != "added" || readText(t, s, sp, "a (3).md", "") != "mine" {
+			t.Fatalf("copy first %v: a path declared by the save was taken by a numbered copy", copyFirst)
+		}
+	}
+}
+
+func TestApplyThatFailsAsAWholeLogsNoRemovalAndChangesNothing(t *testing.T) {
+	s, _ := newStore(t, Options{})
+	sp := writable(1)
+	a := must[Result](t)(s.Put(ctx, sp, "a.md", []byte("one"), "", alice, "")).Doc.Version
+	before := headOf(t, s, sp)
+	var logged []string
+	s.SetRemovalLog(func(_ access.Space, name string) error {
+		logged = append(logged, name)
+		return nil
+	})
+	s.SetQuota(func(access.Space, int64) (func(), error) {
+		return nil, &quota.UnavailableError{Err: errors.New("down")}
+	})
+
+	_, err := s.Apply(ctx, sp, []Op{delOp("a.md", a), putOp("b.md", "", "new")}, cli, "")
+
+	if !errors.Is(err, quota.ErrUnavailable) {
+		t.Fatalf("err = %v, want the quota's unavailable error for the whole save", err)
+	}
+	if len(logged) != 0 || headOf(t, s, sp) != before || !exists(s, sp, "a.md") {
+		t.Fatalf("a failed save left removal rows %v or changed the space", logged)
+	}
+}
+
+func TestApplyExplicitMoveChecksTheTargetNameLikeAPutDoes(t *testing.T) {
+	s, _ := newStore(t, Options{})
+	sp := writable(1)
+	binary := []byte{0xff, 0xfe, 0x00, 'x'}
+	a := must[Result](t)(s.Put(ctx, sp, "a.dat", binary, "", alice, "")).Doc.Version
+	b := must[Result](t)(s.Put(ctx, sp, "b.dat", binary, "", alice, "")).Doc.Version
+
+	res := apply(t, s, sp, moveOp("a.dat", "y.whiteboard.json", a), moveOp("b.dat", "y.md", b), putOp("ok.md", "", "ok"))
+
+	wantRefused(t, res, "a.dat", apierr.CodeWhiteboardInvalid)
+	wantRefused(t, res, "b.dat", apierr.CodeDocNotUTF8)
+	wantOutcome(t, res, "ok.md", OutcomeSaved)
+	if !exists(s, sp, "a.dat") || !exists(s, sp, "b.dat") || exists(s, sp, "y.whiteboard.json") || exists(s, sp, "y.md") {
+		t.Fatal("a refused move changed the space")
+	}
+}
+
+type countingReader struct {
+	r io.Reader
+	n int
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += n
+	return n, err
+}
+
+func TestApplyStopsReadingAFileAtItsKindsLimit(t *testing.T) {
+	s, _ := newStore(t, Options{MaxFileSize: 8 << 20, LargeFileSize: 50})
+	sp := writable(1)
+	text := &countingReader{r: bytes.NewReader(bytes.Repeat([]byte("m"), 10000))}
+	board := &countingReader{r: bytes.NewReader(bytes.Repeat([]byte(" "), 2*shapes.MaxFileBytes))}
+
+	res := apply(t, s, sp,
+		Op{Kind: OpPut, Path: "long.md", Content: text},
+		Op{Kind: OpPut, Path: "big.whiteboard.json", Content: board},
+	)
+
+	wantRefused(t, res, "long.md", apierr.CodeFileTooLarge)
+	wantRefused(t, res, "big.whiteboard.json", apierr.CodeFileTooLarge)
+	if text.n > 51 || board.n > shapes.MaxFileBytes+1 {
+		t.Fatalf("read %d bytes of the Markdown and %d of the whiteboard before refusing", text.n, board.n)
+	}
+}
+
+func TestApplyAnOpThatFailsItsCheapChecksDoesNotClaimItsPath(t *testing.T) {
+	s, _ := newStore(t, Options{})
+	sp := writable(1)
+
+	res := must[ApplyResult](t)(s.Apply(ctx, sp, []Op{
+		{Kind: OpPut, Path: "a.md"},
+		{Kind: OpDelete, Path: "b.md"},
+		putOp("a.md", "", "a"),
+		putOp("b.md", "", "b"),
+	}, cli, ""))
+
+	if res.Files[0].Code != apierr.CodeBadRequest || res.Files[1].Code != apierr.CodeBadRequest {
+		t.Fatalf("the refused ops = %+v, %+v", res.Files[0], res.Files[1])
+	}
+	for _, f := range res.Files[2:] {
+		if f.Outcome != OutcomeSaved {
+			t.Fatalf("%s: %q (%q) after a refused op on the same path", f.Path, f.Outcome, f.Code)
+		}
 	}
 }
