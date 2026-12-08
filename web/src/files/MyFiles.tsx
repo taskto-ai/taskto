@@ -2,9 +2,10 @@ import { type DragEvent, type FormEvent, useId, useRef, useState } from 'react'
 import { ApiError, api, type Doc, errorText, type Space, ws } from '../api'
 import { cleanName, documentUrl, MAX_NAME_TRIES, numbered } from '../conversations/attachmentFiles'
 import { useFormat, useT } from '../i18n'
+import { CopyToTeam } from '../knowledge/CopyToTeam'
 import { ConfirmDelete } from '../knowledge/Delete'
 import { buildTree, type Folder } from '../knowledge/DocList'
-import { encodePath, isImage, useDocs } from '../knowledge/docs'
+import { encodePath, isImage, isWhiteboard, useDocs } from '../knowledge/docs'
 import { Move } from '../knowledge/Move'
 import { NewDoc } from '../knowledge/NewDoc'
 import { useLoad } from '../load'
@@ -20,7 +21,13 @@ import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 
-type Dialogs = { kind: 'new' } | { kind: 'folder' } | { kind: 'move'; doc: Doc } | { kind: 'delete'; doc: Doc } | null
+type Dialogs =
+  | { kind: 'new' }
+  | { kind: 'folder' }
+  | { kind: 'move'; doc: Doc }
+  | { kind: 'delete'; doc: Doc }
+  | { kind: 'copy'; doc: Doc }
+  | null
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
@@ -246,6 +253,11 @@ export function MyFiles({ workspace }: { workspace: number }) {
                       >
                         {t('knowledge.doc.download')}
                       </MenuItem>
+                      {!isWhiteboard(doc.path) && (
+                        <MenuItem icon="file" onSelect={() => setDialog({ kind: 'copy', doc })}>
+                          {t('knowledge.copy.title')}
+                        </MenuItem>
+                      )}
                       <MenuItem icon="edit" onSelect={() => setDialog({ kind: 'move', doc })}>
                         {t('files.mine.rename')}
                       </MenuItem>
@@ -259,6 +271,17 @@ export function MyFiles({ workspace }: { workspace: number }) {
             )
           })}
         </Rows>
+      )}
+      {dialog?.kind === 'copy' && (
+        <CopyToTeam
+          workspace={workspace}
+          sourceSpace={spaceId}
+          path={dialog.doc.path}
+          onCancel={() => setDialog(null)}
+          onCopied={(id, path) =>
+            navigate(routePath({ workspace, section: 'knowledge', item: documentItem(id, path) }))
+          }
+        />
       )}
       {dialog?.kind === 'new' && (
         <NewDoc

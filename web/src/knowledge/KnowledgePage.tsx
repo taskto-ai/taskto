@@ -279,6 +279,8 @@ export function KnowledgePage({
                   <DocView
                     key={`${base}/${open.path}`}
                     base={base}
+                    workspace={workspace}
+                    privateSpace={space?.kind === 'private' ? space.id : undefined}
                     path={open.path}
                     space={space ? spaceLabel(space) : ''}
                     canWrite={canWrite}

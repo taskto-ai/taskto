@@ -4,6 +4,7 @@ import { byPlace } from '../byPlace'
 import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { useFormat, useT } from '../i18n'
 import { PublishDialog } from '../publish/PublishDialog'
+import { documentItem, routePath, useNavigate } from '../router'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
@@ -14,6 +15,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { Whiteboard } from '../whiteboard/Whiteboard'
 import { Content } from './Content'
+import { CopyToTeam } from './CopyToTeam'
 import { ConfirmDelete } from './Delete'
 import { encodePath, isMarkdown, isWhiteboard, resolveDocLink, useDoc, useLatest, useMounted } from './docs'
 import { Editor } from './Editor'
@@ -27,6 +29,8 @@ type Mode = 'view' | 'edit' | 'history'
 
 export function DocView({
   base,
+  workspace,
+  privateSpace,
   path,
   space,
   canWrite,
@@ -41,6 +45,8 @@ export function DocView({
   onEditing,
 }: {
   base: string
+  workspace: number
+  privateSpace?: number
   path: string
   space: string
   canWrite: boolean
@@ -54,10 +60,11 @@ export function DocView({
   onDeleted: (doc: Doc) => void
   onEditing?: (editing: boolean) => void
 }) {
+  const navigate = useNavigate()
   const url = `${base}/docs/${encodePath(path)}`
   const doc = useDoc(url)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')
-  const [asking, setAsking] = useState<'move' | 'delete' | 'publish' | null>(null)
+  const [asking, setAsking] = useState<'move' | 'delete' | 'publish' | 'copy' | null>(null)
   const text = doc.data?.content
   const t = useT()
   const f = useFormat()
@@ -190,6 +197,11 @@ export function DocView({
                     {t('knowledge.doc.publish')}
                   </MenuItem>
                 )}
+                {privateSpace && !isWhiteboard(path) && (
+                  <MenuItem icon="file" onSelect={() => setAsking('copy')}>
+                    {t('knowledge.copy.title')}
+                  </MenuItem>
+                )}
                 <MenuItem icon="move" onSelect={() => setAsking('move')}>
                   {t('knowledge.doc.move')}
                 </MenuItem>
@@ -252,6 +264,17 @@ export function DocView({
         ) : (
           <Content url={url} doc={doc.data} onLink={onLink} />
         ))}
+      {doc.data && asking === 'copy' && privateSpace && (
+        <CopyToTeam
+          workspace={workspace}
+          sourceSpace={privateSpace}
+          path={path}
+          onCancel={() => setAsking(null)}
+          onCopied={(id, copied) => {
+            navigate(routePath({ workspace, section: 'knowledge', item: documentItem(id, copied) }))
+          }}
+        />
+      )}
       {doc.data && asking === 'move' && (
         <Move
           base={base}
