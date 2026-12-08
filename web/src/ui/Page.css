@@ -15,7 +15,8 @@
     inline-size: 100%;
   }
 
-  .ui-page :is(p, .ui-field, .tt-markdown > :is(ul, ol, blockquote, h1, h2, h3, h4, h5, h6)) {
+  .ui-page
+    :is(p, .ui-field, .settings-copy, :is(.tt-markdown, .ui-prose) > :is(ul, ol, blockquote, h1, h2, h3, h4, h5, h6)) {
     max-inline-size: var(--width-reading);
   }
 

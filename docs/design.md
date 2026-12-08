@@ -431,8 +431,8 @@ language.
 
 Every page in the shell is a `Page` (`web/src/ui/Page.tsx`), and every page takes the whole width
 the shell leaves, from the inline start, never a column centred in it: a wide or ultra-wide window
-is used, not left as two margins. On every page a field, a paragraph and the lists, quotes and
-headings of Markdown keep the reading measure (`--width-reading`, 760px), from the inline start.
+is used, not left as two margins. On every page a field, a copy field, a paragraph and the lists,
+quotes and headings of Markdown keep the reading measure (`--width-reading`, 760px), from the inline start.
 Its `width` says what it holds: `reading` for forms and reading, settings and the app builder; `list`
 for lists, Home, the inbox, the apps; `full` for a board. A conversation's transcript, notices and
 chat box are the whole pane too; its prose keeps the reading measure, and code and tables use the
