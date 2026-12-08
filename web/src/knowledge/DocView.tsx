@@ -213,14 +213,14 @@ export function DocView({
             )}
             {canWrite && (
               <MoreMenu>
+                <MenuItem icon="move" onSelect={() => setAsking('move')}>
+                  {t('knowledge.doc.move')}
+                </MenuItem>
                 {shared && (
                   <MenuItem disabled={pin.disabled} onSelect={pin.toggle}>
                     {t(pin.pinned ? 'knowledge.landing.unpin' : 'knowledge.landing.pin')}
                   </MenuItem>
                 )}
-                <MenuItem icon="move" onSelect={() => setAsking('move')}>
-                  {t('knowledge.doc.move')}
-                </MenuItem>
                 <MenuSeparator />
                 <MenuItem tone="danger" onSelect={() => setAsking('delete')}>
                   {t('knowledge.doc.delete')}

@@ -162,7 +162,7 @@ test('one primary action on the screen, and a document heading with at most thre
     within(bar)
       .getAllByRole('menuitem')
       .map((m) => m.textContent),
-  ).toEqual(['Pin to space', 'Move', 'Delete'])
+  ).toEqual(['Move', 'Pin to space', 'Delete'])
   fireEvent.keyDown(within(bar).getByRole('menu'), { key: 'Escape' })
 
   fireEvent.click(within(article).getByRole('button', { name: 'Edit' }))
@@ -880,5 +880,5 @@ test('a reader has no Publish, and neither does a file that is not Markdown', as
     within(text)
       .getAllByRole('menuitem')
       .map((m) => m.textContent),
-  ).toEqual(['Pin to space', 'Move', 'Delete'])
+  ).toEqual(['Move', 'Pin to space', 'Delete'])
 })
