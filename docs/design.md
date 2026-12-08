@@ -579,8 +579,8 @@ shell, or later a pane of the desk, gives it, and never assumes it is the only p
   a place's root element.
 - **Title.** A section reports its place's title with `usePlaceTitle(text)` (`web/src/router.tsx`):
   `PageHeader` at level 1 does (`titleText` when the title is not a string), and the screens that
-  draw their own level 1 heading do (the conversations list, the knowledge base, the app builder's
-  session), each withdrawing it when its page goes; the desk's tabs show it.
+  draw their own level 1 heading do (the conversations list, which gives an open conversation's own title
+  instead, the knowledge base, the app builder's session), each withdrawing it when its page goes; the desk's tabs show it.
 - **Width.** In the shell's one place, a page's layout answers to the viewport, as it always did:
   the page rules are media queries, and every threshold (the chat's 48rem, the board's 640px, the
   browser's 40rem) is the one the shell's three bands were drawn with, so the layout is the same at

@@ -37,6 +37,7 @@ import { ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { SpeechScope } from './Speech'
 import { lastSavedApp, liveApps } from './savedApps'
+import { conversationTitle } from './title'
 import { type AppRef, pendingHelp, type ToolUse, transcript } from './transcript'
 import { type EventSourceFactory, useConversationStream } from './useConversationStream'
 import { useTurns } from './useTurns'
@@ -54,6 +55,7 @@ export function ConversationView({
   embedApps = true,
   onSavedApp,
   savedAfter,
+  onTitle,
 }: {
   workspace: number
   id: number
@@ -64,6 +66,7 @@ export function ConversationView({
   embedApps?: boolean
   onSavedApp?: (app: AppRef, save: string) => void
   savedAfter?: number
+  onTitle?: (id: number, title: string) => void
 }) {
   const t = useT()
   const base = `${ws(workspace)}/conversations/${id}`
@@ -82,6 +85,11 @@ export function ConversationView({
       },
     )
   }, [base])
+  const shownTitle = meta.data?.id === id ? conversationTitle(meta.data) : null
+  const reportTitle = useEffectEvent((title: string) => onTitle?.(id, title))
+  useEffect(() => {
+    if (shownTitle !== null) reportTitle(shownTitle)
+  }, [shownTitle])
   const members = useLoad(
     () =>
       api<ConversationMembers>(`${base}/members`).then(

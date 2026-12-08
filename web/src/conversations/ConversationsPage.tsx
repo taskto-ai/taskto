@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Conversation, type ConversationListItem, errorText, forAccount, ws } from '../api'
 import { builderPath } from '../apps/route'
 import { usePoll } from '../boards/poll'
@@ -97,7 +97,12 @@ function Conversations({ workspace, open, streams }: Props) {
     : archived
       ? t('conversations.archived')
       : t('shell.sections.conversations')
-  usePlaceTitle(title)
+  const [opened, setOpened] = useState<{ id: number; title: string } | null>(null)
+  const onTitle = useCallback((id: number, next: string) => setOpened({ id, title: next }), [])
+  useEffect(() => {
+    if (openId === null) setOpened(null)
+  }, [openId])
+  usePlaceTitle(openId !== null && opened?.id === openId ? opened.title : title)
   const [creating, setCreating] = useState(false)
   const mounted = useMounted()
   const [error, setError] = useState<string | null>(null)
@@ -275,6 +280,7 @@ function Conversations({ workspace, open, streams }: Props) {
           onChanged={list.reload}
           streams={streams}
           buildHref={builderPath(workspace, { kind: 'conversation', conversation: openId })}
+          onTitle={onTitle}
         />
       ) : (
         <section className="ui-chat ui-chat-none">
