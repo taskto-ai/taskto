@@ -37,51 +37,16 @@ func (s *streamWriter) Write(p []byte) (int, error) {
 	return s.rw.Write(p)
 }
 
-type filesBackend interface {
-	FilesPut(ctx context.Context, a cliowner.Account, conversation int64, lim FileLimits, remove []string, tarStream io.Reader) (PutResult, error)
-	FilesCollect(ctx context.Context, a cliowner.Account, conversation int64, lim FileLimits, manifest []FileState, out io.Writer) error
-	FilesRemove(ctx context.Context, a cliowner.Account, conversation int64) (bool, error)
-}
-
-type refusal func(rw http.ResponseWriter, err error)
-
-func servePut(rw http.ResponseWriter, r *http.Request, b filesBackend, a cliowner.Account, conversation int64, fail refusal) {
+func readPutBody(r *http.Request) (putEnvelope, io.Reader, error) {
 	br := bufio.NewReaderSize(r.Body, maxRemovalLine)
 	line, err := br.ReadSlice('\n')
 	var env putEnvelope
 	dec := json.NewDecoder(bytes.NewReader(line))
 	dec.DisallowUnknownFields()
 	if err != nil || dec.Decode(&env) != nil {
-		fail(rw, badRequest{errors.New("invalid body")})
-		return
+		return putEnvelope{}, nil, badRequest{errors.New("invalid body")}
 	}
-	tarStream := io.LimitReader(br, env.Limits.Bytes+int64(env.Limits.Files+1)*2048+(1<<20))
-	res, err := b.FilesPut(r.Context(), a, conversation, env.Limits, env.Remove, tarStream)
-	if err != nil {
-		fail(rw, err)
-		return
-	}
-	reply(rw, res)
-}
-
-func serveCollect(rw http.ResponseWriter, r *http.Request, b filesBackend, a cliowner.Account, conversation int64, fail refusal) {
-	var req collectRequest
-	if !decodeBodyLimit(rw, r, &req, maxManifest) {
-		return
-	}
-	out := &streamWriter{rw: rw}
-	if err := b.FilesCollect(r.Context(), a, conversation, req.Limits, req.Files, out); err != nil && !out.started {
-		fail(rw, err)
-	}
-}
-
-func serveRemove(rw http.ResponseWriter, r *http.Request, b filesBackend, a cliowner.Account, conversation int64, fail refusal) {
-	removed, err := b.FilesRemove(r.Context(), a, conversation)
-	if err != nil {
-		fail(rw, err)
-		return
-	}
-	reply(rw, map[string]bool{"removed": removed})
+	return env, io.LimitReader(br, env.Limits.Bytes+int64(env.Limits.Files+1)*2048+(1<<20)), nil
 }
 
 func (w *Worker) mountFiles(mux *http.ServeMux) {
@@ -98,13 +63,35 @@ func (w *Worker) mountFiles(mux *http.ServeMux) {
 		}
 	}
 	mux.HandleFunc("POST /files/{user}/{conversation}/put", withFiles(func(rw http.ResponseWriter, r *http.Request, a cliowner.Account, conversation int64) {
-		servePut(rw, r, w, a, conversation, refuse)
+		env, tarStream, err := readPutBody(r)
+		if err != nil {
+			refuse(rw, err)
+			return
+		}
+		res, err := w.FilesPut(r.Context(), a, conversation, env.Limits, env.Remove, tarStream)
+		if err != nil {
+			refuse(rw, err)
+			return
+		}
+		reply(rw, res)
 	}))
 	mux.HandleFunc("POST /files/{user}/{conversation}/collect", withFiles(func(rw http.ResponseWriter, r *http.Request, a cliowner.Account, conversation int64) {
-		serveCollect(rw, r, w, a, conversation, refuse)
+		var req collectRequest
+		if !decodeBodyLimit(rw, r, &req, maxManifest) {
+			return
+		}
+		out := &streamWriter{rw: rw}
+		if err := w.FilesCollect(r.Context(), a, conversation, req.Limits, req.Files, out); err != nil && !out.started {
+			refuse(rw, err)
+		}
 	}))
 	mux.HandleFunc("DELETE /files/{user}/{conversation}", withFiles(func(rw http.ResponseWriter, r *http.Request, a cliowner.Account, conversation int64) {
-		serveRemove(rw, r, w, a, conversation, refuse)
+		removed, err := w.FilesRemove(r.Context(), a, conversation)
+		if err != nil {
+			refuse(rw, err)
+			return
+		}
+		reply(rw, map[string]bool{"removed": removed})
 	}))
 }
 
