@@ -13,6 +13,14 @@
     "deviceNotCleared": "You are signed out, but this device couldn't be fully cleared of your account's copies. It will try again the next time the app starts."
   },
   "files": {
+    "modified": "Modified {date}",
+    "library": "Library",
+    "personal": "Personal",
+    "teamSpaces": "Team spaces",
+    "connectedSources": "Connected sources",
+    "noTeamSpaces": "No team spaces available.",
+    "noSources": "No connected sources available.",
+    "sourceUnavailable": "This source is no longer available.",
     "mine": {
       "title": "My files",
       "none": "You have no private space in this workspace, so there is nowhere to keep your files.",
@@ -3771,6 +3779,20 @@
     "close": "Close"
   },
   "knowledge": {
+    "share": {
+      "memberRole": "{name} — {role}",
+      "title": "Share",
+      "copy": "Copy document link",
+      "link": "Document link",
+      "copyFailed": "Could not copy the link. Select it above and copy it manually.",
+      "private": "This document is in your private space. Only you can open this link.",
+      "shared": "People with access to this space can open the current document using this link. Editors can make changes; viewers can read it. Copying the link does not grant access.",
+      "members": "Space members",
+      "manage": "Manage space access",
+      "publishTitle": "Published snapshot",
+      "publishHelp": "Create a separate link to a read-only snapshot. Its audience can include people outside this space, and later edits do not appear until you update it.",
+      "publishAction": "Publish or manage snapshot…"
+    },
     "unavailable": "This document is unavailable.",
     "backToDocuments": "Go to documents",
     "new": "New",
@@ -3964,12 +3986,21 @@
       "discard": "Discard drafts",
       "keep": "Keep writing",
       "discardQuestion": "Your unsent comments will be lost."
+    },
+    "private": {
+      "actions": "Actions for {name}",
+      "set": "Private",
+      "clear": "Not private",
+      "fromFolder": "Private (its folder is)",
+      "lock": "Private: hidden from agents",
+      "lockInherited": "Private through its folder: hidden from agents",
+      "note": "Agents can use these files. Private ones are hidden from them."
     }
   },
   "publish": {
     "title": "Publish to a link",
     "off": "Public links are off, or this server has no public address, so nothing can be published or updated. An admin turns public links on in Settings, under General. Links made earlier don’t work until then.",
-    "snapshot": "The page is a copy of this document. Later edits appear only after you update it.",
+    "snapshot": "This separate published link opens a read-only snapshot of this document. Later edits appear only after you update it.",
     "pageTitle": "Title of the page",
     "publish": "Publish",
     "live": "Published. The copy was taken {date}.",
@@ -4038,7 +4069,7 @@
     "unlock": "Unlock",
     "wrongPassword": "That password did not work.",
     "access": "Who can read",
-    "team": "Workspace members with the link",
+    "team": "Workspace members with the link, including people outside this document’s space",
     "anyone": "Anyone with the link",
     "noAddress": "This server has no public address, so links cannot be created or updated.",
     "publicOff": "Public links are off. Workspace members can still use workspace links."

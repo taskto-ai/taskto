@@ -3,8 +3,9 @@ import { ApiError, api, apiBytesResponse, type Conversation, errorText, ws } fro
 import type { FileItem, FileList } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useMounted } from '../mounted'
-import { Link, routePath } from '../router'
-import { steps } from '../session'
+import { Link, routePath, useNavigate } from '../router'
+import { sessionUser, steps } from '../session'
+import { useSpaces } from '../spaces'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Icon } from '../ui/Icon'
@@ -14,46 +15,143 @@ import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
-import { Tabs, tabPanelProps } from '../ui/Tabs'
 import { MyFiles } from './MyFiles'
 import { useFileSources } from './sources'
 import './Files.css'
 
-const TABS = 'files-sources'
+type FolderPart = { id: string; name: string }
 
-export function FilesPage({ workspace, folder = '' }: { workspace: number; folder?: string }) {
+const folderStorageKey = (workspace: number, source: number, id: string) =>
+  `taskto:files:folders:${sessionUser()}:${workspace}:${source}:${id}`
+
+function sourcePath(workspace: number, id: number, folders: FolderPart[] = []) {
+  const json = JSON.stringify(folders)
+  const encoded = folders.length
+    ? btoa(Array.from(new TextEncoder().encode(json), (byte) => String.fromCharCode(byte)).join(''))
+        .replaceAll('+', '-')
+        .replaceAll('/', '_')
+        .replaceAll('=', '')
+    : ''
+  const path = routePath({ workspace, section: 'files', item: `source:${id}${encoded ? `:${encoded}` : ''}` })
+  if (new TextEncoder().encode(path).length <= 512) return path
+  try {
+    const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('')
+    sessionStorage.setItem(folderStorageKey(workspace, id, key), json)
+    return routePath({ workspace, section: 'files', item: `source:${id}:saved-${key}` })
+  } catch {
+    return undefined
+  }
+}
+
+function sourceRoute(workspace: number, item?: string): { id: number; folders: FolderPart[] } | null {
+  const match = /^source:(\d+)(?::([A-Za-z0-9_-]+))?$/.exec(item ?? '')
+  if (!match) return null
+  try {
+    const id = Number(match[1])
+    const value = match[2]
+    const json = value?.startsWith('saved-')
+      ? sessionStorage.getItem(folderStorageKey(workspace, id, value.slice(6)))
+      : value
+        ? new TextDecoder('utf-8', { fatal: true }).decode(
+            Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0)),
+          )
+        : '[]'
+    if (json === null) return null
+    const folders: unknown = JSON.parse(json)
+    if (
+      !Array.isArray(folders) ||
+      !folders.every((part) => part && typeof part.id === 'string' && typeof part.name === 'string')
+    )
+      return null
+    return { id, folders }
+  } catch {
+    return null
+  }
+}
+
+export function FilesPage({ workspace, item }: { workspace: number; item?: string }) {
   const t = useT()
   const { sources, error } = useFileSources(workspace)
-  const [chosen, setChosen] = useState<number | null>(null)
-  const source = chosen === null ? null : (sources?.find((s) => s.id === chosen) ?? null)
-  const tabs = [
-    { id: 'mine', label: t('files.mine.title') },
-    ...(sources ?? []).map((s) => ({ id: String(s.id), label: s.display_name })),
-  ]
+  const { spaces } = useSpaces(workspace)
+  const selected = sourceRoute(workspace, item)
+  const source = selected && sources?.find((s) => s.id === selected.id)
+  const mine = item === 'mine' || item?.startsWith('folder:')
   return (
     <Page>
-      <PageHeader title={t('files.title')} />
-      {tabs.length > 1 && (
-        <Tabs
-          id={TABS}
-          label={t('files.source')}
-          items={tabs}
-          value={source ? String(source.id) : 'mine'}
-          onChange={(id) => setChosen(id === 'mine' ? null : Number(id))}
-        />
-      )}
+      <PageHeader
+        title={t('files.library')}
+        path={item ? <Link href={routePath({ workspace, section: 'files' })}>{t('files.library')}</Link> : undefined}
+      />
       {error && <Notice tone="warning">{t('files.sourcesError')}</Notice>}
-      <div {...(tabs.length > 1 ? tabPanelProps(TABS, 'mine') : {})} hidden={source !== null}>
-        <MyFiles key={workspace} workspace={workspace} initialFolder={folder} />
-      </div>
-      {source && (
-        <div {...tabPanelProps(TABS, String(source.id))}>
+      {mine ? (
+        <MyFiles
+          key={workspace}
+          workspace={workspace}
+          initialFolder={item?.startsWith('folder:') ? item.slice(7) : ''}
+        />
+      ) : selected ? (
+        source ? (
           <Browser
-            key={`${workspace}:${source.id}`}
+            key={`${workspace}:${source.id}:${JSON.stringify(selected.folders)}`}
             workspace={workspace}
             integration={source.id}
             microsoft={source.provider === 'microsoft_files'}
+            routeFolders={selected.folders}
           />
+        ) : (
+          sources && <EmptyState title={t('files.sourceUnavailable')} />
+        )
+      ) : (
+        <div className="library-groups">
+          <section>
+            <h2>{t('files.personal')}</h2>
+            <Rows>
+              <Row
+                title={t('files.mine.title')}
+                leading={<Icon name="folder" />}
+                href={routePath({ workspace, section: 'files', item: 'mine' })}
+              />
+            </Rows>
+          </section>
+          <section>
+            <h2>{t('files.teamSpaces')}</h2>
+            {spaces.data?.some((s) => s.kind === 'shared' && !s.archived_at && s.access !== 'none') ? (
+              <Rows>
+                {spaces.data
+                  .filter((s) => s.kind === 'shared' && !s.archived_at && s.access !== 'none')
+                  .map((s) => (
+                    <Row
+                      key={s.id}
+                      title={s.name}
+                      leading={<Icon name="knowledge" />}
+                      href={routePath({ workspace, section: 'knowledge', item: String(s.id) })}
+                    />
+                  ))}
+              </Rows>
+            ) : (
+              spaces.data && <p>{t('files.noTeamSpaces')}</p>
+            )}
+            {spaces.error && <Notice tone="danger">{spaces.error}</Notice>}
+          </section>
+          <section>
+            <h2>{t('files.connectedSources')}</h2>
+            {sources?.length ? (
+              <Rows>
+                {sources.map((s) => (
+                  <Row
+                    key={s.id}
+                    title={s.display_name}
+                    leading={<Icon name="folder" />}
+                    href={sourcePath(workspace, s.id)}
+                  />
+                ))}
+              </Rows>
+            ) : (
+              sources && <p>{t('files.noSources')}</p>
+            )}
+          </section>
         </div>
       )}
     </Page>
@@ -64,17 +162,29 @@ function Browser({
   workspace,
   integration,
   microsoft,
+  routeFolders,
 }: {
   workspace: number
   integration: number
   microsoft: boolean
+  routeFolders: FolderPart[]
 }) {
   const t = useT()
   const f = useFormat()
   const base = `${ws(workspace)}/files/${integration}/items`
-  const [folders, setFolders] = useState<{ id: string; name: string }[]>([
+  const navigate = useNavigate()
+  const [localFolders, setLocalFolders] = useState<FolderPart[] | null>(null)
+  const currentFolders = localFolders ?? routeFolders
+  const folders = [
     { id: microsoft ? '' : 'root', name: t(microsoft ? 'files.microsoft.root' : 'files.root') },
-  ])
+    ...currentFolders,
+  ]
+  const setFolders = (next: FolderPart[]) => {
+    const parts = next.slice(1)
+    const path = sourcePath(workspace, integration, parts)
+    setLocalFolders(path ? null : parts)
+    if (path) navigate(path)
+  }
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState<{ token: string } | null>(null)
@@ -83,10 +193,10 @@ function Browser({
   const [error, setError] = useState<unknown>(null)
   const [selected, setSelected] = useState<FileItem | null>(null)
   const folder = folders[folders.length - 1].id
+  const scope = microsoft ? currentFolders.find((part) => part.id.startsWith('drive:'))?.id : undefined
   useEffect(() => {
     const controller = new AbortController()
     setError(null)
-    const scope = microsoft ? folders.find((part) => part.id.startsWith('drive:'))?.id : undefined
     const params = new URLSearchParams(query ? { q: query, ...(scope ? { scope } : {}) } : { folder })
     if (page) params.set('page', page.token)
     setLoadingPage(page !== null)
@@ -102,7 +212,7 @@ function Browser({
         if (!controller.signal.aborted) setLoadingPage(false)
       })
     return () => controller.abort()
-  }, [base, folder, query, page, folders, microsoft])
+  }, [base, folder, query, page, scope])
   const reset = () => {
     setPage(null)
     setList(null)
@@ -176,7 +286,10 @@ function Browser({
                     : item.name
               }
               leading={<Icon name={item.kind === 'folder' ? 'folder' : 'file'} />}
-              detail={[item.modifiedAt ? f.dateTime(item.modifiedAt) : '', item.size !== null ? f.bytes(item.size) : '']
+              detail={[
+                item.modifiedAt ? t('files.modified', { date: f.dateTime(item.modifiedAt) }) : '',
+                item.size !== null ? f.bytes(item.size) : '',
+              ]
                 .filter(Boolean)
                 .join(' · ')}
               onOpen={() => {

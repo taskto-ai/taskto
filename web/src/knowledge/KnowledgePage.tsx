@@ -21,6 +21,7 @@ import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { Select } from '../ui/Select'
+import { PrivateNotes, useAgentPrivate } from './agentPrivate'
 import { Deleted } from './Delete'
 import { DocList, type Reveal } from './DocList'
 import { DocView } from './DocView'
@@ -52,6 +53,7 @@ export function KnowledgePage({
   useLayoutEffect(() => clearFilesReturn(place), [place])
   const base = space ? `${ws(workspace)}/spaces/${space.id}` : null
   const docs = useDocs(base)
+  const marks = useAgentPrivate(base, docs.data)
   const [open, setOpen] = useState<{ path: string; editing?: boolean; fromTree?: boolean } | null>(
     target?.path ? { path: target.path, fromTree: true } : null,
   )
@@ -85,7 +87,7 @@ export function KnowledgePage({
   const ownLink = useRef<string | null>(null)
   const route = (spaceId: number, path: string) =>
     routePath({ workspace, section: 'knowledge', item: documentItem(spaceId, path) })
-  const listRoute = routePath({ workspace, section: 'knowledge' })
+  const listRoute = routePath({ workspace, section: 'knowledge', item: space ? String(space.id) : undefined })
   useLayoutEffect(() => {
     if (previousLink.current === link) return
     previousLink.current = link
@@ -224,7 +226,7 @@ export function KnowledgePage({
                       setAdding(null)
                       setDeleted(null)
                       choose(id)
-                      navigate(listRoute)
+                      navigate(routePath({ workspace, section: 'knowledge', item: String(id) }))
                     })
                   }}
                 >
@@ -271,8 +273,10 @@ export function KnowledgePage({
                 </Notice>
               )}
               {spaces.data?.length === 0 && <EmptyState title={t('knowledge.noSpaces')} />}
+              {base && docs.data && (docs.data.length > 0 || marks.error) && <PrivateNotes marks={marks} />}
               <DocList
                 key={base ?? ''}
+                marks={marks}
                 docs={docs.data}
                 loading={loadingList}
                 current={open?.path}
@@ -317,17 +321,19 @@ export function KnowledgePage({
                     title={t('knowledge.unavailable')}
                     actions={<Button onClick={() => navigate(listRoute)}>{t('knowledge.backToDocuments')}</Button>}
                   />
-                ) : base && open ? (
+                ) : base && space && open ? (
                   <DocView
                     key={`${base}/${open.path}`}
                     base={base}
+                    workspace={workspace}
+                    spaceInfo={space}
                     path={open.path}
                     space={space ? spaceLabel(space) : ''}
                     canWrite={canWrite}
                     shared={space?.kind === 'shared'}
                     archived={!!space?.archived_at}
                     visible={!showResults || asking}
-                    admin={admin && canWrite}
+                    admin={admin}
                     editing={open.editing ?? false}
                     takeFocus={!open.fromTree}
                     onEditing={setEditing}

@@ -16,6 +16,7 @@ scenario(
       content: '# Launch plan',
     })
     await page.goto('/w/1/files')
+    await page.getByRole('link', { name: 'My files' }).click()
     await page.getByRole('button', { name: /^Plans #1/ }).click()
     await page.getByRole('button', { name: /^Drafts/ }).click()
     await page.waitForURL((url) => url.pathname === folder)
@@ -38,7 +39,7 @@ scenario('a document is created, edited, shown in its history and restored', asy
   const { page } = s
   await setUp(s)
 
-  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page.goto('/w/1/knowledge')
   await page.getByText('No documents in this space yet.').waitFor()
 
   await page.getByRole('button', { name: 'New', exact: true }).first().click()
@@ -129,7 +130,7 @@ scenario('a Word file is previewed in its sandboxed frame, and so is an older ve
   const { version } = await api(context, 'GET', url)
   await put(`${url}?base_version=${version}`, await wordFile('Master agreement', 'Globex'))
 
-  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page.goto('/w/1/knowledge')
   await page
     .getByRole('list', { name: 'Documents' })
     .getByRole('button', { name: /^contract\.docx/ })
@@ -213,7 +214,7 @@ scenario('a PowerPoint file shows its cover and each slide’s text, and older f
   await put('legacy.ppt', Buffer.from('not a deck'))
   await put('legacy.odp', Buffer.from('not a deck'))
 
-  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page.goto('/w/1/knowledge')
   await page
     .getByRole('list', { name: 'Documents' })
     .getByRole('button', { name: /^plan\.pptx/ })
@@ -312,7 +313,7 @@ scenario('a spreadsheet opens with its sheets as tables and formatted values', a
   await put('budget.xlsx', await sheetFile())
   await put('legacy.xls', Buffer.from('not a workbook'))
 
-  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page.goto('/w/1/knowledge')
   await page
     .getByRole('list', { name: 'Documents' })
     .getByRole('button', { name: /^budget\.xlsx/ })
@@ -408,7 +409,7 @@ scenario(
   async (s) => {
     const { page } = s
     await setUp(s)
-    await page.getByRole('link', { name: 'Knowledge base' }).click()
+    await page.goto('/w/1/knowledge')
     await page.getByRole('button', { name: 'New', exact: true }).first().click()
     await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
     await page.getByRole('button', { name: 'Create', exact: true }).click()
@@ -498,7 +499,7 @@ scenario(
 async function createPlan(s) {
   const { page } = s
   await setUp(s)
-  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page.goto('/w/1/knowledge')
   await page.getByText('No documents in this space yet.').waitFor()
   await page.getByRole('button', { name: 'New', exact: true }).first().click()
   await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')

@@ -41,11 +41,11 @@ scenario(
 
     await nav.getByRole('link', { name: 'Boards', exact: true }).click()
     await page.getByRole('button', { name: 'New tab' }).click()
-    await nav.getByRole('link', { name: 'Knowledge base', exact: true }).click()
+    await nav.getByRole('link', { name: 'Library', exact: true }).click()
     await page.getByRole('button', { name: 'Split to the side' }).first().click()
     await nav.getByRole('link', { name: 'Settings', exact: true }).click()
     assert.equal(await page.locator('.desk-pane').count(), 2)
-    const built = await tabsAre(page, [['Boards', 'Personal'], 'Knowledge base', 'Profile'])
+    const built = await tabsAre(page, [['Boards', 'Personal'], 'Library', 'Profile'])
     await savedTabs(context, 3)
     const address = new URL(page.url()).pathname
     assert.equal(address, '/w/1/settings')
@@ -110,7 +110,7 @@ scenario(
     const nav = page.getByRole('navigation', { name: 'Sections' })
     await nav.getByRole('link', { name: 'Boards', exact: true }).click()
     await page.getByRole('button', { name: 'New tab' }).click()
-    await nav.getByRole('link', { name: 'Knowledge base', exact: true }).click()
+    await nav.getByRole('link', { name: 'Library', exact: true }).click()
     await savedTabs(context, 2)
     const built = await tabNames(page)
     assert.equal(built.length, 2)
@@ -129,7 +129,7 @@ scenario(
     await switcher(page).click()
     await page.getByRole('menuitemradio', { name: 'Main desk' }).click()
     await page.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Main desk'))
-    await page.getByRole('button', { name: 'Close Knowledge base' }).click()
+    await page.getByRole('button', { name: 'Close Library' }).click()
     await savedTabs(context, 1)
     assert.equal((await tabNames(page)).length, 1)
 
@@ -363,22 +363,24 @@ const answered = (page, status) =>
   )
 
 scenario('a refused Back across panes leaves the address, the focus and the history entry as they were', async (s) => {
-  const { page } = s
-  await seed(
-    s,
-    side(
-      group('ga', 'ta', [['ta', 'home']]),
-      group('gb', 'tb', [
-        ['tb', 'knowledge'],
-        ['tc', 'settings'],
-      ]),
-    ),
+  const { page, context } = s
+  await setUp(s)
+  const team = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Team' })
+  await api(context, 'PUT', `/api/workspaces/1/spaces/${team.id}/docs/draft.md`, { content: '# Saved' })
+  const { version } = await api(context, 'GET', desk)
+  const layout = side(
+    group('ga', 'ta', [['ta', 'home']]),
+    group('gb', 'tb', [
+      ['tb', `knowledge/${team.id}`],
+      ['tc', 'files'],
+    ]),
   )
+  await api(context, 'PUT', `${desk}/layout`, { version, layout })
   await page.goto(at('home'))
   await place(page, 'tb').waitFor()
-  await nav(page, 'Settings').click()
+  await nav(page, 'Library').click()
   await place(page, 'tc').waitFor()
-  await nav(page, 'Knowledge base').click()
+  await page.getByRole('link', { name: 'Team', exact: true }).click()
   await place(page, 'tb').waitFor()
   await draft(page)
   await place(page, 'ta').getByRole('heading', { name: 'Home', exact: true }).click()
@@ -404,7 +406,7 @@ scenario('a refused Back across panes leaves the address, the focus and the hist
     .getByRole('button', { name: /^Discard/ })
     .click()
   await place(page, 'tc').waitFor()
-  await page.waitForFunction(() => location.pathname === '/w/1/settings')
+  await page.waitForFunction(() => location.pathname === '/w/1/files')
 })
 
 scenario(
@@ -617,8 +619,11 @@ scenario('a conflict from the workspace that was left asks nothing in the one th
   await page.getByRole('button', { name: 'Workspace' }).click()
   await page.getByText('Second workspace', { exact: true }).click()
   await page.waitForURL(`**/w/${other}/home`)
-  await nav(page, 'Knowledge base').click()
-  await draft(page)
+  await nav(page, 'Library').click()
+  await page.getByRole('link', { name: 'My files' }).click()
+  await page.getByRole('link', { name: 'draft.md' }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await editor(page).fill('unsaved draft')
   deliver.release()
   await new Promise((resolve) => setTimeout(resolve, 1500))
   assert.equal(await asking(page).count(), 0)

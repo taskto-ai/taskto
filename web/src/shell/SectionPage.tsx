@@ -46,13 +46,7 @@ export function SectionPage({ route, me, workspace }: { route: Route; me: Me; wo
         </WorkspaceAdmin>
       )
     case 'files':
-      return (
-        <FilesPage
-          key={route.workspace}
-          workspace={route.workspace}
-          folder={route.item?.startsWith('folder:') ? route.item.slice(7) : ''}
-        />
-      )
+      return <FilesPage key={route.workspace} workspace={route.workspace} item={route.item} />
     case 'settings':
     case 'admin':
     case 'server':
