@@ -2,6 +2,7 @@ import { type CliName, isCliName } from '../api'
 import { t } from '../i18n'
 import { type FileRef, parseRefs, typedText } from './attachmentFiles'
 import { type Changed, changeOf, checkChanged, isId } from './changes'
+import { checkFiles, type FilesSummary } from './cliFiles'
 
 export type LastCall = {
   input_tokens: number
@@ -40,6 +41,7 @@ export type ToolUse = {
   cli?: CliName
   changed?: Changed
   changes?: Changed[]
+  files?: FilesSummary[]
   output?: string
   running?: boolean
   help?: { reason: string; message: string }
@@ -94,7 +96,13 @@ function callsOf(content: unknown, key: string): { part: Part; at: string }[] {
     .filter(({ part }) => part?.type === 'toolCall' && typeof part.name === 'string')
 }
 
-type CliKept = { transcript?: string; help?: ToolUse['help']; apps?: AppRef[]; changes?: Changed[] }
+type CliKept = {
+  transcript?: string
+  help?: ToolUse['help']
+  apps?: AppRef[]
+  changes?: Changed[]
+  files?: FilesSummary[]
+}
 
 type Kept = {
   saved: Map<string, AppRef>
@@ -126,6 +134,7 @@ function toolsOf(content: unknown, key: string, { saved, routines, done, changed
     const apps = kept?.apps
     if (apps?.length) use.app = apps[apps.length - 1]
     if (kept?.changes?.length) use.changes = kept.changes
+    if (kept?.files?.length) use.files = kept.files
     return use
   })
 }
@@ -134,7 +143,7 @@ function cliKept(message: unknown): CliKept | undefined {
   const m = message as {
     role?: unknown
     toolName?: unknown
-    details?: { transcript?: unknown; help?: unknown; apps?: unknown; changes?: unknown }
+    details?: { transcript?: unknown; help?: unknown; apps?: unknown; changes?: unknown; files?: unknown }
   }
   if (m?.role !== 'toolResult' || m.toolName !== CLI_TOOL) return undefined
   const kept: CliKept = {}
@@ -154,7 +163,12 @@ function cliKept(message: unknown): CliKept | undefined {
     })
     .slice(-50)
   if (changes.length > 0) kept.changes = changes
-  return kept.transcript || kept.help || kept.apps || kept.changes ? kept : undefined
+  const files = (Array.isArray(m.details?.files) ? m.details.files : []).flatMap((item) => {
+    const summary = checkFiles(item)
+    return summary ? [summary] : []
+  })
+  if (files.length > 0) kept.files = files.slice(-10)
+  return kept.transcript || kept.help || kept.apps || kept.changes || kept.files ? kept : undefined
 }
 
 function savedApp(message: unknown): [string, AppRef] | null {

@@ -1,6 +1,6 @@
 # My files on disk for CLI agents
 
-Status: **agreed design**, built in the slices below; the worker's side and the server's (the copy service, the events, the cleanup) are in, the web app's and the computers' are to come.
+Status: **agreed design**, built in the slices below; the worker's side, the server's (the copy service, the events, the cleanup) and the web app's are in, the computers' are to come.
 
 A person's agents work with every file the person can read: their My files (their private
 space, [my-files.md](my-files.md)) and the shared spaces they are a member of, except what is
@@ -320,6 +320,19 @@ Each a pull request under the size limit, with the tests that fail without its g
    cleanup job, the purge, the CLI's note. Tests: another person's conversation, a shared one,
    a space the owner left, a read-only space, another generation, a disabled account, a crash between the turn and its save.
 5. **The web app**: the saved-changes line in the conversation; translations.
+   As built (`web/src/conversations/cliFiles.ts`, `TurnFiles.tsx`): the web app reads `details.files` of
+   a `cli_turn` result like it reads `details.changes`, checking every field again (an outcome
+   or a code that isn't well formed is dropped; there is no Go reply struct for it, since it
+   travels as a stream event and a tool result's details), and merges the summaries of a
+   turn in order, the later word on a path replacing the earlier. One closed line under the
+   turn's last answer (`2 changes saved to your files, 1 change not saved`), shown only
+   when the merged summary isn't empty, expands to a list: each saved, moved, copied (the
+   numbered copy, which says the file changed meanwhile), restored or kept file links to its
+   document, in My files or in the shared space's knowledge page (the space is named from the
+   workspace's spaces, fetched only when a turn has files; a space the person no longer sees
+   is "A space"), a deletion has no link, and a refusal, a skipped file and a left-out file say
+   their reason in words. A code the web app doesn't know, for a reason or for `unavailable`,
+   gets a general text, so a newer server never shows a raw code.
 
 6. **Paired computers**: the working folder on the person's own computer, through the node's
    worker and the tunnel; the same steps, limits and checks.

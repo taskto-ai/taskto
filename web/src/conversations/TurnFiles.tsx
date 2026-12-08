@@ -1,0 +1,179 @@
+import type { Space } from '../api'
+import { has, type Key, type T, useFormat, useT } from '../i18n'
+import { documentItem, Link, routePath } from '../router'
+import { Badge, type BadgeTone } from '../ui/Badge'
+import { Icon } from '../ui/Icon'
+import type { FileOutcome, FilesChange, FilesSkip, TurnFiles } from './cliFiles'
+
+const TONES: Record<FileOutcome, BadgeTone> = {
+  saved: 'success',
+  deleted: 'danger',
+  moved: 'neutral',
+  copied: 'warning',
+  kept: 'neutral',
+  restored: 'info',
+  refused: 'danger',
+}
+
+const LINKED: ReadonlySet<FileOutcome> = new Set(['saved', 'moved', 'copied', 'restored', 'kept'])
+
+const SAVED: ReadonlySet<FileOutcome> = new Set(['saved', 'deleted', 'moved', 'copied', 'restored'])
+
+type Row = {
+  key: string
+  name: string
+  where: string
+  href?: string
+  tone: BadgeTone
+  badge: string
+  note?: string
+}
+
+const nameOf = (p: string) => {
+  const trimmed = p.replace(/\/+$/, '')
+  return trimmed.slice(trimmed.lastIndexOf('/') + 1) || p
+}
+
+const folderOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
+
+function spaceName(t: T, spaces: ReadonlyMap<number, Space> | undefined, id: number | undefined): string {
+  if (id === undefined || !spaces) return ''
+  const space = spaces.get(id)
+  if (!space) return t('conversations.files.space')
+  return space.kind === 'private' ? t('files.mine.title') : space.name
+}
+
+function whereOf(t: T, spaces: ReadonlyMap<number, Space> | undefined, id: number | undefined, p: string): string {
+  return [spaceName(t, spaces, id), folderOf(p)].filter(Boolean).join(' · ')
+}
+
+export function reasonText(t: T, reason: string | undefined): string {
+  const key = `conversations.files.reason.${reason}`
+  return reason && has(key) ? t(key as Key) : t('conversations.files.reason.unknown')
+}
+
+function unavailableText(t: T, reason: string): string {
+  const key = `conversations.files.unavailable.${reason}`
+  return has(key) ? t(key as Key) : t('conversations.files.unavailable.unknown')
+}
+
+function changeRow(
+  t: T,
+  workspace: number,
+  spaces: ReadonlyMap<number, Space> | undefined,
+  c: FilesChange,
+  index: number,
+): Row {
+  const shown = (c.outcome === 'moved' || c.outcome === 'copied' || c.outcome === 'saved') && c.to ? c.to : c.path
+  const row: Row = {
+    key: `change:${index}`,
+    name: nameOf(shown),
+    where: whereOf(t, spaces, c.space, shown),
+    tone: TONES[c.outcome],
+    badge: t(`conversations.files.outcome.${c.outcome}`),
+  }
+  if (LINKED.has(c.outcome)) {
+    row.href = routePath({ workspace, section: 'knowledge', item: documentItem(c.space, shown) })
+  }
+  switch (c.outcome) {
+    case 'moved':
+      row.note = t('conversations.files.note.moved', { path: c.path })
+      break
+    case 'copied':
+      row.note = t('conversations.files.note.copied', { path: c.path })
+      break
+    case 'kept':
+      row.note = t('conversations.files.note.kept')
+      break
+    case 'restored':
+      row.note = t('conversations.files.note.restored')
+      break
+    case 'saved':
+      if (c.to && c.to !== c.path) row.note = t('conversations.files.note.renamed', { path: c.path })
+      break
+    case 'refused':
+      row.note = reasonText(t, c.code)
+      break
+  }
+  return row
+}
+
+function skipRow(
+  t: T,
+  spaces: ReadonlyMap<number, Space> | undefined,
+  s: FilesSkip,
+  kind: 'skipped' | 'leftOut',
+  index: number,
+): Row {
+  return {
+    key: `${kind}:${index}`,
+    name: nameOf(s.path),
+    where: whereOf(t, spaces, s.space, s.path),
+    tone: kind === 'skipped' ? 'danger' : 'neutral',
+    badge: t(kind === 'skipped' ? 'conversations.files.outcome.skipped' : 'conversations.files.outcome.leftOut'),
+    note: reasonText(t, s.reason),
+  }
+}
+
+export function filesTitle(t: T, list: (items: readonly string[]) => string, files: TurnFiles): string {
+  const saved = files.changes.filter((c) => SAVED.has(c.outcome)).length
+  const unsaved = files.changes.length - saved + files.skipped.length
+  const parts = [
+    saved > 0 ? t('conversations.files.saved', { count: saved }) : '',
+    unsaved > 0 ? t('conversations.files.unsaved', { count: unsaved }) : '',
+    files.leftOut.length > 0 ? t('conversations.files.leftOut', { count: files.leftOut.length }) : '',
+  ].filter(Boolean)
+  return parts.length > 0 ? list(parts) : t('conversations.files.titleOther')
+}
+
+export function TurnFilesLine({
+  files,
+  workspace,
+  spaces,
+}: {
+  files: TurnFiles
+  workspace: number
+  spaces?: ReadonlyMap<number, Space>
+}) {
+  const t = useT()
+  const f = useFormat()
+  const rows = [
+    ...files.changes.map((c, i) => changeRow(t, workspace, spaces, c, i)),
+    ...files.skipped.map((s, i) => skipRow(t, spaces, s, 'skipped', i)),
+    ...files.leftOut.map((s, i) => skipRow(t, spaces, s, 'leftOut', i)),
+  ]
+  return (
+    <details className="ui-chat-changes">
+      <summary className="ui-chat-changes-title">{filesTitle(t, (items) => f.list(items, 'unit'), files)}</summary>
+      {files.unavailable.length > 0 && (
+        <ul className="ui-chat-files-notes">
+          {files.unavailable.map((reason) => (
+            <li key={reason}>{unavailableText(t, reason)}</li>
+          ))}
+        </ul>
+      )}
+      {rows.length > 0 && (
+        <ul className="ui-chat-changes-list">
+          {rows.map((row) => (
+            <li key={row.key} className="ui-chat-changes-row ui-chat-files-row">
+              <Icon name="file" size={14} className="ui-chat-changes-icon" />
+              <span className="ui-chat-changes-name">
+                {row.href ? (
+                  <Link className="ui-chat-tool-link" href={row.href}>
+                    {row.name}
+                  </Link>
+                ) : (
+                  row.name
+                )}
+                {row.where && <span className="ui-chat-changes-folder">{row.where}</span>}
+                {row.note && <span className="ui-chat-files-note">{row.note}</span>}
+              </span>
+              <Badge tone={row.tone}>{row.badge}</Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+      {files.more > 0 && <p className="ui-chat-files-more">{t('conversations.files.more', { count: files.more })}</p>}
+    </details>
+  )
+}

@@ -633,6 +633,29 @@
     color: var(--color-text-soft);
   }
 
+  .ui-chat-files-notes {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--color-text-soft);
+  }
+
+  .ui-chat-files-row {
+    align-items: flex-start;
+  }
+
+  .ui-chat-files-note {
+    display: block;
+    color: var(--color-text-soft);
+  }
+
+  .ui-chat-files-more {
+    margin: 0;
+    color: var(--color-text-soft);
+  }
+
   .ui-chat-tool-output {
     display: grid;
     gap: var(--space-2);
