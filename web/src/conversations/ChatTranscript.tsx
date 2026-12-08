@@ -1,11 +1,14 @@
 import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
+import { api, type Space, ws } from '../api'
 import { useFormat, useT } from '../i18n'
+import { useLoad } from '../load'
 import type { MentionPerson } from '../mentions'
 import { AgentDot } from '../ui/AgentDot'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Notice } from '../ui/Notice'
 import { turnChanges } from './changes'
+import { turnFiles } from './cliFiles'
 import { Message } from './Message'
 import { TurnFooter } from './TurnFooter'
 import type { ChatMessage, ToolUse, TurnMetrics } from './transcript'
@@ -63,6 +66,14 @@ export function ChatTranscript({
   }, [sends])
   const last = messages.at(-1)
   const changes = turnChanges(messages)
+  const files = turnFiles(messages)
+  const spaces = useLoad(
+    () =>
+      files.size > 0
+        ? api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => new Map(r.spaces.map((s) => [s.id, s])))
+        : Promise.resolve(undefined),
+    [workspace, files.size > 0],
+  )
 
   const before = useRef<{
     first: string | undefined
@@ -114,7 +125,15 @@ export function ChatTranscript({
                   <time dateTime={place.day}>{f.date(place.day)}</time>
                 </p>
               )}
-              <Message message={m} people={people} workspace={workspace} apps={apps} changes={changes.get(m.key)} />
+              <Message
+                message={m}
+                people={people}
+                workspace={workspace}
+                apps={apps}
+                changes={changes.get(m.key)}
+                files={files.get(m.key)}
+                spaces={spaces.data}
+              />
               {place?.footer && <TurnFooter group={place.footer} base={base} canRetry={canRetry} onSent={onSent} />}
             </Fragment>
           )

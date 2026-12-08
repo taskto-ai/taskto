@@ -1,0 +1,317 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { Space } from '../api'
+import { setPreferences } from '../i18n'
+import { fakeFetch } from '../test/fakes'
+import { ChatTranscript } from './ChatTranscript'
+import { checkFiles, mergeFiles, type TurnFiles } from './cliFiles'
+import { Message } from './Message'
+import { TurnFilesLine } from './TurnFiles'
+import { transcript } from './transcript'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+})
+
+const space = (id: number, kind: Space['kind'], name: string): Space => ({
+  id,
+  workspace_id: 1,
+  kind,
+  name,
+  archived_at: null,
+  access: 'write',
+})
+
+const spaces = new Map([
+  [1, space(1, 'private', 'ana')],
+  [4, space(4, 'shared', 'Plans')],
+])
+
+const files = (value: unknown): TurnFiles => {
+  const summary = checkFiles(value)
+  if (!summary) throw new Error('a summary was expected')
+  return mergeFiles([summary])
+}
+
+const line = (value: unknown, known: ReadonlyMap<number, Space> | null = spaces) =>
+  render(<TurnFilesLine files={files(value)} workspace={1} spaces={known ?? undefined} />)
+
+const rows = () => screen.getAllByRole('listitem')
+
+const href = (name: string) => screen.getByRole('link', { name }).getAttribute('href')
+
+const docHref = (space: number, path: string) => `/w/1/knowledge/${encodeURIComponent(`${space}:${path}`)}`
+
+test('the line counts what was saved and starts closed, and opening it lists each file', () => {
+  const { container } = line({
+    changes: [
+      { space: 1, path: 'notes/a.md', outcome: 'saved' },
+      { space: 4, path: 'plan.md', outcome: 'saved' },
+      { space: 4, path: 'old.md', outcome: 'deleted' },
+    ],
+  })
+  const details = container.querySelector('details')
+  expect(details?.open).toBe(false)
+  expect(screen.getByText('3 changes saved to your files')).toBeTruthy()
+  fireEvent.click(screen.getByText('3 changes saved to your files'))
+  expect(rows()).toHaveLength(3)
+})
+
+test('one change is said in the singular', () => {
+  line({ changes: [{ space: 1, path: 'a.md', outcome: 'saved' }] })
+  expect(screen.getByText('1 change saved to your files')).toBeTruthy()
+})
+
+test('a file links to its document in My files or in the shared space, and My files is named', () => {
+  line({
+    changes: [
+      { space: 1, path: 'notes/a.md', outcome: 'saved' },
+      { space: 4, path: 'Q3/plan.md', outcome: 'saved' },
+    ],
+  })
+  expect(href('a.md')).toBe(docHref(1, 'notes/a.md'))
+  expect(href('plan.md')).toBe(docHref(4, 'Q3/plan.md'))
+  const [mine, shared] = rows()
+  expect(mine.textContent).toContain('My files · notes')
+  expect(shared.textContent).toContain('Plans · Q3')
+})
+
+test('a moved file links to where it is now and says where it came from', () => {
+  line({ changes: [{ space: 4, path: 'a/old.md', outcome: 'moved', to: 'b/new.md' }] })
+  expect(href('new.md')).toBe(docHref(4, 'b/new.md'))
+  expect(screen.queryByRole('link', { name: 'old.md' })).toBeNull()
+  expect(rows()[0].textContent).toContain('Moved from a/old.md.')
+  expect(rows()[0].textContent).toContain('Moved')
+})
+
+test('a numbered copy links to the copy and says the file changed meanwhile', () => {
+  line({ changes: [{ space: 1, path: 'report.md', outcome: 'copied', to: 'report (2).md' }] })
+  expect(href('report (2).md')).toBe(docHref(1, 'report (2).md'))
+  expect(rows()[0].textContent).toContain('Saved beside')
+  expect(rows()[0].textContent).toContain('report.md changed meanwhile, so the agent’s version was saved beside it.')
+})
+
+test('a file saved under another name because its own was taken says so and links to the new name', () => {
+  line({ changes: [{ space: 1, path: 'new.md', outcome: 'saved', to: 'new (2).md' }] })
+  expect(href('new (2).md')).toBe(docHref(1, 'new (2).md'))
+  expect(rows()[0].textContent).toContain('new.md was taken meanwhile, so it was saved under another name.')
+})
+
+test('a deleted file has no link, and a kept one links to the file that stayed', () => {
+  line({
+    changes: [
+      { space: 1, path: 'gone.md', outcome: 'deleted' },
+      { space: 1, path: 'stays.md', outcome: 'kept' },
+    ],
+  })
+  expect(screen.queryByRole('link', { name: 'gone.md' })).toBeNull()
+  expect(rows()[0].textContent).toContain('Deleted')
+  expect(href('stays.md')).toBe(docHref(1, 'stays.md'))
+  expect(rows()[1].textContent).toContain('Not deleted: it changed meanwhile.')
+  expect(screen.getByText('1 change saved to your files, 1 change not saved')).toBeTruthy()
+})
+
+test('a file saved again after it was deleted meanwhile links and says why', () => {
+  line({ changes: [{ space: 1, path: 'back.md', outcome: 'restored' }] })
+  expect(href('back.md')).toBe(docHref(1, 'back.md'))
+  expect(rows()[0].textContent).toContain('It was deleted meanwhile, so the agent’s version was saved again.')
+})
+
+test.each([
+  ['space_read_only', 'You can only read this space, so nothing was saved.'],
+  ['outside_space', 'This file is not inside My files or one of your spaces.'],
+  ['agent_private', 'This file is private, so agents can’t change it.'],
+  ['save_failed', 'The change could not be saved. It is still in the working folder and may be tried again.'],
+  ['quota_workspace', 'This workspace has used its storage.'],
+  ['quota_user', 'Your private space has used its storage.'],
+  ['doc_changed', 'The file changed meanwhile.'],
+])('a refusal as %s says why, and has no link', (code, text) => {
+  line({ changes: [{ space: 4, path: 'x/r.md', outcome: 'refused', code }] })
+  expect(screen.getByText('1 change not saved')).toBeTruthy()
+  expect(rows()[0].textContent).toContain(text)
+  expect(rows()[0].textContent).toContain('Not saved')
+  expect(screen.queryByRole('link')).toBeNull()
+})
+
+test('a refusal with a code nobody here knows gets a general reason, and one without a code too', () => {
+  line({
+    changes: [
+      { space: 4, path: 'a.md', outcome: 'refused', code: 'from_the_future' },
+      { space: 4, path: 'b.md', outcome: 'refused' },
+      { space: 4, path: 'c.md', outcome: 'refused', code: '__proto__' },
+    ],
+  })
+  for (const row of rows()) expect(row.textContent).toContain('It could not be saved.')
+})
+
+test('a skipped file and a file left out say their reasons, each in its own words', () => {
+  line({
+    skipped: [
+      { path: 'big.bin', reason: 'too_large' },
+      { space: 4, path: 'x.lnk', reason: 'link' },
+      { path: 'q', reason: 'brand_new' },
+    ],
+    left_out: [{ space: 4, path: 'old.zip', reason: 'over_total' }],
+  })
+  expect(screen.getByText('3 changes not saved, 1 file not sent to the agent')).toBeTruthy()
+  const text = rows().map((r) => r.textContent)
+  expect(text[0]).toContain('The file is too large.')
+  expect(text[1]).toContain('Links are not saved.')
+  expect(text[2]).toContain('It could not be saved.')
+  expect(text[3]).toContain('The files are too big together.')
+  expect(text[3]).toContain('Not sent')
+  expect(screen.queryByRole('link')).toBeNull()
+})
+
+test.each([
+  ['shared', 'Your files were not sent: other people can read this conversation.'],
+  ['disabled', 'Your files were not used: your account is disabled.'],
+  ['computer', 'Your files are not available when the agent runs on one of your computers.'],
+  ['failed', 'Your files could not be prepared for this turn.'],
+  ['collect_failed', 'Changes from an earlier turn could not be saved yet. They are tried again before the next turn.'],
+  ['from_the_future', 'Your files were not used in this turn.'],
+])('a turn with no files because of %s says why', (unavailable, text) => {
+  line({ unavailable })
+  expect(screen.getByText('Your files in this turn')).toBeTruthy()
+  expect(screen.getByText(text)).toBeTruthy()
+  expect(screen.queryAllByRole('listitem').map((r) => r.textContent)).toEqual([text])
+})
+
+test('what did not fit is counted after the list', () => {
+  line({ changes: [{ space: 1, path: 'a.md', outcome: 'saved' }], more: 5 })
+  expect(screen.getByText('And 5 more changes')).toBeTruthy()
+})
+
+test('a space the person no longer sees is a general name, and before the spaces load none is shown', () => {
+  const { unmount } = line({ changes: [{ space: 9, path: 'a.md', outcome: 'saved' }] })
+  expect(rows()[0].textContent).toContain('A space')
+  unmount()
+  line({ changes: [{ space: 9, path: 'dir/a.md', outcome: 'saved' }] }, null)
+  expect(rows()[0].textContent).not.toContain('A space')
+  expect(rows()[0].textContent).toContain('dir')
+})
+
+test('an answer with no files shows no line, and neither does an empty summary', () => {
+  const t = transcript({
+    entries: [
+      { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'hi' }] },
+      {
+        id: 2,
+        kind: 'pi.assistant',
+        model: [
+          {
+            role: 'assistant',
+            content: [{ type: 'toolCall', id: 'c', name: 'cli_turn', arguments: { cli: 'claude' } }],
+          },
+          { role: 'toolResult', toolCallId: 'c', toolName: 'cli_turn', content: [], details: { files: [{}] } },
+        ],
+      },
+    ],
+  })
+  const { container } = render(<Message message={t.messages[1]} workspace={1} apps={new Set()} />)
+  expect(container.querySelector('.ui-chat-changes')).toBeNull()
+})
+
+const cliTurn = (details: unknown) =>
+  transcript({
+    entries: [
+      { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'tidy my notes' }] },
+      {
+        id: 2,
+        kind: 'pi.assistant',
+        model: [
+          {
+            role: 'assistant',
+            content: [{ type: 'toolCall', id: 'c', name: 'cli_turn', arguments: { cli: 'claude' } }],
+          },
+          {
+            role: 'toolResult',
+            toolCallId: 'c',
+            toolName: 'cli_turn',
+            content: [{ type: 'text', text: 'Done.' }],
+            details,
+          },
+        ],
+      },
+    ],
+  }).messages
+
+const transcriptView = (messages: ReturnType<typeof cliTurn>) => (
+  <ChatTranscript
+    workspace={1}
+    messages={messages}
+    people={[]}
+    started
+    running={false}
+    truncated={false}
+    apps={new Set()}
+    onLoadEarlier={() => {}}
+    loadingEarlier={false}
+    earlierError={null}
+    base="/api/workspaces/1/conversations/7"
+    onSent={() => {}}
+  />
+)
+
+test('in the conversation, the line is under the turn’s answer, with the spaces’ names from the workspace', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [...spaces.values()] } },
+  })
+  render(
+    transcriptView(
+      cliTurn({
+        files: [
+          { changes: [{ space: 1, path: 'notes/a.md', outcome: 'saved' }] },
+          { changes: [{ space: 4, path: 'plan.md', outcome: 'saved' }] },
+        ],
+      }),
+    ),
+  )
+  expect(screen.getByText('2 changes saved to your files')).toBeTruthy()
+  await waitFor(() => expect(document.body.textContent).toContain('Plans'))
+  expect(document.body.textContent).toContain('My files · notes')
+  expect(calls.filter((c) => c.path === '/api/workspaces/1/spaces')).toHaveLength(1)
+  expect(href('plan.md')).toBe(docHref(4, 'plan.md'))
+})
+
+test('a conversation with no files asks for no spaces', async () => {
+  const calls = fakeFetch({})
+  render(transcriptView(cliTurn({ transcript: 'x' })))
+  await act(async () => {})
+  expect(calls).toHaveLength(0)
+  expect(document.querySelector('.ui-chat-changes')).toBeNull()
+})
+
+test('in Portuguese the line and its reasons are translated, the plural too', async () => {
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  try {
+    line({
+      changes: [
+        { space: 1, path: 'a.md', outcome: 'saved' },
+        { space: 4, path: 'b.md', outcome: 'refused', code: 'space_read_only' },
+        { space: 4, path: 'c.md', outcome: 'refused', code: 'from_the_future' },
+      ],
+    })
+    expect(screen.getByText('1 alteração salva nos seus arquivos e 2 alterações não salvas')).toBeTruthy()
+    const text = rows().map((r) => r.textContent)
+    expect(text[0]).toContain('Meus arquivos')
+    expect(text[1]).toContain('Você só pode ler este espaço, então nada foi salvo.')
+    expect(text[2]).toContain('Não foi possível salvar.')
+  } finally {
+    await act(() => setPreferences({ user: null }))
+  }
+})

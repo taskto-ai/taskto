@@ -1,0 +1,184 @@
+import { expect, test } from 'vitest'
+import { checkFiles, filesEmpty, mergeFiles, turnFiles } from './cliFiles'
+import { transcript } from './transcript'
+
+const entry = (details: unknown) => [
+  {
+    id: 1,
+    kind: 'pi.assistant',
+    model: [
+      { role: 'assistant', content: [{ type: 'toolCall', id: 'c', name: 'cli_turn', arguments: { cli: 'claude' } }] },
+      {
+        role: 'toolResult',
+        toolCallId: 'c',
+        toolName: 'cli_turn',
+        content: [{ type: 'text', text: 'Done.' }],
+        details,
+      },
+    ],
+  },
+]
+
+test('a summary is read field by field, and what is not well formed is dropped', () => {
+  expect(
+    checkFiles({
+      unavailable: 'shared',
+      changes: [
+        { space: 4, path: 'Plans/q3.md', outcome: 'saved' },
+        { space: 4, path: 'a.md', outcome: 'moved', to: 'b.md' },
+        { space: 4, path: 'r.md', outcome: 'refused', code: 'space_read_only' },
+        { space: 4, path: 'x.md', outcome: 'invented' },
+        { space: 0, path: 'x.md', outcome: 'saved' },
+        { space: 4, path: '', outcome: 'saved' },
+        { space: 4, path: 'x.md', outcome: 'refused', code: 'Not A Code' },
+        'nope',
+      ],
+      skipped: [
+        { path: 'big.bin', reason: 'too_large' },
+        { path: 'x', reason: 'NO' },
+      ],
+      left_out: [{ space: 4, path: 'old.zip', reason: 'over_total' }],
+      more: 3,
+    }),
+  ).toEqual({
+    unavailable: 'shared',
+    changes: [
+      { space: 4, path: 'Plans/q3.md', outcome: 'saved' },
+      { space: 4, path: 'a.md', outcome: 'moved', to: 'b.md' },
+      { space: 4, path: 'r.md', outcome: 'refused', code: 'space_read_only' },
+      { space: 4, path: 'x.md', outcome: 'refused' },
+    ],
+    skipped: [{ path: 'big.bin', reason: 'too_large' }],
+    leftOut: [{ space: 4, path: 'old.zip', reason: 'over_total' }],
+    more: 3,
+  })
+})
+
+test('a summary with nothing to say is nothing', () => {
+  expect(checkFiles({})).toBeNull()
+  expect(checkFiles({ changes: [], skipped: [], left_out: [], more: 0 })).toBeNull()
+  expect(checkFiles({ changes: [{ space: 1, path: 'a', outcome: 'invented' }], unavailable: 'No' })).toBeNull()
+  expect(checkFiles(null)).toBeNull()
+  expect(checkFiles([])).toBeNull()
+  expect(checkFiles('files')).toBeNull()
+  expect(filesEmpty({ unavailable: [], changes: [], skipped: [], leftOut: [], more: 0 })).toBe(true)
+  expect(filesEmpty({ unavailable: ['failed'], changes: [], skipped: [], leftOut: [], more: 0 })).toBe(false)
+})
+
+test('an unknown unavailable code is kept, for the screen to say something general', () => {
+  expect(checkFiles({ unavailable: 'from_the_future' })?.unavailable).toBe('from_the_future')
+})
+
+test('at most 200 of each list are kept', () => {
+  const changes = Array.from({ length: 300 }, (_, i) => ({ space: 1, path: `f${i}`, outcome: 'saved' }))
+  expect(checkFiles({ changes })?.changes).toHaveLength(200)
+})
+
+test('a path over 512 bytes is dropped', () => {
+  const long = 'é'.repeat(257)
+  expect(checkFiles({ changes: [{ space: 1, path: long, outcome: 'saved' }] })).toBeNull()
+})
+
+test("a turn's summaries are merged in order: the later word on a path wins, and nothing is said twice", () => {
+  const first = checkFiles({
+    unavailable: 'collect_failed',
+    changes: [
+      { space: 1, path: 'a.md', outcome: 'refused', code: 'save_failed' },
+      { space: 1, path: 'b.md', outcome: 'saved' },
+    ],
+    skipped: [{ path: 'big.bin', reason: 'too_large' }],
+    more: 1,
+  })
+  const second = checkFiles({
+    unavailable: 'collect_failed',
+    changes: [{ space: 1, path: 'a.md', outcome: 'saved' }],
+    skipped: [{ path: 'big.bin', reason: 'too_large' }],
+    left_out: [{ space: 1, path: 'z.zip', reason: 'over_count' }],
+    more: 2,
+  })
+  if (!first || !second) throw new Error('summaries expected')
+  expect(mergeFiles([first, second])).toEqual({
+    unavailable: ['collect_failed'],
+    changes: [
+      { space: 1, path: 'b.md', outcome: 'saved' },
+      { space: 1, path: 'a.md', outcome: 'saved' },
+    ],
+    skipped: [{ path: 'big.bin', reason: 'too_large' }],
+    leftOut: [{ space: 1, path: 'z.zip', reason: 'over_count' }],
+    more: 3,
+  })
+})
+
+test('the same path in two spaces is two files', () => {
+  const merged = mergeFiles([
+    {
+      changes: [
+        { space: 1, path: 'a.md', outcome: 'saved' },
+        { space: 2, path: 'a.md', outcome: 'deleted' },
+      ],
+      skipped: [],
+      leftOut: [],
+      more: 0,
+    },
+  ])
+  expect(merged.changes).toHaveLength(2)
+})
+
+test("the CLI turn's kept summaries become the turn's line, on its last answer, and a new question starts another", () => {
+  const t = transcript({
+    entries: [
+      { id: 0, kind: 'pi.user', model: [{ role: 'user', content: 'first' }] },
+      ...entry({
+        files: [
+          { changes: [{ space: 1, path: 'a.md', outcome: 'saved' }] },
+          { changes: [{ space: 1, path: 'b.md', outcome: 'saved' }] },
+          'nope',
+          { changes: [] },
+        ],
+      }),
+      { id: 2, kind: 'pi.user', model: [{ role: 'user', content: 'second' }] },
+      { id: 3, kind: 'pi.assistant', model: [{ role: 'assistant', content: [{ type: 'text', text: 'plain' }] }] },
+    ],
+  })
+  const turns = [...turnFiles(t.messages)]
+  expect(turns).toHaveLength(1)
+  expect(turns[0][0]).toBe(t.messages.find((m) => m.tools.length > 0)?.key)
+  expect(turns[0][1].changes.map((c) => c.path)).toEqual(['a.md', 'b.md'])
+})
+
+test('a result with no well formed summary keeps nothing', () => {
+  for (const details of [{ files: 'nope' }, { files: [{}] }, { files: [null, 3] }, { files: [] }, {}]) {
+    const t = transcript({ entries: entry(details) })
+    expect(t.messages[0].tools[0].files).toBeUndefined()
+    expect(turnFiles(t.messages).size).toBe(0)
+  }
+})
+
+test('only the last ten summaries of a result are kept', () => {
+  const files = Array.from({ length: 12 }, (_, i) => ({ changes: [{ space: 1, path: `f${i}`, outcome: 'saved' }] }))
+  const t = transcript({ entries: entry({ files }) })
+  expect(t.messages[0].tools[0].files).toHaveLength(10)
+  expect(t.messages[0].tools[0].files?.[0].changes[0].path).toBe('f2')
+})
+
+test('the files of a call that is not a CLI turn are not read', () => {
+  const t = transcript({
+    entries: [
+      {
+        id: 1,
+        kind: 'pi.assistant',
+        model: [
+          { role: 'assistant', content: [{ type: 'toolCall', id: 'c', name: 'read_doc', arguments: {} }] },
+          {
+            role: 'toolResult',
+            toolCallId: 'c',
+            toolName: 'read_doc',
+            content: [],
+            details: { files: [{ changes: [{ space: 1, path: 'a.md', outcome: 'saved' }] }] },
+          },
+        ],
+      },
+    ],
+  })
+  expect(turnFiles(t.messages).size).toBe(0)
+})

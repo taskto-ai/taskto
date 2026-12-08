@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { Space } from '../api'
 import { useT } from '../i18n'
 import { type LinkHandler, Markdown } from '../markdown'
 import { type MentionPerson, mentionNames } from '../mentions'
@@ -8,8 +9,10 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { SentFiles } from './Attach'
 import { leadingAgent } from './agentMention'
 import type { Changed } from './changes'
+import type { TurnFiles } from './cliFiles'
 import { ToolRuns } from './ToolLine'
 import { TurnChanges } from './TurnChanges'
+import { TurnFilesLine } from './TurnFiles'
 import type { ChatMessage, ToolUse } from './transcript'
 
 const humanMention = /(?<!\\)((?:\\\\)*)@\[[^\][\\\n]{1,200}\]\(user:([0-9]{1,18})\)/g
@@ -40,12 +43,16 @@ export function Message({
   workspace,
   apps,
   changes,
+  files,
+  spaces,
 }: {
   message: ChatMessage
   people?: MentionPerson[]
   workspace: number
   apps: Set<ToolUse>
   changes?: Changed[]
+  files?: TurnFiles
+  spaces?: ReadonlyMap<number, Space>
 }) {
   const t = useT()
   const { beside } = useOpenBeside()
@@ -116,6 +123,7 @@ export function Message({
         )}
         <ToolRuns tools={message.tools} workspace={workspace} apps={apps} />
         {changes && <TurnChanges changes={changes} workspace={workspace} />}
+        {files && <TurnFilesLine files={files} workspace={workspace} spaces={spaces} />}
         {message.pending && !message.text && <span className="ui-chat-pending">{'…'}</span>}
         {message.error && <Notice tone="danger">{message.error}</Notice>}
       </div>
