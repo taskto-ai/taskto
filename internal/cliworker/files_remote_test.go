@@ -24,19 +24,25 @@ func TestReadCollectedRefusesAHostileStream(t *testing.T) {
 	lim := cliworker.FileLimits{Files: 2, Bytes: 10, File: 6, Seconds: 30}
 	report := tarEntry{name: "r", body: `{"gone":[],"skipped":[]}`}
 	for name, entries := range map[string][]tarEntry{
-		"no report":     {{name: "f/a", body: "x"}},
-		"empty":         {},
-		"parent":        {{name: "f/../a", body: "x"}, report},
-		"git":           {{name: "f/.git/x", body: "x"}, report},
-		"twice":         {{name: "f/a", body: "x"}, {name: "f/a", body: "y"}, report},
-		"a symlink":     {{name: "f/a", typ: tar.TypeSymlink, body: "/etc/passwd"}, report},
-		"a directory":   {{name: "f/a/", typ: tar.TypeDir}, report},
-		"no prefix":     {{name: "a", body: "x"}, report},
-		"too many":      {{name: "f/a", body: "1"}, {name: "f/b", body: "1"}, {name: "f/c", body: "1"}, report},
-		"one too large": {{name: "f/a", body: "1234567"}, report},
-		"too much":      {{name: "f/a", body: "123456"}, {name: "f/b", body: "12345"}, report},
-		"bad gone path": {{name: "r", body: `{"gone":["../x"],"skipped":[]}`}},
-		"bad report":    {{name: "r", body: `{"extra":1}`}},
+		"no report":          {{name: "f/a", body: "x"}},
+		"empty":              {},
+		"parent":             {{name: "f/../a", body: "x"}, report},
+		"git":                {{name: "f/.git/x", body: "x"}, report},
+		"twice":              {{name: "f/a", body: "x"}, {name: "f/a", body: "y"}, report},
+		"a symlink":          {{name: "f/a", typ: tar.TypeSymlink, body: "/etc/passwd"}, report},
+		"a directory":        {{name: "f/a/", typ: tar.TypeDir}, report},
+		"no prefix":          {{name: "a", body: "x"}, report},
+		"too many":           {{name: "f/a", body: "1"}, {name: "f/b", body: "1"}, {name: "f/c", body: "1"}, report},
+		"one too large":      {{name: "f/a", body: "1234567"}, report},
+		"too much":           {{name: "f/a", body: "123456"}, {name: "f/b", body: "12345"}, report},
+		"bad gone path":      {{name: "r", body: `{"gone":["../x"],"skipped":[]}`}},
+		"bad report":         {{name: "r", body: `{"extra":1}`}},
+		"bad skipped path":   {{name: "r", body: `{"gone":[],"skipped":[{"path":"../x","reason":"link"}]}`}},
+		"empty skipped path": {{name: "r", body: `{"gone":[],"skipped":[{"path":"","reason":"unreadable"}]}`}},
+		"unknown reason":     {{name: "r", body: `{"gone":[],"skipped":[{"path":"a","reason":"nope"}]}`}},
+		"gone and sent":      {{name: "f/a", body: "x"}, {name: "r", body: `{"gone":["a"],"skipped":[]}`}},
+		"skipped and sent":   {{name: "f/a", body: "x"}, {name: "r", body: `{"gone":[],"skipped":[{"path":"a","reason":"link"}]}`}},
+		"data after report":  {{name: "r", body: `{"gone":[],"skipped":[]} {"gone":["a"]}`}},
 	} {
 		_, err := cliworker.ReadCollected(buildTar(t, entries...), lim, func(_ cliworker.CollectedFile, r io.Reader) error {
 			_, err := io.Copy(io.Discard, r)
@@ -52,6 +58,16 @@ func TestReadCollectedRefusesAHostileStream(t *testing.T) {
 	})
 	if err != nil || len(rep.Gone) != 0 {
 		t.Fatalf("a good stream: %+v %v", rep, err)
+	}
+	reasons := []string{"link", "not_regular", "hard_linked", "too_large", "over_count", "over_total", "unreadable", "bad_name"}
+	var skipped []string
+	for _, reason := range reasons {
+		skipped = append(skipped, `{"path":"s/`+reason+`","reason":"`+reason+`"}`)
+	}
+	good := tarEntry{name: "r", body: `{"gone":["g"],"skipped":[` + strings.Join(skipped, ",") + `],"truncated":true}` + "\n"}
+	rep, err = cliworker.ReadCollected(buildTar(t, good), lim, func(cliworker.CollectedFile, io.Reader) error { return nil })
+	if err != nil || len(rep.Skipped) != len(reasons) || !rep.Truncated {
+		t.Fatalf("every known reason: %+v %v", rep, err)
 	}
 }
 
@@ -88,6 +104,27 @@ func TestFilesOverTheWorkerSocket(t *testing.T) {
 	}
 	if removed, err := f.api.FilesRemove(context.Background(), acct(1), conv); err != nil || !removed {
 		t.Fatalf("remove = %v %v", removed, err)
+	}
+}
+
+func TestPutsBodyIsAStreamAndNotJSON(t *testing.T) {
+	f := newFiles(t)
+	var types []string
+	remote := serveWrapped(t, f.h, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			types = append(types, r.Method+" "+r.Header.Get("Content-Type"))
+			next.ServeHTTP(rw, r)
+		})
+	})
+	f.api = remote
+	f.put(t, nil, map[string]string{"a": "1"})
+	f.collect(t, nil)
+	if _, err := f.api.FilesRemove(context.Background(), acct(1), conv); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"POST application/octet-stream", "POST application/json", "DELETE application/json"}
+	if !slices.Equal(types, want) {
+		t.Fatalf("content types = %q", types)
 	}
 }
 

@@ -37,22 +37,6 @@ func (s *streamWriter) Write(p []byte) (int, error) {
 	return s.rw.Write(p)
 }
 
-func readBoundedLine(br *bufio.Reader, limit int) ([]byte, error) {
-	var line []byte
-	for {
-		part, err := br.ReadSlice('\n')
-		if line = append(line, part...); len(line) > limit {
-			return nil, errors.New("line too long")
-		}
-		if err == nil {
-			return line, nil
-		}
-		if !errors.Is(err, bufio.ErrBufferFull) {
-			return nil, err
-		}
-	}
-}
-
 func (w *Worker) mountFiles(mux *http.ServeMux) {
 	withFiles := func(h func(rw http.ResponseWriter, r *http.Request, a cliowner.Account, conversation int64)) http.HandlerFunc {
 		return func(rw http.ResponseWriter, r *http.Request) {
@@ -68,7 +52,7 @@ func (w *Worker) mountFiles(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("POST /files/{user}/{conversation}/put", withFiles(func(rw http.ResponseWriter, r *http.Request, a cliowner.Account, conversation int64) {
 		br := bufio.NewReaderSize(r.Body, 64<<10)
-		line, err := readBoundedLine(br, maxRemovalLine)
+		line, err := readLine(br, maxRemovalLine)
 		var env putEnvelope
 		dec := json.NewDecoder(bytes.NewReader(line))
 		dec.DisallowUnknownFields()
@@ -108,7 +92,7 @@ func filesPath(a cliowner.Account, conversation int64, rest string) string {
 	return "/files/" + strconv.FormatInt(a.User, 10) + "/" + strconv.FormatInt(conversation, 10) + rest
 }
 
-func (c *Remote) filesRequest(ctx context.Context, a cliowner.Account, method, path string, body io.Reader) (*http.Response, error) {
+func (c *Remote) filesRequest(ctx context.Context, a cliowner.Account, method, path, contentType string, body io.Reader) (*http.Response, error) {
 	if c.strict {
 		return nil, ErrUnavailable
 	}
@@ -116,7 +100,7 @@ func (c *Remote) filesRequest(ctx context.Context, a cliowner.Account, method, p
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	setAccountHeaders(req, a)
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -136,7 +120,7 @@ func (c *Remote) FilesPut(ctx context.Context, a cliowner.Account, conversation 
 	}
 	ctx, cancel := context.WithTimeout(ctx, lim.timeout()+NodeCallTimeout)
 	defer cancel()
-	res, err := c.filesRequest(ctx, a, http.MethodPost, filesPath(a, conversation, "/put"), io.MultiReader(bytes.NewReader(append(line, '\n')), tarStream))
+	res, err := c.filesRequest(ctx, a, http.MethodPost, filesPath(a, conversation, "/put"), "application/octet-stream", io.MultiReader(bytes.NewReader(append(line, '\n')), tarStream))
 	if err != nil {
 		return PutResult{}, err
 	}
@@ -153,7 +137,7 @@ func (c *Remote) FilesCollect(ctx context.Context, a cliowner.Account, conversat
 	}
 	ctx, cancel := context.WithTimeout(ctx, lim.timeout()+NodeCallTimeout)
 	defer cancel()
-	res, err := c.filesRequest(ctx, a, http.MethodPost, filesPath(a, conversation, "/collect"), bytes.NewReader(body))
+	res, err := c.filesRequest(ctx, a, http.MethodPost, filesPath(a, conversation, "/collect"), "application/json", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -165,7 +149,7 @@ func (c *Remote) FilesCollect(ctx context.Context, a cliowner.Account, conversat
 func (c *Remote) FilesRemove(ctx context.Context, a cliowner.Account, conversation int64) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, DefaultFileLimits().timeout()+NodeCallTimeout)
 	defer cancel()
-	res, err := c.filesRequest(ctx, a, http.MethodDelete, filesPath(a, conversation, ""), nil)
+	res, err := c.filesRequest(ctx, a, http.MethodDelete, filesPath(a, conversation, ""), "application/json", nil)
 	if err != nil {
 		return false, err
 	}

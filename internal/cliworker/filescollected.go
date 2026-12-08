@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 )
 
 type CollectedFile struct {
 	Path    string
-	Size    int64
 	ModTime time.Time
 }
 
@@ -31,7 +31,7 @@ func ReadCollected(r io.Reader, lim FileLimits, fn func(CollectedFile, io.Reader
 			return CollectReport{}, fmt.Errorf("%w: entry %q isn't a regular file", ErrFilesInvalid, hdr.Name)
 		}
 		if hdr.Name == reportEntry {
-			return readReport(tr)
+			return readReport(tr, seen)
 		}
 		path, err := entryPath(hdr.Name)
 		if err != nil || seen[path] {
@@ -42,7 +42,7 @@ func ReadCollected(r io.Reader, lim FileLimits, fn func(CollectedFile, io.Reader
 			return CollectReport{}, fmt.Errorf("%w: entry %q", ErrFilesLimit, hdr.Name)
 		}
 		counted := &countingReader{r: io.LimitReader(tr, lim.File+1)}
-		if err := fn(CollectedFile{Path: path, Size: hdr.Size, ModTime: hdr.ModTime}, counted); err != nil {
+		if err := fn(CollectedFile{Path: path, ModTime: hdr.ModTime}, counted); err != nil {
 			return CollectReport{}, err
 		}
 		if _, err := io.Copy(io.Discard, counted); err != nil {
@@ -56,16 +56,31 @@ func ReadCollected(r io.Reader, lim FileLimits, fn func(CollectedFile, io.Reader
 
 var ErrIncompleteCollect = errors.New("the working folder's stream ended before its report")
 
-func readReport(r io.Reader) (CollectReport, error) {
+var skipReasons = []SkipReason{SkipLink, SkipNotRegular, SkipHardLinked, SkipTooLarge, SkipOverCount, SkipOverTotal, SkipUnreadable, SkipBadName}
+
+func readReport(r io.Reader, sent map[string]bool) (CollectReport, error) {
 	var rep CollectReport
 	dec := json.NewDecoder(io.LimitReader(r, maxManifest))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&rep); err != nil {
 		return CollectReport{}, fmt.Errorf("%w: %w", ErrFilesInvalid, err)
 	}
-	for _, p := range rep.Gone {
+	if _, err := dec.Token(); err != io.EOF {
+		return CollectReport{}, fmt.Errorf("%w: data after the report", ErrFilesInvalid)
+	}
+	paths := slices.Clone(rep.Gone)
+	for _, s := range rep.Skipped {
+		if !slices.Contains(skipReasons, s.Reason) {
+			return CollectReport{}, fmt.Errorf("%w: skip reason %q", ErrFilesInvalid, s.Reason)
+		}
+		paths = append(paths, s.Path)
+	}
+	for _, p := range paths {
 		if err := checkFilePath(p); err != nil {
 			return CollectReport{}, fmt.Errorf("%w: %w", ErrFilesInvalid, err)
+		}
+		if sent[p] {
+			return CollectReport{}, fmt.Errorf("%w: %q is reported and sent", ErrFilesInvalid, p)
 		}
 	}
 	return rep, nil

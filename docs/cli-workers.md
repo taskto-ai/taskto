@@ -768,7 +768,8 @@ answers `unavailable`.
   fast path only: an agent can set a file's size and time to the manifest's so that its own edit isn't
   found, and then that edit isn't saved, but it can never change the person's version, which only the
   server writes. `ReadCollected` reads such a stream and checks it again (names, a path once, regular files
-  only, counts and bytes as read).
+  only, counts and bytes as read; the report's paths and reasons against the closed lists, no path
+  both sent and reported, and nothing after the report).
 - **`filesremove`**: removes `files/` and nothing else of the conversation's directory (a link in place
   of it is removed, never its target). With nothing to remove it answers `files_missing`, which
   `FilesRemove` returns as `false`.
