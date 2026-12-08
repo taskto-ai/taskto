@@ -195,8 +195,8 @@ test('a conflict compares the server copy with the editable draft and keeps it t
   fireEvent.click(within(doc).getByRole('button', { name: 'Save' }))
   fireEvent.click(await within(doc).findByRole('button', { name: 'Compare changes' }))
   const comparison = within(doc).getByRole('region', { name: 'Compare the server version and your draft' })
-  expect(comparison.querySelector('.kb-diff-del .kb-diff-code')?.textContent).toContain('Server copy')
-  expect(comparison.querySelector('.kb-diff-add .kb-diff-code')?.textContent).toContain('My draft')
+  within(comparison).getByRole('cell', { name: /Removed:.*Server copy/ })
+  within(comparison).getByRole('cell', { name: /Added:.*My draft/ })
   fireEvent.click(within(doc).getByRole('button', { name: 'Back to editing' }))
   const text = within(doc).getByLabelText('Text') as HTMLTextAreaElement
   expect(text.value).toBe('My draft\n')
@@ -207,8 +207,8 @@ test('a conflict compares the server copy with the editable draft and keeps it t
   expect(text.value).toBe('Revised draft\n')
   fireEvent.click(within(doc).getByRole('button', { name: 'Compare changes' }))
   const updated = within(doc).getByRole('region', { name: 'Compare the server version and your draft' })
-  expect(updated.textContent).toContain('New server copy')
-  expect(updated.textContent).toContain('Revised draft')
+  within(updated).getByRole('cell', { name: /Removed:.*New server copy/ })
+  within(updated).getByRole('cell', { name: /Added:.*Revised draft/ })
   expect(calls.filter((c) => c.method === 'PUT').map((c) => (c.body as { base_version: string }).base_version)).toEqual(
     [V1, V2],
   )
