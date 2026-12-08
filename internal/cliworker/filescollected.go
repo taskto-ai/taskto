@@ -41,14 +41,15 @@ func ReadCollected(r io.Reader, lim FileLimits, fn func(CollectedFile, io.Reader
 		if len(seen) > lim.Files || hdr.Size < 0 || hdr.Size > lim.File {
 			return CollectReport{}, fmt.Errorf("%w: entry %q", ErrFilesLimit, hdr.Name)
 		}
-		counted := &countingReader{r: io.LimitReader(tr, lim.File+1)}
+		counted := &io.LimitedReader{R: tr, N: lim.File + 1}
 		if err := fn(CollectedFile{Path: path, ModTime: hdr.ModTime}, counted); err != nil {
 			return CollectReport{}, err
 		}
 		if _, err := io.Copy(io.Discard, counted); err != nil {
 			return CollectReport{}, err
 		}
-		if total += counted.n; counted.n > lim.File || total > lim.Bytes {
+		read := lim.File + 1 - counted.N
+		if total += read; read > lim.File || total > lim.Bytes {
 			return CollectReport{}, fmt.Errorf("%w: entry %q", ErrFilesLimit, hdr.Name)
 		}
 	}
@@ -84,15 +85,4 @@ func readReport(r io.Reader, sent map[string]bool) (CollectReport, error) {
 		}
 	}
 	return rep, nil
-}
-
-type countingReader struct {
-	r io.Reader
-	n int64
-}
-
-func (c *countingReader) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	c.n += int64(n)
-	return n, err
 }
