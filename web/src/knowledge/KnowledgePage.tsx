@@ -85,7 +85,7 @@ export function KnowledgePage({
   const ownLink = useRef<string | null>(null)
   const route = (spaceId: number, path: string) =>
     routePath({ workspace, section: 'knowledge', item: documentItem(spaceId, path) })
-  const listRoute = routePath({ workspace, section: 'knowledge' })
+  const listRoute = routePath({ workspace, section: 'knowledge', item: space ? String(space.id) : undefined })
   useLayoutEffect(() => {
     if (previousLink.current === link) return
     previousLink.current = link
@@ -224,7 +224,7 @@ export function KnowledgePage({
                       setAdding(null)
                       setDeleted(null)
                       choose(id)
-                      navigate(listRoute)
+                      navigate(routePath({ workspace, section: 'knowledge', item: String(id) }))
                     })
                   }}
                 >

@@ -3,7 +3,7 @@ import { routePath } from '../router'
 const returns = new Map<string | null, { document: string; folder: string }>()
 
 export function filesFolderPath(workspace: number, folder: string): string {
-  return routePath({ workspace, section: 'files', item: folder ? `folder:${folder}` : undefined })
+  return routePath({ workspace, section: 'files', item: folder ? `folder:${folder}` : 'mine' })
 }
 
 export function rememberFiles(place: string | null, document: string, folder: string) {

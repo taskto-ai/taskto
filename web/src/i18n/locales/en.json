@@ -13,6 +13,14 @@
     "deviceNotCleared": "You are signed out, but this device couldn't be fully cleared of your account's copies. It will try again the next time the app starts."
   },
   "files": {
+    "modified": "Modified {date}",
+    "library": "Library",
+    "personal": "Personal",
+    "teamSpaces": "Team spaces",
+    "connectedSources": "Connected sources",
+    "noTeamSpaces": "No team spaces available.",
+    "noSources": "No connected sources available.",
+    "sourceUnavailable": "This source is no longer available.",
     "mine": {
       "title": "My files",
       "none": "You have no private space in this workspace, so there is nowhere to keep your files.",

@@ -35,7 +35,7 @@ function setUp(routes: Parameters<typeof fakeFetch>[0] = {}, docs = listed) {
     [`GET ${mine}/docs?limit=1000`]: { body: { docs } },
     ...routes,
   })
-  render(<FilesPage workspace={1} />)
+  render(<FilesPage workspace={1} item="mine" />)
   return calls
 }
 
@@ -57,7 +57,7 @@ test('a document returns to the folder it was opened from in its own place', asy
   const place: Place = { id: 'files-place', path: '/w/1/files', navigate: vi.fn(), setTitle: vi.fn() }
   const view = render(
     <PlaceContext.Provider value={place}>
-      <FilesPage workspace={1} />
+      <FilesPage workspace={1} item="mine" />
     </PlaceContext.Provider>,
   )
   fireEvent.click(await screen.findByRole('button', { name: 'a # %' }))
@@ -73,7 +73,7 @@ test('a document returns to the folder it was opened from in its own place', asy
   expect(place.navigate).toHaveBeenLastCalledWith(`/w/1/files/${encodeURIComponent('folder:a # %')}`)
   view.rerender(
     <PlaceContext.Provider value={place}>
-      <FilesPage workspace={1} folder="a # %" />
+      <FilesPage workspace={1} item="folder:a # %" />
     </PlaceContext.Provider>,
   )
   fireEvent.click(await screen.findByRole('link', { name: 'report.pdf' }))
@@ -183,7 +183,7 @@ test('without a private space there is nowhere to keep files, and nothing is lis
     [`GET ${ws}/spaces`]: { body: { spaces: [spaces.spaces[0]] } },
     [`GET ${ws}/spaces/2/integrations`]: { body: { integrations: [] } },
   })
-  render(<FilesPage workspace={1} />)
+  render(<FilesPage workspace={1} item="mine" />)
   expect(await screen.findByText(/no private space/)).toBeTruthy()
   expect(calls.some((c) => c.path.includes('/docs'))).toBe(false)
 })
@@ -201,26 +201,13 @@ test('a second upload keeps the first one’s failures, and both are listed', as
   expect(await screen.findByText(/^b\.bin: /)).toBeTruthy()
 })
 
-test('each source tab owns its panel, and going back to My files keeps the open folder', async () => {
+test('returning to a personal folder restores its contents', async () => {
   fakeFetch({
     [`GET ${ws}/spaces`]: { body: spaces },
-    [`GET ${ws}/spaces/2/integrations`]: {
-      body: { integrations: [{ id: 7, display_name: 'Drive', kind: 'files', status: 'active' }] },
-    },
+    [`GET ${ws}/spaces/2/integrations`]: { body: { integrations: [] } },
     [`GET ${ws}/spaces/4/integrations`]: { body: { integrations: [] } },
     [`GET ${mine}/docs?limit=1000`]: { body: { docs: listed } },
-    [`GET ${ws}/files/7/items?folder=root`]: { body: { items: [], next: '' } },
   })
-  render(<FilesPage workspace={1} />)
-  await screen.findByText('notes.md')
-  fireEvent.click(screen.getByRole('button', { name: 'attachments' }))
-  await screen.findByRole('button', { name: '2026-12-07' })
-  const panelOf = (name: string) =>
-    document.getElementById(screen.getByRole('tab', { name }).getAttribute('aria-controls') ?? '')
-  expect(panelOf('My files')?.contains(screen.getByRole('button', { name: '2026-12-07' }))).toBe(true)
-  fireEvent.click(screen.getByRole('tab', { name: 'Drive' }))
-  await screen.findByText('No files found')
-  expect(panelOf('Drive')?.contains(screen.getByText('No files found'))).toBe(true)
-  fireEvent.click(screen.getByRole('tab', { name: 'My files' }))
-  expect(screen.getByRole('button', { name: '2026-12-07' })).toBeTruthy()
+  render(<FilesPage workspace={1} item="folder:attachments" />)
+  expect(await screen.findByRole('button', { name: '2026-12-07' })).toBeTruthy()
 })
