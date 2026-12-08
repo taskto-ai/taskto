@@ -21,7 +21,7 @@ func ReadCollected(r io.Reader, lim FileLimits, fn func(CollectedFile, io.Reader
 	var total int64
 	for {
 		hdr, err := tr.Next()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return CollectReport{}, ErrIncompleteCollect
 		}
 		if err != nil {
