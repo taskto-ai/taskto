@@ -24,11 +24,11 @@ const (
 	readFlags     = os.O_RDONLY | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
 )
 
-func linkCount(info fs.FileInfo) uint64 {
+func hardLinked(info fs.FileInfo) bool {
 	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		return uint64(st.Nlink)
+		return st.Nlink > 1
 	}
-	return 1
+	return false
 }
 
 const racyMargin = 2 * time.Second
@@ -210,8 +210,8 @@ func filesRemove(home *os.Root, conversation int64) error {
 }
 
 func filesPut(files *os.Root, stdin io.Reader, lim FileLimits, stdout io.Writer) error {
-	in := bufio.NewReaderSize(stdin, 64<<10)
-	line, err := readLine(in, maxRemovalLine)
+	in := bufio.NewReaderSize(stdin, maxRemovalLine)
+	line, err := in.ReadSlice('\n')
 	if err != nil {
 		return filesErr("files_invalid", "reading the removals: %v", err)
 	}
@@ -234,7 +234,7 @@ func filesPut(files *os.Root, stdin io.Reader, lim FileLimits, stdout io.Writer)
 	var total int64
 	for {
 		hdr, err := tr.Next()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
@@ -396,17 +396,21 @@ func readNames(dir *os.Root, limit int) ([]fs.DirEntry, error) {
 	return all, nil
 }
 
+func (c *collector) unreadable(prefix string) error {
+	if prefix == "" {
+		return filesErr("files_missing", "the working folder can't be read")
+	}
+	c.skipTree(strings.TrimSuffix(prefix, "/"), SkipUnreadable)
+	return nil
+}
+
 func (c *collector) walk(dir *os.Root, prefix string) error {
 	entries, err := readNames(dir, c.lim.Files*4)
 	if errors.Is(err, errTruncated) {
 		return err
 	}
-	if err != nil && prefix == "" {
-		return filesErr("files_missing", "the working folder can't be read")
-	}
 	if err != nil {
-		c.skipTree(strings.TrimSuffix(prefix, "/"), SkipUnreadable)
-		return nil
+		return c.unreadable(prefix)
 	}
 	for _, e := range entries {
 		name, rel := e.Name(), prefix+e.Name()
@@ -451,7 +455,7 @@ func (c *collector) subdir(dir *os.Root, name, rel string) error {
 
 func (c *collector) file(dir *os.Root, name, rel string, info fs.FileInfo) error {
 	c.seen[rel] = true
-	if linkCount(info) > 1 {
+	if hardLinked(info) {
 		c.skip(rel, SkipHardLinked)
 		return nil
 	}
@@ -474,7 +478,7 @@ func (c *collector) file(dir *os.Root, name, rel string, info fs.FileInfo) error
 	}
 	defer f.Close()
 	opened, err := f.Stat()
-	if err != nil || !os.SameFile(info, opened) || !opened.Mode().IsRegular() || linkCount(opened) > 1 {
+	if err != nil || !os.SameFile(info, opened) || !opened.Mode().IsRegular() || hardLinked(opened) {
 		c.skip(rel, SkipNotRegular)
 		return nil
 	}

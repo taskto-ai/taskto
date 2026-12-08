@@ -250,11 +250,11 @@ func chdirHeld() error {
 	return f.Chdir()
 }
 
-func readLine(r io.Reader, limit int) ([]byte, error) {
+func readLine(f *os.File, limit int) ([]byte, error) {
 	var line []byte
 	b := make([]byte, 1)
 	for len(line) < limit {
-		n, err := r.Read(b)
+		n, err := f.Read(b)
 		if n == 1 {
 			if b[0] == '\n' {
 				return line, nil
