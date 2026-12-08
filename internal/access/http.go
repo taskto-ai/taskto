@@ -19,6 +19,9 @@ func (c *Checker) Routes(mux *http.ServeMux) {
 	member := func(h http.HandlerFunc) http.Handler { return c.auth.RequireMember(h) }
 	admin := func(h http.HandlerFunc) http.Handler { return c.auth.RequireAdmin(h) }
 
+	mux.Handle("POST /api/workspaces/{workspace}/space-access-requests", member(c.handleRequestAccess))
+	mux.Handle("GET /api/workspaces/{workspace}/space-access-requests", admin(c.handleRequests))
+	mux.Handle("DELETE /api/workspaces/{workspace}/spaces/{space}/access-requests/{user}", admin(c.handleDismissRequest))
 	mux.Handle("GET /api/workspaces/{workspace}/spaces", auth.AcceptTokens(member(c.handleList)))
 	mux.Handle("POST /api/workspaces/{workspace}/spaces", admin(c.handleCreate))
 	mux.Handle("GET /api/workspaces/{workspace}/spaces/{space}", auth.AcceptTokens(member(c.handleGet)))

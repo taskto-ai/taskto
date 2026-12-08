@@ -498,6 +498,9 @@ test('admins create, rename and archive shared spaces, and manage who is in them
   let teamMembers: SpaceMember[] = [{ id: 2, email: 'alice@example.com', name: 'Alice', role: 'editor', added_at: '' }]
   const calls = fakeFetch({
     'GET /api/workspaces/1/spaces?all=true': () => ({ body: { spaces } }),
+    'GET /api/workspaces/1/space-access-requests': {
+      body: { requests: [{ space_id: 4, user_id: 3, name: 'Bob', email: 'bob@example.com', created_at: '' }] },
+    },
     'GET /api/workspaces/1/members': { body: { members: people } },
     'GET /api/workspaces/1/spaces/4/members': () => ({ body: { members: teamMembers } }),
     'GET /api/workspaces/1/spaces/6/members': { body: { members: [] } },
@@ -541,6 +544,10 @@ test('admins create, rename and archive shared spaces, and manage who is in them
   fireEvent.click(within(list).getByRole('button', { name: 'Manage Team' }))
   const panel = await screen.findByRole('dialog', { name: 'Team' })
   await within(panel).findByText('alice@example.com')
+  expect(within(list).getByText('Access requests')).toBeTruthy()
+  fireEvent.click(within(panel).getByRole('button', { name: 'Choose role' }))
+  expect((within(panel).getByLabelText('Add a member') as HTMLSelectElement).value).toBe('3')
+  expect((within(panel).getByLabelText('As') as HTMLSelectElement).value).toBe('viewer')
 
   fireEvent.change(within(panel).getByLabelText('Space role of Alice'), { target: { value: 'viewer' } })
   await waitFor(() =>

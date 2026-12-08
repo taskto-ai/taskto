@@ -1771,6 +1771,23 @@ Admin only. `{"role": "viewer"}`. `204`; `404` if the user isn't a member of the
 Admin only. Removes the member from the space; their access ends with their next request.
 `204`; `404` if the user isn't a member of the space.
 
+### `POST /api/workspaces/{workspace}/space-access-requests`
+
+Session and workspace membership required. Accepts `{"space_id": 7}`. A request can be
+recorded for an active shared space in the workspace when the caller has yet to join.
+The rate-limited, deduplicated operation answers `204` without saying whether the request
+was recorded. It carries no document path or content and grants no access.
+
+### `GET /api/workspaces/{workspace}/space-access-requests`
+
+Admin only. Returns `{"requests": [...]}` with the requesting member’s ID, name, email,
+the space ID, and the time of each pending request. Adding a member to a space clears
+their pending request for it.
+
+### `DELETE /api/workspaces/{workspace}/spaces/{space}/access-requests/{user}`
+
+Admin only. Dismisses the pending request for that member and shared space. Returns `204`.
+
 ## Skills
 
 A **skill** is a named, described set of instructions that people teach the agent once and reuse
