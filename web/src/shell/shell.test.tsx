@@ -381,8 +381,9 @@ test('the sidebar and the workspace switcher change the page', async () => {
   await screen.findByRole('button', { name: 'Workspace: Team' })
 
   window.history.back()
-  await waitFor(() => expect(window.location.pathname).toBe('/w/1/knowledge'))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/knowledge/2%3Anotes%2Fplan.md'))
   await screen.findByRole('button', { name: 'Workspace: Home' })
+  await screen.findByRole('heading', { name: 'Plan' })
 })
 
 function Draft({ ask }: { ask: BeforeLeave }) {

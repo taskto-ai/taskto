@@ -50,7 +50,7 @@ export function DocView({
   canWrite: boolean
   admin: boolean
   editing: boolean
-  back: 'list' | 'results'
+  back: 'list' | 'results' | 'files'
   takeFocus: boolean
   onBack: () => void
   onOpen: (path: string) => void
@@ -140,7 +140,13 @@ export function DocView({
         <span className="kb-back" data-back={back}>
           <IconButton
             icon="back"
-            label={t(back === 'results' ? 'knowledge.doc.backToResults' : 'knowledge.doc.back')}
+            label={t(
+              back === 'results'
+                ? 'knowledge.doc.backToResults'
+                : back === 'files'
+                  ? 'knowledge.doc.backToFiles'
+                  : 'knowledge.doc.back',
+            )}
             onClick={() => (back === 'results' ? onBack() : ask(onBack))}
           />
         </span>

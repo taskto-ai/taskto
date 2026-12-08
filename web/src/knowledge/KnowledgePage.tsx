@@ -1,7 +1,16 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ws } from '../api'
+import { clearFilesReturn, filesFolderPath, filesReturn } from '../files/returnToFiles'
 import { useT } from '../i18n'
-import { parseDocumentItem, useBeforeLeave, usePlaceTitle } from '../router'
+import {
+  documentItem,
+  PlaceContext,
+  parseDocumentItem,
+  routePath,
+  useBeforeLeave,
+  useNavigate,
+  usePlaceTitle,
+} from '../router'
 import { SearchBox, type SearchQuery, SearchResults } from '../search/Search'
 import { spaceLabel, useSpaces } from '../spaces'
 import { Button } from '../ui/Button'
@@ -33,7 +42,14 @@ export function KnowledgePage({
   open?: string
 }) {
   const target = parseDocumentItem(link)
-  const { spaces, space, choose } = useSpaces(workspace, target?.space)
+  const { spaces, space: selected, choose } = useSpaces(workspace, target?.space)
+  const space = target?.path ? spaces.data?.find((s) => s.id === target.space) : selected
+  const unavailable = !!target?.path && !!spaces.data && !space
+  const navigate = useNavigate()
+  const place = useContext(PlaceContext)?.id ?? null
+  const [filesOrigin] = useState(() => ({ link, folder: filesReturn(place, link) }))
+  const filesFolder = filesOrigin.link === link ? filesOrigin.folder : null
+  useLayoutEffect(() => clearFilesReturn(place), [place])
   const base = space ? `${ws(workspace)}/spaces/${space.id}` : null
   const docs = useDocs(base)
   const [open, setOpen] = useState<{ path: string; editing?: boolean; fromTree?: boolean } | null>(
@@ -65,12 +81,32 @@ export function KnowledgePage({
   )
 
   const [reveal, setReveal] = useState<Reveal | null>(null)
-  const show = (path: string, editing = false, fromTree = false) => {
+  const previousLink = useRef(link)
+  const ownLink = useRef<string | null>(null)
+  const route = (spaceId: number, path: string) =>
+    routePath({ workspace, section: 'knowledge', item: documentItem(spaceId, path) })
+  const listRoute = routePath({ workspace, section: 'knowledge' })
+  useLayoutEffect(() => {
+    if (previousLink.current === link) return
+    previousLink.current = link
+    if (ownLink.current === link) {
+      ownLink.current = null
+      return
+    }
+    const addressed = parseDocumentItem(link)
+    if (addressed?.space !== undefined) choose(addressed.space)
+    setOpen(addressed?.path ? { path: addressed.path, fromTree: true } : null)
+  }, [link, choose])
+  const show = (path: string, editing = false, fromTree = false, spaceId = space?.id) => {
     setOpen({ path, editing, fromTree })
     if (!fromTree) setReveal({ path })
     setResultsInFront(false)
     setAdding(null)
     setDeleted(null)
+    if (spaceId !== undefined && link !== documentItem(spaceId, path)) {
+      ownLink.current = documentItem(spaceId, path)
+      navigate(route(spaceId, path), { replace: true })
+    }
   }
   const openDoc = (path: string, go: () => void) => {
     if (path !== now.current.path) return ask(go)
@@ -188,6 +224,7 @@ export function KnowledgePage({
                       setAdding(null)
                       setDeleted(null)
                       choose(id)
+                      navigate(listRoute)
                     })
                   }}
                 >
@@ -262,7 +299,7 @@ export function KnowledgePage({
                       opener.current = at instanceof HTMLElement && main.current?.contains(at) ? at : null
                       const go = () => {
                         if (r.space_id !== space?.id) choose(r.space_id)
-                        show(r.path)
+                        show(r.path, false, false, r.space_id)
                       }
                       if (r.space_id === space?.id) openDoc(r.path, go)
                       else ask(go)
@@ -275,7 +312,12 @@ export function KnowledgePage({
                 </Page>
               )}
               <Page width="reading" hidden={showResults && !asking}>
-                {base && space && open ? (
+                {unavailable ? (
+                  <EmptyState
+                    title={t('knowledge.unavailable')}
+                    actions={<Button onClick={() => navigate(listRoute)}>{t('knowledge.backToDocuments')}</Button>}
+                  />
+                ) : base && space && open ? (
                   <DocView
                     key={`${base}/${open.path}`}
                     base={base}
@@ -288,11 +330,13 @@ export function KnowledgePage({
                     editing={open.editing ?? false}
                     takeFocus={!open.fromTree}
                     onEditing={setEditing}
-                    back={query ? 'results' : 'list'}
+                    back={query ? 'results' : filesFolder !== null ? 'files' : 'list'}
                     onBack={() => {
                       if (query) return setResultsInFront(true)
+                      if (filesFolder !== null) return navigate(filesFolderPath(workspace, filesFolder))
                       backFrom.current = open.path
                       setOpen(null)
+                      navigate(listRoute)
                     }}
                     onOpen={(path) => show(path)}
                     onChanged={docs.reload}
@@ -301,7 +345,10 @@ export function KnowledgePage({
                       docs.reload()
                       if (now.current.path === doc.path) {
                         ask(() => {
-                          if (now.current.base === base && now.current.path === doc.path) setOpen(null)
+                          if (now.current.base === base && now.current.path === doc.path) {
+                            setOpen(null)
+                            navigate(listRoute, { replace: true })
+                          }
                         }, 'deleted')
                       }
                       setDeleted({ base, path: doc.path, versioned: doc.versioned !== false })

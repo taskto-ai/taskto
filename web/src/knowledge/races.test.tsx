@@ -413,7 +413,7 @@ test('leaving the page asks through the browser, and a link of the app asks in t
 
   fireEvent.click(screen.getByRole('link', { name: 'Boards' }))
   expect(asked()).toBeTruthy()
-  expect(window.location.pathname).toBe('/')
+  expect(window.location.pathname).toBe('/w/1/knowledge/3%3Anotes%2Fplan.md')
   fireEvent.click(within(doc).getByRole('button', { name: 'Discard my changes' }))
   expect(window.location.pathname).toBe('/w/1/boards')
 })

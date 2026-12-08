@@ -3781,6 +3781,8 @@
       "publishHelp": "Create a separate link to a read-only snapshot. Its audience can include people outside this space, and later edits do not appear until you update it.",
       "publishAction": "Publish or manage snapshot…"
     },
+    "unavailable": "This document is unavailable.",
+    "backToDocuments": "Go to documents",
     "new": "New",
     "upload": "Upload",
     "noSpaces": "You have no spaces in this workspace.",
@@ -3850,6 +3852,7 @@
       "empty": "This document is empty.",
       "download": "Download",
       "backToResults": "Back to the results",
+      "backToFiles": "Back to files",
       "separator": "/",
       "publish": "Publish to a link…"
     },
