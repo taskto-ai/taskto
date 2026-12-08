@@ -10,7 +10,13 @@
 
   .server-setting {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name action"
+      "value value"
+      "editor editor"
+      "note note";
+    align-items: start;
     gap: var(--space-1) var(--space-4);
     min-inline-size: 0;
     padding: var(--space-3) var(--space-4);
@@ -22,8 +28,8 @@
   }
 
   .server-setting-name {
+    grid-area: name;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
     min-inline-size: 0;
   }
@@ -34,16 +40,44 @@
     overflow-wrap: anywhere;
   }
 
+  .server-setting-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    min-inline-size: 0;
+    color: var(--color-text-muted);
+    font: var(--type-small);
+  }
+
   .server-setting-key {
     font: var(--type-code);
     color: var(--color-text-muted);
     overflow-wrap: anywhere;
   }
 
+  .server-setting-source,
+  .server-setting-fact {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
   .server-setting-value {
+    grid-area: value;
     color: var(--color-text);
     min-inline-size: 0;
     overflow-wrap: anywhere;
+  }
+
+  .server-setting-action {
+    grid-area: action;
+    justify-self: end;
+  }
+
+  .server-setting-editor {
+    grid-area: editor;
+    min-inline-size: 0;
+    padding-block-start: var(--space-2);
   }
 
   .server-setting-text,
@@ -55,25 +89,8 @@
     color: var(--color-text-muted);
   }
 
-  .server-setting-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1) var(--space-3);
-    min-inline-size: 0;
-  }
-
-  .server-setting-source {
-    max-inline-size: 100%;
-    block-size: auto;
-    min-block-size: calc(var(--space-5) + var(--space-1) / 2);
-    padding-block: var(--space-1);
-    white-space: normal;
-    overflow-wrap: anywhere;
-    line-height: 1.25;
-  }
-
   .server-setting-note {
+    grid-area: note;
     min-inline-size: 0;
   }
 
@@ -256,11 +273,15 @@
 
   @media (min-width: 40.0625rem) {
     .server-setting {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(5.5rem, max-content);
+      grid-template-areas:
+        "name value action"
+        "editor editor editor"
+        "note note note";
     }
 
-    .server-setting-meta {
-      grid-column: 1 / -1;
+    .server-setting-value {
+      text-align: end;
     }
   }
 }

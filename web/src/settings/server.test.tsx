@@ -281,13 +281,17 @@ test('each row says where its value comes from, whether it can be changed here a
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   const meta = (name: string) => rowOf(name).querySelector('.server-setting-meta')?.textContent
-  expect(meta('smtp_host')).toBe("Set on the host with -smtp-hostCan't be changed hereTakes effect after a restart")
+  expect(meta('smtp_host')).toBe(
+    "smtp_hostSet on the host with -smtp-hostCan't be changed hereTakes effect after a restart",
+  )
   expect(meta('smtp_port')).toContain('Set on the host with TASKTO_SMTP_PORT')
   expect(meta('smtp_from')).toContain('Set on the host in the config file as smtp_from')
   expect(meta('smtp_username')).toBe(
-    'Saved on this screenEditTakes effect after a restartA saved change waits for a restart',
+    'smtp_usernameSaved on this screenTakes effect after a restartA saved change waits for a restart',
   )
-  expect(meta('public_url')).toBe("DefaultCan't be changed hereA saved value isn't used")
+  expect(within(rowOf('smtp_username')).getByRole('button', { name: 'Edit SMTP user' })).toBeTruthy()
+  expect(within(rowOf('smtp_host')).queryByRole('button')).toBeNull()
+  expect(meta('public_url')).toBe("public_urlDefaultCan't be changed hereA saved value isn't used")
 })
 
 test('the answer of the workspace that was left never shows under the one that was opened', async () => {
