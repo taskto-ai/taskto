@@ -543,13 +543,16 @@ test('closing the upload dialog leaves the upload going; only its Cancel stops i
   fireEvent.change(within(dialog).getByLabelText('File'), {
     target: { files: [new File([new Uint8Array([1, 2, 3])], 'logo.png')] },
   })
+  await waitFor(() =>
+    expect((within(dialog).getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(false),
+  )
   fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(calls.find((c) => c.method === 'PUT')?.signal?.aborted).toBe(false)
   release(undefined)
-  await waitFor(() => expect(calls.filter((c) => c.path === `${S}/docs?limit=1000`)).toHaveLength(2))
+  await waitFor(() => expect(calls.filter((c) => c.path === `${S}/docs?limit=1000`)).toHaveLength(3))
   expect(screen.queryByRole('article')).toBeNull()
 })
 

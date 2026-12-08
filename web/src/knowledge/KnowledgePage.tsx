@@ -126,6 +126,12 @@ export function KnowledgePage({
     ask(() => show(path, editing))
   }
 
+  const finishedAt = (path: string, id: number | undefined, editing = false) => {
+    if (!id || id === space?.id) return finished(path, editing)
+    setAdding(null)
+    ask(() => navigate(routePath({ workspace, section: 'knowledge', item: documentItem(id, path) })))
+  }
+
   const side = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLDivElement>(null)
   const backFrom = useRef<string | null>(null)
@@ -425,7 +431,8 @@ export function KnowledgePage({
             {base && adding === 'new' && (
               <NewDoc
                 base={base}
-                onCreated={(path) => finished(path, true)}
+                destination={space ? { workspace, space: space.id } : undefined}
+                onCreated={(path, id) => finishedAt(path, id, true)}
                 onChanged={() => listChanged(base)}
                 onCancel={() => setAdding(null)}
               />
@@ -433,7 +440,8 @@ export function KnowledgePage({
             {base && adding === 'upload' && (
               <Upload
                 base={base}
-                onDone={(path) => finished(path)}
+                destination={space ? { workspace, space: space.id } : undefined}
+                onDone={(path, id) => finishedAt(path, id)}
                 onChanged={() => listChanged(base)}
                 onCancel={() => setAdding(null)}
               />

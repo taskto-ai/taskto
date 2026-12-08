@@ -9,12 +9,9 @@ import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
-import { buildTree, type Folder } from './DocList'
+import { destinationFolders } from './DestinationPicker'
+import { buildTree } from './DocList'
 import { type Change, useDocs } from './docs'
-
-function folders(root: Folder): string[] {
-  return root.folders.flatMap((f) => [f.path, ...folders(f)])
-}
 
 export function CopyToTeam({
   workspace,
@@ -187,7 +184,7 @@ function Destination({
         >
           <option value="">{t('knowledge.copy.root')}</option>
           {docs.data &&
-            folders(buildTree(docs.data)).map((f) => (
+            destinationFolders(buildTree(docs.data)).map((f) => (
               <option key={f} value={f}>
                 {f}
               </option>

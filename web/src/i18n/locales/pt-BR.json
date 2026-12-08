@@ -4048,6 +4048,13 @@
       "lockInherited": "Privado pela pasta: escondido dos agentes",
       "note": "Os agentes podem usar estes arquivos. Os privados ficam escondidos deles."
     },
+    "destination": {
+      "space": "Espaço de destino",
+      "private": "Privado",
+      "team": "Equipe",
+      "privateScope": "Somente você pode acessar arquivos no seu espaço privado.",
+      "teamScope": "Membros deste espaço de equipe podem acessar seus arquivos."
+    },
     "copy": {
       "title": "Copiar para espaço da equipe",
       "noSpaces": "Não há espaços de equipe nos quais você possa escrever.",
