@@ -60,6 +60,8 @@ func Roots() []Root {
 		root[access.Space]("Space"),
 		root[access.AppAccess]("AppAccess"),
 		root[knowledge.Entry]("DocEntry"),
+		root[knowledge.CopyRequest]("CopyRequest"),
+		root[knowledge.Result]("DocResult"),
 		root[knowledge.DocReply]("Doc"),
 		root[knowledge.Removed]("RemovedVersions"),
 		root[knowledge.RemovalPreview]("RemovalPreview"),

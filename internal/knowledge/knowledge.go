@@ -394,7 +394,11 @@ func (s *Store) PutIf(_ context.Context, sp access.Space, name string, content [
 	if !IsMarkdown(name) {
 		return Result{}, fmt.Errorf("%w: a guarded change is for a Markdown document", ErrInvalid)
 	}
-	return s.putIf(sp, name, int64(len(content)), base, by, message, guard, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
+	var barrier func() (func(), error)
+	if guard != nil {
+		barrier = func() (func(), error) { return nil, guard() }
+	}
+	return s.putIf(sp, name, int64(len(content)), base, by, message, barrier, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
 		return r.storeBlob(content)
 	})
 }
@@ -429,6 +433,14 @@ func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src i
 // The guard runs after the input has been read and before any file is committed.
 // It must not acquire a lock that another writer holds while waiting for this space.
 func (s *Store) PutFileIf(ctx context.Context, sp access.Space, name string, src io.Reader, base string, by Author, message string, guard func() error) (Result, error) {
+	var barrier func() (func(), error)
+	if guard != nil {
+		barrier = func() (func(), error) { return nil, guard() }
+	}
+	return s.putFileGuarded(ctx, sp, name, src, base, by, message, barrier)
+}
+
+func (s *Store) putFileGuarded(ctx context.Context, sp access.Space, name string, src io.Reader, base string, by Author, message string, guard func() (func(), error)) (Result, error) {
 	if err := s.checkWrite(sp, name, nil, by, message); err != nil {
 		return Result{}, err
 	}
@@ -481,7 +493,7 @@ func (s *Store) putUnversioned(sp access.Space, name string, sg *staged, base st
 	return s.putUnversionedIf(sp, name, sg, base, by, message, nil)
 }
 
-func (s *Store) putUnversionedIf(sp access.Space, name string, sg *staged, base string, by Author, message string, guard func() error) (Result, error) {
+func (s *Store) putUnversionedIf(sp access.Space, name string, sg *staged, base string, by Author, message string, guard func() (func(), error)) (Result, error) {
 	return s.putCore(sp, name, maxPointerSize, false, base, by, message, guard, func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
 		r.collect = true
 		if !r.hasObject(sg.ptr.oid) {
@@ -518,18 +530,13 @@ func (s *Store) put(sp access.Space, name string, adding int64, base string, by 
 	return s.putIf(sp, name, adding, base, by, message, nil, store)
 }
 
-func (s *Store) putIf(sp access.Space, name string, adding int64, base string, by Author, message string, guard func() error, store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
+func (s *Store) putIf(sp access.Space, name string, adding int64, base string, by Author, message string, guard func() (func(), error), store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
 	return s.putCore(sp, name, adding, true, base, by, message, guard, store)
 }
 
-func (s *Store) putCore(sp access.Space, name string, adding int64, quotaFirst bool, base string, by Author, message string, guard func() error, store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
+func (s *Store) putCore(sp access.Space, name string, adding int64, quotaFirst bool, base string, by Author, message string, guard func() (func(), error), store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
 	var res Result
 	err := s.writeQ(sp, adding, quotaFirst, true, func(r *repo) error {
-		if guard != nil {
-			if err := guard(); err != nil {
-				return err
-			}
-		}
 		head, err := r.head()
 		if err != nil {
 			return err
@@ -563,6 +570,15 @@ func (s *Store) putCore(sp access.Space, name string, adding int64, quotaFirst b
 		if rewrite {
 			if err := r.planRewrite(rewritePlan{after: head.Hash.String(), paths: []string{name}}); err != nil {
 				return err
+			}
+		}
+		if guard != nil {
+			release, err := guard()
+			if err != nil {
+				return err
+			}
+			if release != nil {
+				defer release()
 			}
 		}
 		commit, err := r.change(head, []edit{{name: name, hash: blob}}, by, orDefault(message, verb+" "+name))

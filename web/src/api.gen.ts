@@ -892,6 +892,12 @@ export type ConversationsPerson = {
   name: string
 }
 
+export type CopyRequest = {
+  source_space: number
+  source_path: string
+  destination_path: string
+}
+
 export type DeletionReply = {
   purge_at: string
 }
@@ -956,6 +962,11 @@ export type DocEntry = {
   version: string
   size: number
   versioned: boolean
+}
+
+export type DocResult = {
+  commit: string
+  doc?: DocEntry
 }
 
 export type EffectTarget = {

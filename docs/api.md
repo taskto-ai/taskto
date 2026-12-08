@@ -2323,6 +2323,22 @@ large one. `base_version`
 and `message` go in the query (`?base_version=…&message=…`), and any other parameter is
 `400`. Markdown sent this way must be UTF-8, as in JSON. The answers are the same.
 
+### `POST /api/workspaces/{workspace}/spaces/{space}/copy`
+
+Copies a current file from the caller's own private space into this shared space. The
+caller needs write access to the destination, and both spaces must belong to the same
+workspace. This route requires a session.
+
+```json
+{"source_space": 12, "source_path": "notes/plan.md", "destination_path": "plans/plan.md"}
+```
+
+Returns `201` with the commit and destination document, as for a document write. The
+source remains unchanged. The copy uses the snapshot captured during the request; a
+later source rename or deletion does not cancel it. The destination must not already
+exist (`409`); normal file validation, size and storage quotas apply. Folders and
+whiteboards cannot be copied. Access is checked again before the destination commit.
+
 ### `PATCH /api/workspaces/{workspace}/spaces/{space}/docs/{path}`
 
 Moves or renames a document or a folder, with everything in it:
