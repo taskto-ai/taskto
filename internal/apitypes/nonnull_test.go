@@ -11,7 +11,6 @@ var kept = map[string]struct {
 	file  string
 	tests []string
 }{
-	"taskto.ai/taskto/internal/docpins":   {"server/docpins_test.go", []string{"TestDocumentPinsRespectAccessAndIdentity"}},
 	"taskto.ai/taskto/internal/access":    {"access/nonnull_test.go", []string{"TestAppAccessRolesAreNeverNil"}},
 	"taskto.ai/taskto/internal/knowledge": {"knowledge/recent_test.go", []string{"TestRecentDocuments"}},
 	"taskto.ai/taskto/internal/auth":      {"auth/nonnull_test.go", []string{"TestMeWorkspacesAreNeverNil"}},
@@ -27,6 +26,7 @@ var kept = map[string]struct {
 	},
 	"taskto.ai/taskto/internal/nodes":       {"nodes/nonnull_test.go", []string{"TestNodeListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/doccomments": {"server/doccomments_test.go", []string{"TestDocumentCommentListsAreNeverNil"}},
+	"taskto.ai/taskto/internal/docpins":     {"server/docpins_test.go", []string{"TestDocumentPinsRespectAccessAndIdentity"}},
 	"taskto.ai/taskto/internal/desk": {
 		"desk/nonnull_test.go", []string{"TestDeskListsAreNeverNil"},
 	},
