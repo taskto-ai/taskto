@@ -100,6 +100,8 @@ export type Contract = [
   Is<Check<Gen.AppDataSourceApprovalList, Api.DataSourceApprovalList>>,
   Is<Check<Gen.Skill, Api.Skill>>,
   Is<Check<Gen.SkillList, Api.SkillList>>,
+  Is<Check<Gen.AgentPrivateMark, Api.AgentPrivateMark>>,
+  Is<Check<Gen.AgentPrivateMarkList, Api.AgentPrivateMarkList>>,
   Is<Check<Gen.Routine, Api.Routine, 'notify' | 'last_run.state'>>,
   Is<Check<Gen.RoutineRun, Api.RoutineRun, 'state'>>,
   Is<Check<Gen.RoutineList, Api.RoutineList, 'routines[].notify' | 'routines[].last_run.state'>>,
