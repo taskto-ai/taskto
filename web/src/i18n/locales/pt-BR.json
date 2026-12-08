@@ -1902,7 +1902,8 @@
       "connections": "Conexões",
       "computers": "Computadores",
       "server": "Configurações do servidor",
-      "status": "Atualizações e backups"
+      "status": "Atualizações e backups",
+      "export": "Exportar o espaço de trabalho"
     },
     "general": {
       "language": "Idioma padrão",
@@ -3124,7 +3125,8 @@
       "providers": "Os endpoints de modelos que as conversas podem usar.",
       "search": "Como a busca encontra documentos e quais espaços consentem com a busca semântica.",
       "integrations": "Contas em provedores de pagamento que os apps podem usar.",
-      "computers": "Pareie o seu computador para o agente trabalhar nele, com os seus arquivos e os seus logins de CLI."
+      "computers": "Pareie o seu computador para o agente trabalhar nele, com os seus arquivos e os seus logins de CLI.",
+      "sharedCliAccounts": "Chaves de API compartilhadas que os membros do espaço de trabalho podem usar no Claude Code, Codex e Grok Build, e como cada membro pode usá-las."
     },
     "skills": {
       "title": "Habilidades",

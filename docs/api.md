@@ -1692,8 +1692,8 @@ once on the server; `409 export_running`, `429 export_rate_limited`).
 Each export that is started is a `workspace_export_started` event on the [audit log](audit.md),
 with the admin as actor, the workspace as target and the number of spaces as its only detail.
 
-**The web app**: an admin's "Your data" tab in Settings has a second section, "Export the
-workspace", that says what is and isn't in it, with a button that posts and goes to the address.
+**The web app**: Workspace admin → Workspace export ("Export the workspace") says what is and
+isn't in it, with a button that posts and goes to the address.
 
 ## Spaces
 

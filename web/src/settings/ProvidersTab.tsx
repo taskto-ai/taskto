@@ -26,10 +26,12 @@ import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Textarea } from '../ui/Textarea'
+import type { Scope } from './areas'
 import { ModelChooser } from './ModelChooser'
 import { Alert, Loading, Section, SettingsTab, useAction, useRefocus } from './parts'
 
-export function ProvidersTab({ workspace, admin }: { workspace: number; admin: boolean }) {
+export function ProvidersTab({ workspace, scope }: { workspace: number; scope: Scope }) {
+  const admin = scope === 'workspace'
   const t = useT()
   return (
     <SettingsTab title={t('settings.tabs.providers')} help={t('settings.help.providers')}>
@@ -39,12 +41,14 @@ export function ProvidersTab({ workspace, admin }: { workspace: number; admin: b
         editable={admin}
         intro={admin ? t('settings.providers.workspaceIntroAdmin') : t('settings.providers.workspaceIntro')}
       />
-      <Accounts
-        title={t('settings.providers.ownTitle')}
-        base="/api/me/providers"
-        editable
-        intro={t('settings.providers.ownIntro')}
-      />
+      {!admin && (
+        <Accounts
+          title={t('settings.providers.ownTitle')}
+          base="/api/me/providers"
+          editable
+          intro={t('settings.providers.ownIntro')}
+        />
+      )}
     </SettingsTab>
   )
 }

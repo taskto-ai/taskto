@@ -1122,7 +1122,7 @@ adds the key to its requests.
 
 The chat box's microphone sends speech to the server, which turns it into text
 ([dictation.md](dictation.md)). Every workspace uses the **local model** unless a
-workspace admin picks the hosted API (with a speech-to-text API key) in Settings → Dictation;
+workspace admin picks the hosted API (with a speech-to-text API key) in Workspace admin → Dictation;
 a key alone doesn't switch to it. The local model runs on this server, so speech never
 leaves it.
 
@@ -1153,7 +1153,7 @@ leaves it.
 - The download doesn't go through the provider egress policies. Those cover endpoints that
   people type in; this download only reaches the fixed URLs in the server's code.
 
-**An API key** is set per workspace (Settings → Dictation). Any endpoint that speaks
+**An API key** is set per workspace (Workspace admin → Dictation). Any endpoint that speaks
 OpenAI's `/audio/transcriptions` works, such as OpenAI, Groq or a self-hosted server. Calls
 to it follow the egress policy of workspaces' provider accounts
 ([above](#where-provider-accounts-may-connect)).
@@ -1178,7 +1178,7 @@ doesn't ship it. You can install it yourself:
   time. A clean environment isn't a sandbox: the program runs as the server's OS user and
   can read whatever the server can, `server.key` and the database included. Install only a
   program you trust, and keep `addons_dir` writable only by you.
-- Then a workspace admin chooses it in Settings → Dictation, after confirming the licence
+- Then a workspace admin chooses it in Workspace admin → Dictation, after confirming the licence
   notice.
 
 A sketch of the program with Voz's Node SDK and `onnxruntime-node`, both installed next to

@@ -74,7 +74,7 @@ const quiet = {
 }
 
 test('a demoted admin whose change is refused on the search tab loses its controls and the admin-only tabs', async () => {
-  window.history.replaceState(null, '', '/w/1/settings/search')
+  window.history.replaceState(null, '', '/w/1/admin/search')
   const calls = fakeFetch({
     ...quiet,
     'GET /api/workspaces/1/search/settings': { body: { embeddings: null, documents: 3, pending: 0 } },
@@ -86,7 +86,7 @@ test('a demoted admin whose change is refused on the search tab loses its contro
   })
   render(<Holder first={asAdmin} />)
   const form = await screen.findByRole('form', { name: 'Embeddings model' })
-  const nav = screen.getByRole('navigation', { name: 'Settings' })
+  expect(screen.getByRole('navigation', { name: 'Workspace admin' })).toBeTruthy()
   const sections = screen.getByRole('navigation', { name: 'Sections' })
   expect(within(sections).getByRole('link', { name: 'Workspace admin' })).toBeTruthy()
   expect(reads(calls)).toHaveLength(0)
@@ -96,6 +96,8 @@ test('a demoted admin whose change is refused on the search tab loses its contro
 
   await waitFor(() => expect(screen.queryByRole('form', { name: 'Embeddings model' })).toBeNull())
   expect(within(sections).queryByRole('link', { name: 'Workspace admin' })).toBeNull()
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/search'))
+  const nav = await screen.findByRole('navigation', { name: 'Settings' })
   expect(within(nav).getByRole('link', { name: 'Search' })).toBeTruthy()
   expect(reads(calls)).toHaveLength(1)
 })

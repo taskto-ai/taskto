@@ -6,6 +6,7 @@ import type { CliAccount, Me, ProviderAccount, Space, SpaceMember, Workspace } f
 import { type Call, fakeFetch } from '../test/fakes'
 import { answer, chooseFromMenu } from '../test/ui'
 import { resetToasts } from '../ui/Toast'
+import type { Area } from './areas'
 import { SettingsPage } from './SettingsPage'
 
 const me: Me = {
@@ -121,6 +122,7 @@ interface Case {
   name: string
   me?: Me
   workspace: Workspace
+  area?: Area
   tab: string
   routes: Parameters<typeof fakeFetch>[0]
   ask: () => Promise<void>
@@ -240,6 +242,7 @@ const CASES: Case[] = [
   {
     name: 'removing a shared CLI account',
     workspace: admin,
+    area: 'admin',
     tab: 'cli-accounts',
     routes: cliTab,
     ask: async () => {
@@ -404,7 +407,7 @@ afterEach(() => {
 describe.each(CASES)('$name', (c) => {
   test('Cancel sends nothing', async () => {
     const calls = fakeFetch(c.routes)
-    render(<SettingsPage me={c.me ?? me} workspace={c.workspace} tab={c.tab} />)
+    render(<SettingsPage me={c.me ?? me} workspace={c.workspace} area={c.area} tab={c.tab} />)
     await c.ask()
     await screen.findByRole('alertdialog')
     await answer('Cancel')
@@ -415,7 +418,7 @@ describe.each(CASES)('$name', (c) => {
 
   test('Escape sends nothing', async () => {
     const calls = fakeFetch(c.routes)
-    render(<SettingsPage me={c.me ?? me} workspace={c.workspace} tab={c.tab} />)
+    render(<SettingsPage me={c.me ?? me} workspace={c.workspace} area={c.area} tab={c.tab} />)
     await c.ask()
     const dialog = await screen.findByRole('alertdialog')
     fireEvent.keyDown(dialog, { key: 'Escape' })
@@ -427,7 +430,7 @@ describe.each(CASES)('$name', (c) => {
 
   test('the named action sends exactly its request, once', async () => {
     const calls = fakeFetch(c.routes)
-    render(<SettingsPage me={c.me ?? me} workspace={c.workspace} tab={c.tab} />)
+    render(<SettingsPage me={c.me ?? me} workspace={c.workspace} area={c.area} tab={c.tab} />)
     await c.ask()
     await answer(c.confirm)
     await waitFor(() => expect(matching(calls, c)).toHaveLength(1))
@@ -437,7 +440,7 @@ describe.each(CASES)('$name', (c) => {
 
   test('cancelled once, then confirmed: only the confirmed one is sent', async () => {
     const calls = fakeFetch(c.routes)
-    render(<SettingsPage me={c.me ?? me} workspace={c.workspace} tab={c.tab} />)
+    render(<SettingsPage me={c.me ?? me} workspace={c.workspace} area={c.area} tab={c.tab} />)
     await c.ask()
     await answer('Cancel')
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())

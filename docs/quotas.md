@@ -93,10 +93,10 @@ after Lower and save; Cancel sends nothing, and a higher value is saved with no 
 
 ## Seeing usage
 
-Settings → Storage. Admins see the workspace's total against its quota and every space,
+Workspace admin → Storage: the workspace's total against its quota and every space,
 the biggest first: the shared ones, and each member's private space under its owner's name,
-split into documents, files and photos, with a bar against the private quota. A member sees
-their own private space only. The routes are in [api.md](api.md#storage-usage); a member
+split into documents, files and photos, with a bar against the private quota. Settings → Storage
+shows everyone, admins too, their own private space only. The routes are in [api.md](api.md#storage-usage); a member
 never reads another's usage, and an admin reads only their own workspace's.
 
 ## How the figures are kept

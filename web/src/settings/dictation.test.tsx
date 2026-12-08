@@ -69,7 +69,7 @@ test('an admin sets an API key, which is never shown back', async () => {
     'GET /api/workspaces/1/dictation': { body: status() },
     'PATCH /api/workspaces/1/dictation': { body: status() },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="dictation" />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="dictation" />)
   expect(await screen.findByText(/Dictation uses the local model, Parakeet v3/)).toBeTruthy()
   expect(screen.getByText(/downloading, 40%/)).toBeTruthy()
 
@@ -91,7 +91,7 @@ test('an add-on needs its notice read and confirmed first', async () => {
     'GET /api/workspaces/1/dictation': { body: status() },
     'PATCH /api/workspaces/1/dictation': { body: status() },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="dictation" />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="dictation" />)
   fireEvent.change(await screen.findByLabelText('Engine'), { target: { value: 'desertant-voz' } })
   expect(screen.getByRole('note', { name: 'Voz notice' }).textContent).toContain('every time the model loads')
   expect(screen.getByRole('link', { name: 'Desert Ant Labs Source-Available License 1.1' }).getAttribute('href')).toBe(
@@ -131,7 +131,7 @@ test('an admin removes the API key', async () => {
     'GET /api/workspaces/1/dictation': { body: set },
     'PATCH /api/workspaces/1/dictation': { body: status() },
   })
-  render(<SettingsPage me={me} workspace={admin} tab="dictation" />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="dictation" />)
   expect((await screen.findByLabelText('API key')).getAttribute('placeholder')).toBe('set: type to replace it')
   fireEvent.click(screen.getByRole('button', { name: 'Remove the API key' }))
   await waitFor(() => expect(patches(calls)).toEqual([{ api: { api_key: null } }]))
@@ -148,7 +148,7 @@ test('the local model is the default engine, and a key alone never picks the API
   const keyed = status()
   keyed.settings.api.api_key = 'set'
   fakeFetch({ 'GET /api/workspaces/1/dictation': { body: keyed } })
-  render(<SettingsPage me={me} workspace={admin} tab="dictation" />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="dictation" />)
   const engine = (await screen.findByLabelText('Engine')) as HTMLSelectElement
   expect(engine.value).toBe('local')
   expect([...engine.options].map((o) => o.value)).toEqual(['local', 'api', 'desertant-voz'])
@@ -159,7 +159,7 @@ test('the local model is the default engine, and a key alone never picks the API
 test('where the operator turned the local model off, it is still listed, and only as the current choice', async () => {
   const off = status({ engine: '', local: null })
   fakeFetch({ 'GET /api/workspaces/1/dictation': { body: off } })
-  render(<SettingsPage me={me} workspace={admin} tab="dictation" />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="dictation" />)
   const engine = (await screen.findByLabelText('Engine')) as HTMLSelectElement
   expect(engine.value).toBe('local')
   expect(engine.options[0].textContent).toBe('The local model (off on this server)')
@@ -169,7 +169,7 @@ test('where the operator turned the local model off, it is still listed, and onl
   const onAPI = status({ engine: 'api', local: null })
   onAPI.settings.engine = 'api'
   fakeFetch({ 'GET /api/workspaces/1/dictation': { body: onAPI } })
-  render(<SettingsPage me={me} workspace={admin} tab="dictation" />)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="dictation" />)
   const again = (await screen.findByLabelText('Engine')) as HTMLSelectElement
   expect(again.value).toBe('api')
   expect(again.options[0].disabled).toBe(true)

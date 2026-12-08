@@ -28,6 +28,7 @@ import type { IconName } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import type { Scope } from './areas'
 import { accountPlace, eligibleComputers, type Place, PlaceStatus, placeNodeId, RunsOn, SERVER_PLACE } from './CliPlace'
 import { OpenCodeCard, OpenCodeKeyForm } from './OpenCodeAccount'
 import { Alert, CopyField, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
@@ -52,15 +53,29 @@ const STATE_LABEL: Record<CliAccount['state'], Key> = {
 
 export function CliAccountsTab({
   workspace,
-  admin = false,
+  scope = 'mine',
   user,
   computers = false,
 }: {
   workspace?: number
-  admin?: boolean
+  scope?: Scope
   user?: number
   computers?: boolean
 } = {}) {
+  if (scope === 'workspace' && workspace !== undefined) return <WorkspaceCliAccounts workspace={workspace} />
+  return <MyCliAccounts workspace={workspace} user={user} computers={computers} />
+}
+
+function WorkspaceCliAccounts({ workspace }: { workspace: number }) {
+  const t = useT()
+  return (
+    <SettingsTab title={t('settings.tabs.cliAccounts')} help={t('settings.help.sharedCliAccounts')}>
+      <SharedCliAccountsPanel workspace={workspace} admin />
+    </SettingsTab>
+  )
+}
+
+function MyCliAccounts({ workspace, user, computers }: { workspace?: number; user?: number; computers: boolean }) {
   const list = useLoad(() => api<CliAccounts>(CLI_ACCOUNTS), [])
   const nodes = useLoad(
     () =>
@@ -110,7 +125,7 @@ export function CliAccountsTab({
           ))}
       </Section>
       {list.data?.enabled && <SwitchingPanel workspace={workspace} />}
-      {workspace !== undefined && <SharedCliAccountsPanel workspace={workspace} admin={admin} />}
+      {workspace !== undefined && <SharedCliAccountsPanel workspace={workspace} admin={false} />}
     </SettingsTab>
   )
 }

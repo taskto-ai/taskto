@@ -20,17 +20,25 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
+import type { Scope } from './areas'
 import { Alert, day, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
-export function SearchTab({ workspace, admin }: { workspace: number; admin: boolean }) {
+export function SearchTab({ workspace, scope }: { workspace: number; scope: Scope }) {
+  const admin = scope === 'workspace'
   const base = ws(workspace)
   const settings = useLoad(() => api<SearchSettings>(`${base}/search/settings`), [base])
   const accounts = useLoad(
     () => api<{ providers: ProviderAccount[] }>(`${base}/providers`).then((r) => r.providers),
     [base],
   )
-  const spaces = useLoad(() => api<{ spaces: Space[] }>(`${base}/spaces`).then((r) => r.spaces), [base])
-  const members = useLoad(() => api<{ members: Member[] }>(`${base}/members`).then((r) => r.members), [base])
+  const spaces = useLoad(
+    () => (admin ? Promise.resolve([]) : api<{ spaces: Space[] }>(`${base}/spaces`).then((r) => r.spaces)),
+    [base, admin],
+  )
+  const members = useLoad(
+    () => (admin ? Promise.resolve([]) : api<{ members: Member[] }>(`${base}/members`).then((r) => r.members)),
+    [base, admin],
+  )
   const [round, setRound] = useState(0)
   const t = useT()
 
@@ -69,19 +77,21 @@ export function SearchTab({ workspace, admin }: { workspace: number; admin: bool
         )}
       </Section>
 
-      <Section title={t('settings.search.yourSpaces')} help={t('settings.search.spacesIntro')}>
-        <Alert error={spaces.error} />
-        {!spaces.data && !spaces.error && <Loading />}
-        {spaces.data?.map((s) => (
-          <SpaceConsent
-            key={`${s.id}/${round}`}
-            url={`${base}/spaces/${s.id}/search/embedding`}
-            space={s}
-            accounts={accounts.data}
-            members={members.data}
-          />
-        ))}
-      </Section>
+      {!admin && (
+        <Section title={t('settings.search.yourSpaces')} help={t('settings.search.spacesIntro')}>
+          <Alert error={spaces.error} />
+          {!spaces.data && !spaces.error && <Loading />}
+          {spaces.data?.map((s) => (
+            <SpaceConsent
+              key={`${s.id}/${round}`}
+              url={`${base}/spaces/${s.id}/search/embedding`}
+              space={s}
+              accounts={accounts.data}
+              members={members.data}
+            />
+          ))}
+        </Section>
+      )}
     </SettingsTab>
   )
 }

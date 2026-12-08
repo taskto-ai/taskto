@@ -116,12 +116,14 @@ test('people manage what they own: a member their own and the spaces they write,
   unmount()
 
   world()
-  render(<SettingsPage me={me} workspace={admin} tab="skills" />)
-  await loaded()
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="skills" />)
+  await screen.findByText('Title of house-style')
   expect(
     within(list('Skills of Workspace skills')).getByRole('button', { name: 'Edit Title of house-style' }),
   ).toBeTruthy()
-  expect(screen.getAllByRole('button', { name: /^New skill/ })).toHaveLength(3)
+  expect(screen.getAllByRole('button', { name: /^New skill/ })).toHaveLength(1)
+  expect(screen.queryByText('Title of closing')).toBeNull()
+  expect(screen.queryByText('Title of team-way')).toBeNull()
 })
 
 test('a skill is read, not edited, by those who may only use it', async () => {
@@ -470,4 +472,35 @@ test('a switch or removal refused because the space can no longer be written rea
     expect(screen.queryByRole('button', { name: 'Remove Title of team-way' })).toBeNull()
     vi.unstubAllGlobals()
   }
+})
+
+const GALLERY = {
+  'GET /api/workspaces/1/skill-gallery': {
+    body: { skills: [{ id: 'tidy', title: 'Tidy notes', description: 'Keeps notes short', version: '1' }] },
+  },
+  'POST /api/workspaces/1/skill-gallery/tidy/install': { status: 201, body: {} },
+}
+
+test('the gallery in Settings installs for the person or a space they write, never for the workspace', async () => {
+  const calls = world(GALLERY)
+  render(<SettingsPage me={me} workspace={admin} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Browse the gallery' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Skill gallery' })
+  const target = within(dialog).getByLabelText('Install to') as HTMLSelectElement
+  expect([...target.options].map((o) => o.textContent)).toEqual(['Me', 'Team'])
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Install' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ scope: 'user' }]))
+})
+
+test('the gallery in Workspace admin installs for the workspace, with no other place and no read of the spaces', async () => {
+  const calls = world(GALLERY)
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Browse the gallery' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Skill gallery' })
+  expect(within(dialog).queryByLabelText('Install to')).toBeNull()
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Install' }))
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ scope: 'workspace' }]),
+  )
+  expect(calls.some((c) => c.path === '/api/workspaces/1/spaces')).toBe(false)
 })
