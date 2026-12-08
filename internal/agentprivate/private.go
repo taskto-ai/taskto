@@ -178,7 +178,7 @@ func (s *Service) Set(ctx context.Context, sp access.Space, user int64, path str
 		if !created || cur.Kind != access.Shared {
 			return nil
 		}
-		return record(ctx, tx, cur, user, audit.AgentPrivateSet, path, mark.Folder)
+		return record(ctx, tx, cur, user, audit.AgentPrivateSet, mark.Folder)
 	})
 	return mark, created, err
 }
@@ -197,14 +197,14 @@ func (s *Service) Clear(ctx context.Context, sp access.Space, user int64, path s
 		if cur.Kind != access.Shared {
 			return nil
 		}
-		return record(ctx, tx, cur, user, audit.AgentPrivateCleared, path, folder)
+		return record(ctx, tx, cur, user, audit.AgentPrivateCleared, folder)
 	})
 }
 
-func record(ctx context.Context, tx *sql.Tx, sp access.Space, user int64, action, path string, folder bool) error {
+func record(ctx context.Context, tx *sql.Tx, sp access.Space, user int64, action string, folder bool) error {
 	return audit.Record(ctx, tx, audit.Event{
 		Workspace: sp.WorkspaceID, Actor: user, Action: action, TargetType: audit.TargetSpace, Target: sp.ID,
-		Details: audit.Details{"space_id": sp.ID, "path": path, "folder": folder},
+		Details: audit.Details{"space_id": sp.ID, "folder": folder},
 	})
 }
 

@@ -4,9 +4,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
 type kind struct {
@@ -75,9 +72,6 @@ var (
 		}
 		return nil, fmt.Errorf("a %T isn't a whole number", v)
 	}}
-	docPath = typed("document path", func(s string) bool {
-		return len(s) >= 1 && len(s) <= 1024 && utf8.ValidString(s) && !strings.ContainsFunc(s, unicode.IsControl)
-	})
 	skillName   = matching("skill name", skillNameRe, 40)
 	tag         = matching("tag", tagRe, 35)
 	ssoProvider = matching("provider id", ssoProviderRe, 32)
@@ -252,7 +246,6 @@ var schemas = map[string]map[string]kind{
 
 var agentPrivateDetails = map[string]kind{
 	"space_id": number,
-	"path":     docPath,
 	"folder":   boolean,
 }
 

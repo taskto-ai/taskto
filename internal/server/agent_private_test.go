@@ -58,7 +58,7 @@ func TestAnyMemberMarksAPathPrivateInASharedSpaceAndItIsAudited(t *testing.T) {
 		t.Fatalf("%d set events after a repeated mark", n)
 	}
 	row := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'agent_private_set' AND workspace_id = ? AND actor_id = ?
-		AND target_type = 'space' AND target_id = ? AND json_extract(details, '$.path') = 'pay'
+		AND target_type = 'space' AND target_id = ? AND json_extract(details, '$.path') IS NULL
 		AND json_extract(details, '$.folder') = 1 AND json_extract(details, '$.space_id') = ?`, s.one, s.bob.id, s.team, s.team)
 	if row != 1 {
 		t.Fatal("the set event doesn't say who, where and what")
