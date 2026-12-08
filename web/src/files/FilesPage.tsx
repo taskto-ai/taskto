@@ -4,7 +4,7 @@ import type { FileItem, FileList } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useMounted } from '../mounted'
 import { Link, routePath, useNavigate } from '../router'
-import { steps } from '../session'
+import { sessionUser, steps } from '../session'
 import { useSpaces } from '../spaces'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -21,7 +21,8 @@ import './Files.css'
 
 type FolderPart = { id: string; name: string }
 
-const folderStoragePrefix = 'taskto:files:folders:'
+const folderStorageKey = (workspace: number, source: number, id: string) =>
+  `taskto:files:folders:${sessionUser()}:${workspace}:${source}:${id}`
 
 function sourcePath(workspace: number, id: number, folders: FolderPart[] = []) {
   const json = JSON.stringify(folders)
@@ -33,18 +34,25 @@ function sourcePath(workspace: number, id: number, folders: FolderPart[] = []) {
     : ''
   const path = routePath({ workspace, section: 'files', item: `source:${id}${encoded ? `:${encoded}` : ''}` })
   if (new TextEncoder().encode(path).length <= 512) return path
-  const key = crypto.randomUUID()
-  sessionStorage.setItem(folderStoragePrefix + key, json)
-  return routePath({ workspace, section: 'files', item: `source:${id}:saved-${key}` })
+  try {
+    const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('')
+    sessionStorage.setItem(folderStorageKey(workspace, id, key), json)
+    return routePath({ workspace, section: 'files', item: `source:${id}:saved-${key}` })
+  } catch {
+    return undefined
+  }
 }
 
-function sourceRoute(item?: string): { id: number; folders: FolderPart[] } | null {
+function sourceRoute(workspace: number, item?: string): { id: number; folders: FolderPart[] } | null {
   const match = /^source:(\d+)(?::([A-Za-z0-9_-]+))?$/.exec(item ?? '')
   if (!match) return null
   try {
+    const id = Number(match[1])
     const value = match[2]
     const json = value?.startsWith('saved-')
-      ? sessionStorage.getItem(folderStoragePrefix + value.slice(6))
+      ? sessionStorage.getItem(folderStorageKey(workspace, id, value.slice(6)))
       : value
         ? new TextDecoder('utf-8', { fatal: true }).decode(
             Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0)),
@@ -57,7 +65,7 @@ function sourceRoute(item?: string): { id: number; folders: FolderPart[] } | nul
       !folders.every((part) => part && typeof part.id === 'string' && typeof part.name === 'string')
     )
       return null
-    return { id: Number(match[1]), folders }
+    return { id, folders }
   } catch {
     return null
   }
@@ -67,7 +75,7 @@ export function FilesPage({ workspace, item }: { workspace: number; item?: strin
   const t = useT()
   const { sources, error } = useFileSources(workspace)
   const { spaces } = useSpaces(workspace)
-  const selected = sourceRoute(item)
+  const selected = sourceRoute(workspace, item)
   const source = selected && sources?.find((s) => s.id === selected.id)
   const mine = item === 'mine' || item?.startsWith('folder:')
   return (
@@ -165,11 +173,18 @@ function Browser({
   const f = useFormat()
   const base = `${ws(workspace)}/files/${integration}/items`
   const navigate = useNavigate()
+  const [localFolders, setLocalFolders] = useState<FolderPart[] | null>(null)
+  const currentFolders = localFolders ?? routeFolders
   const folders = [
     { id: microsoft ? '' : 'root', name: t(microsoft ? 'files.microsoft.root' : 'files.root') },
-    ...routeFolders,
+    ...currentFolders,
   ]
-  const setFolders = (next: FolderPart[]) => navigate(sourcePath(workspace, integration, next.slice(1)))
+  const setFolders = (next: FolderPart[]) => {
+    const parts = next.slice(1)
+    const path = sourcePath(workspace, integration, parts)
+    setLocalFolders(path ? null : parts)
+    if (path) navigate(path)
+  }
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState<{ token: string } | null>(null)
@@ -178,7 +193,7 @@ function Browser({
   const [error, setError] = useState<unknown>(null)
   const [selected, setSelected] = useState<FileItem | null>(null)
   const folder = folders[folders.length - 1].id
-  const scope = microsoft ? routeFolders.find((part) => part.id.startsWith('drive:'))?.id : undefined
+  const scope = microsoft ? currentFolders.find((part) => part.id.startsWith('drive:'))?.id : undefined
   useEffect(() => {
     const controller = new AbortController()
     setError(null)

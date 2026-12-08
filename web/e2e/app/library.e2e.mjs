@@ -55,4 +55,19 @@ scenario('deep provider folders stay browsable and browser Back restores the pre
   await page.getByRole('button', { name: 'Nested folder', exact: true }).waitFor()
   await page.reload()
   await page.getByRole('button', { name: 'Nested folder', exact: true }).waitFor()
+
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('taskto:files:folders:')) throw new DOMException('Storage is unavailable', 'SecurityError')
+      return setItem.call(this, key, value)
+    }
+  })
+  await page.goto('/w/1/files')
+  await page.getByRole('link', { name: 'Drive' }).click()
+  await page.getByRole('button', { name: longName, exact: true }).click()
+  await page.getByRole('button', { name: 'Nested folder', exact: true }).click()
+  await page.getByRole('button', { name: 'Deep document', exact: true }).waitFor()
+  await page.getByRole('navigation', { name: 'Folders' }).getByRole('button', { name: longName }).click()
+  await page.getByRole('button', { name: 'Nested folder', exact: true }).waitFor()
 })
