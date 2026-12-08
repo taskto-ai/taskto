@@ -2287,15 +2287,18 @@ commits. Deleted documents and folders are omitted.
 
 `GET /api/workspaces/{workspace}/spaces/{space}/document-pins` lists pinned current files
 as `{"docs": [...]}` in path order, for readers of a shared space. Writers add or remove
-one with `PUT` or `DELETE` to the same route and `?path=<encoded path>`; both return
-`204`. The path must name an existing current file. Pins survive edits, but a delete or
-move ends the pin even if a file is later created at the same path. Private spaces do not
-have team pins.
+one with `PUT` or `DELETE` to the same route with `path` and the `identity` returned by
+the current document read. Both return `204`. A missing file returns `404`, and an
+identity from a previous file at that path returns `409`. Pins survive edits. A delete
+or move ends the pin even if a file is later created at the same path. Private spaces
+do not have team pins.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/docs/{path}`
 
 A document with its content: `content` (text) for Markdown, `content_base64` for other
-files, neither for an unversioned file.
+files, neither for an unversioned file. A current document in a shared space also
+includes an opaque `identity` for pin operations. It stays the same through edits and
+changes when the file is replaced after a delete or move.
 
 ```json
 {"path": "notes/plan.md", "version": "…", "size": 7, "versioned": true, "content": "# Plan\n"}

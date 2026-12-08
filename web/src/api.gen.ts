@@ -949,6 +949,7 @@ export type Doc = {
   versioned: boolean
   content?: string
   content_base64?: string
+  identity?: string
 }
 
 export type DocEntry = {

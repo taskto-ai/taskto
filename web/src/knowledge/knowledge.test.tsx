@@ -1656,11 +1656,12 @@ test('shared landing offers browse and retry when recent documents cannot load',
   expect(await screen.findByText('Could not load recent documents')).toBeTruthy()
 })
 
-test('team pins appear above recent documents and writers can pin an open document', async () => {
+test('team pins appear above recent documents and writers can unpin the open document by identity', async () => {
   const calls = kb('write', {
     [`GET ${S}/document-pins`]: { body: { docs: [plan] } },
     [`GET ${S}/recent-documents`]: { body: { docs: [] } },
-    [`DELETE ${S}/document-pins?path=notes%2Fplan.md`]: { status: 204 },
+    [`GET ${S}/docs/notes/plan.md`]: { body: { ...plan, content: '# Plan', identity: 'current-plan' } },
+    [`DELETE ${S}/document-pins?path=notes%2Fplan.md&identity=current-plan`]: { status: 204 },
   })
   render(<KnowledgePage workspace={1} />)
   const pinned = await screen.findByRole('region', { name: 'Pinned documents' })
@@ -1674,5 +1675,11 @@ test('team pins appear above recent documents and writers can pin an open docume
   const doc = await screen.findByRole('article', { name: 'notes/plan.md' })
   fireEvent.click(within(doc).getByRole('button', { name: 'More actions' }))
   fireEvent.click(await within(doc).findByRole('menuitem', { name: 'Unpin from space' }))
-  await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path.includes('document-pins'))).toBe(true))
+  await waitFor(() =>
+    expect(
+      calls.some(
+        (c) => c.method === 'DELETE' && c.path === `${S}/document-pins?path=notes%2Fplan.md&identity=current-plan`,
+      ),
+    ).toBe(true),
+  )
 })

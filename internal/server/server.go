@@ -251,7 +251,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if kb != nil {
 		kb.SetAudit(sqlDB)
 		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
-		docpins.New(sqlDB, spaces, kb).Routes(mux)
+		pins := docpins.New(sqlDB, spaces, kb)
+		kb.SetDocumentIdentity(pins.Identity)
+		pins.Routes(mux)
 	}
 	if kb != nil && opts.Auth.Key != nil {
 		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService)

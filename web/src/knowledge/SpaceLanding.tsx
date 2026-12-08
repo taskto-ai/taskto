@@ -1,5 +1,5 @@
-import { api, type Doc } from '../api'
-import type { DocumentPinList } from '../api.gen'
+import { api } from '../api'
+import type { DocumentPinList, RecentDocumentList } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
@@ -8,8 +8,6 @@ import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import { useLoadingStatus } from './loading'
-
-type RecentDoc = Doc & { time: string }
 
 export function SpaceLanding({
   base,
@@ -25,7 +23,7 @@ export function SpaceLanding({
   const t = useT()
   const format = useFormat()
   const pins = useLoad(() => api<DocumentPinList>(`${base}/document-pins`), [base])
-  const recent = useLoad(() => api<{ docs: RecentDoc[] }>(`${base}/recent-documents`), [base])
+  const recent = useLoad(() => api<RecentDocumentList>(`${base}/recent-documents`), [base])
   useLoadingStatus(!!recent.loading && !recent.data)
   return (
     <div className="kb-landing">

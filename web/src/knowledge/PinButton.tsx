@@ -3,7 +3,7 @@ import { api, errorText } from '../api'
 import type { DocumentPinList } from '../api.gen'
 import { useLoad } from '../load'
 
-export function usePin(base: string, path: string, enabled: boolean) {
+export function usePin(base: string, path: string, identity: string | undefined, enabled: boolean) {
   const pins = useLoad(
     () => (enabled ? api<DocumentPinList>(`${base}/document-pins`) : Promise.resolve({ docs: [] })),
     [base, enabled],
@@ -12,10 +12,12 @@ export function usePin(base: string, path: string, enabled: boolean) {
   const [busy, setBusy] = useState(false)
   const pinned = pins.data?.docs.some((doc) => doc.path === path) ?? false
   async function toggle() {
+    if (!identity) return
     setBusy(true)
     setError(null)
     try {
-      await api(`${base}/document-pins?path=${encodeURIComponent(path)}`, { method: pinned ? 'DELETE' : 'PUT' })
+      const query = new URLSearchParams({ path, identity })
+      await api(`${base}/document-pins?${query}`, { method: pinned ? 'DELETE' : 'PUT' })
       pins.reload()
     } catch (e) {
       setError(errorText(e))
@@ -26,8 +28,11 @@ export function usePin(base: string, path: string, enabled: boolean) {
   return {
     pinned,
     toggle,
-    disabled: !pins.data || busy || pins.loading,
+    disabled: !identity || !pins.data || busy || pins.loading,
     error: error || pins.error,
-    retry: pins.reload,
+    retry: () => {
+      setError(null)
+      pins.reload()
+    },
   }
 }

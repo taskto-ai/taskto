@@ -2,11 +2,13 @@ package docpins
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
-	"encoding/json"
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/knowledge"
@@ -25,7 +27,21 @@ func New(db *sql.DB, spaces *access.Checker, docs *knowledge.Store) *Service {
 	return &Service{db, spaces, docs}
 }
 
-const boundary = `COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'document_removals'), 0)`
+func lastRemoval(ctx context.Context, q access.Querier, sp access.Space, path string) (int64, error) {
+	var seq int64
+	err := q.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM document_removals
+		WHERE space_id = ? AND space_generation = ? AND path = ?`, sp.ID, sp.Generation, path).Scan(&seq)
+	return seq, err
+}
+
+func documentIdentity(sp access.Space, path string, seq int64) string {
+	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%d:%d:%d:%s", sp.ID, sp.Generation, seq, path)))
+}
+
+func (s *Service) Identity(ctx context.Context, sp access.Space, path string) (string, error) {
+	seq, err := lastRemoval(ctx, s.db, sp, path)
+	return documentIdentity(sp, path, seq), err
+}
 
 func (s *Service) check(ctx context.Context, tx *sql.Tx, actor int64, sp access.Space, write bool) error {
 	cur, err := s.spaces.CheckTx(ctx, tx, actor, sp.ID)
@@ -72,8 +88,12 @@ func (s *Service) change(w http.ResponseWriter, r *http.Request) {
 		respond(w, r, nil, knowledge.ErrNotFound)
 		return
 	}
-	var seq int64
-	err := s.db.QueryRowContext(ctx, `SELECT `+boundary).Scan(&seq)
+	identity := r.URL.Query().Get("identity")
+	if len(identity) != sha256.Size*2 {
+		respond(w, r, nil, knowledge.ErrInvalid)
+		return
+	}
+	seq, err := lastRemoval(ctx, s.db, sp, path)
 	if err != nil {
 		respond(w, r, nil, err)
 		return
@@ -83,20 +103,23 @@ func (s *Service) change(w http.ResponseWriter, r *http.Request) {
 		respond(w, r, nil, err)
 		return
 	}
+	if identity != documentIdentity(sp, path, seq) {
+		respond(w, r, nil, knowledge.ErrConflict)
+		return
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		respond(w, r, nil, err)
 		return
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if err = s.check(ctx, tx, actor, sp, true); err != nil {
 		respond(w, r, nil, err)
 		return
 	}
-	var removed bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM document_removals WHERE space_id=? AND space_generation=? AND path=? AND id>?)`, sp.ID, sp.Generation, path, seq).Scan(&removed)
-	if err == nil && removed {
-		err = knowledge.ErrNotFound
+	current, err := lastRemoval(ctx, tx, sp, path)
+	if err == nil && current != seq {
+		err = knowledge.ErrConflict
 	}
 	if err != nil {
 		respond(w, r, nil, err)
@@ -165,7 +188,7 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) {
 		respond(w, r, nil, err)
 		return
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if err = s.check(ctx, tx, actor, sp, false); err != nil {
 		respond(w, r, nil, err)
 		return

@@ -150,6 +150,7 @@ export function KnowledgePage({
     const item = [...(side.current?.querySelectorAll<HTMLElement>('[data-path]') ?? [])].find(
       (el) => el.dataset.path === path,
     )
+    const treeVisible = side.current && getComputedStyle(side.current).display !== 'none'
     const results = query && showResults
     const to =
       notice?.querySelector<HTMLElement>('button') ??
@@ -160,7 +161,8 @@ export function KnowledgePage({
           : main.current?.querySelector<HTMLElement>('[data-results-title]')
         : null) ??
       (open ? main.current?.querySelector<HTMLElement>('article h2') : null) ??
-      item ??
+      (treeVisible ? item : null) ??
+      main.current?.querySelector<HTMLElement>('[data-landing-title]') ??
       side.current?.querySelector<HTMLElement>('h1')
     to?.focus()
   }, [open, query, deleted, showResults])

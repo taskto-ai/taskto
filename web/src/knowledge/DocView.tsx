@@ -59,7 +59,7 @@ export function DocView({
 }) {
   const url = `${base}/docs/${encodePath(path)}`
   const doc = useDoc(url)
-  const pin = usePin(base, path, shared && canWrite)
+  const pin = usePin(base, path, doc.data?.identity, shared && canWrite)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')
   const [asking, setAsking] = useState<'move' | 'delete' | 'publish' | null>(null)
   const text = doc.data?.content
@@ -222,7 +222,13 @@ export function DocView({
           tone="danger"
           title={t('knowledge.landing.pinError')}
           action={
-            <Button size="sm" onClick={pin.retry}>
+            <Button
+              size="sm"
+              onClick={() => {
+                doc.reload()
+                pin.retry()
+              }}
+            >
               {t('app.tryAgain')}
             </Button>
           }
