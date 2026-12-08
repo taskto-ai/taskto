@@ -2,8 +2,6 @@ package access
 
 import "context"
 
-// CopyBarrier serializes access changes through the short destination commit.
-// The caller must release it before invoking callbacks or other database writes.
 func (c *Checker) CopyBarrier(ctx context.Context, user int64, source, dest Space) (func(), error) {
 	tx, err := c.db.BeginTx(ctx, nil)
 	if err != nil {

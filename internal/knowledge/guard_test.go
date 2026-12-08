@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func TestPutFileIfGuardsAllStorageKindsAfterReading(t *testing.T) {
+func TestPutFileGuardedChecksAllStorageKindsAfterReading(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		data      []byte
@@ -24,11 +24,11 @@ func TestPutFileIfGuardsAllStorageKindsAfterReading(t *testing.T) {
 			sp := writable(1)
 			stop := errors.New("revoked")
 			reader := bytes.NewReader(tc.data)
-			_, err := s.PutFileIf(ctx, sp, tc.name, reader, "", alice, "", func() error {
+			_, err := s.putFileGuarded(ctx, sp, tc.name, reader, "", alice, "", func() (func(), error) {
 				if reader.Len() != 0 {
 					t.Fatal("guard ran before staging")
 				}
-				return stop
+				return nil, stop
 			})
 			if !errors.Is(err, stop) {
 				t.Fatalf("guard error = %v", err)
@@ -39,14 +39,15 @@ func TestPutFileIfGuardsAllStorageKindsAfterReading(t *testing.T) {
 			if got := objectsOnDisk(t, dir, sp); len(got) != 0 {
 				t.Fatalf("refused objects = %v", got)
 			}
-			res := must[Result](t)(s.PutFileIf(ctx, sp, tc.name, bytes.NewReader(tc.data), "", alice, "", func() error { return nil }))
+			allow := func() (func(), error) { return nil, nil }
+			res := must[Result](t)(s.putFileGuarded(ctx, sp, tc.name, bytes.NewReader(tc.data), "", alice, "", allow))
 			if res.Doc.Versioned != tc.versioned {
 				t.Fatalf("versioned = %v", res.Doc.Versioned)
 			}
 			if got := must[[]byte](t)(openBytes(t, s, sp, tc.name, "")); !bytes.Equal(got, tc.data) {
 				t.Fatalf("bytes = %q", got)
 			}
-			_, err = s.PutFileIf(ctx, sp, tc.name, bytes.NewReader([]byte("other")), "", alice, "", func() error { return nil })
+			_, err = s.putFileGuarded(ctx, sp, tc.name, bytes.NewReader([]byte("other")), "", alice, "", allow)
 			if !errors.Is(err, ErrConflict) {
 				t.Fatalf("collision = %v", err)
 			}

@@ -9,7 +9,6 @@ import (
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
-// CopyRequest identifies the current private file and its new shared path.
 type CopyRequest struct {
 	SourceSpace     int64  `json:"source_space"`
 	SourcePath      string `json:"source_path"`
