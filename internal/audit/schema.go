@@ -156,6 +156,9 @@ var schemas = map[string]map[string]kind{
 
 	DocumentVersionsRemoved: {"versions": number, "freed_bytes": number},
 
+	AgentPrivateSet:     agentPrivateDetails,
+	AgentPrivateCleared: agentPrivateDetails,
+
 	ConversationShared:       {"user_id": number, "role": conversationRoles},
 	ConversationShareChanged: {"user_id": number, "role": conversationRoles},
 	ConversationUnshared:     {"user_id": number},
@@ -239,6 +242,11 @@ var schemas = map[string]map[string]kind{
 	PublicationCreated:       publicationDetails,
 	PublicationUpdated:       publicationDetails,
 	PublicationRevoked:       publicationDetails,
+}
+
+var agentPrivateDetails = map[string]kind{
+	"space_id": number,
+	"folder":   boolean,
 }
 
 var publicationDetails = map[string]kind{

@@ -7,6 +7,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentbrowser"
+	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/boards"
@@ -145,6 +146,9 @@ func Roots() []Root {
 		root[browser.Location]("BrowserLocation"),
 		root[browser.RouteStatus]("BrowserRouteStatus"),
 		root[agentbrowser.Status]("BrowserStatus"),
+
+		root[agentprivate.Mark]("AgentPrivateMark"),
+		root[agentprivate.MarkList]("AgentPrivateMarkList"),
 
 		root[skills.Skill]("Skill"),
 		root[skills.SkillList]("SkillList"),
