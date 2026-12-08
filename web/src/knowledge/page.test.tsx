@@ -138,7 +138,7 @@ test('one primary action on the screen, and a document heading with at most thre
     within(bar)
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label') ?? b.textContent),
-  ).toEqual(['Back to the documents', 'Edit', 'History', 'More actions'])
+  ).toEqual(['Back to the documents', 'Edit', 'Comments', 'History', 'More actions'])
   fireEvent.click(within(bar).getByRole('button', { name: 'More actions' }))
   expect(
     within(bar)
