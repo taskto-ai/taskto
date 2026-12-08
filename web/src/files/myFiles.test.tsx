@@ -33,6 +33,7 @@ function setUp(routes: Parameters<typeof fakeFetch>[0] = {}, docs = listed) {
     [`GET ${ws}/spaces/2/integrations`]: { body: { integrations: [] } },
     [`GET ${ws}/spaces/4/integrations`]: { body: { integrations: [] } },
     [`GET ${mine}/docs?limit=1000`]: { body: { docs } },
+    [`GET ${mine}/agent-private`]: { body: { paths: [] } },
     ...routes,
   })
   render(<FilesPage workspace={1} />)
@@ -223,4 +224,88 @@ test('each source tab owns its panel, and going back to My files keeps the open 
   expect(panelOf('Drive')?.contains(screen.getByText('No files found'))).toBe(true)
   fireEvent.click(screen.getByRole('tab', { name: 'My files' }))
   expect(screen.getByRole('button', { name: '2026-12-07' })).toBeTruthy()
+})
+
+const mark = (path: string, folder = false) => ({ path, folder, created_at: '2026-12-07T10:00:00.000Z' })
+const markReads = (calls: { method: string; path: string }[]) =>
+  calls.filter((c) => c.method === 'GET' && c.path === `${mine}/agent-private`).length
+
+test('a file is marked private from its menu, with its path, and the marks are read again', async () => {
+  const calls = setUp({ [`POST ${mine}/agent-private`]: { status: 201, body: mark('notes.md') } })
+  await screen.findByText('notes.md')
+  expect(screen.getByText('Agents can use these files. Private ones are hidden from them.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for notes.md' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ path: 'notes.md', folder: false }))
+  await waitFor(() => expect(markReads(calls)).toBe(2))
+})
+
+test('a folder is marked private from its own menu, as a folder', async () => {
+  const calls = setUp({ [`POST ${mine}/agent-private`]: { status: 201, body: mark('attachments', true) } })
+  await screen.findByText('notes.md')
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for attachments' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ path: 'attachments', folder: true }),
+  )
+})
+
+test('a private file offers Not private, which clears its mark by its path', async () => {
+  const calls = setUp({
+    [`GET ${mine}/agent-private`]: { body: { paths: [mark('notes.md')] } },
+    [`DELETE ${mine}/agent-private/notes.md`]: { status: 204 },
+  })
+  await screen.findByText('notes.md')
+  expect(screen.getAllByRole('img', { name: 'Private: hidden from agents' })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for notes.md' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Not private' }))
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === `${mine}/agent-private/notes.md`)).toBe(true),
+  )
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})
+
+test('what is under a private folder shows the lock as inherited, and its menu cannot set a mark of its own', async () => {
+  const calls = setUp({ [`GET ${mine}/agent-private`]: { body: { paths: [mark('attachments', true)] } } })
+  await screen.findByText('notes.md')
+  expect(screen.getAllByRole('img', { name: 'Private: hidden from agents' })).toHaveLength(1)
+  expect(screen.queryByRole('img', { name: 'Private through its folder: hidden from agents' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'attachments' }))
+  fireEvent.click(await screen.findByRole('button', { name: '2026-12-07' }))
+  await screen.findByText('report.pdf')
+  expect(screen.getAllByRole('img', { name: 'Private through its folder: hidden from agents' })).toHaveLength(2)
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for report.pdf' }))
+  const item = await screen.findByRole('menuitem', { name: 'Private (its folder is)' })
+  expect(item.getAttribute('aria-disabled')).toBe('true')
+  fireEvent.click(item)
+  expect(calls.some((c) => c.method === 'POST' || c.method === 'DELETE')).toBe(false)
+})
+
+test('a file with no mark has no lock', async () => {
+  setUp({ [`GET ${mine}/agent-private`]: { body: { paths: [mark('other.md')] } } })
+  await screen.findByText('notes.md')
+  expect(screen.queryByRole('img', { name: /Private/ })).toBeNull()
+})
+
+test('a refused mark shows the translated error', async () => {
+  setUp({
+    [`POST ${mine}/agent-private`]: {
+      status: 409,
+      body: { code: 'agent_private_limit', error: 'limit', params: { max: 500 } },
+    },
+  })
+  await screen.findByText('notes.md')
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for notes.md' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  expect(await screen.findByText('A space can hide at most 500 files and folders from agents.')).toBeTruthy()
+})
+
+test('the marks are read again after a file is deleted', async () => {
+  const calls = setUp({ [`DELETE ${mine}/docs/shot.png`]: { body: { commit: 'c' } } })
+  await screen.findByText('shot.png')
+  expect(markReads(calls)).toBe(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for shot.png' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /delete/i }))
+  await waitFor(() => expect(markReads(calls)).toBe(2))
 })

@@ -3980,6 +3980,15 @@
       "count_one": "{count} documento",
       "count_other": "{count} documentos",
       "count_many": "{count} de documentos"
+    },
+    "private": {
+      "actions": "Ações para {name}",
+      "set": "Privado",
+      "clear": "Não privado",
+      "fromFolder": "Privado (a pasta é)",
+      "lock": "Privado: escondido dos agentes",
+      "lockInherited": "Privado pela pasta: escondido dos agentes",
+      "note": "Os agentes podem usar estes arquivos. Os privados ficam escondidos deles."
     }
   },
   "publish": {

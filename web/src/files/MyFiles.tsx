@@ -2,6 +2,7 @@ import { type DragEvent, type FormEvent, useContext, useId, useLayoutEffect, use
 import { ApiError, api, type Doc, errorText, type Space, ws } from '../api'
 import { cleanName, documentUrl, MAX_NAME_TRIES, numbered } from '../conversations/attachmentFiles'
 import { useFormat, useT } from '../i18n'
+import { PrivateLock, PrivateMenuItem, PrivateNotes, useAgentPrivate } from '../knowledge/agentPrivate'
 import { ConfirmDelete } from '../knowledge/Delete'
 import { buildTree, type Folder } from '../knowledge/DocList'
 import { encodePath, isImage, useDocs } from '../knowledge/docs'
@@ -53,6 +54,7 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
   const space = useMySpace(workspace)
   const base = space.data ? `${ws(workspace)}/spaces/${space.data.id}` : null
   const docs = useDocs(base)
+  const marks = useAgentPrivate(base, docs.data)
   const [folder, setFolder] = useState(initialFolder)
   useLayoutEffect(() => setFolder(initialFolder), [initialFolder])
   const [dialog, setDialog] = useState<Dialogs>(null)
@@ -186,6 +188,7 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
           />
         </div>
       </div>
+      <PrivateNotes marks={marks} />
       {uploading > 0 && <p role="status">{t('files.mine.uploading', { count: uploading })}</p>}
       {failures.length > 0 && (
         <Notice tone="danger" title={t('files.mine.uploadFailed')}>
@@ -222,7 +225,16 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
               title={sub.name}
               leading={<Icon name="folder" />}
               detail={t('files.mine.items', { count: sub.count })}
+              status={<PrivateLock state={marks.state(sub.path)} />}
               onOpen={() => openFolder(sub.path)}
+              actions={
+                <Menu>
+                  <MenuButton label={t('files.mine.actions', { name: sub.name })} indicator={null} />
+                  <MenuList>
+                    <PrivateMenuItem marks={marks} path={sub.path} folder />
+                  </MenuList>
+                </Menu>
+              }
             />
           ))}
           {here.files.map((doc) => {
@@ -241,6 +253,7 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
                   )
                 }
                 detail={f.bytes(doc.size)}
+                status={<PrivateLock state={marks.state(doc.path)} />}
                 actions={
                   <Menu>
                     <MenuButton label={t('files.mine.actions', { name })} indicator={null} />
@@ -259,6 +272,7 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
                       >
                         {t('knowledge.doc.download')}
                       </MenuItem>
+                      <PrivateMenuItem marks={marks} path={doc.path} folder={false} />
                       <MenuItem icon="edit" onSelect={() => setDialog({ kind: 'move', doc })}>
                         {t('files.mine.rename')}
                       </MenuItem>

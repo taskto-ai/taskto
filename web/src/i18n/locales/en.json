@@ -3947,6 +3947,15 @@
     "tree": {
       "count_one": "{count} document",
       "count_other": "{count} documents"
+    },
+    "private": {
+      "actions": "Actions for {name}",
+      "set": "Private",
+      "clear": "Not private",
+      "fromFolder": "Private (its folder is)",
+      "lock": "Private: hidden from agents",
+      "lockInherited": "Private through its folder: hidden from agents",
+      "note": "Agents can use these files. Private ones are hidden from them."
     }
   },
   "publish": {
