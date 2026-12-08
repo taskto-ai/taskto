@@ -32,7 +32,10 @@ func readXlsx(a *archive, s *sink, lim Limits) error {
 		if s.full {
 			break
 		}
-		if a.b.left <= 0 || a.b.ctx.Err() != nil {
+		if err := a.b.ctx.Err(); err != nil {
+			return err
+		}
+		if a.b.left <= 0 {
 			s.note("the size limit for reading this file")
 			break
 		}
@@ -50,6 +53,8 @@ func readXlsx(a *archive, s *sink, lim Limits) error {
 	}
 	if shared.missed {
 		s.note("some shared text was over the limit and is left out")
+	} else if shared.absent {
+		s.note("some shared text is missing from the file")
 	}
 	return nil
 }
@@ -81,6 +86,7 @@ func workbookSheets(a *archive) ([]sheetRef, string, error) {
 type sharedStrings struct {
 	items  []string
 	missed bool
+	absent bool
 }
 
 func (ss *sharedStrings) load(a *archive, name string, lim Limits) error {
@@ -106,7 +112,7 @@ func (ss *sharedStrings) load(a *archive, name string, lim Limits) error {
 
 func (ss *sharedStrings) get(i int) string {
 	if i < 0 || i >= len(ss.items) {
-		ss.missed = true
+		ss.absent = true
 		return ""
 	}
 	return ss.items[i]

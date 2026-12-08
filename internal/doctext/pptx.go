@@ -22,13 +22,20 @@ func readPptx(a *archive, s *sink) error {
 		if s.full {
 			break
 		}
-		if a.b.left <= 0 || a.b.ctx.Err() != nil {
+		if err := a.b.ctx.Err(); err != nil {
+			return err
+		}
+		if a.b.left <= 0 {
 			s.note("the size limit for reading this file")
 			break
 		}
 		s.reached = fmt.Sprintf("slide %d", i+1)
 		if !s.add(fmt.Sprintf("## Slide %d\n", i+1)) {
 			break
+		}
+		if !a.has(name) {
+			s.note(fmt.Sprintf("slide %d is missing from the file", i+1))
+			continue
 		}
 		if err := s.finish(readSlide(a, name, s)); err != nil {
 			return err
@@ -43,11 +50,13 @@ func slideParts(a *archive) ([]string, error) {
 		return nil, err
 	}
 	var slides []string
+	found := false
 	if a.has("ppt/presentation.xml") {
 		err = a.walk("ppt/presentation.xml", func(_ *walker, t xml.Token) (bool, error) {
 			if se, ok := t.(xml.StartElement); ok && se.Name.Local == "sldId" {
-				if r, ok := rels[relAttr(se, "id")]; ok && a.has(r.target) {
+				if r, ok := rels[relAttr(se, "id")]; ok {
 					slides = append(slides, r.target)
+					found = found || a.has(r.target)
 				}
 			}
 			return true, nil
@@ -56,7 +65,7 @@ func slideParts(a *archive) ([]string, error) {
 			return nil, err
 		}
 	}
-	if len(slides) > 0 {
+	if found {
 		return slides, nil
 	}
 	slides = a.names("ppt/slides/slide", ".xml")

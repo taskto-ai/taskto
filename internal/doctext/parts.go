@@ -20,6 +20,8 @@ func relAttr(se xml.StartElement, local string) string {
 	return ""
 }
 
+const maxRelationships = 8192
+
 type relationship struct{ target, kind string }
 
 func (a *archive) relationships(name string) (map[string]relationship, error) {
@@ -31,7 +33,7 @@ func (a *archive) relationships(name string) (map[string]relationship, error) {
 	err := a.walk(name, func(_ *walker, t xml.Token) (bool, error) {
 		if se, ok := t.(xml.StartElement); ok && se.Name.Local == "Relationship" {
 			target := attr(se, "Target")
-			if attr(se, "TargetMode") == "External" || target == "" {
+			if attr(se, "TargetMode") == "External" || target == "" || len(rels) >= maxRelationships {
 				return true, nil
 			}
 			if strings.HasPrefix(target, "/") {

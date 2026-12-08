@@ -527,3 +527,91 @@ func TestAnExactlyUsedTotalBudgetIsReportedNotSilent(t *testing.T) {
 		t.Fatalf("%q %v", res.Text, err)
 	}
 }
+
+func TestPptxSlideListedButMissingIsNamed(t *testing.T) {
+	data := pptxFile(t, []int{1, 2, 3}, map[int]string{
+		1: `<p:sp><p:txBody><a:p><a:r><a:t>one</a:t></a:r></a:p></p:txBody></p:sp>`,
+		3: `<p:sp><p:txBody><a:p><a:r><a:t>three</a:t></a:r></a:p></p:txBody></p:sp>`,
+	})
+	res := mustExtract(t, "deck.pptx", data)
+	if !strings.HasPrefix(res.Text, "## Slide 1\none\n## Slide 2\n## Slide 3\nthree\n") || !strings.Contains(res.Text, "slide 2 is missing from the file") {
+		t.Fatalf("got %q", res.Text)
+	}
+}
+
+func TestPptxWhoseListedSlidesAreAllMissingFallsBackToSlideNames(t *testing.T) {
+	data := build(t, str("ppt/presentation.xml", `<p:presentation xmlns:p="x" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>`),
+		str("ppt/_rels/presentation.xml.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x/slide" Target="slides/slide9.xml"/></Relationships>`),
+		str("ppt/slides/slide1.xml", `<p:sld xmlns:p="x" xmlns:a="y"><a:p><a:r><a:t>real</a:t></a:r></a:p></p:sld>`))
+	res := mustExtract(t, "deck.pptx", data)
+	if res.Text != "## Slide 1\nreal\n" {
+		t.Fatalf("got %q", res.Text)
+	}
+}
+
+func TestXlsxSharedTextMissingFromTheFileIsNotCalledOverTheLimit(t *testing.T) {
+	data := workbook(t, map[string]string{"S": sheetXML(`<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>5</v></c></row>`)}, []string{"S"}, `<si><t>only</t></si>`)
+	res := mustExtract(t, "s.xlsx", data)
+	if !strings.Contains(res.Text, "some shared text is missing from the file") || strings.Contains(res.Text, "over the limit") {
+		t.Fatalf("got %q", res.Text)
+	}
+}
+
+func TestRelationshipsStopAtTheirCap(t *testing.T) {
+	var rels strings.Builder
+	rels.WriteString(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
+	for i := 0; i < maxRelationships+500; i++ {
+		fmt.Fprintf(&rels, `<Relationship Id="r%d" Target="x"/>`, i)
+	}
+	rels.WriteString(`</Relationships>`)
+	data := build(t, str("ppt/_rels/presentation.xml.rels", rels.String()))
+	a, err := openArchive(context.Background(), bytes.NewReader(data), int64(len(data)), DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.relationships("ppt/_rels/presentation.xml.rels")
+	if err != nil || len(got) != maxRelationships {
+		t.Fatalf("len %d err %v", len(got), err)
+	}
+}
+
+type cancelOnCheck struct {
+	context.Context
+	left int
+}
+
+func (c *cancelOnCheck) Err() error {
+	if c.left <= 0 {
+		return context.Canceled
+	}
+	c.left--
+	return nil
+}
+
+func TestACancelAnywhereInAReadIsACancelNeverASizeLimit(t *testing.T) {
+	files := map[string][]byte{
+		"b.xlsx": workbook(t, map[string]string{
+			"A": sheetXML(`<row r="1"><c r="A1"><v>1</v></c></row>`),
+			"B": sheetXML(`<row r="1"><c r="A1"><v>2</v></c></row>`),
+		}, []string{"A", "B"}, ""),
+		"d.pptx": pptxFile(t, []int{1, 2}, map[int]string{
+			1: `<p:sp><p:txBody><a:p><a:r><a:t>one</a:t></a:r></a:p></p:txBody></p:sp>`,
+			2: `<p:sp><p:txBody><a:p><a:r><a:t>two</a:t></a:r></a:p></p:txBody></p:sp>`,
+		}),
+	}
+	for name, data := range files {
+		for n := 0; n < 400; n++ {
+			ctx := &cancelOnCheck{Context: context.Background(), left: n}
+			res, err := Extract(ctx, name, bytes.NewReader(data), int64(len(data)), DefaultLimits())
+			if err != nil {
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("%s after %d checks: err %v", name, n, err)
+				}
+				continue
+			}
+			if strings.Contains(res.Text, "size limit") {
+				t.Fatalf("%s after %d checks: a cancel was reported as the size limit: %q", name, n, res.Text)
+			}
+		}
+	}
+}
