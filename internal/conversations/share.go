@@ -53,6 +53,10 @@ func (s *Service) hasOtherPeople(ctx context.Context, id int64) (bool, error) {
 	return found, err
 }
 
+func (s *Service) OthersCanRead(ctx context.Context, id int64) (bool, error) {
+	return s.hasOtherPeople(ctx, id)
+}
+
 func (s *Service) toolsHeld(ctx context.Context, id int64) (bool, error) {
 	var found bool
 	err := s.db.QueryRowContext(ctx, `SELECT tools_held = 1 OR EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = c.id AND role = ?)

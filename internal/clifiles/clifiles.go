@@ -25,6 +25,10 @@ const (
 	CodeSaveFailed = "save_failed"
 	MyFiles        = "My files"
 	maxChanges     = 200
+	maxLeftOut     = 50
+	listPage       = knowledge.MaxListLimit
+	defaultMaxCopy = 3
+	removalBudget  = 4 << 20
 )
 
 type Worker interface {
@@ -47,15 +51,22 @@ type Knowledge interface {
 	MaxFileSize() int64
 }
 
+type Conversations interface {
+	OthersCanRead(ctx context.Context, conversation int64) (bool, error)
+}
+
 type Options struct {
-	DB        *sql.DB
-	Spaces    Spaces
-	Knowledge Knowledge
-	Worker    Worker
-	Account   func(ctx context.Context, user int64) (cliowner.Account, error)
-	Author    func(ctx context.Context, user int64) (knowledge.Author, error)
-	Limits    cliworker.FileLimits
-	Now       func() time.Time
+	DB            *sql.DB
+	Spaces        Spaces
+	Knowledge     Knowledge
+	Conversations Conversations
+	Worker        Worker
+	Account       func(ctx context.Context, user int64) (cliowner.Account, error)
+	Author        func(ctx context.Context, user int64) (knowledge.Author, error)
+	Limits        cliworker.FileLimits
+	MaxFolders    int
+	RemovalBudget int
+	Now           func() time.Time
 }
 
 type Turn struct {
@@ -74,6 +85,12 @@ type Service struct {
 func New(o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
+	}
+	if o.MaxFolders <= 0 {
+		o.MaxFolders = defaultMaxCopy
+	}
+	if o.RemovalBudget <= 0 {
+		o.RemovalBudget = removalBudget
 	}
 	if o.Limits == (cliworker.FileLimits{}) {
 		o.Limits = cliworker.DefaultFileLimits()

@@ -189,6 +189,14 @@ func (f *fakeWorker) paths(conversation int64) []string {
 	return slices.Sorted(keys(f.disk[conversation]))
 }
 
+type convs struct{ db *sql.DB }
+
+func (c convs) OthersCanRead(ctx context.Context, id int64) (bool, error) {
+	var found bool
+	err := c.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?)`, id).Scan(&found)
+	return found, err
+}
+
 type world struct {
 	t       *testing.T
 	db      *sql.DB
@@ -228,7 +236,7 @@ func newWorld(t *testing.T, tweak func(*clifiles.Options)) *world {
 	w.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor'), (?, ?, 'viewer'), (?, ?, 'editor')`, w.team, w.alice, w.reports, w.alice, w.reports, w.bob)
 	w.conv = w.conversation(w.alice)
 	opts := clifiles.Options{
-		DB: sqlDB, Spaces: w.checker, Knowledge: w.kb, Worker: w.fw,
+		DB: sqlDB, Spaces: w.checker, Knowledge: w.kb, Conversations: convs{sqlDB}, Worker: w.fw,
 		Account: func(_ context.Context, user int64) (cliowner.Account, error) {
 			return cliowner.Account{User: user, Identity: strings.Repeat("ab", 16)}, nil
 		},
@@ -336,6 +344,11 @@ func (w *world) seed(user, space int64, folder string) {
 	}
 }
 
+func (w *world) prepare() clifiles.Prepared {
+	w.t.Helper()
+	return w.svc.Prepare(bg, w.turn())
+}
+
 func (w *world) rowCount(conversation int64) int {
 	var n int
 	if err := w.db.QueryRow(`SELECT count(*) FROM cli_file_copies WHERE conversation_id = ?`, conversation).Scan(&n); err != nil {
@@ -353,4 +366,18 @@ func changeOf(t *testing.T, s cliworker.FilesSummary, path string) cliworker.Fil
 	}
 	t.Fatalf("no change for %s in %+v", path, s.Changes)
 	return cliworker.FilesChange{}
+}
+
+func (f *fakeWorker) read(conversation int64, path string) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	file, ok := f.disk[conversation][path]
+	if !ok {
+		return "", false
+	}
+	return file.body, true
+}
+
+func (w *world) private(user int64) int64 {
+	return w.insert(`SELECT id FROM spaces WHERE workspace_id = ? AND owner_id = ?`, w.ws, user)
 }
