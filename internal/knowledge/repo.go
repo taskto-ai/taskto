@@ -188,6 +188,26 @@ func (r *repo) entryAt(c *object.Commit, name string) (*object.TreeEntry, error)
 	if err != nil {
 		return nil, err
 	}
+	return r.entryIn(tree, name)
+}
+
+func (r *repo) lookup(root plumbing.Hash, name string) (*object.TreeEntry, error) {
+	if root.IsZero() {
+		return nil, nil
+	}
+	tree, err := object.GetTree(r.st, root)
+	if err != nil {
+		return nil, err
+	}
+	e, err := r.entryIn(tree, name)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	return e, err
+}
+
+func (r *repo) entryIn(tree *object.Tree, name string) (*object.TreeEntry, error) {
+	var err error
 	elems := strings.Split(name, "/")
 	for i, elem := range elems {
 		e := findEntry(tree.Entries, elem)
