@@ -134,7 +134,7 @@ func (s *Service) List(ctx context.Context, sp access.Space, user int64) (MarkLi
 	if err != nil {
 		return list, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err := s.member(ctx, tx, sp, user); err != nil {
 		return list, err
 	}
