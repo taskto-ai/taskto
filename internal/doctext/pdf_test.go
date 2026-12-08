@@ -126,6 +126,18 @@ func TestPDFStringsNamesAndNumbersAreParsed(t *testing.T) {
 	}
 }
 
+func TestPDFIntegersBeyondThirtyTwoBitsAreNotObjectNumbersOrGenerations(t *testing.T) {
+	l := &lexer{b: []byte("[4294967303 0 R 7 65536 R 7 65535 R]")}
+	o, err := l.object(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := o.([]any)
+	if len(n) != 5 || n[0] != 4294967303.0 || n[1] != 0 || n[2] != 7 || n[3] != 65536 || n[4] != pdfRef(7) {
+		t.Fatalf("%#v", n)
+	}
+}
+
 func TestPDFHostileStructuresAreRefusedNotFollowed(t *testing.T) {
 	f := newPDFFile(t)
 	f.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")

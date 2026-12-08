@@ -93,9 +93,9 @@ func (l *lexer) object(depth int) (any, error) {
 		l.i++
 		return nil, errPDFSyntax
 	}
-	if n, err := strconv.ParseInt(w, 10, 64); err == nil {
+	if n, err := strconv.ParseInt(w, 10, 32); err == nil {
 		if n >= 0 {
-			if _, ok := l.reference(); ok {
+			if l.reference() {
 				return pdfRef(n), nil
 			}
 		}
@@ -115,19 +115,19 @@ func (l *lexer) object(depth int) (any, error) {
 	return pdfOp(w), nil
 }
 
-func (l *lexer) reference() (int, bool) {
+func (l *lexer) reference() bool {
 	save := l.i
 	l.skipSpace()
 	w := l.word()
-	if g, err := strconv.ParseUint(w, 10, 32); err == nil {
+	if _, err := strconv.ParseUint(w, 10, 16); err == nil {
 		l.skipSpace()
 		if l.i < len(l.b) && l.b[l.i] == 'R' && (l.i+1 == len(l.b) || isSpace(l.b[l.i+1]) || isDelimiter(l.b[l.i+1])) {
 			l.i++
-			return int(g), true
+			return true
 		}
 	}
 	l.i = save
-	return 0, false
+	return false
 }
 
 func unescapeName(s string) string {
