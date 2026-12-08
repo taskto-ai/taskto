@@ -3164,6 +3164,10 @@ workspace's home as its target, and a push for it says the same. Notifications a
 - `card_mention`: someone else mentioned you in a comment on a card ([mentions](#mentions);
   `params.title`; target: the card). One per comment: a person who is both the assignee and
   mentioned in a comment is told of the mention only. No notification holds the comment's text;
+- `document_mention`: someone else mentioned you in a document thread or reply. One per comment
+  and current space member, stored with the comment; `params.title` is the document path and the
+  target is the document. A removed member or a removed or replaced document sees `changed`.
+  The notification stores references only, never the comment text. It can't be mailed;
 - `conversation_shared`: someone shared a conversation with you to read ([sharing](#sharing-a-conversation);
   `params.title`, `params.owner`; target: the conversation). Shown as `changed` once you can't
   read it any more. It can't be mailed;

@@ -78,6 +78,20 @@ func (r *reader) item(ctx context.Context, n stored) (Item, error) {
 
 func (r *reader) describe(ctx context.Context, n stored) (params map[string]string, target Target, ok bool, err error) {
 	switch n.kind {
+	case KindDocumentMention:
+		var path sql.NullString
+		var comment sql.NullInt64
+		sp, err := r.access.CheckWith(ctx, r.userID, n.ref.Space, `t.path, c.id`, `
+			LEFT JOIN document_threads t ON t.id = ? AND t.space_id = s.id AND t.workspace_id = s.workspace_id AND t.space_generation = s.generation
+			AND NOT EXISTS (SELECT 1 FROM document_removals d WHERE d.space_id = t.space_id AND d.space_generation = t.space_generation AND d.path = t.path AND d.id > t.removal_seq)
+			LEFT JOIN document_comments c ON c.id = ? AND c.thread_id = t.id`, []any{n.ref.Thread, n.ref.Comment}, &path, &comment)
+		if errors.Is(err, access.ErrNotFound) || err == nil && (sp.WorkspaceID != n.workspaceID || !path.Valid || !comment.Valid) {
+			return nil, Target{}, false, nil
+		}
+		if err != nil {
+			return nil, Target{}, false, err
+		}
+		return map[string]string{"title": path.String}, Target{Section: "knowledge", Item: strconv.FormatInt(sp.ID, 10) + ":" + path.String}, true, nil
 	case KindCardAssigned, KindCardComment, KindCardMention, KindCardDue, KindCardOverdue:
 		var title, due, col, boardArchived sql.NullString
 		var assignee sql.NullInt64
