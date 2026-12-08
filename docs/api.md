@@ -1771,6 +1771,23 @@ Admin only. `{"role": "viewer"}`. `204`; `404` if the user isn't a member of the
 Admin only. Removes the member from the space; their access ends with their next request.
 `204`; `404` if the user isn't a member of the space.
 
+### `POST /api/workspaces/{workspace}/space-access-requests`
+
+Session and workspace membership required. Accepts `{"space_id": 7}`. A request can be
+recorded for an active shared space in the workspace when the caller has yet to join.
+The rate-limited, deduplicated operation answers `204` without saying whether the request
+was recorded. It carries no document path or content and grants no access.
+
+### `GET /api/workspaces/{workspace}/space-access-requests`
+
+Admin only. Returns `{"requests": [...]}` with the requesting member’s ID, name, email,
+the space ID, and the time of each pending request. Adding a member to a space clears
+their pending request for it.
+
+### `DELETE /api/workspaces/{workspace}/spaces/{space}/access-requests/{user}`
+
+Admin only. Dismisses the pending request for that member and shared space. Returns `204`.
+
 ## Skills
 
 A **skill** is a named, described set of instructions that people teach the agent once and reuse
@@ -2364,6 +2381,22 @@ memory: how the web app uploads every file other than Markdown, and the way to s
 large one. `base_version`
 and `message` go in the query (`?base_version=…&message=…`), and any other parameter is
 `400`. Markdown sent this way must be UTF-8, as in JSON. The answers are the same.
+
+### `POST /api/workspaces/{workspace}/spaces/{space}/copy`
+
+Copies a current file from the caller's own private space into this shared space. The
+caller needs write access to the destination, and both spaces must belong to the same
+workspace. This route requires a session.
+
+```json
+{"source_space": 12, "source_path": "notes/plan.md", "destination_path": "plans/plan.md"}
+```
+
+Returns `201` with the commit and destination document, as for a document write. The
+source remains unchanged. The copy uses the snapshot captured during the request; a
+later source rename or deletion does not cancel it. The destination must not already
+exist (`409`); normal file validation, size and storage quotas apply. Folders and
+whiteboards cannot be copied. Access is checked again before the destination commit.
 
 ### `PATCH /api/workspaces/{workspace}/spaces/{space}/docs/{path}`
 
@@ -3211,6 +3244,10 @@ workspace's home as its target, and a push for it says the same. Notifications a
 - `card_mention`: someone else mentioned you in a comment on a card ([mentions](#mentions);
   `params.title`; target: the card). One per comment: a person who is both the assignee and
   mentioned in a comment is told of the mention only. No notification holds the comment's text;
+- `document_mention`: someone else mentioned you in a document thread or reply. One per comment
+  and current space member, stored with the comment; `params.title` is the document path and the
+  target is the document. A removed member or a removed or replaced document sees `changed`.
+  The notification stores references only, never the comment text. It can't be mailed;
 - `conversation_shared`: someone shared a conversation with you to read ([sharing](#sharing-a-conversation);
   `params.title`, `params.owner`; target: the conversation). Shown as `changed` once you can't
   read it any more. It can't be mailed;

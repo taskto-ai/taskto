@@ -440,7 +440,7 @@ func (s *Store) PutIf(_ context.Context, sp access.Space, name string, content [
 	if !IsMarkdown(name) {
 		return Result{}, fmt.Errorf("%w: a guarded change is for a Markdown document", ErrInvalid)
 	}
-	return s.putIf(sp, name, int64(len(content)), base, by, message, guard, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
+	return s.putCore(sp, name, int64(len(content)), true, base, by, message, guard, nil, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
 		return r.storeBlob(content)
 	})
 }
@@ -468,6 +468,10 @@ func (s *Store) FindCommit(ctx context.Context, sp access.Space, message, agent 
 }
 
 func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src io.Reader, base string, by Author, message string) (Result, error) {
+	return s.putFileGuarded(ctx, sp, name, src, base, by, message, nil)
+}
+
+func (s *Store) putFileGuarded(ctx context.Context, sp access.Space, name string, src io.Reader, base string, by Author, message string, barrier func() (func(), error)) (Result, error) {
 	if err := s.checkWrite(sp, name, nil, by, message); err != nil {
 		return Result{}, err
 	}
@@ -487,7 +491,18 @@ func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src i
 		if IsMarkdown(name) && int64(len(content)) > limit {
 			return Result{}, errTooLarge(name, limit)
 		}
-		return s.Put(ctx, sp, name, content, base, by, message)
+		if barrier == nil {
+			return s.Put(ctx, sp, name, content, base, by, message)
+		}
+		if err := s.checkWrite(sp, name, content, by, message); err != nil {
+			return Result{}, err
+		}
+		if err := checkWhiteboard(name, content); err != nil {
+			return Result{}, err
+		}
+		return s.putCore(sp, name, int64(len(content)), true, base, by, message, nil, barrier, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
+			return r.storeBlob(content)
+		})
 	}
 	sg, err := s.stage(sp, name, src, lim.MaxFileSize)
 	if err != nil {
@@ -500,16 +515,20 @@ func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src i
 			return Result{}, s.refusedIfRemoved(sp, err)
 		}
 		if _, isPtr := parsePointer(content); !isPtr {
-			return s.put(sp, name, int64(len(content)), base, by, message, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
+			return s.putCore(sp, name, int64(len(content)), true, base, by, message, nil, barrier, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
 				return r.storeBlob(content)
 			})
 		}
 	}
-	return s.putUnversioned(sp, name, sg, base, by, message)
+	return s.putUnversionedIf(sp, name, sg, base, by, message, barrier)
 }
 
 func (s *Store) putUnversioned(sp access.Space, name string, sg *staged, base string, by Author, message string) (Result, error) {
-	return s.putCore(sp, name, maxPointerSize, false, base, by, message, nil, s.unversionedStore(sp, name, sg))
+	return s.putUnversionedIf(sp, name, sg, base, by, message, nil)
+}
+
+func (s *Store) putUnversionedIf(sp access.Space, name string, sg *staged, base string, by Author, message string, barrier func() (func(), error)) (Result, error) {
+	return s.putCore(sp, name, maxPointerSize, false, base, by, message, nil, barrier, s.unversionedStore(sp, name, sg))
 }
 
 func (s *Store) unversionedStore(sp access.Space, name string, sg *staged) func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
@@ -546,14 +565,10 @@ func (s *Store) unversionedStore(sp access.Space, name string, sg *staged) func(
 }
 
 func (s *Store) put(sp access.Space, name string, adding int64, base string, by Author, message string, store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
-	return s.putIf(sp, name, adding, base, by, message, nil, store)
+	return s.putCore(sp, name, adding, true, base, by, message, nil, nil, store)
 }
 
-func (s *Store) putIf(sp access.Space, name string, adding int64, base string, by Author, message string, guard func() error, store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
-	return s.putCore(sp, name, adding, true, base, by, message, guard, store)
-}
-
-func (s *Store) putCore(sp access.Space, name string, adding int64, quotaFirst bool, base string, by Author, message string, guard func() error, store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
+func (s *Store) putCore(sp access.Space, name string, adding int64, quotaFirst bool, base string, by Author, message string, guard func() error, barrier func() (func(), error), store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
 	var res Result
 	err := s.writeQ(sp, adding, quotaFirst, true, func(r *repo) error {
 		if guard != nil {
@@ -594,6 +609,15 @@ func (s *Store) putCore(sp access.Space, name string, adding int64, quotaFirst b
 		if rewrite {
 			if err := r.planRewrite(rewritePlan{after: head.Hash.String(), paths: []string{name}}); err != nil {
 				return err
+			}
+		}
+		if barrier != nil {
+			release, err := barrier()
+			if err != nil {
+				return err
+			}
+			if release != nil {
+				defer release()
 			}
 		}
 		commit, err := r.change(head, []edit{{name: name, hash: blob}}, by, orDefault(message, verb+" "+name))

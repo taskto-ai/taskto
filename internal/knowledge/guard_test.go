@@ -1,11 +1,62 @@
 package knowledge
 
 import (
+	"bytes"
 	"errors"
 	"sync"
 	"testing"
 	"time"
 )
+
+func TestPutFileGuardedChecksAllStorageKindsAfterReading(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		data      []byte
+		versioned bool
+	}{
+		{"note.md", []byte("hello"), true},
+		{"small.bin", []byte("small"), true},
+		{"large.bin", bytesOf(200, 'x'), false},
+		{"video.mp4", []byte("video"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, dir := newStore(t, Options{LargeFileSize: 100})
+			sp := writable(1)
+			stop := errors.New("revoked")
+			reader := bytes.NewReader(tc.data)
+			_, err := s.putFileGuarded(ctx, sp, tc.name, reader, "", alice, "", func() (func(), error) {
+				if reader.Len() != 0 {
+					t.Fatal("guard ran before staging")
+				}
+				return nil, stop
+			})
+			if !errors.Is(err, stop) {
+				t.Fatalf("guard error = %v", err)
+			}
+			if _, err := openBytes(t, s, sp, tc.name, ""); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("refused file: %v", err)
+			}
+			if got := objectsOnDisk(t, dir, sp); len(got) != 0 {
+				t.Fatalf("refused objects = %v", got)
+			}
+			allow := func() (func(), error) { return nil, nil }
+			res := must[Result](t)(s.putFileGuarded(ctx, sp, tc.name, bytes.NewReader(tc.data), "", alice, "", allow))
+			if res.Doc.Versioned != tc.versioned {
+				t.Fatalf("versioned = %v", res.Doc.Versioned)
+			}
+			if got := must[[]byte](t)(openBytes(t, s, sp, tc.name, "")); !bytes.Equal(got, tc.data) {
+				t.Fatalf("bytes = %q", got)
+			}
+			_, err = s.putFileGuarded(ctx, sp, tc.name, bytes.NewReader([]byte("other")), "", alice, "", allow)
+			if !errors.Is(err, ErrConflict) {
+				t.Fatalf("collision = %v", err)
+			}
+			if got := must[[]byte](t)(openBytes(t, s, sp, tc.name, "")); !bytes.Equal(got, tc.data) {
+				t.Fatal("collision changed file")
+			}
+		})
+	}
+}
 
 func TestPutIfRunsItsGuardUnderTheWriteLockAndStopsTheCommit(t *testing.T) {
 	s, _ := newStore(t, Options{})

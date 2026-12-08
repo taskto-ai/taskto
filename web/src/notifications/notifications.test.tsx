@@ -172,6 +172,7 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       card_overdue: 'A card of yours is overdue',
       card_comment: 'A card of yours has a new comment',
       card_mention: 'You were mentioned in a comment',
+      document_mention: 'You were mentioned in a document comment',
       app_effect_failed: 'An app action needs your attention',
       app_reminder: 'A reminder from one of your apps',
       app_schedule_failed: 'A scheduled app action needs your attention',

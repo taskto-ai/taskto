@@ -573,3 +573,43 @@
     }
   }
 }
+
+@layer screens {
+  .kb-comment-thread {
+    display: grid;
+    gap: var(--space-3);
+    padding-block: var(--space-4);
+    border-block-start: var(--line-thin) solid var(--color-border);
+  }
+  .kb-comment-status,
+  .kb-comment-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .kb-comment-status,
+  .kb-comments-muted,
+  .kb-comment-author {
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+  .kb-comment-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: var(--space-4);
+    overflow-wrap: anywhere;
+  }
+  .kb-comment-author {
+    margin: 0 0 var(--space-1);
+  }
+  .kb-comment-compose {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .kb-comment-actions {
+    justify-content: flex-end;
+  }
+}

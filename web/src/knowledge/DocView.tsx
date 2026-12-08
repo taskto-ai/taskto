@@ -14,6 +14,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { Whiteboard } from '../whiteboard/Whiteboard'
 import { Content } from './Content'
 import { ConfirmDelete } from './Delete'
+import { DocumentComments } from './DocumentComments'
 import { encodePath, isMarkdown, isWhiteboard, resolveDocLink, useDoc, useLatest, useMounted } from './docs'
 import { Editor } from './Editor'
 import { focusLost } from './focus'
@@ -34,6 +35,8 @@ export function DocView({
   spaceInfo,
   canWrite,
   shared,
+  archived,
+  visible,
   admin,
   editing,
   back,
@@ -51,6 +54,8 @@ export function DocView({
   spaceInfo: Space
   canWrite: boolean
   shared: boolean
+  archived: boolean
+  visible: boolean
   admin: boolean
   editing: boolean
   back: 'list' | 'results' | 'files'
@@ -64,6 +69,7 @@ export function DocView({
   const url = `${base}/docs/${encodePath(path)}`
   const doc = useDoc(url)
   const pin = usePin(base, path, doc.data?.identity, shared && canWrite)
+  const [commentsOpen, setCommentsOpen] = useState(false)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')
   const [asking, setAsking] = useState<'move' | 'delete' | 'share' | null>(null)
   const text = doc.data?.content
@@ -78,7 +84,7 @@ export function DocView({
   }, [isEditing])
   const onLink = (href: string) => {
     const target = resolveDocLink(path, href)
-    return target === null ? null : () => onOpen(target)
+    return target === null ? null : () => ask(() => onOpen(target))
   }
 
   const article = useRef<HTMLElement>(null)
@@ -191,11 +197,16 @@ export function DocView({
             ) : (
               <>
                 {canWrite && text !== undefined && (
-                  <Button ref={editButtonRef} icon="edit" onClick={() => setMode('edit')}>
+                  <Button ref={editButtonRef} icon="edit" onClick={() => ask(() => setMode('edit'))}>
                     {t('knowledge.doc.edit')}
                   </Button>
                 )}
-                <Button ref={toggleButton} variant="ghost" icon="clock" onClick={() => setMode('history')}>
+                {shared && isMarkdown(path) && text !== undefined && (
+                  <Button variant="ghost" onClick={() => setCommentsOpen(true)}>
+                    {t('knowledge.comments.title')}
+                  </Button>
+                )}
+                <Button ref={toggleButton} variant="ghost" icon="clock" onClick={() => ask(() => setMode('history'))}>
                   {t('knowledge.doc.history')}
                 </Button>
               </>
@@ -288,6 +299,16 @@ export function DocView({
         ) : (
           <Content url={url} doc={doc.data} onLink={onLink} />
         ))}
+      {doc.data && mode === 'view' && shared && isMarkdown(path) && text !== undefined && (
+        <DocumentComments
+          base={base}
+          path={path}
+          canWrite={canWrite}
+          archived={archived}
+          open={commentsOpen && visible}
+          onClose={() => setCommentsOpen(false)}
+        />
+      )}
       {doc.data && asking === 'move' && (
         <Move
           base={base}

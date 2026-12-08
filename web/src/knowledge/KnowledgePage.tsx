@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ws } from '../api'
+import { api, ws } from '../api'
 import { clearFilesReturn, filesFolderPath, filesReturn } from '../files/returnToFiles'
 import { useT } from '../i18n'
 import {
@@ -345,7 +345,16 @@ export function KnowledgePage({
                 {unavailable ? (
                   <EmptyState
                     title={t('knowledge.unavailable')}
-                    actions={<Button onClick={() => navigate(listRoute)}>{t('knowledge.backToDocuments')}</Button>}
+                    actions={
+                      <>
+                        <RequestAccess
+                          key={`${workspace}:${target?.space}`}
+                          workspace={workspace}
+                          space={target?.space}
+                        />
+                        <Button onClick={() => navigate(listRoute)}>{t('knowledge.backToDocuments')}</Button>
+                      </>
+                    }
                   />
                 ) : base && space && open ? (
                   <DocView
@@ -357,6 +366,8 @@ export function KnowledgePage({
                     space={space ? spaceLabel(space) : ''}
                     canWrite={canWrite}
                     shared={space?.kind === 'shared'}
+                    archived={!!space?.archived_at}
+                    visible={!showResults || asking}
                     admin={admin}
                     editing={open.editing ?? false}
                     takeFocus={!open.fromTree}
@@ -431,5 +442,29 @@ export function KnowledgePage({
         </div>
       </LoadingStatus>
     </GuardContext.Provider>
+  )
+}
+
+function RequestAccess({ workspace, space }: { workspace: number; space?: number }) {
+  const t = useT()
+  const [state, setState] = useState<'ready' | 'sending' | 'sent' | 'error'>('ready')
+  const send = async () => {
+    setState('sending')
+    try {
+      await api(`${ws(workspace)}/space-access-requests`, { method: 'POST', body: { space_id: space } })
+      setState('sent')
+    } catch {
+      setState('error')
+    }
+  }
+  return state === 'sent' ? (
+    <p>{t('knowledge.requestSent')}</p>
+  ) : (
+    <div>
+      <Button onClick={send} loading={state === 'sending'}>
+        {t('knowledge.requestAccess')}
+      </Button>
+      {state === 'error' && <p role="alert">{t('knowledge.requestError')}</p>}
+    </div>
   )
 }

@@ -98,6 +98,21 @@ test('a document opened by a link shows where it is in the tree', async () => {
   expect(document.activeElement).toBe(document.body)
 })
 
+test('following a document link asks before discarding an unsent comment', async () => {
+  kb('read', {
+    [`GET ${S}/docs/notes/plan.md`]: { body: { ...doc('notes/plan.md'), content: '[Other document](../ideas.md)' } },
+    [`GET ${S}/document-comments?path=notes%2Fplan.md`]: { body: { threads: [] } },
+    [`GET ${S}/members`]: { body: { members: [] } },
+  })
+  render(<KnowledgePage workspace={1} open="3:notes/plan.md" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Comments' }))
+  fireEvent.change(await screen.findByRole('textbox', { name: 'New comment' }), { target: { value: 'My draft' } })
+  fireEvent.click(screen.getByRole('link', { name: 'Other document' }))
+  const confirm = await screen.findByRole('alertdialog', { name: 'Discard comment drafts?' })
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Keep writing' }))
+  expect((screen.getByRole('textbox', { name: 'New comment' }) as HTMLTextAreaElement).value).toBe('My draft')
+})
+
 test('back from a document gives the keyboard to it in the tree', async () => {
   kb('read')
   render(<KnowledgePage workspace={1} />)
@@ -141,7 +156,7 @@ test('one primary action on the screen, and a document heading with at most thre
     within(bar)
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label') ?? b.textContent),
-  ).toEqual(['Back to the documents', 'Share', 'Edit', 'History', 'More actions'])
+  ).toEqual(['Back to the documents', 'Share', 'Edit', 'Comments', 'History', 'More actions'])
   fireEvent.click(within(bar).getByRole('button', { name: 'More actions' }))
   expect(
     within(bar)
@@ -799,6 +814,7 @@ test('a link to the page of its own place is not intercepted, whatever the brows
 test('an inaccessible addressed space never opens a same-path private document', async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space('write'), id: 4, kind: 'private' }] } },
+    'POST /api/workspaces/1/space-access-requests': { status: 204 },
     'GET /api/workspaces/1/spaces/4/docs': { body: { docs: [doc('ideas.md')] } },
     'GET /api/workspaces/1/spaces/4/docs/ideas.md': { body: { ...doc('ideas.md'), content: 'Private content' } },
   })
@@ -809,6 +825,9 @@ test('an inaccessible addressed space never opens a same-path private document',
     </PlaceContext.Provider>,
   )
   await screen.findByText('This document is unavailable.')
+  fireEvent.click(screen.getByRole('button', { name: 'Request access' }))
+  await screen.findByText('If your request is eligible and within the request limit, a workspace admin can review it.')
+  expect(calls.find((c) => c.path === '/api/workspaces/1/space-access-requests')?.body).toEqual({ space_id: 3 })
   expect(screen.queryByText('Private content')).toBeNull()
   expect(calls.some((c) => c.path.includes('/spaces/4/docs'))).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Go to documents' }))

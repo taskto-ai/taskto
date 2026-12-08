@@ -902,6 +902,12 @@ export type ConversationsPerson = {
   name: string
 }
 
+export type CopyRequest = {
+  source_space: number
+  source_path: string
+  destination_path: string
+}
+
 export type DeletionReply = {
   purge_at: string
 }
@@ -967,6 +973,11 @@ export type DocEntry = {
   version: string
   size: number
   versioned: boolean
+}
+
+export type DocResult = {
+  commit: string
+  doc?: DocEntry
 }
 
 export type DoccommentsComment = {
@@ -1666,6 +1677,18 @@ export type Space = {
   offline_downloads: boolean
   role?: string
   access: string
+}
+
+export type SpaceAccessRequest = {
+  space_id: number
+  user_id: number
+  name: string
+  email: string
+  created_at: string
+}
+
+export type SpaceAccessRequestList = {
+  requests: SpaceAccessRequest[]
 }
 
 export type SpaceIntegration = {

@@ -5,6 +5,7 @@ export type NotificationKind =
   | 'card_assigned'
   | 'card_comment'
   | 'card_mention'
+  | 'document_mention'
   | 'card_due'
   | 'card_overdue'
   | 'app_effect_failed'

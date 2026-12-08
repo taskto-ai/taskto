@@ -2105,6 +2105,9 @@
       "members": "Membros",
       "nobody": "Ninguém: adicione alguém abaixo.",
       "spaceMembers": "Membros do espaço",
+      "requests": "Solicitações de acesso",
+      "reviewRequest": "Escolher função",
+      "dismissRequest": "Dispensar",
       "roleOf": "Função de {name} no espaço",
       "roles": {
         "owner": "Proprietário",
@@ -3823,6 +3826,9 @@
       "publishAction": "Publicar ou gerenciar cópia…"
     },
     "unavailable": "Este documento não está disponível.",
+    "requestAccess": "Solicitar acesso",
+    "requestSent": "Se sua solicitação for elegível e estiver dentro do limite, um administrador do espaço de trabalho poderá analisá-la.",
+    "requestError": "Não foi possível enviar sua solicitação. Tente novamente.",
     "backToDocuments": "Ir para documentos",
     "landing": {
       "pinned": "Documentos fixados",
@@ -4015,6 +4021,23 @@
       "count_one": "{count} documento",
       "count_other": "{count} documentos",
       "count_many": "{count} de documentos"
+    },
+    "comments": {
+      "title": "Comentários",
+      "loading": "Carregando comentários…",
+      "empty": "Ainda não há comentários. Inicie uma conversa sobre este documento.",
+      "archived": "Este espaço está arquivado. Os comentários são somente para leitura.",
+      "new": "Novo comentário",
+      "reply": "Responder",
+      "send": "Enviar",
+      "open": "Aberto",
+      "resolved": "Resolvido",
+      "resolve": "Resolver",
+      "reopen": "Reabrir",
+      "discardTitle": "Descartar rascunhos de comentários?",
+      "discard": "Descartar rascunhos",
+      "keep": "Continuar escrevendo",
+      "discardQuestion": "Seus comentários não enviados serão perdidos."
     },
     "private": {
       "actions": "Ações para {name}",
@@ -4954,6 +4977,7 @@
       "card_overdue": "Atrasado desde {due}: {title}",
       "card_comment": "Um cartão seu tem um novo comentário: {title}",
       "card_mention": "Você foi mencionado em um comentário em um cartão: {title}",
+      "document_mention": "Você foi mencionado em um comentário em um documento: {title}",
       "app_effect_failed": "Uma ação em {app} não terminou e precisa que você tente de novo",
       "app_reminder": "Lembrete de {app}: {title}",
       "app_schedule_failed": "Uma execução agendada em {app} não aconteceu e precisa da sua atenção",
@@ -4972,6 +4996,7 @@
       "card_overdue": "Um cartão seu está atrasado",
       "card_comment": "Um cartão seu tem um novo comentário",
       "card_mention": "Você foi mencionado em um comentário",
+      "document_mention": "Você foi mencionado em um comentário em um documento",
       "app_effect_failed": "Uma ação de um app precisa da sua atenção",
       "app_reminder": "Um lembrete de um dos seus apps",
       "app_schedule_failed": "Uma ação agendada de app precisa da sua atenção",

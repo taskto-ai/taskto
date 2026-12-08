@@ -22,6 +22,11 @@ import (
 
 func serve(t *testing.T, h *harness) *cliworker.Remote {
 	t.Helper()
+	return serveWrapped(t, h, func(next http.Handler) http.Handler { return next })
+}
+
+func serveWrapped(t *testing.T, h *harness, wrap func(http.Handler) http.Handler) *cliworker.Remote {
+	t.Helper()
 	dir, err := os.MkdirTemp("", "cw")
 	if err != nil {
 		t.Fatal(err)
@@ -32,7 +37,7 @@ func serve(t *testing.T, h *harness) *cliworker.Remote {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: h.w.Handler(), ReadHeaderTimeout: time.Second}
+	srv := &http.Server{Handler: wrap(h.w.Handler()), ReadHeaderTimeout: time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return cliworker.NewRemote(socket)

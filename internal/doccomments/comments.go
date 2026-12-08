@@ -4,11 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/mention"
+	"taskto.ai/taskto/internal/notifications"
 )
 
 type Comment struct {
@@ -167,8 +170,7 @@ func (s *Service) Create(ctx context.Context, actor int64, sp access.Space, path
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO document_comments(thread_id, author_id, body) VALUES (?, ?, ?)`, id, actor, body)
-		return err
+		return addComment(ctx, tx, sp, id, actor, body)
 	})
 	return id, err
 }
@@ -180,9 +182,33 @@ func (s *Service) Reply(ctx context.Context, actor int64, sp access.Space, path 
 		if _, err := find(ctx, tx, sp, path, id); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO document_comments(thread_id, author_id, body) VALUES (?, ?, ?)`, id, actor, body)
-		return err
+		return addComment(ctx, tx, sp, id, actor, body)
 	})
+}
+
+func addComment(ctx context.Context, tx *sql.Tx, sp access.Space, thread, actor int64, body string) error {
+	var comment int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO document_comments(thread_id, author_id, body) VALUES (?, ?, ?) RETURNING id`, thread, actor, body).Scan(&comment); err != nil {
+		return err
+	}
+	seen := map[int64]bool{actor: true}
+	for _, user := range mention.Parse(body) {
+		if seen[user] {
+			continue
+		}
+		seen[user] = true
+		ok, err := access.CanReadIn(ctx, tx, user, sp.ID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		if err := notifications.Add(ctx, tx, notifications.Notice{UserID: user, WorkspaceID: sp.WorkspaceID, Kind: notifications.KindDocumentMention, Ref: notifications.Ref{Space: sp.ID, Thread: thread, Comment: comment}, DedupeKey: fmt.Sprintf("document-comment:%d", comment)}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 func (s *Service) Resolve(ctx context.Context, actor int64, sp access.Space, path string, id int64, resolved bool) error {
 	return s.transact(ctx, actor, sp, path, true, func(tx *sql.Tx, cur access.Space, _ int64) error {
