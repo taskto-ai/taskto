@@ -62,6 +62,17 @@ the tools and by the working folder's copy, and a test runs every tool against a
 path. A person's own mark in My files records no audit event: it changes nothing but their
 own agents.
 
+Marks follow a move and are never left to chance:
+
+- a file or folder moved into a private folder gets its old name marked as well, so what it
+  was called, and its older versions, stay hidden; the person sees that mark in their list and
+  may clear it;
+- a mark is added before a move's commit and removed after it, so a file is never exposed
+  between the two; a failed move or a crash can leave a stray mark at the new name, which shows
+  in the person's list, where they can clear it;
+- a folder's mark stays after the files under it are deleted (deleting a file removes only
+  that file's own mark), so a file later made in that folder is hidden at once.
+
 ## What the person sees
 
 - My files and each shared space: a **Private** item in each file's and folder's menu, a lock
@@ -163,6 +174,31 @@ moves, each with its base version, made as one commit under the space's write lo
 the table there and not from an earlier read, through the same checks as single writes (the
 quota, the whiteboard format, the removal log, large files kept unversioned). What one of
 them refuses is left out and named with the API error's code; the rest is saved.
+
+As built: the caller sends puts and deletes, and `Apply` itself pairs a delete with an added
+file of the same SHA-256 (and the same kind, versioned or not) into a move, so the helper never
+hashes; a move the caller already knows (`OpMove`, with the base of its source) is applied only if
+its source is unchanged, and is refused with `doc_changed` or `doc_deleted` otherwise, so a caller
+that can't tell sends the delete and the put instead and the table decides. A move that would
+make a versioned file unversioned, or the other way round, is two changes (a delete and a put),
+or refused as `doc_move_kind` when explicit. A put's SHA-256 is optional and, when given,
+checked against the bytes read. Each path gets one outcome: `saved`, `deleted`, `moved`,
+`unchanged`, `copied` (beside the file, with its new path), `kept`, `restored` or `refused` (with
+its code); a path listed twice is refused (`doc_conflict`) after the first, and an op refused
+before it is looked at (no content, no base) doesn't count as listing its path.
+
+A put is only for a file that differs from the manifest: a put whose content equals its base,
+while the space has moved on, is a different change from the space's and is saved beside it as a
+numbered copy. A numbered name never takes a path another op of the same save names, and a
+conflicted whiteboard lands as `name.whiteboard (2).json`, a plain JSON document, not a
+whiteboard. A file is read only up to its kind's limit (a Markdown document the large-file size,
+a whiteboard its own maximum, anything else the file size limit), so an oversize file is refused
+as `file_too_large` before it is staged whole, and an explicit move is checked for its new name
+as a put is (a whiteboard's format, UTF-8 for Markdown). The staged files of a save share one
+open directory, so its size is bounded by the limits and not by the open files of the process.
+The removal log gets the paths of the changes that are committed, right before the commit, and a
+failure to write it fails the whole save; so does an unavailable quota (`quota_unavailable`,
+retryable), which is no refusal of one path.
 
 ## Limits
 

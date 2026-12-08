@@ -230,6 +230,8 @@ const (
 
 	CodeAuditTimeInvalid Code = "audit_time_invalid"
 
+	CodeAgentPrivateLimit Code = "agent_private_limit"
+
 	CodeRequestTooLarge   Code = "request_too_large"
 	CodeDocNotFound       Code = "doc_not_found"
 	CodeDocNameInvalid    Code = "doc_name_invalid"
