@@ -1,6 +1,7 @@
 package doctext
 
 import (
+	"encoding/binary"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -153,7 +154,7 @@ func utf16String(b []byte, add rune) string {
 	}
 	units := make([]uint16, 0, len(b)/2)
 	for i := 0; i+1 < len(b); i += 2 {
-		units = append(units, uint16(b[i])<<8|uint16(b[i+1]))
+		units = append(units, binary.BigEndian.Uint16(b[i:]))
 	}
 	runes := utf16.Decode(units)
 	if len(runes) > 0 {
