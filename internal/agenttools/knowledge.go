@@ -214,15 +214,11 @@ func (s *Service) listDocs(ctx context.Context, c *call, args json.RawMessage) (
 	if err != nil {
 		return nil, err
 	}
-	folder := strings.Trim(a.Folder, "/")
-	marks, err := agentprivate.Load(ctx, s.o.DB, sp)
+	ctx, err = s.hiding(ctx, sp)
 	if err != nil {
 		return nil, err
 	}
-	if folder != "" && marks.Hidden(folder) {
-		return nil, agentprivate.NotFound(folder)
-	}
-	page, err := s.visiblePage(ctx, sp, marks, folder, a.After, a.Limit)
+	page, err := s.o.Knowledge.List(ctx, sp, strings.Trim(a.Folder, "/"), a.After, a.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -239,47 +235,12 @@ func (s *Service) listDocs(ctx context.Context, c *call, args json.RawMessage) (
 	return res, err
 }
 
-const maxHiddenPages = 50
-
-func (s *Service) visiblePage(ctx context.Context, sp access.Space, marks agentprivate.Marks, folder, after string, limit int) (knowledge.Page, error) {
-	out := knowledge.Page{Docs: []knowledge.Entry{}}
-	for range maxHiddenPages {
-		page, err := s.o.Knowledge.List(ctx, sp, folder, after, limit)
-		if err != nil {
-			return knowledge.Page{}, err
-		}
-		for i, d := range page.Docs {
-			if marks.Hidden(d.Path) {
-				continue
-			}
-			out.Docs = append(out.Docs, d)
-			if len(out.Docs) == limit {
-				if i < len(page.Docs)-1 || page.Next != "" {
-					out.Next = d.Path
-				}
-				return out, nil
-			}
-		}
-		if page.Next == "" {
-			return out, nil
-		}
-		after = page.Next
-	}
-	out.Next = after
-	return out, nil
-}
-
-func (s *Service) notHidden(ctx context.Context, sp access.Space, paths ...string) error {
+func (s *Service) hiding(ctx context.Context, sp access.Space) (context.Context, error) {
 	marks, err := agentprivate.Load(ctx, s.o.DB, sp)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, p := range paths {
-		if marks.Hidden(p) {
-			return agentprivate.NotFound(p)
-		}
-	}
-	return nil
+	return marks.Context(ctx), nil
 }
 
 func (s *Service) readDoc(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -296,7 +257,8 @@ func (s *Service) readDoc(ctx context.Context, c *call, args json.RawMessage) (a
 	if err != nil {
 		return nil, err
 	}
-	if err := s.notHidden(ctx, sp, a.Path); err != nil {
+	ctx, err = s.hiding(ctx, sp)
+	if err != nil {
 		return nil, err
 	}
 	if imageName(a.Path) {
@@ -391,13 +353,9 @@ func (s *Service) docHistory(ctx context.Context, c *call, args json.RawMessage)
 	if err != nil {
 		return nil, err
 	}
-	if a.Path != "" {
-		if err := s.notHidden(ctx, sp, a.Path); err != nil {
-			if errors.Is(err, knowledge.ErrNotFound) {
-				return knowledge.History{Commits: []knowledge.Commit{}}, nil
-			}
-			return nil, err
-		}
+	ctx, err = s.hiding(ctx, sp)
+	if err != nil {
+		return nil, err
 	}
 	h, err := s.o.Knowledge.History(ctx, sp, a.Path, a.Before, a.Limit)
 	if err != nil {
@@ -431,7 +389,8 @@ func (s *Service) moveDoc(ctx context.Context, c *call, args json.RawMessage) (a
 	if err != nil {
 		return nil, err
 	}
-	if err := s.notHidden(ctx, sp, a.From, a.To); err != nil {
+	ctx, err = s.hiding(ctx, sp)
+	if err != nil {
 		return nil, err
 	}
 	by, err := s.author(ctx, c)
@@ -458,7 +417,8 @@ func (s *Service) deleteDoc(ctx context.Context, c *call, args json.RawMessage) 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.notHidden(ctx, sp, a.Path); err != nil {
+	ctx, err = s.hiding(ctx, sp)
+	if err != nil {
 		return nil, err
 	}
 	by, err := s.author(ctx, c)
@@ -486,7 +446,8 @@ func (s *Service) restoreDoc(ctx context.Context, c *call, args json.RawMessage)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.notHidden(ctx, sp, a.Path); err != nil {
+	ctx, err = s.hiding(ctx, sp)
+	if err != nil {
 		return nil, err
 	}
 	by, err := s.author(ctx, c)
@@ -517,7 +478,8 @@ func (s *Service) writeDoc(ctx context.Context, c *call, args json.RawMessage) (
 	if err != nil {
 		return nil, err
 	}
-	if err := s.notHidden(ctx, sp, a.Path); err != nil {
+	ctx, err = s.hiding(ctx, sp)
+	if err != nil {
 		return nil, err
 	}
 	by, err := s.author(ctx, c)

@@ -62,6 +62,17 @@ the tools and by the working folder's copy, and a test runs every tool against a
 path. A person's own mark in My files records no audit event: it changes nothing but their
 own agents.
 
+Marks follow a move and are never left to chance:
+
+- a file or folder moved into a private folder gets its old name marked as well, so what it
+  was called, and its older versions, stay hidden; the person sees that mark in their list and
+  may clear it;
+- a mark is added before a move's commit and removed after it, so a file is never exposed
+  between the two; a failed move or a crash can leave a stray mark at the new name, which shows
+  in the person's list, where they can clear it;
+- a folder's mark stays after the files under it are deleted (deleting a file removes only
+  that file's own mark), so a file later made in that folder is hidden at once.
+
 ## What the person sees
 
 - My files and each shared space: a **Private** item in each file's and folder's menu, a lock

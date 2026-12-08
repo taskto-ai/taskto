@@ -214,9 +214,23 @@ exists. A mark on a folder hides everything under it, and the check is `internal
 the database on each call, never remembered by the sidecar. `read_doc` (images and Office files too),
 `write_doc`, `move_doc` (its `from` and its `to`), `delete_doc` and `restore_doc` answer `404 not found`;
 `doc_history` of such a path answers an empty history, as for a path with none; `list_docs` leaves the
-entries out (pages stay full, and a `folder` that is private is `404`); `search_docs` finds none of them, by
-text or by meaning. A whole-space `doc_history` (no `path`) still lists every commit's message, which may
-name a private file. A file the person attaches to a chat message is handed over by them and is read as an
+entries out (pages are filled while the listing is walked, so a page is full and its `next` is only ever a
+listed file, and a `folder` that is private is `404`); `search_docs` finds none of them, by text or by
+meaning, and its pending count leaves them out too.
+
+A private path answers exactly as a missing one for every argument: the commit given as `at`, `before` or
+`commit` is resolved first, so a bad one is the same `not found: commit …` for both, and a `base_version` is
+checked the same way (`write_doc` with a `base_version` on a private path is the conflict a deleted file
+gives). Two calls can't be made to look alike, since a missing path would succeed: a `write_doc` with no
+`base_version`, and a `move_doc` whose `to` is private, answer `404 not found` and change nothing.
+
+`doc_history` leaves out every commit that changed a private path (diffed against its parent), with or
+without a `path`, so the default messages that name a file (`Move a to b`, `Delete x`, `Create x`) never
+show one, and a page of it is full and its `next` is a commit that is shown. A message a person typed
+themselves can still name a file, but only in a commit that touched none. When a file is moved into a private
+folder, its old name is marked private too (the move commit is left out of the history, the old name reads as
+missing at every commit, and `restore_doc` of it is `404`), so its old versions can't be reached. A file the
+person attaches to a chat message is handed over by them and is read as an
 attachment whether or not it is private. The same holds over MCP: it is the same tools.
 
 ## Bounds

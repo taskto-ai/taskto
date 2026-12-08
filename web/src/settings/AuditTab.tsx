@@ -199,7 +199,6 @@ export const AUDIT_DETAILS = [
   'routed',
   'role',
   'origin_gallery',
-  'path',
   'scope',
   'sealed',
   'secret_replaced',

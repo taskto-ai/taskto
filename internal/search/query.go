@@ -275,7 +275,11 @@ func (x *Index) searchIndex(ctx context.Context, workspaceID int64, spaces []acc
 			return Results{}, err
 		}
 		var pending int
-		if err := x.db.QueryRowContext(ctx, `SELECT count(*) `+pendingSQL+` AND d.space_id IN (`+scopeSQL+`)`,
+		visible := ""
+		if q.ExcludeAgentPrivate {
+			visible = " AND NOT " + agentPrivateDocSQL
+		}
+		if err := x.db.QueryRowContext(ctx, `SELECT count(*) `+pendingSQL+` AND d.space_id IN (`+scopeSQL+`)`+visible,
 			in).Scan(&pending); err != nil {
 			return Results{}, err
 		}

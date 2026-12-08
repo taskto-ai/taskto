@@ -119,3 +119,37 @@ func TestAnAgentsHybridSearchLeavesPrivatePathsOut(t *testing.T) {
 		t.Fatalf("an agent's search: %+v", res)
 	}
 }
+
+func TestAnAgentsPendingCountLeavesPrivateDocumentsOut(t *testing.T) {
+	w := newWorld(t)
+	w.setModel()
+	w.put(w.owner, w.team, "harbour.md", "# Harbour\n\nThe maritime quokka log.\n")
+	team := w.generationOf(w.team)
+	team.Access = access.Write
+	if _, err := w.e.idx.Sync(ctx, team); err != nil {
+		t.Fatal(err)
+	}
+	w.e.embedAll()
+	w.put(w.owner, w.team, "pay/quay.md", "# Quay\n\nThe maritime quokka payroll.\n")
+	w.put(w.owner, w.team, "quay.md", "# Quay\n\nThe maritime quokka quay.\n")
+	if _, err := w.e.idx.Sync(ctx, team); err != nil {
+		t.Fatal(err)
+	}
+	w.markPrivate(team, "pay", true)
+
+	pending := func(q Query) int {
+		res := must[Results](t)(w.e.idx.searchIndex(ctx, w.ws, []access.Space{team}, q))
+		for _, n := range res.Notices {
+			if n.Code == NoticePending {
+				return n.Count
+			}
+		}
+		return 0
+	}
+	if got := pending(Query{Text: "sea"}); got != 2 {
+		t.Fatalf("a person's own search counts %d pending documents, want 2", got)
+	}
+	if got := pending(Query{Text: "sea", ExcludeAgentPrivate: true}); got != 1 {
+		t.Fatalf("an agent's search counts %d pending documents, want 1: the private one is not its to count", got)
+	}
+}

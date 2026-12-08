@@ -89,23 +89,43 @@ func New(db *sql.DB, spaces *access.Checker) *Service {
 
 const underSQL = `space_id = ? AND (? = 0 OR generation = ?) AND (path = ? OR substr(path, 1, length(?) + 1) = ? || '/')`
 
-func (s *Service) CopyUnder(sp access.Space, from, to string) error {
+func (s *Service) CopyUnder(sp access.Space, from, to string) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), hookTimeout)
 	defer cancel()
-	_, err := s.db.ExecContext(ctx, `
+	into, err := Hidden(ctx, s.db, sp, to)
+	if err != nil {
+		return false, err
+	}
+	_, err = s.db.ExecContext(ctx, `
 		INSERT OR IGNORE INTO agent_private_paths (space_id, generation, path, is_folder, set_by, created_at)
 		SELECT space_id, generation, ? || substr(path, length(?) + 1), is_folder, set_by, created_at
 		FROM agent_private_paths WHERE `+underSQL, to, from, sp.ID, sp.Generation, sp.Generation, from, from, from)
-	return err
+	return into, err
 }
 
-func (s *Service) DropUnder(sp access.Space, from string) {
+func (s *Service) DropUnder(sp access.Space, from string, keep *knowledge.Mark) {
 	ctx, cancel := context.WithTimeout(context.Background(), hookTimeout)
 	defer cancel()
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM agent_private_paths WHERE `+underSQL,
 		sp.ID, sp.Generation, sp.Generation, from, from, from); err != nil {
 		slog.Warn("agentprivate: dropping the marks of a path that is gone; they are kept", "space", sp.ID, "err", err)
+		return
 	}
+	if keep == nil {
+		return
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO agent_private_paths (space_id, generation, path, is_folder)
+		SELECT id, generation, ?, ? FROM spaces WHERE id = ? AND (? = 0 OR generation = ?)`,
+		from, keep.Folder, sp.ID, sp.Generation, sp.Generation); err != nil {
+		slog.Warn("agentprivate: hiding the old name of a file moved into a private folder", "space", sp.ID, "err", err)
+	}
+}
+
+func (m Marks) Context(ctx context.Context) context.Context {
+	if len(m.paths) == 0 {
+		return ctx
+	}
+	return knowledge.WithHidden(ctx, m.Hidden)
 }
 
 func (s *Service) List(ctx context.Context, sp access.Space, user int64) (MarkList, error) {
