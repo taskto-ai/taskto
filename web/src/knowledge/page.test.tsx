@@ -425,7 +425,7 @@ test('a delete from a search result is said beside the results, with the keyboar
   fireEvent.click(within(article).getByRole('menuitem', { name: 'Delete' }))
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
   const said = await screen.findByText(/Deleted ideas\.md/)
-  expect(window.location.pathname).toBe('/w/1/knowledge')
+  expect(window.location.pathname).toBe('/w/1/knowledge/3')
   const pane = await screen.findByRole('region', { name: 'Search results' })
   expect(pane.closest('[hidden]')).toBeNull()
   expect(said.closest('.kb-side')).toBeNull()
