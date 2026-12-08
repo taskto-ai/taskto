@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 type kind struct {
@@ -72,6 +75,9 @@ var (
 		}
 		return nil, fmt.Errorf("a %T isn't a whole number", v)
 	}}
+	docPath = typed("document path", func(s string) bool {
+		return len(s) >= 1 && len(s) <= 1024 && utf8.ValidString(s) && !strings.ContainsFunc(s, unicode.IsControl)
+	})
 	skillName   = matching("skill name", skillNameRe, 40)
 	tag         = matching("tag", tagRe, 35)
 	ssoProvider = matching("provider id", ssoProviderRe, 32)
@@ -156,6 +162,9 @@ var schemas = map[string]map[string]kind{
 
 	DocumentVersionsRemoved: {"versions": number, "freed_bytes": number},
 
+	AgentPrivateSet:     agentPrivateDetails,
+	AgentPrivateCleared: agentPrivateDetails,
+
 	ConversationShared:       {"user_id": number, "role": conversationRoles},
 	ConversationShareChanged: {"user_id": number, "role": conversationRoles},
 	ConversationUnshared:     {"user_id": number},
@@ -239,6 +248,12 @@ var schemas = map[string]map[string]kind{
 	PublicationCreated:       publicationDetails,
 	PublicationUpdated:       publicationDetails,
 	PublicationRevoked:       publicationDetails,
+}
+
+var agentPrivateDetails = map[string]kind{
+	"space_id": number,
+	"path":     docPath,
+	"folder":   boolean,
 }
 
 var publicationDetails = map[string]kind{

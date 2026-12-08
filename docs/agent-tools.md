@@ -206,6 +206,19 @@ The hand-over works like this:
 
 A tool call is bounded at 60 s, so the tool doesn't wait for the user itself.
 
+### Private paths
+
+A file or folder marked **private** ([api.md](api.md#private-paths)) is hidden from every agent: the tools
+below answer it as not found, the same words as for a path that isn't there, so the agent can't tell it
+exists. A mark on a folder hides everything under it, and the check is `internal/agentprivate`, read from
+the database on each call, never remembered by the sidecar. `read_doc` (images and Office files too),
+`write_doc`, `move_doc` (its `from` and its `to`), `delete_doc` and `restore_doc` answer `404 not found`;
+`doc_history` of such a path answers an empty history, as for a path with none; `list_docs` leaves the
+entries out (pages stay full, and a `folder` that is private is `404`); `search_docs` finds none of them, by
+text or by meaning. A whole-space `doc_history` (no `path`) still lists every commit's message, which may
+name a private file. A file the person attaches to a chat message is handed over by them and is read as an
+attachment whether or not it is private. The same holds over MCP: it is the same tools.
+
 ## Bounds
 
 ### Reading Office files

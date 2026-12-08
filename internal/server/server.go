@@ -14,6 +14,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentbrowser"
+	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
@@ -249,6 +250,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	mux.Handle("/", web)
 	if kb != nil {
 		kb.SetAudit(sqlDB)
+		private := agentprivate.New(sqlDB, spaces)
+		kb.SetPathMarks(private)
+		private.Routes(mux, spaces)
 	}
 	if kb != nil && opts.Auth.Key != nil {
 		kb.SetRemovalLog(publish.RemovalLog(sqlDB))

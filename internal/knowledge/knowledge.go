@@ -145,7 +145,14 @@ type Store struct {
 
 	removed func(sp access.Space, path string) error
 
+	marks PathMarks
+
 	audit audit.Execer
+}
+
+type PathMarks interface {
+	CopyUnder(sp access.Space, from, to string) error
+	DropUnder(sp access.Space, from string)
 }
 
 type spaceState struct {
@@ -203,6 +210,23 @@ func (s *Store) SetSpaceCheck(exists func(sp access.Space) (bool, error)) { s.sp
 func (s *Store) SetAudit(x audit.Execer) { s.audit = x }
 
 func (s *Store) SetRemovalLog(record func(sp access.Space, path string) error) { s.removed = record }
+
+func (s *Store) SetPathMarks(m PathMarks) { s.marks = m }
+
+func CheckPath(name string) error { return checkPath(name) }
+
+func (s *Store) markCopy(sp access.Space, from, to string) error {
+	if s.marks == nil {
+		return nil
+	}
+	return s.marks.CopyUnder(sp, from, to)
+}
+
+func (s *Store) markDrop(sp access.Space, from string) {
+	if s.marks != nil {
+		s.marks.DropUnder(sp, from)
+	}
+}
 
 func (s *Store) admit(st *spaceState, sp access.Space) error {
 	if st.removed && (st.removedGen == 0 || sp.Generation == 0 || sp.Generation == st.removedGen) {
@@ -692,7 +716,13 @@ func (s *Store) move(_ context.Context, sp access.Space, from, to, base string, 
 				}
 			}
 		}
+		if err := s.markCopy(sp, from, to); err != nil {
+			return err
+		}
 		commit, err := r.change(head, edits, by, orDefault(message, "Move "+from+" to "+to))
+		if err == nil {
+			s.markDrop(sp, from)
+		}
 		if rewrite {
 			commit = r.afterChange(sp, commit, err)
 		}
@@ -749,6 +779,9 @@ func (s *Store) delete(_ context.Context, sp access.Space, name, base string, by
 			return err
 		}
 		commit, err := r.change(head, []edit{{name: name}}, by, orDefault(message, "Delete "+name))
+		if err == nil {
+			s.markDrop(sp, name)
+		}
 		res = Result{Commit: commit}
 		return err
 	})
