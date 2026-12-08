@@ -8,7 +8,6 @@ import (
 	"taskto.ai/taskto/internal/auth"
 )
 
-// The acknowledgement does not say whether the space exists or a request was recorded.
 func (c *Checker) handleRequestAccess(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		SpaceID int64 `json:"space_id"`
@@ -39,12 +38,16 @@ func (c *Checker) handleRequestAccess(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-type accessRequest struct {
+type SpaceAccessRequest struct {
 	SpaceID   int64  `json:"space_id"`
 	UserID    int64  `json:"user_id"`
 	Name      string `json:"name"`
 	Email     string `json:"email"`
 	CreatedAt string `json:"created_at"`
+}
+
+type SpaceAccessRequestList struct {
+	Requests []SpaceAccessRequest `json:"requests" apitypes:"nonnull"`
 }
 
 func (c *Checker) handleRequests(w http.ResponseWriter, r *http.Request) {
@@ -60,9 +63,9 @@ func (c *Checker) handleRequests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
-	requests := []accessRequest{}
+	requests := []SpaceAccessRequest{}
 	for rows.Next() {
-		var q accessRequest
+		var q SpaceAccessRequest
 		if err := rows.Scan(&q.SpaceID, &q.UserID, &q.Name, &q.Email, &q.CreatedAt); err != nil {
 			serverError(w, r, err)
 			return
@@ -73,7 +76,7 @@ func (c *Checker) handleRequests(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string][]accessRequest{"requests": requests})
+	writeJSON(w, http.StatusOK, SpaceAccessRequestList{Requests: requests})
 }
 
 func (c *Checker) handleDismissRequest(w http.ResponseWriter, r *http.Request) {
@@ -85,7 +88,12 @@ func (c *Checker) handleDismissRequest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_, err := c.db.ExecContext(r.Context(), `DELETE FROM space_access_requests WHERE workspace_id = ? AND space_id = ? AND user_id = ?`, s.WorkspaceID, s.ID, id)
+	actor, _ := auth.UserFrom(r.Context())
+	_, err := c.db.ExecContext(r.Context(), `DELETE FROM space_access_requests WHERE workspace_id = ? AND space_id = ? AND user_id = ?
+		AND EXISTS (SELECT 1 FROM spaces WHERE id = ? AND workspace_id = ? AND generation = ?)
+		AND EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+			WHERE m.workspace_id = ? AND m.user_id = ? AND m.role = 'admin' AND u.disabled_at IS NULL)`,
+		s.WorkspaceID, s.ID, id, s.ID, s.WorkspaceID, s.Generation, s.WorkspaceID, actor.ID)
 	if err != nil {
 		serverError(w, r, err)
 		return

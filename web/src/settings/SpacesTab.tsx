@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { api, type Member, type Space, type SpaceMember, ws } from '../api'
+import type { SpaceAccessRequest, SpaceAccessRequestList } from '../api.gen'
 import { type T, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Avatar } from '../ui/Avatar'
@@ -19,7 +20,6 @@ import { SpacePublications } from './PublicLinks'
 import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 
 type SpaceRole = SpaceMember['role']
-type AccessRequest = { space_id: number; user_id: number; name: string; email: string; created_at: string }
 
 function yourRole(t: T, role: string): string {
   if (role === 'owner') return t('settings.spaces.you.owner')
@@ -34,7 +34,7 @@ export function SpacesTab({ workspace }: { workspace: number }) {
     [base],
   )
   const requests = useLoad(
-    () => api<{ requests: AccessRequest[] }>(`${ws(workspace)}/space-access-requests`).then((r) => r.requests),
+    () => api<SpaceAccessRequestList>(`${ws(workspace)}/space-access-requests`).then((r) => r.requests),
     [workspace],
   )
   const [open, setOpen] = useState<number | null>(null)
@@ -143,7 +143,7 @@ function SpaceSettings({
   base: string
   workspace: number
   space: Space
-  requests: AccessRequest[]
+  requests: SpaceAccessRequest[]
   onChange: () => void
 }) {
   const url = `${base}/${space.id}`
@@ -214,7 +214,7 @@ function SpaceMembers({
 }: {
   workspace: number
   url: string
-  requests: AccessRequest[]
+  requests: SpaceAccessRequest[]
   onChange: () => void
 }) {
   const members = useLoad(() => api<{ members: SpaceMember[] }>(url).then((r) => r.members), [url])

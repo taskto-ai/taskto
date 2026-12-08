@@ -1609,6 +1609,18 @@ export type Space = {
   access: string
 }
 
+export type SpaceAccessRequest = {
+  space_id: number
+  user_id: number
+  name: string
+  email: string
+  created_at: string
+}
+
+export type SpaceAccessRequestList = {
+  requests: SpaceAccessRequest[]
+}
+
 export type SpaceIntegration = {
   id: number
   name: string
