@@ -99,6 +99,9 @@ function Conversations({ workspace, open, streams }: Props) {
       : t('shell.sections.conversations')
   const [opened, setOpened] = useState<{ id: number; title: string } | null>(null)
   const onTitle = useCallback((id: number, next: string) => setOpened({ id, title: next }), [])
+  useEffect(() => {
+    if (openId === null) setOpened(null)
+  }, [openId])
   usePlaceTitle(openId !== null && opened?.id === openId ? opened.title : title)
   const [creating, setCreating] = useState(false)
   const mounted = useMounted()

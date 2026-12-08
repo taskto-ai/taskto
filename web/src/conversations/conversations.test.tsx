@@ -95,6 +95,10 @@ test('an open conversation gives its place its own title, an untitled one its da
   await waitFor(() => expect(titles.at(-1)).toBe('Lisbon, May'))
   act(() => navigate('/w/1/conversations'))
   await waitFor(() => expect(titles.at(-1)).toBe('Conversations'))
+  current = { ...current, id: 0 }
+  act(() => navigate('/w/1/conversations/7'))
+  await act(async () => {})
+  expect(titles.at(-1)).toBe('Conversations')
 })
 
 test('lists conversations, creates one and opens it', async () => {

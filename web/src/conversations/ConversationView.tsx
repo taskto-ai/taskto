@@ -86,9 +86,10 @@ export function ConversationView({
     )
   }, [base])
   const shownTitle = meta.data?.id === id ? conversationTitle(meta.data) : null
+  const reportTitle = useEffectEvent((title: string) => onTitle?.(id, title))
   useEffect(() => {
-    if (shownTitle !== null) onTitle?.(id, shownTitle)
-  }, [onTitle, id, shownTitle])
+    if (shownTitle !== null) reportTitle(shownTitle)
+  }, [shownTitle])
   const members = useLoad(
     () =>
       api<ConversationMembers>(`${base}/members`).then(
