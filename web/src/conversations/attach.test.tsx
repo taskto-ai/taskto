@@ -588,7 +588,7 @@ test('until the people of the conversation are known nothing can be attached, an
   const { container, calls } = setup({ routes: { [`GET ${base}/members`]: () => members.promise } })
   await screen.findByRole('heading', { name: 'Talk' })
   const button = await screen.findByRole('button', {
-    name: 'Attach files. The agent opens text and Markdown files; other files are saved in your private space and the agent can list them.',
+    name: 'Attach files. The agent opens text and Markdown files and the text of Word (.docx) files; other files are saved in your private space and the agent can list them.',
   })
   await waitFor(() => expect(calls.some((c) => c.path === '/api/workspaces/1/spaces')).toBe(true))
 

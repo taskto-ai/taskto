@@ -1,0 +1,236 @@
+package agenttools
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/knowledge"
+)
+
+func zipOf(t *testing.T, files map[string]io.Reader) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, body := range files {
+		fw, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(fw, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+const docxHead = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>`
+
+func docxOf(t *testing.T, paragraphs ...string) []byte {
+	var b strings.Builder
+	b.WriteString(docxHead)
+	for _, p := range paragraphs {
+		b.WriteString("<w:p><w:r><w:t>" + p + "</w:t></w:r></w:p>")
+	}
+	b.WriteString("</w:body></w:document>")
+	return zipOf(t, map[string]io.Reader{"word/document.xml": strings.NewReader(b.String())})
+}
+
+func (w *world) putFile(space int64, user int64, name string, data []byte) {
+	w.t.Helper()
+	by := knowledge.Author{Name: "Alice", Email: "alice@example.com"}
+	if _, err := w.kb.PutFile(context.Background(), access.Space{ID: space, WorkspaceID: w.one, Access: access.Write}, name, bytes.NewReader(data), "", by, ""); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func TestReadDocReturnsTheTextOfAWordFile(t *testing.T) {
+	w := newWorld(t)
+	w.putFile(w.alicePrivate, w.alice, "files/report.docx", docxOf(t, "Quarterly report", "Revenue grew"))
+
+	args := func(path string) map[string]any { return map[string]any{"space_id": w.alicePrivate, "path": path} }
+	got := w.ok(w.aliceConv, "read_doc", args("files/report.docx"))
+	if got["content"] != "Quarterly report\nRevenue grew\n" || got["format"] != "docx" || got["truncated"] != nil || got["next_offset"] != nil || got["path"] != "files/report.docx" {
+		t.Fatalf("docx: %v", got)
+	}
+}
+
+func TestReadDocOfOfficeFilesComesInPiecesAndSaysWhenTruncated(t *testing.T) {
+	w := newWorld(t)
+	var paragraphs []string
+	for i := 1; i <= 16000; i++ {
+		paragraphs = append(paragraphs, fmt.Sprintf("Paragraph %d of a long Ünïcode report, long enough to fill many pieces.", i))
+	}
+	w.putFile(w.alicePrivate, w.alice, "long.docx", docxOf(t, paragraphs...))
+	var read strings.Builder
+	offset, pieces := 0, 0
+	var last map[string]any
+	for {
+		last = w.ok(w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "long.docx", "offset": offset})
+		piece := last["content"].(string)
+		if len(piece) > readChunk {
+			t.Fatalf("a piece of %d bytes", len(piece))
+		}
+		read.WriteString(piece)
+		pieces++
+		next, more := last["next_offset"]
+		if !more {
+			break
+		}
+		offset = int(next.(float64))
+	}
+	if pieces < 8 || !strings.HasPrefix(read.String(), "Paragraph 1 of") {
+		t.Fatalf("%d pieces", pieces)
+	}
+	if last["truncated"] != true || !strings.HasPrefix(last["reached"].(string), "paragraph ") || !strings.Contains(read.String(), "[Truncated: the output limit of 1048576 bytes.") {
+		t.Fatalf("last piece: %v", last)
+	}
+	if read.Len() > 1<<20+400 {
+		t.Fatalf("read %d bytes", read.Len())
+	}
+	w.status(http.StatusBadRequest, w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "long.docx", "offset": read.Len() + 1})
+}
+
+func TestReadDocOfOfficeFilesChecksTheCallersAccess(t *testing.T) {
+	w := newWorld(t)
+	w.putFile(w.bobPrivate, w.bob, "secret.docx", docxOf(t, "Bob's salary"))
+	w.putFile(w.shared, w.alice, "team.docx", docxOf(t, "Team plan"))
+	for _, space := range []int64{w.bobPrivate, w.alicePrivate2, w.alicePrivate2 + 1000} {
+		out := w.status(http.StatusNotFound, w.aliceConv, "read_doc", map[string]any{"space_id": space, "path": "secret.docx"})
+		if out["error"] != "not found" || strings.Contains(fmt.Sprint(out), "salary") {
+			t.Fatalf("space %d: %v", space, out)
+		}
+	}
+	if got := w.ok(w.bobConv, "read_doc", map[string]any{"space_id": w.shared, "path": "team.docx"}); got["content"] != "Team plan\n" {
+		t.Fatalf("a viewer's read: %v", got)
+	}
+	if got := w.ok(w.bobConv, "read_doc", map[string]any{"space_id": w.bobPrivate, "path": "secret.docx"}); got["content"] != "Bob's salary\n" {
+		t.Fatalf("the owner's read: %v", got)
+	}
+}
+
+func TestReadDocOfAHostileOfficeFileStaysWithinLimits(t *testing.T) {
+	w := newWorld(t)
+	unit := "<w:p><w:r><w:t>boom</w:t></w:r></w:p>"
+	bomb := zipOf(t, map[string]io.Reader{"word/document.xml": io.MultiReader(
+		strings.NewReader(docxHead), &unitReader{unit: unit, n: 300 << 20}, strings.NewReader("</w:body></w:document>"),
+	)})
+	w.putFile(w.alicePrivate, w.alice, "bomb.docx", bomb)
+	out := w.ok(w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "bomb.docx"})
+	if out["truncated"] != true || len(out["content"].(string)) > readChunk {
+		t.Fatalf("bomb: truncated %v, %d bytes", out["truncated"], len(out["content"].(string)))
+	}
+
+	w.putFile(w.alicePrivate, w.alice, "broken.docx", []byte("this is not a zip file, it only has the name of one"))
+	if out := w.status(http.StatusBadRequest, w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "broken.docx"}); !strings.Contains(fmt.Sprint(out["error"]), "broken.docx") {
+		t.Fatalf("broken: %v", out)
+	}
+}
+
+type unitReader struct {
+	unit string
+	n    int64
+	off  int
+}
+
+func (r *unitReader) Read(p []byte) (int, error) {
+	if r.n <= 0 {
+		return 0, io.EOF
+	}
+	n := 0
+	for n < len(p) && r.n > 0 {
+		c := copy(p[n:], r.unit[r.off:])
+		c = int(min(int64(c), r.n))
+		n += c
+		r.n -= int64(c)
+		r.off = (r.off + c) % len(r.unit)
+	}
+	return n, nil
+}
+
+func TestReadDocStillRefusesOtherBinaries(t *testing.T) {
+	w := newWorld(t)
+	w.putFile(w.alicePrivate, w.alice, "old.doc", []byte{0xD0, 0xCF, 0x11, 0xE0, 0, 0, 1})
+	w.putFile(w.alicePrivate, w.alice, "pack.zip", zipOf(t, map[string]io.Reader{"a.txt": strings.NewReader("a")}))
+	w.putFile(w.alicePrivate, w.alice, "clip.mp4", bytes.Repeat([]byte{1, 0, 2}, 100))
+	for _, name := range []string{"old.doc", "pack.zip", "clip.mp4"} {
+		w.status(http.StatusBadRequest, w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": name})
+	}
+}
+
+func TestReadDocOfAWordFileAtAnOlderCommitAndLargeAndByOffset(t *testing.T) {
+	w := newWorld(t)
+	w.putFile(w.alicePrivate, w.alice, "plan.docx", docxOf(t, "first draft"))
+	history := w.ok(w.aliceConv, "doc_history", map[string]any{"space_id": w.alicePrivate, "path": "plan.docx"})["commits"].([]any)
+	oldest := history[len(history)-1].(map[string]any)["commit"]
+	current := w.ok(w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "plan.docx"})
+	if _, err := w.kb.PutFile(context.Background(), access.Space{ID: w.alicePrivate, WorkspaceID: w.one, Access: access.Write}, "plan.docx",
+		bytes.NewReader(docxOf(t, "second draft")), current["version"].(string), knowledge.Author{Name: "Alice", Email: "alice@example.com"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.ok(w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "plan.docx", "at": oldest}); got["content"] != "first draft\n" || got["at"] != oldest {
+		t.Fatalf("at: %v", got)
+	}
+	got := w.ok(w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "plan.docx"})
+	if got["content"] != "second draft\n" || int(got["size"].(float64)) != len("second draft\n") || int(got["file_size"].(float64)) <= len("second draft\n") {
+		t.Fatalf("now: %v", got)
+	}
+
+	w.putFile(w.alicePrivate, w.alice, "accents.docx", docxOf(t, "é"))
+	w.status(http.StatusBadRequest, w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "accents.docx", "offset": 1})
+	if got := w.ok(w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "accents.docx", "offset": 2}); got["content"] != "\n" {
+		t.Fatalf("offset 2: %v", got)
+	}
+
+	var big bytes.Buffer
+	zw := zip.NewWriter(&big)
+	fw, err := zw.Create("word/document.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(fw, docxHead+"<w:p><w:r><w:t>kept outside git</w:t></w:r></w:p></w:body></w:document>"); err != nil {
+		t.Fatal(err)
+	}
+	pad, err := zw.CreateHeader(&zip.FileHeader{Name: "padding.bin", Method: zip.Store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.CopyN(pad, zeroReader{}, 52<<20); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	w.putFile(w.alicePrivate, w.alice, "large.docx", big.Bytes())
+	page := w.ok(w.aliceConv, "list_docs", map[string]any{"space_id": w.alicePrivate})["docs"].([]any)
+	unversioned := false
+	for _, d := range page {
+		if d.(map[string]any)["path"] == "large.docx" && d.(map[string]any)["versioned"] == false {
+			unversioned = true
+		}
+	}
+	if !unversioned {
+		t.Fatalf("large.docx is not an unversioned file: %v", page)
+	}
+	if got := w.ok(w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "large.docx"}); got["content"] != "kept outside git\n" {
+		t.Fatalf("large: %v", got)
+	}
+
+	w.putFile(w.alicePrivate, w.alice, "locked.docx", append([]byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, make([]byte, 600)...))
+	if out := w.status(http.StatusBadRequest, w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "locked.docx"}); !strings.Contains(fmt.Sprint(out["error"]), "encrypted") {
+		t.Fatalf("encrypted: %v", out)
+	}
+}
+
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) { clear(p); return len(p), nil }

@@ -4377,7 +4377,7 @@
       "hidden": "Nota · o agente não vê isto"
     },
     "attach": {
-      "label": "Anexar arquivos. O agente abre arquivos de texto e Markdown; os outros ficam no seu espaço privado e o agente consegue listá-los.",
+      "label": "Anexar arquivos. O agente abre arquivos de texto e Markdown e o texto de arquivos do Word (.docx); os outros ficam no seu espaço privado e o agente consegue listá-los.",
       "ownerOnly": "Só o dono da conversa pode anexar arquivos.",
       "shared": "Não é possível anexar arquivos a uma conversa que outras pessoas podem ler.",
       "unavailable": "Não foi possível acessar o seu espaço privado, então não dá para anexar arquivos. Recarregue e tente de novo.",
