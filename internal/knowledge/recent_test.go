@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+
+	"taskto.ai/taskto/internal/apitypes/nonnull"
 )
 
 func TestRecentDocuments(t *testing.T) {
@@ -12,7 +14,9 @@ func TestRecentDocuments(t *testing.T) {
 	get := func(u *user) []RecentDocument {
 		rec := u.do(http.MethodGet, path, nil)
 		expect(t, rec, http.StatusOK)
-		return decode[struct{ Docs []RecentDocument }](t, rec).Docs
+		out := decode[RecentDocumentList](t, rec)
+		nonnull.Require(t, out)
+		return out.Docs
 	}
 	if docs := get(w.bob); docs == nil || len(docs) != 0 {
 		t.Fatalf("empty = %+v", docs)

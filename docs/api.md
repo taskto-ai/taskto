@@ -2276,6 +2276,13 @@ Lists documents, by path, recursively: `{"docs": [ … ], "next": "…"}`. Query
 
 A space nothing was ever written to lists no documents.
 
+### `GET /api/workspaces/{workspace}/spaces/{space}/recent-documents`
+
+Requires read access to the space. Returns up to ten current documents from its most recent
+retained Git changes, newest change first. Each entry has the same document metadata as the
+list, plus `time`, the timestamp of its latest retained change. The scan covers up to 200
+commits. Deleted documents and folders are omitted.
+
 ### `GET /api/workspaces/{workspace}/spaces/{space}/docs/{path}`
 
 A document with its content: `content` (text) for Markdown, `content_base64` for other
