@@ -367,3 +367,17 @@ func changeOf(t *testing.T, s cliworker.FilesSummary, path string) cliworker.Fil
 	t.Fatalf("no change for %s in %+v", path, s.Changes)
 	return cliworker.FilesChange{}
 }
+
+func (f *fakeWorker) read(conversation int64, path string) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	file, ok := f.disk[conversation][path]
+	if !ok {
+		return "", false
+	}
+	return file.body, true
+}
+
+func (w *world) private(user int64) int64 {
+	return w.insert(`SELECT id FROM spaces WHERE workspace_id = ? AND owner_id = ?`, w.ws, user)
+}
