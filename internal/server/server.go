@@ -25,6 +25,7 @@ import (
 	"taskto.ai/taskto/internal/datasource"
 	"taskto.ai/taskto/internal/desk"
 	"taskto.ai/taskto/internal/dictation"
+	"taskto.ai/taskto/internal/doccomments"
 	"taskto.ai/taskto/internal/export"
 	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/hostmetrics"
@@ -255,12 +256,16 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		private.Routes(mux, spaces)
 	}
 	if kb != nil && opts.Auth.Key != nil {
-		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
 		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService)
 		if opts.PublishClock != nil {
 			published.WithClock(opts.PublishClock)
 		}
 		published.Routes(mux, accounts, spaces, web)
+	}
+
+	if kb != nil {
+		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
+		doccomments.New(sqlDB, spaces, kb).Routes(mux)
 	}
 
 	return accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...)), nil

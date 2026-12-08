@@ -24,7 +24,8 @@ var kept = map[string]struct {
 	"taskto.ai/taskto/internal/notifications": {
 		"notifications/nonnull_test.go", []string{"TestEmptyInboxIsNeverNil"},
 	},
-	"taskto.ai/taskto/internal/nodes": {"nodes/nonnull_test.go", []string{"TestNodeListsAreNeverNil"}},
+	"taskto.ai/taskto/internal/nodes":       {"nodes/nonnull_test.go", []string{"TestNodeListsAreNeverNil"}},
+	"taskto.ai/taskto/internal/doccomments": {"server/doccomments_test.go", []string{"TestDocumentCommentListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/desk": {
 		"desk/nonnull_test.go", []string{"TestDeskListsAreNeverNil"},
 	},
