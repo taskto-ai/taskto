@@ -50,7 +50,7 @@ test('copies into a selected folder after showing the audience, and recovers fro
   })
 })
 
-test('shows a failed folder load and permits retry; member lookup failure does not hide the audience', async () => {
+test('shows a failed folder load and permits retry', async () => {
   let loads = 0
   fakeFetch({
     'GET /api/workspaces/1/spaces': {
@@ -58,7 +58,7 @@ test('shows a failed folder load and permits retry; member lookup failure does n
     },
     [`GET ${base}/docs?limit=1000`]: () =>
       ++loads === 1 ? { status: 403, body: { error: 'Forbidden' } } : { body: { docs: [] } },
-    [`GET ${base}/members`]: { status: 403, body: { error: 'Forbidden' } },
+    [`GET ${base}/members`]: { body: { members: [{ id: 7, name: 'Ana', role: 'editor' }] } },
     [`POST ${base}/copy`]: { status: 403, body: { error: 'Access lost' } },
   })
   render(<CopyToTeam workspace={1} sourceSpace={4} path="note.md" onCopied={() => {}} onCancel={() => {}} />)
@@ -69,4 +69,29 @@ test('shows a failed folder load and permits retry; member lookup failure does n
   await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLSelectElement).disabled).toBe(false))
   fireEvent.click(screen.getByRole('button', { name: 'Copy to team space' }))
   expect(await screen.findByText('Access lost')).toBeTruthy()
+})
+
+test('requires the destination audience before sending a copy', async () => {
+  let loads = 0
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': {
+      body: { spaces: [{ id: 2, kind: 'shared', name: 'Team', access: 'write', archived_at: null }] },
+    },
+    [`GET ${base}/docs?limit=1000`]: { body: { docs: [] } },
+    [`GET ${base}/members`]: () =>
+      ++loads === 1
+        ? { status: 403, body: { error: 'Audience unavailable' } }
+        : { body: { members: [{ id: 7, name: 'Ana', role: 'editor' }] } },
+  })
+  render(<CopyToTeam workspace={1} sourceSpace={4} path="note.md" onCopied={() => {}} onCancel={() => {}} />)
+  fireEvent.change(await screen.findByLabelText('Team space'), { target: { value: '2' } })
+  const submit = screen.getByRole('button', { name: 'Copy to team space' }) as HTMLButtonElement
+  expect(submit.disabled).toBe(true)
+  await screen.findByText('Audience unavailable')
+  expect(submit.disabled).toBe(true)
+  fireEvent.click(submit)
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await screen.findByText('Ana: Editor')
+  expect(submit.disabled).toBe(false)
 })

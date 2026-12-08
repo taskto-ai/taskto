@@ -2,6 +2,7 @@ import { type FormEvent, useId, useState } from 'react'
 import { ApiError, api, errorText, type Space, type SpaceMember, ws } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
+import { useMounted } from '../mounted'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
@@ -106,7 +107,9 @@ function Destination({
   const t = useT()
   const base = `${ws(workspace)}/spaces/${space.id}`
   const docs = useDocs(base)
-  const members = useLoad(() => api<{ members: SpaceMember[] }>(`${base}/members`), [base])
+  const members = useLoad(() => api<{ members: SpaceMember[] | null }>(`${base}/members`), [base])
+  const audienceReady = !!members.data && !members.loading && !members.error
+  const mounted = useMounted()
   const [folder, setFolder] = useState('')
   const [name, setName] = useState(path.split('/').pop() ?? path)
   const [error, setError] = useState<string | null>(null)
@@ -114,7 +117,7 @@ function Destination({
   const target = folder ? `${folder}/${name.trim()}` : name.trim()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!name.trim() || name.includes('/') || busy || !docs.data || docs.loading) return
+    if (!name.trim() || name.includes('/') || busy || !docs.data || docs.loading || !audienceReady) return
     setBusy(true)
     setError(null)
     try {
@@ -127,7 +130,7 @@ function Destination({
         },
       })
       if (!result.doc) throw new Error('Missing copied document')
-      onCopied(space.id, result.doc.path)
+      if (mounted.current) onCopied(space.id, result.doc.path)
     } catch (err) {
       setError(
         err instanceof ApiError && err.code === 'doc_exists'
@@ -142,7 +145,7 @@ function Destination({
     <form id={form} className="kb-form" onSubmit={submit}>
       <p>{t('knowledge.copy.confirm', { space: space.name })}</p>
       <p>{t('knowledge.copy.audience')}</p>
-      {members.data && (
+      {members.data?.members && (
         <ul>
           {members.data.members.map((m) => (
             <li key={m.id}>
@@ -152,6 +155,18 @@ function Destination({
         </ul>
       )}
       {members.loading && <p role="status">{t('app.loading')}</p>}
+      {members.error && (
+        <Notice
+          tone="danger"
+          action={
+            <Button type="button" onClick={members.reload}>
+              {t('app.tryAgain')}
+            </Button>
+          }
+        >
+          {members.error}
+        </Notice>
+      )}
       {docs.error && (
         <Notice
           tone="danger"
@@ -165,7 +180,11 @@ function Destination({
         </Notice>
       )}
       <Field label={t('knowledge.copy.folder')}>
-        <Select value={folder} disabled={!docs.data || docs.loading} onChange={(e) => setFolder(e.target.value)}>
+        <Select
+          value={folder}
+          disabled={busy || !docs.data || docs.loading}
+          onChange={(e) => setFolder(e.target.value)}
+        >
           <option value="">{t('knowledge.copy.root')}</option>
           {docs.data &&
             folders(buildTree(docs.data)).map((f) => (
@@ -176,7 +195,7 @@ function Destination({
         </Select>
       </Field>
       <Field label={t('knowledge.copy.name')}>
-        <Input value={name} onChange={(e) => setName(e.target.value)} />
+        <Input value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
       </Field>
       {error && <Notice tone="danger">{error}</Notice>}
       <div className="kb-actions">
@@ -187,7 +206,7 @@ function Destination({
           type="submit"
           variant="primary"
           loading={busy}
-          disabled={busy || !docs.data || docs.loading || !name.trim() || name.includes('/')}
+          disabled={busy || !docs.data || docs.loading || !audienceReady || !name.trim() || name.includes('/')}
         >
           {t('knowledge.copy.submit')}
         </Button>
