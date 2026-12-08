@@ -29,6 +29,7 @@ import (
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/cliaccounts"
+	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/conversations"
@@ -387,6 +388,18 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return conversations.ImageBytes{MIME: img.MIME, Data: img.Data}, ok
 	})
 	cliAccounts.SetSkillIndex(skillStore.Index)
+	if worker := cliAccounts.FilesWorker(); worker != nil {
+		cliFiles := clifiles.New(clifiles.Options{
+			DB: sqlDB, Spaces: spaces, Knowledge: kb, Conversations: convs, Worker: worker,
+			Account: cliAccounts.Account, Limits: cliFileLimits(cfg), MaxFolders: cfg.CLIFilesPerPerson,
+		})
+		if err := cliFiles.Attach(scheduler); err != nil {
+			return err
+		}
+		cliAccounts.SetFiles(cliFiles)
+		convs.OnArchive(cliFiles.ReleaseAsync)
+		defer cliFiles.Close()
+	}
 	if cfg.Agent {
 		index.SetConversations(convs)
 	}

@@ -395,7 +395,11 @@ func (s *Service) releaseLocked(ctx context.Context, t Turn, rows []*copyRow, sa
 	if err != nil && !errors.Is(err, cliworker.ErrForgotten) && !errors.Is(err, cliworker.ErrUnknownAccount) {
 		return err
 	}
-	return s.deleteCopies(ctx, ids(rows)...)
+	if err := s.deleteCopies(ctx, ids(rows)...); err != nil {
+		return err
+	}
+	s.disarm(ctx, t)
+	return nil
 }
 
 func (s *Service) releaseConversation(ctx context.Context, conversation int64, save bool) error {

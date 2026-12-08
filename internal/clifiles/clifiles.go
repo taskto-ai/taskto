@@ -11,7 +11,10 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/schedule"
 )
+
+const releaseTimeout = 10 * time.Minute
 
 const (
 	ReasonShared   = "shared"
@@ -67,6 +70,8 @@ type Options struct {
 	MaxFolders    int
 	RemovalBudget int
 	Now           func() time.Time
+	Idle          time.Duration
+	Scheduler     *schedule.Service
 }
 
 type Turn struct {
@@ -79,10 +84,17 @@ type Turn struct {
 type Service struct {
 	o     Options
 	mu    sync.Mutex
+	wg    sync.WaitGroup
 	locks map[int64]*sync.Mutex
 }
 
 func New(o Options) *Service {
+	if o.Idle <= 0 {
+		o.Idle = defaultIdle
+	}
+	if o.Author == nil {
+		o.Author = authorOf(o.DB)
+	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -121,4 +133,12 @@ func (s *Service) limits() cliworker.FileLimits {
 		lim.File = max
 	}
 	return lim
+}
+
+func authorOf(db *sql.DB) func(ctx context.Context, user int64) (knowledge.Author, error) {
+	return func(ctx context.Context, user int64) (knowledge.Author, error) {
+		var a knowledge.Author
+		err := db.QueryRowContext(ctx, `SELECT name, email FROM users WHERE id = ?`, user).Scan(&a.Name, &a.Email)
+		return a, err
+	}
 }

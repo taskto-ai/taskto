@@ -368,27 +368,6 @@ func TestOnlyThreeFoldersPerPersonTheOldestIsSavedAndRemoved(t *testing.T) {
 	}
 }
 
-func TestSweepSavesAndRemovesFoldersIdleForTheirTime(t *testing.T) {
-	w := newWorld(t, nil)
-	w.put(w.alice, w.team, "a.md", "a")
-	w.prepare()
-	w.fw.edit(w.conv, "Team/a.md", "edited")
-	w.now = w.now.Add(6 * 24 * time.Hour)
-	if n, err := w.svc.Sweep(bg, 7*24*time.Hour); err != nil || n != 0 {
-		t.Fatalf("sweep after 6 days = %d, %v", n, err)
-	}
-	w.now = w.now.Add(2 * 24 * time.Hour)
-	if n, err := w.svc.Sweep(bg, 7*24*time.Hour); err != nil || n != 1 {
-		t.Fatalf("sweep after 8 days = %d, %v", n, err)
-	}
-	if got, _ := w.content(w.alice, w.team, "a.md"); got != "edited" {
-		t.Fatalf("a.md = %q", got)
-	}
-	if len(w.fw.paths(w.conv)) != 0 || w.rowCount(w.conv) != 0 {
-		t.Fatal("the idle folder was kept")
-	}
-}
-
 func TestReleaseSavesThenRemovesAndAConversationWithNoFolderIsLeftAlone(t *testing.T) {
 	w := newWorld(t, nil)
 	w.put(w.alice, w.team, "a.md", "a")

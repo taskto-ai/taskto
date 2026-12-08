@@ -326,6 +326,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		c.row = r
 	}
 	acct, cli := c.row, c.cli()
+	note += s.prepareFiles(ctx, p, id, cli, acct.node != 0)
 	perms, err := s.conversationPermissions(ctx, p.Conversation)
 	if err != nil {
 		return nil, err
@@ -505,6 +506,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		if c, ok := s.choiceOf(ctx, p, t.Spec()); ok {
 			tried[c.key()] = true
 		}
+		s.emitFiles(out, t.Spec().ID)
 		res, ok := s.pass(ctx, out, p, t, offset)
 		if !ok {
 			return
@@ -630,6 +632,9 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 			case cliworker.EventDone:
 				res.done, res.last = e, e.Seq
 				s.recordTokens(record, p, spec, res)
+				if sum := s.finishFiles(record, p, spec); !sum.Empty() {
+					out.write(cliworker.Event{Type: cliworker.EventFiles, Files: &sum})
+				}
 				continue
 			}
 			e.Seq += offset
@@ -1106,6 +1111,7 @@ func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, 
 			}
 			if e.Type == cliworker.EventDone {
 				s.recordTokens(ctx, p, t.Spec(), passed{tokens: tokens, hasUsage: hasUsage})
+				s.finishFiles(ctx, p, t.Spec())
 			}
 		}
 		if done {

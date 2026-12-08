@@ -195,6 +195,8 @@ type Service struct {
 	sending       map[string]int
 	skillIndex    SkillIndex
 	gate          *conversations.Gate
+	files         Files
+	preparedFiles map[string]cliworker.FilesSummary
 	skillsSent    map[string]string
 	pins          map[string]pin
 	pinEnds       map[string]time.Time

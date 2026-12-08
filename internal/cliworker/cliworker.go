@@ -73,6 +73,7 @@ const (
 	EventPermission    EventType = "permission"
 	EventLoginRequired EventType = "login_required"
 	EventInterrupted   EventType = "interrupted"
+	EventFiles         EventType = "files"
 	EventDone          EventType = "done"
 )
 
@@ -86,19 +87,20 @@ const (
 )
 
 type Event struct {
-	Seq        int         `json:"seq"`
-	Type       EventType   `json:"type"`
-	Text       string      `json:"text,omitempty"`
-	Session    string      `json:"session,omitempty"`
-	Tool       *Tool       `json:"tool,omitempty"`
-	Permission *Permission `json:"permission,omitempty"`
-	Tokens     *Tokens     `json:"tokens,omitempty"`
-	Last       *Tokens     `json:"last,omitempty"`
-	Limits     []Limit     `json:"limits,omitempty"`
-	Status     Status      `json:"status,omitempty"`
-	Exit       *int        `json:"exit,omitempty"`
-	Continue   bool        `json:"continue,omitempty"`
-	Note       string      `json:"note,omitempty"`
+	Seq        int           `json:"seq"`
+	Type       EventType     `json:"type"`
+	Text       string        `json:"text,omitempty"`
+	Session    string        `json:"session,omitempty"`
+	Tool       *Tool         `json:"tool,omitempty"`
+	Permission *Permission   `json:"permission,omitempty"`
+	Tokens     *Tokens       `json:"tokens,omitempty"`
+	Last       *Tokens       `json:"last,omitempty"`
+	Limits     []Limit       `json:"limits,omitempty"`
+	Status     Status        `json:"status,omitempty"`
+	Exit       *int          `json:"exit,omitempty"`
+	Continue   bool          `json:"continue,omitempty"`
+	Note       string        `json:"note,omitempty"`
+	Files      *FilesSummary `json:"files,omitempty"`
 }
 
 type Tool struct {

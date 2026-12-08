@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import { type CliFiles, Helps, keptFiles, MAX_FILE_ENTRIES, MAX_FILES_SUMMARIES, result } from './cli.js'
+
+const saved = (path: string) => ({ space: 3, path, outcome: 'saved' })
+
+describe('what a CLI turn did with the working folder of files', () => {
+  it('keeps a summary of ids, paths and codes and nothing else', () => {
+    const kept = keptFiles({
+      unavailable: 'shared',
+      changes: [
+        { ...saved('a.md'), to: 'b.md', code: 'doc_changed', content: 'secret-body' },
+        { ...saved('c.md'), outcome: 'deleted' },
+      ],
+      skipped: [{ space: 3, path: 'link.md', reason: 'link', text: 'secret' }],
+      left_out: [{ path: 'big.bin', reason: 'too_large' }],
+      more: 4,
+      note: 'secret',
+    })
+    expect(kept).toEqual({
+      unavailable: 'shared',
+      changes: [
+        { ...saved('a.md'), to: 'b.md', code: 'doc_changed' },
+        { ...saved('c.md'), outcome: 'deleted' },
+      ],
+      skipped: [{ space: 3, path: 'link.md', reason: 'link' }],
+      left_out: [{ path: 'big.bin', reason: 'too_large' }],
+      more: 4,
+    })
+    expect(JSON.stringify(kept)).not.toContain('secret')
+  })
+
+  it('drops what is not a summary, an outcome, a code or a space', () => {
+    expect(keptFiles(null)).toBeUndefined()
+    expect(keptFiles([])).toBeUndefined()
+    expect(keptFiles({ unavailable: 'because I said so' })).toBeUndefined()
+    expect(
+      keptFiles({
+        changes: [
+          { ...saved('a.md'), outcome: 'exploded' },
+          { ...saved('b.md'), space: 1.5 },
+          { ...saved('c.md'), code: 'Has Spaces' },
+          { space: 3, outcome: 'saved' },
+          saved('d.md'),
+        ],
+      }),
+    ).toEqual({ changes: [saved('c.md'), saved('d.md')] })
+  })
+
+  it('keeps the last summaries, caps each list, and omits an empty list', () => {
+    const helps = new Helps()
+    for (let i = 0; i < MAX_FILES_SUMMARIES + 2; i++) helps.seeFiles({ changes: [saved(`n${i}.md`)] })
+    helps.seeFiles({ nothing: true })
+    const kept = result('ok', '', false, undefined, [], [], undefined, helps.files()).details as { files: CliFiles[] }
+    expect(kept.files).toHaveLength(MAX_FILES_SUMMARIES)
+    expect(kept.files[0]?.changes).toEqual([saved('n2.md')])
+    const many = keptFiles({ changes: Array.from({ length: MAX_FILE_ENTRIES + 5 }, (_, i) => saved(`f${i}.md`)) })
+    expect(many?.changes).toHaveLength(MAX_FILE_ENTRIES)
+    expect(result('ok', 'hi').details).not.toHaveProperty('files')
+  })
+})

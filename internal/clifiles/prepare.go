@@ -110,6 +110,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		return Prepared{}, fmt.Errorf("recording the files: %w", err)
 	}
 	summary.LeftOut = left
+	s.arm(ctx, t)
 	return Prepared{Available: true, Summary: summary}, nil
 }
 
