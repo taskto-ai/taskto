@@ -2103,6 +2103,28 @@ about, or if it still exists (matched by its id **and** creation time, since ids
 `null` otherwise). An access token's or an invite's name is never resolved. `details` are the
 facts the action declares, never free text.
 
+## Document comments
+
+Comments are available on current Markdown documents in shared spaces. Every request uses
+`/api/workspaces/{workspace}/spaces/{space}/document-comments` and a URL-encoded `path`
+query parameter naming the document. Space readers can list and participate; archived
+spaces remain readable but do not accept changes. Threads belong to the document at that
+path: deleting or moving it ends access to its threads, including when the path is reused.
+
+- `GET` returns `{"threads": [...]}` in creation order. Each thread has `id`,
+  `author_id`, `resolved`, `created_at`, and `comments`; each comment has `id`,
+  `author_id`, `author_name`, `body`, and `created_at`. Deleted authors have a null ID
+  and an empty name.
+- `POST` with `{"body":"..."}` creates a thread and its first comment, returning
+  `201` with `{"id": thread_id}`.
+- `POST /{thread}/replies` with `{"body":"..."}` adds a reply and returns `204`.
+- `PATCH /{thread}` with `{"resolved":true}` or `false` resolves or reopens a thread
+  and returns `204`. Only its author or a space editor can do this.
+
+Bodies must be valid UTF-8, contain non-whitespace text, and be at most 16384 bytes.
+Replies may be added to resolved threads. Comments are plain text; mention notifications
+are not yet sent.
+
 ## Knowledge base
 
 Each space's documents are Markdown files (`.md`) and other uploaded files in a git

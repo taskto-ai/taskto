@@ -14,6 +14,7 @@ import (
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/desk"
+	"taskto.ai/taskto/internal/doccomments"
 	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
@@ -63,6 +64,10 @@ func Roots() []Root {
 		root[knowledge.DocReply]("Doc"),
 		root[knowledge.Removed]("RemovedVersions"),
 		root[knowledge.RemovalPreview]("RemovalPreview"),
+		root[doccomments.List]("DocumentCommentList"),
+		root[doccomments.CreateRequest]("DocumentCommentCreate"),
+		root[doccomments.Created]("DocumentCommentCreated"),
+		root[doccomments.ResolveRequest]("DocumentCommentResolve"),
 		root[whiteboard.Snapshot]("WhiteboardSnapshot"),
 		root[whiteboard.OpsReply]("WhiteboardOpsReply"),
 

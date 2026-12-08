@@ -958,6 +958,38 @@ export type DocEntry = {
   versioned: boolean
 }
 
+export type DoccommentsComment = {
+  id: number
+  author_id: number | null
+  author_name: string
+  body: string
+  created_at: string
+}
+
+export type DoccommentsThread = {
+  id: number
+  author_id: number | null
+  resolved: boolean
+  created_at: string
+  comments: DoccommentsComment[]
+}
+
+export type DocumentCommentCreate = {
+  body: string
+}
+
+export type DocumentCommentCreated = {
+  id: number
+}
+
+export type DocumentCommentList = {
+  threads: DoccommentsThread[]
+}
+
+export type DocumentCommentResolve = {
+  resolved: boolean | null
+}
+
 export type EffectTarget = {
   space_id: number
   space?: string
