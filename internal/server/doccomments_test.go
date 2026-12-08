@@ -4,9 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"testing"
+
 	"taskto.ai/taskto/internal/apitypes/nonnull"
 	"taskto.ai/taskto/internal/doccomments"
-	"testing"
 )
 
 func TestDocumentCommentsRespectAccessAndDocumentIdentity(t *testing.T) {
