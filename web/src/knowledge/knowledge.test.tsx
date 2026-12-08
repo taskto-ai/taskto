@@ -209,6 +209,9 @@ test('creates a Markdown document and opens it to edit', async () => {
   const dialog = screen.getByRole('dialog', { name: 'New document' })
   expect(document.activeElement).toBe(within(dialog).getByLabelText('Name'))
   fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'ideas/launch' } })
+  await waitFor(() =>
+    expect((within(dialog).getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(false),
+  )
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
   const doc = await screen.findByRole('article', { name: 'ideas/launch.md' })
   const text = (await within(doc).findByLabelText('Text')) as HTMLTextAreaElement
@@ -567,6 +570,9 @@ test('uploads a file as bytes, and replaces one only when asked', async () => {
     const dialog = screen.getByRole('dialog', { name: 'Upload a file' })
     fireEvent.change(within(dialog).getByLabelText('File'), { target: { files: [file] } })
     expect((within(dialog).getByLabelText('Save as') as HTMLInputElement).value).toBe(file.name)
+    await waitFor(() =>
+      expect((within(dialog).getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(false),
+    )
     fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }))
     return dialog
   }
@@ -911,6 +917,9 @@ test('an upload that replaces a file, whose session ends while it reads the curr
   fireEvent.change(within(dialog).getByLabelText('File'), {
     target: { files: [new File([new Uint8Array([1, 2, 3])], 'logo.png')] },
   })
+  await waitFor(() =>
+    expect((within(dialog).getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(false),
+  )
   fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }))
   fireEvent.click(await within(dialog).findByRole('button', { name: 'Replace it' }))
   await waitFor(() =>
@@ -986,6 +995,9 @@ test('an upload answered after its session ended opens nothing, though the form 
   fireEvent.change(within(dialog).getByLabelText('File'), {
     target: { files: [new File([new Uint8Array([1, 2, 3])], 'logo.png')] },
   })
+  await waitFor(() =>
+    expect((within(dialog).getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(false),
+  )
   fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }))
   await new Promise((r) => setTimeout(r, 20))
   endSession()

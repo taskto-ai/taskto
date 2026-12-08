@@ -300,9 +300,12 @@ test('the space picker, a search result and a form that opens its document each 
 
   fireEvent.click(screen.getByRole('button', { name: 'New' }))
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'fresh' } })
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(false),
+  )
   fireEvent.click(screen.getByRole('button', { name: 'Create' }))
   await within(doc).findByRole('alertdialog', { name: 'Discard your changes' })
-  expect(reads(calls, LIST)).toBe(2)
+  expect(reads(calls, LIST)).toBe(3)
   expect(screen.getByRole('article', { name: 'notes/plan.md' })).toBeTruthy()
   expect(text.value).toBe('Mine.')
   fireEvent.click(within(doc).getByRole('button', { name: 'Discard my changes' }))
@@ -481,6 +484,9 @@ async function startUpload(calls: Call[]) {
   fireEvent.change(within(form).getByLabelText('File'), {
     target: { files: [new File([new Uint8Array([1, 2, 3])], 'logo.png')] },
   })
+  await waitFor(() =>
+    expect((within(form).getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(false),
+  )
   fireEvent.click(within(form).getByRole('button', { name: 'Upload' }))
   await waitFor(() => expect(made(calls, 'PUT')).toBe(true))
   return { form, put: calls.find((c) => c.method === 'PUT') as Call }
@@ -495,11 +501,11 @@ test('Cancel stops an upload, reads the list again, and nothing opens', async ()
   })
   render(<KnowledgePage workspace={1} />)
   const { form, put } = await startUpload(calls)
-  expect(reads(calls, LIST)).toBe(1)
+  expect(reads(calls, LIST)).toBe(2)
 
   fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }))
   expect(put.signal?.aborted).toBe(true)
-  await waitFor(() => expect(reads(calls, LIST)).toBe(2))
+  await waitFor(() => expect(reads(calls, LIST)).toBe(3))
   expect(screen.queryByRole('article')).toBeNull()
   expect(screen.queryByRole('alert')).toBeNull()
 })
@@ -518,7 +524,7 @@ test('an upload goes on when its form goes away: it finishes, the list is read a
   expect(put.signal?.aborted).toBe(false)
   held.release(uploaded)
   await delivered(calls, 'PUT', `${S}/docs/logo.png`)
-  expect(reads(calls, LIST)).toBe(2)
+  expect(reads(calls, LIST)).toBe(3)
   expect(screen.getByRole('article', { name: 'notes/other.md' })).toBeTruthy()
   expect(screen.queryByRole('article', { name: 'logo.png' })).toBeNull()
 })

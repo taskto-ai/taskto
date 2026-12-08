@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ws } from '../api'
 import { useT } from '../i18n'
-import { parseDocumentItem, useBeforeLeave, usePlaceTitle } from '../router'
+import { documentItem, parseDocumentItem, routePath, useBeforeLeave, useNavigate, usePlaceTitle } from '../router'
 import { SearchBox, type SearchQuery, SearchResults } from '../search/Search'
 import { spaceLabel, useSpaces } from '../spaces'
 import { Button } from '../ui/Button'
@@ -32,6 +32,7 @@ export function KnowledgePage({
   admin?: boolean
   open?: string
 }) {
+  const navigate = useNavigate()
   const target = parseDocumentItem(link)
   const { spaces, space, choose } = useSpaces(workspace, target?.space)
   const base = space ? `${ws(workspace)}/spaces/${space.id}` : null
@@ -84,6 +85,12 @@ export function KnowledgePage({
     setAdding(null)
     setDeleted(null)
     ask(() => show(path, editing))
+  }
+
+  const finishedAt = (path: string, id: number | undefined, editing = false) => {
+    if (!id || id === space?.id) return finished(path, editing)
+    setAdding(null)
+    ask(() => navigate(routePath({ workspace, section: 'knowledge', item: documentItem(id, path) })))
   }
 
   const side = useRef<HTMLDivElement>(null)
@@ -325,7 +332,8 @@ export function KnowledgePage({
             {base && adding === 'new' && (
               <NewDoc
                 base={base}
-                onCreated={(path) => finished(path, true)}
+                destination={space ? { workspace, space: space.id } : undefined}
+                onCreated={(path, id) => finishedAt(path, id, true)}
                 onChanged={() => listChanged(base)}
                 onCancel={() => setAdding(null)}
               />
@@ -333,7 +341,8 @@ export function KnowledgePage({
             {base && adding === 'upload' && (
               <Upload
                 base={base}
-                onDone={(path) => finished(path)}
+                destination={space ? { workspace, space: space.id } : undefined}
+                onDone={(path, id) => finishedAt(path, id)}
                 onChanged={() => listChanged(base)}
                 onCancel={() => setAdding(null)}
               />

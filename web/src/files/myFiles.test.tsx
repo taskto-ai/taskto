@@ -75,10 +75,15 @@ test('uploads go into the folder that is open, and a taken name gets a number in
   await screen.findByText('notes.md')
   fireEvent.click(screen.getByRole('button', { name: 'attachments' }))
   await screen.findByRole('button', { name: '2026-12-07' })
-  const input = document.querySelector('input[type="file"]') as HTMLInputElement
-  fireEvent.change(input, {
+  fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
+  const dialog = screen.getByRole('dialog', { name: 'Upload' })
+  fireEvent.change(within(dialog).getByLabelText('File'), {
     target: { files: [new File(['a'], 'a.txt'), new File(['b'], 'b.png', { type: 'image/png' })] },
   })
+  await waitFor(() =>
+    expect((within(dialog).getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(false),
+  )
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }))
   await waitFor(() =>
     expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([
       `${mine}/docs/attachments/a.txt`,
@@ -86,7 +91,7 @@ test('uploads go into the folder that is open, and a taken name gets a number in
       `${mine}/docs/attachments/b.png`,
     ]),
   )
-  await waitFor(() => expect(calls.filter((c) => c.path === `${mine}/docs?limit=1000`).length).toBe(2))
+  await waitFor(() => expect(calls.filter((c) => c.path === `${mine}/docs?limit=1000`).length).toBe(3))
   expect(screen.queryByText("Some files weren't uploaded")).toBeNull()
 })
 
@@ -111,6 +116,9 @@ test('a new folder is opened before anything is in it, and a new document is cre
 
   fireEvent.click(screen.getByRole('button', { name: 'New document' }))
   fireEvent.change(screen.getByRole('textbox', { name: /name/i }), { target: { value: 'todo' } })
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(false),
+  )
   fireEvent.submit(screen.getByRole('form', { name: /new document/i }))
   await waitFor(() =>
     expect(calls.some((c) => c.method === 'PUT' && c.path === `${mine}/docs/plans/todo.md`)).toBe(true),
@@ -143,9 +151,9 @@ test('a second upload keeps the first one’s failures, and both are listed', as
     [`PUT ${mine}/docs/b.bin`]: { status: 507, body: { code: 'quota_user', error: 'full' } },
   })
   await screen.findByText('notes.md')
-  const input = document.querySelector('input[type="file"]') as HTMLInputElement
-  fireEvent.change(input, { target: { files: [new File(['a'], 'a.bin')] } })
-  fireEvent.change(input, { target: { files: [new File(['b'], 'b.bin')] } })
+  const area = screen.getByRole('region', { name: 'My files' })
+  fireEvent.drop(area, { dataTransfer: { types: ['Files'], files: [new File(['a'], 'a.bin')] } })
+  fireEvent.drop(area, { dataTransfer: { types: ['Files'], files: [new File(['b'], 'b.bin')] } })
   expect(await screen.findByText(/^a\.bin: /)).toBeTruthy()
   expect(await screen.findByText(/^b\.bin: /)).toBeTruthy()
 })
@@ -183,4 +191,34 @@ test('a private file offers copy to a team space, while whiteboards do not', asy
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   fireEvent.click(screen.getByRole('button', { name: 'Actions for drawing.whiteboard.json' }))
   expect(screen.queryByRole('menuitem', { name: 'Copy to team space' })).toBeNull()
+})
+
+test('multi-upload can select a team folder and labels its audience', async () => {
+  const team = `${ws}/spaces/2`
+  const calls = setUp({
+    [`GET ${team}/docs?limit=1000`]: { body: { docs: [doc('plans/old.md')] } },
+    [`PUT ${team}/docs/plans/a.txt`]: { status: 201, body: {} },
+    [`PUT ${team}/docs/plans/b.txt`]: { status: 201, body: {} },
+  })
+  await screen.findByText('notes.md')
+  fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
+  const dialog = screen.getByRole('dialog', { name: 'Upload' })
+  expect(await within(dialog).findByText(/Only you can access/)).toBeTruthy()
+  fireEvent.change(within(dialog).getByLabelText('Destination space'), { target: { value: '2' } })
+  expect(await within(dialog).findByText(/Members of this team space/)).toBeTruthy()
+  await within(dialog).findByRole('option', { name: 'plans' })
+  fireEvent.change(within(dialog).getByLabelText('Folder'), { target: { value: 'plans' } })
+  fireEvent.change(within(dialog).getByLabelText('File'), {
+    target: { files: [new File(['a'], 'a.txt'), new File(['b'], 'b.txt')] },
+  })
+  await waitFor(() =>
+    expect((within(dialog).getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(false),
+  )
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }))
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([
+      `${team}/docs/plans/a.txt`,
+      `${team}/docs/plans/b.txt`,
+    ]),
+  )
 })

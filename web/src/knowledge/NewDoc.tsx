@@ -5,21 +5,36 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
+import { DestinationForm, DestinationPicker, type useDestination } from './DestinationPicker'
 import { type Change, encodePath, isConflict, isMarkdown, useMounted } from './docs'
 
-export function NewDoc({
+type Props = {
+  base: string
+  folder?: string
+  destination?: { workspace: number; space: number }
+  onCreated: (path: string, space?: number) => void
+  onChanged: () => void
+  onCancel: () => void
+}
+
+export function NewDoc(props: Props) {
+  if (props.destination)
+    return (
+      <DestinationForm workspace={props.destination.workspace} space={props.destination.space} folder={props.folder}>
+        {(d) => <NewDocForm {...props} choice={d} />}
+      </DestinationForm>
+    )
+  return <NewDocForm {...props} />
+}
+
+function NewDocForm({
   base,
   folder = '',
   onCreated,
   onChanged,
   onCancel,
-}: {
-  base: string
-  folder?: string
-  onCreated: (path: string) => void
-  onChanged: () => void
-  onCancel: () => void
-}) {
+  choice,
+}: Props & { choice?: ReturnType<typeof useDestination> }) {
   const mounted = useMounted()
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -29,16 +44,20 @@ export function NewDoc({
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const trimmed = name.trim().replace(/^\/+/, '')
-    if (!trimmed) return
+    if (!trimmed || busy || (choice && !choice.ready)) return
     const named = isMarkdown(trimmed) ? trimmed : `${trimmed}.md`
-    const path = folder ? `${folder}/${named}` : named
+    const selectedFolder = choice?.folder ?? folder
+    const path = selectedFolder ? `${selectedFolder}/${named}` : named
     const title = (path.split('/').pop() ?? path).replace(/\.md$/i, '')
     setBusy(true)
     setError(null)
     try {
-      await api<Change>(`${base}/docs/${encodePath(path)}`, { method: 'PUT', body: { content: `# ${title}\n` } })
+      await api<Change>(`${choice?.base ?? base}/docs/${encodePath(path)}`, {
+        method: 'PUT',
+        body: { content: `# ${title}\n` },
+      })
       onChanged()
-      if (mounted.current) onCreated(path)
+      if (mounted.current) onCreated(path, choice?.selected)
     } catch (err) {
       setError(isConflict(err) ? t('knowledge.newDoc.exists', { path }) : errorText(err))
     } finally {
@@ -53,13 +72,20 @@ export function NewDoc({
       actions={
         <>
           <Button onClick={onCancel}>{t('common.cancel')}</Button>
-          <Button type="submit" form={form} variant="primary" loading={busy} disabled={busy || !name.trim()}>
+          <Button
+            type="submit"
+            form={form}
+            variant="primary"
+            loading={busy}
+            disabled={busy || !name.trim() || (choice && !choice.ready)}
+          >
             {t('knowledge.newDoc.create')}
           </Button>
         </>
       }
     >
       <form id={form} className="kb-form" onSubmit={submit} aria-label={t('knowledge.newDoc.label')}>
+        {choice && <DestinationPicker destination={choice} disabled={busy} />}
         <Field label={t('knowledge.newDoc.name')} hint={t('knowledge.newDoc.hint')} error={error ?? undefined}>
           <Input
             data-autofocus

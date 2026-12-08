@@ -3937,6 +3937,13 @@
       "count_one": "{count} document",
       "count_other": "{count} documents"
     },
+    "destination": {
+      "space": "Destination space",
+      "private": "Private",
+      "team": "Team",
+      "privateScope": "Only you can access files in your private space.",
+      "teamScope": "Members of this team space can access its files."
+    },
     "copy": {
       "title": "Copy to team space",
       "noSpaces": "There are no team spaces you can write to.",

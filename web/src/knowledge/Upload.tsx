@@ -8,6 +8,7 @@ import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Spinner } from '../ui/Spinner'
+import { DestinationForm, DestinationPicker, type useDestination } from './DestinationPicker'
 import { type Change, encodePath, isConflict, isMarkdown, useMounted } from './docs'
 
 async function markdownText(file: File, messages: { notUtf8: string; unreadable: string }): Promise<string> {
@@ -24,23 +25,38 @@ async function markdownText(file: File, messages: { notUtf8: string; unreadable:
   }
 }
 
-export function Upload({
+type Props = {
+  base: string
+  destination?: { workspace: number; space: number }
+  onDone: (path: string, space?: number) => void
+  onChanged: () => void
+  onCancel: () => void
+}
+
+export function Upload(props: Props) {
+  if (props.destination)
+    return (
+      <DestinationForm workspace={props.destination.workspace} space={props.destination.space}>
+        {(d) => <UploadForm {...props} choice={d} />}
+      </DestinationForm>
+    )
+  return <UploadForm {...props} />
+}
+
+function UploadForm({
   base,
   onDone,
   onChanged,
   onCancel,
-}: {
-  base: string
-  onDone: (path: string) => void
-  onChanged: () => void
-  onCancel: () => void
-}) {
+  choice,
+}: Props & { choice?: ReturnType<typeof useDestination> }) {
   const [file, setFile] = useState<File | null>(null)
   const [path, setPath] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [exists, setExists] = useState(false)
-  const target = path.trim().replace(/^\/+/, '')
+  const name = path.trim().replace(/^\/+/, '')
+  const target = choice?.folder && name ? `${choice.folder}/${name}` : name
   const t = useT()
   const f = useFormat()
   const form = useId()
@@ -53,14 +69,14 @@ export function Upload({
   }
 
   const send = async (replace: boolean) => {
-    if (!file || !target) return
+    if (!file || !target || busy || (choice && !choice.ready)) return
     setBusy(true)
     setError(null)
     sending.current = new AbortController()
     const { signal } = sending.current
     const s = steps()
     try {
-      const url = `${base}/docs/${encodePath(target)}`
+      const url = `${choice?.base ?? base}/docs/${encodePath(target)}`
       const text = s.check(
         isMarkdown(target)
           ? await markdownText(file, {
@@ -90,7 +106,7 @@ export function Upload({
       }
       s.check(undefined)
       onChanged()
-      if (mounted.current && !signal.aborted) onDone(target)
+      if (mounted.current && !signal.aborted) onDone(target, choice?.selected)
     } catch (err) {
       if (!s.ok()) return
       if (signal.aborted) return onChanged()
@@ -116,11 +132,22 @@ export function Upload({
         <>
           <Button onClick={cancel}>{t('common.cancel')}</Button>
           {exists ? (
-            <Button variant="danger" loading={busy} onClick={() => send(true)}>
+            <Button
+              variant="danger"
+              loading={busy}
+              disabled={busy || (choice && !choice.ready)}
+              onClick={() => send(true)}
+            >
               {t('knowledge.uploadForm.replace')}
             </Button>
           ) : (
-            <Button type="submit" form={form} variant="primary" loading={busy} disabled={busy || !file || !target}>
+            <Button
+              type="submit"
+              form={form}
+              variant="primary"
+              loading={busy}
+              disabled={busy || !file || !target || (choice && !choice.ready)}
+            >
               {t('knowledge.uploadForm.submit')}
             </Button>
           )}
@@ -136,6 +163,16 @@ export function Upload({
           send(false)
         }}
       >
+        {choice && (
+          <div
+            onChange={() => {
+              setExists(false)
+              setError(null)
+            }}
+          >
+            <DestinationPicker destination={choice} disabled={busy} />
+          </div>
+        )}
         <Field label={t('knowledge.uploadForm.file')}>
           <Input
             data-autofocus

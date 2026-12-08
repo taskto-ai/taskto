@@ -4,6 +4,7 @@ import { cleanName, documentUrl, MAX_NAME_TRIES, numbered } from '../conversatio
 import { useFormat, useT } from '../i18n'
 import { CopyToTeam } from '../knowledge/CopyToTeam'
 import { ConfirmDelete } from '../knowledge/Delete'
+import { DestinationPicker, useDestination } from '../knowledge/DestinationPicker'
 import { buildTree, type Folder } from '../knowledge/DocList'
 import { encodePath, isImage, isWhiteboard, useDocs } from '../knowledge/docs'
 import { Move } from '../knowledge/Move'
@@ -23,6 +24,7 @@ import { Skeleton } from '../ui/Skeleton'
 
 type Dialogs =
   | { kind: 'new' }
+  | { kind: 'upload' }
   | { kind: 'folder' }
   | { kind: 'move'; doc: Doc }
   | { kind: 'delete'; doc: Doc }
@@ -65,7 +67,6 @@ export function MyFiles({ workspace }: { workspace: number }) {
   const failureCount = useRef(0)
   const inFlight = useRef(0)
   const [dropping, setDropping] = useState(false)
-  const picker = useRef<HTMLInputElement>(null)
 
   if (space.error) return <Notice tone="danger">{space.error}</Notice>
   if (space.data === null) return <EmptyState title={t('files.mine.none')} />
@@ -76,7 +77,7 @@ export function MyFiles({ workspace }: { workspace: number }) {
   const here = folderAt(root, folder)
   const crumbs = folder ? folder.split('/') : []
 
-  const upload = async (files: File[]) => {
+  const upload = async (files: File[], targetBase = base, targetFolder = folder) => {
     if (files.length === 0) return
     if (inFlight.current === 0) setFailures([])
     inFlight.current += files.length
@@ -91,9 +92,9 @@ export function MyFiles({ workspace }: { workspace: number }) {
       try {
         let stored = false
         for (let n = 1; n <= MAX_NAME_TRIES && !stored; n++) {
-          const path = folder ? `${folder}/${numbered(name, n)}` : numbered(name, n)
+          const path = targetFolder ? `${targetFolder}/${numbered(name, n)}` : numbered(name, n)
           try {
-            await api(documentUrl(base, path), { method: 'PUT', bytes: file })
+            await api(documentUrl(targetBase, path), { method: 'PUT', bytes: file })
             stored = true
           } catch (e) {
             if (!(e instanceof ApiError && e.status === 409 && e.code === 'doc_exists')) throw e
@@ -158,7 +159,7 @@ export function MyFiles({ workspace }: { workspace: number }) {
           })}
         </nav>
         <div className="files-actions">
-          <Button icon="upload" variant="primary" onClick={() => picker.current?.click()}>
+          <Button icon="upload" variant="primary" onClick={() => setDialog({ kind: 'upload' })}>
             {t('files.mine.upload')}
           </Button>
           <Button icon="plus" onClick={() => setDialog({ kind: 'new' })}>
@@ -167,18 +168,6 @@ export function MyFiles({ workspace }: { workspace: number }) {
           <Button icon="folder" onClick={() => setDialog({ kind: 'folder' })}>
             {t('files.mine.newFolder')}
           </Button>
-          <Input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={(e) => {
-              void upload(Array.from(e.target.files ?? []))
-              e.target.value = ''
-            }}
-          />
         </div>
       </div>
       {uploading > 0 && <p role="status">{t('files.mine.uploading', { count: uploading })}</p>}
@@ -283,11 +272,26 @@ export function MyFiles({ workspace }: { workspace: number }) {
           }
         />
       )}
+      {dialog?.kind === 'upload' && (
+        <MultiUpload
+          workspace={workspace}
+          space={spaceId}
+          folder={folder}
+          onCancel={() => setDialog(null)}
+          onUpload={(files, targetBase, targetFolder) => {
+            setDialog(null)
+            void upload(files, targetBase, targetFolder)
+          }}
+        />
+      )}
       {dialog?.kind === 'new' && (
         <NewDoc
           base={base}
           folder={folder}
-          onCreated={(path) => navigate(open(path))}
+          destination={{ workspace, space: spaceId }}
+          onCreated={(path, id) =>
+            navigate(routePath({ workspace, section: 'knowledge', item: documentItem(id ?? spaceId, path) }))
+          }
           onChanged={docs.reload}
           onCancel={() => setDialog(null)}
         />
@@ -357,6 +361,50 @@ function NewFolder({ onCreate, onCancel }: { onCreate: (name: string) => void; o
           <Input data-autofocus value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
       </form>
+    </Dialog>
+  )
+}
+
+function MultiUpload({
+  workspace,
+  space,
+  folder,
+  onCancel,
+  onUpload,
+}: {
+  workspace: number
+  space: number
+  folder: string
+  onCancel: () => void
+  onUpload: (files: File[], base: string, folder: string) => void
+}) {
+  const t = useT()
+  const d = useDestination(workspace, space, folder)
+  const [files, setFiles] = useState<File[]>([])
+  return (
+    <Dialog
+      open
+      title={t('files.mine.upload')}
+      onClose={onCancel}
+      actions={
+        <>
+          <Button onClick={onCancel}>{t('common.cancel')}</Button>
+          <Button
+            variant="primary"
+            disabled={!d.ready || !files.length}
+            onClick={() => onUpload(files, d.base, d.folder)}
+          >
+            {t('files.mine.upload')}
+          </Button>
+        </>
+      }
+    >
+      <div className="kb-form">
+        <DestinationPicker destination={d} />
+        <Field label={t('knowledge.uploadForm.file')}>
+          <Input type="file" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+        </Field>
+      </div>
     </Dialog>
   )
 }
