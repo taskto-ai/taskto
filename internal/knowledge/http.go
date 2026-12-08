@@ -30,6 +30,7 @@ func (s *Store) Routes(mux *http.ServeMux, c *access.Checker) {
 	write := func(h http.HandlerFunc) http.Handler { return auth.AcceptTokens(c.RequireSpace(access.Write, h)) }
 	const space = spaceRoute
 
+	mux.Handle("POST "+space+"/copy", c.RequireSpace(access.Write, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.handleCopy(w, r, c) })))
 	mux.Handle("GET "+space+"/docs", read(s.handleList))
 	mux.Handle("GET "+space+"/docs/{path...}", read(s.handleRead))
 	mux.Handle("PUT "+space+"/docs/{path...}", write(s.handlePut))

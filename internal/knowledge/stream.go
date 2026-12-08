@@ -31,7 +31,7 @@ func (s *Store) Stream(ctx context.Context, sp access.Space, name, at string) (E
 		if err != nil {
 			return err
 		}
-		if e.Mode == filemode.Dir {
+		if e.Mode != filemode.Regular && e.Mode != filemode.Executable {
 			return fmt.Errorf("%w: %s is a folder", ErrNotFound, name)
 		}
 		var p *pointer
