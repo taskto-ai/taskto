@@ -840,6 +840,9 @@ export type Skill = {
 }
 export type SkillList = { skills: Skill[] }
 
+export type AgentPrivateMark = { path: string; folder: boolean; created_at: string }
+export type AgentPrivateMarkList = { paths: AgentPrivateMark[] }
+
 export type RoutineNotify = 'always' | 'on_error' | 'agent'
 export type RoutineRunState = 'starting' | 'running' | 'done' | 'failed'
 export type RoutineRun = {

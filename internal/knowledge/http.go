@@ -402,16 +402,27 @@ func queryLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
 func Fail(w http.ResponseWriter, r *http.Request, err error) { fail(w, r, err) }
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {
-	if refusal := (*apierr.Error)(nil); errors.As(err, &refusal) {
-		apierr.WriteError(w, refusal)
+	refusal, ok := classify(err)
+	if !ok {
+		if r.Context().Err() != nil {
+			return
+		}
+		slog.Error("knowledge: request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+		apierr.Internal(w)
 		return
+	}
+	apierr.WriteError(w, refusal)
+}
+
+func classify(err error) (*apierr.Error, bool) {
+	if refusal := (*apierr.Error)(nil); errors.As(err, &refusal) {
+		return refusal, true
 	}
 	var status int
 	var code apierr.Code
 	msg := err.Error()
 	if refusal, ok := quota.AsAPI(err); ok {
-		apierr.WriteError(w, refusal)
-		return
+		return refusal, true
 	}
 	switch {
 	case errors.Is(err, ErrInvalid):
@@ -431,18 +442,13 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrNotKept):
 		status, code = http.StatusGone, apierr.CodeDocNotKept
 	default:
-		if r.Context().Err() != nil {
-			return
-		}
-		slog.Error("knowledge: request failed", "method", r.Method, "path", r.URL.Path, "err", err)
-		apierr.Internal(w)
-		return
+		return nil, false
 	}
 	var params apierr.Params
 	if c := (*codedError)(nil); errors.As(err, &c) {
 		code, params = c.code, c.params
 	}
-	writeError(w, status, code, msg, params)
+	return apierr.New(status, code, msg, params), true
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {

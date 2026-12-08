@@ -146,8 +146,17 @@ type Store struct {
 	removed          func(sp access.Space, path string) error
 	documentIdentity func(context.Context, access.Space, string) (string, error)
 
+	marks PathMarks
+
 	audit audit.Execer
 }
+
+type PathMarks interface {
+	CopyUnder(sp access.Space, from, to string) (intoPrivate bool, err error)
+	DropUnder(sp access.Space, from string, keep *Mark)
+}
+
+type Mark struct{ Folder bool }
 
 type spaceState struct {
 	mu         sync.RWMutex
@@ -207,6 +216,23 @@ func (s *Store) SetRemovalLog(record func(sp access.Space, path string) error) {
 
 func (s *Store) SetDocumentIdentity(identify func(context.Context, access.Space, string) (string, error)) {
 	s.documentIdentity = identify
+}
+
+func (s *Store) SetPathMarks(m PathMarks) { s.marks = m }
+
+func CheckPath(name string) error { return checkPath(name) }
+
+func (s *Store) markCopy(sp access.Space, from, to string) (bool, error) {
+	if s.marks == nil {
+		return false, nil
+	}
+	return s.marks.CopyUnder(sp, from, to)
+}
+
+func (s *Store) markDrop(sp access.Space, from string, keep *Mark) {
+	if s.marks != nil {
+		s.marks.DropUnder(sp, from, keep)
+	}
 }
 
 func (s *Store) admit(st *spaceState, sp access.Space) error {
@@ -298,6 +324,7 @@ func (s *Store) ListAt(ctx context.Context, sp access.Space, at, prefix, after s
 	}
 	var page Page
 	err = s.read(sp, func(r *repo) error {
+		r.hide(ctx)
 		page, err = r.list(ctx, at, prefix, after, limit)
 		return err
 	})
@@ -322,6 +349,7 @@ func (s *Store) readDocument(ctx context.Context, sp access.Space, name, at stri
 	var doc Doc
 	var identity string
 	err := s.read(sp, func(r *repo) error {
+		r.hide(ctx)
 		c, err := r.revision(ctx, at)
 		if err != nil {
 			return err
@@ -341,6 +369,7 @@ func (s *Store) ReadText(ctx context.Context, sp access.Space, name, at string, 
 	}
 	var doc Doc
 	err := s.read(sp, func(r *repo) error {
+		r.hide(ctx)
 		c, err := r.revision(ctx, at)
 		if err != nil {
 			return err
@@ -375,7 +404,7 @@ func (s *Store) ReadText(ctx context.Context, sp access.Space, name, at string, 
 	return doc, err
 }
 
-func (s *Store) Put(_ context.Context, sp access.Space, name string, content []byte, base string, by Author, message string) (Result, error) {
+func (s *Store) Put(ctx context.Context, sp access.Space, name string, content []byte, base string, by Author, message string) (Result, error) {
 	if err := s.checkWrite(sp, name, content, by, message); err != nil {
 		return Result{}, err
 	}
@@ -384,6 +413,9 @@ func (s *Store) Put(_ context.Context, sp access.Space, name string, content []b
 	}
 	if err := checkWhiteboard(name, content); err != nil {
 		return Result{}, err
+	}
+	if hidden := hiddenFrom(ctx); hidden != nil && hidden(name) {
+		return Result{}, hiddenWrite(name, base)
 	}
 	if _, isPtr := parsePointer(content); s.unversioned(name, int64(len(content))) || (isPtr && !IsMarkdown(name)) {
 		sg, err := s.stage(sp, name, bytes.NewReader(content), s.limits().MaxFileSize)
@@ -477,7 +509,11 @@ func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src i
 }
 
 func (s *Store) putUnversioned(sp access.Space, name string, sg *staged, base string, by Author, message string) (Result, error) {
-	return s.putCore(sp, name, maxPointerSize, false, base, by, message, nil, func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
+	return s.putCore(sp, name, maxPointerSize, false, base, by, message, nil, s.unversionedStore(sp, name, sg))
+}
+
+func (s *Store) unversionedStore(sp access.Space, name string, sg *staged) func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
+	return func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
 		r.collect = true
 		if !r.hasObject(sg.ptr.oid) {
 			used, err := r.unversionedSize()
@@ -506,7 +542,7 @@ func (s *Store) putUnversioned(sp access.Space, name string, sg *staged, base st
 			return plumbing.ZeroHash, err
 		}
 		return r.storeBlob(sg.ptr.encode())
-	})
+	}
 }
 
 func (s *Store) put(sp access.Space, name string, adding int64, base string, by Author, message string, store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
@@ -580,6 +616,7 @@ func (s *Store) Open(ctx context.Context, sp access.Space, name, at string) (Ent
 	var entry Entry
 	var file File
 	err := s.read(sp, func(r *repo) error {
+		r.hide(ctx)
 		c, err := r.revision(ctx, at)
 		if err != nil {
 			return err
@@ -627,7 +664,7 @@ func (s *Store) MoveKept(ctx context.Context, sp access.Space, from, to, base st
 	return s.move(ctx, sp, from, to, base, by, message, true)
 }
 
-func (s *Store) move(_ context.Context, sp access.Space, from, to, base string, by Author, message string, kept bool) (Result, error) {
+func (s *Store) move(ctx context.Context, sp access.Space, from, to, base string, by Author, message string, kept bool) (Result, error) {
 	if err := s.checkWrite(sp, from, nil, by, message); err != nil {
 		return Result{}, err
 	}
@@ -642,6 +679,7 @@ func (s *Store) move(_ context.Context, sp access.Space, from, to, base string, 
 	}
 	var res Result
 	err := s.write(sp, 0, false, func(r *repo) error {
+		r.hide(ctx)
 		head, err := r.head()
 		if err != nil {
 			return err
@@ -663,6 +701,9 @@ func (s *Store) move(_ context.Context, sp access.Space, from, to, base string, 
 			} else if p != nil {
 				return errorf(apierr.CodeDocMoveKind, pathParams(from), "%w: %s is unversioned and can't become a Markdown document, or the other way round", ErrInvalid, from)
 			}
+		}
+		if r.isHidden(to) {
+			return fmt.Errorf("%w: %s", ErrNotFound, to)
 		}
 		if _, err := r.entryAt(head, to); err == nil {
 			return errorf(apierr.CodeDocExists, pathParams(to), "%w: %s already exists", ErrConflict, to)
@@ -706,7 +747,18 @@ func (s *Store) move(_ context.Context, sp access.Space, from, to, base string, 
 				}
 			}
 		}
+		intoPrivate, err := s.markCopy(sp, from, to)
+		if err != nil {
+			return err
+		}
 		commit, err := r.change(head, edits, by, orDefault(message, "Move "+from+" to "+to))
+		if err == nil {
+			var keep *Mark
+			if intoPrivate {
+				keep = &Mark{Folder: cur.Mode == filemode.Dir}
+			}
+			s.markDrop(sp, from, keep)
+		}
 		if rewrite {
 			commit = r.afterChange(sp, commit, err)
 		}
@@ -728,7 +780,7 @@ func (s *Store) DeleteKept(ctx context.Context, sp access.Space, name, base stri
 	return s.delete(ctx, sp, name, base, by, message, true)
 }
 
-func (s *Store) delete(_ context.Context, sp access.Space, name, base string, by Author, message string, kept bool) (Result, error) {
+func (s *Store) delete(ctx context.Context, sp access.Space, name, base string, by Author, message string, kept bool) (Result, error) {
 	if err := s.checkWrite(sp, name, nil, by, message); err != nil {
 		return Result{}, err
 	}
@@ -737,6 +789,7 @@ func (s *Store) delete(_ context.Context, sp access.Space, name, base string, by
 	}
 	var res Result
 	err := s.write(sp, -1, false, func(r *repo) error {
+		r.hide(ctx)
 		head, err := r.head()
 		if err != nil {
 			return err
@@ -763,6 +816,9 @@ func (s *Store) delete(_ context.Context, sp access.Space, name, base string, by
 			return err
 		}
 		commit, err := r.change(head, []edit{{name: name}}, by, orDefault(message, "Delete "+name))
+		if err == nil {
+			s.markDrop(sp, name, nil)
+		}
 		res = Result{Commit: commit}
 		return err
 	})
@@ -781,6 +837,7 @@ func (s *Store) History(ctx context.Context, sp access.Space, name, before strin
 	}
 	var h History
 	err = s.read(sp, func(r *repo) error {
+		r.hide(ctx)
 		h, err = r.history(ctx, name, before, limit)
 		return err
 	})
@@ -813,6 +870,7 @@ func (s *Store) restore(ctx context.Context, sp access.Space, name, at, base str
 	}
 	var res Result
 	err := s.write(sp, 0, false, func(r *repo) error {
+		r.hide(ctx)
 		c, err := r.revision(ctx, at)
 		if err != nil {
 			return err
@@ -952,12 +1010,26 @@ func errTooLarge(name string, limit int64) error {
 	return errorf(apierr.CodeFileTooLarge, apierr.Params{"path": name, "max": limit}, "%w: %s is over %d bytes", ErrTooLarge, name, limit)
 }
 
-func (s *Store) checkWrite(sp access.Space, name string, content []byte, by Author, message string) error {
+func checkAccess(sp access.Space) error {
 	switch {
 	case !sp.Access.Allows(access.Read):
 		return access.ErrNotFound
 	case !sp.Access.Allows(access.Write):
 		return ErrReadOnly
+	}
+	return nil
+}
+
+func checkAuthor(by Author, message string) error {
+	if strings.TrimSpace(by.Name) == "" || strings.TrimSpace(by.Email) == "" {
+		return fmt.Errorf("%w: a change needs its author's name and email", ErrInvalid)
+	}
+	return checkMessage(message)
+}
+
+func (s *Store) checkWrite(sp access.Space, name string, content []byte, by Author, message string) error {
+	if err := checkAccess(sp); err != nil {
+		return err
 	}
 	if err := checkPath(name); err != nil {
 		return err
@@ -975,10 +1047,7 @@ func (s *Store) checkWrite(sp access.Space, name string, content []byte, by Auth
 	if _, isPtr := parsePointer(content); isPtr && IsMarkdown(name) {
 		return fmt.Errorf("%w: a Markdown document can't be exactly a Git LFS pointer", ErrInvalid)
 	}
-	if strings.TrimSpace(by.Name) == "" || strings.TrimSpace(by.Email) == "" {
-		return fmt.Errorf("%w: a change needs its author's name and email", ErrInvalid)
-	}
-	return checkMessage(message)
+	return checkAuthor(by, message)
 }
 
 func checkWhiteboard(name string, content []byte) error {
