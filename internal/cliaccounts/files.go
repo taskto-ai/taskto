@@ -2,6 +2,7 @@ package cliaccounts
 
 import (
 	"context"
+	"log/slog"
 	"strconv"
 	"strings"
 
@@ -15,9 +16,59 @@ const maxNotedLeftOut = 10
 type Files interface {
 	Prepare(ctx context.Context, t clifiles.Turn) clifiles.Prepared
 	Finish(ctx context.Context, t clifiles.Turn) cliworker.FilesSummary
+	Release(ctx context.Context, conversation int64, save bool) error
+	ReleaseAsync(conversation int64)
 }
 
 func (s *Service) SetFiles(f Files) { s.files = f }
+
+func (s *Service) beginFiles(conversation int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.filesLive == nil {
+		s.filesLive = map[int64]bool{}
+	}
+	s.filesLive[conversation] = true
+}
+
+func (s *Service) leaveFiles(conversation int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.filesLive, conversation)
+	archived := s.filesArchived[conversation]
+	delete(s.filesArchived, conversation)
+	return archived
+}
+
+func (s *Service) forgetFiles(conversation int64, id string) {
+	s.mu.Lock()
+	delete(s.preparedFiles, id)
+	s.mu.Unlock()
+	s.endFiles(conversation)
+}
+
+func (s *Service) endFiles(conversation int64) {
+	if s.leaveFiles(conversation) && s.files != nil {
+		s.files.ReleaseAsync(conversation)
+	}
+}
+
+func (s *Service) ReleaseFilesOnArchive(conversation int64) {
+	if s.files == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.filesLive[conversation] {
+		if s.filesArchived == nil {
+			s.filesArchived = map[int64]bool{}
+		}
+		s.filesArchived[conversation] = true
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Unlock()
+	s.files.ReleaseAsync(conversation)
+}
 
 func (s *Service) FilesWorker() clifiles.Worker {
 	aw, ok := s.worker.(accountWorker)
@@ -38,6 +89,7 @@ func (s *Service) prepareFiles(ctx context.Context, p conversations.Principal, i
 	}
 	prepared := clifiles.Prepared{Summary: cliworker.FilesSummary{Unavailable: clifiles.ReasonComputer}}
 	if !onComputer {
+		s.beginFiles(p.Conversation)
 		prepared = s.files.Prepare(ctx, filesTurn(p, cli))
 	}
 	s.mu.Lock()
@@ -60,10 +112,17 @@ func (s *Service) emitFiles(out *eventWriter, id string) {
 }
 
 func (s *Service) finishFiles(ctx context.Context, p conversations.Principal, spec cliworker.TurnSpec) cliworker.FilesSummary {
+	archived := s.leaveFiles(p.Conversation)
 	if s.files == nil {
 		return cliworker.FilesSummary{}
 	}
 	if _, onNode, err := s.nodeRowOf(ctx, p.User, spec.ID); err != nil || onNode {
+		return cliworker.FilesSummary{}
+	}
+	if archived {
+		if err := s.files.Release(ctx, p.Conversation, true); err != nil {
+			slog.WarnContext(ctx, "cli files: the folder of an archived conversation could not be released; the cleanup tries again", "conversation", p.Conversation, "err", err)
+		}
 		return cliworker.FilesSummary{}
 	}
 	return s.files.Finish(ctx, filesTurn(p, spec.CLI))

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/cliworker"
@@ -25,14 +26,33 @@ type fakeFiles struct {
 	finished chan clifiles.Turn
 	prepare  clifiles.Prepared
 	finish   cliworker.FilesSummary
+	onPrep   func()
+	released chan int64
+	async    chan int64
+	saved    []bool
 }
 
-func newFakeFiles() *fakeFiles { return &fakeFiles{finished: make(chan clifiles.Turn, 8)} }
+func newFakeFiles() *fakeFiles {
+	return &fakeFiles{finished: make(chan clifiles.Turn, 8), released: make(chan int64, 8), async: make(chan int64, 8)}
+}
+
+func (f *fakeFiles) Release(_ context.Context, conversation int64, save bool) error {
+	f.mu.Lock()
+	f.saved = append(f.saved, save)
+	f.mu.Unlock()
+	f.released <- conversation
+	return nil
+}
+
+func (f *fakeFiles) ReleaseAsync(conversation int64) { f.async <- conversation }
 
 func (f *fakeFiles) Prepare(_ context.Context, t clifiles.Turn) clifiles.Prepared {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.prepared = append(f.prepared, t)
+	if f.onPrep != nil {
+		f.onPrep()
+	}
 	return f.prepare
 }
 
@@ -176,5 +196,97 @@ func TestTheWorkerOfALocalServiceKeepsAFolderOfFiles(t *testing.T) {
 	e := newTurnEnv(t)
 	if e.svc.FilesWorker() == nil {
 		t.Fatal("a service with a local worker has no folder of files")
+	}
+}
+
+func receive[T any](t *testing.T, ch chan T, what string) T {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(5 * time.Second):
+		t.Fatalf("nothing: %s", what)
+		panic("unreachable")
+	}
+}
+
+func (e *turnEnv) liveTurn(conv int64, name string) (events chan []cliworker.Event) {
+	events = make(chan []cliworker.Event, 1)
+	go func() {
+		events <- e.turn(conv, turnBody{Turn: name, CLI: "codex", Model: "default", Prompt: "hi"})
+	}()
+	eventually(e.t, "the turn didn't start", func() bool {
+		_, ok := e.worker.Turn(fmt.Sprintf("c%d-%s", conv, name))
+		return ok
+	})
+	return events
+}
+
+func TestArchivingWhileATurnRunsReleasesAtItsEndAndSavesInsteadOfFinishing(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Codex)
+	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Codex), clitest.Scenario{SleepMS: 600})
+	ff := newFakeFiles()
+	ff.prepare = clifiles.Prepared{Available: true}
+	e.svc.SetFiles(ff)
+	conv := e.conversation(e.owner)
+	events := e.liveTurn(conv, "arch")
+	e.svc.ReleaseFilesOnArchive(conv)
+	select {
+	case id := <-ff.async:
+		t.Fatalf("the folder of conversation %d was released under a running turn", id)
+	default:
+	}
+	receive(t, events, "the turn's events")
+	if id := receive(t, ff.released, "the release"); id != conv {
+		t.Fatalf("released %d", id)
+	}
+	if len(ff.saved) != 1 || !ff.saved[0] {
+		t.Fatalf("saved = %v", ff.saved)
+	}
+	if len(ff.finished) != 0 {
+		t.Fatal("the turn was finished and saved twice")
+	}
+	e.svc.ReleaseFilesOnArchive(conv)
+	if id := receive(t, ff.async, "the release of an archive with no turn"); id != conv {
+		t.Fatalf("async %d", id)
+	}
+}
+
+func TestArchivingWithNoTurnReleasesAtOnce(t *testing.T) {
+	e := newTurnEnv(t)
+	ff := newFakeFiles()
+	e.svc.SetFiles(ff)
+	e.svc.ReleaseFilesOnArchive(7)
+	if id := receive(t, ff.async, "the release of an archive with no turn"); id != 7 {
+		t.Fatalf("async %d", id)
+	}
+	e.svc.mu.Lock()
+	defer e.svc.mu.Unlock()
+	if len(e.svc.filesArchived) != 0 {
+		t.Fatal("an archive with no turn was remembered")
+	}
+}
+
+func TestATurnThatFailsToStartForgetsItsPreparedFilesAndItsLiveMark(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Claude)
+	ff := newFakeFiles()
+	ff.prepare = clifiles.Prepared{Available: true}
+	ff.onPrep = func() {
+		if _, err := e.db.Exec(`DELETE FROM cli_accounts WHERE user_id = ?`, e.owner.id); err != nil {
+			t.Error(err)
+		}
+	}
+	e.svc.SetFiles(ff)
+	conv := e.conversation(e.owner)
+	status, _, _ := e.post(conv, "/cli/turn", turnBody{Turn: "bad", CLI: "claude", Model: "default", Prompt: "hello"})
+	if len(ff.turns()) != 1 {
+		t.Fatalf("prepared %d times (status %d)", len(ff.turns()), status)
+	}
+	e.svc.mu.Lock()
+	defer e.svc.mu.Unlock()
+	if len(e.svc.preparedFiles) != 0 || len(e.svc.filesLive) != 0 {
+		t.Fatalf("kept: %v %v", e.svc.preparedFiles, e.svc.filesLive)
 	}
 }

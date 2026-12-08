@@ -327,6 +327,12 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	}
 	acct, cli := c.row, c.cli()
 	note += s.prepareFiles(ctx, p, id, cli, acct.node != 0)
+	started := false
+	defer func() {
+		if !started {
+			s.forgetFiles(p.Conversation, id)
+		}
+	}()
 	perms, err := s.conversationPermissions(ctx, p.Conversation)
 	if err != nil {
 		return nil, err
@@ -442,6 +448,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		s.endTurn(id)
 		return nil, err
 	}
+	started = true
 	slog.InfoContext(ctx, "cli turn started", "turn", id, "conversation", p.Conversation, "user", p.User, "account", c.key(), "resume", spec.Resume)
 	return t, nil
 }
@@ -1075,6 +1082,7 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, at
 }
 
 func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, tokens cliworker.Tokens, hasUsage bool) {
+	defer s.endFiles(p.Conversation)
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
 	defer cancel()
 	go func() {

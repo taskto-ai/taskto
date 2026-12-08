@@ -397,7 +397,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			return err
 		}
 		cliAccounts.SetFiles(cliFiles)
-		convs.OnArchive(cliFiles.ReleaseAsync)
+		convs.OnArchive(cliAccounts.ReleaseFilesOnArchive)
 		defer cliFiles.Close()
 	}
 	if cfg.Agent {
