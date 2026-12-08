@@ -250,8 +250,6 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	mux.Handle("/", web)
 	if kb != nil {
 		kb.SetAudit(sqlDB)
-		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
-		doccomments.New(sqlDB, spaces, kb).Routes(mux)
 	}
 	if kb != nil && opts.Auth.Key != nil {
 		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService)
@@ -259,6 +257,11 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 			published.WithClock(opts.PublishClock)
 		}
 		published.Routes(mux, accounts, spaces, web)
+	}
+
+	if kb != nil {
+		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
+		doccomments.New(sqlDB, spaces, kb).Routes(mux)
 	}
 
 	return accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...)), nil
