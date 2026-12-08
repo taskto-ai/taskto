@@ -52,11 +52,14 @@ export function DocumentComments({
   useEffect(() => () => guard.dispose(id), [guard.dispose, id])
   const change = (key: string, body: string) => setDrafts((d) => ({ ...d, [key]: body }))
   const send = async (key: string, endpoint: string, body: object, method = 'POST') => {
+    const posted = method === 'POST' ? drafts[key] : undefined
     setBusy(true)
     setError(null)
     try {
       await api(endpoint + query, { method, body })
-      if (method === 'POST') change(key, '')
+      if (posted !== undefined) {
+        setDrafts((current) => (current[key] === posted ? { ...current, [key]: '' } : current))
+      }
       list.reload()
     } catch (err) {
       setError(errorText(err))
@@ -218,7 +221,7 @@ function Composer({
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    onSubmit()
+    if (!busy && value.trim()) onSubmit()
   }
   return (
     <form className="kb-comment-compose" aria-label={label} onSubmit={submit}>

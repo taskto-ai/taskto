@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { beginSession } from '../session'
 import { fakeFetch } from '../test/fakes'
@@ -17,7 +17,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
-function setup(canWrite = false, archived = false) {
+function setup(canWrite = false, archived = false, routes: Parameters<typeof fakeFetch>[0] = {}) {
   beginSession(2)
   fakeFetch({
     [`GET ${base}/document-comments?path=notes%2Fone.md`]: { body: { threads: [thread(1, 2), thread(2, 3, true)] } },
@@ -30,6 +30,7 @@ function setup(canWrite = false, archived = false) {
       },
     },
     [`PATCH ${base}/document-comments/1?path=notes%2Fone.md`]: { status: 204 },
+    ...routes,
   })
   return render(
     <DocumentComments
@@ -42,6 +43,25 @@ function setup(canWrite = false, archived = false) {
     />,
   )
 }
+
+test('a successful send keeps newer text typed into the same composer', async () => {
+  let complete: (value: { status: number; body: { id: number } }) => void = () => {}
+  const pending = new Promise<{ status: number; body: { id: number } }>((resolve) => {
+    complete = resolve
+  })
+  setup(false, false, { [`POST ${base}/document-comments?path=notes%2Fone.md`]: () => pending })
+  const field = (await screen.findByRole('textbox', { name: 'New comment' })) as HTMLTextAreaElement
+  const form = screen.getByRole('form', { name: 'New comment' })
+  const send = within(form).getByRole('button', { name: 'Send' }) as HTMLButtonElement
+  fireEvent.change(field, { target: { value: 'Sending now' } })
+  fireEvent.click(send)
+  await waitFor(() => expect(send.getAttribute('aria-busy')).toBe('true'))
+  fireEvent.change(field, { target: { value: 'A new draft' } })
+  complete({ status: 201, body: { id: 3 } })
+  await waitFor(() => expect(send.getAttribute('aria-busy')).toBeNull())
+  expect(field.value).toBe('A new draft')
+})
+
 test('readers can reply and resolve their own thread, but not another person’s', async () => {
   setup()
   const own = await screen.findByRole('region', { name: 'Open' })

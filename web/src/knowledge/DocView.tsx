@@ -78,7 +78,7 @@ export function DocView({
   }, [isEditing])
   const onLink = (href: string) => {
     const target = resolveDocLink(path, href)
-    return target === null ? null : () => onOpen(target)
+    return target === null ? null : () => ask(() => onOpen(target))
   }
 
   const article = useRef<HTMLElement>(null)
