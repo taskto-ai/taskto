@@ -6501,9 +6501,11 @@ settings table, in the order of the server's flags, and the SMTP password, which
 | `models` | only on `dictation_local` and `speech_local`: each model the setting can choose, as `{model, size_bytes, state, progress?, error_code?, error_params?}`. `size_bytes` is the pinned download for this platform (0 when there is no build), `state` is `not_downloaded`, `downloading` (with `progress` from 0 to 1), `ready`, `failed` or `unavailable` (no build for this platform: `error_code` `dictation_local_no_build` or `speech_local_no_build`, with the `platform` in `error_params`, and for a dictation model its `model` too). Reading it downloads nothing; saving a model that isn't downloaded starts its download once |
 | `guarded` | a change needs the operator's own password and, for a widening, a typed phrase ([guarded settings](#patch-apiworkspacesworkspaceserver-settings)): the screen asks for them before it saves |
 
-The web app's Server admin draws this list for operators, grouped, with a
-translated word in place of a blank value (*Unlimited*, *Found at start*, *Off*, *None*,
-*Not set*, chosen by setting in the web app), and a plain notice on a `403`.
+The web app's Server admin draws this list for operators, one page per group, one row per
+setting: its name, then on one muted line its key, where its value comes from and what a restart
+does (a waiting or ignored value as a badge), the value, and an Edit button that opens the editor
+in the row. A blank value is a translated word (*Unlimited*, *Found at start*, *Off*, *None*,
+*Not set*, chosen by setting in the web app), and a `403` is a plain notice.
 
 A value saved on the screen is applied at the start only for a setting that is editable and that
 nothing pins; a row for any other setting does nothing. [`PATCH`](#patch-apiworkspacesworkspaceserver-settings)

@@ -3,7 +3,7 @@ import { ApiError, api, type ServerSetting, type ServerSettings, serverSettingsP
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
@@ -27,8 +27,6 @@ import {
 import './Server.css'
 
 const PASSWORD_SWITCH = 'disable_password_login'
-
-const SOURCE_TONE: Record<string, BadgeTone> = { default: 'neutral', host: 'info', screen: 'success' }
 
 function loadSettings(workspace: number): Promise<ServerSettings | 'forbidden'> {
   const mine = sameLogin()
@@ -167,70 +165,81 @@ function SettingRow({
     wasOpen.current = open
   }, [open])
   const label = isSettingName(s.name) ? t(`settings.server.names.${s.name}`) : s.name
+  const notes = [
+    sourceText(t, s),
+    !s.editable && t('settings.server.readOnly'),
+    s.name === PASSWORD_SWITCH && s.source === 'host' && !s.editable && t('settings.server.passwordSwitch.hostOwned'),
+    s.restart_required && t('settings.server.restart'),
+  ].filter((x): x is string => typeof x === 'string')
   return (
-    <li className="server-setting">
+    <li className="server-setting" data-open={open || undefined}>
       <div className="server-setting-name">
         <span className="server-setting-label">{label}</span>
-        <code className="server-setting-key">{s.name}</code>
+        <div className="server-setting-meta">
+          <code className="server-setting-key">{s.name}</code>
+          {notes.map((n, i) => (
+            <span key={n} className={i === 0 ? 'server-setting-source' : 'server-setting-fact'}>
+              {n}
+            </span>
+          ))}
+          {s.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
+          {s.saved_ignored && <Badge tone="warning">{t('settings.server.ignored')}</Badge>}
+        </div>
       </div>
-      <div className="server-setting-value">
-        {open && s.name === PASSWORD_SWITCH ? (
-          <PasswordSwitch
-            setting={s}
-            workspace={workspace}
-            session={session}
-            locked={locked}
-            onBusy={onBusy}
-            onCancel={() => setOpen(false)}
-            onSaved={(list, item) => {
-              setOpen(false)
-              onSaved(list, item)
-            }}
-          />
-        ) : open ? (
-          <SettingEditor
-            setting={s}
-            companions={companions}
-            ignoredWith={ignoredWith}
-            workspace={workspace}
-            locked={locked}
-            onBusy={onBusy}
-            onCancel={() => setOpen(false)}
-            onSaved={(list, item) => {
-              setOpen(false)
-              onSaved(list, item)
-            }}
-          />
-        ) : (
+      {!open && (
+        <div className="server-setting-value">
           <Value setting={s} />
-        )}
-      </div>
-      <div className="server-setting-meta">
-        <Badge tone={SOURCE_TONE[s.source] ?? 'neutral'} className="server-setting-source">
-          {sourceText(t, s)}
-        </Badge>
-        {s.editable ? (
-          !open && (
+        </div>
+      )}
+      {!open && (
+        <div className="server-setting-action">
+          {s.editable && (
             <Button
               ref={edit}
               size="sm"
+              variant="ghost"
+              icon="edit"
               disabled={locked}
               aria-label={t('settings.server.editSetting', { name: label })}
               onClick={() => setOpen(true)}
             >
               {t('settings.server.edit')}
             </Button>
-          )
-        ) : (
-          <span className="settings-muted">{t('settings.server.readOnly')}</span>
-        )}
-        {s.name === PASSWORD_SWITCH && s.source === 'host' && !s.editable && (
-          <span className="settings-muted">{t('settings.server.passwordSwitch.hostOwned')}</span>
-        )}
-        {s.restart_required && <span className="settings-muted">{t('settings.server.restart')}</span>}
-        {s.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
-        {s.saved_ignored && <Badge tone="warning">{t('settings.server.ignored')}</Badge>}
-      </div>
+          )}
+        </div>
+      )}
+      {open && (
+        <div className="server-setting-editor">
+          {s.name === PASSWORD_SWITCH ? (
+            <PasswordSwitch
+              setting={s}
+              workspace={workspace}
+              session={session}
+              locked={locked}
+              onBusy={onBusy}
+              onCancel={() => setOpen(false)}
+              onSaved={(list, item) => {
+                setOpen(false)
+                onSaved(list, item)
+              }}
+            />
+          ) : (
+            <SettingEditor
+              setting={s}
+              companions={companions}
+              ignoredWith={ignoredWith}
+              workspace={workspace}
+              locked={locked}
+              onBusy={onBusy}
+              onCancel={() => setOpen(false)}
+              onSaved={(list, item) => {
+                setOpen(false)
+                onSaved(list, item)
+              }}
+            />
+          )}
+        </div>
+      )}
       {note && (
         <div className="server-setting-note">
           <Notice tone="success">{t(note.restart ? 'settings.server.savedRestart' : 'settings.server.saved')}</Notice>
