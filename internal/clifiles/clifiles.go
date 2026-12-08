@@ -1,0 +1,107 @@
+package clifiles
+
+import (
+	"context"
+	"database/sql"
+	"io"
+	"sync"
+	"time"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/knowledge"
+)
+
+const (
+	ReasonShared   = "shared"
+	ReasonDisabled = "disabled"
+	ReasonComputer = "computer"
+	ReasonFailed   = "failed"
+	ReasonCollect  = "collect_failed"
+	CodeReadOnly   = "space_read_only"
+	CodeOutside    = "outside_space"
+	CodePrivate    = "agent_private"
+	CodeSaveFailed = "save_failed"
+	MyFiles        = "My files"
+	maxChanges     = 200
+)
+
+type Worker interface {
+	FilesPut(ctx context.Context, a cliowner.Account, conversation int64, lim cliworker.FileLimits, remove []string, tarStream io.Reader) (cliworker.PutResult, error)
+	FilesCollect(ctx context.Context, a cliowner.Account, conversation int64, lim cliworker.FileLimits, manifest []cliworker.FileState, out io.Writer) error
+	FilesRemove(ctx context.Context, a cliowner.Account, conversation int64) (bool, error)
+}
+
+type Spaces interface {
+	Readable(ctx context.Context, userID, workspaceID int64) ([]access.Space, error)
+	Check(ctx context.Context, userID, spaceID int64) (access.Space, error)
+	Disabled(ctx context.Context, userID int64) (bool, error)
+}
+
+type Knowledge interface {
+	Head(ctx context.Context, sp access.Space) (string, error)
+	ListAt(ctx context.Context, sp access.Space, at, prefix, after string, limit int) (knowledge.Page, error)
+	Stream(ctx context.Context, sp access.Space, name, at string) (knowledge.Entry, io.ReadCloser, error)
+	Apply(ctx context.Context, sp access.Space, ops []knowledge.Op, by knowledge.Author, message string) (knowledge.ApplyResult, error)
+	MaxFileSize() int64
+}
+
+type Options struct {
+	DB        *sql.DB
+	Spaces    Spaces
+	Knowledge Knowledge
+	Worker    Worker
+	Account   func(ctx context.Context, user int64) (cliowner.Account, error)
+	Author    func(ctx context.Context, user int64) (knowledge.Author, error)
+	Limits    cliworker.FileLimits
+	Now       func() time.Time
+}
+
+type Turn struct {
+	Conversation int64
+	User         int64
+	Workspace    int64
+	Agent        string
+}
+
+type Service struct {
+	o     Options
+	mu    sync.Mutex
+	locks map[int64]*sync.Mutex
+}
+
+func New(o Options) *Service {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Limits == (cliworker.FileLimits{}) {
+		o.Limits = cliworker.DefaultFileLimits()
+	}
+	return &Service{o: o, locks: map[int64]*sync.Mutex{}}
+}
+
+func (s *Service) mutex(conversation int64) *sync.Mutex {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, ok := s.locks[conversation]
+	if !ok {
+		m = &sync.Mutex{}
+		s.locks[conversation] = m
+	}
+	return m
+}
+
+func (s *Service) lock(conversation int64) func() {
+	m := s.mutex(conversation)
+	m.Lock()
+	return m.Unlock
+}
+
+func (s *Service) limits() cliworker.FileLimits {
+	lim := s.o.Limits
+	if max := s.o.Knowledge.MaxFileSize(); max > 0 && lim.File > max {
+		lim.File = max
+	}
+	return lim
+}

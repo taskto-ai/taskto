@@ -76,6 +76,7 @@ func readReport(r io.Reader, sent map[string]bool) (CollectReport, error) {
 		}
 		paths = append(paths, s.Path)
 	}
+	listed := map[string]bool{}
 	for _, p := range paths {
 		if err := checkFilePath(p); err != nil {
 			return CollectReport{}, fmt.Errorf("%w: %w", ErrFilesInvalid, err)
@@ -83,6 +84,10 @@ func readReport(r io.Reader, sent map[string]bool) (CollectReport, error) {
 		if sent[p] {
 			return CollectReport{}, fmt.Errorf("%w: %q is reported and sent", ErrFilesInvalid, p)
 		}
+		if listed[p] {
+			return CollectReport{}, fmt.Errorf("%w: %q is reported twice", ErrFilesInvalid, p)
+		}
+		listed[p] = true
 	}
 	return rep, nil
 }
