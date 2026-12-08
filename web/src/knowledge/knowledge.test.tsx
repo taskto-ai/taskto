@@ -1702,13 +1702,13 @@ test('team pins appear above recent documents and writers can unpin the open doc
   })
   render(<KnowledgePage workspace={1} />)
   const pinned = await screen.findByRole('region', { name: 'Pinned documents' })
+  const open = await within(pinned).findByRole('button', { name: 'notes/plan.md' })
+  const recent = await screen.findByRole('heading', { name: 'Recently changed' })
   expect(
-    screen
-      .getByRole('heading', { name: 'Pinned documents' })
-      .compareDocumentPosition(screen.getByRole('heading', { name: 'Recently changed' })) &
+    screen.getByRole('heading', { name: 'Pinned documents' }).compareDocumentPosition(recent) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
-  fireEvent.click(within(pinned).getByRole('button', { name: 'notes/plan.md' }))
+  fireEvent.click(open)
   const doc = await screen.findByRole('article', { name: 'notes/plan.md' })
   fireEvent.click(within(doc).getByRole('button', { name: 'More actions' }))
   fireEvent.click(await within(doc).findByRole('menuitem', { name: 'Unpin from space' }))
