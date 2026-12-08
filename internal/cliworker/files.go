@@ -37,7 +37,7 @@ func DefaultFileLimits() FileLimits {
 }
 
 const (
-	maxLimitFiles   = 100_000
+	maxLimitFiles   = 7000
 	maxLimitBytes   = 64 << 30
 	maxLimitSeconds = 900
 	maxManifest     = 16 << 20

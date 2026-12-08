@@ -630,3 +630,45 @@ func TestFilesOfOneConversationAreNotAnother(t *testing.T) {
 		t.Fatal("another user has a folder")
 	}
 }
+
+func TestFilesRefusalsNeverCarryTheWorkersPaths(t *testing.T) {
+	f := newFiles(t)
+	root := f.h.layout.Root
+	manifest := []cliworker.FileState{{Path: "a.md", Size: 1, SHA256: sum("x")}}
+	var buf bytes.Buffer
+	err := f.api.FilesCollect(context.Background(), acct(1), conv, cliworker.DefaultFileLimits(), manifest, &buf)
+	if !errors.Is(err, cliworker.ErrFilesMissing) {
+		t.Fatalf("err = %v", err)
+	}
+	if strings.Contains(err.Error(), root) || strings.Contains(err.Error(), "/") {
+		t.Fatalf("the error names a path: %v", err)
+	}
+	f.h.introduce(t, 3)
+	if err := os.RemoveAll(f.h.home(3).Root); err != nil {
+		t.Fatal(err)
+	}
+	err = f.api.FilesCollect(context.Background(), acct(3), conv, cliworker.DefaultFileLimits(), manifest, &buf)
+	if err == nil || strings.Contains(err.Error(), root) {
+		t.Fatalf("a home that isn't there: %v", err)
+	}
+}
+
+type stalledReader struct{ stop chan struct{} }
+
+func (s stalledReader) Read([]byte) (int, error) {
+	<-s.stop
+	return 0, io.EOF
+}
+
+func TestFilesPutPastItsTimeIsKilledAndAnswersFilesTimeout(t *testing.T) {
+	f := newFiles(t)
+	stalled := stalledReader{stop: make(chan struct{})}
+	time.AfterFunc(1500*time.Millisecond, func() { close(stalled.stop) })
+	lim := cliworker.DefaultFileLimits()
+	lim.Seconds = 1
+	start := time.Now()
+	_, err := f.api.FilesPut(context.Background(), acct(1), conv, lim, nil, stalled)
+	if !errors.Is(err, cliworker.ErrFilesTimeout) {
+		t.Fatalf("err = %v after %v", err, time.Since(start))
+	}
+}

@@ -761,7 +761,11 @@ come next, and a paired computer's node doesn't serve them yet.
   report: the manifest's paths that are gone, and the entries it skipped with a reason: `link`,
   `not_regular` (a device, pipe or socket), `hard_linked`, `too_large`, `over_count`, `over_total`,
   `unreadable` or `bad_name` (a name the knowledge base refuses). A stream with no report entry didn't
-  finish.
+  finish. A `files/` that can't be read at all (its mode changed after it was opened) is
+  `files_missing` and no stream, never a report that every path is gone. The size and time test is a
+  fast path only: an agent can set a file's size and time to the manifest's so that its own edit isn't
+  found, and then that edit isn't saved, but it can never change the person's version, which only the
+  server writes.
 - **`filesremove`**: removes `files/` and nothing else of the conversation's directory (a link in place
   of it is removed, never its target). With nothing to remove it answers `files_missing`, which
   `FilesRemove` returns as `false`.
@@ -769,7 +773,9 @@ come next, and a paired computer's node doesn't serve them yet.
 The caller passes the limits, which the helper and the worker check (`FileLimits`: files 5,000, bytes
 512 MiB, one file 100 MiB, 2 minutes; `DefaultFileLimits`). The time is the worker's: it kills the
 helper when it runs out and answers `files_timeout`. Bytes are counted as they are read, never taken
-from a size. A refusal is one of `files_missing`, `files_invalid`, `files_limit` and `files_timeout`.
+from a size. The most files a call may allow is 7,000, so that the reply of `filesput` (a path, size,
+SHA-256 and time for each, at most 1,024 bytes of path) always fits in the 16 MiB it is read from. A
+refusal is one of `files_missing`, `files_invalid`, `files_limit` and `files_timeout`.
 
 What keeps them inside the folder:
 

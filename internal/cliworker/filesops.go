@@ -80,7 +80,7 @@ func runFilesOp(req helperRequest, layout Layout, stdin *os.File, stdout io.Writ
 
 func missing(err error) error {
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errNotDirectory) || errors.Is(err, errChanged) {
-		return filesErr("files_missing", "%v", err)
+		return filesErr("files_missing", "the working folder isn't there")
 	}
 	return err
 }
@@ -209,18 +209,19 @@ func filesRemove(home *os.Root, conversation int64) error {
 	return removeAll(conv, "files")
 }
 
-func filesPut(files *os.Root, stdin *os.File, lim FileLimits, stdout io.Writer) error {
-	line, err := readLine(stdin, maxRemovalLine)
+func filesPut(files *os.Root, stdin io.Reader, lim FileLimits, stdout io.Writer) error {
+	in := bufio.NewReaderSize(stdin, 64<<10)
+	line, err := readLine(in, maxRemovalLine)
 	if err != nil {
 		return filesErr("files_invalid", "reading the removals: %v", err)
 	}
-	var in struct {
+	var removals struct {
 		Remove []string `json:"remove"`
 	}
-	if err := json.Unmarshal(line, &in); err != nil {
+	if err := json.Unmarshal(line, &removals); err != nil {
 		return filesErr("files_invalid", "reading the removals: %v", err)
 	}
-	for _, p := range in.Remove {
+	for _, p := range removals.Remove {
 		if err := checkFilePath(p); err != nil {
 			return filesErr("files_invalid", "removal %q: %v", p, err)
 		}
@@ -229,7 +230,7 @@ func filesPut(files *os.Root, stdin *os.File, lim FileLimits, stdout io.Writer) 
 		}
 	}
 	res := PutResult{Written: []FileState{}}
-	tr := tar.NewReader(bufio.NewReaderSize(stdin, 64<<10))
+	tr := tar.NewReader(in)
 	var total int64
 	for {
 		hdr, err := tr.Next()
@@ -258,7 +259,9 @@ func filesPut(files *os.Root, stdin *os.File, lim FileLimits, stdout io.Writer) 
 		}
 		res.Written = append(res.Written, state)
 	}
-	return json.NewEncoder(stdout).Encode(res)
+	enc := json.NewEncoder(stdout)
+	enc.SetEscapeHTML(false)
+	return enc.Encode(res)
 }
 
 func putFile(files *os.Root, p string, src io.Reader, limit int64) (FileState, error) {
@@ -310,7 +313,7 @@ type collector struct {
 	total    int64
 }
 
-func filesCollect(files *os.Root, stdin *os.File, lim FileLimits, stdout io.Writer) error {
+func filesCollect(files *os.Root, stdin io.Reader, lim FileLimits, stdout io.Writer) error {
 	var in struct {
 		Files []FileState `json:"files"`
 	}
@@ -396,8 +399,10 @@ func readNames(dir *os.Root, limit int) ([]fs.DirEntry, error) {
 func (c *collector) walk(dir *os.Root, prefix string) error {
 	entries, err := readNames(dir, c.lim.Files*4)
 	if errors.Is(err, errTruncated) {
-		c.skip(strings.TrimSuffix(prefix, "/"), SkipOverCount)
 		return err
+	}
+	if err != nil && prefix == "" {
+		return filesErr("files_missing", "the working folder can't be read")
 	}
 	if err != nil {
 		c.skipTree(strings.TrimSuffix(prefix, "/"), SkipUnreadable)
