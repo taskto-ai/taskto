@@ -1122,6 +1122,14 @@ export type InviteCreated = {
   email_sent?: boolean
 }
 
+export type KnowledgeRecentDocument = {
+  path: string
+  version: string
+  size: number
+  versioned: boolean
+  time: string
+}
+
 export type LocalmodelInfo = {
   model: string
   size_bytes: number
@@ -1311,6 +1319,10 @@ export type PublishRequest = {
   title: string
   access: string
   password?: string
+}
+
+export type RecentDocumentList = {
+  docs: KnowledgeRecentDocument[]
 }
 
 export type RecordHistory = {

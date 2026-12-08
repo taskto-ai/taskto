@@ -2277,6 +2277,13 @@ Lists documents, by path, recursively: `{"docs": [ … ], "next": "…"}`. Query
 
 A space nothing was ever written to lists no documents.
 
+### `GET /api/workspaces/{workspace}/spaces/{space}/recent-documents`
+
+Requires read access to the space. Returns up to ten current documents from its most recent
+retained Git changes, newest change first. Each entry has the same document metadata as the
+list, plus `time`, the timestamp of its latest retained change. The scan covers up to 200
+commits. Deleted documents and folders are omitted.
+
 ### `GET /api/workspaces/{workspace}/spaces/{space}/docs/{path}`
 
 A document with its content: `content` (text) for Markdown, `content_base64` for other
@@ -2383,6 +2390,16 @@ has no diff.
 
 Every commit of the space, newest first, paged the same way, without `change` and
 `version`.
+
+### `GET /api/workspaces/{workspace}/spaces/{space}/recent-documents`
+
+Returns `{"docs": [...]}` for up to ten current documents, ordered by their most recent
+retained change in the space's history. Each entry has the same `path`, `version`, `size`
+and `versioned` fields as the document list, plus `time`, the change's commit time. Only
+the latest 200 commits are examined, so the list can be shorter than ten even when more
+documents exist. Deleted documents are omitted. This is a snapshot, not a persistent
+document identity: a caller must not use a path or version to identify a pin across a
+deletion or replacement. Requires read access to the space.
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/restore/{path}`
 
