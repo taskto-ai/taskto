@@ -86,6 +86,11 @@ func (c *Checker) updateShared(ctx context.Context, workspaceID, spaceID int64, 
 		if err := mustAffect(res, ErrNotFound); err != nil {
 			return err
 		}
+		if archived != nil && *archived {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM space_access_requests WHERE space_id = ?`, spaceID); err != nil {
+				return err
+			}
+		}
 		if archived != nil {
 			for _, h := range c.archiveHooks {
 				if err := h(ctx, tx, spaceID); err != nil {
@@ -162,6 +167,9 @@ func (c *Checker) addMember(ctx context.Context, workspaceID, spaceID, userID in
 			return err
 		}
 		if err := mustAffect(res, errAlreadyMember); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM space_access_requests WHERE space_id = ? AND user_id = ?`, spaceID, userID); err != nil {
 			return err
 		}
 		for _, h := range c.memberHooks {

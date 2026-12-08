@@ -1,0 +1,99 @@
+package cliworker
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"regexp"
+	"time"
+
+	"taskto.ai/taskto/internal/cliowner"
+)
+
+const filesWaitDelay = 5 * time.Second
+
+var filesStderr = regexp.MustCompile(`cli-helper: (files_[a-z]+): ([^\n]*)`)
+
+func (w *Worker) runFiles(ctx context.Context, a cliowner.Account, conversation int64, op string, lim FileLimits, stdin io.Reader, stdout io.Writer) error {
+	if conversation <= 0 {
+		return badRequest{errors.New("invalid conversation")}
+	}
+	if err := lim.check(); err != nil {
+		return badRequest{err}
+	}
+	acct, err := w.resolve(a, op != "filesremove")
+	if err != nil {
+		return err
+	}
+	ctx, release, err := w.admit(ctx, acct, "", "")
+	if err != nil {
+		return err
+	}
+	defer release()
+	if stdin == nil {
+		stdin = bytes.NewReader(nil)
+	}
+	var stderr bytes.Buffer
+	err = w.runHelperStream(ctx, acct, helperRequest{Op: op, Conversation: conversation, FileLimits: &lim}, helperStreams{
+		stdin:     stdin,
+		stdout:    stdout,
+		stderr:    &limitedWriter{w: &stderr, n: 4 << 10},
+		timeout:   lim.timeout(),
+		waitDelay: filesWaitDelay,
+	})
+	return filesFailure(err, stderr.Bytes())
+}
+
+func filesFailure(err error, stderr []byte) error {
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, context.DeadlineExceeded):
+		return ErrFilesTimeout
+	case errors.As(err, &exit):
+		if m := filesStderr.FindSubmatch(stderr); m != nil {
+			if sentinel, ok := filesCodes[string(m[1])]; ok {
+				return fmt.Errorf("%w: %s", sentinel, m[2])
+			}
+		}
+	}
+	return err
+}
+
+func (w *Worker) FilesPut(ctx context.Context, a cliowner.Account, conversation int64, lim FileLimits, remove []string, tarStream io.Reader) (PutResult, error) {
+	line, err := json.Marshal(map[string][]string{"remove": remove})
+	if err != nil {
+		return PutResult{}, err
+	}
+	var out bytes.Buffer
+	stdin := io.MultiReader(bytes.NewReader(append(line, '\n')), tarStream)
+	if err := w.runFiles(ctx, a, conversation, "filesput", lim, stdin, &limitedWriter{w: &out, n: maxManifest}); err != nil {
+		return PutResult{}, err
+	}
+	var res PutResult
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		return PutResult{}, errors.New("invalid working folder output")
+	}
+	return res, nil
+}
+
+func (w *Worker) FilesCollect(ctx context.Context, a cliowner.Account, conversation int64, lim FileLimits, manifest []FileState, out io.Writer) error {
+	body, err := json.Marshal(map[string][]FileState{"files": manifest})
+	if err != nil {
+		return err
+	}
+	return w.runFiles(ctx, a, conversation, "filescollect", lim, bytes.NewReader(body), out)
+}
+
+func (w *Worker) FilesRemove(ctx context.Context, a cliowner.Account, conversation int64) (bool, error) {
+	err := w.runFiles(ctx, a, conversation, "filesremove", DefaultFileLimits(), nil, io.Discard)
+	if errors.Is(err, ErrUnknownAccount) || errors.Is(err, ErrFilesMissing) {
+		return false, nil
+	}
+	return err == nil, err
+}

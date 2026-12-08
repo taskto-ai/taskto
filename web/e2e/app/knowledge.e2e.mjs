@@ -2,11 +2,44 @@ import assert from 'node:assert/strict'
 import JSZip from 'jszip'
 import { api, scenario, setUp, smallTargets } from '../support.mjs'
 
+scenario(
+  'on a phone Files returns to the same nested folder from the document and browser Back',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((candidate) => candidate.kind === 'private')
+    const path = 'Plans #1/Drafts/plan.md'
+    const folder = `/w/1/files/${encodeURIComponent('folder:Plans #1/Drafts')}`
+    const document = `/w/1/knowledge/${encodeURIComponent(`${space.id}:${path}`)}`
+    await api(context, 'PUT', `/api/workspaces/1/spaces/${space.id}/docs/Plans%20%231/Drafts/plan.md`, {
+      content: '# Launch plan',
+    })
+    await page.goto('/w/1/files')
+    await page.getByRole('link', { name: 'My files' }).click()
+    await page.getByRole('button', { name: /^Plans #1/ }).click()
+    await page.getByRole('button', { name: /^Drafts/ }).click()
+    await page.waitForURL((url) => url.pathname === folder)
+    const link = page.getByRole('link', { name: 'plan.md' })
+    await link.click()
+    await page.waitForURL((url) => url.pathname === document)
+    await page.getByRole('heading', { name: 'Launch plan', exact: true }).waitFor()
+
+    await page.goBack()
+    await page.waitForURL((url) => url.pathname === folder)
+    await link.click()
+    await page.getByRole('button', { name: 'Back to files' }).click()
+    await page.waitForURL((url) => url.pathname === folder)
+    await link.waitFor()
+  },
+  { viewport: { width: 390, height: 844 }, touch: true },
+)
+
 scenario('a document is created, edited, shown in its history and restored', async (s) => {
   const { page } = s
   await setUp(s)
 
-  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page.goto('/w/1/knowledge')
   await page.getByText('No documents in this space yet.').waitFor()
 
   await page.getByRole('button', { name: 'New', exact: true }).first().click()
@@ -21,8 +54,6 @@ scenario('a document is created, edited, shown in its history and restored', asy
   const tree = page.getByRole('list', { name: 'Documents' })
   await tree.getByRole('button', { name: /^plan\.md/ }).waitFor()
   await page.reload()
-  await tree.getByRole('button', { name: /^notes/ }).click()
-  await tree.getByRole('button', { name: /^plan\.md/ }).click()
   await page.getByText('First version of the plan.').waitFor()
 
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
@@ -99,7 +130,7 @@ scenario('a Word file is previewed in its sandboxed frame, and so is an older ve
   const { version } = await api(context, 'GET', url)
   await put(`${url}?base_version=${version}`, await wordFile('Master agreement', 'Globex'))
 
-  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page.goto('/w/1/knowledge')
   await page
     .getByRole('list', { name: 'Documents' })
     .getByRole('button', { name: /^contract\.docx/ })
@@ -183,7 +214,7 @@ scenario('a PowerPoint file shows its cover and each slide’s text, and older f
   await put('legacy.ppt', Buffer.from('not a deck'))
   await put('legacy.odp', Buffer.from('not a deck'))
 
-  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page.goto('/w/1/knowledge')
   await page
     .getByRole('list', { name: 'Documents' })
     .getByRole('button', { name: /^plan\.pptx/ })
@@ -282,7 +313,7 @@ scenario('a spreadsheet opens with its sheets as tables and formatted values', a
   await put('budget.xlsx', await sheetFile())
   await put('legacy.xls', Buffer.from('not a workbook'))
 
-  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page.goto('/w/1/knowledge')
   await page
     .getByRole('list', { name: 'Documents' })
     .getByRole('button', { name: /^budget\.xlsx/ })
@@ -378,7 +409,7 @@ scenario(
   async (s) => {
     const { page } = s
     await setUp(s)
-    await page.getByRole('link', { name: 'Knowledge base' }).click()
+    await page.goto('/w/1/knowledge')
     await page.getByRole('button', { name: 'New', exact: true }).first().click()
     await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
     await page.getByRole('button', { name: 'Create', exact: true }).click()
@@ -393,9 +424,8 @@ scenario(
     await page.getByRole('list', { name: 'History' }).waitFor()
 
     await page.setViewportSize({ width: 390, height: 844 })
-    const tree = page.getByRole('list', { name: 'Documents' })
-    await tree.getByRole('button', { name: /^notes/ }).click()
-    await tree.getByRole('button', { name: /^plan\.md/ }).click()
+    await page.reload()
+    await page.getByText('Second version of the plan.').waitFor()
     await page.getByRole('button', { name: 'History', exact: true }).click()
     const versions = page.getByRole('list', { name: 'History' }).getByRole('listitem')
     await versions.nth(1).getByRole('button', { name: 'Restore this version' }).waitFor()
@@ -469,7 +499,7 @@ scenario(
 async function createPlan(s) {
   const { page } = s
   await setUp(s)
-  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page.goto('/w/1/knowledge')
   await page.getByText('No documents in this space yet.').waitFor()
   await page.getByRole('button', { name: 'New', exact: true }).first().click()
   await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')

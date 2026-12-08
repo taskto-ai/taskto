@@ -124,17 +124,7 @@ test('a person pins an app and places a widget, and both show: the widget on Hom
     within(nav)
       .getAllByRole('link')
       .map((a) => a.textContent),
-  ).toEqual([
-    'Home',
-    'Conversations',
-    'Knowledge base',
-    'Boards',
-    'Apps',
-    'Files',
-    'Notifications',
-    'Settings',
-    'Workspace admin',
-  ])
+  ).toEqual(['Home', 'Conversations', 'Boards', 'Apps', 'Library', 'Notifications', 'Settings', 'Workspace admin'])
   expect(within(nav).queryByText('Pinned apps')).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Customize' }))

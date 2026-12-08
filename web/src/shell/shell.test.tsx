@@ -206,10 +206,9 @@ test('each person picks their language in the account menu; it is saved and foll
   ).toEqual([
     'Início',
     'Conversas',
-    'Base de conhecimento',
     'Quadros',
     'Apps',
-    'Arquivos',
+    'Biblioteca',
     'Notificações',
     'Configurações',
     'Admin do espaço de trabalho',
@@ -367,7 +366,9 @@ test('the sidebar and the workspace switcher change the page', async () => {
   const nav = await screen.findByRole('navigation', { name: 'Sections' })
   expect(within(nav).getByRole('link', { name: 'Conversations' }).getAttribute('aria-current')).toBe('page')
 
-  fireEvent.click(within(nav).getByRole('link', { name: 'Knowledge base' }))
+  fireEvent.click(within(nav).getByRole('link', { name: 'Library' }))
+  expect(window.location.pathname).toBe('/w/1/files')
+  act(() => navigate('/w/1/knowledge'))
   expect(window.location.pathname).toBe('/w/1/knowledge')
   fireEvent.click(await screen.findByRole('button', { name: /^notes/ }))
   fireEvent.click(screen.getByRole('button', { name: /^plan\.md/ }))
@@ -381,8 +382,9 @@ test('the sidebar and the workspace switcher change the page', async () => {
   await screen.findByRole('button', { name: 'Workspace: Team' })
 
   window.history.back()
-  await waitFor(() => expect(window.location.pathname).toBe('/w/1/knowledge'))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/knowledge/2%3Anotes%2Fplan.md'))
   await screen.findByRole('button', { name: 'Workspace: Home' })
+  await screen.findByRole('heading', { name: 'Plan' })
 })
 
 function Draft({ ask }: { ask: BeforeLeave }) {

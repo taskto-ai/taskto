@@ -69,10 +69,6 @@ export function VersionDiff({
   const unreadable = !loading && !failed && (oldText === undefined || newText === undefined)
   useLoadingStatus(loading)
 
-  const diff = useMemo(
-    () => (oldText === undefined || newText === undefined ? null : diffLines(oldText, newText)),
-    [oldText, newText],
-  )
   const section = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     section.current?.querySelector<HTMLElement>('h3')?.focus()
@@ -97,9 +93,8 @@ export function VersionDiff({
           <Skeleton width="60%" />
         </div>
       )}
-      {diff?.tooLarge && <Notice tone="neutral">{t('knowledge.history.tooLarge')}</Notice>}
-      {diff && !diff.tooLarge && <DiffBody diff={diff} />}
-      {onRestore && !loading && diff && (
+      {oldText !== undefined && newText !== undefined && <TextDiff oldText={oldText} newText={newText} />}
+      {onRestore && !loading && oldText !== undefined && newText !== undefined && (
         <div className="kb-actions">
           <Button size="sm" disabled={restoring} onClick={onRestore}>
             {t('knowledge.history.restore')}
@@ -108,6 +103,13 @@ export function VersionDiff({
       )}
     </section>
   )
+}
+
+export function TextDiff({ oldText, newText }: { oldText: string; newText: string }) {
+  const t = useT()
+  const diff = useMemo(() => diffLines(oldText, newText), [oldText, newText])
+  if (diff.tooLarge) return <Notice tone="neutral">{t('knowledge.history.tooLarge')}</Notice>
+  return <DiffBody diff={diff} />
 }
 
 function DiffBody({ diff }: { diff: Shown }) {

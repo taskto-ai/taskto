@@ -33,6 +33,8 @@ type Query struct {
 	Limit        int
 	Offset       int
 	FullTextOnly bool
+
+	ExcludeAgentPrivate bool
 }
 
 type Segment struct {
@@ -245,20 +247,25 @@ func (x *Index) searchIndex(ctx context.Context, workspaceID int64, spaces []acc
 
 	var hits []hit
 	if qv == nil {
-		if hits, err = x.fullText(ctx, in, match, q.Limit+1, q.Offset, true); err != nil {
+		if hits, err = x.fullTextWhere(ctx, in, match, q.Limit+1, q.Offset, true, q.ExcludeAgentPrivate); err != nil {
 			return Results{}, err
 		}
 		for i := range hits {
 			hits[i].score = -hits[i].bm25
 		}
 	} else {
-		text, err := x.fullText(ctx, in, match, hybridDepth, 0, false)
+		text, err := x.fullTextWhere(ctx, in, match, hybridDepth, 0, false, q.ExcludeAgentPrivate)
 		if err != nil {
 			return Results{}, err
 		}
 		near, err := x.nearest(ctx, workspaceID, in, rankEndpoint{key: e.key(), baseURL: ep.BaseURL}, qv, hybridDepth)
 		if err != nil {
 			return Results{}, err
+		}
+		if q.ExcludeAgentPrivate {
+			if near, err = x.withoutAgentPrivate(ctx, near); err != nil {
+				return Results{}, err
+			}
 		}
 		if hits, err = x.fuse(ctx, in, text, near); err != nil {
 			return Results{}, err
@@ -268,7 +275,11 @@ func (x *Index) searchIndex(ctx context.Context, workspaceID int64, spaces []acc
 			return Results{}, err
 		}
 		var pending int
-		if err := x.db.QueryRowContext(ctx, `SELECT count(*) `+pendingSQL+` AND d.space_id IN (`+scopeSQL+`)`,
+		visible := ""
+		if q.ExcludeAgentPrivate {
+			visible = " AND NOT " + agentPrivateDocSQL
+		}
+		if err := x.db.QueryRowContext(ctx, `SELECT count(*) `+pendingSQL+` AND d.space_id IN (`+scopeSQL+`)`+visible,
 			in).Scan(&pending); err != nil {
 			return Results{}, err
 		}
@@ -388,16 +399,60 @@ const snippetSQL = `snippet(search_fts, CASE WHEN d.markdown THEN 2 ELSE -1 END,
 	CASE WHEN instr(search_fts.body, char(31)) THEN 64 ELSE 24 END)`
 
 func (x *Index) fullText(ctx context.Context, in, match string, limit, offset int, snippets bool) ([]hit, error) {
+	return x.fullTextWhere(ctx, in, match, limit, offset, snippets, false)
+}
+
+const agentPrivateDocSQL = `EXISTS (SELECT 1 FROM agent_private_paths p
+	JOIN spaces ps ON ps.id = p.space_id AND ps.generation = p.generation
+	WHERE p.space_id = d.space_id AND (d.path = p.path OR substr(d.path, 1, length(p.path) + 1) = p.path || '/'))`
+
+func (x *Index) withoutAgentPrivate(ctx context.Context, found []near) ([]near, error) {
+	if len(found) == 0 {
+		return found, nil
+	}
+	ids := make([]int64, len(found))
+	for i, n := range found {
+		ids[i] = n.doc
+	}
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := x.db.QueryContext(ctx, `SELECT d.id FROM search_docs d
+		WHERE d.id IN (SELECT value FROM json_each(?)) AND `+agentPrivateDocSQL, string(raw))
+	if err != nil {
+		return nil, err
+	}
+	hidden := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		hidden[id] = true
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(found), func(n near) bool { return hidden[n.doc] }), nil
+}
+
+func (x *Index) fullTextWhere(ctx context.Context, in, match string, limit, offset int, snippets, withoutPrivate bool) ([]hit, error) {
 	snippet := `''`
 	if snippets {
 		snippet = snippetSQL
+	}
+	private := ""
+	if withoutPrivate {
+		private = " AND NOT " + agentPrivateDocSQL
 	}
 	rows, err := x.db.QueryContext(ctx, `SELECT d.id, d.space_id, d.path, d.title, d.version, s.commit_id,
 			`+snippet+`, `+rankSQL+`
 		FROM search_fts
 		JOIN search_docs d ON d.id = search_fts.rowid
 		JOIN search_spaces s ON s.space_id = d.space_id
-		WHERE search_fts MATCH ? AND d.space_id IN (`+scopeSQL+`)
+		WHERE search_fts MATCH ? AND d.space_id IN (`+scopeSQL+`)`+private+`
 		ORDER BY `+rankSQL+`, d.path, d.id LIMIT ? OFFSET ?`, match, in, limit, offset)
 	if err != nil {
 		return nil, err

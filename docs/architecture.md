@@ -110,6 +110,20 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   version of each, so they don't bloat the history; a versioned file that becomes
   unversioned has its older versions taken out of history too, by a rewrite of the
   space's commits ([api.md](api.md#unversioned-files)). See [api.md](api.md#knowledge-base).
+  `Store.Apply` (a Go API, no route; [cli-files.md](cli-files.md#saving-three-versions-of-each-file))
+  saves one turn's changes to a space as one commit: puts (streamed, with the version of the
+  file the copy was made from, or none for a new file), deletes and moves, each decided under the
+  space's write lock against the tree it commits on, by what the space did since that base: a
+  change the copy didn't see is never overwritten (a different change is saved beside the file,
+  numbered as an upload is, `report (2).md`; a removal of a changed file is kept; a file the
+  space deleted is written again). A deleted file whose SHA-256 equals an added file's is saved as
+  a move, so its version follows it (a move between a versioned and an unversioned name is two
+  changes, not one); a move already detected by the caller (`OpMove`) must find its source
+  unchanged. Every change goes through the checks of a single write (name rules, quota, the
+  whiteboard format, the removal log, large files kept unversioned, the space's generation and
+  write access); one that is refused is left out and reported with its error code, and the rest
+  is saved. The result lists each path's outcome (`saved`, `deleted`, `moved`, `unchanged`,
+  `copied`, `kept`, `restored`, `refused`); no change means no commit.
 - **Search:** `internal/search` indexes every space's documents in SQLite: FTS5 full-text
   search (scripts written without spaces, such as Chinese and Thai, indexed a character at
   a time), and, where a workspace has chosen an embeddings model (from one of its provider

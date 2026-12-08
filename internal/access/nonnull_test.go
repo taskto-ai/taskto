@@ -1,10 +1,20 @@
 package access
 
 import (
+	"fmt"
+	"net/http"
 	"testing"
 
 	"taskto.ai/taskto/internal/apitypes/nonnull"
 )
+
+func TestSpaceAccessRequestsAreNeverNil(t *testing.T) {
+	w := newWorld(t)
+	endpoint := fmt.Sprintf("/api/workspaces/%d/space-access-requests", w.ws)
+	rec := w.owner.do(http.MethodGet, endpoint, nil)
+	expect(t, rec, http.StatusOK)
+	nonnull.Require(t, decode[SpaceAccessRequestList](t, rec))
+}
 
 func TestAppAccessRolesAreNeverNil(t *testing.T) {
 	for _, sp := range []Access{None, Read, Write} {

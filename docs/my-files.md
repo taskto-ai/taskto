@@ -32,6 +32,24 @@ It adds no route and no access check of its own.
 - Open a file in the knowledge base (to read, edit Markdown, see its history), download it,
   rename or move it, or delete it.
 
+## Private files
+
+A file or folder in My files, or in a shared space, can be marked **private** ([api.md](api.md#private-paths)): it is
+hidden from every agent. Anything under a private folder is hidden with it, a move or rename takes the mark along,
+and deleting the file removes it. In My files only the owner sets a mark, and it changes nothing for anyone else; in a
+shared space any member can, and it is recorded in the audit log
+([cli-files.md](cli-files.md#private-hidden-from-every-agent)).
+
+In the web app, each file's and folder's menu, in My files and in a shared space's document list, has a **Private**
+item (**Not private** when the path has a mark), and a lock marks what is private. A file or folder under a private
+folder shows the lock too, as one that comes from its folder: its menu item is disabled, since the mark to clear is the
+folder's. A line on the page says "Agents can use these files. Private ones are hidden from them." A shared space's
+readers see the item as well, because any member may mark.
+
+The marks of a space are read once when it is shown, and again each time its list of files is read again (after a
+change, a move or a delete, so a mark that followed a move or went with a delete shows at once). A refused request,
+such as a space at its limit of marks, is shown with its translated error under the line.
+
 ## Agents
 
 The agent acts for the conversation's owner, so it reaches the same files through its

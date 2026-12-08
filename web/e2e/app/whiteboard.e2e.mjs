@@ -4,7 +4,7 @@ import { api, scenario, setUp } from '../support.mjs'
 const BOARD = JSON.stringify({ version: 1, shapes: [] })
 
 const openBoard = async (page) => {
-  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page.goto('/w/1/knowledge')
   await page.locator('select[aria-label="Space"]').selectOption({ label: 'Team' })
   await page
     .getByRole('list', { name: 'Documents' })

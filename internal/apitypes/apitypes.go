@@ -7,6 +7,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentbrowser"
+	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/boards"
@@ -14,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/desk"
+	"taskto.ai/taskto/internal/doccomments"
 	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
@@ -59,12 +61,19 @@ func Roots() []Root {
 
 		root[access.Space]("Space"),
 		root[access.AppAccess]("AppAccess"),
+		root[access.SpaceAccessRequest]("SpaceAccessRequest"),
+		root[access.SpaceAccessRequestList]("SpaceAccessRequestList"),
 		root[knowledge.Entry]("DocEntry"),
 		root[knowledge.CopyRequest]("CopyRequest"),
 		root[knowledge.Result]("DocResult"),
 		root[knowledge.DocReply]("Doc"),
+		root[knowledge.RecentDocumentList]("RecentDocumentList"),
 		root[knowledge.Removed]("RemovedVersions"),
 		root[knowledge.RemovalPreview]("RemovalPreview"),
+		root[doccomments.List]("DocumentCommentList"),
+		root[doccomments.CreateRequest]("DocumentCommentCreate"),
+		root[doccomments.Created]("DocumentCommentCreated"),
+		root[doccomments.ResolveRequest]("DocumentCommentResolve"),
 		root[whiteboard.Snapshot]("WhiteboardSnapshot"),
 		root[whiteboard.OpsReply]("WhiteboardOpsReply"),
 
@@ -147,6 +156,9 @@ func Roots() []Root {
 		root[browser.Location]("BrowserLocation"),
 		root[browser.RouteStatus]("BrowserRouteStatus"),
 		root[agentbrowser.Status]("BrowserStatus"),
+
+		root[agentprivate.Mark]("AgentPrivateMark"),
+		root[agentprivate.MarkList]("AgentPrivateMarkList"),
 
 		root[skills.Skill]("Skill"),
 		root[skills.SkillList]("SkillList"),

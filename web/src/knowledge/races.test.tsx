@@ -62,6 +62,7 @@ const made = (calls: Call[], method: string, path?: string) =>
 function kb(extra: Parameters<typeof fakeFetch>[0] = {}) {
   return fakeFetch({
     'GET /api/workspaces/1/spaces': { body: { spaces: [space(3, 'Team')] } },
+    [`GET ${S}/agent-private`]: { body: { paths: [] } },
     [`GET ${S}/docs`]: { body: { docs: [plan, other] } },
     [`GET ${S}/docs/notes/plan.md`]: { body: { ...plan, content: '# Plan\n' } },
     [`GET ${S}/docs/notes/other.md`]: { body: { ...other, content: '# Other\n' } },
@@ -416,7 +417,7 @@ test('leaving the page asks through the browser, and a link of the app asks in t
 
   fireEvent.click(screen.getByRole('link', { name: 'Boards' }))
   expect(asked()).toBeTruthy()
-  expect(window.location.pathname).toBe('/')
+  expect(window.location.pathname).toBe('/w/1/knowledge/3%3Anotes%2Fplan.md')
   fireEvent.click(within(doc).getByRole('button', { name: 'Discard my changes' }))
   expect(window.location.pathname).toBe('/w/1/boards')
 })
