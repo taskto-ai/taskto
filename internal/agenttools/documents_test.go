@@ -251,3 +251,34 @@ func TestReadDocOfAWordFileAtAnOlderCommitAndLargeAndByOffset(t *testing.T) {
 type zeroReader struct{}
 
 func (zeroReader) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+func pdfOf(text string) []byte {
+	content := "BT /F1 12 Tf 72 700 Td (" + text + ") Tj ET"
+	return []byte("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+		"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /Encoding /WinAnsiEncoding >> >> >> >>\nendobj\n" +
+		"3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n" +
+		fmt.Sprintf("4 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%%%EOF\n", len(content), content))
+}
+
+func TestReadDocReturnsTheTextOfAPDFForItsOwnerOnly(t *testing.T) {
+	w := newWorld(t)
+	w.putFile(w.bobPrivate, w.bob, "files/contract.pdf", pdfOf("Bob signs here"))
+	got := w.ok(w.bobConv, "read_doc", map[string]any{"space_id": w.bobPrivate, "path": "files/contract.pdf"})
+	if got["content"] != "## Page 1\nBob signs here\n\n" || got["format"] != "pdf" {
+		t.Fatalf("pdf: %v", got)
+	}
+	out := w.status(http.StatusNotFound, w.aliceConv, "read_doc", map[string]any{"space_id": w.bobPrivate, "path": "files/contract.pdf"})
+	if strings.Contains(fmt.Sprint(out), "signs") {
+		t.Fatalf("leak: %v", out)
+	}
+	w.putFile(w.alicePrivate, w.alice, "scan.pdf", pdfOf(""))
+	if got := w.ok(w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "scan.pdf"}); !strings.Contains(got["content"].(string), "No text found") {
+		t.Fatalf("scan: %v", got)
+	}
+	w.putFile(w.alicePrivate, w.alice, "locked.pdf", []byte(strings.Replace(string(pdfOf("secret")), "/Root 1 0 R", "/Root 1 0 R /Encrypt 1 0 R", 1)))
+	if out := w.status(http.StatusBadRequest, w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "locked.pdf"}); !strings.Contains(fmt.Sprint(out["error"]), "encrypted") {
+		t.Fatalf("encrypted: %v", out)
+	}
+	w.putFile(w.alicePrivate, w.alice, "junk.pdf", []byte("this is not a pdf"))
+	w.status(http.StatusBadRequest, w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "junk.pdf"})
+}
