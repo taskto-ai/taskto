@@ -2096,6 +2096,9 @@
       "members": "Membros",
       "nobody": "Ninguém: adicione alguém abaixo.",
       "spaceMembers": "Membros do espaço",
+      "requests": "Solicitações de acesso",
+      "reviewRequest": "Escolher função",
+      "dismissRequest": "Dispensar",
       "roleOf": "Função de {name} no espaço",
       "roles": {
         "owner": "Proprietário",
@@ -3797,6 +3800,9 @@
   },
   "knowledge": {
     "unavailable": "Este documento não está disponível.",
+    "requestAccess": "Solicitar acesso",
+    "requestSent": "Se sua solicitação for elegível e estiver dentro do limite, um administrador do espaço de trabalho poderá analisá-la.",
+    "requestError": "Não foi possível enviar sua solicitação. Tente novamente.",
     "backToDocuments": "Ir para documentos",
     "new": "Novo",
     "upload": "Enviar arquivo",

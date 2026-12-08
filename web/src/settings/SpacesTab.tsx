@@ -19,6 +19,7 @@ import { SpacePublications } from './PublicLinks'
 import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 
 type SpaceRole = SpaceMember['role']
+type AccessRequest = { space_id: number; user_id: number; name: string; email: string; created_at: string }
 
 function yourRole(t: T, role: string): string {
   if (role === 'owner') return t('settings.spaces.you.owner')
@@ -31,6 +32,10 @@ export function SpacesTab({ workspace }: { workspace: number }) {
   const spaces = useLoad(
     () => api<{ spaces: Space[] }>(`${base}?all=true`).then((r) => r.spaces.filter((s) => s.kind === 'shared')),
     [base],
+  )
+  const requests = useLoad(
+    () => api<{ requests: AccessRequest[] }>(`${ws(workspace)}/space-access-requests`).then((r) => r.requests),
+    [workspace],
   )
   const [open, setOpen] = useState<number | null>(null)
   const space = spaces.data?.find((s) => s.id === open)
@@ -47,7 +52,7 @@ export function SpacesTab({ workspace }: { workspace: number }) {
           }}
         />
       </Panel>
-      <Alert error={spaces.error} />
+      <Alert error={spaces.error ?? requests.error} />
       {!spaces.data && !spaces.error && <Loading />}
       {spaces.data?.length === 0 && (
         <EmptyState title={t('settings.spaces.none')}>{t('settings.spaces.noneHelp')}</EmptyState>
@@ -61,7 +66,13 @@ export function SpacesTab({ workspace }: { workspace: number }) {
                 leading={<Avatar name={s.name} size="sm" shape="square" decorative />}
                 title={s.name}
                 detail={s.role ? yourRole(t, s.role) : t('settings.spaces.notMember')}
-                status={s.archived_at && <Badge>{t('settings.spaces.archived')}</Badge>}
+                status={
+                  s.archived_at ? (
+                    <Badge>{t('settings.spaces.archived')}</Badge>
+                  ) : (
+                    !!requests.data?.some((r) => r.space_id === s.id) && <Badge>{t('settings.spaces.requests')}</Badge>
+                  )
+                }
                 actions={
                   <Button
                     size="sm"
@@ -78,7 +89,17 @@ export function SpacesTab({ workspace }: { workspace: number }) {
       )}
       {space && (
         <Dialog open onClose={() => setOpen(null)} title={space.name} size="lg">
-          <SpaceSettings key={space.id} base={base} workspace={workspace} space={space} onChange={spaces.reload} />
+          <SpaceSettings
+            key={space.id}
+            base={base}
+            workspace={workspace}
+            space={space}
+            requests={requests.data?.filter((r) => r.space_id === space.id) ?? []}
+            onChange={() => {
+              spaces.reload()
+              requests.reload()
+            }}
+          />
         </Dialog>
       )}
     </SettingsTab>
@@ -116,11 +137,13 @@ function SpaceSettings({
   base,
   workspace,
   space,
+  requests,
   onChange,
 }: {
   base: string
   workspace: number
   space: Space
+  requests: AccessRequest[]
   onChange: () => void
 }) {
   const url = `${base}/${space.id}`
@@ -176,14 +199,24 @@ function SpaceSettings({
         )}
       </div>
       <Alert error={action.error} />
-      <SpaceMembers workspace={workspace} url={`${url}/members`} onChange={onChange} />
+      <SpaceMembers workspace={workspace} url={`${url}/members`} requests={requests} onChange={onChange} />
       <SpacePublications workspace={workspace} space={space.id} />
       {confirmDialog}
     </div>
   )
 }
 
-function SpaceMembers({ workspace, url, onChange }: { workspace: number; url: string; onChange: () => void }) {
+function SpaceMembers({
+  workspace,
+  url,
+  requests,
+  onChange,
+}: {
+  workspace: number
+  url: string
+  requests: AccessRequest[]
+  onChange: () => void
+}) {
   const members = useLoad(() => api<{ members: SpaceMember[] }>(url).then((r) => r.members), [url])
   const everyone = useLoad(
     () => api<{ members: Member[] }>(`${ws(workspace)}/members`).then((r) => r.members),
@@ -253,6 +286,41 @@ function SpaceMembers({ workspace, url, onChange }: { workspace: number; url: st
                       onClick={() => remove(m)}
                     >
                       {t('settings.members.remove')}
+                    </Button>
+                  </>
+                }
+              />
+            ))}
+          </Rows>
+        </Panel>
+      )}
+      {requests.length > 0 && (
+        <Panel>
+          <Rows label={t('settings.spaces.requests')}>
+            {requests.map((request) => (
+              <Row
+                key={request.user_id}
+                title={request.name}
+                detail={request.email}
+                actions={
+                  <>
+                    <Button size="sm" onClick={() => setAdding({ user: String(request.user_id), role: 'viewer' })}>
+                      {t('settings.spaces.reviewRequest')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={action.busy}
+                      onClick={() =>
+                        action
+                          .run(() =>
+                            api(`${url.replace(/\/members$/, '')}/access-requests/${request.user_id}`, {
+                              method: 'DELETE',
+                            }),
+                          )
+                          .then(done)
+                      }
+                    >
+                      {t('settings.spaces.dismissRequest')}
                     </Button>
                   </>
                 }

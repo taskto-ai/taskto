@@ -2082,6 +2082,9 @@
       "members": "Members",
       "nobody": "Nobody: add someone below.",
       "spaceMembers": "Space members",
+      "requests": "Access requests",
+      "reviewRequest": "Choose role",
+      "dismissRequest": "Dismiss",
       "roleOf": "Space role of {name}",
       "roles": {
         "owner": "Owner",
@@ -3768,6 +3771,9 @@
   },
   "knowledge": {
     "unavailable": "This document is unavailable.",
+    "requestAccess": "Request access",
+    "requestSent": "If your request is eligible and within the request limit, a workspace admin can review it.",
+    "requestError": "Could not send your request. Try again.",
     "backToDocuments": "Go to documents",
     "new": "New",
     "upload": "Upload",

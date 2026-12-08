@@ -797,6 +797,7 @@ test('a link to the page of its own place is not intercepted, whatever the brows
 test('an inaccessible addressed space never opens a same-path private document', async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space('write'), id: 4, kind: 'private' }] } },
+    'POST /api/workspaces/1/space-access-requests': { status: 204 },
     'GET /api/workspaces/1/spaces/4/docs': { body: { docs: [doc('ideas.md')] } },
     'GET /api/workspaces/1/spaces/4/docs/ideas.md': { body: { ...doc('ideas.md'), content: 'Private content' } },
   })
@@ -807,6 +808,9 @@ test('an inaccessible addressed space never opens a same-path private document',
     </PlaceContext.Provider>,
   )
   await screen.findByText('This document is unavailable.')
+  fireEvent.click(screen.getByRole('button', { name: 'Request access' }))
+  await screen.findByText('If your request is eligible and within the request limit, a workspace admin can review it.')
+  expect(calls.find((c) => c.path === '/api/workspaces/1/space-access-requests')?.body).toEqual({ space_id: 3 })
   expect(screen.queryByText('Private content')).toBeNull()
   expect(calls.some((c) => c.path.includes('/spaces/4/docs'))).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Go to documents' }))

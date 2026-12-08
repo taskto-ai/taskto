@@ -8,6 +8,9 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
+
+	"taskto.ai/taskto/internal/ratelimit"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
@@ -99,6 +102,7 @@ func disabledIn(ctx context.Context, q Querier, userID int64) (bool, error) {
 }
 
 type Checker struct {
+	requests     *ratelimit.Limiter
 	db           *sql.DB
 	reads        reader
 	auth         *auth.Service
@@ -125,7 +129,7 @@ func (c *Checker) OnMemberRemoved(h func(spaceID, userID int64)) {
 }
 
 func New(sqlDB *sql.DB, a *auth.Service) *Checker {
-	return &Checker{db: sqlDB, reads: sqlDB, auth: a}
+	return &Checker{db: sqlDB, reads: sqlDB, auth: a, requests: ratelimit.New(10, time.Hour, time.Now)}
 }
 
 const spaceColumns = `s.id, s.workspace_id, s.kind, s.name, s.archived_at, s.created_at, s.offline_downloads, s.generation,
