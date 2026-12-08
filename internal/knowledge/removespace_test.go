@@ -379,7 +379,7 @@ func TestStagingAnUploadsFileWaitsForAWriterOfTheSpace(t *testing.T) {
 	st.mu.Lock()
 	done := make(chan error, 1)
 	go func() {
-		sg, f, err := s.openStaged(sp)
+		sg, f, err := s.openStaged(sp, nil)
 		if err == nil {
 			_ = f.Close()
 			sg.discard()
