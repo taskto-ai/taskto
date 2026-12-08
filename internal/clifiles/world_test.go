@@ -183,16 +183,6 @@ func (f *fakeWorker) drop(conversation int64, path string) {
 	delete(f.disk[conversation], path)
 }
 
-func (f *fakeWorker) read(conversation int64, path string) (string, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	file, ok := f.disk[conversation][path]
-	if !ok {
-		return "", false
-	}
-	return file.body, true
-}
-
 func (f *fakeWorker) paths(conversation int64) []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -275,10 +265,6 @@ func (w *world) insert(q string, args ...any) int64 {
 func (w *world) conversation(owner int64) int64 {
 	agentIDs++
 	return w.insert(`INSERT INTO conversations (workspace_id, owner_id, agent_id) VALUES (?, ?, ?) RETURNING id`, w.ws, owner, agentIDs)
-}
-
-func (w *world) private(user int64) int64 {
-	return w.insert(`SELECT id FROM spaces WHERE workspace_id = ? AND owner_id = ?`, w.ws, user)
 }
 
 func (w *world) space(user, id int64) access.Space {

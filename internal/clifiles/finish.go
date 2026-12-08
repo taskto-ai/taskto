@@ -5,12 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 
 	"taskto.ai/taskto/internal/access"
@@ -186,7 +184,6 @@ func (s *Service) collect(ctx context.Context, t Turn, acct cliowner.Account, st
 		_ = pw.CloseWithError(err)
 		done <- err
 	}()
-	n := 0
 	report, rerr := cliworker.ReadCollected(pr, lim, func(f cliworker.CollectedFile, r io.Reader) error {
 		folder, rel, ok := splitFolder(f.Path)
 		st := byFolder[folder]
@@ -200,8 +197,7 @@ func (s *Service) collect(ctx context.Context, t Turn, acct cliowner.Account, st
 			got.refused = append(got.refused, cliworker.FilesChange{Space: st.sp.ID, Path: rel, Outcome: string(knowledge.OutcomeRefused), Code: CodePrivate})
 			return nil
 		}
-		n++
-		sp, err := spool(filepath.Join(dir, fmt.Sprintf("f%d", n)), r)
+		sp, err := spool(dir, r)
 		if err != nil {
 			return err
 		}
@@ -245,8 +241,8 @@ func (s *Service) collect(ctx context.Context, t Turn, acct cliowner.Account, st
 	return got, nil
 }
 
-func spool(name string, r io.Reader) (spooled, error) {
-	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+func spool(dir string, r io.Reader) (spooled, error) {
+	f, err := os.CreateTemp(dir, "f")
 	if err != nil {
 		return spooled{}, err
 	}
@@ -258,7 +254,7 @@ func spool(name string, r io.Reader) (spooled, error) {
 	if err != nil {
 		return spooled{}, err
 	}
-	return spooled{name: name, sha: hex.EncodeToString(h.Sum(nil)), size: n}, nil
+	return spooled{name: f.Name(), sha: hex.EncodeToString(h.Sum(nil)), size: n}, nil
 }
 
 func (s *Service) recheck(ctx context.Context, t Turn, st *folderState) (access.Space, bool, error) {
