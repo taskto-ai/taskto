@@ -3976,6 +3976,23 @@
       "count_one": "{count} document",
       "count_other": "{count} documents"
     },
+    "comments": {
+      "title": "Comments",
+      "loading": "Loading comments…",
+      "empty": "No comments yet. Start a conversation about this document.",
+      "archived": "This space is archived. Comments are read-only.",
+      "new": "New comment",
+      "reply": "Reply",
+      "send": "Send",
+      "open": "Open",
+      "resolved": "Resolved",
+      "resolve": "Resolve",
+      "reopen": "Reopen",
+      "discardTitle": "Discard comment drafts?",
+      "discard": "Discard drafts",
+      "keep": "Keep writing",
+      "discardQuestion": "Your unsent comments will be lost."
+    },
     "private": {
       "actions": "Actions for {name}",
       "set": "Private",

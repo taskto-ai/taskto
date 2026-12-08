@@ -746,8 +746,10 @@ them: what goes in and what is saved is the server's decision. They live in
 `work/c<conversation>/files/` of the owner's home, next to the conversation's working directory, which
 stays the CLI's own. Three helper ops, each run as the owner's Unix user like every other op, and the
 same three methods on the worker (`FilesPut`, `FilesCollect` and `FilesRemove`; local mode runs them in
-the process, over `<data>/cli/h<home>/`). Their routes on the worker's socket and the client in `Remote`
-come next, and a paired computer's node doesn't serve them yet.
+the process, over `<data>/cli/h<home>/`), with routes on the worker's socket (`POST
+/files/{user}/{conversation}/put`, `POST …/collect` and `DELETE /files/{user}/{conversation}`) and the
+same methods in `Remote`. A paired computer's node doesn't serve them yet, and `Remote` for a node
+answers `unavailable`.
 
 - **`filesput`**: its input is a line with the paths to remove, then a tar stream of regular files
   (each named `f/<path>`). It creates `files/` (mode 700) if it is missing, removes each listed path, and
@@ -765,7 +767,9 @@ come next, and a paired computer's node doesn't serve them yet.
   `files_missing` and no stream, never a report that every path is gone. The size and time test is a
   fast path only: an agent can set a file's size and time to the manifest's so that its own edit isn't
   found, and then that edit isn't saved, but it can never change the person's version, which only the
-  server writes.
+  server writes. `ReadCollected` reads such a stream and checks it again (names, a path once, regular files
+  only, counts and bytes as read; the report's paths and reasons against the closed lists, no path
+  both sent and reported, and nothing after the report).
 - **`filesremove`**: removes `files/` and nothing else of the conversation's directory (a link in place
   of it is removed, never its target). With nothing to remove it answers `files_missing`, which
   `FilesRemove` returns as `false`.
@@ -774,8 +778,9 @@ The caller passes the limits, which the helper and the worker check (`FileLimits
 512 MiB, one file 100 MiB, 2 minutes; `DefaultFileLimits`). The time is the worker's: it kills the
 helper when it runs out and answers `files_timeout`. Bytes are counted as they are read, never taken
 from a size. The most files a call may allow is 7,000, so that the reply of `filesput` (a path, size,
-SHA-256 and time for each, at most 1,024 bytes of path) always fits in the 16 MiB it is read from. A
-refusal is one of `files_missing`, `files_invalid`, `files_limit` and `files_timeout`.
+SHA-256 and time for each, at most 1,024 bytes of path) always fits in the 16 MiB it is read from. The
+worker answers with codes the server translates: `files_missing`, `files_invalid`, `files_limit` and
+`files_timeout`.
 
 What keeps them inside the folder:
 
