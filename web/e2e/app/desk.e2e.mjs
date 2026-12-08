@@ -364,24 +364,24 @@ const answered = (page, status) =>
 
 scenario('a refused Back across panes leaves the address, the focus and the history entry as they were', async (s) => {
   const { page, context } = s
-  await seed(
-    s,
-    side(
-      group('ga', 'ta', [['ta', 'home']]),
-      group('gb', 'tb', [
-        ['tb', 'knowledge'],
-        ['tc', 'settings'],
-      ]),
-    ),
-  )
+  await setUp(s)
   const team = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Team' })
   await api(context, 'PUT', `/api/workspaces/1/spaces/${team.id}/docs/draft.md`, { content: '# Saved' })
+  const { version } = await api(context, 'GET', desk)
+  const layout = side(
+    group('ga', 'ta', [['ta', 'home']]),
+    group('gb', 'tb', [
+      ['tb', `knowledge/${team.id}`],
+      ['tc', 'files'],
+    ]),
+  )
+  await api(context, 'PUT', `${desk}/layout`, { version, layout })
   await page.goto(at('home'))
   await place(page, 'tb').waitFor()
-  await nav(page, 'Settings').click()
-  await place(page, 'tc').waitFor()
   await nav(page, 'Library').click()
+  await place(page, 'tc').waitFor()
   await page.getByRole('link', { name: 'Team', exact: true }).click()
+  await place(page, 'tb').waitFor()
   await draft(page)
   await place(page, 'ta').getByRole('heading', { name: 'Home', exact: true }).click()
   await page.waitForFunction(() => location.pathname === '/w/1/home')
