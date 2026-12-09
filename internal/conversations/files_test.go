@@ -18,9 +18,12 @@ type filesEnv struct {
 func newFilesEnv(t *testing.T) (*filesEnv, *client) {
 	l, owner := newLinkEnv(t)
 	f := &filesEnv{linkEnv: l, known: map[FileRef]bool{}}
-	l.svc.SetFileCheck(func(_ context.Context, workspace, user int64, file FileRef) bool {
+	l.svc.SetFileCheck(func(_ context.Context, workspace, user int64, file FileRef) string {
 		f.asked = append(f.asked, file)
-		return workspace == l.ws && user == owner.id && f.known[file]
+		if workspace == l.ws && user == owner.id && f.known[file] {
+			return "file-version"
+		}
+		return ""
 	})
 	return f, owner
 }
@@ -51,7 +54,14 @@ func TestAnAttachedFileIsKeptInTheEntryAndNamedToTheAgent(t *testing.T) {
 	current := owner.create(f.ws, nil)
 	a := f.file("attachments/2026-12-06/notes.md")
 	b := f.file("attachments/2026-12-06/plan (2).pdf")
+	stale := a
+	stale.Version = "older-version"
+	f.expectCode(f.post(owner, current, "see this", stale), http.StatusBadRequest, "conversation_file_invalid")
+	if n := f.inputsTo(current); n != 0 {
+		t.Fatalf("the agent got %d messages for a stale attachment", n)
+	}
 
+	a.Version = "file-version"
 	res := f.post(owner, current, "see these", a, b)
 	if res.code != http.StatusAccepted {
 		t.Fatalf("the send = %d %s", res.code, res.body)
@@ -63,6 +73,7 @@ func TestAnAttachedFileIsKeptInTheEntryAndNamedToTheAgent(t *testing.T) {
 			t.Fatalf("the agent got %q, want it to contain %q", in.Content, want)
 		}
 	}
+	b.Version = "file-version"
 	if d := entryOf(t, in); len(d.Files) != 2 || d.Files[0] != a || d.Files[1] != b {
 		t.Fatalf("entry files = %+v, want both files in order", d.Files)
 	}
@@ -204,4 +215,28 @@ func TestWithNoFileCheckNothingIsAttached(t *testing.T) {
 	if res.code != http.StatusBadRequest || !strings.Contains(res.body, "conversation_file_invalid") {
 		t.Fatalf("the send = %d %s, want 400 conversation_file_invalid", res.code, res.body)
 	}
+}
+
+func TestShareAvailabilityIsOwnerOnly(t *testing.T) {
+	f, owner := newFilesEnv(t)
+	reader := f.invite(owner, f.ws, "reader@example.com")
+	current := owner.create(f.ws, nil)
+	endpoint := path(f.ws, fmt.Sprintf("/%d/share-availability", current.ID))
+	get := func() ShareAvailability {
+		return decode[ShareAvailability](t, owner.expect(http.StatusOK, http.MethodGet, endpoint, nil))
+	}
+	if get().PrivateAttachments {
+		t.Fatal("empty conversation blocked")
+	}
+	agentID := current.agentIDForTest(t, f.env)
+	f.rt.mu.Lock()
+	f.rt.rawEntries = map[int64][]json.RawMessage{agentID: {json.RawMessage(`{"id":1,"kind":"taskto.input","data":{"v":1,"author":1,"files":[{"space":7,"path":"attachments/d/mine.md"}]}}`)}}
+	f.rt.mu.Unlock()
+	if !get().PrivateAttachments {
+		t.Fatal("attached file not reported")
+	}
+	if _, err := f.db.Exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'viewer', ?)`, current.ID, reader.id, owner.id); err != nil {
+		t.Fatal(err)
+	}
+	reader.expectCode(http.StatusForbidden, "conversation_read_only", http.MethodGet, endpoint, nil)
 }

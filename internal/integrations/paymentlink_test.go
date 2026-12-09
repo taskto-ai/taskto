@@ -1884,7 +1884,7 @@ func TestAnAdminConfirmingNoLinkAllowsExactlyOneNewKey(t *testing.T) {
 			expect(t, rec, http.StatusOK)
 			list := decode[PaymentLinkOutcomes](t, rec)
 			if len(list.PaymentLinks) != 1 || list.PaymentLinks[0].EffectID != e.id || !list.PaymentLinks[0].CanConfirm || list.PaymentLinks[0].Waiting ||
-				list.PaymentLinks[0].Amount != "10.00" || list.PaymentLinks[0].Currency != "EUR" || list.PaymentLinks[0].SpaceID != p.space.ID ||
+				list.PaymentLinks[0].AppName != p.app.Name || list.PaymentLinks[0].Amount != "10.00" || list.PaymentLinks[0].Currency != "EUR" || list.PaymentLinks[0].SpaceID != p.space.ID ||
 				list.PaymentLinks[0].Since == "" {
 				t.Fatalf("list = %+v", list)
 			}

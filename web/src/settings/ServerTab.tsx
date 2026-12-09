@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ApiError, api, type ServerSetting, type ServerSettings, serverSettingsPath } from '../api'
+import { ApiError, api, errorText, type ServerSetting, type ServerSettings, serverSettingsPath } from '../api'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
@@ -11,7 +11,7 @@ import { PasswordSwitch } from './PasswordSwitch'
 import { Alert, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
 import { ServerMailTest } from './ServerMailTest'
-import { chosenNotReady, isDownloading, ModelValue, type Polled, useModelRefresh } from './ServerModels'
+import { chosenNotReady, infoOf, isDownloading, ModelValue, type Polled, useModelRefresh } from './ServerModels'
 import { SignInProviders } from './SignInProviders'
 import {
   blankWord,
@@ -158,6 +158,37 @@ function SettingRow({
 }) {
   const t = useT()
   const [open, setOpen] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+  const [retryError, setRetryError] = useState('')
+  const retry = async () => {
+    if (locked || retrying) return
+    setRetrying(true)
+    setRetryError('')
+    onBusy(true)
+    const mine = sameLogin()
+    try {
+      const list = await api<ServerSettings>(`${serverSettingsPath(workspace)}/model-retry`, {
+        method: 'POST',
+        body: { setting: s.name, model: s.value },
+      })
+      if (mine())
+        onSaved(
+          list,
+          list.settings.find((item) => item.name === s.name),
+        )
+    } catch (e) {
+      if (mine())
+        setRetryError(
+          e instanceof ApiError && e.code === 'server_setting_changed'
+            ? t('settings.server.model.retryChanged')
+            : errorText(e),
+        )
+    } finally {
+      setRetrying(false)
+      onBusy(false)
+    }
+  }
+
   const edit = useRef<HTMLButtonElement>(null)
   const wasOpen = useRef(false)
   useLayoutEffect(() => {
@@ -198,6 +229,11 @@ function SettingRow({
       )}
       {!open && (
         <div className="server-setting-action">
+          {!s.editable && infoOf(s, s.value)?.state === 'failed' && (
+            <Button size="sm" disabled={locked} loading={retrying} onClick={() => void retry()}>
+              {t('settings.server.model.retryButton')}
+            </Button>
+          )}
           {s.editable && (
             <Button
               ref={edit}
@@ -213,6 +249,7 @@ function SettingRow({
           )}
         </div>
       )}
+      {retryError && <Alert error={retryError} />}
       {open && (
         <div className="server-setting-editor">
           {s.name === PASSWORD_SWITCH ? (
