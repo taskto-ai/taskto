@@ -10,6 +10,22 @@ import { Notice } from '../ui/Notice'
 
 export const QUESTIONS_POLL_MS = 10_000
 
+function questionKind(tool: string) {
+  switch (tool) {
+    case 'Bash':
+      return 'command'
+    case 'Edit':
+    case 'Write':
+      return 'changeFile'
+    case 'Read':
+      return 'readFile'
+    case 'WebFetch':
+      return 'openPage'
+    default:
+      return 'unknown'
+  }
+}
+
 export function useCliQuestions(url: string, trigger: string, running: boolean, enabled: boolean) {
   const questions = useLoad(
     () => (enabled ? api<{ requests: CliQuestion[] }>(`${url}/cli-permissions`) : Promise.resolve({ requests: [] })),
@@ -64,11 +80,7 @@ export function CliQuestions({
         >
           <Notice
             tone="warning"
-            title={t.rich('conversations.question.asks', {
-              cli: CLI_PRODUCTS[cli],
-              tool: q.tool,
-              b: (text) => <strong key="tool">{text}</strong>,
-            })}
+            title={t(`conversations.question.${questionKind(q.tool)}`, { cli: CLI_PRODUCTS[cli] })}
             action={
               <span className="ui-chat-question-actions">
                 <Button
@@ -91,8 +103,13 @@ export function CliQuestions({
               </span>
             }
           >
-            {q.input && <pre className="ui-chat-output">{q.input}</pre>}
+            <details>
+              <summary>{t('conversations.question.details')}</summary>
+              <p>{t('conversations.question.tool', { tool: q.tool })}</p>
+              {q.input != null && <pre className="ui-chat-output">{q.input}</pre>}
+            </details>
           </Notice>
+          <p>{t('conversations.question.explanation')}</p>
         </section>
       ))}
     </>
