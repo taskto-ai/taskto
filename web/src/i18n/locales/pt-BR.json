@@ -1159,6 +1159,7 @@
     "cardMoved": "Alguém alterou “{title}” depois que o quadro foi carregado. Ele aparece como está agora: tente de novo.",
     "blocked": "Bloqueado",
     "agent": "Agente",
+    "agentHint": "Marca o cartão como uma tarefa para um agente. Para que ele trabalhe no cartão, peça ao seu agente em uma conversa.",
     "assigned": "Atribuído",
     "someone": "Usuário excluído",
     "byAgent": "{name} (agente)",
@@ -2225,7 +2226,7 @@
       "backups": {
         "title": "Backups",
         "health": {
-          "none": "Nenhum backup agendado rodou neste servidor. O guia de instalação do servidor (docs/install.md, Backups) explica como configurá-los.",
+          "none": "Nenhum backup agendado foi informado. Backups noturnos podem manter uma cópia dos dados do servidor em outra máquina caso o disco deste servidor falhe. Veja como configurá-los no <guide>guia de instalação</guide>.",
           "pending": "O agendamento está rodando, e nenhum backup terminou ainda.",
           "ok": "Os backups estão em dia.",
           "failing": "O último backup falhou. O agendamento tenta de novo no horário abaixo.",
@@ -2249,7 +2250,8 @@
           "ok": "Em dia",
           "failing": "Falhando",
           "late": "Atrasado"
-        }
+        },
+        "retention": "Com o host de backup fornecido, que aceita apenas acréscimos, este servidor só pode adicionar backups. A limpeza ocorre no host de backup se você a agendar. Por padrão, a tarefa mantém os snapshots dos 90 dias anteriores ao mais recente. Em armazenamento compatível com S3, a retenção depende da configuração do bucket e da limpeza."
       },
       "updates": {
         "title": "Atualizações",
@@ -2271,7 +2273,7 @@
           },
           "title": "Atualizar o servidor agora?"
         },
-        "notConfigured": "Este servidor não está configurado para mostrar o estado do atualizador. O guia de instalação (docs/install.md, Atualizações automáticas) explica como.",
+        "notConfigured": "Este servidor não está configurado para mostrar o estado do atualizador. Atualizações automáticas podem instalar novas versões em uma programação noturna. Veja como configurá-las no <guide>guia de instalação</guide>.",
         "noStatus": "O atualizador ainda não informou nada. Ele informa depois de cada execução, que é toda noite no host; até rodar uma vez, não há o que mostrar.",
         "health": {
           "ok": "As atualizações estão funcionando.",
@@ -2369,6 +2371,11 @@
           "upToDate": "Atualizado: nada mais novo neste canal.",
           "looked": "Última busca por atualizações"
         }
+      },
+      "keeps": {
+        "title": "O que este servidor mantém",
+        "updates": "Após uma atualização bem-sucedida, o atualizador fornecido tenta remover backups antigos de atualização. Por padrão, mantém três neste servidor, incluindo o que acabou de criar. Atualizações malsucedidas podem deixar backups extras.",
+        "images": "Imagens antigas do Docker permanecem até que quem administra o host as remova. Os backups noturnos são separados."
       }
     },
     "actions": {
@@ -2438,7 +2445,16 @@
       "accounts": "Contas conectadas",
       "intro": "Conecte uma conta para pagamentos, arquivos ou mensagens. As credenciais são criptografadas no servidor e nunca mostradas novamente. Escolha quais espaços podem usar cada conta.",
       "backupHint": "Um backup guarda a chave do servidor junto das credenciais, então é tão sensível quanto elas. Depois de restaurar um backup em outra máquina, troque cada credencial no provedor e aqui.",
-      "webhooksUnavailable": "Webhooks indisponíveis: defina a URL pública do servidor (-public-url). A conferência de pagamentos sem webhooks ainda não foi construída.",
+      "webhooksUnavailable": "Este servidor não tem endereço público para receber atualizações de pagamentos.",
+      "testConnectionNamed": "Testar conexão de {name}",
+      "testConnection": "Testar conexão",
+      "checkSettingsNamed": "Verificar configurações de {name}",
+      "checkSettings": "Verificar configurações",
+      "remoteBadge": "Conexão OK",
+      "settingsBadge": "Configurações OK",
+      "publicAddressLink": "Definir o endereço público em Administração do servidor → Email e endereço",
+      "noWebhookAddress": "Este servidor não tem endereço público para receber notificações.",
+      "squareNoAddress": "Este servidor não tem endereço público para receber atualizações de pagamentos. O Square precisa de um endereço do servidor para enviar notificações de pagamento.",
       "add": "Conectar uma conta",
       "none": "Nenhuma conta conectada ainda.",
       "newIntegration": "Nova integração",
@@ -2540,12 +2556,12 @@
         "verifyToken": "Token de verificação do webhook"
       },
       "squareSignsAddress": "O Square assina cada evento sobre exatamente este endereço: se a URL pública do servidor mudar, registre o novo endereço no Square e salve a chave de assinatura de novo.",
-      "polling": "Sem URL pública: os webhooks ficam indisponíveis, e a conferência de pagamentos sem eles ainda não foi construída.",
+      "polling": "Este servidor não tem endereço público para receber atualizações de pagamentos. O taskto verifica atualizações periodicamente, então elas podem chegar mais tarde.",
       "switchedOff": "Desligada",
       "switchOff": "Desligar",
       "switchOn": "Ligar",
       "checking": "Verificando…",
-      "checkOk": "As credenciais guardadas abrem e as configurações estão certas. O provedor não foi consultado.",
+      "checkOk": "As credenciais salvas podem ser lidas e as configurações parecem corretas. O provedor não foi contatado, então as credenciais não foram verificadas com ele.",
       "spaces": "Espaços",
       "spacesNamed": "Espaços de {name}",
       "spacesHint": "Os apps dos espaços que você escolher podem usar esta conta, depois que você os aprovar. O espaço privado de outra pessoa não pode ser escolhido.",
@@ -3701,7 +3717,7 @@
       }
     },
     "status": {
-      "intro": "Se este servidor está atualizado, os backups noturnos e o CLI worker."
+      "intro": "Veja se este servidor está atualizado e como estão seus backups."
     }
   },
   "pwa": {
@@ -4731,7 +4747,15 @@
     }
   },
   "home": {
-    "intro": "Widgets dos seus apps e os apps que você fixou no menu. Cada um mostra só o que você pode ver no app.",
+    "startChat": "Iniciar uma conversa",
+    "builtIns": "Adicionar ao Início",
+    "shortcuts": "Atalhos do espaço de trabalho",
+    "recentChats": "Conversas recentes",
+    "builtInHelp": {
+      "conversations": "Continue de onde parou.",
+      "knowledge": "Abra a base de conhecimento do seu espaço de trabalho.",
+      "boards": "Vá direto aos seus quadros de tarefas."
+    },
     "widgets": "Widgets",
     "customize": "Personalizar",
     "done": "Concluir",
@@ -4770,10 +4794,8 @@
     },
     "removePinNamed": "Remover {name} do menu",
     "emptyTitle": "Nada no seu Início ainda",
-    "emptyHelp": "O Início reúne widgets dos seus apps, cada um mostrando só o que você pode ver no app. Adicione um para ver os números dele aqui ou fixe um app no menu.",
-    "emptyNoApps": "O Início reúne widgets dos seus apps, cada um mostrando só o que você pode ver no app. Crie ou instale um app primeiro e volte para colocá-lo aqui.",
-    "emptyAdd": "Adicionar widgets",
-    "emptyApps": "Abrir Apps",
+    "emptyHelp": "Adicione conversas recentes, atalhos do espaço de trabalho ou widgets dos seus apps.",
+    "emptyAdd": "Adicionar ao Início",
     "addShort": "Adicionar",
     "added": "Adicionado",
     "pin": "Fixar",

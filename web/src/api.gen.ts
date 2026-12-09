@@ -1072,6 +1072,7 @@ export type HomeItem = {
 }
 
 export type HomeView = {
+  built_ins: string[]
   widgets: HomeItem[]
   pins: HomeItem[]
   hidden: HomeItem[]
@@ -1367,6 +1368,10 @@ export type PublishRequest = {
   title: string
   access: string
   password?: string
+}
+
+export type RecentConversations = {
+  conversations: Conversation[]
 }
 
 export type RecentDocumentList = {
