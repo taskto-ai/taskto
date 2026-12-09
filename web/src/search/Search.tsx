@@ -4,8 +4,8 @@ import { appPath } from '../apps/route'
 import { type Key, type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { boardItem, routePath } from '../router'
-import { spaceLabel } from '../spaces'
 import { Button } from '../ui/Button'
+import { Checkbox } from '../ui/Checkbox'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
@@ -14,7 +14,6 @@ import { Input } from '../ui/Input'
 import { Notice as NoticeBox } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
-import { Select } from '../ui/Select'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { cleanSnippet, isMarkdownPath } from './snippet'
@@ -117,15 +116,15 @@ export function SearchBox({ space, onSearch }: { space: Space | undefined; onSea
           />
           <IconButton type="submit" icon="search" size="sm" label={t('search.box.submit')} disabled={!q.trim()} />
         </span>
+        <p className="search-scope-help">
+          {t(scope === 'workspace' || !space ? 'search.box.workspaceHelp' : 'search.box.spaceHelp')}
+        </p>
         {space && (
-          <Select
-            aria-label={t('search.box.where')}
-            value={scope}
-            onChange={(e) => setScope(e.target.value as SearchQuery['scope'])}
-          >
-            <option value="space">{t('search.box.inSpace', { space: spaceLabel(space) })}</option>
-            <option value="workspace">{t('search.box.everywhere')}</option>
-          </Select>
+          <Checkbox
+            label={t('search.box.everywhere')}
+            checked={scope === 'workspace'}
+            onChange={(e) => setScope(e.target.checked ? 'workspace' : 'space')}
+          />
         )}
       </form>
     </search>

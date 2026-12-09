@@ -30,6 +30,13 @@
     color: var(--color-text);
   }
 
+  .settings-nav-description {
+    margin: 0;
+    padding: 0 var(--space-2);
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
   .settings-nav-group {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -119,13 +126,14 @@
 
   .settings-token-setup {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     min-inline-size: 0;
   }
 
   .settings-token-setup > summary {
     cursor: pointer;
-    font: var(--type-subsection);
+    font: var(--type-ui-strong);
   }
 
   .settings-token-setup[open] > summary {

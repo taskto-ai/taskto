@@ -5,7 +5,6 @@ import { sameSession } from '../session'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
-import { Tooltip } from '../ui/Tooltip'
 import { SpeakTurn } from './SpeakTurn'
 import { requestId, sendMessage } from './sendMessage'
 import type { TurnGroup } from './turnGroups'
@@ -32,19 +31,12 @@ export function TurnFooter({
         <p className="ui-chat-footer-facts">
           {at && <time dateTime={at}>{f.time(at)}</time>}
           {turn.duration_ms !== undefined && <span>{f.duration(turn.duration_ms)}</span>}
-          <Tooltip
-            content={t('conversations.footer.cache', {
-              read: f.number(turn.cache_read_tokens),
-              write: f.number(turn.cache_write_tokens),
+          <span className="ui-chat-footer-tokens">
+            {t('conversations.footer.tokens', {
+              input: f.number(turn.input_tokens, { notation: 'compact' }),
+              output: f.number(turn.output_tokens, { notation: 'compact' }),
             })}
-          >
-            <Button size="sm" variant="ghost" className="ui-chat-footer-tokens">
-              {t('conversations.footer.tokens', {
-                input: f.number(turn.input_tokens, { notation: 'compact' }),
-                output: f.number(turn.output_tokens, { notation: 'compact' }),
-              })}
-            </Button>
-          </Tooltip>
+          </span>
         </p>
       )}
       <div className="ui-chat-footer-actions">

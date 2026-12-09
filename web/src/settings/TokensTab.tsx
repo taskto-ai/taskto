@@ -112,7 +112,7 @@ export function TokensTab({ workspace, workspaceName }: { workspace: number; wor
         </Panel>
       )}
 
-      <details key={made?.id ?? 0} open={made ? true : undefined} className="settings-token-setup">
+      <details open={made ? true : undefined} className="settings-token-setup">
         <summary>{t('settings.tokens.connect')}</summary>
         <Setup token={made?.token} />
       </details>

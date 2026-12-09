@@ -12,7 +12,17 @@ import { ComputersSwitchPanel } from './ComputersSwitch'
 import { PublicLinksPanel } from './PublicLinks'
 import { Alert, FormActions, SettingsTab, useAction } from './parts'
 
-export function GeneralTab({ workspace, user, computers }: { workspace: Workspace; user: number; computers: boolean }) {
+export function GeneralTab({
+  workspace,
+  user,
+  computers,
+  operator,
+}: {
+  workspace: Workspace
+  user: number
+  computers: boolean
+  operator: boolean
+}) {
   const t = useT()
   const [locale, setLocale] = useState(workspace.locale || DEFAULT_LOCALE)
   useEffect(() => setLocale(workspace.locale || DEFAULT_LOCALE), [workspace.locale])
@@ -50,7 +60,7 @@ export function GeneralTab({ workspace, user, computers }: { workspace: Workspac
           </FormActions>
         </form>
       </Panel>
-      <PublicLinksPanel workspace={workspace.id} />
+      <PublicLinksPanel workspace={workspace.id} operator={operator} />
       {computers && <ComputersSwitchPanel workspace={workspace.id} user={user} />}
     </SettingsTab>
   )

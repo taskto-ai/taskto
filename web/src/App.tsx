@@ -7,6 +7,7 @@ import {
   errorText,
   forAccount,
   type Me,
+  NetworkError,
   SESSION_LOST,
 } from './api'
 import { forgetOperationsOf } from './apps/operations'
@@ -87,7 +88,7 @@ type Session =
   | { state: 'reset' }
   | { state: 'payment'; outcome: 'done' | 'cancelled' }
   | { state: 'offline'; name: string }
-  | { state: 'error'; error: string }
+  | { state: 'error'; error: string; kind: 'network' | 'response' | 'unexpected' }
   | { state: 'leaving'; tail: Tail; failed?: string; busy?: boolean }
 
 const INVITE_PATH = '/invite'
@@ -128,6 +129,7 @@ export function App() {
     [claim],
   )
   const [finishedElsewhere, setFinishedElsewhere] = useState(false)
+  const [sessionEnded, setSessionEnded] = useState(false)
   const staleStart = useRef<() => void>(() => {})
   const signIn = useCallback(
     async (me: Me, asked?: number, language = false) => {
@@ -141,6 +143,7 @@ export function App() {
       if (language) await setPreferences({ user: now.user.locale ?? null })
       if (!loginIsCurrent(me.user.id, me.session)) return lost()
       beginSession(now.user.id)
+      setSessionEnded(false)
       setFinishedElsewhere(false)
       setSession({ state: 'in', me: now })
     },
@@ -246,6 +249,7 @@ export function App() {
           const now = browserLogin()
           return !(now?.user === signedInUser && now.session !== signedInLogin)
         })
+      setSessionEnded(true)
       setSession({ state: 'login' })
     }
     window.addEventListener(SESSION_LOST, lost)
@@ -490,12 +494,16 @@ export function App() {
         await lapsed()
         return setSession({ state: 'login' })
       }
-      const before = !(e instanceof ApiError) ? lastUser() : null
+      const before = e instanceof NetworkError ? lastUser() : null
       if (before && !signOutPending(before.id)) {
         void activate(before.id)
         setSession({ state: 'offline', name: before.name })
       } else {
-        setSession({ state: 'error', error: errorText(e) })
+        setSession({
+          state: 'error',
+          error: errorText(e),
+          kind: e instanceof NetworkError ? 'network' : e instanceof ApiError ? 'response' : 'unexpected',
+        })
       }
     }
   }, [signIn, claim, resumed])
@@ -508,12 +516,12 @@ export function App() {
     (me: Me, before: Me | null) => {
       const known = new Set(before?.workspaces.map((w) => w.id))
       const workspace = me.workspaces.find((w) => !known.has(w.id)) ?? me.workspaces[0]
-      navigate(workspace ? `/w/${workspace.id}/conversations` : '/', { replace: true })
+      navigate(workspace ? `/w/${workspace.id}/home` : '/', { replace: true })
       void signIn(me, undefined, true)
     },
     [signIn],
   )
-  const resetDone = useCallback(
+  const finishSignIn = useCallback(
     (me: Me) => {
       navigate('/', { replace: true })
       void signIn(me, undefined, true)
@@ -553,7 +561,7 @@ export function App() {
     case 'setup':
       return <SetupScreen onDone={logIn} />
     case 'login':
-      return <LoginScreen onDone={logIn} />
+      return <LoginScreen onDone={logIn} sessionEnded={sessionEnded} />
     case 'invite': {
       const me = session.me
       if (me && foreign) return foreignGuard(me)
@@ -563,8 +571,9 @@ export function App() {
             token={window.location.hash.slice(1)}
             me={me}
             onDone={joined}
-            onLogout={() =>
-              me && logOut({ user: me.user.id, session: me.session ?? '', next: { state: 'invite', me: null } })
+            onContinue={finishSignIn}
+            onLogout={(account) =>
+              logOut({ user: account.user.id, session: account.session ?? '', next: { state: 'invite', me: null } })
             }
           />
           {leavingGuard}
@@ -574,9 +583,9 @@ export function App() {
     case 'payment':
       return <PaymentReturnScreen outcome={session.outcome} />
     case 'reset':
-      return <ResetPasswordScreen token={window.location.hash.slice(1)} onDone={resetDone} />
+      return <ResetPasswordScreen token={window.location.hash.slice(1)} onDone={finishSignIn} />
     case 'error':
-      return <ServerUnreachable error={session.error} onRetry={load} />
+      return <ServerUnreachable error={session.error} kind={session.kind} onRetry={load} />
     case 'leaving':
       return (
         <SigningOut

@@ -42,7 +42,7 @@ function fieldRules(t: Translate, f: Format, field: ContractField): string[] {
   if (field.editable) rules.push(t('apps.integrations.contract.constraint.editable'))
   if (field.max_files) rules.push(t('apps.integrations.contract.constraint.maxFiles', { count: field.max_files }))
   if (field.max_bytes)
-    rules.push(t('apps.integrations.contract.constraint.maxBytes', { size: f.bytes(field.max_bytes) }))
+    rules.push(t('apps.integrations.contract.constraint.maxBytes', { size: f.number(field.max_bytes) }))
   return rules
 }
 
@@ -69,7 +69,15 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
     )
     return (
       <div className="apps-contract">
+        <p>{t('apps.integrations.contract.messages.overview')}</p>
+        {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.overviewReply')}</p>}
+        <p>{t('apps.integrations.contract.messages.readers')}</p>
         <p>{t('apps.integrations.contract.messages.intro', { fields: f.list(fills) })}</p>
+        {(contract.only_if ?? []).map((gate) => (
+          <p key={gate.event}>
+            {t('apps.integrations.contract.messages.receiveWhen', { event: gate.event, rule: ruleText(gate.rule, f) })}
+          </p>
+        ))}
         {(contract.truncates ?? []).map((cut) => (
           <p key={cut.field}>
             {t('apps.integrations.contract.messages.cut', {
@@ -102,24 +110,39 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
             })}
           </ul>
         )}
-        {byPlace(contract.messages ?? []).map(({ key, item: m }) => {
-          const channel = (contract.fields ?? []).find((field) => field.name === m.channel_field)
-          return (
-            <p key={`channels-${m.action}-${m.text_field}-${key}`}>
-              {channel?.type === 'choice' && (channel.options ?? []).length > 0
-                ? t('apps.integrations.contract.messages.replyChannelsChoice', {
-                    field: quoted(t, m.channel_field),
-                    channels: f.list((channel.options ?? []).map((option) => quoted(t, option))),
-                  })
-                : t('apps.integrations.contract.messages.replyChannelsText', { field: quoted(t, m.channel_field) })}
-            </p>
-          )
-        })}
-        {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyLimits')}</p>}
-        {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyInstagram')}</p>}
-        {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyEmail')}</p>}
-        <p>{t('apps.integrations.contract.messages.readers')}</p>
-        <p className="apps-contract-note">{t('apps.integrations.contract.limits')}</p>
+        <details>
+          <summary>{t('apps.integrations.contract.details')}</summary>
+          <div className="apps-contract">
+            {byPlace(contract.messages ?? []).map(({ key, item: m }) => {
+              const channel = (contract.fields ?? []).find((field) => field.name === m.channel_field)
+              return (
+                <p key={`channels-${m.action}-${m.text_field}-${key}`}>
+                  {channel?.type === 'choice' && (channel.options ?? []).length > 0
+                    ? t('apps.integrations.contract.messages.replyChannelsChoice', {
+                        field: quoted(t, m.channel_field),
+                        channels: f.list((channel.options ?? []).map((option) => quoted(t, option))),
+                      })
+                    : t('apps.integrations.contract.messages.replyChannelsText', { field: quoted(t, m.channel_field) })}
+                </p>
+              )
+            })}
+            {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyLimits')}</p>}
+            {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyInstagram')}</p>}
+            {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyEmail')}</p>}
+            {(contract.fields ?? []).length > 0 && <p>{t('apps.integrations.contract.fieldsIntro')}</p>}
+            <ul className="apps-contract-list">
+              {(contract.fields ?? []).map((field) => (
+                <li key={field.name}>
+                  {t('apps.integrations.contract.fieldLine', {
+                    field: quoted(t, field.name),
+                    rules: f.list(fieldRules(t, f, field), 'unit'),
+                  })}
+                </li>
+              ))}
+            </ul>
+            <p className="apps-contract-note">{t('apps.integrations.contract.limits')}</p>
+          </div>
+        </details>
       </div>
     )
   }
@@ -128,6 +151,8 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
   const fields = contract.fields ?? []
   return (
     <div className="apps-contract">
+      {links.length > 0 && <p>{t('apps.integrations.contract.paymentOverview')}</p>}
+      {handlers.length > 0 && <p>{t('apps.integrations.contract.paymentUpdates')}</p>}
       {contract.sends.length > 0 && (
         <p>
           {t('apps.integrations.contract.sends', {
@@ -192,20 +217,25 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
           })}
         </ul>
       )}
-      {fields.length > 0 && <p>{t('apps.integrations.contract.fieldsIntro')}</p>}
-      {fields.length > 0 && (
-        <ul className="apps-contract-list">
-          {fields.map((field) => (
-            <li key={field.name}>
-              {t('apps.integrations.contract.fieldLine', {
-                field: quoted(t, field.name),
-                rules: f.list(fieldRules(t, f, field), 'unit'),
-              })}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="apps-contract-note">{t('apps.integrations.contract.limits')}</p>
+      <details>
+        <summary>{t('apps.integrations.contract.details')}</summary>
+        <div className="apps-contract">
+          {fields.length > 0 && <p>{t('apps.integrations.contract.fieldsIntro')}</p>}
+          {fields.length > 0 && (
+            <ul className="apps-contract-list">
+              {fields.map((field) => (
+                <li key={field.name}>
+                  {t('apps.integrations.contract.fieldLine', {
+                    field: quoted(t, field.name),
+                    rules: f.list(fieldRules(t, f, field), 'unit'),
+                  })}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="apps-contract-note">{t('apps.integrations.contract.limits')}</p>
+        </div>
+      </details>
     </div>
   )
 }

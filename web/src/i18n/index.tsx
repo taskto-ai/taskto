@@ -280,6 +280,10 @@ export function t(key: Key, params?: Params): string {
   return translate(state, key, params)
 }
 
+export function hasLocal(key: string): boolean {
+  return lookup(state.catalog, key) !== undefined
+}
+
 export function has(key: string): boolean {
   return lookup(state.catalog, key) !== undefined || lookup(en, key) !== undefined
 }

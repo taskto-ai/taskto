@@ -67,20 +67,22 @@ for (const width of WIDTHS) {
   }
 }
 
-for (const path of ['/w/1/settings/members', '/w/1/apps', '/w/1/home']) {
+for (const { path, maxWidth } of [
+  { path: '/w/1/settings/members' },
+  { path: '/w/1/apps', maxWidth: 1040 },
+  { path: '/w/1/home' },
+]) {
   scenario(
-    `at 3440px ${path} fills the width, from the inline start, and its text keeps the reading measure`,
+    `at 3440px ${path} ${maxWidth ? `uses ${maxWidth}px` : 'fills the width'} from the inline start and keeps the reading measure`,
     async (s) => {
       const { page } = s
       await setUp(s)
       await page.setViewportSize({ width: 3440, height: 1200 })
       await page.goto(path)
-      await page.locator('.ui-page-inner p').first().waitFor()
-      await page.waitForTimeout(200)
-      const m = await page.evaluate(() => {
-        const pages = [...document.querySelectorAll('.ui-page')].filter((p) => !p.hidden)
-        const outer = pages[pages.length - 1]
-        const inner = outer.querySelector(':scope > .ui-page-inner')
+      const inner = page.locator('.ui-page-inner:visible')
+      await inner.locator('p').first().waitFor()
+      const m = await inner.evaluate((inner) => {
+        const outer = inner.parentElement
         const style = getComputedStyle(outer)
         const box = outer.getBoundingClientRect()
         const content = box.width - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd)
@@ -95,7 +97,11 @@ for (const path of ['/w/1/settings/members', '/w/1/apps', '/w/1/home']) {
         }
       })
       assert.ok(m.content > 2500, `the page is ${m.content}px`)
-      assert.ok(Math.abs(m.inner - m.content) < 1.5, `the page's content is ${m.inner}px of ${m.content}px`)
+      const expectedWidth = maxWidth ?? m.content
+      assert.ok(
+        Math.abs(m.inner - expectedWidth) < 1.5,
+        `the page's content is ${m.inner}px, expected ${expectedWidth}px`,
+      )
       assert.ok(Math.abs(m.start) < 1.5, `the page's content starts ${m.start}px from its inline start`)
       assert.ok(m.paragraph <= 760.5, `a paragraph is ${m.paragraph}px`)
       assert.ok(m.field <= 760.5, `a field is ${m.field}px`)

@@ -42,9 +42,9 @@ test('sessions list the device, the dates and which one is this device', async (
     'GET /api/me/sessions': {
       body: {
         sessions: [
-          session({ id: 'session-2', browser: 'Safari', os: 'iOS' }),
-          session({ id: 'session-3', current: true }),
-          session({ id: 'session-1', browser: '', os: '' }),
+          session({ id: 'session-1', browser: '', os: '', last_seen_at: '2026-11-21T08:00:00.000Z' }),
+          session({ id: 'session-2', browser: 'Safari', os: 'iOS', last_seen_at: '2026-11-23T08:00:00.000Z' }),
+          session({ id: 'session-3', current: true, last_seen_at: '2026-11-19T08:00:00.000Z' }),
         ],
       },
     },
