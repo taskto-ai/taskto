@@ -18,6 +18,17 @@
     min-inline-size: 0;
   }
 
+  .ui-board-mobile-filters,
+  .ui-board-column-nav {
+    display: none;
+  }
+
+  @media (min-width: 75rem) {
+    .ui-board {
+      --width-board-column: 13rem;
+    }
+  }
+
   @media (min-width: 64.0625rem) {
     .ui-board[data-drawer] > .ui-page-header,
     .ui-board[data-drawer] > .ui-notice {
@@ -526,6 +537,25 @@
   }
 
   @media (max-width: 640px) {
+    .ui-board {
+      gap: var(--space-3);
+    }
+
+    .ui-board-filters {
+      display: none;
+    }
+
+    .ui-board-mobile-filters {
+      display: block;
+    }
+
+    .ui-board-column-nav {
+      display: flex;
+      min-inline-size: 0;
+      overflow-x: auto;
+      overscroll-behavior-inline: contain;
+    }
+
     .ui-board-columns {
       grid-auto-columns: 84%;
       scroll-snap-type: inline proximity;
