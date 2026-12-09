@@ -91,12 +91,15 @@
     },
     "gallery": {
       "title": "Galeria de aplicativos",
-      "origin": "Origem: {origin}",
+      "origin": "Da galeria de apps",
       "adapt": "Adapte este aplicativo ao seu negócio com o agente antes de publicar.",
       "adaptAction": "Adaptar ao meu negócio",
-      "adaptPrompt": "Este aplicativo foi instalado da galeria. Faça algumas perguntas curtas sobre meu negócio e adapte o rascunho: renomeie campos e opções com as palavras que usamos, remova o que não precisamos, acrescente o que falta e mantenha-o válido. Não publique."
+      "adaptPrompt": "Este aplicativo foi instalado da galeria. Faça algumas perguntas curtas sobre meu negócio e adapte o rascunho: renomeie campos e opções com as palavras que usamos, remova o que não precisamos, acrescente o que falta e mantenha-o válido. Não publique.",
+      "intro": "Apps oferecidos por quem administra o servidor. A autenticidade é verificada, mas sua equipe pode não ter revisado esses apps. Confira o que um app pode ler e alterar antes de publicá-lo.",
+      "off": "A galeria de apps não está configurada. Escolha um modelo acima ou descreva um app para o agente.",
+      "unavailable": "Não foi possível carregar a galeria de apps. Escolha um modelo acima ou tente novamente mais tarde."
     },
-    "intro": "Apps pessoais são telas que o agente cria para você: peça uma em uma conversa, como “um controle de despesas no meu espaço privado”. Os apps de um espaço compartilhado são de todos os membros: mova um app para lá para compartilhá-lo.",
+    "intro": "Apps são ferramentas que o agente cria para você, como um controle de despesas ou uma lista de tarefas. Descreva o que precisa ou comece com um modelo. Teste o rascunho e publique quando estiver pronto. Os apps no seu espaço privado são só seus; mova um para um espaço compartilhado para que os membros possam usá-lo.",
     "noSpaces": "Você não tem espaços neste espaço de trabalho.",
     "rows_one": "{count} linha",
     "rows_other": "{count} linhas",
@@ -406,7 +409,7 @@
     },
     "builder": {
       "build": "Criar um app",
-      "continue": "Continuar criando",
+      "continue": "Continuar criando o app",
       "title": "Criar um app",
       "intro": "Descreva o app que você quer. O agente faz um rascunho com dados de exemplo em uma conversa, e você o experimenta aqui antes de qualquer outra pessoa poder usá-lo. Nada que você testar na prévia altera dados reais.",
       "editTitle": "Editar com IA",
@@ -727,7 +730,7 @@
     "templates": {
       "start": "Começar de um modelo",
       "title": "Começar de um modelo",
-      "intro": "Um modelo é um app pronto. Instalar um cria um app novo, só seu, no espaço que você escolher, como rascunho: nada fica no ar até você testar e publicar, e ele não traz dados de ninguém.",
+      "intro": "Um modelo é um app pronto. Ao instalá-lo, você cria um rascunho sem registros no espaço escolhido. Teste o rascunho com dados de exemplo e publique quando estiver pronto.",
       "use": "Usar este modelo",
       "useNamed": "Usar este modelo: {name}",
       "install": "Instalar como rascunho",
@@ -738,19 +741,19 @@
         "name": "Dê um nome ao app para instalá-lo.",
         "space": "Escolha o espaço do app para instalá-lo."
       },
-      "forPrivate": "Feito para o seu espaço privado.",
-      "forShared": "Feito para um espaço compartilhado, para uma equipe.",
+      "forPrivate": "Para uso pessoal",
+      "forShared": "Para equipes",
       "betterPrivate": "Este modelo é feito para o seu espaço privado; também funciona em um compartilhado.",
       "betterShared": "Este modelo é feito para uma equipe em um espaço compartilhado; no seu espaço privado só você vai usá-lo.",
-      "captures": "Usa o seu celular para: {kinds}.",
+      "captures": "Pode registrar: {kinds}",
       "capture": {
-        "attachment": "a câmera",
-        "location": "a sua posição",
-        "signature": "um campo de assinatura",
-        "barcode": "ler um código"
+        "attachment": "fotos",
+        "location": "localização",
+        "signature": "assinaturas",
+        "barcode": "códigos"
       },
-      "needsBoard": "Precisa de um quadro seu para os cartões que cria.",
-      "widgets": "Oferece um widget para a sua página Início.",
+      "needsBoard": "Precisa de um quadro em que você possa escrever",
+      "widgets": "Oferece um cartão para o Início",
       "board": "Quadro para os cartões que ele cria",
       "chooseBoard": "Escolha um quadro…",
       "boardIn": "{board} · {space}",

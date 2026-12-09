@@ -89,12 +89,15 @@
     },
     "gallery": {
       "title": "App gallery",
-      "origin": "Origin: {origin}",
+      "origin": "From the app gallery",
       "adapt": "Adapt this app to your business with the agent before publishing.",
       "adaptAction": "Adapt to my business",
-      "adaptPrompt": "This app was installed from the gallery. Ask me about my business in a few short questions, then adapt the draft: rename fields and choices to the words we use, remove what we do not need, add what is missing, and keep it valid. Do not publish."
+      "adaptPrompt": "This app was installed from the gallery. Ask me about my business in a few short questions, then adapt the draft: rename fields and choices to the words we use, remove what we do not need, add what is missing, and keep it valid. Do not publish.",
+      "intro": "Apps offered by your server’s operator. Their authenticity is checked, but your team has not necessarily reviewed them. Check what an app can read and change before publishing it.",
+      "off": "The app gallery is not configured. Choose a template above or describe an app to the agent.",
+      "unavailable": "The app gallery could not be loaded. Choose a template above or try again later."
     },
-    "intro": "Personal apps are screens the agent builds for you: ask it in a conversation for one, such as “an expense tracker in my private space”. A shared space’s apps are its members’: move an app to one to share it.",
+    "intro": "Apps are small tools the agent builds for you, like an expense tracker or a checklist. Describe what you need or start from a template. Try the draft, then publish it. Apps in your private space are yours; move one to a shared space to share it with its members.",
     "noSpaces": "You have no spaces in this workspace.",
     "rows_one": "{count} row",
     "rows_other": "{count} rows",
@@ -397,7 +400,7 @@
     },
     "builder": {
       "build": "Build an app",
-      "continue": "Continue building",
+      "continue": "Continue the app you were building",
       "title": "Build an app",
       "intro": "Describe the app you want. The agent makes a draft with sample data in a conversation, and you try it here before anyone else can use it. Nothing you try in the preview changes real data.",
       "editTitle": "Edit with AI",
@@ -718,7 +721,7 @@
     "templates": {
       "start": "Start from a template",
       "title": "Start from a template",
-      "intro": "A template is a ready-made app. Installing one makes a new app of your own in the space you choose, as a draft: nothing is live until you try it and publish it, and it comes with no data from anyone.",
+      "intro": "A template is a ready-made app. Installing it creates a draft in the space you choose, with no records. You can try the draft with sample data and publish it when it is ready.",
       "use": "Use this template",
       "useNamed": "Use this template: {name}",
       "install": "Install as a draft",
@@ -729,19 +732,19 @@
         "name": "Give the app a name to install it.",
         "space": "Choose the space the app goes in to install it."
       },
-      "forPrivate": "Made for your private space.",
-      "forShared": "Made for a shared space, for a team.",
+      "forPrivate": "For personal use",
+      "forShared": "For a team",
       "betterPrivate": "This template is made for your private space; it works in a shared one too.",
       "betterShared": "This template is made for a team in a shared space; in your private space only you will use it.",
-      "captures": "Uses your phone for: {kinds}.",
+      "captures": "Can capture: {kinds}",
       "capture": {
-        "attachment": "the camera",
-        "location": "your position",
-        "signature": "a signature pad",
-        "barcode": "scanning a code"
+        "attachment": "photos",
+        "location": "location",
+        "signature": "signatures",
+        "barcode": "codes"
       },
-      "needsBoard": "Needs a board of yours for the cards it makes.",
-      "widgets": "Offers a widget for your Home page.",
+      "needsBoard": "Needs a board you can write to",
+      "widgets": "Offers a card for Home",
       "board": "Board for the cards it makes",
       "chooseBoard": "Choose a board…",
       "boardIn": "{board} · {space}",
