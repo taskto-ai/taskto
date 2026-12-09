@@ -251,7 +251,7 @@ func findEntry(entries []object.TreeEntry, name string) *object.TreeEntry {
 	return nil
 }
 
-func (r *repo) readDoc(c *object.Commit, name string) (Doc, error) {
+func (r *repo) readDoc(c *object.Commit, name string, metadataOnly bool) (Doc, error) {
 	e, err := r.entryAt(c, name)
 	if err != nil {
 		return Doc{}, err
@@ -260,7 +260,7 @@ func (r *repo) readDoc(c *object.Commit, name string) (Doc, error) {
 		return Doc{}, fmt.Errorf("%w: %s is a folder", ErrNotFound, name)
 	}
 	entry, p, err := r.describe(name, e.Hash)
-	if err != nil || p != nil {
+	if err != nil || p != nil || metadataOnly {
 		return Doc{Entry: entry}, err
 	}
 	content, err := r.blobBytes(e.Hash)
