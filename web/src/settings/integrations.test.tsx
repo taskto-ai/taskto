@@ -846,7 +846,7 @@ test('typing a domain restriction makes the client ID and secret required, with 
   const { form } = await openGoogleForm(true)
   const clientId = within(form).getByLabelText('Client ID') as HTMLInputElement
   const secret = within(form).getByLabelText('Client secret') as HTMLInputElement
-  const domain = within(form).getByLabelText('hosted_domain') as HTMLInputElement
+  const domain = within(form).getByLabelText('Google Workspace domain') as HTMLInputElement
   expect(clientId.required).toBe(false)
   fireEvent.change(domain, { target: { value: 'example.com' } })
   expect(clientId.required).toBe(true)

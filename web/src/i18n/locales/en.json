@@ -2432,7 +2432,8 @@
         "stripe": "Stripe",
         "square": "Square",
         "email_imap": "Email (IMAP)",
-        "microsoft_files": "Microsoft Files"
+        "microsoft_files": "Microsoft Files",
+        "google_drive": "Google Drive"
       },
       "kind": {
         "payments": "Payments",
@@ -2467,6 +2468,7 @@
         "environment": "Environment",
         "location_id": "Location ID",
         "client_id": "Client ID",
+        "hosted_domain": "Google Workspace domain",
         "host": "Mail server",
         "port": "Port",
         "username": "Username",
@@ -2478,7 +2480,9 @@
         "download_hosts": "Download hosts",
         "sharepoint_libraries": "SharePoint library IDs"
       },
+      "hostedDomainHint": "Optional. Example: example.com. Only people with a Google account in this Workspace domain can connect their Google Drive.",
       "settingOption": {
+        "v27": { "0": "v27.0" },
         "sandbox": "Sandbox",
         "production": "Production",
         "993": "993",
