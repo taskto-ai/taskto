@@ -588,12 +588,15 @@ test('a model the user may no longer use shows as such, and a refused choice goe
       },
     },
     'GET /api/workspaces/1/conversations/7/model': { body: { provider: 'gone', model_id: 'old' } },
-    'PUT /api/workspaces/1/conversations/7/model': { status: 400, body: { error: 'unknown model' } },
+    'PUT /api/workspaces/1/conversations/7/model': {
+      status: 400,
+      body: { error: 'unknown model', code: 'model_unknown' },
+    },
   })
   const picker = await modelPicker(PICKER)
   expect(picker.value).toBe('old (gone, not available)')
   await picker.choose(modelKey('script', 'script-1'))
-  expect(await screen.findByText('unknown model')).toBeTruthy()
+  expect(await screen.findByText("That model isn't available to you.")).toBeTruthy()
   expect(picker.value).toBe('old (gone, not available)')
 })
 
@@ -687,7 +690,7 @@ test('a page that fails to load says so, and can be tried again', async () => {
     viewOf([entry(8, 'user', 'Newer question')], { before: 7 }),
   )
   fireEvent.click(screen.getByRole('button', { name: 'Load earlier messages' }))
-  expect((await screen.findByRole('alert')).textContent).toContain('the agent runtime is off')
+  expect((await screen.findByRole('alert')).textContent).toContain('the service is unavailable')
   expect((screen.getByRole('button', { name: 'Load earlier messages' }) as HTMLButtonElement).disabled).toBe(false)
 })
 
