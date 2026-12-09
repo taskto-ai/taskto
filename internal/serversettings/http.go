@@ -28,6 +28,7 @@ func Routes(mux *http.ServeMux, accounts *auth.Service, s *Service) {
 	change := guarded(accounts, s.handleChange)
 	mux.Handle("GET "+path, list)
 	mux.Handle("PATCH "+path, change)
+	mux.Handle("POST "+path+"/model-retry", guarded(accounts, s.handleModelRetry))
 	mux.Handle("POST "+path+"/impact", guarded(accounts, s.handleImpact))
 	mux.Handle("POST "+path+"/preview/trusted-proxies", guarded(accounts, s.handlePreviewProxies))
 	mux.Handle("GET "+path+"/sso-providers", guarded(accounts, s.handleProviders))
@@ -289,6 +290,74 @@ func (s *Service) anyGuarded(ctx context.Context, changes []Change) (bool, error
 		}
 	}
 	return false, nil
+}
+
+func (s *Service) handleModelRetry(w http.ResponseWriter, r *http.Request) {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024))
+	if err != nil || !utf8.Valid(data) {
+		badBody(w)
+		return
+	}
+	fields, err := exactObject(data, "setting", "model")
+	var name, model string
+	if err != nil || len(fields) != 2 || json.Unmarshal(fields["setting"], &name) != nil || json.Unmarshal(fields["model"], &model) != nil || (name != "dictation_local" && name != "speech_local") || model == "" || model == "off" {
+		badBody(w)
+		return
+	}
+	if !s.take(r.Context()) {
+		return
+	}
+	defer func() { <-s.apply }()
+	list, err := s.Settings(r.Context())
+	if err != nil {
+		writeFailure(w, r, err)
+		return
+	}
+	s.mu.RLock()
+	selector := s.selectors[name]
+	s.mu.RUnlock()
+	for _, setting := range list.Settings {
+		if setting.Name != name || setting.Value != model || setting.PendingRestart || selector == nil {
+			continue
+		}
+		for _, info := range setting.Models {
+			if info.Model == model && info.State == "failed" {
+				tx, err := s.db.BeginTx(r.Context(), nil)
+				if err != nil {
+					writeFailure(w, r, err)
+					return
+				}
+				defer tx.Rollback()
+				user, _ := auth.UserFrom(r.Context())
+				if err := s.requireOperator(r.Context(), tx, user.ID); err != nil {
+					writeFailure(w, r, err)
+					return
+				}
+				var admin bool
+				if err := tx.QueryRowContext(r.Context(), `SELECT EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ? AND role = ?)`, r.PathValue("workspace"), user.ID, auth.RoleAdmin).Scan(&admin); err != nil {
+					writeFailure(w, r, err)
+					return
+				}
+				if !admin {
+					writeFailure(w, r, ErrNotOperator)
+					return
+				}
+				selector.WarmLocal()
+				if err := tx.Commit(); err != nil {
+					writeFailure(w, r, err)
+					return
+				}
+				list, err = s.Settings(r.Context())
+				if err != nil {
+					writeFailure(w, r, err)
+					return
+				}
+				writeList(w, list)
+				return
+			}
+		}
+	}
+	writeRefusal(w, &Error{Setting: name, Kind: KindChanged})
 }
 
 func (s *Service) handlePreviewProxies(w http.ResponseWriter, r *http.Request) {

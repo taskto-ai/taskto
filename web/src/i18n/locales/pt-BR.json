@@ -1856,7 +1856,7 @@
     },
     "server_setting_confirmation_reason": {
       "phrase": "Digite a frase de confirmação exatamente como aparece.",
-      "address": "O endereço que o servidor leria para você mudou. Confira e tente de novo.",
+      "address": "O que o servidor veria para você mudou. Confira e tente de novo.",
       "chain": "O servidor não achou seu endereço atrás dos proxies dessa lista, então todo visitante pareceria o proxy. Nada foi salvo."
     },
     "server_setting_gallery_unverified_reason": {
@@ -3533,6 +3533,8 @@
       "edit": "Editar",
       "editSetting": "Editar {name}",
       "save": "Salvar",
+      "nothingChanged": "Nada foi alterado ainda.",
+      "proofNeeded": "Confirme sua identidade para salvar.",
       "useDefault": "Usar o padrão",
       "clearSecret": "Remover",
       "changedElsewhere": "{name} foi alterado em outro lugar e agora é {value}. Nada foi salvo. Veja a prévia de novo e salve se ainda quiser este valor.",
@@ -3562,7 +3564,7 @@
         "hostOwned": "O host define esta chave, ou define os provedores, então a tela não pode mudá-la. Defina -disable-password-login no host."
       },
       "phraseLabel": "Frase de confirmação",
-      "phraseHint": "Isto permite que contas de provedores e integrações alcancem a rede privada deste servidor: endereços da rede do host, a própria máquina, endereços de link local e de metadados da nuvem. Digite exatamente: {phrase}",
+      "phraseHint": "Isso permite que contas de provedores e integrações acessem serviços privados, este servidor e endereços que podem expor credenciais da nuvem. Digite exatamente: {phrase}",
       "publicUrl": {
         "title": "Mudar o endereço público?",
         "body": "O endereço público está nos links dos e-mails que este servidor envia, e a entrada leva as pessoas de volta a ele. Um endereço errado quebra esses links. A mudança vale depois que o servidor reiniciar.",
@@ -3574,14 +3576,15 @@
         "overConfirm": "Diminuir e salvar",
         "overNote": "Nada é removido. O que já passa do novo valor continua, e uma gravação que aumente isso é recusada. As pessoas ainda podem apagar, mas as versões anteriores de um documento apagado continuam no histórico.",
         "over": {
-          "workspaces": "Espaços de trabalho acima da nova cota: {count} de {of}.",
-          "private_spaces": "Espaços privados acima da nova cota: {count} de {of}.",
-          "spaces": "Espaços acima do novo limite: {count} de {of}."
+          "workspaces": "{count} de {of} espaços de trabalho estão acima da nova cota.",
+          "private_spaces": "{count} de {of} espaços privados estão acima da nova cota.",
+          "spaces": "{count} de {of} espaços estão acima do novo limite."
         },
         "removeTitle": "Guardar os registros por menos tempo?",
+        "accountsTitle": "Apagar contas excluídas mais cedo?",
         "removeConfirm": "Encurtar e salvar",
-        "removalNote": "A próxima limpeza remove estes itens, e eles não voltam. Entra tudo o que for mais antigo que o novo valor no momento em que você salva; o que passar dele depois não entra.",
-        "accounts": "Contas que já esperam pela exclusão mantêm a data. O novo número vale para exclusões pedidas depois de salvar.",
+        "removalNote": "A limpeza ocorre a cada hora e remove estes itens, que não voltam. Entra tudo o que for mais antigo que o novo valor no momento em que você salva; o que passar dele depois não entra.",
+        "accounts": "O novo prazo vale para contas excluídas a partir de agora. Contas que já aguardam exclusão mantêm sua data.",
         "removed": {
           "audit_events_one": "{count} evento de auditoria seria removido.",
           "audit_events_other": "{count} eventos de auditoria seriam removidos.",
@@ -3603,6 +3606,10 @@
         "off": "Ninguém"
       },
       "model": {
+        "description": { "parakeet-v3": "Parakeet v3 · 25 idiomas europeus, incluindo português", "whistle": "Whistle · 7 idiomas, sem português", "supertonic": "Supertonic · 31 idiomas" },
+        "retryButton": "Tentar baixar novamente",
+        "retryChanged": "O modelo selecionado ou o estado do download mudou. Feche e abra o editor para conferir.",
+        "failedNote": "O download de {name} falhou. Tente novamente.",
         "off": "Desligado",
         "optionSized": "{name} ({size}, {state})",
         "option": "{name} ({state})",
@@ -3620,23 +3627,24 @@
         "offNote": "Desligado faz o servidor parar de usar um modelo. Não remove nenhum arquivo e deixa em paz um download em andamento.",
         "unavailableReason": "Este servidor não consegue executar {name}."
       },
-      "egressHint": "public permite só endereços públicos da internet; any, ou uma lista com endereços privados, de link local ou de metadados, deixa as contas alcançarem a rede privada do host e pede que você digite uma frase. Restringir pede só a senha.",
+      "egressHint": "public permite apenas endereços públicos da internet. Outras opções podem permitir acesso a serviços privados, a este servidor ou a credenciais da nuvem. Ampliar o acesso exige uma frase de confirmação.",
       "gallery": {
         "hint": "Ao salvar, o servidor busca o catálogo neste endereço e confere a assinatura com a chave antes. Se não passar, nada é salvo.",
         "checking": "O servidor está buscando o catálogo e conferindo a assinatura. Pode levar alguns segundos.",
         "off": "Desligar a galeria"
       },
       "proxies": {
-        "title": "O endereço que o servidor leria para você",
+        "intro": "Liste apenas o proxy diante deste servidor, como Caddy ou nginx. Uma lista incorreta pode fazer os limites de entrada tratarem todos os visitantes como uma pessoa ou permitir que alguém falsifique seu endereço.",
+        "title": "O que o servidor veria para você",
         "address": "Com esta lista",
         "current": "Agora",
-        "peer": "Esta conexão vem de",
+        "peer": "Sua conexão chega de",
         "forwarded": {
-          "ignored": "Esta conexão não vem de um proxy da lista, então o cabeçalho encaminhado é ignorado e vale o endereço da própria conexão.",
-          "read": "Esta conexão vem de um proxy da lista, e o endereço foi lido do cabeçalho encaminhado.",
-          "unusable": "Esta conexão vem de um proxy da lista, mas o cabeçalho encaminhado não traz um endereço utilizável: todo visitante pareceria o proxy e os limites de login deixariam de funcionar. Não dá para salvar."
+          "ignored": "Sua conexão não chegou por um proxy da lista, então o servidor usa o endereço direto dela.",
+          "read": "Sua conexão chegou por um proxy da lista, então o servidor usa o endereço de visitante informado por ele.",
+          "unusable": "O proxy da lista não informou um endereço de visitante utilizável. Todos pareceriam o proxy e os limites de entrada deixariam de funcionar. Não é possível salvar esta lista."
         },
-        "check": "Conferir o endereço",
+        "check": "Prévia",
         "confirmDefault": "Usar o padrão depois desta conferência",
         "phraseHint": "Estes endereços são novos na lista, e o servidor acredita no que eles dizem sobre o endereço de um visitante. Digite exatamente: {phrase}"
       },

@@ -3508,6 +3508,8 @@
       "edit": "Edit",
       "editSetting": "Edit {name}",
       "save": "Save",
+      "nothingChanged": "Nothing changed yet.",
+      "proofNeeded": "Confirm it is you to save.",
       "useDefault": "Use the default",
       "clearSecret": "Remove it",
       "changedElsewhere": "{name} was changed somewhere else and is now {value}. Nothing was saved. Look at the preview again and save if you still mean this value.",
@@ -3536,7 +3538,7 @@
         "hostOwned": "The host sets this switch, or names the providers, so the screen can't change it. Set -disable-password-login on the host."
       },
       "phraseLabel": "Confirmation phrase",
-      "phraseHint": "This lets provider accounts and integrations reach this server's private network: addresses inside the host's network, this machine itself, link-local and cloud metadata addresses. Type exactly: {phrase}",
+      "phraseHint": "This allows provider accounts and integrations to reach private services, this server, and addresses that can expose cloud credentials. Type exactly: {phrase}",
       "publicUrl": {
         "title": "Change the public address?",
         "body": "The public address is in the links of the emails this server sends, and sign-in sends people back to it. A wrong one breaks those links. The change takes effect after the server restarts.",
@@ -3548,14 +3550,15 @@
         "overConfirm": "Lower and save",
         "overNote": "Nothing is removed. What is already over the new value stays, and a write that adds to it is refused. People can still delete, but a deleted document's older versions stay in history.",
         "over": {
-          "workspaces": "Workspaces over the new quota: {count} of {of}.",
-          "private_spaces": "Private spaces over the new quota: {count} of {of}.",
-          "spaces": "Spaces over the new limit: {count} of {of}."
+          "workspaces": "{count} of {of} workspaces are over the new quota.",
+          "private_spaces": "{count} of {of} private spaces are over the new quota.",
+          "spaces": "{count} of {of} spaces are over the new limit."
         },
         "removeTitle": "Keep records for a shorter time?",
+        "accountsTitle": "Erase deleted accounts sooner?",
         "removeConfirm": "Shorten and save",
-        "removalNote": "The next cleanup removes these, and they can't be brought back. Anything older than the new value at the moment you save is included; nothing that ages past it later is.",
-        "accounts": "Accounts already waiting for their deletion keep their date. The new number applies to deletions asked for after the save.",
+        "removalNote": "The cleanup runs hourly and removes these; they can't be brought back. Anything older than the new value at the moment you save is included; nothing that ages past it later is.",
+        "accounts": "The new period applies to accounts deleted from now on. Accounts already waiting keep their erase date.",
         "removed": {
           "audit_events_one": "{count} audit event would be removed.",
           "audit_events_other": "{count} audit events would be removed.",
@@ -3575,6 +3578,10 @@
         "off": "Nobody"
       },
       "model": {
+        "description": { "parakeet-v3": "Parakeet v3 · 25 European languages, including Portuguese", "whistle": "Whistle · 7 languages, without Portuguese", "supertonic": "Supertonic · 31 languages" },
+        "retryButton": "Retry download",
+        "retryChanged": "The selected model or its download state changed. Close and reopen the editor to check it.",
+        "failedNote": "The download of {name} failed. Try it again.",
         "off": "Off",
         "optionSized": "{name} ({size}, {state})",
         "option": "{name} ({state})",
@@ -3592,23 +3599,24 @@
         "offNote": "Off stops the server using a model. It removes no files and leaves a download that is running alone.",
         "unavailableReason": "This server can't run {name}."
       },
-      "egressHint": "public allows only public internet addresses; any, or a list with private, link-local or metadata addresses, lets accounts reach the host's private network and asks you to type a phrase. Narrowing needs only your password.",
+      "egressHint": "Public allows only public internet addresses. Other choices can allow access to private services, this server, or cloud credentials. Expanding access requires a confirmation phrase.",
       "gallery": {
         "hint": "Saving fetches the catalog from this address and checks its signature with the key first. If it doesn't check out, nothing is saved.",
         "checking": "The server is fetching the catalog and checking its signature. This can take a few seconds.",
         "off": "Turn the gallery off"
       },
       "proxies": {
-        "title": "The address the server would read for you",
+        "intro": "Only list the proxy in front of this server, such as Caddy or nginx. A wrong list can make every visitor look like one person to the sign-in limits, or let a visitor fake their address.",
+        "title": "What the server would see for you",
         "address": "With this list",
         "current": "Right now",
-        "peer": "This connection comes from",
+        "peer": "Your connection arrives from",
         "forwarded": {
-          "ignored": "This connection is not from a listed proxy, so the forwarded header is ignored and the connection's own address is used.",
-          "read": "This connection is from a listed proxy, and the address was read from the forwarded header.",
-          "unusable": "This connection is from a listed proxy but its forwarded header gives no usable address, so every visitor would look like the proxy and the login limits would stop working. It can't be saved."
+          "ignored": "Your connection did not arrive from a listed proxy, so the server uses its direct address.",
+          "read": "Your connection arrived from a listed proxy, so the server uses the visitor address it supplied.",
+          "unusable": "The listed proxy supplied no usable visitor address. Everyone would look like the proxy and sign-in limits would stop working. This list cannot be saved."
         },
-        "check": "Check the address",
+        "check": "Preview",
         "confirmDefault": "Use the default after this check",
         "phraseHint": "These addresses are new to the list, and the server believes what they say about a visitor's address. Type exactly: {phrase}"
       },

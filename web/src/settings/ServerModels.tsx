@@ -55,6 +55,11 @@ function useStateText() {
   }
 }
 
+const modelName = (model: string): string => {
+  const key = `settings.server.model.description.${model}`
+  return has(key) ? translate(key as Key) : model
+}
+
 function reasonOf(t: ReturnType<typeof useT>, info: LocalmodelInfo): string | null {
   if (info.state !== 'unavailable' && info.state !== 'failed') return null
   const key = `errors.${info.error_code}`
@@ -75,7 +80,7 @@ export function ModelRows({ setting: m, show }: { setting: ServerSetting; show?:
         return (
           <li key={info.model} className="server-model">
             <span className="server-model-line">
-              <code className="server-model-name">{info.model}</code>
+              <span className="server-model-name">{modelName(info.model)}</span>
               <span className="server-model-state">
                 {info.size_bytes > 0 ? `${f.bytes(info.size_bytes)} · ${stateText(info)}` : stateText(info)}
               </span>
@@ -122,13 +127,14 @@ export function useOptionLabel() {
   return (model: string, info: LocalmodelInfo | undefined): string => {
     if (model === 'off') return t('settings.server.model.off')
     if (!info) return model
+    const name = modelName(model)
     if (info.size_bytes > 0)
       return t('settings.server.model.optionSized', {
-        name: model,
+        name,
         size: f.bytes(info.size_bytes),
         state: stateText(info),
       })
-    return t('settings.server.model.option', { name: model, state: stateText(info) })
+    return t('settings.server.model.option', { name, state: stateText(info) })
   }
 }
 
@@ -140,7 +146,7 @@ export function ModelNote({ setting: m, draft }: { setting: ServerSetting; draft
   if (!info) return null
   if (draft === m.value && !firstSave(m, draft)) {
     if (info.state === 'failed')
-      return <p className="settings-muted">{t('settings.server.model.retry', { name: draft })}</p>
+      return <p className="settings-muted">{t('settings.server.model.failedNote', { name: draft })}</p>
     if (info.state === 'not_downloaded') return null
   }
   if (STARTABLE.includes(info.state))
