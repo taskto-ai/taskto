@@ -1044,6 +1044,12 @@ export type FileSendRequest = {
   request_id?: string
 }
 
+export type FolderDeletionPreview = {
+  version: string
+  count: number
+  unversioned: number
+}
+
 export type GallerySkill = {
   id: string
   version: number

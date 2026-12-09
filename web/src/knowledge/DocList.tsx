@@ -3,7 +3,7 @@ import type { Doc } from '../api'
 import { useFormat, useLocale, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
-import { Menu, MenuButton, MenuList } from '../ui/Menu'
+import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Skeleton } from '../ui/Skeleton'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -64,6 +64,7 @@ export function DocList({
   reveal = null,
   marks,
   onOpen,
+  onDeleteFolder,
 }: {
   docs: Doc[] | undefined
   loading: boolean
@@ -71,6 +72,7 @@ export function DocList({
   reveal?: Reveal | null
   marks?: AgentPrivate
   onOpen: (path: string) => void
+  onDeleteFolder?: (path: string) => void
 }) {
   const t = useT()
   const locale = useLocale()
@@ -135,6 +137,7 @@ export function DocList({
         onOpen={onOpen}
         cut={cut}
         marks={marks}
+        onDeleteFolder={onDeleteFolder}
       />
     </ul>
   )
@@ -149,6 +152,7 @@ function Level({
   onOpen,
   cut,
   marks,
+  onDeleteFolder,
 }: {
   folder: Folder
   depth: number
@@ -158,6 +162,7 @@ function Level({
   onOpen: (path: string) => void
   cut: ReadonlySet<string>
   marks?: AgentPrivate
+  onDeleteFolder?: (path: string) => void
 }) {
   const t = useT()
   const f = useFormat()
@@ -193,7 +198,9 @@ function Level({
                   )}
                 </Button>
               </Tooltip>
-              {marks && <RowMenu marks={marks} name={sub.name} path={sub.path} folder />}
+              {marks && (
+                <RowMenu marks={marks} name={sub.name} path={sub.path} folder onDeleteFolder={onDeleteFolder} />
+              )}
             </div>
             {isOpen && (
               <ul>
@@ -206,6 +213,7 @@ function Level({
                   onOpen={onOpen}
                   cut={cut}
                   marks={marks}
+                  onDeleteFolder={onDeleteFolder}
                 />
               </ul>
             )}
@@ -249,13 +257,30 @@ function Level({
   )
 }
 
-function RowMenu({ marks, name, path, folder }: { marks: AgentPrivate; name: string; path: string; folder: boolean }) {
+function RowMenu({
+  marks,
+  name,
+  path,
+  folder,
+  onDeleteFolder,
+}: {
+  marks: AgentPrivate
+  name: string
+  path: string
+  folder: boolean
+  onDeleteFolder?: (path: string) => void
+}) {
   const t = useT()
   return (
     <Menu>
       <MenuButton label={t('knowledge.private.actions', { name })} size="sm" indicator={null} />
       <MenuList>
         <PrivateMenuItem marks={marks} path={path} folder={folder} />
+        {folder && onDeleteFolder && (
+          <MenuItem icon="trash" tone="danger" onSelect={() => onDeleteFolder(path)}>
+            {t('knowledge.folderDelete.menu')}
+          </MenuItem>
+        )}
       </MenuList>
     </Menu>
   )

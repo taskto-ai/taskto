@@ -144,6 +144,7 @@ type Store struct {
 	beforeLock func(sp access.Space)
 
 	removed          func(sp access.Space, path string) error
+	removedBatch     func(sp access.Space, paths []string) error
 	documentIdentity func(context.Context, access.Space, string) (string, error)
 
 	marks PathMarks
@@ -172,7 +173,7 @@ type spaceState struct {
 }
 
 func New(dataDir string, opts Options) *Store {
-	s := &Store{dataDir: dataDir, spaces: map[int64]*spaceState{}, removed: func(access.Space, string) error { return nil }}
+	s := &Store{dataDir: dataDir, spaces: map[int64]*spaceState{}, removed: func(access.Space, string) error { return nil }, removedBatch: func(access.Space, []string) error { return nil }}
 	s.SetLimits(opts)
 	return s
 }
@@ -212,7 +213,14 @@ func (s *Store) SetSpaceCheck(exists func(sp access.Space) (bool, error)) { s.sp
 
 func (s *Store) SetAudit(x audit.Execer) { s.audit = x }
 
-func (s *Store) SetRemovalLog(record func(sp access.Space, path string) error) { s.removed = record }
+func (s *Store) SetRemovalLog(record func(sp access.Space, path string) error) {
+	s.removed = record
+	s.removedBatch = nil
+}
+
+func (s *Store) SetRemovalBatch(record func(sp access.Space, paths []string) error) {
+	s.removedBatch = record
+}
 
 func (s *Store) SetDocumentIdentity(identify func(context.Context, access.Space, string) (string, error)) {
 	s.documentIdentity = identify

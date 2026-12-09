@@ -4,7 +4,7 @@ import { cleanName, documentUrl, MAX_NAME_TRIES, numbered } from '../conversatio
 import { useFormat, useT } from '../i18n'
 import { PrivateLock, PrivateMenuItem, PrivateNotes, useAgentPrivate } from '../knowledge/agentPrivate'
 import { CopyToTeam } from '../knowledge/CopyToTeam'
-import { ConfirmDelete } from '../knowledge/Delete'
+import { ConfirmDelete, ConfirmFolderDelete } from '../knowledge/Delete'
 import { DestinationPicker, useDestination } from '../knowledge/DestinationPicker'
 import { buildTree, type Folder } from '../knowledge/DocList'
 import { encodePath, isImage, isMarkdown, isWhiteboard, useDocs } from '../knowledge/docs'
@@ -32,6 +32,7 @@ type Dialogs =
   | { kind: 'folder' }
   | { kind: 'move'; doc: Doc }
   | { kind: 'delete'; doc: Doc }
+  | { kind: 'deleteFolder'; path: string }
   | { kind: 'copy'; doc: Doc }
   | null
 
@@ -230,6 +231,13 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
                   <MenuButton label={t('files.mine.actions', { name: sub.name })} indicator={null} />
                   <MenuList>
                     <PrivateMenuItem marks={marks} path={sub.path} folder />
+                    <MenuItem
+                      icon="trash"
+                      tone="danger"
+                      onSelect={() => setDialog({ kind: 'deleteFolder', path: sub.path })}
+                    >
+                      {t('knowledge.folderDelete.menu')}
+                    </MenuItem>
                   </MenuList>
                 </Menu>
               }
@@ -371,6 +379,17 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
           }}
           onReload={docs.reload}
           onCancel={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'deleteFolder' && (
+        <ConfirmFolderDelete
+          base={base}
+          path={dialog.path}
+          onCancel={() => setDialog(null)}
+          onDeleted={() => {
+            setDialog(null)
+            docs.reload()
+          }}
         />
       )}
     </section>
