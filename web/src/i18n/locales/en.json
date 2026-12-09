@@ -1239,6 +1239,8 @@
     "addLabel": "Add label",
     "removeLabel": "Remove the label {label}",
     "filters": "Filter the cards",
+    "filterButton": "Filter",
+    "columnNavigation": "Board columns",
     "filterLabel": "Label",
     "allLabels": "All labels",
     "overdueOnly": "Overdue only",
