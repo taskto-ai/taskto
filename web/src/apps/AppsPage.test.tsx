@@ -281,6 +281,12 @@ test('a builder sets the roles of members of a shared space', async () => {
     'GET /api/workspaces/1/spaces/4/members': {
       body: { members: [{ id: 5, email: 'a@example.com', name: 'Ann', role: 'editor', added_at: '' }] },
     },
+    'POST /api/workspaces/1/spaces/4/apps/1/roles/preview': {
+      body: {
+        confirmation: 'preview-token',
+        changes: [{ id: 5, name: 'Ann', before: everything, after: { ...everything, view: false, submit: false } }],
+      },
+    },
     'PUT /api/workspaces/1/spaces/4/apps/1/roles': { body: { grants: [], roles: everything.roles } },
   })
   render(<Routed />)
@@ -301,6 +307,9 @@ test('a builder sets the roles of members of a shared space', async () => {
   const reader = within(table).getByRole('checkbox', { name: 'Reader: Everyone else' })
   expect((reader as HTMLInputElement).checked).toBe(true)
   fireEvent.click(within(table).getByRole('checkbox', { name: 'User: Ann' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Review changes' }))
+  await within(dialog).findByText('See the app: allowed → not allowed')
+  expect(within(dialog).getByText('Ann')).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   await within(dialog).findByText('Saved.')
   expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({
@@ -308,6 +317,7 @@ test('a builder sets the roles of members of a shared space', async () => {
       { user_id: null, roles: ['reader'] },
       { user_id: 5, roles: ['user'] },
     ],
+    confirmation: 'preview-token',
   })
 })
 
