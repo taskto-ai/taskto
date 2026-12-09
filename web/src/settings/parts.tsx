@@ -14,7 +14,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import './Settings.css'
 import { placeholders } from '../byPlace'
-import { AreaContext } from './areas'
+import { AreaContext, SettingsNoticeContext } from './areas'
 
 export function useAction(labels?: ReadonlyMap<string, string>) {
   const [busy, setBusy] = useState(false)
@@ -78,6 +78,7 @@ export function SettingsTab({
 }) {
   const t = useT()
   const area = useContext(AreaContext)
+  const notice = useContext(SettingsNoticeContext)
   return (
     <Page width="reading" className="settings-page">
       <PageHeader
@@ -86,6 +87,7 @@ export function SettingsTab({
         help={help}
         actions={actions}
       />
+      {notice && <Notice tone="info">{notice}</Notice>}
       {children}
     </Page>
   )

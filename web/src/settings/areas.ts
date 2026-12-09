@@ -8,6 +8,7 @@ export type Area = 'settings' | 'admin' | 'server'
 export const AREAS: readonly Area[] = ['settings', 'admin', 'server']
 
 export const AreaContext = createContext<Area>('settings')
+export const SettingsNoticeContext = createContext<string | null>(null)
 
 export type Scope = 'mine' | 'workspace'
 

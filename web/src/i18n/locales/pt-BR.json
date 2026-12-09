@@ -3127,7 +3127,7 @@
     "choose": "Página de configurações",
     "moreFor": "Mais ações para {name}",
     "help": {
-      "general": "O idioma do espaço de trabalho e o e-mail do servidor.",
+      "general": "O idioma padrão e os links públicos deste espaço de trabalho.",
       "members": "Quem está neste espaço de trabalho e o que pode fazer.",
       "spaces": "Espaços que a equipe compartilha e quem está em cada um.",
       "audit": "Quem fez o quê neste espaço de trabalho, e quando.",
@@ -3141,7 +3141,8 @@
       "search": "Como a busca encontra documentos e quais espaços consentem com a busca semântica.",
       "integrations": "Contas em provedores de pagamento que os apps podem usar.",
       "computers": "Pareie o seu computador para o agente trabalhar nele, com os seus arquivos e os seus logins de CLI.",
-      "sharedCliAccounts": "Chaves de API compartilhadas que os membros do espaço de trabalho podem usar no Claude Code, Codex e Grok Build, e como cada membro pode usá-las."
+      "sharedCliAccounts": "Chaves de API compartilhadas que os membros do espaço de trabalho podem usar no Claude Code, Codex e Grok Build, e como cada membro pode usá-las.",
+      "generalComputers": "O idioma padrão, os links públicos e o pareamento de computadores pelos membros deste espaço de trabalho."
     },
     "skills": {
       "title": "Habilidades",
@@ -3690,6 +3691,15 @@
     },
     "status": {
       "intro": "Se este servidor está atualizado, os backups noturnos e o CLI worker."
+    },
+    "chooseArea": "Página de {area}",
+    "pickerOption": "{area} · {group} · {page}",
+    "unavailable": {
+      "admin": "Você tentou abrir {page}. Apenas administradores do espaço de trabalho podem acessar esta página. Peça ajuda a um administrador.",
+      "operator": "Você tentou abrir {page}. Apenas operadores do servidor podem acessar esta página. Peça ajuda a um operador.",
+      "operatorMember": "Você tentou abrir {page}. As configurações do servidor estão disponíveis para operadores em espaços de trabalho que administram. Troque para um espaço que você administra ou peça ajuda a um administrador.",
+      "computers": "Você tentou abrir {page}. O pareamento de computadores está desativado neste servidor. Peça ajuda a um operador do servidor.",
+      "unknown": "A página solicitada em {page} não foi encontrada."
     }
   },
   "pwa": {
