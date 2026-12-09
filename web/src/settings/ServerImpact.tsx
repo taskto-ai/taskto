@@ -35,9 +35,14 @@ export function ImpactBody({ impact, stale }: { impact: ServerSettingsImpact; st
             {impact.removals.map((r) => (
               <li key={`${r.setting}-${r.unit}`}>
                 <strong>{labelOf(t, r.setting)}</strong>{' '}
-                {r.unit === 'accounts'
-                  ? t('settings.server.impact.accounts')
-                  : t(`settings.server.impact.removed.${r.unit}` as Key, { count: r.count })}
+                {r.unit === 'accounts' ? (
+                  t('settings.server.impact.accounts')
+                ) : (
+                  <>
+                    {t(`settings.server.impact.removed.${r.unit}` as Key, { count: r.count })}{' '}
+                    {t(`settings.server.impact.cleanup.${r.unit}` as Key)}
+                  </>
+                )}
               </li>
             ))}
           </ul>

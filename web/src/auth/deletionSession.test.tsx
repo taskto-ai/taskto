@@ -42,6 +42,20 @@ test('a page that loads signed in as another account does not tell them the dele
     window.dispatchEvent(sessionLostFor(2))
   })
   await screen.findByLabelText('Password')
+  expect(
+    screen.getByText('Your session ended. Sign in again to continue. Your last change may not have been saved.'),
+  ).toBeTruthy()
   expect(screen.queryByText(/Your account was deleted/)).toBeNull()
   await waitFor(() => expect(peekDeletion()).toBeNull())
+})
+
+test('the session-ended notice does not return on a fresh login screen', async () => {
+  fakeFetch({
+    'GET /api/setup': { body: { needed: false } },
+    'GET /api/me': { status: 401, body: { error: 'not logged in' } },
+    'GET /api/login/methods': { body: { password: true, sso: [] } },
+  })
+  render(<App />)
+  await screen.findByLabelText('Password')
+  expect(screen.queryByText(/Your session ended/)).toBeNull()
 })

@@ -2115,7 +2115,11 @@ never over an interrupted or stopped update.
    in the worker's image, the network Docker made).
 5. *After a success*, and only then, the updater's own older backups are pruned: the newest
    three by the time in their names (regular files with the updater's name only, never this
-   run's), and nothing else in that directory, nor the nightly backups.
+   run's), and nothing else in that directory, nor the nightly backups. It also tries to remove
+   older version tags it recorded from its own successful image pulls, keeping the running and
+   previous versions and their rollback images. Images from older updater versions, failed runs,
+   dry runs, changed tags, and images Docker refuses to remove can remain. It logs each removal;
+   it never prunes all unused images. No image cleanup runs on a blocked or failed update.
 
 **What operators see.** Server admin → Updates and backups shows the operators (the admins of the workspace the
 server's setup made, who run it; an admin of a workspace someone made later doesn't see it)
@@ -2331,3 +2335,19 @@ takes the newer release again. An install whose version has no updater (or no
 
 The updater is a file on the host, put there by step 16 of the runbook from the version that
 was installed then. A later version's fixes to it arrive when you run that step again.
+
+## Locked out
+
+If you cannot sign in and neither email reset, another workspace admin, nor a sign-in provider is available, a person authorized to administer the server host can issue a password reset link. Host access grants authority to reset any enabled account, including accounts in multiple workspaces. Treat the link as a password: anyone holding it can use it. It expires after 24 hours and works once; issuing another link invalidates the previous one.
+
+Stop the server first and wait for it to exit. The command takes the same data directory lock and refuses to run while the server holds it. For the Compose installation, from the installation directory:
+
+```sh
+docker compose stop taskto
+docker compose run --rm --no-deps -T taskto password-reset -url https://taskto.example.com person@example.com
+docker compose up -d taskto
+```
+
+Use the actual browser origin and account email. Outside Compose, stop the server and run `taskto password-reset -data-dir /path/to/data -url https://taskto.example.com person@example.com` as the server's user, then start the server again. If the server uses a config file, add `-config /path/to/config`. Open the printed link privately after the server has restarted. Password sign-in must be enabled for the link to work.
+
+Resetting the password does not remove two-factor authentication. If enabled, enter an authenticator code or an unused recovery code after resetting the password. Recovery when both the authenticator and recovery codes are lost is not covered by this procedure.

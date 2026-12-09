@@ -46,7 +46,7 @@ test('an admin sees each step with its state and a link to the page where it is 
   })
   render(<Shell me={admin} onLogout={() => {}} />)
   const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
-  expect(within(panel).getByRole('status').textContent).toBe('1 of 4 steps handled')
+  expect(within(panel).getByRole('status').textContent).toBe('1 of 4 required steps done or skipped')
 
   expect(within(panel).getByRole('list').tagName).toBe('OL')
   const steps = within(panel).getAllByRole('listitem')
@@ -68,6 +68,7 @@ test('an admin sees each step with its state and a link to the page where it is 
   expect(link('Invite people')).toBe('/w/1/admin/members')
   expect(link('Create a space')).toBe('/w/1/admin/spaces')
   expect(link('Browse templates')).toBe('/w/1/apps/templates')
+  expect(link('See email and address')).toBe('/w/1/server/email')
   expect(link('See the backups')).toBe('/w/1/server/status')
   expect(within(steps[1]).queryByRole('link')).toBeNull()
   expect(within(steps[1]).queryByRole('button')).toBeNull()
@@ -75,10 +76,23 @@ test('an admin sees each step with its state and a link to the page where it is 
   expect(within(panel).getByRole('link', { name: 'Create a space' }).className).not.toContain('ui-button-primary')
 })
 
+test('the provider step opens workspace admin', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/checklist': {
+      body: list({ items: list().items.map((item) => (item.id === 'provider' ? { ...item, state: 'todo' } : item)) }),
+    },
+  })
+  render(<Shell me={admin} onLogout={() => {}} />)
+  expect((await screen.findByRole('link', { name: 'Add a provider' })).getAttribute('href')).toBe(
+    '/w/1/admin/providers',
+  )
+})
+
 test('a member never sees the checklist or asks for it', async () => {
   const calls = fakeFetch({ 'GET /api/workspaces/1/home': { body: emptyHome } })
   render(<Shell me={member} onLogout={() => {}} />)
-  await screen.findByText(/Nothing on your Home yet/)
+  await screen.findByText('Start with your Library')
   expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull()
   expect(calls.some((c) => c.path.includes('/checklist'))).toBe(false)
 })
@@ -125,13 +139,13 @@ test('a step that doesn’t apply is skipped and taken back, keeping the keyboar
   skip.focus()
   fireEvent.click(skip)
   const undo = await within(panel).findByRole('button', { name: 'Undo skip: Invite your team' })
-  expect(within(panel).getByRole('status').textContent).toBe('2 of 4 steps handled')
+  expect(within(panel).getByRole('status').textContent).toBe('2 of 4 required steps done or skipped')
   expect(within(panel).getByText('Skipped')).toBeTruthy()
   expect(document.activeElement).toBe(undo)
 
   fireEvent.click(undo)
   await within(panel).findByRole('button', { name: 'Skip: Invite your team' })
-  expect(within(panel).getByRole('status').textContent).toBe('1 of 4 steps handled')
+  expect(within(panel).getByRole('status').textContent).toBe('1 of 4 required steps done or skipped')
   expect(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)).toEqual([
     'PUT /api/workspaces/1/checklist/skipped/invite',
     'DELETE /api/workspaces/1/checklist/skipped/invite',

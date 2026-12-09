@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, errorText } from '../api'
+import { draftFieldLabels } from '../apps/draftLabels'
 import { optionLabel } from '../apps/RecordParts'
 import { type Format, useFormat, useT } from '../i18n'
 import { useChanged } from '../memo'
@@ -30,6 +31,13 @@ import type { Runtime } from './runtime'
 import { type Download, kindOf, type OutboxItem, type Problem, seenOf, versionOf } from './store'
 
 type Field = Download['definition']['collection']['fields'][number]
+
+function labelsOf(download: Download): Map<string, string> {
+  const screens = (download.messages as { updateComponents?: { components?: unknown[] } }[])
+    .filter((message) => Array.isArray(message.updateComponents?.components))
+    .map((message) => ({ name: '', components: message.updateComponents?.components ?? [] }))
+  return draftFieldLabels({ screens })
+}
 
 function ValueText({ value, f, field }: { value: unknown; f: Format; field?: Field }) {
   const t = useT()
@@ -80,6 +88,7 @@ export function Resolve({
   const [live, setLive] = useState<Download | undefined>(needsLive ? undefined : download)
   const [deleted, setDeleted] = useState<Deleted | null | 'loading'>(reason === 'deleted' ? 'loading' : null)
   const [server, setServer] = useState<ServerRecord | 'loading' | 'failed'>('loading')
+  const originalDownload = useRef(download)
   const [check, setCheck] = useState(() => ({ runtime, item }))
   const latest = useRef({ runtime, item })
   useLayoutEffect(() => {
@@ -146,6 +155,12 @@ export function Resolve({
   const current = loaded?.current ?? null
   const def = (live ?? download)?.definition
   const fields = def?.collection.fields ?? []
+  const labels = originalDownload.current ? labelsOf(originalDownload.current) : new Map<string, string>()
+  if (live) {
+    for (const field of live.definition.collection.fields) labels.delete(field.name)
+    for (const [field, label] of labelsOf(live)) labels.set(field, label)
+  }
+  const labelOf = (field: string) => labels.get(field) ?? field
   const base = kind === 'update' ? (current ? fieldsOf(current) : (item.original ?? {})) : {}
   const changed = mine(live ?? download, item)
   const problems: Problem[] =
@@ -163,7 +178,7 @@ export function Resolve({
           <p className="ui-resolve-note">{t('offline.resolve.conflict.intro')}</p>
           {server === 'loading' && <p className="ui-resolve-note">{t('offline.resolve.conflict.checking')}</p>}
           {current ? (
-            <ConflictTable fields={fields} item={item} current={current} changed={changed} f={f} />
+            <ConflictTable fields={fields} item={item} current={current} changed={changed} f={f} labelOf={labelOf} />
           ) : (
             loaded && (
               <p role="status" className="ui-resolve-text">
@@ -187,7 +202,11 @@ export function Resolve({
               disabled={busy || server === 'loading'}
               onClick={() => void run(() => keepServer(runtime, item, seenOf(item)))}
             >
-              {t('offline.resolve.keepServer')}
+              {kind === 'delete'
+                ? t('offline.resolve.keepServerDelete')
+                : current
+                  ? t('offline.resolve.keepServer')
+                  : t('offline.resolve.dropChange')}
             </Button>
             {current && kind === 'update' && def && (
               <Button size="sm" disabled={busy} onClick={() => setEditing(true)}>
@@ -224,7 +243,7 @@ export function Resolve({
           {kind === 'update' && deleted === null && !error && (
             <p className="ui-resolve-note">{t('offline.resolve.deleted.unknown')}</p>
           )}
-          <ChangeSummary fields={fields} changed={changed} f={f} />
+          <ChangeSummary fields={fields} changed={changed} f={f} labelOf={labelOf} />
           <div className="ui-resolve-actions">
             {kind === 'update' && deleted && deleted !== 'loading' && (
               <Button
@@ -257,13 +276,20 @@ export function Resolve({
             <ul className="ui-resolve-problems">
               {problems.map((p) => (
                 <li key={`${p.field}:${p.code}`}>
-                  <strong>{p.field}</strong>{' '}
-                  {errorText(new ApiError(422, p.code, { code: p.code, params: { field: p.field, ...p.params } }))}
+                  <strong>{labelOf(p.field)}</strong>{' '}
+                  {errorText(
+                    new ApiError(422, p.code, { code: p.code, params: { ...p.params, field: labelOf(p.field) } }),
+                  )}
                 </li>
               ))}
             </ul>
           )}
-          <ChangeSummary fields={fields} changed={kind === 'insert' ? stripId(item.action.context) : changed} f={f} />
+          <ChangeSummary
+            fields={fields}
+            changed={kind === 'insert' ? stripId(item.action.context) : changed}
+            f={f}
+            labelOf={labelOf}
+          />
           <div className="ui-resolve-actions">
             {live && (
               <Button size="sm" variant="primary" disabled={busy} onClick={() => setEditing(true)}>
@@ -294,6 +320,7 @@ export function Resolve({
       {editing && def && (live ?? download) && (
         <EditForm
           fields={fields}
+          labelOf={labelOf}
           initial={kind === 'update' ? { ...base, ...changed } : stripId(item.action.context)}
           busy={busy || server === 'loading'}
           onCancel={() => setEditing(false)}
@@ -340,12 +367,14 @@ function ConflictTable({
   current,
   changed,
   f,
+  labelOf,
 }: {
   fields: Field[]
   item: OutboxItem
   current: Record<string, unknown>
   changed: Record<string, unknown>
   f: Format
+  labelOf: (field: string) => string
 }) {
   const t = useT()
   const original = item.original ?? {}
@@ -374,7 +403,7 @@ function ConflictTable({
         {shown.map((field) => (
           <tr key={field.name} {...as('row')}>
             <th scope="row" {...as('rowheader')}>
-              {field.name}
+              {labelOf(field.name)}
             </th>
             <td {...as('cell')} data-label={t('offline.resolve.column.original')}>
               <ValueText value={original[field.name]} f={f} field={field} />
@@ -405,7 +434,17 @@ function ConflictTable({
 
 const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '') || JSON.stringify(a) === JSON.stringify(b)
 
-function ChangeSummary({ fields, changed, f }: { fields: Field[]; changed: Record<string, unknown>; f: Format }) {
+function ChangeSummary({
+  fields,
+  changed,
+  f,
+  labelOf = (name) => name,
+}: {
+  fields: Field[]
+  changed: Record<string, unknown>
+  f: Format
+  labelOf?: (name: string) => string
+}) {
   const t = useT()
   const names = Object.keys(changed)
   if (names.length === 0) return null
@@ -414,7 +453,7 @@ function ChangeSummary({ fields, changed, f }: { fields: Field[]; changed: Recor
     <dl className="ui-resolve-mine" aria-label={t('offline.resolve.mine')}>
       {names.map((n) => (
         <div key={n}>
-          <dt>{n}</dt>
+          <dt>{labelOf(n)}</dt>
           <dd>
             <ValueText value={changed[n]} f={f} field={fields.find((x) => x.name === n)} />
             {!known.has(n) && <span className="ui-resolve-note"> {t('offline.resolve.notInApp')}</span>}
@@ -431,12 +470,14 @@ function EditForm({
   busy,
   onSave,
   onCancel,
+  labelOf,
 }: {
   fields: Field[]
   initial: Record<string, unknown>
   busy: boolean
   onSave: (form: Record<string, unknown>, touched: string[]) => void
   onCancel: () => void
+  labelOf: (field: string) => string
 }) {
   const t = useT()
   const uid = useId()
@@ -465,12 +506,12 @@ function EditForm({
           x.type === 'boolean' ? (
             <Checkbox
               key={x.name}
-              label={x.name}
+              label={labelOf(x.name)}
               checked={form[x.name] === true}
               onChange={(e) => set(x.name, e.target.checked)}
             />
           ) : (
-            <LabelledField key={x.name} id={`${uid}-${x.name}`} label={x.name}>
+            <LabelledField key={x.name} id={`${uid}-${x.name}`} label={labelOf(x.name)}>
               {x.type === 'choice' ? (
                 <Select value={String(form[x.name] ?? '')} onChange={(e) => set(x.name, e.target.value)}>
                   <option value="" />

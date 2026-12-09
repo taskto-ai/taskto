@@ -23,8 +23,8 @@ func newImagesEnv(t *testing.T, images bool) (*imagesEnv, *client) {
 	i := &imagesEnv{filesEnv: f, bytes: map[FileRef][]byte{}}
 	f.svc.SetImageReader(func(_ context.Context, workspace, user int64, file FileRef) (ImageBytes, bool) {
 		i.asked = append(i.asked, user)
-		data, ok := i.bytes[file]
-		return ImageBytes{MIME: "image/png", Data: data}, ok && workspace == f.ws && user == owner.id
+		data, ok := i.bytes[FileRef{Space: file.Space, Path: file.Path}]
+		return ImageBytes{MIME: "image/png", Data: data}, ok && workspace == f.ws && user == owner.id && file.Version == "file-version"
 	})
 	return i, owner
 }
