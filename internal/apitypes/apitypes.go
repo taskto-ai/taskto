@@ -74,6 +74,7 @@ func Roots() []Root {
 		root[knowledge.Entry]("DocEntry"),
 		root[knowledge.CopyRequest]("CopyRequest"),
 		root[knowledge.Result]("DocResult"),
+		root[knowledge.FolderDeletionPreview]("FolderDeletionPreview"),
 		root[knowledge.DocReply]("Doc"),
 		root[knowledge.RecentDocumentList]("RecentDocumentList"),
 		root[knowledge.DeletedDocumentList]("DeletedDocumentList"),

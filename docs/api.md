@@ -2433,6 +2433,20 @@ The body is optional: `{"base_version": "…", "message": "…"}`, with `base_ve
 as above. `200` with `{"commit": "…"}`; `404` if there is no such document, `400` for a
 folder.
 
+### Folder deletion
+
+`GET /api/workspaces/{workspace}/spaces/{space}/folder-deletion/{path}` returns
+`{"version":"…","count":3,"unversioned":1}` for a folder and all its descendants.
+`POST` to the same URL with `{"version":"…"}` deletes those files in one commit.
+The version is required and any intervening space commit returns `409`; fetch a new
+preview and confirm it before retrying. The GET requires read access and the POST requires write
+access. A folder deletion cannot cross between Library documents and My files.
+A successful deletion ends published links and pins for every removed path.
+Versioned files remain in history; unversioned bytes can be collected and cannot be
+recovered from history. History continues to count toward storage limits. Removal
+records are committed together before the Git commit; if that later commit fails,
+links and pins remain ended, as for a single-document deletion.
+
 ### `GET /api/workspaces/{workspace}/spaces/{space}/history/{path}`
 
 The commits that changed a document, newest first. It doesn't follow moves: a move is a

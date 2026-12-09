@@ -4,7 +4,7 @@ import { cleanName, documentUrl, MAX_NAME_TRIES, numbered } from '../conversatio
 import { useFormat, useT } from '../i18n'
 import { PrivateLock, PrivateMenuItem, PrivateNotes, useAgentPrivate } from '../knowledge/agentPrivate'
 import { CopyToTeam } from '../knowledge/CopyToTeam'
-import { ConfirmDelete } from '../knowledge/Delete'
+import { ConfirmDelete, ConfirmFolderDelete } from '../knowledge/Delete'
 import { buildTree, type Folder } from '../knowledge/DocList'
 import { DocView } from '../knowledge/DocView'
 import { encodePath, isImage, isWhiteboard, useDocs } from '../knowledge/docs'
@@ -41,6 +41,7 @@ type Dialogs =
   | { kind: 'folderAction'; path: string; mode: 'rename' | 'move' }
   | { kind: 'move'; doc: Doc }
   | { kind: 'delete'; doc: Doc }
+  | { kind: 'deleteFolder'; path: string }
   | { kind: 'copy'; doc: Doc }
   | null
 
@@ -310,6 +311,15 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
                         </MenuItem>
                       ))}
                     <PrivateMenuItem marks={marks} path={sub.path} folder />
+                    {sub.path !== chatUploads && (
+                      <MenuItem
+                        icon="trash"
+                        tone="danger"
+                        onSelect={() => setDialog({ kind: 'deleteFolder', path: sub.path })}
+                      >
+                        {t('knowledge.folderDelete.menu')}
+                      </MenuItem>
+                    )}
                   </MenuList>
                 </Menu>
               }
@@ -444,6 +454,17 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
           }}
           onReload={docs.reload}
           onCancel={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'deleteFolder' && (
+        <ConfirmFolderDelete
+          base={base}
+          path={dialog.path}
+          onCancel={() => setDialog(null)}
+          onDeleted={() => {
+            setDialog(null)
+            docs.reload()
+          }}
         />
       )}
     </section>

@@ -14,7 +14,7 @@ import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { Select } from '../ui/Select'
 import { PrivateNotes, useAgentPrivate } from './agentPrivate'
-import { Deleted } from './Delete'
+import { ConfirmFolderDelete, Deleted } from './Delete'
 import { DocList, type Reveal } from './DocList'
 import { DocView } from './DocView'
 import { useDocs, useLatest } from './docs'
@@ -60,6 +60,7 @@ export function KnowledgePage({
   const [adding, setAdding] = useState<'new' | 'upload' | null>(null)
   const [deleted, setDeleted] = useState<{ base: string; path: string; versioned: boolean } | null>(null)
   const [folderAction, setFolderAction] = useState<{ path: string; mode: 'rename' | 'move' } | null>(null)
+  const [deletingFolder, setDeletingFolder] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const canWrite = space?.access === 'write'
@@ -315,6 +316,7 @@ export function KnowledgePage({
                 loading={loadingList}
                 current={open?.path}
                 reveal={reveal}
+                onDeleteFolder={canWrite && base ? (path) => ask(() => setDeletingFolder(path)) : undefined}
                 onOpen={(path) =>
                   openDoc(path, () => {
                     setQuery(null)
@@ -461,6 +463,21 @@ export function KnowledgePage({
                 onDone={(path, id) => finishedAt(path, id)}
                 onChanged={() => listChanged(base)}
                 onCancel={() => setAdding(null)}
+              />
+            )}
+            {base && deletingFolder && (
+              <ConfirmFolderDelete
+                base={base}
+                path={deletingFolder}
+                onCancel={() => setDeletingFolder(null)}
+                onDeleted={() => {
+                  if (open?.path.startsWith(`${deletingFolder}/`)) {
+                    setOpen(null)
+                    navigate(listRoute, { replace: true })
+                  }
+                  setDeletingFolder(null)
+                  listChanged(base)
+                }}
               />
             )}
           </div>
