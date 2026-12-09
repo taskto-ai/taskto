@@ -516,12 +516,12 @@ export function App() {
     (me: Me, before: Me | null) => {
       const known = new Set(before?.workspaces.map((w) => w.id))
       const workspace = me.workspaces.find((w) => !known.has(w.id)) ?? me.workspaces[0]
-      navigate(workspace ? `/w/${workspace.id}/conversations` : '/', { replace: true })
+      navigate(workspace ? `/w/${workspace.id}/home` : '/', { replace: true })
       void signIn(me, undefined, true)
     },
     [signIn],
   )
-  const resetDone = useCallback(
+  const finishSignIn = useCallback(
     (me: Me) => {
       navigate('/', { replace: true })
       void signIn(me, undefined, true)
@@ -571,8 +571,9 @@ export function App() {
             token={window.location.hash.slice(1)}
             me={me}
             onDone={joined}
-            onLogout={() =>
-              me && logOut({ user: me.user.id, session: me.session ?? '', next: { state: 'invite', me: null } })
+            onContinue={finishSignIn}
+            onLogout={(account) =>
+              logOut({ user: account.user.id, session: account.session ?? '', next: { state: 'invite', me: null } })
             }
           />
           {leavingGuard}
@@ -582,7 +583,7 @@ export function App() {
     case 'payment':
       return <PaymentReturnScreen outcome={session.outcome} />
     case 'reset':
-      return <ResetPasswordScreen token={window.location.hash.slice(1)} onDone={resetDone} />
+      return <ResetPasswordScreen token={window.location.hash.slice(1)} onDone={finishSignIn} />
     case 'error':
       return <ServerUnreachable error={session.error} kind={session.kind} onRetry={load} />
     case 'leaving':

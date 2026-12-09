@@ -63,11 +63,11 @@ scenario(
     for (const [width, path, heading] of [
       [390, '/w/1/notifications', 'Notifications'],
       [390, '/w/1/admin/general', 'General'],
-      [390, '/w/1/admin/integration-approvals', 'Integration approvals'],
+      [390, '/w/1/admin/integration-approvals', 'App requests'],
       [390, '/w/1/admin/integration-events', 'Integration events'],
       [390, '/w/1/settings/cli-accounts', 'Coding agents'],
       [390, '/w/1/settings/about', 'About taskto.ai'],
-      [320, '/w/1/admin/integration-approvals', 'Integration approvals'],
+      [320, '/w/1/admin/integration-approvals', 'App requests'],
       [320, '/w/1/admin/integration-events', 'Integration events'],
     ]) {
       await page.setViewportSize({ width, height: 844 })
@@ -257,7 +257,7 @@ for (const [width, dir] of [
       await quota.getByRole('button', { name: 'Save' }).click()
       const lowering = page.getByRole('alertdialog', { name: 'Lower this limit?' })
       await lowering.waitFor()
-      assert.match(await lowering.textContent(), /Workspaces over the new quota: 0 of 1\./)
+      assert.match(await lowering.textContent(), /0 of 1 workspaces are over the new quota\./)
       assert.match(await lowering.textContent(), /Nothing is removed\./)
       await lowering.getByRole('button', { name: 'Lower and save' }).click()
       await quota.getByText('Saved. It is in use now.').waitFor()
@@ -305,8 +305,8 @@ for (const [width, dir] of [
       const proxies = row('trusted_proxies')
       await proxies.getByRole('button', { name: /^Edit / }).click()
       await proxies.getByLabel('Trusted proxies').fill('10.0.0.0/8')
-      await proxies.getByRole('button', { name: 'Check the address' }).click()
-      await proxies.getByText('The address the server would read for you').waitFor()
+      await proxies.getByRole('button', { name: 'Preview' }).click()
+      await proxies.getByText('What the server would see for you').waitFor()
       assert.match(await proxies.locator('.server-proxy-facts').textContent(), /127\.0\.0\.1/)
       await proxies.getByLabel('Confirmation phrase').fill('trust these addresses')
       await proxies.getByLabel('Your password').fill(owner.password)
@@ -371,8 +371,8 @@ scenario(
     const proxies = page.locator('.server-setting', { has: page.locator('code', { hasText: /^trusted_proxies$/ }) })
     await proxies.getByRole('button', { name: /^Edit / }).click()
     await proxies.getByLabel('Trusted proxies').fill('10.0.0.0/8')
-    await proxies.getByRole('button', { name: 'Check the address' }).click()
-    await proxies.getByText('The address the server would read for you').waitFor()
+    await proxies.getByRole('button', { name: 'Preview' }).click()
+    await proxies.getByText('What the server would see for you').waitFor()
     assert.deepEqual(await smallTargets(page, '.server-setting button, .server-setting input'), [])
   },
   { contextOptions: { hasTouch: true }, publicUrl: true },
@@ -403,6 +403,7 @@ for (const [width, dir] of [
       const dialog = page.getByRole('alertdialog', { name: 'Keep records for a shorter time?' })
       await dialog.waitFor()
       assert.match(await dialog.textContent(), /\d+ audit events? would be removed\./)
+      assert.match(await dialog.textContent(), /Audit log cleanup runs hourly/)
       assert.match(await dialog.textContent(), /can't be brought back/)
       const box = await dialog.boundingBox()
       assert.ok(box && box.x >= -0.5 && box.x + box.width <= width + 0.5, 'the dialog is inside the screen')
@@ -502,11 +503,11 @@ for (const [width, dir, touch] of [
       const select = row.getByLabel('Local dictation model')
       const options = await select.locator('option').allTextContents()
       assert.equal(options.length, 3)
-      assert.match(options[0], /^parakeet-v3 \([\d.,]+ [A-Z]?B, /)
-      assert.match(options[1], /^whistle \([\d.,]+ [A-Z]?B, /)
+      assert.match(options[0], /^Parakeet v3 · 25 European languages, including Portuguese \([\d.,]+ [A-Z]?B, /)
+      assert.match(options[1], /^Whistle · 7 languages, without Portuguese \([\d.,]+ [A-Z]?B, /)
       assert.equal(options[2], 'Off')
       await select.selectOption('whistle')
-      assert.match(await row.textContent(), /Saving starts the download of whistle|already downloading|Downloaded/)
+      assert.match(await row.textContent(), /Saving starts the download of Whistle|already downloading|Downloaded/)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth <= 0), true)
       const outside = await row.locator('.server-model, select, button').evaluateAll((els) =>
         els

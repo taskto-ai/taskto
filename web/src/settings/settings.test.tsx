@@ -3,7 +3,17 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
-import type { Consent, Me, ProviderAccount, SearchSettings, Space, SpaceMember, Token, Workspace } from '../api'
+import type {
+  Consent,
+  HomeView,
+  Me,
+  ProviderAccount,
+  SearchSettings,
+  Space,
+  SpaceMember,
+  Token,
+  Workspace,
+} from '../api'
 import { setPreferences } from '../i18n'
 import { beginSession, endSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
@@ -40,6 +50,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const emptyHome: HomeView = {
+  built_ins: [],
+  widgets: [],
+  pins: [],
+  hidden: [],
+  limits: { widgets: 24, pins: 20 },
+}
+
 test('an invite link creates the account and opens the workspace, without the token in the URL', async () => {
   window.history.replaceState(null, '', '/invite#fake-invite-token')
   const calls = fakeFetch({
@@ -52,22 +70,24 @@ test('an invite link creates the account and opens the workspace, without the to
         workspaces: [{ id: 7, name: 'Team', role: 'member' }],
       },
     },
-    'GET /api/workspaces/7/conversations': { body: { conversations: [] } },
+    'GET /api/workspaces/7/home': { body: emptyHome },
+    'GET /api/workspaces/7/home/available': { body: { apps: [] } },
   })
   render(<App />)
   await screen.findByRole('heading', { name: 'Join a workspace' })
   fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'New' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
-  await screen.findByRole('navigation', { name: 'Sections' })
+  const library = await screen.findByRole('link', { name: 'Open Library' })
   expect(sent(calls, 'POST', '/api/invites/accept')).toEqual([
     { token: 'fake-invite-token', name: 'New', password: 'fake-password-123' },
   ])
-  expect(window.location.pathname).toBe('/w/7/conversations')
+  expect(window.location.pathname).toBe('/w/7/home')
+  expect(library.getAttribute('href')).toBe('/w/7/knowledge')
   expect(window.location.hash).toBe('')
 })
 
-test('an invite for an address with an account logs in, then joins', async () => {
+test('an invited person with an account signs in, then joins', async () => {
   window.history.replaceState(null, '', '/invite#fake-invite-token')
   const joined: Me = {
     user: { id: 2, email: 'alice@example.com', name: 'Alice' },
@@ -92,21 +112,23 @@ test('an invite for an address with an account logs in, then joins', async () =>
           }
         : { body: joined },
     'POST /api/login': { body: { ...joined, workspaces: [joined.workspaces[0]] } },
-    'GET /api/workspaces/7/conversations': { body: { conversations: [] } },
+    'GET /api/workspaces/7/home': { body: emptyHome },
+    'GET /api/workspaces/7/home/available': { body: { apps: [] } },
   })
   render(<App />)
   fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Alice' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
-  await screen.findByRole('heading', { name: 'Log in to join' })
-  expect(screen.getByRole('alert').textContent).toMatch(/log in, then accept/)
+  await screen.findByRole('heading', { name: 'Sign in to join' })
+  expect(screen.getByRole('alert').textContent).toMatch(/sign in, then accept/)
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'alice@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-456' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in and join' }))
-  await screen.findByRole('navigation', { name: 'Sections' })
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in and join' }))
+  const library = await screen.findByRole('link', { name: 'Open Library' })
   expect(sent(calls, 'POST', '/api/login')).toEqual([{ email: 'alice@example.com', password: 'fake-password-456' }])
   expect(sent(calls, 'POST', '/api/invites/accept').at(-1)).toEqual({ token: 'fake-invite-token' })
-  expect(window.location.pathname).toBe('/w/7/conversations')
+  expect(window.location.pathname).toBe('/w/7/home')
+  expect(library.getAttribute('href')).toBe('/w/7/knowledge')
 })
 
 test('signed in, an invite joins the new workspace and goes to it', async () => {
@@ -117,14 +139,16 @@ test('signed in, an invite joins the new workspace and goes to it', async () => 
     'POST /api/invites/accept': {
       body: { ...me, workspaces: [...me.workspaces, { id: 9, name: 'Club', role: 'member' }] },
     },
-    'GET /api/workspaces/9/conversations': { body: { conversations: [] } },
+    'GET /api/workspaces/9/home': { body: emptyHome },
+    'GET /api/workspaces/9/home/available': { body: { apps: [] } },
   })
   render(<App />)
   expect((await screen.findByText('owner@example.com')).tagName).toBe('STRONG')
   fireEvent.click(screen.getByRole('button', { name: 'Join the workspace' }))
-  await screen.findByRole('navigation', { name: 'Sections' })
+  const library = await screen.findByRole('link', { name: 'Open Library' })
   expect(sent(calls, 'POST', '/api/invites/accept')).toEqual([{ token: 'fake-invite-token' }])
-  expect(window.location.pathname).toBe('/w/9/conversations')
+  expect(window.location.pathname).toBe('/w/9/home')
+  expect(library.getAttribute('href')).toBe('/w/9/knowledge')
 })
 
 test('members see only the Settings area, an admin tab of theirs going to its first tab; admins see the workspace admin tabs in their own area', async () => {
@@ -189,7 +213,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['Voice', '/w/1/admin/voice'],
     ['Storage', '/w/1/admin/storage'],
     ['Integrations', '/w/1/admin/integrations'],
-    ['Integration approvals', '/w/1/admin/integration-approvals'],
+    ['App requests', '/w/1/admin/integration-approvals'],
     ['Integration events', '/w/1/admin/integration-events'],
   ])
   await screen.findByText('alice@example.com')

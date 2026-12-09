@@ -10,14 +10,17 @@ export function NoWorkspace({ me, onLogout, onMe }: { me: Me; onLogout: () => vo
   const [creating, setCreating] = useState(false)
   const canCreate = Boolean(me.can_create_workspace && onMe)
   return (
-    <AuthLayout title={t('shell.noWorkspaceTitle')} help={<p>{t('shell.noWorkspace')}</p>}>
+    <AuthLayout
+      title={t('shell.noWorkspaceTitle')}
+      help={<p>{t(canCreate ? 'shell.noWorkspaceCanCreate' : 'shell.noWorkspace', { email: me.user.email })}</p>}
+    >
       <div className="ui-auth-stack">
         {canCreate && (
           <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
-            {t('shell.newWorkspace')}
+            {t('shell.createWorkspace')}
           </Button>
         )}
-        <Button onClick={onLogout}>{t('shell.logOut')}</Button>
+        <Button onClick={onLogout}>{t('shell.signOut')}</Button>
       </div>
       {canCreate && onMe && (
         <NewWorkspaceDialog open={creating} onClose={() => setCreating(false)} user={me.user.id} onMe={onMe} />

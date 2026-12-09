@@ -423,3 +423,21 @@ func TestTheStatusIsLeftOut(t *testing.T) {
 		}
 	}
 }
+
+func TestAttemptReportsDeadlineAndCompletion(t *testing.T) {
+	start := at("2026-03-10T03:15:00Z")
+	s, clock, runner := newTestScheduler(t, start)
+	runner.onBackup = func() {
+		st := readStatus(t, s.DataDir)
+		if !st.ReportedAt.Equal(start) || !st.AttemptDeadline.Equal(start.Add(time.Hour+time.Minute)) {
+			t.Fatalf("attempt report = %+v", st)
+		}
+	}
+	if _, err := s.Attempt(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	st := readStatus(t, s.DataDir)
+	if !st.ReportedAt.Equal(clock.now()) || !st.LastSuccess.Equal(clock.now()) {
+		t.Fatalf("completion report = %+v", st)
+	}
+}

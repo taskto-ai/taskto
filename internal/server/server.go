@@ -266,6 +266,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 
 	if kb != nil {
 		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
+		kb.SetRemovalBatch(publish.RemovalBatch(sqlDB))
 		doccomments.New(sqlDB, spaces, kb).Routes(mux)
 		pins := docpins.New(sqlDB, spaces, kb)
 		kb.SetDocumentIdentity(pins.Identity)
