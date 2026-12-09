@@ -27,6 +27,7 @@ export function ArchivedCards({
           {cards.data && <span className="ui-board-count">{f.number(cards.data.length)}</span>}
         </Heading>
       </div>
+      <p className="ui-board-hint">{t('boards.archivedCardsHelp')}</p>
       {cards.error && (
         <Notice
           tone="danger"
