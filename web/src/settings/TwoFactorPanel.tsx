@@ -5,6 +5,7 @@ import { useLoad } from '../load'
 import { useBeforeLeave } from '../router'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { Checkbox } from '../ui/Checkbox'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
@@ -239,10 +240,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
             </li>
           ))}
         </ul>
-        <label>
-          <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />{' '}
-          {t('settings.twoFactor.stored')}
-        </label>
+        <Checkbox label={t('settings.twoFactor.stored')} checked={saved} onChange={(e) => setSaved(e.target.checked)} />
         <FormActions>
           <CopyButton
             text={codes.join('\n')}
