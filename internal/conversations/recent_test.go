@@ -3,6 +3,7 @@ package conversations
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"testing"
 	"time"
@@ -54,6 +55,27 @@ func TestRecentIsTheViewersOwnNewestFirstWithoutArchived(t *testing.T) {
 	}
 	if got := e.recent(ws, alice, 2); !slices.Equal(got, []int64{newest, middle}) {
 		t.Fatalf("a limit of 2 gave %v", got)
+	}
+}
+
+func TestRecentRouteReturnsThreeOfTheCallersConversations(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	other := e.invite(owner, ws, "reader@example.com")
+	mine := e.seed(ws, other.id, "the reader's", day(6), false)
+	e.seed(e.workspace(owner), owner.id, "other workspace", day(7), false)
+	e.seed(ws, owner.id, "archived", day(5), true)
+	e.seed(ws, owner.id, "old", day(1), false)
+	first := e.seed(ws, owner.id, "first", day(4), false)
+	second := e.seed(ws, owner.id, "second", day(3), false)
+	third := e.seed(ws, owner.id, "third", day(2), false)
+	endpoint := path(ws, "/recent")
+	(&client{e: e}).expect(http.StatusUnauthorized, http.MethodGet, endpoint, nil)
+	for caller, want := range map[*client][]int64{owner: {first, second, third}, other: {mine}} {
+		got := decode[RecentConversations](t, caller.expect(http.StatusOK, http.MethodGet, endpoint, nil))
+		if !slices.Equal(ids(got.Conversations), want) {
+			t.Fatalf("recent for %d = %v, want %v", caller.id, ids(got.Conversations), want)
+		}
 	}
 }
 
