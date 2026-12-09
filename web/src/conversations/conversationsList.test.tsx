@@ -204,7 +204,7 @@ test('a first load of the archived list does not set the baseline, so nothing is
   forgetDrafts()
   claimDrafts(1)
   expect(readState('taskto:seen:1:1')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Show archived conversations' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
   await screen.findByText('Old')
   expect(screen.queryByText('New activity')).toBeNull()
   expect(readState('taskto:seen:1:1')).toBeNull()

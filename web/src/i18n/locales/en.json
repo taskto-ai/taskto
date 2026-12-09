@@ -4468,8 +4468,6 @@
     "intro": "Ask for help with your Library, boards or apps. The agent works with the access you have.",
     "newConversation": "New conversation",
     "pane": {
-      "collapse": "Hide the conversations list",
-      "expand": "Show the conversations list",
       "collapseShort": "Hide list",
       "expandShort": "Show list",
       "resize": "Resize the conversations list"
@@ -4481,7 +4479,6 @@
       "needsYouMany": "Needs you ({count})"
     },
     "archived": "Archived",
-    "showArchivedTitle": "Show archived conversations",
     "new": "New",
     "origin": {
       "app": "App",
@@ -4489,6 +4486,7 @@
     },
     "nothingArchived": "Nothing archived.",
     "nothingShared": "Nobody has shared a conversation with you.",
+    "nothingSharedArchived": "No archived conversations shared with you.",
     "sharedWithMe": "Shared with me",
     "sharedArchived": "Archived · Shared with me",
     "sharedBy": "Shared by {owner}",

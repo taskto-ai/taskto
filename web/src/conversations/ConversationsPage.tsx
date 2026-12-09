@@ -180,14 +180,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
     >
       {showList && pane.collapsed && (
         <section className="ui-chat-list ui-chat-pane-rail" aria-label={t('shell.sections.conversations')}>
-          <Button
-            ref={expand}
-            icon="chevron-end"
-            aria-label={t('conversations.pane.expand')}
-            aria-expanded={false}
-            onClick={() => toggle(false)}
-            size="sm"
-          >
+          <Button ref={expand} icon="chevron-end" aria-expanded={false} onClick={() => toggle(false)} size="sm">
             {t('conversations.pane.expandShort')}
           </Button>
         </section>
@@ -217,7 +210,6 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               className="ui-chat-filter"
               size="sm"
               icon="archive"
-              aria-label={t('conversations.showArchivedTitle')}
               aria-pressed={archived}
               onClick={() => setArchived((a) => !a)}
             >
@@ -230,7 +222,6 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               <Button
                 ref={collapse}
                 icon="chevron-start"
-                aria-label={t('conversations.pane.collapse')}
                 size="sm"
                 variant="ghost"
                 aria-expanded={true}
@@ -257,7 +248,9 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
             </div>
           )}
           {rows?.length === 0 &&
-            (shared ? (
+            (shared && archived ? (
+              <EmptyState title={t('conversations.nothingSharedArchived')} />
+            ) : shared ? (
               <EmptyState title={t('conversations.nothingShared')} />
             ) : archived ? (
               <EmptyState title={t('conversations.nothingArchived')} />
