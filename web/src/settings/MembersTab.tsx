@@ -90,7 +90,7 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
   }
 
   const askRole = async (m: Member, role: Role) => {
-    if (role === m.role) return
+    if (role === m.role || action.busy) return
     const yes = await confirm({
       title: t(role === 'admin' ? 'settings.members.promoteQuestion' : 'settings.members.demoteQuestion', {
         name: m.name,
@@ -147,6 +147,7 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
   const askWithdraw = async (i: Invite) => {
     const yes = await confirm({
       title: t('settings.members.withdrawQuestion', { email: i.email }),
+      body: t('settings.members.withdrawHelp'),
       confirmLabel: t('settings.members.withdrawConfirm'),
       tone: 'danger',
     })
@@ -243,7 +244,8 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
                       className="settings-role"
                       aria-label={t('settings.members.roleOf', { name: m.name })}
                       value={m.role}
-                      disabled={m.id === me || action.busy}
+                      disabled={m.id === me}
+                      aria-busy={action.busy || undefined}
                       aria-describedby={m.id === me ? 'own-role-help' : 'member-role-help'}
                       onChange={(e) => askRole(m, e.target.value as Role)}
                     >

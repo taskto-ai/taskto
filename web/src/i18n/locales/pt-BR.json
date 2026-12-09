@@ -2102,6 +2102,7 @@
       "inviteFor": "o convite para {email}",
       "withdrawQuestion": "Retirar o convite para {email}?",
       "withdrawConfirm": "Sim, retirar",
+      "withdrawHelp": "O link do convite deixa de funcionar imediatamente. Você pode convidar esta pessoa de novo para criar um link novo.",
       "invite": "Convidar",
       "inviteMade": "Envie este link para {email}. Ele só é mostrado agora, funciona uma vez e expira em {date}.",
       "inviteSendEmail": "Enviar o link do convite por e-mail para este endereço",
@@ -2128,10 +2129,10 @@
       "promoteQuestion": "Tornar {name} administrador?",
       "demoteQuestion": "Alterar a função de {name} para membro?",
       "changeRoleConfirm": "Alterar função",
-      "removeHelp": "{name} perderá o acesso a este espaço de trabalho e aos espaços compartilhados dele na próxima requisição. Seu espaço privado será mantido, mas ninguém poderá abri-lo.",
+      "removeHelp": "{name} perderá o acesso a este espaço de trabalho e aos espaços compartilhados dele na próxima requisição. Seu espaço pessoal será mantido, mas ninguém poderá abri-lo.",
       "resetQuestion": "Criar um link para {name} redefinir a senha?",
       "resetQuestionHelp": "O link permite definir uma nova senha. Ao usá-lo, a pessoa sai de todas as sessões. Para criá-lo, você precisa administrar todos os espaços de trabalho dela.",
-      "inviteAgain": "Para obter outro link, retire o convite e convide a pessoa novamente."
+      "inviteAgain": "Para obter outro link, retire o convite, o que faz o link antigo parar de funcionar, e convide a pessoa novamente."
     },
     "profile": {
       "title": "Seu nome",
@@ -2194,6 +2195,7 @@
       "archiveConfirm": "Sim, arquivar",
       "members": "Pessoas neste espaço",
       "nobody": "Ninguém: adicione alguém abaixo.",
+      "removeMember": "Remover",
       "spaceMembers": "Membros do espaço",
       "requests": "Solicitações de acesso",
       "reviewRequest": "Escolher função",

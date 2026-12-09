@@ -301,9 +301,10 @@ test('admins invite, change roles, remove members and withdraw invites', async (
   expect(screen.queryByRole('button', { name: 'More actions for Owner' })).toBeNull()
 
   fireEvent.change(screen.getByLabelText('Role of Alice'), { target: { value: 'admin' } })
+  await answer('Change role')
   await waitFor(() => expect(sent(calls, 'PATCH', '/api/workspaces/1/members/2')).toEqual([{ role: 'admin' }]))
 
-  chooseFromMenu('More actions for Bob', 'Remove')
+  chooseFromMenu('More actions for Bob', 'Remove from workspace')
   expect(sent(calls, 'DELETE', '/api/workspaces/1/members/3')).toEqual([])
   expect(within(await screen.findByRole('alertdialog')).getByText('Remove Bob from the workspace?')).toBeTruthy()
   await answer('Yes, remove')
@@ -334,7 +335,8 @@ test('admins make a password reset link for a member, shown once, never for them
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByText('alice@example.com')
   expect(screen.queryByRole('button', { name: 'More actions for Owner' })).toBeNull()
-  chooseFromMenu('More actions for Alice', 'Reset link')
+  chooseFromMenu('More actions for Alice', 'Create password reset link')
+  await answer('Create password reset link')
   const link = (await screen.findByLabelText('Password reset link')) as HTMLInputElement
   expect(link.value).toBe(`${window.location.origin}/reset-password#fake-reset-token`)
   expect(sent(calls, 'POST', '/api/workspaces/1/members/2/password-reset')).toEqual([null])
@@ -351,8 +353,8 @@ test('with password login off, a member has no reset link action', async () => {
   await screen.findByText('alice@example.com')
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Password reset link for Alice' })).toBeNull())
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Alice' }))
-  expect(screen.queryByRole('menuitem', { name: 'Reset link' })).toBeNull()
-  expect(screen.getByRole('menuitem', { name: 'Remove' })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: 'Create password reset link' })).toBeNull()
+  expect(screen.getByRole('menuitem', { name: 'Remove from workspace' })).toBeTruthy()
 })
 
 test('no reset link action until password login is confirmed, nor when the check fails', async () => {
@@ -368,12 +370,12 @@ test('no reset link action until password login is confirmed, nor when the check
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByText('alice@example.com')
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Alice' }))
-  expect(screen.queryByRole('menuitem', { name: 'Reset link' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Create password reset link' })).toBeNull()
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
   await act(async () => reply({ status: 503, body: { error: 'down' } }))
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Alice' }))
-  expect(screen.queryByRole('menuitem', { name: 'Reset link' })).toBeNull()
-  expect(screen.getByRole('menuitem', { name: 'Remove' })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: 'Create password reset link' })).toBeNull()
+  expect(screen.getByRole('menuitem', { name: 'Remove from workspace' })).toBeTruthy()
 })
 
 test("an admin's refused reset link says why", async () => {
@@ -387,7 +389,8 @@ test("an admin's refused reset link says why", async () => {
   })
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByText('bob@example.com')
-  chooseFromMenu('More actions for Bob', 'Reset link')
+  chooseFromMenu('More actions for Bob', 'Create password reset link')
+  await answer('Create password reset link')
   expect((await screen.findByRole('alert')).textContent).toContain("workspace you don't administer")
   expect(screen.queryByLabelText('Password reset link')).toBeNull()
 })
@@ -480,7 +483,8 @@ test('the password tab, a reset link and the reset screen follow the language', 
 
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByText('alice@example.com')
-  chooseFromMenu('Mais ações para Alice', 'Link de redefinição')
+  chooseFromMenu('Mais ações para Alice', 'Criar link para redefinir senha')
+  await answer('Criar link para redefinir senha')
   const notice = await screen.findByText(/Envie este link para/)
   expect(notice.querySelector('strong')?.textContent).toBe('Alice')
   expect(notice.textContent).toContain('(alice@example.com)')
@@ -1279,7 +1283,7 @@ test("a member's actions are reached by keyboard, and Escape leaves the question
   await screen.findByText('bob@example.com')
   const more = screen.getByRole('button', { name: 'More actions for Bob' })
   fireEvent.keyDown(more, { key: 'ArrowUp' })
-  const remove = await screen.findByRole('menuitem', { name: 'Remove' })
+  const remove = await screen.findByRole('menuitem', { name: 'Remove from workspace' })
   await waitFor(() => expect(document.activeElement).toBe(remove))
   fireEvent.click(remove)
   const ask = await screen.findByRole('alertdialog', { name: 'Remove Bob from the workspace?' })
