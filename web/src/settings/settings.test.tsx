@@ -627,7 +627,7 @@ test('creates a personal provider account from the OpenCode Go preset', async ()
   fireEvent.click(within(own).getByRole('button', { name: 'Add an account' }))
   const form = within(screen.getByRole('dialog', { name: 'New account' }))
   fireEvent.click(form.getByRole('button', { name: 'Use OpenCode Go' }))
-  expect((form.getByLabelText('Base URL') as HTMLInputElement).value).toBe(gateway)
+  expect((form.getByLabelText('Address of the AI service') as HTMLInputElement).value).toBe(gateway)
   expect((form.getByLabelText('Models') as HTMLTextAreaElement).value).toBe('glm-5.3-flash')
   fireEvent.change(form.getByLabelText('Models'), { target: { value: 'custom-model' } })
   fireEvent.change(form.getByLabelText('API key'), { target: { value: 'fixture-go-key' } })
@@ -636,7 +636,7 @@ test('creates a personal provider account from the OpenCode Go preset', async ()
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(sent(calls, 'POST', '/api/me/providers')).toEqual([
     {
-      name: 'opencode-go',
+      name: expect.stringMatching(/^s-[a-f0-9]{32}$/),
       display_name: 'OpenCode Go',
       base_url: gateway,
       models: [{ id: 'custom-model' }],
@@ -651,13 +651,19 @@ test('members read the workspace accounts; everyone adds, edits, tests and remov
     'GET /api/workspaces/1/providers': { body: { providers: [account({})] } },
     'GET /api/me/providers': () => ({ body: { providers: mine } }),
     'POST /api/me/providers': (call) => {
-      const b = call.body as { name: string; base_url: string; api_key?: string; models: { id: string }[] }
+      const b = call.body as {
+        name: string
+        display_name: string
+        base_url: string
+        api_key?: string
+        models: { id: string }[]
+      }
       const made = account({
         id: 9,
         scope: 'user',
         provider: `u1-${b.name}`,
         name: b.name,
-        display_name: b.name,
+        display_name: b.display_name,
         base_url: b.base_url,
         api_key: b.api_key ? 'set' : 'not set',
         models: b.models,
@@ -687,15 +693,17 @@ test('members read the workspace accounts; everyone adds, edits, tests and remov
   fireEvent.click(within(own).getByRole('button', { name: 'Add an account' }))
   const form = screen.getByRole('dialog', { name: 'New account' })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'home' } })
-  fireEvent.change(within(form).getByLabelText('Base URL'), { target: { value: 'http://localhost:11434/v1' } })
+  fireEvent.change(within(form).getByLabelText('Address of the AI service'), {
+    target: { value: 'http://localhost:11434/v1' },
+  })
   fireEvent.change(within(form).getByLabelText('API key'), { target: { value: 'fake-key-not-real-123' } })
   fireEvent.change(within(form).getByLabelText('Models'), { target: { value: 'chat-model\n\n other-model \n' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Add' }))
   await within(own).findByText('home')
   expect(sent(calls, 'POST', '/api/me/providers')).toEqual([
     {
-      name: 'home',
-      display_name: '',
+      name: expect.stringMatching(/^s-[a-f0-9]{32}$/),
+      display_name: 'home',
       base_url: 'http://localhost:11434/v1',
       api_key: 'fake-key-not-real-123',
       models: [{ id: 'chat-model' }, { id: 'other-model' }],
@@ -705,7 +713,7 @@ test('members read the workspace accounts; everyone adds, edits, tests and remov
 
   fireEvent.click(within(own).getByRole('button', { name: 'Test home' }))
   expect((await within(own).findByRole('status')).textContent).toBe(
-    "The endpoint answered. It didn't list: other-model.",
+    "The service answered. It didn't list: other-model.",
   )
 
   chooseFromMenu('More actions for home', 'Edit')
@@ -744,7 +752,7 @@ test('editing a workspace account keeps its models settings, and a failed test s
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="providers" />)
   const shared = await screen.findByRole('region', { name: "This workspace's accounts" })
   fireEvent.click(await within(shared).findByRole('button', { name: 'Test Team gateway' }))
-  expect((await within(shared).findByRole('alert')).textContent).toBe('The endpoint answered 401: check the API key.')
+  expect((await within(shared).findByRole('alert')).textContent).toBe('The AI service answered 401: check the API key.')
 
   chooseFromMenu('More actions for Team gateway', 'Edit')
   const edit = screen.getByRole('dialog', { name: 'Edit Team gateway' })
