@@ -262,8 +262,9 @@ export function AuditTab({ workspace }: { workspace: number }) {
           open={typeof window === 'undefined' || !window.matchMedia?.('(max-width: 600px)').matches}
         >
           <summary>
-            {t('settings.audit.filters.title')}
-            {activeFilters > 0 && ` (${activeFilters})`}
+            {activeFilters > 0
+              ? t('settings.audit.filters.titleActive', { count: activeFilters })
+              : t('settings.audit.filters.title')}
           </summary>
           <form
             className="settings-form"

@@ -115,6 +115,14 @@ test('details reuse only the resolved target and keep deleted users anonymous', 
             details: { user_id: 3 },
           }),
           entry({ id: 3, target_type: 'space', target_id: 7, details: { user_id: 2 } }),
+          entry({
+            id: 4,
+            action: 'integration_connection_created',
+            target_type: 'integration',
+            target_id: 5,
+            target_name: 'Stripe',
+            details: { integration_id: 5 },
+          }),
         ],
       },
     },
@@ -128,8 +136,15 @@ test('details reuse only the resolved target and keep deleted users anonymous', 
     within(rows[1]).getAllByText('Member')[0].compareDocumentPosition(within(rows[1]).getByText('Role')) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
-  expect(within(rows[2]).getAllByText('Deleted user').length).toBeGreaterThan(0)
-  expect(within(rows[3]).getByText('2')).toBeTruthy()
+  const details = (row: HTMLElement) => {
+    const list = row.querySelector('dl.settings-audit-details')
+    if (!list) throw new Error('no details list')
+    return within(list as HTMLElement)
+  }
+  expect(details(rows[2]).getByText('Deleted user')).toBeTruthy()
+  expect(details(rows[3]).getByText('2')).toBeTruthy()
+  expect(details(rows[4]).getByText('Stripe')).toBeTruthy()
+  expect(details(rows[4]).getByText('Integration')).toBeTruthy()
 })
 
 test.each([
