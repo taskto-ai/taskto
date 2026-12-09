@@ -1976,6 +1976,7 @@
       "offBadge": "Off",
       "turnOffQuestion": "Turn off two-factor login?",
       "download": "Download as a text file",
+      "downloadName": "recovery-codes.txt",
       "stored": "I have stored these codes",
       "leaveTitle": "Leave without saving your recovery codes?",
       "leaveBody": "These codes cannot be shown again. You can make new ones with your password and an authenticator code.",

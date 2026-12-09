@@ -200,17 +200,20 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   const t = useT()
   const [saved, setSaved] = useState(false)
   const [dialog, confirm] = useConfirm()
-  useBeforeLeave((go) => {
-    if (saved) return go()
-    void confirm({
-      title: t('settings.twoFactor.leaveTitle'),
-      body: t('settings.twoFactor.leaveBody'),
-      confirmLabel: t('settings.twoFactor.leaveConfirm'),
-      tone: 'danger',
-    }).then((yes) => {
-      if (yes) go()
-    })
-  })
+  useBeforeLeave(
+    saved
+      ? null
+      : (go) => {
+          void confirm({
+            title: t('settings.twoFactor.leaveTitle'),
+            body: t('settings.twoFactor.leaveBody'),
+            confirmLabel: t('settings.twoFactor.leaveConfirm'),
+            tone: 'danger',
+          }).then((yes) => {
+            if (yes) go()
+          })
+        },
+  )
   useEffect(() => {
     if (saved) return
     const unload = (e: BeforeUnloadEvent) => {
@@ -221,13 +224,18 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
     return () => window.removeEventListener('beforeunload', unload)
   }, [saved])
   const download = () => {
-    const url = URL.createObjectURL(new Blob([codes.join('\n') + '\n'], { type: 'text/plain' }))
+    const url = URL.createObjectURL(new Blob([codes.join('\n'), '\n'], { type: 'text/plain' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = 'recovery-codes.txt'
-    link.click()
-    URL.revokeObjectURL(url)
-    setSaved(true)
+    link.download = t('settings.twoFactor.downloadName')
+    document.body.append(link)
+    try {
+      link.click()
+      setSaved(true)
+    } finally {
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    }
   }
   return (
     <Notice tone="warning" title={t('settings.twoFactor.codesTitle')}>

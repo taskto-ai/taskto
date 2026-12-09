@@ -37,6 +37,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -135,8 +136,30 @@ test('with it on: new recovery codes and turning it off take the password and a 
   expect(sent(calls, 'POST', '/api/me/two-factor/recovery-codes')).toEqual([
     { password: 'fake-password-123', code: '654321' },
   ])
-  fireEvent.click(screen.getByLabelText('I have stored these codes'))
-  fireEvent.click(screen.getByRole('button', { name: 'I saved them' }))
+  const revoke = vi.fn()
+  const create = vi.fn(() => 'blob:recovery-codes-test')
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = create
+      static revokeObjectURL = revoke
+    },
+  )
+  const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    expect(this.isConnected).toBe(true)
+    expect(this.download).toBe('recovery-codes.txt')
+    expect(this.href).toBe('blob:recovery-codes-test')
+    expect(revoke).not.toHaveBeenCalled()
+  })
+  const done = screen.getByRole<HTMLButtonElement>('button', { name: 'I saved them' })
+  expect(done.disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Download as a text file' }))
+  expect(clicked).toHaveBeenCalledOnce()
+  expect(create).toHaveBeenCalledWith(expect.any(Blob))
+  expect(done.disabled).toBe(false)
+  await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:recovery-codes-test'))
+  clicked.mockRestore()
+  fireEvent.click(done)
   await screen.findByText('Two-factor login is on.')
 
   fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'fake-password-123' } })

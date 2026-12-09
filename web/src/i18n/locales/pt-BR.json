@@ -1990,6 +1990,7 @@
       "offBadge": "Desligado",
       "turnOffQuestion": "Desligar o login em duas etapas?",
       "download": "Baixar arquivo de texto",
+      "downloadName": "codigos-de-recuperacao.txt",
       "stored": "Guardei estes códigos",
       "leaveTitle": "Sair sem guardar os códigos de recuperação?",
       "leaveBody": "Estes códigos não poderão ser exibidos novamente. Você pode gerar novos com sua senha e um código do autenticador.",
