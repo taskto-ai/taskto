@@ -18,7 +18,7 @@ export function ConfirmDelete({
 }: {
   url: string
   doc: Doc
-  onDeleted: () => void
+  onDeleted: (change: Change) => void
   onReload: () => void
   onCancel: () => void
 }) {
@@ -29,8 +29,8 @@ export function ConfirmDelete({
     setBusy(true)
     setError(null)
     try {
-      await api<Change>(url, { method: 'DELETE', body: { base_version: doc.version } })
-      onDeleted()
+      const change = await api<Change>(url, { method: 'DELETE', body: { base_version: doc.version } })
+      onDeleted(change)
     } catch (err) {
       setError(err)
       setBusy(false)
@@ -70,18 +70,22 @@ export function Deleted({
   base,
   path,
   versioned,
+  deletionCommit,
   canWrite,
   admin,
   onRestored,
   onChanged,
+  onRemoved,
 }: {
   base: string
   path: string
   versioned: boolean
+  deletionCommit?: string
   canWrite: boolean
   admin: boolean
   onRestored: (path: string) => void
   onChanged: () => void
+  onRemoved: () => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -102,6 +106,9 @@ export function Deleted({
             page ? `${history}?before=${encodeURIComponent(page)}` : history,
           ),
         )
+        if (first && deletionCommit && res.commits[0]?.commit !== deletionCommit) {
+          throw new Error(t('knowledge.deleted.changed', { path }))
+        }
         if (first && res.commits[0] && res.commits[0].change !== 'delete') {
           onChanged()
           if (mounted.current) onRestored(path)
@@ -160,6 +167,7 @@ export function Deleted({
             setRemoving(false)
             setRemoved(res)
             onChanged()
+            onRemoved()
           }}
           onReload={onChanged}
           onCancel={() => setRemoving(false)}

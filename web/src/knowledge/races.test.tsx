@@ -3,12 +3,14 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { navigate } from '../router'
+import { beginSession, endSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { type Guard, useGuard } from './guard'
 import { KnowledgePage } from './KnowledgePage'
 
 afterEach(() => {
   cleanup()
+  endSession()
   vi.unstubAllGlobals()
   window.history.pushState(null, '', '/')
 })
@@ -878,4 +880,82 @@ test('a discard leaves the draft the editor’s until it is gone: the move it le
   const after = vi.fn()
   call((g) => g.ask(after))
   expect(after).toHaveBeenCalledOnce()
+})
+
+test('a returned reminder refuses a reused path or changed deletion history', async () => {
+  beginSession(12)
+  const calls = kb({
+    [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } },
+    [`GET ${S}/history/notes/plan.md`]: {
+      body: { commits: [commit('new', 'create', { version: V2 }), commit('c3', 'delete')] },
+    },
+  })
+  render(<KnowledgePage workspace={1} />)
+  await confirmDelete(await open())
+  await screen.findByText(/Deleted notes\/plan\.md/)
+  cleanup()
+  render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+  await screen.findByText(/history of notes\/plan\.md has changed/)
+  expect(made(calls, 'POST')).toBe(false)
+})
+
+test('a reminder is scoped to the account and space, and a viewer cannot restore', async () => {
+  beginSession(12)
+  let access = 'write'
+  const calls = kb({
+    'GET /api/workspaces/1/spaces': () => ({ body: { spaces: [{ ...space(3, 'Team'), access }, space(4, 'Other')] } }),
+    [`GET ${S4}/docs`]: { body: { docs: [] } },
+    [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } },
+  })
+  render(<KnowledgePage workspace={1} />)
+  await confirmDelete(await open())
+  await screen.findByText(/Deleted notes\/plan\.md/)
+  fireEvent.change(screen.getByLabelText('Space'), { target: { value: '4' } })
+  await waitFor(() => expect(screen.queryByText(/Deleted notes\/plan\.md/)).toBeNull())
+  fireEvent.change(screen.getByLabelText('Space'), { target: { value: '3' } })
+  await screen.findByRole('button', { name: 'Restore' })
+  cleanup()
+  access = 'read'
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByText(/Deleted notes\/plan\.md/)
+  expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull()
+  cleanup()
+  beginSession(13)
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByRole('list', { name: 'Documents' })
+  expect(screen.queryByText(/Deleted notes\/plan\.md/)).toBeNull()
+  expect(made(calls, 'POST')).toBe(false)
+})
+
+test('a restore refused after access is removed never opens the document', async () => {
+  beginSession(12)
+  const calls = kb({
+    [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } },
+    [`GET ${S}/history/notes/plan.md`]: { status: 403, body: { error: 'Forbidden' } },
+  })
+  render(<KnowledgePage workspace={1} />)
+  await confirmDelete(await open())
+  await screen.findByText(/Deleted notes\/plan\.md/)
+  cleanup()
+  render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+  await screen.findByText(/Forbidden/)
+  expect(made(calls, 'POST')).toBe(false)
+  expect(screen.queryByRole('article', { name: 'notes/plan.md' })).toBeNull()
+})
+
+test('a reminder from another workspace is never shown', async () => {
+  beginSession(12)
+  kb({
+    [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } },
+    'GET /api/workspaces/2/spaces': { body: { spaces: [] } },
+  })
+  const view = render(<KnowledgePage workspace={1} />)
+  await confirmDelete(await open())
+  await screen.findByText(/Deleted notes\/plan\.md/)
+  view.unmount()
+  render(<KnowledgePage workspace={2} />)
+  await screen.findByText('You have no spaces in this workspace.')
+  expect(screen.queryByText(/Deleted notes\/plan\.md/)).toBeNull()
 })

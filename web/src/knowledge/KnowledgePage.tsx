@@ -12,6 +12,7 @@ import {
   usePlaceTitle,
 } from '../router'
 import { SearchBox, type SearchQuery, SearchResults } from '../search/Search'
+import { onSessionChange, sessionUser } from '../session'
 import { spaceLabel, useSpaces } from '../spaces'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -33,6 +34,15 @@ import { NewDoc } from './NewDoc'
 import { SpaceLanding } from './SpaceLanding'
 import { Upload } from './Upload'
 import './knowledge.css'
+
+type Deletion = { base: string; path: string; versioned: boolean; commit?: string; returned?: boolean }
+const reminders = new Map<string, Deletion>()
+onSessionChange(() => reminders.clear())
+
+function returnedReminder(key: string | null): Deletion | null {
+  const entry = key ? reminders.get(key) : undefined
+  return entry ? { ...entry, returned: true } : null
+}
 
 export function KnowledgePage({
   workspace,
@@ -62,7 +72,18 @@ export function KnowledgePage({
   const [resultsInFront, setResultsInFront] = useState(false)
   const showResults = !!query && (!open || resultsInFront)
   const [adding, setAdding] = useState<'new' | 'upload' | null>(null)
-  const [deleted, setDeleted] = useState<{ base: string; path: string; versioned: boolean } | null>(null)
+  const [deleted, setDeleted] = useState<Deletion | null>(null)
+  const reminderKey = base && sessionUser() !== null ? `${sessionUser()}:${base}` : null
+  useLayoutEffect(() => {
+    setDeleted(returnedReminder(reminderKey))
+  }, [reminderKey])
+  const remember = (entry: Deletion | null) => {
+    if (reminderKey) {
+      if (entry?.versioned && entry.commit) reminders.set(reminderKey, entry)
+      else reminders.delete(reminderKey)
+    }
+    setDeleted(entry)
+  }
   const [editing, setEditing] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const canWrite = space?.access === 'write'
@@ -196,11 +217,18 @@ export function KnowledgePage({
         base={deleted.base}
         path={deleted.path}
         versioned={deleted.versioned}
+        deletionCommit={deleted.commit}
         canWrite={canWrite}
-        admin={admin}
+        admin={admin && !deleted.returned}
         onChanged={() => listChanged(deleted.base)}
+        onRemoved={() => {
+          if (reminderKey) reminders.delete(reminderKey)
+        }}
         onRestored={(path) => {
-          if (now.current.base === deleted.base) finished(path)
+          if (now.current.base === deleted.base) {
+            remember(null)
+            finished(path)
+          }
         }}
       />
     </div>
@@ -245,7 +273,6 @@ export function KnowledgePage({
                       setOpen(null)
                       setBrowsing(false)
                       setAdding(null)
-                      setDeleted(null)
                       choose(id)
                       navigate(routePath({ workspace, section: 'knowledge', item: String(id) }))
                     })
@@ -384,11 +411,12 @@ export function KnowledgePage({
                       if (filesFolder !== null) return navigate(filesFolderPath(workspace, filesFolder))
                       backFrom.current = open.path
                       setOpen(null)
+                      setDeleted(returnedReminder(reminderKey))
                       navigate(listRoute)
                     }}
                     onOpen={(path) => show(path)}
                     onChanged={docs.reload}
-                    onDeleted={(doc) => {
+                    onDeleted={(doc, change) => {
                       if (now.current.base !== base) return
                       docs.reload()
                       if (now.current.path === doc.path) {
@@ -399,7 +427,7 @@ export function KnowledgePage({
                           }
                         }, 'deleted')
                       }
-                      setDeleted({ base, path: doc.path, versioned: doc.versioned !== false })
+                      remember({ base, path: doc.path, versioned: doc.versioned !== false, commit: change.commit })
                     }}
                   />
                 ) : landing && base && space ? (
