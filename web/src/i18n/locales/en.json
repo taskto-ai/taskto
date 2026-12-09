@@ -880,7 +880,6 @@
     "dataSources": {
       "title": "Data this app reads",
       "intro": "This app reads these values, and always the viewer’s own. An admin has to approve exactly what is listed before it can be published, and changing any of it needs a new approval. To change what it reads, ask the agent in the conversation.",
-      "slotNamed": "Data “{slot}”",
       "reads": "Reads {what}, and can show {values}.",
       "unavailable": "Not available",
       "waiting": "A workspace admin can review this request in Workspace admin → App requests. Publishing waits for their answer.",
@@ -947,7 +946,6 @@
     "integrations": {
       "title": "Outside services",
       "intro": "This app asks these outside services for something. An admin has to approve exactly what is listed before it can be published, and changing any of it needs a new approval. To change what it asks, ask the agent in the conversation.",
-      "slotNamed": "Service “{slot}”",
       "status": {
         "none": "Not asked for yet",
         "requested": "Waiting for an admin",
@@ -3453,7 +3451,6 @@
       "dataSources": {
         "intro": "Apps ask here to read data such as a person’s storage use. You see what an app reads in plain words, who asked and where, and never the app or its records. Whoever opens the app only ever sees their own values.",
         "dialogDetail": "{kind} in {space}. Asked by {who}, {when}.",
-        "hash": "Approves exactly this contract: {hash}",
         "revokeBody": "The app stops showing these values at once. It can’t be published, or rolled back to, with this contract until it is approved again."
       }
     },

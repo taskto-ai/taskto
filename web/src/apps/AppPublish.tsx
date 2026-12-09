@@ -550,6 +550,8 @@ export function PublishPanel({
           space={space}
           slots={toApprove}
           sources={sourcesToApprove}
+          allSlots={slots.data?.slots ?? []}
+          allSources={sources.data?.slots ?? []}
           onClose={() => {
             if (busy) return
             setApproving(null)

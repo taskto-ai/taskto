@@ -171,7 +171,9 @@ export function ApproveAndPublishDialog({
   base,
   space,
   slots,
-  sources = [],
+  sources,
+  allSlots,
+  allSources,
   onClose,
   onApproval,
   onApproved,
@@ -182,7 +184,9 @@ export function ApproveAndPublishDialog({
   base: string
   space: Space
   slots: SlotStatus[]
-  sources?: DataSourceSlotStatus[]
+  sources: DataSourceSlotStatus[]
+  allSlots: SlotStatus[]
+  allSources: DataSourceSlotStatus[]
   onClose: () => void
   onApproval: (slot: string) => void
   onApproved: (done: string[]) => Promise<string | null>
@@ -196,12 +200,10 @@ export function ApproveAndPublishDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string[]>([])
-  const requestNames = useRef(
-    new Map([
-      ...sources.map((item) => [item.slot, requestName(t, item, sources, true)] as const),
-      ...slots.map((item) => [item.slot, requestName(t, item, slots, false)] as const),
-    ]),
-  )
+  const requestNames = new Map([
+    ...allSources.map((item) => [item.slot, requestName(t, item, allSources, true)] as const),
+    ...allSlots.map((item) => [item.slot, requestName(t, item, allSlots, false)] as const),
+  ])
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -301,17 +303,17 @@ export function ApproveAndPublishDialog({
         {list.error && <Notice tone="danger">{list.error}</Notice>}
         {nothingLeft && !busy && <Notice tone="neutral">{t('apps.integrations.approve.nothingLeft')}</Notice>}
         {sources.map((s) => (
-          <section key={s.slot} className="apps-slot" aria-label={requestName(t, s, sources, true)}>
+          <section key={s.slot} className="apps-slot" aria-label={requestName(t, s, allSources, true)}>
             <Heading level={3} size="subsection">
-              {requestName(t, s, sources, true)}
+              {requestName(t, s, allSources, true)}
             </Heading>
             <DataSourceSummary contract={s.contract} />
           </section>
         ))}
         {slots.map((s) => (
-          <section key={s.slot} className="apps-slot" aria-label={requestName(t, s, slots, false)}>
+          <section key={s.slot} className="apps-slot" aria-label={requestName(t, s, allSlots, false)}>
             <Heading level={3} size="subsection">
-              {requestName(t, s, slots, false)}
+              {requestName(t, s, allSlots, false)}
             </Heading>
             <ContractSummary contract={s.contract} />
             <Field label={t('apps.integrations.approve.connect')} required>
@@ -354,7 +356,7 @@ export function ApproveAndPublishDialog({
         {error && done.length > 0 && (
           <Notice tone="warning">
             {t('apps.integrations.approve.kept', {
-              slots: f.list(done.map((slot) => requestNames.current.get(slot) ?? slot)),
+              slots: f.list(done.map((slot) => requestNames.get(slot) ?? slot)),
             })}
           </Notice>
         )}

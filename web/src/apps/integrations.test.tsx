@@ -370,6 +370,16 @@ test('an admin who may not publish the app is offered no approve and publish', a
 const approvedShop = { id: 7, name: 'shop', display_name: 'Shop', usable: true }
 const billing = () => slot({ slot: 'billing', contract_hash: 'b'.repeat(64) })
 
+test('the publishing notice distinguishes two requests for the same service kind', async () => {
+  fakeFetch({ 'GET /api/x/integrations': status(slot(), billing()) })
+  panel(appOf())
+  expect(
+    await screen.findByText(
+      'Publishing waits for an admin to approve what this app asks of Payments (1 of 2) and Payments (2 of 2).',
+    ),
+  ).toBeTruthy()
+})
+
 async function openApproveAndPublish() {
   fireEvent.click(await screen.findByRole('button', { name: 'Approve and publish…' }))
   const dialog = await screen.findByRole('dialog', { name: 'Approve and publish' })
@@ -666,12 +676,17 @@ test('when a later slot is refused, the dialog says the earlier approvals went t
     'POST /api/x/publish': { body: { id: 9, live: { number: 1 } } },
   })
   panel(appOf(), team, true)
+  expect(await screen.findByRole('region', { name: 'Payments (1 of 2)' })).toBeTruthy()
+  expect(screen.getByRole('region', { name: 'Payments (2 of 2)' })).toBeTruthy()
   const { dialog, confirm } = await openApproveAndPublish()
+  expect(within(dialog).getByRole('region', { name: 'Payments (1 of 2)' })).toBeTruthy()
+  expect(within(dialog).getByRole('region', { name: 'Payments (2 of 2)' })).toBeTruthy()
   fireEvent.click(confirm)
   expect(await within(dialog).findByText('This integration is switched off.')).toBeTruthy()
-  expect(within(dialog).getByText(/These approvals went through and stay active: Payments/)).toBeTruthy()
+  expect(within(dialog).getByText(/These approvals went through and stay active: Payments \(1 of 2\)/)).toBeTruthy()
   expect(sent(calls, 'POST', '/api/x/publish')).toEqual([])
-  expect(await within(dialog).findByRole('region', { name: 'Payments' })).toBeTruthy()
+  await waitFor(() => expect(within(dialog).queryByRole('region', { name: 'Payments (1 of 2)' })).toBeNull())
+  expect(within(dialog).getByRole('region', { name: 'Payments (2 of 2)' })).toBeTruthy()
   const again = within(dialog).getByRole('button', { name: 'Approve and publish' }) as HTMLButtonElement
   await waitFor(() => expect(again.disabled).toBe(false))
   fireEvent.click(again)
