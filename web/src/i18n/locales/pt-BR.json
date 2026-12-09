@@ -2281,6 +2281,11 @@
           "late": "Uma noite ficou sem backup: nenhum backup deu certo desde que um era esperado. Veja o erro abaixo, e o host de backup."
         },
         "running": "Um backup está rodando desde {time}.",
+        "awaiting": "A última tentativa começou em {time}. Ainda não foi informado um resultado.",
+        "noResult": "A última tentativa começou em {time}. Nenhum resultado foi informado.",
+        "reported": "Relatório de backup: {time} ({age}).",
+        "reportUnknown": "A idade deste relatório de backup é desconhecida.",
+        "refresh": "Verificar o estado do backup novamente",
         "lastSuccess": "Último backup bem-sucedido",
         "never": "Nunca",
         "snapshot": "Snapshot",
@@ -2313,6 +2318,8 @@
           "reconnecting": "O servidor não está respondendo (ele reinicia durante uma atualização). Tentando de novo…",
           "gaveUp": "O host não iniciou a atualização. Confira se a unidade de caminho está ligada (systemctl status taskto-update-request.path) e veja o diário dele (journalctl -u taskto-update-request).",
           "outcome": "A atualização que você pediu: {result}.",
+          "lastOutcome": "Última atualização solicitada: {result}, {time}.",
+          "unknownDate": "data desconhecida",
           "hint": "Depois de resolver isso, para instalar mesmo assim execute {command} no host.",
           "unavailable": {
             "not_configured": "Este servidor não está configurado para receber um pedido de atualização (não tem diretório de pedidos). O guia de instalação (docs/install.md, Atualizar agora) explica como.",
@@ -2325,6 +2332,7 @@
         "noStatus": "O atualizador ainda não informou nada. Ele informa depois de cada execução, que é toda noite no host; até rodar uma vez, não há o que mostrar.",
         "health": {
           "ok": "As atualizações estão funcionando.",
+          "reported": "O atualizador enviou um relatório; ainda não há uma verificação de atualização bem-sucedida registrada.",
           "hold": "As atualizações estão em espera: nenhuma execução automática instala algo até o arquivo de espera ser removido no host.",
           "off": "As atualizações automáticas estão desligadas neste servidor (o canal é off).",
           "stale": "O atualizador não informa nada há dias. Veja o timer dele no host (systemctl status taskto-update.timer).",
@@ -2401,6 +2409,7 @@
         },
         "badge": {
           "ok": "Funcionando",
+          "reported": "Estado informado",
           "hold": "Em espera",
           "off": "Desligado",
           "stale": "Sem notícias",
@@ -2416,7 +2425,7 @@
           "compare": "O que mudou",
           "needsPerson": "Precisa de uma pessoa",
           "manual": "Ela precisa de passos manuais, então nem a execução noturna nem Atualizar agora a instalam: leia as notas, faça o que elas dizem no host e depois execute {command} lá.",
-          "upToDate": "Atualizado: nada mais novo neste canal.",
+          "upToDate": "Nenhuma atualização encontrada na última verificação, em {time}.",
           "looked": "Última busca por atualizações"
         }
       },
