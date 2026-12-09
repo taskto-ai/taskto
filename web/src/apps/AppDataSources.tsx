@@ -10,6 +10,7 @@ import { Notice } from '../ui/Notice'
 import { ApprovalBadge } from './AppIntegrations'
 import { DataSourceSummary } from './DataSourceSummary'
 import { requestApproval } from './dataSourceApproval'
+import { requestName } from './requestNames'
 import './Integrations.css'
 
 export function useDataSources(base: string, app: App) {
@@ -80,10 +81,10 @@ export function DataSourcesSection({
     <div className="apps-slots">
       <p>{t('apps.dataSources.intro')}</p>
       {slots.slots.map((s) => (
-        <section key={s.slot} className="apps-slot" aria-label={t('apps.dataSources.slotNamed', { slot: s.slot })}>
+        <section key={s.slot} className="apps-slot" aria-label={requestName(t, s, slots.slots, true)}>
           <div className="apps-slot-head">
             <Heading level={4} size="subsection">
-              {t('apps.dataSources.slotNamed', { slot: s.slot })}
+              {requestName(t, s, slots.slots, true)}
             </Heading>
             <ApprovalBadge status={s.status} />
           </div>

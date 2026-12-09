@@ -218,7 +218,7 @@ export const SETTINGS_HEADINGS = {
   'admin/voice': 'Voice',
   'admin/storage': 'Storage',
   'admin/integrations': 'Integrations',
-  'admin/integration-approvals': 'Integration approvals',
+  'admin/integration-approvals': 'App requests',
   'admin/integration-events': 'Integration events',
   'server/status': 'Updates and backups',
   'server/email': 'Email and address',
@@ -501,6 +501,37 @@ export const SCREENS = [
     show: (s) => s.go(s.path('inbox')),
     ready: (s) => [heading(s, 'Notifications'), text(s, INBOX_CARD)],
   },
+  ...['en', 'pt-BR'].flatMap((locale) =>
+    ['services', 'sources'].map((queue) => ({
+      name: `app-requests-${queue}-${locale.toLowerCase()}`,
+      phase: 'seeded',
+      locale,
+      show: async (s) => {
+        await s.go(s.path('admin', 'integration-approvals'))
+        const choice =
+          queue === 'sources'
+            ? locale === 'en'
+              ? 'Data sources'
+              : 'Fontes de dados'
+            : locale === 'en'
+              ? 'Outside services'
+              : 'Serviços externos'
+        await s.page.getByRole('radio', { name: choice }).click()
+      },
+      ready: (s) => [
+        s.page.getByRole('button', {
+          name:
+            locale === 'en'
+              ? queue === 'services'
+                ? 'Review the request of Invoicing'
+                : 'Review the request of My usage'
+              : queue === 'services'
+                ? 'Revisar o pedido de Invoicing'
+                : 'Revisar o pedido de My usage',
+        }),
+      ],
+    })),
+  ),
   ...SETTINGS_TABS.map((tab) => ({
     name: tab.replace('/', '-'),
     phase: 'seeded',
@@ -1019,6 +1050,18 @@ async function seed({ api, base, workspace, agent, say }) {
     await api('POST', `${P}/apps/${app.id}/publish`, { version: app.version, acknowledge: [] })
     apps.captureApp = app.id
   }
+  for (const [name, kind] of [
+    ['Invoicing', 'integrations'],
+    ['My usage', 'data-sources'],
+  ]) {
+    const template = templates.find((item) => item.name === name)
+    const app = await api('POST', `${P}/app-templates/${template.id}/install`, {})
+    const slots = await api('GET', `${P}/apps/${app.id}/${kind}`)
+    const slot = slots.slots[0]
+    await api('POST', `${P}/apps/${app.id}/${kind}/${encodeURIComponent(slot.slot)}/request`, {
+      contract_hash: slot.contract_hash,
+    })
+  }
   const available = (await api('GET', `${W}/home/available`)).apps ?? []
   let homeApp
   for (const app of available.slice(0, 3)) {
@@ -1135,14 +1178,14 @@ async function main() {
     cleanup.add(() => browser.close())
 
     const contexts = new Map()
-    const contextFor = async ({ size, theme, dir: name }, cookies) => {
-      const key = `${name}:${cookies ? 'in' : 'out'}`
+    const contextFor = async ({ size, theme, dir: name, screen }, cookies) => {
+      const key = `${name}:${cookies ? 'in' : 'out'}:${screen.locale ?? 'en'}`
       if (!contexts.has(key)) {
         const context = await browser.newContext({
           baseURL: server.base,
           viewport: { width: size.width, height: size.height },
           colorScheme: theme,
-          locale: 'en-US',
+          locale: screen.locale ?? 'en-US',
           timezoneId: 'UTC',
         })
         if (cookies) await context.addCookies(cookies)

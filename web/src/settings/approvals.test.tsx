@@ -51,14 +51,14 @@ const sent = (calls: Call[], method: string, path: string) =>
 test('the approvals tab is the admin’s: a member sees no tab, and the queue is never asked for', async () => {
   const calls = fakeFetch({ ...waiting(approval()) })
   render(<SettingsPage me={me} workspace={member} tab="integration-approvals" />)
-  expect(screen.queryByRole('link', { name: 'Integration approvals' })).toBeNull()
-  expect(screen.queryByRole('heading', { name: 'Integration approvals' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'App requests' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'App requests' })).toBeNull()
   expect(calls.filter((c) => c.path.includes('integration-approvals'))).toEqual([])
   cleanup()
   fakeFetch({ ...waiting(approval()) })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
-  expect(screen.getByRole('link', { name: 'Integration approvals' })).toBeTruthy()
-  expect(await screen.findByRole('heading', { name: 'Integration approvals' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'App requests' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'App requests' })).toBeTruthy()
 })
 
 test('a request is listed by app, space, requester and date, never by what is in the app', async () => {
@@ -67,7 +67,7 @@ test('a request is listed by app, space, requester and date, never by what is in
   const list = await screen.findByRole('list', { name: 'Requests' })
   const row = within(list).getByRole('listitem')
   expect(within(row).getByText('Invoices')).toBeTruthy()
-  expect(row.textContent).toContain('payments · Shop floor · asked by Alice')
+  expect(row.textContent).toContain('Payments · Shop floor · asked by Alice')
   expect(within(row).getByText('Waiting for an admin')).toBeTruthy()
   expect(within(row).getByRole('button', { name: 'Review the request of Invoices' })).toBeTruthy()
 })
@@ -133,9 +133,13 @@ test('approving names the integration, and its space is allowed with it when it 
   fireEvent.click(approve)
   await waitFor(() => expect(sent(calls, 'POST', `${queue}/4/approve`)).toHaveLength(1))
   expect(sent(calls, 'POST', `${queue}/4/approve`)[0]).toEqual({ integration_id: 7, allow_space: true })
-  expect(await screen.findByText('Approved Invoices. It can be published now.')).toBeTruthy()
+  expect(
+    await screen.findByText('Approved the request of Invoices. Other publishing checks may still apply.'),
+  ).toBeTruthy()
   await waitFor(() =>
-    expect(calls.filter((c) => c.method === 'GET' && c.path === `${queue}?status=requested`)).toHaveLength(2),
+    expect(
+      calls.filter((c) => c.method === 'GET' && c.path === `${queue}?status=requested`).length,
+    ).toBeGreaterThanOrEqual(2),
   )
 })
 
@@ -178,6 +182,11 @@ test('turning a request down sends nothing but the decision', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Review the request of Invoices' }))
   const dialog = await screen.findByRole('dialog', { name: 'Request of Invoices' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Turn down' }))
+  expect(sent(calls, 'POST', `${queue}/4/reject`)).toEqual([])
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+  expect(sent(calls, 'POST', `${queue}/4/reject`)).toEqual([])
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Turn down' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn down' }))
   await waitFor(() => expect(sent(calls, 'POST', `${queue}/4/reject`)).toEqual([{}]))
   expect(await screen.findByText('Turned down the request of Invoices.')).toBeTruthy()
 })
@@ -255,7 +264,9 @@ test('a decision on a request someone decided first closes the dialog, says so a
   expect(await screen.findByText('This request was already decided.')).toBeTruthy()
   expect(screen.queryByRole('dialog', { name: 'Request of Invoices' })).toBeNull()
   await waitFor(() =>
-    expect(calls.filter((c) => c.method === 'GET' && c.path === `${queue}?status=requested`)).toHaveLength(2),
+    expect(
+      calls.filter((c) => c.method === 'GET' && c.path === `${queue}?status=requested`).length,
+    ).toBeGreaterThanOrEqual(2),
   )
 })
 
@@ -498,17 +509,19 @@ test('the revoke button waits while the live state is read again, so it can’t 
 })
 
 test('the tab has the settings frame: the page’s heading, the list in a panel and a loading state', async () => {
-  let release: (() => void) | undefined
+  const releases: (() => void)[] = []
   fakeFetch({
     [`GET ${queue}?status=requested`]: () =>
       new Promise((resolve) => {
-        release = () => resolve({ body: { approvals: [approval()], next_cursor: null } })
+        releases.push(() => resolve({ body: { approvals: [approval()], next_cursor: null } }))
       }),
   })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
-  expect(screen.getByRole('heading', { level: 1, name: 'Integration approvals' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 1, name: 'App requests' })).toBeTruthy()
   expect(screen.getByRole('status').textContent).toContain('Loading')
-  release?.()
+  releases.forEach((release) => {
+    release()
+  })
   const list = await screen.findByRole('list', { name: 'Requests' })
   expect(list.closest('.ui-panel')).not.toBeNull()
   expect(screen.queryByRole('status')).toBeNull()

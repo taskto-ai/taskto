@@ -63,11 +63,11 @@ scenario(
     for (const [width, path, heading] of [
       [390, '/w/1/notifications', 'Notifications'],
       [390, '/w/1/admin/general', 'General'],
-      [390, '/w/1/admin/integration-approvals', 'Integration approvals'],
+      [390, '/w/1/admin/integration-approvals', 'App requests'],
       [390, '/w/1/admin/integration-events', 'Integration events'],
       [390, '/w/1/settings/cli-accounts', 'CLI accounts'],
       [390, '/w/1/settings/about', 'About taskto.ai'],
-      [320, '/w/1/admin/integration-approvals', 'Integration approvals'],
+      [320, '/w/1/admin/integration-approvals', 'App requests'],
       [320, '/w/1/admin/integration-events', 'Integration events'],
     ]) {
       await page.setViewportSize({ width, height: 844 })
