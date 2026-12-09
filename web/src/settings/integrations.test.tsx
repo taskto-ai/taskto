@@ -102,8 +102,8 @@ const sent = (calls: Call[], method: string, path: string) =>
 test('the integrations tab is the admin’s', async () => {
   fakeFetch(routes())
   render(<SettingsPage me={me} workspace={member} tab="integrations" />)
-  expect(screen.queryByRole('link', { name: 'Integrations' })).toBeNull()
-  expect(screen.queryByRole('heading', { name: 'Integrations' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Outside services' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Outside services' })).toBeNull()
 })
 
 test('an integration is listed by what it is, with its secrets only said to be set', async () => {
@@ -483,7 +483,7 @@ test('keeping an approval’s space after the approval ends is asked for by name
 test('the tab reads like the other tabs: the page heading, a section of accounts, and no old class', async () => {
   fakeFetch(routes())
   const { container } = render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  expect(screen.getByRole('heading', { level: 1, name: 'Integrations' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 1, name: 'Outside services' })).toBeTruthy()
   expect(await screen.findByRole('heading', { level: 2, name: 'Connected accounts' })).toBeTruthy()
   await findRow('Shop')
   expect(container.querySelector('[class*="tt-"]')).toBeNull()

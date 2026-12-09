@@ -1358,7 +1358,7 @@
     "too_many_passwords": "Too many wrong passwords: try again later.",
     "password_changed": "Your password changed meanwhile: try again.",
     "reset_invalid": "This reset link is unknown, used or expired: ask a workspace admin for a new one.",
-    "reset_own": "Change your own password in Settings → Password, with your current one.",
+    "reset_own": "Change your own password in Settings → Password and two-factor login, with your current one.",
     "account_disabled": "This account is disabled. Ask a workspace admin to enable it.",
     "disable_own": "You can't disable or enable your own account.",
     "disable_elsewhere": "This member also belongs to a workspace you don't administer, so only someone who administers all of their workspaces can disable or enable them.",
@@ -1370,7 +1370,7 @@
     "two_factor_not_on": "Two-factor login isn't on.",
     "two_factor_not_started": "Two-factor login wasn't started: turn it on again to get a new secret.",
     "two_factor_no_password": "This account has no password, so it has no password login to protect with a second step.",
-    "two_factor_clear_own": "To turn off your own two-factor login, use Settings → Password, with your password and a code.",
+    "two_factor_clear_own": "To turn off your own two-factor login, use Settings → Password and two-factor login, with your password and a code.",
     "two_factor_clear_elsewhere": "This member also belongs to a workspace you don't administer, so only someone who administers all of their workspaces can clear their two-factor login.",
     "password_login_disabled": "Passwords are turned off on this server: continue with your sign-in provider.",
     "sso_unknown_provider": "That sign-in provider isn't set up on this server.",
@@ -1879,24 +1879,24 @@
       "spaces": "Shared spaces",
       "audit": "Audit log",
       "storage": "Storage",
-      "providers": "Model providers",
-      "integrations": "Integrations",
-      "cliAccounts": "CLI accounts",
+      "providers": "AI services",
+      "integrations": "Outside services",
+      "cliAccounts": "Coding agents",
       "skills": "Skills",
       "search": "Search",
       "dictation": "Dictation",
       "profile": "Profile",
-      "password": "Password",
+      "password": "Password and two-factor login",
       "sessions": "Sessions",
-      "data": "Your data",
+      "data": "Your data and account",
       "tokens": "Access tokens",
       "about": "About",
       "notifications": "Notifications",
-      "integrationApprovals": "Integration approvals",
-      "integrationEvents": "Integration events",
-      "voice": "Voice",
-      "connections": "Connections",
-      "computers": "Computers",
+      "integrationApprovals": "App requests",
+      "integrationEvents": "Service activity",
+      "voice": "Spoken replies",
+      "connections": "Cloud files",
+      "computers": "Your computers",
       "server": "Server settings",
       "status": "Updates and backups",
       "export": "Workspace export"
@@ -2062,7 +2062,7 @@
       "download": "Download my data",
       "limit": "You can export a few times an hour, one at a time. If the download fails, wait a little and try again.",
       "workspace": {
-        "title": "Export the workspace",
+        "title": "Workspace export",
         "intro": "Download a zip of this workspace's shared spaces: their documents, boards with cards and comments, and apps with their records, and the list of the workspace's members with their names, emails and roles.",
         "scope": "Only the shared spaces you are a member of are in it, archived ones included and marked, because it never shows you more than the app does. To export another shared space, join it first: its members see that you did. Nobody's private space, no conversation and nothing from other workspaces is ever in it. A manifest in the zip lists what it holds and anything it had to leave out.",
         "download": "Download the workspace",
@@ -2117,7 +2117,7 @@
       "publicationDetail": "{path} · {views} views · updated {date}"
     },
     "sessions": {
-      "title": "Active sessions",
+      "title": "Sessions",
       "intro": "The browsers and devices logged in as you. Sign out any you don't recognise or no longer use; changing your password signs out all of them but this one.",
       "yours": "Your sessions",
       "device": "{browser} on {os}",
@@ -2197,7 +2197,7 @@
       "newTitle": "New access token"
     },
     "about": {
-      "title": "About taskto.ai",
+      "title": "About",
       "licence": "taskto.ai is open source, under the MIT licence.",
       "credits": "Credits",
       "noCredits": "Nothing this workspace uses now asks for a credit here.",
@@ -2418,7 +2418,7 @@
       "noneHelp": "Add one to use its models in conversations."
     },
     "integrations": {
-      "title": "Integrations",
+      "title": "Outside services",
       "accounts": "Connected accounts",
       "intro": "Connect an account for payments, files or messages. Credentials are encrypted on the server and never shown again. Choose which spaces may use each account.",
       "backupHint": "A backup holds the server's key next to the stored credentials, so it is as sensitive as they are. After restoring a backup on another machine, replace each credential at its provider and here.",
@@ -3090,15 +3090,15 @@
       "summary": "Delete your account and what you own alone: your private space, conversations and logins. What you made for others stays. You can download your data first."
     },
     "groups": {
-      "workspace": "Workspace",
+      "workspace": "Workspace and people",
       "server": "Server",
       "account": "Account",
-      "yourWorkspace": "In this workspace",
+      "yourWorkspace": "Agent, files and notifications",
       "help": "Help",
-      "features": "Features",
-      "integrations": "Integrations",
-      "running": "Running",
-      "configuration": "Configuration"
+      "features": "AI, search and files",
+      "integrations": "Outside services",
+      "running": "Status",
+      "configuration": "Server settings"
     },
     "choose": "Settings page",
     "moreFor": "More actions for {name}",
@@ -3111,11 +3111,11 @@
       "tokens": "Tokens for your own agents and scripts.",
       "profile": "The name other people see.",
       "password": "Your password and two-factor login.",
-      "cliAccounts": "The Claude Code, Codex and Grok Build logins your conversations run on.",
+      "cliAccounts": "Your Claude Code, Codex and Grok Build accounts.",
       "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
-      "providers": "The model endpoints conversations can use.",
+      "providers": "Connect AI services whose models can be used in conversations.",
       "search": "How search finds documents, and which spaces consent to semantic search.",
-      "integrations": "Accounts at payment providers that apps may use.",
+      "integrations": "Manage payment, email and file services that apps may use.",
       "computers": "Pair your own computer so the agent can work there with your files and your CLI logins.",
       "sharedCliAccounts": "Shared API keys that the workspace's members can use for Claude Code, Codex and Grok Build, and how each member may use them."
     },
@@ -3177,7 +3177,7 @@
     },
     "actionsColumn": "Actions",
     "events": {
-      "title": "Integration events",
+      "title": "Service activity",
       "intro": "What happened to the payments and other events an integration’s provider sent: what was applied to an app’s records, what was left alone and why, and what needs you. You see each event’s kind, amount and state, never the app or the record it was for.",
       "integration": "Integration",
       "noIntegrations": "There is no integration to show events for.",
@@ -3272,7 +3272,7 @@
       }
     },
     "approvals": {
-      "title": "Integration approvals",
+      "title": "App requests",
       "intro": "Apps ask here to use an outside service, such as taking payments. You see what an app asks in plain words, who asked and where, and never the app or its records. Approving connects the app to one of the workspace’s integrations.",
       "filter": "Show requests that are",
       "filters": {
@@ -3337,8 +3337,8 @@
       "voice": "Voice"
     },
     "connections": {
-      "title": "Connections",
-      "intro": "Connect your own Google Drive account to browse files in this workspace.",
+      "title": "Cloud files",
+      "intro": "Connect your Google Drive or Microsoft Files account to browse files in this workspace.",
       "connected": "Connected",
       "reconnect": "Connection expired",
       "disconnected": "Not connected",
@@ -4482,14 +4482,14 @@
       "label": "Reconnect {name}",
       "text": "{account} needs you to sign in again — this conversation continues once you have.",
       "button": "Reconnect",
-      "settings": "Open Settings → CLI accounts"
+      "settings": "Open Settings → Coding agents"
     },
     "model": {
       "label": "Model",
       "unavailable": "{model} ({provider}, not available)",
       "cliOption": "{provider}: {model}",
-      "signInAgain": "{cli} needs you to sign in again: reconnect it here or in <link>Settings → CLI accounts</link>.",
-      "notConnected": "{cli} isn't connected: connect it in <link>Settings → CLI accounts</link>.",
+      "signInAgain": "{cli} needs you to sign in again: reconnect it here or in <link>Settings → Coding agents</link>.",
+      "notConnected": "{cli} isn't connected: connect it in <link>Settings → Coding agents</link>.",
       "search": "Search models",
       "searchPlaceholder": "Search models",
       "context": "{size} context",
@@ -5468,6 +5468,9 @@
       "themeLight": "theme light appearance",
       "themeDark": "theme dark appearance",
       "themeSystem": "theme system appearance",
+      "settingsProviders": "model providers provider models",
+      "settingsCliAccounts": "CLI accounts coding agents",
+      "settingsConnections": "connections cloud files Google Drive Microsoft Files",
       "settingsTokens": "tokens keys",
       "settingsSessions": "sessions devices",
       "settingsMembers": "members people invites",

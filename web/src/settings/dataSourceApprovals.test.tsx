@@ -57,7 +57,7 @@ async function openDataSources(workspace: Workspace = admin) {
 test('a member sees no approvals tab, and the data source queue is never asked for', async () => {
   const calls = fakeFetch({ ...listed('requested', approval()) })
   render(<SettingsPage me={me} workspace={member} tab="integration-approvals" />)
-  expect(screen.queryByRole('link', { name: 'Integration approvals' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'App requests' })).toBeNull()
   expect(screen.queryByRole('radio', { name: 'Data sources' })).toBeNull()
   expect(calls.filter((c) => c.path.includes('data-source-approvals'))).toEqual([])
 })

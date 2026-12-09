@@ -1371,7 +1371,7 @@
     "too_many_passwords": "Muitas tentativas com a senha errada. Tente de novo mais tarde.",
     "password_changed": "Sua senha foi alterada nesse meio-tempo. Tente de novo.",
     "reset_invalid": "Este link de redefinição não existe, já foi usado ou expirou. Peça um novo a um administrador do espaço de trabalho.",
-    "reset_own": "Para trocar a sua própria senha, use Configurações → Senha, com a senha atual.",
+    "reset_own": "Para trocar a sua própria senha, use Configurações → Senha e autenticação em duas etapas, com a senha atual.",
     "account_disabled": "Esta conta está desativada. Peça a um admin do espaço de trabalho para ativá-la.",
     "disable_own": "Você não pode desativar nem ativar a sua própria conta.",
     "disable_elsewhere": "Este membro também participa de um espaço de trabalho que você não administra. Só quem administra todos os espaços de trabalho dele pode desativá-lo ou ativá-lo.",
@@ -1383,7 +1383,7 @@
     "two_factor_not_on": "O login em duas etapas não está ativado.",
     "two_factor_not_started": "O login em duas etapas não foi iniciado: ative-o de novo para receber um novo segredo.",
     "two_factor_no_password": "Esta conta não tem senha, então não há login por senha para proteger com uma segunda etapa.",
-    "two_factor_clear_own": "Para desativar o seu próprio login em duas etapas, use Configurações → Senha, com a sua senha e um código.",
+    "two_factor_clear_own": "Para desativar o seu próprio login em duas etapas, use Configurações → Senha e autenticação em duas etapas, com a sua senha e um código.",
     "two_factor_clear_elsewhere": "Este membro também participa de um espaço de trabalho que você não administra. Só quem administra todos os espaços de trabalho dele pode limpar o login em duas etapas.",
     "password_login_disabled": "As senhas estão desativadas neste servidor: continue com o seu provedor de login.",
     "sso_unknown_provider": "Esse provedor de login não está configurado neste servidor.",
@@ -1892,24 +1892,24 @@
       "spaces": "Espaços compartilhados",
       "audit": "Auditoria",
       "storage": "Armazenamento",
-      "providers": "Provedores de modelos",
-      "integrations": "Integrações",
-      "cliAccounts": "Contas de CLI",
+      "providers": "Serviços de IA",
+      "integrations": "Serviços externos",
+      "cliAccounts": "Agentes de programação",
       "skills": "Habilidades",
       "search": "Busca",
       "dictation": "Ditado",
       "profile": "Perfil",
-      "password": "Senha",
+      "password": "Senha e autenticação em duas etapas",
       "sessions": "Sessões",
-      "data": "Seus dados",
+      "data": "Seus dados e sua conta",
       "tokens": "Tokens de acesso",
       "about": "Sobre",
       "notifications": "Notificações",
-      "integrationApprovals": "Aprovações de integrações",
-      "integrationEvents": "Eventos das integrações",
-      "voice": "Voz",
-      "connections": "Conexões",
-      "computers": "Computadores",
+      "integrationApprovals": "Solicitações de apps",
+      "integrationEvents": "Atividade dos serviços",
+      "voice": "Respostas faladas",
+      "connections": "Arquivos na nuvem",
+      "computers": "Seus computadores",
       "server": "Configurações do servidor",
       "status": "Atualizações e backups",
       "export": "Exportar o espaço de trabalho"
@@ -2131,7 +2131,7 @@
       "publicationDetail": "{path} · {views} visualizações · atualizado em {date}"
     },
     "sessions": {
-      "title": "Sessões ativas",
+      "title": "Sessões",
       "intro": "Os navegadores e dispositivos conectados como você. Encerre os que você não reconhece ou não usa mais; trocar a senha encerra todos, menos este.",
       "yours": "Suas sessões",
       "device": "{browser} no {os}",
@@ -2211,7 +2211,7 @@
       "newTitle": "Novo token de acesso"
     },
     "about": {
-      "title": "Sobre o taskto.ai",
+      "title": "Sobre",
       "licence": "O taskto.ai é código aberto, sob a licença MIT.",
       "credits": "Créditos",
       "noCredits": "Nada do que este espaço de trabalho usa agora pede um crédito aqui.",
@@ -2434,7 +2434,7 @@
       "noneHelp": "Adicione uma para usar os modelos dela nas conversas."
     },
     "integrations": {
-      "title": "Integrações",
+      "title": "Serviços externos",
       "accounts": "Contas conectadas",
       "intro": "Conecte uma conta para pagamentos, arquivos ou mensagens. As credenciais são criptografadas no servidor e nunca mostradas novamente. Escolha quais espaços podem usar cada conta.",
       "backupHint": "Um backup guarda a chave do servidor junto das credenciais, então é tão sensível quanto elas. Depois de restaurar um backup em outra máquina, troque cada credencial no provedor e aqui.",
@@ -3114,15 +3114,15 @@
       "summary": "Exclua sua conta e o que é só seu: espaço privado, conversas e acessos. O que você fez para outras pessoas permanece. Você pode baixar seus dados antes."
     },
     "groups": {
-      "workspace": "Espaço de trabalho",
+      "workspace": "Espaço de trabalho e pessoas",
       "server": "Servidor",
       "account": "Conta",
-      "yourWorkspace": "Neste espaço de trabalho",
+      "yourWorkspace": "Agente, arquivos e notificações",
       "help": "Ajuda",
-      "features": "Recursos",
-      "integrations": "Integrações",
-      "running": "Funcionamento",
-      "configuration": "Configuração"
+      "features": "IA, busca e arquivos",
+      "integrations": "Serviços externos",
+      "running": "Estado",
+      "configuration": "Configurações do servidor"
     },
     "choose": "Página de configurações",
     "moreFor": "Mais ações para {name}",
@@ -3135,11 +3135,11 @@
       "tokens": "Tokens para seus próprios agentes e scripts.",
       "profile": "O nome que as outras pessoas veem.",
       "password": "Sua senha e o login em duas etapas.",
-      "cliAccounts": "Os logins do Claude Code, Codex e Grok Build em que suas conversas rodam.",
+      "cliAccounts": "Suas contas do Claude Code, Codex e Grok Build.",
       "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",
-      "providers": "Os endpoints de modelos que as conversas podem usar.",
+      "providers": "Conecte serviços de IA cujos modelos podem ser usados nas conversas.",
       "search": "Como a busca encontra documentos e quais espaços consentem com a busca semântica.",
-      "integrations": "Contas em provedores de pagamento que os apps podem usar.",
+      "integrations": "Gerencie serviços de pagamento, e-mail e arquivos que os apps podem usar.",
       "computers": "Pareie o seu computador para o agente trabalhar nele, com os seus arquivos e os seus logins de CLI.",
       "sharedCliAccounts": "Chaves de API compartilhadas que os membros do espaço de trabalho podem usar no Claude Code, Codex e Grok Build, e como cada membro pode usá-las."
     },
@@ -3201,7 +3201,7 @@
     },
     "actionsColumn": "Ações",
     "events": {
-      "title": "Eventos das integrações",
+      "title": "Atividade dos serviços",
       "intro": "O que aconteceu com os pagamentos e outros eventos que o provedor de uma integração enviou: o que foi aplicado aos registros de um app, o que foi deixado como estava e por quê, e o que precisa de você. Você vê o tipo, o valor e o estado de cada evento, nunca o app nem o registro a que ele se referia.",
       "integration": "Integração",
       "noIntegrations": "Não há integração para mostrar eventos.",
@@ -3297,7 +3297,7 @@
       }
     },
     "approvals": {
-      "title": "Aprovações de integrações",
+      "title": "Solicitações de apps",
       "intro": "Os apps pedem aqui para usar um serviço externo, como receber pagamentos. Você vê o que o app pede em palavras simples, quem pediu e onde, e nunca o app nem seus registros. Aprovar conecta o app a uma das integrações do workspace.",
       "filter": "Mostrar pedidos",
       "filters": {
@@ -3362,8 +3362,8 @@
       "voice": "Voz"
     },
     "connections": {
-      "title": "Conexões",
-      "intro": "Conecte sua conta do Google Drive para navegar pelos arquivos neste espaço de trabalho.",
+      "title": "Arquivos na nuvem",
+      "intro": "Conecte sua conta do Google Drive ou Microsoft Files para navegar pelos arquivos neste espaço de trabalho.",
       "connected": "Conectado",
       "reconnect": "Conexão expirada",
       "disconnected": "Não conectado",
@@ -4520,14 +4520,14 @@
       "label": "Reconectar {name}",
       "text": "{account} precisa que você entre de novo — esta conversa continua assim que você entrar.",
       "button": "Reconectar",
-      "settings": "Abrir Configurações → Contas de CLI"
+      "settings": "Abrir Configurações → Agentes de programação"
     },
     "model": {
       "label": "Modelo",
       "unavailable": "{model} ({provider}, indisponível)",
       "cliOption": "{provider}: {model}",
-      "signInAgain": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Contas de CLI</link>.",
-      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Contas de CLI</link>.",
+      "signInAgain": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Agentes de programação</link>.",
+      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Agentes de programação</link>.",
       "search": "Buscar modelos",
       "searchPlaceholder": "Buscar modelos",
       "context": "{size} de contexto",
@@ -5518,6 +5518,9 @@
       "themeLight": "tema claro aparência",
       "themeDark": "tema escuro aparência",
       "themeSystem": "tema sistema aparência",
+      "settingsProviders": "provedores de modelos provedor modelos",
+      "settingsCliAccounts": "contas de CLI agentes de programação",
+      "settingsConnections": "conexões arquivos na nuvem Google Drive Microsoft Files",
       "settingsTokens": "tokens chaves",
       "settingsSessions": "sessões dispositivos",
       "settingsMembers": "membros pessoas convites",

@@ -51,14 +51,14 @@ const sent = (calls: Call[], method: string, path: string) =>
 test('the approvals tab is the admin’s: a member sees no tab, and the queue is never asked for', async () => {
   const calls = fakeFetch({ ...waiting(approval()) })
   render(<SettingsPage me={me} workspace={member} tab="integration-approvals" />)
-  expect(screen.queryByRole('link', { name: 'Integration approvals' })).toBeNull()
-  expect(screen.queryByRole('heading', { name: 'Integration approvals' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'App requests' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'App requests' })).toBeNull()
   expect(calls.filter((c) => c.path.includes('integration-approvals'))).toEqual([])
   cleanup()
   fakeFetch({ ...waiting(approval()) })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
-  expect(screen.getByRole('link', { name: 'Integration approvals' })).toBeTruthy()
-  expect(await screen.findByRole('heading', { name: 'Integration approvals' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'App requests' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'App requests' })).toBeTruthy()
 })
 
 test('a request is listed by app, space, requester and date, never by what is in the app', async () => {
@@ -506,7 +506,7 @@ test('the tab has the settings frame: the page’s heading, the list in a panel 
       }),
   })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
-  expect(screen.getByRole('heading', { level: 1, name: 'Integration approvals' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 1, name: 'App requests' })).toBeTruthy()
   expect(screen.getByRole('status').textContent).toContain('Loading')
   release?.()
   const list = await screen.findByRole('list', { name: 'Requests' })
