@@ -7,10 +7,12 @@ import './ConfirmDialog.css'
 export interface ConfirmDialogProps {
   open: boolean
   title: ReactNode
+  description?: ReactNode
   children?: ReactNode
   confirmLabel: string
   tone?: 'danger' | 'primary'
   busy?: boolean
+  disabled?: boolean
   onConfirm: () => void
   onCancel: () => void
   cancelLabel?: string
@@ -19,10 +21,12 @@ export interface ConfirmDialogProps {
 export function ConfirmDialog({
   open,
   title,
+  description,
   children,
   confirmLabel,
   tone = 'primary',
   busy = false,
+  disabled = false,
   onConfirm,
   onCancel,
   cancelLabel,
@@ -42,6 +46,7 @@ export function ConfirmDialog({
       open={open}
       onClose={cancel}
       title={title}
+      description={description}
       size="sm"
       role="alertdialog"
       actions={
@@ -49,7 +54,7 @@ export function ConfirmDialog({
           <Button ref={cancelButton} variant="secondary" onClick={cancel} disabled={busy} data-autofocus>
             {cancelLabel ?? t('common.cancel')}
           </Button>
-          <Button ref={confirmButton} variant={tone} onClick={onConfirm} loading={busy}>
+          <Button ref={confirmButton} variant={tone} onClick={onConfirm} loading={busy} disabled={disabled}>
             {confirmLabel}
           </Button>
         </>
@@ -62,6 +67,7 @@ export function ConfirmDialog({
 
 export interface ConfirmOptions {
   title: ReactNode
+  description?: ReactNode
   body?: ReactNode
   confirmLabel: string
   tone?: 'danger' | 'primary'
@@ -96,6 +102,7 @@ export function useConfirm(): [ReactNode, (options: ConfirmOptions) => Promise<b
       key={asking.key}
       open
       title={asking.title}
+      description={asking.description}
       confirmLabel={asking.confirmLabel}
       tone={asking.tone}
       cancelLabel={asking.cancelLabel}

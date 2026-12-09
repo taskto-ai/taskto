@@ -40,7 +40,7 @@ function secretLabel(t: Translate, provider: string, code: string): string {
   return has(key) ? t(key as Key) : label(t, 'secret', code)
 }
 
-export function IntegrationsTab({ workspace }: { workspace: number }) {
+export function IntegrationsTab({ workspace, operator }: { workspace: number; operator: boolean }) {
   const t = useT()
   const base = `${ws(workspace)}/integrations`
   const registry = useLoad(() => api<IntegrationRegistry>(`${ws(workspace)}/integration-providers`), [workspace])
@@ -110,7 +110,12 @@ export function IntegrationsTab({ workspace }: { workspace: number }) {
         </Notice>
         {registry.data && !registry.data.webhooks_available && (
           <Notice tone="neutral" live={false}>
-            {t('settings.integrations.webhooksUnavailable')}
+            {t('settings.integrations.webhooksUnavailable')}{' '}
+            {operator && (
+              <Link href={routePath({ workspace, section: 'server', item: 'email' })}>
+                {t('settings.integrations.publicAddressLink')}
+              </Link>
+            )}
           </Notice>
         )}
       </Section>
@@ -180,7 +185,7 @@ function IntegrationRow({
       !i.disabled &&
       !(await confirm({
         title: t('settings.integrations.switchOffQuestion', { name: i.display_name }),
-        body: t('settings.integrations.switchOffConsequences'),
+        description: switchOffConsequences(t, i.kind),
         confirmLabel: t('settings.integrations.switchOff'),
       }))
     )
@@ -190,7 +195,7 @@ function IntegrationRow({
   const remove = async () => {
     const yes = await confirm({
       title: t('settings.integrations.removeQuestion', { name: i.display_name }),
-      body: t('settings.integrations.removeConsequences'),
+      description: t('settings.integrations.removeConsequences'),
       confirmLabel: t('settings.actions.removeConfirm'),
       tone: 'danger',
     })
@@ -205,7 +210,7 @@ function IntegrationRow({
         <>
           {check?.ok && (
             <Badge tone="success" dot>
-              {t('settings.providers.answered')}
+              {t(check.remote ? 'settings.integrations.remoteBadge' : 'settings.integrations.settingsBadge')}
             </Badge>
           )}
           {check && !check.ok && (
@@ -259,7 +264,13 @@ function IntegrationRow({
                   {t('settings.integrations.webhookAddress')} <code>{i.webhook_url}</code>
                 </>
               ) : (
-                t('settings.integrations.polling')
+                t(
+                  i.provider === 'stripe'
+                    ? 'settings.integrations.polling'
+                    : i.provider === 'square'
+                      ? 'settings.integrations.squareNoAddress'
+                      : 'settings.integrations.noWebhookAddress',
+                )
               )}
             </span>
           )}
@@ -320,12 +331,21 @@ function IntegrationRow({
           {i.webhook_url && <CopyButton size="sm" text={i.webhook_url} name={i.display_name} />}
           <Button
             size="sm"
-            aria-label={t('settings.actions.testNamed', { name: i.display_name })}
+            aria-label={t(
+              i.provider === 'email_imap'
+                ? 'settings.integrations.testConnectionNamed'
+                : 'settings.integrations.checkSettingsNamed',
+              { name: i.display_name },
+            )}
             loading={checking}
             disabled={action.busy}
             onClick={runCheck}
           >
-            {t('settings.actions.test')}
+            {t(
+              i.provider === 'email_imap'
+                ? 'settings.integrations.testConnection'
+                : 'settings.integrations.checkSettings',
+            )}
           </Button>
           <MoreMenu label={t('settings.moreFor', { name: i.display_name })}>
             <MenuItem icon="edit" onSelect={onEdit}>
@@ -358,6 +378,12 @@ function IntegrationRow({
       )}
     </Row>
   )
+}
+
+function switchOffConsequences(t: Translate, kind: string): string {
+  if (kind === 'files') return t('settings.integrations.switchOffFiles')
+  if (kind === 'messages') return t('settings.integrations.switchOffMessages')
+  return t('settings.integrations.switchOffPayments')
 }
 
 function spaceName(t: Translate, s: Space): string {
@@ -597,6 +623,7 @@ function IntegrationForm({
           <Field
             key={spec.name}
             label={label(t, 'setting', spec.name)}
+            hint={spec.name === 'hosted_domain' ? t('settings.integrations.hostedDomainHint') : undefined}
             required={optionalClient && spec.name === 'client_id' ? clientTyped : spec.required}
           >
             {spec.options.length > 0 ? (
