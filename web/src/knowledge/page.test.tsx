@@ -241,7 +241,7 @@ test('a search result opens beside nothing: the document takes the keyboard, and
   })
   render(<KnowledgePage workspace={1} />)
   await screen.findByRole('list', { name: 'Documents' })
-  fireEvent.change(screen.getByLabelText('Search the knowledge base'), { target: { value: 'ideas' } })
+  fireEvent.change(screen.getByLabelText('Search documents, cards, records and conversations'), { target: { value: 'ideas' } })
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
   const results = await screen.findByRole('region', { name: 'Search results' })
   fireEvent.click(await within(results).findByRole('button', { name: 'Ideas' }))
@@ -383,7 +383,7 @@ const searchRoutes = {
   [`GET ${S}/search/records`]: { body: { results: [] } },
 }
 function searchFor(q: string) {
-  fireEvent.change(screen.getByLabelText('Search the knowledge base'), { target: { value: q } })
+  fireEvent.change(screen.getByLabelText('Search documents, cards, records and conversations'), { target: { value: q } })
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 }
 
