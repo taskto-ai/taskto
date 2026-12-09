@@ -2250,7 +2250,7 @@
           "failing": "Falhando",
           "late": "Atrasado"
         },
-        "retention": "Este servidor apenas adiciona backups e não pode excluí-los. O host de backup aplica a retenção quando sua tarefa de limpeza é executada. Por padrão, a tarefa fornecida mantém snapshots dentro de 90 dias do snapshot mais recente; ela não tem agendamento até que você configure um."
+        "retention": "Com o host de backup fornecido, que aceita apenas acréscimos, este servidor só pode adicionar backups. A limpeza ocorre no host de backup se você a agendar. Por padrão, a tarefa mantém os snapshots dos 90 dias anteriores ao mais recente. Em armazenamento compatível com S3, a retenção depende da configuração do bucket e da limpeza."
       },
       "updates": {
         "title": "Atualizações",

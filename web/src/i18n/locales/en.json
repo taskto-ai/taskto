@@ -2235,7 +2235,7 @@
           "failing": "Failing",
           "late": "Late"
         },
-        "retention": "This server only adds backups and cannot delete them. The backup host applies retention when its cleanup job runs. The supplied job keeps snapshots within 90 days of the newest snapshot by default; it has no schedule unless you set one up."
+        "retention": "With the bundled append-only backup host, this server can only add backups. Cleanup runs on the backup host if you schedule it. By default, the cleanup job keeps snapshots within 90 days of the newest snapshot. For S3-compatible storage, retention depends on your bucket and cleanup setup."
       },
       "updates": {
         "title": "Updates",
