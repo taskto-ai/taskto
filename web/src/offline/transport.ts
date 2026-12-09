@@ -1,4 +1,4 @@
-import { ApiError } from '../api'
+import { ApiError, DisplayError } from '../api'
 import type { LocalPhotos } from '../apps/PhotoInput'
 import { ATTACHMENT_ID } from '../apps/photos'
 import type { ActionPayload, AppTransport } from '../apps/transport'
@@ -219,7 +219,7 @@ export function offlineTransport(
         throw new ApiError(409, 'an earlier change is being sent', { code: 'offline_record_busy' })
       if (e instanceof RecordChanged) throw recordChanged()
       if (e instanceof NotWriter) throw notWriter()
-      throw e instanceof NotSaved ? new Error(notSavedText(e)) : e
+      throw e instanceof NotSaved ? new DisplayError(notSavedText(e)) : e
     }
     opts.onSaved?.(saved)
     void runtime.engine.run()
@@ -314,7 +314,7 @@ export function offlineTransport(
       try {
         saved = await runtime.store.enqueue(item, blobs)
       } catch (e) {
-        throw e instanceof NotSaved ? new Error(notSavedText(e)) : e
+        throw e instanceof NotSaved ? new DisplayError(notSavedText(e)) : e
       }
       opts.onSaved?.(saved)
       void runtime.engine.run()

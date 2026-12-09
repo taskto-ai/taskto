@@ -198,7 +198,7 @@ export const SETTINGS_HEADINGS = {
   'settings/data': 'Your data',
   'settings/notifications': 'Notifications',
   'settings/providers': 'Model providers',
-  'settings/cli-accounts': 'CLI accounts',
+  'settings/cli-accounts': 'Coding agents',
   'settings/connections': 'Connections',
   'settings/skills': 'Skills',
   'settings/search': 'Search',
@@ -211,7 +211,7 @@ export const SETTINGS_HEADINGS = {
   'admin/audit': 'Audit log',
   'admin/export': 'Export the workspace',
   'admin/providers': 'Model providers',
-  'admin/cli-accounts': 'CLI accounts',
+  'admin/cli-accounts': 'Coding agents',
   'admin/skills': 'Skills',
   'admin/search': 'Search',
   'admin/dictation': 'Dictation',
@@ -467,7 +467,7 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: 'Records and history' }).click()
+      await s.page.getByRole('button', { name: 'Records and changes' }).click()
       await text(s, 'Riverside depot', true).first().waitFor()
     },
     ready: (s) => [text(s, 'Riverside depot', true).first(), text(s, /matching records/)],
@@ -487,13 +487,13 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: 'Records and history' }).click()
+      await s.page.getByRole('button', { name: 'Records and changes' }).click()
       await s.page
         .getByRole('button', { name: /^Open record \d+$/ })
         .first()
         .click()
     },
-    ready: (s) => [heading(s, /^Record \d+$/), text(s, /^History$/)],
+    ready: (s) => [heading(s, /^Record \d+$/), text(s, /^Record changes$/)],
   },
   {
     name: 'app-capture',

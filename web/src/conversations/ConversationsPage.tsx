@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type ConversationListItem, errorText, forAccount, ws } from '../api'
 import { builderPath } from '../apps/route'
 import { usePoll } from '../boards/poll'
@@ -9,7 +9,7 @@ import { routePath, useNavigate, useOpenInTab, usePlaceTitle } from '../router'
 import { isRoutinesItem, RoutinesPage, routinesItem } from '../routines/RoutinesPage'
 import { SessionEnded, sameLogin, sessionUser, steps } from '../session'
 import { Badge } from '../ui/Badge'
-import { Button, ButtonLink } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
 import { IconButton } from '../ui/IconButton'
@@ -29,6 +29,17 @@ type Props = {
   workspace: number
   open?: string
   streams?: EventSourceFactory
+  deskNavigation?: DeskConversationNavigation
+}
+
+export type DeskConversationNavigation = {
+  showList: boolean
+  openIds: readonly number[]
+  changes: EventTarget
+}
+
+export function conversationId(open: string | undefined): number | null {
+  return open && /^\d+$/.test(open) ? Number(open) || null : null
 }
 
 export function ConversationsPage(props: Props) {
@@ -74,25 +85,41 @@ function RowMark({ c, unread }: { c: ConversationListItem; unread: boolean }) {
   )
 }
 
-function Conversations({ workspace, open, streams }: Props) {
+function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const t = useT()
   const go = useNavigate()
   const openInTab = useOpenInTab()
   const f = useFormat()
   const [archived, setArchived] = useState(false)
   const [shared, setShared] = useState(false)
-  const list = useLoad(() => fetchList(workspace, archived, shared), [workspace, archived, shared])
+  const showList = deskNavigation?.showList ?? true
+  const list = useLoad(
+    () => (showList ? fetchList(workspace, archived, shared) : Promise.resolve(undefined)),
+    [workspace, archived, shared, showList],
+  )
+  const reload = list.reload
+  const changes = deskNavigation?.changes
+  useEffect(() => {
+    if (!showList || !changes) return
+    changes.addEventListener('change', reload)
+    return () => changes.removeEventListener('change', reload)
+  }, [changes, reload, showList])
+  const onChanged = () => {
+    if (changes) changes.dispatchEvent(new Event('change'))
+    else reload()
+  }
   const view = viewOf(workspace, archived, shared)
   const [polled, setPolled] = useState<(Listed & { settled: number | undefined }) | null>(null)
   const current = polled && polled.settled === list.settled && polled.view === view ? polled : list.data
-  const rows = current?.view === view ? current.rows : undefined
+  const rows = showList && current?.view === view ? current.rows : undefined
   usePoll(
     needsAttention(rows) ? () => fetchList(workspace, archived, shared) : null,
     (next) => setPolled({ ...next, settled: list.settled }),
     [workspace, archived, shared, list.settled, needsAttention(rows)],
   )
-  const openId = open && /^\d+$/.test(open) ? Number(open) : null
-  const seen = useSeen(workspace, rows, openId, !archived && !shared)
+  const openId = conversationId(open)
+  const openIds = useMemo(() => (openId ? [openId] : []), [openId])
+  const seen = useSeen(workspace, rows, deskNavigation?.openIds ?? openIds, !archived && !shared)
   const title = shared
     ? t('conversations.sharedWithMe')
     : archived
@@ -109,7 +136,6 @@ function Conversations({ workspace, open, streams }: Props) {
   const [error, setError] = useState<string | null>(null)
   const link = (id?: number) => routePath({ workspace, section: 'conversations', item: id ? String(id) : undefined })
   const openConversation = (href: string) => (openId ? openInTab(href) : go(href))
-  const buildHref = builderPath(workspace)
   const pane = useListPane()
   const layout = useRef<HTMLDivElement>(null)
   const collapse = useRef<HTMLButtonElement>(null)
@@ -132,7 +158,7 @@ function Conversations({ workspace, open, streams }: Props) {
     try {
       const c = await createConversation(workspace)
       if (!s.ok()) return
-      list.reload()
+      onChanged()
       openConversation(link(c.id))
     } catch (e) {
       if (s.ok()) setError(errorText(e))
@@ -144,12 +170,13 @@ function Conversations({ workspace, open, streams }: Props) {
   return (
     <div
       ref={layout}
-      className={pane.style ? 'ui-chat-layout ui-chat-pane-sized' : 'ui-chat-layout'}
+      className={showList && pane.style ? 'ui-chat-layout ui-chat-pane-sized' : 'ui-chat-layout'}
       data-open={openId ? 'conversation' : 'list'}
-      data-collapsed={pane.collapsed || undefined}
-      style={pane.style}
+      data-collapsed={(showList && pane.collapsed) || undefined}
+      data-transcript-only={!showList || undefined}
+      style={showList ? pane.style : undefined}
     >
-      {pane.collapsed && (
+      {showList && pane.collapsed && (
         <section className="ui-chat-list ui-chat-pane-rail" aria-label={t('shell.sections.conversations')}>
           <IconButton
             ref={expand}
@@ -160,126 +187,125 @@ function Conversations({ workspace, open, streams }: Props) {
           />
         </section>
       )}
-      <section
-        className="ui-chat-list"
-        aria-label={t('shell.sections.conversations')}
-        hidden={pane.collapsed || undefined}
-      >
-        <div className="ui-chat-list-head">
-          <Heading level={1} size="title" className="ui-visually-hidden">
-            {title}
-          </Heading>
-          <Button variant="ghost" size="sm" aria-pressed={shared} onClick={() => setShared((s) => !s)}>
-            {t('conversations.sharedWithMe')}
-          </Button>
-          <IconButton
-            icon="clock"
-            label={t('routines.title')}
-            onClick={() => go(routePath({ workspace, section: 'conversations', item: routinesItem() }))}
-          />
-          <IconButton
-            icon="archive"
-            label={t('conversations.showArchivedTitle')}
-            aria-pressed={archived}
-            onClick={() => setArchived((a) => !a)}
-          />
-          <Button variant="primary" size="sm" icon="plus" onClick={create} loading={creating}>
-            {t('conversations.new')}
-          </Button>
-          {!pane.phone && (
+      {showList && (
+        <section
+          className="ui-chat-list"
+          aria-label={t('shell.sections.conversations')}
+          hidden={pane.collapsed || undefined}
+        >
+          <div className="ui-chat-list-head">
+            <Heading level={1} size="title" className="ui-visually-hidden">
+              {title}
+            </Heading>
+            <Button variant="ghost" size="sm" aria-pressed={shared} onClick={() => setShared((s) => !s)}>
+              {t('conversations.sharedWithMe')}
+            </Button>
             <IconButton
-              ref={collapse}
-              icon="chevron-start"
-              label={t('conversations.pane.collapse')}
-              aria-expanded={true}
-              onClick={() => toggle(true)}
+              icon="clock"
+              label={t('routines.title')}
+              onClick={() => go(routePath({ workspace, section: 'conversations', item: routinesItem() }))}
             />
+            <IconButton
+              icon="archive"
+              label={t('conversations.showArchivedTitle')}
+              aria-pressed={archived}
+              onClick={() => setArchived((a) => !a)}
+            />
+            <Button variant="primary" size="sm" icon="plus" onClick={create} loading={creating}>
+              {t('conversations.new')}
+            </Button>
+            {!pane.phone && (
+              <IconButton
+                ref={collapse}
+                icon="chevron-start"
+                label={t('conversations.pane.collapse')}
+                aria-expanded={true}
+                onClick={() => toggle(true)}
+              />
+            )}
+          </div>
+          {error && <Notice tone="danger">{error}</Notice>}
+          {list.error && <Notice tone="danger">{list.error}</Notice>}
+          {rows === undefined && !list.error && (
+            <div className="ui-chat-list-loading" aria-busy="true">
+              <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
+              <Skeleton width="70%" />
+              <Skeleton width="40%" />
+              <Skeleton width="80%" />
+              <Skeleton width="35%" />
+            </div>
           )}
-        </div>
-        {error && <Notice tone="danger">{error}</Notice>}
-        {list.error && <Notice tone="danger">{list.error}</Notice>}
-        {rows === undefined && !list.error && (
-          <div className="ui-chat-list-loading" aria-busy="true">
-            <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
-            <Skeleton width="70%" />
-            <Skeleton width="40%" />
-            <Skeleton width="80%" />
-            <Skeleton width="35%" />
-          </div>
-        )}
-        {rows?.length === 0 &&
-          (shared ? (
-            <EmptyState title={t('conversations.nothingShared')} />
-          ) : archived ? (
-            <EmptyState title={t('conversations.nothingArchived')} />
-          ) : (
-            <EmptyState title={t('conversations.none')}>
-              {pane.phone && (
-                <>
-                  <p>{t('conversations.intro')}</p>
-                  <p>{t('conversations.agentSetup')}</p>
-                  <Button variant="primary" onClick={create} loading={creating}>
-                    {t('conversations.newConversation')}
-                  </Button>
-                </>
-              )}
-            </EmptyState>
-          ))}
-        {rows && rows.length > 0 && (
-          <div className="ui-chat-rows">
-            <Rows label={title}>
-              {rows.map((c) => (
-                <Row
-                  key={c.id}
-                  href={link(c.id)}
-                  open={openConversation}
-                  current={c.id === openId}
-                  title={conversationTitle(c)}
-                  leading={<RowMark c={c} unread={isUnread(seen, c)} />}
-                  status={
-                    c.pending_questions > 0 ? (
-                      <Badge tone="warning">
-                        {c.pending_questions > 1
-                          ? t('conversations.row.needsYouMany', { count: c.pending_questions })
-                          : t('conversations.row.needsYou')}
-                      </Badge>
-                    ) : undefined
-                  }
-                  detail={
-                    <>
-                      {c.model && (
-                        <span className="ui-chat-row-model" title={`${c.model.provider} / ${c.model.model_id}`}>
-                          {c.model.model_id}
-                        </span>
-                      )}
-                      {c.origin && <span className="ui-chat-origin">{t(`conversations.origin.${c.origin.kind}`)}</span>}
-                      {c.role !== 'owner' && <span>{t('conversations.sharedBy', { owner: c.owner.name })}</span>}
-                      <time dateTime={c.updated_at} title={f.dateTime(c.updated_at)}>
-                        {f.relative(c.updated_at)}
-                      </time>
-                    </>
-                  }
-                />
-              ))}
-            </Rows>
-          </div>
-        )}
-        {rows && rows.length > 0 && !archived && !shared && (
-          <div className="ui-chat-list-foot">
-            <ButtonLink href={buildHref} icon="apps" variant="ghost" size="sm">
-              {t('apps.builder.build')}
-            </ButtonLink>
-          </div>
-        )}
-      </section>
-      {!pane.phone && !pane.collapsed && <ListResizer width={pane.width} container={layout} onResize={pane.setWidth} />}
+          {rows?.length === 0 &&
+            (shared ? (
+              <EmptyState title={t('conversations.nothingShared')} />
+            ) : archived ? (
+              <EmptyState title={t('conversations.nothingArchived')} />
+            ) : (
+              <EmptyState title={t('conversations.none')}>
+                {pane.phone && (
+                  <>
+                    <p>{t('conversations.intro')}</p>
+                    <p>{t('conversations.agentSetup')}</p>
+                    <Button variant="primary" onClick={create} loading={creating}>
+                      {t('conversations.newConversation')}
+                    </Button>
+                  </>
+                )}
+              </EmptyState>
+            ))}
+          {rows && rows.length > 0 && (
+            <div className="ui-chat-rows">
+              <Rows label={title}>
+                {rows.map((c) => (
+                  <Row
+                    key={c.id}
+                    href={link(c.id)}
+                    open={openConversation}
+                    current={c.id === openId}
+                    title={conversationTitle(c)}
+                    leading={<RowMark c={c} unread={isUnread(seen, c)} />}
+                    status={
+                      c.pending_questions > 0 ? (
+                        <Badge tone="warning">
+                          {c.pending_questions > 1
+                            ? t('conversations.row.needsYouMany', { count: c.pending_questions })
+                            : t('conversations.row.needsYou')}
+                        </Badge>
+                      ) : undefined
+                    }
+                    detail={
+                      <>
+                        {c.model && (
+                          <span className="ui-chat-row-model" title={`${c.model.provider} / ${c.model.model_id}`}>
+                            {c.model.model_id}
+                          </span>
+                        )}
+                        {c.origin && (
+                          <span className="ui-chat-origin">{t(`conversations.origin.${c.origin.kind}`)}</span>
+                        )}
+                        {c.role !== 'owner' && <span>{t('conversations.sharedBy', { owner: c.owner.name })}</span>}
+                        <time dateTime={c.updated_at} title={f.dateTime(c.updated_at)}>
+                          {f.relative(c.updated_at)}
+                        </time>
+                      </>
+                    }
+                  />
+                ))}
+              </Rows>
+            </div>
+          )}
+        </section>
+      )}
+      {showList && !pane.phone && !pane.collapsed && (
+        <ListResizer width={pane.width} container={layout} onResize={pane.setWidth} />
+      )}
       {openId ? (
         <ConversationView
           key={openId}
           workspace={workspace}
           id={openId}
           backHref={link()}
-          onChanged={list.reload}
+          onChanged={onChanged}
           streams={streams}
           buildHref={builderPath(workspace, { kind: 'conversation', conversation: openId })}
           onTitle={onTitle}
