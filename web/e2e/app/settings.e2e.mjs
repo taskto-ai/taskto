@@ -65,7 +65,7 @@ scenario(
       [390, '/w/1/admin/general', 'General'],
       [390, '/w/1/admin/integration-approvals', 'Integration approvals'],
       [390, '/w/1/admin/integration-events', 'Integration events'],
-      [390, '/w/1/settings/cli-accounts', 'CLI accounts'],
+      [390, '/w/1/settings/cli-accounts', 'Coding agents'],
       [390, '/w/1/settings/about', 'About taskto.ai'],
       [320, '/w/1/admin/integration-approvals', 'Integration approvals'],
       [320, '/w/1/admin/integration-events', 'Integration events'],

@@ -127,6 +127,13 @@
     list-style: none;
   }
 
+  .ui-board-hint {
+    margin: 0;
+    padding-inline: var(--space-1);
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
   .ui-board-empty {
     margin: 0;
     min-block-size: var(--space-16);
