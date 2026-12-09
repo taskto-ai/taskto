@@ -33,6 +33,11 @@ import (
 	"taskto.ai/taskto/internal/whiteboard"
 )
 
+type ExportStarted struct {
+	Download  string `json:"download"`
+	ExpiresIn int    `json:"expires_in"`
+}
+
 type Root struct {
 	Name string
 	Type reflect.Type
@@ -44,6 +49,7 @@ const Output = "../../web/src/api.gen.ts"
 
 func Roots() []Root {
 	return []Root{
+		root[ExportStarted]("ExportStarted"),
 		root[speech.Status]("SpeechStatus"),
 		root[serversettings.List]("ServerSettings"),
 		root[serversettings.Impact]("ServerSettingsImpact"),

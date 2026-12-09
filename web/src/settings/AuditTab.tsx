@@ -101,6 +101,7 @@ export const AUDIT_ACTIONS = [
   'publication_updated',
   'publication_revoked',
   'data_export_started',
+  'all_data_export_started',
   'workspace_export_started',
   'server_update_requested',
   'app_gallery_refreshed',

@@ -1633,6 +1633,32 @@ the exporter as actor and target; one turned away by its limits isn't.
 **The web app** has a "Your data" tab in Settings, for every member: a button that posts, shows
 the 409 and 429 reasons in the person's language, and goes to the address it is given.
 
+## Export my data across workspaces
+
+`POST /api/me/export` starts a personal export for the signed-in person and returns
+`{"download": "/api/me/export/<token>", "expires_in": 60}`. `GET` at that address
+streams the zip. Both require the same browser session; access tokens are refused. The
+random ticket is single-use, expires, and is bound to the person and session. The start
+has its own limits: one at a time per person, three per hour and four at once on the
+server, with the same errors and retry headers as the workspace export. Each workspace
+in the starting membership list receives an `all_data_export_started` audit event.
+
+The top-level `manifest.json` has `format`, `scope` (`all_workspaces`), `exported_at`
+and `workspaces`. Each included workspace has `id`, `name` and `dir`; its directory
+contains the personal workspace export described above, including its own manifest.
+A workspace whose starting membership no longer exists at download is listed by ID
+with `omitted: "access_lost"`, without its name or content. A membership that was
+removed and added again counts as a new membership. Workspaces joined after the start
+are not included. Disabled accounts cannot download; disabling is account-wide, not a
+per-workspace membership state.
+
+Each workspace and its items are checked again while streaming. If access is lost after
+writing a workspace begins, the connection is cut and the zip is incomplete; start
+again for a new snapshot. A session ending also stops the stream. The content classes,
+exclusions and streaming limitations are the same as the individual personal export:
+private-space documents, boards and apps' live records, owned conversations, desks and
+personal skills. This is not a complete account backup and includes no credentials.
+
 ## Export a workspace
 
 An admin's export of a workspace's shared content, as a zip: the shared spaces' documents, boards

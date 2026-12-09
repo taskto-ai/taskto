@@ -18,6 +18,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/apitypes"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
@@ -53,6 +54,8 @@ type Service struct {
 	gate          *gate
 	tickets       *tickets
 	wsTickets     *tickets
+	allTickets    *tickets
+	allGate       *gate
 	idle          time.Duration
 	auth          *auth.Service
 	now           func() time.Time
@@ -65,7 +68,7 @@ func New(sqlDB *sql.DB, spaces *access.Checker, kb *knowledge.Store, b *boards.S
 		idle = defaultIdleTimeout
 	}
 	return &Service{db: sqlDB, spaces: spaces, knowledge: kb, boards: b, apps: a, conversations: convs, desks: desks, gate: g,
-		tickets: newTickets(opts.TicketTTL), wsTickets: newTickets(opts.TicketTTL), idle: idle, now: g.now}
+		tickets: newTickets(opts.TicketTTL), wsTickets: newTickets(opts.TicketTTL), allTickets: newTickets(opts.TicketTTL), allGate: newGate(opts.PerPerson, opts.Window, opts.AtOnce, opts.Now), idle: idle, now: g.now}
 }
 
 const (
@@ -73,6 +76,8 @@ const (
 	DownloadPath          = Path + "/{token}"
 	WorkspacePath         = Path + "/workspace"
 	WorkspaceDownloadPath = WorkspacePath + "/{token}"
+	AllPath               = "/api/me/export"
+	AllDownloadPath       = AllPath + "/{token}"
 )
 
 func (s *Service) WithSkills(store *skills.Store) *Service {
@@ -82,6 +87,8 @@ func (s *Service) WithSkills(store *skills.Store) *Service {
 
 func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	s.auth = a
+	mux.Handle("POST "+AllPath, a.RequireUser(http.HandlerFunc(s.startAll)))
+	mux.Handle("GET "+AllDownloadPath, a.RequireUser(http.HandlerFunc(s.downloadAll)))
 	mine, ws := s.personalFlow(), s.workspaceFlow()
 	mux.Handle("POST "+Path, a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.handleStart(w, r, mine) })))
 	mux.Handle("GET "+DownloadPath, a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.handleDownload(w, r, mine) })))
@@ -89,16 +96,12 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("GET "+WorkspaceDownloadPath, a.RequireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.handleDownload(w, r, ws) })))
 }
 
-type started struct {
-	Download  string `json:"download"`
-	ExpiresIn int    `json:"expires_in"`
-}
-
 type flow struct {
 	tickets *tickets
 	base    func(workspace int64) string
 	prepare func(ctx context.Context, u auth.User, m auth.Membership) (*run, error)
 	record  func(ctx context.Context, u auth.User, m auth.Membership, ex *run)
+	gate    *gate
 }
 
 func (s *Service) personalFlow() flow {
@@ -140,7 +143,11 @@ func (s *Service) handleStart(w http.ResponseWriter, r *http.Request, f flow) {
 		return
 	}
 
-	leave, why, wait := s.gate.enter(u.ID)
+	g := s.gate
+	if f.gate != nil {
+		g = f.gate
+	}
+	leave, why, wait := g.enter(u.ID)
 	if why != allowed {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 		if why == running {
@@ -152,7 +159,7 @@ func (s *Service) handleStart(w http.ResponseWriter, r *http.Request, f flow) {
 	}
 	ex, err := f.prepare(r.Context(), u, m)
 	if err != nil {
-		s.gate.refund(u.ID)
+		g.refund(u.ID)
 		leave()
 		slog.ErrorContext(r.Context(), "export: preparing", "user", u.ID, "workspace", m.WorkspaceID, "err", err)
 		apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "internal error")
@@ -160,7 +167,7 @@ func (s *Service) handleStart(w http.ResponseWriter, r *http.Request, f flow) {
 	}
 	token, err := f.tickets.issue(u.ID, m.WorkspaceID, session, leave, ex)
 	if err != nil {
-		s.gate.refund(u.ID)
+		g.refund(u.ID)
 		leave()
 		slog.ErrorContext(r.Context(), "export: ticket", "user", u.ID, "err", err)
 		apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "internal error")
@@ -170,7 +177,7 @@ func (s *Service) handleStart(w http.ResponseWriter, r *http.Request, f flow) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(started{
+	_ = json.NewEncoder(w).Encode(apitypes.ExportStarted{
 		Download:  f.base(m.WorkspaceID) + token,
 		ExpiresIn: max(1, int(math.Ceil(f.tickets.ttl.Seconds()))),
 	})
@@ -200,6 +207,11 @@ func (s *Service) handleDownload(w http.ResponseWriter, r *http.Request, f flow)
 		return
 	}
 	defer leave()
+	if ex.all != nil {
+		ctx, stop := s.auth.WatchSession(r, 30*time.Second)
+		defer stop()
+		r = r.WithContext(ctx)
+	}
 
 	rc := http.NewResponseController(w)
 	out := &idleWriter{w: w, rc: rc, idle: s.idle}
@@ -253,7 +265,12 @@ type run struct {
 	convs []conversations.Conversation
 	at    time.Time
 
-	shared []access.Space
+	shared     []access.Space
+	all        []workspaceSnapshot
+	allMode    bool
+	generation int64
+	prefix     string
+	ctx        context.Context
 
 	zw    *zip.Writer
 	names *names
@@ -327,11 +344,27 @@ func (s *Service) prepare(ctx context.Context, u auth.User, m auth.Membership) (
 
 func (ex *run) write(ctx context.Context, out io.Writer) error {
 	ex.zw = zip.NewWriter(out)
+	if ex.all != nil {
+		return ex.writeAll(ctx)
+	}
+	if err := ex.writeContent(ctx); err != nil {
+		return err
+	}
+	return ex.zw.Close()
+}
+
+func (ex *run) writeContent(ctx context.Context) error {
+	ex.ctx = ctx
 	steps := []func(context.Context) error{ex.privateDocuments, ex.privateBoards, ex.conversations, ex.desks, ex.privateApps, ex.personalSkills}
 	if ex.mf.Scope == "workspace" {
 		steps = []func(context.Context) error{ex.members, ex.spaces}
 	}
 	for _, step := range steps {
+		if ex.allMode {
+			if err := ex.checkPersonal(ctx); err != nil {
+				return err
+			}
+		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -347,7 +380,7 @@ func (ex *run) write(ctx context.Context, out io.Writer) error {
 	if err := ex.json("manifest.json", ex.mf); err != nil {
 		return err
 	}
-	return ex.zw.Close()
+	return nil
 }
 
 func (ex *run) skip(p place, kind, reason, ref string) {
@@ -397,6 +430,9 @@ func (ex *run) adminIn(ctx context.Context, q interface {
 var errNotAdmin = errors.New("the exporter isn't an admin of the workspace any more")
 
 func (ex *run) checkWho(ctx context.Context, p place) error {
+	if ex.allMode {
+		return ex.check(ctx, p)
+	}
 	if !p.shared {
 		return nil
 	}
@@ -427,6 +463,18 @@ func (ex *run) current(ctx context.Context, p place) (access.Space, error) {
 }
 
 func (ex *run) check(ctx context.Context, p place) error {
+	if ex.allMode {
+		if err := ex.checkPersonal(ctx); err != nil {
+			return err
+		}
+		if !p.shared && p.space.ID != 0 {
+			sp, err := ex.svc.spaces.Check(ctx, ex.user.ID, p.space.ID)
+			if err != nil || sp.WorkspaceID != ex.ws.WorkspaceID || sp.Generation != p.space.Generation || sp.Kind != access.Private || sp.Role != access.RoleOwner {
+				return errLostAccess
+			}
+		}
+		return nil
+	}
 	if !p.shared {
 		return nil
 	}
@@ -442,6 +490,12 @@ func (ex *run) lost(ctx context.Context, p place, err error) error {
 }
 
 func (ex *run) entry(name string, store bool) (io.Writer, error) {
+	if ex.allMode {
+		if err := ex.checkPersonal(ex.ctx); err != nil {
+			return nil, err
+		}
+		name = ex.prefix + "/" + name
+	}
 	method := zip.Deflate
 	if store {
 		method = zip.Store
@@ -529,7 +583,7 @@ func (ex *run) document(ctx context.Context, p place, e knowledge.Entry, at stri
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(w, &ctxReader{ctx: ctx, r: f}); err != nil {
+	if _, err := io.Copy(w, &ctxReader{ctx: ctx, r: f, check: func() error { return ex.check(ctx, p) }}); err != nil {
 		return fmt.Errorf("copying document: %w", err)
 	}
 	ex.mf.Counts["documents"]++
@@ -537,13 +591,19 @@ func (ex *run) document(ctx context.Context, p place, e knowledge.Entry, at stri
 }
 
 type ctxReader struct {
-	ctx context.Context
-	r   io.Reader
+	ctx   context.Context
+	r     io.Reader
+	check func() error
 }
 
 func (c *ctxReader) Read(p []byte) (int, error) {
 	if err := c.ctx.Err(); err != nil {
 		return 0, err
+	}
+	if c.check != nil {
+		if err := c.check(); err != nil {
+			return 0, err
+		}
 	}
 	return c.r.Read(p)
 }
@@ -687,6 +747,11 @@ func (ex *run) conversations(ctx context.Context) error {
 }
 
 func (ex *run) conversation(ctx context.Context, c conversations.Conversation) error {
+	if ex.allMode {
+		if err := ex.checkConversation(ctx, c); err != nil {
+			return err
+		}
+	}
 	name := ex.names.claim("conversations", cleanElem(strconv.FormatInt(c.ID, 10)+"-"+slug(c.Title), maxElemBytes)+".json")
 	var w io.Writer
 	n := 0
@@ -703,6 +768,11 @@ func (ex *run) conversation(ctx context.Context, c conversations.Conversation) e
 		return err
 	}
 	err := ex.svc.conversations.ExportEntries(ctx, c, func(e json.RawMessage) error {
+		if ex.allMode {
+			if err := ex.checkConversation(ctx, c); err != nil {
+				return err
+			}
+		}
 		if w == nil {
 			if err := start(); err != nil {
 				return err
@@ -723,6 +793,11 @@ func (ex *run) conversation(ctx context.Context, c conversations.Conversation) e
 		_, err := w.Write(line.Bytes())
 		return err
 	})
+	if ex.allMode {
+		if checkErr := ex.checkConversation(ctx, c); checkErr != nil {
+			return checkErr
+		}
+	}
 	status := "complete"
 	switch {
 	case errors.Is(err, conversations.ErrNoTranscript):
@@ -838,6 +913,11 @@ func (ex *run) apps(ctx context.Context, p place) error {
 		}
 		if err != nil {
 			return fmt.Errorf("reading an app's records: %w", err)
+		}
+		if ex.allMode {
+			if err := ex.check(ctx, p); err != nil {
+				return err
+			}
 		}
 		file := newAppFile(got, p.shared)
 		name := ex.names.claim(p.path("apps", cleanElem(strconv.FormatInt(got.App.ID, 10)+"-"+slug(got.App.Name), maxElemBytes)+".json")...)
