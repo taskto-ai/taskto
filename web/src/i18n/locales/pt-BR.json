@@ -3592,7 +3592,10 @@
         }
       },
       "mailTest": {
-        "needsHost": "Defina antes um servidor SMTP."
+        "needsHost": "Defina antes um servidor SMTP.",
+        "needsFrom": "Defina antes um endereço de remetente.",
+        "needsRestart": "Reinicie o servidor para aplicar as configurações de e-mail.",
+        "destination": "O teste é enviado ao seu próprio endereço de e-mail. A entrega depende do servidor de envio."
       },
       "choice": {
         "starttls": "STARTTLS (promovido a TLS)",
@@ -3645,7 +3648,8 @@
         "intro": "As pessoas podem entrar com estes provedores de login único. Uma alteração vale depois que o servidor reiniciar, e cada uma pede sua senha.",
         "add": "Adicionar provedor",
         "none": "Nenhum provedor está salvo nesta tela.",
-        "needsUrl": "Defina antes o endereço público: os links de entrada dos provedores voltam para ele.",
+        "needsUrl": "Defina antes o endereço público",
+        "urlPending": "O endereço público salvo será usado após reiniciar o servidor.",
         "pinned": "O host define os provedores ({source}), então não dá para mudá-los aqui.",
         "source": {
           "flag": "uma flag",

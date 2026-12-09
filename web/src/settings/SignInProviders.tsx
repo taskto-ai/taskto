@@ -10,6 +10,7 @@ import {
 import { type Key, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
+import { routePath } from '../router'
 import { sameLogin } from '../session'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -43,8 +44,10 @@ export function SignInProviders({
   saves,
   locked,
   onBusy,
+  publicURLPending,
 }: {
   workspace: number
+  publicURLPending: boolean
   saves: number
   locked: boolean
   onBusy: (busy: boolean) => void
@@ -123,7 +126,14 @@ export function SignInProviders({
           </Notice>
         )}
         {list && pinned === '' && !list.public_url_set && (
-          <Notice tone="warning">{t('settings.server.providers.needsUrl')}</Notice>
+          <Notice tone="warning">
+            <a href={`${routePath({ workspace, section: 'server', item: 'email' })}#public-address`}>
+              {t('settings.server.providers.needsUrl')}
+            </a>
+          </Notice>
+        )}
+        {list && pinned === '' && publicURLPending && (
+          <Notice tone="warning">{t('settings.server.providers.urlPending')}</Notice>
         )}
         {list?.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
         {list && list.providers.length === 0 && pinned === '' && (
