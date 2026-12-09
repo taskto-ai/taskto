@@ -348,6 +348,7 @@ export function DocView({
           base={base}
           path={doc.data.path}
           canPublish={canWrite && text !== undefined && isMarkdown(path)}
+          onCopyToShared={canWrite && privateSpace && !isWhiteboard(path) ? () => setAsking('copy') : undefined}
           admin={admin}
           onClose={() => setAsking(null)}
         />

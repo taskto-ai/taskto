@@ -16,6 +16,7 @@ export function ShareDialog({
   base,
   path,
   canPublish,
+  onCopyToShared,
   admin,
   onClose,
 }: {
@@ -24,6 +25,7 @@ export function ShareDialog({
   base: string
   path: string
   canPublish: boolean
+  onCopyToShared?: () => void
   admin: boolean
   onClose: () => void
 }) {
@@ -70,6 +72,13 @@ export function ShareDialog({
         <p>{t(space.kind === 'private' ? 'knowledge.share.private' : 'knowledge.share.shared')}</p>
         <Input readOnly value={link} aria-label={t('knowledge.share.link')} onFocus={(e) => e.target.select()} />
         {copyFailed && <p role="alert">{t('knowledge.share.copyFailed')}</p>}
+        {onCopyToShared && (
+          <>
+            <h3>{t('knowledge.copy.title')}</h3>
+            <p>{t('knowledge.share.copyHelp')}</p>
+            <Button onClick={onCopyToShared}>{t('knowledge.copy.title')}</Button>
+          </>
+        )}
         {space.kind === 'shared' && (
           <>
             <h3>{t('knowledge.share.members')}</h3>

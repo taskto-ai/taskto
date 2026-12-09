@@ -62,6 +62,18 @@
     margin: 0;
   }
 
+  .pub-dialog .ui-segmented {
+    block-size: auto;
+    max-inline-size: 100%;
+    flex-wrap: wrap;
+    border-radius: var(--radius-md);
+  }
+
+  .pub-dialog .ui-segment-face {
+    min-block-size: calc(var(--control-md) - 2 * var(--space-1));
+    white-space: normal;
+  }
+
   .pub-actions {
     display: flex;
     flex-wrap: wrap;
