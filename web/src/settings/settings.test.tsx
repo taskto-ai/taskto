@@ -539,7 +539,7 @@ test('admins create, rename and archive shared spaces, and manage who is in them
   render(<SettingsPage me={me} workspace={admin} tab="spaces" />)
   const list = await screen.findByRole('list', { name: 'Shared spaces' })
   expect(within(list).queryByText('Private')).toBeNull()
-  expect(within(list).getByText('You are not a member')).toBeTruthy()
+  expect(within(list).getByText('You are not a member; you can still manage this space')).toBeTruthy()
 
   fireEvent.click(within(list).getByRole('button', { name: 'Manage Team' }))
   const panel = await screen.findByRole('dialog', { name: 'Team' })
@@ -582,7 +582,7 @@ test('admins create, rename and archive shared spaces, and manage who is in them
   fireEvent.click(within(crew).getByRole('button', { name: 'Close' }))
   expect(await within(await screen.findByRole('list', { name: 'Shared spaces' })).findByText('Archived')).toBeTruthy()
 
-  fireEvent.change(screen.getByLabelText('New space'), { target: { value: 'Garden' } })
+  fireEvent.change(screen.getByLabelText('Name of the new space'), { target: { value: 'Garden' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create' }))
   await screen.findByRole('dialog', { name: 'Garden' })
   expect(sent(calls, 'POST', '/api/workspaces/1/spaces')).toEqual([{ name: 'Garden' }])
