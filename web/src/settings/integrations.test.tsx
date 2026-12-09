@@ -114,8 +114,8 @@ test('an integration is listed by what it is, with its secrets only said to be s
   expect(within(row).getByText(/Secret key set · Webhook signing secret not set/)).toBeTruthy()
   expect(within(row).getByText(/€5,000\.00 and ¥500,000 per payment/)).toBeTruthy()
   expect(within(row).getByText('Allowed in: Shop floor')).toBeTruthy()
-  expect(within(row).getByText(/No public URL: webhooks are unavailable/)).toBeTruthy()
-  expect(screen.getByText(/Webhooks unavailable: set the server/)).toBeTruthy()
+  expect(within(row).getByText(/taskto checks for payment updates periodically/)).toBeTruthy()
+  expect(screen.getByText('This server has no public address for receiving payment updates.')).toBeTruthy()
 })
 
 const filesProvider: IntegrationRegistry['providers'][number] = {
@@ -200,16 +200,18 @@ test('an amount is written with the server’s decimals, not the browser’s', a
   expect(within(row).getByText(/COP\s?5,000\.00 per payment/)).toBeTruthy()
 })
 
-test('a private space of another admin is only counted, never named', async () => {
+test('a personal space of another admin is only counted, never named', async () => {
   fakeFetch(routes([{ ...shop, other_spaces: 2 }]))
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   const row = await findRow('Shop')
-  expect(within(row).getByText(/Allowed in: Shop floor/).textContent).toContain('And 2 private spaces of other members')
+  expect(within(row).getByText(/Allowed in: Shop floor/).textContent).toContain(
+    'And 2 personal spaces of other members',
+  )
   cleanup()
   fakeFetch(routes([{ ...shop, spaces: [], other_spaces: 1 }]))
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   const only = await findRow('Shop')
-  expect(within(only).getByText(/And 1 private space of another member/)).toBeTruthy()
+  expect(within(only).getByText(/And 1 personal space of another member/)).toBeTruthy()
   expect(within(only).queryByText(/Not allowed in any space yet/)).toBeNull()
 })
 
@@ -223,7 +225,7 @@ test('with a public URL the row shows the address to register', async () => {
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   const row = await findRow('Shop')
   expect(within(row).getByText('https://tasks.example.com/hooks/0123456789abcdef0123456789abcdef')).toBeTruthy()
-  expect(screen.queryByText(/Webhooks unavailable: set the server/)).toBeNull()
+  expect(screen.queryByText(/This server has no public address for receiving payment updates/)).toBeNull()
 })
 
 test('a Square account says Square’s own names for its secrets, and that it signs the address', async () => {
@@ -332,14 +334,45 @@ test('editing keeps a stored secret unless a new one is typed, and never shows i
   expect(body.currencies).toEqual(['EUR', 'JPY'])
 })
 
+test('the largest-amount hint writes its example through the number format', async () => {
+  fakeFetch(routes([]))
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect a service' }))
+  const form = screen.getByRole('form', { name: 'Connect an outside service' })
+  expect(within(form).getByText(/so 5,000 means 50\.00\./)).toBeTruthy()
+})
+
+test('clearing the last currency while editing disables Save and brings the explanation back', async () => {
+  fakeFetch(routes())
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  await findRow('Shop')
+  chooseFromMenu('More actions for Shop', 'Edit')
+  const form = screen.getByRole('form', { name: 'Edit Shop' })
+  const save = within(dialogOf(form)).getByRole('button', { name: 'Save' }) as HTMLButtonElement
+  expect(save.disabled).toBe(false)
+  expect(within(dialogOf(form)).queryByText('Choose at least one currency.')).toBeNull()
+  fireEvent.click(within(form).getByRole('checkbox', { name: 'EUR' }))
+  expect(save.disabled).toBe(false)
+  fireEvent.click(within(form).getByRole('checkbox', { name: 'JPY' }))
+  expect(save.disabled).toBe(true)
+  expect(within(dialogOf(form)).getAllByText('Choose at least one currency.')).toHaveLength(2)
+  fireEvent.click(within(form).getByRole('checkbox', { name: 'JPY' }))
+  expect(save.disabled).toBe(false)
+  expect(within(dialogOf(form)).queryByText('Choose at least one currency.')).toBeNull()
+})
+
 test('a check shows ok, or the code of what is wrong, never anything of the provider', async () => {
   let answer: unknown = { ok: true, remote: false }
   fakeFetch({ ...routes(), 'POST /api/workspaces/1/integrations/7/check': () => ({ body: answer }) })
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Test Shop' }))
-  expect((await screen.findByText(/The stored credentials open/)).textContent).toContain("The provider wasn't called")
+  fireEvent.click(await screen.findByRole('button', { name: 'Check settings for Shop' }))
+  expect((await screen.findByText(/The saved credentials are readable/)).textContent).toContain(
+    "The provider wasn't contacted",
+  )
+  expect(screen.getByText('Settings OK')).toBeTruthy()
+  expect(screen.queryByText('Answered')).toBeNull()
   answer = { ok: false, remote: false, code: 'integration_secret_unreadable', params: { secret: 'api_key' } }
-  fireEvent.click(screen.getByRole('button', { name: 'Test Shop' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Check settings for Shop' }))
   expect(await screen.findByText(/can't be read, because the server's key has changed/)).toBeTruthy()
 })
 
@@ -413,7 +446,7 @@ test('"Checking…" is shown only for a check, not while switching off or removi
   await findRow('Shop')
   chooseFromMenu('More actions for Shop', 'Switch off')
   await waitFor(() =>
-    expect((screen.getByRole('button', { name: 'Test Shop' }) as HTMLButtonElement).disabled).toBe(true),
+    expect((screen.getByRole('button', { name: 'Check settings for Shop' }) as HTMLButtonElement).disabled).toBe(true),
   )
   expect(screen.queryByText('Checking…')).toBeNull()
   release()
@@ -620,10 +653,10 @@ test('a check’s outcome is said in a live region that is there before it arriv
   const live = row.querySelector('.settings-check-status') as HTMLElement
   expect(live.getAttribute('role')).toBe('status')
   expect(live.textContent).toBe('')
-  fireEvent.click(within(row).getByRole('button', { name: 'Test Shop' }))
+  fireEvent.click(within(row).getByRole('button', { name: 'Check settings for Shop' }))
   await waitFor(() => expect(live.textContent).toBe('Checking…'))
   release()
-  await waitFor(() => expect(live.textContent).toMatch(/The stored credentials open/))
+  await waitFor(() => expect(live.textContent).toMatch(/The saved credentials are readable/))
   expect(row.querySelector('.settings-check-status')).toBe(live)
 })
 
@@ -660,10 +693,12 @@ test('mailbox setup explains the first poll and reports a remote check', async (
     'POST /api/workspaces/1/integrations/10/check': () => ({ body: answer }),
   })
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Test Mailbox' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Test connection for Mailbox' }))
   expect(await screen.findByText(/opened the folder read-only/)).toBeTruthy()
+  expect(screen.getByText('Connection OK')).toBeTruthy()
+  expect(screen.queryByText('Settings OK')).toBeNull()
   answer = { ok: false, remote: true, code: 'integration_credentials_refused' }
-  fireEvent.click(screen.getByRole('button', { name: 'Test Mailbox' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Test connection for Mailbox' }))
   expect(await screen.findByText(/refused the username or app password/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Connect a service' }))
   const form = screen.getByRole('form', { name: 'Connect an outside service' })
@@ -851,7 +886,7 @@ test('typing a domain restriction makes the client ID and secret required, with 
   const { form } = await openGoogleForm(true)
   const clientId = within(form).getByLabelText('Client ID') as HTMLInputElement
   const secret = within(form).getByLabelText('Client secret') as HTMLInputElement
-  const domain = within(form).getByLabelText('hosted_domain') as HTMLInputElement
+  const domain = within(form).getByLabelText('Google Workspace domain') as HTMLInputElement
   expect(clientId.required).toBe(false)
   fireEvent.change(domain, { target: { value: 'example.com' } })
   expect(clientId.required).toBe(true)
@@ -921,4 +956,13 @@ describe('a mailbox says whether apps can reply through it', () => {
     const row = await findRow('Shop')
     expect(within(row).queryByText(/Receives only|Can send replies/)).toBeNull()
   })
+})
+
+test('payment notices distinguish polling and incoming notifications, with an operator link', async () => {
+  const square = { ...shop, id: 8, provider: 'square', display_name: 'Counter' }
+  fakeFetch(routes([shop, square]))
+  render(<SettingsPage me={{ ...me, is_operator: true }} workspace={admin} tab="integrations" />)
+  expect(within(await findRow('Shop')).getByText(/checks for payment updates periodically/)).toBeTruthy()
+  expect(within(await findRow('Counter')).getByText(/Square needs a server address/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: /Set the public address/ }).getAttribute('href')).toBe('/w/1/server/email')
 })

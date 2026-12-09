@@ -41,7 +41,7 @@ Do this first in Stripe's **test mode** ([step 3](#3-test-mode-and-live-mode) sa
    read Checkout Sessions and Payment Links and read the account). It starts with `sk_test_` or
    `rk_test_`. A key that starts with `pk_` is a *publishable* key, which can't do this: TaskTo
    refuses it.
-2. In TaskTo, **Workspace admin → Integrations → Connect an account**. Choose Stripe, give the account a
+2. In TaskTo, **Workspace admin → Integrations → Connect a service**. Choose Stripe, give the account a
    name, and paste the key. The server seals it with its own key the moment it arrives. From then on
    nobody can see it again, not you, not another admin, not an app, not the agent: the screen only
    says the key is **set**. To change it you enter a new one.
@@ -124,10 +124,10 @@ money**.
    asks for**. In the publish panel, under **Outside services**, you read it in plain words (the
    fields it sends to Stripe, which of its records a payment may change and how, the currencies it
    asks in) and press the button to ask for approval.
-4. The admin opens **Workspace admin → Integration approvals**. The request shows the app's and the space's
+4. Enabled workspace admins receive a notification, and the Workspace admin entry counts waiting requests for outside services and data sources. The admin opens **Workspace admin → App requests**. The request shows the app's and the space's
    names, who asked and what it asks, and nothing of the app's records: that is why an app in
    somebody's private space can be approved at all. The admin **approves** it by choosing the
-   integration (and, if the space isn't allowed yet, allowing it there) or **turns it down**.
+   integration (and, if the space isn't allowed yet, allowing it there) or confirms **Turn down**.
 5. Publish. If you are the admin, **Approve and publish** does the three steps in one with the same
    words on screen.
 
@@ -916,14 +916,15 @@ approving and publishing are the same person's three calls, which the web app of
   already waits is approved as it is, never asked for twice; a contract that was turned down or revoked
   is asked for anew, and it is the new request's id that is approved. A step the server refuses (a
   request decided meanwhile) reads the slots again, so a retry starts from what the server holds.
-- **Workspace admin → Integration approvals** (admins only: the tab isn't listed for anyone else, and the server
+- **Workspace admin → App requests** (admins only: the tab isn't listed for anyone else, and the server
   refuses its routes) is the queue: Waiting, Approved, Turned down and Revoked, each request with the
-  app's and its space's names (a private space is only called private), who asked and when, and, in
-  a dialog, the contract in the same words. A waiting request is approved with an integration or turned
-  down; an approval is revoked after a confirmation that says whether it is the live release's, which
-  stops using the integration at once, and whether the space's grant it made goes with it. A decision on
-  a request someone decided first closes the dialog, says so and reads the list again. Keeping an
-  allowed space after its approval ends is the integration's own spaces dialog (Settings →
+  app and space (shown as **My files** for a personal space), who asked and when, and, in
+  a dialog, the contract in the same words. An admin can approve a waiting request with an integration
+  or confirm turning it down. Revoking a live release's approval stops the release from using the
+  integration at once. The confirmation says whether the release uses the approval and whether
+  revoking it also removes the space's grant. If someone else decides a request first, the dialog
+  closes and the queue explains what happened and reloads. To keep a space's grant after its approval
+  ends, use the integration's own spaces dialog (Workspace admin →
   Integrations, "Keep … after the approval ends"), which the queue points to and doesn't repeat. The
   admin reads no app and no record: the screen has only what the requester submitted.
 - **Workspace admin → Integration events** (admins only, like the queue) is what became of an integration's
@@ -1818,7 +1819,7 @@ issue, a chat, a log or a commit.
 The smoke test, on a server with a public address that forwards `POST /hooks/*` (or a tunnel to it),
 and takes about twenty minutes:
 
-1. **Connect.** Workspace admin → Integrations → Connect an account: Stripe, a test secret key, a ceiling
+1. **Connect.** Workspace admin → Integrations → Connect a service: Stripe, a test secret key, a ceiling
    and the currency you will use, and your own private space allowed. **Check** says the credentials
    open (and, in the API, that `remote` is `false`: Stripe wasn't asked).
 2. **Webhook.** In Stripe's test mode add an endpoint at the address the card shows, with the five

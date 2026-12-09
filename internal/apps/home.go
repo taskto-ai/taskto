@@ -63,10 +63,11 @@ type HomeRelease struct {
 }
 
 type HomeView struct {
-	Widgets []HomeItem `json:"widgets" apitypes:"nonnull"`
-	Pins    []HomeItem `json:"pins" apitypes:"nonnull"`
-	Hidden  []HomeItem `json:"hidden" apitypes:"nonnull"`
-	Limits  struct {
+	BuiltIns []string   `json:"built_ins" apitypes:"nonnull"`
+	Widgets  []HomeItem `json:"widgets" apitypes:"nonnull"`
+	Pins     []HomeItem `json:"pins" apitypes:"nonnull"`
+	Hidden   []HomeItem `json:"hidden" apitypes:"nonnull"`
+	Limits   struct {
 		Widgets int `json:"widgets"`
 		Pins    int `json:"pins"`
 	} `json:"limits"`
@@ -110,6 +111,8 @@ func (s *Service) HomeRoutes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("POST "+home+"/items", member(s.handleHomeAdd))
 	mux.Handle("DELETE "+home+"/items/{item}", member(s.handleHomeRemove))
 	mux.Handle("PUT "+home+"/order", member(s.handleHomeOrder))
+	mux.Handle("PUT "+home+"/built-ins/{kind}", member(s.handleHomeBuiltIn))
+	mux.Handle("DELETE "+home+"/built-ins/{kind}", member(s.handleHomeBuiltIn))
 	mux.Handle("PUT "+home+"/hidden/{default}", member(s.handleHide))
 	mux.Handle("DELETE "+home+"/hidden/{default}", member(s.handleUnhide))
 	mux.Handle("GET "+space, read(s.handleDefaults))
@@ -280,6 +283,11 @@ func (h *homeResolver) resolve(raw rawHome) (item HomeItem, acc access.AppAccess
 func (s *Service) homeView(ctx context.Context, userID, workspaceID int64) (HomeView, error) {
 	view := HomeView{Widgets: []HomeItem{}, Pins: []HomeItem{}, Hidden: []HomeItem{}}
 	view.Limits.Widgets, view.Limits.Pins = MaxHomeWidgets, MaxHomePins
+	builtIns, err := s.homeBuiltIns(ctx, userID, workspaceID)
+	if err != nil {
+		return HomeView{}, err
+	}
+	view.BuiltIns = builtIns
 	own, err := s.loadHome(ctx, userID, workspaceID, 0)
 	if err != nil {
 		return HomeView{}, err

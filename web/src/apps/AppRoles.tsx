@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { type AppGrant, type AppRole, api, errorText, type SpaceMember } from '../api'
+import { type AppAccess, type AppGrant, type AppRole, api, errorText, type SpaceMember } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
@@ -15,6 +15,11 @@ const ROLES: AppRole[] = ['builder', 'publisher', 'user', 'data_manager', 'reade
 const DEFAULT = 'default'
 
 type Who = { key: string; name: string }
+type RolePreview = {
+  confirmation: string
+  changes: { id: number; name: string; before: AppAccess; after: AppAccess }[]
+}
+const CAPABILITIES = ['view', 'design', 'publish', 'submit', 'manage_roles', 'read_records', 'modify_records'] as const
 
 export function AppRoles({ base, spaceBase }: { base: string; spaceBase: string }) {
   const loaded = useLoad(
@@ -43,6 +48,7 @@ function RolesForm({ base, grants, members }: { base: string; grants: AppGrant[]
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [preview, setPreview] = useState<RolePreview | null>(null)
 
   const toggle = (key: string, role: AppRole) => {
     setSaved(false)
@@ -59,11 +65,18 @@ function RolesForm({ base, grants, members }: { base: string; grants: AppGrant[]
         .map((w) => ({ user_id: w.key === DEFAULT ? null : Number(w.key), roles: chosen[w.key] })),
     }
     try {
-      await api(`${base}/roles`, { method: 'PUT', body })
+      if (!preview) {
+        const result = await api<RolePreview>(`${base}/roles/preview`, { method: 'POST', body })
+        setPreview(result)
+      } else {
+        await api(`${base}/roles`, { method: 'PUT', body: { ...body, confirmation: preview.confirmation } })
+        setPreview(null)
+        setSaved(true)
+      }
       setError(null)
-      setSaved(true)
     } catch (e) {
       setError(errorText(e))
+      setPreview(null)
     }
     setBusy(false)
   }
@@ -87,19 +100,59 @@ function RolesForm({ base, grants, members }: { base: string; grants: AppGrant[]
 
   return (
     <div className="apps-stack">
-      <p className="apps-note">{t('apps.roles.intro')}</p>
-      <ul className="apps-list apps-note">
-        {ROLES.map((r) => (
-          <li key={r}>{t('apps.roles.line', { role: t(`apps.roles.${r}`), help: t(`apps.roles.${r}Help`) })}</li>
-        ))}
-      </ul>
-      <Panel>
-        <Table caption={t('apps.roles.caption')} columns={columns} rows={who} rowKey={(w) => w.key} />
-      </Panel>
+      {preview ? (
+        <>
+          <h3>{t('apps.roles.reviewTitle')}</h3>
+          <p className="apps-note">{t('apps.roles.reviewHelp')}</p>
+          {preview.changes.length === 0 ? (
+            <p>{t('apps.roles.noChanges')}</p>
+          ) : (
+            <ul className="apps-list">
+              {preview.changes.map((change) => (
+                <li key={change.id}>
+                  <strong>{change.name}</strong>
+                  <ul>
+                    {CAPABILITIES.filter((cap) => change.before[cap] !== change.after[cap]).map((cap) => {
+                      const value = (v: boolean | 'none' | 'own' | 'all') =>
+                        typeof v === 'boolean' ? (v ? 'yes' : 'no') : v
+                      return (
+                        <li key={cap}>
+                          {t('apps.roles.impact', {
+                            capability: t(`apps.roles.cap_${cap}`),
+                            before: t(`apps.roles.value_${value(change.before[cap])}`),
+                            after: t(`apps.roles.value_${value(change.after[cap])}`),
+                          })}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="apps-note">{t('apps.roles.intro')}</p>
+          <ul className="apps-list apps-note">
+            {ROLES.map((r) => (
+              <li key={r}>{t('apps.roles.line', { role: t(`apps.roles.${r}`), help: t(`apps.roles.${r}Help`) })}</li>
+            ))}
+          </ul>
+          <Panel>
+            <Table caption={t('apps.roles.caption')} columns={columns} rows={who} rowKey={(w) => w.key} />
+          </Panel>
+        </>
+      )}
       {error && <Notice tone="danger">{error}</Notice>}
       <div className="apps-actions">
+        {preview && (
+          <Button disabled={busy} onClick={() => setPreview(null)}>
+            {t('apps.roles.back')}
+          </Button>
+        )}
         <Button variant="primary" loading={busy} onClick={save}>
-          {t('apps.save')}
+          {preview ? t('apps.save') : t('apps.roles.review')}
         </Button>
         {saved && (
           <p role="status" className="apps-note">

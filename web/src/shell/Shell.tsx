@@ -8,6 +8,8 @@ import { EMAIL_CONFIRM_PATH, parseNotificationPath } from '../notifications/api'
 import { ConfirmEmail } from '../notifications/ConfirmEmail'
 import { OpenNotification } from '../notifications/NotificationsPage'
 import { usePushSync } from '../notifications/usePushSync'
+import { useUnread } from '../notifications/useUnread'
+import { ShellOutbox } from '../offline/ShellOutbox'
 import { Palette } from '../palette/Palette'
 import { useShortcutHint } from '../palette/shortcut'
 import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath, whenNoGuards } from '../router'
@@ -151,6 +153,7 @@ function Frame({
     if (target && target !== path) navigate(target, { replace: true })
   }, [target, path])
   const shown = route?.workspace
+  const unread = useUnread(shown)
   useEffect(() => {
     if (shown) rememberWorkspace(shown)
   }, [shown])
@@ -225,17 +228,24 @@ function Frame({
         {t('shell.skipToContent')}
       </Button>
       <PhoneBar
+        unread={unread}
         drawer={drawer}
         onToggle={() => setDrawer((d) => !d)}
         menuButton={menuButton}
         t={t}
         shortcut={keys}
         onSearch={() => setPalette(true)}
-        trailing={<span ref={setBarSlot} className="ui-shell-bar-trailing" inert={drawer || undefined} />}
+        trailing={
+          <>
+            <ShellOutbox user={me.user.id} workspaces={me.workspaces} phone />
+            <span ref={setBarSlot} className="ui-shell-bar-trailing" inert={drawer || undefined} />
+          </>
+        }
       />
       <Sidebar
         me={me}
         workspace={workspace}
+        unread={unread}
         route={route}
         path={path}
         onLogout={onLogout}
