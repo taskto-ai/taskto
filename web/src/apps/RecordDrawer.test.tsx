@@ -110,7 +110,7 @@ test('the history names each field by its label', async () => {
     ],
   })
   await openDrawer()
-  const line = within(within(drawer()).getByRole('list', { name: 'History of record 4' })).getByRole('listitem')
+  const line = within(within(drawer()).getByRole('list', { name: 'Changes to record 4' })).getByRole('listitem')
   expect(line.textContent).toContain('What was it for?: Lunch')
   expect(line.textContent).toContain('Amount: 12.5')
   expect(line.textContent).not.toContain('description')
@@ -123,6 +123,7 @@ test.each([true, false])('history truncation notice reflects the response (%s)',
     history: [{ revision: 2, operation: 'update', at: '2026-11-02T10:00:00.000Z', by: ana, data }],
   })
   await openDrawer()
+  await within(drawer()).findByRole('list', { name: 'Changes to record 4' })
   const notice = within(drawer()).queryByText('Only the 1 latest versions are shown.')
   expect(notice !== null).toBe(truncated)
 })
@@ -278,7 +279,7 @@ test('a field no screen labels is named by its key in the drawer, the conflict l
   await openDrawer()
   expect(within(drawer()).getByLabelText(/^note/)).toBeTruthy()
   expect(within(drawer()).getByLabelText(/^qty/)).toBeTruthy()
-  const line = within(within(drawer()).getByRole('list', { name: 'History of record 4' })).getByRole('listitem')
+  const line = within(within(drawer()).getByRole('list', { name: 'Changes to record 4' })).getByRole('listitem')
   expect(line.textContent).toContain('note: a')
   fireEvent.change(within(drawer()).getByLabelText(/^note/), { target: { value: 'c' } })
   fireEvent.click(within(drawer()).getByRole('button', { name: 'Save changes' }))

@@ -45,6 +45,7 @@ export function Message({
   changes,
   files,
   spaces,
+  showToolInput = false,
 }: {
   message: ChatMessage
   people?: MentionPerson[]
@@ -53,6 +54,7 @@ export function Message({
   changes?: Changed[]
   files?: TurnFiles
   spaces?: ReadonlyMap<number, Space>
+  showToolInput?: boolean
 }) {
   const t = useT()
   const { beside } = useOpenBeside()
@@ -121,7 +123,7 @@ export function Message({
             <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />
           </div>
         )}
-        <ToolRuns tools={message.tools} workspace={workspace} apps={apps} />
+        <ToolRuns tools={message.tools} workspace={workspace} apps={apps} showToolInput={showToolInput} />
         {changes && <TurnChanges changes={changes} workspace={workspace} />}
         {files && <TurnFilesLine files={files} workspace={workspace} spaces={spaces} />}
         {message.pending && !message.text && <span className="ui-chat-pending">{'…'}</span>}

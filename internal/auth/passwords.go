@@ -281,17 +281,47 @@ func (s *Service) createReset(ctx context.Context, workspaceID, by, userID int64
 		} else if off {
 			return errAccountDisabled
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM password_resets WHERE user_id = ?`, userID); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `
-			INSERT INTO password_resets (user_id, token_hash, created_by, created_at, expires_at)
-			VALUES (?, ?, ?, ?, ?)`, userID, hash, by, stamp(now), expires)
-		if err != nil {
+		if err := insertReset(ctx, tx, userID, hash, by, stamp(now), expires); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Actor: by, Action: audit.PasswordResetCreated,
 			TargetType: audit.TargetUser, Target: userID})
+	})
+	if err != nil {
+		return "", "", err
+	}
+	return token, expires, nil
+}
+
+func insertReset(ctx context.Context, tx *sql.Tx, userID int64, hash string, by any, now, expires string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM password_resets WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO password_resets (user_id, token_hash, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`, userID, hash, by, now, expires)
+	return err
+}
+
+func (s *Service) HostReset(ctx context.Context, email string) (token, expires string, err error) {
+	email, ok := normalizeEmail(email)
+	if !ok {
+		return "", "", errors.New("invalid email address")
+	}
+	now := s.now()
+	expires = stamp(now.Add(s.opts.ResetTTL))
+	token, hash := newToken()
+	err = s.write(ctx, func(tx *sql.Tx) error {
+		var id int64
+		var disabled bool
+		if err := tx.QueryRowContext(ctx, `SELECT id, disabled_at IS NOT NULL FROM users WHERE email = ?`, email).Scan(&id, &disabled); err != nil {
+			return err
+		}
+		if disabled {
+			return errAccountDisabled
+		}
+		if err := insertReset(ctx, tx, id, hash, nil, stamp(now), expires); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Event{Action: audit.PasswordResetCreated, TargetType: audit.TargetUser, Target: id})
 	})
 	if err != nil {
 		return "", "", err

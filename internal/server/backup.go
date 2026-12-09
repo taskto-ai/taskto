@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/apitypes"
 	"taskto.ai/taskto/internal/backup"
 )
 
@@ -44,10 +45,7 @@ func backupStatus(dataDir string) http.Handler {
 			apierr.Internal(w)
 			return
 		}
-		reply := struct {
-			Health backup.Health `json:"health"`
-			*backup.Status
-		}{Health: backup.HealthNone}
+		reply := apitypes.BackupReport{Health: backup.HealthNone}
 		if ok {
 			reply.Health, reply.Status = st.Health(time.Now()), &st
 		}

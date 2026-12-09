@@ -183,14 +183,14 @@ test('Apps offers to build an app, and to edit one with AI only to those who may
   render(<Routed />)
   const build = await screen.findByRole('link', { name: 'Build an app' })
   expect(build.getAttribute('href')).toBe('/w/1/apps/build')
-  const mine = await screen.findByRole('region', { name: 'Private' })
+  const mine = await screen.findByRole('region', { name: 'My files' })
   await within(mine).findByText('Expenses')
   const edit = within(mine).getByRole('link', { name: 'Edit Expenses with AI' })
   expect(edit.getAttribute('href')).toBe('/w/1/apps/edit-2-1')
   expect(within(mine).queryByRole('link', { name: 'Edit Read only with AI' })).toBeNull()
 })
 
-test('a new app starts in the private space unless a shared one is chosen, and the agent is asked to build a draft', async () => {
+test('a new app starts in the personal space unless a shared one is chosen, and the agent is asked to build a draft', async () => {
   narrowScreen(true)
   window.history.replaceState(null, '', '/w/1/apps/build')
   const calls = fakeFetch({
@@ -204,7 +204,7 @@ test('a new app starts in the private space unless a shared one is chosen, and t
   const what = await screen.findByLabelText('What should the app do?')
   const where = screen.getByRole('combobox', { name: 'Where should it live?' }) as HTMLSelectElement
   expect(where.value).toBe('private')
-  expect([...where.options].map((o) => o.textContent)).toEqual(['In my private space', 'In a shared space'])
+  expect([...where.options].map((o) => o.textContent)).toEqual(['In my personal space', 'In a shared space'])
   expect(screen.queryByRole('radio')).toBeNull()
   expect((screen.getByRole('button', { name: 'Start building' }) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.change(what, { target: { value: 'An expense tracker' } })
@@ -213,7 +213,7 @@ test('a new app starts in the private space unless a shared one is chosen, and t
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/build-9'))
   const content = sentToAgent(calls)
   expect(content).toContain('An expense tracker')
-  expect(content).toContain('my private space (space id 2)')
+  expect(content).toContain('my personal space (space id 2)')
   expect(content).toMatch(/Don’t publish it/)
   expect(JSON.parse(window.localStorage.getItem(SESSION) ?? '{}')).toEqual({ space: 2, since: 0 })
   await screen.findByRole('radiogroup', SWITCH)
@@ -352,7 +352,7 @@ test('leaving and reopening keeps the message, the app being built and the pane'
     'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
   })
   render(<Routed />)
-  const resume = await screen.findByRole('link', { name: 'Continue building' })
+  const resume = await screen.findByRole('link', { name: 'Continue the app you were building' })
   expect(resume.getAttribute('href')).toBe('/w/1/apps/build-9')
   cleanup()
 
@@ -388,25 +388,26 @@ test('a private app is published in one step, and the panel says who can use it 
   await openBuilder()
   fireEvent.click(screen.getByRole('radio', { name: 'Preview' }))
   const section = await within(panel('preview')).findByRole('region', { name: 'Publish' })
-  expect(within(section).getByText('Only you: it is in your private space.')).toBeTruthy()
+  expect(within(section).getByText('Only you: it is in your personal space.')).toBeTruthy()
   expect(
     within(section).getByText('It reads and keeps records with these fields: description (text) and amount (number).'),
   ).toBeTruthy()
   expect(within(section).getByText('Add records.')).toBeTruthy()
   expect(
     within(section).getByText(
-      'Delete records (a deleted record can be restored until server cleanup removes it after the time set by the server operator).',
+      'Delete records (deleted records move to Deleted, and the server removes them after a set time unless its operator turned that cleanup off).',
     ),
   ).toBeTruthy()
   expect(within(section).queryByText('Change records.')).toBeNull()
 
+  fireEvent.change(within(section).getByLabelText('What changed? (optional)'), { target: { value: 'First version' } })
   fireEvent.click(within(section).getByRole('button', { name: 'Publish' }))
-  await within(section).findByText('Published as release 1. It is live in your private space.')
+  await within(section).findByText('Published as version 1. It is live in My files.')
   const post = calls.find((c) => c.path === `${apps}/publish`)
-  expect(post?.body).toEqual({ version: 1, acknowledge: [] })
-  await within(panel('preview')).findByText('Live · release 1')
+  expect(post?.body).toEqual({ version: 1, acknowledge: [], note: 'First version' })
+  await within(panel('preview')).findByText('Live · version 1')
   expect(within(panel('preview')).queryByText('Preview · sample data')).toBeNull()
-  expect(within(panel('preview')).queryByRole('button', { name: 'Back to the live release' })).toBeNull()
+  expect(within(panel('preview')).queryByRole('button', { name: 'Back to the live version' })).toBeNull()
   expect(within(panel('preview')).queryByRole('button', { name: 'Preview the draft' })).toBeNull()
   expect(within(panel('preview')).getByText(/no unpublished changes/)).toBeTruthy()
   expect(within(section).queryByRole('button', { name: /ublish/ })).toBeNull()
@@ -484,7 +485,7 @@ test('a publish that changes the data’s schema asks for the acknowledgement fi
   expect(go.disabled).toBe(true)
   fireEvent.click(within(notice).getByRole('checkbox', { name: 'I understand these changes' }))
   fireEvent.click(go)
-  await within(section).findByText(/Published as release 2/)
+  await within(section).findByText(/Published as version 2/)
   expect(calls.filter((c) => c.path === `${apps}/publish`).map((c) => c.body)).toEqual([
     { version: 5, acknowledge: [] },
     { version: 5, acknowledge: changes },
@@ -533,7 +534,7 @@ test('someone who can’t change the app is told so instead of being shown its d
   expect(previews(calls)).toHaveLength(0)
 })
 
-test('Edit with AI asks the agent to change the draft of that app, and the live release keeps working', async () => {
+test('Edit with AI asks the agent to change the draft of that app, and the live version keeps working', async () => {
   narrowScreen(true)
   window.history.replaceState(null, '', '/w/1/apps/edit-2-1')
   const calls = fakeFetch({
@@ -545,7 +546,7 @@ test('Edit with AI asks the agent to change the draft of that app, and the live 
     'GET /api/workspaces/1/conversations/9': { body: conversation(9) },
   })
   render(<Routed />)
-  expect(await screen.findByText('Editing Expenses, in Private.')).toBeTruthy()
+  expect(await screen.findByText('Editing Expenses, in My files.')).toBeTruthy()
   expect(screen.queryByRole('radio')).toBeNull()
   fireEvent.change(screen.getByLabelText('What should change?'), { target: { value: 'Add a notes field' } })
   fireEvent.click(screen.getByRole('button', { name: 'Start editing' }))
@@ -760,7 +761,7 @@ test('a draft the agent saves for a published app leaves the live form as it is,
   })
   await openBuilder()
   const stage = panel('preview')
-  await within(stage).findByText('Live · release 1')
+  await within(stage).findByText('Live · version 1')
   const field = (await within(stage).findByLabelText('Description')) as HTMLInputElement
   fireEvent.change(field, { target: { value: 'Half-typed lunch' } })
 
@@ -772,7 +773,7 @@ test('a draft the agent saves for a published app leaves the live form as it is,
 
   fireEvent.click(within(stage).getByRole('button', { name: 'Preview the draft' }))
   await within(stage).findByText('Preview · sample data')
-  fireEvent.click(within(stage).getByRole('button', { name: 'Back to the live release' }))
+  fireEvent.click(within(stage).getByRole('button', { name: 'Back to the live version' }))
   const back = within(stage).getByLabelText('Description') as HTMLInputElement
   expect(back.value).toBe('Half-typed lunch')
   expect(calls.length).toBeGreaterThan(0)
@@ -798,7 +799,7 @@ test('the builder’s bar says where the draft stands: never published, unpublis
   streams = fakeStreams()
   builderRoutes({ [`GET ${apps}`]: () => ({ body: shown }), [`GET ${apps}/surface?release=3`]: { body: surface } })
   await openBuilder()
-  await within(bar()).findByText('Live · release 3')
+  await within(bar()).findByText('Live · version 3')
 })
 
 test('a publish refused after the acknowledgement keeps the schema dialog, with why; cancelling it gives the focus back', async () => {
@@ -846,7 +847,7 @@ test('a publish refused after the acknowledgement keeps the schema dialog, with 
   dialog = await screen.findByRole('dialog', { name })
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'I understand these changes' }))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Publish with these changes' }))
-  await within(section).findByText(/Published as release 2/)
+  await within(section).findByText(/Published as version 2/)
 })
 
 test('on a phone a shared space is chosen with the select, then the shared space', async () => {
@@ -951,7 +952,7 @@ test('gallery adaptation starts only on request and is offered once', async () =
   expect(sentToAgent(calls)).toContain('Ask me about my business')
   expect(sentToAgent(calls)).toContain('Do not publish')
   act(() => navigate('/w/1/apps/edit-2-1'))
-  await screen.findByText('Editing Expenses, in Private.')
+  await screen.findByText('Editing Expenses, in My files.')
   expect(screen.queryByRole('button', { name: 'Adapt to my business' })).toBeNull()
 })
 
@@ -973,7 +974,7 @@ test('accepted gallery adaptation stays dismissed if the builder closes while na
   await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
   act(() => navigate('/w/1/apps'))
   act(() => navigate('/w/1/apps/edit-2-1'))
-  await screen.findByText('Editing Expenses, in Private.')
+  await screen.findByText('Editing Expenses, in My files.')
   expect(screen.queryByRole('button', { name: 'Adapt to my business' })).toBeNull()
   await act(async () => finishTitle())
   expect(window.location.pathname).toBe('/w/1/apps/edit-2-1')
