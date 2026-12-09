@@ -9,14 +9,18 @@ scenario(
     await setUp(s)
     const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
     const space = spaces.find((candidate) => candidate.kind === 'private')
-    const path = 'Plans #1/Drafts/plan.md'
-    const folder = `/w/1/files/${encodeURIComponent('folder:Plans #1/Drafts')}`
-    const document = `/w/1/knowledge/${encodeURIComponent(`${space.id}:${path}`)}`
-    await api(context, 'PUT', `/api/workspaces/1/spaces/${space.id}/docs/Plans%20%231/Drafts/plan.md`, {
-      content: '# Launch plan',
-    })
+    const path = 'attachments/.personal/Plans #1/Drafts/plan.md'
+    const folder = `/w/1/files/${encodeURIComponent('folder:attachments/.personal/Plans #1/Drafts')}`
+    const document = `/w/1/files/${encodeURIComponent(`${space.id}:${path}`)}`
+    await api(
+      context,
+      'PUT',
+      `/api/workspaces/1/spaces/${space.id}/docs/attachments/.personal/Plans%20%231/Drafts/plan.md`,
+      {
+        content: '# Launch plan',
+      },
+    )
     await page.goto('/w/1/files')
-    await page.getByRole('link', { name: 'My files' }).click()
     await page.getByRole('button', { name: /^Plans #1/ }).click()
     await page.getByRole('button', { name: /^Drafts/ }).click()
     await page.waitForURL((url) => url.pathname === folder)

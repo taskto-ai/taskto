@@ -100,7 +100,7 @@ test('a pin with a malformed label can’t take the menu down', async () => {
   render(<Shell me={me} onLogout={() => {}} />)
   await screen.findByRole('heading', { name: 'Home', level: 1 })
   const nav = screen.getByRole('navigation', { name: 'Sections' })
-  expect(within(nav).getAllByRole('link')).toHaveLength(8)
+  expect(within(nav).getAllByRole('link')).toHaveLength(9)
   expect(within(nav).queryByRole('region')).toBeNull()
   fireEvent.click(settingsLink())
   expect(window.location.pathname).toBe('/w/1/settings')
@@ -116,7 +116,7 @@ test('a page that fails to draw leaves the shell usable, and another page is dra
   expect(failed.textContent).toContain('This page couldn’t be shown. The menu and your settings still work.')
   expect(within(failed).getByRole('button', { name: 'Reload' })).toBeTruthy()
   const nav = screen.getByRole('navigation', { name: 'Sections' })
-  expect(within(nav).getAllByRole('link')).toHaveLength(8)
+  expect(within(nav).getAllByRole('link')).toHaveLength(9)
   fireEvent.click(within(nav).getByRole('link', { name: 'Conversations' }))
   await screen.findByRole('heading', { name: 'Conversations' })
   expect(screen.queryByText(/This page couldn’t be shown/)).toBeNull()
@@ -164,7 +164,8 @@ test('a pin can’t stand in for a platform page: pins come after the sections a
     'Conversations',
     'Boards',
     'Apps',
-    'Library',
+    'Knowledge base',
+    'My files',
     'Notifications',
     'Settings',
     'Workspace admin',

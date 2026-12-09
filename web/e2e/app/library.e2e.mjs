@@ -6,21 +6,35 @@ for (const viewport of [
   { width: 390, height: 844 },
 ]) {
   scenario(
-    `Library opens personal and team spaces at ${viewport.width}px`,
+    `My Files and the knowledge base have separate navigation at ${viewport.width}px`,
     async (s) => {
       const { page, context } = s
       await setUp(s)
-      await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Research' })
+      const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+      const mine = spaces.find((space) => space.kind === 'private')
+      const privateDocs = `/api/workspaces/1/spaces/${mine.id}/docs`
+      const attachment = 'attachments/2026-12-06/budget.md'
+      await api(context, 'PUT', `${privateDocs}/${attachment}`, { content: '# Budget attachment' })
+      await api(context, 'PUT', `${privateDocs}/wiki.md`, { content: '# Wiki document' })
       await page.goto('/w/1/home')
-      if (viewport.width < 500) await page.getByRole('button', { name: 'Open the menu' }).click()
-      await page.getByRole('link', { name: 'Library', exact: true }).click()
-      await page.getByRole('heading', { name: 'Library', exact: true }).waitFor()
-      await page.getByRole('heading', { name: 'Team spaces' }).waitFor()
-      await page.getByRole('link', { name: 'Research' }).click()
-      await page.waitForURL(/\/knowledge\//)
-      await page.goBack()
-      await page.getByRole('link', { name: 'My files' }).click()
-      await page.waitForURL(/\/files\/mine$/)
+      const open = async (name) => {
+        if (viewport.width < 500) await page.getByRole('button', { name: 'Open the menu' }).click()
+        await page.getByRole('link', { name, exact: true }).click()
+      }
+      await open('My files')
+      await page.getByRole('heading', { name: 'My files' }).waitFor()
+      await page.getByRole('button', { name: 'Chat uploads', exact: true }).click()
+      await page.getByRole('button', { name: '2026-12-06', exact: true }).click()
+      await page.getByRole('link', { name: 'budget.md' }).waitFor()
+      assert.equal(await page.getByRole('link', { name: 'wiki.md' }).count(), 0)
+
+      await open('Knowledge base')
+      await page.getByRole('button', { name: /^wiki\.md/ }).waitFor()
+      assert.equal(await page.getByRole('button', { name: /^attachments/ }).count(), 0)
+
+      await page.goto(`/w/1/knowledge/${encodeURIComponent(`${mine.id}:${attachment}`)}`)
+      await page.waitForURL(`**/files/${encodeURIComponent(`${mine.id}:${attachment}`)}`)
+      await page.getByRole('heading', { name: 'Budget attachment' }).waitFor()
     },
     { viewport, touch: viewport.width < 500 },
   )

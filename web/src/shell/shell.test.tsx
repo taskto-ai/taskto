@@ -231,7 +231,8 @@ test('each person picks their language in the account menu; it is saved and foll
     'Conversas',
     'Quadros',
     'Apps',
-    'Biblioteca',
+    'Base de conhecimento',
+    'Meus arquivos',
     'Notificações',
     'Configurações',
     'Admin do espaço de trabalho',
@@ -389,9 +390,9 @@ test('the sidebar and the workspace switcher change the page', async () => {
   const nav = await screen.findByRole('navigation', { name: 'Sections' })
   expect(within(nav).getByRole('link', { name: 'Conversations' }).getAttribute('aria-current')).toBe('page')
 
-  fireEvent.click(within(nav).getByRole('link', { name: 'Library' }))
+  fireEvent.click(within(nav).getByRole('link', { name: 'My files' }))
   expect(window.location.pathname).toBe('/w/1/files')
-  act(() => navigate('/w/1/knowledge'))
+  fireEvent.click(within(nav).getByRole('link', { name: 'Knowledge base' }))
   expect(window.location.pathname).toBe('/w/1/knowledge')
   fireEvent.click(await screen.findByRole('button', { name: /^notes/ }))
   fireEvent.click(screen.getByRole('button', { name: /^plan\.md/ }))
