@@ -128,6 +128,7 @@ export function App() {
     [claim],
   )
   const [finishedElsewhere, setFinishedElsewhere] = useState(false)
+  const [sessionEnded, setSessionEnded] = useState(false)
   const staleStart = useRef<() => void>(() => {})
   const signIn = useCallback(
     async (me: Me, asked?: number, language = false) => {
@@ -141,6 +142,7 @@ export function App() {
       if (language) await setPreferences({ user: now.user.locale ?? null })
       if (!loginIsCurrent(me.user.id, me.session)) return lost()
       beginSession(now.user.id)
+      setSessionEnded(false)
       setFinishedElsewhere(false)
       setSession({ state: 'in', me: now })
     },
@@ -246,6 +248,7 @@ export function App() {
           const now = browserLogin()
           return !(now?.user === signedInUser && now.session !== signedInLogin)
         })
+      setSessionEnded(true)
       setSession({ state: 'login' })
     }
     window.addEventListener(SESSION_LOST, lost)
@@ -553,7 +556,7 @@ export function App() {
     case 'setup':
       return <SetupScreen onDone={logIn} />
     case 'login':
-      return <LoginScreen onDone={logIn} />
+      return <LoginScreen onDone={logIn} sessionEnded={sessionEnded} />
     case 'invite': {
       const me = session.me
       if (me && foreign) return foreignGuard(me)

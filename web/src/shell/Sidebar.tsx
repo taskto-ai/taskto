@@ -1,9 +1,12 @@
-import type { Ref } from 'react'
+import { type Ref, useEffect, useState } from 'react'
 import type { Me, Workspace } from '../api'
+import { api, ws } from '../api'
+import type { ApprovalCount } from '../api.gen'
 import { BrandLogo } from '../BrandLogo'
 import { PinnedNav } from '../home/PinnedNav'
 import { type T, useFormat } from '../i18n'
 import { useUnread } from '../notifications/useUnread'
+import { ShellOutbox } from '../offline/ShellOutbox'
 import { type Route, routePath } from '../router'
 import { areasFor } from '../settings/areas'
 import type { Theme } from '../theme'
@@ -46,6 +49,36 @@ export function Sidebar({
   theme,
   setTheme,
 }: SidebarProps) {
+  const showAdmin = areasFor(me, workspace).includes('admin')
+  const [pending, setPending] = useState(0)
+  useEffect(() => {
+    let live = true
+    setPending(0)
+    if (!showAdmin) return
+    let latest = 0
+    const refresh = () => {
+      const request = ++latest
+      return api<ApprovalCount>(`${ws(workspace.id)}/approval-count`).then(
+        (r) => {
+          if (live && request === latest) setPending(r.count)
+        },
+        () => {
+          if (live && request === latest) setPending(0)
+        },
+      )
+    }
+    refresh()
+    const timer = window.setInterval(refresh, 30000)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('taskto:approvals-changed', refresh)
+    return () => {
+      live = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('taskto:approvals-changed', refresh)
+    }
+  }, [workspace.id, showAdmin])
+  const f = useFormat()
   return (
     <div id={SIDEBAR_ID} ref={sidebarRef} className="ui-shell-sidebar">
       <span className="ui-shell-logo">
@@ -74,6 +107,7 @@ export function Sidebar({
           leading={<Icon name="folder" size={18} />}
           label={t('files.library')}
         />
+        <ShellOutbox user={me.user.id} workspaces={me.workspaces} />
         <InboxLink workspace={workspace.id} current={route.section === 'notifications'} t={t} />
         <ErrorBoundary fallback={null} resetKey={workspace.id}>
           <PinnedNav workspace={workspace.id} path={path} />
@@ -87,6 +121,14 @@ export function Sidebar({
               leading={<Icon name={SECTION_ICON[area]} size={18} />}
               label={t(SECTION_LABEL[area])}
               description={t(`shell.areaDescriptions.${area}`)}
+              name={area === 'admin' && pending > 0 ? t('shell.approvalCount', { count: pending }) : undefined}
+              trailing={
+                area === 'admin' && pending > 0 ? (
+                  <span className="ui-shell-count" aria-hidden="true">
+                    {pending > 99 ? `${f.number(99)}+` : f.number(pending)}
+                  </span>
+                ) : undefined
+              }
             />
           ))}
         </span>
