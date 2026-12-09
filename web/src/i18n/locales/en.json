@@ -4636,7 +4636,6 @@
     },
     "tool": {
       "help": "Asked you to take over the browser",
-      "used": "Used {name}",
       "cliWorking": "{cli} is working",
       "cliWorked": "{cli} worked",
       "someCliWorking": "The CLI is working",
@@ -4707,7 +4706,7 @@
       },
       "unknown": "Agent activity",
       "details": "Details",
-      "input": "Input",
+      "detailsFor": "Details: {activity}",
       "searchQuery": "Search the Library for “{query}”",
       "filePath": "{action}: {path}",
       "foldSummary": "{count} · {activity}"

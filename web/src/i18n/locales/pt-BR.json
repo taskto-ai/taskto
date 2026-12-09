@@ -4675,7 +4675,6 @@
     },
     "tool": {
       "help": "Pediu para você assumir o navegador",
-      "used": "Usou {name}",
       "cliWorking": "{cli} está trabalhando",
       "cliWorked": "{cli} trabalhou",
       "someCliWorking": "A CLI está trabalhando",
@@ -4746,7 +4745,7 @@
       },
       "unknown": "Atividade do agente",
       "details": "Detalhes",
-      "input": "Entrada",
+      "detailsFor": "Detalhes: {activity}",
       "searchQuery": "Pesquisar “{query}” na Biblioteca",
       "filePath": "{action}: {path}",
       "foldSummary": "{count} · {activity}"

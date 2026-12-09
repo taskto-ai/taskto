@@ -34,6 +34,11 @@ test('several CLI runs are commands', () => {
   expect(document.querySelector('.ui-chat-fold summary')?.textContent).toBe('Ran 3 commands · Codex worked')
 })
 
+test('folded commands from different coding agents show a combined count', () => {
+  show([cli('a'), cli('b', { cli: 'claude' })])
+  expect(document.querySelector('.ui-chat-fold summary')?.textContent).toBe('Ran 2 commands')
+})
+
 test('a tool that is running keeps its fold open, and it stays as the person leaves it once they touch it', () => {
   const { rerender } = show([tool('a'), tool('b', { running: true })])
   const fold = () => document.querySelector('.ui-chat-fold') as HTMLDetailsElement

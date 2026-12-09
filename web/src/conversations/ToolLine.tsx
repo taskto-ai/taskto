@@ -83,9 +83,11 @@ function ToolFold({
   useEffect(() => {
     if (!touched.current) setOpen(running)
   }, [running])
-  const label = tools.every((tool) => tool.name === CLI_TOOL)
+  const count = tools.every((tool) => tool.name === CLI_TOOL)
     ? t('conversations.fold.commands', { count: tools.length })
     : t('conversations.fold.tools', { count: tools.length })
+  const activity = toolLabel(t, tools[0], showToolInput)
+  const sharedActivity = tools.every((tool) => toolLabel(t, tool, showToolInput) === activity)
   return (
     <details
       className="ui-chat-fold"
@@ -100,12 +102,7 @@ function ToolFold({
     >
       <summary className="ui-chat-fold-summary">
         {running && <Spinner size="sm" />}
-        <span>
-          {t('conversations.tool.foldSummary', {
-            count: label,
-            activity: String(toolLabel(t, showToolInput ? tools[0] : { ...tools[0], input: undefined })),
-          })}
-        </span>
+        <span>{sharedActivity ? t('conversations.tool.foldSummary', { count, activity }) : count}</span>
         <Icon name="chevron-down" size={14} className="ui-chat-fold-chevron" />
       </summary>
       <div className="ui-chat-fold-body">
@@ -136,10 +133,12 @@ export function ToolLine({
 }) {
   const t = useT()
   const { beside } = useOpenBeside()
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const label = toolLabel(t, tool, showToolInput)
   const line = (
     <>
       {tool.running ? <Spinner size="sm" /> : <Icon name="check" size={14} className="ui-chat-tool-check" />}
-      <span className="ui-chat-tool-label">{toolLabel(t, showToolInput ? tool : { ...tool, input: undefined })}</span>
+      <span className="ui-chat-tool-label">{label}</span>
     </>
   )
   return (
@@ -167,15 +166,17 @@ export function ToolLine({
           )}
         </p>
       )}
-      <details className="ui-chat-tool-output">
-        <summary className="ui-chat-tool-line">
+      <details className="ui-chat-tool-output" onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
+        <summary className="ui-chat-tool-line" aria-label={t('conversations.tool.detailsFor', { activity: label })}>
           {t('conversations.tool.details')}
           <Icon name="chevron-down" size={14} className="ui-chat-tool-chevron" />
         </summary>
-        <pre className="ui-chat-output">
-          {tool.name}
-          {showToolInput && tool.input !== undefined ? `\n${JSON.stringify(tool.input, null, 2)}` : ''}
-        </pre>
+        {detailsOpen && (
+          <pre className="ui-chat-output">
+            {tool.name}
+            {showToolInput && tool.input !== undefined ? `\n${JSON.stringify(tool.input, null, 2)}` : ''}
+          </pre>
+        )}
       </details>
       {tool.app && launched && <InlineApp workspace={workspace} app={tool.app} />}
       {tool.routine && <RoutineProposal workspace={workspace} routine={tool.routine.id} />}
@@ -236,13 +237,13 @@ function InlineApp({ workspace, app }: { workspace: number; app: AppRef }) {
   )
 }
 
-function toolLabel(t: T, tool: ToolUse): ReactNode {
+function toolLabel(t: T, tool: ToolUse, showToolInput: boolean): string {
   if (tool.name === HELP_TOOL) return t('conversations.tool.help')
   if (tool.name !== CLI_TOOL) {
     const key = `conversations.tool.labels.${tool.name}`
     if (!has(key)) return t('conversations.tool.unknown')
     const args =
-      tool.input && typeof tool.input === 'object' && !Array.isArray(tool.input)
+      showToolInput && tool.input && typeof tool.input === 'object' && !Array.isArray(tool.input)
         ? (tool.input as Record<string, unknown>)
         : undefined
     if (tool.name === 'search_docs' && typeof args?.query === 'string' && args.query.trim())
