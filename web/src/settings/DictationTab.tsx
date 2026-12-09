@@ -117,8 +117,13 @@ function Current({
       {local && (
         <div className="settings-actions">
           <span className="settings-muted">
-            {status.engine === 'local' ? state : t('settings.dictation.localLine', { model: localModel(local.model), state })}
-            {status.engine === 'local' && local.state === 'not_downloaded' && local.size_bytes > 0 && ` ${t('settings.dictation.downloadSize', { size: f.bytes(local.size_bytes) })}`}
+            {status.engine === 'local'
+              ? state
+              : t('settings.dictation.localLine', { model: localModel(local.model), state })}
+            {status.engine === 'local' &&
+              local.state === 'not_downloaded' &&
+              local.size_bytes > 0 &&
+              ` ${t('settings.dictation.downloadSize', { size: f.bytes(local.size_bytes) })}`}
             {local.error ? ` ${codeText(local.error_code, local.error_params, local.error)}` : ''}
           </span>
           {showDownload && (
@@ -245,36 +250,38 @@ function DictationForm({
               maxLength={3}
             />
           </Field>
-          {engine === 'api' && <fieldset className="settings-fieldset">
-            <legend>{t('settings.dictation.hosted')}</legend>
-            <p className="settings-muted">{t('settings.dictation.hostedNote')}</p>
-            <Field label={t('settings.actions.baseUrl')}>
-              <Input value={baseURL} onChange={(e) => setBaseURL(e.target.value)} />
-            </Field>
-            <Field label={t('settings.actions.model')}>
-              <Input value={model} onChange={(e) => setModel(e.target.value)} />
-            </Field>
-            <Field label={t('settings.actions.apiKey')}>
-              <Input
-                type="password"
-                autoComplete="off"
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                placeholder={
-                  s.api.api_key === 'set'
-                    ? t('settings.dictation.keySetPlaceholder')
-                    : t('settings.dictation.keyNotSetPlaceholder')
-                }
-              />
-            </Field>
-            {s.api.api_key === 'set' && (
-              <FormActions>
-                <Button variant="ghost" disabled={action.busy} onClick={() => save({ api: { api_key: null } })}>
-                  {t('settings.dictation.removeKey')}
-                </Button>
-              </FormActions>
-            )}
-          </fieldset>}
+          {engine === 'api' && (
+            <fieldset className="settings-fieldset">
+              <legend>{t('settings.dictation.hosted')}</legend>
+              <p className="settings-muted">{t('settings.dictation.hostedNote')}</p>
+              <Field label={t('settings.actions.baseUrl')}>
+                <Input value={baseURL} onChange={(e) => setBaseURL(e.target.value)} />
+              </Field>
+              <Field label={t('settings.actions.model')}>
+                <Input value={model} onChange={(e) => setModel(e.target.value)} />
+              </Field>
+              <Field label={t('settings.actions.apiKey')}>
+                <Input
+                  type="password"
+                  autoComplete="off"
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  placeholder={
+                    s.api.api_key === 'set'
+                      ? t('settings.dictation.keySetPlaceholder')
+                      : t('settings.dictation.keyNotSetPlaceholder')
+                  }
+                />
+              </Field>
+              {s.api.api_key === 'set' && (
+                <FormActions>
+                  <Button variant="ghost" disabled={action.busy} onClick={() => save({ api: { api_key: null } })}>
+                    {t('settings.dictation.removeKey')}
+                  </Button>
+                </FormActions>
+              )}
+            </fieldset>
+          )}
           <Alert error={action.error} />
           <FormActions>
             <Button type="submit" variant="primary" loading={action.busy} disabled={needsNotice && !accepted}>
