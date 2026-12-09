@@ -2435,14 +2435,14 @@
     },
     "integrations": {
       "title": "Integrações",
-      "accounts": "Contas conectadas",
-      "intro": "Conecte uma conta para pagamentos, arquivos ou mensagens. As credenciais são criptografadas no servidor e nunca mostradas novamente. Escolha quais espaços podem usar cada conta.",
+      "accounts": "Serviços conectados",
+      "intro": "Conecte um serviço externo e escolha quais espaços podem usá-lo. As credenciais são criptografadas no servidor e nunca mostradas novamente.",
       "backupHint": "Um backup guarda a chave do servidor junto das credenciais, então é tão sensível quanto elas. Depois de restaurar um backup em outra máquina, troque cada credencial no provedor e aqui.",
       "webhooksUnavailable": "Webhooks indisponíveis: defina a URL pública do servidor (-public-url). A conferência de pagamentos sem webhooks ainda não foi construída.",
-      "add": "Conectar uma conta",
-      "none": "Nenhuma conta conectada ainda.",
-      "newIntegration": "Nova integração",
-      "providerLabel": "Provedor",
+      "add": "Conectar serviço",
+      "none": "Nenhum serviço conectado. Conecte um serviço de pagamentos, mensagens ou arquivos.",
+      "newIntegration": "Conectar serviço externo",
+      "providerLabel": "Serviço",
       "provider": {
         "meta": "Meta (WhatsApp / Instagram)",
         "stripe": "Stripe",
@@ -2508,7 +2508,7 @@
       "secretHint": "Guardado criptografado no servidor e nunca mostrado de novo.",
       "secretHintStored": "Guardado criptografado no servidor e nunca mostrado de novo: há um guardado agora.",
       "ceiling": "Maior valor de um pagamento",
-      "ceilingHint": "Na menor unidade da moeda: centavos para o euro, ienes inteiros para o iene.",
+      "ceilingHint": "Informe a menor unidade da moeda: na maioria das moedas são centavos, então 5000 equivale a 50,00. Para ienes, informe valores inteiros.",
       "ceilingPreview": "Isso dá {amounts}.",
       "currencies": "Moedas que um pagamento pode pedir",
       "currenciesChosen_one": "{count} escolhida",
@@ -2556,7 +2556,8 @@
         "receiveOnly": "Só recebe: adicione um servidor de saída, uma porta SMTP e um endereço de envio para que apps respondam por esta caixa de e-mail."
       },
       "microsoftHelp": "Informe os dados do registro do aplicativo Entra, os hosts exatos de download e os IDs opcionais das bibliotecas do SharePoint separados por vírgula. O consentimento do administrador Microsoft pode ser necessário.",
-      "managedHelp": "Deixe o ID e o segredo do cliente em branco para que os membros entrem com o Google pelo taskto.ai, ou preencha os dois para usar seu próprio app do Google."
+      "managedHelp": "Deixe o ID e o segredo do cliente em branco para que os membros entrem com o Google pelo taskto.ai, ou preencha os dois para usar seu próprio app do Google.",
+      "currencyRequired": "Escolha pelo menos uma moeda."
     },
     "cliAccounts": {
       "title": "Suas contas de CLI",
@@ -3139,7 +3140,7 @@
       "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",
       "providers": "Os endpoints de modelos que as conversas podem usar.",
       "search": "Como a busca encontra documentos e quais espaços consentem com a busca semântica.",
-      "integrations": "Contas em provedores de pagamento que os apps podem usar.",
+      "integrations": "Conecte serviços externos de pagamentos, mensagens e arquivos para apps e membros usarem.",
       "computers": "Pareie o seu computador para o agente trabalhar nele, com os seus arquivos e os seus logins de CLI.",
       "sharedCliAccounts": "Chaves de API compartilhadas que os membros do espaço de trabalho podem usar no Claude Code, Codex e Grok Build, e como cada membro pode usá-las."
     },

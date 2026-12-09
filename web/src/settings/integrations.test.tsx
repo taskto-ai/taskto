@@ -166,10 +166,10 @@ test('the form of a provider that moves no money has no limits, and sends none',
     'POST /api/workspaces/1/integrations': { status: 201, body: drive },
   })
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
-  const form = screen.getByRole('form', { name: 'New integration' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect a service' }))
+  const form = screen.getByRole('form', { name: 'Connect an outside service' })
   expect(within(form).getByLabelText('Largest amount of one payment')).toBeTruthy()
-  fireEvent.change(within(form).getByLabelText('Provider'), { target: { value: 'files_test' } })
+  fireEvent.change(within(form).getByLabelText('Service'), { target: { value: 'files_test' } })
   expect(within(form).queryByLabelText('Largest amount of one payment')).toBeNull()
   expect(within(form).queryByRole('checkbox', { name: 'EUR' })).toBeNull()
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'drive' } })
@@ -264,15 +264,18 @@ test('when the public URL changed since the signing secret was saved, the admin 
 test('an admin connects a Stripe account: the key is sent once and the form is cleared', async () => {
   const calls = fakeFetch({ ...routes([]), 'POST /api/workspaces/1/integrations': { status: 201, body: shop } })
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
-  const form = screen.getByRole('form', { name: 'New integration' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect a service' }))
+  const form = screen.getByRole('form', { name: 'Connect an outside service' })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'shop' } })
   fireEvent.change(within(form).getByLabelText('Secret key'), { target: { value: 'fake-key-for-the-form' } })
   fireEvent.change(within(form).getByLabelText('Largest amount of one payment'), { target: { value: '500000' } })
   const add = within(dialogOf(form)).getByRole('button', { name: 'Add' }) as HTMLButtonElement
   expect(add.disabled).toBe(true)
+  expect(within(dialogOf(form)).getAllByText('Choose at least one currency.')).toHaveLength(2)
   fireEvent.click(within(form).getByRole('checkbox', { name: 'EUR' }))
   fireEvent.click(within(form).getByRole('checkbox', { name: 'JPY' }))
+  expect(add.disabled).toBe(false)
+  expect(within(dialogOf(form)).queryByText('Choose at least one currency.')).toBeNull()
   expect(within(form).getByText(/That is €5,000\.00 and ¥500,000/)).toBeTruthy()
   fireEvent.click(add)
   await waitFor(() => expect(sent(calls, 'POST', '/api/workspaces/1/integrations')).toHaveLength(1))
@@ -285,15 +288,15 @@ test('an admin connects a Stripe account: the key is sent once and the form is c
     max_amount_minor: 500000,
     currencies: ['EUR', 'JPY'],
   })
-  await waitFor(() => expect(screen.queryByRole('form', { name: 'New integration' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Connect an outside service' })).toBeNull())
 })
 
 test("Square's form asks for its environment and location, as the registry says", async () => {
   const calls = fakeFetch({ ...routes([]), 'POST /api/workspaces/1/integrations': { status: 201, body: shop } })
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
-  const form = screen.getByRole('form', { name: 'New integration' })
-  fireEvent.change(within(form).getByLabelText('Provider'), { target: { value: 'square' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect a service' }))
+  const form = screen.getByRole('form', { name: 'Connect an outside service' })
+  fireEvent.change(within(form).getByLabelText('Service'), { target: { value: 'square' } })
   expect(within(form).queryByLabelText('Webhook signing secret')).toBeNull()
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'square-shop' } })
   fireEvent.change(within(form).getByLabelText('Environment'), { target: { value: 'sandbox' } })
@@ -375,12 +378,12 @@ test('an archived space the integration is still allowed in is listed, marked, a
 test('a provider change drops what was typed for the last one, and a check says so only while it runs', async () => {
   const calls = fakeFetch({ ...routes([]), 'POST /api/workspaces/1/integrations': { status: 201, body: shop } })
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
-  const form = screen.getByRole('form', { name: 'New integration' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect a service' }))
+  const form = screen.getByRole('form', { name: 'Connect an outside service' })
   fireEvent.change(within(form).getByLabelText('Webhook signing secret'), {
     target: { value: 'fake-hook-for-the-form' },
   })
-  fireEvent.change(within(form).getByLabelText('Provider'), { target: { value: 'square' } })
+  fireEvent.change(within(form).getByLabelText('Service'), { target: { value: 'square' } })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'square-shop' } })
   fireEvent.change(within(form).getByLabelText('Environment'), { target: { value: 'sandbox' } })
   fireEvent.change(within(form).getByLabelText('Location ID'), { target: { value: 'L123' } })
@@ -484,7 +487,7 @@ test('the tab reads like the other tabs: the page heading, a section of accounts
   fakeFetch(routes())
   const { container } = render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   expect(screen.getByRole('heading', { level: 1, name: 'Integrations' })).toBeTruthy()
-  expect(await screen.findByRole('heading', { level: 2, name: 'Connected accounts' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { level: 2, name: 'Connected services' })).toBeTruthy()
   await findRow('Shop')
   expect(container.querySelector('[class*="tt-"]')).toBeNull()
 })
@@ -492,8 +495,10 @@ test('the tab reads like the other tabs: the page heading, a section of accounts
 test('with nothing connected, the empty state offers to connect an account', async () => {
   fakeFetch(routes([]))
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  expect(await screen.findByText('No accounts connected yet.')).toBeTruthy()
-  expect(screen.getAllByRole('button', { name: 'Connect an account' })).toHaveLength(1)
+  expect(
+    await screen.findByText('No services connected yet. Connect one for payments, messages or files.'),
+  ).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: 'Connect a service' })).toHaveLength(1)
 })
 
 test('a save the server refuses keeps the dialog and what was typed, and the error takes the focus', async () => {
@@ -509,8 +514,8 @@ test('a save the server refuses keeps the dialog and what was typed, and the err
     },
   })
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
-  const form = screen.getByRole('form', { name: 'New integration' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect a service' }))
+  const form = screen.getByRole('form', { name: 'Connect an outside service' })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'shop' } })
   fireEvent.change(within(form).getByLabelText('Secret key'), { target: { value: 'not-a-key' } })
   fireEvent.change(within(form).getByLabelText('Largest amount of one payment'), { target: { value: '500' } })
@@ -519,7 +524,7 @@ test('a save the server refuses keeps the dialog and what was typed, and the err
   const alert = await within(form).findByRole('alert')
   expect(alert.textContent).toContain("The Secret key doesn't look like this provider's")
   await waitFor(() => expect(alert.closest('.settings-form-error')).toBe(document.activeElement))
-  expect(screen.getByRole('form', { name: 'New integration' })).toBe(form)
+  expect(screen.getByRole('form', { name: 'Connect an outside service' })).toBe(form)
   const key = within(form).getByLabelText('Secret key') as HTMLInputElement
   expect(key.type).toBe('password')
   expect(key.value).toBe('not-a-key')
@@ -529,8 +534,8 @@ test('a save the server refuses keeps the dialog and what was typed, and the err
 test('the currencies are a bounded box of several columns, with how many are chosen', async () => {
   fakeFetch(routes([]))
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
-  const form = screen.getByRole('form', { name: 'New integration' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect a service' }))
+  const form = screen.getByRole('form', { name: 'Connect an outside service' })
   const group = within(form).getByRole('group', { name: /Currencies a payment may ask for · 0 chosen/ })
   expect(group.querySelector('.settings-many-choices')?.querySelectorAll('input[type="checkbox"]')).toHaveLength(4)
   fireEvent.click(within(group).getByRole('checkbox', { name: 'USD' }))
@@ -584,11 +589,11 @@ test('after a removal, and after the first account is in, the keyboard goes to t
   await findRow('Shop')
   chooseFromMenu('More actions for Shop', 'Remove')
   fireEvent.click(screen.getByRole('button', { name: 'Yes, remove' }))
-  const heading = screen.getByRole('heading', { level: 2, name: 'Connected accounts' })
+  const heading = screen.getByRole('heading', { level: 2, name: 'Connected services' })
   await waitFor(() => expect(document.activeElement).toBe(heading))
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
-  const form = screen.getByRole('form', { name: 'New integration' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect a service' }))
+  const form = screen.getByRole('form', { name: 'Connect an outside service' })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'shop' } })
   fireEvent.change(within(form).getByLabelText('Secret key'), { target: { value: 'fake-key-for-the-form' } })
   fireEvent.change(within(form).getByLabelText('Largest amount of one payment'), { target: { value: '500' } })
@@ -660,9 +665,9 @@ test('mailbox setup explains the first poll and reports a remote check', async (
   answer = { ok: false, remote: true, code: 'integration_credentials_refused' }
   fireEvent.click(screen.getByRole('button', { name: 'Test Mailbox' }))
   expect(await screen.findByText(/refused the username or app password/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Connect an account' }))
-  const form = screen.getByRole('form', { name: 'New integration' })
-  fireEvent.change(within(form).getByLabelText('Provider'), { target: { value: 'email_imap' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Connect a service' }))
+  const form = screen.getByRole('form', { name: 'Connect an outside service' })
+  fireEvent.change(within(form).getByLabelText('Service'), { target: { value: 'email_imap' } })
   expect(within(form).getByText(/existing mail is not imported/)).toBeTruthy()
   expect((within(form).getByLabelText('Port') as HTMLSelectElement).value).toBe('993')
   expect((within(form).getByLabelText('Folder') as HTMLInputElement).value).toBe('INBOX')
@@ -689,9 +694,9 @@ test('a Meta form has an access token and an optional Instagram access token, ea
     'POST /api/workspaces/1/integrations': { status: 201, body: shop },
   })
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
-  const form = screen.getByRole('form', { name: 'New integration' })
-  fireEvent.change(within(form).getByLabelText('Provider'), { target: { value: 'meta' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect a service' }))
+  const form = screen.getByRole('form', { name: 'Connect an outside service' })
+  fireEvent.change(within(form).getByLabelText('Service'), { target: { value: 'meta' } })
   expect(within(form).getByText(/also give the Instagram access token so replies work on both/)).toBeTruthy()
   const instagram = within(form).getByLabelText('Instagram access token') as HTMLInputElement
   expect(instagram.type).toBe('password')
@@ -735,8 +740,8 @@ const openGoogleForm = async (managed: boolean, calls?: Record<string, unknown>)
     ...calls,
   })
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
-  const form = screen.getByRole('form', { name: 'New integration' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect a service' }))
+  const form = screen.getByRole('form', { name: 'Connect an outside service' })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'drive' } })
   return { form, sentCalls }
 }
@@ -781,10 +786,10 @@ test('without managed sign-in, a Google Drive still needs its own client', async
 test('managed sign-in changes nothing for another provider', async () => {
   fakeFetch(routes([], registry({ managed_sign_in: true })))
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
-  const form = screen.getByRole('form', { name: 'New integration' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect a service' }))
+  const form = screen.getByRole('form', { name: 'Connect an outside service' })
   expect(within(form).queryByText(/Leave the client ID and secret empty/)).toBeNull()
-  expect(within(form).getByLabelText('Provider')).toBeTruthy()
+  expect(within(form).getByLabelText('Service')).toBeTruthy()
 })
 
 const clientlessDrive: Integration = {

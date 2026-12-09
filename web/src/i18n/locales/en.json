@@ -2419,14 +2419,14 @@
     },
     "integrations": {
       "title": "Integrations",
-      "accounts": "Connected accounts",
-      "intro": "Connect an account for payments, files or messages. Credentials are encrypted on the server and never shown again. Choose which spaces may use each account.",
+      "accounts": "Connected services",
+      "intro": "Connect an outside service and choose which spaces may use it. Credentials are encrypted on the server and never shown again.",
       "backupHint": "A backup holds the server's key next to the stored credentials, so it is as sensitive as they are. After restoring a backup on another machine, replace each credential at its provider and here.",
       "webhooksUnavailable": "Webhooks unavailable: set the server's public URL (-public-url). Reconciling payments without webhooks isn't built yet.",
-      "add": "Connect an account",
-      "none": "No accounts connected yet.",
-      "newIntegration": "New integration",
-      "providerLabel": "Provider",
+      "add": "Connect a service",
+      "none": "No services connected yet. Connect one for payments, messages or files.",
+      "newIntegration": "Connect an outside service",
+      "providerLabel": "Service",
       "provider": {
         "meta": "Meta (WhatsApp / Instagram)",
         "stripe": "Stripe",
@@ -2492,7 +2492,7 @@
       "secretHint": "Stored encrypted on the server and never shown again.",
       "secretHintStored": "Stored encrypted on the server and never shown again: one is stored now.",
       "ceiling": "Largest amount of one payment",
-      "ceilingHint": "In the smallest unit of the currency: cents for euros, whole yen for yen.",
+      "ceilingHint": "Enter the currency’s smallest unit: for most currencies this is cents, so 5000 means 50.00. For yen, enter whole yen.",
       "ceilingPreview": "That is {amounts}.",
       "currencies": "Currencies a payment may ask for",
       "currenciesChosen_one": "{count} chosen",
@@ -2538,7 +2538,8 @@
         "receiveOnly": "Receives only: add an outgoing server, an SMTP port and a sending address to let apps reply from this mailbox."
       },
       "microsoftHelp": "Enter the Entra app registration details, exact download hosts, and optional comma-separated SharePoint library IDs. Microsoft admin consent may be required.",
-      "managedHelp": "Leave the client ID and secret empty to let members sign in with Google through taskto.ai, or fill in both to use your own Google app."
+      "managedHelp": "Leave the client ID and secret empty to let members sign in with Google through taskto.ai, or fill in both to use your own Google app.",
+      "currencyRequired": "Choose at least one currency."
     },
     "cliAccounts": {
       "title": "Your CLI accounts",
@@ -3115,7 +3116,7 @@
       "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
       "providers": "The model endpoints conversations can use.",
       "search": "How search finds documents, and which spaces consent to semantic search.",
-      "integrations": "Accounts at payment providers that apps may use.",
+      "integrations": "Connect outside services for payments, messages and files that apps and members can use.",
       "computers": "Pair your own computer so the agent can work there with your files and your CLI logins.",
       "sharedCliAccounts": "Shared API keys that the workspace's members can use for Claude Code, Codex and Grok Build, and how each member may use them."
     },
