@@ -221,21 +221,34 @@ function SpaceSettings({
         )}
       </div>
       <Alert error={action.error} />
-      <SpaceMembers workspace={workspace} url={`${url}/members`} requests={requests} onChange={onChange} />
+      <SpaceMembers
+        workspace={workspace}
+        url={`${url}/members`}
+        archived={space.archived_at !== null}
+        requests={requests}
+        onChange={onChange}
+      />
       <SpacePublications workspace={workspace} space={space.id} />
       {confirmDialog}
     </div>
   )
 }
 
+function roleBody(role: SpaceRole, archived: boolean) {
+  if (role === 'viewer') return 'settings.spaces.viewerBody'
+  return archived ? 'settings.spaces.editorArchivedBody' : 'settings.spaces.editorBody'
+}
+
 function SpaceMembers({
   workspace,
   url,
+  archived,
   requests,
   onChange,
 }: {
   workspace: number
   url: string
+  archived: boolean
   requests: SpaceAccessRequest[]
   onChange: () => void
 }) {
@@ -258,7 +271,7 @@ function SpaceMembers({
     if (
       !(await confirm({
         title: t('settings.spaces.roleQuestion', { name: m.name }),
-        body: t(role === 'viewer' ? 'settings.spaces.viewerBody' : 'settings.spaces.editorBody'),
+        body: t(roleBody(role, archived)),
         confirmLabel: t('settings.spaces.roleConfirm'),
       }))
     )

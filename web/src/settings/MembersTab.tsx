@@ -70,12 +70,15 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
       .then(() => Promise.all([members.reload(), deletions.reload()]))
   const setRole = async (m: Member, role: Role) => {
     const same = sameSession()
+    const promoting = role === 'admin'
     if (
-      role === 'admin' &&
       !(await confirm({
-        title: t('settings.members.promoteQuestion', { name: m.name }),
-        body: t('settings.members.promoteBody'),
-        confirmLabel: t('settings.members.promoteConfirm'),
+        title: t(promoting ? 'settings.members.promoteQuestion' : 'settings.members.demoteQuestion', {
+          name: m.name,
+        }),
+        body: promoting ? t('settings.members.promoteBody') : t('settings.members.demoteBody', { name: m.name }),
+        confirmLabel: t(promoting ? 'settings.members.promoteConfirm' : 'settings.members.demoteConfirm'),
+        tone: promoting ? 'primary' : 'danger',
       }))
     )
       return
