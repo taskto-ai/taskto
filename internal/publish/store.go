@@ -234,7 +234,7 @@ func RemovalBatch(db *sql.DB) func(sp access.Space, paths []string) error {
 		if err != nil {
 			return err
 		}
-		defer tx.Rollback()
+		defer func() { _ = tx.Rollback() }()
 		for _, path := range paths {
 			res, err := tx.ExecContext(ctx, `INSERT INTO document_removals (space_id, space_generation, path)
 				SELECT id, generation, ? FROM spaces WHERE id = ? AND workspace_id = ? AND (? = 0 OR generation = ?)`,
