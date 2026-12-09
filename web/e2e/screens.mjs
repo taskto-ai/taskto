@@ -446,7 +446,7 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: 'Records and history' }).click()
+      await s.page.getByRole('button', { name: 'Records and changes' }).click()
       await text(s, 'Riverside depot', true).first().waitFor()
     },
     ready: (s) => [text(s, 'Riverside depot', true).first(), text(s, /matching records/)],
@@ -466,13 +466,13 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: 'Records and history' }).click()
+      await s.page.getByRole('button', { name: 'Records and changes' }).click()
       await s.page
         .getByRole('button', { name: /^Open record \d+$/ })
         .first()
         .click()
     },
-    ready: (s) => [heading(s, /^Record \d+$/), text(s, /^History$/)],
+    ready: (s) => [heading(s, /^Record \d+$/), text(s, /^Record changes$/)],
   },
   {
     name: 'app-capture',

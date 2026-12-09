@@ -429,7 +429,7 @@ test('approvals that stand after a contract change are said even when the panel 
   const view = render(element(appOf()))
   const first = await openApproveAndPublish()
   fireEvent.click(first.confirm)
-  expect(await screen.findByText(/Published as release 1|release 1/)).toBeTruthy()
+  expect(await screen.findByText(/Published as version 1|release 1/)).toBeTruthy()
   phase = 'second'
   view.rerender(element(appOf({ version: 3 })))
   const second = await openApproveAndPublish()

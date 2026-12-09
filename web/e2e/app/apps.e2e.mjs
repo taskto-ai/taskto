@@ -447,7 +447,7 @@ scenario(
     await page.getByRole('button', { name: 'Save expense' }).click()
     await page.getByText('Team lunch').waitFor()
 
-    await page.getByRole('button', { name: 'Records and history' }).click()
+    await page.getByRole('button', { name: 'Records and changes' }).click()
     const form = page.getByRole('form', { name: 'Filter the records' })
     await form.getByLabel('Field').selectOption('spent_on')
     await form.getByLabel('Value').fill('2026-11-20')

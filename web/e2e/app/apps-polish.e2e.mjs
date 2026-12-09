@@ -196,7 +196,7 @@ scenario(
 )
 
 scenario(
-  "a record's summary in Records and history stays clear of its open chevron on a phone",
+  "a record's summary in Records and changes stays clear of its open chevron on a phone",
   async (s) => {
     const { page, context } = s
     await setUp(s)
@@ -213,7 +213,7 @@ scenario(
     await page.getByRole('button', { name: 'Save expense' }).click()
     await page.getByText('Saved.').first().waitFor()
 
-    await page.getByRole('button', { name: 'Records and history' }).click()
+    await page.getByRole('button', { name: 'Records and changes' }).click()
     const open = page.getByRole('button', { name: /^Open record/ }).first()
     await open.waitFor()
     const chevron = await open.boundingBox()
