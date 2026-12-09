@@ -1,5 +1,13 @@
 import { type FormEvent, useState } from 'react'
-import { api, type DeletionReply, type DeletionStatus, type Workspace, exportPath, forAccount, sessionLostFor } from '../api'
+import {
+  api,
+  type DeletionReply,
+  type DeletionStatus,
+  exportPath,
+  forAccount,
+  sessionLostFor,
+  type Workspace,
+} from '../api'
 import { beginDeletion, rememberDeletion } from '../auth/deleted'
 import { forgetAccount } from '../auth/forgetAccount'
 import { useFormat, useT } from '../i18n'
@@ -11,7 +19,15 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Alert, FormActions, Loading, Section, useAction } from './parts'
 
-export function DeleteAccount({ workspace, workspaces, user }: { workspace: number; workspaces: Workspace[]; user: number }) {
+export function DeleteAccount({
+  workspace,
+  workspaces,
+  user,
+}: {
+  workspace: number
+  workspaces: Workspace[]
+  user: number
+}) {
   const t = useT()
   const f = useFormat()
   const [asking, setAsking] = useState(false)
@@ -101,7 +117,9 @@ export function DeleteAccount({ workspace, workspaces, user }: { workspace: numb
             <ul className="settings-list">
               {workspaces.map((w) => (
                 <li key={w.id}>
-                  {w.id === workspace ? w.name : (
+                  {w.id === workspace ? (
+                    w.name
+                  ) : (
                     <Button onClick={() => download(w.id)} disabled={exporting.busy}>
                       {t('settings.delete.exportWorkspace', { workspace: w.name })}
                     </Button>
