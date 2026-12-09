@@ -5394,7 +5394,7 @@ publisher read.
 
 `{"version": 4, "acknowledge": [{"change": "field_removed", "field": "notes"}]}`. Makes the
 draft the next release (its number is one more than any before) and the live one, and answers
-`200` with the app. First the server checks the draft against the catalog again (`400`), then
+`200` with the app. An optional `note` is plain text of at most 500 characters, stored on the release and visible to those who may read its history. First the server checks the draft against the catalog again (`400`), then
 against **the app's rows**. Changes of the collection against the live release that stored rows
 are affected by are **schema changes that must be acknowledged**, by naming each one in
 `acknowledge` and nothing else:

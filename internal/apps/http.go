@@ -295,7 +295,7 @@ func (s *Service) handleReleases(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string][]Release{"releases": all})
+	writeJSON(w, http.StatusOK, ReleaseList{Releases: all})
 }
 
 func (s *Service) handleRelease(w http.ResponseWriter, r *http.Request) {

@@ -103,6 +103,7 @@ func Roots() []Root {
 
 		root[apps.App]("App"),
 		root[apps.Release]("AppRelease"),
+		root[apps.ReleaseList]("AppReleaseList"),
 		root[apps.Record]("AppRecord"),
 		root[apps.Version]("RecordVersion"),
 		root[apps.History]("RecordHistory"),

@@ -186,6 +186,11 @@ export type AppRelease = {
   live: boolean
   live_since?: string
   definition?: AppsDefinition
+  note?: string
+}
+
+export type AppReleaseList = {
+  releases: AppRelease[]
 }
 
 export type AppSchedule = {

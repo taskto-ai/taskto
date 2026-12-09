@@ -366,6 +366,8 @@
       "count_other": "{count} photos"
     },
     "releases": {
+      "noteLabel": "What changed? (optional)",
+      "noteHint": "Add a short note to help identify this version later.",
       "open": "History",
       "openNamed": "Release history of {name}",
       "title": "Releases",

@@ -463,7 +463,7 @@ test('publishing shows what the draft does first, asks to acknowledge the schema
 test('the release history rolls back, and says why a release is refused', async () => {
   const releases = [
     release({ number: 3, live: true }),
-    release({ number: 2, live: false, published_by: null }),
+    release({ number: 2, live: false, published_by: null, note: 'Added categories' }),
     release({ number: 1, live: false }),
   ]
   const calls = fakeFetch({
@@ -485,10 +485,12 @@ test('the release history rolls back, and says why a release is refused', async 
   expect(within(crew).getByText('Live')).toBeTruthy()
   expect(within(crew).getAllByText(/Published by Ann/)).toHaveLength(2)
   expect(within(crew).getByText(/^Published Nov/)).toBeTruthy()
+  expect(within(crew).getByText('Added categories')).toBeTruthy()
   expect(within(crew).getAllByRole('button', { name: /^Roll back to release/ })).toHaveLength(2)
 
   fireEvent.click(within(crew).getByRole('button', { name: 'Roll back to release 2' }))
   let ask = await screen.findByRole('alertdialog', { name: 'Roll back to release 2' })
+  expect(within(ask).getByText('Added categories')).toBeTruthy()
   fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
