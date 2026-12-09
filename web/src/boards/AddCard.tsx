@@ -48,6 +48,7 @@ export function AddCard({
     >
       <Input
         aria-label={t('boards.cardTitle')}
+        placeholder={t('boards.cardTitle')}
         value={title}
         maxLength={200}
         invalid={Boolean(error)}
