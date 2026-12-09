@@ -4,7 +4,10 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { fakeFetch } from '../test/fakes'
 import { ShareDialog } from './ShareDialog'
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 for (const attached of [true, false]) {
   test(`sharing guidance and availability with attachments ${attached}`, async () => {

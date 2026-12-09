@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { api, type ConversationMembers, errorText, type Member, ws } from '../api'
+import type { ConversationShareAvailability } from '../api.gen'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { Avatar } from '../ui/Avatar'
@@ -9,7 +10,6 @@ import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
-import type { ConversationShareAvailability } from '../api.gen'
 import './Conversations.css'
 
 export function ShareDialog({
@@ -78,7 +78,9 @@ export function ShareDialog({
     >
       <div className="ui-chat-share">
         {(error ?? loadError) && <Notice tone="danger">{error ?? loadError}</Notice>}
-        {availability.data?.private_attachments && <Notice tone="warning">{t('conversations.share.attachmentsBlocked')}</Notice>}
+        {availability.data?.private_attachments && (
+          <Notice tone="warning">{t('conversations.share.attachmentsBlocked')}</Notice>
+        )}
         <form className="ui-chat-share-add" onSubmit={add}>
           <Field label={t('conversations.share.person')}>
             <Select
