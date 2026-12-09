@@ -169,7 +169,8 @@
     display: grid;
     gap: var(--space-3);
     min-inline-size: 0;
-    margin: var(--space-3) var(--space-5) var(--space-4);
+    margin-block: var(--space-3) var(--space-4);
+    margin-inline: var(--space-5);
   }
 
   .server-mail-test-row {

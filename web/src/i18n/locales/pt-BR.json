@@ -3732,7 +3732,7 @@
         }
       },
       "mailPassword": {
-        "host": "Uma senha de arquivo no servidor está em uso. A senha salva nesta tela não é usada enquanto o arquivo estiver configurado.",
+        "host": "A senha vem de um arquivo no servidor. A senha salva nesta tela não é usada enquanto o arquivo estiver configurado.",
         "screen": "Defina a senha nesta tela ou configure um arquivo de senha no servidor. O arquivo do servidor tem prioridade."
       },
       "mailTest": {
