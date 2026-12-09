@@ -30,7 +30,7 @@ const pub = (id: number, space: number, title: string): Publication => ({
   updated_at: '2026-11-29T10:00:00Z',
   views: 3,
 })
-const LIMIT = 'Submissions a form takes a day'
+const LIMIT = 'Public form submissions per day'
 async function typeLimit(value: string) {
   await screen.findByLabelText(LIMIT)
   await act(async () => {})
@@ -148,7 +148,7 @@ test('the daily limit of a form shows what the server holds, saves a whole numbe
     },
   })
   render(<PublicLinksPanel workspace={1} />)
-  const input = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
+  const input = (await screen.findByLabelText('Public form submissions per day')) as HTMLInputElement
   const save = screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement
   expect(input.value).toBe('500')
   expect(save.disabled).toBe(true)
@@ -174,7 +174,7 @@ test('a refused daily limit shows the refusal and keeps what was typed', async (
     },
   })
   render(<PublicLinksPanel workspace={1} />)
-  const input = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
+  const input = (await screen.findByLabelText('Public form submissions per day')) as HTMLInputElement
   await typeLimit('25')
   fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
   expect(await screen.findByText('The daily limit is a whole number from 1 to 10,000.')).toBeTruthy()
@@ -208,11 +208,11 @@ test('a limit typed for one workspace is gone when the page is of another, and s
     'PATCH /api/workspaces/2': { body: {} },
   })
   const view = render(<PublicLinksPanel workspace={1} />)
-  const first = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
+  const first = (await screen.findByLabelText('Public form submissions per day')) as HTMLInputElement
   fireEvent.change(first, { target: { value: '25' } })
   view.rerender(<PublicLinksPanel workspace={2} />)
   await waitFor(() => expect(calls.some((c) => c.path === '/api/workspaces/2/publications')).toBe(true))
-  const second = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
+  const second = (await screen.findByLabelText('Public form submissions per day')) as HTMLInputElement
   await waitFor(() => expect(second.value).toBe('500'))
   expect((screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement).disabled).toBe(true)
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
@@ -225,7 +225,7 @@ test('the limit cannot be edited while its save is pending, so the reload never 
     'PATCH /api/workspaces/1': () => new Promise((resolve) => (release = () => resolve({ body: {} }))),
   })
   render(<PublicLinksPanel workspace={1} />)
-  const input = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
+  const input = (await screen.findByLabelText('Public form submissions per day')) as HTMLInputElement
   await typeLimit('25')
   fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
   await waitFor(() => expect(input.disabled).toBe(true))
@@ -249,7 +249,7 @@ test('the limit and its button stay shut until the read-back answers, so a newer
     },
   })
   render(<PublicLinksPanel workspace={1} />)
-  const input = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
+  const input = (await screen.findByLabelText('Public form submissions per day')) as HTMLInputElement
   const save = screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement
   await typeLimit('25')
   fireEvent.click(save)
@@ -278,4 +278,34 @@ test('a daily limit answered after the same account signed in again elsewhere re
   release()
   await new Promise((r) => setTimeout(r, 30))
   expect(reads(calls)).toBe(1)
+})
+
+test('address guidance follows availability and the operator role', async () => {
+  fakeFetch({ [`GET ${LIST}`]: { body: { public_links: 'off', available: false, publications: [] } } })
+  const view = render(<PublicLinksPanel workspace={1} />)
+  expect(await screen.findByText(/Ask the server’s operator to set it/)).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Set the public address in Server admin.' })).toBeNull()
+  view.rerender(<PublicLinksPanel workspace={1} operator />)
+  expect(screen.getByRole('link', { name: 'Set the public address in Server admin.' }).getAttribute('href')).toBe(
+    '/w/1/server/email',
+  )
+})
+
+test('turning off asks first and explains that links can return', async () => {
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: { body: { public_links: 'on', available: true, publications: [] } },
+    'PATCH /api/workspaces/1': { body: {} },
+  })
+  render(<PublicLinksPanel workspace={1} />)
+  const toggle = await screen.findByRole('switch', { name: 'Allow public links' })
+  expect(screen.queryByText(/The server has no public address/)).toBeNull()
+  fireEvent.click(toggle)
+  let dialog = await screen.findByRole('alertdialog')
+  expect(within(dialog).getByText(/They are not withdrawn/)).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+  fireEvent.click(toggle)
+  dialog = await screen.findByRole('alertdialog')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off public links' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ public_links: 'off' }))
 })

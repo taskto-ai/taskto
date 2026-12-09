@@ -1571,6 +1571,7 @@ export type PublicationCreated = { publication: Publication; url: string }
 export type PublicationList = { enabled: boolean; available: boolean; publications: Publication[] }
 export type WorkspacePublications = {
   public_links: 'on' | 'off'
+  available: boolean
   public_form_daily_cap: number
   publications: Publication[]
 }
