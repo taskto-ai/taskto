@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react'
 import {
   type App,
   api,
+  DisplayError,
   forAccount,
   type Publication,
   type PublicationCreated,
@@ -27,7 +28,7 @@ type Audience = 'team' | 'public' | 'password'
 
 async function scoped<T>(load: () => Promise<T>, keepsSuccess = false): Promise<T> {
   const same = sameLogin()
-  const ended = new Error(translate('errors.session_account_changed'))
+  const ended = new DisplayError(translate('errors.session_account_changed'))
   const done = await load().catch((refusal) => Promise.reject(same() ? refusal : ended))
   if (!same() && !keepsSuccess) throw ended
   return done

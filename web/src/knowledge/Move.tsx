@@ -12,6 +12,7 @@ import { Problem } from './Problem'
 export function Move({
   base,
   doc,
+  destinationRoot,
   onMoved,
   onReload,
   onCancel,
@@ -20,14 +21,17 @@ export function Move({
   base: string
   documentImpact?: boolean
   doc: Doc
+  destinationRoot?: string
   onMoved: (to: string) => void
   onReload: () => void
   onCancel: () => void
 }) {
-  const [to, setTo] = useState(doc.path)
+  const prefix = destinationRoot ? `${destinationRoot}/` : ''
+  const [to, setTo] = useState(prefix && doc.path.startsWith(prefix) ? doc.path.slice(prefix.length) : doc.path)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const target = to.trim().replace(/^\/+/, '')
+  const name = to.trim().replace(/^\/+/, '')
+  const target = prefix + name
   const t = useT()
   const form = useId()
   const submit = async (e: FormEvent) => {
@@ -59,7 +63,7 @@ export function Move({
             form={form}
             variant="primary"
             loading={busy}
-            disabled={busy || !target || target === doc.path}
+            disabled={busy || !name || target === doc.path}
           >
             {t('knowledge.move.submit')}
           </Button>

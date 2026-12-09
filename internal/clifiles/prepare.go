@@ -277,7 +277,7 @@ func (s *Service) listAll(ctx context.Context, sp access.Space, head string) ([]
 	if err != nil {
 		return nil, err
 	}
-	ctx = marks.Context(ctx)
+	ctx = knowledge.WikiContext(marks.Context(ctx), sp)
 	var out []knowledge.Entry
 	after := ""
 	for {
