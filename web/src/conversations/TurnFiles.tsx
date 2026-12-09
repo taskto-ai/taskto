@@ -1,4 +1,5 @@
 import type { Space } from '../api'
+import { isPersonalPath } from '../files/personalPaths'
 import { has, type Key, type T, useFormat, useT } from '../i18n'
 import { documentItem, Link, routePath } from '../router'
 import { Badge, type BadgeTone } from '../ui/Badge'
@@ -36,15 +37,17 @@ const nameOf = (p: string) => {
 
 const folderOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
 
-function spaceName(t: T, spaces: ReadonlyMap<number, Space> | undefined, id: number | undefined): string {
+function spaceName(t: T, spaces: ReadonlyMap<number, Space> | undefined, id: number | undefined, path: string): string {
   if (id === undefined || !spaces) return ''
   const space = spaces.get(id)
   if (!space) return t('conversations.files.space')
-  return space.kind === 'private' ? t('files.mine.title') : space.name
+  return space.kind === 'private'
+    ? t(isPersonalPath(path) ? 'files.mine.title' : 'shell.sections.knowledge')
+    : space.name
 }
 
 function whereOf(t: T, spaces: ReadonlyMap<number, Space> | undefined, id: number | undefined, p: string): string {
-  return [spaceName(t, spaces, id), folderOf(p)].filter(Boolean).join(' · ')
+  return [spaceName(t, spaces, id, p), folderOf(p)].filter(Boolean).join(' · ')
 }
 
 export function reasonText(t: T, reason: string | undefined): string {
@@ -145,6 +148,7 @@ export function TurnFilesLine({
   return (
     <details className="ui-chat-changes">
       <summary className="ui-chat-changes-title">{filesTitle(t, (items) => f.list(items, 'unit'), files)}</summary>
+      <p className="ui-chat-files-more">{t('conversations.files.explanation')}</p>
       {files.unavailable.length > 0 && (
         <ul className="ui-chat-files-notes">
           {files.unavailable.map((reason) => (

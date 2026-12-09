@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { constants as osConstants, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -184,7 +184,7 @@ const CAPTURE_APP = {
   actions: { add: { kind: 'insert' } },
 }
 
-export const PHASES = ['first-run', 'empty', 'seeded', 'signed-out']
+export const PHASES = ['first-run', 'empty', 'member', 'member-pt', 'seeded', 'signed-out']
 
 const heading = (s, name) => s.page.getByRole('heading', { name, exact: true })
 const column = (s, name) => s.page.getByRole('heading', { name: new RegExp(`^${name} \\d+$`) })
@@ -198,7 +198,7 @@ export const SETTINGS_HEADINGS = {
   'settings/data': 'Your data',
   'settings/notifications': 'Notifications',
   'settings/providers': 'Model providers',
-  'settings/cli-accounts': 'CLI accounts',
+  'settings/cli-accounts': 'Coding agents',
   'settings/connections': 'Connections',
   'settings/skills': 'Skills',
   'settings/search': 'Search',
@@ -211,14 +211,14 @@ export const SETTINGS_HEADINGS = {
   'admin/audit': 'Audit log',
   'admin/export': 'Export the workspace',
   'admin/providers': 'Model providers',
-  'admin/cli-accounts': 'CLI accounts',
+  'admin/cli-accounts': 'Coding agents',
   'admin/skills': 'Skills',
   'admin/search': 'Search',
   'admin/dictation': 'Dictation',
   'admin/voice': 'Voice',
   'admin/storage': 'Storage',
   'admin/integrations': 'Integrations',
-  'admin/integration-approvals': 'Integration approvals',
+  'admin/integration-approvals': 'App requests',
   'admin/integration-events': 'Integration events',
   'server/status': 'Updates and backups',
   'server/email': 'Email and address',
@@ -240,13 +240,25 @@ export const SCREENS = [
     name: 'login',
     phase: 'signed-out',
     show: (s) => s.go('/'),
-    ready: (s) => [heading(s, 'Log in'), s.page.getByRole('button', { name: 'Log in', exact: true })],
+    ready: (s) => [heading(s, 'Sign in'), s.page.getByRole('button', { name: 'Sign in', exact: true })],
   },
   {
     name: 'empty-home',
     phase: 'empty',
     show: (s) => s.go(s.path('home')),
     ready: (s) => [heading(s, 'Home'), text(s, 'Nothing on your Home yet')],
+  },
+  {
+    name: 'member-first-home',
+    phase: 'member',
+    show: (s) => s.go(s.path('home')),
+    ready: (s) => [heading(s, 'Home'), text(s, 'Start with your Library')],
+  },
+  {
+    name: 'member-first-home-pt',
+    phase: 'member-pt',
+    show: (s) => s.go(s.path('home')),
+    ready: (s) => [heading(s, 'Início'), text(s, 'Comece pela Biblioteca')],
   },
   {
     name: 'empty-conversations',
@@ -258,7 +270,7 @@ export const SCREENS = [
     name: 'empty-knowledge',
     phase: 'empty',
     show: (s) => s.go(s.path('knowledge')),
-    ready: (s) => [heading(s, 'Knowledge base'), text(s, 'No documents in this space yet.')],
+    ready: (s) => [heading(s, 'Library'), text(s, 'Nothing in Library yet.')],
   },
   {
     name: 'empty-boards',
@@ -297,28 +309,45 @@ export const SCREENS = [
     name: 'conversations',
     phase: 'seeded',
     show: (s) => s.go(s.path('conversations')),
-    ready: (s) => [
-      heading(s, 'Conversations'),
-      s.agent ? text(s, 'Plan the launch week') : text(s, 'No conversations yet'),
-    ],
+    ready: (s) => [heading(s, 'Conversations'), s.page.getByRole('link', { name: /Plan the launch week/ }).first()],
   },
   {
     name: 'conversation',
     phase: 'seeded',
     show: (s) => s.go(s.path('conversations', s.ids.conversation)),
-    ready: (s) => [heading(s, 'Plan the launch week'), text(s, 'The launch plan is ready for review.')],
+    ready: (s) => [
+      heading(s, 'Plan the launch week'),
+      text(s, 'List Library files').first(),
+      text(s, 'The launch plan is ready for review.'),
+    ],
+  },
+  {
+    name: 'library-sidebar',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('files'))
+      const menu = s.page.getByRole('button', { name: 'Open the menu' })
+      if (await menu.isVisible()) await menu.click()
+    },
+    ready: (s) => [s.page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Library' })],
   },
   {
     name: 'library',
     phase: 'seeded',
-    show: (s) => s.go(s.path('files')),
-    ready: (s) => [heading(s, 'Library'), text(s, 'Product team')],
+    show: (s) => s.go(s.path('knowledge')),
+    ready: (s) => [heading(s, 'Library'), text(s, 'welcome.md', true)],
   },
   {
     name: 'my-files',
     phase: 'seeded',
-    show: (s) => s.go(s.path('files', 'mine')),
-    ready: (s) => [heading(s, 'Library'), text(s, 'welcome.md', true)],
+    show: (s) => s.go(s.path('files')),
+    ready: (s) => [heading(s, 'My files')],
+  },
+  {
+    name: 'shared-space',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('knowledge', `${s.ids.team}`)),
+    ready: (s) => [heading(s, 'Product team')],
   },
   ...['up-to-date', 'available', 'failed', 'backup-stalled'].map((state) => ({
     name: `server-status-${state}`,
@@ -332,7 +361,7 @@ export const SCREENS = [
       text(
         s,
         {
-          'up-to-date': 'Up to date: nothing newer on this channel.',
+          'up-to-date': /^No update found at the last check, /,
           available: 'Update available:',
           failed: 'The last update run failed',
           'backup-stalled': 'A night was missed',
@@ -344,7 +373,7 @@ export const SCREENS = [
     name: 'knowledge',
     phase: 'seeded',
     show: (s) => s.go(s.path('knowledge')),
-    ready: (s) => [heading(s, 'Knowledge base'), text(s, 'welcome.md', true)],
+    ready: (s) => [heading(s, 'Library'), text(s, 'welcome.md', true)],
   },
   {
     name: 'knowledge-document',
@@ -407,6 +436,15 @@ export const SCREENS = [
       await s.page.getByRole('button', { name: /^Audit log filters/ }).click()
     },
     ready: (s) => [heading(s, 'Audit log filters'), text(s, 'Blocked: waiting for the audit log API')],
+  },
+  {
+    name: 'card-blocked-form',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('boards', `${s.ids.space}:${s.ids.board}:${s.ids.card}`))
+      await s.page.getByRole('button', { name: 'Mark as blocked' }).click()
+    },
+    ready: (s) => [s.page.getByRole('form', { name: 'Mark as blocked' }), text(s, 'Enter a reason or choose a card.')],
   },
   {
     name: 'card-move',
@@ -477,7 +515,7 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: 'Records and history' }).click()
+      await s.page.getByRole('button', { name: 'Records and changes' }).click()
       await text(s, 'Riverside depot', true).first().waitFor()
     },
     ready: (s) => [text(s, 'Riverside depot', true).first(), text(s, /matching records/)],
@@ -497,13 +535,13 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: 'Records and history' }).click()
+      await s.page.getByRole('button', { name: 'Records and changes' }).click()
       await s.page
         .getByRole('button', { name: /^Open record \d+$/ })
         .first()
         .click()
     },
-    ready: (s) => [heading(s, /^Record \d+$/), text(s, /^History$/)],
+    ready: (s) => [heading(s, /^Record \d+$/), text(s, /^Record changes$/)],
   },
   {
     name: 'app-capture',
@@ -526,18 +564,184 @@ export const SCREENS = [
     show: (s) => s.go(s.path('apps', `edit-${s.ids.space}-${s.ids.app}`)),
     ready: (s) => [heading(s, 'Edit with AI'), text(s, s.ids.appName)],
   },
+  ...['en', 'pt-BR'].flatMap((locale) =>
+    ['services', 'sources'].map((queue) => ({
+      name: `app-requests-${queue}-${locale.toLowerCase()}`,
+      phase: 'seeded',
+      locale,
+      show: async (s) => {
+        await s.go(s.path('admin', 'integration-approvals'))
+        const choice =
+          queue === 'sources'
+            ? locale === 'en'
+              ? 'Data sources'
+              : 'Fontes de dados'
+            : locale === 'en'
+              ? 'Outside services'
+              : 'Serviços externos'
+        await s.page.getByRole('radio', { name: choice }).click()
+      },
+      ready: (s) => [
+        s.page.getByRole('button', {
+          name:
+            locale === 'en'
+              ? queue === 'services'
+                ? 'Review the request of Invoicing'
+                : 'Review the request of My usage'
+              : queue === 'services'
+                ? 'Revisar o pedido de Invoicing'
+                : 'Revisar o pedido de My usage',
+        }),
+      ],
+    })),
+  ),
   {
     name: 'inbox',
     phase: 'seeded',
     show: (s) => s.go(s.path('inbox')),
     ready: (s) => [heading(s, 'Notifications'), text(s, INBOX_CARD)],
   },
+  ...['payment', 'message'].map((kind) => ({
+    name: `integration-events-${kind}-synthetic`,
+    phase: 'seeded',
+    show: async (s) => {
+      const payment = kind === 'payment'
+      await s.page.route('**/api/workspaces/*/integrations', (route) =>
+        route.fulfill({
+          json: {
+            integrations: [
+              {
+                id: 999,
+                provider: payment ? 'square' : 'email_imap',
+                kind: payment ? 'payments' : 'messages',
+                display_name: payment ? 'Sample Square account' : 'Sample mailbox',
+                name: 'sample',
+                mode: 'test',
+              },
+            ],
+          },
+        }),
+      )
+      await s.page.route('**/integrations/999/events', (route) =>
+        route.fulfill({
+          json: {
+            events: [
+              {
+                id: 1,
+                kind: 'payment.succeeded',
+                state: 'applied',
+                amount_minor: 12000,
+                currency: 'EUR',
+                occurred_at: '2026-11-26T12:00:00Z',
+                livemode: false,
+                attempts: 1,
+                retriable: false,
+              },
+            ],
+            next_before: 0,
+          },
+        }),
+      )
+      await s.page.route('**/integrations/999/payment-links/unresolved', (route) =>
+        route.fulfill({
+          json: {
+            payment_links: [
+              {
+                effect_id: 31,
+                app_id: 4,
+                app_name: 'Invoices',
+                space_id: s.ids.space,
+                record_id: 88,
+                amount: '120.00',
+                currency: 'EUR',
+                since: '2026-11-26T12:00:00Z',
+                waiting: false,
+                can_confirm: true,
+                attempt_seq: 0,
+                attempt_sends: 1,
+                attempts: [
+                  {
+                    reference: 'a'.repeat(32),
+                    kind: 'payment_link',
+                    object_id: '',
+                    object_verified: false,
+                    account_id: 'sample',
+                    mode: 'test',
+                    first_sent_at: '2026-11-26T12:00:00Z',
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      )
+      await s.go(s.path('admin', 'integration-events'))
+    },
+    ready: (s) => [
+      heading(s, 'Integration events'),
+      text(s, kind === 'payment' ? 'What to check at Square' : 'There are no payment events for this integration.'),
+    ],
+  })),
   ...SETTINGS_TABS.map((tab) => ({
     name: tab.replace('/', '-'),
     phase: 'seeded',
-    show: (s) => s.go(s.path(...tab.split('/'))),
+    show: async (s) => {
+      await s.page.unroute('**/server-settings')
+      await s.go(s.path(...tab.split('/')))
+    },
     ready: (s) => [heading(s, SETTINGS_HEADINGS[tab])],
   })),
+  {
+    name: 'server-public-address-confirm',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('server', 'email'))
+      await s.page.getByRole('button', { name: 'Edit Public address' }).click()
+      await s.page.getByLabel('Public address', { exact: true }).fill('https://workspace.example.com')
+      await s.page
+        .locator('.server-setting', { hasText: 'public_url' })
+        .getByRole('button', { name: 'Save', exact: true })
+        .click()
+    },
+    ready: (s) => [s.page.getByRole('alertdialog', { name: 'Change the public address?' })],
+  },
+  {
+    name: 'server-retention-confirm',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('server', 'limits'))
+      await s.page.getByRole('button', { name: 'Edit Audit log retention' }).click()
+      await s.page.getByLabel('Audit log retention', { exact: true }).fill('30')
+      await s.page
+        .locator('.server-setting', { hasText: 'audit_retention' })
+        .getByRole('button', { name: 'Save', exact: true })
+        .click()
+    },
+    ready: (s) => [s.page.getByRole('alertdialog', { name: 'Keep records for a shorter time?' })],
+  },
+  {
+    name: 'server-model-chooser',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.page.route('**/server-settings', async (route) => {
+        if (route.request().method() !== 'GET') return route.continue()
+        const response = await route.fetch()
+        const body = await response.json()
+        const setting = body.settings.find((item) => item.name === 'dictation_local')
+        setting.source = 'screen'
+        setting.models = setting.models.map((item) =>
+          item.model === setting.value ? { ...item, state: 'failed' } : item,
+        )
+        await route.fulfill({ response, json: body })
+      })
+      await s.go(s.path('server', 'host'))
+      await s.page.getByRole('button', { name: 'Edit Local dictation model' }).click()
+      await s.page.locator('.server-setting', { hasText: 'dictation_cache' }).evaluate((row) => {
+        row.style.visibility = 'hidden'
+      })
+    },
+    ready: (s) => [s.page.getByLabel('Local dictation model', { exact: true })],
+  },
   {
     name: 'account-menu',
     phase: 'seeded',
@@ -547,7 +751,7 @@ export const SCREENS = [
       if (await drawer.isVisible()) await drawer.click()
       await s.page.getByRole('button', { name: `Account: ${owner.name}` }).click()
     },
-    ready: (s) => [heading(s, 'Home'), s.page.getByRole('menuitem', { name: 'Log out' })],
+    ready: (s) => [heading(s, 'Home'), s.page.getByRole('menuitem', { name: 'Sign out' })],
   },
   {
     name: 'drawer',
@@ -906,7 +1110,7 @@ const isoDay = (offset) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-async function seed({ api, base, workspace, agent, say }) {
+async function seed({ api, base, workspace }) {
   const W = `/api/workspaces/${workspace}`
   const { spaces } = await api('GET', `${W}/spaces`)
   const mine = spaces.find((s) => s.kind === 'private') ?? spaces[0]
@@ -1033,6 +1237,18 @@ async function seed({ api, base, workspace, agent, say }) {
     await api('POST', `${P}/apps/${app.id}/publish`, { version: app.version, acknowledge: [] })
     apps.captureApp = app.id
   }
+  for (const [name, kind] of [
+    ['Invoicing', 'integrations'],
+    ['My usage', 'data-sources'],
+  ]) {
+    const template = templates.find((item) => item.name === name)
+    const app = await api('POST', `${P}/app-templates/${template.id}/install`, {})
+    const slots = await api('GET', `${P}/apps/${app.id}/${kind}`)
+    const slot = slots.slots[0]
+    await api('POST', `${P}/apps/${app.id}/${kind}/${encodeURIComponent(slot.slot)}/request`, {
+      contract_hash: slot.contract_hash,
+    })
+  }
   const available = (await api('GET', `${W}/home/available`)).apps ?? []
   let homeApp
   for (const app of available.slice(0, 3)) {
@@ -1064,6 +1280,40 @@ async function seed({ api, base, workspace, agent, say }) {
     conversation: talk?.id,
   }
 }
+
+export const usesConversationFixture = (name) => name === 'conversation' || name === 'conversations'
+
+const dayAgo = (now, days) => new Date(now.getTime() - days * 86_400_000).toISOString()
+
+export const updatesStatus = (state, now) => ({
+  version: 1,
+  checked: now.toISOString(),
+  channel: 'release',
+  recorded_version: 'v1.0.0',
+  looked: now.toISOString(),
+  last_run: {
+    at: now.toISOString(),
+    result: state === 'failed' ? 'failed' : 'up-to-date',
+    ...(state === 'failed' ? { code: 'backup' } : {}),
+  },
+  last_change: null,
+  needs_person: null,
+  running: null,
+  requests: null,
+  available: state === 'available' ? { version: 'v1.1.0', manual_upgrade: false } : null,
+})
+
+export const backupReport = (state, now) =>
+  state === 'backup-stalled'
+    ? {
+        health: 'late',
+        last_success: dayAgo(now, 3),
+        last_attempt: dayAgo(now, 1),
+        due_by: dayAgo(now, 1),
+        last_error: 'upload failed',
+        last_error_at: dayAgo(now, 1),
+      }
+    : { health: 'ok', last_success: now.toISOString() }
 
 async function main() {
   const { values } = parseArgs({
@@ -1125,14 +1375,15 @@ async function main() {
     cleanup.add(() => browser.close())
 
     const contexts = new Map()
-    const contextFor = async ({ size, theme, dir: name }, cookies) => {
-      const key = `${name}:${cookies ? 'in' : 'out'}`
+    const contextFor = async ({ size, theme, dir: name, screen }, cookies) => {
+      const session = screen.phase.startsWith('member') ? screen.phase : cookies ? 'in' : 'out'
+      const key = `${name}:${session}:${screen.locale ?? 'en'}`
       if (!contexts.has(key)) {
         const context = await browser.newContext({
           baseURL: server.base,
           viewport: { width: size.width, height: size.height },
           colorScheme: theme,
-          locale: 'en-US',
+          locale: screen.locale ?? 'en-US',
           timezoneId: 'UTC',
         })
         if (cookies) await context.addCookies(cookies)
@@ -1165,7 +1416,7 @@ async function main() {
       const context = await contextFor(c, cookies)
       const page = await context.newPage()
       watch(page, c.screen.phase, c.id)
-      if (c.screen.name === 'conversation') {
+      if (usesConversationFixture(c.screen.name)) {
         const conversation = {
           id: 999999,
           workspace_id: workspace,
@@ -1224,56 +1475,36 @@ async function main() {
         )
         await page.addInitScript((fixture) => {
           const OriginalEventSource = window.EventSource
-          window.EventSource = class {
-            constructor(url, options) {
-              if (!String(url).includes('/conversations/999999/events')) return new OriginalEventSource(url, options)
+          window.EventSource = new Proxy(OriginalEventSource, {
+            construct(target, args) {
+              if (!String(args[0]).includes('/conversations/999999/events')) return Reflect.construct(target, args)
+              const stream = { onopen: null, onmessage: null, close() {} }
               setTimeout(() => {
-                this.onopen?.(new Event('open'))
-                this.onmessage?.(
+                stream.onopen?.(new Event('open'))
+                stream.onmessage?.(
                   new MessageEvent('message', { data: JSON.stringify({ type: 'value', value: { entries: fixture } }) }),
                 )
               }, 0)
-            }
-            close() {}
-          }
+              return stream
+            },
+          })
         }, entries)
       }
       if (c.screen.name.startsWith('server-status-')) {
         const state = c.screen.name.slice('server-status-'.length)
-        const now = new Date().toISOString()
-        const status = {
-          version: 1,
-          channel: 'release',
-          recorded_version: '1.0.0',
-          looked: now,
-          last_run: {
-            at: now,
-            result: state === 'failed' ? 'failed' : 'up-to-date',
-            ...(state === 'failed' ? { code: 'backup' } : {}),
-          },
-          last_change: null,
-          needs_person: null,
-          running: null,
-          requests: null,
-          available: state === 'available' ? { version: '1.1.0', manual_upgrade: false } : null,
-        }
+        const now = new Date()
         await page.route(`**/api/workspaces/${workspace}/updates`, (route) =>
           route.fulfill({
             json: {
               configured: true,
-              running_version: '1.0.0',
-              status,
+              running_version: 'v1.0.0',
+              status: updatesStatus(state, now),
               request: { available: false, reason: 'unsupported' },
             },
           }),
         )
         await page.route(`**/api/workspaces/${workspace}/backup`, (route) =>
-          route.fulfill({
-            json:
-              state === 'backup-stalled'
-                ? { health: 'late', last_success: '2026-01-01T00:00:00Z', last_attempt: '2026-01-02T00:00:00Z' }
-                : { health: 'ok', last_success: now },
-          }),
+          route.fulfill({ json: backupReport(state, now) }),
         )
       }
       const s = {
@@ -1325,10 +1556,28 @@ async function main() {
     const session = client.cookies()
 
     await runPhase('empty', session, {}, workspace)
+    if (plan.some((c) => c.screen.phase.startsWith('member'))) {
+      const invite = await api('POST', `/api/workspaces/${workspace}/invites`, {
+        email: 'fresh@example.com',
+        role: 'member',
+      })
+      hide(invite.token)
+      const member = createClient(server.base)
+      await member.call('POST', '/api/invites/accept', {
+        token: invite.token,
+        name: 'Fresh Member',
+        password: colleague.password,
+      })
+      await runPhase('member', member.cookies(), {}, workspace)
+      if (plan.some((c) => c.screen.phase === 'member-pt')) {
+        await member.call('PATCH', '/api/me', { locale: 'pt-BR' })
+        await runPhase('member-pt', member.cookies(), {}, workspace)
+      }
+    }
     const needsSeed = plan.some((c) => c.screen.phase === 'seeded')
     if (needsSeed) {
       say('seeding the sample data')
-      const ids = await seed({ api, base: server.base, workspace, agent: server.agent, say })
+      const ids = await seed({ api, base: server.base, workspace })
       await runPhase('seeded', session, ids, workspace)
     }
     await runPhase('signed-out', undefined)

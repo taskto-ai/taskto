@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -22,11 +23,12 @@ const (
 var errFilesTooLarge = errors.New("the attached files' names are too long for one message")
 
 type FileRef struct {
-	Space int64  `json:"space"`
-	Path  string `json:"path"`
+	Space   int64  `json:"space"`
+	Path    string `json:"path"`
+	Version string `json:"version,omitempty"`
 }
 
-type FileCheck func(ctx context.Context, workspace, user int64, file FileRef) bool
+type FileCheck func(ctx context.Context, workspace, user int64, file FileRef) string
 
 func (s *Service) SetFileCheck(check FileCheck) { s.fileCheck = check }
 
@@ -52,7 +54,7 @@ func (s *Service) refuseFiles(w http.ResponseWriter, r *http.Request, c Conversa
 		if s.usable(r.Context(), c, user, files) {
 			return false
 		}
-		writeError(w, http.StatusBadRequest, apierr.CodeConversationFileInvalid, "an attached file is not one of your files in attachments/", apierr.Params{"max": MaxFiles})
+		writeError(w, http.StatusBadRequest, apierr.CodeConversationFileInvalid, "an attached file is unavailable or has changed", apierr.Params{"max": MaxFiles})
 	}
 	return true
 }
@@ -62,16 +64,42 @@ func (s *Service) usable(ctx context.Context, c Conversation, user int64, files 
 		return false
 	}
 	seen := map[FileRef]bool{}
-	for _, f := range files {
+	for i, f := range files {
+		f.Version = ""
 		if f.Space < 1 || !validFilePath(f.Path) || seen[f] {
 			return false
 		}
 		seen[f] = true
-		if !s.fileCheck(ctx, c.WorkspaceID, user, f) {
+		version := s.fileCheck(ctx, c.WorkspaceID, user, f)
+		if version == "" || (files[i].Version != "" && files[i].Version != version) {
 			return false
 		}
+		files[i].Version = version
 	}
 	return true
+}
+
+func (s *Service) AttachedFile(ctx context.Context, workspace, user, conversation int64, file FileRef) (bool, error) {
+	if conversation < 1 || file.Version == "" {
+		return false, nil
+	}
+	p, err := PrincipalOf(ctx, s.db, conversation)
+	if errors.Is(err, ErrInactive) {
+		return false, nil
+	}
+	if err != nil || p.Workspace != workspace || p.User != user {
+		return false, err
+	}
+	if others, err := s.hasOtherPeople(ctx, conversation); others || err != nil {
+		return false, err
+	}
+	rt, err := s.exportRuntime(ctx)
+	if err != nil {
+		return false, err
+	}
+	return s.matchPrivateInput(ctx, rt, Conversation{agentID: p.AgentConversation}, func(in inputData) bool {
+		return in.Author == user && slices.Contains(in.Files, file)
+	})
 }
 
 func withFiles(content string, data json.RawMessage, files []FileRef) (string, json.RawMessage, error) {
@@ -95,7 +123,7 @@ func withFiles(content string, data json.RawMessage, files []FileRef) (string, j
 	if b.Len() > 0 {
 		b.WriteString("\n\n")
 	}
-	b.WriteString("Attached files (in the user's knowledge base):")
+	b.WriteString("Attached files (use read_doc with the path and space_id):")
 	for _, f := range files {
 		fmt.Fprintf(&b, "\n- %s (space_id %d)", f.Path, f.Space)
 	}
