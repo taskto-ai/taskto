@@ -401,6 +401,7 @@ const providerList = (over: Partial<SSOProviderList> = {}): SSOProviderList => (
   providers: [okta],
   pinned_by: '',
   public_url_set: true,
+  public_url: 'https://tt.example.org',
   pending_restart: false,
   password_only_members: 0,
   ...over,
@@ -456,8 +457,11 @@ test('a provider is added with the password, and its secret leaves the screen th
   })
   await clickAdd(panel)
   typeInto(panel, 'Short name', 'google')
+  expect((within(panel).getByLabelText('Redirect address to give the provider') as HTMLInputElement).value).toBe(
+    'https://tt.example.org/api/sso/google/callback',
+  )
   typeInto(panel, 'Name people see', 'Google')
-  typeInto(panel, 'Issuer address', ' https://accounts.example.org ')
+  typeInto(panel, "Provider's address", ' https://accounts.example.org ')
   typeInto(panel, 'Client ID', 'new-client')
   const save = within(panel).getByRole('button', { name: 'Save' }) as HTMLButtonElement
   typeInto(panel, 'Client secret', hiddenSecret)
@@ -499,7 +503,7 @@ test('a refused provider save keeps the form, shows the reason in words and neve
   await clickAdd(panel)
   typeInto(panel, 'Short name', 'google')
   typeInto(panel, 'Name people see', 'Google')
-  typeInto(panel, 'Issuer address', 'https://accounts.example.org')
+  typeInto(panel, "Provider's address", 'https://accounts.example.org')
   typeInto(panel, 'Client ID', 'new-client')
   typeInto(panel, 'Client secret', hiddenSecret)
   typeInto(panel, 'Your password', 'pass-one')
@@ -530,10 +534,10 @@ test('changing the issuer or the client id needs the secret again, and a change 
   expect(save.disabled).toBe(true)
   typeInto(panel, 'Name people see', 'Okta SSO')
   expect(save.disabled).toBe(false)
-  typeInto(panel, 'Issuer address', 'https://other.example.org')
+  typeInto(panel, "Provider's address", 'https://other.example.org')
   expect(save.disabled).toBe(true)
   expect(within(panel).getByText(/Required\. It is sealed on the server/)).toBeTruthy()
-  typeInto(panel, 'Issuer address', 'https://login.example.org')
+  typeInto(panel, "Provider's address", 'https://login.example.org')
   typeInto(panel, 'Client ID', 'client-2')
   expect(save.disabled).toBe(true)
   typeInto(panel, 'Client ID', 'client-1')
@@ -739,7 +743,7 @@ test('a provider short name that is already listed can not be added again', asyn
   await clickAdd(panel)
   typeInto(panel, 'Short name', 'okta')
   typeInto(panel, 'Name people see', 'Other')
-  typeInto(panel, 'Issuer address', 'https://other.example.org')
+  typeInto(panel, "Provider's address", 'https://other.example.org')
   typeInto(panel, 'Client ID', 'client-9')
   typeInto(panel, 'Client secret', hiddenSecret)
   typeInto(panel, 'Your password', 'pass-one')
@@ -854,7 +858,7 @@ test('a provider form submitted before the password is typed sends nothing', asy
   await clickAdd(panel)
   typeInto(panel, 'Short name', 'google')
   typeInto(panel, 'Name people see', 'Google')
-  typeInto(panel, 'Issuer address', 'https://accounts.example.org')
+  typeInto(panel, "Provider's address", 'https://accounts.example.org')
   typeInto(panel, 'Client ID', 'new-client')
   typeInto(panel, 'Client secret', hiddenSecret)
   fireEvent.submit(panel.querySelector('form') as HTMLFormElement)
@@ -991,7 +995,7 @@ test('while the providers are loaded again after a save, Add still knows the nam
   await clickAdd(panel)
   typeInto(panel, 'Short name', 'okta')
   typeInto(panel, 'Name people see', 'Other')
-  typeInto(panel, 'Issuer address', 'https://other.example.org')
+  typeInto(panel, "Provider's address", 'https://other.example.org')
   typeInto(panel, 'Client ID', 'client-9')
   typeInto(panel, 'Client secret', hiddenSecret)
   typeInto(panel, 'Your password', 'pass-one')
@@ -1081,7 +1085,7 @@ const openAfterAnAdd = async (reloads: () => Promise<{ body: unknown }> | { body
   await clickAdd(panel)
   typeInto(panel, 'Short name', 'okta')
   typeInto(panel, 'Name people see', 'Okta')
-  typeInto(panel, 'Issuer address', 'https://login.example.org')
+  typeInto(panel, "Provider's address", 'https://login.example.org')
   typeInto(panel, 'Client ID', 'client-1')
   typeInto(panel, 'Client secret', hiddenSecret)
   typeInto(panel, 'Your password', 'pass-one')
@@ -1101,7 +1105,7 @@ test('a provider added here is still known to Add while the providers are loaded
   fireEvent.click(within(panel).getByRole('button', { name: 'Add a provider' }))
   typeInto(panel, 'Short name', 'okta')
   typeInto(panel, 'Name people see', 'Other')
-  typeInto(panel, 'Issuer address', 'https://other.example.org')
+  typeInto(panel, "Provider's address", 'https://other.example.org')
   typeInto(panel, 'Client ID', 'client-9')
   typeInto(panel, 'Client secret', hiddenSecret)
   typeInto(panel, 'Your password', 'pass-two')

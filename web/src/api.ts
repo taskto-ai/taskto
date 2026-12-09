@@ -1476,6 +1476,7 @@ export type SSOProviderList = {
   providers: SSOProviderInfo[]
   pinned_by: string
   public_url_set: boolean
+  public_url: string
   pending_restart: boolean
   password_only_members: number
 }

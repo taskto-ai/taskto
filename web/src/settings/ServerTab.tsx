@@ -172,9 +172,14 @@ function SettingRow({
     s.restart_required && t('settings.server.restart'),
   ].filter((x): x is string => typeof x === 'string')
   return (
-    <li className="server-setting" data-open={open || undefined}>
+    <li
+      id={s.name === 'sso_providers' ? 'sso-providers-file' : undefined}
+      className="server-setting"
+      data-open={open || undefined}
+    >
       <div className="server-setting-name">
         <span className="server-setting-label">{label}</span>
+        {s.name === 'sso_providers' && <a href="#sign-in-providers">{t('settings.server.providers.editList')}</a>}
         <div className="server-setting-meta">
           <code className="server-setting-key">{s.name}</code>
           {notes.map((n, i) => (

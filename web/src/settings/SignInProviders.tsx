@@ -19,7 +19,7 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Switch } from '../ui/Switch'
 import { useReauth } from './ComputersTab'
-import { Alert, Loading } from './parts'
+import { Alert, CopyField, Loading } from './parts'
 import { refusalText } from './ServerEdit'
 import { CHANGED_CODE } from './serverSettings'
 
@@ -92,7 +92,7 @@ export function SignInProviders({
   const open = (mode: Editing) => !locked && setEditing(mode)
 
   return (
-    <div ref={box} className="server-providers">
+    <div ref={box} id="sign-in-providers" className="server-providers">
       <Panel padded>
         <div className="server-providers-head">
           <h3 className="server-providers-title">{t('settings.server.providers.title')}</h3>
@@ -110,6 +110,7 @@ export function SignInProviders({
           )}
         </div>
         <p className="settings-muted">{t('settings.server.providers.intro')}</p>
+        <a href="#sso-providers-file">{t('settings.server.providers.fileDetails')}</a>
         <Alert error={loaded.error} />
         {loaded.error && (
           <Button size="sm" onClick={loaded.reload}>
@@ -133,6 +134,7 @@ export function SignInProviders({
           <ProviderForm
             key="add"
             workspace={workspace}
+            publicUrl={list?.public_url ?? ''}
             taken={list?.providers.map((p) => p.id) ?? []}
             onBusy={onBusy}
             onDone={(answer, id) => done(id, answer)}
@@ -148,6 +150,7 @@ export function SignInProviders({
                   <ProviderForm
                     key={p.id}
                     workspace={workspace}
+                    publicUrl={list.public_url}
                     existing={p}
                     onBusy={onBusy}
                     onDone={(answer, id) => done(id, answer)}
@@ -306,6 +309,7 @@ function useProviderSend(
 
 function ProviderForm({
   workspace,
+  publicUrl,
   existing,
   taken = [],
   onBusy,
@@ -314,6 +318,7 @@ function ProviderForm({
   onCancel,
 }: {
   workspace: number
+  publicUrl: string
   existing?: SSOProviderInfo
   taken?: string[]
   onBusy: (busy: boolean) => void
@@ -341,6 +346,7 @@ function ProviderForm({
   }, [])
 
   const target = existing?.id ?? id.trim()
+  const callback = publicUrl && ID_PATTERN.test(target) ? `${publicUrl}/api/sso/${target}/callback` : ''
   const scopeList = existing && scopes === savedScopes ? existing.scopes : splitScopes(scopes)
   const idTaken = !existing && taken.includes(target)
   const secretNeeded =
@@ -386,6 +392,13 @@ function ProviderForm({
 
   return (
     <form ref={form} className="server-edit server-provider-form" onSubmit={submit} noValidate>
+      <div>
+        <p className="server-setting-label">{t('settings.server.providers.callback')}</p>
+        <p className="settings-muted">
+          {t(existing ? 'settings.server.providers.callbackEditHint' : 'settings.server.providers.callbackHint')}
+        </p>
+        {callback && <CopyField value={callback} label={t('settings.server.providers.callback')} />}
+      </div>
       {!existing && (
         <Field
           label={t('settings.server.providers.id')}
@@ -413,7 +426,7 @@ function ProviderForm({
           spellCheck={false}
         />
       </Field>
-      <Field label={t('settings.server.providers.clientId')}>
+      <Field label={t('settings.server.providers.clientId')} hint={t('settings.server.providers.clientIdHint')}>
         <Input
           value={clientId}
           onChange={(e) => setClientId(e.target.value)}
@@ -449,6 +462,7 @@ function ProviderForm({
         checked={trustEmail}
         onChange={(e) => setTrustEmail(e.target.checked)}
       />
+      <p className="settings-muted">{t('settings.server.providers.trustEmailHint')}</p>
       <div className="server-edit-prove">
         <p className="settings-muted">{t('settings.server.proveHint')}</p>
         {reauth.fields}

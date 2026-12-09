@@ -39,6 +39,7 @@ type ProviderList struct {
 	Providers      []ProviderInfo `json:"providers" apitypes:"nonnull"`
 	PinnedBy       string         `json:"pinned_by"`
 	PublicURLSet   bool           `json:"public_url_set"`
+	PublicURL      string         `json:"public_url"`
 	PendingRestart bool           `json:"pending_restart"`
 
 	PasswordOnlyMembers int `json:"password_only_members"`
@@ -141,7 +142,7 @@ func (s *Service) providersIn(ctx context.Context, q providerReader) (ProviderLi
 	s.mu.RLock()
 	running, runningURL := maps.Clone(s.runningSSO), s.runningSSOURL
 	s.mu.RUnlock()
-	out := ProviderList{Providers: []ProviderInfo{}, PinnedBy: s.pinnedProviders(), PublicURLSet: publicURL != ""}
+	out := ProviderList{Providers: []ProviderInfo{}, PinnedBy: s.pinnedProviders(), PublicURLSet: publicURL != "", PublicURL: publicURL}
 	for _, r := range rows {
 		info := ProviderInfo{ID: r.ID, Name: r.Name, Issuer: r.Issuer, ClientID: r.ClientID, Scopes: r.Scopes, TrustEmail: r.TrustEmail,
 			ClientSecret: r.Secret, Active: out.PinnedBy == "" && r.Usable() && running[r.ID] == r.Revision, Revision: r.Revision}
