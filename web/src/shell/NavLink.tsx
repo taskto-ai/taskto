@@ -9,12 +9,22 @@ export interface NavLinkProps {
   label: string
   trailing?: ReactNode
   name?: string
+  description?: string
   userText?: boolean
 }
 
-export function NavLink({ href, current, leading, label, trailing, name, userText = false }: NavLinkProps) {
+export function NavLink({
+  href,
+  current,
+  leading,
+  label,
+  trailing,
+  name,
+  description,
+  userText = false,
+}: NavLinkProps) {
   return (
-    <Tooltip content={label} describes={false} side="inline-end">
+    <Tooltip content={description ?? label} describes={false} side="inline-end">
       <Link
         href={href}
         className="ui-control ui-shell-link"

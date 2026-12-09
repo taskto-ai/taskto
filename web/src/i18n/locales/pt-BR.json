@@ -3916,6 +3916,13 @@
     "shortcuts": "Alt+Shift+setas movem a aba. Ctrl+Alt+seta para a esquerda ou direita (⌘+Alt no Mac) troca de painel."
   },
   "shell": {
+    "noWorkspaceCanCreate": "Você entrou como {email}, mas essa conta ainda não pertence a um espaço de trabalho. Crie um espaço, peça um convite a um administrador ou saia para usar outra conta.",
+    "signOut": "Sair",
+    "areaDescriptions": {
+      "settings": "Sua conta e suas preferências neste espaço de trabalho.",
+      "admin": "Pessoas, espaços compartilhados e recursos deste espaço de trabalho.",
+      "server": "Acesso, e-mail, limites, atualizações e backups do servidor."
+    },
     "sections": {
       "conversations": "Conversas",
       "knowledge": "Biblioteca",
@@ -3927,7 +3934,7 @@
       "admin": "Admin do espaço de trabalho",
       "server": "Admin do servidor"
     },
-    "noWorkspace": "Você não é membro de nenhum espaço de trabalho. Peça um convite a um administrador.",
+    "noWorkspace": "Você entrou como {email}, mas essa conta ainda não pertence a um espaço de trabalho. Peça a um administrador que convide este endereço ou saia para usar outra conta.",
     "logOut": "Sair",
     "phoneBar": "Barra do app",
     "openMenu": "Abrir o menu",
@@ -4484,6 +4491,10 @@
     "saveBeforeDelete": "Salve ou descarte suas alterações antes de excluir."
   },
   "conversations": {
+    "askAgent": "Converse com o agente",
+    "agentSetup": "Se o agente ainda não estiver disponível, peça a um administrador do espaço para configurá-lo.",
+    "intro": "Peça ajuda com sua Biblioteca, seus quadros ou aplicativos. O agente trabalha com os acessos que você tem.",
+    "newConversation": "Nova conversa",
     "pane": {
       "collapse": "Ocultar a lista de conversas",
       "expand": "Mostrar a lista de conversas",
@@ -4900,6 +4911,12 @@
     }
   },
   "home": {
+    "startDismiss": "Entendi",
+    "welcomeIntro": "A página inicial reúne seu espaço de trabalho e os widgets dos seus aplicativos.",
+    "startTitle": "Comece pela Biblioteca",
+    "startHelp": "Na Biblioteca ficam Meus arquivos e os Espaços compartilhados aos quais você tem acesso. Quadros organizam tarefas e Aplicativos ajudam no trabalho.",
+    "startAgent": "Em Conversas, você pode pedir ajuda ao agente. Um administrador do espaço precisa configurá-lo antes do uso.",
+    "startAction": "Abrir Biblioteca",
     "startChat": "Iniciar uma conversa",
     "builtIns": "Adicionar ao Início",
     "shortcuts": "Atalhos do espaço de trabalho",
