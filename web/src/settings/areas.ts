@@ -34,6 +34,7 @@ export type Tab =
   | 'tokens'
   | 'computers'
   | 'storage'
+  | 'install'
   | 'about'
   | 'status'
   | 'export'
@@ -67,6 +68,7 @@ export const TABS: readonly TabInfo[] = [
   { tab: 'search', label: 'settings.tabs.search', area: 'settings', group: 'settings.groups.yourWorkspace' },
   { tab: 'dictation', label: 'settings.tabs.dictation', area: 'settings', group: 'settings.groups.yourWorkspace' },
   { tab: 'storage', label: 'settings.tabs.storage', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  { tab: 'install', label: 'settings.tabs.install', area: 'settings', group: 'settings.groups.help' },
   { tab: 'about', label: 'settings.tabs.about', area: 'settings', group: 'settings.groups.help' },
   { tab: 'general', label: 'settings.tabs.general', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'members', label: 'settings.tabs.members', area: 'admin', group: 'settings.groups.workspace' },

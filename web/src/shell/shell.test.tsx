@@ -968,9 +968,18 @@ test('the account menu shows who is signed in and leads to the install guidance'
   render(<App />)
   const account = await screen.findByRole('button', { name: /^Account: Owner/ })
   expect(account.textContent).toContain('owner@example.com')
-  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Install the app' }))
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'How to install the app' }))
   await screen.findByRole('heading', { name: 'Install the app' })
-  expect(window.location.pathname).toBe('/w/1/settings/about')
+  expect(window.location.pathname).toBe('/w/1/settings/install')
+})
+
+test('the account menu opens your profile', async () => {
+  window.history.replaceState(null, '', '/w/1/conversations')
+  fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
+  render(<App />)
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Your account' }))
+  await screen.findByRole('heading', { name: 'Profile' })
+  expect(window.location.pathname).toBe('/w/1/settings/profile')
 })
 
 test('the focus leaving the account menu by Tab closes it', async () => {
@@ -992,7 +1001,7 @@ test('Escape closes the account menu and gives focus back to its button; a press
   await screen.findByText('Pick a conversation, or start a new one.')
   const account = screen.getByRole('button', { name: /^Account: Owner/ })
   const menu = await openAccount()
-  expect(document.activeElement).toBe(within(menu).getAllByRole('menuitemradio')[0])
+  expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Your account' }))
   fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
   expect(screen.queryByRole('menu')).toBeNull()
   expect(document.activeElement).toBe(account)

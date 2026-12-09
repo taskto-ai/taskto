@@ -1891,6 +1891,7 @@
       "data": "Your data",
       "tokens": "Access tokens",
       "about": "About",
+      "install": "Install the app",
       "notifications": "Notifications",
       "integrationApprovals": "Integration approvals",
       "integrationEvents": "Integration events",
@@ -2198,9 +2199,13 @@
     },
     "about": {
       "title": "About taskto.ai",
-      "licence": "taskto.ai is open source, under the MIT licence.",
+      "licence": "taskto.ai is an open-source workspace for your knowledge, tasks, apps and AI agent.",
+      "resources": "Learn more",
+      "documentation": "Documentation",
+      "source": "Source code",
+      "licenceLink": "MIT licence",
       "credits": "Credits",
-      "noCredits": "Nothing this workspace uses now asks for a credit here.",
+      "noCredits": "No third-party models or runtimes are in use here.",
       "credit": "<work>{name}</work> by {by}, under <licenceLink>{licence}</licenceLink>.",
       "cliWorker": {
         "title": "CLI worker",
@@ -3767,7 +3772,8 @@
       "dark": "Dark"
     },
     "skipToContent": "Skip to the content",
-    "installApp": "Install the app",
+    "installApp": "How to install the app",
+    "yourAccount": "Your account",
     "pinned": "Pinned apps",
     "pageFailed": "This page couldn’t be shown. The menu and your settings still work.",
     "reload": "Reload",
