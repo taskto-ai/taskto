@@ -19,7 +19,7 @@
     "teamSpaces": "Espaços da equipe",
     "connectedSources": "Fontes conectadas",
     "noTeamSpaces": "Nenhum espaço de equipe disponível.",
-    "noSources": "Nenhuma fonte conectada disponível.",
+    "noSources": "Ainda não há fontes conectadas. Peça a um administrador do espaço de trabalho para configurar uma fonte em um espaço que você possa acessar.",
     "sourceUnavailable": "Esta fonte não está mais disponível.",
     "mine": {
       "title": "Meus arquivos",
@@ -35,7 +35,7 @@
       "uploading_many": "Enviando {count} de arquivos…",
       "uploadFailed": "Alguns arquivos não foram enviados",
       "empty": "Nada aqui ainda",
-      "emptyHelp": "Envie arquivos ou solte-os aqui. Seus agentes podem ler e alterar o que você guarda nos seus arquivos.",
+      "emptyHelp": "Envie arquivos ou arraste-os para cá.",
       "items_one": "{count} item",
       "items_other": "{count} itens",
       "items_many": "{count} de itens",
@@ -43,7 +43,8 @@
       "open": "Abrir",
       "rename": "Renomear ou mover",
       "nameTaken": "Há arquivos demais chamados {name} nesta pasta.",
-      "delete": "Excluir"
+      "delete": "Excluir",
+      "agentHelp": "Os agentes podem ler e alterar estes arquivos. Marque um arquivo ou uma pasta como Privado para ocultá-los dos agentes."
     },
     "title": "Arquivos",
     "sourcesError": "Não foi possível carregar as fontes de arquivos. Tente novamente mais tarde.",
@@ -64,8 +65,8 @@
     "newConversation": "Iniciar uma nova conversa",
     "untitled": "Conversa sem título",
     "sharedNotice": "Quem pode ler uma conversa compartilhada pode ver a referência ao arquivo e a resposta do agente.",
-    "sent": "Enviado para a conversa.",
-    "send": "Enviar para a conversa",
+    "sent": "Enviado.",
+    "send": "Enviar para uma conversa",
     "microsoft": {
       "root": "Arquivos Microsoft",
       "myFiles": "Meus arquivos",
@@ -73,7 +74,9 @@
       "notConnected": "Conectar arquivos Microsoft",
       "connect": "Conectar arquivos Microsoft",
       "connectHelp": "Conecte sua conta Microsoft para navegar pelos arquivos."
-    }
+    },
+    "openConversation": "Abrir a conversa",
+    "sendHelp": "Isso pede ao agente que leia o arquivo e fale sobre ele. Se escolher uma nova conversa, ela será criada ao enviar."
   },
   "apps": {
     "agentConsent": {
@@ -4545,14 +4548,14 @@
       "found_other": "{count} modelos encontrados"
     },
     "note": {
-      "modeNote": "Nota",
+      "modeNote": "Adicionar nota privada (o agente não a verá)",
       "placeholder": "Adicione uma nota para o registro",
       "hint": "Uma nota fica nesta conversa, mas o agente nunca a vê.",
       "send": "Adicionar nota",
       "hidden": "Nota · o agente não vê isto"
     },
     "attach": {
-      "label": "Anexar arquivos. O agente abre arquivos de texto e Markdown e o texto de arquivos do Word, Excel, PowerPoint e PDF; os outros ficam no seu espaço privado e o agente consegue listá-los.",
+      "label": "Anexar arquivos",
       "ownerOnly": "Só o dono da conversa pode anexar arquivos.",
       "shared": "Não é possível anexar arquivos a uma conversa que outras pessoas podem ler.",
       "unavailable": "Não foi possível acessar o seu espaço privado, então não dá para anexar arquivos. Recarregue e tente de novo.",
@@ -4564,24 +4567,30 @@
       "ready": "Os arquivos estão prontos para enviar.",
       "retry": "Tentar de novo",
       "remove": "Remover {name}",
-      "sentLabel": "Arquivos anexados"
+      "sentLabel": "Arquivos anexados",
+      "info": "Os arquivos enviados ficam em Meus arquivos / attachments, contam na cota e permanecem se a conversa for excluída. Ao anexá-los à mensagem, a conversa não poderá ser compartilhada.",
+      "capabilities": "Até 10 arquivos por mensagem. O agente pode ler textos, arquivos Office, PDFs e imagens compatíveis, sujeitos a limites de tamanho e do modelo. Outros arquivos podem ser listados, mas não abertos.",
+      "saved": "Salvo em Meus arquivos / attachments",
+      "details": "O que o agente pode ler"
     },
     "composer": {
       "agentTo": "Enviada para {agent}",
       "removeAgent": "Não enviar para {agent}",
       "archived": "Esta conversa está arquivada.",
       "unreadable": "Esta conversa não pode ser lida, então nada pode ser enviado a ela.",
-      "workingHint": "O agente está trabalhando. Enviar redireciona o agente no próximo passo; Enfileirar espera até ele terminar.",
+      "workingHint": "O agente está trabalhando. Enviar agora acrescenta sua mensagem à rodada atual; Enviar ao terminar espera a rodada acabar.",
       "message": "Mensagem",
       "placeholder": "Escreva para o agente",
-      "steerPlaceholder": "Redirecione o agente",
-      "queue": "Enfileirar",
+      "steerPlaceholder": "Mensagem para o agente",
+      "queue": "Enviar ao terminar",
       "queueTitle": "Enviar quando o agente terminar",
       "stop": "Parar",
       "stopTitle": "Parar o agente",
       "send": "Enviar",
-      "steer": "Redirecionar",
-      "steerTitle": "Enviar agora: o agente considera no próximo passo"
+      "steer": "Enviar agora",
+      "steerTitle": "Enviar agora: o agente considera no próximo passo",
+      "mention": "Mencionar pessoa, agente, documento ou conversa",
+      "keyboard": "Enter envia; Shift+Enter inicia uma nova linha."
     },
     "context": {
       "label": "Contexto {percent} cheio",
@@ -4593,11 +4602,11 @@
       "nothingRecorded": "Nada foi gravado.",
       "micNotAllowed": "O navegador não recebeu permissão para usar o microfone.",
       "micFailed": "O microfone não iniciou: {error}",
-      "notSetUp": "O ditado não está configurado.",
+      "notSetUp": "O ditado não está configurado. Peça ajuda a um administrador do espaço de trabalho sobre as configurações de voz.",
       "recorded": "Gravado",
       "elapsed": "{elapsed} / {max}",
       "stop": "Parar o ditado",
-      "dictate": "Ditar",
+      "dictate": "Ditar no campo de mensagem",
       "transcribing": "Transformando a fala em texto…",
       "cantRecord": "Este navegador não consegue gravar aqui: é preciso HTTPS ou localhost."
     },
@@ -4605,8 +4614,8 @@
       "play": "Ouvir resposta",
       "stop": "Parar reprodução",
       "failed": "Não foi possível reproduzir o áudio. Tente novamente.",
-      "panel": "Mensagem de voz",
-      "description": "Grave uma mensagem e confira o texto. Toque em Enviar ou use o botão de confirmação para dizer “enviar”. Respostas e perguntas de permissão ficam na conversa.",
+      "panel": "Conversar por voz com o agente",
+      "description": "Grave uma mensagem e confira o texto. Toque em Enviar ou use o botão de confirmação para dizer “enviar”. As respostas podem ser reproduzidas quando a fala estiver ativada.",
       "localPrivacy": "O áudio é transcrito neste servidor.",
       "apiPrivacy": "O áudio é enviado a {host} para transcrição.",
       "starting": "Solicitando acesso ao microfone…",
@@ -4614,7 +4623,7 @@
       "sending": "Enviando…",
       "confirmByVoice": "Falar confirmação ou acrescentar mais",
       "permissionPending": "Responda à solicitação de permissão usando os botões. A entrada de voz está pausada.",
-      "confirmHint": "Diga apenas “send” ou “enviar” para enviar. Outras falas são adicionadas ao rascunho.",
+      "confirmHint": "Diga “enviar” ou “send” para enviar. Outras falas são acrescentadas ao rascunho.",
       "retrySend": "Tentar enviar novamente",
       "retryHint": "Uma nova tentativa envia o mesmo rascunho sem duplicar uma mensagem que já foi enviada.",
       "replyTimeout": "A resposta está demorando mais que o esperado. Você pode ouvi-la na conversa quando estiver pronta.",

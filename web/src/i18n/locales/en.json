@@ -19,7 +19,7 @@
     "teamSpaces": "Team spaces",
     "connectedSources": "Connected sources",
     "noTeamSpaces": "No team spaces available.",
-    "noSources": "No connected sources available.",
+    "noSources": "No connected sources yet. Ask a workspace admin to set one up for a space you can read.",
     "sourceUnavailable": "This source is no longer available.",
     "mine": {
       "title": "My files",
@@ -34,14 +34,15 @@
       "uploading_other": "Uploading {count} files…",
       "uploadFailed": "Some files weren’t uploaded",
       "empty": "Nothing here yet",
-      "emptyHelp": "Upload files or drop them here. Your agents can read and change what you keep in your files.",
+      "emptyHelp": "Upload files or drop them here.",
       "items_one": "{count} item",
       "items_other": "{count} items",
       "actions": "Actions for {name}",
       "open": "Open",
       "rename": "Rename or move",
       "nameTaken": "There are too many files called {name} in this folder.",
-      "delete": "Delete"
+      "delete": "Delete",
+      "agentHelp": "Agents can read and change these files. Mark a file or folder Private to hide it from them."
     },
     "title": "Files",
     "sourcesError": "Could not load file sources. Try again later.",
@@ -62,8 +63,8 @@
     "newConversation": "Start a new conversation",
     "untitled": "Untitled conversation",
     "sharedNotice": "People who can read a shared conversation can see the file reference and the agent’s reply.",
-    "sent": "Sent to chat.",
-    "send": "Send to chat",
+    "sent": "Sent.",
+    "send": "Send to a conversation",
     "microsoft": {
       "root": "Microsoft Files",
       "myFiles": "My files",
@@ -71,7 +72,9 @@
       "notConnected": "Connect Microsoft Files",
       "connect": "Connect Microsoft Files",
       "connectHelp": "Connect your Microsoft account to browse its files."
-    }
+    },
+    "openConversation": "Open the conversation",
+    "sendHelp": "This asks the agent to read the file and tell you about it. Starting a new conversation creates it when you send."
   },
   "apps": {
     "agentConsent": {
@@ -4505,14 +4508,14 @@
       "found_other": "{count} models found"
     },
     "note": {
-      "modeNote": "Note",
+      "modeNote": "Add a private note (the agent won't see it)",
       "placeholder": "Add a note for the record",
       "hint": "A note stays in this conversation but the agent never sees it.",
       "send": "Add note",
       "hidden": "Note · the agent doesn’t see this"
     },
     "attach": {
-      "label": "Attach files. The agent opens text and Markdown files and the text of Word, Excel, PowerPoint and PDF files; other files are saved in your private space and the agent can list them.",
+      "label": "Attach files",
       "ownerOnly": "Only the conversation's owner can attach files.",
       "shared": "Files can't be attached to a conversation that other people can read.",
       "unavailable": "Your private space can't be reached, so files can't be attached. Reload and try again.",
@@ -4524,24 +4527,30 @@
       "ready": "The files are ready to send.",
       "retry": "Retry",
       "remove": "Remove {name}",
-      "sentLabel": "Attached files"
+      "sentLabel": "Attached files",
+      "info": "Uploaded files are saved in My files / attachments, count against your quota and remain if the conversation is deleted. Sending them prevents sharing the conversation.",
+      "capabilities": "Up to 10 files per message. The agent can read supported text, Office files, PDFs and images, subject to size and model limits. Other files can be listed but not opened.",
+      "saved": "Saved in My files / attachments",
+      "details": "What the agent can read"
     },
     "composer": {
       "agentTo": "Sent to {agent}",
       "removeAgent": "Don’t send to {agent}",
       "archived": "This conversation is archived.",
       "unreadable": "This conversation can't be read, so nothing can be sent to it.",
-      "workingHint": "The agent is working. Send steers it at its next step, Queue waits until it's done.",
+      "workingHint": "The agent is working. Send now adds your message to the current turn; Send when done waits for it to finish.",
       "message": "Message",
       "placeholder": "Message the agent",
-      "steerPlaceholder": "Steer the agent",
-      "queue": "Queue",
+      "steerPlaceholder": "Message the agent",
+      "queue": "Send when done",
       "queueTitle": "Send when the agent is done",
       "stop": "Stop",
       "stopTitle": "Stop the agent",
       "send": "Send",
-      "steer": "Steer",
-      "steerTitle": "Send now: the agent takes it in at its next step"
+      "steer": "Send now",
+      "steerTitle": "Send now: the agent takes it in at its next step",
+      "mention": "Mention a person, agent, document or conversation",
+      "keyboard": "Enter to send; Shift+Enter for a new line."
     },
     "context": {
       "label": "Context {percent} full",
@@ -4553,11 +4562,11 @@
       "nothingRecorded": "Nothing was recorded.",
       "micNotAllowed": "The browser wasn’t allowed to use the microphone.",
       "micFailed": "The microphone didn’t start: {error}",
-      "notSetUp": "Dictation isn’t set up.",
+      "notSetUp": "Dictation isn’t set up. Ask a workspace admin about voice settings.",
       "recorded": "Recorded",
       "elapsed": "{elapsed} / {max}",
       "stop": "Stop dictation",
-      "dictate": "Dictate",
+      "dictate": "Dictate into the message box",
       "transcribing": "Turning speech into text…",
       "cantRecord": "This browser can’t record here: it needs HTTPS, or localhost."
     },
@@ -4565,8 +4574,8 @@
       "play": "Play reply",
       "stop": "Stop playback",
       "failed": "Could not play the audio. Try again.",
-      "panel": "Voice message",
-      "description": "Record a message, then review it. Tap Send or speak “send” using the confirmation button. Replies and permission questions stay in the conversation.",
+      "panel": "Talk to the agent",
+      "description": "Record a message and check the text. Press Send, or use the confirmation button to say “send”. Replies can play aloud when speech is enabled.",
       "localPrivacy": "Audio is transcribed on this server.",
       "apiPrivacy": "Audio is sent to {host} for transcription.",
       "starting": "Requesting microphone access…",
@@ -4574,7 +4583,7 @@
       "sending": "Sending…",
       "confirmByVoice": "Speak confirmation or add more",
       "permissionPending": "Answer the permission question using its buttons. Voice input is paused.",
-      "confirmHint": "Say only “send” or “enviar” to submit. Other speech is added to the draft.",
+      "confirmHint": "Say “send” or “enviar” to submit. Other speech is added to the draft.",
       "retrySend": "Retry send",
       "retryHint": "Retry sends the same draft without duplicating a message that already went through.",
       "replyTimeout": "The reply is taking longer than expected. You can play it from the conversation when it’s ready.",

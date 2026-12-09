@@ -368,14 +368,14 @@ test('the arrow keys move through every group and Tab chooses', async () => {
 
 test('a note takes no mention: no menu, no @ button, no combobox, no search', async () => {
   const { box, calls } = setUp({}, { people: [{ id: 2, name: 'Bo' }], agents: [agent] })
-  expect(screen.getByRole('button', { name: 'Mention someone' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  expect(screen.getByRole('button', { name: 'Mention a person, agent, document or conversation' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   type(box, '@bo')
   await act(async () => {
     await new Promise((r) => setTimeout(r, 250))
   })
   expect(screen.queryByRole('listbox')).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Mention someone' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Mention a person, agent, document or conversation' })).toBeNull()
   expect(box.getAttribute('role')).toBeNull()
   expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/search'))).toBe(false)
 })
@@ -384,7 +384,7 @@ test('the @ button writes an @ at the caret and opens the menu', async () => {
   const { box } = setUp({}, { people: [{ id: 2, name: 'Bo' }] })
   type(box, 'hello world')
   box.setSelectionRange(5, 5)
-  fireEvent.click(screen.getByRole('button', { name: 'Mention someone' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Mention a person, agent, document or conversation' }))
   expect(box.value).toBe('hello @ world')
   expect(labels()).toEqual(['Bo'])
 })

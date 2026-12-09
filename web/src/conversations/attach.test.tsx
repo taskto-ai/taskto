@@ -300,7 +300,7 @@ test('in a note nothing is attached, sent or waited for, and the chips are back 
   choose(container, pdf())
   await screen.findByText('report.pdf')
 
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   expect(screen.queryByText('report.pdf')).toBeNull()
   expect(screen.queryByRole('button', { name: /^Attach files/ })).toBeNull()
   fireEvent.change(box(), { target: { value: 'a note' } })
@@ -309,7 +309,7 @@ test('in a note nothing is attached, sent or waited for, and the chips are back 
   expect(posts(calls)[0].path).toBe(`${base}/notes`)
   expect(posts(calls)[0].body).not.toHaveProperty('attachments')
 
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   expect(screen.getByText('report.pdf')).toBeTruthy()
 })
 
@@ -532,8 +532,8 @@ test('while the agent works, Steer, Queue and Enter all wait for the files, and 
   await screen.findByText('only.pdf')
   fireEvent.change(box(), { target: { value: 'typed too' } })
 
-  const steer = screen.getByRole('button', { name: 'Steer' }) as HTMLButtonElement
-  const queue = screen.getByRole('button', { name: 'Queue' }) as HTMLButtonElement
+  const steer = screen.getByRole('button', { name: 'Send now' }) as HTMLButtonElement
+  const queue = screen.getByRole('button', { name: 'Send when done' }) as HTMLButtonElement
   expect(steer.disabled).toBe(true)
   expect(queue.disabled).toBe(true)
   fireEvent.keyDown(box(), { key: 'Enter' })
@@ -554,7 +554,7 @@ test('while the agent works, Steer, Queue and Enter all wait for the files, and 
 
   choose(container, pdf('two.pdf'))
   await waitFor(() => expect(status()).toContain('ready'))
-  fireEvent.click(screen.getByRole('button', { name: 'Steer' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Send now' }))
   await waitFor(() => expect(posts(calls)).toHaveLength(2))
   expect(posts(calls)[1].body).toMatchObject({ content: '', when_busy: 'steer', attachments: [{ space: 3 }] })
 })
@@ -565,7 +565,7 @@ test('in a note a finished file does not make an empty note sendable, and pastin
   choose(container, pdf())
   await waitFor(() => expect(status()).toContain('ready'))
 
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   expect((screen.getByRole('button', { name: 'Add note' }) as HTMLButtonElement).disabled).toBe(true)
   expect(fireEvent.paste(box(), { clipboardData: { files: [pdf('p.pdf')], types: ['Files'] } })).toBe(true)
   expect(puts(calls)).toHaveLength(1)
@@ -588,7 +588,7 @@ test('until the people of the conversation are known nothing can be attached, an
   const { container, calls } = setup({ routes: { [`GET ${base}/members`]: () => members.promise } })
   await screen.findByRole('heading', { name: 'Talk' })
   const button = await screen.findByRole('button', {
-    name: 'Attach files. The agent opens text and Markdown files and the text of Word, Excel, PowerPoint and PDF files; other files are saved in your private space and the agent can list them.',
+    name: 'Attach files',
   })
   await waitFor(() => expect(calls.some((c) => c.path === '/api/workspaces/1/spaces')).toBe(true))
 

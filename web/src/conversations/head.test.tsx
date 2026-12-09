@@ -69,7 +69,7 @@ test('a viewer and a participant get a plain title and none of the owner control
     const { unmount } = render(view(fakeStreams().factory))
     const heading = await screen.findByRole('heading', { level: 2, name: 'Plans' })
     expect(within(heading).queryByRole('button')).toBeNull()
-    for (const name of ['Share', 'Voice message', 'More actions']) {
+    for (const name of ['Share', 'Talk to the agent', 'More actions']) {
       expect(screen.queryByRole('button', { name }), `${role}: ${name}`).toBeNull()
     }
     if (role === 'participant') expect(screen.getByLabelText('Message')).toBeTruthy()
@@ -81,12 +81,12 @@ test('a viewer and a participant get a plain title and none of the owner control
 test('the voice button keeps its pressed state across a toggle', async () => {
   fakeFetch({ ...MODELS, 'GET /api/workspaces/1/conversations/7': { body: conversation() } })
   render(view(fakeStreams().factory))
-  const voice = await screen.findByRole('button', { name: 'Voice message' })
+  const voice = await screen.findByRole('button', { name: 'Talk to the agent' })
   expect(voice.getAttribute('aria-pressed')).toBe('false')
   fireEvent.click(voice)
-  expect(screen.getByRole('button', { name: 'Voice message' }).getAttribute('aria-pressed')).toBe('true')
-  fireEvent.click(screen.getByRole('button', { name: 'Voice message' }))
-  expect(screen.getByRole('button', { name: 'Voice message' }).getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByRole('button', { name: 'Talk to the agent' }).getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Talk to the agent' }))
+  expect(screen.getByRole('button', { name: 'Talk to the agent' }).getAttribute('aria-pressed')).toBe('false')
 })
 
 test('archive and unarchive from the menu send one request each while a save is held', async () => {

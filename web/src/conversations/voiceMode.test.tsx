@@ -161,9 +161,7 @@ test('only an explicit spoken confirmation sends the draft', async () => {
   await record()
   await screen.findByText('Hello there')
   fireEvent.click(screen.getByRole('button', { name: 'Speak confirmation or add more' }))
-  expect(
-    await screen.findByText('Say only “send” or “enviar” to submit. Other speech is added to the draft.'),
-  ).toBeTruthy()
+  expect(await screen.findByText('Say “send” or “enviar” to submit. Other speech is added to the draft.')).toBeTruthy()
   fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
   await screen.findByText('Hello there send it later')
   expect(calls.filter((c) => c.path.endsWith('/messages'))).toHaveLength(0)

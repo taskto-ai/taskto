@@ -247,7 +247,9 @@ const markReads = (calls: { method: string; path: string }[]) =>
 test('a file is marked private from its menu, with its path, and the marks are read again', async () => {
   const calls = setUp({ [`POST ${mine}/agent-private`]: { status: 201, body: mark('notes.md') } })
   await screen.findByText('notes.md')
-  expect(screen.getByText('Agents can use these files. Private ones are hidden from them.')).toBeTruthy()
+  expect(
+    screen.getByText('Agents can read and change these files. Mark a file or folder Private to hide it from them.'),
+  ).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Actions for notes.md' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
   await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ path: 'notes.md', folder: false }))

@@ -320,6 +320,7 @@ export function Composer({
         {notNotified?.base === base && (
           <Notice tone="warning">{t('conversations.notNotified', { count: notNotified.count })}</Notice>
         )}
+        {!off && !noting && <p className="ui-chat-composer-hint">{t('conversations.composer.keyboard')}</p>}
         {dictation.message}
         <div
           className="ui-chat-box"
@@ -414,7 +415,7 @@ export function Composer({
                 <IconButton
                   size="sm"
                   icon="at"
-                  label={t('boards.mention')}
+                  label={t('conversations.composer.mention')}
                   disabled={off || busy}
                   aria-haspopup="listbox"
                   aria-expanded={menuOpen}

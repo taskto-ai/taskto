@@ -90,11 +90,11 @@ export function PrivateMenuItem({ marks, path, folder }: { marks: AgentPrivate; 
   )
 }
 
-export function PrivateNotes({ marks }: { marks: AgentPrivate }) {
+export function PrivateNotes({ marks, note }: { marks: AgentPrivate; note?: string }) {
   const t = useT()
   return (
     <>
-      <p className="private-note">{t('knowledge.private.note')}</p>
+      <p className="private-note">{note ?? t('knowledge.private.note')}</p>
       {marks.error && (
         <Notice
           tone="danger"

@@ -314,6 +314,15 @@ export function AttachChips({ attachments }: { attachments: Attachments }) {
   return (
     <div className="ui-chat-attach">
       {items.length > 0 && (
+        <div className="ui-chat-attach-info">
+          <p>{t('conversations.attach.info')}</p>
+          <details>
+            <summary>{t('conversations.attach.details')}</summary>
+            <p>{t('conversations.attach.capabilities')}</p>
+          </details>
+        </div>
+      )}
+      {items.length > 0 && (
         <ul className="ui-chat-attach-list" aria-label={t('conversations.attach.listLabel')}>
           {items.map((item) => (
             <li key={item.key} className="ui-chat-attach-item" data-status={item.status}>
@@ -380,6 +389,7 @@ export function SentFiles({ files, workspace }: { files: FileRef[]; workspace: n
             ) : (
               <FileChip href={href} name={name} path={file.path} />
             )}
+            <span className="ui-chat-attach-caption">{t('conversations.attach.saved')}</span>
           </li>
         )
       })}

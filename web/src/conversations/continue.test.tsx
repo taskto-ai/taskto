@@ -598,7 +598,7 @@ test.each([
     [`POST ${BASE}/messages`]: refusedSend,
     [`POST ${BASE}/notes`]: refusedSend,
   })
-  if (asNote) fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  if (asNote) fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   await send(text)
   await waitFor(() => expect(writes(calls)).toHaveLength(1))
   await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())

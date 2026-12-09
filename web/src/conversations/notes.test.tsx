@@ -40,7 +40,7 @@ test('the toggle posts a note to /notes and a message to /messages', async () =>
   await screen.findByRole('heading', { name: 'Talk 7' })
   expect(box().placeholder).toBe('Message the agent')
 
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   expect(box().placeholder).toBe('Add a note for the record')
   expect(screen.getByText('A note stays in this conversation but the agent never sees it.')).toBeTruthy()
   fireEvent.change(box(), { target: { value: 'checked with finance' } })
@@ -53,7 +53,7 @@ test('the toggle posts a note to /notes and a message to /messages', async () =>
   expect(posts[0].body).toMatchObject({ content: 'checked with finance' })
   expect(Object.keys(posts[0].body as object).sort()).toEqual(['content', 'request_id'])
 
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   fireEvent.change(box(), { target: { value: 'now the agent' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
@@ -75,8 +75,8 @@ test('Enter in note mode adds a note, even while the agent runs', async () => {
   })
   await screen.findByRole('button', { name: 'Stop' })
 
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
-  expect(screen.queryByRole('button', { name: 'Queue' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
+  expect(screen.queryByRole('button', { name: 'Send when done' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy()
   fireEvent.change(box(), { target: { value: 'while it works' } })
   fireEvent.keyDown(box(), { key: 'Enter' })
@@ -122,7 +122,7 @@ test('a refused note shows the translated reason and keeps the text', async () =
   })
   render(view(fakeStreams().factory))
   await screen.findByRole('heading', { name: 'Talk 7' })
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   fireEvent.change(box(), { target: { value: 'too much' } })
   fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
   expect(await screen.findByText('A note must have 1 to 8,000 characters.')).toBeTruthy()
@@ -138,7 +138,7 @@ test('an unsent note comes back as a note after a reload, and is still posted to
   })
   const first = render(view(fakeStreams().factory))
   await screen.findByRole('heading', { name: 'Talk 7' })
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   fireEvent.change(box(), { target: { value: 'for the record' } })
   await waitFor(() =>
     expect(localStorage.getItem('taskto:note:1:/api/workspaces/1/conversations/7')).toBe('for the record'),
@@ -148,7 +148,9 @@ test('an unsent note comes back as a note after a reload, and is still posted to
 
   render(view(fakeStreams().factory))
   await screen.findByRole('heading', { name: 'Talk 7' })
-  expect(screen.getByRole('button', { name: 'Note' }).getAttribute('aria-pressed')).toBe('true')
+  expect(
+    screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }).getAttribute('aria-pressed'),
+  ).toBe('true')
   expect(box().value).toBe('for the record')
   fireEvent.keyDown(box(), { key: 'Enter' })
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
@@ -163,10 +165,10 @@ test('a message draft and a note draft are kept apart', async () => {
   render(view(fakeStreams().factory))
   await screen.findByRole('heading', { name: 'Talk 7' })
   fireEvent.change(box(), { target: { value: 'to the agent' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   expect(box().value).toBe('')
   fireEvent.change(box(), { target: { value: 'for me' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   expect(box().value).toBe('to the agent')
 })
 
@@ -182,14 +184,14 @@ test('a note that failed to send does not lend its request id to the message sen
   render(view(fakeStreams().factory))
   await screen.findByRole('heading', { name: 'Talk 7' })
   fireEvent.change(box(), { target: { value: 'to the agent' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   fireEvent.change(box(), { target: { value: 'for me' } })
   fireEvent.keyDown(box(), { key: 'Enter' })
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1))
   await screen.findByRole('alert')
 
   failing = false
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   expect(box().value).toBe('to the agent')
   fireEvent.keyDown(box(), { key: 'Enter' })
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
@@ -214,19 +216,19 @@ test('a note sent while the mode changes clears the note draft and leaves the me
   render(view(fakeStreams().factory))
   await screen.findByRole('heading', { name: 'Talk 7' })
   fireEvent.change(box(), { target: { value: 'to the agent' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   fireEvent.change(box(), { target: { value: 'for me' } })
   fireEvent.keyDown(box(), { key: 'Enter' })
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
 
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   await act(async () => {
     release()
     await held
   })
   await waitFor(() => expect(localStorage.getItem('taskto:note:1:/api/workspaces/1/conversations/7')).toBeNull())
   expect(box().value).toBe('to the agent')
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   expect(box().value).toBe('')
 })
 
@@ -245,7 +247,7 @@ test('what is typed while a note is being sent stays in the box', async () => {
   })
   render(view(fakeStreams().factory))
   await screen.findByRole('heading', { name: 'Talk 7' })
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
   fireEvent.change(box(), { target: { value: 'first' } })
   fireEvent.keyDown(box(), { key: 'Enter' })
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))

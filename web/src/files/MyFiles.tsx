@@ -186,7 +186,7 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
           </Button>
         </div>
       </div>
-      <PrivateNotes marks={marks} />
+      <PrivateNotes marks={marks} note={t('files.mine.agentHelp')} />
       {uploading > 0 && <p role="status">{t('files.mine.uploading', { count: uploading })}</p>}
       {failures.length > 0 && (
         <Notice tone="danger" title={t('files.mine.uploadFailed')}>

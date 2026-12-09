@@ -20,6 +20,8 @@ const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
 const conv = (id: number, title: string, minutes: number) => ({
   id,
   workspace_id: 1,
+  role: 'owner',
+  owner: { id: 1, name: 'Ana' },
   title,
   archived_at: null,
   created_at: ago(minutes + 30),
@@ -218,6 +220,10 @@ const routes: Record<string, { status?: number; body?: unknown }> = {
   'GET /api/workspaces/1/conversations?archived=true': { body: { conversations: [] } },
   'GET /api/workspaces/1/conversations/7':
     scenario === 'failed' ? { status: 404, body: { error: 'not found', code: 'not_found' } } : { body: list[0] },
+  'GET /api/workspaces/1/conversations/7/members': { body: { members: [] } },
+  'GET /api/workspaces/1/spaces': {
+    body: { spaces: [{ id: 3, workspace_id: 1, kind: 'private', name: 'Ana', archived_at: null, access: 'write' }] },
+  },
   'GET /api/workspaces/1/models': { body: { providers } },
   'GET /api/workspaces/1/conversations/7/model': {
     body: scenario.startsWith('cli')
@@ -268,7 +274,7 @@ const routes: Record<string, { status?: number; body?: unknown }> = {
   'GET /api/workspaces/1/dictation': {
     body: {
       engine: 'api',
-      settings: { engine: 'api', language: '', api: { base_url: '', model: '', api_key: 'set' }, accepted_notice: '' },
+      settings: { engine: 'api', language: '', api: { base_url: 'https://voice.example', model: '', api_key: 'set' }, accepted_notice: '' },
       local: null,
       addons: [],
       credits: [],
