@@ -4755,8 +4755,8 @@
   },
   "checklist": {
     "title": "Set up your workspace",
-    "intro": "A few steps that make this workspace useful to a team. Each is done when it is true on the server; skip any that doesn’t apply to you.",
-    "progress": "{done} of {total} steps handled",
+    "intro": "A few steps to get this workspace ready for your team. Each one ticks itself when it’s done. Skip any you don’t need.",
+    "progress": "{done} of {total} required steps done or skipped",
     "dismiss": "Dismiss checklist",
     "optional": "Optional",
     "state": {
@@ -4795,7 +4795,7 @@
       "email": {
         "title": "Set up email",
         "text": "Lets the server send invites and password resets. Whoever runs the server sets it up; see the install guide.",
-        "action": "See the server’s status"
+        "action": "See email and address"
       },
       "backups": {
         "title": "Set up backups",
