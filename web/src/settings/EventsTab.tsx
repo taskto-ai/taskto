@@ -110,7 +110,13 @@ function IntegrationEvents({
   const t = useT()
   const providerKey = `settings.integrations.provider.${integration.provider}`
   const provider = has(providerKey) ? t(providerKey as Key) : integration.provider
-  if (integration.kind !== 'payments') return <p>{t('settings.events.notPayments')}</p>
+  if (integration.kind !== 'payments') {
+    return (
+      <Panel>
+        <EmptyState title={t('settings.events.notPayments')} />
+      </Panel>
+    )
+  }
   return (
     <>
       <UnresolvedLinks base={base} spaces={spaces} provider={provider} isStripe={integration.provider === 'stripe'} />
@@ -157,6 +163,7 @@ function UnresolvedLinks({
           record: link.record_id,
           since: f.dateTime(link.since),
           provider,
+          objects: t(isStripe ? 'settings.events.links.paymentLinkOrSession' : 'settings.events.links.paymentLink'),
         }),
         t('settings.events.links.confirmWarning', { provider }),
       ].join(' '),

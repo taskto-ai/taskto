@@ -579,12 +579,7 @@ export const SCREENS = [
     },
     ready: (s) => [
       heading(s, 'Integration events'),
-      text(
-        s,
-        kind === 'payment'
-          ? 'What to check at Square'
-          : 'There are no payment events for this integration.',
-      ),
+      text(s, kind === 'payment' ? 'What to check at Square' : 'There are no payment events for this integration.'),
     ],
   })),
   ...SETTINGS_TABS.map((tab) => ({

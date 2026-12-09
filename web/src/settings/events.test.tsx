@@ -630,5 +630,9 @@ test('Square guidance uses its name and never shows Stripe fields', async () => 
   expect(document.body.textContent).not.toContain('Stripe')
   expect(document.body.textContent).not.toContain('client_reference_id')
   fireEvent.click(screen.getByRole('button', { name: 'Confirm that no payment link of €120.00 exists' }))
-  expect((await screen.findByRole('alertdialog')).textContent).toContain('Square')
+  const confirmation = await screen.findByRole('alertdialog')
+  expect(confirmation.textContent).toContain(
+    'You are saying that you checked the Square account and found no payment link',
+  )
+  expect(confirmation.textContent).not.toMatch(/checkout session/i)
 })
