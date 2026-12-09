@@ -3848,6 +3848,7 @@
   "desk": {
     "description": "Desks are saved arrangements of tabs and panes. Your layout follows you across devices.",
     "hint": "Keep pages open in tabs or split them into panes. Shift-click a link to open it beside the current page.",
+    "hintNarrow": "Keep pages open in tabs and switch between them from the Tabs list.",
     "dismissHint": "Dismiss desk tip",
     "tabs": "Tabs",
     "tabsButton_one": "Tabs, {count} open",

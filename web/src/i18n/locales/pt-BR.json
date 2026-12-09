@@ -3876,6 +3876,7 @@
   "desk": {
     "description": "Mesas guardam suas abas e painéis. Sua organização acompanha você em outros dispositivos.",
     "hint": "Mantenha páginas abertas em abas ou divida a tela em painéis. Use Shift e clique em um link para abri-lo ao lado.",
+    "hintNarrow": "Mantenha páginas abertas em abas e alterne entre elas pela lista de abas.",
     "dismissHint": "Dispensar dica sobre mesas",
     "tabs": "Abas",
     "tabsButton_one": "Abas, {count} aberta",

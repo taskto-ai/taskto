@@ -295,6 +295,33 @@ scenario('at 390px Tab and Shift+Tab stay in the open Tabs list, never reaching 
   assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'focus is back on the button')
 })
 
+scenario('at 390px dismissing the desk tip with the keyboard keeps the focus in the open Tabs list', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await saveDesk(context)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/w/1/home')
+  const button = page.getByRole('button', { name: 'Tabs, 3 open' })
+  await button.waitFor()
+  await button.focus()
+  await page.keyboard.press('Enter')
+  const list = page.getByRole('dialog', { name: 'Tabs' })
+  await list.waitFor()
+  assert.equal(await list.getByText(/Shift-click/).count(), 0, 'the list does not offer a shortcut it cannot run')
+  const inside = () =>
+    page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null && document.hasFocus())
+  const dismiss = list.getByRole('button', { name: 'Dismiss desk tip' })
+  await dismiss.focus()
+  await page.keyboard.press('Enter')
+  await dismiss.waitFor({ state: 'detached' })
+  assert.equal(await inside(), true, 'after the tip goes the focus is still in the list, not on the body')
+  await page.keyboard.press('Tab')
+  assert.equal(await inside(), true, 'Tab after dismissing stays in the list')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await list.waitFor({ state: 'detached' })
+})
+
 scenario(
   'at 390px with a card open behind Tabs, Escape closes Tabs first and the card on the second press',
   async (s) => {

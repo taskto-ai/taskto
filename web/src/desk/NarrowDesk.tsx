@@ -138,7 +138,16 @@ export function NarrowDesk({
       <Drawer modal open={open} onClose={() => setOpen(false)} title={t('desk.tabs')}>
         <div className="desk-narrow-switcher">
           <DeskMenu switcher={desks} />
-          <DeskHint user={me.user.id} />
+          <DeskHint
+            user={me.user.id}
+            beside={false}
+            onDismiss={() =>
+              (
+                list.current?.querySelector<HTMLElement>('[aria-current]') ??
+                list.current?.querySelector<HTMLElement>('button')
+              )?.focus()
+            }
+          />
         </div>
         <div ref={list} className="desk-narrow-list">
           {groups.map((g, i) => (
