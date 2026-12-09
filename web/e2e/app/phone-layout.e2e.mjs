@@ -22,6 +22,9 @@ const entry = (id, role, text) => ({
 
 async function mockConversation(page, { running = false } = {}) {
   await page.route(/\/api\/workspaces\/1\/conversations\/1$/, (route) => route.fulfill({ json: meta }))
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/members$/, (route) =>
+    route.fulfill({ json: { members: [] } }),
+  )
   await page.route(/\/api\/workspaces\/1\/models$/, (route) =>
     route.fulfill({
       json: {
@@ -98,6 +101,23 @@ for (const width of [320, 360, 393, 412]) {
       assert.ok(m.sendRowSize >= 3, `Send shares its row with ${m.sendRowSize - 1} other control(s)`)
       assert.ok(m.rows <= (width >= 393 ? 1 : 2), `${m.rows} toolbar rows at ${width}px`)
       assert.equal(m.overflow, 0, 'the page scrolls sideways')
+      if (width === 393) {
+        const attach = s.page.getByRole('button', { name: 'Attach files' })
+        await attach.tap()
+        const picker = s.page.getByRole('dialog', { name: 'Attach from My Files' })
+        await picker.getByText('No files available to attach').waitFor()
+        await s.page.keyboard.press('Escape')
+        await picker.waitFor({ state: 'hidden' })
+        assert.equal(await attach.evaluate((el) => el === document.activeElement), true)
+        await attach.tap()
+        const [chooser] = await Promise.all([
+          s.page.waitForEvent('filechooser'),
+          picker.getByRole('button', { name: 'Upload from device' }).tap(),
+        ])
+        await chooser.setFiles({ name: 'phone.txt', mimeType: 'text/plain', buffer: Buffer.from('A phone upload') })
+        await picker.waitFor({ state: 'hidden' })
+        await s.page.getByText('The files are ready to send.').waitFor({ state: 'attached' })
+      }
     },
     { touch: true, contextOptions: { isMobile: true } },
   )
@@ -159,7 +179,7 @@ scenario('in a short landscape window an app has one row of header buttons and i
   assert.ok(header.count >= 2, `${header.count} header buttons`)
   assert.equal(header.tops, 1, 'the header buttons wrap')
   assert.ok(header.more, 'the extra ways to open the app are in the menu')
-  await page.getByRole('button', { name: 'Records and history' }).click()
+  await page.getByRole('button', { name: 'Records and changes' }).click()
   await page.locator('.ui-rows').waitFor()
   assert.equal(await page.locator('.ui-table').count(), 0, 'the records are a table')
   assert.equal(await page.locator('.ui-rows .ui-row').count(), 2)
