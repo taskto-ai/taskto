@@ -29,6 +29,48 @@ const rows = [
   row(4, 'Shared one', { role: 'viewer', owner: { id: 2, name: `Someone-${LONG}` } }),
 ]
 
+scenario('New three times and a message leave one conversation', async (s) => {
+  const { page } = s
+  await setUp(s)
+  let created = 0
+  await page.route(/\/api\/workspaces\/1\/conversations$/, (route) => {
+    if (route.request().method() === 'POST') {
+      created++
+      return route.fulfill({ status: 201, json: row(created, '') })
+    }
+    return route.fulfill({ json: { conversations: created ? [row(1, '')] : [] } })
+  })
+  await page.route(/\/api\/workspaces\/1\/conversations\/1$/, (route) => route.fulfill({ json: row(1, '') }))
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/members$/, (route) =>
+    route.fulfill({ json: { members: [] } }),
+  )
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/model$/, (route) =>
+    route.fulfill({ json: { provider: 'p', model_id: 'script-1' } }),
+  )
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/events$/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' },
+      body: 'data: {"type":"value","value":{"entries":[]}}\n\n',
+    }),
+  )
+  await page.goto('/w/1/conversations')
+  await page.route('**/api/workspaces/*/conversations/*/messages', (route) =>
+    route.fulfill({ status: 202, json: { submission_id: 1 } }),
+  )
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByLabel('Message', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByLabel('Message', { exact: true }).fill('Hello')
+  await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith('/messages') && response.status() === 202),
+    page.getByLabel('Message', { exact: true }).press('Enter'),
+  ])
+  assert.equal(await page.locator('.ui-chat-rows .ui-row').count(), 1)
+  assert.equal(created, 1)
+})
+
 for (const dir of ['ltr', 'rtl']) {
   for (const [width, rootFont] of [
     [320, 20],

@@ -11,6 +11,7 @@ import { beginSession, endSession } from '../session'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { modelKey, modelPicker, type PickerModel } from '../test/modelPicker'
 import { wholeText } from '../test/text'
+import { claimDrafts } from '../uiState'
 import { ConversationsPage } from './ConversationsPage'
 import stream from './testdata/stream.json'
 import { RETRY_MAX_MS, RETRY_MS, useConversationStream } from './useConversationStream'
@@ -116,6 +117,134 @@ test('lists conversations, creates one and opens it', async () => {
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/7'))
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({})
   await waitFor(() => expect(sources.at(-1)?.url).toBe('/api/workspaces/1/conversations/7/events'))
+})
+
+test('New three times and a first message leave one conversation', async () => {
+  beginSession(1)
+  let created = false
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': () => ({ body: { conversations: created ? [conversation(7, '')] : [] } }),
+    'POST /api/workspaces/1/conversations': () => {
+      created = true
+      return { status: 201, body: conversation(7, '') }
+    },
+    'GET /api/workspaces/1/conversations/7': { body: conversation(7, '') },
+    'POST /api/workspaces/1/conversations/7/messages': { status: 202, body: { submission_id: 12 } },
+  })
+  const { factory } = fakeStreams()
+  render(<Page streams={factory} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  const box = await screen.findByLabelText('Message')
+  fireEvent.click(screen.getByRole('button', { name: 'New' }))
+  fireEvent.click(screen.getByRole('button', { name: 'New' }))
+  fireEvent.change(box, { target: { value: 'Hello' } })
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith('/7/messages') && c.method === 'POST')).toBe(true))
+  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
+  expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(1)
+  endSession()
+})
+
+test('typing in a new conversation makes the next New a separate conversation', async () => {
+  beginSession(1)
+  claimDrafts(1)
+  let next = 7
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'POST /api/workspaces/1/conversations': () => ({ status: 201, body: conversation(next++, '') }),
+    'GET /api/workspaces/1/conversations/7': { body: conversation(7, '') },
+    'GET /api/workspaces/1/conversations/8': { body: conversation(8, '') },
+  })
+  render(<Page streams={fakeStreams().factory} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  fireEvent.change(await screen.findByLabelText('Message'), { target: { value: 'Keep this draft' } })
+  fireEvent.click(screen.getByRole('button', { name: 'New' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/8'))
+  expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(2)
+  act(() => navigate('/w/1/conversations/7'))
+  expect(((await screen.findByLabelText('Message')) as HTMLTextAreaElement).value).toBe('Keep this draft')
+  endSession()
+})
+
+test('an attached file stays with its conversation when New is chosen', async () => {
+  beginSession(1)
+  claimDrafts(1)
+  let next = 7
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'POST /api/workspaces/1/conversations': () => ({ status: 201, body: conversation(next++, '') }),
+    'GET /api/workspaces/1/conversations/7': { body: conversation(7, '') },
+    'GET /api/workspaces/1/conversations/8': { body: conversation(8, '') },
+    'GET /api/workspaces/1/conversations/7/members': { body: { members: [] } },
+    'GET /api/workspaces/1/spaces': {
+      body: { spaces: [{ id: 3, kind: 'private', access: 'write', archived_at: null }] },
+    },
+  })
+  const fetchOther = globalThis.fetch
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === 'PUT' ? Promise.resolve(new Response('{}', { status: 201 })) : fetchOther(input, init),
+  )
+  const { container } = render(<Page streams={fakeStreams().factory} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: /^Attach files/ }).getAttribute('aria-disabled')).toBeNull(),
+  )
+  const input = container.querySelector('input[type="file"]') as HTMLInputElement
+  fireEvent.change(input, { target: { files: [new File(['report'], 'report.pdf', { type: 'application/pdf' })] } })
+  await screen.findByText('report.pdf')
+  await waitFor(() =>
+    expect(localStorage.getItem('taskto:attachments:1:/api/workspaces/1/conversations/7')).toContain('report.pdf'),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'New' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/8'))
+  act(() => navigate('/w/1/conversations/7'))
+  await screen.findByText('report.pdf')
+  endSession()
+})
+
+test('overlapping New requests stay separate across tabs and panes', async () => {
+  beginSession(1)
+  const replies: (() => void)[] = []
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'POST /api/workspaces/1/conversations': () =>
+      new Promise((done) => {
+        const id = replies.length + 1
+        replies.push(() => done({ status: 201, body: conversation(id, '') }))
+      }),
+  })
+  const place = (id: string, pane: string): Place => ({
+    id,
+    pane,
+    path: '/w/1/conversations',
+    navigate: vi.fn(),
+    setTitle: vi.fn(),
+  })
+  const streams = fakeStreams().factory
+  render(
+    <>
+      <PlaceContext.Provider value={place('a', 'one')}>
+        <ConversationsPage workspace={1} streams={streams} />
+      </PlaceContext.Provider>
+      <PlaceContext.Provider value={place('b', 'one')}>
+        <ConversationsPage workspace={1} streams={streams} />
+      </PlaceContext.Provider>
+      <PlaceContext.Provider value={place('c', 'two')}>
+        <ConversationsPage workspace={1} streams={streams} />
+      </PlaceContext.Provider>
+    </>,
+  )
+  const buttons = await screen.findAllByRole('button', { name: 'New' })
+  buttons.forEach((button) => {
+    fireEvent.click(button)
+  })
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(3)
+  await act(async () => {
+    replies.forEach((reply) => {
+      reply()
+    })
+  })
+  endSession()
 })
 
 test('marks conversations started by an app', async () => {
