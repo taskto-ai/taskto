@@ -86,7 +86,7 @@ test('a member never sees the checklist or asks for it', async () => {
 test('a checklist that is complete, or can’t be loaded, leaves Home as it is', async () => {
   fakeFetch({
     'GET /api/workspaces/1/home': { body: emptyHome },
-    'GET /api/workspaces/1/checklist': { body: list({ complete: true }) },
+    'GET /api/workspaces/1/checklist': { body: list({ complete: true, items: [] }) },
   })
   const { unmount } = render(<Shell me={admin} onLogout={() => {}} />)
   await screen.findByText(/Nothing on your Home yet/)
@@ -101,6 +101,39 @@ test('a checklist that is complete, or can’t be loaded, leaves Home as it is',
   await screen.findByText(/Nothing on your Home yet/)
   expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull()
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('an operator keeps optional steps after required setup, until they are skipped', async () => {
+  const skipped = new Set<string>()
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/checklist': () => ({
+      body: list({
+        complete: true,
+        items: list().items.map((i) => ({
+          ...i,
+          state: i.optional ? (skipped.has(i.id) ? 'skipped' : 'todo') : 'done',
+        })),
+      }),
+    }),
+    'PUT /api/workspaces/1/checklist/skipped/email': () => {
+      skipped.add('email')
+      return { status: 204 }
+    },
+    'PUT /api/workspaces/1/checklist/skipped/backups': () => {
+      skipped.add('backups')
+      return { status: 204 }
+    },
+  })
+  render(<Shell me={{ ...admin, is_operator: true }} onLogout={() => {}} />)
+  const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
+  expect(within(panel).getByRole('status').textContent).toBe('4 of 4 steps handled')
+  expect(within(panel).getByRole('link', { name: 'See the backups' }).getAttribute('href')).toBe('/w/1/server/status')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Skip: Set up email' }))
+  await within(panel).findByRole('button', { name: 'Undo skip: Set up email' })
+  fireEvent.click(within(panel).getByRole('button', { name: 'Skip: Set up backups' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull())
+  expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2)
 })
 
 test('a step that doesn’t apply is skipped and taken back, keeping the keyboard where it was', async () => {
@@ -244,7 +277,7 @@ test('skipping the last step moves the keyboard to the page and says the list is
   const items = (): Checklist['items'] =>
     list().items.map((i) => ({
       ...i,
-      state: i.id === 'space' && skipped ? 'skipped' : i.optional || i.id === 'space' ? i.state : 'done',
+      state: i.optional ? 'done' : i.id === 'space' && skipped ? 'skipped' : i.id === 'space' ? i.state : 'done',
     }))
   fakeFetch({
     'GET /api/workspaces/1/home': { body: emptyHome },
