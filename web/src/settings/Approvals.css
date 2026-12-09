@@ -43,6 +43,11 @@
     overflow-wrap: anywhere;
   }
 
+  .approvals-review pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   .approvals-status {
     display: flex;
     flex-wrap: wrap;

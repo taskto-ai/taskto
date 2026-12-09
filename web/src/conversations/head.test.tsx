@@ -171,7 +171,7 @@ test('a failed rename keeps the field open with the error and can be tried again
   fireEvent.click(await screen.findByRole('button', { name: 'Plans' }))
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(await screen.findByText('could not save')).toBeTruthy()
+  expect(await screen.findByText(/Something unexpected happened \(error 500\)/)).toBeTruthy()
   expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('New')
   fail = false
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))

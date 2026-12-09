@@ -191,7 +191,7 @@ export function ConversationHead({
         </span>
         {conversation && !reader && !editing && (
           <span className="ui-chat-actions">
-            <IconButton icon="upload" label={t('conversations.share.button')} onClick={() => setSharing(true)} />
+            <IconButton icon="share" label={t('conversations.share.button')} onClick={() => setSharing(true)} />
             {!archived && (
               <IconButton
                 icon="mic"
