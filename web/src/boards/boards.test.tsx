@@ -492,10 +492,10 @@ test("links documents and the writer's own conversations, and unlinks any", asyn
   const links = view
 
   const doc = within(links).getByRole('form', { name: 'Link a document' })
-  fireEvent.change(within(doc).getByLabelText('Document path'), { target: { value: ' notes/plan.md ' } })
+  fireEvent.change(within(doc).getByLabelText('Path of a document in this space'), { target: { value: ' notes/plan.md ' } })
   fireEvent.click(within(doc).getByRole('button', { name: 'Link' }))
   await within(links).findByText('notes/plan.md')
-  await waitFor(() => expect((within(doc).getByLabelText('Document path') as HTMLInputElement).value).toBe(''))
+  await waitFor(() => expect((within(doc).getByLabelText('Path of a document in this space') as HTMLInputElement).value).toBe(''))
 
   const conv = await within(links).findByRole('form', { name: 'Link a conversation' })
   const choices = within(conv)
@@ -1709,7 +1709,7 @@ test('a slow comment leaves the focus where the person went meanwhile', async ()
   const view = await openCard('Write the post')
   fireEvent.change(await within(view).findByLabelText('Comment'), { target: { value: 'On my way' } })
   press(within(view).getByRole('button', { name: 'Comment' }))
-  const path = within(view).getByLabelText('Document path')
+  const path = within(view).getByLabelText('Path of a document in this space')
   path.focus()
   await act(async () => release())
   await waitFor(() => expect(sent('POST', `${C}/1/comments`)).toHaveLength(1))
