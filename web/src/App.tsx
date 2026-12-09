@@ -516,7 +516,7 @@ export function App() {
     (me: Me, before: Me | null) => {
       const known = new Set(before?.workspaces.map((w) => w.id))
       const workspace = me.workspaces.find((w) => !known.has(w.id)) ?? me.workspaces[0]
-      navigate(workspace ? `/w/${workspace.id}/conversations` : '/', { replace: true })
+      navigate(workspace ? `/w/${workspace.id}/home` : '/', { replace: true })
       void signIn(me, undefined, true)
     },
     [signIn],

@@ -76,6 +76,6 @@ test('a private document offers the existing copy to shared space action', () =>
   )
   expect(screen.getByText(/Only you can open the current document/)).toBeTruthy()
   expect(screen.getByText(/Members of the shared space can read the copy/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Copy to a shared space' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy to shared space' }))
   expect(onCopyToShared).toHaveBeenCalledOnce()
 })

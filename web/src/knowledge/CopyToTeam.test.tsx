@@ -32,15 +32,15 @@ test('copies into a selected folder after showing the audience, and recovers fro
   })
   const copied = vi.fn()
   render(<CopyToTeam workspace={1} sourceSpace={4} path="private/note.md" onCopied={copied} onCancel={() => {}} />)
-  fireEvent.change(await screen.findByLabelText('Team space'), { target: { value: '2' } })
+  fireEvent.change(await screen.findByLabelText('Shared space'), { target: { value: '2' } })
   expect(await screen.findByText('Ana: Editor')).toBeTruthy()
-  expect(screen.getByText(/original stays in your private space/)).toBeTruthy()
+  expect(screen.getByText(/original stays in My files/)).toBeTruthy()
   expect(screen.queryByRole('option', { name: 'Read only' })).toBeNull()
   fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: 'plans' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Copy to a shared space' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy to shared space' }))
   expect(await screen.findByText('plans/note.md already exists. Choose another name or folder.')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('File name'), { target: { value: 'new.md' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Copy to a shared space' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy to shared space' }))
   await waitFor(() => expect(copied).toHaveBeenCalledWith(2, 'plans/new.md'))
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2)
   expect(calls.filter((c) => c.method === 'POST')[1].body).toEqual({
@@ -62,12 +62,12 @@ test('shows a failed folder load and permits retry', async () => {
     [`POST ${base}/copy`]: { status: 403, body: { error: 'Access lost' } },
   })
   render(<CopyToTeam workspace={1} sourceSpace={4} path="note.md" onCopied={() => {}} onCancel={() => {}} />)
-  fireEvent.change(await screen.findByLabelText('Team space'), { target: { value: '2' } })
+  fireEvent.change(await screen.findByLabelText('Shared space'), { target: { value: '2' } })
   expect(await screen.findByText(/Something unexpected happened \(error 403\)/)).toBeTruthy()
   expect(screen.getByText(/Members of this space can read/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLSelectElement).disabled).toBe(false))
-  fireEvent.click(screen.getByRole('button', { name: 'Copy to a shared space' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy to shared space' }))
   expect(await screen.findByText(/Something unexpected happened \(error 403\)/)).toBeTruthy()
 })
 
@@ -84,8 +84,8 @@ test('requires the destination audience before sending a copy', async () => {
         : { body: { members: [{ id: 7, name: 'Ana', role: 'editor' }] } },
   })
   render(<CopyToTeam workspace={1} sourceSpace={4} path="note.md" onCopied={() => {}} onCancel={() => {}} />)
-  fireEvent.change(await screen.findByLabelText('Team space'), { target: { value: '2' } })
-  const submit = screen.getByRole('button', { name: 'Copy to a shared space' }) as HTMLButtonElement
+  fireEvent.change(await screen.findByLabelText('Shared space'), { target: { value: '2' } })
+  const submit = screen.getByRole('button', { name: 'Copy to shared space' }) as HTMLButtonElement
   expect(submit.disabled).toBe(true)
   await screen.findByText(/Something unexpected happened \(error 403\)/)
   expect(submit.disabled).toBe(true)
