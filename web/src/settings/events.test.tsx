@@ -61,6 +61,7 @@ const event = (over: Partial<IntegrationEvent> = {}): IntegrationEvent => ({
 const link = (over: Partial<PaymentLinkOutcome> = {}): PaymentLinkOutcome => ({
   effect_id: 31,
   app_id: 4,
+  app_name: 'Invoices',
   space_id: 12,
   record_id: 88,
   amount: '120.00',
@@ -361,7 +362,7 @@ test('a refusal that leaves the event failed stays under it and is said in words
   fireEvent.click(button)
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toContain(
-    "Something went wrong on the server. Try again; if it keeps happening, the server's log says why.",
+    'Something went wrong on the server. If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.',
   )
   expect(alert.textContent).not.toContain('boom')
   expect(alert.textContent).not.toContain('500')
@@ -399,7 +400,7 @@ test('the payment links to check say what to look for at Stripe; one still being
   const [needs, looking, stopped, ceiling] = within(list).getAllByRole('listitem')
   expect(ceiling.textContent).toContain('The amount is above the 500.00 EUR that an admin allows for one payment.')
   expect(needs.textContent).toContain('Payment link for €120.00')
-  expect(needs.textContent).toContain('Record 88 of app 4 · Shop floor')
+  expect(needs.textContent).toContain('Record 88 of app Invoices · Shop floor')
   expect(needs.textContent).toContain('Outcome unknown since Nov 26, 2026')
   expect(within(needs).getByText('Needs you')).toBeTruthy()
   expect(within(needs).getByRole('button', { name: 'Confirm that no payment link of €120.00 exists' })).toBeTruthy()
@@ -416,8 +417,8 @@ test('the payment links to check say what to look for at Stripe; one still being
   expect(check.textContent).toContain('For a Checkout Session, open its details and look for “client_reference_id”.')
   expect(check.textContent).toContain('For a Payment Link, look for “metadata[taskto_ref]”.')
   expect(check.textContent).not.toContain('whose metadata holds')
-  expect(check.textContent).toContain('same mode, test or live')
-  expect(check.textContent).toContain('every attempt, not only the last')
+  expect(check.textContent).toContain('same test or live mode')
+  expect(check.textContent).toContain('Check every attempt')
   expect(check.textContent).toContain('The person who ran the original action in the app, not the payer, retries it')
   expect(check.textContent).toContain('confirm below that none exists')
 })
@@ -571,7 +572,7 @@ test('each payment lists its attempts with the reference, the field to search, a
   expect(third.textContent).toContain('Account not recorded')
   expect(third.textContent).toContain('Never sent')
   expect(screen.getByText('What to check at Stripe').closest('.ui-notice')?.textContent).toContain(
-    'Each payment below lists its attempts with the reference to look for.',
+    'Check every attempt below using its reference.',
   )
 })
 
@@ -598,4 +599,40 @@ test('a payment with no attempts listed shows no attempts section', async () => 
   open()
   await screen.findByRole('list', { name: 'Payment links to check' })
   expect(screen.queryByRole('list', { name: 'Attempts at this payment' })).toBeNull()
+})
+
+test('payment retention is scoped to payment events and message integrations make no payment requests', async () => {
+  const mailbox = { ...shop, id: 8, provider: 'email_imap', kind: 'messages', display_name: 'Mailbox' }
+  const calls = fakeFetch({
+    ...around,
+    'GET /api/workspaces/1/integrations': { body: { integrations: [shop, mailbox] } },
+    ...events(),
+    ...links(),
+  })
+  open()
+  expect(await screen.findByText(/eligible for removal 30 days after receipt/)).toBeTruthy()
+  expect(screen.getByText(/pending notice may be kept longer/)).toBeTruthy()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Integration' }), { target: { value: '8' } })
+  expect(await screen.findByText(/There are no payment events for this integration/)).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'Payment links to check' })).toBeNull()
+  expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/integrations/8/'))).toBe(false)
+})
+
+test('Square guidance uses its name and never shows Stripe fields', async () => {
+  fakeFetch({
+    ...around,
+    'GET /api/workspaces/1/integrations': { body: { integrations: [{ ...shop, provider: 'square' }] } },
+    ...events(),
+    ...links(link({ attempts: [attempt()] })),
+  })
+  open()
+  expect(await screen.findByText('What to check at Square')).toBeTruthy()
+  expect(document.body.textContent).not.toContain('Stripe')
+  expect(document.body.textContent).not.toContain('client_reference_id')
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm that no payment link of €120.00 exists' }))
+  const confirmation = await screen.findByRole('alertdialog')
+  expect(confirmation.textContent).toContain(
+    'You are saying that you checked the Square account and found no payment link',
+  )
+  expect(confirmation.textContent).not.toMatch(/checkout session/i)
 })

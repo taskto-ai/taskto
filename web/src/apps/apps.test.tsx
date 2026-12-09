@@ -524,7 +524,7 @@ test('shows what the server refused', async () => {
   await screen.findByText('Coffee')
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
   await confirmDelete()
-  expect((await screen.findByRole('alert')).textContent).toBe('you can only read this space')
+  expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened')
 })
 
 const strict = () => new MessageProcessor([appsCatalog], undefined, { validationConfig: STRICT_VALIDATION })

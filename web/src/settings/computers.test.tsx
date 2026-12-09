@@ -268,6 +268,10 @@ test('renaming, choosing workspaces and removing send what was chosen, and remov
 
   fireEvent.click(screen.getByRole('button', { name: 'Remove Studio laptop' }))
   expect(sent(calls, 'DELETE', '/api/me/nodes/7')).toHaveLength(0)
+  const removal = (await screen.findByRole('alertdialog')).textContent ?? ''
+  expect(removal).toContain('Work still running on it is ended')
+  expect(removal).toContain('what that work already did is not undone')
+  expect(removal).not.toContain('not recalled')
   await answer('Remove')
   await waitFor(() => expect(sent(calls, 'DELETE', '/api/me/nodes/7')).toHaveLength(1))
 })
