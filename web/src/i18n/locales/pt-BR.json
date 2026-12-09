@@ -2099,6 +2099,8 @@
       "saved": "Seu nome foi salvo."
     },
     "password": {
+      "recovery": "Se você é a única pessoa administradora, não há envio de e-mail nem outra pessoa administradora que possa redefinir sua senha, e você não consegue entrar por um provedor, será necessário acessar o servidor para recuperar a conta.",
+      "recoveryGuide": "Veja como recuperar o acesso",
       "intro": "Mudar sua senha encerra suas sessões em todos os outros lugares. Este navegador continua conectado. Seus tokens de acesso continuam funcionando: revogue-os em Tokens de acesso.",
       "current": "Senha atual",
       "new": "Nova senha",
