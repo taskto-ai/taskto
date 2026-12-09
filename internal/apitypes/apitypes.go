@@ -34,6 +34,13 @@ import (
 	"taskto.ai/taskto/internal/whiteboard"
 )
 
+type Health struct {
+	Status   string `json:"status"`
+	Version  string `json:"version"`
+	Database string `json:"database"`
+	Agent    string `json:"agent"`
+}
+
 type BackupReport struct {
 	Health backup.Health `json:"health"`
 	*backup.Status
@@ -51,6 +58,7 @@ const Output = "../../web/src/api.gen.ts"
 func Roots() []Root {
 	return []Root{
 		root[access.AppRolePreview]("AppRolePreview"),
+		root[Health]("Health"),
 		root[speech.Status]("SpeechStatus"),
 		root[serversettings.List]("ServerSettings"),
 		root[serversettings.Impact]("ServerSettingsImpact"),
