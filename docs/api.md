@@ -6963,8 +6963,11 @@ operator saved ([sso.md](sso.md#providers-saved-by-the-operator)); a provider in
   "client_id": "taskto", "scopes": ["openid", "email", "profile"], "trust_email": false,
   "client_secret": "set", "callback_url": "https://taskto.example.com/api/sso/authentik/callback", "active": false,
   "revision": "…"}],
- "pinned_by": "", "public_url_set": true, "pending_restart": true, "password_only_members": 2}
+ "pinned_by": "", "public_url_set": true, "public_url": "https://taskto.example.com", "pending_restart": true,
+ "password_only_members": 2}
 ```
+
+`public_url` is the effective public address, an origin with no path: the one a saved change to the setting would use at the next start (a change that waits for a restart is already in it), the host's value when it sets one, or `""` when there is none; `public_url_set` is whether it is not empty. The screen builds the redirect address it shows for a new provider from it (`<public_url>/api/sso/<id>/callback`).
 
 `password_only_members` is how many enabled people have a password and no identity at any provider that would start next (each counted once, whatever the workspaces; `0` when no provider would start). When the host names a providers file, it counts against the providers the server started with: a file the host replaced since is read only at the next start.
 

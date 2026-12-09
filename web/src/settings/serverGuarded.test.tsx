@@ -1381,3 +1381,66 @@ test('a provider changed between the last read and the save is refused by the se
   fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }))
   expect(within(panel).getByText('https://tt.example.org/moved')).toBeTruthy()
 })
+
+test('opening Edit puts the focus on the first editable field, not on the read-only redirect address', async () => {
+  const { panel } = await openProviders(providerList())
+  await within(panel).findByText('Okta')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Edit Okta' }))
+  const redirect = within(panel).getByLabelText('Redirect address to give the provider') as HTMLInputElement
+  expect(redirect.readOnly).toBe(true)
+  expect(document.activeElement).toBe(within(panel).getByLabelText('Name people see'))
+  expect(document.activeElement).not.toBe(redirect)
+})
+
+test('the trust-email explanation is the description of its switch', async () => {
+  const { panel } = await openProviders(providerList())
+  await within(panel).findByText('Okta')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Edit Okta' }))
+  const switchEl = within(panel).getAllByRole('switch')[0] as HTMLElement
+  const described = switchEl.getAttribute('aria-describedby')
+  expect(described).toBeTruthy()
+  const hint = document.getElementById(described as string)
+  expect(hint?.textContent).toBeTruthy()
+  expect(panel.contains(hint)).toBe(true)
+})
+
+test('the links of two mounted sign-in panels each reach their own panel', async () => {
+  const scrolled: Element[] = []
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    value(this: Element) {
+      scrolled.push(this)
+    },
+    configurable: true,
+  })
+  try {
+    fakeFetch({
+      [get]: { body: { settings: [signIn] } },
+      [`GET ${providersRoute}`]: { body: providerList() },
+    })
+    render(
+      <>
+        <section data-pane="first">
+          <ServerTab workspace={1} groups={SETTING_GROUPS} />
+        </section>
+        <section data-pane="second">
+          <ServerTab workspace={1} groups={SETTING_GROUPS} />
+        </section>
+      </>,
+    )
+    const pane = (name: string) => document.querySelector<HTMLElement>(`[data-pane="${name}"]`) as HTMLElement
+    await waitFor(() => expect(pane('second').querySelector('.server-providers')).toBeTruthy())
+    const ids = Array.from(document.querySelectorAll('.server-providers, li[id]')).map((el) => el.id)
+    expect(ids).toHaveLength(4)
+    expect(new Set(ids).size).toBe(4)
+    for (const name of ['first', 'second']) {
+      scrolled.length = 0
+      fireEvent.click(within(pane(name)).getByRole('link', { name: 'Manage sign-in providers below' }))
+      expect(scrolled).toEqual([pane(name).querySelector('.server-providers')])
+      scrolled.length = 0
+      fireEvent.click(within(pane(name)).getByRole('link', { name: 'View providers file setting' }))
+      expect(scrolled).toEqual([pane(name).querySelector('li[id]')])
+    }
+  } finally {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  }
+})

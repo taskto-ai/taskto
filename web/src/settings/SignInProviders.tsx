@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type FormEvent, type MouseEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
   ApiError,
   api,
@@ -38,12 +38,24 @@ export function loadProviders(workspace: number): Promise<SSOProviderList> {
   return api<SSOProviderList>(ssoProvidersPath(workspace)).then((list) => (mine() ? list : loadProviders(workspace)))
 }
 
+export const providersAnchor = (scope: string) => `${scope}-providers`
+export const providersFileAnchor = (scope: string) => `${scope}-providers-file`
+
+export function jumpTo(id: string) {
+  return (e: MouseEvent) => {
+    e.preventDefault()
+    document.getElementById(id)?.scrollIntoView?.({ block: 'start' })
+  }
+}
+
 export function SignInProviders({
+  scope,
   workspace,
   saves,
   locked,
   onBusy,
 }: {
+  scope: string
   workspace: number
   saves: number
   locked: boolean
@@ -92,7 +104,7 @@ export function SignInProviders({
   const open = (mode: Editing) => !locked && setEditing(mode)
 
   return (
-    <div ref={box} id="sign-in-providers" className="server-providers">
+    <div ref={box} id={providersAnchor(scope)} className="server-providers">
       <Panel padded>
         <div className="server-providers-head">
           <h3 className="server-providers-title">{t('settings.server.providers.title')}</h3>
@@ -110,7 +122,9 @@ export function SignInProviders({
           )}
         </div>
         <p className="settings-muted">{t('settings.server.providers.intro')}</p>
-        <a href="#sso-providers-file">{t('settings.server.providers.fileDetails')}</a>
+        <a href={`#${providersFileAnchor(scope)}`} onClick={jumpTo(providersFileAnchor(scope))}>
+          {t('settings.server.providers.fileDetails')}
+        </a>
         <Alert error={loaded.error} />
         {loaded.error && (
           <Button size="sm" onClick={loaded.reload}>
@@ -328,6 +342,7 @@ function ProviderForm({
 }) {
   const t = useT()
   const reauth = useReauth()
+  const trustHint = useId()
   const form = useRef<HTMLFormElement>(null)
   const [id, setId] = useState('')
   const [name, setName] = useState(existing?.name ?? '')
@@ -342,7 +357,7 @@ function ProviderForm({
   const sending = useProviderSend(workspace, onBusy, onDone, onList, reviewed)
 
   useLayoutEffect(() => {
-    form.current?.querySelector<HTMLElement>('input')?.focus()
+    form.current?.querySelector<HTMLElement>('input:not([readonly])')?.focus()
   }, [])
 
   const target = existing?.id ?? id.trim()
@@ -460,9 +475,12 @@ function ProviderForm({
       <Switch
         label={t('settings.server.providers.trustEmail')}
         checked={trustEmail}
+        aria-describedby={trustHint}
         onChange={(e) => setTrustEmail(e.target.checked)}
       />
-      <p className="settings-muted">{t('settings.server.providers.trustEmailHint')}</p>
+      <p id={trustHint} className="settings-muted">
+        {t('settings.server.providers.trustEmailHint')}
+      </p>
       <div className="server-edit-prove">
         <p className="settings-muted">{t('settings.server.proveHint')}</p>
         {reauth.fields}
