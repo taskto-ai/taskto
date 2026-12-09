@@ -1742,16 +1742,32 @@ test('team pins appear above recent documents and writers can unpin the open doc
 
 const treeMark = (path: string, folder = false) => ({ path, folder, created_at: '2026-12-07T10:00:00.000Z' })
 
-test('a reader of a shared space can mark a file private from the list, and a folder too', async () => {
+test('Library in a private space explains how to hide files and folders from agents', async () => {
+  kb('write', {
+    'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space('write'), kind: 'private' }] } },
+  })
+  render(<KnowledgePage workspace={1} />)
+  expect(
+    await screen.findByText(
+      'Agents can use files you can access. To hide a file or folder from agents, choose Hide from agents in its menu. Hidden items have a lock.',
+    ),
+  ).toBeTruthy()
+})
+
+test('a reader of a shared space can hide a file or folder from agents', async () => {
   const calls = kb('read', { [`POST ${S}/agent-private`]: { status: 201, body: treeMark('notes', true) } })
   render(<KnowledgePage workspace={1} />)
-  expect(await screen.findByText('Agents can use these files. Private ones are hidden from them.')).toBeTruthy()
+  expect(
+    await screen.findByText(
+      'Agents can use files you can access. To hide a file or folder from every member’s agents, choose Hide from agents in its menu. People who can read this space can still open it. Hidden items have a lock.',
+    ),
+  ).toBeTruthy()
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide from agents' }))
   await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ path: 'notes', folder: true }))
   fireEvent.click(screen.getByRole('button', { name: /^notes/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for plan.md' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide from agents' }))
   await waitFor(() =>
     expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
       { path: 'notes', folder: true },
@@ -1760,7 +1776,7 @@ test('a reader of a shared space can mark a file private from the list, and a fo
   )
 })
 
-test('the list locks a marked folder and what is under it, and Not private clears the folder mark', async () => {
+test('the list marks a hidden folder and its contents, and Show to agents again clears the folder mark', async () => {
   const calls = kb('write', {
     [`GET ${S}/agent-private`]: { body: { paths: [treeMark('notes', true)] } },
     [`DELETE ${S}/agent-private/notes`]: { status: 204 },
@@ -1768,10 +1784,10 @@ test('the list locks a marked folder and what is under it, and Not private clear
   render(<KnowledgePage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: /^notes/ }))
   const list = screen.getByRole('list', { name: 'Documents' })
-  expect(within(list).getAllByRole('img', { name: 'Private: hidden from agents' })).toHaveLength(1)
-  expect(within(list).getAllByRole('img', { name: 'Private through its folder: hidden from agents' })).toHaveLength(1)
+  expect(within(list).getAllByRole('img', { name: 'Hidden from agents' })).toHaveLength(1)
+  expect(within(list).getAllByRole('img', { name: 'Hidden from agents through its folder' })).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: 'Actions for notes' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Not private' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Show to agents again' }))
   await waitFor(() =>
     expect(calls.some((c) => c.method === 'DELETE' && c.path === `${S}/agent-private/notes`)).toBe(true),
   )
@@ -1786,6 +1802,6 @@ test('a refused mark in a shared space shows the translated error', async () => 
   })
   render(<KnowledgePage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide from agents' }))
   expect(await screen.findByText('A space can hide at most 500 files and folders from agents.')).toBeTruthy()
 })

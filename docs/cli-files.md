@@ -32,9 +32,9 @@ is giving a way out of the container.
 
 ## Private: hidden from every agent
 
-A file or folder has a **Private** mark (in its menu, in My files and in a shared space, and
-shown as a lock). A private file or folder, and everything under a private folder, is hidden
-from agents:
+Choose **Hide from agents** from a file’s or folder’s menu to set a private mark. A lock
+shows the mark. A marked file or folder, including everything under a marked folder, is
+hidden from agents:
 
 - not written to a CLI's working folder;
 - not listed or read by the knowledge-base tools (`list_docs`, `read_doc`, `doc_history`,
@@ -76,9 +76,10 @@ Marks follow a move and are never left to chance:
 
 ## What the person sees
 
-- My files and each shared space: a **Private** item in each file's and folder's menu, a lock
-  on what is private, and one line on the page: "Agents can use these files. Private ones are
-  hidden from them."
+- The file and folder menus offer **Hide from agents** and, for a marked item, **Show to
+  agents again**. Locked items under a marked folder inherit its mark. The shared-space note
+  explains that the mark applies to every member’s agents and that people with read access can
+  still open the file or folder. My files explains conversation access through attachments.
 - A CLI turn: its CLI is told the files are in `files/` in its working directory (`files/My
   files/` and `files/<space name>/` for each shared space) and that changes are saved after
   the turn.
