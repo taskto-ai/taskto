@@ -92,7 +92,9 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
   const askRole = async (m: Member, role: Role) => {
     if (role === m.role) return
     const yes = await confirm({
-      title: t(role === 'admin' ? 'settings.members.promoteQuestion' : 'settings.members.demoteQuestion', { name: m.name }),
+      title: t(role === 'admin' ? 'settings.members.promoteQuestion' : 'settings.members.demoteQuestion', {
+        name: m.name,
+      }),
       body: t('settings.members.roleHelp'),
       confirmLabel: t('settings.members.changeRoleConfirm'),
     })
@@ -194,7 +196,9 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
               ))}
             </Rows>
           )}
-          {invites.data && invites.data.length > 0 && <p className="settings-muted settings-panel-note">{t('settings.members.inviteAgain')}</p>}
+          {invites.data && invites.data.length > 0 && (
+            <p className="settings-muted settings-panel-note">{t('settings.members.inviteAgain')}</p>
+          )}
         </Panel>
       </Section>
       <Section label={t('settings.members.title')}>
@@ -307,8 +311,12 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
             </div>
           </Notice>
         )}
-        <p className="settings-muted" id="member-role-help">{t('settings.members.roleHelp')}</p>
-        <p className="settings-muted" id="own-role-help">{t('settings.members.ownRoleHelp')}</p>
+        <p className="settings-muted" id="member-role-help">
+          {t('settings.members.roleHelp')}
+        </p>
+        <p className="settings-muted" id="own-role-help">
+          {t('settings.members.ownRoleHelp')}
+        </p>
       </Section>
 
       {operator && (
@@ -423,7 +431,9 @@ function InviteForm({ workspace, base, onInvited }: { workspace: number; base: s
             {t('settings.members.invite')}
           </Button>
         </div>
-        <p className="settings-muted" id="invite-role-help">{t('settings.members.roleHelp')}</p>
+        <p className="settings-muted" id="invite-role-help">
+          {t('settings.members.roleHelp')}
+        </p>
         {canEmail && (
           <Checkbox
             label={t('settings.members.inviteSendEmail')}

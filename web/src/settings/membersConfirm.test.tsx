@@ -5,15 +5,24 @@ import { setPreferences } from '../i18n'
 import { fakeFetch } from '../test/fakes'
 import { MembersTab } from './MembersTab'
 
-beforeEach(async () => { await setPreferences({ user: null, workspace: null }) })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+beforeEach(async () => {
+  await setPreferences({ user: null, workspace: null })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 async function open() {
   const calls = fakeFetch({
-    'GET /api/workspaces/1/members': { body: { members: [
-      { id: 1, name: 'Alex', email: 'alex@example.com', role: 'admin' },
-      { id: 2, name: 'Bea', email: 'bea@example.com', role: 'member' },
-    ] } },
+    'GET /api/workspaces/1/members': {
+      body: {
+        members: [
+          { id: 1, name: 'Alex', email: 'alex@example.com', role: 'admin' },
+          { id: 2, name: 'Bea', email: 'bea@example.com', role: 'member' },
+        ],
+      },
+    },
     'GET /api/workspaces/1/invites': { body: { invites: [] } },
     'GET /api/login/methods': { body: { password: true } },
     'GET /api/workspaces/1/mail': { body: {} },
@@ -34,9 +43,9 @@ test('role change explains permissions and sends only after confirmation', async
   fireEvent.change(screen.getByLabelText('Role of Bea'), { target: { value: 'admin' } })
   const dialog = await screen.findByRole('alertdialog')
   expect(within(dialog).getByText(/Admins manage members/)).toBeTruthy()
-  expect(calls.filter(c => c.method === 'PATCH')).toHaveLength(0)
+  expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Change role' }))
-  await waitFor(() => expect(calls.filter(c => c.method === 'PATCH')).toHaveLength(1))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1))
 })
 
 test.each([
@@ -51,5 +60,5 @@ test.each([
   expect(within(dialog).getByText(consequence)).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(calls.filter(c => c.method === method)).toHaveLength(0)
+  expect(calls.filter((c) => c.method === method)).toHaveLength(0)
 })
