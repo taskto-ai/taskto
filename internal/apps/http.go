@@ -71,6 +71,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("GET "+apps+"/{app}/public-forms", read(s.handlePublicForms))
 	mux.Handle("GET "+apps+"/{app}/roles", read(s.handleRoles))
 	mux.Handle("PUT "+apps+"/{app}/roles", write(s.handleSetRoles))
+	mux.Handle("POST "+apps+"/{app}/roles/preview", write(s.handleRolesPreview))
 	if s.dataDir != "" {
 		s.attachmentRoutes(mux, read, write, apps)
 	}
@@ -422,7 +423,7 @@ type rolesReply struct {
 	Roles  []access.AppRole  `json:"roles"`
 }
 
-func (s *Service) handleSetRoles(w http.ResponseWriter, r *http.Request) {
+func (s *Service) handleRolesPreview(w http.ResponseWriter, r *http.Request) {
 	req, ok := parse(w, r, true)
 	if !ok {
 		return
@@ -433,7 +434,27 @@ func (s *Service) handleSetRoles(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &body) {
 		return
 	}
-	grants, err := s.setAppRoles(r.Context(), req.space, req.actor, req.app, body.Grants)
+	preview, err := s.access.PreviewAppGrants(r.Context(), req.actor.UserID, req.space, req.app, body.Grants)
+	if err != nil {
+		fail(w, r, roleError(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, preview)
+}
+
+func (s *Service) handleSetRoles(w http.ResponseWriter, r *http.Request) {
+	req, ok := parse(w, r, true)
+	if !ok {
+		return
+	}
+	var body struct {
+		Grants       []access.AppGrant `json:"grants"`
+		Confirmation string            `json:"confirmation"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	grants, err := s.setAppRolesConfirmed(r.Context(), req.space, req.actor, req.app, body.Grants, body.Confirmation)
 	if err != nil {
 		fail(w, r, err)
 		return
