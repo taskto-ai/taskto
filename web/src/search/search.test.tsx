@@ -58,7 +58,7 @@ test('searches the space shown, and shows matches as marked text, never markup',
     'GET /api/workspaces/1/spaces/2/search/cards': { body: { results: [] } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('  orchard plan ')
   const results = await screen.findByRole('region', { name: 'Search results' })
   expect(calls.filter((c) => c.path.includes('/search')).map((c) => c.path)).toEqual([
@@ -75,7 +75,7 @@ test('searches the space shown, and shows matches as marked text, never markup',
 
   fireEvent.click(within(results).getByRole('button', { name: 'Close' }))
   expect(screen.queryByRole('region', { name: 'Search results' })).toBeNull()
-  expect(screen.getByText('No documents in this space yet.')).toBeTruthy()
+  expect(screen.getByText('Nothing in Library yet.')).toBeTruthy()
 })
 
 test.each([
@@ -91,7 +91,7 @@ test.each([
     'GET /api/workspaces/1/search/cards': { body: { results: [] } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard', 'Search all spaces')
   const results = await screen.findByRole('region', { name: 'Search results' })
   const said = await within(results).findByText(notice)
@@ -116,7 +116,7 @@ test('says the notice from its codes, with the count in the plural it needs', as
     'GET /api/workspaces/1/search/cards': { body: { results: [] } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard', 'Search all spaces')
   const results = await screen.findByRole('region', { name: 'Search results' })
   expect(
@@ -149,7 +149,7 @@ test('searches every space, pages on, and opens a result in its own space', asyn
     'GET /api/workspaces/1/search/cards': { body: { results: [] } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard', 'Search all spaces')
   const results = await screen.findByRole('region', { name: 'Search results' })
   await within(results).findByRole('button', { name: /Mine/ })
@@ -180,7 +180,7 @@ test('searching the same again asks the server again', async () => {
   })
   const searches = () => calls.filter((c) => c.path.includes('/search?')).length
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard')
   await screen.findByText('Nothing found.')
   search('orchard')
@@ -198,7 +198,7 @@ test("a result's snippet shows without the document's Markdown marks, its matche
     'GET /api/workspaces/1/spaces/2/search': { body: { results: [hit], mode: 'hybrid' } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard')
   const results = await screen.findByRole('region', { name: 'Search results' })
   const shown = await within(results).findByRole('button', { name: /Quarterly plan/ })
@@ -231,7 +231,7 @@ test('shows cards apart from documents, each linking to its card', async () => {
     'GET /api/workspaces/1/search/cards?q=orchard&offset=2': { body: { results: [card(13, 'Orchard party', 'done')] } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard', 'Search all spaces')
   const results = await screen.findByRole('region', { name: 'Search results' })
   await within(results).findByRole('button', { name: /Team notes/ })
@@ -261,7 +261,7 @@ test('a search that finds only cards is not nothing', async () => {
     'GET /api/workspaces/1/spaces/2/search/cards': { body: { results: [card(11, 'Orchard rollout')] } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard')
   const results = await screen.findByRole('region', { name: 'Search results' })
   await within(results).findByRole('link', { name: /Orchard rollout/ })
@@ -278,7 +278,7 @@ test('cards that cannot be searched leave the documents, and say so', async () =
     'GET /api/workspaces/1/spaces/2/search/cards': { status: 500, body: { error: 'boom', code: 'internal' } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard')
   const results = await screen.findByRole('region', { name: 'Search results' })
   await within(results).findByRole('button', { name: /Quarterly plan/ })
@@ -293,7 +293,7 @@ test('a failed card search is not "nothing found" when the documents have none',
     'GET /api/workspaces/1/spaces/2/search/cards': { status: 500, body: { error: 'boom', code: 'internal' } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard')
   const results = await screen.findByRole('region', { name: 'Search results' })
   expect((await within(results).findByRole('alert')).textContent).toContain('The boards’ cards could not be searched')
@@ -308,7 +308,7 @@ test('says when cards that changed just now were left out', async () => {
     'GET /api/workspaces/1/spaces/2/search/cards': { body: { results: [], incomplete: true } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard')
   const results = await screen.findByRole('region', { name: 'Search results' })
   expect((await within(results).findByRole('status')).textContent).toContain('changed just now')
@@ -331,7 +331,7 @@ test('says the cards are still being searched while the documents are shown', as
     },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard')
   const results = await screen.findByRole('region', { name: 'Search results' })
   await within(results).findByRole('button', { name: /Quarterly plan/ })
@@ -374,7 +374,7 @@ test('shows records and conversations apart from documents, each linking to its 
     'GET /api/workspaces/1/search/conversations?q=orchard&offset=2': { body: { results: [conversation(23, 'More')] } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard', 'Search all spaces')
   const results = await screen.findByRole('region', { name: 'Search results' })
 
@@ -416,7 +416,7 @@ test('a search of one space leaves conversations out: they are not in a space', 
     'GET /api/workspaces/1/spaces/2/search/records': { body: { results: [record(5, 'Expenses')] } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard')
   const results = await screen.findByRole('region', { name: 'Search results' })
   await within(results).findByRole('list', { name: 'Records found' })
@@ -436,7 +436,7 @@ test('records or conversations that cannot be searched leave the rest, and say s
     'GET /api/workspaces/1/search/conversations': { status: 500, body: { error: 'boom', code: 'internal' } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard', 'Search all spaces')
   const results = await screen.findByRole('region', { name: 'Search results' })
   await within(results).findByRole('button', { name: /Team notes/ })
@@ -462,7 +462,7 @@ test('says when records or conversations that changed just now were left out', a
     'GET /api/workspaces/1/search/conversations': { body: { results: [], incomplete: true } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard', 'Search all spaces')
   const results = await screen.findByRole('region', { name: 'Search results' })
   expect(await within(results).findByText(/Some records changed just now/)).toBeTruthy()
@@ -478,7 +478,7 @@ test('a search that finds only records or conversations is not nothing', async (
     'GET /api/workspaces/1/search/conversations': { body: { results: [conversation(21, 'Orchard trip')] } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard', 'Search all spaces')
   const results = await screen.findByRole('region', { name: 'Search results' })
   await within(results).findByRole('link', { name: /Orchard trip/ })
@@ -495,7 +495,7 @@ test('a page of records that has none to show still leads to the next', async ()
     'GET /api/workspaces/1/search/records?q=orchard&offset=1': { body: { results: [record(7, 'Garden log')] } },
   })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Library yet.')
   search('orchard', 'Search all spaces')
   const results = await screen.findByRole('region', { name: 'Search results' })
   const more = await within(results).findByRole('button', { name: 'More records' })

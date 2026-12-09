@@ -1,5 +1,6 @@
 import { type ClipboardEvent, type DragEvent, useEffect, useRef, useState } from 'react'
 import { ApiError, api, DisplayError, errorText, type Space, ws } from '../api'
+import { PickPersonalFile } from '../files/PickPersonalFile'
 import { useT } from '../i18n'
 import { isImage } from '../knowledge/docs'
 import { useLoad } from '../load'
@@ -180,6 +181,17 @@ export function useAttachments({
     for (const item of fresh) start(item, space)
   }
 
+  const addExisting = (path: string, version: string) => {
+    if (!space || !enabled || frozenRef.current || itemsRef.current.some((item) => item.ref?.path === path)) return
+    if (itemsRef.current.length >= MAX_ATTACHMENTS) {
+      setNotice({ base, text: t('conversations.attach.tooMany', { max: MAX_ATTACHMENTS }) })
+      return
+    }
+    const ref = { space: space.id, path, version }
+    setItems((all) => [...all, { key: `kept ${ref.space}:${path}`, name: nameOf(path), status: 'done', ref }])
+    setVersion((v) => v + 1)
+  }
+
   const remove = (key: string) => {
     controllers.current.get(key)?.abort()
     controllers.current.delete(key)
@@ -189,7 +201,7 @@ export function useAttachments({
 
   const retry = (key: string) => {
     const item = itemsRef.current.find((it) => it.key === key)
-    if (!item || item.status !== 'failed' || !space || !enabled) return
+    if (item?.status !== 'failed' || !space || !enabled) return
     patch(key, { status: 'uploading', error: undefined })
     setVersion((v) => v + 1)
     start({ ...item, status: 'uploading' }, space)
@@ -256,6 +268,8 @@ export function useAttachments({
     dismiss: () => setNotice(null),
     version,
     add,
+    addExisting,
+    space: space?.id,
     remove,
     retry,
     clear,
@@ -271,6 +285,7 @@ export type Attachments = ReturnType<typeof useAttachments>
 export function AttachButton({ attachments, off }: { attachments: Attachments; off: boolean }) {
   const t = useT()
   const input = useRef<HTMLInputElement>(null)
+  const [picking, setPicking] = useState(false)
   const unavailable = off || !attachments.enabled || attachments.frozen
   return (
     <>
@@ -280,9 +295,10 @@ export function AttachButton({ attachments, off }: { attachments: Attachments; o
         className="ui-chat-attach-button"
         label={attachments.reason ?? t('conversations.attach.label')}
         aria-disabled={unavailable || undefined}
+        aria-haspopup="dialog"
         onClick={() => {
           if (unavailable) attachments.explain()
-          else input.current?.click()
+          else setPicking(true)
         }}
       />
       <Input
@@ -295,8 +311,21 @@ export function AttachButton({ attachments, off }: { attachments: Attachments; o
         onChange={(e) => {
           attachments.add(Array.from(e.target.files ?? []))
           e.target.value = ''
+          setPicking(false)
         }}
       />
+      {picking && !unavailable && attachments.space && (
+        <PickPersonalFile
+          base={`${ws(attachments.workspace)}/spaces/${attachments.space}`}
+          selected={attachments.refs.map((file) => file.path)}
+          onUpload={() => input.current?.click()}
+          onClose={() => setPicking(false)}
+          onPick={(path, version) => {
+            attachments.addExisting(path, version)
+            setPicking(false)
+          }}
+        />
+      )}
     </>
   )
 }

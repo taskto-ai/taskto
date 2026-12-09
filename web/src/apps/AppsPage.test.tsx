@@ -108,7 +108,7 @@ test("lists every space's apps, and changes only the ones the user may", async (
   })
   render(<Routed />)
 
-  const mine = await screen.findByRole('region', { name: 'Private' })
+  const mine = await screen.findByRole('region', { name: 'My files' })
   const team = screen.getByRole('region', { name: 'Team' })
   await within(team).findByText('Team tracker')
   expect(within(team).getByText(/read-only/)).toBeTruthy()
@@ -180,7 +180,7 @@ test('an app is shared by moving it to a space the user may write, with its rows
   })
   render(<Routed />)
 
-  const private_ = await screen.findByRole('region', { name: 'Private' })
+  const private_ = await screen.findByRole('region', { name: 'My files' })
   await choose(private_, 'Expenses', 'Move to a space…')
   const dialog = await screen.findByRole('dialog', { name: 'Move Expenses to a space' })
   const select = within(dialog).getByRole('combobox', { name: 'Move Expenses to' })
@@ -194,7 +194,7 @@ test('an app is shared by moving it to a space the user may write, with its rows
 
   const crewRegion = screen.getByRole('region', { name: 'Crew' })
   await within(crewRegion).findByText('Expenses')
-  await within(private_).findByText('No apps in Private yet')
+  await within(private_).findByText('No apps in My files yet')
   expect(within(private_).getByRole('link', { name: 'Build an app' })).toBeTruthy()
   expect(within(private_).getByRole('link', { name: 'Start from a template' })).toBeTruthy()
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ version: 1, space_id: 4 })
@@ -281,6 +281,12 @@ test('a builder sets the roles of members of a shared space', async () => {
     'GET /api/workspaces/1/spaces/4/members': {
       body: { members: [{ id: 5, email: 'a@example.com', name: 'Ann', role: 'editor', added_at: '' }] },
     },
+    'POST /api/workspaces/1/spaces/4/apps/1/roles/preview': {
+      body: {
+        confirmation: 'preview-token',
+        changes: [{ id: 5, name: 'Ann', before: everything, after: { ...everything, view: false, submit: false } }],
+      },
+    },
     'PUT /api/workspaces/1/spaces/4/apps/1/roles': { body: { grants: [], roles: everything.roles } },
   })
   render(<Routed />)
@@ -301,6 +307,9 @@ test('a builder sets the roles of members of a shared space', async () => {
   const reader = within(table).getByRole('checkbox', { name: 'Reader: Everyone else' })
   expect((reader as HTMLInputElement).checked).toBe(true)
   fireEvent.click(within(table).getByRole('checkbox', { name: 'User: Ann' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Review changes' }))
+  await within(dialog).findByText('See the app: allowed → not allowed')
+  expect(within(dialog).getByText('Ann')).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   await within(dialog).findByText('Saved.')
   expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({
@@ -308,6 +317,7 @@ test('a builder sets the roles of members of a shared space', async () => {
       { user_id: null, roles: ['reader'] },
       { user_id: 5, roles: ['user'] },
     ],
+    confirmation: 'preview-token',
   })
 })
 
@@ -463,7 +473,7 @@ test('publishing shows what the draft does first, asks to acknowledge the schema
 test('the release history rolls back, and says why a release is refused', async () => {
   const releases = [
     release({ number: 3, live: true }),
-    release({ number: 2, live: false, published_by: null }),
+    release({ number: 2, live: false, published_by: null, note: 'Added categories' }),
     release({ number: 1, live: false }),
   ]
   const calls = fakeFetch({
@@ -485,10 +495,12 @@ test('the release history rolls back, and says why a release is refused', async 
   expect(within(crew).getByText('Live')).toBeTruthy()
   expect(within(crew).getAllByText(/Published by Ann/)).toHaveLength(2)
   expect(within(crew).getByText(/^Published Nov/)).toBeTruthy()
+  expect(within(crew).getByText('Added categories')).toBeTruthy()
   expect(within(crew).getAllByRole('button', { name: /^Roll back to version/ })).toHaveLength(2)
 
   fireEvent.click(within(crew).getByRole('button', { name: 'Roll back to version 2' }))
   let ask = await screen.findByRole('alertdialog', { name: 'Roll back to version 2' })
+  expect(within(ask).getByText('Added categories')).toBeTruthy()
   fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
@@ -632,7 +644,7 @@ test('a refused rename is said in its dialog, which keeps what was typed and clo
     },
   })
   render(<Routed />)
-  const mine = await screen.findByRole('region', { name: 'Private' })
+  const mine = await screen.findByRole('region', { name: 'My files' })
   await choose(mine, 'Expenses', 'Rename')
   const dialog = await screen.findByRole('dialog', { name: 'Rename Expenses' })
   fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Spending' } })
@@ -668,7 +680,7 @@ test('a rename being saved is not closed by Escape', async () => {
       }),
   })
   render(<Routed />)
-  const mine = await screen.findByRole('region', { name: 'Private' })
+  const mine = await screen.findByRole('region', { name: 'My files' })
   await choose(mine, 'Expenses', 'Rename')
   const dialog = await screen.findByRole('dialog', { name: 'Rename Expenses' })
   fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Spending' } })
@@ -705,7 +717,7 @@ test('a refused move is said in its dialog; a move that is done leaves the focus
     },
   })
   render(<Routed />)
-  const private_ = await screen.findByRole('region', { name: 'Private' })
+  const private_ = await screen.findByRole('region', { name: 'My files' })
   await choose(private_, 'Expenses', 'Move to a space…')
   const dialog = await screen.findByRole('dialog', { name: 'Move Expenses to a space' })
   fireEvent.change(within(dialog).getByRole('combobox', { name: 'Move Expenses to' }), { target: { value: '4' } })
@@ -714,7 +726,7 @@ test('a refused move is said in its dialog; a move that is done leaves the focus
   expect(screen.getByRole('dialog', { name: 'Move Expenses to a space' })).toBe(dialog)
 
   refuse = false
-  const heading = within(private_).getByRole('heading', { name: 'Private' })
+  const heading = within(private_).getByRole('heading', { name: 'My files' })
   const dialogsWhenFocused: number[] = []
   heading.addEventListener('focus', () => dialogsWhenFocused.push(document.querySelectorAll('dialog').length))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }))
@@ -840,7 +852,7 @@ test('an icon is picked from the list or typed, saved with the version the perso
     },
   })
   render(<Routed />)
-  const mine = await screen.findByRole('region', { name: 'Private' })
+  const mine = await screen.findByRole('region', { name: 'My files' })
   await within(mine).findByText('Expenses')
   expect(within(mine).getByText('E')).toBeTruthy()
 
@@ -908,7 +920,7 @@ test('the icon is changed only by someone who may design the app in a space they
     },
   })
   render(<Routed />)
-  const mine = await screen.findByRole('region', { name: 'Private' })
+  const mine = await screen.findByRole('region', { name: 'My files' })
   const team = screen.getByRole('region', { name: 'Team' })
   await within(team).findByText('Team tracker')
   expect(within(team).getByText('🚚')).toBeTruthy()
@@ -953,7 +965,7 @@ test('a pin in the sidebar shows the new icon as soon as the icon is saved, with
   const pinned = await screen.findByRole('region', { name: 'Pinned apps' })
   const link = within(pinned).getByRole('link', { name: 'Expenses' })
   expect(within(link).getByText('EX')).toBeTruthy()
-  const mine = await screen.findByRole('region', { name: 'Private' })
+  const mine = await screen.findByRole('region', { name: 'My files' })
   await choose(mine, 'Expenses', 'Change icon')
   const dialog = await screen.findByRole('dialog', { name: 'Icon for Expenses' })
   fireEvent.click(within(dialog).getByRole('radio', { name: '🧾' }))
@@ -992,7 +1004,7 @@ test('an icon saved by a login that has ended tells nothing to the sidebar of th
   })
   beginSession(1)
   const first = render(<Routed />)
-  const mine = await screen.findByRole('region', { name: 'Private' })
+  const mine = await screen.findByRole('region', { name: 'My files' })
   await choose(mine, 'Expenses', 'Change icon')
   const dialog = await screen.findByRole('dialog', { name: 'Icon for Expenses' })
   fireEvent.click(within(dialog).getByRole('radio', { name: '🧾' }))

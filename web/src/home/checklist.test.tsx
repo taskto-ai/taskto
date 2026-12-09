@@ -92,7 +92,7 @@ test('the provider step opens workspace admin', async () => {
 test('a member never sees the checklist or asks for it', async () => {
   const calls = fakeFetch({ 'GET /api/workspaces/1/home': { body: emptyHome } })
   render(<Shell me={member} onLogout={() => {}} />)
-  await screen.findByText(/Nothing on your Home yet/)
+  await screen.findByText('Start with your Library')
   expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull()
   expect(calls.some((c) => c.path.includes('/checklist'))).toBe(false)
 })

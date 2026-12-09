@@ -18,15 +18,19 @@
   "files": {
     "modified": "Modificado em {date}",
     "library": "Biblioteca",
+    "description": "Consulte documentos e espaços compartilhados.",
     "personal": "Pessoal",
-    "teamSpaces": "Espaços da equipe",
+    "teamSpaces": "Espaços compartilhados",
     "connectedSources": "Fontes conectadas",
-    "noTeamSpaces": "Nenhum espaço de equipe disponível.",
+    "noTeamSpaces": "Nenhum espaço compartilhado disponível.",
     "noSources": "Nenhuma fonte conectada disponível.",
     "sourceUnavailable": "Esta fonte não está mais disponível.",
     "mine": {
       "title": "Meus arquivos",
-      "none": "Você não tem um espaço privado neste workspace, então não há onde guardar seus arquivos.",
+      "chatUploads": "Arquivos enviados em conversas",
+      "access": "Anexe um arquivo para dar acesso a essa conversa. Arquivos bloqueados não podem ser anexados.",
+      "moveHere": "Mover para Meus arquivos",
+      "none": "Você não tem um espaço pessoal neste workspace, então não há onde guardar seus arquivos.",
       "upload": "Enviar",
       "newDocument": "Novo documento",
       "newFolder": "Nova pasta",
@@ -38,7 +42,7 @@
       "uploading_many": "Enviando {count} de arquivos…",
       "uploadFailed": "Alguns arquivos não foram enviados",
       "empty": "Nada aqui ainda",
-      "emptyHelp": "Envie arquivos ou solte-os aqui. Seus agentes podem ler e alterar o que você guarda nos seus arquivos.",
+      "emptyHelp": "Envie arquivos ou solte-os aqui.",
       "items_one": "{count} item",
       "items_other": "{count} itens",
       "items_many": "{count} de itens",
@@ -102,7 +106,7 @@
       "off": "A galeria de apps não está configurada. Escolha um modelo acima ou descreva um app para o agente.",
       "unavailable": "Não foi possível carregar a galeria de apps. Escolha um modelo acima ou tente novamente mais tarde."
     },
-    "intro": "Apps são ferramentas que o agente cria para você, como um controle de despesas ou uma lista de tarefas. Descreva o que precisa ou comece com um modelo. Teste o rascunho e publique quando estiver pronto. Os apps no seu espaço privado são só seus; mova um para um espaço compartilhado para que os membros possam usá-lo.",
+    "intro": "Apps são ferramentas que o agente cria para você, como um controle de despesas ou uma lista de tarefas. Descreva o que precisa ou comece com um modelo. Teste o rascunho e publique quando estiver pronto. Os apps no seu espaço pessoal são só seus; mova um para um espaço compartilhado para que os membros possam usá-lo.",
     "noSpaces": "Você não tem espaços neste espaço de trabalho.",
     "rows_one": "{count} registro",
     "rows_other": "{count} registros",
@@ -253,9 +257,9 @@
       "list": "Os efeitos do app",
       "result": {
         "card": "Cartão {id}: abrir os quadros",
-        "document": "{path}: abrir a base de conhecimento",
+        "document": "{path}: abrir na Biblioteca",
         "board": "Abrir os quadros",
-        "documentRoute": "Abrir a base de conhecimento"
+        "documentRoute": "Abrir na Biblioteca"
       },
       "preview": {
         "title": "Só uma prévia: fica nesta prévia, não é salvo",
@@ -313,6 +317,24 @@
       "every": "{every}, {days}"
     },
     "roles": {
+      "review": "Revisar alterações",
+      "reviewTitle": "Revise as alterações de acesso",
+      "reviewHelp": "Estas permissões refletem o acesso atual dos membros que você pode ver. A publicação e as regras dos registros também afetam o que cada pessoa pode usar. O acesso pode mudar antes de salvar.",
+      "noChanges": "Nenhuma alteração no acesso efetivo dos membros atuais.",
+      "back": "Voltar aos papéis",
+      "impact": "{capability}: {before} → {after}",
+      "cap_view": "Ver o aplicativo",
+      "cap_design": "Editar o aplicativo",
+      "cap_publish": "Publicar ou tirar do ar",
+      "cap_submit": "Adicionar registros",
+      "cap_manage_roles": "Gerenciar papéis",
+      "cap_read_records": "Ler registros",
+      "cap_modify_records": "Alterar registros",
+      "value_yes": "permitido",
+      "value_no": "não permitido",
+      "value_none": "nenhum",
+      "value_own": "próprios",
+      "value_all": "todos",
       "open": "Papéis",
       "openNamed": "Papéis de {name}",
       "saved": "Salvo.",
@@ -381,6 +403,8 @@
       "count_other": "{count} fotos"
     },
     "releases": {
+      "noteLabel": "O que mudou? (opcional)",
+      "noteHint": "Escreva uma nota curta para ajudar a identificar esta versão depois.",
       "open": "Versões publicadas e reversão",
       "openNamed": "Versões publicadas de {name}",
       "title": "Versões publicadas",
@@ -425,13 +449,13 @@
       "placeholder": "Por exemplo: um controle dos meus treinos, com a data, o exercício e como foi",
       "changePlaceholder": "Por exemplo: incluir um campo de observações e um botão para marcar um item como feito",
       "where": "Onde ele deve ficar?",
-      "wherePrivate": "No meu espaço privado",
+      "wherePrivate": "No meu espaço pessoal",
       "whereShared": "Em um espaço compartilhado",
       "sharedSpace": "Espaço compartilhado",
       "privateNote": "Só você pode ver e usar. Você pode compartilhá-lo depois, movendo-o para um espaço compartilhado.",
       "sharedNote": "Quem pode abrir esse espaço poderá usar o app depois de publicado, e só quem tem o papel de publicador no app pode publicá-lo.",
-      "noSharedSpaces": "Você não pode alterar nenhum espaço compartilhado, então o app só pode ficar no seu espaço privado.",
-      "noSharedSpaceAtAll": "Ele fica no seu espaço privado.",
+      "noSharedSpaces": "Você não pode alterar nenhum espaço compartilhado, então o app só pode ficar no seu espaço pessoal.",
+      "noSharedSpaceAtAll": "Ele fica no seu espaço pessoal.",
       "inThisConversation": "O agente vai criar o app nesta conversa.",
       "backToConversation": "Voltar à conversa",
       "start": "Começar a criar",
@@ -449,14 +473,14 @@
         "empty": "Ainda não há nada para ver. Descreva o app em Criar: o rascunho do agente aparece aqui, com dados de exemplo."
       },
       "prompt": {
-        "private": "meu espaço privado (id do espaço {id})",
+        "private": "meu espaço pessoal (id do espaço {id})",
         "shared": "o espaço compartilhado “{space}” (id do espaço {id})",
         "build": "Crie um app para mim: {description}\n\nSalve em {where}, como rascunho com algumas linhas de dados de exemplo para eu testar. Não publique: eu vou testar o rascunho e publicar eu mesmo. Quando estiver salvo, diga em palavras simples o que o app pode ler e alterar, e qualquer coisa que ele precise e que eu deva saber.",
         "edit": "Altere o meu app “{name}” (id do app {app}, no espaço de id {space}): {description}\n\nAltere somente o rascunho dele. A versão publicada deve continuar funcionando como está até eu publicar o rascunho. Diga o que você mudou e o que há de novo que ele precise."
       },
       "audience": {
         "title": "Quem pode usar",
-        "private": "Só você: ele está no seu espaço privado.",
+        "private": "Só você: ele está no seu espaço pessoal.",
         "space": "Todos que podem abrir {space}: os editores adicionam e alteram registros, e os leitores só olham.",
         "restricted": "Só quem tem um papel neste app. Os criadores do app definem os papéis.",
         "person": "{name}: {roles}"
@@ -746,8 +770,8 @@
       },
       "forPrivate": "Para uso pessoal",
       "forShared": "Para equipes",
-      "betterPrivate": "Este modelo é feito para o seu espaço privado; também funciona em um compartilhado.",
-      "betterShared": "Este modelo é feito para uma equipe em um espaço compartilhado; no seu espaço privado só você vai usá-lo.",
+      "betterPrivate": "Este modelo é feito para o seu espaço pessoal; também funciona em um compartilhado.",
+      "betterShared": "Este modelo é feito para uma equipe em um espaço compartilhado; no seu espaço pessoal só você vai usá-lo.",
       "captures": "Pode registrar: {kinds}",
       "capture": {
         "attachment": "fotos",
@@ -926,7 +950,9 @@
             "network_last_hour": "o tráfego de rede recebido e enviado na última hora"
           }
         }
-      }
+      },
+      "groups": { "cpu": "CPU", "memory": "Memória", "disk": "Disco", "network": "Rede" },
+      "readsKind": "Lê {what}. Pode mostrar:"
     },
     "integrations": {
       "title": "Serviços externos",
@@ -1022,13 +1048,13 @@
           "maxFiles_one": "até {count} arquivo",
           "maxFiles_many": "até {count} arquivos",
           "maxFiles_other": "até {count} arquivos",
-          "maxBytes": "cada um com até {size}"
+          "maxBytes": "cada um com até {size} bytes"
         },
-        "limits": "Nada além disso: nenhum outro campo, nenhum endereço da web, nenhuma chave. Um administrador conecta a conta e define os limites dela.",
+        "limits": "Ele não pode fazer nada além do que está listado. Um administrador conecta a conta e define os limites dela.",
         "messages": {
           "intro": "Recebe mensagens do canal conectado e adiciona cada uma como um registro novo: {fields}.",
-          "fill": "{field} ← {source}",
-          "value": "{field} ← {value}",
+          "fill": "{field} recebe {source}",
+          "value": "{field} recebe {value}",
           "source": {
             "channel": "o canal",
             "from_address": "o endereço de quem enviou",
@@ -1044,6 +1070,7 @@
           "cut_many": "O texto em {field} com mais de {count} caracteres é cortado.",
           "cut_other": "O texto em {field} com mais de {count} caracteres é cortado.",
           "readers": "As mensagens ficam visíveis para quem pode ler todos os registros deste app.",
+          "receiveWhen": "Para o evento {event}, somente quando {rule}.",
           "replyIntro": "Respostas que o app pode enviar:",
           "replyLimits": "Por uma integração do WhatsApp, as respostas vão para o número de telefone do WhatsApp ou o ID de usuário do negócio de onde a mensagem veio, e o WhatsApp só as entrega até 24 horas depois da última mensagem do cliente. Em uma integração que também tem número do WhatsApp, o WhatsApp é o canal de qualquer app cujo campo de canal aceite texto; para responder também no Instagram, o campo de canal do app precisa ser uma escolha que liste os dois canais, e a integração precisa do próprio token de acesso do Instagram.",
           "replyInstagram": "Por uma integração Meta com ID de conta do Instagram (um token de acesso do Instagram, ou o próprio token de acesso quando não há número do WhatsApp), a resposta é uma mensagem direta em texto simples de até 1.000 bytes para a conta do Instagram de onde veio a mensagem. O Instagram só a entrega dentro da janela de mensagens, em geral 24 horas depois da última mensagem do cliente.",
@@ -1051,8 +1078,13 @@
           "replyChannelsChoice": "No campo {field}, os canais em que uma resposta pode sair são: {channels}.",
           "replyChannelsText": "O campo {field} aceita qualquer texto, então em uma integração que tem número do WhatsApp e conta do Instagram a resposta sai só pelo WhatsApp. Para responder nos dois, faça dele uma escolha que liste os dois canais.",
           "replyEmail": "Por uma caixa de e-mail, a resposta é um e-mail em texto simples enviado do próprio endereço da caixa, só para o endereço de onde veio o e-mail do cliente, sem cópia nem cópia oculta e sem anexos. O assunto é “Re:” e o assunto do cliente, e ela fica encadeada sob a mensagem dele quando a mensagem tem um ID utilizável. Sai uma vez, quando a ação é executada. Se o servidor de e-mail nunca a confirmar, ela não é enviada de novo sozinha. Depois o servidor tenta guardar uma cópia na pasta Enviados da caixa; se isso falhar, a resposta foi enviada mesmo assim.",
-          "replySent": "{reply} Depois escreve a hora do envio em {sent}."
-        }
+          "replySent": "{reply} Depois escreve a hora do envio em {sent}.",
+          "overview": "Este app pode receber mensagens e adicioná-las como registros.",
+          "overviewReply": "Ele também pode responder a quem enviou, pelo mesmo canal da mensagem."
+        },
+        "details": "Ver detalhes do contrato",
+        "paymentOverview": "Este app pode pedir links de pagamento com os valores e as moedas descritos no contrato.",
+        "paymentUpdates": "Ele também pode atualizar registros quando o serviço de pagamento informa um evento."
       },
       "adminsTold": "Os administradores foram avisados. Eles podem analisar o pedido na administração do espaço de trabalho."
     },
@@ -1069,15 +1101,15 @@
       "or": "ou"
     },
     "twoFactor": {
-      "title": "Login em duas etapas",
-      "intro": "Sua senha está certa. Digite o código do seu app autenticador para concluir o login.",
-      "introReset": "Sua nova senha foi definida. Digite o código do seu app autenticador para concluir o login.",
+      "title": "Autenticação em dois fatores",
+      "intro": "Sua senha está certa. Digite o código do seu app autenticador para concluir a entrada.",
+      "introReset": "Sua nova senha foi definida. Digite o código do seu app autenticador para concluir a entrada.",
       "code": "Código do app ou código de recuperação",
       "submit": "Entrar",
       "back": "Voltar para a senha",
-      "toLogin": "Ir para o login",
+      "toLogin": "Ir para entrar",
       "again": "Entrar de novo",
-      "lost": "Perdeu o celular? Use um dos códigos de recuperação que você guardou. Se não tiver mais nenhum, peça a um administrador do espaço de trabalho para limpar o seu login em duas etapas."
+      "lost": "Perdeu o celular? Use um dos códigos de recuperação que você guardou. Se não tiver mais nenhum, peça a um administrador do espaço de trabalho para limpar a sua autenticação em dois fatores."
     },
     "login": {
       "sessionEnded": "Sua sessão terminou. Entre novamente para continuar. Sua última alteração pode não ter sido salva.",
@@ -1093,7 +1125,7 @@
       "sentTitle": "Veja seu e-mail",
       "sent": "Se houver uma conta com {email}, um link para escolher uma nova senha está a caminho.",
       "sentHelp": "O link funciona uma única vez e expira. Se nada chegar em alguns minutos, olhe a caixa de spam ou peça um link de redefinição a um administrador do espaço de trabalho.",
-      "back": "Voltar ao login"
+      "back": "Voltar para entrar"
     },
     "reset": {
       "title": "Defina uma nova senha",
@@ -1128,12 +1160,15 @@
       "incomplete": "Este link de convite está incompleto: abra o link inteiro que você recebeu.",
       "loggedInAs": "Você está conectado como {email}. O convite vale para o endereço ao qual foi enviado.",
       "join": "Entrar no espaço de trabalho",
+      "continue": "Continuar para o TaskTo",
       "logOut": "Sair, para usar outra conta",
       "ssoIntro": "Você foi convidado. Entre com o seu provedor, usando o endereço para o qual o convite foi enviado.",
       "loginTitle": "Entre para participar",
       "loginIntro": "Entre na conta do endereço ao qual o convite foi enviado.",
       "loginSubmit": "Entrar e participar",
       "newIntro": "Você foi convidado. Crie sua conta: seu e-mail é o endereço ao qual o convite foi enviado.",
+      "toLogin": "Já tem uma conta? Entre",
+      "toNew": "Ainda não tem conta? Crie uma",
       "create": "Criar a conta"
     },
     "accountDeleted": "Sua conta foi excluída. Ela está desativada agora e será apagada de vez em {date}; um operador deste servidor pode cancelar isso até lá."
@@ -1252,6 +1287,8 @@
     "addLabel": "Adicionar etiqueta",
     "removeLabel": "Remover a etiqueta {label}",
     "filters": "Filtrar os cartões",
+    "filterButton": "Filtrar",
+    "columnNavigation": "Colunas do quadro",
     "filterLabel": "Etiqueta",
     "allLabels": "Todas as etiquetas",
     "overdueOnly": "Só os atrasados",
@@ -1408,13 +1445,13 @@
     "reset_elsewhere": "Este membro também participa de um espaço de trabalho que você não administra. Só quem administra todos os espaços de trabalho dele pode gerar um link de redefinição.",
     "wrong_two_factor_code": "Esse código está errado ou já foi usado. Espere o próximo código do app ou use um código de recuperação.",
     "too_many_two_factor_codes": "Muitos códigos errados. Tente de novo mais tarde.",
-    "two_factor_challenge_invalid": "Este login expirou ou já foi usado. Entre de novo com a sua senha.",
-    "two_factor_already_on": "O login em duas etapas já está ativado.",
-    "two_factor_not_on": "O login em duas etapas não está ativado.",
-    "two_factor_not_started": "O login em duas etapas não foi iniciado: ative-o de novo para receber um novo segredo.",
+    "two_factor_challenge_invalid": "Esta tentativa de entrada expirou ou já foi usado. Entre de novo com a sua senha.",
+    "two_factor_already_on": "A autenticação em dois fatores já está ativada.",
+    "two_factor_not_on": "A autenticação em dois fatores não está ativada.",
+    "two_factor_not_started": "A autenticação em dois fatores não foi iniciada: ative-a de novo para receber um novo segredo.",
     "two_factor_no_password": "Esta conta não tem senha, então não há login por senha para proteger com uma segunda etapa.",
-    "two_factor_clear_own": "Para desativar o seu próprio login em duas etapas, use Configurações → Senha, com a sua senha e um código.",
-    "two_factor_clear_elsewhere": "Este membro também participa de um espaço de trabalho que você não administra. Só quem administra todos os espaços de trabalho dele pode limpar o login em duas etapas.",
+    "two_factor_clear_own": "Para desativar a sua própria autenticação em dois fatores, use Configurações → Senha, com a sua senha e um código.",
+    "two_factor_clear_elsewhere": "Este membro também participa de um espaço de trabalho que você não administra. Só quem administra todos os espaços de trabalho dele pode limpar a autenticação em dois fatores.",
     "password_login_disabled": "As senhas estão desativadas neste servidor: continue com o seu provedor de login.",
     "sso_unknown_provider": "Esse provedor de login não está configurado neste servidor.",
     "sso_failed": "Não foi possível entrar com o seu provedor. Tente de novo e avise quem administra este servidor se continuar falhando.",
@@ -1476,9 +1513,9 @@
     "doc_move_kind": "{path} não pode virar documento Markdown se for um arquivo sem versões, nem o contrário.",
     "doc_delete_folder": "{path} é uma pasta: exclua os documentos dentro dela.",
     "file_too_large": "{path} é grande demais: o limite é {max} bytes.",
-    "knowledge_full": "A base de conhecimento deste espaço está cheia.",
+    "knowledge_full": "A Biblioteca deste espaço está cheia.",
     "quota_workspace": "Este workspace usou todo o seu armazenamento ({max_mib} MiB). Libere espaço ou fale com um administrador.",
-    "quota_user": "Seu espaço privado usou todo o seu armazenamento ({max_mib} MiB). Libere espaço ou fale com um administrador.",
+    "quota_user": "Seu espaço pessoal usou todo o seu armazenamento ({max_mib} MiB). Libere espaço ou fale com um administrador.",
     "quota_unavailable": "Não foi possível medir o armazenamento em uso agora. Tente de novo em instantes.",
     "doc_not_kept": "De um arquivo sem versões, só a versão atual fica guardada.",
     "search_query_required": "Digite algo para buscar.",
@@ -1497,7 +1534,7 @@
     "conversation_queued": "Há mensagens esperando nesta conversa: envie a próxima mensagem e elas serão respondidas primeiro, cada uma com a sua resposta, e depois a sua.",
     "conversation_rate_limited": "Você está enviando mensagens para esta conversa rápido demais. Tente de novo em alguns minutos.",
     "conversation_private_attachments": "Esta conversa contém transcrições privadas ou arquivos anexados e não pode ser compartilhada.",
-    "conversation_file_invalid": "Um arquivo anexado não é um dos seus arquivos em attachments, ou uma mensagem excede o limite de {max} arquivos.",
+    "conversation_file_invalid": "Um anexo mudou ou está indisponível, ou a mensagem tem mais de {max} arquivos. Remova os indisponíveis e selecione os atualizados de novo.",
     "conversation_files_shared": "Não é possível anexar arquivos a uma conversa que outras pessoas podem ler.",
     "conversation_shared_cli": "Uma conversa do Claude Code, Codex ou Grok não pode ser compartilhada para que outros escrevam nela: seus turnos usam o login do próprio dono. Escolha outro modelo antes.",
     "conversation_shared_tools": "As ferramentas ficam desligadas numa conversa em que outras pessoas podem escrever.",
@@ -1886,7 +1923,7 @@
     },
     "server_setting_confirmation_reason": {
       "phrase": "Digite a frase de confirmação exatamente como aparece.",
-      "address": "O endereço que o servidor leria para você mudou. Confira e tente de novo.",
+      "address": "O que o servidor veria para você mudou. Confira e tente de novo.",
       "chain": "O servidor não achou seu endereço atrás dos proxies dessa lista, então todo visitante pareceria o proxy. Nada foi salvo."
     },
     "server_setting_gallery_unverified_reason": {
@@ -1995,11 +2032,11 @@
       }
     },
     "twoFactor": {
-      "title": "Login em duas etapas",
+      "title": "Autenticação em dois fatores",
       "intro": "Depois da senha, entre com um código de seis dígitos de um app autenticador no celular. Entrar com um provedor não pede o código: isso é decisão do provedor.",
-      "off": "O login em duas etapas está desativado.",
+      "off": "A autenticação em dois fatores está desativada.",
       "password": "Sua senha",
-      "turnOn": "Ativar o login em duas etapas",
+      "turnOn": "Ativar a autenticação em dois fatores",
       "step1": "Escaneie este código com o seu app autenticador (Aegis, 1Password, Google Authenticator ou outro).",
       "orType": "Ou digite este segredo no app:",
       "secret": "Segredo para o app autenticador",
@@ -2013,7 +2050,7 @@
       "codesHelp": "Guarde os códigos em um lugar seguro, como um gerenciador de senhas. Cada um pode ser usado uma vez no lugar do código do aplicativo. Se sair, eles não poderão ser exibidos novamente; você poderá gerar novos com sua senha e um código do autenticador.",
       "codesName": "os códigos de recuperação",
       "codesSaved": "Já guardei",
-      "on": "O login em duas etapas está ativado.",
+      "on": "A autenticação em dois fatores está ativada.",
       "left_one": "Resta {count} código de recuperação.",
       "left_many": "Restam {count} de códigos de recuperação.",
       "left_other": "Restam {count} códigos de recuperação.",
@@ -2024,7 +2061,7 @@
       "turnOffConfirm": "Sim, desativar",
       "onBadge": "Ligado",
       "offBadge": "Desligado",
-      "turnOffQuestion": "Desligar o login em duas etapas?",
+      "turnOffQuestion": "Desligar a autenticação em dois fatores?",
       "download": "Baixar arquivo de texto",
       "downloadName": "codigos-de-recuperacao.txt",
       "stored": "Guardei estes códigos",
@@ -2033,18 +2070,18 @@
       "leaveConfirm": "Sair",
       "newCodesQuestion": "Gerar novos códigos de recuperação?",
       "newCodesBody": "Os códigos atuais deixarão de funcionar. Confira se você pode guardar os novos códigos.",
-      "turnOffBody": "Sua conta ficará protegida apenas pela senha e seus códigos de recuperação deixarão de funcionar. Você pode ativar a verificação em duas etapas novamente quando quiser."
+      "turnOffBody": "Sua conta ficará protegida apenas pela senha e seus códigos de recuperação deixarão de funcionar. Você pode ativar a autenticação em dois fatores novamente quando quiser."
     },
     "members": {
-      "clearTwoFactor": "Limpar duas etapas",
-      "clearTwoFactorQuestion": "Limpar o login em duas etapas de {name}? A pessoa será desconectada e entrará só com a senha até ativá-lo de novo.",
+      "clearTwoFactor": "Limpar autenticação em dois fatores",
+      "clearTwoFactorQuestion": "Limpar a autenticação em dois fatores de {name}? A pessoa será desconectada e entrará só com a senha até ativá-la de novo.",
       "clearTwoFactorConfirm": "Sim, limpar",
       "resetLink": "Link de redefinição",
       "resetLinkFor": "Link de redefinição de senha para {name}",
       "resetNotice": "Envie este link para <strong>{name}</strong> ({email}) para que a pessoa defina uma nova senha. Ele só aparece agora, funciona uma vez e expira em {when}. Usá-lo encerra as sessões dela em todos os lugares. Quem tiver o link pode assumir a conta, então envie só para ela.",
       "resetLinkField": "Link de redefinição de senha",
       "resetLinkName": "o link de redefinição de senha",
-      "help": "Remover alguém encerra o acesso dessa pessoa ao espaço de trabalho e aos espaços compartilhados dele na próxima requisição. O espaço privado dela é mantido, fechado para todos. Desativar alguém encerra todas as sessões e impede logins, tokens e agentes sem remover nada: ative a pessoa para devolver tudo; como o link de redefinição, exige que você administre todos os espaços de trabalho dela. Outro administrador pode mudar o seu próprio papel. Um link de redefinição permite que um membro que perdeu a senha defina uma nova; você pode criar um para um membro de quem você administra todos os espaços de trabalho.",
+      "help": "Remover alguém encerra o acesso dessa pessoa ao espaço de trabalho e aos espaços compartilhados dele na próxima requisição. O espaço pessoal dela é mantido, fechado para todos. Desativar alguém encerra todas as sessões e impede logins, tokens e agentes sem remover nada: ative a pessoa para devolver tudo; como o link de redefinição, exige que você administre todos os espaços de trabalho dela. Outro administrador pode mudar o seu próprio papel. Um link de redefinição permite que um membro que perdeu a senha defina uma nova; você pode criar um para um membro de quem você administra todos os espaços de trabalho.",
       "title": "Membros",
       "roleOf": "Função de {name}",
       "role": "Função",
@@ -2114,18 +2151,18 @@
     "data": {
       "title": "Exportar seus dados",
       "intro": "Baixe um zip com os seus dados neste espaço de trabalho. Ele é montado enquanto é enviado, então arquivos grandes não precisam caber na memória em lugar nenhum.",
-      "documents": "Os documentos e arquivos do seu espaço privado, como estão agora (sem as versões antigas).",
+      "documents": "Os documentos e arquivos do seu espaço pessoal, como estão agora (sem as versões antigas).",
       "boards": "Os cartões do seu quadro pessoal, inclusive os arquivados, com os comentários, em JSON e em Markdown.",
       "conversations": "Suas conversas com o agente neste espaço de trabalho, com o histórico, em JSON.",
-      "apps": "Os registros dos aplicativos do seu espaço privado, em JSON (as fotos são listadas, não incluídas).",
-      "scope": "O que entra é decidido por onde cada coisa está e de quem é agora. Tudo o que está no seu espaço privado vai com você, inclusive um documento ou aplicativo movido para lá de um espaço compartilhado, e os registros desse aplicativo, também os de colegas. Suas próprias conversas vão inteiras e podem conter trechos de documentos compartilhados que o agente leu para você.",
+      "apps": "Os registros dos aplicativos do seu espaço pessoal, em JSON (as fotos são listadas, não incluídas).",
+      "scope": "O que entra é decidido por onde cada coisa está e de quem é agora. Tudo o que está no seu espaço pessoal vai com você, inclusive um documento ou aplicativo movido para lá de um espaço compartilhado, e os registros desse aplicativo, também os de colegas. Suas próprias conversas vão inteiras e podem conter trechos de documentos compartilhados que o agente leu para você.",
       "never": "O conteúdo que continua em um espaço compartilhado nunca entra, mesmo onde você pode lê-lo, nem os dados de outras pessoas. Um manifesto no zip lista o que ele contém e o que precisou deixar de fora.",
       "download": "Baixar meus dados",
       "limit": "Você pode exportar algumas vezes por hora, uma de cada vez. Se o download falhar, aguarde um pouco e tente de novo.",
       "workspace": {
         "title": "Exportar o espaço de trabalho",
         "intro": "Baixe um zip com os espaços compartilhados deste espaço de trabalho: seus documentos, quadros com cartões e comentários, e aplicativos com seus registros, além da lista de membros do espaço de trabalho com nomes, e-mails e funções.",
-        "scope": "Só entram os espaços compartilhados de que você é membro, inclusive os arquivados, que ficam marcados, porque a exportação nunca mostra mais do que o aplicativo mostra. Para exportar outro espaço compartilhado, entre nele primeiro: os membros dele veem que você entrou. Nenhum espaço privado, nenhuma conversa e nada de outros espaços de trabalho entra. Um manifesto no zip lista o que ele contém e o que precisou deixar de fora.",
+        "scope": "Só entram os espaços compartilhados de que você é membro, inclusive os arquivados, que ficam marcados, porque a exportação nunca mostra mais do que o aplicativo mostra. Para exportar outro espaço compartilhado, entre nele primeiro: os membros dele veem que você entrou. Nenhum espaço pessoal, nenhuma conversa e nada de outros espaços de trabalho entra. Um manifesto no zip lista o que ele contém e o que precisou deixar de fora.",
         "download": "Baixar o espaço de trabalho",
         "limit": "Conta nas mesmas poucas exportações por hora dos seus dados, uma de cada vez. Cada uma fica registrada no registro de auditoria."
       }
@@ -2196,19 +2233,19 @@
     },
     "storage": {
       "title": "Armazenamento",
-      "intro": "O que os espaços deste workspace guardam: a base de conhecimento (documentos com o histórico e arquivos mantidos fora do git) e as fotos dos apps. Quem administra o servidor define os limites.",
+      "intro": "O que os espaços deste workspace guardam: a Biblioteca (documentos com histórico e arquivos mantidos sem histórico de versões) e as fotos dos apps. Quem administra o servidor define os limites.",
       "workspace": "O workspace",
       "usedOf": "{used} de {limit}",
       "total": "Total {used}",
       "usedNoLimit": "{used}, sem limite",
-      "userQuota": "O espaço privado de cada membro pode guardar até {limit}.",
-      "userNoQuota": "O espaço privado de um membro não tem limite.",
+      "userQuota": "O espaço pessoal de cada membro pode guardar até {limit}.",
+      "userNoQuota": "O espaço pessoal de um membro não tem limite.",
       "spaces": "Espaços",
-      "privateOf": "Espaço privado de {name}",
-      "privateYours": "Seu espaço privado",
+      "privateOf": "Espaço pessoal de {name}",
+      "privateYours": "Seu espaço pessoal",
       "breakdown": "Documentos {documents} · Arquivos {files} · Fotos {photos}",
-      "yoursIntro": "O que o seu espaço privado guarda. Os documentos e as fotos que você adiciona contam aqui.",
-      "noPrivate": "Você não tem espaço privado neste workspace.",
+      "yoursIntro": "O que o seu espaço pessoal guarda. Os documentos e as fotos que você adiciona contam aqui.",
+      "noPrivate": "Você não tem espaço pessoal neste workspace.",
       "workspaceQuota": "Todos os espaços deste workspace juntos podem guardar até {limit}.",
       "full": "Cheio",
       "nearlyFull": "Quase cheio"
@@ -2279,6 +2316,11 @@
           "late": "Uma noite ficou sem backup: nenhum backup deu certo desde que um era esperado. Veja o erro abaixo, e o host de backup."
         },
         "running": "Um backup está rodando desde {time}.",
+        "awaiting": "A última tentativa começou em {time}. Ainda não foi informado um resultado.",
+        "noResult": "A última tentativa começou em {time}. Nenhum resultado foi informado.",
+        "reported": "Relatório de backup: {time} ({age}).",
+        "reportUnknown": "A idade deste relatório de backup é desconhecida.",
+        "refresh": "Verificar o estado do backup novamente",
         "lastSuccess": "Último backup bem-sucedido",
         "never": "Nunca",
         "snapshot": "Snapshot",
@@ -2311,6 +2353,8 @@
           "reconnecting": "O servidor não está respondendo (ele reinicia durante uma atualização). Tentando de novo…",
           "gaveUp": "O host não iniciou a atualização. Confira se a unidade de caminho está ligada (systemctl status taskto-update-request.path) e veja o diário dele (journalctl -u taskto-update-request).",
           "outcome": "A atualização que você pediu: {result}.",
+          "lastOutcome": "Última atualização solicitada: {result}, {time}.",
+          "unknownDate": "data desconhecida",
           "hint": "Depois de resolver isso, para instalar mesmo assim execute {command} no host.",
           "unavailable": {
             "not_configured": "Este servidor não está configurado para receber um pedido de atualização (não tem diretório de pedidos). O guia de instalação (docs/install.md, Atualizar agora) explica como.",
@@ -2323,6 +2367,7 @@
         "noStatus": "O atualizador ainda não informou nada. Ele informa depois de cada execução, que é toda noite no host; até rodar uma vez, não há o que mostrar.",
         "health": {
           "ok": "As atualizações estão funcionando.",
+          "reported": "O atualizador enviou um relatório; ainda não há uma verificação de atualização bem-sucedida registrada.",
           "hold": "As atualizações estão em espera: nenhuma execução automática instala algo até o arquivo de espera ser removido no host.",
           "off": "As atualizações automáticas estão desligadas neste servidor (o canal é off).",
           "stale": "O atualizador não informa nada há dias. Veja o timer dele no host (systemctl status taskto-update.timer).",
@@ -2399,6 +2444,7 @@
         },
         "badge": {
           "ok": "Funcionando",
+          "reported": "Estado informado",
           "hold": "Em espera",
           "off": "Desligado",
           "stale": "Sem notícias",
@@ -2414,14 +2460,14 @@
           "compare": "O que mudou",
           "needsPerson": "Precisa de uma pessoa",
           "manual": "Ela precisa de passos manuais, então nem a execução noturna nem Atualizar agora a instalam: leia as notas, faça o que elas dizem no host e depois execute {command} lá.",
-          "upToDate": "Atualizado: nada mais novo neste canal.",
+          "upToDate": "Nenhuma atualização encontrada na última verificação, em {time}.",
           "looked": "Última busca por atualizações"
         }
       },
       "keeps": {
         "title": "O que este servidor mantém",
         "updates": "Após uma atualização bem-sucedida, o atualizador fornecido tenta remover backups antigos de atualização. Por padrão, mantém três neste servidor, incluindo o que acabou de criar. Atualizações malsucedidas podem deixar backups extras.",
-        "images": "Imagens antigas do Docker permanecem até que quem administra o host as remova. Os backups noturnos são separados."
+        "images": "Após uma atualização bem-sucedida, o atualizador fornecido mantém as imagens em uso e uma versão para reversão e tenta remover imagens antigas que registrou em atualizações bem-sucedidas. Outras imagens podem permanecer. Os backups noturnos são separados."
       }
     },
     "actions": {
@@ -2602,15 +2648,15 @@
       "checkOk": "As credenciais salvas podem ser lidas e as configurações parecem corretas. O provedor não foi contatado, então as credenciais não foram verificadas com ele.",
       "spaces": "Espaços",
       "spacesNamed": "Espaços de {name}",
-      "spacesHint": "Os apps dos espaços que você escolher podem usar esta conta, depois que você os aprovar. O espaço privado de outra pessoa não pode ser escolhido.",
+      "spacesHint": "Os apps dos espaços que você escolher podem usar esta conta, depois que você os aprovar. O espaço pessoal de outra pessoa não pode ser escolhido.",
       "privateSpace": "{name} (privado)",
       "archivedSpace": "{name} (arquivado)",
       "approvalSpace": "{name} (pela aprovação de um app)",
       "approvalSpaceNote": "Permitido pela aprovação de um app: termina com a aprovação, a menos que você o mantenha.",
       "keepSpace": "Manter {name} depois que a aprovação terminar",
-      "otherSpaces_one": "E {count} espaço privado de outro membro, que você não pode ver.",
-      "otherSpaces_many": "E {count} de espaços privados de outros membros, que você não pode ver.",
-      "otherSpaces_other": "E {count} espaços privados de outros membros, que você não pode ver.",
+      "otherSpaces_one": "E {count} espaço pessoal de outro membro, que você não pode ver.",
+      "otherSpaces_many": "E {count} de espaços pessoais de outros membros, que você não pode ver.",
+      "otherSpaces_other": "E {count} espaços pessoais de outros membros, que você não pode ver.",
       "removeQuestion": "Remover {name}? As credenciais são apagadas junto.",
       "modeConnected": "Conectado",
       "checkRemoteOk": "Conectado à caixa de correio e pasta aberta somente para leitura.",
@@ -2875,7 +2921,7 @@
       "withdrawNote": "Os dados armazenados para a busca por significado são excluídos agora.",
       "consent": "Ligar busca por significado…",
       "consentFor": "Ligar busca por significado em {name}",
-      "askPrivate": "Enviar os documentos Markdown do seu espaço privado, agora e quando mudarem, e todas as buscas nele para {url}, para o modelo {model}? Arquivos enviados que não são Markdown não vão. Se um administrador mudar o serviço, o envio para até que alguém concorde novamente.",
+      "askPrivate": "Enviar os documentos Markdown do seu espaço pessoal, agora e quando mudarem, e todas as buscas nele para {url}, para o modelo {model}? Arquivos enviados que não são Markdown não vão. Se um administrador mudar o serviço, o envio para até que alguém concorde novamente.",
       "askShared": "Enviar os documentos Markdown do espaço {name}, agora e quando mudarem, e todas as buscas nele para {url}, para o modelo {model}? Arquivos enviados que não são Markdown não vão. Se um administrador mudar o serviço, o envio para até que alguém concorde novamente.",
       "yes": "Sim, enviar para lá",
       "onBadge": "Ligada",
@@ -3011,10 +3057,10 @@
         "sso_provider_removed": "Provedor de login único removido",
         "managed_oauth_credential_set": "Credencial do intermediário de login com Google definida",
         "managed_oauth_credential_cleared": "Credencial do intermediário de login com Google removida",
-        "two_factor_enabled": "Login em duas etapas ativado",
-        "two_factor_disabled": "Login em duas etapas desativado",
+        "two_factor_enabled": "Autenticação em dois fatores ativada",
+        "two_factor_disabled": "Autenticação em dois fatores desativada",
         "two_factor_recovery_codes_replaced": "Códigos de recuperação substituídos",
-        "two_factor_cleared": "Login em duas etapas removido por um administrador",
+        "two_factor_cleared": "Autenticação em dois fatores removida por um administrador",
         "account_deletion_requested": "Exclusão de conta solicitada",
         "account_deletion_cancelled": "Exclusão de conta cancelada",
         "account_purged": "Conta apagada de vez"
@@ -3089,7 +3135,7 @@
         "freed_bytes": "Bytes liberados",
         "purge_days": "Dias até a limpeza",
         "sequence": "Sequência do catálogo",
-        "private_spaces": "Espaços privados apagados",
+        "private_spaces": "Espaços pessoais apagados",
         "conversations": "Conversas apagadas",
         "access_grants": "Tokens de acesso apagados",
         "cli_accounts": "Contas de CLI removidas",
@@ -3173,9 +3219,9 @@
       "title": "Excluir sua conta",
       "intro": "Excluir sua conta a desativa na hora e desconecta você de tudo. Ela é mantida por {days} dias, e um operador do servidor pode cancelar a exclusão até lá; depois disso é apagada de vez.",
       "removed": "O que é apagado:",
-      "removedPrivate": "Seu espaço privado em cada workspace: documentos e arquivos, quadros e apps com seus registros e fotos.",
+      "removedPrivate": "Seu espaço pessoal em cada workspace: documentos e arquivos, quadros e apps com seus registros e fotos.",
       "removedConversations": "Suas conversas com o agente.",
-      "removedLogins": "Seus logins de CLI, tokens de acesso, sessões, assinaturas de notificação push, preferências de notificação, login em duas etapas e identidades de login único.",
+      "removedLogins": "Seus logins de CLI, tokens de acesso, sessões, assinaturas de notificação push, preferências de notificação, autenticação em dois fatores e identidades de login único.",
       "kept": "O que você fez para outras pessoas permanece: cartões, comentários, documentos e registros de apps em espaços compartilhados, e o registro de auditoria. Eles aparecem como “Usuário excluído”, e seu nome e e-mail são retirados do histórico.",
       "cancel": "Até o fim do prazo de carência, um operador do servidor pode cancelar a exclusão.",
       "blocked": "Você ainda não pode excluir sua conta:",
@@ -3188,10 +3234,10 @@
       "confirmIntro": "Digite sua senha para excluir sua conta. Você é desconectado na hora.",
       "confirmIntroFresh": "Você entrou agora há pouco, o que confirma que é você. Excluir a conta desconecta você na hora.",
       "password": "Sua senha",
-      "code": "Código de duas etapas ou código de recuperação",
+      "code": "Código de dois fatores ou código de recuperação",
       "confirm": "Excluir minha conta",
       "deleting": "Excluindo…",
-      "summary": "Exclua sua conta e o que é só seu: espaço privado, conversas e acessos. O que você fez para outras pessoas permanece. Você pode baixar seus dados antes."
+      "summary": "Exclua sua conta e o que é só seu: espaço pessoal, conversas e acessos. O que você fez para outras pessoas permanece. Você pode baixar seus dados antes."
     },
     "groups": {
       "workspace": "Espaço de trabalho",
@@ -3214,7 +3260,7 @@
       "data": "Baixe o que você guarda neste espaço de trabalho.",
       "tokens": "Tokens para seus próprios agentes e scripts.",
       "profile": "O nome que as outras pessoas veem.",
-      "password": "Sua senha e o login em duas etapas.",
+      "password": "Sua senha e a autenticação em dois fatores.",
       "cliAccounts": "Entre nas suas contas de agentes de programação para usá-los nas conversas.",
       "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",
       "providers": "Os endpoints de modelos que as conversas podem usar.",
@@ -3486,11 +3532,11 @@
       "workspaces": "Espaços de trabalho",
       "removeQuestion": "Remover {name}?",
       "rejectQuestion": "Recusar {name}?",
-      "askAgain": "Para gerar um código, digite sua senha de novo e, se você usa, o código da segunda etapa.",
-      "askAgainWorkspaces": "Adicionar um espaço de trabalho muda o que este computador pode acessar, então digite sua senha de novo e, se você usa, o código da segunda etapa. Remover um espaço de trabalho não pede senha.",
+      "askAgain": "Para gerar um código, digite sua senha de novo e, se você usa, o código de dois fatores.",
+      "askAgainWorkspaces": "Adicionar um espaço de trabalho muda o que este computador pode acessar, então digite sua senha de novo e, se você usa, o código de dois fatores. Remover um espaço de trabalho não pede senha.",
       "password": "Sua senha",
-      "code": "Código da segunda etapa",
-      "codeHint": "Um código do seu aplicativo autenticador ou um código de recuperação. Deixe vazio se você não ativou o login em duas etapas.",
+      "code": "Código de dois fatores",
+      "codeHint": "Um código do seu aplicativo autenticador ou um código de recuperação. Deixe vazio se você não ativou a autenticação em dois fatores.",
       "makeCode": "Gerar código",
       "expired": "O código expirou antes de ser usado. Gere um novo.",
       "codeTitle": "Seu código de pareamento",
@@ -3596,12 +3642,12 @@
         "browser": "Navegador do agente",
         "paired_computers": "Computadores pareados",
         "browser_chromium": "Chromium do navegador do agente",
-        "kb_max_file_size": "Maior arquivo da base de conhecimento",
-        "kb_large_file_size": "Tamanho a partir do qual arquivos ficam fora do git",
-        "kb_max_repo_size": "Maior repositório da base de conhecimento",
+        "kb_max_file_size": "Maior arquivo da Biblioteca",
+        "kb_large_file_size": "Tamanho a partir do qual arquivos ficam sem histórico de versões",
+        "kb_max_repo_size": "Maior repositório da Biblioteca",
         "kb_max_unversioned_size": "Maior volume de arquivos sem versão por espaço",
         "storage_quota_workspace": "Cota de armazenamento por espaço de trabalho",
-        "storage_quota_user": "Cota de armazenamento por espaço privado",
+        "storage_quota_user": "Cota de armazenamento por espaço pessoal",
         "account_deletion_days": "Dias em que uma conta excluída é mantida",
         "search_vector_cache": "Cache de vetores da busca",
         "dictation_local": "Modelo local de ditado",
@@ -3617,6 +3663,8 @@
       "edit": "Editar",
       "editSetting": "Editar {name}",
       "save": "Salvar",
+      "nothingChanged": "Nada foi alterado ainda.",
+      "proofNeeded": "Confirme sua identidade para salvar.",
       "useDefault": "Usar o padrão",
       "clearSecret": "Remover",
       "changedElsewhere": "{name} foi alterado em outro lugar e agora é {value}. Nada foi salvo. Veja a prévia de novo e salve se ainda quiser este valor.",
@@ -3646,7 +3694,7 @@
         "hostOwned": "O host define esta chave, ou define os provedores, então a tela não pode mudá-la. Defina -disable-password-login no host."
       },
       "phraseLabel": "Frase de confirmação",
-      "phraseHint": "Isto permite que contas de provedores e integrações alcancem a rede privada deste servidor: endereços da rede do host, a própria máquina, endereços de link local e de metadados da nuvem. Digite exatamente: {phrase}",
+      "phraseHint": "Isso permite que contas de provedores e integrações acessem serviços privados, este servidor e endereços que podem expor credenciais da nuvem. Digite exatamente: {phrase}",
       "publicUrl": {
         "title": "Mudar o endereço público?",
         "body": "O endereço público está nos links dos e-mails que este servidor envia, e a entrada leva as pessoas de volta a ele. Um endereço errado quebra esses links. A mudança vale depois que o servidor reiniciar.",
@@ -3658,14 +3706,19 @@
         "overConfirm": "Diminuir e salvar",
         "overNote": "Nada é removido. O que já passa do novo valor continua, e uma gravação que aumente isso é recusada. As pessoas ainda podem apagar, mas as versões anteriores de um documento apagado continuam no histórico.",
         "over": {
-          "workspaces": "Espaços de trabalho acima da nova cota: {count} de {of}.",
-          "private_spaces": "Espaços privados acima da nova cota: {count} de {of}.",
-          "spaces": "Espaços acima do novo limite: {count} de {of}."
+          "workspaces": "{count} de {of} espaços de trabalho estão acima da nova cota.",
+          "private_spaces": "{count} de {of} espaços pessoais estão acima da nova cota.",
+          "spaces": "{count} de {of} espaços estão acima do novo limite."
         },
         "removeTitle": "Guardar os registros por menos tempo?",
+        "accountsTitle": "Apagar contas excluídas mais cedo?",
         "removeConfirm": "Encurtar e salvar",
-        "removalNote": "A próxima limpeza remove estes itens, e eles não voltam. Entra tudo o que for mais antigo que o novo valor no momento em que você salva; o que passar dele depois não entra.",
-        "accounts": "Contas que já esperam pela exclusão mantêm a data. O novo número vale para exclusões pedidas depois de salvar.",
+        "removalNote": "Não é possível recuperar esses itens. Esta limpeza abrange os itens que já ultrapassaram o novo prazo quando você salva.",
+        "cleanup": {
+          "audit_events": "A limpeza do histórico de auditoria ocorre a cada hora.",
+          "app_records": "A limpeza dos registros excluídos de apps ocorre a cada 10 minutos."
+        },
+        "accounts": "O novo prazo vale para contas excluídas a partir de agora. Contas que já aguardam exclusão mantêm sua data.",
         "removed": {
           "audit_events_one": "{count} evento de auditoria seria removido.",
           "audit_events_other": "{count} eventos de auditoria seriam removidos.",
@@ -3687,6 +3740,19 @@
         "off": "Ninguém"
       },
       "model": {
+        "name": {
+          "parakeet-v3": "Parakeet v3",
+          "whistle": "Whistle",
+          "supertonic": "Supertonic"
+        },
+        "description": {
+          "parakeet-v3": "{name} · 25 idiomas europeus, incluindo português",
+          "whistle": "{name} · 7 idiomas, sem português",
+          "supertonic": "{name} · 31 idiomas"
+        },
+        "retryButton": "Tentar baixar novamente",
+        "retryChanged": "O modelo selecionado ou o estado do download mudou. Feche e abra o editor para conferir.",
+        "failedNote": "O download de {name} falhou. Tente novamente.",
         "off": "Desligado",
         "optionSized": "{name} ({size}, {state})",
         "option": "{name} ({state})",
@@ -3704,23 +3770,24 @@
         "offNote": "Desligado faz o servidor parar de usar um modelo. Não remove nenhum arquivo e deixa em paz um download em andamento.",
         "unavailableReason": "Este servidor não consegue executar {name}."
       },
-      "egressHint": "public permite só endereços públicos da internet; any, ou uma lista com endereços privados, de link local ou de metadados, deixa as contas alcançarem a rede privada do host e pede que você digite uma frase. Restringir pede só a senha.",
+      "egressHint": "public permite apenas endereços públicos da internet. Outras opções podem permitir acesso a serviços privados, a este servidor ou a credenciais da nuvem. Ampliar o acesso exige uma frase de confirmação.",
       "gallery": {
         "hint": "Ao salvar, o servidor busca o catálogo neste endereço e confere a assinatura com a chave antes. Se não passar, nada é salvo.",
         "checking": "O servidor está buscando o catálogo e conferindo a assinatura. Pode levar alguns segundos.",
         "off": "Desligar a galeria"
       },
       "proxies": {
-        "title": "O endereço que o servidor leria para você",
+        "intro": "Liste apenas o proxy diante deste servidor, como Caddy ou nginx. Uma lista incorreta pode fazer os limites de entrada tratarem todos os visitantes como uma pessoa ou permitir que alguém falsifique seu endereço.",
+        "title": "O que o servidor veria para você",
         "address": "Com esta lista",
         "current": "Agora",
-        "peer": "Esta conexão vem de",
+        "peer": "Sua conexão chega de",
         "forwarded": {
-          "ignored": "Esta conexão não vem de um proxy da lista, então o cabeçalho encaminhado é ignorado e vale o endereço da própria conexão.",
-          "read": "Esta conexão vem de um proxy da lista, e o endereço foi lido do cabeçalho encaminhado.",
-          "unusable": "Esta conexão vem de um proxy da lista, mas o cabeçalho encaminhado não traz um endereço utilizável: todo visitante pareceria o proxy e os limites de login deixariam de funcionar. Não dá para salvar."
+          "ignored": "Sua conexão não chegou por um proxy da lista, então o servidor usa o endereço direto dela.",
+          "read": "Sua conexão chegou por um proxy da lista, então o servidor usa o endereço de visitante informado por ele.",
+          "unusable": "O proxy da lista não informou um endereço de visitante utilizável. Todos pareceriam o proxy e os limites de entrada deixariam de funcionar. Não é possível salvar esta lista."
         },
-        "check": "Conferir o endereço",
+        "check": "Prévia",
         "confirmDefault": "Usar o padrão depois desta conferência",
         "phraseHint": "Estes endereços são novos na lista, e o servidor acredita no que eles dizem sobre o endereço de um visitante. Digite exatamente: {phrase}"
       },
@@ -3852,9 +3919,16 @@
     "shortcuts": "Alt+Shift+setas movem a aba. Ctrl+Alt+seta para a esquerda ou direita (⌘+Alt no Mac) troca de painel."
   },
   "shell": {
+    "noWorkspaceCanCreate": "Você entrou como {email}, mas essa conta ainda não pertence a um espaço de trabalho. Crie um espaço, peça um convite a um administrador ou saia para usar outra conta.",
+    "signOut": "Sair",
+    "areaDescriptions": {
+      "settings": "Sua conta e suas preferências neste espaço de trabalho.",
+      "admin": "Pessoas, espaços compartilhados e recursos deste espaço de trabalho.",
+      "server": "Acesso, e-mail, limites, atualizações e backups do servidor."
+    },
     "sections": {
       "conversations": "Conversas",
-      "knowledge": "Base de conhecimento",
+      "knowledge": "Biblioteca",
       "boards": "Quadros",
       "apps": "Apps",
       "settings": "Configurações",
@@ -3863,7 +3937,7 @@
       "admin": "Admin do espaço de trabalho",
       "server": "Admin do servidor"
     },
-    "noWorkspace": "Você não é membro de nenhum espaço de trabalho. Peça um convite a um administrador.",
+    "noWorkspace": "Você entrou como {email}, mas essa conta ainda não pertence a um espaço de trabalho. Peça a um administrador que convide este endereço ou saia para usar outra conta.",
     "logOut": "Sair",
     "phoneBar": "Barra do app",
     "openMenu": "Abrir o menu",
@@ -3903,13 +3977,23 @@
     "close": "Fechar"
   },
   "knowledge": {
+    "folderDelete": {
+      "menu": "Excluir pasta…",
+      "title": "Excluir pasta",
+      "submit": "Excluir pasta",
+      "loading": "Verificando a pasta…",
+      "question": "Excluir {path} e seus {count} arquivos?",
+      "history": "As versões anteriores dos arquivos versionados ficam no histórico e podem ser restauradas individualmente. Elas continuam ocupando espaço.",
+      "unversioned": "Os dados de {count} arquivos sem versões podem ser apagados permanentemente e não podem ser restaurados pelo histórico.",
+      "effects": "Links publicados deixam de funcionar definitivamente, fixações são removidas e referências a esses caminhos deixam de apontar para estes arquivos."
+    },
     "share": {
       "memberRole": "{name} — {role}",
       "title": "Compartilhar",
       "copy": "Copiar link do documento",
       "link": "Link do documento",
       "copyFailed": "Não foi possível copiar o link. Selecione-o acima e copie manualmente.",
-      "private": "Este documento está no seu espaço privado. Somente você pode abrir este link.",
+      "private": "Este documento está em Meus arquivos. Somente você pode abrir este link.",
       "shared": "Pessoas com acesso a este espaço podem abrir o documento atual por este link. Editores podem fazer alterações; leitores podem ler. Copiar o link não concede acesso.",
       "members": "Membros do espaço",
       "manage": "Gerenciar acesso ao espaço",
@@ -3938,7 +4022,7 @@
     "new": "Novo",
     "upload": "Enviar arquivo",
     "noSpaces": "Você não tem espaços neste espaço de trabalho.",
-    "empty": "Ainda não há documentos neste espaço.",
+    "empty": "Ainda não há nada em {space}.",
     "documents": "Documentos",
     "sizeUnversioned": "{size} · sem versões",
     "notVersioned": "Sem versões: só a versão atual fica guardada.",
@@ -3967,7 +4051,7 @@
     "reload": "Recarregar",
     "spaces": {
       "label": "Espaço",
-      "private": "Privado"
+      "private": "Meus arquivos"
     },
     "newDoc": {
       "label": "Novo documento",
@@ -4009,7 +4093,7 @@
       "empty": "Este documento está vazio.",
       "download": "Baixar",
       "backToResults": "Voltar aos resultados",
-      "backToFiles": "Voltar aos arquivos",
+      "backToFiles": "Voltar a Meus arquivos",
       "separator": "/",
       "publish": "Publicar em um link…"
     },
@@ -4106,7 +4190,8 @@
       "noNewline": "Sem quebra de linha no fim do arquivo",
       "previousRemoved": "A versão anterior a esta foi removida do histórico, então não há com o que compará-la."
     },
-    "emptyHelp": "Escreva um novo documento ou envie um arquivo.",
+    "emptyHelp": "Escreva um documento ou envie um arquivo. O agente pode usar os arquivos aos quais tem acesso.",
+    "emptyHelpPrivate": "Escreva um documento ou envie um arquivo para sua Biblioteca. Seus envios pessoais ficam em Meus arquivos.",
     "pick": "Escolha um documento para lê-lo.",
     "errors": {
       "spaces": "Não foi possível carregar os espaços.",
@@ -4138,31 +4223,32 @@
     },
     "private": {
       "actions": "Ações para {name}",
-      "set": "Privado",
-      "clear": "Não privado",
-      "fromFolder": "Privado (a pasta é)",
-      "lock": "Privado: escondido dos agentes",
-      "lockInherited": "Privado pela pasta: escondido dos agentes",
-      "note": "Os agentes podem usar estes arquivos. Os privados ficam escondidos deles."
+      "set": "Ocultar dos agentes",
+      "clear": "Mostrar aos agentes novamente",
+      "fromFolder": "Oculto dos agentes pela pasta",
+      "lock": "Oculto dos agentes",
+      "lockInherited": "Oculto dos agentes pela pasta",
+      "sharedNote": "Os agentes podem usar os arquivos aos quais você tem acesso. Para ocultar um arquivo ou uma pasta dos agentes de todos os membros, escolha Ocultar dos agentes no menu do item. Quem tem acesso de leitura ao espaço ainda pode abrir esses arquivos e pastas. Um cadeado indica os itens ocultos.",
+      "note": "Os agentes podem usar os arquivos aos quais você tem acesso. Para ocultar um arquivo ou uma pasta dos agentes, escolha Ocultar dos agentes no menu do item. Um cadeado indica os itens ocultos."
     },
     "destination": {
       "space": "Espaço de destino",
-      "private": "Privado",
-      "team": "Equipe",
-      "privateScope": "Somente você pode acessar arquivos no seu espaço privado.",
-      "teamScope": "Membros deste espaço de equipe podem acessar seus arquivos."
+      "private": "Meus arquivos",
+      "team": "Espaços compartilhados",
+      "privateScope": "Só você pode acessar os arquivos em Meus arquivos.",
+      "teamScope": "Os membros deste espaço compartilhado podem acessar seus arquivos."
     },
     "copy": {
-      "title": "Copiar para espaço da equipe",
-      "noSpaces": "Não há espaços de equipe nos quais você possa escrever.",
-      "space": "Espaço da equipe",
-      "chooseSpace": "Escolha um espaço da equipe",
-      "confirm": "Uma cópia ficará visível em {space}. O original permanece no seu espaço privado e não será alterado.",
+      "title": "Copiar para espaço compartilhado",
+      "noSpaces": "Não há espaços compartilhados nos quais você possa escrever.",
+      "space": "Espaço compartilhado",
+      "chooseSpace": "Escolha um espaço compartilhado",
+      "confirm": "Uma cópia ficará visível em {space}. O original permanece em Meus arquivos e não será alterado.",
       "audience": "Os membros deste espaço podem ler a cópia; editores também podem alterá-la.",
       "folder": "Pasta",
       "root": "Nível principal",
       "name": "Nome do arquivo",
-      "submit": "Copiar para espaço da equipe",
+      "submit": "Copiar para espaço compartilhado",
       "exists": "{path} já existe. Escolha outro nome ou pasta."
     },
     "folderMove": {
@@ -4409,6 +4495,10 @@
     "saveBeforeDelete": "Salve ou descarte suas alterações antes de excluir."
   },
   "conversations": {
+    "askAgent": "Converse com o agente",
+    "agentSetup": "Se o agente ainda não estiver disponível, peça a um administrador do espaço para configurá-lo.",
+    "intro": "Peça ajuda com sua Biblioteca, seus quadros ou aplicativos. O agente trabalha com os acessos que você tem.",
+    "newConversation": "Nova conversa",
     "pane": {
       "collapse": "Ocultar a lista de conversas",
       "expand": "Mostrar a lista de conversas",
@@ -4449,7 +4539,6 @@
       "done": "Concluir"
     },
     "none": "Nenhuma conversa ainda.",
-    "noneHelp": "Comece uma em Nova, ou peça ao agente para criar um app.",
     "pick": "Escolha uma conversa ou comece uma nova.",
     "untitled": "Conversa de {date}",
     "conversation": "Conversa",
@@ -4557,7 +4646,7 @@
         "agent_private": "Este arquivo é privado, então os agentes não podem alterá-lo.",
         "save_failed": "Não foi possível salvar a alteração. Ela continua na pasta de trabalho e pode ser tentada de novo.",
         "quota_workspace": "Este workspace usou todo o seu armazenamento.",
-        "quota_user": "Seu espaço privado usou todo o seu armazenamento.",
+        "quota_user": "Seu espaço pessoal usou todo o seu armazenamento.",
         "quota_unavailable": "Não foi possível medir o armazenamento em uso agora.",
         "doc_conflict": "O mesmo arquivo foi alterado duas vezes de uma vez.",
         "doc_changed": "O arquivo mudou nesse meio tempo.",
@@ -4658,10 +4747,14 @@
       "hidden": "Nota · o agente não vê isto"
     },
     "attach": {
-      "label": "Anexar arquivos. O agente abre arquivos de texto e Markdown e o texto de arquivos do Word, Excel, PowerPoint e PDF; os outros ficam no seu espaço privado e o agente consegue listá-los.",
+      "label": "Anexar arquivos",
+      "fromDevice": "Enviar do dispositivo",
+      "fromFiles": "Anexar de Meus arquivos",
+      "searchFiles": "Buscar um arquivo pelo nome",
+      "noFiles": "Nenhum arquivo disponível para anexar",
       "ownerOnly": "Só o dono da conversa pode anexar arquivos.",
       "shared": "Não é possível anexar arquivos a uma conversa que outras pessoas podem ler.",
-      "unavailable": "Não foi possível acessar o seu espaço privado, então não dá para anexar arquivos. Recarregue e tente de novo.",
+      "unavailable": "Não foi possível acessar Meus arquivos, então não dá para anexar arquivos. Recarregue e tente de novo.",
       "tooMany": "Uma mensagem aceita no máximo {max} arquivos.",
       "nameTaken": "Não foi possível salvar {name}: já existem arquivos demais com esse nome hoje.",
       "listLabel": "Arquivos para anexar",
@@ -4762,7 +4855,7 @@
       "label": "O agente precisa de você no navegador",
       "login": "O agente precisa que você entre na conta",
       "captcha": "O agente precisa que você resolva um captcha",
-      "two_factor": "O agente precisa de um código de verificação em duas etapas",
+      "two_factor": "O agente precisa de um código de dois fatores",
       "other": "O agente precisa da sua ajuda no navegador",
       "done": "Pronto",
       "notNow": "Agora não",
@@ -4784,7 +4877,7 @@
       "label": "O navegador do agente roda em",
       "server": "Este servidor",
       "unknownComputer": "Um computador que não está mais disponível",
-      "askAgain": "Rodar o navegador em um computador muda o que o agente alcança, então digite sua senha de novo, e o código da segunda etapa se você usa um.",
+      "askAgain": "Rodar o navegador em um computador muda o que o agente alcança, então digite sua senha de novo, e o código de dois fatores se você usa um.",
       "confirm": "Usar este computador",
       "cancel": "Cancelar",
       "running": "Rodando em {name}",
@@ -4810,7 +4903,7 @@
       "computer": "{name}, sua conexão de casa",
       "unknownComputer": "Um computador que não está mais disponível",
       "hint": "O computador escolhido vê o host e a porta de cada site que o navegador abre, e uma porta que ele permita pode levar texto sem criptografia. Ele recusa endereços da rede local dele, a menos que você os permita nesse computador. O navegador é configurado para usá-lo; ele reinicia quando você muda isto.",
-      "askAgain": "Enviar o navegador por um computador muda de onde vem o tráfego dele, então digite sua senha de novo, e o código da segunda etapa se você usa um.",
+      "askAgain": "Enviar o navegador por um computador muda de onde vem o tráfego dele, então digite sua senha de novo, e o código de dois fatores se você usa um.",
       "confirm": "Usar este computador",
       "cancel": "Cancelar",
       "routed": "O navegador está configurado para se conectar por {name}, então os sites devem ver esse endereço de casa em vez do deste servidor.",
@@ -4826,13 +4919,19 @@
     }
   },
   "home": {
+    "startDismiss": "Entendi",
+    "welcomeIntro": "A página inicial reúne seu espaço de trabalho e os widgets dos seus aplicativos.",
+    "startTitle": "Comece pela Biblioteca",
+    "startHelp": "Na Biblioteca ficam Meus arquivos e os Espaços compartilhados aos quais você tem acesso. Quadros organizam tarefas e Aplicativos ajudam no trabalho.",
+    "startAgent": "Em Conversas, você pode pedir ajuda ao agente. Um administrador do espaço precisa configurá-lo antes do uso.",
+    "startAction": "Abrir Biblioteca",
     "startChat": "Iniciar uma conversa",
     "builtIns": "Adicionar ao Início",
     "shortcuts": "Atalhos do espaço de trabalho",
     "recentChats": "Conversas recentes",
     "builtInHelp": {
       "conversations": "Continue de onde parou.",
-      "knowledge": "Abra a base de conhecimento do seu espaço de trabalho.",
+      "knowledge": "Abra a Biblioteca do seu espaço de trabalho.",
       "boards": "Vá direto aos seus quadros de tarefas."
     },
     "widgets": "Widgets",
@@ -5615,7 +5714,7 @@
     "actions": {
       "goHome": "Início",
       "goConversations": "Conversas",
-      "goKnowledge": "Base de conhecimento",
+      "goKnowledge": "Biblioteca",
       "goBoards": "Quadros",
       "goApps": "Apps",
       "goInbox": "Caixa de entrada",
@@ -5635,7 +5734,7 @@
     "keywords": {
       "goHome": "início inicio começar",
       "goConversations": "conversas chat",
-      "goKnowledge": "conhecimento documentos arquivos",
+      "goKnowledge": "biblioteca conhecimento documentos arquivos espaços compartilhados",
       "goBoards": "quadros cartões",
       "goApps": "apps aplicativos",
       "goInbox": "caixa de entrada notificações",

@@ -2080,7 +2080,11 @@ never over an interrupted or stopped update.
    in the worker's image, the network Docker made).
 5. *After a success*, and only then, the updater's own older backups are pruned: the newest
    three by the time in their names (regular files with the updater's name only, never this
-   run's), and nothing else in that directory, nor the nightly backups.
+   run's), and nothing else in that directory, nor the nightly backups. It also tries to remove
+   older version tags it recorded from its own successful image pulls, keeping the running and
+   previous versions and their rollback images. Images from older updater versions, failed runs,
+   dry runs, changed tags, and images Docker refuses to remove can remain. It logs each removal;
+   it never prunes all unused images. No image cleanup runs on a blocked or failed update.
 
 **What operators see.** Server admin → Updates and backups shows the operators (the admins of the workspace the
 server's setup made, who run it; an admin of a workspace someone made later doesn't see it)

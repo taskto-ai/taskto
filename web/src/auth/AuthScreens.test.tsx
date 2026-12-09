@@ -134,7 +134,9 @@ test('the reason a sign-in failed shows in the language, and leaves the address'
   screen.getByRole('button', { name: 'Continuar com Google' })
 })
 
-const invite = () => <InviteScreen token="fake-invite-token" me={null} onDone={() => {}} onLogout={() => {}} />
+const invite = () => (
+  <InviteScreen token="fake-invite-token" me={null} onDone={() => {}} onContinue={() => {}} onLogout={() => {}} />
+)
 
 test('an invite offers the providers and comes back to the invite', async () => {
   window.history.replaceState(null, '', '/invite#fake-invite-token')
@@ -197,7 +199,7 @@ test('the invite screen too waits for the methods and retries', async () => {
   fakeFetch({
     'GET /api/login/methods': () => (answers++ === 0 ? { status: 500, body: {} } : { body: both }),
   })
-  render(<InviteScreen token="tok" me={null} onDone={() => {}} onLogout={() => {}} />)
+  render(<InviteScreen token="tok" me={null} onDone={() => {}} onContinue={() => {}} onLogout={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
   await screen.findByRole('button', { name: 'Continue with Google' })
 })
@@ -205,7 +207,7 @@ test('the invite screen too waits for the methods and retries', async () => {
 test('a reset link is not offered a form when password login is off', async () => {
   fakeFetch({ 'GET /api/login/methods': { body: ssoOnly } })
   render(<ResetPasswordScreen token="fake-reset-token" onDone={() => {}} />)
-  expect((await screen.findByRole('alert')).textContent).toContain('Password login is turned off')
+  expect((await screen.findByRole('alert')).textContent).toContain('Password sign-in is turned off')
   expect(screen.queryByLabelText('New password')).toBeNull()
 })
 
@@ -220,7 +222,7 @@ const owner = { user: { id: 1, email: 'owner@example.com', name: 'Owner' }, work
 function fillLogin() {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'owner@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 }
 
 test('a login that asks for a code is not logged in until the code is given', async () => {
@@ -236,19 +238,19 @@ test('a login that asks for a code is not logged in until the code is given', as
   render(<LoginScreen onDone={onDone} />)
   await screen.findByLabelText('Password')
   fillLogin()
-  await screen.findByRole('heading', { name: 'Two-factor login' })
+  await screen.findByRole('heading', { name: 'Two-factor sign-in' })
   expect(onDone).not.toHaveBeenCalled()
   expect(screen.queryByLabelText('Password')).toBeNull()
 
   const code = screen.getByLabelText('Code from your app, or a recovery code')
   fireEvent.change(code, { target: { value: '000000' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   expect(await fieldError(codeLabel)).toContain('code is wrong')
   expect(screen.queryByRole('alert')).toBeNull()
   expect(onDone).not.toHaveBeenCalled()
 
   fireEvent.change(code, { target: { value: '123456' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(owner))
   expect(calls.filter((c) => c.path === '/api/login/two-factor').map((c) => c.body)).toEqual([
     { challenge: 'fake-challenge', code: '000000' },
@@ -268,10 +270,10 @@ test('a login whose challenge ran out goes back to the password', async () => {
   fireEvent.change(await screen.findByLabelText('Code from your app, or a recovery code'), {
     target: { value: '123456' },
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
-  expect((await screen.findByRole('alert')).textContent).toContain('Log in again with your password')
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('Sign in again with your password')
   expect((screen.getByLabelText('Code from your app, or a recovery code') as HTMLInputElement).disabled).toBe(true)
-  fireEvent.click(screen.getByRole('button', { name: 'Log in again' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in again' }))
   await screen.findByLabelText('Password')
 })
 
@@ -290,7 +292,7 @@ test('a login without two-factor logs in as before', async () => {
 const challenged = { two_factor_required: true, challenge: 'fake-challenge', expires_at: 'x' }
 const codeLabel = 'Code from your app, or a recovery code'
 
-test('a reset link for an account with two-factor login asks for a code and is not logged in before it', async () => {
+test('a reset link for an account with two-factor sign-in asks for a code and is not logged in before it', async () => {
   const onDone = vi.fn()
   const assign = stubAssign()
   const calls = fakeFetch({
@@ -305,35 +307,54 @@ test('a reset link for an account with two-factor login asks for a code and is n
   fireEvent.change(await screen.findByLabelText('New password'), { target: { value: 'fake-new-password-123' } })
   fireEvent.change(screen.getByLabelText('New password again'), { target: { value: 'fake-new-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Set the password' }))
-  await screen.findByRole('heading', { name: 'Two-factor login' })
+  await screen.findByRole('heading', { name: 'Two-factor sign-in' })
   screen.getByText(/Your new password is set/)
   expect(onDone).not.toHaveBeenCalled()
   expect(screen.queryByLabelText('New password')).toBeNull()
 
   fireEvent.change(screen.getByLabelText(codeLabel), { target: { value: '000000' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   expect(await fieldError(codeLabel)).toContain('code is wrong')
   expect(screen.queryByRole('alert')).toBeNull()
   expect(onDone).not.toHaveBeenCalled()
   fireEvent.change(screen.getByLabelText(codeLabel), { target: { value: '123456' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(owner))
   expect(calls.filter((c) => c.path === '/api/login/two-factor').map((c) => c.body)).toEqual([
     { challenge: 'fake-challenge', code: '000000' },
     { challenge: 'fake-challenge', code: '123456' },
   ])
 
-  fireEvent.click(screen.getByRole('button', { name: 'Go to the login' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Go to sign-in' }))
   expect(assign).toHaveBeenCalledWith('/')
 })
 
 function fillInviteLogin() {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'owner@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
-  fireEvent.click(screen.getByRole('button', { name: /Log in/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Sign in/ }))
 }
 
-test('an invite taken with an account that has two-factor login asks for the code, then accepts', async () => {
+test('invitation sign-in clears the password while acceptance is pending', async () => {
+  const onDone = vi.fn()
+  const joined = { ...owner, workspaces: [{ id: 7 }] }
+  let answer: (v: { body: unknown }) => void = () => {}
+  fakeFetch({
+    'GET /api/login/methods': { body: { password: true, sso: [] } },
+    'POST /api/login': { body: owner },
+    'POST /api/invites/accept': () => new Promise((resolve) => (answer = resolve)),
+  })
+  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onContinue={() => {}} onLogout={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Already have an account? Sign in' }))
+  const password = screen.getByLabelText<HTMLInputElement>('Password')
+  fillInviteLogin()
+  await vi.waitFor(() => expect(password.value).toBe(''))
+  expect(onDone).not.toHaveBeenCalled()
+  answer({ body: joined })
+  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
+})
+
+test('an invite taken with an account that has two-factor sign-in asks for the code, then accepts', async () => {
   const joined = { ...owner, workspaces: [{ id: 7 }] }
   const onDone = vi.fn()
   const calls = fakeFetch({
@@ -345,18 +366,18 @@ test('an invite taken with an account that has two-factor login asks for the cod
     'POST /api/login': { body: challenged },
     'POST /api/login/two-factor': { body: owner },
   })
-  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onLogout={() => {}} />)
+  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onContinue={() => {}} onLogout={() => {}} />)
   fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Owner' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
-  await screen.findByRole('heading', { name: 'Log in to join' })
+  await screen.findByRole('heading', { name: 'Sign in to join' })
   fillInviteLogin()
-  await screen.findByRole('heading', { name: 'Two-factor login' })
+  await screen.findByRole('heading', { name: 'Two-factor sign-in' })
   expect(calls.filter((c) => c.path === '/api/invites/accept')).toHaveLength(1)
   expect(onDone).not.toHaveBeenCalled()
 
   fireEvent.change(screen.getByLabelText(codeLabel), { target: { value: '123456' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
   expect(calls.filter((c) => c.path === '/api/invites/accept').at(-1)?.body).toEqual({ token: 'fake-invite-token' })
 })
@@ -375,17 +396,17 @@ test('an invite whose acceptance fails after the code retries the acceptance onl
     'POST /api/login': { body: challenged },
     'POST /api/login/two-factor': { body: owner },
   })
-  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onLogout={() => {}} />)
+  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onContinue={() => {}} onLogout={() => {}} />)
   fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Owner' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
-  await screen.findByRole('heading', { name: 'Log in to join' })
+  await screen.findByRole('heading', { name: 'Sign in to join' })
   fillInviteLogin()
   fireEvent.change(await screen.findByLabelText(codeLabel), { target: { value: '123456' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   await screen.findByRole('alert')
   expect(onDone).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Join the workspace' }))
   await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
   expect(calls.filter((c) => c.path === '/api/login/two-factor')).toHaveLength(1)
 })
@@ -424,7 +445,7 @@ test('forgotten password: the address is asked for, and the answer never says wh
     body: { email: 'ana@example.com' },
   })
   expect(done).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Back to login' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Back to sign-in' }))
   await screen.findByLabelText('Password')
 })
 
@@ -554,7 +575,7 @@ test('a deletion answered while the forgot-password step is up is told when the 
   act(() => rememberDeletion('2026-12-08T10:00:00.000Z'))
   expect(screen.queryByText(NOTICE)).toBeNull()
   expect(peekDeletion()).toBe('2026-12-08T10:00:00.000Z')
-  fireEvent.click(screen.getByRole('button', { name: 'Back to login' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Back to sign-in' }))
   await screen.findByText(/will be erased for good on .*2026/)
   expect(peekDeletion()).toBeNull()
 })
@@ -568,7 +589,7 @@ test('a signed-in person is never told a deletion notice nobody saw', async () =
     'GET /api/login/methods': { body: { password: true, sso: [] } },
     'POST /api/invites/accept': { body: joined },
   })
-  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onLogout={() => {}} />)
+  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onContinue={() => {}} onLogout={() => {}} />)
   fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Owner' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
@@ -614,7 +635,7 @@ test('the button shows it is working while the login is sent, and a second press
   render(<LoginScreen onDone={onDone} />)
   await screen.findByLabelText('Password')
   fillLogin()
-  const button = screen.getByRole('button', { name: /^Log in/ })
+  const button = screen.getByRole('button', { name: /^Sign in/ })
   await vi.waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'))
   fireEvent.click(button)
   expect(calls.filter((c) => c.path === '/api/login')).toHaveLength(1)
@@ -634,7 +655,7 @@ test('a wrong code is said under the code field, which is marked invalid', async
   const code = (await screen.findByLabelText(codeLabel)) as HTMLInputElement
   expect(code.autocomplete).toBe('one-time-code')
   fireEvent.change(code, { target: { value: '000000' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   expect(await fieldError(codeLabel)).toContain('code is wrong')
   expect(screen.queryByRole('alert')).toBeNull()
 })
@@ -735,7 +756,7 @@ test('the server unreachable and no workspace are the frame’s own form: a disp
   expect(heading.getAttribute('data-size')).toBe('display')
   expect(document.querySelectorAll('h1')).toHaveLength(1)
   expect(document.querySelector('.ui-auth-card .ui-empty')).toBeNull()
-  expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
 })
 
 test('an invite for someone signed in names the account, joins with one button, and offers to log out', async () => {
@@ -743,9 +764,17 @@ test('an invite for someone signed in names the account, joins with one button, 
   const joined = { ...owner, workspaces: [{ id: 7 }] }
   const onDone = vi.fn()
   const calls = fakeFetch({ 'POST /api/invites/accept': { body: joined } })
-  render(<InviteScreen token="fake-invite-token" me={owner as never} onDone={onDone} onLogout={onLogout} />)
+  render(
+    <InviteScreen
+      token="fake-invite-token"
+      me={owner as never}
+      onDone={onDone}
+      onContinue={() => {}}
+      onLogout={onLogout}
+    />,
+  )
   screen.getByText('owner@example.com')
-  fireEvent.click(screen.getByRole('button', { name: 'Log out, to use another account' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out, to use another account' }))
   expect(onLogout).toHaveBeenCalledOnce()
   fireEvent.click(screen.getByRole('button', { name: 'Join the workspace' }))
   await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
@@ -763,7 +792,7 @@ test('a password shown on the invite’s new-account form is not shown on the lo
   fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
   expect((screen.getByLabelText('Password') as HTMLInputElement).type).toBe('text')
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
-  await screen.findByRole('heading', { name: 'Log in to join' })
+  await screen.findByRole('heading', { name: 'Sign in to join' })
   const password = screen.getByLabelText('Password') as HTMLInputElement
   expect(password.type).toBe('password')
   expect(password.value).toBe('')
@@ -780,7 +809,7 @@ test('back from the two-factor step, the password is empty and hidden', async ()
   await screen.findByLabelText('Password')
   fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
   fillLogin()
-  await screen.findByRole('heading', { name: 'Two-factor login' })
+  await screen.findByRole('heading', { name: 'Two-factor sign-in' })
   fireEvent.click(screen.getByRole('button', { name: 'Back to the password' }))
   const password = (await screen.findByLabelText('Password')) as HTMLInputElement
   expect(password.value).toBe('')
@@ -836,7 +865,7 @@ test('after a failed submit the focus goes to the field the error is about, or e
   await vi.waitFor(() => expect(alert.closest('[tabindex="-1"]')).toBe(document.activeElement))
 
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Password')))
 })
 
@@ -850,7 +879,7 @@ test('a challenge that ran out is said for the form, which takes the focus: the 
   await screen.findByLabelText('Password')
   fillLogin()
   fireEvent.change(await screen.findByLabelText(codeLabel), { target: { value: '123456' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   const alert = await screen.findByRole('alert')
   const code = screen.getByLabelText(codeLabel)
   expect(code.getAttribute('aria-invalid')).toBeNull()
@@ -1001,3 +1030,93 @@ test('the notice is waiting for the page to be seen from the commit that shows i
   render(<LoginScreen onDone={() => {}} />)
   expect(await seen).toBeNull()
 })
+
+for (const locale of [
+  {
+    tag: 'en',
+    choose: 'Already have an account? Sign in',
+    reverse: 'New here? Create an account',
+    name: 'Your name',
+    email: 'Email',
+    password: 'Password',
+    submit: 'Sign in and join',
+    join: 'Join the workspace',
+    logout: 'Sign out, to use another account',
+    mismatch: 'This invite is for another email address.',
+    expired: 'The invite is unknown, used or expired.',
+    alreadyMember: 'Already a member of this workspace.',
+    continue: 'Continue to TaskTo',
+  },
+  {
+    tag: 'pt-BR',
+    choose: 'Já tem uma conta? Entre',
+    reverse: 'Ainda não tem conta? Crie uma',
+    name: 'Seu nome',
+    email: 'E-mail',
+    password: 'Senha',
+    submit: 'Entrar e participar',
+    join: 'Entrar no espaço de trabalho',
+    logout: 'Sair, para usar outra conta',
+    mismatch: 'Este convite é para outro endereço de e-mail.',
+    expired: 'O convite é desconhecido, já foi usado ou expirou.',
+    alreadyMember: 'Já é membro deste espaço de trabalho.',
+    continue: 'Continuar para o TaskTo',
+  },
+] as const) {
+  const notJoined = {
+    mismatch: { status: 403, body: { code: 'invite_other_email' } },
+    expired: { status: 404, body: { code: 'invite_invalid' } },
+    alreadyMember: { status: 409, body: { code: 'already_member' } },
+  }
+  for (const outcome of ['joined', 'mismatch', 'expired', 'alreadyMember'] as const) {
+    test(`invitation sign-in: ${outcome} (${locale.tag})`, async () => {
+      await setPreferences({ user: locale.tag })
+      const joined = { ...owner, workspaces: [{ id: 7, name: 'Example workspace' }] }
+      const onDone = vi.fn()
+      const onContinue = vi.fn()
+      const onLogout = vi.fn()
+      const calls = fakeFetch({
+        'GET /api/login/methods': { body: { password: true, sso: [] } },
+        'POST /api/login': { body: owner },
+        'POST /api/invites/accept': outcome === 'joined' ? { body: joined } : notJoined[outcome],
+      })
+      render(
+        <InviteScreen
+          token="fake-invite-token"
+          me={null}
+          onDone={onDone}
+          onContinue={onContinue}
+          onLogout={onLogout}
+        />,
+      )
+      fireEvent.click(await screen.findByRole('button', { name: locale.choose }))
+      fireEvent.click(screen.getByRole('button', { name: locale.reverse }))
+      expect(screen.getByLabelText(locale.name)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: locale.choose }))
+      fireEvent.change(screen.getByLabelText(locale.email), { target: { value: 'owner@example.com' } })
+      fireEvent.change(screen.getByLabelText(locale.password), { target: { value: 'fake-password-123' } })
+      fireEvent.click(screen.getByRole('button', { name: locale.submit }))
+      if (outcome === 'joined') {
+        await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
+      } else {
+        expect((await screen.findByRole('alert')).textContent).toContain(locale[outcome])
+        expect(onDone).not.toHaveBeenCalled()
+        screen.getByText('owner@example.com')
+        if (outcome === 'mismatch') {
+          expect(screen.queryByRole('button', { name: locale.continue })).toBeNull()
+          fireEvent.click(screen.getByRole('button', { name: locale.logout }))
+          expect(onLogout).toHaveBeenCalledWith(owner)
+        } else {
+          expect(screen.queryByRole('button', { name: locale.join })).toBeNull()
+          fireEvent.click(screen.getByRole('button', { name: locale.continue }))
+          expect(onContinue).toHaveBeenCalledWith(owner)
+          expect(onLogout).not.toHaveBeenCalled()
+        }
+      }
+      expect(calls.filter((c) => c.path === '/api/invites/accept').map((c) => c.body)).toEqual([
+        { token: 'fake-invite-token' },
+      ])
+      expect(calls.map((c) => c.path)).toEqual(['/api/login/methods', '/api/login', '/api/invites/accept'])
+    })
+  }
+}

@@ -18,15 +18,19 @@
   "files": {
     "modified": "Modified {date}",
     "library": "Library",
+    "description": "Browse documents and shared spaces.",
     "personal": "Personal",
-    "teamSpaces": "Team spaces",
+    "teamSpaces": "Shared spaces",
     "connectedSources": "Connected sources",
-    "noTeamSpaces": "No team spaces available.",
+    "noTeamSpaces": "No shared spaces available.",
     "noSources": "No connected sources available.",
     "sourceUnavailable": "This source is no longer available.",
     "mine": {
       "title": "My files",
-      "none": "You have no private space in this workspace, so there is nowhere to keep your files.",
+      "chatUploads": "Chat uploads",
+      "access": "Attach a file to give that conversation access. Locked files can’t be attached.",
+      "moveHere": "Move to My files",
+      "none": "You have no personal space in this workspace, so there is nowhere to keep your files.",
       "upload": "Upload",
       "newDocument": "New document",
       "newFolder": "New folder",
@@ -37,7 +41,7 @@
       "uploading_other": "Uploading {count} files…",
       "uploadFailed": "Some files weren’t uploaded",
       "empty": "Nothing here yet",
-      "emptyHelp": "Upload files or drop them here. Your agents can read and change what you keep in your files.",
+      "emptyHelp": "Upload files or drop them here.",
       "items_one": "{count} item",
       "items_other": "{count} items",
       "actions": "Actions for {name}",
@@ -100,7 +104,7 @@
       "off": "The app gallery is not configured. Choose a template above or describe an app to the agent.",
       "unavailable": "The app gallery could not be loaded. Choose a template above or try again later."
     },
-    "intro": "Apps are small tools the agent builds for you, like an expense tracker or a checklist. Describe what you need or start from a template. Try the draft, then publish it. Apps in your private space are yours; move one to a shared space to share it with its members.",
+    "intro": "Apps are small tools the agent builds for you, like an expense tracker or a checklist. Describe what you need or start from a template. Try the draft, then publish it. Apps in your personal space are yours; move one to a shared space to share it with its members.",
     "noSpaces": "You have no spaces in this workspace.",
     "rows_one": "{count} record",
     "rows_other": "{count} records",
@@ -248,9 +252,9 @@
       "list": "The app’s effects",
       "result": {
         "card": "Card {id}: open the boards",
-        "document": "{path}: open the knowledge base",
+        "document": "{path}: open in the Library",
         "board": "Open the boards",
-        "documentRoute": "Open the knowledge base"
+        "documentRoute": "Open in the Library"
       },
       "preview": {
         "title": "Preview only: kept in this preview, not saved",
@@ -306,6 +310,24 @@
       "every": "{every}, {days}"
     },
     "roles": {
+      "review": "Review changes",
+      "reviewTitle": "Review access changes",
+      "reviewHelp": "These permissions reflect current access for members you can see. Publishing and record rules also affect what they can use. Access may change before you save.",
+      "noChanges": "No effective access changes for current members.",
+      "back": "Back to roles",
+      "impact": "{capability}: {before} → {after}",
+      "cap_view": "See the app",
+      "cap_design": "Edit the app",
+      "cap_publish": "Publish or take offline",
+      "cap_submit": "Add records",
+      "cap_manage_roles": "Manage roles",
+      "cap_read_records": "Read records",
+      "cap_modify_records": "Change records",
+      "value_yes": "allowed",
+      "value_no": "not allowed",
+      "value_none": "none",
+      "value_own": "own",
+      "value_all": "all",
       "open": "Roles",
       "openNamed": "Roles of {name}",
       "saved": "Saved.",
@@ -372,6 +394,8 @@
       "count_other": "{count} photos"
     },
     "releases": {
+      "noteLabel": "What changed? (optional)",
+      "noteHint": "Add a short note to help identify this version later.",
       "open": "Published versions and roll back",
       "openNamed": "Published versions of {name}",
       "title": "Published versions",
@@ -416,13 +440,13 @@
       "placeholder": "For example: a tracker for my gym sessions, with the date, the exercise and how it went",
       "changePlaceholder": "For example: add a notes field and a button to mark an item as done",
       "where": "Where should it live?",
-      "wherePrivate": "In my private space",
+      "wherePrivate": "In my personal space",
       "whereShared": "In a shared space",
       "sharedSpace": "Shared space",
       "privateNote": "Only you can see and use it. You can share it later by moving it to a shared space.",
       "sharedNote": "Everyone who can open that space may use it once it is published, and only someone with the publisher role in the app can publish it.",
-      "noSharedSpaces": "You can’t change any shared space, so the app can only go in your private space.",
-      "noSharedSpaceAtAll": "It goes in your private space.",
+      "noSharedSpaces": "You can’t change any shared space, so the app can only go in your personal space.",
+      "noSharedSpaceAtAll": "It goes in your personal space.",
       "inThisConversation": "The agent will build in this conversation.",
       "backToConversation": "Back to the conversation",
       "start": "Start building",
@@ -440,14 +464,14 @@
         "empty": "Nothing to preview yet. Describe the app in Build: the agent’s draft shows here, with sample data."
       },
       "prompt": {
-        "private": "my private space (space id {id})",
+        "private": "my personal space (space id {id})",
         "shared": "the shared space “{space}” (space id {id})",
         "build": "Build me an app: {description}\n\nSave it in {where}, as a draft with a few rows of sample data so I can try it. Don’t publish it: I will try the draft and publish it myself. When it is saved, tell me in plain words what the app can read and change, and anything it needs that I should know about.",
         "edit": "Change my app “{name}” (app id {app}, in space id {space}): {description}\n\nChange its draft only. The published release must keep working as it is until I publish the draft. Tell me what you changed and anything new it needs."
       },
       "audience": {
         "title": "Who can use it",
-        "private": "Only you: it is in your private space.",
+        "private": "Only you: it is in your personal space.",
         "space": "Everyone who can open {space}: its editors can add and change records, and its viewers can only look.",
         "restricted": "Only people who have a role in this app. Its builders set the roles.",
         "person": "{name}: {roles}"
@@ -737,8 +761,8 @@
       },
       "forPrivate": "For personal use",
       "forShared": "For a team",
-      "betterPrivate": "This template is made for your private space; it works in a shared one too.",
-      "betterShared": "This template is made for a team in a shared space; in your private space only you will use it.",
+      "betterPrivate": "This template is made for your personal space; it works in a shared one too.",
+      "betterShared": "This template is made for a team in a shared space; in your personal space only you will use it.",
       "captures": "Can capture: {kinds}",
       "capture": {
         "attachment": "photos",
@@ -916,7 +940,9 @@
             "network_last_hour": "the network traffic received and sent over the last hour"
           }
         }
-      }
+      },
+      "groups": { "cpu": "CPU", "memory": "Memory", "disk": "Disk", "network": "Network" },
+      "readsKind": "Reads {what}. It can show:"
     },
     "integrations": {
       "title": "Outside services",
@@ -1010,13 +1036,13 @@
           "editable": "can be replaced once stored",
           "maxFiles_one": "up to {count} file",
           "maxFiles_other": "up to {count} files",
-          "maxBytes": "each up to {size}"
+          "maxBytes": "each up to {size} bytes"
         },
-        "limits": "Nothing else: no other field, no web address, no key. An admin connects the account and sets its limits.",
+        "limits": "It cannot do anything beyond what is listed. An admin connects the account and sets its limits.",
         "messages": {
           "intro": "Receives messages from the connected channel and adds each as a new record: {fields}.",
-          "fill": "{field} ← {source}",
-          "value": "{field} ← {value}",
+          "fill": "{field} gets {source}",
+          "value": "{field} gets {value}",
           "source": {
             "channel": "the channel",
             "from_address": "the sender's address",
@@ -1031,6 +1057,7 @@
           "cut_one": "Text in {field} longer than {count} character is cut.",
           "cut_other": "Text in {field} longer than {count} characters is cut.",
           "readers": "Messages are visible to people who may read all records of this app.",
+          "receiveWhen": "For event {event}, only when {rule}.",
           "replyIntro": "Replies the app may send:",
           "replyLimits": "Through a WhatsApp integration, replies go to the WhatsApp phone number or business-scoped user ID the message came from, and WhatsApp delivers them only within 24 hours of the customer’s last message. On an integration that also has a WhatsApp number, WhatsApp is the channel for any app whose channel field accepts text; to reply on Instagram too, the app’s channel field must be a choice that lists both channels, and the integration needs its own Instagram access token.",
           "replyInstagram": "Through a Meta integration with an Instagram account ID (an Instagram access token, or the access token itself when there is no WhatsApp number), a reply is a plain-text direct message of up to 1,000 bytes to the Instagram account the message came from. Instagram delivers it only inside its messaging window, usually 24 hours after the customer’s last message.",
@@ -1038,8 +1065,13 @@
           "replyChannelsChoice": "In the field {field}, the channels a reply can go out on are: {channels}.",
           "replyChannelsText": "The field {field} accepts any text, so on an integration that has both a WhatsApp number and an Instagram account a reply goes out only on WhatsApp. To reply on both, make it a choice that lists both channels.",
           "replyEmail": "Through an email mailbox, a reply is a plain-text email sent from the mailbox’s own address, only to the address the customer’s email came from, with no copy or blind copy and no attachments. Its subject is “Re:” and the customer’s subject, and it is threaded under their message when their message has a usable ID. It goes once, when the action runs. If the mail server never confirms it, it is not sent again by itself. The server then tries to keep a copy in the mailbox’s Sent folder; when that fails the reply was still sent.",
-          "replySent": "{reply} It then writes the time it was sent to {sent}."
-        }
+          "replySent": "{reply} It then writes the time it was sent to {sent}.",
+          "overview": "This app can receive messages and add them as records.",
+          "overviewReply": "It can also reply to the sender on the channel the message came from."
+        },
+        "details": "Show contract details",
+        "paymentOverview": "This app can ask for payment links using the amounts and currencies described in the contract.",
+        "paymentUpdates": "It can also update records when the payment service reports an event."
       },
       "adminsTold": "Admins have been told. They can review this request in Workspace admin."
     },
@@ -1056,21 +1088,21 @@
       "or": "or"
     },
     "twoFactor": {
-      "title": "Two-factor login",
-      "intro": "Your password was right. Enter the code from your authenticator app to finish logging in.",
-      "introReset": "Your new password is set. Enter the code from your authenticator app to finish logging in.",
+      "title": "Two-factor sign-in",
+      "intro": "Your password was right. Enter the code from your authenticator app to finish signing in.",
+      "introReset": "Your new password is set. Enter the code from your authenticator app to finish signing in.",
       "code": "Code from your app, or a recovery code",
-      "submit": "Log in",
+      "submit": "Sign in",
       "back": "Back to the password",
-      "toLogin": "Go to the login",
-      "again": "Log in again",
-      "lost": "Lost your phone? Use one of the recovery codes you saved. If you have none left, ask a workspace admin to clear your two-factor login."
+      "toLogin": "Go to sign-in",
+      "again": "Sign in again",
+      "lost": "Lost your phone? Use one of the recovery codes you saved. If you have none left, ask a workspace admin to clear your two-factor sign-in."
     },
     "login": {
       "sessionEnded": "Your session ended. Sign in again to continue. Your last change may not have been saved.",
       "forgot": "Forgot your password? Ask a workspace admin for a reset link.",
-      "title": "Log in",
-      "submit": "Log in",
+      "title": "Sign in",
+      "submit": "Sign in",
       "forgotByEmail": "Forgot your password?"
     },
     "forgot": {
@@ -1080,12 +1112,12 @@
       "sentTitle": "Check your email",
       "sent": "If an account has {email}, a link to choose a new password is on its way.",
       "sentHelp": "The link works once and expires. If nothing arrives in a few minutes, look in the spam folder, or ask a workspace admin for a reset link.",
-      "back": "Back to login"
+      "back": "Back to sign-in"
     },
     "reset": {
       "title": "Set a new password",
       "incomplete": "This reset link is incomplete: open the whole link you were sent.",
-      "off": "Password login is turned off on this server, so a reset link can't be used. Sign in with a provider instead.",
+      "off": "Password sign-in is turned off on this server, so a reset link can't be used. Sign in with a provider instead.",
       "intro": "Choose a new password for your account. Anywhere else you are signed in is signed out.",
       "password": "New password",
       "hint": "At least 12 characters.",
@@ -1113,14 +1145,17 @@
     "invite": {
       "title": "Join a workspace",
       "incomplete": "This invite link is incomplete: open the whole link you were sent.",
-      "loggedInAs": "You're logged in as {email}. The invite works for the address it was sent to.",
+      "loggedInAs": "You're signed in as {email}. The invite works for the address it was sent to.",
       "join": "Join the workspace",
-      "logOut": "Log out, to use another account",
+      "continue": "Continue to TaskTo",
+      "logOut": "Sign out, to use another account",
       "ssoIntro": "You were invited. Sign in with your provider, using the address the invite was sent to.",
-      "loginTitle": "Log in to join",
-      "loginIntro": "Log in to the account of the address the invite was sent to.",
-      "loginSubmit": "Log in and join",
+      "loginTitle": "Sign in to join",
+      "loginIntro": "Sign in to the account of the address the invite was sent to.",
+      "loginSubmit": "Sign in and join",
       "newIntro": "You were invited. Create your account: your email is the address the invite was sent to.",
+      "toLogin": "Already have an account? Sign in",
+      "toNew": "New here? Create an account",
       "create": "Create the account"
     },
     "accountDeleted": "Your account was deleted. It is switched off now and will be erased for good on {date}; an operator of this server can cancel that until then."
@@ -1239,6 +1274,8 @@
     "addLabel": "Add label",
     "removeLabel": "Remove the label {label}",
     "filters": "Filter the cards",
+    "filterButton": "Filter",
+    "columnNavigation": "Board columns",
     "filterLabel": "Label",
     "allLabels": "All labels",
     "overdueOnly": "Overdue only",
@@ -1294,9 +1331,9 @@
     "not_found": "Not found.",
     "cross_origin": "The request was refused: it didn't come from this site.",
     "content_type": "The server refused the request's format.",
-    "not_logged_in": "Log in first.",
+    "not_logged_in": "Sign in first.",
     "admin_only": "Only a workspace admin can do this.",
-    "token_refused": "Access tokens can't be used here: this needs a login in the browser.",
+    "token_refused": "Access tokens can't be used here: this needs a browser sign-in.",
     "token_invalid": "The access token is unknown, revoked or expired.",
     "workspace_not_found": "Workspace not found.",
     "setup_done": "The server is already set up.",
@@ -1325,19 +1362,19 @@
     "password_too_long": "The password can have at most {max} bytes.",
     "credentials_required": "Enter your email and password.",
     "wrong_credentials": "Wrong email or password.",
-    "too_many_logins": "Too many login attempts: try again later.",
+    "too_many_logins": "Too many sign-in attempts: try again later.",
     "last_admin": "A workspace needs at least one admin.",
     "already_member": "Already a member of this workspace.",
     "member_not_found": "Member not found.",
     "invite_not_found": "Invite not found.",
     "invite_invalid": "The invite is unknown, used or expired.",
     "invite_other_email": "This invite is for another email address.",
-    "invite_account_exists": "An account with this email exists: log in, then accept the invite.",
+    "invite_account_exists": "An account with this email exists: sign in, then accept the invite.",
     "locale_invalid": "That isn't a language taskto.ai knows.",
     "time_zone_invalid": "That isn't a time zone taskto.ai knows. Use a name such as Europe/Lisbon.",
     "token_not_found": "Token not found.",
     "session_not_found": "Session not found: it may have been signed out already.",
-    "session_current": "That is the session you are using: log out instead.",
+    "session_current": "That is the session you are using: sign out instead.",
     "token_expiry_invalid": "The expiry must be a time in the future.",
     "too_many_tokens": "You can have at most {max} access tokens in a workspace: revoke one first.",
     "skill_not_found": "Skill not found.",
@@ -1395,13 +1432,13 @@
     "reset_elsewhere": "This member also belongs to a workspace you don't administer, so only someone who administers all of their workspaces can make them a reset link.",
     "wrong_two_factor_code": "That code is wrong, or it was already used. Wait for the next code in your app, or use a recovery code.",
     "too_many_two_factor_codes": "Too many wrong codes: try again later.",
-    "two_factor_challenge_invalid": "This login ran out of time or was used up. Log in again with your password.",
-    "two_factor_already_on": "Two-factor login is already on.",
-    "two_factor_not_on": "Two-factor login isn't on.",
-    "two_factor_not_started": "Two-factor login wasn't started: turn it on again to get a new secret.",
-    "two_factor_no_password": "This account has no password, so it has no password login to protect with a second step.",
-    "two_factor_clear_own": "To turn off your own two-factor login, use Settings → Password, with your password and a code.",
-    "two_factor_clear_elsewhere": "This member also belongs to a workspace you don't administer, so only someone who administers all of their workspaces can clear their two-factor login.",
+    "two_factor_challenge_invalid": "This sign-in ran out of time or was used up. Sign in again with your password.",
+    "two_factor_already_on": "Two-factor sign-in is already on.",
+    "two_factor_not_on": "Two-factor sign-in isn't on.",
+    "two_factor_not_started": "Two-factor sign-in wasn't started: turn it on again to get a new secret.",
+    "two_factor_no_password": "This account has no password, so it has no password sign-in to protect with a second step.",
+    "two_factor_clear_own": "To turn off your own two-factor sign-in, use Settings → Password, with your password and a code.",
+    "two_factor_clear_elsewhere": "This member also belongs to a workspace you don't administer, so only someone who administers all of their workspaces can clear their two-factor sign-in.",
     "password_login_disabled": "Passwords are turned off on this server: continue with your sign-in provider.",
     "sso_unknown_provider": "That sign-in provider isn't set up on this server.",
     "sso_failed": "Signing in with your provider didn't work. Try again, and tell whoever runs this server if it keeps failing.",
@@ -1463,9 +1500,9 @@
     "doc_move_kind": "{path} can't change between a Markdown document and an unversioned file.",
     "doc_delete_folder": "{path} is a folder: delete the documents in it instead.",
     "file_too_large": "{path} is too large: the limit is {max} bytes.",
-    "knowledge_full": "This space's knowledge base is full.",
+    "knowledge_full": "This space's Library is full.",
     "quota_workspace": "This workspace has used its storage ({max_mib} MiB). Free some space or ask an admin.",
-    "quota_user": "Your private space has used its storage ({max_mib} MiB). Free some space or ask an admin.",
+    "quota_user": "Your personal space has used its storage ({max_mib} MiB). Free some space or ask an admin.",
     "quota_unavailable": "The storage in use couldn't be measured just now. Try again in a moment.",
     "doc_not_kept": "Only the current version of an unversioned file is kept.",
     "search_query_required": "Type something to search for.",
@@ -1484,7 +1521,7 @@
     "conversation_queued": "Messages are waiting in this conversation: send your next message and they are answered first, each with its own reply, then yours.",
     "conversation_rate_limited": "You are sending messages to this conversation too fast. Try again in a few minutes.",
     "conversation_private_attachments": "This conversation contains attached private transcripts or files and cannot be shared.",
-    "conversation_file_invalid": "An attached file is not one of your files in attachments, or a message takes more than {max} files.",
+    "conversation_file_invalid": "An attachment has changed or is unavailable, or the message has more than {max} files. Remove unavailable files and select any updated files again.",
     "conversation_files_shared": "Files can't be attached to a conversation that other people can read.",
     "conversation_shared_cli": "A Claude Code, Codex or Grok conversation can't be shared for others to post in: its turns run with the owner's own login. Choose another model first.",
     "conversation_shared_tools": "Tools are off in a conversation that others can post in.",
@@ -1982,11 +2019,11 @@
       }
     },
     "twoFactor": {
-      "title": "Two-factor login",
-      "intro": "After your password, log in with a six-digit code from an authenticator app on your phone. Signing in with a provider doesn't ask for it: the provider decides that.",
-      "off": "Two-factor login is off.",
+      "title": "Two-factor sign-in",
+      "intro": "After your password, sign in with a six-digit code from an authenticator app on your phone. Signing in with a provider doesn't ask for it: the provider decides that.",
+      "off": "Two-factor sign-in is off.",
       "password": "Your password",
-      "turnOn": "Turn on two-factor login",
+      "turnOn": "Turn on two-factor sign-in",
       "step1": "Scan this code with your authenticator app (Aegis, 1Password, Google Authenticator or any other).",
       "orType": "Or type this secret into the app:",
       "secret": "Secret for the authenticator app",
@@ -2000,7 +2037,7 @@
       "codesHelp": "Keep them somewhere safe, like a password manager. Each works once in place of an app code. If you leave, these codes cannot be shown again; you can make new ones with your password and an authenticator code.",
       "codesName": "the recovery codes",
       "codesSaved": "I saved them",
-      "on": "Two-factor login is on.",
+      "on": "Two-factor sign-in is on.",
       "left_one": "{count} recovery code left.",
       "left_other": "{count} recovery codes left.",
       "changeHelp": "To make new recovery codes or turn it off, enter your password and a code from the app (or a recovery code).",
@@ -2010,7 +2047,7 @@
       "turnOffConfirm": "Yes, turn off",
       "onBadge": "On",
       "offBadge": "Off",
-      "turnOffQuestion": "Turn off two-factor login?",
+      "turnOffQuestion": "Turn off two-factor sign-in?",
       "download": "Download as a text file",
       "downloadName": "recovery-codes.txt",
       "stored": "I have stored these codes",
@@ -2019,18 +2056,18 @@
       "leaveConfirm": "Leave",
       "newCodesQuestion": "Make new recovery codes?",
       "newCodesBody": "Your existing recovery codes will stop working. Make sure you can store the new ones.",
-      "turnOffBody": "Your account will be protected by your password only. Your recovery codes will stop working. You can turn two-factor login on again at any time."
+      "turnOffBody": "Your account will be protected by your password only. Your recovery codes will stop working. You can turn two-factor sign-in on again at any time."
     },
     "members": {
       "clearTwoFactor": "Clear two-factor",
-      "clearTwoFactorQuestion": "Clear two-factor login for {name}? They are signed out, and log in with their password alone until they turn it on again.",
+      "clearTwoFactorQuestion": "Clear two-factor sign-in for {name}? They are signed out, and sign in with their password alone until they turn it on again.",
       "clearTwoFactorConfirm": "Yes, clear it",
       "resetLink": "Reset link",
       "resetLinkFor": "Password reset link for {name}",
       "resetNotice": "Send this link to <strong>{name}</strong> ({email}) so they can set a new password. It is shown only now, works once, and expires {when}. Using it signs them out everywhere. Anyone with the link can take over the account, so send it only to them.",
       "resetLinkField": "Password reset link",
       "resetLinkName": "the password reset link",
-      "help": "Removing someone ends their access to the workspace and its shared spaces at their next request. Their private space is kept, closed to everyone. Disabling someone signs them out everywhere and stops their logins, tokens and agents without removing anything: enable them to give it all back; like a reset link, it needs you to administer all of their workspaces. Another admin can change your own role. A reset link lets a member who lost their password set a new one; you can make one for a member whose every workspace you administer.",
+      "help": "Removing someone ends their access to the workspace and its shared spaces at their next request. Their personal space is kept, closed to everyone. Disabling someone signs them out everywhere and stops their sign-ins, tokens and agents without removing anything: enable them to give it all back; like a reset link, it needs you to administer all of their workspaces. Another admin can change your own role. A reset link lets a member who lost their password set a new one; you can make one for a member whose every workspace you administer.",
       "title": "Members",
       "roleOf": "Role of {name}",
       "role": "Role",
@@ -2043,7 +2080,7 @@
       "removeConfirm": "Yes, remove",
       "disabled": "Disabled",
       "disable": "Disable",
-      "disableQuestion": "Disable {name}? They are signed out everywhere and can't log in or use their access tokens or agents until you enable them again. Nothing they own is removed.",
+      "disableQuestion": "Disable {name}? They are signed out everywhere and can't sign in or use their access tokens or agents until you enable them again. Nothing they own is removed.",
       "disableConfirm": "Yes, disable",
       "enable": "Enable",
       "invites": "Invites",
@@ -2100,18 +2137,18 @@
     "data": {
       "title": "Export your data",
       "intro": "Download a zip of your own data in this workspace. It is made as it is sent, so large files don't have to fit in memory anywhere.",
-      "documents": "The documents and files of your private space, as they are now (not their older versions).",
+      "documents": "The documents and files of your personal space, as they are now (not their older versions).",
       "boards": "Your personal board's cards, archived ones too, with their comments, as JSON and as Markdown.",
       "conversations": "Your conversations with the agent in this workspace, with their history, as JSON.",
-      "apps": "The records of your private space's apps, as JSON (photos are listed, not included).",
-      "scope": "What goes in is decided by where it is and who owns it as of now. Everything in your private space comes with you, including a document or an app moved there from a shared space, and the records in that app, teammates' too. Your own conversations come with you whole, and can hold text of shared documents the agent read for you.",
+      "apps": "The records of your personal space's apps, as JSON (photos are listed, not included).",
+      "scope": "What goes in is decided by where it is and who owns it as of now. Everything in your personal space comes with you, including a document or an app moved there from a shared space, and the records in that app, teammates' too. Your own conversations come with you whole, and can hold text of shared documents the agent read for you.",
       "never": "Content that stays in a shared space is never in it, even where you can read it, and neither is anyone else's data. A manifest in the zip lists what it holds and anything it had to leave out.",
       "download": "Download my data",
       "limit": "You can export a few times an hour, one at a time. If the download fails, wait a little and try again.",
       "workspace": {
         "title": "Export the workspace",
         "intro": "Download a zip of this workspace's shared spaces: their documents, boards with cards and comments, and apps with their records, and the list of the workspace's members with their names, emails and roles.",
-        "scope": "Only the shared spaces you are a member of are in it, archived ones included and marked, because it never shows you more than the app does. To export another shared space, join it first: its members see that you did. Nobody's private space, no conversation and nothing from other workspaces is ever in it. A manifest in the zip lists what it holds and anything it had to leave out.",
+        "scope": "Only the shared spaces you are a member of are in it, archived ones included and marked, because it never shows you more than the app does. To export another shared space, join it first: its members see that you did. Nobody's personal space, no conversation and nothing from other workspaces is ever in it. A manifest in the zip lists what it holds and anything it had to leave out.",
         "download": "Download the workspace",
         "limit": "It counts toward the same few exports an hour as your own data, one at a time. Each one is recorded in the audit log."
       }
@@ -2165,7 +2202,7 @@
     },
     "sessions": {
       "title": "Active sessions",
-      "intro": "The browsers and devices logged in as you. Sign out any you don't recognise or no longer use; changing your password signs out all of them but this one.",
+      "intro": "The browsers and devices signed in as you. Sign out any you don't recognise or no longer use; changing your password signs out all of them but this one.",
       "yours": "Your sessions",
       "device": "{browser} on {os}",
       "unknown": "Unknown device",
@@ -2173,35 +2210,35 @@
       "created": "Signed in {date}",
       "lastSeen": "last used {when}",
       "revoke": "Sign out",
-      "revokeQuestion": "Sign out {name}? It has to log in again.",
+      "revokeQuestion": "Sign out {name}? It has to sign in again.",
       "revokeConfirm": "Yes, sign out",
       "revokeOthers": "Sign out all other sessions",
-      "revokeOthersQuestion": "Sign out every other session? Those browsers and devices have to log in again.",
+      "revokeOthersQuestion": "Sign out every other session? Those browsers and devices have to sign in again.",
       "revokeOthersConfirm": "Yes, sign out the others",
       "noOthers": "No other sessions."
     },
     "storage": {
       "title": "Storage",
-      "intro": "What the spaces of this workspace store: the knowledge base (documents with their history, and files kept out of git) and the photos of apps. The person who runs the server sets the limits.",
+      "intro": "What the spaces of this workspace store: the Library (documents with their history, and files kept without version history) and the photos of apps. The person who runs the server sets the limits.",
       "workspace": "The workspace",
       "usedOf": "{used} of {limit}",
       "total": "Total {used}",
       "usedNoLimit": "{used}, no limit",
-      "userQuota": "Each member's private space may store up to {limit}.",
-      "userNoQuota": "A member's private space has no limit.",
+      "userQuota": "Each member's personal space may store up to {limit}.",
+      "userNoQuota": "A member's personal space has no limit.",
       "spaces": "Spaces",
-      "privateOf": "{name}'s private space",
-      "privateYours": "Your private space",
+      "privateOf": "{name}'s personal space",
+      "privateYours": "Your personal space",
       "breakdown": "Documents {documents} · Files {files} · Photos {photos}",
-      "yoursIntro": "What your private space stores. The documents and photos you add count here.",
-      "noPrivate": "You have no private space in this workspace.",
+      "yoursIntro": "What your personal space stores. The documents and photos you add count here.",
+      "noPrivate": "You have no personal space in this workspace.",
       "workspaceQuota": "All the spaces of this workspace together may store up to {limit}.",
       "full": "Full",
       "nearlyFull": "Nearly full"
     },
     "tokens": {
       "title": "Access tokens",
-      "intro": "A token lets your own agents (Claude Code, Codex, any MCP client) and scripts act as you in this workspace, with your access and nothing more. It can't log in, change your account or make tokens. Make one per agent or machine, so you can revoke one alone.",
+      "intro": "A token lets your own agents (Claude Code, Codex, any MCP client) and scripts act as you in this workspace, with your access and nothing more. It can't sign in, change your account or make tokens. Make one per agent or machine, so you can revoke one alone.",
       "none": "No tokens yet.",
       "yours": "Your tokens",
       "created": "Created {date}",
@@ -2265,6 +2302,11 @@
           "late": "A night was missed: no backup has succeeded since one was due. Look at the error below, and at the backup host."
         },
         "running": "A backup has been running since {time}.",
+        "awaiting": "Last attempt started {time}. A result has not been reported yet.",
+        "noResult": "Last attempt started {time}. No result was reported.",
+        "reported": "Backup report: {time} ({age}).",
+        "reportUnknown": "The age of this backup report is unknown.",
+        "refresh": "Check backup status again",
         "lastSuccess": "Last successful backup",
         "never": "Never",
         "snapshot": "Snapshot",
@@ -2296,6 +2338,8 @@
           "reconnecting": "The server isn't answering (it restarts during an update). Trying again…",
           "gaveUp": "The host hasn't started the update. Check that its path unit is on (systemctl status taskto-update-request.path) and look at its journal (journalctl -u taskto-update-request).",
           "outcome": "The update you asked for: {result}.",
+          "lastOutcome": "Last requested update: {result}, {time}.",
+          "unknownDate": "date unknown",
           "hint": "Once that is dealt with, to install anyway run {command} on the host.",
           "unavailable": {
             "not_configured": "This server isn't set up to take an update request (it has no request directory). The install guide (docs/install.md, Update now) says how.",
@@ -2308,6 +2352,7 @@
         "noStatus": "The updater hasn't reported yet. It reports after each run, which is every night on the host; until it has run once there is nothing to show.",
         "health": {
           "ok": "Updates are working.",
+          "reported": "The updater has reported; no successful update check is recorded yet.",
           "hold": "Updates are on hold: no automatic run installs anything until the hold file is removed on the host.",
           "off": "Automatic updates are off on this server (the channel is off).",
           "stale": "The updater hasn't reported for days. Check its timer on the host (systemctl status taskto-update.timer).",
@@ -2384,6 +2429,7 @@
         },
         "badge": {
           "ok": "Working",
+          "reported": "Status reported",
           "hold": "On hold",
           "off": "Off",
           "stale": "Not reporting",
@@ -2399,14 +2445,14 @@
           "compare": "What changed",
           "needsPerson": "Needs a person",
           "manual": "It needs steps by hand, so neither the nightly run nor Update now installs it: read its notes, do what they say on the host, then run {command} there.",
-          "upToDate": "Up to date: nothing newer on this channel.",
+          "upToDate": "No update found at the last check, {time}.",
           "looked": "Last looked for updates"
         }
       },
       "keeps": {
         "title": "What this server keeps",
         "updates": "After a successful update, the bundled updater tries to remove older update backups. By default it keeps three on this server, including the one it just made. Failed updates can leave extra backups.",
-        "images": "Old Docker images stay until the host operator removes them. Nightly backups are separate."
+        "images": "After a successful update, the bundled updater keeps the running images and one rollback version, and tries to remove older images it recorded from successful updates. Other images can remain. Nightly backups are separate."
       }
     },
     "actions": {
@@ -2585,14 +2631,14 @@
       "checkOk": "The saved credentials are readable and the settings look right. The provider wasn't contacted, so the credentials haven't been verified with it.",
       "spaces": "Spaces",
       "spacesNamed": "Spaces of {name}",
-      "spacesHint": "Apps in the spaces you choose may use this account, once you approve them. Another person's private space can't be chosen.",
+      "spacesHint": "Apps in the spaces you choose may use this account, once you approve them. Another person's personal space can't be chosen.",
       "privateSpace": "{name} (private)",
       "archivedSpace": "{name} (archived)",
       "approvalSpace": "{name} (by an app's approval)",
       "approvalSpaceNote": "Allowed by an app's approval: it ends when the approval does, unless you keep it.",
       "keepSpace": "Keep {name} after the approval ends",
-      "otherSpaces_one": "And {count} private space of another member, which you can't see.",
-      "otherSpaces_other": "And {count} private spaces of other members, which you can't see.",
+      "otherSpaces_one": "And {count} personal space of another member, which you can't see.",
+      "otherSpaces_other": "And {count} personal spaces of other members, which you can't see.",
       "removeQuestion": "Remove {name}? Its credentials are deleted with it.",
       "modeConnected": "Connected",
       "checkRemoteOk": "Connected to the mailbox and opened the folder read-only.",
@@ -2851,7 +2897,7 @@
       "withdrawNote": "Stored data for search by meaning is deleted now.",
       "consent": "Turn on search by meaning…",
       "consentFor": "Turn on search by meaning for {name}",
-      "askPrivate": "Send your private space’s Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown are not sent. If an admin changes this service, sending stops until someone agrees again.",
+      "askPrivate": "Send your personal space’s Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown are not sent. If an admin changes this service, sending stops until someone agrees again.",
       "askShared": "Send the {name} space’s Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown are not sent. If an admin changes this service, sending stops until someone agrees again.",
       "yes": "Yes, send them there",
       "onBadge": "On",
@@ -2987,10 +3033,10 @@
         "sso_provider_removed": "Single sign-on provider removed",
         "managed_oauth_credential_set": "Google sign-in broker credential set",
         "managed_oauth_credential_cleared": "Google sign-in broker credential removed",
-        "two_factor_enabled": "Two-factor login turned on",
-        "two_factor_disabled": "Two-factor login turned off",
+        "two_factor_enabled": "Two-factor sign-in turned on",
+        "two_factor_disabled": "Two-factor sign-in turned off",
         "two_factor_recovery_codes_replaced": "Recovery codes replaced",
-        "two_factor_cleared": "Two-factor login cleared by an admin",
+        "two_factor_cleared": "Two-factor sign-in cleared by an admin",
         "account_deletion_requested": "Account deletion asked for",
         "account_deletion_cancelled": "Account deletion cancelled",
         "account_purged": "Account purged"
@@ -3043,7 +3089,7 @@
         "kind": "Kind",
         "language": "Language",
         "locale": "Language",
-        "logins_ended": "Logins ended",
+        "logins_ended": "Sign-ins ended",
         "members_changed": "Members changed",
         "members_signed_out": "Members signed out",
         "slot": "Account number",
@@ -3065,7 +3111,7 @@
         "freed_bytes": "Bytes freed",
         "purge_days": "Days until the purge",
         "sequence": "Catalog sequence",
-        "private_spaces": "Private spaces deleted",
+        "private_spaces": "Personal spaces deleted",
         "conversations": "Conversations deleted",
         "access_grants": "Access tokens deleted",
         "cli_accounts": "CLI accounts removed",
@@ -3149,9 +3195,9 @@
       "title": "Delete your account",
       "intro": "Deleting your account switches it off at once and signs you out everywhere. It is kept for {days} days, and a server operator can cancel the deletion until then; after that it is deleted for good.",
       "removed": "What is deleted:",
-      "removedPrivate": "Your private space in every workspace: documents and files, boards, and apps with their records and photos.",
+      "removedPrivate": "Your personal space in every workspace: documents and files, boards, and apps with their records and photos.",
       "removedConversations": "Your conversations with the agent.",
-      "removedLogins": "Your CLI logins, access tokens, sessions, push subscriptions, notification settings, two-factor login and single sign-on identities.",
+      "removedLogins": "Your CLI logins, access tokens, sessions, push subscriptions, notification settings, two-factor sign-in and single sign-on identities.",
       "kept": "What you made for others stays: cards, comments, documents and app records in shared spaces, and the audit log. They are shown as “Deleted user”, and your name and email are taken out of their history.",
       "cancel": "Until the grace period ends, a server operator can cancel the deletion.",
       "blocked": "You can’t delete your account yet:",
@@ -3167,7 +3213,7 @@
       "code": "Two-factor code or recovery code",
       "confirm": "Delete my account",
       "deleting": "Deleting…",
-      "summary": "Delete your account and what you own alone: your private space, conversations and logins. What you made for others stays. You can download your data first."
+      "summary": "Delete your account and what you own alone: your personal space, conversations and logins. What you made for others stays. You can download your data first."
     },
     "groups": {
       "workspace": "Workspace",
@@ -3190,7 +3236,7 @@
       "data": "Download what you keep in this workspace.",
       "tokens": "Tokens for your own agents and scripts.",
       "profile": "The name other people see.",
-      "password": "Your password and two-factor login.",
+      "password": "Your password and two-factor sign-in.",
       "cliAccounts": "Sign in to coding agents for your conversations.",
       "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
       "providers": "The model endpoints conversations can use.",
@@ -3461,11 +3507,11 @@
       "workspaces": "Workspaces",
       "removeQuestion": "Remove {name}?",
       "rejectQuestion": "Reject {name}?",
-      "askAgain": "To make a code, enter your password again, and your second-step code if you use one.",
-      "askAgainWorkspaces": "Adding a workspace changes what this computer can reach, so enter your password again, and your second-step code if you use one. Removing a workspace needs no password.",
+      "askAgain": "To make a code, enter your password again, and your two-factor code if you use one.",
+      "askAgainWorkspaces": "Adding a workspace changes what this computer can reach, so enter your password again, and your two-factor code if you use one. Removing a workspace needs no password.",
       "password": "Your password",
       "code": "Second-step code",
-      "codeHint": "A code from your authenticator app or a recovery code. Leave it empty if you have not turned two-factor login on.",
+      "codeHint": "A code from your authenticator app or a recovery code. Leave it empty if you have not turned two-factor sign-in on.",
       "makeCode": "Make a code",
       "expired": "The code expired before it was used. Make a new one.",
       "codeTitle": "Your pairing code",
@@ -3537,7 +3583,7 @@
         "trusted_proxies": "Trusted proxies",
         "sso_providers": "Single sign-on providers file",
         "public_url": "Public address",
-        "disable_password_login": "Password login disabled",
+        "disable_password_login": "Password sign-in disabled",
         "workspace_creation": "Who may create a workspace",
         "provider_egress_workspace": "Where workspace provider accounts may connect",
         "provider_egress_personal": "Where personal provider accounts may connect",
@@ -3571,12 +3617,12 @@
         "browser": "Agent browser",
         "paired_computers": "Paired computers",
         "browser_chromium": "Chromium for the agent browser",
-        "kb_max_file_size": "Largest knowledge-base file",
-        "kb_large_file_size": "Size where files are kept out of git",
-        "kb_max_repo_size": "Largest knowledge-base repository",
+        "kb_max_file_size": "Largest Library file",
+        "kb_large_file_size": "Size where files are kept without version history",
+        "kb_max_repo_size": "Largest Library repository",
         "kb_max_unversioned_size": "Largest unversioned files per space",
         "storage_quota_workspace": "Storage quota per workspace",
-        "storage_quota_user": "Storage quota per private space",
+        "storage_quota_user": "Storage quota per personal space",
         "account_deletion_days": "Days a deleted account is kept",
         "search_vector_cache": "Search vector cache",
         "dictation_local": "Local dictation model",
@@ -3592,6 +3638,8 @@
       "edit": "Edit",
       "editSetting": "Edit {name}",
       "save": "Save",
+      "nothingChanged": "Nothing changed yet.",
+      "proofNeeded": "Confirm it is you to save.",
       "useDefault": "Use the default",
       "clearSecret": "Remove it",
       "changedElsewhere": "{name} was changed somewhere else and is now {value}. Nothing was saved. Look at the preview again and save if you still mean this value.",
@@ -3620,7 +3668,7 @@
         "hostOwned": "The host sets this switch, or names the providers, so the screen can't change it. Set -disable-password-login on the host."
       },
       "phraseLabel": "Confirmation phrase",
-      "phraseHint": "This lets provider accounts and integrations reach this server's private network: addresses inside the host's network, this machine itself, link-local and cloud metadata addresses. Type exactly: {phrase}",
+      "phraseHint": "This allows provider accounts and integrations to reach private services, this server, and addresses that can expose cloud credentials. Type exactly: {phrase}",
       "publicUrl": {
         "title": "Change the public address?",
         "body": "The public address is in the links of the emails this server sends, and sign-in sends people back to it. A wrong one breaks those links. The change takes effect after the server restarts.",
@@ -3632,14 +3680,19 @@
         "overConfirm": "Lower and save",
         "overNote": "Nothing is removed. What is already over the new value stays, and a write that adds to it is refused. People can still delete, but a deleted document's older versions stay in history.",
         "over": {
-          "workspaces": "Workspaces over the new quota: {count} of {of}.",
-          "private_spaces": "Private spaces over the new quota: {count} of {of}.",
-          "spaces": "Spaces over the new limit: {count} of {of}."
+          "workspaces": "{count} of {of} workspaces are over the new quota.",
+          "private_spaces": "{count} of {of} personal spaces are over the new quota.",
+          "spaces": "{count} of {of} spaces are over the new limit."
         },
         "removeTitle": "Keep records for a shorter time?",
+        "accountsTitle": "Erase deleted accounts sooner?",
         "removeConfirm": "Shorten and save",
-        "removalNote": "The next cleanup removes these, and they can't be brought back. Anything older than the new value at the moment you save is included; nothing that ages past it later is.",
-        "accounts": "Accounts already waiting for their deletion keep their date. The new number applies to deletions asked for after the save.",
+        "removalNote": "These items can't be brought back. This cleanup covers items already older than the new limit when you save.",
+        "cleanup": {
+          "audit_events": "Audit log cleanup runs hourly.",
+          "app_records": "Deleted app record cleanup runs every 10 minutes."
+        },
+        "accounts": "The new period applies to accounts deleted from now on. Accounts already waiting keep their erase date.",
         "removed": {
           "audit_events_one": "{count} audit event would be removed.",
           "audit_events_other": "{count} audit events would be removed.",
@@ -3659,6 +3712,19 @@
         "off": "Nobody"
       },
       "model": {
+        "name": {
+          "parakeet-v3": "Parakeet v3",
+          "whistle": "Whistle",
+          "supertonic": "Supertonic"
+        },
+        "description": {
+          "parakeet-v3": "{name} · 25 European languages, including Portuguese",
+          "whistle": "{name} · 7 languages, without Portuguese",
+          "supertonic": "{name} · 31 languages"
+        },
+        "retryButton": "Retry download",
+        "retryChanged": "The selected model or its download state changed. Close and reopen the editor to check it.",
+        "failedNote": "The download of {name} failed. Try it again.",
         "off": "Off",
         "optionSized": "{name} ({size}, {state})",
         "option": "{name} ({state})",
@@ -3676,23 +3742,24 @@
         "offNote": "Off stops the server using a model. It removes no files and leaves a download that is running alone.",
         "unavailableReason": "This server can't run {name}."
       },
-      "egressHint": "public allows only public internet addresses; any, or a list with private, link-local or metadata addresses, lets accounts reach the host's private network and asks you to type a phrase. Narrowing needs only your password.",
+      "egressHint": "Public allows only public internet addresses. Other choices can allow access to private services, this server, or cloud credentials. Expanding access requires a confirmation phrase.",
       "gallery": {
         "hint": "Saving fetches the catalog from this address and checks its signature with the key first. If it doesn't check out, nothing is saved.",
         "checking": "The server is fetching the catalog and checking its signature. This can take a few seconds.",
         "off": "Turn the gallery off"
       },
       "proxies": {
-        "title": "The address the server would read for you",
+        "intro": "Only list the proxy in front of this server, such as Caddy or nginx. A wrong list can make every visitor look like one person to the sign-in limits, or let a visitor fake their address.",
+        "title": "What the server would see for you",
         "address": "With this list",
         "current": "Right now",
-        "peer": "This connection comes from",
+        "peer": "Your connection arrives from",
         "forwarded": {
-          "ignored": "This connection is not from a listed proxy, so the forwarded header is ignored and the connection's own address is used.",
-          "read": "This connection is from a listed proxy, and the address was read from the forwarded header.",
-          "unusable": "This connection is from a listed proxy but its forwarded header gives no usable address, so every visitor would look like the proxy and the login limits would stop working. It can't be saved."
+          "ignored": "Your connection did not arrive from a listed proxy, so the server uses its direct address.",
+          "read": "Your connection arrived from a listed proxy, so the server uses the visitor address it supplied.",
+          "unusable": "The listed proxy supplied no usable visitor address. Everyone would look like the proxy and sign-in limits would stop working. This list cannot be saved."
         },
-        "check": "Check the address",
+        "check": "Preview",
         "confirmDefault": "Use the default after this check",
         "phraseHint": "These addresses are new to the list, and the server believes what they say about a visitor's address. Type exactly: {phrase}"
       },
@@ -3823,9 +3890,16 @@
     "shortcuts": "Alt+Shift+arrow keys move the tab. Ctrl+Alt+left or right arrow (⌘+Alt on a Mac) switches pane."
   },
   "shell": {
+    "noWorkspaceCanCreate": "You are signed in as {email}, which isn't in a workspace yet. Create a workspace, ask an admin to invite this address, or sign out and use another account.",
+    "signOut": "Sign out",
+    "areaDescriptions": {
+      "settings": "Your account and preferences in this workspace.",
+      "admin": "Members, shared spaces and features for this workspace.",
+      "server": "Server-wide sign-in, email, limits, updates and backups."
+    },
     "sections": {
       "conversations": "Conversations",
-      "knowledge": "Knowledge base",
+      "knowledge": "Library",
       "boards": "Boards",
       "apps": "Apps",
       "settings": "Settings",
@@ -3834,8 +3908,8 @@
       "admin": "Workspace admin",
       "server": "Server admin"
     },
-    "noWorkspace": "You aren't a member of any workspace. Ask an admin for an invite.",
-    "logOut": "Log out",
+    "noWorkspace": "You are signed in as {email}, which isn't in a workspace yet. Ask an admin to invite this address, or sign out and use another account.",
+    "logOut": "Sign out",
     "phoneBar": "App bar",
     "openMenu": "Open the menu",
     "closeMenu": "Close the menu",
@@ -3873,13 +3947,23 @@
     "close": "Close"
   },
   "knowledge": {
+    "folderDelete": {
+      "menu": "Delete folder…",
+      "title": "Delete folder",
+      "submit": "Delete folder",
+      "loading": "Checking the folder…",
+      "question": "Delete {path} and its {count} files?",
+      "history": "Earlier versions of versioned files stay in history and can be restored individually. They still use storage.",
+      "unversioned": "The bytes of {count} unversioned files may be removed permanently and cannot be restored from history.",
+      "effects": "Published links stop working permanently, pins are removed, and references to these paths no longer lead to these files."
+    },
     "share": {
       "memberRole": "{name} — {role}",
       "title": "Share",
       "copy": "Copy document link",
       "link": "Document link",
       "copyFailed": "Could not copy the link. Select it above and copy it manually.",
-      "private": "This document is in your private space. Only you can open this link.",
+      "private": "This document is in My files. Only you can open this link.",
       "shared": "People with access to this space can open the current document using this link. Editors can make changes; viewers can read it. Copying the link does not grant access.",
       "members": "Space members",
       "manage": "Manage space access",
@@ -3908,7 +3992,7 @@
     "new": "New",
     "upload": "Upload",
     "noSpaces": "You have no spaces in this workspace.",
-    "empty": "No documents in this space yet.",
+    "empty": "Nothing in {space} yet.",
     "documents": "Documents",
     "sizeUnversioned": "{size} · not versioned",
     "notVersioned": "Not versioned: only its current version is kept.",
@@ -3937,7 +4021,7 @@
     "reload": "Reload",
     "spaces": {
       "label": "Space",
-      "private": "Private"
+      "private": "My files"
     },
     "newDoc": {
       "label": "New document",
@@ -3979,7 +4063,7 @@
       "empty": "This document is empty.",
       "download": "Download",
       "backToResults": "Back to the results",
-      "backToFiles": "Back to files",
+      "backToFiles": "Back to My files",
       "separator": "/",
       "publish": "Publish to a link…"
     },
@@ -4073,7 +4157,8 @@
       "noNewline": "No newline at end of file",
       "previousRemoved": "The version before this one was removed from history, so there is nothing to compare it with."
     },
-    "emptyHelp": "Write a new document, or upload a file.",
+    "emptyHelp": "Write a document or upload a file. The agent can use files it has access to.",
+    "emptyHelpPrivate": "Write a document or upload a file to your Library. Your personal uploads are in My files.",
     "pick": "Choose a document to read it.",
     "errors": {
       "spaces": "The spaces couldn't be loaded.",
@@ -4104,31 +4189,32 @@
     },
     "private": {
       "actions": "Actions for {name}",
-      "set": "Private",
-      "clear": "Not private",
-      "fromFolder": "Private (its folder is)",
-      "lock": "Private: hidden from agents",
-      "lockInherited": "Private through its folder: hidden from agents",
-      "note": "Agents can use these files. Private ones are hidden from them."
+      "set": "Hide from agents",
+      "clear": "Show to agents again",
+      "fromFolder": "Hidden from agents through its folder",
+      "lock": "Hidden from agents",
+      "lockInherited": "Hidden from agents through its folder",
+      "sharedNote": "Agents can use files you can access. To hide a file or folder from every member’s agents, choose Hide from agents in its menu. People who can read this space can still open it. Hidden items have a lock.",
+      "note": "Agents can use files you can access. To hide a file or folder from agents, choose Hide from agents in its menu. Hidden items have a lock."
     },
     "destination": {
       "space": "Destination space",
-      "private": "Private",
-      "team": "Team",
-      "privateScope": "Only you can access files in your private space.",
-      "teamScope": "Members of this team space can access its files."
+      "private": "My files",
+      "team": "Shared spaces",
+      "privateScope": "Only you can access files in My files.",
+      "teamScope": "Members of this shared space can access its files."
     },
     "copy": {
-      "title": "Copy to team space",
-      "noSpaces": "There are no team spaces you can write to.",
-      "space": "Team space",
-      "chooseSpace": "Choose a team space",
-      "confirm": "A copy will be visible in {space}. The original stays in your private space and will not change.",
+      "title": "Copy to shared space",
+      "noSpaces": "There are no shared spaces you can write to.",
+      "space": "Shared space",
+      "chooseSpace": "Choose a shared space",
+      "confirm": "A copy will be visible in {space}. The original stays in My files and will not change.",
       "audience": "Members of this space can read the copy; editors can also change it.",
       "folder": "Folder",
       "root": "Top level",
       "name": "File name",
-      "submit": "Copy to team space",
+      "submit": "Copy to shared space",
       "exists": "{path} already exists. Choose another name or folder."
     },
     "folderMove": {
@@ -4374,6 +4460,10 @@
     "saveBeforeDelete": "Save or discard your changes before deleting."
   },
   "conversations": {
+    "askAgent": "Ask the agent",
+    "agentSetup": "If the agent is not available yet, ask a workspace admin to set it up.",
+    "intro": "Ask for help with your Library, boards or apps. The agent works with the access you have.",
+    "newConversation": "New conversation",
     "pane": {
       "collapse": "Hide the conversations list",
       "expand": "Show the conversations list",
@@ -4414,7 +4504,6 @@
       "done": "Done"
     },
     "none": "No conversations yet.",
-    "noneHelp": "Start one with New, or ask the agent to build an app.",
     "pick": "Pick a conversation, or start a new one.",
     "untitled": "Conversation of {date}",
     "conversation": "Conversation",
@@ -4518,7 +4607,7 @@
         "agent_private": "This file is private, so agents can’t change it.",
         "save_failed": "The change could not be saved. It is still in the working folder and may be tried again.",
         "quota_workspace": "This workspace has used its storage.",
-        "quota_user": "Your private space has used its storage.",
+        "quota_user": "Your personal space has used its storage.",
         "quota_unavailable": "The storage in use couldn’t be measured just now.",
         "doc_conflict": "The same file was changed twice at once.",
         "doc_changed": "The file changed meanwhile.",
@@ -4617,10 +4706,14 @@
       "hidden": "Note · the agent doesn’t see this"
     },
     "attach": {
-      "label": "Attach files. The agent opens text and Markdown files and the text of Word, Excel, PowerPoint and PDF files; other files are saved in your private space and the agent can list them.",
+      "label": "Attach files",
+      "fromDevice": "Upload from device",
+      "fromFiles": "Attach from My files",
+      "searchFiles": "Find a file by name",
+      "noFiles": "No files available to attach",
       "ownerOnly": "Only the conversation's owner can attach files.",
       "shared": "Files can't be attached to a conversation that other people can read.",
-      "unavailable": "Your private space can't be reached, so files can't be attached. Reload and try again.",
+      "unavailable": "My files can't be reached, so files can't be attached. Reload and try again.",
       "tooMany": "A message takes at most {max} files.",
       "nameTaken": "{name} can't be saved: too many files with that name today.",
       "listLabel": "Files to attach",
@@ -4741,7 +4834,7 @@
       "label": "The agent browser runs on",
       "server": "This server",
       "unknownComputer": "A computer that is no longer available",
-      "askAgain": "Running the browser on a computer changes what the agent can reach, so enter your password again, and your second-step code if you use one.",
+      "askAgain": "Running the browser on a computer changes what the agent can reach, so enter your password again, and your two-factor code if you use one.",
       "confirm": "Use this computer",
       "cancel": "Cancel",
       "running": "Running on {name}",
@@ -4767,7 +4860,7 @@
       "computer": "{name}, your home connection",
       "unknownComputer": "A computer that is no longer available",
       "hint": "The computer you choose sees the host and port of every site the browser opens, and a port it allows can carry plain text. It refuses addresses on its local network unless you allow them on that computer. The browser is set to use it; it restarts when you change this.",
-      "askAgain": "Sending the browser through a computer changes where its traffic comes from, so enter your password again, and your second-step code if you use one.",
+      "askAgain": "Sending the browser through a computer changes where its traffic comes from, so enter your password again, and your two-factor code if you use one.",
       "confirm": "Use this computer",
       "cancel": "Cancel",
       "routed": "The browser is set to connect through {name}, so sites should see that home address instead of this server's.",
@@ -4783,13 +4876,19 @@
     }
   },
   "home": {
+    "startDismiss": "Got it",
+    "welcomeIntro": "Home brings together your workspace and widgets from your apps.",
+    "startTitle": "Start with your Library",
+    "startHelp": "Library holds My files and the Shared spaces you can access. Boards keep track of tasks, and Apps are tools for your work.",
+    "startAgent": "Conversations let you ask the agent for help. A workspace admin sets up the agent before you can use it.",
+    "startAction": "Open Library",
     "startChat": "Start a conversation",
     "builtIns": "Add to Home",
     "shortcuts": "Workspace shortcuts",
     "recentChats": "Recent conversations",
     "builtInHelp": {
       "conversations": "Pick up where you left off.",
-      "knowledge": "Open your workspace’s knowledge base.",
+      "knowledge": "Open your workspace’s Library.",
       "boards": "Go straight to your task boards."
     },
     "widgets": "Widgets",
@@ -5564,7 +5663,7 @@
     "actions": {
       "goHome": "Home",
       "goConversations": "Conversations",
-      "goKnowledge": "Knowledge base",
+      "goKnowledge": "Library",
       "goBoards": "Boards",
       "goApps": "Apps",
       "goInbox": "Inbox",
@@ -5584,7 +5683,7 @@
     "keywords": {
       "goHome": "home start",
       "goConversations": "conversations chat",
-      "goKnowledge": "knowledge documents files",
+      "goKnowledge": "library knowledge base documents files shared spaces",
       "goBoards": "boards cards",
       "goApps": "apps",
       "goInbox": "inbox notifications",
