@@ -105,7 +105,9 @@ function TemplateFacts({ template }: { template: AppTemplate }) {
   return (
     <ul className="apps-facts">
       <li>
-        <Badge>{t(template.recommended_space === 'private' ? 'apps.templates.forPrivate' : 'apps.templates.forShared')}</Badge>
+        <Badge>
+          {t(template.recommended_space === 'private' ? 'apps.templates.forPrivate' : 'apps.templates.forShared')}
+        </Badge>
       </li>
       {template.captures.length > 0 && (
         <li>
@@ -117,10 +119,14 @@ function TemplateFacts({ template }: { template: AppTemplate }) {
         </li>
       )}
       {template.needs_board && (
-        <li><Badge>{t('apps.templates.needsBoard')}</Badge></li>
+        <li>
+          <Badge>{t('apps.templates.needsBoard')}</Badge>
+        </li>
       )}
       {template.widgets.length > 0 && (
-        <li><Badge>{t('apps.templates.widgets')}</Badge></li>
+        <li>
+          <Badge>{t('apps.templates.widgets')}</Badge>
+        </li>
       )}
     </ul>
   )
