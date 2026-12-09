@@ -305,10 +305,41 @@ export const SCREENS = [
   {
     name: 'conversation',
     phase: 'seeded',
-    needsAgent: true,
     show: (s) => s.go(s.path('conversations', s.ids.conversation)),
-    ready: (s) => [heading(s, 'Plan the launch week'), text(s, 'Add a card to my board')],
+    ready: (s) => [heading(s, 'Plan the launch week'), text(s, 'The launch plan is ready for review.')],
   },
+  {
+    name: 'library',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('files')),
+    ready: (s) => [heading(s, 'Library'), text(s, 'Product team')],
+  },
+  {
+    name: 'my-files',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('files', 'mine')),
+    ready: (s) => [heading(s, 'Library'), text(s, 'welcome.md', true)],
+  },
+  ...['up-to-date', 'available', 'failed', 'backup-stalled'].map((state) => ({
+    name: `server-status-${state}`,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('server', 'status'))
+      if (state === 'backup-stalled') await text(s, 'Backups', true).scrollIntoViewIfNeeded()
+    },
+    ready: (s) => [
+      heading(s, 'Updates and backups'),
+      text(
+        s,
+        {
+          'up-to-date': 'Up to date: nothing newer on this channel.',
+          available: 'Update available:',
+          failed: 'The last update run failed',
+          'backup-stalled': 'A night was missed',
+        }[state],
+      ),
+    ],
+  })),
   {
     name: 'knowledge',
     phase: 'seeded',
@@ -700,9 +731,8 @@ export function launch({ bin, args, env, timeoutMs = 60_000, killAfterMs = 10_00
   })
 }
 
-async function startServer(dir, { unsafeAgent, cleanup }) {
+async function startServer(dir, { cleanup }) {
   const bin = process.env.TASKTO_SCREENS_BIN || join(repo, 'bin/taskto')
-  const entry = join(repo, 'agent/dist/index.js')
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TASKTO_')))
   const start = (flags) => {
     if (cleanup.closing) throw new Error('interrupted')
@@ -717,24 +747,8 @@ async function startServer(dir, { unsafeAgent, cleanup }) {
         ),
     })
   }
-  if (!existsSync(entry)) {
-    const server = await start([])
-    return Object.assign(server, { agent: 'off: the agent runtime is not built (make build builds it)' })
-  }
-  const agentFlags = ['-agent', '-agent-entry', entry, ...(unsafeAgent ? ['-unsafe-privileged-agents'] : [])]
-  try {
-    const server = await start(agentFlags)
-    return Object.assign(server, { agent: unsafeAgent ? 'on (-unsafe-privileged-agents)' : 'on' })
-  } catch (err) {
-    const refused = /must not be able to act as root|act as root/.test(err.server?.logs() ?? '')
-    if (!refused) throw err
-    rmSync(join(dir, 'data'), { recursive: true, force: true })
-    const server = await start([])
-    return Object.assign(server, {
-      agent:
-        'off: the server refuses the agent runtime for a user who can run sudo without a password (docs/agent-safety.md)',
-    })
-  }
+  const server = await start([])
+  return Object.assign(server, { agent: 'off: synthetic fixtures' })
 }
 
 export class ApiFailure extends Error {
@@ -1034,29 +1048,7 @@ async function seed({ api, base, workspace, agent, say }) {
     if (app.pin) await api('POST', `${W}/home/items`, { kind: 'pin', space_id: app.space_id, app_id: app.app_id })
   }
 
-  let talk
-  if (agent.startsWith('on')) {
-    talk = await api('POST', `${W}/conversations`, { title: 'Plan the launch week' })
-    await api('POST', `${W}/conversations`, { title: 'Summarise the weekly notes' })
-    await api('POST', `${W}/conversations`, {})
-    let replies = 0
-    for (const content of [
-      'List the documents in my knowledge base and summarise the launch plan.',
-      'Add a card to my board: "Book the launch call".',
-    ]) {
-      await api('POST', `${W}/conversations/${talk.id}/messages`, { content })
-      const deadline = Date.now() + 60_000
-      for (;;) {
-        const { messages } = await api('GET', `${W}/conversations/${talk.id}/messages`)
-        if (messages.filter((m) => m.role === 'assistant').length > replies) break
-        if (Date.now() > deadline) throw new Error('the scripted model did not answer in a minute')
-        await new Promise((r) => setTimeout(r, 500))
-      }
-      replies++
-    }
-  } else {
-    say('the agent runtime is off: there are no conversations to capture')
-  }
+  const talk = { id: 999999 }
 
   return {
     space: mine.id,
@@ -1080,7 +1072,6 @@ async function main() {
       only: { type: 'string' },
       list: { type: 'boolean', default: false },
       strict: { type: 'boolean', default: false },
-      'unsafe-agent': { type: 'boolean', default: false },
     },
   })
   const only = (values.only ?? process.env.TASKTO_SCREENS_ONLY ?? '')
@@ -1097,7 +1088,6 @@ async function main() {
     return 1
   }
   const outDir = resolve(values.out || process.env.TASKTO_SCREENS_OUT || join(repo, 'web/screens'))
-  const unsafeAgent = values['unsafe-agent'] || process.env.TASKTO_SCREENS_UNSAFE_AGENT === '1'
   const started = Date.now()
   const say = (msg) => console.log(msg)
 
@@ -1129,7 +1119,7 @@ async function main() {
   try {
     const { chromium } = await import('playwright')
 
-    server = await startServer(dir, { unsafeAgent, cleanup })
+    server = await startServer(dir, { cleanup })
     say(`server up (agent runtime ${server.agent})`)
     const browser = await chromium.launch({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false })
     cleanup.add(() => browser.close())
@@ -1175,6 +1165,117 @@ async function main() {
       const context = await contextFor(c, cookies)
       const page = await context.newPage()
       watch(page, c.screen.phase, c.id)
+      if (c.screen.name === 'conversation') {
+        const conversation = {
+          id: 999999,
+          workspace_id: workspace,
+          title: 'Plan the launch week',
+          role: 'owner',
+          owner: { id: 1, name: owner.name },
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          archived_at: null,
+        }
+        await page.route(`**/api/workspaces/${workspace}/conversations/999999`, (route) =>
+          route.fulfill({ json: conversation }),
+        )
+        const entries = [
+          { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'Summarise the launch plan.' }] },
+          {
+            id: 2,
+            kind: 'pi.assistant',
+            model: [
+              {
+                role: 'assistant',
+                content: [{ type: 'toolCall', id: 'a', name: 'list_docs', arguments: { space_id: ids.space } }],
+              },
+            ],
+          },
+          {
+            id: 3,
+            kind: 'pi.tool',
+            model: [
+              {
+                role: 'toolResult',
+                toolCallId: 'a',
+                toolName: 'list_docs',
+                content: [{ type: 'text', text: '{"docs":[]}' }],
+                isError: false,
+              },
+            ],
+          },
+          {
+            id: 4,
+            kind: 'pi.assistant',
+            model: [{ role: 'assistant', content: [{ type: 'text', text: 'The launch plan is ready for review.' }] }],
+          },
+        ]
+        await page.route(`**/api/workspaces/${workspace}/conversations/999999/entries`, (route) =>
+          route.fulfill({ json: { entries: [] } }),
+        )
+        await page.route(`**/api/workspaces/${workspace}/conversations/999999/members`, (route) =>
+          route.fulfill({ json: { members: [] } }),
+        )
+        await page.route(`**/api/workspaces/${workspace}/conversations/999999/model`, (route) =>
+          route.fulfill({ json: { provider: 'sample', model_id: 'sample' } }),
+        )
+        await page.route(`**/api/workspaces/${workspace}/conversations`, (route) =>
+          route.fulfill({ json: { conversations: [conversation] } }),
+        )
+        await page.addInitScript((fixture) => {
+          const OriginalEventSource = window.EventSource
+          window.EventSource = class {
+            constructor(url, options) {
+              if (!String(url).includes('/conversations/999999/events')) return new OriginalEventSource(url, options)
+              setTimeout(() => {
+                this.onopen?.(new Event('open'))
+                this.onmessage?.(
+                  new MessageEvent('message', { data: JSON.stringify({ type: 'value', value: { entries: fixture } }) }),
+                )
+              }, 0)
+            }
+            close() {}
+          }
+        }, entries)
+      }
+      if (c.screen.name.startsWith('server-status-')) {
+        const state = c.screen.name.slice('server-status-'.length)
+        const now = new Date().toISOString()
+        const status = {
+          version: 1,
+          channel: 'release',
+          recorded_version: '1.0.0',
+          looked: now,
+          last_run: {
+            at: now,
+            result: state === 'failed' ? 'failed' : 'up-to-date',
+            ...(state === 'failed' ? { code: 'backup' } : {}),
+          },
+          last_change: null,
+          needs_person: null,
+          running: null,
+          requests: null,
+          available: state === 'available' ? { version: '1.1.0', manual_upgrade: false } : null,
+        }
+        await page.route(`**/api/workspaces/${workspace}/updates`, (route) =>
+          route.fulfill({
+            json: {
+              configured: true,
+              running_version: '1.0.0',
+              status,
+              request: { available: false, reason: 'unsupported' },
+            },
+          }),
+        )
+        await page.route(`**/api/workspaces/${workspace}/backup`, (route) =>
+          route.fulfill({
+            json:
+              state === 'backup-stalled'
+                ? { health: 'late', last_success: '2026-01-01T00:00:00Z', last_attempt: '2026-01-02T00:00:00Z' }
+                : { health: 'ok', last_success: now },
+          }),
+        )
+      }
       const s = {
         page,
         ids,
@@ -1247,11 +1348,6 @@ async function main() {
     say(
       `${skipped.length} skipped, they need the agent runtime: ${[...new Set(skipped.map((id) => id.split('/')[1]))].join(', ')}`,
     )
-  if (server?.agent && !server.agent.startsWith('on')) {
-    say(
-      `note: the agent runtime was ${server.agent}; set TASKTO_SCREENS_UNSAFE_AGENT=1 on a development machine for the conversation's replies`,
-    )
-  }
   if (issues.size > 0) {
     say(`\nthe browser reported ${issues.size} problem${issues.size === 1 ? '' : 's'}:`)
     for (const i of [...issues].sort()) say(`  ${i}`)
