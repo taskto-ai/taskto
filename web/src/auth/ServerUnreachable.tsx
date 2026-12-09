@@ -3,16 +3,28 @@ import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { AuthLayout } from './AuthLayout'
 
-export function ServerUnreachable({ error, onRetry }: { error: string; onRetry: () => void }) {
+export function ServerUnreachable({
+  error,
+  kind,
+  onRetry,
+}: {
+  error: string
+  kind: 'network' | 'response' | 'unexpected'
+  onRetry: () => void
+}) {
   const t = useT()
   return (
     <AuthLayout>
       <div role="alert" className="ui-auth-head">
         <Heading level={1} size="display">
-          {t('app.unreachableTitle')}
+          {kind === 'network'
+            ? t('app.unreachableTitle')
+            : kind === 'response'
+              ? t('app.serverProblemTitle')
+              : t('app.unexpectedTitle')}
         </Heading>
         <div className="ui-auth-help">
-          <p>{t('app.unreachableHelp')}</p>
+          <p>{kind === 'network' ? t('app.unreachableHelp') : t('app.serverProblemHelp')}</p>
           <p className="ui-auth-note">{t('app.unreachableDetail', { error })}</p>
         </div>
       </div>

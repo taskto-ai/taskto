@@ -819,7 +819,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
         }
         if (done.status === 'login_required') {
           api.output(
-            `⚠ ${PRODUCT[cli]} needs you to sign in again: reconnect it (Settings → CLI accounts). This conversation goes on by itself once you have.\n`,
+            `⚠ ${PRODUCT[cli]} needs you to sign in again: reconnect it (Settings → Coding agents). This conversation goes on by itself once you have.\n`,
           )
           let connected: boolean
           try {

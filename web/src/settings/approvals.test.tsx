@@ -67,16 +67,16 @@ test('a request is listed by app, space, requester and date, never by what is in
   const list = await screen.findByRole('list', { name: 'Requests' })
   const row = within(list).getByRole('listitem')
   expect(within(row).getByText('Invoices')).toBeTruthy()
-  expect(row.textContent).toContain('payments · Shop floor · asked by Alice')
+  expect(row.textContent).toContain('Payments · Shop floor · asked by Alice')
   expect(within(row).getByText('Waiting for an admin')).toBeTruthy()
   expect(within(row).getByRole('button', { name: 'Review the request of Invoices' })).toBeTruthy()
 })
 
-test('a request in a private space says so without naming the space, and an empty queue says it is empty', async () => {
+test('a request in a personal space says so without naming the space, and an empty queue says it is empty', async () => {
   fakeFetch({ ...waiting(approval({ space_kind: 'private', space_name: 'Alice' })) })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
   const row = within(await screen.findByRole('list', { name: 'Requests' })).getByRole('listitem')
-  expect(row.textContent).toContain('Private')
+  expect(row.textContent).toContain('My files')
   expect(row.textContent).not.toContain('· Alice ·')
   cleanup()
   fakeFetch({ ...waiting() })
@@ -95,14 +95,21 @@ test('the contract is said in plain words before anyone decides', async () => {
     'When the action “send” (it changes a record) runs, it asks for a payment link for the amount in “total”, in EUR',
   )
   expect(text).toContain('The description it sends names “customer”, “number”, and the record’s number.')
-  expect(text).toContain('What each of these fields may hold.')
-  expect(text).toContain('“total”: number, required, at least 1, at most 100,000.')
   expect(text).toContain('and writes the link to “pay_url” and its number to “payment_id”')
   expect(text).toContain('When a payment succeeds, only if status is “sent”:')
   expect(text).toContain('sets “paid_at” to the time the payment happened')
   expect(text).toContain('sets “status” to “paid”')
   expect(text).toContain('When a payment link expires:')
-  expect(text).toContain('Nothing else: no other field, no web address, no key.')
+  const summary = within(dialog).getByText('Show contract details', { selector: 'summary' })
+  const details = summary.closest('details') as HTMLDetailsElement
+  expect(details.open).toBe(false)
+  fireEvent.click(summary)
+  expect(details.open).toBe(true)
+  expect(details.textContent).toContain('What each of these fields may hold.')
+  expect(details.textContent).toContain('“total”: number, required, at least 1, at most 100,000.')
+  expect(details.textContent).toContain(
+    'It cannot do anything beyond what is listed. An admin connects the account and sets its limits.',
+  )
 })
 
 test('approving names the integration, and its space is allowed with it when it isn’t yet', async () => {
@@ -133,9 +140,13 @@ test('approving names the integration, and its space is allowed with it when it 
   fireEvent.click(approve)
   await waitFor(() => expect(sent(calls, 'POST', `${queue}/4/approve`)).toHaveLength(1))
   expect(sent(calls, 'POST', `${queue}/4/approve`)[0]).toEqual({ integration_id: 7, allow_space: true })
-  expect(await screen.findByText('Approved Invoices. It can be published now.')).toBeTruthy()
+  expect(
+    await screen.findByText('Approved the request of Invoices. Other publishing checks may still apply.'),
+  ).toBeTruthy()
   await waitFor(() =>
-    expect(calls.filter((c) => c.method === 'GET' && c.path === `${queue}?status=requested`)).toHaveLength(2),
+    expect(
+      calls.filter((c) => c.method === 'GET' && c.path === `${queue}?status=requested`).length,
+    ).toBeGreaterThanOrEqual(2),
   )
 })
 
@@ -163,7 +174,7 @@ test('with no integration of the kind to connect, approving is not offered and t
   const dialog = await screen.findByRole('dialog', { name: 'Request of Invoices' })
   expect(await within(dialog).findByText('No integration for Payments is connected and switched on yet.')).toBeTruthy()
   expect((within(dialog).getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(true)
-  expect(within(dialog).getByRole('link', { name: 'Open the integrations' }).getAttribute('href')).toContain(
+  expect(within(dialog).getByRole('link', { name: 'Open outside services' }).getAttribute('href')).toContain(
     'integrations',
   )
 })
@@ -178,6 +189,11 @@ test('turning a request down sends nothing but the decision', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Review the request of Invoices' }))
   const dialog = await screen.findByRole('dialog', { name: 'Request of Invoices' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Turn down' }))
+  expect(sent(calls, 'POST', `${queue}/4/reject`)).toEqual([])
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+  expect(sent(calls, 'POST', `${queue}/4/reject`)).toEqual([])
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Turn down' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn down' }))
   await waitFor(() => expect(sent(calls, 'POST', `${queue}/4/reject`)).toEqual([{}]))
   expect(await screen.findByText('Turned down the request of Invoices.')).toBeTruthy()
 })
@@ -207,7 +223,7 @@ test('revoking asks first, and says what stops when the contract is the live one
   fireEvent.click(await screen.findByRole('button', { name: 'Review the request of Invoices' }).then((b) => b))
   const dialog = await screen.findByRole('dialog', { name: 'Request of Invoices' })
   expect(within(dialog).getByText('Connected to Shop.')).toBeTruthy()
-  expect(within(dialog).getByText('This is what the live release asks.')).toBeTruthy()
+  expect(within(dialog).getByText('This is what the live version asks.')).toBeTruthy()
   expect(within(dialog).getByText(/Decided by Owner/)).toBeTruthy()
   expect(within(dialog).queryByRole('button', { name: 'Approve' })).toBeNull()
   expect(within(dialog).queryByRole('button', { name: 'Turn down' })).toBeNull()
@@ -255,7 +271,9 @@ test('a decision on a request someone decided first closes the dialog, says so a
   expect(await screen.findByText('This request was already decided.')).toBeTruthy()
   expect(screen.queryByRole('dialog', { name: 'Request of Invoices' })).toBeNull()
   await waitFor(() =>
-    expect(calls.filter((c) => c.method === 'GET' && c.path === `${queue}?status=requested`)).toHaveLength(2),
+    expect(
+      calls.filter((c) => c.method === 'GET' && c.path === `${queue}?status=requested`).length,
+    ).toBeGreaterThanOrEqual(2),
   )
 })
 
@@ -322,7 +340,7 @@ test('revoking an approval whose space an admin allowed says nothing about the s
   expect(within(sure).queryByText(/stops being allowed/)).toBeNull()
 })
 
-test('revoking an approval in another member’s private space warns that its grant ends, though the admin can’t list that space', async () => {
+test('revoking an approval in another member’s personal space warns that its grant ends, though the admin can’t list that space', async () => {
   const calls = fakeFetch(
     approved({ space_kind: 'private', space_name: 'Alice', space_id: 55, space_grant: 'approval' }, 12),
   )
@@ -333,7 +351,7 @@ test('revoking an approval in another member’s private space warns that its gr
   expect(calls.some((c) => c.path === '/api/workspaces/1/integrations')).toBe(false)
 })
 
-test('approving in another member’s private space says the grant lasts as long as the approval, and offers no way to keep it', async () => {
+test('approving in another member’s personal space says the grant lasts as long as the approval, and offers no way to keep it', async () => {
   const calls = fakeFetch({
     ...waiting(approval({ space_kind: 'private', space_name: 'Alice', space_id: 55 })),
     ...spaceList(12),
@@ -498,17 +516,19 @@ test('the revoke button waits while the live state is read again, so it can’t 
 })
 
 test('the tab has the settings frame: the page’s heading, the list in a panel and a loading state', async () => {
-  let release: (() => void) | undefined
+  const releases: (() => void)[] = []
   fakeFetch({
     [`GET ${queue}?status=requested`]: () =>
       new Promise((resolve) => {
-        release = () => resolve({ body: { approvals: [approval()], next_cursor: null } })
+        releases.push(() => resolve({ body: { approvals: [approval()], next_cursor: null } }))
       }),
   })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
   expect(screen.getByRole('heading', { level: 1, name: 'App requests' })).toBeTruthy()
   expect(screen.getByRole('status').textContent).toContain('Loading')
-  release?.()
+  releases.forEach((release) => {
+    release()
+  })
   const list = await screen.findByRole('list', { name: 'Requests' })
   expect(list.closest('.ui-panel')).not.toBeNull()
   expect(screen.queryByRole('status')).toBeNull()

@@ -468,7 +468,7 @@ const STATES: [string, BrowserRouteStatus, ComputerNode[], string, boolean][] = 
     'no computer serving',
     DIRECT,
     [node(4, 'No workspace', { workspaces: [] })],
-    'None of your computers is serving a workspace. Pair one in Settings, under Computers, and it will be offered here.',
+    'None of your computers is serving a workspace. Pair one in Settings, under Your computers, and it will be offered here.',
     false,
   ],
   [
@@ -541,7 +541,7 @@ const REFUSALS: [number, string, string][] = [
     "The computer your agent browser browses through isn't connected: check that it is on and online.",
   ],
   [503, 'browser_busy', 'Too many browsers are open on this server: try again in a few minutes.'],
-  [403, 'token_refused', "Access tokens can't be used here: this needs a login in the browser."],
+  [403, 'token_refused', "Access tokens can't be used here: this needs a browser sign-in."],
 ]
 
 test.each(REFUSALS)('a refusal %i %s is shown translated and keeps the choice', async (httpStatus, code, text) => {
