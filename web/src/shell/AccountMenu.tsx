@@ -1,14 +1,12 @@
-import { errorText, type Me } from '../api'
-import { type Key, type T, t as translate } from '../i18n'
+import type { Me } from '../api'
+import type { Key, T } from '../i18n'
 import { useInstall } from '../pwa/install'
 import { navigate, routePath } from '../router'
 import type { Theme } from '../theme'
 import { Avatar } from '../ui/Avatar'
 import type { IconName } from '../ui/Icon'
 import { Menu, MenuButton, MenuGroup, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
-import { toast } from '../ui/Toast'
 import { Tooltip } from '../ui/Tooltip'
-import { LanguageItems, useLanguagePick } from './LanguagePicker'
 
 const THEMES = [
   { theme: 'system', icon: 'contrast', label: 'shell.theme.system' },
@@ -33,9 +31,6 @@ export function AccountMenu({
 }) {
   const { name, email } = me.user
   const { installed } = useInstall()
-  const language = useLanguagePick(me.user.locale ?? '', (e) =>
-    toast({ message: translate('language.notSaved', { error: errorText(e) }), tone: 'danger' }),
-  )
 
   return (
     <div className="ui-shell-account">
@@ -61,8 +56,6 @@ export function AccountMenu({
               </MenuItem>
             ))}
           </MenuGroup>
-          <MenuSeparator />
-          <LanguageItems language={language} t={t} />
           <MenuSeparator />
           {!installed && (
             <MenuItem onSelect={() => navigate(routePath({ workspace, section: 'settings', item: 'about' }))}>

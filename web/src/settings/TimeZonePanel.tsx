@@ -47,10 +47,19 @@ export function TimeZonePanel({ initial, onSaved }: { initial: string; onSaved?:
             ))}
           </Select>
         </Field>
+        {!zone && <p className="settings-muted">{t('settings.profile.zoneUnset', { zone: here || 'UTC' })}</p>}
         {here && here !== zone && (
           <FormActions>
             <Button disabled={action.busy} onClick={() => void save(here)}>
               {t('notifications.settings.timeZoneUseBrowser', { zone: here })}
+            </Button>
+          </FormActions>
+        )}
+        <p className="settings-muted">{t('settings.profile.zoneSummaryHelp')}</p>
+        {zone && (
+          <FormActions>
+            <Button disabled={action.busy} onClick={() => void save(zone)}>
+              {t('settings.profile.zoneApply')}
             </Button>
           </FormActions>
         )}

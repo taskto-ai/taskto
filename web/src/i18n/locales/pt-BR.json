@@ -1916,7 +1916,7 @@
     },
     "general": {
       "language": "Idioma padrão",
-      "languageHelp": "Para membros cujo navegador pede um idioma que o taskto.ai não tem. Cada pessoa pode escolher o seu no menu da conta.",
+      "languageHelp": "Usado quando o navegador de um membro pede um idioma que o taskto.ai não oferece. Cada pessoa pode escolher o seu em Perfil.",
       "save": "Salvar",
       "saved": "Salvo.",
       "mail": {
@@ -2051,7 +2051,11 @@
       "name": "Nome de exibição",
       "hint": "De 1 a {max} caracteres.",
       "save": "Salvar o nome",
-      "saved": "Seu nome foi salvo."
+      "saved": "Seu nome foi salvo.",
+      "emailTitle": "Endereço de email",
+      "zoneUnset": "Nenhum fuso horário foi salvo. Os lembretes usam UTC até você escolher um. Este navegador informa {zone}.",
+      "zoneSummaryHelp": "Ao salvar seu fuso horário, os resumos diários de todos os seus espaços de trabalho também passarão a usá-lo.",
+      "zoneApply": "Usar este fuso nos resumos diários"
     },
     "password": {
       "intro": "Mudar sua senha encerra suas sessões em todos os outros lugares. Este navegador continua conectado. Seus tokens de acesso continuam funcionando: revogue-os em Tokens de acesso.",
@@ -3133,7 +3137,7 @@
       "audit": "Quem fez o quê neste espaço de trabalho, e quando.",
       "data": "Baixe o que você guarda neste espaço de trabalho.",
       "tokens": "Tokens para seus próprios agentes e scripts.",
-      "profile": "O nome que as outras pessoas veem.",
+      "profile": "Seu nome, idioma e fuso horário.",
       "password": "Sua senha e o login em duas etapas.",
       "cliAccounts": "Os logins do Claude Code, Codex e Grok Build em que suas conversas rodam.",
       "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",
@@ -5122,7 +5126,7 @@
       "turnOffFailed": "O navegador deste dispositivo não encerrou a inscrição de push, então o push continua ativado. Tente de novo.",
       "caveat": "Um push diz apenas que há algo novo, nunca o quê, e abre o app, que confere o que você pode ver. Ele pode chegar atrasado ou nem chegar: a caixa de entrada é o registro. Sair da conta desativa o push naquele dispositivo.",
       "timeZoneTitle": "Fuso horário e lembretes",
-      "timeZoneIntro": "O seu, em todos os espaços de trabalho. Um cartão atribuído a você lembra às 08:00 do dia do prazo neste fuso horário e avisa que está atrasado às 08:00 do dia seguinte. O resumo diário por e-mail também o segue, a menos que você escolha outro fuso horário para o resumo.",
+      "timeZoneIntro": "Seu fuso horário vale em todos os espaços de trabalho. Os lembretes de cartões são enviados às 08:00 no vencimento e no dia seguinte se estiverem atrasados.",
       "timeZoneLabel": "Seu fuso horário",
       "timeZoneNone": "Não definido (UTC)",
       "timeZoneUseBrowser": "Usar o deste navegador ({zone})",
@@ -5147,7 +5151,7 @@
       "emailInstant": "Enviar e-mail logo depois",
       "emailDigest": "Incluir em um resumo diário",
       "emailHour": "Enviar o resumo diário às",
-      "emailZone": "Fuso horário",
+      "emailZone": "Fuso horário do resumo diário",
       "emailCaveat": "Um e-mail diz apenas que algo aconteceu, nunca o que um cartão ou um app contém, e leva de volta ao taskto.ai, que verifica o que você pode ver. No máximo 20 são enviados a você por hora, e a caixa de entrada é sempre o registro.",
       "emailUnavailableOff": "O e-mail não está configurado neste servidor. Você ainda pode desativar o e-mail.",
       "emailAddress": "As notificações vão para {email}.",
@@ -5161,7 +5165,10 @@
       "offBadge": "Desligado",
       "blockedBadge": "Bloqueado",
       "emailConfirmedBadge": "Confirmado",
-      "emailUnconfirmedBadge": "Não confirmado"
+      "emailUnconfirmedBadge": "Não confirmado",
+      "remindersZone": "Os lembretes de cartões são enviados às 08:00 em {zone}, no vencimento e no dia seguinte se estiverem atrasados.",
+      "openProfile": "Alterar no Perfil",
+      "summaryZone": "Fuso horário do resumo diário: {zone}"
     },
     "confirmEmail": {
       "title": "Confirme seu endereço de e-mail",

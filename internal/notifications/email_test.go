@@ -1122,12 +1122,40 @@ func TestTheSummaryFollowsTheProfilesTimeZoneUntilItsOwnIsChosen(t *testing.T) {
 		t.Fatalf("summary at %s, want 08:00 in Tokyo", at)
 	}
 	chosen := w.summaryRunAt(w.bob)
-	w.setZone(w.bob, "Europe/Lisbon")
+	expect(t, w.bob.do(http.MethodPatch, "/api/me", map[string]any{"browser_time_zone": "Europe/Lisbon"}), http.StatusOK)
 	if at := w.summaryRunAt(w.bob); at != chosen {
-		t.Fatalf("a chosen zone followed the profile: %s then %s", chosen, at)
+		t.Fatalf("browser report changed chosen summary: %s then %s", chosen, at)
 	}
+	w.put(w.bob, map[string]any{"digest_hour": 9})
+	if got := w.put(w.bob, map[string]any{}); got.Digest.Timezone != "Asia/Tokyo" || !got.Digest.Chosen || got.Digest.Hour != 9 {
+		t.Fatalf("hour change altered zone: %+v", got.Digest)
+	}
+	w.setZone(w.bob, "Europe/Lisbon")
+	if at := w.summaryRunAt(w.bob); at != "2027-10-30T08:00:00.000Z" {
+		t.Fatalf("summary at %s after explicit profile change", at)
+	}
+	if got := w.put(w.bob, map[string]any{}); got.Digest.Timezone != "Europe/Lisbon" || got.Digest.Chosen {
+		t.Fatalf("digest = %+v", got.Digest)
+	}
+	w.put(w.bob, map[string]any{"digest": map[string]any{"hour": 9, "timezone": "Asia/Tokyo"}})
+	w.setZone(w.bob, "Europe/Lisbon")
+	if got := w.put(w.bob, map[string]any{}); got.Digest.Timezone != "Europe/Lisbon" || got.Digest.Chosen {
+		t.Fatalf("same zone explicit save: %+v", got.Digest)
+	}
+
+}
+
+func TestBrowserZoneDoesNotReplaceChosenSummary(t *testing.T) {
+	w := newMailWorld(t)
+	w.skew = time.Until(time.Date(2027, 10, 30, 6, 0, 0, 0, time.UTC))
+	w.choose(w.bob, map[string]any{"kinds": map[string]string{notifications.KindCardAssigned: "digest"}, "digest": map[string]any{"hour": 8, "timezone": "Asia/Tokyo"}})
+	before := w.summaryRunAt(w.bob)
+	expect(t, w.bob.do(http.MethodPatch, "/api/me", map[string]any{"browser_time_zone": "Europe/Lisbon"}), http.StatusOK)
 	if got := w.put(w.bob, map[string]any{}); got.Digest.Timezone != "Asia/Tokyo" || !got.Digest.Chosen {
 		t.Fatalf("digest = %+v", got.Digest)
+	}
+	if after := w.summaryRunAt(w.bob); after != before {
+		t.Fatalf("browser changed summary: %s then %s", before, after)
 	}
 }
 

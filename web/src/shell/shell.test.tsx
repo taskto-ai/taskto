@@ -65,9 +65,22 @@ async function openAccount(): Promise<HTMLElement> {
   return screen.getByRole('menu')
 }
 
+async function languageSelect(): Promise<HTMLSelectElement> {
+  if (!window.location.pathname.endsWith('/settings/profile')) act(() => navigate('/w/1/settings/profile'))
+  return (await screen.findByRole('combobox', { name: /^(Language|Idioma)$/ })) as HTMLSelectElement
+}
+
 async function pickInAccount(name: string | RegExp) {
-  const menu = await openAccount()
-  fireEvent.click(within(menu).getByRole('menuitemradio', { name }))
+  if (name === 'Dark' || name === 'Light' || name === 'System') {
+    fireEvent.click(within(await openAccount()).getByRole('menuitemradio', { name }))
+    return
+  }
+  const select = await languageSelect()
+  const option = [...select.options].find((o) =>
+    typeof name === 'string' ? o.textContent === name : name.test(o.textContent ?? ''),
+  )
+  if (!option) throw new Error(`Language option not found: ${name}`)
+  fireEvent.change(select, { target: { value: option.value } })
 }
 
 async function openSwitcher(current = 'Home'): Promise<HTMLElement> {
@@ -181,7 +194,7 @@ test("signing in sends the browser's time zone once, to an account that has none
 })
 
 test('each person picks their language in the account menu; it is saved and followed on the next load', async () => {
-  window.history.replaceState(null, '', '/w/1/settings/about')
+  window.history.replaceState(null, '', '/w/1/settings/profile')
   const calls = fakeFetch({
     'GET /api/setup': { body: { needed: false } },
     'GET /api/me': { body: me },
@@ -189,15 +202,14 @@ test('each person picks their language in the account menu; it is saved and foll
     ...pages,
   })
   render(<App />)
-  const menu = await openAccount()
-  const language = within(menu).getByRole('group', { name: 'Language' })
-  expect(
-    within(language)
-      .getAllByRole('menuitemradio')
-      .map((o) => o.textContent),
-  ).toEqual(['Automatic: English', 'English', 'Português (Brasil)'])
-  expect(checked(language)).toEqual(['Automatic: English'])
-  fireEvent.click(within(language).getByRole('menuitemradio', { name: 'Português (Brasil)' }))
+  const language = await languageSelect()
+  expect([...language.options].map((o) => o.textContent)).toEqual([
+    'Automatic: English',
+    'English',
+    'Português (Brasil)',
+  ])
+  expect(language.value).toBe('')
+  await pickInAccount('Português (Brasil)')
   const nav = await screen.findByRole('navigation', { name: 'Seções' })
   expect(
     within(nav)
@@ -233,21 +245,20 @@ test('each person picks their language in the account menu; it is saved and foll
 })
 
 test('a language picked for the agent that the app has no file for shows as picked; the app stays in English', async () => {
-  window.history.replaceState(null, '', '/w/1/settings/about')
+  window.history.replaceState(null, '', '/w/1/settings/profile')
   fakeFetch({
     'GET /api/setup': { body: { needed: false } },
     'GET /api/me': { body: { ...me, user: { ...me.user, locale: 'de' } } },
     ...pages,
   })
   render(<App />)
-  const menu = await openAccount()
-  expect(checked(within(menu).getByRole('group', { name: 'Language' }))).toEqual(['Deutsch'])
+  expect((await languageSelect()).value).toBe('de')
   expect(screen.getByRole('navigation', { name: 'Sections' })).toBeTruthy()
   await act(() => setPreferences({ user: null }))
 })
 
 test('a refusal that goes back to a language loaded on demand is said once, all in that language', async () => {
-  window.history.replaceState(null, '', '/w/1/conversations')
+  window.history.replaceState(null, '', '/w/1/settings/profile')
   fakeFetch({
     'GET /api/setup': { body: { needed: false } },
     'GET /api/me': { body: { ...me, user: { ...me.user, locale: 'pt-BR' } } },
@@ -274,7 +285,7 @@ test('a refusal that goes back to a language loaded on demand is said once, all 
 })
 
 test('a language the server refuses to save is undone and said, so the browser and the account agree', async () => {
-  window.history.replaceState(null, '', '/w/1/settings/about')
+  window.history.replaceState(null, '', '/w/1/settings/profile')
   fakeFetch({
     'GET /api/setup': { body: { needed: false } },
     'GET /api/me': { body: me },
@@ -285,12 +296,12 @@ test('a language the server refuses to save is undone and said, so the browser a
   await pickInAccount('Português (Brasil)')
   expect(await screen.findByText(/^Not saved: /)).toBeTruthy()
   expect(screen.getByRole('navigation', { name: 'Sections' })).toBeTruthy()
-  expect(checked(within(await openAccount()).getByRole('group', { name: 'Language' }))).toEqual(['Automatic: English'])
+  expect((await languageSelect()).value).toBe('')
   expect(localStorage.getItem('taskto.locale')).toBeNull()
 })
 
 test('quick language picks are saved one at a time, and the account ends with the last one', async () => {
-  window.history.replaceState(null, '', '/w/1/settings/about')
+  window.history.replaceState(null, '', '/w/1/settings/profile')
   const held: (() => void)[] = []
   let inFlight = 0
   let most = 0
@@ -323,12 +334,12 @@ test('quick language picks are saved one at a time, and the account ends with th
   await waitFor(() => expect(patches()).toEqual([{ locale: 'pt-BR' }, { locale: '' }]))
   await act(async () => held.shift()?.())
   expect(most).toBe(1)
-  expect(checked(within(await openAccount()).getByRole('group', { name: 'Language' }))).toEqual(['Automatic: English'])
+  expect((await languageSelect()).value).toBe('')
   expect(screen.queryByText(/^Not saved: /)).toBeNull()
 })
 
 test("the account's value arriving again while a pick is saved doesn't undo the pick", async () => {
-  window.history.replaceState(null, '', '/w/1/settings/about')
+  window.history.replaceState(null, '', '/w/1/settings/profile')
   const held: (() => void)[] = []
   const calls = fakeFetch({
     'PATCH /api/me': () => new Promise((done) => held.push(() => done({ status: 200, body: {} }))),
@@ -344,7 +355,7 @@ test("the account's value arriving again while a pick is saved doesn't undo the 
   await act(async () => held.shift()?.())
   await screen.findByRole('navigation', { name: 'Seções' })
   expect(patches()).toEqual([{ locale: 'pt-BR' }])
-  expect(checked(within(await openAccount()).getByRole('group', { name: 'Idioma' }))).toEqual(['Português (Brasil)'])
+  expect((await languageSelect()).value).toBe('pt-BR')
   await act(() => setPreferences({ user: null }))
 })
 
@@ -1337,7 +1348,7 @@ test('a toast of the session goes when the person logs out', async () => {
 })
 
 test('a language save refused after logout writes nothing and says nothing, even into the next session', async () => {
-  window.history.replaceState(null, '', '/w/1/conversations')
+  window.history.replaceState(null, '', '/w/1/settings/profile')
   const other = { ...me, user: { id: 2, email: 'second@example.com', name: 'Second', locale: 'pt-BR' } }
   let refuse: () => void = () => {}
   let session: Me | null = me as Me
@@ -1380,7 +1391,7 @@ test('a language save refused after logout writes nothing and says nothing, even
 })
 
 test('a language save refused on the login screen writes nothing and says nothing', async () => {
-  window.history.replaceState(null, '', '/w/1/conversations')
+  window.history.replaceState(null, '', '/w/1/settings/profile')
   let refuse: () => void = () => {}
   fakeFetch({
     'GET /api/setup': { body: { needed: false } },
@@ -1408,7 +1419,7 @@ test('a language save refused on the login screen writes nothing and says nothin
 })
 
 test('a language picked while another is saved is still sent when the shell goes within the session', async () => {
-  window.history.replaceState(null, '', '/w/1/conversations')
+  window.history.replaceState(null, '', '/w/1/settings/profile')
   const held: (() => void)[] = []
   const calls = fakeFetch({
     'PATCH /api/me': () => new Promise((done) => held.push(() => done({ status: 200, body: {} }))),
@@ -1565,7 +1576,7 @@ test("a slow request of the first person answered 401 after the next signed in d
 })
 
 test('a language save the server answers 401 (the session gone) writes nothing more and says nothing', async () => {
-  window.history.replaceState(null, '', '/w/1/conversations')
+  window.history.replaceState(null, '', '/w/1/settings/profile')
   let refuse: () => void = () => {}
   twoPeople({
     'PATCH /api/me': () =>
@@ -1613,7 +1624,7 @@ test('a workspace made while the shell went within the session, with the dialog 
 })
 
 test("a language pick names the account it is for, so it can't change another person's if the browser's session changed", async () => {
-  window.history.replaceState(null, '', '/w/1/conversations')
+  window.history.replaceState(null, '', '/w/1/settings/profile')
   const people = twoPeople({ 'PATCH /api/me': { body: me } })
   render(<App />)
   await pickInAccount('Português (Brasil)')
@@ -1623,7 +1634,7 @@ test("a language pick names the account it is for, so it can't change another pe
 })
 
 test('a menu drawn again while a pick is saved shows that pick and joins its queue, not a second one', async () => {
-  window.history.replaceState(null, '', '/w/1/conversations')
+  window.history.replaceState(null, '', '/w/1/settings/profile')
   const held: (() => void)[] = []
   const calls = fakeFetch({
     'PATCH /api/me': () => new Promise((done) => held.push(() => done({ status: 200, body: {} }))),
@@ -1636,8 +1647,8 @@ test('a menu drawn again while a pick is saved shows that pick and joins its que
   await waitFor(() => expect(patches()).toEqual([{ locale: 'pt-BR' }]))
   first.unmount()
   render(<Shell me={me as Me} onLogout={() => {}} />)
-  expect(checked(within(await openAccount()).getByRole('group', { name: 'Idioma' }))).toEqual(['Português (Brasil)'])
-  fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: 'English' }))
+  expect((await languageSelect()).value).toBe('pt-BR')
+  await pickInAccount('English')
   await screen.findByRole('navigation', { name: 'Sections' })
   expect(patches()).toEqual([{ locale: 'pt-BR' }])
   await act(async () => held.shift()?.())
@@ -1647,7 +1658,7 @@ test('a menu drawn again while a pick is saved shows that pick and joins its que
 })
 
 test('a menu drawn again with the account’s older value keeps the save the queue knows was accepted', async () => {
-  window.history.replaceState(null, '', '/w/1/conversations')
+  window.history.replaceState(null, '', '/w/1/settings/profile')
   const answers: ((ok: boolean) => void)[] = []
   const calls = fakeFetch({
     'PATCH /api/me': () =>

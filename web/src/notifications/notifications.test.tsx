@@ -749,11 +749,17 @@ test('email is chosen per kind, as it happens or in a daily summary, and is off 
   const calls = fakeFetch({
     'GET /api/workspaces/1/notification-email': () => ({ body: saved }),
     'PUT /api/workspaces/1/notification-email': (call) => {
-      const body = call.body as { kinds?: Record<string, string>; digest?: { hour: number; timezone: string } }
+      const body = call.body as {
+        kinds?: Record<string, string>
+        digest?: { hour: number; timezone: string }
+        digest_hour?: number
+      }
       saved = {
         ...saved,
         kinds: { ...saved.kinds, ...body.kinds },
-        digest: body.digest ? { ...body.digest, chosen: true } : saved.digest,
+        digest: body.digest
+          ? { ...body.digest, chosen: true }
+          : { ...saved.digest, hour: body.digest_hour ?? saved.digest.hour },
       } as typeof saved
       return { body: saved }
     },
@@ -775,7 +781,7 @@ test('email is chosen per kind, as it happens or in a daily summary, and is off 
   const puts = calls.filter((c) => c.method === 'PUT').map((c) => c.body as Record<string, unknown>)
   expect(puts[0]).toEqual({ kinds: { card_assigned: 'instant' } })
   expect(puts[1]).toEqual({ kinds: { app_effect_failed: 'digest' } })
-  expect(puts[2]).toEqual({ digest: { hour: 18, timezone: 'UTC' } })
+  expect(puts[2]).toEqual({ digest_hour: 18 })
 })
 
 test('every kind that can be mailed has a choice of its own, off until chosen', async () => {
@@ -898,11 +904,17 @@ test("a time zone the person picked for the summary is not replaced by their pro
   const calls = fakeFetch({
     'GET /api/workspaces/1/notification-email': () => ({ body: saved }),
     'PUT /api/workspaces/1/notification-email': (call) => {
-      const body = call.body as { kinds?: Record<string, string>; digest?: { hour: number; timezone: string } }
+      const body = call.body as {
+        kinds?: Record<string, string>
+        digest?: { hour: number; timezone: string }
+        digest_hour?: number
+      }
       saved = {
         ...saved,
         kinds: { ...saved.kinds, ...body.kinds },
-        digest: body.digest ? { ...body.digest, chosen: true } : saved.digest,
+        digest: body.digest
+          ? { ...body.digest, chosen: true }
+          : { ...saved.digest, hour: body.digest_hour ?? saved.digest.hour },
       } as typeof saved
       return { body: saved }
     },
@@ -910,10 +922,8 @@ test("a time zone the person picked for the summary is not replaced by their pro
   const first = render(<NotificationsTab me={1} workspace={1} />)
   let assigned = (await screen.findByLabelText('A card was assigned to you')) as HTMLSelectElement
   fireEvent.change(assigned, { target: { value: 'digest' } })
-  const zone = (await screen.findByLabelText('Time zone')) as HTMLSelectElement
-  await waitFor(() => expect(zone.value).toBe('America/New_York'))
-  fireEvent.change(zone, { target: { value: 'UTC' } })
-  await waitFor(() => expect(saved.digest.timezone).toBe('UTC'))
+  expect(await screen.findByText('Daily summary time zone: America/New_York')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Change in Profile' })).toBeTruthy()
   fireEvent.change(assigned, { target: { value: 'off' } })
   await waitFor(() => expect(saved.kinds.card_assigned).toBe('off'))
   first.unmount()
@@ -924,7 +934,7 @@ test("a time zone the person picked for the summary is not replaced by their pro
   await waitFor(() => expect(saved.kinds.card_assigned).toBe('digest'))
   const puts = calls.filter((c) => c.method === 'PUT').map((c) => c.body as { digest?: unknown })
   expect(puts[puts.length - 1]).toEqual({ kinds: { card_assigned: 'digest' } })
-  expect(saved.digest.timezone).toBe('UTC')
+  expect(saved.digest.timezone).toBe('America/New_York')
 })
 
 test("a new time zone is shown by the summary, which follows it, and not sent back as the summary's own", async () => {
@@ -946,14 +956,15 @@ test("a new time zone is shown by the summary, which follows it, and not sent ba
     }),
   })
   render(<NotificationsTab me={1} workspace={1} timeZone="Europe/Lisbon" />)
-  const summaryZone = (await screen.findByLabelText('Time zone')) as HTMLSelectElement
-  expect(summaryZone.value).toBe('Europe/Lisbon')
+  expect(await screen.findByText('Daily summary time zone: Europe/Lisbon')).toBeTruthy()
 
-  fireEvent.change(screen.getByLabelText('Your time zone'), { target: { value: 'Asia/Tokyo' } })
-  await waitFor(() => expect((screen.getByLabelText('Time zone') as HTMLSelectElement).value).toBe('Asia/Tokyo'))
+  profile = 'Asia/Tokyo'
+  cleanup()
+  render(<NotificationsTab me={1} workspace={1} timeZone={profile} />)
+  expect(await screen.findByText('Daily summary time zone: Asia/Tokyo')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Send the daily summary at'), { target: { value: '18' } })
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
-  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ digest: { hour: 18, timezone: 'Asia/Tokyo' } })
+  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ digest_hour: 18 })
 })
 
 test('turning push on, when the session ends while the server key is fetched, subscribes nobody and remembers nobody', async () => {

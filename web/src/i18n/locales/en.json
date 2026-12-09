@@ -1903,7 +1903,7 @@
     },
     "general": {
       "language": "Default language",
-      "languageHelp": "For members whose browser asks for a language taskto.ai doesn't have. Each person can pick their own in the account menu.",
+      "languageHelp": "For members whose browser asks for a language taskto.ai doesn't have. Each person can choose their own in Profile.",
       "save": "Save",
       "saved": "Saved.",
       "mail": {
@@ -2037,7 +2037,11 @@
       "name": "Display name",
       "hint": "1 to {max} characters.",
       "save": "Save the name",
-      "saved": "Your name is saved."
+      "saved": "Your name is saved.",
+      "emailTitle": "Email address",
+      "zoneUnset": "No time zone is saved. Reminders use UTC until you choose one. This browser reports {zone}.",
+      "zoneSummaryHelp": "Saving your time zone also changes daily summaries in all your workspaces to use it.",
+      "zoneApply": "Use this zone for daily summaries"
     },
     "password": {
       "intro": "Changing your password signs you out everywhere else. This browser stays signed in. Your access tokens keep working: revoke them under Access tokens.",
@@ -3109,7 +3113,7 @@
       "audit": "Who did what in this workspace, and when.",
       "data": "Download what you keep in this workspace.",
       "tokens": "Tokens for your own agents and scripts.",
-      "profile": "The name other people see.",
+      "profile": "Your name, language and time zone.",
       "password": "Your password and two-factor login.",
       "cliAccounts": "The Claude Code, Codex and Grok Build logins your conversations run on.",
       "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
@@ -5073,7 +5077,7 @@
       "turnOffFailed": "This device's browser wouldn't end its push subscription, so push is still on. Try again.",
       "caveat": "A push says only that something is new, never what it is, and opens the app, which checks what you may see. It can arrive late, or not at all: the inbox is the record. Signing out turns push off on that device.",
       "timeZoneTitle": "Time zone and reminders",
-      "timeZoneIntro": "Your own, in every workspace. A card assigned to you reminds you at 08:00 on its due date in this time zone, and tells you it is overdue at 08:00 the next day. The daily email summary follows it too, unless you choose another time zone for the summary.",
+      "timeZoneIntro": "Your time zone applies across workspaces. Card reminders are sent at 08:00 on the due date and the next day if overdue.",
       "timeZoneLabel": "Your time zone",
       "timeZoneNone": "Not set (UTC)",
       "timeZoneUseBrowser": "Use this browser's ({zone})",
@@ -5098,7 +5102,7 @@
       "emailInstant": "Email me soon after",
       "emailDigest": "Include in a daily summary",
       "emailHour": "Send the daily summary at",
-      "emailZone": "Time zone",
+      "emailZone": "Daily summary time zone",
       "emailCaveat": "An email says only that something happened, never what a card or an app holds, and links back to taskto.ai, which checks what you may see. At most 20 are sent to you in an hour, and the inbox is always the record.",
       "emailUnavailableOff": "Email isn't set up on this server. You can still turn email off.",
       "emailAddress": "Notifications go to {email}.",
@@ -5112,7 +5116,10 @@
       "offBadge": "Off",
       "blockedBadge": "Blocked",
       "emailConfirmedBadge": "Confirmed",
-      "emailUnconfirmedBadge": "Not confirmed"
+      "emailUnconfirmedBadge": "Not confirmed",
+      "remindersZone": "Card reminders are sent at 08:00 in {zone} on the due date and the next day if overdue.",
+      "openProfile": "Change in Profile",
+      "summaryZone": "Daily summary time zone: {zone}"
     },
     "confirmEmail": {
       "title": "Confirm your email address",

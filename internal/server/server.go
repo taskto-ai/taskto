@@ -134,6 +134,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	}
 	if opts.Notifications != nil {
 		accounts.OnTimeZoneChanged(opts.Notifications.SyncTimeZone)
+		accounts.OnExplicitTimeZoneChanged(opts.Notifications.FollowProfileTimeZone)
 	}
 	boardSvc.Routes(mux)
 	var kb *knowledge.Store

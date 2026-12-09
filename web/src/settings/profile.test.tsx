@@ -144,7 +144,7 @@ test('after the rename the account menu shows the new name from the saved reply,
     expect(within(screen.getByRole('button', { name: /Account/ })).getByText('Maria Silva')).toBeTruthy(),
   )
   expect(delivered).toHaveBeenCalledTimes(1)
-  expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/me')).toHaveLength(0)
+  expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/me')).toHaveLength(1)
 })
 
 test('a saved account that is not the one the shell shows is ignored', async () => {
