@@ -26,6 +26,7 @@ COPY agent/ agent/
 # every directory of internal/ the web app imports is copied here).
 COPY internal/apps/testdata/ internal/apps/testdata/
 COPY internal/apps/templates/ internal/apps/templates/
+COPY internal/agenttools/ internal/agenttools/
 RUN pnpm run build \
  && pnpm --filter @taskto/agent deploy --prod --legacy /tmp/agent \
  && mkdir -p /out/data /out/agent && cp -R /tmp/agent/package.json /tmp/agent/node_modules agent/dist /out/agent/

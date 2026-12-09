@@ -15,7 +15,6 @@ import { deactivate, type Runtime, rememberUser } from './runtime'
 import { NotWriter, OfflineStore, type OutboxItem, scopeKey } from './store'
 import { SyncEngine } from './sync'
 import { offlineTransport } from './transport'
-import { WriterNotice } from './WriterNotice'
 import { OfflineWriter, WRITER_LEASE_MS, type WriterDeps } from './writer'
 
 const scope = { workspace: 1, space: 2, app: 1 }
@@ -220,16 +219,13 @@ test('without Web Locks a holder that vanished loses the lease when it runs out,
 function Harness({ runtime }: { runtime: Parameters<typeof OutboxList>[0]['runtime'] }) {
   const data = useOfflineData(runtime)
   return (
-    <>
-      <WriterNotice runtime={runtime} />
-      <OutboxList
-        runtime={runtime}
-        items={data.items}
-        status={data.status}
-        apps={{ [scopeKey(scope)]: 'Expenses' }}
-        downloads={data.downloads}
-      />
-    </>
+    <OutboxList
+      runtime={runtime}
+      items={data.items}
+      status={data.status}
+      apps={{ [scopeKey(scope)]: 'Expenses' }}
+      downloads={data.downloads}
+    />
   )
 }
 
@@ -255,14 +251,14 @@ test('a tab that is not the writer shows the queue read-only, says so, and its b
   const reader = runtimeOf(b, wb)
   render(<Harness runtime={reader} />)
   await screen.findByText(/Expenses: Tea/)
-  expect(screen.getByText(/Changes are being made in another tab/)).toBeTruthy()
+  expect(screen.getByText(/Another tab or window manages changes/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: /Discard/ })).toBeNull()
   expect(screen.queryByRole('button', { name: /Review/ })).toBeNull()
   expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull()
 
-  fireEvent.click(screen.getByRole('button', { name: 'Make changes here' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Use this tab' }))
   await waitFor(() => expect(wb.holds()).toBe(true))
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Make changes here' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Use this tab' })).toBeNull())
   expect(screen.queryByText(/Changes are being made in another tab/)).toBeNull()
   expect(await screen.findByRole('button', { name: /Discard/ })).toBeTruthy()
   expect(wa.holds()).toBe(false)
