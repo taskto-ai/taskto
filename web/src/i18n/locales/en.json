@@ -2617,10 +2617,13 @@
         "stripeDashboard": "In Stripe, open Developers → Webhooks and add an endpoint in the matching test or live mode.",
         "squareDashboard": "In the Square Developer Console, open your application, choose the matching Sandbox or Production environment, then open Webhooks → Subscriptions and add a subscription.",
         "address": "Paste this notification URL:",
+        "addressLabel": "Notification URL",
+        "stripePayload": "Choose the Snapshot payload style, not Thin. taskto needs the full event, and a Thin endpoint can't finish setup.",
         "stripeEvents": "Select checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, checkout.session.expired and charge.refunded.",
         "squareEvents": "Select payment.created and payment.updated.",
         "stripeSecret": "Create the endpoint, reveal its signing secret, then edit this account and paste it into Webhook signing secret.",
-        "squareSecret": "Save the subscription, copy its signature key, then edit this account and paste it into Webhook signature key."
+        "squareSecret": "Save the subscription, copy its signature key, then edit this account and paste it into Webhook signature key.",
+        "reachable": "The provider must be able to reach this HTTPS address from the internet. If a reverse proxy limits which paths it forwards, it must forward POST /hooks/* to taskto."
       },
       "webhookAddress": "Register this address at the provider:",
       "webhookMoved": "Address changed",

@@ -26,7 +26,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { amounts, type Exponents } from './money'
-import { Alert, CopyButton, FormError, Loading, Section, SettingsTab, useAction, useRefocus } from './parts'
+import { Alert, CopyButton, CopyField, FormError, Loading, Section, SettingsTab, useAction, useRefocus } from './parts'
 
 type Translate = ReturnType<typeof useT>
 
@@ -69,8 +69,10 @@ function PaymentNotifications({
             )}
           </li>
           <li>
-            {t('settings.integrations.notificationSetup.address')} <code>{url}</code>
+            {t('settings.integrations.notificationSetup.address')}
+            <CopyField value={url} label={t('settings.integrations.notificationSetup.addressLabel')} />
           </li>
+          {stripe && <li>{t('settings.integrations.notificationSetup.stripePayload')}</li>}
           <li>
             {t(
               stripe
@@ -87,6 +89,7 @@ function PaymentNotifications({
           </li>
         </ol>
       )}
+      {available && url && <p>{t('settings.integrations.notificationSetup.reachable')}</p>}
     </details>
   )
 }

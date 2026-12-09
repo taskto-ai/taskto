@@ -224,7 +224,7 @@ test('with a public URL the row shows the address to register', async () => {
   )
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   const row = await findRow('Shop')
-  expect(within(row).getAllByText('https://tasks.example.com/hooks/0123456789abcdef0123456789abcdef')).toHaveLength(2)
+  expect(within(row).getByText('https://tasks.example.com/hooks/0123456789abcdef0123456789abcdef')).toBeTruthy()
   expect(screen.queryByText(/This server has no public address for receiving payment updates/)).toBeNull()
 })
 
@@ -950,14 +950,25 @@ test.each(['stripe', 'square'])(
     fakeFetch(routes([{ ...shop, provider, webhook_url: url }], registry({ webhooks_available: true })))
     render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
     const row = await findRow('Shop')
-    expect(within(row).getAllByText(url)).toHaveLength(2)
+    const details = row.querySelector('details') as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    fireEvent.click(within(details).getByText('Set up payment notifications'))
+    expect(details.open).toBe(true)
+    const field = within(details).getByLabelText('Notification URL') as HTMLInputElement
+    expect(field.value).toBe(url)
+    expect(field.readOnly).toBe(true)
+    expect(within(details).getByText(/must be able to reach this HTTPS address/)).toBeTruthy()
+    expect(within(details).getByText(/forward POST \/hooks\/\*/)).toBeTruthy()
+    if (provider === 'stripe')
+      expect(within(details).getByText(/Choose the Snapshot payload style, not Thin/)).toBeTruthy()
+    else expect(within(details).queryByText(/Snapshot/)).toBeNull()
     expect(
-      within(row).getByText(
+      within(details).getByText(
         provider === 'stripe' ? /checkout.session.async_payment_failed/ : /payment.created and payment.updated/,
       ),
     ).toBeTruthy()
     expect(
-      within(row).getByText(provider === 'stripe' ? /reveal its signing secret/ : /copy its signature key/),
+      within(details).getByText(provider === 'stripe' ? /reveal its signing secret/ : /copy its signature key/),
     ).toBeTruthy()
   },
 )
