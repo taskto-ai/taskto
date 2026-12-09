@@ -155,7 +155,7 @@ test('admins see the running version, the last run and change, and the version o
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-test('a stop that needs a person is an alert with the command that clears it', async () => {
+test('a stop that needs a person links to recovery without offering a clear command', async () => {
   fakeFetch({
     ...noBackups,
     'GET /api/workspaces/1/updates': {
@@ -176,9 +176,12 @@ test('a stop that needs a person is an alert with the command that clears it', a
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect((await screen.findByRole('alert')).textContent).toMatch(/An update needs a person/)
-  expect(screen.getByText('taskto-update --clear-block').tagName).toBe('CODE')
+  expect(screen.queryByDisplayValue('taskto-update --clear-block')).toBeNull()
+  expect(screen.getByRole('link', { name: 'Read the recovery steps' }).getAttribute('href')).toContain(
+    '#when-an-update-fails',
+  )
   expect(screen.getAllByText(/Why: The new server failed after it started, so the stack was stopped/).length).toBe(2)
-  expect(screen.getByText(/The details are in the host's journal/)).toBeTruthy()
+  expect(screen.getByDisplayValue('journalctl -u taskto-update')).toBeTruthy()
   expect(screen.getByText(/Failed, and the server was stopped/)).toBeTruthy()
 })
 
@@ -207,7 +210,7 @@ test('a release that needs manual steps says so, and a version that is not on re
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/A new release needs steps by hand/)).toBeTruthy()
-  expect(screen.getByText('taskto-update --to VERSION').tagName).toBe('CODE')
+  expect(screen.queryByDisplayValue('taskto-update --to VERSION')).toBeNull()
   const sentence = screen.getByText(/This is not the version the install records/)
   expect(sentence.closest('.ui-badge')).toBeNull()
   expect(sentence.closest('.ui-notice')?.getAttribute('data-tone')).toBe('warning')
@@ -249,7 +252,7 @@ test('a release whose updater has written nothing is told its updater is too old
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/The updater on this host is too old to report/)).toBeTruthy()
-  expect(screen.getByText('taskto-update --publish-status').tagName).toBe('CODE')
+  expect(screen.getByDisplayValue('taskto-update --publish-status')).toBeTruthy()
   expect(screen.queryByText(/The updater hasn't reported yet/)).toBeNull()
 })
 
@@ -380,7 +383,7 @@ test("Update now's refusals are said in words, with the way on for the host", as
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/The host can't take an update request yet/)).toBeTruthy()
+  expect(await screen.findByText(/The host's updater cannot take an update request yet/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull()
   cleanup()
 
@@ -419,7 +422,7 @@ test('an update a gate turned away says why, and points to the host', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Yes, update now' }))
   expect(await screen.findByText(/The update you asked for: Nothing done\./)).toBeTruthy()
   expect(screen.getAllByText(/Why: Updates are on hold\./).length).toBeGreaterThanOrEqual(1)
-  expect(screen.getByText('taskto-update --to VERSION').tagName).toBe('CODE')
+  expect(screen.queryByDisplayValue('taskto-update --to VERSION')).toBeNull()
 })
 
 test("an admin who doesn't run the server never sees Update now", async () => {
@@ -501,7 +504,7 @@ test('a release that needs a person is badged, with the command that installs it
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   const badge = await screen.findByText('Needs a person')
   expect(badge.closest('.ui-badge')).toBeTruthy()
-  expect(screen.getByText('taskto-update --to v0.4.0').tagName).toBe('CODE')
+  expect(screen.getByDisplayValue('taskto-update --to v0.4.0')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Release notes' })).toBeTruthy()
 })
 
@@ -557,9 +560,10 @@ test('operators see when the CLI worker lost its authority, with the command tha
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/The CLI worker lost its history of this server's starts/)).toBeTruthy()
   expect(
-    screen.getByText(`taskto cli-worker trust-server -homes /homes -boot ${boot} -installation ${installation}`)
-      .tagName,
-  ).toBe('CODE')
+    screen.getByDisplayValue(
+      `taskto cli-worker trust-server -homes /homes -boot ${boot} -installation ${installation}`,
+    ),
+  ).toBeTruthy()
   cleanup()
 
   fakeFetch({
@@ -587,7 +591,8 @@ test('operators see when the CLI worker belongs to another installation, with th
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/belongs to another taskto installation/)).toBeTruthy()
   expect(
-    screen.getByText(`taskto cli-worker trust-server -homes /homes -boot ${boot} -installation ${installation}`)
-      .tagName,
-  ).toBe('CODE')
+    screen.getByDisplayValue(
+      `taskto cli-worker trust-server -homes /homes -boot ${boot} -installation ${installation}`,
+    ),
+  ).toBeTruthy()
 })

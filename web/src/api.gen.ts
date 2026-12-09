@@ -1052,6 +1052,13 @@ export type GallerySkill = {
   categories: string[]
 }
 
+export type Health = {
+  status: string
+  version: string
+  database: string
+  agent: string
+}
+
 export type HomeItem = {
   id?: number
   default_id?: number

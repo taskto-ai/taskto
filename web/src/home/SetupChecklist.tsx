@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { api, type Checklist, type ChecklistStep, errorText, ws } from '../api'
 import { templatesPath } from '../apps/route'
 import { type Key, useFormat, useT } from '../i18n'
+import { installGuide, useRunningVersion } from '../installGuide'
 import { useLoad } from '../load'
 import { routePath } from '../router'
 import { Badge } from '../ui/Badge'
@@ -75,6 +76,7 @@ export function SetupChecklist({
   const t = useT()
   const f = useFormat()
   const list = useChecklist(workspace)
+  const version = useRunningVersion()
   const [error, setError] = useState<string | null>(null)
   const [finished, setFinished] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
@@ -162,7 +164,11 @@ export function SetupChecklist({
                 key={item.id}
                 leading={<StepMark state={item.state} />}
                 title={name}
-                detail={t(`checklist.steps.${item.id}.text` as Key)}
+                detail={
+                  item.id === 'email' || item.id === 'backups'
+                    ? t.rich(`checklist.steps.${item.id}.text`, { link: installGuide(version, item.id) })
+                    : t(`checklist.steps.${item.id}.text` as Key)
+                }
                 status={
                   <>
                     <Badge tone={item.state === 'done' ? 'success' : 'neutral'} dot={item.state === 'done'}>

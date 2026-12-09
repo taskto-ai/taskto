@@ -18,6 +18,7 @@ import {
   updatesPath,
 } from '../api'
 import { useFormat, useT } from '../i18n'
+import { installGuide, useRunningVersion } from '../installGuide'
 import { useLoad } from '../load'
 import { InstallPanel } from '../pwa/InstallPanel'
 import { Badge } from '../ui/Badge'
@@ -25,7 +26,7 @@ import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Notice, type NoticeTone } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
-import { Alert, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, CopyField, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
 export function AboutTab({ workspace }: { workspace: number }) {
   const dictation = useLoad(
@@ -61,10 +62,11 @@ export function AboutTab({ workspace }: { workspace: number }) {
 
 export function ServerStatusTab({ workspace }: { workspace: number }) {
   const t = useT()
+  const version = useRunningVersion()
   return (
     <SettingsTab title={t('settings.tabs.status')} help={t('settings.status.intro')}>
-      <UpdatesPanel workspace={workspace} />
-      <BackupsPanel workspace={workspace} />
+      <UpdatesPanel workspace={workspace} version={version} />
+      <BackupsPanel workspace={workspace} version={version} />
       <CLIWorkerPanel workspace={workspace} />
     </SettingsTab>
   )
@@ -130,7 +132,7 @@ const UPDATE_TONE: Record<UpdateHealth, NoticeTone> = {
   manualUpgrade: 'warning',
 }
 
-function UpdatesPanel({ workspace }: { workspace: number }) {
+function UpdatesPanel({ workspace, version }: { workspace: number; version?: string }) {
   const t = useT()
   const f = useFormat()
   const updates = useLoad(() => api<UpdateStatus>(updatesPath(workspace)), [workspace])
@@ -183,7 +185,7 @@ function UpdatesPanel({ workspace }: { workspace: number }) {
   return (
     <Section
       title={t('settings.about.updates.title')}
-      help={t('settings.about.updates.intro')}
+      help={t.rich('settings.about.updates.intro', { link: installGuide(version, 'automatic-updates') })}
       actions={
         health && (
           <Badge tone={UPDATE_TONE[health]} dot={health === 'ok'}>
@@ -194,34 +196,40 @@ function UpdatesPanel({ workspace }: { workspace: number }) {
     >
       {!(st?.running || (st && u?.request.reason === 'pending')) && <Alert error={updates.error} />}
       {!u && !updates.error && <Loading lines={3} />}
-      {u && !u.configured && <Notice tone="neutral">{t('settings.about.updates.notConfigured')}</Notice>}
+      {u && !u.configured && (
+        <Notice tone="neutral">
+          {t.rich('settings.about.updates.notConfigured', { link: installGuide(version, 'automatic-updates') })}
+        </Notice>
+      )}
       {u?.configured && !st && !u.expects_status && (
         <Notice tone="neutral">{t('settings.about.updates.noStatus')}</Notice>
       )}
       {u?.configured && !st && u.expects_status && (
         <Notice tone="warning">
-          {t.rich('settings.about.updates.tooOld', { command: <code>{'taskto-update --publish-status'}</code> })}
+          {t.rich('settings.about.updates.tooOld', { link: installGuide(version, 'automatic-updates') })}
+          <HostCommand command="taskto-update --publish-status" />
         </Notice>
       )}
-      {health && <Notice tone={UPDATE_TONE[health]}>{t(`settings.about.updates.health.${health}`)}</Notice>}
+      {health && (
+        <Notice tone={UPDATE_TONE[health]}>
+          {health === 'failed'
+            ? t.rich('settings.about.updates.health.failed', { link: installGuide(version, 'when-an-update-fails') })
+            : t(`settings.about.updates.health.${health}`)}
+          {health === 'stale' && <HostCommand command="systemctl status taskto-update.timer" />}
+        </Notice>
+      )}
       {needs && (
         <Panel padded className="settings-panel-body">
           <p className="settings-text">
-            {t.rich(
-              needs.kind === 'blocked'
-                ? 'settings.about.updates.needs.blocked'
-                : 'settings.about.updates.needs.manualUpgrade',
-              {
-                command: (
-                  <code>{needs.kind === 'blocked' ? 'taskto-update --clear-block' : 'taskto-update --to VERSION'}</code>
-                ),
-              },
-            )}
+            {needs.kind === 'blocked'
+              ? t.rich('settings.about.updates.needs.blocked', { link: installGuide(version, 'when-an-update-fails') })
+              : t('settings.about.updates.needs.manualUpgrade')}
           </p>
           {needs.code && (
             <p className="settings-text">{t('settings.about.updates.why', { reason: reasonText(needs.code) })}</p>
           )}
           <p className="settings-muted">{t('settings.about.updates.needs.where')}</p>
+          <HostCommand command="journalctl -u taskto-update" />
         </Panel>
       )}
       {st?.available && <AvailableUpdate available={st.available} notesUrl={u?.notes_url} />}
@@ -231,6 +239,7 @@ function UpdatesPanel({ workspace }: { workspace: number }) {
       {u?.configured && st && (
         <UpdateNow
           workspace={workspace}
+          version={version}
           report={u}
           reload={updates.reload}
           settled={updates.settled ?? 0}
@@ -332,11 +341,10 @@ function AvailableUpdate({ available: a, notesUrl }: { available: UpdateAvailabl
         </p>
       )}
       {a.manual_upgrade && (
-        <p className="settings-muted">
-          {t.rich('settings.about.updates.available.manual', {
-            command: <code>{`taskto-update --to ${a.version}`}</code>,
-          })}
-        </p>
+        <div>
+          <p className="settings-muted">{t('settings.about.updates.available.manual')}</p>
+          <HostCommand command={`taskto-update --to ${a.version}`} />
+        </div>
       )}
     </Notice>
   )
@@ -348,6 +356,7 @@ const GIVE_UP_MS = 15 * 60_000
 function UpdateNow({
   workspace,
   report,
+  version,
   reload,
   settled,
   loading,
@@ -357,6 +366,7 @@ function UpdateNow({
 }: {
   workspace: number
   report: UpdateStatus
+  version?: string
   reload: () => void
   settled: number
   loading: boolean
@@ -413,7 +423,12 @@ function UpdateNow({
         </Notice>
       )}
       {busy && loadError && <p className="settings-muted">{t('settings.about.updates.now.reconnecting')}</p>}
-      {gaveUp && <Notice tone="warning">{t('settings.about.updates.now.gaveUp')}</Notice>}
+      {gaveUp && (
+        <Notice tone="warning">
+          {t('settings.about.updates.now.gaveUp')}
+          <HostCommand command="systemctl status taskto-update-request.path" />
+        </Notice>
+      )}
       {outcome && (
         <Notice tone={outcome.result === 'updated' ? 'success' : 'neutral'}>
           <p className="settings-text">{t('settings.about.updates.now.outcome', { result: label(outcome.result) })}</p>
@@ -421,9 +436,7 @@ function UpdateNow({
             <p className="settings-text">{t('settings.about.updates.why', { reason: reasonText(outcome.code) })}</p>
           )}
           {(outcome.result === 'skipped' || outcome.result === 'failed') && (
-            <p className="settings-muted">
-              {t.rich('settings.about.updates.now.hint', { command: <code>{'taskto-update --to VERSION'}</code> })}
-            </p>
+            <p className="settings-muted">{t('settings.about.updates.now.hint')}</p>
           )}
         </Notice>
       )}
@@ -435,7 +448,11 @@ function UpdateNow({
         </FormActions>
       )}
       {!busy && !req.available && (reason === 'not_configured' || reason === 'unsupported' || reason === 'off') && (
-        <p className="settings-muted">{t(`settings.about.updates.now.unavailable.${reason}`)}</p>
+        <p className="settings-muted">
+          {reason === 'off'
+            ? t('settings.about.updates.now.unavailable.off')
+            : t.rich(`settings.about.updates.now.unavailable.${reason}`, { link: installGuide(version, 'update-now') })}
+        </p>
       )}
       <Alert error={action.error} />
       {confirmDialog}
@@ -469,14 +486,12 @@ function CLIWorkerPanel({ workspace }: { workspace: number }) {
         )}
       </Notice>
       <p className="settings-text">{t('settings.about.cliWorker.handOver')}</p>
-      <p className="settings-text">
-        <code>{command}</code>
-      </p>
+      <HostCommand command={command} worker />
     </Section>
   )
 }
 
-function BackupsPanel({ workspace }: { workspace: number }) {
+function BackupsPanel({ workspace, version }: { workspace: number; version?: string }) {
   const t = useT()
   const f = useFormat()
   const backups = useLoad(() => api<BackupStatus>(backupPath(workspace)), [workspace])
@@ -498,7 +513,13 @@ function BackupsPanel({ workspace }: { workspace: number }) {
     >
       <Alert error={backups.error} />
       {!b && !backups.error && <Loading lines={3} />}
-      {b && <Notice tone={BACKUP_TONE[b.health]}>{t(`settings.about.backups.health.${b.health}`)}</Notice>}
+      {b && (
+        <Notice tone={BACKUP_TONE[b.health]}>
+          {b.health === 'none'
+            ? t.rich('settings.about.backups.health.none', { link: installGuide(version, 'backups') })
+            : t(`settings.about.backups.health.${b.health}`)}
+        </Notice>
+      )}
       {running && <p className="settings-text">{t('settings.about.backups.running', { time: f.dateTime(attempt) })}</p>}
       {b && b.health !== 'none' && (
         <Panel padded>
@@ -596,5 +617,16 @@ function CreditItem({ credit: c }: { credit: Credit }) {
       })}
       {c.note && <span className="settings-muted"> {c.note}</span>}
     </li>
+  )
+}
+
+function HostCommand({ command, worker = false }: { command: string; worker?: boolean }) {
+  const t = useT()
+  const label = t(worker ? 'settings.about.workerCommand' : 'settings.about.hostCommand')
+  return (
+    <div>
+      <p className="settings-text">{label}</p>
+      <CopyField value={command} label={label} />
+    </div>
   )
 }
