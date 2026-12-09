@@ -259,7 +259,6 @@ test("every action, target type and detail of the server's log has a label in bo
   }
 })
 
-
 test('the action filter contains the actions written to a workspace log', () => {
   const personalOnly = [
     'login_succeeded',
