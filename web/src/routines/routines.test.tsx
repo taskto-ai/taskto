@@ -88,8 +88,7 @@ test('a routine is listed in plain words, with nothing run yet', async () => {
   const row = link.closest('li') as HTMLElement
   expect(within(row).getByText('Every weekday at 8:00 AM (Lisbon)')).toBeTruthy()
   expect(within(row).getByText('Notification: when the agent says so')).toBeTruthy()
-  expect(within(row).getByText(/^Next on the schedule: /)).toBeTruthy()
-  expect(within(row).queryByText(/^Next run/)).toBeNull()
+  expect(within(row).getByText(/^Next run: /)).toBeTruthy()
   expect(within(row).getByText('Hasn’t run yet')).toBeTruthy()
   expect(screen.getByText(/Notifications follow your choice/)).toBeTruthy()
   expect(link.getAttribute('href')).toBe('/w/1/conversations/routines%3A5')
@@ -142,7 +141,7 @@ test('creating sends the calendar the API takes, the default model and the chose
     target: { value: 'Read the boards' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'Saturdays' }))
-  fireEvent.click(screen.getByRole('radio', { name: 'Always' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'After every run' }))
   fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
 
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines%3A9'))
@@ -206,7 +205,7 @@ test('command-line models are not offered', async () => {
   const select = (await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement
   await waitFor(() => expect(within(select).queryByRole('option', { name: 'Fast model' })).toBeTruthy())
   expect(within(select).queryByRole('option', { name: /Sonnet/ })).toBeNull()
-  expect(within(select).getByRole('option', { name: 'My default model' })).toBeTruthy()
+  expect(within(select).getByRole('option', { name: 'Your default model' })).toBeTruthy()
 })
 
 test('a refused save shows its translated error and can be sent again', async () => {
@@ -615,7 +614,7 @@ test('the forms explain that active routines run and notifications follow the ch
     'GET /api/workspaces/1/routines': { body: { routines: [] } },
     'GET /api/workspaces/1/routines/5': { body: routine(5) },
   })
-  const scheduleStatus = /Active routines run on their schedule\. Notifications follow your choice\./
+  const scheduleStatus = /New routines start with the time zone from your profile/
   at('routines%3Anew')
   const made = render(<Page />)
   await screen.findByRole('textbox', { name: /Name/ })
@@ -722,7 +721,7 @@ test('routine controls pause, resume, run and show history', async () => {
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ paused: true }, { paused: false }])
   fireEvent.click(screen.getByRole('button', { name: 'Run now' }))
   expect(await screen.findByText('Finished')).toBeTruthy()
-  expect(screen.getByRole('link', { name: /Nov 30/ }).getAttribute('href')).toBe('/w/1/conversations/41')
+  expect(screen.getByRole('link', { name: 'Open conversation' }).getAttribute('href')).toBe('/w/1/conversations/41')
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({})
 })
 

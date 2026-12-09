@@ -4,7 +4,7 @@ import type { ModelProvider } from '../conversations/ModelPicker'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
-import { useBeforeLeave } from '../router'
+import { Link, routePath, useBeforeLeave } from '../router'
 import { sameLogin } from '../session'
 import { timeZones } from '../timezone'
 import { Button } from '../ui/Button'
@@ -156,7 +156,7 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
           <Input type="time" value={fields.at} onChange={(e) => set({ at: e.target.value })} disabled={busy} />
         </Field>
       ) : (
-        <Field label={t('routines.form.hours')} required>
+        <Field label={t('routines.form.hours')} hint={t('routines.form.hoursHelp')} required>
           <Input
             type="number"
             inputMode="numeric"
@@ -177,7 +177,8 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
           ))}
         </Select>
       </Field>
-      <Field label={t('routines.form.model')} error={models.error ?? undefined}>
+      <p className="ui-routine-help">{t('routines.form.zoneHelp')} <Link href={routePath({ workspace, section: 'settings', item: 'profile' })}>{t('routines.form.profileLink')}</Link></p>
+      <Field label={t('routines.form.model')} error={models.error ?? undefined} hint={t('routines.form.modelHelp')}>
         <Select value={fields.model} onChange={(e) => set({ model: e.target.value })} disabled={busy}>
           <option value="">{t('routines.form.modelDefault')}</option>
           {!known && unavailable && (
@@ -205,7 +206,6 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
         options={NOTIFY_MODES.map((m) => ({ value: m, label: t(`routines.notify.${m}` as Key) }))}
       />
       <p className="ui-routine-help">{t(`routines.notifyHelp.${fields.notify}` as Key)}</p>
-      <p className="ui-routine-help">{t('routines.scheduleStatus')}</p>
       {error && (
         <div ref={refusal}>
           <Notice tone="danger">{error}</Notice>

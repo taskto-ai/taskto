@@ -4,7 +4,7 @@ import { scheduleWhen } from '../apps/scheduleLines'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
-import { routePath, useNavigate } from '../router'
+import { Link, routePath, useNavigate } from '../router'
 import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
@@ -29,6 +29,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   const routine = useLoad(() => api<Routine>(`${ws(workspace)}/routines/${id}`), [workspace, id])
   const [dirty, setDirty] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [runStarted, setRunStarted] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
@@ -75,6 +76,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         go(backHref)
         return
       }
+      if (kind === 'run') setRunStarted(true)
       routine.reload()
       runs.reload()
       onChanged()
@@ -108,6 +110,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         {r.paused_at !== null && <Badge tone="neutral">{t('routines.paused')}</Badge>}
       </header>
       <p className="ui-routine-when">{scheduleWhen(r.calendar, f)}</p>
+      {r.paused_at !== null ? <p className="ui-routine-help">{t('routines.pausedHelp')}</p> : r.next_run_at && <p className="ui-routine-help">{t('routines.next', { when: f.dateTime(r.next_run_at) })}</p>}
       <div className="ui-routine-form-actions">
         <Button disabled={busy} onClick={() => void act(r.paused_at === null ? 'pause' : 'resume')}>
           {t(r.paused_at === null ? 'routines.pause' : 'routines.resume')}
@@ -119,6 +122,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
           {t('routines.delete')}
         </Button>
       </div>
+      {runStarted && <Notice tone="success">{t('routines.runStarted')}</Notice>}
       {dirty && <p className="ui-routine-help">{t('routines.saveBeforeDelete')}</p>}
       {error && <Notice tone="danger">{error}</Notice>}
       <Heading level={3} size="section">
@@ -133,12 +137,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
             <Row
               key={run.id}
               title={f.dateTime(run.started_at)}
-              href={
-                run.conversation_id
-                  ? routePath({ workspace, section: 'conversations', item: String(run.conversation_id) })
-                  : undefined
-              }
-              detail={(run.state === 'failed' && codeText(run.error_code, undefined, '')) || run.note || undefined}
+              detail={<>{(run.state === 'failed' && codeText(run.error_code, undefined, '')) || run.note}{run.conversation_id && <> <Link href={routePath({ workspace, section: 'conversations', item: String(run.conversation_id) })}>{t('routines.runs.conversation')}</Link></>}</>}
               status={
                 <Badge tone={run.state === 'failed' ? 'danger' : run.state === 'done' ? 'success' : 'info'}>
                   {t(`routines.runs.state.${run.state}` as Key)}

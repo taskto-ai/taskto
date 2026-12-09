@@ -110,7 +110,7 @@ export function RoutineProposal({ workspace, routine }: { workspace: number; rou
       <h4 className="ui-routine-title">{shown.title}</h4>
       <dl className="ui-routine-facts">
         <dt>{t('routines.proposal.when')}</dt>
-        <dd>{scheduleWhen(shown.calendar, f, (zone) => zone)}</dd>
+        <dd>{scheduleWhen(shown.calendar, f)}</dd>
         <dt>{t('routines.proposal.model')}</dt>
         <dd>{model}</dd>
         <dt>{t('routines.proposal.notify')}</dt>

@@ -4186,7 +4186,7 @@
     "noneHelp": "A routine asks the agent to do something on a schedule, such as a morning summary of what changed on your boards.",
     "pick": "Pick a routine, or make a new one.",
     "paused": "Paused",
-    "next": "Next on the schedule: {when}",
+    "next": "Next run: {when}",
     "last": "Last run {when}",
     "neverRan": "Hasn’t run yet",
     "retry": "Try again",
@@ -4197,17 +4197,17 @@
       "discard": "Discard changes",
       "keep": "Keep editing"
     },
-    "settings": "Settings",
+    "settings": "Edit routine",
     "saved": "Saved.",
     "notify": {
-      "always": "Always",
-      "on_error": "Only on error",
-      "agent": "When the agent says so"
+      "always": "After every run",
+      "on_error": "Only on failure",
+      "agent": "When the agent decides"
     },
     "notifyHelp": {
-      "always": "When routine notifications are available, you’ll get a notification after every run.",
-      "on_error": "When routine notifications are available, you’ll get a notification only when a run fails.",
-      "agent": "When routine notifications are available, you’ll get a notification only when the agent decides the run is worth telling you about."
+      "always": "A notification appears in your inbox after every run. Email depends on your notification settings.",
+      "on_error": "A notification appears in your inbox when a run fails. Email depends on your notification settings.",
+      "agent": "A notification appears in your inbox when a run fails or the agent decides to send one. Email depends on your notification settings."
     },
     "notifyShort": {
       "always": "Notification: after every run",
@@ -4237,11 +4237,15 @@
       "hours": "Every how many hours (1 to 24)",
       "zone": "Time zone",
       "model": "Model",
-      "modelDefault": "My default model",
-      "notify": "Tell me",
+      "modelDefault": "Your default model",
+      "notify": "Notify me",
       "create": "Create routine",
       "save": "Save changes",
-      "noDays": "Pick at least one day."
+      "noDays": "Pick at least one day.",
+      "hoursHelp": "Runs at intervals from midnight on the selected days, in this time zone.",
+      "zoneHelp": "New routines start with the time zone from your profile. Changing your profile later does not change this routine.",
+      "profileLink": "Open Profile",
+      "modelHelp": "Coding agents cannot run routines."
     },
     "proposal": {
       "label": "Routine proposed by the agent: {name}",
@@ -4270,7 +4274,9 @@
     "delete": "Delete",
     "deleteConfirm": "Delete routine?",
     "deleteHelp": "This deletes the routine and its run history. Any turn already in progress continues in its conversation.",
-    "saveBeforeDelete": "Save or discard your changes before deleting."
+    "saveBeforeDelete": "Save or discard your changes before deleting.",
+    "pausedHelp": "Paused: this routine will not run on its schedule until you resume it.",
+    "runStarted": "Run queued. Its conversation will appear in run history when it starts."
   },
   "conversations": {
     "pane": {
