@@ -8,6 +8,7 @@ import { ConfirmDelete, ConfirmFolderDelete } from '../knowledge/Delete'
 import { DestinationPicker, useDestination } from '../knowledge/DestinationPicker'
 import { buildTree, type Folder } from '../knowledge/DocList'
 import { encodePath, isImage, isMarkdown, isWhiteboard, useDocs } from '../knowledge/docs'
+import { FolderMove } from '../knowledge/FolderMove'
 import { Move } from '../knowledge/Move'
 import { NewDoc } from '../knowledge/NewDoc'
 import { ShareDialog } from '../knowledge/ShareDialog'
@@ -30,6 +31,7 @@ type Dialogs =
   | { kind: 'new' }
   | { kind: 'upload' }
   | { kind: 'folder' }
+  | { kind: 'folderAction'; path: string; mode: 'rename' | 'move' }
   | { kind: 'move'; doc: Doc }
   | { kind: 'delete'; doc: Doc }
   | { kind: 'deleteFolder'; path: string }
@@ -230,6 +232,12 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
                 <Menu>
                   <MenuButton label={t('files.mine.actions', { name: sub.name })} indicator={null} />
                   <MenuList>
+                    <MenuItem onSelect={() => setDialog({ kind: 'folderAction', path: sub.path, mode: 'rename' })}>
+                      {t('knowledge.folderMove.rename')}
+                    </MenuItem>
+                    <MenuItem onSelect={() => setDialog({ kind: 'folderAction', path: sub.path, mode: 'move' })}>
+                      {t('knowledge.folderMove.move')}
+                    </MenuItem>
                     <PrivateMenuItem marks={marks} path={sub.path} folder />
                     <MenuItem
                       icon="trash"
@@ -355,6 +363,20 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
             setDialog(null)
           }}
           onCancel={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'folderAction' && docs.data && (
+        <FolderMove
+          base={base}
+          path={dialog.path}
+          mode={dialog.mode}
+          docs={docs.data}
+          onCancel={() => setDialog(null)}
+          onReload={docs.reload}
+          onMoved={() => {
+            setDialog(null)
+            docs.reload()
+          }}
         />
       )}
       {dialog?.kind === 'move' && (

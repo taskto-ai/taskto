@@ -5477,8 +5477,9 @@ draft, when this arrived; nothing about who can use it changed.
 
 ## Home widgets and pins
 
-Each person has a **Home** page in a workspace: widgets from their apps, and **pins**, apps listed
-in the navigation in a section of their own, after the platform's pages. An app *offers* them
+Each person has a **Home** page in a workspace. It has a chat composer, optional built-in
+items, widgets from their apps, and **pins**, apps listed in the navigation after the platform's
+pages. An app *offers* widgets and pins
 in its definition ([`contributions`](#the-definition)); the person chooses which to use. A widget
 is a bounded view, never markup of its own, and a contribution can't replace the platform's login,
 settings, permission prompts or publishing controls: pins are one more link to launch an app, their
@@ -5487,7 +5488,7 @@ labels are plain text, and what a widget shows or does is the app's own surface 
 the app, so a read scope of `own` shows only their own records' summaries and an action needs
 the capability it always does.
 
-What is on a person's Home is a list of **placements**, each naming an app and, for a widget, one
+The app items on a person's Home are **placements**, each naming an app and, for a widget, one
 of its widgets; they are stored per user and read back through the one place that answers app
 access, so nothing about a placement is trusted. Reading Home gives each item as the caller
 sees it **now**:
@@ -5508,12 +5509,20 @@ id is `404`, never `403`).
 
 ### `GET /api/workspaces/{workspace}/home`
 
-The caller's Home: `{"widgets": […], "pins": […], "hidden": […], "limits": {"widgets": 24,
+The caller's Home: `{"built_ins": […], "widgets": […], "pins": […], "hidden": […], "limits": {"widgets": 24,
 "pins": 20}}`. An item is `{"id"?, "default_id"?, "source": "personal"|"default", "kind":
 "widget"|"pin", "space_id", "app_id", "app_name", "app_icon"?, "widget_id"?, "widget"?, "label"?, "screen"?,
 "state", "reason"?, "release"?, "can_manage"?}`. The defaults of the caller's shared spaces
 come first, then their own in the order they chose; an item the caller placed themselves
 replaces the same default. `hidden` are the defaults they hid.
+
+### `PUT` and `DELETE /api/workspaces/{workspace}/home/built-ins/{kind}`
+
+Add or remove one of the caller's own built-in items. Available kinds are `conversations`
+(recent conversations), `knowledge` (a shortcut to the knowledge base), and `boards` (a shortcut
+to task boards). Both operations return `204`, including repeats, and an unknown kind returns
+`404`. The selected kinds appear in `built_ins` and are kept per workspace membership separately
+from app placements. The usual access rules apply to every destination they open.
 
 ### `GET /api/workspaces/{workspace}/home/available`
 
@@ -8007,6 +8016,12 @@ and a server with the agent runtime off are not read at all and have `state_unkn
 or the caller's role changed while its state was read is given with none of it, and one the caller
 can no longer reach is left out; if the list can't be read again for that check, the answer is a
 `500` and no rows.
+
+### `GET /api/workspaces/{workspace}/conversations/recent`
+
+Up to three of the caller's own unarchived conversations in the workspace, most recently updated
+first, as `{"conversations": […]}`. Home uses this list. It reads the conversations from storage
+without querying the agent runtime for live state.
 
 ### `POST /api/workspaces/{workspace}/conversations`
 

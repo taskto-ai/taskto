@@ -85,6 +85,18 @@ test('the tree: folders from the paths, first and in order; a closed one says ho
   expect(within(list).queryByRole('button', { name: /^plan\.md/ })).toBeNull()
 })
 
+test('the nested folder menu offers rename, move and delete together', async () => {
+  kb('write')
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByRole('list', { name: 'Documents' })
+  fireEvent.click(folder('notes'))
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for 2026' }))
+  const menu = within(screen.getByRole('menu'))
+  expect(menu.getByRole('menuitem', { name: 'Rename folder' })).toBeTruthy()
+  expect(menu.getByRole('menuitem', { name: 'Move folder' })).toBeTruthy()
+  expect(menu.getByRole('menuitem', { name: 'Delete folder…' })).toBeTruthy()
+})
+
 test('a document opened by a link shows where it is in the tree', async () => {
   kb('read')
   render(<KnowledgePage workspace={1} open="3:notes/plan.md" />)

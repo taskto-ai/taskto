@@ -1060,6 +1060,7 @@
       "lost": "Lost your phone? Use one of the recovery codes you saved. If you have none left, ask a workspace admin to clear your two-factor login."
     },
     "login": {
+      "sessionEnded": "Your session ended. Sign in again to continue. Your last change may not have been saved.",
       "forgot": "Forgot your password? Ask a workspace admin for a reset link.",
       "title": "Log in",
       "submit": "Log in",
@@ -1146,6 +1147,7 @@
     "cardMoved": "Someone changed “{title}” since the board was loaded. It is shown as it is now: try again.",
     "blocked": "Blocked",
     "agent": "Agent",
+    "agentHint": "Marks the card as one for an agent. To have it worked on, ask your agent in a conversation.",
     "assigned": "Assigned",
     "someone": "Deleted user",
     "byAgent": "{name} (agent)",
@@ -2211,7 +2213,7 @@
       "backups": {
         "title": "Backups",
         "health": {
-          "none": "No scheduled backup has run on this server. The server's install guide (docs/install.md, Backups) explains how to set them up.",
+          "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <guide>install guide</guide> to set them up.",
           "pending": "The schedule is running, and no backup has finished yet.",
           "ok": "Backups are on time.",
           "failing": "The last backup failed. The schedule tries again at the time below.",
@@ -2234,7 +2236,8 @@
           "ok": "On time",
           "failing": "Failing",
           "late": "Late"
-        }
+        },
+        "retention": "With the bundled append-only backup host, this server can only add backups. Cleanup runs on the backup host if you schedule it. By default, the cleanup job keeps snapshots within 90 days of the newest snapshot. For S3-compatible storage, retention depends on your bucket and cleanup setup."
       },
       "updates": {
         "title": "Updates",
@@ -2256,7 +2259,7 @@
           },
           "title": "Update the server now?"
         },
-        "notConfigured": "This server isn't set up to show the updater's status. The install guide (docs/install.md, Automatic updates) says how.",
+        "notConfigured": "This server is not set up to show updater status. Automatic updates can install new versions on a nightly schedule. See the <guide>install guide</guide> to set them up.",
         "noStatus": "The updater hasn't reported yet. It reports after each run, which is every night on the host; until it has run once there is nothing to show.",
         "health": {
           "ok": "Updates are working.",
@@ -2354,6 +2357,11 @@
           "upToDate": "Up to date: nothing newer on this channel.",
           "looked": "Last looked for updates"
         }
+      },
+      "keeps": {
+        "title": "What this server keeps",
+        "updates": "After a successful update, the bundled updater tries to remove older update backups. By default it keeps three on this server, including the one it just made. Failed updates can leave extra backups.",
+        "images": "Old Docker images stay until the host operator removes them. Nightly backups are separate."
       }
     },
     "actions": {
@@ -2422,7 +2430,16 @@
       "accounts": "Connected accounts",
       "intro": "Connect an account for payments, files or messages. Credentials are encrypted on the server and never shown again. Choose which spaces may use each account.",
       "backupHint": "A backup holds the server's key next to the stored credentials, so it is as sensitive as they are. After restoring a backup on another machine, replace each credential at its provider and here.",
-      "webhooksUnavailable": "Webhooks unavailable: set the server's public URL (-public-url). Reconciling payments without webhooks isn't built yet.",
+      "webhooksUnavailable": "This server has no public address for receiving payment updates.",
+      "testConnectionNamed": "Test connection for {name}",
+      "testConnection": "Test connection",
+      "checkSettingsNamed": "Check settings for {name}",
+      "checkSettings": "Check settings",
+      "remoteBadge": "Connection OK",
+      "settingsBadge": "Settings OK",
+      "publicAddressLink": "Set the public address in Server admin → Email and address",
+      "noWebhookAddress": "This server has no public address for receiving notifications.",
+      "squareNoAddress": "This server has no public address for receiving payment updates. Square needs a server address to send payment notifications.",
       "add": "Connect an account",
       "none": "No accounts connected yet.",
       "newIntegration": "New integration",
@@ -2511,12 +2528,12 @@
         "verifyToken": "Webhook verify token"
       },
       "squareSignsAddress": "Square signs each event over this exact address: if the server’s public URL changes, register the new address at Square and save the signature key again.",
-      "polling": "No public URL: webhooks are unavailable, and reconciling payments without them isn't built yet.",
+      "polling": "This server has no public address for receiving payment updates. taskto checks for payment updates periodically, so they can arrive later.",
       "switchedOff": "Switched off",
       "switchOff": "Switch off",
       "switchOn": "Switch on",
       "checking": "Checking…",
-      "checkOk": "The stored credentials open and the settings are right. The provider wasn't called.",
+      "checkOk": "The saved credentials are readable and the settings look right. The provider wasn't contacted, so the credentials haven't been verified with it.",
       "spaces": "Spaces",
       "spacesNamed": "Spaces of {name}",
       "spacesHint": "Apps in the spaces you choose may use this account, once you approve them. Another person's private space can't be chosen.",
@@ -2789,7 +2806,7 @@
     },
     "audit": {
       "title": "Audit log",
-      "help": "Security and admin actions in this workspace: who did what, when and from which address. Names are shown for current members; someone who has left appears by number. Sign-ins and password events belong to each person, not to a workspace, so they are not listed here. Events are kept for the time the server's operator sets (365 days by default).",
+      "help": "Security and admin actions in this workspace: who did what, when and from which address. Names are shown for current members; someone who has left appears by number. Personal sign-ins and password changes are not listed here. Password reset links created by an administrator are included. Events are kept for the time the server's operator sets (365 days by default).",
       "refresh": "Refresh",
       "more": "Show older events",
       "empty": "Nothing has been recorded yet.",
@@ -3661,7 +3678,7 @@
       }
     },
     "status": {
-      "intro": "Whether this server is up to date, its nightly backups, and the CLI worker."
+      "intro": "Whether this server is up to date and how its backups are doing."
     }
   },
   "pwa": {
@@ -4049,6 +4066,14 @@
       "name": "File name",
       "submit": "Copy to team space",
       "exists": "{path} already exists. Choose another name or folder."
+    },
+    "folderMove": {
+      "rename": "Rename folder",
+      "move": "Move folder",
+      "name": "Folder name",
+      "warning": "Published links and pins for documents in this folder will stop working. Other links or pins may also be affected.",
+      "links": "Published links you can see:",
+      "pins": "Pinned documents you can see:"
     }
   },
   "publish": {
@@ -4687,7 +4712,15 @@
     }
   },
   "home": {
-    "intro": "Widgets from your apps, and the apps you pinned to the menu. Each shows only what you may see in its app.",
+    "startChat": "Start a conversation",
+    "builtIns": "Add to Home",
+    "shortcuts": "Workspace shortcuts",
+    "recentChats": "Recent conversations",
+    "builtInHelp": {
+      "conversations": "Pick up where you left off.",
+      "knowledge": "Open your workspace’s knowledge base.",
+      "boards": "Go straight to your task boards."
+    },
     "widgets": "Widgets",
     "customize": "Customize",
     "done": "Done",
@@ -4726,10 +4759,8 @@
     },
     "removePinNamed": "Remove {name} from the menu",
     "emptyTitle": "Nothing on your Home yet",
-    "emptyHelp": "Home holds widgets from your apps, each showing only what you may see in its app. Add one to see its numbers here, or pin an app to the menu.",
-    "emptyNoApps": "Home holds widgets from your apps, each showing only what you may see in its app. Build or install an app first, then come back to put it here.",
-    "emptyAdd": "Add widgets",
-    "emptyApps": "Open Apps",
+    "emptyHelp": "Add recent conversations, workspace shortcuts, or widgets from your apps.",
+    "emptyAdd": "Add to Home",
     "addShort": "Add",
     "added": "Added",
     "pin": "Pin",
@@ -4765,8 +4796,8 @@
   },
   "checklist": {
     "title": "Set up your workspace",
-    "intro": "A few steps that make this workspace useful to a team. Each is done when it is true on the server; skip any that doesn’t apply to you.",
-    "progress": "{done} of {total} steps handled",
+    "intro": "A few steps to get this workspace ready for your team. Each one ticks itself when it’s done. Skip any you don’t need.",
+    "progress": "{done} of {total} required steps done or skipped",
     "dismiss": "Dismiss checklist",
     "optional": "Optional",
     "state": {
@@ -4805,7 +4836,7 @@
       "email": {
         "title": "Set up email",
         "text": "Lets the server send invites and password resets. Whoever runs the server sets it up; see the install guide.",
-        "action": "See the server’s status"
+        "action": "See email and address"
       },
       "backups": {
         "title": "Set up backups",

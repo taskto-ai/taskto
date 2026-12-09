@@ -64,6 +64,7 @@ export function DocList({
   reveal = null,
   marks,
   onOpen,
+  onFolderAction,
   onDeleteFolder,
 }: {
   docs: Doc[] | undefined
@@ -72,6 +73,7 @@ export function DocList({
   reveal?: Reveal | null
   marks?: AgentPrivate
   onOpen: (path: string) => void
+  onFolderAction?: (path: string, mode: 'rename' | 'move') => void
   onDeleteFolder?: (path: string) => void
 }) {
   const t = useT()
@@ -137,6 +139,7 @@ export function DocList({
         onOpen={onOpen}
         cut={cut}
         marks={marks}
+        onFolderAction={onFolderAction}
         onDeleteFolder={onDeleteFolder}
       />
     </ul>
@@ -152,6 +155,7 @@ function Level({
   onOpen,
   cut,
   marks,
+  onFolderAction,
   onDeleteFolder,
 }: {
   folder: Folder
@@ -162,6 +166,7 @@ function Level({
   onOpen: (path: string) => void
   cut: ReadonlySet<string>
   marks?: AgentPrivate
+  onFolderAction?: (path: string, mode: 'rename' | 'move') => void
   onDeleteFolder?: (path: string) => void
 }) {
   const t = useT()
@@ -198,8 +203,15 @@ function Level({
                   )}
                 </Button>
               </Tooltip>
-              {marks && (
-                <RowMenu marks={marks} name={sub.name} path={sub.path} folder onDeleteFolder={onDeleteFolder} />
+              {(marks || onFolderAction || onDeleteFolder) && (
+                <RowMenu
+                  marks={marks}
+                  name={sub.name}
+                  path={sub.path}
+                  folder
+                  onFolderAction={onFolderAction}
+                  onDeleteFolder={onDeleteFolder}
+                />
               )}
             </div>
             {isOpen && (
@@ -213,6 +225,7 @@ function Level({
                   onOpen={onOpen}
                   cut={cut}
                   marks={marks}
+                  onFolderAction={onFolderAction}
                   onDeleteFolder={onDeleteFolder}
                 />
               </ul>
@@ -262,12 +275,14 @@ function RowMenu({
   name,
   path,
   folder,
+  onFolderAction,
   onDeleteFolder,
 }: {
-  marks: AgentPrivate
+  marks?: AgentPrivate
   name: string
   path: string
   folder: boolean
+  onFolderAction?: (path: string, mode: 'rename' | 'move') => void
   onDeleteFolder?: (path: string) => void
 }) {
   const t = useT()
@@ -275,7 +290,13 @@ function RowMenu({
     <Menu>
       <MenuButton label={t('knowledge.private.actions', { name })} size="sm" indicator={null} />
       <MenuList>
-        <PrivateMenuItem marks={marks} path={path} folder={folder} />
+        {folder && onFolderAction && (
+          <>
+            <MenuItem onSelect={() => onFolderAction(path, 'rename')}>{t('knowledge.folderMove.rename')}</MenuItem>
+            <MenuItem onSelect={() => onFolderAction(path, 'move')}>{t('knowledge.folderMove.move')}</MenuItem>
+          </>
+        )}
+        {marks && <PrivateMenuItem marks={marks} path={path} folder={folder} />}
         {folder && onDeleteFolder && (
           <MenuItem icon="trash" tone="danger" onSelect={() => onDeleteFolder(path)}>
             {t('knowledge.folderDelete.menu')}
