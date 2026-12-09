@@ -3,7 +3,17 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
-import type { Consent, Me, ProviderAccount, SearchSettings, Space, SpaceMember, Token, Workspace } from '../api'
+import type {
+  Consent,
+  HomeView,
+  Me,
+  ProviderAccount,
+  SearchSettings,
+  Space,
+  SpaceMember,
+  Token,
+  Workspace,
+} from '../api'
 import { setPreferences } from '../i18n'
 import { beginSession, endSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
@@ -40,6 +50,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const emptyHome: HomeView = {
+  built_ins: [],
+  widgets: [],
+  pins: [],
+  hidden: [],
+  limits: { widgets: 24, pins: 20 },
+}
+
 test('an invite link creates the account and opens the workspace, without the token in the URL', async () => {
   window.history.replaceState(null, '', '/invite#fake-invite-token')
   const calls = fakeFetch({
@@ -52,22 +70,24 @@ test('an invite link creates the account and opens the workspace, without the to
         workspaces: [{ id: 7, name: 'Team', role: 'member' }],
       },
     },
-    'GET /api/workspaces/7/conversations': { body: { conversations: [] } },
+    'GET /api/workspaces/7/home': { body: emptyHome },
+    'GET /api/workspaces/7/home/available': { body: { apps: [] } },
   })
   render(<App />)
   await screen.findByRole('heading', { name: 'Join a workspace' })
   fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'New' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
-  await screen.findByRole('navigation', { name: 'Sections' })
+  const library = await screen.findByRole('link', { name: 'Open Library' })
   expect(sent(calls, 'POST', '/api/invites/accept')).toEqual([
     { token: 'fake-invite-token', name: 'New', password: 'fake-password-123' },
   ])
-  expect(window.location.pathname).toBe('/w/7/conversations')
+  expect(window.location.pathname).toBe('/w/7/home')
+  expect(library.getAttribute('href')).toBe('/w/7/knowledge')
   expect(window.location.hash).toBe('')
 })
 
-test('an invite for an address with an account logs in, then joins', async () => {
+test('an invited person with an account signs in, then joins', async () => {
   window.history.replaceState(null, '', '/invite#fake-invite-token')
   const joined: Me = {
     user: { id: 2, email: 'alice@example.com', name: 'Alice' },
@@ -83,24 +103,32 @@ test('an invite for an address with an account logs in, then joins', async () =>
     'GET /api/me': { status: 401, body: { error: 'not logged in' } },
     'POST /api/invites/accept': (call) =>
       (call.body as { name?: string }).name
-        ? { status: 409, body: { error: 'an account with this email exists: log in, then accept the invite' } }
+        ? {
+            status: 409,
+            body: {
+              error: 'an account with this email exists: log in, then accept the invite',
+              code: 'invite_account_exists',
+            },
+          }
         : { body: joined },
     'POST /api/login': { body: { ...joined, workspaces: [joined.workspaces[0]] } },
-    'GET /api/workspaces/7/conversations': { body: { conversations: [] } },
+    'GET /api/workspaces/7/home': { body: emptyHome },
+    'GET /api/workspaces/7/home/available': { body: { apps: [] } },
   })
   render(<App />)
   fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Alice' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
-  await screen.findByRole('heading', { name: 'Log in to join' })
-  expect(screen.getByRole('alert').textContent).toMatch(/log in, then accept/)
+  await screen.findByRole('heading', { name: 'Sign in to join' })
+  expect(screen.getByRole('alert').textContent).toMatch(/sign in, then accept/)
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'alice@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-456' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in and join' }))
-  await screen.findByRole('navigation', { name: 'Sections' })
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in and join' }))
+  const library = await screen.findByRole('link', { name: 'Open Library' })
   expect(sent(calls, 'POST', '/api/login')).toEqual([{ email: 'alice@example.com', password: 'fake-password-456' }])
   expect(sent(calls, 'POST', '/api/invites/accept').at(-1)).toEqual({ token: 'fake-invite-token' })
-  expect(window.location.pathname).toBe('/w/7/conversations')
+  expect(window.location.pathname).toBe('/w/7/home')
+  expect(library.getAttribute('href')).toBe('/w/7/knowledge')
 })
 
 test('signed in, an invite joins the new workspace and goes to it', async () => {
@@ -111,14 +139,16 @@ test('signed in, an invite joins the new workspace and goes to it', async () => 
     'POST /api/invites/accept': {
       body: { ...me, workspaces: [...me.workspaces, { id: 9, name: 'Club', role: 'member' }] },
     },
-    'GET /api/workspaces/9/conversations': { body: { conversations: [] } },
+    'GET /api/workspaces/9/home': { body: emptyHome },
+    'GET /api/workspaces/9/home/available': { body: { apps: [] } },
   })
   render(<App />)
   expect((await screen.findByText('owner@example.com')).tagName).toBe('STRONG')
   fireEvent.click(screen.getByRole('button', { name: 'Join the workspace' }))
-  await screen.findByRole('navigation', { name: 'Sections' })
+  const library = await screen.findByRole('link', { name: 'Open Library' })
   expect(sent(calls, 'POST', '/api/invites/accept')).toEqual([{ token: 'fake-invite-token' }])
-  expect(window.location.pathname).toBe('/w/9/conversations')
+  expect(window.location.pathname).toBe('/w/9/home')
+  expect(library.getAttribute('href')).toBe('/w/9/knowledge')
 })
 
 test('members see only the Settings area, an admin tab of theirs going to its first tab; admins see the workspace admin tabs in their own area', async () => {
@@ -138,9 +168,9 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     'Sessions',
     'Access tokens',
     'Your data',
-    'Notifications',
+    'Notification settings',
     'Model providers',
-    'CLI accounts',
+    'Coding agents',
     'Connections',
     'Skills',
     'Search',
@@ -176,14 +206,14 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['Audit log', '/w/1/admin/audit'],
     ['Workspace export', '/w/1/admin/export'],
     ['Model providers', '/w/1/admin/providers'],
-    ['CLI accounts', '/w/1/admin/cli-accounts'],
+    ['Coding agents', '/w/1/admin/cli-accounts'],
     ['Skills', '/w/1/admin/skills'],
     ['Search', '/w/1/admin/search'],
     ['Dictation', '/w/1/admin/dictation'],
     ['Voice', '/w/1/admin/voice'],
     ['Storage', '/w/1/admin/storage'],
     ['Integrations', '/w/1/admin/integrations'],
-    ['Integration approvals', '/w/1/admin/integration-approvals'],
+    ['App requests', '/w/1/admin/integration-approvals'],
     ['Integration events', '/w/1/admin/integration-events'],
   ])
   await screen.findByText('alice@example.com')
@@ -352,13 +382,13 @@ test("an admin's refused reset link says why", async () => {
     'GET /api/workspaces/1/invites': { body: { invites: [] } },
     'POST /api/workspaces/1/members/3/password-reset': {
       status: 403,
-      body: { error: "this member also belongs to a workspace you aren't an admin of" },
+      body: { error: "this member also belongs to a workspace you aren't an admin of", code: 'reset_elsewhere' },
     },
   })
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByText('bob@example.com')
   chooseFromMenu('More actions for Bob', 'Reset link')
-  expect((await screen.findByRole('alert')).textContent).toContain("you aren't an admin of")
+  expect((await screen.findByRole('alert')).textContent).toContain("workspace you don't administer")
   expect(screen.queryByLabelText('Password reset link')).toBeNull()
 })
 
@@ -368,7 +398,7 @@ test('everyone changes their own password with the current one; a wrong one is s
     'POST /api/me/password': (call) =>
       (call.body as { current_password: string }).current_password === 'fake-current-password'
         ? { status: 204 }
-        : { status: 403, body: { error: 'the current password is wrong' } },
+        : { status: 403, body: { error: 'the current password is wrong', code: 'wrong_password' } },
   })
   const lost = vi.fn()
   window.addEventListener('taskto:session-lost', lost)
@@ -388,7 +418,7 @@ test('everyone changes their own password with the current one; a wrong one is s
 
   fill('not-the-password', 'fake-new-password', 'fake-new-password')
   fireEvent.click(screen.getByRole('button', { name: 'Change the password' }))
-  expect((await screen.findByRole('alert')).textContent).toBe('the current password is wrong')
+  expect((await screen.findByRole('alert')).textContent).toBe('The current password is wrong.')
   expect(lost).not.toHaveBeenCalled()
 
   fill('fake-current-password', 'fake-new-password', 'fake-new-password')
@@ -472,14 +502,14 @@ test('a used or expired reset link says so', async () => {
     'GET /api/setup': { body: { needed: false } },
     'POST /api/password-reset': {
       status: 404,
-      body: { error: 'the reset link is unknown, used or expired: ask an admin for a new one' },
+      body: { error: 'the reset link is unknown, used or expired: ask an admin for a new one', code: 'reset_invalid' },
     },
   })
   render(<App />)
   fireEvent.change(await screen.findByLabelText('New password'), { target: { value: 'fake-new-password' } })
   fireEvent.change(screen.getByLabelText('New password again'), { target: { value: 'fake-new-password' } })
   fireEvent.click(screen.getByRole('button', { name: 'Set the password' }))
-  expect((await screen.findByRole('alert')).textContent).toContain('ask an admin for a new one')
+  expect((await screen.findByRole('alert')).textContent).toContain('ask a workspace admin for a new one')
 })
 
 test('admins create, rename and archive shared spaces, and manage who is in them', async () => {
@@ -780,7 +810,10 @@ test('admins choose the embeddings model, and are told what a change does to con
     'PUT /api/workspaces/1/search/settings': (call) => {
       const e = (call.body as { embeddings: { account: number; model: string } }).embeddings
       if (e.model === 'chat-model') {
-        return { status: 400, body: { error: "the account's endpoint didn't return embeddings for this model" } }
+        return {
+          status: 400,
+          body: { error: "the account's endpoint didn't return embeddings for this model", code: 'embeddings_failed' },
+        }
       }
       settings = { embeddings: { ...e, provider: 'ws1-gateway' }, documents: 3, pending: 3 }
       return { body: settings }
@@ -856,7 +889,10 @@ test('consent shows the exact endpoint, names it back, and a changed endpoint mu
       if (b.enabled && b.endpoint?.base_url !== current.base_url) {
         return {
           status: 409,
-          body: { error: "the workspace's embeddings endpoint has changed: review it, then consent again" },
+          body: {
+            error: "the workspace's embeddings endpoint has changed: review it, then consent again",
+            code: 'consent_endpoint_changed',
+          },
         }
       }
       given = b.enabled
@@ -1081,24 +1117,29 @@ test('revoking a token asks first', async () => {
 test("the server's refusals are shown: listing, creating and revoking", async () => {
   fakeFetch({ 'GET /api/workspaces/1/tokens': { status: 500, body: { error: 'database is locked' } } })
   render(<SettingsPage me={me} workspace={member} tab="tokens" />)
-  expect((await screen.findByRole('alert')).textContent).toBe('database is locked')
+  expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened (error 500)')
   cleanup()
 
   fakeFetch({
     'GET /api/workspaces/1/tokens': { body: { tokens: [token({})] } },
-    'POST /api/workspaces/1/tokens': { status: 409, body: { error: 'too many tokens: at most 50 per member' } },
-    'DELETE /api/workspaces/1/tokens/3': { status: 404, body: { error: 'token not found' } },
+    'POST /api/workspaces/1/tokens': {
+      status: 409,
+      body: { error: 'too many tokens: at most 50 per member', code: 'too_many_tokens', params: { max: 50 } },
+    },
+    'DELETE /api/workspaces/1/tokens/3': { status: 404, body: { error: 'token not found', code: 'token_not_found' } },
   })
   render(<SettingsPage me={me} workspace={member} tab="tokens" />)
   await screen.findByRole('list', { name: 'Your tokens' })
   const dialog = await createToken('one more')
-  expect((await within(dialog).findByRole('alert')).textContent).toBe('too many tokens: at most 50 per member')
+  expect((await within(dialog).findByRole('alert')).textContent).toBe(
+    'You can have at most 50 access tokens in a workspace: revoke one first.',
+  )
   expect(screen.queryByLabelText('New token')).toBeNull()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
 
   fireEvent.click(screen.getByRole('button', { name: 'Revoke laptop: Claude Code' }))
   await answer('Yes, revoke')
-  await screen.findByText('token not found')
+  await screen.findByText('Token not found.')
 })
 
 test('a failed revoke of the new token keeps it on screen, since it still works', async () => {
@@ -1119,7 +1160,7 @@ test('a failed revoke of the new token keeps it on screen, since it still works'
   expect(((await screen.findByLabelText('New token')) as HTMLInputElement).value).toBe(secret)
   fireEvent.click(await screen.findByRole('button', { name: 'Revoke ci' }))
   await answer('Yes, revoke')
-  await screen.findByText('database is locked')
+  await screen.findByText(/Something unexpected happened \(error 500\)/)
   expect((screen.getByLabelText('New token') as HTMLInputElement).value).toBe(secret)
 })
 
@@ -1260,7 +1301,10 @@ test("a member's actions are reached by keyboard, and Escape leaves the question
 test('a cancelled new-token dialog forgets what was typed and what failed', async () => {
   fakeFetch({
     'GET /api/workspaces/1/tokens': { body: { tokens: [token({})] } },
-    'POST /api/workspaces/1/tokens': { status: 409, body: { error: 'too many tokens: at most 50 per member' } },
+    'POST /api/workspaces/1/tokens': {
+      status: 409,
+      body: { error: 'too many tokens: at most 50 per member', code: 'too_many_tokens', params: { max: 50 } },
+    },
   })
   render(<SettingsPage me={me} workspace={member} tab="tokens" />)
   await screen.findByRole('list', { name: 'Your tokens' })
