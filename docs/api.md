@@ -106,6 +106,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `gallery_expired` | 422 | The catalog's `expires_at` has passed. Nothing is stored. |
 | `gallery_app_invalid` | 422 | An app file is not the one the signed catalog pins, or fails the template check. Nothing is stored. |
 | `workspace_name_length` | 400 | A workspace's name must have 1 to `max` characters. |
+| `workspace_name_changed` | 409 | Someone renamed the workspace since the form loaded; `current` holds the name now, and nothing was saved. |
 | `password_too_short` | 400 | The password has fewer than `min` characters. |
 | `password_too_long` | 400 | The password has more than `max` bytes. |
 | `credentials_required` | 400 | Email and password are required. |
