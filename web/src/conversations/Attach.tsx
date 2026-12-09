@@ -347,7 +347,7 @@ export function AttachChips({ attachments }: { attachments: Attachments }) {
           <p>{t('conversations.attach.info')}</p>
           <details>
             <summary>{t('conversations.attach.details')}</summary>
-            <p>{t('conversations.attach.capabilities')}</p>
+            <p>{t('conversations.attach.capabilities', { max: MAX_ATTACHMENTS })}</p>
           </details>
         </div>
       )}

@@ -377,13 +377,7 @@ export function Composer({
               rows={2}
               className="ui-chat-input"
               value={shown}
-              placeholder={
-                noting
-                  ? t('conversations.note.placeholder')
-                  : running
-                    ? t('conversations.composer.steerPlaceholder')
-                    : t('conversations.composer.placeholder')
-              }
+              placeholder={t(noting ? 'conversations.note.placeholder' : 'conversations.composer.placeholder')}
               onChange={(e) => {
                 setText((lead?.head ?? '') + e.target.value)
                 setCaret(e.target.selectionStart + (lead ? lead.head.length : 0))

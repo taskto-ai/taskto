@@ -4767,7 +4767,7 @@
       "remove": "Remover {name}",
       "sentLabel": "Arquivos anexados",
       "info": "Os arquivos enviados aqui ficam em Meus arquivos, em Arquivos enviados em conversas. Eles contam na cota e permanecem se a conversa for excluída. Anexar qualquer arquivo impede o compartilhamento da conversa.",
-      "capabilities": "Até 10 arquivos por mensagem. O agente pode ler textos, arquivos Office, PDFs e imagens compatíveis, sujeitos a limites de tamanho e do modelo. Outros arquivos podem ser listados, mas não abertos.",
+      "capabilities": "Até {max} arquivos por mensagem. O agente pode ler textos, arquivos Office, PDFs e imagens compatíveis, sujeitos a limites de tamanho e do modelo. Outros arquivos podem ser listados, mas não abertos.",
       "saved": "Em Meus arquivos",
       "details": "O que o agente pode ler"
     },
@@ -4779,7 +4779,6 @@
       "workingHint": "O agente está trabalhando. Enviar agora acrescenta sua mensagem à rodada atual; Enviar ao terminar espera a rodada acabar.",
       "message": "Mensagem",
       "placeholder": "Escreva para o agente",
-      "steerPlaceholder": "Mensagem para o agente",
       "queue": "Enviar ao terminar",
       "queueTitle": "Enviar quando o agente terminar",
       "stop": "Parar",

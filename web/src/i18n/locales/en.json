@@ -4726,7 +4726,7 @@
       "remove": "Remove {name}",
       "sentLabel": "Attached files",
       "info": "Files uploaded here are kept in My files under Chat uploads, count against your quota and remain if the conversation is deleted. Attaching any file prevents sharing the conversation.",
-      "capabilities": "Up to 10 files per message. The agent can read supported text, Office files, PDFs and images, subject to size and model limits. Other files can be listed but not opened.",
+      "capabilities": "Up to {max} files per message. The agent can read supported text, Office files, PDFs and images, subject to size and model limits. Other files can be listed but not opened.",
       "saved": "In My files",
       "details": "What the agent can read"
     },
@@ -4738,7 +4738,6 @@
       "workingHint": "The agent is working. Send now adds your message to the current turn; Send when done waits for it to finish.",
       "message": "Message",
       "placeholder": "Message the agent",
-      "steerPlaceholder": "Message the agent",
       "queue": "Send when done",
       "queueTitle": "Send when the agent is done",
       "stop": "Stop",

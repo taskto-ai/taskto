@@ -1,11 +1,12 @@
 import { mkdir } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const out = resolve(process.argv[2] ?? '/tmp/taskto-1110-captures')
+const out = resolve(process.argv[2] ?? join(tmpdir(), 'taskto-composer-captures'))
 const server = await createServer({
   root: web,
   configFile: resolve(web, 'vite.config.ts'),
