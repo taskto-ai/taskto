@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useFormat, useT } from '../../i18n'
-import { sameSession } from '../../session'
+import { browserLogin } from '../../offline/pendingSignOut'
+import { onSessionChange, sameSession, sessionUser } from '../../session'
 import { ButtonLink } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
 import { Notice } from '../../ui/Notice'
@@ -9,6 +10,7 @@ import { isAudio, isImage, isSlides, isSpreadsheet, isVideo, isWord } from '../d
 import { MAX_PREVIEW_BYTES, readPreviewBytes } from './bytes'
 import { FilePreview } from './FilePreview'
 import { PdfPreview } from './PdfPreview'
+import { rasterType } from './raster'
 import './preview.css'
 
 const MAX_TEXT_BYTES = 512 * 1024
@@ -61,20 +63,77 @@ export function StoredFilePreview({ name, size, src, downloadUrl, versioned }: S
 
 type PreviewSource = { src: string; size: number; label: string }
 
+function useUnavailable() {
+  return useT()('knowledge.preview.unavailable')
+}
+
 function NativePreview({ src, size, label, name }: PreviewSource & { name: string }) {
+  const unavailable = useUnavailable()
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
-  if (failed) return <PreviewFailed />
-  const props = { src, onError: () => setFailed(true) }
-  if (isImage(name)) {
+  const [unsupported, setUnsupported] = useState(false)
+  const [imageURL, setImageURL] = useState<string | null>(null)
+  const [ended, setEnded] = useState(false)
+  const [login] = useState(() => {
+    const current = browserLogin()
+    return current && current.user === sessionUser() ? current : null
+  })
+  const image = isImage(name)
+  useEffect(() => {
+    const controller = new AbortController()
+    const same = sameSession()
+    let url: string | null = null
+    const unsubscribe = onSessionChange(() => {
+      controller.abort()
+      setEnded(true)
+    })
+    if (image && size <= MAX_PREVIEW_BYTES) {
+      readPreviewBytes(src, controller.signal, MAX_PREVIEW_BYTES).then(
+        (bytes) => {
+          if (controller.signal.aborted || !same()) return
+          const type = bytes && rasterType(bytes)
+          if (!bytes || !type) {
+            setUnsupported(true)
+            return
+          }
+          url = URL.createObjectURL(new Blob([bytes], { type }))
+          setImageURL(url)
+        },
+        () => {
+          if (!controller.signal.aborted && same()) setFailed(true)
+        },
+      )
+    }
+    return () => {
+      unsubscribe()
+      controller.abort()
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [src, size, image])
+  if (failed || ended) return <PreviewFailed />
+  if (unsupported) return <p className="kb-preview-note">{unavailable}</p>
+  if (image) {
     if (size > MAX_PREVIEW_BYTES) return <PreviewTooLarge limit={MAX_PREVIEW_BYTES} />
     return (
       <div className="kb-preview-image-box" aria-busy={!loaded}>
         {!loaded && <PreviewLoading />}
-        <img className="kb-preview-image" alt={label} hidden={!loaded} onLoad={() => setLoaded(true)} {...props} />
+        {imageURL && (
+          <img
+            className="kb-preview-image"
+            alt={label}
+            hidden={!loaded}
+            onLoad={() => setLoaded(true)}
+            onError={() => setFailed(true)}
+            src={imageURL}
+          />
+        )}
       </div>
     )
   }
+  if (!login) return <PreviewFailed />
+  const separator = src.includes('?') ? '&' : '?'
+  const boundSrc = `${src}${separator}preview_user=${encodeURIComponent(login.user)}&preview_session=${encodeURIComponent(login.session)}`
+  const props = { src: boundSrc, onError: () => setFailed(true) }
   return isVideo(name) ? (
     <video className="kb-media" controls preload="metadata" aria-label={label} {...props} />
   ) : (

@@ -32,7 +32,27 @@ func (s *Store) Routes(mux *http.ServeMux, c *access.Checker) {
 
 	mux.Handle("POST "+space+"/copy", c.RequireSpace(access.Write, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.handleCopy(w, r, c) })))
 	mux.Handle("GET "+space+"/docs", read(s.handleList))
-	mux.Handle("GET "+space+"/docs/{path...}", read(s.handleRead))
+	// Native media elements cannot set expectation headers. Translate the two
+	// preview-only query values into the same session gate used by API calls.
+	docRead := read(s.handleRead)
+	expectedRead := c.ExpectUser(docRead)
+	mux.Handle("GET "+space+"/docs/{path...}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		users, hasUser := q["preview_user"]
+		logins, hasLogin := q["preview_session"]
+		if !hasUser && !hasLogin {
+			docRead.ServeHTTP(w, r)
+			return
+		}
+		if len(users) != 1 || users[0] == "" || len(logins) != 1 || logins[0] == "" || q.Get("raw") != "true" || q.Get("version") == "" || access.NamesAnAccountOrLogin(r) {
+			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid preview expectation")
+			return
+		}
+		request := r.Clone(r.Context())
+		request.Header.Set(access.ExpectedUserHeader, users[0])
+		request.Header.Set(access.ExpectedSessionHeader, logins[0])
+		expectedRead.ServeHTTP(w, request)
+	}))
 	mux.Handle("PUT "+space+"/docs/{path...}", write(s.handlePut))
 	mux.Handle("PATCH "+space+"/docs/{path...}", write(s.handleMove))
 	mux.Handle("DELETE "+space+"/docs/{path...}", write(s.handleDelete))

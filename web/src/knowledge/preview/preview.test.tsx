@@ -5,6 +5,7 @@ import JSZip from 'jszip'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { EXPECTED_USER_HEADER } from '../../api'
 import { setPreferences } from '../../i18n'
+import { rememberLogin } from '../../offline/pendingSignOut'
 import { beginSession, endSession, resetSession } from '../../session'
 import { fakeFetch } from '../../test/fakes'
 import { Content } from '../Content'
@@ -13,6 +14,7 @@ import { MAX_PREVIEW_BYTES } from './bytes'
 import { renderDocx } from './docx'
 import { FilePreview } from './FilePreview'
 import { FRAME_SANDBOX, PreviewFrame, webAddress } from './PreviewFrame'
+import { StoredFilePreview } from './StoredFilePreview'
 
 vi.mock('./docx', () => ({ renderDocx: vi.fn() }))
 
@@ -709,4 +711,38 @@ test('a styled cell keeps its font and fill in the frame', async () => {
   expect(sheet).toContain('font-weight:700')
   expect(sheet).toContain('color:#FF0000')
   expect(frame?.querySelector('tbody tr')?.getAttribute('style')).toBe('height: 24pt;')
+})
+
+test('a small PNG is checked before display, and an unsupported image offers download', async () => {
+  // A real 1×1 PNG, generated locally for this test.
+  const png = Uint8Array.from(
+    atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=='),
+    (c) => c.charCodeAt(0),
+  )
+  const create = vi.fn().mockReturnValue('blob:checked')
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(png)))
+  const doc = { path: 'image.png', version: 'a'.repeat(40), size: png.length, versioned: true }
+  const { rerender } = render(<Content url="/image.png" doc={doc} onLink={() => null} />)
+  await waitFor(() => expect(create).toHaveBeenCalledOnce())
+  const image = document.querySelector('img') as HTMLImageElement
+  expect(image.getAttribute('src')).toBe('blob:checked')
+  fireEvent.load(image)
+  expect(image.hidden).toBe(false)
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3]))))
+  rerender(<Content url="/other.gif" doc={{ ...doc, path: 'other.gif', size: 3 }} onLink={() => null} />)
+  expect(await screen.findByText('A preview isn’t available for this file type.')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/other.gif?raw=true')
+  expect(create).toHaveBeenCalledOnce()
+})
+
+test('native media is pinned to its login and is removed on a session change', () => {
+  beginSession(7)
+  rememberLogin(7, 'fixture-login', Date.now() + 1000)
+  render(<StoredFilePreview name="clip.webm" size={20} src="/clip?raw=true&version=abc" downloadUrl="/clip?raw=true" />)
+  const player = screen.getByLabelText('Preview of clip.webm', { selector: 'video' })
+  expect(player.getAttribute('src')).toBe('/clip?raw=true&version=abc&preview_user=7&preview_session=fixture-login')
+  expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/clip?raw=true')
+  act(() => beginSession(8))
+  expect(screen.queryByLabelText('Preview of clip.webm', { selector: 'video' })).toBeNull()
 })
