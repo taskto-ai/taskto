@@ -13,6 +13,7 @@ import {
 import { api, errorText, type LinkSkip } from '../api'
 import { useT } from '../i18n'
 import type { MentionPerson } from '../mentions'
+import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
@@ -44,6 +45,7 @@ export function Composer({
   unreadable = false,
   running,
   onSent,
+  sendFirstMessage,
   agents = [],
   people = [],
   canNote = true,
@@ -54,10 +56,11 @@ export function Composer({
 }: {
   workspace: number
   base: string
-  archived: boolean
+  archived?: boolean
   unreadable?: boolean
-  running: boolean
+  running?: boolean
   onSent: () => void
+  sendFirstMessage?: (content: string, id: string) => ReturnType<typeof sendMessage>
   agents?: AgentChoice[]
   people?: MentionPerson[]
   canNote?: boolean
@@ -91,6 +94,7 @@ export function Composer({
   })
   useEffect(() => keepDrafts(drafts), [drafts])
   const [busy, setBusy] = useState(false)
+  const sending = useRef(false)
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [skipped, setSkipped] = useState<{
@@ -183,7 +187,7 @@ export function Composer({
     setCaret(null)
     el?.focus()
   }
-  const dictation = useDictation({ workspace, disabled: off, onText: insert })
+  const dictation = useDictation({ workspace, disabled: off || Boolean(sendFirstMessage && busy), onText: insert })
 
   const sentFiles = noting ? [] : (attachments?.refs ?? [])
   const waiting = !noting && Boolean(attachments?.blocking)
@@ -195,11 +199,13 @@ export function Composer({
   const send = async (whenBusy?: WhenBusy) => {
     const content = text.trim()
     const files = sentFiles
-    if ((!content && files.length === 0) || busy || waiting) return
+    if (off || (!content && files.length === 0) || sending.current || waiting) return
+    const same = sameLogin()
     const draft = text
     const sentAs = mode
     pendingId.current ??= requestId()
     const readBack = !noting && leadingAgent(content) ? onSwitching?.() : undefined
+    sending.current = true
     setBusy(true)
     attachments?.freeze(true)
     setError(null)
@@ -212,19 +218,28 @@ export function Composer({
           body: { content, request_id: pendingId.current },
         })
       } else {
-        const reply = await sendMessage(base, content, pendingId.current, whenBusy, files)
+        const reply = await (sendFirstMessage
+          ? sendFirstMessage(content, pendingId.current)
+          : sendMessage(base, content, pendingId.current, whenBusy, files))
+        if (!same()) return
         if (reply?.not_notified?.length) setNotNotified({ base, count: reply.not_notified.length })
         if (reply?.model) (readBack ?? onSwitching?.())?.()
         if (reply?.skipped?.length) setSkipped({ base, items: reply.skipped })
       }
+      if (!same()) return
+      const sentKey = sentAs === 'message' ? messageKey : noteKey
+      if (sendFirstMessage && readDraft(sentKey) === draft) writeDraft(sentKey, null)
       pendingId.current = null
       setDrafts((all) => (all[sentAs] === draft ? { ...all, [sentAs]: '' } : all))
       if (sentAs === 'message') attachments?.clear(files)
       onSent()
     } catch (err) {
-      readBack?.()
-      setError(errorText(err))
+      if (same()) {
+        readBack?.()
+        setError(errorText(err))
+      }
     } finally {
+      sending.current = false
       setBusy(false)
       attachments?.freeze(false)
     }
@@ -234,6 +249,7 @@ export function Composer({
     send(running && !noting ? 'steer' : undefined)
   }
   const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (sendFirstMessage && sending.current) return
     if (menuOpen && !e.nativeEvent.isComposing) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
@@ -308,7 +324,7 @@ export function Composer({
       : t('conversations.composer.send')
 
   return (
-    <form className="ui-chat-composer" onSubmit={submit}>
+    <form className="ui-chat-composer" onSubmit={submit} aria-busy={busy || undefined}>
       <div className="ui-chat-composer-column">
         {hint && (
           <p className="ui-chat-composer-hint" id={`${id}-hint`}>
@@ -379,6 +395,7 @@ export function Composer({
               onKeyDown={keyDown}
               {...(attachments && !noting ? attachments.pasteProps : {})}
               disabled={off}
+              readOnly={Boolean(sendFirstMessage && busy)}
               aria-describedby={
                 [hint ? `${id}-hint` : '', lead ? `${id}-agent` : ''].filter(Boolean).join(' ') || undefined
               }
@@ -449,6 +466,7 @@ export function Composer({
                     variant="primary"
                     icon="send"
                     className="ui-chat-send"
+                    loading={Boolean(sendFirstMessage && busy)}
                     disabled={off || busy || empty || waiting}
                     aria-label={sendLabel}
                   />
