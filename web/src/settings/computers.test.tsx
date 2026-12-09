@@ -137,6 +137,26 @@ test('a second press while the code is being made sends one request', async () =
   expect(sent(calls, 'POST', '/api/me/nodes/pairing')).toHaveLength(1)
 })
 
+test('a computer confirmed elsewhere appears while a pairing is pending', async () => {
+  let listed: ComputerNode[] = []
+  const calls = fakeFetch({
+    'GET /api/me/nodes': () => ({ body: { nodes: listed } }),
+    'POST /api/me/nodes/pairing': { status: 201, body: made },
+  })
+  open()
+  await screen.findByText('No computers yet')
+  await ask('right-pass')
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  await screen.findByText(CODE)
+  expect(screen.getByRole('link', { name: 'build guide' }).getAttribute('href')).toContain('#development')
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+  await waitFor(() => expect(sent(calls, 'GET', '/api/me/nodes')).toHaveLength(2))
+  listed = [node({ confirmed: true, workspaces: [2] })]
+  await screen.findByText('Studio laptop', {}, { timeout: 7000 })
+  expect(screen.getByText(/Serves Team/)).toBeTruthy()
+  expect(JSON.stringify([...Object.entries(localStorage), ...Object.entries(sessionStorage)])).not.toContain(CODE)
+})
+
 test('a code made after the session ended is not shown: it may be the next person’s screen', async () => {
   let release: () => void = () => {}
   fakeFetch({

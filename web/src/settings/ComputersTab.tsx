@@ -107,6 +107,7 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
   const nodes = useLoad(() => api<NodeList>('/api/me/nodes', { headers: forAccount(user) }), [])
   const rows = nodes.data?.nodes
   const [open, setOpen] = useState<Open | null>(null)
+  const [pairingUntil, setPairingUntil] = useState(0)
   const action = useAction()
   const [confirmDialog, confirm, dismissConfirm] = useConfirm()
   const [asking, setAsking] = useState(false)
@@ -118,6 +119,19 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
   const names = new Map(workspaces.map((w) => [w.id, w.name]))
   const off = nodes.data?.workspaces_off ?? []
   const connection = useConnection()
+
+  useEffect(() => {
+    if (!pairingUntil) return
+    const mine = sameLogin()
+    const timer = window.setInterval(() => {
+      if (!mine() || Date.now() >= pairingUntil) {
+        setPairingUntil(0)
+        return
+      }
+      nodes.reload()
+    }, 5000)
+    return () => window.clearInterval(timer)
+  }, [pairingUntil, nodes.reload])
 
   useEffect(() => {
     if (!open && !asking) return
@@ -246,7 +260,7 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
           </Rows>
         </Panel>
       )}
-      {open?.kind === 'pair' && <PairDialog onClose={close} />}
+      {open?.kind === 'pair' && <PairDialog onClose={close} onMade={setPairingUntil} />}
       {open?.kind === 'review' && (
         <ReviewDialog node={open.node} all={workspaces} off={off} refresh={nodes.reload} onClose={close} />
       )}
@@ -342,7 +356,7 @@ function FormDialog({
   )
 }
 
-function PairDialog({ onClose }: { onClose: () => void }) {
+function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: number) => void }) {
   const t = useT()
   const f = useFormat()
   const reauth = useReauth()
@@ -376,6 +390,15 @@ function PairDialog({ onClose }: { onClose: () => void }) {
             <code>{made.code}</code>
             <CopyButton text={made.code} name={t('settings.computers.codeName')} />
           </div>
+          <p className="settings-muted">
+            {t.rich('settings.computers.installGuide', {
+              guide: (
+                <a key="guide" href="https://github.com/taskto-ai/taskto#development" target="_blank" rel="noreferrer">
+                  {t('settings.computers.installGuideLink')}
+                </a>
+              ),
+            })}
+          </p>
           <p className="settings-muted">{t('settings.computers.commands')}</p>
           <pre className="computers-commands">
             <code>{`sudo taskto node install\n${pair}`}</code>
@@ -403,6 +426,7 @@ function PairDialog({ onClose }: { onClose: () => void }) {
         if (ok && got) {
           setExpired(false)
           setMade(got)
+          onMade(new Date(got.expires_at).getTime())
         }
       }}
     >
