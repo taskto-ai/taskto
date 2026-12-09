@@ -4414,7 +4414,6 @@
       "done": "Done"
     },
     "none": "No conversations yet.",
-    "noneHelp": "Start one with New, or ask the agent to build an app.",
     "pick": "Pick a conversation, or start a new one.",
     "untitled": "Conversation of {date}",
     "conversation": "Conversation",

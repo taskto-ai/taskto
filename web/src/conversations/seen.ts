@@ -54,7 +54,12 @@ export function markSeen(state: Seen, row: Row): Seen {
   return { baseline, seen }
 }
 
-export function useSeen(workspace: number, rows: readonly Row[] | undefined, openId: number | null, first: boolean) {
+export function useSeen(
+  workspace: number,
+  rows: readonly Row[] | undefined,
+  openIds: readonly number[],
+  first: boolean,
+) {
   const key = seenKey(workspace)
   const [state, setState] = useState<Seen | null>(() => readSeen(key))
   const [keyOfState, setKeyOfState] = useState(key)
@@ -77,10 +82,11 @@ export function useSeen(workspace: number, rows: readonly Row[] | undefined, ope
       if (!first) return
       next = firstSeen(rows)
     }
-    const open = openId === null ? undefined : rows.find((r) => r.id === openId)
-    if (open) next = markSeen(next, open)
+    for (const row of rows) {
+      if (openIds.includes(row.id)) next = markSeen(next, row)
+    }
     if (next !== stored) save(next)
-  }, [key, rows, openId, first, save])
+  }, [key, rows, openIds, first, save])
   useEffect(() => {
     if (key === null) return
     const changed = (e: StorageEvent) => {
