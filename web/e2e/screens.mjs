@@ -622,9 +622,63 @@ export const SCREENS = [
   ...SETTINGS_TABS.map((tab) => ({
     name: tab.replace('/', '-'),
     phase: 'seeded',
-    show: (s) => s.go(s.path(...tab.split('/'))),
+    show: async (s) => {
+      await s.page.unroute('**/server-settings')
+      await s.go(s.path(...tab.split('/')))
+    },
     ready: (s) => [heading(s, SETTINGS_HEADINGS[tab])],
   })),
+  {
+    name: 'server-public-address-confirm',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('server', 'email'))
+      await s.page.getByRole('button', { name: 'Edit Public address' }).click()
+      await s.page.getByLabel('Public address', { exact: true }).fill('https://workspace.example.com')
+      await s.page
+        .locator('.server-setting', { hasText: 'public_url' })
+        .getByRole('button', { name: 'Save', exact: true })
+        .click()
+    },
+    ready: (s) => [s.page.getByRole('alertdialog', { name: 'Change the public address?' })],
+  },
+  {
+    name: 'server-retention-confirm',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('server', 'limits'))
+      await s.page.getByRole('button', { name: 'Edit Audit log retention' }).click()
+      await s.page.getByLabel('Audit log retention', { exact: true }).fill('30')
+      await s.page
+        .locator('.server-setting', { hasText: 'audit_retention' })
+        .getByRole('button', { name: 'Save', exact: true })
+        .click()
+    },
+    ready: (s) => [s.page.getByRole('alertdialog', { name: 'Keep records for a shorter time?' })],
+  },
+  {
+    name: 'server-model-chooser',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.page.route('**/server-settings', async (route) => {
+        if (route.request().method() !== 'GET') return route.continue()
+        const response = await route.fetch()
+        const body = await response.json()
+        const setting = body.settings.find((item) => item.name === 'dictation_local')
+        setting.source = 'screen'
+        setting.models = setting.models.map((item) =>
+          item.model === setting.value ? { ...item, state: 'failed' } : item,
+        )
+        await route.fulfill({ response, json: body })
+      })
+      await s.go(s.path('server', 'host'))
+      await s.page.getByRole('button', { name: 'Edit Local dictation model' }).click()
+      await s.page.locator('.server-setting', { hasText: 'dictation_cache' }).evaluate((row) => {
+        row.style.visibility = 'hidden'
+      })
+    },
+    ready: (s) => [s.page.getByLabel('Local dictation model', { exact: true })],
+  },
   {
     name: 'account-menu',
     phase: 'seeded',

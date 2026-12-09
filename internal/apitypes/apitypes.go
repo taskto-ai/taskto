@@ -10,6 +10,7 @@ import (
 	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/cliaccounts"
@@ -32,6 +33,11 @@ import (
 	"taskto.ai/taskto/internal/updatestatus"
 	"taskto.ai/taskto/internal/whiteboard"
 )
+
+type BackupReport struct {
+	Health backup.Health `json:"health"`
+	*backup.Status
+}
 
 type Root struct {
 	Name string
