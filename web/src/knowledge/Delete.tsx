@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type Doc, errorText, type RemovedVersions } from '../api'
+import { api, DisplayError, type Doc, errorText, type RemovedVersions } from '../api'
 import type { FolderDeletionPreview } from '../api.gen'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
@@ -187,7 +187,7 @@ export function Deleted({
           return
         }
         before = res.commits.find((c) => c.change !== 'delete' && c.versioned !== false)
-        if (!before && !res.next) throw new Error(t('knowledge.deleted.noEarlier', { path }))
+        if (!before && !res.next) throw new DisplayError(t('knowledge.deleted.noEarlier', { path }))
         page = res.next ?? ''
       }
       s.check(

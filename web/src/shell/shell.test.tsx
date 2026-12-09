@@ -81,13 +81,36 @@ const checked = (menu: HTMLElement) =>
     .filter((r) => r.getAttribute('aria-checked') === 'true')
     .map((r) => r.textContent)
 
+test.each([
+  [
+    'connection',
+    () => {
+      throw new TypeError('private browser error')
+    },
+    "Can't reach the server",
+  ],
+  ['response', () => ({ status: 503, body: { error: 'private server error' } }), 'The server had a problem'],
+])('startup distinguishes a %s failure and retries the read', async (_, failure, heading) => {
+  let fail = true
+  fakeFetch({
+    'GET /api/setup': () => ({ body: { needed: !fail } }),
+    'GET /api/me': () => failure(),
+  })
+  render(<App />)
+  await screen.findByRole('heading', { name: heading })
+  expect(screen.getByRole('alert').textContent).not.toContain('private')
+  fail = false
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await screen.findByRole('heading', { name: 'Set up this server' })
+})
+
 test('first run: the setup screen sends the token from the log and signs in', async () => {
   const calls = fakeFetch({
     'GET /api/setup': { body: { needed: true } },
     'POST /api/setup': (call) =>
       (call.body as { setup_token: string }).setup_token === 'tok-123'
         ? { status: 201, body: me }
-        : { status: 403, body: { error: 'wrong setup token' } },
+        : { status: 403, body: { error: 'wrong setup token', code: 'setup_token' } },
     ...pages,
   })
   render(<App />)
@@ -99,7 +122,7 @@ test('first run: the setup screen sends the token from the log and signs in', as
   fill('Email', 'owner@example.com')
   fill('Password', 'correct horse battery')
   fireEvent.click(screen.getByRole('button', { name: 'Create the owner' }))
-  expect((await screen.findByRole('alert')).textContent).toBe('wrong setup token')
+  expect(await screen.findByText(/The setup token is missing or wrong/)).toBeTruthy()
 
   const create = screen.getByRole('button', { name: 'Create the owner' })
   await waitFor(() => expect(create.getAttribute('aria-busy')).toBeNull())
@@ -127,7 +150,7 @@ test('logs in, keeps the URL it was opened at, and logs out', async () => {
     'GET /api/me': () => (session ? { body: me } : { status: 401, body: { error: 'not logged in' } }),
     'POST /api/login': (call) => {
       if ((call.body as { password: string }).password !== 'right password!') {
-        return { status: 401, body: { error: 'wrong email or password' } }
+        return { status: 401, body: { error: 'wrong email or password', code: 'wrong_credentials' } }
       }
       session = true
       return { body: me }
@@ -140,7 +163,7 @@ test('logs in, keeps the URL it was opened at, and logs out', async () => {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'owner@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'nope' } })
   fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
-  expect((await screen.findByRole('alert')).textContent).toBe('wrong email or password')
+  expect((await screen.findByRole('alert')).textContent).toBe('Wrong email or password.')
   expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
 
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'right password!' } })
@@ -259,7 +282,7 @@ test('a refusal that goes back to a language loaded on demand is said once, all 
   await pickInAccount('English')
   const said = await screen.findByText(/^Não foi salvo: /)
   expect(said.textContent).toBe(
-    'Não foi salvo: Algo deu errado no servidor. Tente de novo; se continuar acontecendo, o log do servidor diz por quê.',
+    'Não foi salvo: Algo deu errado no servidor. Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.',
   )
   const toasts = () => screen.queryAllByText(/^(Não foi salvo|Not saved): /)
   expect(toasts()).toHaveLength(1)
@@ -2187,11 +2210,11 @@ test('going from one app’s address to another’s starts the second app afresh
   )
   fakeFetch({ ...runRoutes, ...again })
   render(<App />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Records and history' }))
-  expect(screen.getAllByRole('button', { name: 'Hide records and history' })[0]?.getAttribute('aria-expanded')).toBe(
+  fireEvent.click(await screen.findByRole('button', { name: 'Records and changes' }))
+  expect(screen.getAllByRole('button', { name: 'Hide records and changes' })[0]?.getAttribute('aria-expanded')).toBe(
     'true',
   )
   act(() => navigate('/w/1/run/3-8'))
   await screen.findByRole('heading', { level: 1, name: 'Hours' })
-  expect(screen.getByRole('button', { name: 'Records and history' }).getAttribute('aria-expanded')).toBe('false')
+  expect(screen.getByRole('button', { name: 'Records and changes' }).getAttribute('aria-expanded')).toBe('false')
 })

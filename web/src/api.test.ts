@@ -6,6 +6,7 @@ import {
   ApiError,
   api,
   apiBytes,
+  codeText,
   errorText,
   forAccount,
   NetworkError,
@@ -51,11 +52,63 @@ test("an invalid desk layout says its reason in the user's language, and an unkn
   expect(errorText(refused('too_large'))).toBe('Não foi possível salvar este layout da mesa: é maior que 32 KiB.')
 })
 
-test("a code the web app doesn't know shows the server's words; no words, its status", () => {
-  const newer = new ApiError(409, 'something newer', { error: 'something newer', code: 'from_a_newer_server' })
-  expect(errorText(newer)).toBe('something newer')
-  expect(errorText(new ApiError(502, '502 Bad Gateway', null))).toBe('The server answered 502.')
-  expect(errorText(new Error('boom'))).toBe('boom')
+test('unknown codes and unexpected exceptions never expose raw messages', async () => {
+  const newer = new ApiError(409, 'server words', { error: 'server words', code: 'from_a_newer_server' })
+  expect(errorText(newer)).toContain('code: from_a_newer_server')
+  expect(codeText('from_a_newer_server', undefined, 'server words')).toBe(errorText(newer))
+  expect(errorText(new Error('private detail'))).not.toContain('private detail')
+  await setPreferences({ user: 'pt-BR' })
+  expect(errorText(newer)).toContain('código: from_a_newer_server')
+  expect(errorText(newer)).not.toContain('server words')
+})
+
+test.each([408, 413, 429, 500, 502, 503, 504])(
+  'HTTP %i gives translated guidance without raw response text',
+  async (status) => {
+    fakeFetch({ 'GET /api/x': { status, body: { error: 'raw server text' } } })
+    const failed = await api('/api/x').catch((e: unknown) => e)
+    expect(failed).toBeInstanceOf(ApiError)
+    const english = errorText(failed)
+    expect(english).not.toContain('raw server text')
+    await setPreferences({ user: 'pt-BR' })
+    expect(errorText(failed)).not.toBe(english)
+    expect(errorText(failed)).not.toContain('raw server text')
+  },
+)
+
+test.each([
+  [408, 'took too long'],
+  [413, 'too large'],
+  [429, 'Too many requests'],
+  [500, 'error 500'],
+  [502, 'service is unavailable'],
+  [503, 'service is unavailable'],
+  [504, 'service is unavailable'],
+])('HTTP %i gives the right explanation', (status, expected) => {
+  expect(errorText(new ApiError(status, 'raw response'))).toContain(expected)
+})
+
+test('an oversized request reports the limit when the server supplies it', async () => {
+  const generic = new ApiError(413, 'raw response')
+  const withoutLimit = new ApiError(413, 'raw response', { code: 'request_too_large' })
+  const withLimit = new ApiError(413, 'raw response', { code: 'request_too_large', params: { max: 1024 } })
+  expect(errorText(generic)).toBe('That is too large to send.')
+  expect(errorText(withoutLimit)).toBe(errorText(generic))
+  expect(errorText(withLimit)).toBe('The request is too large: at most 1,024 bytes.')
+
+  await setPreferences({ user: 'pt-BR' })
+  expect(errorText(generic)).toBe('O que você tentou enviar é grande demais.')
+  expect(errorText(withoutLimit)).toBe(errorText(generic))
+  expect(errorText(withLimit)).toBe('A requisição é grande demais: o máximo é 1.024 bytes.')
+})
+
+test('a feature-specific refusal keeps its details even on a gateway status', () => {
+  const e = new ApiError(503, 'raw', { code: 'dictation_local_downloading', params: { percent: 40 } })
+  expect(errorText(e)).toContain('downloading (40%)')
+})
+
+test('a timeout is distinct from a dropped connection', () => {
+  expect(errorText(new DOMException('private', 'TimeoutError'))).toContain('took too long')
 })
 
 test('a refused request made for an account says whose session ended; one made for none, nobody’s', async () => {
@@ -215,7 +268,7 @@ test('the browser’s time zone goes with the reads and actions that draw an app
 })
 
 const NETWORK_EN =
-  'Can’t reach the server. We can’t confirm whether your change was saved. Check the page before you try again.'
+  'Can’t reach the server. Check your connection. If you were saving something, check whether it went through before trying again.'
 
 test.each(['Load failed', 'Failed to fetch', 'NetworkError when attempting to fetch resource.'])(
   'a dropped connection (%s) shows a translated message, never the browser’s words',
@@ -228,7 +281,7 @@ test.each(['Load failed', 'Failed to fetch', 'NetworkError when attempting to fe
     expect(errorText(failed)).not.toContain(raw)
     await setPreferences({ user: 'pt-BR' })
     expect(errorText(failed)).toBe(
-      'Não foi possível falar com o servidor. Não dá para confirmar se sua alteração foi salva. Confira a página antes de tentar de novo.',
+      'Não foi possível falar com o servidor. Confira sua conexão. Se você estava salvando algo, confira se deu certo antes de tentar de novo.',
     )
   },
 )

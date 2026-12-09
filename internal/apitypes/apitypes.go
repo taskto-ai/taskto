@@ -120,6 +120,7 @@ func Roots() []Root {
 		root[apps.IntegrationStatus]("AppIntegrationStatus"),
 		root[apps.IntegrationApproval]("AppIntegrationApproval"),
 		root[apps.ApprovalList]("AppIntegrationApprovalList"),
+		root[apps.ApprovalCount]("ApprovalCount"),
 		root[apps.DataSourceStatus]("AppDataSourceStatus"),
 		root[apps.DataSourceApproval]("AppDataSourceApproval"),
 		root[apps.DataSourceApprovalList]("AppDataSourceApprovalList"),
