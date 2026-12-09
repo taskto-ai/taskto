@@ -4715,6 +4715,7 @@
         "query_app_rows": "Consultar registros de um app",
         "create_app": "Criar um app",
         "update_app": "Editar um app",
+        "publish_app": "Publicar um app",
         "list_gallery_apps": "Explorar a galeria de apps",
         "install_gallery_app": "Adicionar um app da galeria",
         "list_app_templates": "Listar modelos de apps",

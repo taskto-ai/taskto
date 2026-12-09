@@ -4676,6 +4676,7 @@
         "query_app_rows": "Query app records",
         "create_app": "Create an app",
         "update_app": "Edit an app",
+        "publish_app": "Publish an app",
         "list_gallery_apps": "Browse the app gallery",
         "install_gallery_app": "Add an app from the gallery",
         "list_app_templates": "List app templates",
