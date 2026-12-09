@@ -591,6 +591,7 @@
       "filterField": "Field",
       "filterOp": "Condition",
       "filterValue": "Value",
+      "filterValueNeeded": "Enter or select a value to add a filter.",
       "addFilter": "Add filter",
       "activeFilters": "Filters in use",
       "removeFilter": "Remove filter {filter}",

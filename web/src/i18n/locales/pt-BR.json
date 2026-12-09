@@ -600,6 +600,7 @@
       "filterField": "Campo",
       "filterOp": "Condição",
       "filterValue": "Valor",
+      "filterValueNeeded": "Digite ou selecione um valor para adicionar o filtro.",
       "addFilter": "Adicionar filtro",
       "activeFilters": "Filtros em uso",
       "removeFilter": "Remover o filtro {filter}",
