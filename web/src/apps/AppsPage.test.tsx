@@ -787,9 +787,7 @@ test('in the list’s publish dialog, the confirmation takes the focus, describe
   expect(described?.textContent).toMatch(/live for everyone in Crew who may use it/)
 
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-  await waitFor(() =>
-    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Publish…' })),
-  )
+  await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Publish…' })))
 })
 
 test('the menu opens an app in a window of its own, one per app, and not an app that is offline or a draft for a user', async () => {
