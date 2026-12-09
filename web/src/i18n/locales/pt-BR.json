@@ -1159,6 +1159,7 @@
     "cardMoved": "Alguém alterou “{title}” depois que o quadro foi carregado. Ele aparece como está agora: tente de novo.",
     "blocked": "Bloqueado",
     "agent": "Agente",
+    "agentHint": "Marca o cartão como uma tarefa para um agente. Para que ele trabalhe no cartão, peça ao seu agente em uma conversa.",
     "assigned": "Atribuído",
     "someone": "Usuário excluído",
     "byAgent": "{name} (agente)",

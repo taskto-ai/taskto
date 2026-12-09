@@ -1146,6 +1146,7 @@
     "cardMoved": "Someone changed “{title}” since the board was loaded. It is shown as it is now: try again.",
     "blocked": "Blocked",
     "agent": "Agent",
+    "agentHint": "Marks the card as one for an agent. To have it worked on, ask your agent in a conversation.",
     "assigned": "Assigned",
     "someone": "Deleted user",
     "byAgent": "{name} (agent)",
