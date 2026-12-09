@@ -7,8 +7,8 @@ import { useMediaQuery, WIDE } from '../media'
 import { EMAIL_CONFIRM_PATH, parseNotificationPath } from '../notifications/api'
 import { ConfirmEmail } from '../notifications/ConfirmEmail'
 import { OpenNotification } from '../notifications/NotificationsPage'
-import { ShellOutbox } from '../offline/ShellOutbox'
 import { usePushSync } from '../notifications/usePushSync'
+import { ShellOutbox } from '../offline/ShellOutbox'
 import { Palette } from '../palette/Palette'
 import { useShortcutHint } from '../palette/shortcut'
 import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath, whenNoGuards } from '../router'
@@ -232,7 +232,12 @@ function Frame({
         t={t}
         shortcut={keys}
         onSearch={() => setPalette(true)}
-        trailing={<><ShellOutbox user={me.user.id} workspaces={me.workspaces} phone /><span ref={setBarSlot} className="ui-shell-bar-trailing" inert={drawer || undefined} /></>}
+        trailing={
+          <>
+            <ShellOutbox user={me.user.id} workspaces={me.workspaces} phone />
+            <span ref={setBarSlot} className="ui-shell-bar-trailing" inert={drawer || undefined} />
+          </>
+        }
       />
       <Sidebar
         me={me}

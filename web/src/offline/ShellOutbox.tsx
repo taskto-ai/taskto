@@ -8,7 +8,15 @@ import { Dialog } from '../ui/Dialog'
 import { useOfflineData, useRuntime } from './hooks'
 import type { Runtime } from './runtime'
 
-export function ShellOutbox({ user, workspaces, phone = false }: { user: number; workspaces: Workspace[]; phone?: boolean }) {
+export function ShellOutbox({
+  user,
+  workspaces,
+  phone = false,
+}: {
+  user: number
+  workspaces: Workspace[]
+  phone?: boolean
+}) {
   const { runtime } = useRuntime()
   if (!runtime || runtime.user !== user) return null
   return <Outbox key={runtime.user} runtime={runtime} workspaces={workspaces} phone={phone} />
@@ -25,10 +33,20 @@ function Outbox({ runtime, workspaces, phone }: { runtime: Runtime; workspaces: 
   if (!pending.length) return null
   return (
     <>
-      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} aria-label={t('offline.shellOutbox.open', { count: pending.length })}>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => setOpen(true)}
+        aria-label={t('offline.shellOutbox.open', { count: pending.length })}
+      >
         {phone ? f.number(pending.length) : t('offline.shellOutbox.button', { count: pending.length })}
       </Button>
-      <Dialog open={open} onClose={() => setOpen(false)} title={t('offline.shellOutbox.title')} description={t('offline.shellOutbox.description')}>
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={t('offline.shellOutbox.title')}
+        description={t('offline.shellOutbox.description')}
+      >
         <ul>
           {[...groups.entries()].map(([key, items]) => {
             const item = items[0]
@@ -41,10 +59,19 @@ function Outbox({ runtime, workspaces, phone }: { runtime: Runtime; workspaces: 
                   <Link href={appPath(item.workspace, item.space, item.app)} onClick={() => setOpen(false)}>
                     {app?.name ?? t('offline.shellOutbox.unknownApp')}
                   </Link>
-                ) : t('offline.shellOutbox.unavailableApp')}
-                {' — '}{workspace?.name ?? t('offline.shellOutbox.unavailableWorkspace')}
-                {' · '}{t('offline.shellOutbox.waiting', { count: items.length })}
-                {attention > 0 && <> · {t('offline.shellOutbox.attention', { count: attention })}</>}
+                ) : (
+                  t('offline.shellOutbox.unavailableApp')
+                )}
+                {' — '}
+                {workspace?.name ?? t('offline.shellOutbox.unavailableWorkspace')}
+                {' · '}
+                {t('offline.shellOutbox.waiting', { count: items.length })}
+                {attention > 0 && (
+                  <>
+                    {' · '}
+                    {t('offline.shellOutbox.attention', { count: attention })}
+                  </>
+                )}
               </li>
             )
           })}

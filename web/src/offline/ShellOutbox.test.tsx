@@ -15,9 +15,18 @@ vi.mock('./hooks', () => ({
 afterEach(cleanup)
 
 test('a refused record is visible from another page and identifies its workspace', async () => {
-  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
-  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
-  render(<><main>Another page</main><ShellOutbox user={1} workspaces={[{ id: 2, name: 'Field team' } as never]} /></>)
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open')
+  }
+  render(
+    <>
+      <main>Another page</main>
+      <ShellOutbox user={1} workspaces={[{ id: 2, name: 'Field team' } as never]} />
+    </>,
+  )
   fireEvent.click(screen.getByRole('button', { name: /1 offline records/i }))
   expect((await screen.findByRole('link', { name: 'Inspections' })).getAttribute('href')).toBe('/w/2/apps/3-4')
   expect(screen.getByText(/Field team/)).toBeTruthy()
