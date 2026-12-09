@@ -1969,7 +1969,7 @@
       "data": "Seus dados",
       "tokens": "Tokens de acesso",
       "about": "Sobre",
-      "notifications": "Notificações",
+      "notifications": "Configurações de notificações",
       "integrationApprovals": "Solicitações de apps",
       "integrationEvents": "Eventos das integrações",
       "voice": "Voz",
@@ -4563,7 +4563,7 @@
     "mentionUntitled": "Conversa sem título",
     "mentionGroup": {
       "person": "Pessoas",
-      "agent": "Passar esta conversa a um agente",
+      "agent": "Passar esta conversa a outro modelo",
       "document": "Documentos",
       "conversation": "Conversas"
     },
@@ -4698,7 +4698,7 @@
     },
     "effort": {
       "label": "Esforço",
-      "unset": "Esforço",
+      "unset": "Esforço: padrão",
       "low": "Esforço baixo",
       "medium": "Esforço médio",
       "high": "Esforço alto",
@@ -4706,7 +4706,7 @@
       "optionLow": "Baixo",
       "optionMedium": "Médio",
       "optionHigh": "Alto",
-      "note": "Quanto o modelo pensa. Uma mudança vale a partir da próxima mensagem."
+      "note": "Define o esforço de raciocínio do modelo. Mais esforço pode usar mais recursos. A mudança vale a partir da próxima mensagem."
     },
     "permissions": {
       "label": "Permissões",
@@ -4722,19 +4722,22 @@
     },
     "model": {
       "label": "Modelo",
+      "switchHelp": "A conversa continua ao trocar de modelo. O histórico disponível para o novo modelo pode variar.",
+      "serviceHelp": "Serviço de IA: responde usando as ferramentas do Taskto.",
+      "codingHelp": "Agente de programação: trabalha com arquivos e comandos usando uma conta. As permissões dependem das suas configurações.",
       "unavailable": "{model} ({provider}, indisponível)",
       "cliOption": "{provider}: {model}",
       "signInAgain": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Agentes de programação</link>.",
       "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Agentes de programação</link>.",
       "search": "Buscar modelos",
       "searchPlaceholder": "Buscar modelos",
-      "context": "{size} de contexto",
-      "reasoning": "Raciocínio",
+      "context": "contexto de {size} tokens",
+      "reasoning": "Aceita raciocínio",
       "notSignedIn": "Sem login",
       "signInLink": "Entrar no {cli}",
       "reconnectLink": "Entrar no {cli} de novo",
       "noMatch": "Nenhum modelo corresponde à busca.",
-      "listedMark": "Do endpoint",
+      "listedMark": "Listado pelo provedor",
       "listedMore_one": "mais {count} resultado: refine a busca para vê-lo",
       "listedMore_many": "mais {count} resultados: refine a busca para vê-los",
       "listedMore_other": "mais {count} resultados: refine a busca para vê-los",
@@ -4786,8 +4789,9 @@
       "steerTitle": "Enviar agora: o agente considera no próximo passo"
     },
     "context": {
-      "label": "Contexto {percent} cheio",
-      "details": "{used} de {window} tokens em uso após o último turno ({percent}); {cached} vieram do cache."
+      "label": "Contexto usado: {percent}",
+      "explanation": "Tokens são partes de texto. O mecanismo decide o que acontece quando o contexto enche; você pode iniciar outra conversa.",
+      "details": "Após o último turno: {used} de {window} tokens ({percent})."
     },
     "dictation": {
       "noSpeech": "Nenhuma fala foi ouvida.",
@@ -4831,8 +4835,7 @@
     "footer": {
       "copy": "Copiar a resposta",
       "retry": "Enviar de novo",
-      "tokens": "{input} entrada · {output} saída",
-      "cache": "Cache: {read} lidos, {write} gravados"
+      "tokens": "{input} tokens de entrada · {output} de saída"
     },
     "fold": {
       "commands_many": "Executou {count} comandos",
@@ -5282,8 +5285,13 @@
   },
   "notifications": {
     "title": "Notificações",
-    "bellUnread": "Notificações, {count} não lidas",
-    "intro": "O que aconteceu e que você pode querer ver. As notificações push são opcionais e servem só para avisar que há algo aqui.",
+    "bellUnread_one": "Notificações, {count} não lida neste espaço de trabalho",
+    "bellUnread_many": "Notificações, {count} não lidas neste espaço de trabalho",
+    "bellUnread_other": "Notificações, {count} não lidas neste espaço de trabalho",
+    "menuUnread_one": "{menu}, {count} notificação não lida neste espaço de trabalho",
+    "menuUnread_many": "{menu}, {count} notificações não lidas neste espaço de trabalho",
+    "menuUnread_other": "{menu}, {count} notificações não lidas neste espaço de trabalho",
+    "intro": "Aqui aparecem cartões atribuídos a você, menções, prazos e novidades dos seus apps neste espaço de trabalho. Você também pode receber notificações por push ou e-mail.",
     "pushSettings": "Configurações de notificações",
     "none": "Nenhuma notificação ainda.",
     "markAllRead": "Marcar todas como lidas",
@@ -5334,14 +5342,14 @@
       "approval_requested": "Um app aguarda aprovação"
     },
     "settings": {
-      "inbox": "As notificações sempre aparecem na sua caixa de entrada, mesmo que este navegador não consiga mostrar notificações push.",
-      "openInbox": "Abrir a caixa de entrada",
+      "inbox": "As notificações sempre aparecem na página Notificações, mesmo que este navegador não receba notificações push.",
+      "openInbox": "Abrir Notificações",
       "pushTitle": "Notificações push neste dispositivo",
       "pushIntro": "Opcional. Quando ativadas, este dispositivo é avisado de uma nova notificação mesmo com o taskto.ai fechado. Nada é enviado a ele até você ativar.",
-      "unsupported": "Este navegador não consegue receber notificações push aqui. Suas notificações continuam aparecendo na caixa de entrada.",
-      "unavailable": "O serviço de push do navegador não respondeu, então o push não está disponível neste dispositivo agora. Suas notificações continuam aparecendo na caixa de entrada. Recarregue a página para tentar de novo.",
-      "iosInstall": "No iPhone e no iPad, as notificações push só funcionam no app instalado. Adicione o taskto.ai à Tela de Início (veja Sobre), abra-o por lá e volte a esta página. Suas notificações aparecem na caixa de entrada de qualquer forma.",
-      "denied": "As notificações estão bloqueadas para este site no seu navegador. Para ativar o push, permita notificações para este site nas configurações do navegador e volte aqui. Suas notificações continuam aparecendo na caixa de entrada.",
+      "unsupported": "Este navegador não consegue receber notificações push aqui. Suas notificações continuam aparecendo na página Notificações.",
+      "unavailable": "O serviço de push do navegador não respondeu, então o push não está disponível neste dispositivo agora. Suas notificações continuam aparecendo na página Notificações. Recarregue a página para tentar de novo.",
+      "iosInstall": "No iPhone e no iPad, as notificações push só funcionam no app instalado. Adicione o taskto.ai à Tela de Início (veja Sobre), abra-o por lá e volte a esta página. Suas notificações aparecem na página Notificações de qualquer forma.",
+      "denied": "As notificações estão bloqueadas para este site no seu navegador. Para ativar o push, permita notificações para este site nas configurações do navegador e volte aqui. Suas notificações continuam aparecendo na página Notificações.",
       "dismissed": "Você não respondeu à pergunta do navegador, então o push continua desativado.",
       "off": "O push está desativado neste dispositivo.",
       "on": "O push está ativado neste dispositivo.",
@@ -5349,7 +5357,7 @@
       "turnOff": "Desativar o push neste dispositivo",
       "busy": "O push ainda está sendo alterado neste dispositivo (em outra aba ou por uma saída da conta). Tente de novo em instantes.",
       "turnOffFailed": "O navegador deste dispositivo não encerrou a inscrição de push, então o push continua ativado. Tente de novo.",
-      "caveat": "Um push diz apenas que há algo novo, nunca o quê, e abre o app, que confere o que você pode ver. Ele pode chegar atrasado ou nem chegar: a caixa de entrada é o registro. Sair da conta desativa o push naquele dispositivo.",
+      "caveat": "Um push diz apenas que há algo novo, nunca o quê, e abre o app, que confere o que você pode ver. Ele pode chegar atrasado ou nem chegar: a página Notificações é o registro. Sair da conta desativa o push naquele dispositivo.",
       "timeZoneTitle": "Fuso horário e lembretes",
       "timeZoneIntro": "O seu, em todos os espaços de trabalho. Um cartão atribuído a você lembra às 08:00 do dia do prazo neste fuso horário e avisa que está atrasado às 08:00 do dia seguinte. O resumo diário por e-mail também o segue, a menos que você escolha outro fuso horário para o resumo.",
       "timeZoneLabel": "Seu fuso horário",
@@ -5378,7 +5386,7 @@
       "emailDigest": "Incluir em um resumo diário",
       "emailHour": "Enviar o resumo diário às",
       "emailZone": "Fuso horário",
-      "emailCaveat": "Um e-mail diz apenas que algo aconteceu, nunca o que um cartão ou um app contém, e leva de volta ao taskto.ai, que verifica o que você pode ver. No máximo 20 são enviados a você por hora, e a caixa de entrada é sempre o registro.",
+      "emailCaveat": "Um e-mail diz apenas que algo aconteceu, nunca o que um cartão ou um app contém, e leva de volta ao taskto.ai, que verifica o que você pode ver. No máximo 20 são enviados a você por hora, e a página Notificações é sempre o registro.",
       "emailUnavailableOff": "O e-mail não está configurado neste servidor. Você ainda pode desativar o e-mail.",
       "emailAddress": "As notificações vão para {email}.",
       "emailAddressVerified": "Este endereço está confirmado.",
@@ -5401,8 +5409,7 @@
       "settings": "Abrir as configurações de notificações",
       "failed": "Não foi possível confirmar seu endereço: o servidor não respondeu. Verifique sua conexão e abra de novo o link do email."
     },
-    "noneHelp": "Quando um cartão for atribuído a você, um comentário mencionar você ou um app precisar de você, isso aparece aqui.",
-    "in": "{where} ·"
+    "noneHelp": "Quando um cartão for atribuído a você, um comentário mencionar você ou um app precisar de você, isso aparece aqui."
   },
   "whiteboard": {
     "presence": {
@@ -5719,7 +5726,7 @@
       "goKnowledge": "Biblioteca",
       "goBoards": "Quadros",
       "goApps": "Apps",
-      "goInbox": "Caixa de entrada",
+      "goInbox": "Notificações",
       "goSettings": "Configurações",
       "newConversation": "Nova conversa",
       "buildApp": "Criar um app",
@@ -5739,7 +5746,7 @@
       "goKnowledge": "biblioteca conhecimento documentos arquivos espaços compartilhados",
       "goBoards": "quadros cartões",
       "goApps": "apps aplicativos",
-      "goInbox": "caixa de entrada notificações",
+      "goInbox": "caixa de entrada notificações sino alertas",
       "goSettings": "ajustes preferências",
       "newConversation": "nova conversa chat",
       "buildApp": "criar app aplicativo",
