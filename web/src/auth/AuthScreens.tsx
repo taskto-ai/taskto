@@ -347,7 +347,7 @@ export function SetupScreen({ onDone }: { onDone: (me: Me) => void }) {
   )
 }
 
-export function LoginScreen({ onDone }: { onDone: (me: Me) => void }) {
+export function LoginScreen({ onDone, sessionEnded = false }: { onDone: (me: Me) => void; sessionEnded?: boolean }) {
   const t = useT()
   const loaded = useLoginMethods()
   const ssoError = useSsoError()
@@ -412,6 +412,7 @@ export function LoginScreen({ onDone }: { onDone: (me: Me) => void }) {
         ))
       }
     >
+      {sessionEnded && <Notice tone="info">{t('auth.login.sessionEnded')}</Notice>}
       {deleted && <Notice tone="info">{t('auth.accountDeleted', { date: f.date(deleted) })}</Notice>}
       {ssoError && <Notice tone="danger">{ssoError}</Notice>}
       <SsoButtons providers={methods.sso} next={here()} />

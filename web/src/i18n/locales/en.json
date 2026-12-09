@@ -1060,6 +1060,7 @@
       "lost": "Lost your phone? Use one of the recovery codes you saved. If you have none left, ask a workspace admin to clear your two-factor login."
     },
     "login": {
+      "sessionEnded": "Your session ended. Sign in again to continue. Your last change may not have been saved.",
       "forgot": "Forgot your password? Ask a workspace admin for a reset link.",
       "title": "Log in",
       "submit": "Log in",
