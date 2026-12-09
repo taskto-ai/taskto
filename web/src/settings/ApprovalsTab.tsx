@@ -238,6 +238,7 @@ function ReviewDialog({
         method: 'POST',
         body: verb === 'approve' ? { integration_id: picked?.id, allow_space: allowing } : {},
       })
+      window.dispatchEvent(new Event('taskto:approvals-changed'))
       onDecided(message)
     } catch (e) {
       if (e instanceof ApiError && STALE.includes(e.code ?? '')) onStale(errorText(e))

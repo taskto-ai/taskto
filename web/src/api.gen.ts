@@ -55,6 +55,7 @@ export type AppAgentConsent = {
 }
 
 export type AppDataSourceApproval = {
+  admins_notified?: boolean
   id: number
   app_id: number
   app_name: string
@@ -133,6 +134,7 @@ export type AppGalleryList = {
 }
 
 export type AppIntegrationApproval = {
+  admins_notified?: boolean
   id: number
   app_id: number
   app_name: string
@@ -213,6 +215,10 @@ export type AppTemplate = {
   captures: string[]
   roles?: AppsTemplateRoles
   widgets: string[]
+}
+
+export type ApprovalCount = {
+  count: number
 }
 
 export type AppsAction = {

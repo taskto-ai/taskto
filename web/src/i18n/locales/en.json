@@ -856,7 +856,7 @@
       "slotNamed": "Data “{slot}”",
       "reads": "Reads {what}, and can show {values}.",
       "unavailable": "Not available",
-      "waiting": "An admin will see this request in Settings, under Integration approvals, in Data sources. Publishing waits for their answer.",
+      "waiting": "An admin can review this request in Workspace admin, under Integration approvals and Data sources. Publishing waits for their answer.",
       "openQueue": "Open the approvals to decide",
       "scope": {
         "viewer": "Only each person’s own data: whoever opens the app sees their own, never anyone else’s.",
@@ -931,7 +931,7 @@
         "rejected": "An admin turned this down. You can change the app and ask again, or ask again as it is.",
         "revoked": "An admin withdrew this approval. Ask again to get it back."
       },
-      "waiting": "An admin will see this request in Settings, under Integration approvals. Publishing waits for their answer.",
+      "waiting": "An admin can review this request in Workspace admin, under Integration approvals. Publishing waits for their answer.",
       "openQueue": "Open the approvals to decide",
       "request": "Ask an admin to approve",
       "requestAgain": "Ask again",
@@ -1037,7 +1037,8 @@
           "replyEmail": "Through an email mailbox, a reply is a plain-text email sent from the mailbox’s own address, only to the address the customer’s email came from, with no copy or blind copy and no attachments. Its subject is “Re:” and the customer’s subject, and it is threaded under their message when their message has a usable ID. It goes once, when the action runs. If the mail server never confirms it, it is not sent again by itself. The server then tries to keep a copy in the mailbox’s Sent folder; when that fails the reply was still sent.",
           "replySent": "{reply} It then writes the time it was sent to {sent}."
         }
-      }
+      },
+      "adminsTold": "Admins have been told. They can review this request in Workspace admin."
     },
     "rendererFailed": "This screen couldn't be loaded: its code didn't arrive. Check your connection, then try again."
   },
@@ -3825,7 +3826,9 @@
     "workspaces": "Your workspaces",
     "workspaceCreated": "“{name}” was created.",
     "openWorkspace": "Open it",
-    "accountLabel": "Account"
+    "accountLabel": "Account",
+    "approvalCount_one": "Workspace admin, {count} request waiting",
+    "approvalCount_other": "Workspace admin, {count} requests waiting"
   },
   "common": {
     "cancel": "Cancel",
@@ -5117,7 +5120,8 @@
       "integration_event": "A payment from {integration} wasn't applied and needs an admin",
       "conversation_shared": "{owner} shared a conversation with you: {title}",
       "changed": "Something changed. Open it to see what you can still see.",
-      "conversation_mention": "{by} mentioned you in a conversation: {title}"
+      "conversation_mention": "{by} mentioned you in a conversation: {title}",
+      "approval_requested": "An app is waiting for approval"
     },
     "push": {
       "card_assigned": "A card was assigned to you",
@@ -5136,7 +5140,8 @@
       "integration_event": "A payment needs an admin",
       "conversation_shared": "A conversation was shared with you",
       "changed": "Something changed",
-      "conversation_mention": "You were mentioned in a conversation"
+      "conversation_mention": "You were mentioned in a conversation",
+      "approval_requested": "An app is waiting for approval"
     },
     "settings": {
       "inbox": "Notifications always appear in your inbox, whether or not this browser can show push notifications.",
@@ -5175,7 +5180,8 @@
         "app_schedule_failed": "A scheduled app action needs your attention",
         "routine_finished": "A routine finished",
         "routine_failed": "A routine failed",
-        "conversation_mention": "You were mentioned in a conversation"
+        "conversation_mention": "You were mentioned in a conversation",
+        "approval_requested": "An app is waiting for approval"
       },
       "emailOff": "Don't email me",
       "emailInstant": "Email me soon after",
