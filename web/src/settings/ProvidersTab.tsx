@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useId, useState } from 'react'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import {
   api,
   codeText,
@@ -250,6 +250,8 @@ function toggled(text: string, id: string, on: boolean): string {
   return (on ? [...ids, id] : ids).join('\n')
 }
 
+const openCodeGoURL = 'https://opencode.ai/inference/go/openai/v1'
+
 type Fetched = { inputs: string; list: ProviderModelList }
 
 const inputsOf = (baseURL: string, key: string) => `${baseURL}\n${key}`
@@ -306,8 +308,10 @@ function AccountForm({
   onDone: () => void
   onCancel: () => void
 }) {
-  const [goPreset, setGoPreset] = useState(false)
   const [manualModels, setManualModels] = useState(false)
+  const [nameError, setNameError] = useState(false)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const modelsRef = useRef<HTMLTextAreaElement>(null)
   const [internalName] = useState(
     () =>
       `s-${Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')}`,
@@ -321,6 +325,9 @@ function AccountForm({
   })
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [key]: e.target.value }))
+  useEffect(() => {
+    if (manualModels) modelsRef.current?.focus()
+  }, [manualModels])
   const action = useAction()
   const t = useT()
   const hasKey = account?.api_key === 'set'
@@ -329,10 +336,16 @@ function AccountForm({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    const displayName = form.display_name.trim()
+    if (!displayName) {
+      setNameError(true)
+      nameRef.current?.focus()
+      return
+    }
     const models = parseModels(form.models, account?.models ?? [], meta)
     const key = form.api_key.trim()
     const body: Record<string, unknown> = {
-      display_name: form.display_name.trim(),
+      display_name: displayName,
       base_url: form.base_url.trim(),
       models,
     }
@@ -346,6 +359,8 @@ function AccountForm({
     if (ok) onDone()
   }
 
+  const chosen = modelIDs(form.models)
+  const unlisted = chosen.filter((id) => !listing.list?.models.some((m) => m.id === id))
   const label = account
     ? t('settings.actions.editNamed', { name: account.display_name })
     : t('settings.providers.newAccount')
@@ -375,11 +390,10 @@ function AccountForm({
             <Button
               type="button"
               onClick={() => {
-                setGoPreset(true)
                 setForm((f) => ({
                   ...f,
                   display_name: f.display_name || 'OpenCode Go',
-                  base_url: f.base_url || 'https://opencode.ai/inference/go/openai/v1',
+                  base_url: openCodeGoURL,
                   models: f.models || 'glm-5.3-flash',
                 }))
               }}
@@ -388,9 +402,17 @@ function AccountForm({
             </Button>
           </>
         )}
-        {goPreset && <p>{t('settings.providers.openCodeGoHint')}</p>}
-        <Field label={t('settings.actions.name')} required>
-          <Input value={form.display_name} onChange={set('display_name')} maxLength={100} />
+        {!account && form.base_url.trim() === openCodeGoURL && <p>{t('settings.providers.openCodeGoHint')}</p>}
+        <Field label={t('settings.actions.name')} required error={nameError && t('settings.providers.nameRequired')}>
+          <Input
+            ref={nameRef}
+            value={form.display_name}
+            onChange={(e) => {
+              setNameError(false)
+              set('display_name')(e)
+            }}
+            maxLength={100}
+          />
         </Field>
         <Field label={t('settings.providers.address')} hint={t('settings.providers.urlHint')} required>
           <Input
@@ -424,7 +446,7 @@ function AccountForm({
         )}
         <ModelChooser
           listing={listing}
-          chosen={modelIDs(form.models)}
+          chosen={chosen}
           onToggle={(id, on) => {
             if (on) pick(id)
             setForm((f) => ({ ...f, models: toggled(f.models, id, on) }))
@@ -432,13 +454,14 @@ function AccountForm({
           onFind={find}
           canFind={form.base_url.trim() !== ''}
         />
-        {listing.list && modelIDs(form.models).length > 0 && !manualModels ? (
+        {listing.list && chosen.length > 0 && !manualModels && unlisted.length === 0 ? (
           <Button type="button" onClick={() => setManualModels(true)}>
             {t('settings.providers.addModelById')}
           </Button>
         ) : (
           <Field label={t('settings.providers.models')} hint={t('settings.providers.modelsHint')} required>
             <Textarea
+              ref={modelsRef}
               value={form.models}
               onChange={set('models')}
               rows={3}
