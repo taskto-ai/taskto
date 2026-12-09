@@ -155,7 +155,7 @@ export async function setUp({ page, server }, who = owner) {
   await page.getByLabel('Email').fill(who.email)
   await page.getByLabel('Password', { exact: true }).fill(who.password)
   await page.getByLabel('Workspace name').fill(who.workspace)
-  await page.getByRole('button', { name: 'Create the owner' }).click()
+  await page.getByRole('button', { name: 'Create account and workspace' }).click()
   await page
     .getByRole('navigation', { name: 'Sections' })
     .or(page.getByRole('banner', { name: 'App bar' }))

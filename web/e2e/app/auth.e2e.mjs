@@ -10,7 +10,7 @@ scenario('first-run setup creates the owner, and the owner can log out and back 
   await page.getByLabel('Your name').fill(owner.name)
   await page.getByLabel('Email').fill(owner.email)
   await page.getByLabel('Password', { exact: true }).fill(owner.password)
-  await page.getByRole('button', { name: 'Create the owner' }).click()
+  await page.getByRole('button', { name: 'Create account and workspace' }).click()
   await page.getByLabel('Setup token').and(page.locator('[aria-invalid="true"]')).waitFor()
   assert.equal(await page.getByRole('navigation', { name: 'Sections' }).count(), 0)
 

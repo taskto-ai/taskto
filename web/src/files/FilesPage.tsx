@@ -117,6 +117,7 @@ export function FilesPage({ workspace, item }: { workspace: number; item?: strin
           </section>
           <section>
             <h2>{t('files.teamSpaces')}</h2>
+            <p>{t('files.spacesHelp')}</p>
             {spaces.data?.some((s) => s.kind === 'shared' && !s.archived_at && s.access !== 'none') ? (
               <Rows>
                 {spaces.data

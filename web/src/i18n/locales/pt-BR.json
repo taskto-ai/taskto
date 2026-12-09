@@ -16,7 +16,8 @@
     "modified": "Modificado em {date}",
     "library": "Biblioteca",
     "personal": "Pessoal",
-    "teamSpaces": "Espaços da equipe",
+    "teamSpaces": "Espaços compartilhados",
+    "spacesHelp": "Um espaço compartilhado reúne documentos, quadros e aplicativos para seus membros.",
     "connectedSources": "Fontes conectadas",
     "noTeamSpaces": "Nenhum espaço de equipe disponível.",
     "noSources": "Nenhuma fonte conectada disponível.",
@@ -1065,7 +1066,7 @@
       "title": "Login em duas etapas",
       "intro": "Sua senha está certa. Digite o código do seu app autenticador para concluir o login.",
       "introReset": "Sua nova senha foi definida. Digite o código do seu app autenticador para concluir o login.",
-      "code": "Código do app ou código de recuperação",
+      "code": "Seis dígitos do app autenticador ou um código de recuperação",
       "submit": "Entrar",
       "back": "Voltar para a senha",
       "toLogin": "Ir para o login",
@@ -1083,7 +1084,7 @@
       "intro": "Informe o e-mail da sua conta. Se houver uma conta com ele, enviaremos um link para escolher uma nova senha.",
       "submit": "Enviar o link por e-mail",
       "sentTitle": "Veja seu e-mail",
-      "sent": "Se houver uma conta com {email}, um link para escolher uma nova senha está a caminho.",
+      "sent": "Se {email} pertence a uma conta, enviamos um link para escolher uma nova senha.",
       "sentHelp": "O link funciona uma única vez e expira. Se nada chegar em alguns minutos, olhe a caixa de spam ou peça um link de redefinição a um administrador do espaço de trabalho.",
       "back": "Voltar ao login"
     },
@@ -1108,12 +1109,13 @@
     "hidePassword": "Ocultar senha",
     "setup": {
       "title": "Configurar este servidor",
-      "lede": "Crie a conta do proprietário e o primeiro espaço de trabalho.",
+      "lede": "Crie sua conta e seu primeiro espaço de trabalho, onde ficam membros, espaços, quadros e aplicativos. Você será administrador deste servidor e do espaço de trabalho.",
       "token": "Token de configuração",
-      "tokenHint": "Está no log do servidor, na linha com <code>setup_token=</code>, impresso enquanto não existe nenhuma conta. Ele muda a cada inicialização.",
+      "tokenHint": "Peça a quem administra o servidor para encontrar o <code>setup_token=</code> mais recente no log. O token muda sempre que o servidor inicia. O <link>guia de instalação</link> explica onde encontrá-lo para cada tipo de instalação.",
       "workspaceName": "Nome do espaço de trabalho",
-      "defaultWorkspace": "Início",
-      "submit": "Criar o proprietário"
+      "workspaceHint": "Escolha seu nome ou o nome da sua equipe.",
+      "defaultWorkspace": "Meu espaço de trabalho",
+      "submit": "Criar conta e espaço de trabalho"
     },
     "invite": {
       "title": "Entrar em um espaço de trabalho",
@@ -1283,7 +1285,7 @@
     "token_invalid": "O token de acesso é desconhecido, foi revogado ou expirou.",
     "workspace_not_found": "Espaço de trabalho não encontrado.",
     "setup_done": "O servidor já está configurado.",
-    "setup_token": "O token de configuração está faltando ou errado: o servidor o imprime no log ao iniciar.",
+    "setup_token": "O token de configuração está ausente ou incorreto. Peça a quem administra o servidor o token mais recente do log; ele muda sempre que o servidor inicia.",
     "email_invalid": "Digite um endereço de e-mail válido.",
     "name_length": "Um nome precisa ter de 1 a {max} caracteres.",
     "workspace_creation_refused": "Este servidor não permite que você crie um espaço de trabalho. Fale com quem o administra.",
@@ -3129,7 +3131,7 @@
     "help": {
       "general": "O idioma do espaço de trabalho e o e-mail do servidor.",
       "members": "Quem está neste espaço de trabalho e o que pode fazer.",
-      "spaces": "Espaços que a equipe compartilha e quem está em cada um.",
+      "spaces": "Um espaço compartilhado reúne documentos, quadros e aplicativos para seus membros. Gerencie os espaços e quem participa de cada um.",
       "audit": "Quem fez o quê neste espaço de trabalho, e quando.",
       "data": "Baixe o que você guarda neste espaço de trabalho.",
       "tokens": "Tokens para seus próprios agentes e scripts.",
@@ -3694,7 +3696,7 @@
   },
   "pwa": {
     "update": {
-      "message": "Há uma nova versão do taskto.ai. Recarregar fecha o que você não salvou.",
+      "message": "Uma nova versão do taskto.ai está pronta. Recarregue para atualizar; alterações não salvas serão perdidas.",
       "reload": "Recarregar para atualizar",
       "later": "Depois"
     },
@@ -3787,6 +3789,7 @@
     "workspace": "Espaço de trabalho",
     "newWorkspace": "Novo espaço de trabalho",
     "newWorkspaceName": "Nome do novo espaço de trabalho",
+    "newWorkspaceHelp": "Um espaço de trabalho é um lugar separado, com seus próprios membros, espaços, quadros e aplicativos. Você será seu administrador.",
     "createWorkspace": "Criar espaço de trabalho",
     "sectionsNav": "Seções",
     "theme": {
@@ -3798,7 +3801,7 @@
     "skipToContent": "Pular para o conteúdo",
     "installApp": "Instalar o app",
     "pinned": "Apps fixados",
-    "pageFailed": "Não foi possível mostrar esta página. O menu e as suas configurações continuam funcionando.",
+    "pageFailed": "Não foi possível mostrar esta página. O menu e suas configurações continuam funcionando. Recarregue ou abra outra página. Se o problema continuar, avise seu administrador.",
     "reload": "Recarregar",
     "noWorkspaceTitle": "Nenhum espaço de trabalho ainda",
     "workspaces": "Seus espaços de trabalho",

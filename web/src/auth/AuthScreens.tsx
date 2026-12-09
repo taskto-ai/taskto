@@ -291,7 +291,18 @@ export function SetupScreen({ onDone }: { onDone: (me: Me) => void }) {
       <AuthForm key="setup" failure={failure} onEdit={edited} onSubmit={submit}>
         <Field
           label={t('auth.setup.token')}
-          hint={t.rich('auth.setup.tokenHint', { code: (text) => <code className="ui-auth-mono">{text}</code> })}
+          hint={t.rich('auth.setup.tokenHint', {
+            code: (text) => (
+              <code key="code" className="ui-auth-mono">
+                {text}
+              </code>
+            ),
+            link: (text) => (
+              <a key="link" href="https://github.com/taskto-ai/taskto/blob/main/docs/install.md#2-set-up-the-owner">
+                {text}
+              </a>
+            ),
+          })}
           error={errors.field('setup_token')}
         >
           <Input
@@ -328,7 +339,11 @@ export function SetupScreen({ onDone }: { onDone: (me: Me) => void }) {
             autoComplete="new-password"
           />
         </Field>
-        <Field label={t('auth.setup.workspaceName')} error={errors.field('workspace_name')}>
+        <Field
+          label={t('auth.setup.workspaceName')}
+          hint={t('auth.setup.workspaceHint')}
+          error={errors.field('workspace_name')}
+        >
           <Input
             name="workspace_name"
             value={form.workspace_name}
@@ -610,7 +625,11 @@ export function ResetPasswordScreen({ token, onDone }: { token: string; onDone: 
         onEdit={edited}
         onSubmit={(e) => (mismatch ? e.preventDefault() : submit(e))}
       >
-        <Field label={t('auth.reset.password')} hint={t('auth.reset.hint')} error={errors.field('password')}>
+        <Field
+          label={t('auth.reset.password')}
+          hint={t('auth.passwordHint', { min: MIN_PASSWORD })}
+          error={errors.field('password')}
+        >
           <PasswordInput
             name="password"
             value={password}
