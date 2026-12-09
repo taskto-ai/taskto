@@ -85,6 +85,18 @@ test('the tree: folders from the paths, first and in order; a closed one says ho
   expect(within(list).queryByRole('button', { name: /^plan\.md/ })).toBeNull()
 })
 
+test('the nested folder menu offers rename, move and delete together', async () => {
+  kb('write')
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByRole('list', { name: 'Documents' })
+  fireEvent.click(folder('notes'))
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for 2026' }))
+  const menu = within(screen.getByRole('menu'))
+  expect(menu.getByRole('menuitem', { name: 'Rename folder' })).toBeTruthy()
+  expect(menu.getByRole('menuitem', { name: 'Move folder' })).toBeTruthy()
+  expect(menu.getByRole('menuitem', { name: 'Delete folder…' })).toBeTruthy()
+})
+
 test('a document opened by a link shows where it is in the tree', async () => {
   kb('read')
   render(<KnowledgePage workspace={1} open="3:notes/plan.md" />)
@@ -209,7 +221,7 @@ test('a list that fails says what failed, apart from the spaces, and tries again
 test('an empty space says so and offers to write or upload', async () => {
   kb('write', { [`GET ${S}/docs`]: { body: { docs: [] } } })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Team yet.')
   expect(screen.getAllByRole('button', { name: 'New' })).toHaveLength(2)
   fireEvent.click(screen.getAllByRole('button', { name: 'Upload' }).at(-1) as HTMLElement)
   expect(screen.getByRole('dialog', { name: 'Upload a file' })).toBeTruthy()
@@ -733,7 +745,7 @@ test('the knowledge base reports its title to its place, and withdraws it with t
     </PlaceContext.Provider>,
   )
   await screen.findByRole('button', { name: /^ideas\.md/ })
-  expect(titles.at(-1)).toBe('Knowledge base')
+  expect(titles.at(-1)).toBe('Team')
   view.unmount()
   expect(titles.at(-1)).toBeNull()
 })

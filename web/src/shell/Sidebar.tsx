@@ -101,12 +101,6 @@ export function Sidebar({
             label={t(n.label)}
           />
         ))}
-        <NavLink
-          href={routePath({ workspace: workspace.id, section: 'files' })}
-          current={route.section === 'files' || route.section === 'knowledge'}
-          leading={<Icon name="folder" size={18} />}
-          label={t('files.library')}
-        />
         <ShellOutbox user={me.user.id} workspaces={me.workspaces} />
         <InboxLink workspace={workspace.id} current={route.section === 'notifications'} t={t} />
         <ErrorBoundary fallback={null} resetKey={workspace.id}>
@@ -120,6 +114,7 @@ export function Sidebar({
               current={route.section === area}
               leading={<Icon name={SECTION_ICON[area]} size={18} />}
               label={t(SECTION_LABEL[area])}
+              description={t(`shell.areaDescriptions.${area}`)}
               name={area === 'admin' && pending > 0 ? t('shell.approvalCount', { count: pending }) : undefined}
               trailing={
                 area === 'admin' && pending > 0 ? (

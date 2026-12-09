@@ -63,23 +63,17 @@ async function seed(s, files) {
     })
     assert.equal(reply.status(), 201, `${name}: ${await reply.text()}`)
   }
-  await s.page.goto('/w/1/knowledge')
-  const tree = s.page.getByRole('list', { name: 'Documents' })
-  return async (label) => {
-    const back = s.page.getByRole('button', { name: 'Back to the documents' })
-    if (await back.isVisible()) await back.click()
-    await tree.getByRole('button', { name: label }).click()
-  }
 }
 
-scenario('a private attachment PNG opens in the Library and only Download saves the file', async (s) => {
+scenario('a private attachment PNG opens in My files and only Download saves the file', async (s) => {
   const { page } = s
-  const open = await seed(s, { 'attachments/2026-12-07/Screenshot (2).PNG': png })
+  await seed(s, { 'attachments/2026-12-07/Screenshot (2).PNG': png })
   const downloads = []
   page.on('download', (download) => downloads.push(download))
-  await open(/^attachments/)
-  await open(/^2026-12-07/)
-  await open(/^Screenshot/)
+  await page.goto('/w/1/files')
+  await page.getByRole('button', { name: 'Chat uploads', exact: true }).click()
+  await page.getByRole('button', { name: '2026-12-07', exact: true }).click()
+  await page.getByRole('link', { name: 'Screenshot (2).PNG', exact: true }).click()
   const preview = page.getByRole('img', { name: 'Preview of Screenshot (2).PNG' })
   await preview.waitFor()
   assert.equal(await preview.evaluate((img) => img.naturalWidth), 1)
@@ -94,7 +88,7 @@ scenario(
   async (s) => {
     const { page } = s
     const inert = '<img src="/file-preview-external" onerror="window.previewExecuted = true">'
-    const open = await seed(s, {
+    await seed(s, {
       'report.pdf': pdf(),
       'report.txt': Buffer.from(inert),
       'recording.wav': wave(),
@@ -102,6 +96,13 @@ scenario(
       'example.html': Buffer.from(inert),
       'broken.png': Buffer.from('invalid PNG'),
     })
+    await page.goto('/w/1/knowledge')
+    const tree = page.getByRole('list', { name: 'Documents' })
+    const open = async (label) => {
+      const back = page.getByRole('button', { name: 'Back to the documents' })
+      if (await back.isVisible()) await back.click()
+      await tree.getByRole('button', { name: label }).click()
+    }
     const requested = []
     const downloads = []
     page.on('request', (request) => requested.push(request.url()))

@@ -375,7 +375,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
 | `conversation_private_attachments` | 409 | The conversation contains an attached private transcript or attached files and cannot be shared. |
 | `conversation_files_shared` | 409 | A message with `attachments` was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
-| `conversation_file_invalid` | 400 | An entry of `attachments` is not an existing file under `attachments/` in the caller's own private space, is repeated, is longer than 1024 bytes or holds a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
+| `conversation_file_invalid` | 400 | An entry of `attachments` is unavailable in My Files, has changed since it was selected, is repeated, is longer than 1024 bytes or contains a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
 | `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
 | `conversation_shared_tools` | 403 | The agent's tool call for a conversation that has participants: taskto's tools, the browser's and the CLI turns are off in it (the tool's error says so). |
 | `conversation_members_limit` | 409 | A conversation is shared with at most `max` people. |
@@ -2433,6 +2433,20 @@ The body is optional: `{"base_version": "…", "message": "…"}`, with `base_ve
 as above. `200` with `{"commit": "…"}`; `404` if there is no such document, `400` for a
 folder.
 
+### Folder deletion
+
+`GET /api/workspaces/{workspace}/spaces/{space}/folder-deletion/{path}` returns
+`{"version":"…","count":3,"unversioned":1}` for a folder and all its descendants.
+`POST` to the same URL with `{"version":"…"}` deletes those files in one commit.
+The version is required and any intervening space commit returns `409`; fetch a new
+preview and confirm it before retrying. The GET requires read access and the POST requires write
+access. A folder deletion cannot cross between Library documents and My files.
+A successful deletion ends published links and pins for every removed path.
+Versioned files remain in history; unversioned bytes can be collected and cannot be
+recovered from history. History continues to count toward storage limits. Removal
+records are committed together before the Git commit; if that later commit fails,
+links and pins remain ended, as for a single-document deletion.
+
 ### `GET /api/workspaces/{workspace}/spaces/{space}/history/{path}`
 
 The commits that changed a document, newest first. It doesn't follow moves: a move is a
@@ -2565,6 +2579,16 @@ for the agent, through `knowledge.Store` with the user it acts for (after
 `access.Checker` allows it) and the agent's name in `knowledge.Author.Agent`, as the
 agent's tools do ([agent-tools.md](agent-tools.md)). Files
 written into the directory any other way aren't committed and aren't seen by the API.
+
+### Personal files
+
+`GET /api/workspaces/{workspace}/spaces/{space}/docs?collection=personal` lists
+My Files through the same `prefix`, `after` and `limit` options as the wiki listing.
+It requires the private space owner's session. In a private space the default docs
+listing, recent documents and wiki search exclude the `attachments/.personal/`
+namespace and the dated chat-upload folders. Access tokens cannot address these
+personal paths directly. The owner's session can still read existing raw and document
+links, including older versions where those bytes are kept.
 
 ### Private paths
 
@@ -3725,12 +3749,22 @@ work for an offline app, whose data is kept.
 Those who manage the app's roles (`403 app_forbidden`, `manage_roles`, otherwise):
 `{"grants": [{"user_id": 3, "roles": ["user"]}, {"user_id": null, "roles": ["reader"]}], "roles": [every role]}`.
 
+### `POST …/apps/{app}/roles/preview`
+
+A role manager with write access may submit `{"grants": […]}` to compare the proposed
+assignments with current effective access. The reply contains `changes`, with the names and
+before and after access of affected current space members visible in the space roster, and a
+`confirmation` for this proposal. Disabled accounts are omitted; space limits and admin rescue
+access are included. Publication and record rules can further limit use.
+
 ### `PUT …/apps/{app}/roles`
 
 Those who manage the app's roles, in a space they may write. `{"grants": […]}` replaces all
 the assignments; an empty list makes the app unrestricted again. Every `user_id` must be able
 to read the space (`400 app_roles_not_member`), and the caller must keep the right to manage
-the roles (`400 app_roles_lockout`). `200` with the same reply as `GET`.
+the roles (`400 app_roles_lockout`). A client may send the preview's `confirmation` with the
+same grants; if the relevant access or grants changed, the save makes no change and returns
+`409 app_changed`. Existing clients may omit it. `200` with the same reply as `GET`.
 
 **Offline.** Taking an app offline archives it: it can't be launched (`409` from
 `…/surface`) and its actions don't run (`409`), and its rows are kept, until it is
@@ -5429,7 +5463,7 @@ publisher read.
 
 `{"version": 4, "acknowledge": [{"change": "field_removed", "field": "notes"}]}`. Makes the
 draft the next release (its number is one more than any before) and the live one, and answers
-`200` with the app. First the server checks the draft against the catalog again (`400`), then
+`200` with the app. An optional `note` is plain text of at most 500 characters, stored on the release and visible to those who may read its history. First the server checks the draft against the catalog again (`400`), then
 against **the app's rows**. Changes of the collection against the live release that stored rows
 are affected by are **schema changes that must be acknowledged**, by naming each one in
 `acknowledge` and nothing else:
@@ -6660,6 +6694,15 @@ in the row. A blank value is a translated word (*Unlimited*, *Found at start*, *
 A value saved on the screen is applied at the start only for a setting that is editable and that
 nothing pins; a row for any other setting does nothing. [`PATCH`](#patch-apiworkspacesworkspaceserver-settings)
 below saves one.
+
+### `POST /api/workspaces/{workspace}/server-settings/model-retry`
+
+An operator with a browser session can retry the currently configured failed local speech model.
+Send `{"setting":"dictation_local","model":"parakeet-v3"}` (or `speech_local` and its current
+model). The route checks the setting and failed state again while serializing against settings saves,
+then starts the existing downloader and returns the settings list. A different selection or state is
+`409 server_setting_changed`; it never changes the setting. It uses the same operator access and
+same-origin guard as the server settings routes.
 
 ### `PATCH /api/workspaces/{workspace}/server-settings`
 
@@ -8203,15 +8246,13 @@ Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", 
 
 - `content`: not empty, unless `attachments` is given.
 - `attachments`: optional, `[{"space": 7, "path": "attachments/2026-12-06/report.pdf"}]`, up to 10
-  files that are in the knowledge base of the caller's own private space ([chat-attachments.md](chat-attachments.md)).
-  Only the conversation's owner may send them (`403 conversation_read_only` for anyone else), and
-  only while nobody else can read the conversation (`409 conversation_files_shared`). Each file is
-  checked when the message is sent: it must exist now, under `attachments/`, in a space the caller
-  owns as their private space of this workspace (`400 conversation_file_invalid` otherwise, and
-  nothing is sent). The files are kept in the entry's data as `files`, and the agent's copy of the
-  message ends with a line `Attached files (in the user's knowledge base):` and a line
-  `- <path> (space_id <id>)` for each. Text typed by hand in that form is only text. A conversation
-  with an entry that has `files` can't be shared (`409 conversation_private_attachments`).
+  [My Files uploads](my-files.md). The conversation's owner can send them while nobody else
+  can read the conversation (`403 conversation_read_only` or `409 conversation_files_shared`).
+  The server checks each file's workspace, ownership, availability and Private marks, and
+  rejects a stale `version` when included (`400 conversation_file_invalid`). The server
+  records the verified versions in the entry's `files` and gives the agent the paths and
+  space IDs for a scoped `read_doc` call. A conversation carrying files cannot be shared
+  (`409 conversation_private_attachments`). [Attaching files](chat-attachments.md)
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the

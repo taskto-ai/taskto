@@ -30,6 +30,13 @@
     color: var(--color-text);
   }
 
+  .settings-nav-description {
+    margin: 0;
+    padding: 0 var(--space-2);
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
   .settings-nav-group {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

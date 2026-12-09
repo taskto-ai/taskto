@@ -260,11 +260,14 @@ test('an archived conversation cannot be sent to', async () => {
   expect((screen.getByLabelText('Message') as HTMLTextAreaElement).disabled).toBe(true)
 })
 
-test('the empty conversation list offers a new conversation', async () => {
+test('the empty conversation list explains how to start a conversation', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations: [] } } })
   render(<Page streams={fakeStreams().factory} />)
   expect(await screen.findByText('No conversations yet.')).toBeTruthy()
+  expect(screen.getByText('Ask the agent')).toBeTruthy()
+  expect(screen.getByText(/ask a workspace admin to set it up/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'New conversation' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'New' })).toBeTruthy()
   expect(screen.queryByRole('link', { name: 'Build an app' })).toBeNull()
 })

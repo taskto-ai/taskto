@@ -143,6 +143,22 @@ func (s *Service) listAppReleases(ctx context.Context, c *call, args json.RawMes
 	return res, err
 }
 
+func (s *Service) publishApp(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	var a struct {
+		appRef
+		Version     int64               `json:"version"`
+		Note        string              `json:"note"`
+		Acknowledge []apps.SchemaChange `json:"acknowledge"`
+	}
+	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	if err := s.appSpace(ctx, c, a.SpaceID); err != nil {
+		return nil, err
+	}
+	return s.o.Apps.PublishApp(ctx, appsActor(c), a.SpaceID, a.AppID, apps.Publish{Version: a.Version, Note: a.Note, Acknowledge: a.Acknowledge})
+}
+
 func (s *Service) showAppRoles(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 	var a appRef
 	if err := decode(args, &a); err != nil {

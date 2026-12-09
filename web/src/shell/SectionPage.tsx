@@ -31,7 +31,12 @@ export function SectionPage({
     case 'home':
       return (
         <Suspense fallback={<Loading />}>
-          <HomePage workspace={route.workspace} admin={workspace.role === 'admin'} />
+          <HomePage
+            key={`${me.user.id}:${route.workspace}`}
+            workspace={route.workspace}
+            user={me.user.id}
+            admin={workspace.role === 'admin'}
+          />
         </Suspense>
       )
     case 'conversations':
@@ -56,7 +61,7 @@ export function SectionPage({
         </WorkspaceAdmin>
       )
     case 'files':
-      return <FilesPage key={route.workspace} workspace={route.workspace} item={route.item} />
+      return <FilesPage key={route.workspace} workspace={route.workspace} item={route.item} role={workspace.role} />
     case 'settings':
     case 'admin':
     case 'server':

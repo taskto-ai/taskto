@@ -143,7 +143,7 @@ describe('messages', () => {
     expect(unknownKeyRefused).toBe(true)
     expect(knownKeyAccepted).toBe(true)
     expect((t as (key: string) => string)('shell.noSuchKey')).toBe('shell.noSuchKey')
-    expect(t('shell.logOut')).toBe('Log out')
+    expect(t('shell.logOut')).toBe('Sign out')
   })
 })
 
@@ -160,7 +160,7 @@ function Probe() {
 describe('switching', () => {
   it("loads a locale when picked, re-renders, and sets the page's lang and dir", async () => {
     render(<Probe />)
-    expect(screen.getByRole('paragraph').textContent).toMatch(/^Log out \| 1,234.5 \| Nov 19, 2026$/)
+    expect(screen.getByRole('paragraph').textContent).toMatch(/^Sign out \| 1,234.5 \| Nov 19, 2026$/)
     await act(() => setPreferences({ user: 'pt-BR' }))
     expect(screen.getByRole('paragraph').textContent).toBe(`${ptBR.shell.logOut} | 1.234,5 | 19 de nov. de 2026`)
     expect(document.documentElement.lang).toBe('pt-BR')
@@ -171,7 +171,7 @@ describe('switching', () => {
 
   it("follows the workspace's default without a pick", async () => {
     await act(() => setPreferences({ user: null, workspace: 'pt-BR' }))
-    expect(t('shell.logOut')).toBe('Log out')
+    expect(t('shell.logOut')).toBe('Sign out')
     expect(localStorage.getItem('taskto.locale')).toBeNull()
   })
 })

@@ -12,7 +12,7 @@ for (const width of [1440, 390]) {
       const out = join(resultsDir, 'apps-intro')
       mkdirSync(out, { recursive: true })
       await page.goto('/w/1/apps')
-      await page.getByText('No apps in Private yet').waitFor()
+      await page.getByText('No apps in My files yet').waitFor()
       assert.equal(await page.getByRole('link', { name: 'Build an app' }).count(), 2)
       await page.screenshot({ path: join(out, `empty-${width}.png`), fullPage: true })
       const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')

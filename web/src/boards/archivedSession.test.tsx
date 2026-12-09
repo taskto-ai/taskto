@@ -93,11 +93,11 @@ for (const next of ['someone else', 'the same person on a newer login'] as const
     await waitFor(() => expect(archivedAsked).toBe(1))
 
     fireEvent.click(await screen.findByRole('button', { name: /^Account: First/ }))
-    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Log out' }))
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Sign out' }))
     await screen.findByLabelText('Password', {}, { timeout: 5000 })
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     await screen.findByRole('button', { name: /^Account: (First|Second)/ }, { timeout: 5000 })
     const again = await screen.findByRole('group', { name: 'Filter the cards' })
     fireEvent.click(within(again).getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
