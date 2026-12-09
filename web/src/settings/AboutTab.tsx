@@ -67,6 +67,10 @@ export function ServerStatusTab({ workspace }: { workspace: number }) {
     <SettingsTab title={t('settings.tabs.status')} help={t('settings.status.intro')}>
       <UpdatesPanel workspace={workspace} version={version} />
       <BackupsPanel workspace={workspace} version={version} />
+      <Section title={t('settings.about.keeps.title')}>
+        <p className="settings-text">{t('settings.about.keeps.updates')}</p>
+        <p className="settings-text">{t('settings.about.keeps.images')}</p>
+      </Section>
       <CLIWorkerPanel workspace={workspace} />
     </SettingsTab>
   )
@@ -520,6 +524,7 @@ function BackupsPanel({ workspace, version }: { workspace: number; version?: str
             : t(`settings.about.backups.health.${b.health}`)}
         </Notice>
       )}
+      <p className="settings-text">{t('settings.about.backups.retention')}</p>
       {running && <p className="settings-text">{t('settings.about.backups.running', { time: f.dateTime(attempt) })}</p>}
       {b && b.health !== 'none' && (
         <Panel padded>

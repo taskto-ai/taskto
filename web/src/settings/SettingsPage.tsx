@@ -141,7 +141,7 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'providers':
       return <ProvidersTab workspace={workspace.id} scope={scope} />
     case 'integrations':
-      return <IntegrationsTab workspace={workspace.id} />
+      return <IntegrationsTab workspace={workspace.id} operator={me.is_operator === true} />
     case 'integration-approvals':
       return <ApprovalsTab workspace={workspace.id} />
     case 'integration-events':

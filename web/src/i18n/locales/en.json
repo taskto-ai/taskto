@@ -1146,6 +1146,7 @@
     "cardMoved": "Someone changed “{title}” since the board was loaded. It is shown as it is now: try again.",
     "blocked": "Blocked",
     "agent": "Agent",
+    "agentHint": "Marks the card as one for an agent. To have it worked on, ask your agent in a conversation.",
     "assigned": "Assigned",
     "someone": "Deleted user",
     "byAgent": "{name} (agent)",
@@ -2213,7 +2214,7 @@
       "backups": {
         "title": "Backups",
         "health": {
-          "none": "No scheduled backup has run on this server. <link>Set up backups</link>.",
+          "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <link>install guide</link> to set them up.",
           "pending": "The schedule is running, and no backup has finished yet.",
           "ok": "Backups are on time.",
           "failing": "The last backup failed. The schedule tries again at the time below.",
@@ -2236,7 +2237,8 @@
           "ok": "On time",
           "failing": "Failing",
           "late": "Late"
-        }
+        },
+        "retention": "With the bundled append-only backup host, this server can only add backups. Cleanup runs on the backup host if you schedule it. By default, the cleanup job keeps snapshots within 90 days of the newest snapshot. For S3-compatible storage, retention depends on your bucket and cleanup setup."
       },
       "updates": {
         "title": "Updates",
@@ -2258,7 +2260,7 @@
           },
           "title": "Update the server now?"
         },
-        "notConfigured": "This server isn't set up to show the updater's status. <link>Set up automatic updates</link>.",
+        "notConfigured": "This server is not set up to show updater status. Automatic updates can install new versions on a nightly schedule. See the <link>install guide</link> to set them up.",
         "noStatus": "The updater hasn't reported yet. It reports after each run, which is every night on the host; until it has run once there is nothing to show.",
         "health": {
           "ok": "Updates are working.",
@@ -2356,6 +2358,11 @@
           "upToDate": "Up to date: nothing newer on this channel.",
           "looked": "Last looked for updates"
         }
+      },
+      "keeps": {
+        "title": "What this server keeps",
+        "updates": "After a successful update, the bundled updater tries to remove older update backups. By default it keeps three on this server, including the one it just made. Failed updates can leave extra backups.",
+        "images": "Old Docker images stay until the host operator removes them. Nightly backups are separate."
       }
     },
     "actions": {
@@ -2424,7 +2431,16 @@
       "accounts": "Connected accounts",
       "intro": "Connect an account for payments, files or messages. Credentials are encrypted on the server and never shown again. Choose which spaces may use each account.",
       "backupHint": "A backup holds the server's key next to the stored credentials, so it is as sensitive as they are. After restoring a backup on another machine, replace each credential at its provider and here.",
-      "webhooksUnavailable": "Webhooks unavailable: set the server's public URL (-public-url). Reconciling payments without webhooks isn't built yet.",
+      "webhooksUnavailable": "This server has no public address for receiving payment updates.",
+      "testConnectionNamed": "Test connection for {name}",
+      "testConnection": "Test connection",
+      "checkSettingsNamed": "Check settings for {name}",
+      "checkSettings": "Check settings",
+      "remoteBadge": "Connection OK",
+      "settingsBadge": "Settings OK",
+      "publicAddressLink": "Set the public address in Server admin → Email and address",
+      "noWebhookAddress": "This server has no public address for receiving notifications.",
+      "squareNoAddress": "This server has no public address for receiving payment updates. Square needs a server address to send payment notifications.",
       "add": "Connect an account",
       "none": "No accounts connected yet.",
       "newIntegration": "New integration",
@@ -2513,12 +2529,12 @@
         "verifyToken": "Webhook verify token"
       },
       "squareSignsAddress": "Square signs each event over this exact address: if the server’s public URL changes, register the new address at Square and save the signature key again.",
-      "polling": "No public URL: webhooks are unavailable, and reconciling payments without them isn't built yet.",
+      "polling": "This server has no public address for receiving payment updates. taskto checks for payment updates periodically, so they can arrive later.",
       "switchedOff": "Switched off",
       "switchOff": "Switch off",
       "switchOn": "Switch on",
       "checking": "Checking…",
-      "checkOk": "The stored credentials open and the settings are right. The provider wasn't called.",
+      "checkOk": "The saved credentials are readable and the settings look right. The provider wasn't contacted, so the credentials haven't been verified with it.",
       "spaces": "Spaces",
       "spacesNamed": "Spaces of {name}",
       "spacesHint": "Apps in the spaces you choose may use this account, once you approve them. Another person's private space can't be chosen.",
@@ -3663,7 +3679,7 @@
       }
     },
     "status": {
-      "intro": "Whether this server is up to date, its nightly backups, and the CLI worker."
+      "intro": "Whether this server is up to date and how its backups are doing."
     }
   },
   "pwa": {
@@ -4679,7 +4695,15 @@
     }
   },
   "home": {
-    "intro": "Widgets from your apps, and the apps you pinned to the menu. Each shows only what you may see in its app.",
+    "startChat": "Start a conversation",
+    "builtIns": "Add to Home",
+    "shortcuts": "Workspace shortcuts",
+    "recentChats": "Recent conversations",
+    "builtInHelp": {
+      "conversations": "Pick up where you left off.",
+      "knowledge": "Open your workspace’s knowledge base.",
+      "boards": "Go straight to your task boards."
+    },
     "widgets": "Widgets",
     "customize": "Customize",
     "done": "Done",
@@ -4718,10 +4742,8 @@
     },
     "removePinNamed": "Remove {name} from the menu",
     "emptyTitle": "Nothing on your Home yet",
-    "emptyHelp": "Home holds widgets from your apps, each showing only what you may see in its app. Add one to see its numbers here, or pin an app to the menu.",
-    "emptyNoApps": "Home holds widgets from your apps, each showing only what you may see in its app. Build or install an app first, then come back to put it here.",
-    "emptyAdd": "Add widgets",
-    "emptyApps": "Open Apps",
+    "emptyHelp": "Add recent conversations, workspace shortcuts, or widgets from your apps.",
+    "emptyAdd": "Add to Home",
     "addShort": "Add",
     "added": "Added",
     "pin": "Pin",

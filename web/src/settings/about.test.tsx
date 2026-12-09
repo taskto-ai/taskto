@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { BackupStatus, Me, UpdateStatus, Workspace } from '../api'
 import { setPreferences } from '../i18n'
@@ -19,6 +19,7 @@ const member: Workspace = { id: 1, name: 'Home', role: 'member' }
 
 afterEach(() => {
   cleanup()
+  setPreferences({ user: null })
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -80,11 +81,22 @@ test('a missed night is an alert; a later success hides an old error; a running 
   expect(screen.getByText(/A backup has been running since/)).toBeTruthy()
 })
 
-test('a server without scheduled backups says so, in the admin language', async () => {
-  fakeFetch({ ...noUpdater, ...noBackups })
+test('a server without scheduled backups shows versioned setup guidance in the admin language', async () => {
+  fakeFetch({
+    ...noUpdater,
+    ...noBackups,
+    'GET /healthz': { body: { status: 'ok', version: 'v1.2.3', database: 'ok', agent: 'off' } },
+  })
   await act(() => setPreferences({ user: 'pt-BR' }))
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/Nenhum backup agendado rodou neste servidor/)).toBeTruthy()
+  expect(await screen.findByText(/Nenhum backup agendado foi informado/)).toBeTruthy()
+  await waitFor(() => {
+    const links = screen.getAllByRole<HTMLAnchorElement>('link', { name: 'guia de instalação' })
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      'https://github.com/taskto-ai/taskto/blob/v1.2.3/docs/install.md#automatic-updates',
+      'https://github.com/taskto-ai/taskto/blob/v1.2.3/docs/install.md#backups',
+    ])
+  })
   expect(screen.queryByText('Último backup bem-sucedido')).toBeNull()
   await act(() => setPreferences({ user: null }))
 })
@@ -574,7 +586,7 @@ test('operators see when the CLI worker lost its authority, with the command tha
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  await screen.findByText(/No scheduled backup has run on this server/)
+  await screen.findByText(/No scheduled backup reported/)
   expect(screen.queryByText(/lost its history/)).toBeNull()
 })
 
