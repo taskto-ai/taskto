@@ -3,11 +3,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
+import { setPreferences } from '../i18n'
 import { listenForInstall, resetInstallInfo } from '../pwa/install'
+import { navigate } from '../router'
 import { beginSession, endSession, SessionEnded } from '../session'
 import { NotificationsTab } from '../settings/NotificationsTab'
 import { Shell } from '../shell/Shell'
 import { fakeFetch } from '../test/fakes'
+import { INBOX_CHANGED } from './api'
 import { NotificationsPage } from './NotificationsPage'
 import { disablePush, enablePush, leavePush, PushBusy, sendPushStrings, syncPush } from './push'
 
@@ -105,7 +108,7 @@ test('a browser that cannot push is told so, keeps the inbox, and nothing is ask
   render(<NotificationsTab me={1} workspace={1} />)
   await screen.findByText(/can't receive push notifications here/)
   expect(screen.queryByRole('button', { name: /Turn on push/ })).toBeNull()
-  expect(screen.getByRole('link', { name: 'Open the inbox' }).getAttribute('href')).toBe('/w/1/notifications')
+  expect(screen.getByRole('link', { name: 'Open Notifications' }).getAttribute('href')).toBe('/w/1/notifications')
   expect(pushCalls(calls)).toEqual([])
 })
 
@@ -132,7 +135,7 @@ test('a blocked permission is explained, with no button to ask again and the inb
   render(<NotificationsTab me={1} workspace={1} />)
   await screen.findByText(/blocked for this site in your browser/)
   expect(screen.queryByRole('button', { name: /Turn on push/ })).toBeNull()
-  expect(screen.getByRole('link', { name: 'Open the inbox' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Open Notifications' })).toBeTruthy()
   expect(pushCalls(calls)).toEqual([])
 })
 
@@ -475,8 +478,8 @@ test('each notification says where it happened and when: how long ago for the la
     render(<NotificationsPage workspace={1} />)
     const list = await screen.findByRole('list', { name: 'Notifications' })
     const [recent, app, old] = within(list).getAllByRole('listitem')
-    expect(within(recent).getByText('Boards ·')).toBeTruthy()
-    expect(within(app).getByText('Apps ·')).toBeTruthy()
+    expect(within(recent).queryByText('Boards ·')).toBeNull()
+    expect(within(app).queryByText('Apps ·')).toBeNull()
     const when = recent.querySelector('time') as HTMLTimeElement
     expect(when.textContent).toBe('2 hours ago')
     expect(when.dateTime).toBe('2026-03-01T10:00:00.000Z')
@@ -539,17 +542,73 @@ test('an empty inbox says what will show there', async () => {
 
 test("the sidebar's inbox has the unread count, which opens it", async () => {
   window.history.replaceState(null, '', '/w/1/home')
-  fakeFetch({
+  const calls = fakeFetch({
     'GET /api/workspaces/1/notifications/count': { body: { unread: 120 } },
     'GET /api/workspaces/1/notifications': { body: { notifications: [], more: false, unread: 120 } },
     'GET /api/workspaces/1/home': { body: { items: [] } },
   })
   render(<Shell me={me} onLogout={() => {}} />)
-  const bell = await screen.findByRole('link', { name: 'Notifications, 120 unread' })
+  const bell = await screen.findByRole('link', { name: 'Notifications, 120 unread in this workspace' })
   expect(bell.getAttribute('href')).toBe('/w/1/notifications')
   expect(bell.textContent).toBe('Notifications99+')
+  const menu = screen.getByRole('button', { name: 'Open the menu, 120 unread notifications in this workspace' })
+  expect(menu.closest('.ui-shell-phone-menu')?.textContent).toContain('99+')
+  expect(calls.filter((call) => call.path === '/api/workspaces/1/notifications/count')).toHaveLength(1)
+  fireEvent.click(menu)
+  expect(
+    screen.getByRole('button', { name: 'Close the menu, 120 unread notifications in this workspace' }),
+  ).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Close the menu, 120 unread notifications in this workspace' }))
   fireEvent.click(bell)
   await screen.findByRole('heading', { name: 'Notifications' })
+})
+
+test.each([
+  [1, 'Abrir o menu, 1 notificação não lida neste espaço de trabalho'],
+  [4, 'Abrir o menu, 4 notificações não lidas neste espaço de trabalho'],
+])('the phone menu announces %i unread notifications in Portuguese', async (unread, name) => {
+  await act(() => setPreferences({ user: 'pt-BR', workspace: null }))
+  window.history.replaceState(null, '', '/w/1/home')
+  fakeFetch({
+    'GET /api/workspaces/1/notifications/count': { body: { unread } },
+    'GET /api/workspaces/1/home': { body: { items: [] } },
+  })
+  try {
+    render(<Shell me={me} onLogout={() => {}} />)
+    const menu = await screen.findByRole('button', { name })
+    expect(menu.closest('.ui-shell-phone-menu')?.textContent).toContain(String(unread))
+  } finally {
+    cleanup()
+    await act(() => setPreferences({ user: 'en', workspace: null }))
+  }
+})
+
+test('switching workspaces keeps both badges on the new workspace even when an older count arrives', async () => {
+  window.history.replaceState(null, '', '/w/1/home')
+  const oldCount = '/api/workspaces/1/notifications/count'
+  let requests = 0
+  let answer: (reply: { body: { unread: number } }) => void = () => {}
+  const calls = fakeFetch({
+    [`GET ${oldCount}`]: () => {
+      if (++requests === 1) return { body: { unread: 4 } }
+      return new Promise((resolve) => (answer = resolve))
+    },
+    'GET /api/workspaces/2/notifications/count': { body: { unread: 1 } },
+    'GET /api/workspaces/1/home': { body: { items: [] } },
+    'GET /api/workspaces/2/home': { body: { items: [] } },
+  })
+  const workspaces = [...me.workspaces, { id: 2, name: 'Other', role: 'member' as const }]
+  render(<Shell me={{ ...me, workspaces }} onLogout={() => {}} />)
+  await screen.findByRole('button', { name: 'Open the menu, 4 unread notifications in this workspace' })
+  act(() => window.dispatchEvent(new Event(INBOX_CHANGED)))
+  await waitFor(() => expect(calls.filter((call) => call.path === oldCount)).toHaveLength(2))
+  act(() => navigate('/w/2/home'))
+  const menu = await screen.findByRole('button', { name: 'Open the menu, 1 unread notification in this workspace' })
+  const bell = screen.getByRole('link', { name: 'Notifications, 1 unread in this workspace' })
+  await act(async () => answer({ body: { unread: 99 } }))
+  expect(menu.getAttribute('aria-label')).toBe('Open the menu, 1 unread notification in this workspace')
+  expect(bell.getAttribute('aria-label')).toBe('Notifications, 1 unread in this workspace')
+  expect(bell.getAttribute('href')).toBe('/w/2/notifications')
 })
 
 test('a server without an inbox, or one that fails, leaves the bell quiet and the app usable', async () => {
