@@ -3591,6 +3591,10 @@
           "app_records_many": "Até {count} de registros de app excluídos seriam removidos."
         }
       },
+      "mailPassword": {
+        "host": "Uma senha de arquivo no servidor está em uso. A senha salva nesta tela não é usada enquanto o arquivo estiver configurado.",
+        "screen": "Defina a senha nesta tela ou configure um arquivo de senha no servidor. O arquivo do servidor tem prioridade."
+      },
       "mailTest": {
         "needsHost": "Defina antes um servidor SMTP."
       },

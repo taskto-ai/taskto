@@ -447,3 +447,45 @@ test("an admin's old address of a workspace tab is replaced by the Workspace adm
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
   expect(screen.queryByRole('link', { name: 'Members' })).toBeNull()
 })
+
+test.each([
+  ['unconfigured', 'default', 'not set', true, 'Set the password here'],
+  ['screen configured', 'screen', 'set', true, 'Set the password here'],
+  ['host pinned', 'host', 'set', false, 'A password file on the host is in use'],
+] as const)('email setup order and password provenance: %s', async (_state, source, value, editable, explanation) => {
+  const names = [
+    'smtp_from',
+    'smtp_password_file',
+    'smtp_security',
+    'smtp_host',
+    'smtp_password',
+    'smtp_port',
+    'smtp_username',
+  ]
+  fakeFetch({
+    [route]: {
+      body: {
+        settings: names.map((name) =>
+          setting({ name, ...(name === 'smtp_password' ? { source, value, editable, secret: true } : {}) }),
+        ),
+      },
+    },
+  })
+  render(<ServerTab workspace={1} groups={['email']} />)
+  await screen.findByText(explanation, { exact: false })
+  expect(screen.getAllByRole('listitem').map((row) => row.querySelector('.server-setting-key')?.textContent)).toEqual([
+    'smtp_host',
+    'smtp_port',
+    'smtp_security',
+    'smtp_username',
+    'smtp_password',
+    'smtp_from',
+  ])
+  expect(within(rowOf('smtp_password')).queryByRole('button', { name: /Edit/ }) !== null).toBe(editable)
+  expect(shownValue('smtp_password')).toBe(value === 'set' ? 'Set' : 'Not set')
+  expect(screen.queryByText('smtp_password_file')).toBeNull()
+  expect(
+    screen.getByRole('button', { name: 'Send a test email' }).compareDocumentPosition(rowOf('smtp_from')) &
+      Node.DOCUMENT_POSITION_PRECEDING,
+  ).toBeTruthy()
+})

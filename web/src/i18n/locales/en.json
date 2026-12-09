@@ -3563,6 +3563,10 @@
           "app_records_other": "Up to {count} deleted app records would be removed."
         }
       },
+      "mailPassword": {
+        "host": "A password file on the host is in use. A password saved on this screen is not used while the file is configured.",
+        "screen": "Set the password here, or configure a password file on the host. A host file takes precedence."
+      },
       "mailTest": {
         "needsHost": "Set an SMTP server first."
       },
