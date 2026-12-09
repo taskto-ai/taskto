@@ -153,7 +153,7 @@
     "records": {
       "open": "Records and history",
       "close": "Hide records and history",
-      "intro": "Every change to a record is kept. A deleted record can be restored, and keeps its history.",
+      "intro": "See recent changes to records. A deleted record and its history can be restored until server cleanup removes them after the time set by the server operator.",
       "tabs": "Which records",
       "live": "Records",
       "deleted": "Deleted",
@@ -451,7 +451,7 @@
         "read": "It reads and keeps records with these fields: {fields}.",
         "insert": "Add records.",
         "update": "Change records.",
-        "delete": "Delete records (a deleted record can be restored).",
+        "delete": "Delete records (a deleted record can be restored until server cleanup removes it after the time set by the server operator).",
         "readOnly": "It only shows records: it can’t add, change or delete any.",
         "nothingElse": "It can’t reach anything else: no other app, document or account.",
         "effectsIntro": "Beyond its own records, it also does this when someone presses its buttons:",
@@ -544,7 +544,7 @@
       "delete": "Delete",
       "deleteConfirm": "Yes, delete this record",
       "deleteQuestion": "Delete record {id}?",
-      "deleteBody": "It moves to Deleted with its history, where it can be restored.",
+      "deleteBody": "It moves to Deleted with its history and can be restored until server cleanup removes it after the time set by the server operator.",
       "leave": {
         "title": "Discard your changes to this record?",
         "body": "What you changed here isn’t saved. Keep editing to go back to it, or discard it.",
