@@ -87,6 +87,7 @@ are in the one file loaded the first time a Word file is opened (docx-preview-*.
 `)
   parts.push(docxPreviewNotice(root))
   parts.push(jszipNotice(root))
+  parts.push(packageNotice(root, 'pdfjs-dist'))
   return parts.join('\n')
 }
 
