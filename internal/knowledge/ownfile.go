@@ -6,16 +6,16 @@ import (
 	"taskto.ai/taskto/internal/access"
 )
 
-func (s *Store) IsOwnPrivateFile(ctx context.Context, spaces *access.Checker, workspace, user, space int64, name string) bool {
+func (s *Store) OwnPrivateFileVersion(ctx context.Context, spaces *access.Checker, workspace, user, space int64, name string) string {
 	sp, err := spaces.Check(ctx, user, space)
 	if err != nil || sp.WorkspaceID != workspace || sp.Role != access.RoleOwner {
-		return false
+		return ""
 	}
-	_, f, err := s.Open(ctx, sp, name, "")
-	if err != nil {
-		return false
+	entry, f, err := s.Open(ctx, sp, name, "")
+	if err != nil || f.Close() != nil {
+		return ""
 	}
-	return f.Close() == nil
+	return entry.Version
 }
 
 func (s *Store) OwnPrivateImage(ctx context.Context, spaces *access.Checker, workspace, user, space int64, name string) (Image, bool) {
