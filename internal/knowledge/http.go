@@ -55,6 +55,7 @@ func (s *Store) Routes(mux *http.ServeMux, c *access.Checker) {
 	mux.Handle("PATCH "+space+"/docs/{path...}", write(s.handleMove))
 	mux.Handle("DELETE "+space+"/docs/{path...}", write(s.handleDelete))
 	mux.Handle("GET "+space+"/history", read(s.handleHistory))
+	mux.Handle("GET "+space+"/deleted-documents", read(func(w http.ResponseWriter, r *http.Request) { s.handleDeletedDocuments(w, r, c) }))
 	mux.Handle("GET "+space+"/recent-documents", read(func(w http.ResponseWriter, r *http.Request) {
 		s.handleRecentDocuments(w, r, c)
 	}))
@@ -84,6 +85,32 @@ func (s *Store) handleRecentDocuments(w http.ResponseWriter, r *http.Request, c 
 		return
 	}
 	writeJSON(w, http.StatusOK, RecentDocumentList{Docs: docs})
+}
+
+func (s *Store) handleDeletedDocuments(w http.ResponseWriter, r *http.Request, c *access.Checker) {
+	sp, ok := space(w, r)
+	if !ok {
+		return
+	}
+	limit, ok := queryLimit(w, r)
+	if !ok {
+		return
+	}
+	page, err := s.DeletedDocuments(r.Context(), sp, r.URL.Query().Get("cursor"), limit)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	user, _ := auth.UserFrom(r.Context())
+	current, err := c.Check(r.Context(), user.ID, sp.ID)
+	if err == nil && (current.WorkspaceID != sp.WorkspaceID || current.Generation != sp.Generation) {
+		err = access.ErrNotFound
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
 }
 
 const maxBody = 64 << 10
@@ -336,11 +363,22 @@ func (s *Store) handleRestore(w http.ResponseWriter, r *http.Request) {
 		Commit      string `json:"commit"`
 		BaseVersion string `json:"base_version"`
 		Message     string `json:"message"`
+		IfAbsent    bool   `json:"if_absent"`
 	}
 	if !readJSON(w, r, &req, maxBody) {
 		return
 	}
-	res, err := s.Restore(r.Context(), sp, r.PathValue("path"), req.Commit, req.BaseVersion, who, req.Message)
+	var res Result
+	var err error
+	if req.IfAbsent {
+		if req.BaseVersion != "" {
+			fail(w, r, fmt.Errorf("%w: if_absent cannot be combined with base_version", ErrInvalid))
+			return
+		}
+		res, err = s.RestoreAbsent(r.Context(), sp, r.PathValue("path"), req.Commit, who, req.Message)
+	} else {
+		res, err = s.Restore(r.Context(), sp, r.PathValue("path"), req.Commit, req.BaseVersion, who, req.Message)
+	}
 	if err != nil {
 		fail(w, r, err)
 		return

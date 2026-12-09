@@ -69,11 +69,11 @@
     "send": "Enviar para a conversa",
     "microsoft": {
       "root": "Arquivos Microsoft",
-      "myFiles": "Meus arquivos",
       "sites": "Bibliotecas do SharePoint",
       "notConnected": "Conectar arquivos Microsoft",
       "connect": "Conectar arquivos Microsoft",
-      "connectHelp": "Conecte sua conta Microsoft para navegar pelos arquivos."
+      "connectHelp": "Conecte sua conta Microsoft para navegar pelos arquivos.",
+      "myFiles": "Meus arquivos"
     }
   },
   "apps": {
@@ -867,7 +867,7 @@
       "slotNamed": "Dados “{slot}”",
       "reads": "Lê {what} e pode mostrar {values}.",
       "unavailable": "Indisponível",
-      "waiting": "Um administrador verá este pedido em Configurações, em Aprovações de integrações, em Fontes de dados. A publicação espera a resposta dele.",
+      "waiting": "Um administrador pode analisar este pedido na administração do espaço de trabalho, em Aprovações de integrações e Fontes de dados. A publicação espera a resposta.",
       "openQueue": "Abrir as aprovações para decidir",
       "scope": {
         "viewer": "Somente os dados de cada pessoa: quem abre o app vê os seus, nunca os de outra pessoa.",
@@ -942,7 +942,7 @@
         "rejected": "Um administrador recusou isto. Você pode alterar o app e pedir de novo, ou pedir de novo como está.",
         "revoked": "Um administrador retirou esta aprovação. Peça de novo para recuperá-la."
       },
-      "waiting": "Um administrador verá este pedido em Configurações, em Aprovações de integrações. A publicação espera a resposta dele.",
+      "waiting": "Um administrador pode analisar este pedido na administração do espaço de trabalho, em Aprovações de integrações. A publicação espera a resposta.",
       "openQueue": "Abrir as aprovações para decidir",
       "request": "Pedir a um administrador que aprove",
       "requestAgain": "Pedir de novo",
@@ -1051,7 +1051,8 @@
           "replyEmail": "Por uma caixa de e-mail, a resposta é um e-mail em texto simples enviado do próprio endereço da caixa, só para o endereço de onde veio o e-mail do cliente, sem cópia nem cópia oculta e sem anexos. O assunto é “Re:” e o assunto do cliente, e ela fica encadeada sob a mensagem dele quando a mensagem tem um ID utilizável. Sai uma vez, quando a ação é executada. Se o servidor de e-mail nunca a confirmar, ela não é enviada de novo sozinha. Depois o servidor tenta guardar uma cópia na pasta Enviados da caixa; se isso falhar, a resposta foi enviada mesmo assim.",
           "replySent": "{reply} Depois escreve a hora do envio em {sent}."
         }
-      }
+      },
+      "adminsTold": "Os administradores foram avisados. Eles podem analisar o pedido na administração do espaço de trabalho."
     },
     "rendererFailed": "Não foi possível carregar esta tela: o código dela não chegou. Verifique sua conexão e tente de novo."
   },
@@ -1136,6 +1137,21 @@
     "accountDeleted": "Sua conta foi excluída. Ela está desativada agora e será apagada de vez em {date}; um operador deste servidor pode cancelar isso até lá."
   },
   "boards": {
+    "personalHelp": "Seu quadro pessoal só pode ser visto por você. Quadros de equipe ficam nos espaços compartilhados.",
+    "teamHelp": "Este quadro pertence a um espaço compartilhado.",
+    "columnHints": {
+      "backlog": "Ideias e trabalho para depois.",
+      "todo": "Próximos trabalhos.",
+      "doing": "Trabalho em andamento.",
+      "review": "Trabalho que precisa ser conferido.",
+      "done": "Trabalho concluído."
+    },
+    "firstCardWriter": "Ainda não há cartões. Adicione um aqui ou peça ao agente em uma conversa.",
+    "firstCardReader": "Ainda não há cartões.",
+    "emptyColumn": "Nenhum cartão nesta coluna.",
+    "blockedHelp": "O bloqueio registra o que impede o avanço deste cartão; ele não move nem interrompe o trabalho. Remova o bloqueio quando quiser: concluir um cartão aguardado não remove a dependência.",
+    "blockedRequired": "Informe um motivo ou escolha um cartão.",
+    "archivedCardsHelp": "Os cartões arquivados ficam aqui até serem restaurados.",
     "board": "Quadro",
     "archivedBoard": "{name} (arquivado)",
     "newBoard": "Novo quadro",
@@ -1172,7 +1188,7 @@
     "addCard": "Adicionar cartão",
     "addCardTo": "Adicionar cartão em {column}",
     "newCardIn": "Novo cartão em {column}",
-    "cardTitle": "Título",
+    "cardTitle": "Título do cartão",
     "add": "Adicionar",
     "card": "Cartão",
     "cardNumber": "Cartão {id}",
@@ -1197,8 +1213,8 @@
     "changeBlocked": "Alterar",
     "setBlocked": "Marcar como bloqueado",
     "unblock": "Desbloquear",
-    "reason": "Motivo",
-    "waitingFor": "Aguardando",
+    "reason": "Por que está bloqueado?",
+    "waitingFor": "Aguardando estes cartões (opcional)",
     "assignee": "Responsável",
     "nobody": "Ninguém",
     "links": "Links",
@@ -1247,10 +1263,10 @@
     "archiveBoardBody": "Ele sai da lista de quadros e fica somente leitura para todos no espaço. Você o encontra entre os quadros arquivados e pode desarquivá-lo.",
     "noBoardsWriter": "Um quadro reúne os cartões do espaço por coluna. Crie o primeiro.",
     "moveCard": "Mover “{title}”",
-    "moveTop": "Para o topo de {column}",
-    "moveBottom": "Para o fim de {column}",
+    "moveTop": "Para o topo de “{column}”",
+    "moveBottom": "Para o fim de “{column}”",
     "moveTo": "Para a coluna “{column}”",
-    "showArchivedCards": "Mostrar cartões arquivados",
+    "showArchivedCards": "Mostrar cartões arquivados no lugar do quadro",
     "archivedCards": "Cartões arquivados",
     "noArchivedCards": "Nenhum cartão arquivado.",
     "archivedFrom": "De {column}",
@@ -1261,9 +1277,9 @@
     "discardTitle": "Descartar o que você não salvou?",
     "discardBody": "Este cartão tem algo que você ainda não salvou nem enviou: uma descrição, um comentário, uma etiqueta, um motivo, uma data ou um caminho. Fechá-lo descarta isso.",
     "discard": "Descartar",
-    "movedTop": "“{title}” movido para o topo de {column}.",
-    "movedBefore": "“{title}” movido para antes de “{before}” em {column}.",
-    "movedBottom": "“{title}” movido para o fim de {column}.",
+    "movedTop": "“{title}” movido para o topo de “{column}”.",
+    "movedBefore": "“{title}” movido para antes de “{before}” em “{column}”.",
+    "movedBottom": "“{title}” movido para o fim de “{column}”.",
     "dueToday": "Prazo: hoje",
     "dueTomorrow": "Prazo: amanhã",
     "cardName": "{title}: {details}",
@@ -2810,46 +2826,53 @@
       "offBadge": "Desligado"
     },
     "search": {
-      "title": "Busca semântica",
-      "intro": "A busca por texto sempre funciona, neste servidor. Com um modelo de embeddings, a busca também encontra documentos pelo significado, mas só nos espaços cujo proprietário ou editores consentiram em enviar os documentos para ele.",
-      "noModel": "Nenhum modelo de embeddings: a busca é só por texto.",
-      "status": "Modelo de embeddings {model} em {account} ({provider}).",
+      "title": "Busca por significado",
+      "intro": "A busca por palavras acontece neste servidor. A busca por significado também encontra documentos pelo sentido e envia documentos Markdown e buscas ao serviço escolhido apenas nos espaços que concordarem.",
+      "noModel": "A busca por significado está desligada. Os resultados correspondem às palavras buscadas.",
+      "status": "Modelo {model}, no serviço {account}.",
       "anAccount": "uma conta",
       "documents_one": "{count} documento indexado.",
       "documents_other": "{count} documentos indexados.",
       "documents_many": "{count} documentos indexados.",
-      "documentsPending_one": "{count} documento indexado, {pending} aguardando embeddings.",
-      "documentsPending_other": "{count} documentos indexados, {pending} aguardando embeddings.",
-      "documentsPending_many": "{count} documentos indexados, {pending} aguardando embeddings.",
+      "documentsPending_one": "{count} documento indexado, {pending} aguardando a busca por significado.",
+      "documentsPending_other": "{count} documentos indexados, {pending} aguardando a busca por significado.",
+      "documentsPending_many": "{count} documentos indexados, {pending} aguardando a busca por significado.",
       "yourSpaces": "Seus espaços",
       "spacesIntro": "Se cada espaço que você pode ler é buscado pelo significado. Quem decide é o proprietário, ou um dos editores, no caso de um espaço compartilhado.",
-      "accountsFirst": "Adicione antes uma conta de provedor de modelos deste espaço de trabalho, como um Ollama local.",
-      "form": "Modelo de embeddings",
+      "accountsFirst": "A busca por significado está desligada. Primeiro adicione um <link>serviço de IA</link>, como um Ollama local.",
+      "form": "Busca por significado",
       "account": "Conta",
       "provider": "Provedor",
-      "servedAt": "Servido em {url}. O servidor pede um embedding a ele antes de salvar.",
-      "changeWarning": "Mudar a conta, o modelo ou a URL base dessa conta interrompe a busca semântica em todos os espaços até que um membro de cada espaço consinta com o novo endpoint. Nada é enviado a ele antes disso. Escolha um endpoint em que o espaço de trabalho confie, como um Ollama local.",
-      "turnOff": "Desligar a busca semântica",
+      "servedAt": "O servidor testa o modelo em {url} antes de salvar.",
+      "changeWarning": "Mudar a conta, o modelo ou o endereço da conta interrompe a busca por significado em cada espaço até que seu proprietário ou um editor concorde com o novo serviço.",
+      "turnOff": "Desligar busca por significado",
       "formerMember": "um ex-membro",
-      "fullTextOnly": "Só busca por texto: o espaço de trabalho não tem modelo de embeddings. Nada sai deste servidor.",
-      "on": "<strong>Ligada.</strong> Os documentos Markdown deste espaço, e as buscas nele, são enviados do servidor para este endpoint:",
-      "onBy": "<strong>Ligada.</strong> Os documentos Markdown deste espaço, e as buscas nele, são enviados do servidor para este endpoint, com o consentimento de {name} em {date}:",
-      "paused": "<strong>Pausada.</strong> O consentimento foi dado para um endpoint anterior. O endpoint do espaço de trabalho mudou desde então, por isso nada é enviado até que alguém consinta com este:",
-      "offState": "<strong>Desligada.</strong> Buscado só por texto; nada sai deste servidor. O consentimento enviaria os documentos Markdown deste espaço, e as buscas nele, do servidor para:",
+      "fullTextOnly": "A busca por significado está desligada neste espaço de trabalho. As buscas por palavras acontecem neste servidor.",
+      "on": "<strong>Ligada.</strong> Os documentos Markdown deste espaço e as buscas nele são enviados do servidor para:",
+      "onBy": "<strong>Ligada.</strong> Os documentos Markdown deste espaço e as buscas nele são enviados do servidor ao serviço abaixo, com o consentimento de {name} em {date}:",
+      "paused": "<strong>Pausada.</strong> O serviço mudou desde o consentimento. Nada é enviado até que alguém concorde com este serviço:",
+      "offState": "<strong>Desligada.</strong> As buscas por palavras acontecem neste servidor. Ao ligar a busca por significado, os documentos Markdown e as buscas deste espaço seriam enviados para:",
       "onlyOwner": "Só o proprietário deste espaço pode mudar isso.",
       "onlyEditors": "Só os editores deste espaço podem mudar isso.",
-      "withdraw": "Retirar o consentimento",
-      "withdrawNote": "Os embeddings deste espaço são excluídos na hora.",
-      "consent": "Consentir…",
-      "consentFor": "Consentimento para {name}",
-      "askPrivate": "Enviar os documentos Markdown do seu espaço pessoal, agora e conforme mudarem, e todas as buscas nele, para {url}, para o modelo {model}? Arquivos enviados que não são Markdown não vão. Se um administrador mudar este endpoint, o envio para até que alguém consinta de novo.",
-      "askShared": "Enviar os documentos Markdown do espaço {name}, agora e conforme mudarem, e todas as buscas nele, para {url}, para o modelo {model}? Arquivos enviados que não são Markdown não vão. Se um administrador mudar este endpoint, o envio para até que alguém consinta de novo.",
+      "withdraw": "Desligar busca por significado",
+      "withdrawNote": "Os dados armazenados para a busca por significado são excluídos agora.",
+      "consent": "Ligar busca por significado…",
+      "consentFor": "Ligar busca por significado em {name}",
+      "askPrivate": "Enviar os documentos Markdown do seu espaço pessoal, agora e quando mudarem, e todas as buscas nele para {url}, para o modelo {model}? Arquivos enviados que não são Markdown não vão. Se um administrador mudar o serviço, o envio para até que alguém concorde novamente.",
+      "askShared": "Enviar os documentos Markdown do espaço {name}, agora e quando mudarem, e todas as buscas nele para {url}, para o modelo {model}? Arquivos enviados que não são Markdown não vão. Se um administrador mudar o serviço, o envio para até que alguém concorde novamente.",
       "yes": "Sim, enviar para lá",
       "onBadge": "Ligada",
-      "offBadge": "Desligada neste servidor",
-      "consentOn": "Consentido",
-      "consentPaused": "Pausado",
-      "consentOff": "Só texto completo"
+      "offBadge": "Desligada",
+      "consentOn": "Busca por significado: ligada",
+      "consentPaused": "Busca por significado: pausada",
+      "consentOff": "Busca por significado: desligada",
+      "myFiles": "Meus arquivos",
+      "changeTitle": "Mudar o serviço de busca?",
+      "changeConfirm": "Os dados armazenados para a busca por significado serão excluídos em todo o espaço de trabalho. A busca por significado para em cada espaço até que o proprietário ou um editor concorde com o novo serviço.",
+      "turnOffTitle": "Desligar a busca por significado?",
+      "turnOffConfirm": "Os dados armazenados para a busca por significado serão excluídos em todo o espaço de trabalho. A busca por palavras continua funcionando.",
+      "withdrawTitle": "Desligar a busca por significado em {name}?",
+      "withdrawConfirm": "Os dados armazenados para a busca por significado neste espaço serão excluídos. Ao ligá-la novamente, os documentos Markdown serão enviados de novo ao serviço."
     },
     "audit": {
       "title": "Registro de auditoria",
@@ -3178,7 +3201,7 @@
       "cliAccounts": "Os logins do Claude Code, Codex e Grok Build em que suas conversas rodam.",
       "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",
       "providers": "Os endpoints de modelos que as conversas podem usar.",
-      "search": "Como a busca encontra documentos e quais espaços consentem com a busca semântica.",
+      "search": "Como a busca encontra documentos e como cada espaço escolhe a busca por significado.",
       "integrations": "Contas em provedores de pagamento que os apps podem usar.",
       "computers": "Pareie o seu computador para o agente trabalhar nele, com os seus arquivos e os seus logins de CLI.",
       "sharedCliAccounts": "Chaves de API compartilhadas que os membros do espaço de trabalho podem usar no Claude Code, Codex e Grok Build, e como cada membro pode usá-las."
@@ -3848,7 +3871,10 @@
     "workspaces": "Seus espaços de trabalho",
     "workspaceCreated": "“{name}” foi criado.",
     "openWorkspace": "Abrir",
-    "accountLabel": "Conta"
+    "accountLabel": "Conta",
+    "approvalCount_one": "Administração do espaço de trabalho, {count} pedido aguardando",
+    "approvalCount_many": "Administração do espaço de trabalho, {count} pedidos aguardando",
+    "approvalCount_other": "Administração do espaço de trabalho, {count} pedidos aguardando"
   },
   "common": {
     "cancel": "Cancelar",
@@ -4211,12 +4237,14 @@
   },
   "search": {
     "box": {
-      "label": "Buscar neste espaço",
+      "label": "Buscar documentos, cartões, registros e conversas",
       "placeholder": "Buscar…",
       "where": "Onde buscar",
       "inSpace": "Buscar em {space}",
       "everywhere": "Buscar em todos os espaços",
-      "submit": "Buscar"
+      "submit": "Buscar",
+      "spaceHelp": "Busque documentos, cartões e registros de apps neste espaço.",
+      "workspaceHelp": "Busque documentos, cartões e registros de apps nos espaços que você pode ler, além das suas conversas."
     },
     "results": {
       "label": "Resultados da busca",
@@ -4258,13 +4286,13 @@
       "incomplete": "Algumas conversas mudaram agora há pouco, ou o agente não pôde ser alcançado, e não estão nestes resultados. Busque de novo em instantes."
     },
     "notice": {
-      "embeddings_off": "A busca semântica está desligada: este espaço de trabalho não tem modelo de embeddings. Estes são resultados da busca por texto.",
-      "embeddings_failed": "O modelo de embeddings não respondeu, então estes são só resultados da busca por texto.",
-      "egress_refused": "A política de saída do servidor não permite o endpoint do modelo de embeddings, então estes são só resultados da busca por texto.",
-      "no_consent": "A busca semântica fica desligada nestes espaços até que um dos membros a ative para o modelo de embeddings deste espaço de trabalho. Estes são resultados da busca por texto.",
-      "pending_one": "{count} documento ainda está sendo processado para a busca semântica; até lá, só o texto dele entra na busca.",
-      "pending_other": "{count} documentos ainda estão sendo processados para a busca semântica; até lá, só o texto deles entra na busca.",
-      "pending_many": "{count} documentos ainda estão sendo processados para a busca semântica; até lá, só o texto deles entra na busca.",
+      "embeddings_off": "Os resultados correspondem às palavras buscadas. A busca por significado está desligada.",
+      "embeddings_failed": "A busca por significado não respondeu. Os resultados correspondem apenas às palavras buscadas.",
+      "egress_refused": "A busca por significado está indisponível. Os resultados correspondem apenas às palavras buscadas.",
+      "no_consent": "A busca por significado está desligada em alguns espaços. Neles, os resultados correspondem apenas às palavras buscadas.",
+      "pending_one": "{count} documento ainda está sendo preparado para a busca por significado; seu texto já pode ser buscado.",
+      "pending_other": "{count} documentos ainda estão sendo preparados para a busca por significado; seus textos já podem ser buscados.",
+      "pending_many": "{count} documentos ainda estão sendo preparados para a busca por significado; seus textos já podem ser buscados.",
       "behind": "O índice está se atualizando com as mudanças recentes: alguns resultados podem faltar ou estar desatualizados."
     }
   },
@@ -4392,7 +4420,8 @@
     "share": {
       "button": "Compartilhar",
       "title": "Compartilhar esta conversa",
-      "help": "As pessoas que você adicionar podem ler esta conversa e ver o agente trabalhando, ao vivo. Não podem escrever nela, pará-la nem alterá-la. Só quem você escolher pode vê-la.",
+      "help": "As pessoas adicionadas podem ler a conversa desde o início, incluindo as notas, e acompanhar o agente ao vivo. Algumas saídas de ferramentas e diagnósticos são omitidos. Quem vê não pode escrever, parar ou alterar a conversa. Enquanto ela estiver compartilhada, você não pode anexar arquivos e seus arquivos não são enviados ao agente.",
+      "attachmentsBlocked": "Esta conversa contém transcrições privadas ou arquivos anexados e não pode ser compartilhada.",
       "people": "Pessoas com acesso",
       "none": "Não está compartilhada com ninguém.",
       "person": "Adicionar uma pessoa",
@@ -4605,7 +4634,7 @@
     "note": {
       "modeNote": "Nota",
       "placeholder": "Adicione uma nota para o registro",
-      "hint": "Uma nota fica nesta conversa, mas o agente nunca a vê.",
+      "hint": "Uma nota é para as pessoas que podem ver esta conversa; o agente nunca a vê.",
       "send": "Adicionar nota",
       "hidden": "Nota · o agente não vê isto"
     },
@@ -5158,7 +5187,8 @@
       "integration_event": "Um pagamento de {integration} não foi aplicado e precisa de um administrador",
       "conversation_shared": "{owner} compartilhou uma conversa com você: {title}",
       "changed": "Algo mudou. Abra para ver o que você ainda pode ver.",
-      "conversation_mention": "{by} mencionou você em uma conversa: {title}"
+      "conversation_mention": "{by} mencionou você em uma conversa: {title}",
+      "approval_requested": "Um app aguarda aprovação"
     },
     "push": {
       "card_assigned": "Um cartão foi atribuído a você",
@@ -5177,7 +5207,8 @@
       "integration_event": "Um pagamento precisa de um administrador",
       "conversation_shared": "Uma conversa foi compartilhada com você",
       "changed": "Algo mudou",
-      "conversation_mention": "Você foi mencionado em uma conversa"
+      "conversation_mention": "Você foi mencionado em uma conversa",
+      "approval_requested": "Um app aguarda aprovação"
     },
     "settings": {
       "inbox": "As notificações sempre aparecem na sua caixa de entrada, mesmo que este navegador não consiga mostrar notificações push.",
@@ -5216,7 +5247,8 @@
         "app_schedule_failed": "Uma ação agendada de app precisa da sua atenção",
         "routine_finished": "Uma rotina foi concluída",
         "routine_failed": "Uma rotina falhou",
-        "conversation_mention": "Você foi mencionado em uma conversa"
+        "conversation_mention": "Você foi mencionado em uma conversa",
+        "approval_requested": "Um app aguarda aprovação"
       },
       "emailOff": "Não me enviar e-mail",
       "emailInstant": "Enviar e-mail logo depois",

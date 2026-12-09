@@ -98,15 +98,19 @@ export function SlotsSection({
   const t = useT()
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  const [sent, setSent] = useState<string | null>(null)
 
   const request = async (s: SlotStatus) => {
     setBusy(s.slot)
     setFailed(null)
+    setSent(null)
     try {
-      await api<IntegrationApproval>(`${base}/integrations/${encodeURIComponent(s.slot)}/request`, {
+      const result = await api<IntegrationApproval>(`${base}/integrations/${encodeURIComponent(s.slot)}/request`, {
         method: 'POST',
         body: { contract_hash: s.contract_hash },
       })
+      if (result.status === 'requested' && result.admins_notified) setSent(s.slot)
+      window.dispatchEvent(new Event('taskto:approvals-changed'))
     } catch (e) {
       setFailed(errorText(e))
     } finally {
@@ -138,6 +142,7 @@ export function SlotsSection({
             </p>
           )}
           {s.live && !s.live.usable && <Notice tone="warning">{t('apps.integrations.liveUnusable')}</Notice>}
+          {sent === s.slot && <Notice tone="neutral">{t('apps.integrations.adminsTold')}</Notice>}
           {s.status === 'requested' && (
             <p className="apps-note">
               {admin ? <Link href={queue}>{t('apps.integrations.openQueue')}</Link> : t('apps.integrations.waiting')}
@@ -239,6 +244,7 @@ export function ApproveAndPublishDialog({
           method: 'POST',
           body: { integration_id: integration.id, allow_space: !integration.spaces.includes(space.id) },
         })
+        window.dispatchEvent(new Event('taskto:approvals-changed'))
         approved.push(s.slot)
         onApproval(s.slot)
         setDone([...approved])
@@ -246,6 +252,7 @@ export function ApproveAndPublishDialog({
       const refused = await onApproved(approved)
       if (refused !== null) setError(refused)
     } catch (e) {
+      window.dispatchEvent(new Event('taskto:approvals-changed'))
       if (!alive.current) return
       if (
         e instanceof ContractChanged ||

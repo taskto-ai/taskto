@@ -131,7 +131,7 @@ test('a publisher asks for the approval of the contract they read, and publishin
     'GET /api/x/integrations': () => status(asked ? slot({ status: 'requested', approval_id: 4 }) : slot()),
     'POST /api/x/integrations/payments/request': () => {
       asked = true
-      return { body: { id: 4 } }
+      return { body: { id: 4, status: 'requested', admins_notified: true } }
     },
   })
   panel(appOf())
@@ -143,7 +143,8 @@ test('a publisher asks for the approval of the contract they read, and publishin
   await waitFor(() => expect(sent(calls, 'POST', '/api/x/integrations/payments/request')).toHaveLength(1))
   expect(sent(calls, 'POST', '/api/x/integrations/payments/request')[0]).toEqual({ contract_hash: 'a'.repeat(64) })
   expect(await screen.findByText('Waiting for an admin')).toBeTruthy()
-  expect(screen.getByText(/An admin will see this request in Settings/)).toBeTruthy()
+  expect(screen.getByText(/An admin can review this request in Workspace admin/)).toBeTruthy()
+  expect(screen.getByText('Admins have been told. They can review this request in Workspace admin.')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Ask an admin to approve' })).toBeNull()
   expect(adminCalls(calls)).toEqual([])
 })

@@ -406,6 +406,15 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Audit log filters'), text(s, 'Blocked: waiting for the audit log API')],
   },
   {
+    name: 'card-blocked-form',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('boards', `${s.ids.space}:${s.ids.board}:${s.ids.card}`))
+      await s.page.getByRole('button', { name: 'Mark as blocked' }).click()
+    },
+    ready: (s) => [s.page.getByRole('form', { name: 'Mark as blocked' }), text(s, 'Enter a reason or choose a card.')],
+  },
+  {
     name: 'card-move',
     phase: 'seeded',
     show: async (s) => {

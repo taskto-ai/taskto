@@ -37,6 +37,7 @@ const workspaceMembers = {
 }
 
 const MODELS = {
+  'GET /api/workspaces/1/conversations/7/share-availability': { body: { private_attachments: false } },
   'GET /api/workspaces/1/models': {
     body: {
       providers: [{ provider: 'script', name: 'Scripted', scope: 'instance', models: [{ id: 's', name: 'S' }] }],
@@ -90,6 +91,7 @@ test('the owner shares with a member of the workspace and stops sharing again', 
   await waitFor(() => expect([...picker.options].map((o) => o.textContent)).toEqual(['Choose a member', 'Bo']))
   expect((within(dialog).getAllByRole('button', { name: 'Share' }).at(-1) as HTMLButtonElement).disabled).toBe(true)
 
+  await waitFor(() => expect(picker.disabled).toBe(false))
   fireEvent.change(picker, { target: { value: '2' } })
   fireEvent.click(within(dialog).getAllByRole('button', { name: 'Share' }).at(-1) as HTMLElement)
   await waitFor(() => expect(within(dialog).getByText('Bo')).toBeTruthy())
@@ -142,6 +144,7 @@ test('a refused share says why and the list stays as it was', async () => {
   const dialog = await screen.findByRole('dialog', { name: 'Share this conversation' })
   const picker = within(dialog).getByLabelText('Add a person') as HTMLSelectElement
   await waitFor(() => expect(picker.options.length).toBe(3))
+  await waitFor(() => expect(picker.disabled).toBe(false))
   fireEvent.change(picker, { target: { value: '2' } })
   fireEvent.click(within(dialog).getAllByRole('button', { name: 'Share' }).at(-1) as HTMLElement)
   expect(await within(dialog).findByText('A conversation can be shared with at most 50 people.')).toBeTruthy()
