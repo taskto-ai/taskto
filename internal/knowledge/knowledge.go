@@ -3,6 +3,7 @@ package knowledge
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -126,8 +127,9 @@ type Result struct {
 }
 
 type Store struct {
-	dataDir string
-	opts    atomic.Pointer[Options]
+	cursorKey [32]byte
+	dataDir   string
+	opts      atomic.Pointer[Options]
 
 	mu     sync.Mutex
 	spaces map[int64]*spaceState
@@ -173,6 +175,9 @@ type spaceState struct {
 
 func New(dataDir string, opts Options) *Store {
 	s := &Store{dataDir: dataDir, spaces: map[int64]*spaceState{}, removed: func(access.Space, string) error { return nil }}
+	if _, err := rand.Read(s.cursorKey[:]); err != nil {
+		panic(err)
+	}
 	s.SetLimits(opts)
 	return s
 }
@@ -882,14 +887,18 @@ func (s *Store) History(ctx context.Context, sp access.Space, name, before strin
 }
 
 func (s *Store) Restore(ctx context.Context, sp access.Space, name, at, base string, by Author, message string) (Result, error) {
-	return s.restore(ctx, sp, name, at, base, by, message, false)
+	return s.restore(ctx, sp, name, at, base, by, message, false, false)
 }
 
 func (s *Store) RestoreKept(ctx context.Context, sp access.Space, name, at, base string, by Author, message string) (Result, error) {
-	return s.restore(ctx, sp, name, at, base, by, message, true)
+	return s.restore(ctx, sp, name, at, base, by, message, true, false)
 }
 
-func (s *Store) restore(ctx context.Context, sp access.Space, name, at, base string, by Author, message string, kept bool) (Result, error) {
+func (s *Store) RestoreAbsent(ctx context.Context, sp access.Space, name, at string, by Author, message string) (Result, error) {
+	return s.restore(ctx, sp, name, at, "", by, message, false, true)
+}
+
+func (s *Store) restore(ctx context.Context, sp access.Space, name, at, base string, by Author, message string, kept, absent bool) (Result, error) {
 	if err := s.checkWrite(sp, name, nil, by, message); err != nil {
 		return Result{}, err
 	}
@@ -935,6 +944,8 @@ func (s *Store) restore(ctx context.Context, sp access.Space, name, at, base str
 			}
 		} else if err != nil {
 			return err
+		} else if absent {
+			return errorf(apierr.CodeDocPathTaken, pathParams(name), "%w: %s is already in use", ErrConflict, name)
 		} else if err := checkBase(cur, name, base); err != nil {
 			return err
 		} else if kept && cur.Hash != old.Hash {

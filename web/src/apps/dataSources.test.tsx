@@ -111,7 +111,7 @@ test('a publisher asks for the approval of the contract hash they read, and publ
     'GET /api/x/data-sources': () => status(asked ? slot({ status: 'requested', approval_id: 4 }) : slot()),
     'POST /api/x/data-sources/usage/request': () => {
       asked = true
-      return { body: { id: 4, contract_hash: hash } }
+      return { body: { id: 4, contract_hash: hash, status: 'requested', admins_notified: true } }
     },
   })
   panel(appOf())
@@ -122,6 +122,7 @@ test('a publisher asks for the approval of the contract hash they read, and publ
   ).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Ask an admin to approve' }))
   await waitFor(() => expect(screen.getByText('Waiting for an admin')).toBeTruthy())
+  expect(screen.getByText('Admins have been told. They can review this request in Workspace admin.')).toBeTruthy()
   expect(sent(calls, 'POST', '/api/x/data-sources/usage/request')).toEqual([{ contract_hash: hash }])
   expect(screen.queryByRole('button', { name: 'Ask an admin to approve' })).toBeNull()
 })

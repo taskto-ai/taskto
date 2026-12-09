@@ -991,6 +991,7 @@ func TestTheEventsRoutesAreForAnAdminOfTheIntegrationsWorkspaceOnly(t *testing.T
 
 func TestTheAdminsNotificationNamesTheIntegrationAndIsForAdminsOnly(t *testing.T) {
 	p := newPay(t, publicURL)
+	p.exec(`DELETE FROM notifications WHERE workspace_id = ? AND kind = ?`, p.ws, notifications.KindApprovalRequested)
 	_, ref := p.sentInvoice(100, "EUR", "op-a-0001")
 	member := p.invite(p.owner, p.ws, "member@example.test", "member")
 	p.put(Event{Kind: EventPaymentSucceeded, RefToken: ref.token, ObjectID: "cs_test_" + token(), PaymentID: "pi_" + token()[:20], AmountMinor: 1, Currency: "EUR"})

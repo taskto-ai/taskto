@@ -124,7 +124,7 @@ money**.
    asks for**. In the publish panel, under **Outside services**, you read it in plain words (the
    fields it sends to Stripe, which of its records a payment may change and how, the currencies it
    asks in) and press the button to ask for approval.
-4. The admin opens **Workspace admin → Integration approvals**. The request shows the app's and the space's
+4. Enabled workspace admins receive a notification, and the Workspace admin entry counts waiting requests for outside services and data sources. The admin opens **Workspace admin → Integration approvals**. The request shows the app's and the space's
    names, who asked and what it asks, and nothing of the app's records: that is why an app in
    somebody's private space can be approved at all. The admin **approves** it by choosing the
    integration (and, if the space isn't allowed yet, allowing it there) or **turns it down**.
