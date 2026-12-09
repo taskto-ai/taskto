@@ -508,6 +508,32 @@ export const SCREENS = [
     ready: (s) => [heading(s, SETTINGS_HEADINGS[tab])],
   })),
   {
+    name: 'cloud-files-connected',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.page.route('**/api/workspaces/*/spaces/*/integrations', (route) =>
+        route.fulfill({
+          json: {
+            integrations: [
+              { id: 987, display_name: 'Work Drive', kind: 'files', provider: 'google_drive', status: 'active' },
+            ],
+          },
+        }),
+      )
+      await s.page.route('**/api/workspaces/*/integrations/987/connection', (route) =>
+        route.fulfill({
+          json: { state: 'connected', account: 'ana@example.com', managed_available: false, custom_available: true },
+        }),
+      )
+      await s.go(s.path('settings', 'connections'))
+    },
+    ready: (s) => [heading(s, 'Connections'), text(s, 'Connected · Google account ana@example.com')],
+    cleanup: async (s) => {
+      await s.page.unroute('**/api/workspaces/*/spaces/*/integrations')
+      await s.page.unroute('**/api/workspaces/*/integrations/987/connection')
+    },
+  },
+  {
     name: 'account-menu',
     phase: 'seeded',
     show: async (s) => {
@@ -883,6 +909,8 @@ export async function captureOne(c, s, { outDir, written, owned = new Set(), rea
     return { ok: true }
   } catch (err) {
     return { ok: false, error: redact(String(err.message).split('\n')[0]) }
+  } finally {
+    await c.screen.cleanup?.(s)
   }
 }
 

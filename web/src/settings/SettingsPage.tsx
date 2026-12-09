@@ -147,7 +147,7 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'integration-events':
       return <IntegrationEventsTab workspace={workspace.id} />
     case 'connections':
-      return <ConnectionsTab workspace={workspace.id} />
+      return <ConnectionsTab workspace={workspace.id} admin={workspace.role === 'admin'} />
     case 'cli-accounts':
       return (
         <CliAccountsTab workspace={workspace.id} scope={scope} user={me.user.id} computers={me.computers === true} />

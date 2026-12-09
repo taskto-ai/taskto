@@ -966,3 +966,14 @@ test('when the status cannot be read, both actions sit below the title so they w
   await within(row).findByText('Connected · Google account me@example.com')
   expect(row.dataset.actionsBelow).toBeUndefined()
 })
+
+test('offers the right next step when no cloud files are available', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [] } } })
+  const view = render(<ConnectionsTab workspace={1} />)
+  expect(await screen.findByText(/Ask a workspace admin to set up Google Drive/)).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Open Integrations' })).toBeNull()
+  view.unmount()
+  render(<ConnectionsTab workspace={1} admin />)
+  expect(await screen.findByText(/Set up Google Drive or Microsoft Files in Workspace admin/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Open Integrations' }).getAttribute('href')).toContain('/admin/integrations')
+})

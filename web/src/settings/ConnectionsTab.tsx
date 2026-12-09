@@ -9,6 +9,7 @@ import type {
 import { useFileSources } from '../files/sources'
 import { useT } from '../i18n'
 import { useMounted } from '../mounted'
+import { Link, routePath } from '../router'
 import { sameLogin, sessionUser, steps } from '../session'
 import { Button, ButtonLink } from '../ui/Button'
 import { Notice } from '../ui/Notice'
@@ -34,15 +35,26 @@ export function consentAddress(value: string): string | null {
   }
 }
 
-export function ConnectionsTab({ workspace }: { workspace: number }) {
+export function ConnectionsTab({ workspace, admin = false }: { workspace: number; admin?: boolean }) {
   const t = useT()
   const { sources, error } = useFileSources(workspace)
   return (
-    <SettingsTab title={t('settings.connections.title')}>
-      <p className="settings-muted">{t('settings.connections.intro')}</p>
+    <SettingsTab title={t('settings.connections.title')} help={t('settings.connections.intro')}>
       {!sources && !error && <Loading />}
       {error && <Notice tone="danger">{t('files.sourcesError')}</Notice>}
-      {sources?.length === 0 && <p>{t('files.askAdmin')}</p>}
+      {sources?.length === 0 && (
+        <p>
+          {t(admin ? 'settings.connections.emptyAdmin' : 'settings.connections.emptyMember')}
+          {admin && (
+            <>
+              {' '}
+              <Link href={routePath({ workspace, section: 'admin', item: 'integrations' })}>
+                {t('settings.connections.openIntegrations')}
+              </Link>
+            </>
+          )}
+        </p>
+      )}
       {sources && sources.length > 0 && (
         <Rows>
           {sources.map((s) => (

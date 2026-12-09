@@ -3338,7 +3338,10 @@
     },
     "connections": {
       "title": "Connections",
-      "intro": "Connect your own Google Drive account to browse files in this workspace.",
+      "intro": "Connect your own Google Drive or Microsoft Files account to browse and attach files in spaces where an admin has enabled it. Taskto requests read-only access to Google Drive. Your connection is only for you.",
+      "emptyMember": "Nothing to connect yet. Ask a workspace admin to set up Google Drive or Microsoft Files and allow it in a space you can access.",
+      "emptyAdmin": "Nothing to connect yet. Set up Google Drive or Microsoft Files in Workspace admin, then allow it in a space you can access.",
+      "openIntegrations": "Open Integrations",
       "connected": "Connected",
       "reconnect": "Connection expired",
       "disconnected": "Not connected",
