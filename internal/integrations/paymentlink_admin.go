@@ -16,6 +16,7 @@ import (
 type PaymentLinkOutcome struct {
 	EffectID     int64                `json:"effect_id"`
 	AppID        int64                `json:"app_id"`
+	AppName      string               `json:"app_name"`
 	SpaceID      int64                `json:"space_id"`
 	RecordID     int64                `json:"record_id"`
 	Amount       string               `json:"amount"`
@@ -60,7 +61,7 @@ func (s *Service) unresolved(ctx context.Context, workspace, integration int64, 
 		return nil, err
 	}
 	rows, err := s.store.db.QueryContext(ctx, `
-		SELECT r.id, r.success_url, r.account_id, r.account_mode, r.effect_id, r.app_id, a.space_id, r.record_id, r.amount_minor, r.currency, coalesce(k.unknown_since, k.created_at),
+		SELECT r.id, r.success_url, r.account_id, r.account_mode, r.effect_id, r.app_id, a.name, a.space_id, r.record_id, r.amount_minor, r.currency, coalesce(k.unknown_since, k.created_at),
 			coalesce(e.state, ''), coalesce(e.error_code, ''), e.error_params, `+confirmable+`,
 			coalesce(k.object_id, ''), k.seq, k.sends
 		FROM integration_refs r
@@ -83,7 +84,7 @@ func (s *Service) unresolved(ctx context.Context, workspace, integration int64, 
 		var state, code string
 		var params sql.NullString
 		var clean bool
-		if err := rows.Scan(&v.id, &v.successURL, &v.account, &v.mode, &o.EffectID, &o.AppID, &o.SpaceID, &o.RecordID, &minor, &o.Currency, &o.Since, &state, &code, &params, &clean, &o.ObjectID, &o.AttemptSeq, &o.AttemptSends); err != nil {
+		if err := rows.Scan(&v.id, &v.successURL, &v.account, &v.mode, &o.EffectID, &o.AppID, &o.AppName, &o.SpaceID, &o.RecordID, &minor, &o.Currency, &o.Since, &state, &code, &params, &clean, &o.ObjectID, &o.AttemptSeq, &o.AttemptSends); err != nil {
 			return nil, err
 		}
 		if !spaces[o.SpaceID] || len(out) >= maxOutcomesListed {

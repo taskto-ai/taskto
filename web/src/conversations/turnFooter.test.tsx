@@ -172,13 +172,13 @@ test('a send that failed can be tried again with the same request id, and says w
   })
   await send(talk)
   fireEvent.click(await screen.findByRole('button', { name: 'Send again' }))
-  await screen.findByText(/busy/)
+  await screen.findByText(/Something unexpected happened \(error 500\)/)
   fail = false
   fireEvent.click(screen.getByRole('button', { name: 'Send again' }))
   await waitFor(() => expect(sendsOf(calls)).toHaveLength(2))
   const ids = sendsOf(calls).map((c) => (c.body as { request_id: string }).request_id)
   expect(ids[0]).toBe(ids[1])
-  await waitFor(() => expect(screen.queryByText(/busy/)).toBeNull())
+  await waitFor(() => expect(screen.queryByText(/Something unexpected happened \(error 500\)/)).toBeNull())
 })
 
 test.each(['viewer', 'participant'])('a %s sees the footer and copy, but cannot send again', async (role) => {
@@ -382,7 +382,7 @@ test('a send that fails after another person signed in leaves no notice for them
     release({ status: 500, body: { error: 'the server is busy' } })
     await Promise.resolve()
   })
-  expect(screen.queryByText(/busy/)).toBeNull()
+  expect(screen.queryByText(/Something unexpected happened \(error 500\)/)).toBeNull()
   const again = await screen.findByRole('button', { name: 'Send again' })
   await waitFor(() => expect((again as HTMLButtonElement).disabled).toBe(false))
 })

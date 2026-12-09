@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ApiError, type App, api, errorText, type Space, ws } from '../api'
 import type { EventSourceFactory } from '../conversations/useConversationStream'
 import { homeChanged } from '../home/store'
@@ -13,7 +13,6 @@ import { modalOpen, onModalChange } from '../ui/layers'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
-import { Panel } from '../ui/Panel'
 import { Rows } from '../ui/Rows'
 import { AppBuilder, lastBuilderConversation } from './AppBuilder'
 import { AppRow } from './AppRow'
@@ -58,7 +57,7 @@ export function AppsPage({
     )
   }
   return (
-    <Page width="list">
+    <Page width="list" className="apps-index">
       <PageHeader
         title={t('shell.sections.apps')}
         help={t('apps.intro')}
@@ -118,7 +117,7 @@ function SpaceApps({
   const [error, setError] = useState<string | null>(null)
   const writable = space.access === 'write'
   const t = useT()
-  const headingId = `apps-space-${space.id}`
+  const headingId = useId()
 
   const change = async (app: App, body: { name?: string; icon?: string; archived?: boolean }) => {
     let failed: string | null = null
@@ -166,26 +165,24 @@ function SpaceApps({
       {!apps.data && !apps.error && <LoadingRows count={2} />}
       {apps.data?.length === 0 && <NoApps workspace={workspace} space={space} />}
       {apps.data && apps.data.length > 0 && (
-        <Panel>
-          <Rows label={spaceLabel(space)}>
-            {apps.data.map((a) => (
-              <AppRow
-                key={a.id}
-                workspace={workspace}
-                space={space}
-                app={a}
-                writable={writable}
-                targets={targets}
-                copyTo={writable ? [space, ...targets] : targets}
-                spaceBase={`${ws(workspace)}/spaces/${space.id}`}
-                change={change}
-                move={move}
-                report={setError}
-                reload={apps.reload}
-              />
-            ))}
-          </Rows>
-        </Panel>
+        <Rows label={spaceLabel(space)}>
+          {apps.data.map((a) => (
+            <AppRow
+              key={a.id}
+              workspace={workspace}
+              space={space}
+              app={a}
+              writable={writable}
+              targets={targets}
+              copyTo={writable ? [space, ...targets] : targets}
+              spaceBase={`${ws(workspace)}/spaces/${space.id}`}
+              change={change}
+              move={move}
+              report={setError}
+              reload={apps.reload}
+            />
+          ))}
+        </Rows>
       )}
     </section>
   )
