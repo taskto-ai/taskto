@@ -7,6 +7,8 @@
     {"path": "/w/12/knowledge", "valid": true},
     {"path": "/w/12/files/folder%3Aa%20%23%2Fb", "valid": true},
     {"path": "/w/12/files/folder%3Aa%2F..%2Fb", "valid": false},
+    {"path": "/w/12/files/3%3Aattachments%2F.personal%2Fnotes.md", "valid": true},
+    {"path": "/w/12/files/3%3Aattachments%2F..%2Fnotes.md", "valid": false},
     {"path": "/w/12/knowledge/3:notes.md", "valid": true},
     {"path": "/w/12/knowledge/3:my%20notes.md", "valid": true},
     {"path": "/w/12/knowledge/3:dir/notes.md", "valid": false},

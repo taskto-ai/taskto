@@ -80,7 +80,7 @@ const entriesCalls = (calls: Call[], base = BASE) => calls.filter((c) => c.path 
 const talk = [asked(1), answered(2)]
 const running = { 'pi.live': { run: { taskId: 9 } } }
 
-test('a finished turn ends with its time, how long it took and its tokens, the cache in a tooltip', async () => {
+test('a finished turn ends with its time, duration and input and output token counts', async () => {
   const { send } = open({ turns: [turn(1, 2)] })
   await send(talk)
   const facts = await waitFor(() => {
@@ -90,9 +90,8 @@ test('a finished turn ends with its time, how long it took and its tokens, the c
   })
   expect(facts.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-05T10:00:02Z')
   expect(facts.textContent).toContain('2.4s')
-  const tokens = within(facts).getByRole('button', { name: /1\.2K in · 340 out/ })
-  const tip = document.getElementById(tokens.getAttribute('aria-describedby') ?? '')
-  expect(tip?.textContent).toBe('Cache: 5,000 read, 70 written')
+  expect(within(facts).getByText('1.2K input tokens · 340 output tokens')).toBeTruthy()
+  expect(within(facts).queryByRole('button')).toBeNull()
 })
 
 test('there is no footer while the reply is pending, nor under the last turn while the run goes on', async () => {
@@ -172,13 +171,13 @@ test('a send that failed can be tried again with the same request id, and says w
   })
   await send(talk)
   fireEvent.click(await screen.findByRole('button', { name: 'Send again' }))
-  await screen.findByText(/busy/)
+  await screen.findByText(/Something unexpected happened \(error 500\)/)
   fail = false
   fireEvent.click(screen.getByRole('button', { name: 'Send again' }))
   await waitFor(() => expect(sendsOf(calls)).toHaveLength(2))
   const ids = sendsOf(calls).map((c) => (c.body as { request_id: string }).request_id)
   expect(ids[0]).toBe(ids[1])
-  await waitFor(() => expect(screen.queryByText(/busy/)).toBeNull())
+  await waitFor(() => expect(screen.queryByText(/Something unexpected happened \(error 500\)/)).toBeNull())
 })
 
 test.each(['viewer', 'participant'])('a %s sees the footer and copy, but cannot send again', async (role) => {
@@ -274,7 +273,7 @@ test('the pages of earlier messages bring their numbers with them', async () => 
   fireEvent.click(await screen.findByRole('button', { name: 'Load earlier messages' }))
   await screen.findByText('Old question')
   await waitFor(() => expect(document.querySelectorAll('.ui-chat-footer-facts')).toHaveLength(2))
-  expect(screen.getByRole('button', { name: /77 out/ })).toBeTruthy()
+  expect(screen.getByText(/77 output tokens/, { selector: '.ui-chat-footer-tokens' })).toBeTruthy()
 })
 
 test('a page of the conversation that was left does not take the numbers of the one now open', async () => {
@@ -296,13 +295,13 @@ test('a page of the conversation that was left does not take the numbers of the 
   fireEvent.click(await screen.findByRole('button', { name: 'Load earlier messages' }))
   rendered.rerender(view(8))
   await send(talk, {}, 1)
-  await screen.findByRole('button', { name: /11 out/ })
+  await screen.findByText(/11 output tokens/, { selector: '.ui-chat-footer-tokens' })
   await act(async () => {
     release({ body: { entries: [asked(5)], turns: [turn(5, 6, { output_tokens: 77 })] } })
     await Promise.resolve()
   })
-  expect(screen.getByRole('button', { name: /11 out/ })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: /77 out/ })).toBeNull()
+  expect(screen.getByText(/11 output tokens/, { selector: '.ui-chat-footer-tokens' })).toBeTruthy()
+  expect(screen.queryByText(/77 output tokens/, { selector: '.ui-chat-footer-tokens' })).toBeNull()
 })
 
 test('a footer that arrives under a reader at the bottom is followed', async () => {
@@ -382,7 +381,7 @@ test('a send that fails after another person signed in leaves no notice for them
     release({ status: 500, body: { error: 'the server is busy' } })
     await Promise.resolve()
   })
-  expect(screen.queryByText(/busy/)).toBeNull()
+  expect(screen.queryByText(/Something unexpected happened \(error 500\)/)).toBeNull()
   const again = await screen.findByRole('button', { name: 'Send again' })
   await waitFor(() => expect((again as HTMLButtonElement).disabled).toBe(false))
 })
@@ -427,5 +426,5 @@ test('numbers of an earlier page that answers after another person signed in are
     release({ body: { entries: olderTalk, turns: [turn(5, 6, { output_tokens: 77 })] } })
     await Promise.resolve()
   })
-  expect(screen.queryByRole('button', { name: /77 out/ })).toBeNull()
+  expect(screen.queryByText(/77 output tokens/, { selector: '.ui-chat-footer-tokens' })).toBeNull()
 })

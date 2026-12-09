@@ -1,3 +1,4 @@
+import { DisplayError } from '../api'
 import { t } from '../i18n'
 
 export const DICTATION_RATE = 16000
@@ -92,7 +93,7 @@ export type StartRecording = (onFrame?: (frame: Float32Array, sampleRate: number
 
 export const startRecording: StartRecording = async (onFrame) => {
   if (!navigator.mediaDevices?.getUserMedia) {
-    throw new Error(t('conversations.dictation.cantRecord'))
+    throw new DisplayError(t('conversations.dictation.cantRecord'))
   }
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },

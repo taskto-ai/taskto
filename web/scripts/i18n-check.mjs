@@ -125,6 +125,9 @@ const report = []
 for (const tag of tagsFound.filter((t) => t !== REFERENCE).sort()) {
   const file = `${tag}.json`
   const messages = load(tag)
+  for (const code of codes) {
+    if (!messages.has(`errors.${code}`)) fail(`${file}: errors.${code} is missing, for the API error code ${code}`)
+  }
   const categories = new Intl.PluralRules(tag).resolvedOptions().pluralCategories
   for (const [key, msg] of messages) {
     const b = base(key)
