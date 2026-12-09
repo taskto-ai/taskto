@@ -197,26 +197,26 @@ export const SETTINGS_HEADINGS = {
   'settings/tokens': 'Access tokens',
   'settings/data': 'Your data',
   'settings/notifications': 'Notifications',
-  'settings/providers': 'Model providers',
-  'settings/cli-accounts': 'CLI accounts',
+  'settings/providers': 'Your AI services',
+  'settings/cli-accounts': 'Your coding agents',
   'settings/connections': 'Connections',
-  'settings/skills': 'Skills',
-  'settings/search': 'Search',
-  'settings/dictation': 'Dictation',
-  'settings/storage': 'Storage',
+  'settings/skills': 'Your skills',
+  'settings/search': 'Your search',
+  'settings/dictation': 'Your dictation',
+  'settings/storage': 'Your storage',
   'settings/about': 'About taskto.ai',
   'admin/general': 'General',
   'admin/members': 'Members',
   'admin/spaces': 'Shared spaces',
   'admin/audit': 'Audit log',
   'admin/export': 'Export the workspace',
-  'admin/providers': 'Model providers',
-  'admin/cli-accounts': 'CLI accounts',
-  'admin/skills': 'Skills',
-  'admin/search': 'Search',
-  'admin/dictation': 'Dictation',
+  'admin/providers': 'This workspace’s AI services',
+  'admin/cli-accounts': 'This workspace’s coding agents',
+  'admin/skills': 'This workspace’s skills',
+  'admin/search': 'This workspace’s search',
+  'admin/dictation': 'This workspace’s dictation',
   'admin/voice': 'Voice',
-  'admin/storage': 'Storage',
+  'admin/storage': 'This workspace’s storage',
   'admin/integrations': 'Integrations',
   'admin/integration-approvals': 'Integration approvals',
   'admin/integration-events': 'Integration events',
@@ -501,6 +501,13 @@ export const SCREENS = [
     show: (s) => s.go(s.path('inbox')),
     ready: (s) => [heading(s, 'Notifications'), text(s, INBOX_CARD)],
   },
+  ...['providers', 'cli-accounts', 'skills', 'search', 'dictation', 'storage'].map((tab) => ({
+    name: `member-settings-${tab}`,
+    phase: 'seeded',
+    member: true,
+    show: (s) => s.go(s.path('settings', tab)),
+    ready: (s) => [heading(s, SETTINGS_HEADINGS[`settings/${tab}`])],
+  })),
   ...SETTINGS_TABS.map((tab) => ({
     name: tab.replace('/', '-'),
     phase: 'seeded',
@@ -1070,6 +1077,7 @@ async function seed({ api, base, workspace, agent, say }) {
     componentsApp: apps.componentsApp,
     captureApp: apps.captureApp,
     conversation: talk?.id,
+    memberCookies: other.cookies(),
   }
 }
 
@@ -1135,8 +1143,8 @@ async function main() {
     cleanup.add(() => browser.close())
 
     const contexts = new Map()
-    const contextFor = async ({ size, theme, dir: name }, cookies) => {
-      const key = `${name}:${cookies ? 'in' : 'out'}`
+    const contextFor = async ({ size, theme, dir: name, screen }, cookies) => {
+      const key = `${name}:${cookies ? (screen.member ? 'member' : 'in') : 'out'}`
       if (!contexts.has(key)) {
         const context = await browser.newContext({
           baseURL: server.base,
@@ -1172,7 +1180,7 @@ async function main() {
     }
 
     const capture = async (c, cookies, ids, workspace) => {
-      const context = await contextFor(c, cookies)
+      const context = await contextFor(c, c.screen.member ? ids.memberCookies : cookies)
       const page = await context.newPage()
       watch(page, c.screen.phase, c.id)
       const s = {

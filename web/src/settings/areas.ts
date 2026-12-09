@@ -8,6 +8,7 @@ export type Area = 'settings' | 'admin' | 'server'
 export const AREAS: readonly Area[] = ['settings', 'admin', 'server']
 
 export const AreaContext = createContext<Area>('settings')
+export const TwinContext = createContext<{ tab: Tab; workspace: number; admin: boolean } | null>(null)
 
 export type Scope = 'mine' | 'workspace'
 
@@ -60,26 +61,36 @@ export const TABS: readonly TabInfo[] = [
     area: 'settings',
     group: 'settings.groups.yourWorkspace',
   },
-  { tab: 'providers', label: 'settings.tabs.providers', area: 'settings', group: 'settings.groups.yourWorkspace' },
-  { tab: 'cli-accounts', label: 'settings.tabs.cliAccounts', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  { tab: 'providers', label: 'settings.scope.yourProviders', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  {
+    tab: 'cli-accounts',
+    label: 'settings.scope.yourCliAccounts',
+    area: 'settings',
+    group: 'settings.groups.yourWorkspace',
+  },
   { tab: 'connections', label: 'settings.tabs.connections', area: 'settings', group: 'settings.groups.yourWorkspace' },
-  { tab: 'skills', label: 'settings.tabs.skills', area: 'settings', group: 'settings.groups.yourWorkspace' },
-  { tab: 'search', label: 'settings.tabs.search', area: 'settings', group: 'settings.groups.yourWorkspace' },
-  { tab: 'dictation', label: 'settings.tabs.dictation', area: 'settings', group: 'settings.groups.yourWorkspace' },
-  { tab: 'storage', label: 'settings.tabs.storage', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  { tab: 'skills', label: 'settings.scope.yourSkills', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  { tab: 'search', label: 'settings.scope.yourSearch', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  { tab: 'dictation', label: 'settings.scope.yourDictation', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  { tab: 'storage', label: 'settings.scope.yourStorage', area: 'settings', group: 'settings.groups.yourWorkspace' },
   { tab: 'about', label: 'settings.tabs.about', area: 'settings', group: 'settings.groups.help' },
   { tab: 'general', label: 'settings.tabs.general', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'members', label: 'settings.tabs.members', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'spaces', label: 'settings.tabs.spaces', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'audit', label: 'settings.tabs.audit', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'export', label: 'settings.tabs.export', area: 'admin', group: 'settings.groups.workspace' },
-  { tab: 'providers', label: 'settings.tabs.providers', area: 'admin', group: 'settings.groups.features' },
-  { tab: 'cli-accounts', label: 'settings.tabs.cliAccounts', area: 'admin', group: 'settings.groups.features' },
-  { tab: 'skills', label: 'settings.tabs.skills', area: 'admin', group: 'settings.groups.features' },
-  { tab: 'search', label: 'settings.tabs.search', area: 'admin', group: 'settings.groups.features' },
-  { tab: 'dictation', label: 'settings.tabs.dictation', area: 'admin', group: 'settings.groups.features' },
+  { tab: 'providers', label: 'settings.scope.workspaceProviders', area: 'admin', group: 'settings.groups.features' },
+  {
+    tab: 'cli-accounts',
+    label: 'settings.scope.workspaceCliAccounts',
+    area: 'admin',
+    group: 'settings.groups.features',
+  },
+  { tab: 'skills', label: 'settings.scope.workspaceSkills', area: 'admin', group: 'settings.groups.features' },
+  { tab: 'search', label: 'settings.scope.workspaceSearch', area: 'admin', group: 'settings.groups.features' },
+  { tab: 'dictation', label: 'settings.scope.workspaceDictation', area: 'admin', group: 'settings.groups.features' },
   { tab: 'voice', label: 'settings.tabs.voice', area: 'admin', group: 'settings.groups.features' },
-  { tab: 'storage', label: 'settings.tabs.storage', area: 'admin', group: 'settings.groups.features' },
+  { tab: 'storage', label: 'settings.scope.workspaceStorage', area: 'admin', group: 'settings.groups.features' },
   { tab: 'integrations', label: 'settings.tabs.integrations', area: 'admin', group: 'settings.groups.integrations' },
   {
     tab: 'integration-approvals',

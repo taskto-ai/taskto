@@ -139,13 +139,13 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     'Access tokens',
     'Your data',
     'Notifications',
-    'Model providers',
-    'CLI accounts',
+    'Your AI services',
+    'Your coding agents',
     'Connections',
-    'Skills',
-    'Search',
-    'Dictation',
-    'Storage',
+    'Your skills',
+    'Your search',
+    'Your dictation',
+    'Your storage',
     'About',
   ])
   expect(
@@ -175,13 +175,13 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['Shared spaces', '/w/1/admin/spaces'],
     ['Audit log', '/w/1/admin/audit'],
     ['Workspace export', '/w/1/admin/export'],
-    ['Model providers', '/w/1/admin/providers'],
-    ['CLI accounts', '/w/1/admin/cli-accounts'],
-    ['Skills', '/w/1/admin/skills'],
-    ['Search', '/w/1/admin/search'],
-    ['Dictation', '/w/1/admin/dictation'],
+    ['This workspace’s AI services', '/w/1/admin/providers'],
+    ['This workspace’s coding agents', '/w/1/admin/cli-accounts'],
+    ['This workspace’s skills', '/w/1/admin/skills'],
+    ['This workspace’s search', '/w/1/admin/search'],
+    ['This workspace’s dictation', '/w/1/admin/dictation'],
     ['Voice', '/w/1/admin/voice'],
-    ['Storage', '/w/1/admin/storage'],
+    ['This workspace’s storage', '/w/1/admin/storage'],
     ['Integrations', '/w/1/admin/integrations'],
     ['Integration approvals', '/w/1/admin/integration-approvals'],
     ['Integration events', '/w/1/admin/integration-events'],
@@ -1314,3 +1314,33 @@ for (const ending of ['the person leaves the tab', 'the session ends'] as const)
     expect(assign).not.toHaveBeenCalled()
   })
 }
+
+test('twin settings identify their scope and link only to accessible pages', () => {
+  const twins = [
+    ['providers', 'AI services'],
+    ['cli-accounts', 'coding agents'],
+    ['skills', 'skills'],
+    ['search', 'search'],
+    ['dictation', 'dictation'],
+    ['storage', 'storage'],
+  ] as const
+  for (const [tab, name] of twins) {
+    fakeFetch({})
+    render(<SettingsPage me={me} workspace={member} tab={tab} />)
+    expect(screen.getByRole('heading', { name: `Your ${name}` })).toBeTruthy()
+    expect(screen.getByText('Workspace-wide settings are managed by your workspace’s admins.')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Change these in Workspace admin' })).toBeNull()
+    cleanup()
+    render(<SettingsPage me={me} workspace={admin} tab={tab} />)
+    expect(
+      screen
+        .getByRole('link', { name: tab === 'storage' ? 'View workspace storage' : 'Change these in Workspace admin' })
+        .getAttribute('href'),
+    ).toBe(`/w/1/admin/${tab}`)
+    cleanup()
+    render(<SettingsPage me={me} workspace={admin} area="admin" tab={tab} />)
+    expect(screen.getByRole('heading', { name: `This workspace’s ${name}` })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Open your settings' }).getAttribute('href')).toBe(`/w/1/settings/${tab}`)
+    cleanup()
+  }
+})

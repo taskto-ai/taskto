@@ -7,7 +7,17 @@ import { Select } from '../ui/Select'
 import { AboutTab, ServerStatusTab } from './AboutTab'
 import { ApprovalsTab } from './ApprovalsTab'
 import { AuditTab } from './AuditTab'
-import { type Area, AreaContext, areasFor, findTab, type Scope, type Tab, type TabInfo, tabsOf } from './areas'
+import {
+  type Area,
+  AreaContext,
+  areasFor,
+  findTab,
+  type Scope,
+  type Tab,
+  type TabInfo,
+  TwinContext,
+  tabsOf,
+} from './areas'
 import { CliAccountsTab } from './CliAccountsTab'
 import { ComputersTab } from './ComputersTab'
 import { ConnectionsTab } from './ConnectionsTab'
@@ -114,12 +124,16 @@ export function SettingsPage({
           </Select>
         </div>
         <AreaContext.Provider value={shownArea}>
-          <Panel
-            tab={current.tab}
-            scope={current.area === 'admin' ? 'workspace' : 'mine'}
-            me={me}
-            workspace={workspace}
-          />
+          <TwinContext.Provider
+            value={{ tab: current.tab, workspace: workspace.id, admin: workspace.role === 'admin' }}
+          >
+            <Panel
+              tab={current.tab}
+              scope={current.area === 'admin' ? 'workspace' : 'mine'}
+              me={me}
+              workspace={workspace}
+            />
+          </TwinContext.Provider>
         </AreaContext.Provider>
       </div>
     </div>
