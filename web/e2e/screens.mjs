@@ -1003,7 +1003,13 @@ async function seed({ api, base, workspace, agent, say }) {
     const definition = {
       ...COMPONENTS_APP,
       actions: { ...COMPONENTS_APP.actions, add: { kind: 'insert', effects } },
-      schedules: { daily: { action: 'add', calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], at: '09:00', time_zone: 'Europe/Lisbon' }, values: { site: 'Scheduled visit' } } },
+      schedules: {
+        daily: {
+          action: 'add',
+          calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], at: '09:00', time_zone: 'Europe/Lisbon' },
+          values: { site: 'Scheduled visit' },
+        },
+      },
     }
     const app = await api('POST', `${P}/apps`, { name: COMPONENTS_APP_NAME, definition })
     await api('POST', `${P}/apps/${app.id}/publish`, { version: app.version, acknowledge: [] })
