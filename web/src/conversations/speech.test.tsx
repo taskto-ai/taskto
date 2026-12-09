@@ -94,12 +94,12 @@ test('hides controls when off and shows synthesis errors', async () => {
 })
 
 test('reports a network failure without playing stale audio', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Offline')))
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Offline')))
   const audio = vi.fn()
   vi.stubGlobal('Audio', audio)
   render(view())
   fireEvent.click(screen.getAllByRole('button', { name: 'Play reply' })[0])
-  expect(await screen.findByText('Offline')).toBeTruthy()
+  expect(await screen.findByText(/Can’t reach the server/)).toBeTruthy()
   expect(audio).not.toHaveBeenCalled()
 })
 
@@ -213,7 +213,7 @@ test('awaits every part and reports completion, cancellation and failure', async
     </SpeechProvider>,
   )
   expect(await result).toBe('cancelled')
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Offline')))
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Offline')))
   await act(async () => {
     result = speech.play('12.0')
     expect(await result).toBe('failed')

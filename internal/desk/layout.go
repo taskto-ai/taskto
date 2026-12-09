@@ -210,9 +210,10 @@ func validRoute(workspaceID int64, path string) bool {
 					return validDocumentSegment("0%3A" + segment[len("folder:"):])
 				}
 			}
-			if route == "knowledge" && validDocumentSegment(segment) || route != "knowledge" && validSegment(segment) {
-				return true
+			if route == "knowledge" || route == "files" {
+				return validDocumentSegment(segment)
 			}
+			return validSegment(segment)
 		}
 	}
 	return false

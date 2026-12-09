@@ -48,9 +48,9 @@ test('a messages contract says which fields a message fills, the cut, and who ca
   }
   render(<ContractSummary contract={messages} />)
   expect(screen.getByText(/Receives messages from the connected channel/)).toBeTruthy()
-  expect(screen.getByText(/“sender” ← the sender's address/)).toBeTruthy()
-  expect(screen.getByText(/“body” ← the message/)).toBeTruthy()
-  expect(screen.getByText(/“status” ← “new”/)).toBeTruthy()
+  expect(screen.getByText(/“sender” gets the sender's address/)).toBeTruthy()
+  expect(screen.getByText(/“body” gets the message/)).toBeTruthy()
+  expect(screen.getByText(/“status” gets “new”/)).toBeTruthy()
   expect(screen.getByText(/Text in “body” longer than 20 characters is cut/)).toBeTruthy()
   expect(screen.getByText(/people who may read all records of this app/)).toBeTruthy()
 })
@@ -187,4 +187,89 @@ test('a reply contract names the channels its choice field lists, and says what 
   render(<ContractSummary contract={{ ...base, fields: [{ name: 'channel', type: 'string', max_length: 20 }] }} />)
   expect(screen.getByText(/The field “channel” accepts any text.*only on WhatsApp/)).toBeTruthy()
   expect(screen.queryByText(/the channels a reply can go out on are/)).toBeNull()
+})
+
+test('payment details retain field constraints and event rules', () => {
+  render(<ContractSummary contract={contract} />)
+  expect(screen.getByText(/payment link for the amount in “total”/).textContent).toContain('EUR')
+  expect(screen.getByText(/only if/).textContent).toContain('status')
+  expect(screen.getByText(/“receipt”: /).textContent).toContain('5,000,000 bytes')
+  expect(screen.getByText(/“receipt”: /).textContent).toContain('2 files')
+  expect(screen.getByText(/“total”: /).textContent).toContain('100,000')
+  expect(screen.getByText(/“status”: /).textContent).toContain('“draft”')
+  expect(screen.getByText(/“status”: /).textContent).toContain('“paid”')
+  expect(screen.getByText(/“status”: /).textContent).toContain('“sent”')
+  expect(screen.getByText('Show contract details').closest('details')?.open).toBe(false)
+})
+
+test('contract detail preserves field rules, currencies, descriptions and conditional writes', () => {
+  render(
+    <ContractSummary
+      contract={{
+        ...contract,
+        links: [
+          {
+            ...contract.links[0],
+            currency: undefined,
+            currency_field: 'currency',
+            currency_options: ['BRL', 'EUR'],
+            when: { field: 'status', op: 'eq', value: 'sent' },
+          },
+        ],
+        fields: [
+          { name: 'barcode', type: 'barcode', required: true, format: 'qr', editable: true },
+          {
+            name: 'attachment',
+            type: 'attachment',
+            required_when: { field: 'status', op: 'eq', value: 'paid' },
+            max_files: 3,
+            max_bytes: 1234567,
+          },
+          { name: 'amount', type: 'number', min: 0, max: 321 },
+          { name: 'currency', type: 'choice', options: ['BRL', 'EUR'] },
+          { name: 'memo', type: 'string', max_length: 77 },
+        ],
+      }}
+    />,
+  )
+  const text = document.body.textContent ?? ''
+  for (const term of [
+    'currency',
+    'BRL',
+    'EUR',
+    'customer',
+    'number',
+    'record’s number',
+    'status',
+    'sent',
+    'barcode',
+    'qr',
+    'required',
+    'replaced',
+    'attachment',
+    'paid',
+    '3 files',
+    '1,234,567 bytes',
+    '321',
+    'memo',
+    '77 characters',
+    'paid_at',
+    'payment succeeds',
+  ])
+    expect(text).toContain(term)
+})
+
+test('message handler conditions are visible', () => {
+  render(
+    <ContractSummary
+      contract={{
+        ...contract,
+        kind: 'messages',
+        links: [],
+        messages: [],
+        only_if: [{ event: 'message.received', rule: { field: 'status', op: 'eq', value: 'open' } }],
+      }}
+    />,
+  )
+  expect(screen.getByText(/For event message.received, only when/).textContent).toContain('open')
 })
