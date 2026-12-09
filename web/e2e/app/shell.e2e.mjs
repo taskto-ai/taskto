@@ -280,7 +280,7 @@ scenario('at 390px Tab and Shift+Tab stay in the open Tabs list, never reaching 
     true,
     'it wrapped to the first control',
   )
-  for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+  for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
     await page.keyboard.press(key)
     assert.equal(await inside(), true, `after ${key} the focus is in the list, not behind it`)
   }

@@ -127,8 +127,8 @@ scenario(
     assert.deepEqual(copy.slice(1), built.slice(1))
 
     await switcher(page).click()
-    await page.getByRole('menuitemradio', { name: 'Main desk' }).click()
-    await page.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Main desk'))
+    await page.getByRole('menuitemradio', { name: 'Your main desk' }).click()
+    await page.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Your main desk'))
     await page.getByRole('button', { name: 'Close My files' }).click()
     await savedTabs(context, 1)
     assert.equal((await tabNames(page)).length, 1)
@@ -142,7 +142,7 @@ scenario(
     await second.getByLabel('Email').fill(owner.email)
     await second.getByLabel('Password', { exact: true }).fill(owner.password)
     await second.getByRole('button', { name: 'Sign in' }).click()
-    await second.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Main desk'))
+    await second.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Your main desk'))
     assert.equal((await tabNames(second)).length, 1)
     await switcher(second).click()
     await second.getByRole('menuitemradio', { name: 'Acme' }).click()
@@ -155,7 +155,7 @@ scenario(
     await switcher(second).click()
     await second.getByRole('menuitem', { name: 'Delete this desk' }).click()
     await second.getByRole('alertdialog').getByRole('button', { name: 'Delete this desk' }).click()
-    await second.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Main desk'))
+    await second.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Your main desk'))
     const { desks } = await api(context, 'GET', '/api/workspaces/1/desks')
     assert.deepEqual(
       desks.map((d) => d.name),
@@ -653,11 +653,11 @@ for (const [width, height] of [
       const list = page.getByRole('dialog', { name: 'Tabs' })
       await list.waitFor()
       const switcher = list.getByRole('button', { name: /^Desk: / })
-      assert.match(await switcher.textContent(), /Main desk/)
+      assert.match(await switcher.textContent(), /Your main desk/)
       await page.waitForFunction(
         ([w]) => {
           const r = [...document.querySelectorAll('[role="dialog"] button')]
-            .find((b) => b.textContent?.includes('Main desk'))
+            .find((b) => b.textContent?.includes('Your main desk'))
             ?.getBoundingClientRect()
           return r !== undefined && r.left >= 0 && r.right <= w
         },
