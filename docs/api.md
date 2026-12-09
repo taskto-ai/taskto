@@ -375,7 +375,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
 | `conversation_private_attachments` | 409 | The conversation contains an attached private transcript or attached files and cannot be shared. |
 | `conversation_files_shared` | 409 | A message with `attachments` was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
-| `conversation_file_invalid` | 400 | An entry of `attachments` is not an existing file under `attachments/` in the caller's own private space, is repeated, is longer than 1024 bytes or holds a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
+| `conversation_file_invalid` | 400 | An entry of `attachments` is unavailable in My Files, has changed since it was selected, is repeated, is longer than 1024 bytes or contains a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
 | `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
 | `conversation_shared_tools` | 403 | The agent's tool call for a conversation that has participants: taskto's tools, the browser's and the CLI turns are off in it (the tool's error says so). |
 | `conversation_members_limit` | 409 | A conversation is shared with at most `max` people. |
@@ -2534,6 +2534,16 @@ for the agent, through `knowledge.Store` with the user it acts for (after
 `access.Checker` allows it) and the agent's name in `knowledge.Author.Agent`, as the
 agent's tools do ([agent-tools.md](agent-tools.md)). Files
 written into the directory any other way aren't committed and aren't seen by the API.
+
+### Personal files
+
+`GET /api/workspaces/{workspace}/spaces/{space}/docs?collection=personal` lists
+My Files through the same `prefix`, `after` and `limit` options as the wiki listing.
+It requires the private space owner's session. In a private space the default docs
+listing, recent documents and wiki search exclude the `attachments/.personal/`
+namespace and the dated chat-upload folders. Access tokens cannot address these
+personal paths directly. The owner's session can still read existing raw and document
+links, including older versions where those bytes are kept.
 
 ### Private paths
 
@@ -8147,15 +8157,13 @@ Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", 
 
 - `content`: not empty, unless `attachments` is given.
 - `attachments`: optional, `[{"space": 7, "path": "attachments/2026-12-06/report.pdf"}]`, up to 10
-  files that are in the knowledge base of the caller's own private space ([chat-attachments.md](chat-attachments.md)).
-  Only the conversation's owner may send them (`403 conversation_read_only` for anyone else), and
-  only while nobody else can read the conversation (`409 conversation_files_shared`). Each file is
-  checked when the message is sent: it must exist now, under `attachments/`, in a space the caller
-  owns as their private space of this workspace (`400 conversation_file_invalid` otherwise, and
-  nothing is sent). The files are kept in the entry's data as `files`, and the agent's copy of the
-  message ends with a line `Attached files (in the user's knowledge base):` and a line
-  `- <path> (space_id <id>)` for each. Text typed by hand in that form is only text. A conversation
-  with an entry that has `files` can't be shared (`409 conversation_private_attachments`).
+  [My Files uploads](my-files.md). The conversation's owner can send them while nobody else
+  can read the conversation (`403 conversation_read_only` or `409 conversation_files_shared`).
+  The server checks each file's workspace, ownership, availability and Private marks, and
+  rejects a stale `version` when included (`400 conversation_file_invalid`). The server
+  records the verified versions in the entry's `files` and gives the agent the paths and
+  space IDs for a scoped `read_doc` call. A conversation carrying files cannot be shared
+  (`409 conversation_private_attachments`). [Attaching files](chat-attachments.md)
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the

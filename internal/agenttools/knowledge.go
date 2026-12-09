@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/doctext"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/search"
@@ -240,7 +241,7 @@ func (s *Service) hiding(ctx context.Context, sp access.Space) (context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return marks.Context(ctx), nil
+	return knowledge.WikiContext(marks.Context(ctx), sp), nil
 }
 
 func (s *Service) readDoc(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -257,21 +258,59 @@ func (s *Service) readDoc(ctx context.Context, c *call, args json.RawMessage) (a
 	if err != nil {
 		return nil, err
 	}
-	ctx, err = s.hiding(ctx, sp)
+	marks, err := agentprivate.Load(ctx, s.o.DB, sp)
 	if err != nil {
 		return nil, err
 	}
-	if imageName(a.Path) {
-		return s.readImage(ctx, sp, a.Path, a.At)
+	ctx = marks.Context(ctx)
+	if !knowledge.IsPersonalFile(sp, a.Path) {
+		return s.readPath(ctx, sp, a.Path, a.At, a.Offset)
 	}
-	if doctext.Supported(a.Path) {
-		return s.readDocument(ctx, sp, a.Path, a.At, a.Offset)
+	files := s.files.Load()
+	if a.At != "" || files == nil || c.Token != "" || c.Conversation == 0 || sp.Role != access.RoleOwner || marks.Hidden(a.Path) {
+		return nil, errNotFound
 	}
-	doc, err := s.o.Knowledge.ReadText(ctx, sp, a.Path, a.At, maxTextFile)
+	head, err := s.o.Knowledge.Head(ctx, sp)
 	if err != nil {
 		return nil, err
 	}
-	return readPiece(doc.Entry, string(doc.Content), a.At, a.Offset, nil)
+	if head == "" {
+		return nil, errNotFound
+	}
+	entry, f, err := s.o.Knowledge.Open(ctx, sp, a.Path, head)
+	if errors.Is(err, knowledge.ErrNotFound) || errors.Is(err, knowledge.ErrInvalid) || errors.Is(err, knowledge.ErrNotKept) {
+		return nil, errNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	_ = f.Close()
+	allowed, err := files.AttachedFile(ctx, c.Workspace, c.User, c.Conversation,
+		conversations.FileRef{Space: sp.ID, Path: a.Path, Version: entry.Version})
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, errNotFound
+	}
+	if err := c.last(ctx); err != nil {
+		return nil, err
+	}
+	return s.readPath(ctx, sp, a.Path, head, a.Offset)
+}
+
+func (s *Service) readPath(ctx context.Context, sp access.Space, name, at string, offset int) (any, error) {
+	if imageName(name) {
+		return s.readImage(ctx, sp, name, at)
+	}
+	if doctext.Supported(name) {
+		return s.readDocument(ctx, sp, name, at, offset)
+	}
+	doc, err := s.o.Knowledge.ReadText(ctx, sp, name, at, maxTextFile)
+	if err != nil {
+		return nil, err
+	}
+	return readPiece(doc.Entry, string(doc.Content), at, offset, nil)
 }
 
 func (s *Service) readDocument(ctx context.Context, sp access.Space, name, at string, offset int) (any, error) {

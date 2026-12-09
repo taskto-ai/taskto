@@ -22,6 +22,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/accountdeletion"
 	"taskto.ai/taskto/internal/agentbrowser"
+	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apps"
@@ -379,13 +380,22 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	convs.SetPublicURL(cfg.PublicURL)
 	liveHub := live.New(live.Config{})
 	convs.SetCapabilities(tools.Capability)
+	tools.SetAttachments(convs)
 	convs.SetSkillIndex(skillStore.Index)
-	convs.SetFileCheck(func(ctx context.Context, workspace, user int64, file conversations.FileRef) bool {
-		return kb.IsOwnPrivateFile(ctx, spaces, workspace, user, file.Space, file.Path)
+	convs.SetFileCheck(func(ctx context.Context, workspace, user int64, file conversations.FileRef) string {
+		sp, err := spaces.Check(ctx, user, file.Space)
+		if err != nil || sp.WorkspaceID != workspace || sp.Role != access.RoleOwner || !knowledge.IsPersonalFile(sp, file.Path) {
+			return ""
+		}
+		marks, err := agentprivate.Load(ctx, sqlDB, sp)
+		if err != nil {
+			return ""
+		}
+		return kb.OwnPrivateFileVersion(marks.Context(ctx), spaces, workspace, user, file.Space, file.Path)
 	})
 	convs.SetImageReader(func(ctx context.Context, workspace, user int64, file conversations.FileRef) (conversations.ImageBytes, bool) {
 		img, ok := kb.OwnPrivateImage(ctx, spaces, workspace, user, file.Space, file.Path)
-		return conversations.ImageBytes{MIME: img.MIME, Data: img.Data}, ok
+		return conversations.ImageBytes{MIME: img.MIME, Data: img.Data}, ok && img.Version == file.Version
 	})
 	cliAccounts.SetSkillIndex(skillStore.Index)
 	if worker := cliAccounts.FilesWorker(); worker != nil || cliAccounts.Placing() {

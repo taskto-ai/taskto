@@ -68,12 +68,6 @@ export function Sidebar({
             label={t(n.label)}
           />
         ))}
-        <NavLink
-          href={routePath({ workspace: workspace.id, section: 'files' })}
-          current={route.section === 'files' || route.section === 'knowledge'}
-          leading={<Icon name="folder" size={18} />}
-          label={t('files.library')}
-        />
         <InboxLink workspace={workspace.id} current={route.section === 'notifications'} t={t} />
         <ErrorBoundary fallback={null} resetKey={workspace.id}>
           <PinnedNav workspace={workspace.id} path={path} />

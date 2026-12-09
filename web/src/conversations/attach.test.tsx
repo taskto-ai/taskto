@@ -588,7 +588,7 @@ test('until the people of the conversation are known nothing can be attached, an
   const { container, calls } = setup({ routes: { [`GET ${base}/members`]: () => members.promise } })
   await screen.findByRole('heading', { name: 'Talk' })
   const button = await screen.findByRole('button', {
-    name: 'Attach files. The agent opens text and Markdown files and the text of Word, Excel, PowerPoint and PDF files; other files are saved in your private space and the agent can list them.',
+    name: 'Attach files from your device',
   })
   await waitFor(() => expect(calls.some((c) => c.path === '/api/workspaces/1/spaces')).toBe(true))
 
@@ -656,4 +656,35 @@ test('an attached image shows a thumbnail of the file in memory, a PDF none, and
   expect(restored[0].getAttribute('src')).toMatch(
     /^\/api\/workspaces\/1\/spaces\/3\/docs\/attachments\/\d{4}-\d{2}-\d{2}\/shot\.png\?raw=true$/,
   )
+})
+
+test('an existing My Files upload is attached at the selected version without uploading it again', async () => {
+  const path = 'attachments/.personal/figures/budget.csv'
+  const locked = 'attachments/.personal/locked.md'
+  const listing = '/api/workspaces/1/spaces/3/docs?limit=1000&collection=personal'
+  const { calls } = setup({
+    routes: {
+      [`GET ${listing}`]: {
+        body: {
+          docs: [
+            { path, version: 'v1', size: 7 },
+            { path: locked, version: 'v2', size: 7 },
+          ],
+        },
+      },
+      'GET /api/workspaces/1/spaces/3/agent-private': { body: { paths: [{ path: locked, folder: false }] } },
+    },
+  })
+  await ready()
+  fireEvent.click(screen.getByRole('button', { name: 'Attach from My Files' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Attach from My Files' })
+  const match = await within(dialog).findByRole('button', { name: 'figures/budget.csv' })
+  expect(within(dialog).queryByRole('button', { name: 'locked.md' })).toBeNull()
+  fireEvent.click(match)
+  await screen.findByText('budget.csv')
+  expect(posts(calls)).toHaveLength(0)
+  fireEvent.click(send())
+  await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  expect(posts(calls)[0].body).toMatchObject({ attachments: [{ space: 3, path, version: 'v1' }] })
+  expect(puts(calls)).toHaveLength(0)
 })

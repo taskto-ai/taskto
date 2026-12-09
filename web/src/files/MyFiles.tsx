@@ -1,18 +1,18 @@
-import { type DragEvent, type FormEvent, useContext, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type DragEvent, type FormEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, api, type Doc, errorText, type Space, ws } from '../api'
 import { cleanName, documentUrl, MAX_NAME_TRIES, numbered } from '../conversations/attachmentFiles'
 import { useFormat, useT } from '../i18n'
 import { PrivateLock, PrivateMenuItem, PrivateNotes, useAgentPrivate } from '../knowledge/agentPrivate'
 import { CopyToTeam } from '../knowledge/CopyToTeam'
 import { ConfirmDelete } from '../knowledge/Delete'
-import { DestinationPicker, useDestination } from '../knowledge/DestinationPicker'
 import { buildTree, type Folder } from '../knowledge/DocList'
-import { encodePath, isImage, isMarkdown, isWhiteboard, useDocs } from '../knowledge/docs'
+import { DocView } from '../knowledge/DocView'
+import { encodePath, isImage, isWhiteboard, useDocs } from '../knowledge/docs'
+import { GuardContext, useGuard } from '../knowledge/guard'
 import { Move } from '../knowledge/Move'
 import { NewDoc } from '../knowledge/NewDoc'
-import { ShareDialog } from '../knowledge/ShareDialog'
 import { useLoad } from '../load'
-import { documentItem, PlaceContext, routePath, useNavigate } from '../router'
+import { documentItem, parseDocumentItem, routePath, useBeforeLeave, useNavigate } from '../router'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
@@ -23,10 +23,17 @@ import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
-import { filesFolderPath, rememberFiles } from './returnToFiles'
+import {
+  chatUploads,
+  filesFolderPath,
+  isPersonalPath,
+  personalFilePath,
+  personalLabel,
+  personalMoveRoot,
+  personalRoot,
+} from './personalPaths'
 
 type Dialogs =
-  | { kind: 'share'; doc: Doc }
   | { kind: 'new' }
   | { kind: 'upload' }
   | { kind: 'folder' }
@@ -57,17 +64,27 @@ export function useMySpace(workspace: number) {
   )
 }
 
-export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; initialFolder?: string }) {
+export function MyFiles({
+  workspace,
+  initialFolder = personalRoot,
+  file,
+}: {
+  workspace: number
+  initialFolder?: string
+  file?: string
+}) {
   const t = useT()
   const f = useFormat()
   const navigate = useNavigate()
-  const place = useContext(PlaceContext)?.id ?? null
   const space = useMySpace(workspace)
   const base = space.data ? `${ws(workspace)}/spaces/${space.data.id}` : null
-  const docs = useDocs(base)
+  const docs = useDocs(base, 'personal')
+  const guard = useGuard()
+  useBeforeLeave(file ? (go) => guard.ask(go) : null)
   const marks = useAgentPrivate(base, docs.data)
-  const [folder, setFolder] = useState(initialFolder)
-  useLayoutEffect(() => setFolder(initialFolder), [initialFolder])
+  const validFolder = isPersonalPath(initialFolder) || initialFolder === chatUploads ? initialFolder : personalRoot
+  const [folder, setFolder] = useState(validFolder)
+  useLayoutEffect(() => setFolder(validFolder), [validFolder])
   const [dialog, setDialog] = useState<Dialogs>(null)
   const [uploading, setUploading] = useState(0)
   const [failures, setFailures] = useState<{ id: number; text: string }[]>([])
@@ -82,9 +99,20 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
 
   const root = buildTree(docs.data ?? [])
   const here = folderAt(root, folder)
-  const crumbs = folder ? folder.split('/') : []
+  const chat = folderAt(root, chatUploads)
+  const dated = chat?.folders.filter((sub) => sub.path !== personalRoot) ?? []
+  const folders = [...(folder === chatUploads ? dated : (here?.folders ?? []))]
+  if (folder === personalRoot && chat && (dated.length > 0 || marks.state(chatUploads)))
+    folders.unshift({ ...chat, name: t('files.mine.chatUploads') })
+  const files = here?.files ?? []
+  const hasEntries = folders.length > 0 || files.length > 0
+  const browsingChat = personalMoveRoot(folder) !== personalRoot
+  const crumbs = (browsingChat ? folder.slice(chatUploads.length + 1) : personalLabel(folder))
+    .split('/')
+    .filter((name) => name && folder !== personalRoot)
+  const uploadFolder = folder === chatUploads ? personalRoot : folder
 
-  const upload = async (files: File[], targetBase = base, targetFolder = folder) => {
+  const upload = async (files: File[]) => {
     if (files.length === 0) return
     if (inFlight.current === 0) setFailures([])
     inFlight.current += files.length
@@ -99,9 +127,9 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
       try {
         let stored = false
         for (let n = 1; n <= MAX_NAME_TRIES && !stored; n++) {
-          const path = targetFolder ? `${targetFolder}/${numbered(name, n)}` : numbered(name, n)
+          const path = `${uploadFolder}/${numbered(name, n)}`
           try {
-            await api(documentUrl(targetBase, path), { method: 'PUT', bytes: file })
+            await api(documentUrl(base, path), { method: 'PUT', bytes: file })
             stored = true
           } catch (e) {
             if (!(e instanceof ApiError && e.status === 409 && e.code === 'doc_exists')) throw e
@@ -136,17 +164,53 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
     },
   }
 
-  const open = (path: string) => routePath({ workspace, section: 'knowledge', item: documentItem(spaceId, path) })
+  const open = (path: string) => personalFilePath(workspace, spaceId, path)
   const openFolder = (path: string) => {
     if (path === folder) return
     setFolder(path)
     navigate(filesFolderPath(workspace, path))
   }
-  const openFile = (path: string) => {
-    rememberFiles(place, documentItem(spaceId, path), folder)
-    navigate(open(path))
-  }
+  const openFile = (path: string) => navigate(open(path))
   const raw = (path: string) => `${documentUrl(base, path)}?raw=true`
+
+  if (file) {
+    const target = parseDocumentItem(file)
+    if (target?.space !== spaceId || !target.path || !isPersonalPath(target.path))
+      return <EmptyState title={t('files.sourceUnavailable')} />
+    const path = target.path
+    const back = () => navigate(filesFolderPath(workspace, path.slice(0, path.lastIndexOf('/'))))
+    return (
+      <GuardContext.Provider value={guard}>
+        <DocView
+          key={path}
+          base={base}
+          path={path}
+          space=""
+          spaceInfo={space.data}
+          workspace={workspace}
+          canWrite
+          shared={false}
+          archived={false}
+          visible
+          admin={false}
+          editing={false}
+          back="files"
+          takeFocus
+          onBack={back}
+          onOpen={(name) =>
+            isPersonalPath(name)
+              ? openFile(name)
+              : navigate(routePath({ workspace, section: 'knowledge', item: documentItem(spaceId, name) }))
+          }
+          onChanged={docs.reload}
+          onDeleted={() => {
+            docs.reload()
+            back()
+          }}
+        />
+      </GuardContext.Provider>
+    )
+  }
 
   return (
     <section
@@ -157,11 +221,24 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
     >
       <div className="files-toolbar">
         <nav aria-label={t('files.breadcrumbs')} className="files-breadcrumbs">
-          <Button variant="ghost" onClick={() => openFolder('')} aria-current={folder === '' || undefined}>
+          <Button
+            variant="ghost"
+            onClick={() => openFolder(personalRoot)}
+            aria-current={folder === personalRoot || undefined}
+          >
             {t('files.mine.title')}
           </Button>
+          {browsingChat && (
+            <Button
+              variant="ghost"
+              onClick={() => openFolder(chatUploads)}
+              aria-current={folder === chatUploads || undefined}
+            >
+              {t('files.mine.chatUploads')}
+            </Button>
+          )}
           {crumbs.map((name, i) => {
-            const path = crumbs.slice(0, i + 1).join('/')
+            const path = `${browsingChat ? chatUploads : personalRoot}/${crumbs.slice(0, i + 1).join('/')}`
             return (
               <Button
                 key={path}
@@ -175,18 +252,23 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
           })}
         </nav>
         <div className="files-actions">
-          <Button icon="upload" variant="primary" onClick={() => setDialog({ kind: 'upload' })}>
+          <Button
+            icon="upload"
+            variant="primary"
+            disabled={folder === chatUploads}
+            onClick={() => setDialog({ kind: 'upload' })}
+          >
             {t('files.mine.upload')}
           </Button>
-          <Button icon="plus" onClick={() => setDialog({ kind: 'new' })}>
+          <Button icon="plus" disabled={folder === chatUploads} onClick={() => setDialog({ kind: 'new' })}>
             {t('files.mine.newDocument')}
           </Button>
-          <Button icon="folder" onClick={() => setDialog({ kind: 'folder' })}>
+          <Button icon="folder" disabled={folder === chatUploads} onClick={() => setDialog({ kind: 'folder' })}>
             {t('files.mine.newFolder')}
           </Button>
         </div>
       </div>
-      <PrivateNotes marks={marks} />
+      <PrivateNotes marks={marks} personal />
       {uploading > 0 && <p role="status">{t('files.mine.uploading', { count: uploading })}</p>}
       {failures.length > 0 && (
         <Notice tone="danger" title={t('files.mine.uploadFailed')}>
@@ -210,19 +292,19 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
         </Notice>
       )}
       {docs.data === undefined && !docs.error && <Skeleton shape="block" height="160px" />}
-      {docs.data && (!here || (here.folders.length === 0 && here.files.length === 0)) && (
+      {docs.data && !hasEntries && (
         <EmptyState icon={<Icon name="folder" size={24} />} title={t('files.mine.empty')}>
           {t('files.mine.emptyHelp')}
         </EmptyState>
       )}
-      {here && (here.folders.length > 0 || here.files.length > 0) && (
-        <Rows label={folder || t('files.mine.title')}>
-          {here.folders.map((sub) => (
+      {hasEntries && (
+        <Rows label={folder === personalRoot ? t('files.mine.title') : personalLabel(folder)}>
+          {folders.map((sub) => (
             <Row
               key={sub.path}
               title={sub.name}
               leading={<Icon name="folder" />}
-              detail={t('files.mine.items', { count: sub.count })}
+              detail={sub.path !== chatUploads ? t('files.mine.items', { count: sub.count }) : undefined}
               status={<PrivateLock state={marks.state(sub.path)} />}
               onOpen={() => openFolder(sub.path)}
               actions={
@@ -235,7 +317,7 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
               }
             />
           ))}
-          {here.files.map((doc) => {
+          {files.map((doc) => {
             const name = nameOf(doc.path)
             return (
               <Row
@@ -258,9 +340,6 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
                     <MenuList>
                       <MenuItem icon="file" onSelect={() => openFile(doc.path)}>
                         {t('files.mine.open')}
-                      </MenuItem>
-                      <MenuItem icon="share" onSelect={() => setDialog({ kind: 'share', doc })}>
-                        {t('knowledge.share.title')}
                       </MenuItem>
                       <MenuItem
                         icon="down"
@@ -293,17 +372,6 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
           })}
         </Rows>
       )}
-      {dialog?.kind === 'share' && (
-        <ShareDialog
-          workspace={workspace}
-          space={space.data}
-          base={base}
-          path={dialog.doc.path}
-          canPublish={isMarkdown(dialog.doc.path)}
-          admin={false}
-          onClose={() => setDialog(null)}
-        />
-      )}
       {dialog?.kind === 'copy' && (
         <CopyToTeam
           workspace={workspace}
@@ -317,25 +385,18 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
       )}
       {dialog?.kind === 'upload' && (
         <MultiUpload
-          workspace={workspace}
-          space={spaceId}
-          folder={folder}
           onCancel={() => setDialog(null)}
-          onUpload={(files, targetBase, targetFolder) => {
+          onUpload={(files) => {
             setDialog(null)
-            void upload(files, targetBase, targetFolder)
+            void upload(files)
           }}
         />
       )}
       {dialog?.kind === 'new' && (
         <NewDoc
           base={base}
-          folder={folder}
-          destination={{ workspace, space: spaceId }}
-          onCreated={(path, id) => {
-            if (id === undefined || id === spaceId) return openFile(path)
-            navigate(routePath({ workspace, section: 'knowledge', item: documentItem(id, path) }))
-          }}
+          folder={uploadFolder}
+          onCreated={openFile}
           onChanged={docs.reload}
           onCancel={() => setDialog(null)}
         />
@@ -353,6 +414,7 @@ export function MyFiles({ workspace, initialFolder = '' }: { workspace: number; 
         <Move
           base={base}
           doc={dialog.doc}
+          destinationRoot={personalMoveRoot(dialog.doc.path)}
           onMoved={() => {
             setDialog(null)
             docs.reload()
@@ -409,21 +471,8 @@ function NewFolder({ onCreate, onCancel }: { onCreate: (name: string) => void; o
   )
 }
 
-function MultiUpload({
-  workspace,
-  space,
-  folder,
-  onCancel,
-  onUpload,
-}: {
-  workspace: number
-  space: number
-  folder: string
-  onCancel: () => void
-  onUpload: (files: File[], base: string, folder: string) => void
-}) {
+function MultiUpload({ onCancel, onUpload }: { onCancel: () => void; onUpload: (files: File[]) => void }) {
   const t = useT()
-  const d = useDestination(workspace, space, folder)
   const [files, setFiles] = useState<File[]>([])
   return (
     <Dialog
@@ -433,18 +482,13 @@ function MultiUpload({
       actions={
         <>
           <Button onClick={onCancel}>{t('common.cancel')}</Button>
-          <Button
-            variant="primary"
-            disabled={!d.ready || !files.length}
-            onClick={() => onUpload(files, d.base, d.folder)}
-          >
+          <Button variant="primary" disabled={!files.length} onClick={() => onUpload(files)}>
             {t('files.mine.upload')}
           </Button>
         </>
       }
     >
       <div className="kb-form">
-        <DestinationPicker destination={d} />
         <Field label={t('knowledge.uploadForm.file')}>
           <Input type="file" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
         </Field>

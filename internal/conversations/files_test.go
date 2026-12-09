@@ -18,9 +18,12 @@ type filesEnv struct {
 func newFilesEnv(t *testing.T) (*filesEnv, *client) {
 	l, owner := newLinkEnv(t)
 	f := &filesEnv{linkEnv: l, known: map[FileRef]bool{}}
-	l.svc.SetFileCheck(func(_ context.Context, workspace, user int64, file FileRef) bool {
+	l.svc.SetFileCheck(func(_ context.Context, workspace, user int64, file FileRef) string {
 		f.asked = append(f.asked, file)
-		return workspace == l.ws && user == owner.id && f.known[file]
+		if workspace == l.ws && user == owner.id && f.known[file] {
+			return "file-version"
+		}
+		return ""
 	})
 	return f, owner
 }
@@ -63,6 +66,7 @@ func TestAnAttachedFileIsKeptInTheEntryAndNamedToTheAgent(t *testing.T) {
 			t.Fatalf("the agent got %q, want it to contain %q", in.Content, want)
 		}
 	}
+	a.Version, b.Version = "file-version", "file-version"
 	if d := entryOf(t, in); len(d.Files) != 2 || d.Files[0] != a || d.Files[1] != b {
 		t.Fatalf("entry files = %+v, want both files in order", d.Files)
 	}

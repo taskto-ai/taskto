@@ -15,7 +15,7 @@ scenario('first-run setup creates the owner, and the owner can log out and back 
   assert.equal(await page.getByRole('navigation', { name: 'Sections' }).count(), 0)
 
   await setUp(s)
-  await page.getByRole('link', { name: 'Library' }).waitFor()
+  await page.getByRole('link', { name: 'Knowledge base' }).waitFor()
 
   await page.reload()
   await page.getByRole('navigation', { name: 'Sections' }).waitFor()

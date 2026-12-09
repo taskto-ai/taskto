@@ -76,7 +76,10 @@ type Service struct {
 	o      Options
 	tools  map[string]tool
 	models atomic.Pointer[ModelReader]
+	files  atomic.Pointer[conversations.Service]
 }
+
+func (s *Service) SetAttachments(service *conversations.Service) { s.files.Store(service) }
 
 type tool func(ctx context.Context, c *call, args json.RawMessage) (any, error)
 
