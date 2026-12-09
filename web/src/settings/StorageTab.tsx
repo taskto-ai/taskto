@@ -48,8 +48,14 @@ function AdminStorage({ workspace }: { workspace: number }) {
           </p>
         </Panel>
       )}
+      {r &&
+        ((r.quota.workspace > 0 && r.total >= r.quota.workspace) ||
+          spaces.some((s) => s.limit > 0 && s.total >= s.limit)) && (
+          <p className="settings-muted">{t('settings.storage.fullHelp')}</p>
+        )}
       {r && (
         <Section title={t('settings.storage.spaces')}>
+          <p className="settings-muted">{t('settings.storage.spacesHelp')}</p>
           <Panel>
             <Rows label={t('settings.storage.spaces')}>
               {spaces.map((s) => (
@@ -79,6 +85,9 @@ function MemberStorage({ workspace }: { workspace: number }) {
             <SpaceRow space={m.space} own />
           </Rows>
         </Panel>
+      )}
+      {m?.space && m.space.limit > 0 && m.space.total >= m.space.limit && (
+        <p className="settings-muted">{t('settings.storage.fullHelp')}</p>
       )}
       {m && m.quota.workspace > 0 && (
         <p className="settings-muted">{t('settings.storage.workspaceQuota', { limit: f.bytes(m.quota.workspace) })}</p>

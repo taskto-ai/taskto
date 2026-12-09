@@ -632,6 +632,9 @@ test('uploads a file as bytes, and replaces one only when asked', async () => {
   exists = true
   const form = await upload(new File([new Uint8Array([1, 2, 3])], 'logo.png'))
   expect(await within(form).findByText('logo.png already exists.')).toBeTruthy()
+  expect(
+    within(form).getByText('If the existing file has no history, replacing it permanently removes its current copy.'),
+  ).toBeTruthy()
   fireEvent.click(within(form).getByRole('button', { name: 'Replace it' }))
   await screen.findByRole('article', { name: 'logo.png' })
   expect(lastPut()?.path).toBe(`${S}/docs/logo.png?base_version=${V2}`)
@@ -712,16 +715,17 @@ test('an unversioned file plays, says it is not versioned, and its history and d
   render(<KnowledgePage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: /^talks/ }))
   const item = screen.getByRole('button', { name: /^intro\.mp4/ })
-  expect(item.textContent).toContain('80 MB · not versioned')
+  expect(item.textContent).toContain('80 MB')
+  expect(item.getAttribute('aria-describedby')).toBeTruthy()
   fireEvent.click(item)
   const doc = await screen.findByRole('article', { name: 'talks/intro.mp4' })
   const video = await within(doc).findByLabelText('talks/intro.mp4', { selector: 'video' })
   expect(video.getAttribute('src')).toBe(`${S}/docs/talks/intro.mp4?raw=true`)
-  expect(within(doc).getByText('Not versioned: only its current version is kept.')).toBeTruthy()
+  expect(within(doc).getByText('Only the latest copy of this file is kept; it has no history.')).toBeTruthy()
 
   fireEvent.click(within(doc).getByRole('button', { name: 'History' }))
   const history = await within(doc).findByRole('region', { name: 'History' })
-  await within(history).findByText(/Older versions can't be viewed or restored/)
+  await within(history).findByText('Only the latest copy of this file is kept; it has no history.')
   await within(history).findAllByText('Ann', { exact: false })
   expect(within(history).queryByRole('button', { name: 'View' })).toBeNull()
   expect(within(history).queryByRole('button', { name: 'Restore this version' })).toBeNull()

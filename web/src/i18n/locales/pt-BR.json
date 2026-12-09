@@ -2149,7 +2149,7 @@
     },
     "storage": {
       "title": "Armazenamento",
-      "intro": "O que os espaços deste workspace guardam: a base de conhecimento (documentos com o histórico e arquivos mantidos fora do git) e as fotos dos apps. Quem administra o servidor define os limites.",
+      "intro": "Espaço ocupado por arquivos com e sem histórico e fotos de apps neste workspace, incluindo espaços arquivados. Quem administra o servidor define os limites em Administração do servidor → Limites.",
       "workspace": "O workspace",
       "usedOf": "{used} de {limit}",
       "total": "Total {used}",
@@ -2159,12 +2159,14 @@
       "spaces": "Espaços",
       "privateOf": "Espaço privado de {name}",
       "privateYours": "Seu espaço privado",
-      "breakdown": "Documentos {documents} · Arquivos {files} · Fotos {photos}",
-      "yoursIntro": "O que o seu espaço privado guarda. Os documentos e as fotos que você adiciona contam aqui.",
+      "breakdown": "Arquivos com histórico {documents} · Arquivos sem histórico {files} · Fotos de apps {photos}",
+      "yoursIntro": "Espaço ocupado pelos seus arquivos com e sem histórico e fotos de apps. Quem administra o servidor define os limites em Administração do servidor → Limites.",
       "noPrivate": "Você não tem espaço privado neste workspace.",
       "workspaceQuota": "Todos os espaços deste workspace juntos podem guardar até {limit}.",
       "full": "Cheio",
-      "nearlyFull": "Quase cheio"
+      "nearlyFull": "Quase cheio",
+      "fullHelp": "Envios e outras alterações que ocupam mais espaço podem ser recusados. Exclua arquivos sem histórico ou fotos de apps, ou remova versões antigas de documentos no Histórico para liberar espaço.",
+      "spacesHelp": "Administradores do workspace podem ver o uso de cada espaço, inclusive dos espaços privados dos membros."
     },
     "tokens": {
       "title": "Tokens de acesso",
@@ -3853,8 +3855,8 @@
     "noSpaces": "Você não tem espaços neste espaço de trabalho.",
     "empty": "Ainda não há documentos neste espaço.",
     "documents": "Documentos",
-    "sizeUnversioned": "{size} · sem versões",
-    "notVersioned": "Sem versões: só a versão atual fica guardada.",
+    "sizeUnversioned": "{size} · sem histórico",
+    "notVersioned": "Só a cópia mais recente deste arquivo é guardada; ele não tem histórico.",
     "preview": {
       "loading": "Carregando a prévia",
       "tooLarge": "Este arquivo passa de {size} e não tem prévia. Baixe-o para abri-lo.",
@@ -3886,6 +3888,7 @@
       "exists": "{path} já existe, ou uma pasta tem esse nome."
     },
     "uploadForm": {
+      "replaceHistory": "Se o arquivo existente não tiver histórico, a substituição apagará a cópia atual definitivamente.",
       "label": "Enviar um arquivo",
       "file": "Arquivo",
       "saveAs": "Salvar como",
@@ -3959,7 +3962,7 @@
     },
     "history": {
       "label": "Histórico",
-      "unversioned": "Sem versões: só a versão atual fica guardada. Não dá para ver nem restaurar versões anteriores.",
+      "unversioned": "Só a cópia mais recente deste arquivo é guardada; ele não tem histórico.",
       "create": "Criado",
       "update": "Atualizado",
       "delete": "Excluído",

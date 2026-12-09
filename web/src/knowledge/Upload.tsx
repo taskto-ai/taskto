@@ -203,6 +203,7 @@ function UploadForm({
           </p>
         )}
         {error && <Notice tone="danger">{error}</Notice>}
+        {exists && <Notice tone="neutral">{t('knowledge.uploadForm.replaceHistory')}</Notice>}
       </form>
     </Dialog>
   )

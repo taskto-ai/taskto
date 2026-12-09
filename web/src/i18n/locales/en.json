@@ -2135,7 +2135,7 @@
     },
     "storage": {
       "title": "Storage",
-      "intro": "What the spaces of this workspace store: the knowledge base (documents with their history, and files kept out of git) and the photos of apps. The person who runs the server sets the limits.",
+      "intro": "Storage used by files with and without history and app photos in this workspace, including archived spaces. The person who runs the server sets limits in Server admin → Limits.",
       "workspace": "The workspace",
       "usedOf": "{used} of {limit}",
       "total": "Total {used}",
@@ -2145,12 +2145,14 @@
       "spaces": "Spaces",
       "privateOf": "{name}'s private space",
       "privateYours": "Your private space",
-      "breakdown": "Documents {documents} · Files {files} · Photos {photos}",
-      "yoursIntro": "What your private space stores. The documents and photos you add count here.",
+      "breakdown": "Files with history {documents} · Files without history {files} · App photos {photos}",
+      "yoursIntro": "Storage used by your files with and without history and app photos. The person who runs the server sets limits in Server admin → Limits.",
       "noPrivate": "You have no private space in this workspace.",
       "workspaceQuota": "All the spaces of this workspace together may store up to {limit}.",
       "full": "Full",
-      "nearlyFull": "Nearly full"
+      "nearlyFull": "Nearly full",
+      "fullHelp": "Uploads and other changes that add storage may be refused. Delete files without history or app photos, or remove old document versions from History to free space.",
+      "spacesHelp": "Workspace admins can see usage for each space, including members’ private spaces."
     },
     "tokens": {
       "title": "Access tokens",
@@ -3824,8 +3826,8 @@
     "noSpaces": "You have no spaces in this workspace.",
     "empty": "No documents in this space yet.",
     "documents": "Documents",
-    "sizeUnversioned": "{size} · not versioned",
-    "notVersioned": "Not versioned: only its current version is kept.",
+    "sizeUnversioned": "{size} · no history",
+    "notVersioned": "Only the latest copy of this file is kept; it has no history.",
     "preview": {
       "loading": "Loading the preview",
       "tooLarge": "This file is over {size}, so it isn't previewed. Download it to open it.",
@@ -3857,6 +3859,7 @@
       "exists": "{path} already exists, or a folder has its name."
     },
     "uploadForm": {
+      "replaceHistory": "If the existing file has no history, replacing it permanently removes its current copy.",
       "label": "Upload a file",
       "file": "File",
       "saveAs": "Save as",
@@ -3930,7 +3933,7 @@
     },
     "history": {
       "label": "History",
-      "unversioned": "Not versioned: only its current version is kept. Older versions can't be viewed or restored.",
+      "unversioned": "Only the latest copy of this file is kept; it has no history.",
       "create": "Created",
       "update": "Updated",
       "delete": "Deleted",

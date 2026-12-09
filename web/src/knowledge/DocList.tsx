@@ -217,7 +217,24 @@ function Level({
         return (
           <li key={key}>
             <div className="kb-tree-row">
-              <Tooltip content={cut.has(key) ? d.path : null} describes={false}>
+              <Tooltip
+                content={
+                  d.versioned === false ? (
+                    <>
+                      {cut.has(key) && (
+                        <>
+                          {d.path}
+                          <br />
+                        </>
+                      )}
+                      {t('knowledge.notVersioned')}
+                    </>
+                  ) : cut.has(key) ? (
+                    d.path
+                  ) : null
+                }
+                describes={d.versioned === false}
+              >
                 <Button
                   variant="ghost"
                   size="sm"
@@ -234,9 +251,8 @@ function Level({
                   </span>
                   {marks && <PrivateLock state={marks.state(d.path)} />}
                   <span className="kb-tree-size">
-                    {d.versioned === false
-                      ? t('knowledge.sizeUnversioned', { size: f.bytes(d.size) })
-                      : f.bytes(d.size)}
+                    {d.versioned === false && <Icon name="clock" size={14} />}
+                    {f.bytes(d.size)}
                   </span>
                 </Button>
               </Tooltip>
