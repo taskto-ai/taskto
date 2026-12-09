@@ -435,7 +435,19 @@ test('completed blockers remain editable, while other completed cards are not of
   render(<BoardsPage workspace={1} />)
   const view = await openCard('Write the post')
   fireEvent.click(within(view).getByRole('button', { name: 'Change' }))
-  expect((within(view).getByLabelText('Get approval') as HTMLInputElement).checked).toBe(true)
+  const blocker = within(view).getByLabelText<HTMLInputElement>('Get approval')
+  expect(blocker.checked).toBe(true)
+  fireEvent.click(blocker)
+  const save = within(view).getByRole<HTMLButtonElement>('button', { name: 'Save' })
+  expect(save.disabled).toBe(true)
+  expect(
+    within(view).getByRole('textbox', {
+      name: 'Why is it blocked?',
+      description: 'Enter a reason or choose a card.',
+    }),
+  ).toBeTruthy()
+  fireEvent.click(within(view).getByLabelText('Get approval'))
+  expect(save.disabled).toBe(false)
   expect(within(view).queryByLabelText('Finished elsewhere')).toBeNull()
   expect(within(view).getByText(/does not remove the dependency/)).toBeTruthy()
 })
@@ -1007,14 +1019,14 @@ test('a card moves by its Move menu, without a mouse, as a drop there would, and
 
   await choose(todo, 'Move “Book the call”', 'To the top of “To do”')
   await waitFor(() => expect(sent('POST', `${C}/4/move`)).toEqual([{ version: 1, column: 'todo', position: 0 }]))
-  expect((await screen.findByRole('status')).textContent).toBe('Moved “Book the call” to the top of To do.')
+  expect((await screen.findByRole('status')).textContent).toBe('Moved “Book the call” to the top of “To do”.')
 
   await choose(todo, 'Move “Draft the email”', 'To the “Review” column')
   const review = screen.getByRole('region', { name: 'Review' })
   const moved = await within(review).findByRole('button', { name: /^Draft the email/ })
   expect(sent('POST', `${C}/3/move`)).toEqual([{ version: 1, column: 'review' }])
   await waitFor(() =>
-    expect(screen.getByRole('status').textContent).toBe('Moved “Draft the email” to the bottom of Review.'),
+    expect(screen.getByRole('status').textContent).toBe('Moved “Draft the email” to the bottom of “Review”.'),
   )
   await waitFor(() => expect(document.activeElement).toBe(moved))
 })
@@ -1279,10 +1291,12 @@ test('moving a card to the top and then the bottom of its column says each place
   render(<BoardsPage workspace={1} />)
   const todo = await screen.findByRole('region', { name: 'To do' })
   await choose(todo, 'Move “Book the call”', 'To the top of “To do”')
-  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Moved “Book the call” to the top of To do.'))
+  await waitFor(() =>
+    expect(screen.getByRole('status').textContent).toBe('Moved “Book the call” to the top of “To do”.'),
+  )
   await choose(todo, 'Move “Book the call”', 'To the bottom of “To do”')
   await waitFor(() =>
-    expect(screen.getByRole('status').textContent).toBe('Moved “Book the call” to the bottom of To do.'),
+    expect(screen.getByRole('status').textContent).toBe('Moved “Book the call” to the bottom of “To do”.'),
   )
 })
 
@@ -1297,7 +1311,7 @@ test('a drop onto a card in the middle of a column says before which card it wen
   fireEvent.dragStart(item('Book the call'))
   fireEvent.drop(item('Draft the email'))
   await waitFor(() =>
-    expect(screen.getByRole('status').textContent).toBe('Moved “Book the call” before “Draft the email” in To do.'),
+    expect(screen.getByRole('status').textContent).toBe('Moved “Book the call” before “Draft the email” in “To do”.'),
   )
 })
 

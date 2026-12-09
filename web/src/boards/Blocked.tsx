@@ -29,7 +29,8 @@ export function Blocked({
       (reason.trim() !== (card.blocked_reason ?? '').trim() ||
         [...by].sort().join() !== [...card.blocked_by].sort().join()),
   )
-  const others = board.filter((c) => c.id !== card.id && (c.column !== 'done' || by.includes(c.id)))
+  const others = board.filter((c) => c.id !== card.id && (c.column !== 'done' || card.blocked_by.includes(c.id)))
+  const missingDetails = !reason.trim() && by.length === 0
   const t = useT()
   const f = useFormat()
   const title = (id: number) => board.find((c) => c.id === id)?.title ?? t('boards.cardNumber', { id: String(id) })
@@ -75,7 +76,7 @@ export function Blocked({
       }}
     >
       <p className="ui-board-hint">{t('boards.blockedHelp')}</p>
-      <Field label={t('boards.reason')}>
+      <Field label={t('boards.reason')} hint={missingDetails ? t('boards.blockedRequired') : undefined}>
         <Input size="sm" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
       </Field>
       {others.length > 0 && (
@@ -91,9 +92,8 @@ export function Blocked({
           ))}
         </fieldset>
       )}
-      {!reason.trim() && by.length === 0 && <p className="ui-board-hint">{t('boards.blockedRequired')}</p>}
       <div className="ui-board-actions">
-        <Button type="submit" size="sm" disabled={busy || (!reason.trim() && by.length === 0)}>
+        <Button type="submit" size="sm" disabled={busy || missingDetails}>
           {t('boards.save')}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
