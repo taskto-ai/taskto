@@ -533,8 +533,8 @@ with the command palette's shortcut; the sections (Home, Conversations, Knowledg
 Apps), the current one marked; the inbox with
 its unread count; the pinned apps, in a group of their own, each with a small avatar; then, at the
 foot, Settings, Workspace admin (for a workspace's admins) and Server admin (for an admin who
-runs the server), then the account (avatar, name and email), whose menu has the theme, the language,
-"Install the app" while it isn't installed, and log out. The page owns its title: the shell never
+runs the server), then the account (avatar, name and email), whose menu has "Your account", the theme, the language,
+"How to install the app" (which opens Settings → Help → Install the app) while it isn't installed, and log out. The page owns its title: the shell never
 repeats the section's name over it, not even in the phone's bar: the page's own title is the one
 place the section's name appears, within its place.
 

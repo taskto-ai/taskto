@@ -42,7 +42,7 @@ export function AboutTab({ workspace }: { workspace: number }) {
       <Section title={t('settings.about.resources')}>
         <ul className="settings-list">
           <li>
-            <a href="https://github.com/taskto-ai/taskto#readme" target="_blank" rel="noreferrer noopener">
+            <a href="https://github.com/taskto-ai/taskto#documentation" target="_blank" rel="noreferrer noopener">
               {t('settings.about.documentation')}
             </a>
           </li>

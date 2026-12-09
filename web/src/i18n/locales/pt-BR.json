@@ -2301,7 +2301,7 @@
       "source": "Código-fonte",
       "licenceLink": "Licença MIT",
       "credits": "Créditos",
-      "noCredits": "Nenhum modelo ou ambiente de execução de terceiros está em uso aqui.",
+      "noCredits": "Nenhum modelo ou ambiente de execução de ditado que exija crédito está em uso aqui.",
       "credit": "<work>{name}</work>, de {by}, sob <licenceLink>{licence}</licenceLink>.",
       "cliWorker": {
         "title": "Worker das CLIs",

@@ -2287,7 +2287,7 @@
       "source": "Source code",
       "licenceLink": "MIT licence",
       "credits": "Credits",
-      "noCredits": "No third-party models or runtimes are in use here.",
+      "noCredits": "No dictation models or runtimes that need a credit are in use here.",
       "credit": "<work>{name}</work> by {by}, under <licenceLink>{licence}</licenceLink>.",
       "cliWorker": {
         "title": "CLI worker",

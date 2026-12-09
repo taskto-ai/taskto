@@ -299,7 +299,7 @@ what step 3 already asks for:
   with `Cache-Control: no-cache`; a proxy or CDN must not cache them (or the app won't learn of
   a new version), nor answer for the server's routes (`/api`, `/mcp`, `/healthz`).
 
-Each person installs from **Settings → About → Install the app**, which says what to do on
+Each person installs from **Settings → Help → Install the app**, which says what to do on
 their device:
 
 - **iPhone and iPad (Safari):** the Share button, then **Add to Home Screen**. iOS has no

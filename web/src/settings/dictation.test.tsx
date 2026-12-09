@@ -140,8 +140,23 @@ test('an admin removes the API key', async () => {
 test('About works on a server without dictation', async () => {
   fakeFetch({})
   render(<SettingsPage me={me} workspace={member} tab="about" />)
-  expect(await screen.findByText(/No third-party models or runtimes are in use here/)).toBeTruthy()
+  expect(await screen.findByText(/No dictation models or runtimes that need a credit are in use here/)).toBeTruthy()
+  expect(screen.queryByText(/third-party/)).toBeNull()
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('About says only that no dictation credits are due when the list is empty', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/dictation': { body: status({ credits: [] }) } })
+  render(<SettingsPage me={me} workspace={member} tab="about" />)
+  expect(await screen.findByText(/No dictation models or runtimes that need a credit are in use here/)).toBeTruthy()
+  expect(screen.queryByText(/third-party/)).toBeNull()
+})
+
+test('About links the documentation to the README section', async () => {
+  fakeFetch({})
+  render(<SettingsPage me={me} workspace={member} tab="about" />)
+  const link = await screen.findByRole('link', { name: 'Documentation' })
+  expect(link.getAttribute('href')).toBe('https://github.com/taskto-ai/taskto#documentation')
 })
 
 test('the local model is the default engine, and a key alone never picks the API', async () => {
