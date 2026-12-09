@@ -5,18 +5,23 @@ import JSZip from 'jszip'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { EXPECTED_USER_HEADER } from '../../api'
 import { setPreferences } from '../../i18n'
+import { rememberLogin } from '../../offline/pendingSignOut'
 import { beginSession, endSession, resetSession } from '../../session'
 import { fakeFetch } from '../../test/fakes'
 import { Content } from '../Content'
 import { isSlides, isWord } from '../docs'
+import { MAX_PREVIEW_BYTES } from './bytes'
 import { renderDocx } from './docx'
-import { FilePreview, MAX_PREVIEW_BYTES } from './FilePreview'
+import { FilePreview } from './FilePreview'
 import { FRAME_SANDBOX, PreviewFrame, webAddress } from './PreviewFrame'
+import { StoredFilePreview } from './StoredFilePreview'
 
 vi.mock('./docx', () => ({ renderDocx: vi.fn() }))
 
 const rendered = vi.mocked(renderDocx)
 const RAW = '/api/workspaces/1/spaces/3/docs/contract.docx?raw=true'
+const FIRST = `${RAW}&version=${'a'.repeat(40)}`
+const SECOND = `${RAW}&version=${'b'.repeat(40)}`
 
 let watcher: MutationObserver | null = null
 
@@ -92,7 +97,7 @@ test('a file over the limit shows the notice and fetches nothing', async () => {
 
 test('a renderer error shows the failure notice, and Download stays beside it', async () => {
   rendered.mockRejectedValue(new Error('not a zip'))
-  fakeFetch({ [`GET ${RAW}`]: { body: {} } })
+  fakeFetch({ [`GET ${FIRST}`]: { body: {} } })
   const doc = { path: 'contract.docx', version: 'a'.repeat(40), size: 12, versioned: true }
   render(<Content url="/api/workspaces/1/spaces/3/docs/contract.docx" doc={doc} onLink={() => null} />)
   expect(await screen.findByText("This file can't be previewed; download it to open it.")).toBeTruthy()
@@ -125,8 +130,8 @@ test('switching documents aborts the previous fetch and draws only the new one',
   expect(screen.getByTitle('Preview of other.docx')).toBeTruthy()
 })
 
-test('a Word file in Content is previewed above the Download link; other files are not', async () => {
-  fakeFetch({ [`GET ${RAW}`]: { body: {} } })
+test('a Word file in Content is previewed above the Download link, and an archive shows file details', async () => {
+  fakeFetch({ [`GET ${FIRST}`]: { body: {} } })
   const base = { version: 'a'.repeat(40), size: 12, versioned: true }
   const { rerender } = render(
     <Content
@@ -233,7 +238,6 @@ function heldFetch(urls: string[]) {
     headers,
     answer: (url: string, ...values: number[]) => latest(url)?.(bytes(...values)),
     answerWith: (url: string, res: Response) => latest(url)?.(res),
-    answerRequest: (url: string, index: number, ...values: number[]) => answers.get(url)?.[index]?.(bytes(...values)),
   }
 }
 
@@ -264,12 +268,21 @@ test('a response that arrives after the preview was closed draws nothing', async
   expect(document.querySelector('iframe')).toBeNull()
 })
 
-test('a file that is bigger than the size it was listed with is refused after the download', async () => {
+test('a file that exceeds the byte limit while streaming cancels the response', async () => {
   const net = heldFetch([RAW])
+  const cancel = vi.fn()
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(MAX_PREVIEW_BYTES))
+      controller.enqueue(new Uint8Array([1]))
+    },
+    cancel,
+  })
   render(<FilePreview src={RAW} name="contract.docx" size={10} />)
   await waitFor(() => expect(net.requested).toEqual([RAW]))
-  await act(async () => net.answerWith(RAW, new Response(new Uint8Array(MAX_PREVIEW_BYTES + 1))))
+  await act(async () => net.answerWith(RAW, new Response(body)))
   expect(await screen.findByText(/This file is over 20 MB/)).toBeTruthy()
+  expect(cancel).toHaveBeenCalledOnce()
   expect(rendered).not.toHaveBeenCalled()
   expect(screen.queryByTitle('Preview of contract.docx')).toBeNull()
 })
@@ -438,7 +451,7 @@ test('the frame follows its content with a size observer that ends with it', asy
 })
 
 test('a version in History is previewed from its own commit through Content', async () => {
-  const at = '/api/workspaces/1/spaces/3/docs/contract.docx?at=abc123&raw=true'
+  const at = `/api/workspaces/1/spaces/3/docs/contract.docx?at=abc123&raw=true&version=${'a'.repeat(40)}`
   const calls = fakeFetch({ [`GET ${at}`]: { body: {} } })
   const doc = { path: 'dir/contract.docx', version: 'a'.repeat(40), size: 12, versioned: true }
   render(<Content url="/api/workspaces/1/spaces/3/docs/contract.docx?at=abc123" doc={doc} onLink={() => null} />)
@@ -451,12 +464,9 @@ test('a new version of the same file is fetched and drawn again, and the old req
   rendered.mockImplementation(async (bytes, into) => {
     into.innerHTML = `<h1>${new TextDecoder().decode(bytes)}</h1>`
   })
-  let served = 0
   const calls = fakeFetch({
-    [`GET ${RAW}`]: () => {
-      served += 1
-      return { body: { v: served } }
-    },
+    [`GET ${FIRST}`]: { body: { v: 1 } },
+    [`GET ${SECOND}`]: { body: { v: 2 } },
   })
   const url = '/api/workspaces/1/spaces/3/docs/contract.docx'
   const first = { path: 'contract.docx', version: 'a'.repeat(40), size: 7, versioned: true }
@@ -464,22 +474,22 @@ test('a new version of the same file is fetched and drawn again, and the old req
   await waitFor(() => expect(frame().contentDocument?.querySelector('h1')?.textContent).toBe('{"v":1}'))
   rerender(<Content url={url} doc={{ ...first, version: 'b'.repeat(40) }} onLink={() => null} />)
   await waitFor(() => expect(frame().contentDocument?.querySelector('h1')?.textContent).toBe('{"v":2}'))
-  expect(calls.map((c) => c.path)).toEqual([RAW, RAW])
+  expect(calls.map((c) => c.path)).toEqual([FIRST, SECOND])
   expect(calls[0].signal?.aborted).toBe(true)
 })
 
 test('a version that is restored while the first is still downloading shows only the restored one', async () => {
-  const net = heldFetch([RAW])
+  const net = heldFetch([FIRST, SECOND])
   const url = '/api/workspaces/1/spaces/3/docs/contract.docx'
   const first = { path: 'contract.docx', version: 'a'.repeat(40), size: 1, versioned: true }
   const { rerender } = render(<Content url={url} doc={first} onLink={() => null} />)
-  await waitFor(() => expect(net.requested).toEqual([RAW]))
+  await waitFor(() => expect(net.requested).toEqual([FIRST]))
   rerender(<Content url={url} doc={{ ...first, version: 'b'.repeat(40) }} onLink={() => null} />)
-  await waitFor(() => expect(net.requested).toEqual([RAW, RAW]))
-  await act(async () => net.answerRequest(RAW, 1, 2, 2))
+  await waitFor(() => expect(net.requested).toEqual([FIRST, SECOND]))
+  await act(async () => net.answer(SECOND, 2, 2))
   await waitFor(() => expect(rendered).toHaveBeenCalledOnce())
   expect([...new Uint8Array(rendered.mock.calls[0][0])]).toEqual([2, 2])
-  await act(async () => net.answerRequest(RAW, 0, 1, 1))
+  await act(async () => net.answer(FIRST, 1, 1))
   expect(rendered).toHaveBeenCalledOnce()
   expect([...new Uint8Array(rendered.mock.calls[0][0])]).toEqual([2, 2])
   expect(frame().contentDocument?.querySelector('h1')?.textContent).toBe('Master agreement')
@@ -701,4 +711,37 @@ test('a styled cell keeps its font and fill in the frame', async () => {
   expect(sheet).toContain('font-weight:700')
   expect(sheet).toContain('color:#FF0000')
   expect(frame?.querySelector('tbody tr')?.getAttribute('style')).toBe('height: 24pt;')
+})
+
+test('a small PNG is checked before display, and an unsupported image offers download', async () => {
+  const png = Uint8Array.from(
+    atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=='),
+    (c) => c.charCodeAt(0),
+  )
+  const create = vi.fn().mockReturnValue('blob:checked')
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(png)))
+  const doc = { path: 'image.png', version: 'a'.repeat(40), size: png.length, versioned: true }
+  const { rerender } = render(<Content url="/image.png" doc={doc} onLink={() => null} />)
+  await waitFor(() => expect(create).toHaveBeenCalledOnce())
+  const image = document.querySelector('img') as HTMLImageElement
+  expect(image.getAttribute('src')).toBe('blob:checked')
+  fireEvent.load(image)
+  expect(image.hidden).toBe(false)
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3]))))
+  rerender(<Content url="/other.gif" doc={{ ...doc, path: 'other.gif', size: 3 }} onLink={() => null} />)
+  expect(await screen.findByText("This file can't be previewed; download it to open it.")).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/other.gif?raw=true')
+  expect(create).toHaveBeenCalledOnce()
+})
+
+test('native media is pinned to its login and is removed on a session change', () => {
+  beginSession(7)
+  rememberLogin(7, 'fixture-login', Date.now() + 1000)
+  render(<StoredFilePreview name="clip.webm" size={20} src="/clip?raw=true&version=abc" downloadUrl="/clip?raw=true" />)
+  const player = screen.getByLabelText('Preview of clip.webm', { selector: 'video' })
+  expect(player.getAttribute('src')).toBe('/clip?raw=true&version=abc&preview_user=7&preview_session=fixture-login')
+  expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/clip?raw=true')
+  act(() => beginSession(8))
+  expect(screen.queryByLabelText('Preview of clip.webm', { selector: 'video' })).toBeNull()
 })

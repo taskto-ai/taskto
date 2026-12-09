@@ -31,7 +31,7 @@ async function chooseTeam() {
   expect(await screen.findByText(/Only you can access/)).toBeTruthy()
   expect(screen.queryByRole('option', { name: /Read only/ })).toBeNull()
   fireEvent.change(screen.getByLabelText('Destination space'), { target: { value: '2' } })
-  expect(await screen.findByText(/Members of this team space/)).toBeTruthy()
+  expect(await screen.findByText(/Members of this shared space/)).toBeTruthy()
   await screen.findByRole('option', { name: 'plans' })
   fireEvent.change(screen.getByLabelText('Folder'), { target: { value: 'plans' } })
 }
