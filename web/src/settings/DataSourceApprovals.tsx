@@ -143,6 +143,7 @@ function ReviewDialog({
     setError(null)
     try {
       await api(`${ws(workspace)}/data-source-approvals/${a.id}/${verb}`, { method: 'POST', body: {} })
+      window.dispatchEvent(new Event('taskto:approvals-changed'))
       onDecided(message)
     } catch (e) {
       if (e instanceof ApiError && STALE.includes(e.code ?? '')) onStale(errorText(e))

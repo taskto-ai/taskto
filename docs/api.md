@@ -4505,10 +4505,14 @@ integration switched on, the space allowed.
 Callers who may publish the app. `{"contract_hash"}`: asks for the approval of the draft's contract
 for the slot, naming the hash they read. `404 app_integration_slot_unknown` if the draft doesn't
 declare the slot; `409 app_integration_contract_changed` if the draft's contract is no longer that
-hash. Asking again for a contract that is waiting or approved changes nothing; for one that was
+hash. Asking again for a contract that is waiting or approved returns that request; a waiting request also tells any current admin who has not yet been notified. For one that was
 turned down or revoked, it asks anew: a new request, with a new `id` and its own place in the queue
 (the old one keeps its decision, and a decision on its id never reaches the new one). `200` with the
-approval (below).
+approval (below). A request response includes `admins_notified: true` when at least one enabled admin has an inbox notification; it is omitted otherwise. Notifications contain a reference and are rendered again against current admin access. Push and email carry no app records; email follows each recipient’s notification choices.
+
+#### `GET /api/workspaces/{workspace}/approval-count`
+
+Admin only, session only. Returns `{"count": 2}`, the number of requested integration and data-source approvals in this workspace. Decisions and deletion of an app remove its requests from the count.
 
 #### `GET /api/workspaces/{workspace}/integration-approvals`
 
@@ -4647,7 +4651,7 @@ see `{"_unavailable": true}`. See [data-sources.md](data-sources.md).
 - `POST …/apps/{app}/data-sources/{slot}/request` with `{"contract_hash"}` asks for the draft's
   contract to be approved (publishers only; `409 app_data_source_contract_changed` if the draft
   changed, `404 app_data_source_slot_unknown`). Asking again for a contract that waits or is
-  approved returns the same request.
+  approved returns the same request. As with integration requests, the response includes `admins_notified: true` when an enabled admin was notified, and a repeat tells any current admin who has not yet been notified.
 - `GET /api/workspaces/{workspace}/data-source-approvals?status=` (workspace admins; `requested` by
   default, or `approved`, `rejected`, `revoked`, `all`; the latest 200) is the admins' queue, and
   `POST …/data-source-approvals/{approval}/approve`, `reject` and `revoke` with `{}` decide: `403`

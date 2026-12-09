@@ -67,11 +67,11 @@
     "send": "Send to a conversation",
     "microsoft": {
       "root": "Microsoft Files",
-      "myFiles": "My files",
       "sites": "SharePoint libraries",
       "notConnected": "Connect Microsoft Files",
       "connect": "Connect Microsoft Files",
-      "connectHelp": "Connect your Microsoft account to browse its files."
+      "connectHelp": "Connect your Microsoft account to browse its files.",
+      "myFiles": "My files"
     },
     "openConversation": "Open the conversation",
     "sendHelp": "This asks the agent to read the file and tell you about it. Starting a new conversation creates it when you send."
@@ -859,7 +859,7 @@
       "slotNamed": "Data “{slot}”",
       "reads": "Reads {what}, and can show {values}.",
       "unavailable": "Not available",
-      "waiting": "An admin will see this request in Settings, under Integration approvals, in Data sources. Publishing waits for their answer.",
+      "waiting": "An admin can review this request in Workspace admin, under Integration approvals and Data sources. Publishing waits for their answer.",
       "openQueue": "Open the approvals to decide",
       "scope": {
         "viewer": "Only each person’s own data: whoever opens the app sees their own, never anyone else’s.",
@@ -934,7 +934,7 @@
         "rejected": "An admin turned this down. You can change the app and ask again, or ask again as it is.",
         "revoked": "An admin withdrew this approval. Ask again to get it back."
       },
-      "waiting": "An admin will see this request in Settings, under Integration approvals. Publishing waits for their answer.",
+      "waiting": "An admin can review this request in Workspace admin, under Integration approvals. Publishing waits for their answer.",
       "openQueue": "Open the approvals to decide",
       "request": "Ask an admin to approve",
       "requestAgain": "Ask again",
@@ -1040,7 +1040,8 @@
           "replyEmail": "Through an email mailbox, a reply is a plain-text email sent from the mailbox’s own address, only to the address the customer’s email came from, with no copy or blind copy and no attachments. Its subject is “Re:” and the customer’s subject, and it is threaded under their message when their message has a usable ID. It goes once, when the action runs. If the mail server never confirms it, it is not sent again by itself. The server then tries to keep a copy in the mailbox’s Sent folder; when that fails the reply was still sent.",
           "replySent": "{reply} It then writes the time it was sent to {sent}."
         }
-      }
+      },
+      "adminsTold": "Admins have been told. They can review this request in Workspace admin."
     },
     "rendererFailed": "This screen couldn't be loaded: its code didn't arrive. Check your connection, then try again."
   },
@@ -1125,6 +1126,21 @@
     "accountDeleted": "Your account was deleted. It is switched off now and will be erased for good on {date}; an operator of this server can cancel that until then."
   },
   "boards": {
+    "personalHelp": "Your personal board is only visible to you. Team boards are in shared spaces.",
+    "teamHelp": "This board belongs to a shared space.",
+    "columnHints": {
+      "backlog": "Ideas and work for later.",
+      "todo": "Work to do next.",
+      "doing": "Work in progress.",
+      "review": "Work waiting to be checked.",
+      "done": "Finished work."
+    },
+    "firstCardWriter": "No cards yet. Add one here, or ask the agent in a conversation to add one.",
+    "firstCardReader": "No cards yet.",
+    "emptyColumn": "No cards in this column.",
+    "blockedHelp": "Blocking records what is holding up this card; it does not move or stop work. Clear it yourself: moving a card it waits for to Done does not remove the dependency.",
+    "blockedRequired": "Enter a reason or choose a card.",
+    "archivedCardsHelp": "Archived cards stay here until restored.",
     "board": "Board",
     "archivedBoard": "{name} (archived)",
     "newBoard": "New board",
@@ -1161,7 +1177,7 @@
     "addCard": "Add a card",
     "addCardTo": "Add a card to {column}",
     "newCardIn": "New card in {column}",
-    "cardTitle": "Title",
+    "cardTitle": "Card title",
     "add": "Add",
     "card": "Card",
     "cardNumber": "Card {id}",
@@ -1184,10 +1200,10 @@
     "blockedBecauseWaiting": "Blocked: {reason} (waiting for {cards})",
     "notBlocked": "Not blocked.",
     "changeBlocked": "Change",
-    "setBlocked": "Set blocked",
+    "setBlocked": "Mark as blocked",
     "unblock": "Unblock",
-    "reason": "Reason",
-    "waitingFor": "Waiting for",
+    "reason": "Why is it blocked?",
+    "waitingFor": "Waiting for these cards (optional)",
     "assignee": "Assignee",
     "nobody": "Nobody",
     "links": "Links",
@@ -1236,10 +1252,10 @@
     "archiveBoardBody": "It leaves the list of boards and becomes read-only for everyone in the space. You can find it among the archived boards and unarchive it.",
     "noBoardsWriter": "A board holds the space's cards by column. Create the first one.",
     "moveCard": "Move “{title}”",
-    "moveTop": "To the top of {column}",
-    "moveBottom": "To the bottom of {column}",
+    "moveTop": "To the top of “{column}”",
+    "moveBottom": "To the bottom of “{column}”",
     "moveTo": "To the “{column}” column",
-    "showArchivedCards": "Show archived cards",
+    "showArchivedCards": "Show archived cards instead of the board",
     "archivedCards": "Archived cards",
     "noArchivedCards": "No archived cards.",
     "archivedFrom": "From {column}",
@@ -1250,9 +1266,9 @@
     "discardTitle": "Discard what you haven’t saved?",
     "discardBody": "This card holds something you haven’t saved or sent yet: a description, a comment, a label, a reason, a date or a path. Closing it throws that away.",
     "discard": "Discard",
-    "movedTop": "Moved “{title}” to the top of {column}.",
-    "movedBefore": "Moved “{title}” before “{before}” in {column}.",
-    "movedBottom": "Moved “{title}” to the bottom of {column}.",
+    "movedTop": "Moved “{title}” to the top of “{column}”.",
+    "movedBefore": "Moved “{title}” before “{before}” in “{column}”.",
+    "movedBottom": "Moved “{title}” to the bottom of “{column}”.",
     "dueToday": "Due today",
     "dueTomorrow": "Due tomorrow",
     "cardName": "{title}: {details}",
@@ -2790,44 +2806,51 @@
       "offBadge": "Off"
     },
     "search": {
-      "title": "Semantic search",
-      "intro": "Full-text search always works, on this server. With an embeddings model, search also finds documents by meaning, but only in spaces whose owner or editors consented to send their documents to it.",
-      "noModel": "No embeddings model: search is full text only.",
-      "status": "Embeddings model {model} on {account} ({provider}).",
+      "title": "Search by meaning",
+      "intro": "Word search runs on this server. Search by meaning can also find documents by their meaning. It sends Markdown documents and searches to the selected service only for spaces that agree.",
+      "noModel": "Search by meaning is off. Results match words only.",
+      "status": "Model {model}, run by {account}.",
       "anAccount": "an account",
       "documents_one": "{count} document indexed.",
       "documents_other": "{count} documents indexed.",
-      "documentsPending_one": "{count} document indexed, {pending} waiting to be embedded.",
-      "documentsPending_other": "{count} documents indexed, {pending} waiting to be embedded.",
+      "documentsPending_one": "{count} document indexed, {pending} waiting for search by meaning.",
+      "documentsPending_other": "{count} documents indexed, {pending} waiting for search by meaning.",
       "yourSpaces": "Your spaces",
       "spacesIntro": "Whether each space you can read is searched by meaning. Its owner, or one of its editors for a shared space, decides.",
-      "accountsFirst": "Add one of this workspace's model provider accounts first, such as a local Ollama.",
-      "form": "Embeddings model",
+      "accountsFirst": "Search by meaning is off. First add an <link>AI service</link>, such as a local Ollama.",
+      "form": "Search by meaning",
       "account": "Account",
       "provider": "Provider",
-      "servedAt": "Served at {url}. The server asks it for one embedding before saving.",
-      "changeWarning": "Changing the account, the model, or that account's base URL stops semantic search in every space until a member of each space consents to the new endpoint. Nothing is sent to it before then. Choose an endpoint the workspace trusts, such as a local Ollama.",
-      "turnOff": "Turn semantic search off",
+      "servedAt": "The server tests the model at {url} before saving.",
+      "changeWarning": "Changing the account, model, or account address stops search by meaning in every space until its owner or an editor agrees to the new service.",
+      "turnOff": "Turn off search by meaning",
       "formerMember": "a former member",
-      "fullTextOnly": "Full text only: the workspace has no embeddings model. Nothing leaves this server.",
-      "on": "<strong>On.</strong> This space's Markdown documents, and searches of it, are sent from the server to this endpoint:",
-      "onBy": "<strong>On.</strong> This space's Markdown documents, and searches of it, are sent from the server to this endpoint, with the consent of {name} on {date}:",
-      "paused": "<strong>Paused.</strong> Consent was given for an earlier endpoint. The workspace's endpoint has changed since, so nothing is sent until someone consents to this one:",
-      "offState": "<strong>Off.</strong> Searched by full text only; nothing leaves this server. Consent would send this space's Markdown documents, and searches of it, from the server to:",
+      "fullTextOnly": "Search by meaning is off for this workspace. Searches match words on this server.",
+      "on": "<strong>On.</strong> This space’s Markdown documents and searches are sent from the server to:",
+      "onBy": "<strong>On.</strong> This space’s Markdown documents and searches are sent from the server to the service below, with the consent of {name} on {date}:",
+      "paused": "<strong>Paused.</strong> The service changed since consent was given. Nothing is sent until someone agrees to this service:",
+      "offState": "<strong>Off.</strong> Searches match words on this server. Turning on search by meaning would send this space’s Markdown documents and searches to:",
       "onlyOwner": "Only this space's owner can change this.",
       "onlyEditors": "Only this space's editors can change this.",
-      "withdraw": "Withdraw consent",
-      "withdrawNote": "This space's embeddings are deleted at once.",
-      "consent": "Consent…",
-      "consentFor": "Consent for {name}",
-      "askPrivate": "Send your private space's Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown aren't sent. If an admin changes this endpoint, sending stops until someone consents again.",
-      "askShared": "Send the {name} space's Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown aren't sent. If an admin changes this endpoint, sending stops until someone consents again.",
+      "withdraw": "Turn off search by meaning",
+      "withdrawNote": "Stored data for search by meaning is deleted now.",
+      "consent": "Turn on search by meaning…",
+      "consentFor": "Turn on search by meaning for {name}",
+      "askPrivate": "Send your private space’s Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown are not sent. If an admin changes this service, sending stops until someone agrees again.",
+      "askShared": "Send the {name} space’s Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown are not sent. If an admin changes this service, sending stops until someone agrees again.",
       "yes": "Yes, send them there",
       "onBadge": "On",
-      "offBadge": "Off on this server",
-      "consentOn": "Consented",
-      "consentPaused": "Paused",
-      "consentOff": "Full text only"
+      "offBadge": "Off",
+      "consentOn": "Search by meaning: on",
+      "consentPaused": "Search by meaning: paused",
+      "consentOff": "Search by meaning: off",
+      "myFiles": "My files",
+      "changeTitle": "Change the search service?",
+      "changeConfirm": "Stored data for search by meaning will be deleted across the workspace. Search by meaning stops in each space until its owner or an editor agrees to the new service.",
+      "turnOffTitle": "Turn off search by meaning?",
+      "turnOffConfirm": "Stored data for search by meaning will be deleted across the workspace. Searches will still match words.",
+      "withdrawTitle": "Turn off search by meaning for {name}?",
+      "withdrawConfirm": "Stored data for search by meaning in this space will be deleted. Turning it on again sends its Markdown documents to the service again."
     },
     "audit": {
       "title": "Audit log",
@@ -3156,7 +3179,7 @@
       "cliAccounts": "The Claude Code, Codex and Grok Build logins your conversations run on.",
       "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
       "providers": "The model endpoints conversations can use.",
-      "search": "How search finds documents, and which spaces consent to semantic search.",
+      "search": "How search finds documents and how spaces choose search by meaning.",
       "integrations": "Accounts at payment providers that apps may use.",
       "computers": "Pair your own computer so the agent can work there with your files and your CLI logins.",
       "sharedCliAccounts": "Shared API keys that the workspace's members can use for Claude Code, Codex and Grok Build, and how each member may use them."
@@ -3821,7 +3844,9 @@
     "workspaces": "Your workspaces",
     "workspaceCreated": "“{name}” was created.",
     "openWorkspace": "Open it",
-    "accountLabel": "Account"
+    "accountLabel": "Account",
+    "approvalCount_one": "Workspace admin, {count} request waiting",
+    "approvalCount_other": "Workspace admin, {count} requests waiting"
   },
   "common": {
     "cancel": "Cancel",
@@ -4179,12 +4204,14 @@
   },
   "search": {
     "box": {
-      "label": "Search the knowledge base",
+      "label": "Search documents, cards, records and conversations",
       "placeholder": "Search…",
       "where": "Where to search",
       "inSpace": "Search in {space}",
-      "everywhere": "Search in all spaces",
-      "submit": "Search"
+      "everywhere": "Search all spaces",
+      "submit": "Search",
+      "spaceHelp": "Search documents, cards and app records in this space.",
+      "workspaceHelp": "Search documents, cards and app records in spaces you can read, and your own conversations."
     },
     "results": {
       "label": "Search results",
@@ -4226,12 +4253,12 @@
       "incomplete": "Some conversations changed just now, or the agent could not be reached, so they are not in these results. Search again in a moment."
     },
     "notice": {
-      "embeddings_off": "Semantic search is off: no embeddings model is set for this workspace. These are full-text results.",
-      "embeddings_failed": "The embeddings model didn't answer, so these are full-text results only.",
-      "egress_refused": "The server's egress policy doesn't allow the embeddings model's endpoint, so these are full-text results only.",
-      "no_consent": "Semantic search is off for these spaces until one of their members turns it on for this workspace's embeddings model. These are full-text results.",
-      "pending_one": "{count} document is still being embedded; until it is, only its text is searched.",
-      "pending_other": "{count} documents are still being embedded; until they are, only their text is searched.",
+      "embeddings_off": "Results match words only. Search by meaning is off.",
+      "embeddings_failed": "Search by meaning did not respond, so results match words only.",
+      "egress_refused": "Search by meaning is unavailable, so results match words only.",
+      "no_consent": "Search by meaning is off in some spaces, so those results match words only.",
+      "pending_one": "{count} document is still being prepared for search by meaning; its text can still be searched.",
+      "pending_other": "{count} documents are still being prepared for search by meaning; their text can still be searched.",
       "behind": "The index is catching up with recent changes: some results may be missing or out of date."
     }
   },
@@ -5117,7 +5144,8 @@
       "integration_event": "A payment from {integration} wasn't applied and needs an admin",
       "conversation_shared": "{owner} shared a conversation with you: {title}",
       "changed": "Something changed. Open it to see what you can still see.",
-      "conversation_mention": "{by} mentioned you in a conversation: {title}"
+      "conversation_mention": "{by} mentioned you in a conversation: {title}",
+      "approval_requested": "An app is waiting for approval"
     },
     "push": {
       "card_assigned": "A card was assigned to you",
@@ -5136,7 +5164,8 @@
       "integration_event": "A payment needs an admin",
       "conversation_shared": "A conversation was shared with you",
       "changed": "Something changed",
-      "conversation_mention": "You were mentioned in a conversation"
+      "conversation_mention": "You were mentioned in a conversation",
+      "approval_requested": "An app is waiting for approval"
     },
     "settings": {
       "inbox": "Notifications always appear in your inbox, whether or not this browser can show push notifications.",
@@ -5175,7 +5204,8 @@
         "app_schedule_failed": "A scheduled app action needs your attention",
         "routine_finished": "A routine finished",
         "routine_failed": "A routine failed",
-        "conversation_mention": "You were mentioned in a conversation"
+        "conversation_mention": "You were mentioned in a conversation",
+        "approval_requested": "An app is waiting for approval"
       },
       "emailOff": "Don't email me",
       "emailInstant": "Email me soon after",

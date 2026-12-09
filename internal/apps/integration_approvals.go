@@ -58,24 +58,25 @@ type IntegrationStatus struct {
 }
 
 type IntegrationApproval struct {
-	ID           int64             `json:"id"`
-	AppID        int64             `json:"app_id"`
-	AppName      string            `json:"app_name"`
-	SpaceID      int64             `json:"space_id"`
-	SpaceName    string            `json:"space_name"`
-	SpaceKind    string            `json:"space_kind"`
-	Slot         string            `json:"slot"`
-	Kind         string            `json:"kind"`
-	Contract     Contract          `json:"contract"`
-	ContractHash string            `json:"contract_hash"`
-	Status       string            `json:"status"`
-	Live         bool              `json:"live"`
-	Integration  *BoundIntegration `json:"integration"`
-	SpaceGrant   string            `json:"space_grant"`
-	RequestedBy  *Author           `json:"requested_by"`
-	RequestedAt  string            `json:"requested_at"`
-	DecidedBy    *Author           `json:"decided_by"`
-	DecidedAt    *string           `json:"decided_at"`
+	AdminsNotified bool              `json:"admins_notified,omitempty"`
+	ID             int64             `json:"id"`
+	AppID          int64             `json:"app_id"`
+	AppName        string            `json:"app_name"`
+	SpaceID        int64             `json:"space_id"`
+	SpaceName      string            `json:"space_name"`
+	SpaceKind      string            `json:"space_kind"`
+	Slot           string            `json:"slot"`
+	Kind           string            `json:"kind"`
+	Contract       Contract          `json:"contract"`
+	ContractHash   string            `json:"contract_hash"`
+	Status         string            `json:"status"`
+	Live           bool              `json:"live"`
+	Integration    *BoundIntegration `json:"integration"`
+	SpaceGrant     string            `json:"space_grant"`
+	RequestedBy    *Author           `json:"requested_by"`
+	RequestedAt    string            `json:"requested_at"`
+	DecidedBy      *Author           `json:"decided_by"`
+	DecidedAt      *string           `json:"decided_at"`
 }
 
 type ApprovalList struct {
@@ -424,7 +425,15 @@ func (s *Service) requestApproval(ctx context.Context, sp access.Space, a Actor,
 				return err
 			}
 		}
+		var notified bool
+		if !found || existing.status != ApprovalApproved {
+			notified, err = notifyApproval(ctx, tx, sp.WorkspaceID, id, "integration")
+			if err != nil {
+				return err
+			}
+		}
 		out, err = approvalView(ctx, tx, sp.WorkspaceID, id)
+		out.AdminsNotified = notified
 		return err
 	})
 	return out, err
@@ -689,6 +698,7 @@ func (s *Service) ApprovalRoutes(mux *http.ServeMux, a *auth.Service) {
 	admin := func(h http.HandlerFunc) http.Handler { return a.RequireAdmin(h) }
 	const base = "/api/workspaces/{workspace}/integration-approvals"
 	mux.Handle("GET "+base, admin(s.handleApprovals))
+	mux.Handle("GET /api/workspaces/{workspace}/approval-count", admin(s.handleApprovalCount))
 	mux.Handle("POST "+base+"/{approval}/approve", admin(s.handleApprove))
 	mux.Handle("POST "+base+"/{approval}/reject", admin(s.handleReject))
 	mux.Handle("POST "+base+"/{approval}/revoke", admin(s.handleRevoke))
