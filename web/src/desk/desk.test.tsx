@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
+import { appPath } from '../apps/route'
 import { t } from '../i18n'
 import { WIDE } from '../media'
 import { type BeforeLeave, navigate, setFocusedPlace, usePath, whenNoGuards } from '../router'
@@ -19,6 +20,7 @@ const guards = vi.hoisted(() => ({
   by: {} as Record<string, BeforeLeave>,
   dialog: false,
   privateTitle: false,
+  reported: {} as Record<string, string>,
   refresh: new Set<() => void>(),
 }))
 
@@ -37,7 +39,10 @@ vi.mock('../shell/SectionPage', async () => {
         }
       }, [])
       useBeforeLeave(guards.by[route.section] ?? guards.ask)
-      usePlaceTitle(route.section === 'conversations' && guards.privateTitle ? 'Private excerpt' : null)
+      usePlaceTitle(
+        guards.reported[route.section] ??
+          (route.section === 'conversations' && guards.privateTitle ? 'Private excerpt' : null),
+      )
       return (
         <div data-testid="page">
           {route.section}
@@ -137,6 +142,7 @@ beforeEach(() => {
   guards.by = {}
   guards.dialog = false
   guards.privateTitle = false
+  guards.reported = {}
   beginSession(1)
   localStorage.clear()
   resetToasts()
@@ -154,6 +160,15 @@ test.each(Object.entries(SECTION_LABEL))('browser title follows the %s section',
   const layout = { v: 1, focus: 'g', root: { group: 'g', active: 'a', tabs: [{ id: 'a', path }] } }
   await mount(layout, path)
   await waitFor(() => expect(document.title).toBe(`${t(label)} · Home · taskto.ai`))
+})
+
+test('browser title names an app once its page reports the loaded name', async () => {
+  const path = appPath(1, 2, 3)
+  const layout = { v: 1, focus: 'g', root: { group: 'g', active: 'a', tabs: [{ id: 'a', path }] } }
+  guards.reported = { apps: 'Expenses' }
+  await mount(layout, path)
+  await waitFor(() => expect(document.title).toBe('Expenses · Home · taskto.ai'))
+  expect(document.title).not.toContain(t(SECTION_LABEL.apps))
 })
 
 test('browser title follows the focused pane', async () => {
