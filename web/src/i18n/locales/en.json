@@ -2211,7 +2211,7 @@
       "backups": {
         "title": "Backups",
         "health": {
-          "none": "No scheduled backup has run on this server. The server's install guide (docs/install.md, Backups) explains how to set them up.",
+          "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <guide>install guide</guide> to set them up.",
           "pending": "The schedule is running, and no backup has finished yet.",
           "ok": "Backups are on time.",
           "failing": "The last backup failed. The schedule tries again at the time below.",
@@ -2234,7 +2234,8 @@
           "ok": "On time",
           "failing": "Failing",
           "late": "Late"
-        }
+        },
+        "retention": "This server only adds backups and cannot delete them. The backup host applies retention when its cleanup job runs. The supplied job keeps snapshots within 90 days of the newest snapshot by default; it has no schedule unless you set one up."
       },
       "updates": {
         "title": "Updates",
@@ -2256,7 +2257,7 @@
           },
           "title": "Update the server now?"
         },
-        "notConfigured": "This server isn't set up to show the updater's status. The install guide (docs/install.md, Automatic updates) says how.",
+        "notConfigured": "This server is not set up to show updater status. Automatic updates can install new versions on a nightly schedule. See the <guide>install guide</guide> to set them up.",
         "noStatus": "The updater hasn't reported yet. It reports after each run, which is every night on the host; until it has run once there is nothing to show.",
         "health": {
           "ok": "Updates are working.",
@@ -2354,6 +2355,11 @@
           "upToDate": "Up to date: nothing newer on this channel.",
           "looked": "Last looked for updates"
         }
+      },
+      "keeps": {
+        "title": "What this server keeps",
+        "updates": "After a successful update, the bundled updater tries to remove older update backups. By default it keeps three on this server, including the one it just made. Failed updates can leave extra backups.",
+        "images": "Old Docker images stay until the host operator removes them. Nightly backups are separate."
       }
     },
     "actions": {
@@ -3661,7 +3667,7 @@
       }
     },
     "status": {
-      "intro": "Whether this server is up to date, its nightly backups, and the CLI worker."
+      "intro": "Whether this server is up to date and how its backups are doing."
     }
   },
   "pwa": {
