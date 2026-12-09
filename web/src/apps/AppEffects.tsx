@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  type AppDefinition,
-  type AppEffect,
-  type AppEffectList,
-  type RecordHistory,
-  api,
-  codeText,
-  errorText,
-} from '../api'
+import { type AppEffect, type AppEffectList, api, codeText, errorText } from '../api'
 import { type Format, has, type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { boardItem, documentItem, Link, routePath } from '../router'
@@ -16,7 +8,7 @@ import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
-import { shown } from './RecordParts'
+import { shownTyped } from './RecordParts'
 import './AppEffects.css'
 
 const POLL_MS = 3000
@@ -29,10 +21,8 @@ export function AppEffects({
   writable,
   reloadKey = 0,
   allowAgentRetry,
-  definition,
 }: {
   workspace: number
-  definition?: AppDefinition
   base: string
   writable: boolean
   reloadKey?: number
@@ -136,8 +126,6 @@ export function AppEffects({
           <EffectItems
             workspace={workspace}
             effects={shown}
-            base={base}
-            definition={definition}
             label={t('apps.effects.list')}
             onRetry={
               writable
@@ -176,11 +164,7 @@ export function EffectItems({
   label,
   onRetry,
   changed,
-  base,
-  definition,
 }: {
-  base?: string
-  definition?: AppDefinition
   workspace?: number
   effects: AppEffect[]
   label: string
@@ -219,7 +203,7 @@ export function EffectItems({
         {effects.map((e) => {
           const what = detail(e, t, f)
           const meta = [
-            e.id > 0 ? actionLabel(definition, e.action) : e.action,
+            e.action,
             e.attempts > 0 ? t('apps.effects.tries', { count: e.attempts }) : '',
             e.next_attempt_at ? t('apps.effects.nextTry', { when: f.dateTime(e.next_attempt_at) }) : '',
           ]
@@ -244,8 +228,7 @@ export function EffectItems({
               detail={
                 <>
                   <span className="ui-effect-line">
-                    <EffectRecord base={base} definition={definition} effect={e} />
-                    {meta && `${e.id > 0 ? ' · ' : ''}${meta}`}
+                    {[e.id > 0 ? recordText(e, t, f) : '', meta].filter(Boolean).join(' · ')}
                   </span>
                   {e.error && (
                     <span
@@ -307,40 +290,9 @@ export function EffectItems({
   )
 }
 
-function actionLabel(definition: AppDefinition | undefined, action: string): string {
-  const groups = [definition?.components ?? [], ...(definition?.screens ?? []).map((screen) => screen.components ?? [])]
-  const labels = new Set<string>()
-  for (const group of groups) {
-    const components = group.filter((value): value is Record<string, unknown> => !!value && typeof value === 'object')
-    for (const component of components) {
-      const event = (component.action as { event?: { name?: unknown } } | undefined)?.event
-      if (event?.name !== action) continue
-      const accessibility = component.accessibility as { label?: unknown } | undefined
-      const child = components.find((item) => item.id === component.child)
-      const label = accessibility?.label ?? child?.text
-      if (typeof label === 'string' && label.trim()) labels.add(label.trim())
-    }
-  }
-  return labels.size === 1 ? [...labels][0] : ''
-}
-
-function EffectRecord({ base, definition, effect }: { base?: string; definition?: AppDefinition; effect: AppEffect }) {
-  const t = useT()
-  const f = useFormat()
-  const record = useLoad(
-    () =>
-      base && definition && effect.record > 0
-        ? api<RecordHistory>(`${base}/records/${effect.record}/history`)
-        : Promise.resolve(null),
-    [base, definition, effect.record],
-  )
-  if (effect.id <= 0) return null
-  const field = definition?.collection.fields[0]
-  const value =
-    field && record.data?.record.deleted_at === null
-      ? shown(record.data.record.data[field.name], field.type, f, t, field)
-      : ''
-  return <>{value || t('apps.records.record', { id: String(effect.record) })}</>
+function recordText(e: AppEffect, t: ReturnType<typeof useT>, f: Format): string {
+  const label = e.record_label ? shownTyped(e.record_label.value, e.record_label.type, f, t) : ''
+  return label || t('apps.records.record', { id: String(e.record) })
 }
 
 const STATUS_TONE: Record<string, BadgeTone> = {

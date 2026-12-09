@@ -872,8 +872,8 @@ test.each(Object.entries(REPLY_LOCALES))(
   },
 )
 
-test('names the saved record and action and explains a document collision and another failure', async () => {
-  fakeFetch({
+test('names the saved record and the stored action and explains a document collision and another failure', async () => {
+  const calls = fakeFetch({
     [`GET ${base}/effects?limit=50`]: {
       body: {
         effects: [
@@ -881,34 +881,52 @@ test('names the saved record and action and explains a document collision and an
             kind: 'create_document',
             status: 'failed',
             attempts: 1,
+            action: 'move',
+            record_label: { type: 'string', value: 'East gate' },
             detail: { path: 'visits/log.md' },
             error: { code: 'app_effect_doc_exists' },
           }),
-          effect(2, { status: 'failed', attempts: 2, error: { code: 'app_effect_target_access' } }),
+          effect(2, {
+            status: 'failed',
+            attempts: 2,
+            action: 'move',
+            error: { code: 'app_effect_target_access' },
+          }),
         ],
         active: 0,
         failed: 2,
       },
     },
-    [`GET ${base}/records/14/history`]: {
-      body: { record: { id: 14, data: { site: 'East gate' }, deleted_at: null }, history: [] },
-    },
   })
-  const definition = {
-    collection: { fields: [{ name: 'site', type: 'string' as const }] },
-    actions: { submit_inspection: { kind: 'insert' } },
-    components: [
-      { id: 'save', component: 'Button', child: 'save-label', action: { event: { name: 'submit_inspection' } } },
-      { id: 'save-label', component: 'Text', text: 'Save inspection' },
-    ],
-  }
-  render(<AppEffects workspace={1} base={base} writable definition={definition} />)
+  render(<AppEffects workspace={1} base={base} writable />)
   expect(await screen.findByText('2 failed')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Follow-up steps' }))
-  expect(screen.getByText(/record is saved even if a follow-up fails/i)).toBeTruthy()
+  expect(screen.getByText(/stays here for 90 days after its last try/i)).toBeTruthy()
   const rows = within(screen.getByRole('list', { name: 'The app’s effects' })).getAllByRole('listitem')
-  await waitFor(() => expect(rows[0].textContent).toContain('East gate'))
-  expect(rows[0].textContent).toContain('Save inspection')
+  expect(rows[0].textContent).toContain('East gate · move')
   expect(rows[0].textContent).toContain('A file already exists where this app wanted to write')
+  expect(rows[1].textContent).toContain('Record 14 · move')
   expect(rows[1].textContent).toContain('can no longer write to the board or space')
+  expect(calls.some((c) => c.path.includes('/history'))).toBe(false)
+})
+
+test('a typed record label is shown in the reader’s format', async () => {
+  fakeFetch({
+    [`GET ${base}/effects?limit=50`]: {
+      body: {
+        effects: [
+          effect(1, { status: 'failed', record_label: { type: 'date', value: '2026-03-04' } }),
+          effect(2, { status: 'failed', record_label: { type: 'number', value: '1234567.5' } }),
+        ],
+        active: 0,
+        failed: 2,
+      },
+    },
+  })
+  render(<AppEffects workspace={1} base={base} writable />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Follow-up steps' }))
+  const rows = within(await screen.findByRole('list', { name: 'The app’s effects' })).getAllByRole('listitem')
+  expect(rows[0].textContent).toContain('Mar 4, 2026')
+  expect(rows[0].textContent).not.toContain('2026-03-04')
+  expect(rows[1].textContent).toContain('1,234,567.5')
 })

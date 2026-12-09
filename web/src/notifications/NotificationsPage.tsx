@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api, errorText } from '../api'
-import { has, type Key, useFormat, useT } from '../i18n'
+import { shownTyped } from '../apps/RecordParts'
+import { type Format, has, type Key, useFormat, useT } from '../i18n'
 import { Link, routePath, useNavigate } from '../router'
 import { Button, ButtonLink } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -13,7 +14,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
-import { INBOX_CHANGED, inboxPath, type NotificationItem, type NotificationList } from './api'
+import { INBOX_CHANGED, inboxPath, type NotificationItem, type NotificationList, notificationPath } from './api'
 import './Inbox.css'
 
 const PAGE = 30
@@ -46,6 +47,11 @@ function When({ at, now }: { at: string; now: number }) {
       </time>
     </Tooltip>
   )
+}
+
+function effectRecord(params: NonNullable<NotificationItem['params']>, f: Format, t: ReturnType<typeof useT>): string {
+  const label = params.record ? shownTyped(params.record, params.record_type ?? 'string', f, t) : ''
+  return label || t('apps.records.record', { id: params.record_id })
 }
 
 function shownParams(
@@ -153,7 +159,11 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
             {items.map((item) => (
               <Row
                 key={item.id}
-                href={routePath({ workspace: item.workspace_id, ...item.target })}
+                href={
+                  item.kind === 'approval_requested'
+                    ? notificationPath(item.id)
+                    : routePath({ workspace: item.workspace_id, ...item.target })
+                }
                 onOpen={() => markRead(item)}
                 leading={<span className="ui-inbox-mark" data-unread={item.read ? undefined : true} />}
                 title={
@@ -164,7 +174,7 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
                     has(`apps.effects.kind.${item.params.effect_kind}`)
                       ? t('notifications.effectFailedDetail', {
                           app: item.params.app,
-                          record: item.params.record || t('apps.records.record', { id: item.params.record_id }),
+                          record: effectRecord(item.params, f, t),
                           step: t(`apps.effects.kind.${item.params.effect_kind}` as Key),
                         })
                       : t(
@@ -181,16 +191,7 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
                       ` — ${item.params.note}`}
                   </span>
                 }
-                detail={
-                  item.kind === 'changed' ? (
-                    <When at={item.created_at} now={now} />
-                  ) : (
-                    <>
-                      {t('notifications.in', { where: t(`shell.sections.${item.target.section}` as Key) })}{' '}
-                      <When at={item.created_at} now={now} />
-                    </>
-                  )
-                }
+                detail={<When at={item.created_at} now={now} />}
               />
             ))}
           </Rows>

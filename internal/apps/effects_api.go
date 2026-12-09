@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -23,6 +24,7 @@ type EffectView struct {
 	Name           string         `json:"name,omitempty"`
 	Action         string         `json:"action"`
 	Record         int64          `json:"record"`
+	RecordLabel    *RecordLabel   `json:"record_label,omitempty"`
 	RecordRevision int64          `json:"record_revision"`
 	Status         string         `json:"status"`
 	Attempts       int            `json:"attempts"`
@@ -282,6 +284,9 @@ func (s *Service) listEffects(ctx context.Context, sp access.Space, a Actor, app
 		if err := s.effectConversation(ctx, a, &out.Effects[i]); err != nil {
 			return EffectList{}, err
 		}
+	}
+	if err := s.effectRecordLabels(ctx, appID, live, out.Effects); err != nil {
+		return EffectList{}, err
 	}
 	if len(out.Effects) > f.Limit {
 		out.Effects, out.More = out.Effects[:f.Limit], true
@@ -683,4 +688,48 @@ func (s *Service) handlePreviewAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Service) effectRecordLabels(ctx context.Context, appID int64, live *Collection, views []EffectView) error {
+	if live == nil || len(live.Fields) == 0 || len(views) == 0 {
+		return nil
+	}
+	seen := map[int64]bool{}
+	args := []any{appID}
+	for _, v := range views {
+		if !seen[v.Record] {
+			seen[v.Record] = true
+			args = append(args, v.Record)
+		}
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(args)-1), ",")
+	rows, err := s.db.QueryContext(ctx, `SELECT id, data FROM app_rows WHERE app_id = ? AND deleted_at IS NULL AND id IN (`+marks+`)`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	labels := map[int64]RecordLabel{}
+	for rows.Next() {
+		var id int64
+		var raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			return err
+		}
+		var data map[string]any
+		if err := json.Unmarshal([]byte(raw), &data); err != nil {
+			return err
+		}
+		if l := firstFieldLabel(*live, data); l.Value != "" {
+			labels[id] = l
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range views {
+		if l, ok := labels[views[i].Record]; ok {
+			views[i].RecordLabel = &l
+		}
+	}
+	return nil
 }

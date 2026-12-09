@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"strconv"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/notifications"
@@ -55,25 +55,36 @@ func (s *Service) EffectNotice(ctx context.Context, c *access.Checker, userID, w
 		if err := json.Unmarshal([]byte(raw), &data); err != nil {
 			return err
 		}
-		var label string
-		if len(a.liveDef.Collection.Fields) > 0 {
-			f := a.liveDef.Collection.Fields[0]
-			switch f.Type {
-			case TypeString, TypeChoice, TypeDate, TypeTime, TypeBarcode:
-				if v, ok := data[f.Name].(string); ok {
-					label = v
-					if f.Type == TypeChoice {
-						label = f.label(v)
-					}
-				}
-			case TypeNumber:
-				if v, ok := data[f.Name].(float64); ok {
-					label = fmt.Sprint(v)
-				}
-			}
-		}
-		out = notifications.EffectNotice{Record: label, RecordID: id, Kind: kind}
+		label := firstFieldLabel(a.liveDef.Collection, data)
+		out = notifications.EffectNotice{Record: label.Value, RecordType: label.Type, RecordID: id, Kind: kind}
 		return nil
 	})
 	return out, err
+}
+
+type RecordLabel struct {
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+
+func firstFieldLabel(col Collection, data map[string]any) RecordLabel {
+	if len(col.Fields) == 0 {
+		return RecordLabel{}
+	}
+	f := col.Fields[0]
+	switch f.Type {
+	case TypeString, TypeTime, TypeBarcode, TypeDate:
+		if v, ok := data[f.Name].(string); ok && v != "" {
+			return RecordLabel{Type: f.Type, Value: v}
+		}
+	case TypeChoice:
+		if v, ok := data[f.Name].(string); ok && v != "" {
+			return RecordLabel{Type: TypeString, Value: f.label(v)}
+		}
+	case TypeNumber:
+		if v, ok := data[f.Name].(float64); ok {
+			return RecordLabel{Type: TypeNumber, Value: strconv.FormatFloat(v, 'f', -1, 64)}
+		}
+	}
+	return RecordLabel{}
 }

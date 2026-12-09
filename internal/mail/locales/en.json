@@ -93,13 +93,17 @@
     "notification_routine_finished": {
       "subject": "A routine finished",
       "title": "A routine finished",
-      "paragraphs": ["Open taskto.ai to see it."],
+      "paragraphs": [
+        "Open taskto.ai to see it."
+      ],
       "action": "Open the notification"
     },
     "notification_routine_failed": {
       "subject": "A routine failed",
       "title": "A routine failed",
-      "paragraphs": ["Open taskto.ai to see it."],
+      "paragraphs": [
+        "Open taskto.ai to see it."
+      ],
       "action": "Open the notification"
     },
     "verify_email": {
@@ -135,6 +139,14 @@
       "paragraphs": [
         "Open taskto.ai to see it.",
         "You get this email because you turned it on in Settings, Notifications. It says only what happened, never what is in it."
+      ],
+      "action": "Open the notification"
+    },
+    "notification_approval_requested": {
+      "subject": "An app is waiting for approval",
+      "title": "An app is waiting for approval",
+      "paragraphs": [
+        "Open taskto.ai to review the request in Workspace admin."
       ],
       "action": "Open the notification"
     }

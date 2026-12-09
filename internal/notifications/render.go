@@ -79,6 +79,26 @@ func (r *reader) item(ctx context.Context, n stored) (Item, error) {
 
 func (r *reader) describe(ctx context.Context, n stored) (params map[string]string, target Target, ok bool, err error) {
 	switch n.kind {
+	case KindApprovalRequested:
+		var table string
+		switch n.ref.ApprovalType {
+		case "integration":
+			table = "app_integration_approvals"
+		case "data_source":
+			table = "app_data_source_approvals"
+		default:
+			return nil, Target{}, false, nil
+		}
+		var exists bool
+		err := r.access.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+table+` a
+			JOIN apps ap ON ap.id = a.app_id JOIN spaces sp ON sp.id = ap.space_id
+			JOIN memberships m ON m.workspace_id = sp.workspace_id AND m.user_id = ? AND m.role = 'admin'
+			JOIN users u ON u.id = m.user_id AND u.disabled_at IS NULL
+			WHERE a.id = ? AND a.status = 'requested' AND sp.workspace_id = ?)`, r.userID, n.ref.Approval, n.workspaceID).Scan(&exists)
+		})
+		return nil, Target{Section: "admin", Item: "integration-approvals"}, exists, err
+
 	case KindDocumentMention:
 		var path sql.NullString
 		var comment sql.NullInt64
@@ -243,6 +263,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			}
 			if detail.RecordID != 0 {
 				params["record"] = detail.Record
+				params["record_type"] = detail.RecordType
 				params["record_id"] = strconv.FormatInt(detail.RecordID, 10)
 				params["effect_kind"] = detail.Kind
 			}
