@@ -206,11 +206,13 @@
       },
       "working": "Working…",
       "conversation": "Open conversation",
-      "open": "Effects",
-      "close": "Hide effects",
+      "open": "Follow-up steps",
+      "close": "Hide follow-up steps",
+      "failedCount": "{count} failed",
+      "waitingCount": "{count} waiting",
       "summary": "{active} waiting, {failed} failed",
       "title": "Effects of actions",
-      "intro": "What this app’s actions set going: cards, documents and places to open. They run in the background as the person who acted, so they carry on when the app is closed. A failed one stays here until you retry it.",
+      "intro": "After a record is saved, this app can run follow-up steps in the background. The record is saved even if a follow-up fails. A failed step stays here until it is retried.",
       "none": "Nothing has been set going yet.",
       "kind": {
         "create_card": "Create a card",
@@ -1662,7 +1664,7 @@
     "app_effect_board_offline": "The board or space this effect targets is archived.",
     "app_effect_invalid": "What this effect would make isn’t accepted (a title or a path, for instance).",
     "app_effect_quota": "A storage quota is used up, so what this effect would make doesn’t fit. Free some space or ask an admin, then retry it.",
-    "app_effect_doc_exists": "A different document is already where this effect writes; it wasn’t overwritten.",
+    "app_effect_doc_exists": "A file already exists where this app wanted to write. Ask the app’s builder to check the destination.",
     "app_effect_no_card": "No card was made for this record to change.",
     "app_effect_card_archived": "The card to change is archived.",
     "app_effect_app_offline": "The app is offline or its space is archived.",
@@ -5005,6 +5007,7 @@
     }
   },
   "notifications": {
+    "effectFailedDetail": "{app}: {step} failed for {record}. The record was saved. Open the app to see the follow-up.",
     "title": "Notifications",
     "bellUnread": "Notifications, {count} unread",
     "intro": "What happened that you may want to see. Push notifications are optional and only a prompt to look here.",

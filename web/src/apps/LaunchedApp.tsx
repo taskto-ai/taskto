@@ -236,6 +236,7 @@ function LaunchedAppInner({
           <AppEffects
             workspace={workspace}
             base={base}
+            definition={data.live?.definition}
             writable={writable}
             reloadKey={actions}
             allowAgentRetry={(force) => consent.ask(true, force)}

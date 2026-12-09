@@ -1681,3 +1681,32 @@ test('a push service that answers is shown at once, with no timer left running',
     vi.useRealTimers()
   }
 })
+
+test('an effect failure names the readable record and step, with a generic fallback', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/notifications': {
+      body: {
+        notifications: [
+          item(2, {
+            kind: 'app_effect_failed',
+            params: { app: 'Inspections', record: 'East gate', record_id: '14', effect_kind: 'create_document' },
+            target: { section: 'apps', item: '3-7' },
+          }),
+          item(1, {
+            kind: 'app_effect_failed',
+            params: { app: 'Inspections' },
+            target: { section: 'apps', item: '3-7' },
+          }),
+        ],
+        more: false,
+        unread: 2,
+      },
+    },
+  })
+  render(<NotificationsPage workspace={1} />)
+  const list = await screen.findByRole('list', { name: 'Notifications' })
+  expect(
+    within(list).getByText(/Inspections: Create a document failed for East gate. The record was saved/),
+  ).toBeTruthy()
+  expect(within(list).getByText(/An action in Inspections didn't finish/)).toBeTruthy()
+})

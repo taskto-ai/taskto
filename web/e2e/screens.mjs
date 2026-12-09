@@ -456,7 +456,8 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: /^Effects/ }).click()
+      await s.page.getByRole('button', { name: /^Follow-up steps/ }).click()
+      await s.page.getByText(/file already exists where this app wanted to write/i).first().waitFor({ timeout: 30000 })
       await s.page.getByRole('list', { name: 'The app’s effects' }).scrollIntoViewIfNeeded()
     },
     ready: (s) => [s.page.getByRole('list', { name: 'The app’s effects' })],

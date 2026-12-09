@@ -177,6 +177,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	}
 	if opts.Notifications != nil {
 		opts.Notifications.WithReminderSource(appsService)
+		opts.Notifications.WithEffectSource(appsService)
 	}
 	appsService.Routes(mux)
 	appsService.ApprovalRoutes(mux, accounts)

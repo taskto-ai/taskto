@@ -49,9 +49,10 @@ func scanStored(row interface{ Scan(...any) error }) (stored, error) {
 }
 
 type reader struct {
-	s      *Service
-	access *access.Checker
-	userID int64
+	s             *Service
+	access        *access.Checker
+	userID        int64
+	effectDetails bool
 }
 
 func (s *Service) readerFor(userID int64) *reader {
@@ -234,7 +235,19 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		if !acc.View || sp.WorkspaceID != n.workspaceID {
 			return nil, Target{}, false, nil
 		}
-		return map[string]string{"app": name}, Target{Section: "apps", Item: strconv.FormatInt(n.ref.Space, 10) + "-" + strconv.FormatInt(n.ref.App, 10)}, true, nil
+		params := map[string]string{"app": name}
+		if n.kind == KindAppEffectFailed && r.effectDetails && r.s.effects != nil {
+			detail, err := r.s.effects.EffectNotice(ctx, r.access, r.userID, n.workspaceID, n.ref)
+			if err != nil {
+				return nil, Target{}, false, err
+			}
+			if detail.RecordID != 0 {
+				params["record"] = detail.Record
+				params["record_id"] = strconv.FormatInt(detail.RecordID, 10)
+				params["effect_kind"] = detail.Kind
+			}
+		}
+		return params, Target{Section: "apps", Item: strconv.FormatInt(n.ref.Space, 10) + "-" + strconv.FormatInt(n.ref.App, 10)}, true, nil
 	}
 	return nil, Target{}, false, nil
 }
