@@ -57,11 +57,11 @@ scenario(
     const space = await privateSpace(context)
     await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Studio' })
 
-    const mine = page.getByRole('region', { name: 'Private' })
+    const mine = page.getByRole('region', { name: 'My files' })
     const studio = page.getByRole('region', { name: 'Studio' })
-    const apps = mine.getByRole('list', { name: 'Private' }).getByRole('listitem')
+    const apps = mine.getByRole('list', { name: 'My files' }).getByRole('listitem')
     await page.goto('/w/1/apps')
-    await mine.getByText('No apps in Private yet').waitFor()
+    await mine.getByText('No apps in My files yet').waitFor()
     for (const group of [mine, studio]) {
       assert.equal(await group.getByRole('link', { name: 'Build an app' }).getAttribute('href'), '/w/1/apps/build')
       assert.equal(

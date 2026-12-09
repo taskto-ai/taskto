@@ -1629,7 +1629,7 @@ test('opening a card brings its tile into view beside the drawer', async () => {
   }
 })
 
-test("a private space's board menu has no New board and no archiving", async () => {
+test("a personal space's board menu has no New board and no archiving", async () => {
   server('write')
   const answered = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>

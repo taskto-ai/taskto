@@ -18,18 +18,19 @@
   "files": {
     "modified": "Modified {date}",
     "library": "Library",
+    "description": "Browse documents and shared spaces.",
     "personal": "Personal",
-    "teamSpaces": "Team spaces",
+    "teamSpaces": "Shared spaces",
     "connectedSources": "Connected sources",
-    "noTeamSpaces": "No team spaces available.",
+    "noTeamSpaces": "No shared spaces available.",
     "noSources": "No connected sources yet. Ask a workspace admin to set one up for a space you can read.",
     "sourceUnavailable": "This source is no longer available.",
     "mine": {
       "title": "My files",
       "chatUploads": "Chat uploads",
       "access": "Attach a file to give that conversation access. Locked files can’t be attached.",
-      "moveHere": "Move to My Files",
-      "none": "You have no private space in this workspace, so there is nowhere to keep your files.",
+      "moveHere": "Move to My files",
+      "none": "You have no personal space in this workspace, so there is nowhere to keep your files.",
       "upload": "Upload",
       "newDocument": "New document",
       "newFolder": "New folder",
@@ -105,7 +106,7 @@
       "off": "The app gallery is not configured. Choose a template above or describe an app to the agent.",
       "unavailable": "The app gallery could not be loaded. Choose a template above or try again later."
     },
-    "intro": "Apps are small tools the agent builds for you, like an expense tracker or a checklist. Describe what you need or start from a template. Try the draft, then publish it. Apps in your private space are yours; move one to a shared space to share it with its members.",
+    "intro": "Apps are small tools the agent builds for you, like an expense tracker or a checklist. Describe what you need or start from a template. Try the draft, then publish it. Apps in your personal space are yours; move one to a shared space to share it with its members.",
     "noSpaces": "You have no spaces in this workspace.",
     "rows_one": "{count} record",
     "rows_other": "{count} records",
@@ -253,9 +254,9 @@
       "list": "The app’s effects",
       "result": {
         "card": "Card {id}: open the boards",
-        "document": "{path}: open the knowledge base",
+        "document": "{path}: open in the Library",
         "board": "Open the boards",
-        "documentRoute": "Open the knowledge base"
+        "documentRoute": "Open in the Library"
       },
       "preview": {
         "title": "Preview only: kept in this preview, not saved",
@@ -441,13 +442,13 @@
       "placeholder": "For example: a tracker for my gym sessions, with the date, the exercise and how it went",
       "changePlaceholder": "For example: add a notes field and a button to mark an item as done",
       "where": "Where should it live?",
-      "wherePrivate": "In my private space",
+      "wherePrivate": "In my personal space",
       "whereShared": "In a shared space",
       "sharedSpace": "Shared space",
       "privateNote": "Only you can see and use it. You can share it later by moving it to a shared space.",
       "sharedNote": "Everyone who can open that space may use it once it is published, and only someone with the publisher role in the app can publish it.",
-      "noSharedSpaces": "You can’t change any shared space, so the app can only go in your private space.",
-      "noSharedSpaceAtAll": "It goes in your private space.",
+      "noSharedSpaces": "You can’t change any shared space, so the app can only go in your personal space.",
+      "noSharedSpaceAtAll": "It goes in your personal space.",
       "inThisConversation": "The agent will build in this conversation.",
       "backToConversation": "Back to the conversation",
       "start": "Start building",
@@ -465,14 +466,14 @@
         "empty": "Nothing to preview yet. Describe the app in Build: the agent’s draft shows here, with sample data."
       },
       "prompt": {
-        "private": "my private space (space id {id})",
+        "private": "my personal space (space id {id})",
         "shared": "the shared space “{space}” (space id {id})",
         "build": "Build me an app: {description}\n\nSave it in {where}, as a draft with a few rows of sample data so I can try it. Don’t publish it: I will try the draft and publish it myself. When it is saved, tell me in plain words what the app can read and change, and anything it needs that I should know about.",
         "edit": "Change my app “{name}” (app id {app}, in space id {space}): {description}\n\nChange its draft only. The published release must keep working as it is until I publish the draft. Tell me what you changed and anything new it needs."
       },
       "audience": {
         "title": "Who can use it",
-        "private": "Only you: it is in your private space.",
+        "private": "Only you: it is in your personal space.",
         "space": "Everyone who can open {space}: its editors can add and change records, and its viewers can only look.",
         "restricted": "Only people who have a role in this app. Its builders set the roles.",
         "person": "{name}: {roles}"
@@ -762,8 +763,8 @@
       },
       "forPrivate": "For personal use",
       "forShared": "For a team",
-      "betterPrivate": "This template is made for your private space; it works in a shared one too.",
-      "betterShared": "This template is made for a team in a shared space; in your private space only you will use it.",
+      "betterPrivate": "This template is made for your personal space; it works in a shared one too.",
+      "betterShared": "This template is made for a team in a shared space; in your personal space only you will use it.",
       "captures": "Can capture: {kinds}",
       "capture": {
         "attachment": "photos",
@@ -1498,9 +1499,9 @@
     "doc_move_kind": "{path} can't change between a Markdown document and an unversioned file.",
     "doc_delete_folder": "{path} is a folder: delete the documents in it instead.",
     "file_too_large": "{path} is too large: the limit is {max} bytes.",
-    "knowledge_full": "This space's knowledge base is full.",
+    "knowledge_full": "This space's Library is full.",
     "quota_workspace": "This workspace has used its storage ({max_mib} MiB). Free some space or ask an admin.",
-    "quota_user": "Your private space has used its storage ({max_mib} MiB). Free some space or ask an admin.",
+    "quota_user": "Your personal space has used its storage ({max_mib} MiB). Free some space or ask an admin.",
     "quota_unavailable": "The storage in use couldn't be measured just now. Try again in a moment.",
     "doc_not_kept": "Only the current version of an unversioned file is kept.",
     "search_query_required": "Type something to search for.",
@@ -2065,7 +2066,7 @@
       "resetNotice": "Send this link to <strong>{name}</strong> ({email}) so they can set a new password. It is shown only now, works once, and expires {when}. Using it signs them out everywhere. Anyone with the link can take over the account, so send it only to them.",
       "resetLinkField": "Password reset link",
       "resetLinkName": "the password reset link",
-      "help": "Removing someone ends their access to the workspace and its shared spaces at their next request. Their private space is kept, closed to everyone. Disabling someone signs them out everywhere and stops their sign-ins, tokens and agents without removing anything: enable them to give it all back; like a reset link, it needs you to administer all of their workspaces. Another admin can change your own role. A reset link lets a member who lost their password set a new one; you can make one for a member whose every workspace you administer.",
+      "help": "Removing someone ends their access to the workspace and its shared spaces at their next request. Their personal space is kept, closed to everyone. Disabling someone signs them out everywhere and stops their sign-ins, tokens and agents without removing anything: enable them to give it all back; like a reset link, it needs you to administer all of their workspaces. Another admin can change your own role. A reset link lets a member who lost their password set a new one; you can make one for a member whose every workspace you administer.",
       "title": "Members",
       "roleOf": "Role of {name}",
       "role": "Role",
@@ -2135,18 +2136,18 @@
     "data": {
       "title": "Export your data",
       "intro": "Download a zip of your own data in this workspace. It is made as it is sent, so large files don't have to fit in memory anywhere.",
-      "documents": "The documents and files of your private space, as they are now (not their older versions).",
+      "documents": "The documents and files of your personal space, as they are now (not their older versions).",
       "boards": "Your personal board's cards, archived ones too, with their comments, as JSON and as Markdown.",
       "conversations": "Your conversations with the agent in this workspace, with their history, as JSON.",
-      "apps": "The records of your private space's apps, as JSON (photos are listed, not included).",
-      "scope": "What goes in is decided by where it is and who owns it as of now. Everything in your private space comes with you, including a document or an app moved there from a shared space, and the records in that app, teammates' too. Your own conversations come with you whole, and can hold text of shared documents the agent read for you.",
+      "apps": "The records of your personal space's apps, as JSON (photos are listed, not included).",
+      "scope": "What goes in is decided by where it is and who owns it as of now. Everything in your personal space comes with you, including a document or an app moved there from a shared space, and the records in that app, teammates' too. Your own conversations come with you whole, and can hold text of shared documents the agent read for you.",
       "never": "Content that stays in a shared space is never in it, even where you can read it, and neither is anyone else's data. A manifest in the zip lists what it holds and anything it had to leave out.",
       "download": "Download my data",
       "limit": "You can export a few times an hour, one at a time. If the download fails, wait a little and try again.",
       "workspace": {
         "title": "Export the workspace",
         "intro": "Download a zip of this workspace's shared spaces: their documents, boards with cards and comments, and apps with their records, and the list of the workspace's members with their names, emails and roles.",
-        "scope": "Only the shared spaces you are a member of are in it, archived ones included and marked, because it never shows you more than the app does. To export another shared space, join it first: its members see that you did. Nobody's private space, no conversation and nothing from other workspaces is ever in it. A manifest in the zip lists what it holds and anything it had to leave out.",
+        "scope": "Only the shared spaces you are a member of are in it, archived ones included and marked, because it never shows you more than the app does. To export another shared space, join it first: its members see that you did. Nobody's personal space, no conversation and nothing from other workspaces is ever in it. A manifest in the zip lists what it holds and anything it had to leave out.",
         "download": "Download the workspace",
         "limit": "It counts toward the same few exports an hour as your own data, one at a time. Each one is recorded in the audit log."
       }
@@ -2217,19 +2218,19 @@
     },
     "storage": {
       "title": "Storage",
-      "intro": "What the spaces of this workspace store: the knowledge base (documents with their history, and files kept out of git) and the photos of apps. The person who runs the server sets the limits.",
+      "intro": "What the spaces of this workspace store: the Library (documents with their history, and files kept without version history) and the photos of apps. The person who runs the server sets the limits.",
       "workspace": "The workspace",
       "usedOf": "{used} of {limit}",
       "total": "Total {used}",
       "usedNoLimit": "{used}, no limit",
-      "userQuota": "Each member's private space may store up to {limit}.",
-      "userNoQuota": "A member's private space has no limit.",
+      "userQuota": "Each member's personal space may store up to {limit}.",
+      "userNoQuota": "A member's personal space has no limit.",
       "spaces": "Spaces",
-      "privateOf": "{name}'s private space",
-      "privateYours": "Your private space",
+      "privateOf": "{name}'s personal space",
+      "privateYours": "Your personal space",
       "breakdown": "Documents {documents} · Files {files} · Photos {photos}",
-      "yoursIntro": "What your private space stores. The documents and photos you add count here.",
-      "noPrivate": "You have no private space in this workspace.",
+      "yoursIntro": "What your personal space stores. The documents and photos you add count here.",
+      "noPrivate": "You have no personal space in this workspace.",
       "workspaceQuota": "All the spaces of this workspace together may store up to {limit}.",
       "full": "Full",
       "nearlyFull": "Nearly full"
@@ -2629,14 +2630,14 @@
       "checkOk": "The saved credentials are readable and the settings look right. The provider wasn't contacted, so the credentials haven't been verified with it.",
       "spaces": "Spaces",
       "spacesNamed": "Spaces of {name}",
-      "spacesHint": "Apps in the spaces you choose may use this account, once you approve them. Another person's private space can't be chosen.",
+      "spacesHint": "Apps in the spaces you choose may use this account, once you approve them. Another person's personal space can't be chosen.",
       "privateSpace": "{name} (private)",
       "archivedSpace": "{name} (archived)",
       "approvalSpace": "{name} (by an app's approval)",
       "approvalSpaceNote": "Allowed by an app's approval: it ends when the approval does, unless you keep it.",
       "keepSpace": "Keep {name} after the approval ends",
-      "otherSpaces_one": "And {count} private space of another member, which you can't see.",
-      "otherSpaces_other": "And {count} private spaces of other members, which you can't see.",
+      "otherSpaces_one": "And {count} personal space of another member, which you can't see.",
+      "otherSpaces_other": "And {count} personal spaces of other members, which you can't see.",
       "removeQuestion": "Remove {name}? Its credentials are deleted with it.",
       "modeConnected": "Connected",
       "checkRemoteOk": "Connected to the mailbox and opened the folder read-only.",
@@ -2895,7 +2896,7 @@
       "withdrawNote": "Stored data for search by meaning is deleted now.",
       "consent": "Turn on search by meaning…",
       "consentFor": "Turn on search by meaning for {name}",
-      "askPrivate": "Send your private space’s Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown are not sent. If an admin changes this service, sending stops until someone agrees again.",
+      "askPrivate": "Send your personal space’s Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown are not sent. If an admin changes this service, sending stops until someone agrees again.",
       "askShared": "Send the {name} space’s Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown are not sent. If an admin changes this service, sending stops until someone agrees again.",
       "yes": "Yes, send them there",
       "onBadge": "On",
@@ -3109,7 +3110,7 @@
         "freed_bytes": "Bytes freed",
         "purge_days": "Days until the purge",
         "sequence": "Catalog sequence",
-        "private_spaces": "Private spaces deleted",
+        "private_spaces": "Personal spaces deleted",
         "conversations": "Conversations deleted",
         "access_grants": "Access tokens deleted",
         "cli_accounts": "CLI accounts removed",
@@ -3193,7 +3194,7 @@
       "title": "Delete your account",
       "intro": "Deleting your account switches it off at once and signs you out everywhere. It is kept for {days} days, and a server operator can cancel the deletion until then; after that it is deleted for good.",
       "removed": "What is deleted:",
-      "removedPrivate": "Your private space in every workspace: documents and files, boards, and apps with their records and photos.",
+      "removedPrivate": "Your personal space in every workspace: documents and files, boards, and apps with their records and photos.",
       "removedConversations": "Your conversations with the agent.",
       "removedLogins": "Your CLI logins, access tokens, sessions, push subscriptions, notification settings, two-factor sign-in and single sign-on identities.",
       "kept": "What you made for others stays: cards, comments, documents and app records in shared spaces, and the audit log. They are shown as “Deleted user”, and your name and email are taken out of their history.",
@@ -3211,7 +3212,7 @@
       "code": "Two-factor code or recovery code",
       "confirm": "Delete my account",
       "deleting": "Deleting…",
-      "summary": "Delete your account and what you own alone: your private space, conversations and logins. What you made for others stays. You can download your data first."
+      "summary": "Delete your account and what you own alone: your personal space, conversations and logins. What you made for others stays. You can download your data first."
     },
     "groups": {
       "workspace": "Workspace",
@@ -3615,12 +3616,12 @@
         "browser": "Agent browser",
         "paired_computers": "Paired computers",
         "browser_chromium": "Chromium for the agent browser",
-        "kb_max_file_size": "Largest knowledge-base file",
-        "kb_large_file_size": "Size where files are kept out of git",
-        "kb_max_repo_size": "Largest knowledge-base repository",
+        "kb_max_file_size": "Largest Library file",
+        "kb_large_file_size": "Size where files are kept without version history",
+        "kb_max_repo_size": "Largest Library repository",
         "kb_max_unversioned_size": "Largest unversioned files per space",
         "storage_quota_workspace": "Storage quota per workspace",
-        "storage_quota_user": "Storage quota per private space",
+        "storage_quota_user": "Storage quota per personal space",
         "account_deletion_days": "Days a deleted account is kept",
         "search_vector_cache": "Search vector cache",
         "dictation_local": "Local dictation model",
@@ -3679,7 +3680,7 @@
         "overNote": "Nothing is removed. What is already over the new value stays, and a write that adds to it is refused. People can still delete, but a deleted document's older versions stay in history.",
         "over": {
           "workspaces": "{count} of {of} workspaces are over the new quota.",
-          "private_spaces": "{count} of {of} private spaces are over the new quota.",
+          "private_spaces": "{count} of {of} personal spaces are over the new quota.",
           "spaces": "{count} of {of} spaces are over the new limit."
         },
         "removeTitle": "Keep records for a shorter time?",
@@ -3888,9 +3889,16 @@
     "shortcuts": "Alt+Shift+arrow keys move the tab. Ctrl+Alt+left or right arrow (⌘+Alt on a Mac) switches pane."
   },
   "shell": {
+    "noWorkspaceCanCreate": "You are signed in as {email}, which isn't in a workspace yet. Create a workspace, ask an admin to invite this address, or sign out and use another account.",
+    "signOut": "Sign out",
+    "areaDescriptions": {
+      "settings": "Your account and preferences in this workspace.",
+      "admin": "Members, shared spaces and features for this workspace.",
+      "server": "Server-wide sign-in, email, limits, updates and backups."
+    },
     "sections": {
       "conversations": "Conversations",
-      "knowledge": "Knowledge base",
+      "knowledge": "Library",
       "boards": "Boards",
       "apps": "Apps",
       "settings": "Settings",
@@ -3899,7 +3907,7 @@
       "admin": "Workspace admin",
       "server": "Server admin"
     },
-    "noWorkspace": "You aren't a member of any workspace. Ask an admin for an invite.",
+    "noWorkspace": "You are signed in as {email}, which isn't in a workspace yet. Ask an admin to invite this address, or sign out and use another account.",
     "logOut": "Sign out",
     "phoneBar": "App bar",
     "openMenu": "Open the menu",
@@ -3938,13 +3946,23 @@
     "close": "Close"
   },
   "knowledge": {
+    "folderDelete": {
+      "menu": "Delete folder…",
+      "title": "Delete folder",
+      "submit": "Delete folder",
+      "loading": "Checking the folder…",
+      "question": "Delete {path} and its {count} files?",
+      "history": "Earlier versions of versioned files stay in history and can be restored individually. They still use storage.",
+      "unversioned": "The bytes of {count} unversioned files may be removed permanently and cannot be restored from history.",
+      "effects": "Published links stop working permanently, pins are removed, and references to these paths no longer lead to these files."
+    },
     "share": {
       "memberRole": "{name} — {role}",
       "title": "Share",
       "copy": "Copy document link",
       "link": "Document link",
       "copyFailed": "Could not copy the link. Select it above and copy it manually.",
-      "private": "This document is in your private space. Only you can open this link.",
+      "private": "This document is in My files. Only you can open this link.",
       "shared": "People with access to this space can open the current document using this link. Editors can make changes; viewers can read it. Copying the link does not grant access.",
       "members": "Space members",
       "manage": "Manage space access",
@@ -3973,7 +3991,7 @@
     "new": "New",
     "upload": "Upload",
     "noSpaces": "You have no spaces in this workspace.",
-    "empty": "No documents in this space yet.",
+    "empty": "Nothing in {space} yet.",
     "documents": "Documents",
     "sizeUnversioned": "{size} · not versioned",
     "notVersioned": "Not versioned: only its current version is kept.",
@@ -4002,7 +4020,7 @@
     "reload": "Reload",
     "spaces": {
       "label": "Space",
-      "private": "Private"
+      "private": "My files"
     },
     "newDoc": {
       "label": "New document",
@@ -4044,7 +4062,7 @@
       "empty": "This document is empty.",
       "download": "Download",
       "backToResults": "Back to the results",
-      "backToFiles": "Back to files",
+      "backToFiles": "Back to My files",
       "separator": "/",
       "publish": "Publish to a link…"
     },
@@ -4138,7 +4156,8 @@
       "noNewline": "No newline at end of file",
       "previousRemoved": "The version before this one was removed from history, so there is nothing to compare it with."
     },
-    "emptyHelp": "Write a new document, or upload a file.",
+    "emptyHelp": "Write a document or upload a file. The agent can use files it has access to.",
+    "emptyHelpPrivate": "Write a document or upload a file to your Library. Your personal uploads are in My files.",
     "pick": "Choose a document to read it.",
     "errors": {
       "spaces": "The spaces couldn't be loaded.",
@@ -4178,22 +4197,22 @@
     },
     "destination": {
       "space": "Destination space",
-      "private": "Private",
-      "team": "Team",
-      "privateScope": "Only you can access files in your private space.",
-      "teamScope": "Members of this team space can access its files."
+      "private": "My files",
+      "team": "Shared spaces",
+      "privateScope": "Only you can access files in My files.",
+      "teamScope": "Members of this shared space can access its files."
     },
     "copy": {
-      "title": "Copy to team space",
-      "noSpaces": "There are no team spaces you can write to.",
-      "space": "Team space",
-      "chooseSpace": "Choose a team space",
-      "confirm": "A copy will be visible in {space}. The original stays in your private space and will not change.",
+      "title": "Copy to shared space",
+      "noSpaces": "There are no shared spaces you can write to.",
+      "space": "Shared space",
+      "chooseSpace": "Choose a shared space",
+      "confirm": "A copy will be visible in {space}. The original stays in My files and will not change.",
       "audience": "Members of this space can read the copy; editors can also change it.",
       "folder": "Folder",
       "root": "Top level",
       "name": "File name",
-      "submit": "Copy to team space",
+      "submit": "Copy to shared space",
       "exists": "{path} already exists. Choose another name or folder."
     },
     "folderMove": {
@@ -4439,6 +4458,10 @@
     "saveBeforeDelete": "Save or discard your changes before deleting."
   },
   "conversations": {
+    "askAgent": "Ask the agent",
+    "agentSetup": "If the agent is not available yet, ask a workspace admin to set it up.",
+    "intro": "Ask for help with your Library, boards or apps. The agent works with the access you have.",
+    "newConversation": "New conversation",
     "pane": {
       "collapse": "Hide the conversations list",
       "expand": "Show the conversations list",
@@ -4582,7 +4605,7 @@
         "agent_private": "This file is private, so agents can’t change it.",
         "save_failed": "The change could not be saved. It is still in the working folder and may be tried again.",
         "quota_workspace": "This workspace has used its storage.",
-        "quota_user": "Your private space has used its storage.",
+        "quota_user": "Your personal space has used its storage.",
         "quota_unavailable": "The storage in use couldn’t be measured just now.",
         "doc_conflict": "The same file was changed twice at once.",
         "doc_changed": "The file changed meanwhile.",
@@ -4680,12 +4703,12 @@
     "attach": {
       "label": "Attach files",
       "fromDevice": "Upload from device",
-      "fromFiles": "Attach from My Files",
+      "fromFiles": "Attach from My files",
       "searchFiles": "Find a file by name",
       "noFiles": "No files available to attach",
       "ownerOnly": "Only the conversation's owner can attach files.",
       "shared": "Files can't be attached to a conversation that other people can read.",
-      "unavailable": "Your private space can't be reached, so files can't be attached. Reload and try again.",
+      "unavailable": "My files can't be reached, so files can't be attached. Reload and try again.",
       "tooMany": "A message takes at most {max} files.",
       "nameTaken": "{name} can't be saved: too many files with that name today.",
       "listLabel": "Files to attach",
@@ -4853,13 +4876,19 @@
     }
   },
   "home": {
+    "startDismiss": "Got it",
+    "welcomeIntro": "Home brings together your workspace and widgets from your apps.",
+    "startTitle": "Start with your Library",
+    "startHelp": "Library holds My files and the Shared spaces you can access. Boards keep track of tasks, and Apps are tools for your work.",
+    "startAgent": "Conversations let you ask the agent for help. A workspace admin sets up the agent before you can use it.",
+    "startAction": "Open Library",
     "startChat": "Start a conversation",
     "builtIns": "Add to Home",
     "shortcuts": "Workspace shortcuts",
     "recentChats": "Recent conversations",
     "builtInHelp": {
       "conversations": "Pick up where you left off.",
-      "knowledge": "Open your workspace’s knowledge base.",
+      "knowledge": "Open your workspace’s Library.",
       "boards": "Go straight to your task boards."
     },
     "widgets": "Widgets",
@@ -5634,7 +5663,7 @@
     "actions": {
       "goHome": "Home",
       "goConversations": "Conversations",
-      "goKnowledge": "Knowledge base",
+      "goKnowledge": "Library",
       "goBoards": "Boards",
       "goApps": "Apps",
       "goInbox": "Inbox",
@@ -5654,7 +5683,7 @@
     "keywords": {
       "goHome": "home start",
       "goConversations": "conversations chat",
-      "goKnowledge": "knowledge documents files",
+      "goKnowledge": "library knowledge base documents files shared spaces",
       "goBoards": "boards cards",
       "goApps": "apps",
       "goInbox": "inbox notifications",

@@ -184,7 +184,7 @@ const CAPTURE_APP = {
   actions: { add: { kind: 'insert' } },
 }
 
-export const PHASES = ['first-run', 'empty', 'seeded', 'signed-out']
+export const PHASES = ['first-run', 'empty', 'member', 'member-pt', 'seeded', 'signed-out']
 
 const heading = (s, name) => s.page.getByRole('heading', { name, exact: true })
 const column = (s, name) => s.page.getByRole('heading', { name: new RegExp(`^${name} \\d+$`) })
@@ -249,6 +249,18 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Home'), text(s, 'Nothing on your Home yet')],
   },
   {
+    name: 'member-first-home',
+    phase: 'member',
+    show: (s) => s.go(s.path('home')),
+    ready: (s) => [heading(s, 'Home'), text(s, 'Start with your Library')],
+  },
+  {
+    name: 'member-first-home-pt',
+    phase: 'member-pt',
+    show: (s) => s.go(s.path('home')),
+    ready: (s) => [heading(s, 'Início'), text(s, 'Comece pela Biblioteca')],
+  },
+  {
     name: 'empty-conversations',
     phase: 'empty',
     show: (s) => s.go(s.path('conversations')),
@@ -258,7 +270,7 @@ export const SCREENS = [
     name: 'empty-knowledge',
     phase: 'empty',
     show: (s) => s.go(s.path('knowledge')),
-    ready: (s) => [heading(s, 'Knowledge base'), text(s, 'No documents in this space yet.')],
+    ready: (s) => [heading(s, 'Library'), text(s, 'Nothing in Library yet.')],
   },
   {
     name: 'empty-boards',
@@ -310,10 +322,38 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Plan the launch week'), text(s, 'Add a card to my board')],
   },
   {
+    name: 'library-sidebar',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('files'))
+      const menu = s.page.getByRole('button', { name: 'Open the menu' })
+      if (await menu.isVisible()) await menu.click()
+    },
+    ready: (s) => [s.page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Library' })],
+  },
+  {
+    name: 'library',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('knowledge')),
+    ready: (s) => [heading(s, 'Library'), text(s, 'welcome.md', true)],
+  },
+  {
+    name: 'my-files',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('files')),
+    ready: (s) => [heading(s, 'My files')],
+  },
+  {
+    name: 'shared-space',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('knowledge', `${s.ids.team}`)),
+    ready: (s) => [heading(s, 'Product team')],
+  },
+  {
     name: 'knowledge',
     phase: 'seeded',
     show: (s) => s.go(s.path('knowledge')),
-    ready: (s) => [heading(s, 'Knowledge base'), text(s, 'welcome.md', true)],
+    ready: (s) => [heading(s, 'Library'), text(s, 'welcome.md', true)],
   },
   {
     name: 'knowledge-document',
@@ -1279,8 +1319,8 @@ async function main() {
     cleanup.add(() => browser.close())
 
     const contexts = new Map()
-    const contextFor = async ({ size, theme, dir: name }, cookies) => {
-      const key = `${name}:${cookies ? 'in' : 'out'}`
+    const contextFor = async ({ size, theme, dir: name, screen }, cookies) => {
+      const key = `${name}:${screen.phase.startsWith('member') ? screen.phase : cookies ? 'in' : 'out'}`
       if (!contexts.has(key)) {
         const context = await browser.newContext({
           baseURL: server.base,
@@ -1368,6 +1408,24 @@ async function main() {
     const session = client.cookies()
 
     await runPhase('empty', session, {}, workspace)
+    if (plan.some((c) => c.screen.phase.startsWith('member'))) {
+      const invite = await api('POST', `/api/workspaces/${workspace}/invites`, {
+        email: 'fresh@example.com',
+        role: 'member',
+      })
+      hide(invite.token)
+      const member = createClient(server.base)
+      await member.call('POST', '/api/invites/accept', {
+        token: invite.token,
+        name: 'Fresh Member',
+        password: colleague.password,
+      })
+      await runPhase('member', member.cookies(), {}, workspace)
+      if (plan.some((c) => c.screen.phase === 'member-pt')) {
+        await member.call('PATCH', '/api/me', { locale: 'pt-BR' })
+        await runPhase('member-pt', member.cookies(), {}, workspace)
+      }
+    }
     const needsSeed = plan.some((c) => c.screen.phase === 'seeded')
     if (needsSeed) {
       say('seeding the sample data')
