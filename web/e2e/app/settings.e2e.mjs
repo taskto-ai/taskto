@@ -321,7 +321,7 @@ for (const [width, dir] of [
       await panel.getByRole('button', { name: 'Add a provider' }).click()
       await panel.getByLabel('Short name').fill('okta')
       await panel.getByLabel('Name people see').fill('Okta')
-      await panel.getByLabel('Issuer address').fill('https://login.example.org')
+      await panel.getByLabel("Provider's address").fill('https://login.example.org')
       await panel.getByLabel('Client ID').fill('client-1')
       await panel.getByLabel('Client secret').fill('e2e-secret-value')
       await panel.getByLabel('Your password').fill(owner.password)
