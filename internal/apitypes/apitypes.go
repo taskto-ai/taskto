@@ -70,6 +70,7 @@ func Roots() []Root {
 		root[knowledge.Result]("DocResult"),
 		root[knowledge.DocReply]("Doc"),
 		root[knowledge.RecentDocumentList]("RecentDocumentList"),
+		root[knowledge.DeletedDocumentList]("DeletedDocumentList"),
 		root[knowledge.Removed]("RemovedVersions"),
 		root[knowledge.RemovalPreview]("RemovalPreview"),
 		root[doccomments.List]("DocumentCommentList"),
@@ -86,7 +87,9 @@ func Roots() []Root {
 
 		root[conversations.Conversation]("Conversation"),
 		root[conversations.ConversationListItem]("ConversationListItem"),
+		root[conversations.RecentConversations]("RecentConversations"),
 		root[conversations.Members]("ConversationMembers"),
+		root[conversations.ShareAvailability]("ConversationShareAvailability"),
 		root[conversations.Member]("ConversationMember"),
 		root[conversations.ConversationOrigin]("ConversationOrigin"),
 		root[conversations.SendReply]("SendReply"),
@@ -117,6 +120,7 @@ func Roots() []Root {
 		root[apps.IntegrationStatus]("AppIntegrationStatus"),
 		root[apps.IntegrationApproval]("AppIntegrationApproval"),
 		root[apps.ApprovalList]("AppIntegrationApprovalList"),
+		root[apps.ApprovalCount]("ApprovalCount"),
 		root[apps.DataSourceStatus]("AppDataSourceStatus"),
 		root[apps.DataSourceApproval]("AppDataSourceApproval"),
 		root[apps.DataSourceApprovalList]("AppDataSourceApprovalList"),
@@ -150,6 +154,7 @@ func Roots() []Root {
 		root[integrations.FileItem]("FileItem"),
 		root[integrations.SpaceIntegration]("SpaceIntegration"),
 		root[integrations.Registry]("IntegrationRegistry"),
+		root[integrations.PaymentLinkOutcomes]("PaymentLinkOutcomes"),
 		root[integrations.ConnectStart]("IntegrationConnectStart"),
 		root[integrations.CheckResult]("IntegrationCheck"),
 

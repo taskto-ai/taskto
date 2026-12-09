@@ -62,6 +62,7 @@ export type AppAgentConsent = {
 }
 
 export type AppDataSourceApproval = {
+  admins_notified?: boolean
   id: number
   app_id: number
   app_name: string
@@ -140,6 +141,7 @@ export type AppGalleryList = {
 }
 
 export type AppIntegrationApproval = {
+  admins_notified?: boolean
   id: number
   app_id: number
   app_name: string
@@ -225,6 +227,10 @@ export type AppTemplate = {
   captures: string[]
   roles?: AppsTemplateRoles
   widgets: string[]
+}
+
+export type ApprovalCount = {
+  count: number
 }
 
 export type AppsAction = {
@@ -893,6 +899,10 @@ export type ConversationOrigin = {
   routine_id?: number
 }
 
+export type ConversationShareAvailability = {
+  private_attachments: boolean
+}
+
 export type ConversationsCallUsage = {
   input_tokens: number
   cache_read_tokens: number
@@ -918,6 +928,11 @@ export type CopyRequest = {
   source_space: number
   source_path: string
   destination_path: string
+}
+
+export type DeletedDocumentList = {
+  documents: KnowledgeDeletedDocument[] | null
+  next?: string
 }
 
 export type DeletionReply = {
@@ -1084,6 +1099,7 @@ export type HomeItem = {
 }
 
 export type HomeView = {
+  built_ins: string[]
   widgets: HomeItem[]
   pins: HomeItem[]
   hidden: HomeItem[]
@@ -1145,6 +1161,35 @@ export type IntegrationRegistry = {
   managed_sign_in: boolean
 }
 
+export type IntegrationsPaymentLinkAttempt = {
+  reference: string
+  kind: string
+  object_id: string
+  object_verified: boolean
+  account_id: string
+  mode: string
+  first_sent_at: string
+}
+
+export type IntegrationsPaymentLinkOutcome = {
+  effect_id: number
+  app_id: number
+  app_name: string
+  space_id: number
+  record_id: number
+  amount: string
+  currency: string
+  since: string
+  waiting: boolean
+  can_confirm: boolean
+  object_id: string
+  code?: string
+  params?: Record<string, string | number>
+  attempt_seq: number
+  attempt_sends: number
+  attempts: IntegrationsPaymentLinkAttempt[]
+}
+
 export type IntegrationsProviderInfo = {
   id: string
   kinds: string[]
@@ -1180,6 +1225,19 @@ export type InviteCreated = {
   expires_at: string
   token: string
   email_sent?: boolean
+}
+
+export type KnowledgeDeletedDocument = {
+  path: string
+  commit: string
+  deleted_at: string
+  author: KnowledgePerson
+  restorable: boolean
+}
+
+export type KnowledgePerson = {
+  name: string
+  email: string
 }
 
 export type KnowledgeRecentDocument = {
@@ -1286,6 +1344,10 @@ export type OfflineApp = {
   modifiable: number[]
 }
 
+export type PaymentLinkOutcomes = {
+  payment_links: IntegrationsPaymentLinkOutcome[]
+}
+
 export type PendingDeletion = {
   user: AuthUser
   requested_at: string
@@ -1379,6 +1441,10 @@ export type PublishRequest = {
   title: string
   access: string
   password?: string
+}
+
+export type RecentConversations = {
+  conversations: Conversation[]
 }
 
 export type RecentDocumentList = {
@@ -1905,6 +1971,7 @@ export type Workspace = {
 
 export type WorkspacePublications = {
   public_links: string
+  available: boolean
   public_form_daily_cap: number
   publications: PublishPublication[]
 }

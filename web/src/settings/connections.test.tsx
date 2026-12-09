@@ -515,7 +515,7 @@ test('a status failure that answers after another login of the same person began
   await act(async () => held[0]({ status: 503, body: { error: 'down' } }))
   await waitFor(() => expect(held).toHaveLength(2))
   expect(within(row).queryByRole('button', { name: 'Check again' })).toBeNull()
-  expect(within(row).queryByText(/down/)).toBeNull()
+  expect(within(row).queryByText(/the service is unavailable/)).toBeNull()
   await act(async () => held[1]({ body: status({ state: 'connected', account: 'second@example.com' }) }))
   expect(await within(row).findByText(/second@example.com/)).toBeTruthy()
 })
@@ -923,12 +923,12 @@ test('a status failure discarded because the login changed clears the error and 
   await act(async () => held[0]({ status: 503, body: { error: 'down' } }))
   fireEvent.click(await within(row).findByRole('button', { name: 'Check again' }))
   await waitFor(() => expect(held).toHaveLength(2))
-  expect(within(row).getByText(/down/)).toBeTruthy()
+  expect(within(row).getByText(/the service is unavailable/)).toBeTruthy()
   rememberLogin(1, 'login-b', Date.now() + 1000)
   await act(async () => held[1]({ body: status({ managed_available: true, custom_available: false }) }))
   await waitFor(() => expect(held).toHaveLength(3))
   expect(within(row).queryByRole('button', { name: 'Check again' })).toBeNull()
-  expect(within(row).queryByText(/down/)).toBeNull()
+  expect(within(row).queryByText(/the service is unavailable/)).toBeNull()
 })
 
 test('a consent address with a user name or a password alone is refused, and a plain https one is kept', () => {

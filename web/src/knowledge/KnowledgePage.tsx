@@ -26,6 +26,7 @@ import { Deleted } from './Delete'
 import { DocList, type Reveal } from './DocList'
 import { DocView } from './DocView'
 import { useDocs, useLatest } from './docs'
+import { FolderMove } from './FolderMove'
 import { focusLost } from './focus'
 import { type Guard, GuardContext, useGuard } from './guard'
 import { LoadingStatus } from './loading'
@@ -63,6 +64,7 @@ export function KnowledgePage({
   const showResults = !!query && (!open || resultsInFront)
   const [adding, setAdding] = useState<'new' | 'upload' | null>(null)
   const [deleted, setDeleted] = useState<{ base: string; path: string; versioned: boolean } | null>(null)
+  const [folderAction, setFolderAction] = useState<{ path: string; mode: 'rename' | 'move' } | null>(null)
   const [editing, setEditing] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const canWrite = space?.access === 'write'
@@ -309,6 +311,11 @@ export function KnowledgePage({
               <DocList
                 key={base ?? ''}
                 marks={marks}
+                onFolderAction={
+                  canWrite && !space?.archived_at
+                    ? (path, mode) => ask(() => setFolderAction({ path, mode }))
+                    : undefined
+                }
                 docs={docs.data}
                 loading={loadingList}
                 current={open?.path}
@@ -428,6 +435,22 @@ export function KnowledgePage({
                 )}
               </Page>
             </div>
+            {base && folderAction && docs.data && (
+              <FolderMove
+                base={base}
+                path={folderAction.path}
+                mode={folderAction.mode}
+                docs={docs.data}
+                onCancel={() => setFolderAction(null)}
+                onReload={docs.reload}
+                onMoved={(to) => {
+                  const from = folderAction.path
+                  setFolderAction(null)
+                  docs.reload()
+                  if (open?.path.startsWith(`${from}/`)) show(`${to}${open.path.slice(from.length)}`)
+                }}
+              />
+            )}
             {base && adding === 'new' && (
               <NewDoc
                 base={base}

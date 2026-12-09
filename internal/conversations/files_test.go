@@ -205,3 +205,27 @@ func TestWithNoFileCheckNothingIsAttached(t *testing.T) {
 		t.Fatalf("the send = %d %s, want 400 conversation_file_invalid", res.code, res.body)
 	}
 }
+
+func TestShareAvailabilityIsOwnerOnly(t *testing.T) {
+	f, owner := newFilesEnv(t)
+	reader := f.invite(owner, f.ws, "reader@example.com")
+	current := owner.create(f.ws, nil)
+	endpoint := path(f.ws, fmt.Sprintf("/%d/share-availability", current.ID))
+	get := func() ShareAvailability {
+		return decode[ShareAvailability](t, owner.expect(http.StatusOK, http.MethodGet, endpoint, nil))
+	}
+	if get().PrivateAttachments {
+		t.Fatal("empty conversation blocked")
+	}
+	agentID := current.agentIDForTest(t, f.env)
+	f.rt.mu.Lock()
+	f.rt.rawEntries = map[int64][]json.RawMessage{agentID: {json.RawMessage(`{"id":1,"kind":"taskto.input","data":{"v":1,"author":1,"files":[{"space":7,"path":"attachments/d/mine.md"}]}}`)}}
+	f.rt.mu.Unlock()
+	if !get().PrivateAttachments {
+		t.Fatal("attached file not reported")
+	}
+	if _, err := f.db.Exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'viewer', ?)`, current.ID, reader.id, owner.id); err != nil {
+		t.Fatal(err)
+	}
+	reader.expectCode(http.StatusForbidden, "conversation_read_only", http.MethodGet, endpoint, nil)
+}
