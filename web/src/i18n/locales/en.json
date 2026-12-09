@@ -1930,7 +1930,7 @@
       },
       "publicLinks": {
         "title": "Public links",
-        "help": "People who can write in a space can publish documents and app forms for others to open without an account. Publishing needs the server’s public address.",
+        "help": "People who can edit a space can publish documents and app forms. Visitors can open public and password-protected links without signing in. Publishing needs the server’s public address.",
         "label": "Allow public links",
         "formCap": "Public form submissions per day",
         "formCapHint": "A public form is an app screen anyone with its link can fill in. Each form stops accepting submissions after this many in 24 hours, a whole number from {min} to {max}.",
@@ -1939,7 +1939,7 @@
         "addressLink": "Set the public address in Server admin.",
         "askOperator": "Ask the server’s operator to set it.",
         "offQuestion": "Turn off public links?",
-        "offHelp": "Published pages and forms will stop opening. They are not withdrawn; turning public links back on makes them available again unless they were withdrawn.",
+        "offHelp": "Public and password-protected links to published pages and forms will stop opening. Workspace members can still use workspace links. When you turn public links back on, links that are still published can open again.",
         "off": "Turn off public links"
       },
       "computers": {

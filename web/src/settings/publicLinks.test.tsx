@@ -291,7 +291,7 @@ test('address guidance follows availability and the operator role', async () => 
   )
 })
 
-test('turning off asks first and explains that links can return', async () => {
+test('turning off explains which links stop opening and when they can return', async () => {
   const calls = fakeFetch({
     [`GET ${LIST}`]: { body: { public_links: 'on', available: true, publications: [] } },
     'PATCH /api/workspaces/1': { body: {} },
@@ -301,7 +301,9 @@ test('turning off asks first and explains that links can return', async () => {
   expect(screen.queryByText(/The server has no public address/)).toBeNull()
   fireEvent.click(toggle)
   let dialog = await screen.findByRole('alertdialog')
-  expect(within(dialog).getByText(/They are not withdrawn/)).toBeTruthy()
+  expect(within(dialog).getByText(/Public and password-protected links .* will stop opening/)).toBeTruthy()
+  expect(within(dialog).getByText(/Workspace members can still use workspace links/)).toBeTruthy()
+  expect(within(dialog).getByText(/links that are still published can open again/)).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
   fireEvent.click(toggle)

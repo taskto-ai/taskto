@@ -1943,7 +1943,7 @@
       },
       "publicLinks": {
         "title": "Links públicos",
-        "help": "Quem pode escrever em um espaço pode publicar documentos e formulários de apps para outras pessoas abrirem sem conta. Para publicar, o servidor precisa de um endereço público.",
+        "help": "Quem pode editar um espaço pode publicar documentos e formulários de apps. Visitantes podem abrir links públicos e protegidos por senha sem entrar na conta. Para publicar, o servidor precisa de um endereço público.",
         "label": "Permitir links públicos",
         "formCap": "Envios por dia em formulários públicos",
         "formCapHint": "Um formulário público é uma tela de app que qualquer pessoa com o link pode preencher. Cada formulário deixa de receber envios após essa quantidade em 24 horas, um número inteiro de {min} a {max}.",
@@ -1952,7 +1952,7 @@
         "addressLink": "Definir o endereço público na administração do servidor.",
         "askOperator": "Peça a quem administra o servidor para configurá-lo.",
         "offQuestion": "Desativar links públicos?",
-        "offHelp": "As páginas e os formulários publicados deixarão de abrir. Eles não serão retirados: ao reativar os links públicos, voltarão a ficar disponíveis, a menos que tenham sido retirados.",
+        "offHelp": "Links públicos e protegidos por senha para páginas e formulários publicados deixarão de abrir. Membros do workspace ainda podem usar os links do workspace. Ao reativar os links públicos, os que continuarem publicados poderão ser abertos novamente.",
         "off": "Desativar links públicos"
       },
       "computers": {
