@@ -2789,7 +2789,7 @@
     },
     "audit": {
       "title": "Audit log",
-      "help": "Security and admin actions in this workspace: who did what, when and from which address. Names are shown for current members; someone who has left appears by number. Sign-ins and password events belong to each person, not to a workspace, so they are not listed here. Events are kept for the time the server's operator sets (365 days by default).",
+      "help": "Security and admin actions in this workspace: who did what, when and from which address. Names are shown for current members; someone who has left appears by number. Personal sign-ins and password changes are not listed here. Password reset links created by an administrator are included. Events are kept for the time the server's operator sets (365 days by default).",
       "refresh": "Refresh",
       "more": "Show older events",
       "empty": "Nothing has been recorded yet.",
