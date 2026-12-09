@@ -144,7 +144,10 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
   }
   const clis = [...new Set(available.map((a) => a.cli))].filter((cli): cli is SharedCliName => cli !== 'opencode')
   return (
-    <Section title={t('settings.switching.title')} help={t('settings.switching.intro')}>
+    <Section title={t('settings.switching.title')}>
+      <p className="settings-muted">{t('settings.switching.intro')}</p>
+      <p className="settings-muted">{t('settings.switching.behaviour')}</p>
+      <p className="settings-muted">{t('settings.switching.fallback')}</p>
       <Panel padded className="settings-panel-body">
         <Switch
           label={t('settings.switching.toggle')}
@@ -152,29 +155,31 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
           disabled={action.busy}
           onChange={(e) => save({ enabled: e.target.checked })}
         />
-        <Notice tone="warning">
-          {t('settings.switching.warning')}
-          {clis.length > 0 && (
-            <ul className="settings-terms" aria-label={t('settings.switching.termsLabel')}>
-              {clis.map((cli) => (
-                <li key={cli}>
-                  <a href={CLI_TERMS[cli]} target="_blank" rel="noopener noreferrer">
-                    {t('settings.actions.termsOf', { name: CLI_PRODUCTS[cli] })}
-                  </a>
-                  {available.some((a) => a.cli === cli && a.kind === 'shared') &&
-                    SHARED_TERMS[cli].map((term) => (
-                      <span key={term.href}>
-                        {' · '}
-                        <a href={term.href} target="_blank" rel="noopener noreferrer">
-                          {t(term.label)}
-                        </a>
-                      </span>
-                    ))}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Notice>
+        {enabled && (
+          <Notice tone="warning">
+            {t('settings.switching.warning')}
+            {clis.length > 0 && (
+              <ul className="settings-terms" aria-label={t('settings.switching.termsLabel')}>
+                {clis.map((cli) => (
+                  <li key={cli}>
+                    <a href={CLI_TERMS[cli]} target="_blank" rel="noopener noreferrer">
+                      {t('settings.actions.termsOf', { name: CLI_PRODUCTS[cli] })}
+                    </a>
+                    {available.some((a) => a.cli === cli && a.kind === 'shared') &&
+                      SHARED_TERMS[cli].map((term) => (
+                        <span key={term.href}>
+                          {' · '}
+                          <a href={term.href} target="_blank" rel="noopener noreferrer">
+                            {t(term.label)}
+                          </a>
+                        </span>
+                      ))}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Notice>
+        )}
       </Panel>
       <Alert error={action.error} />
       {providers.error && (
@@ -186,7 +191,9 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
         </Notice>
       )}
       {queue.length === 0 ? (
-        <p className="settings-muted">{t('settings.switching.empty')}</p>
+        <p className="settings-muted">
+          {t(rest.length > 0 ? 'settings.switching.emptyAvailable' : 'settings.switching.empty')}
+        </p>
       ) : (
         <Panel>
           <ol className="settings-queue" aria-label={t('settings.switching.queue')}>

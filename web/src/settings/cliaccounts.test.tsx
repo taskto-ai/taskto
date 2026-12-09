@@ -433,25 +433,28 @@ test("a workspace's shared accounts: terms for API keys, the member's mode, and 
   })
   render(<CliAccountsTab workspace={1} scope="workspace" />)
   const panel = await screen.findByRole('region', { name: "This workspace's shared CLI accounts" })
-  expect(within(panel).getByText(/never a subscription login/)).toBeTruthy()
+  expect(within(panel).getByText(/not a shared subscription login/)).toBeTruthy()
   expect(within(panel).getByRole('link', { name: "OpenAI's Services Agreement" }).getAttribute('href')).toBe(
     'https://openai.com/policies/services-agreement/',
   )
   expect(within(panel).getByRole('link', { name: "Anthropic's Commercial Terms" })).toBeTruthy()
-  expect(await within(panel).findByText(/use your own account when one is connected/)).toBeTruthy()
+  expect(within(panel).queryByText(/use your own account when one is connected/)).toBeNull()
+  expect(
+    await within(panel).findByRole('option', { name: /Use the default \(Personal account if connected/ }),
+  ).toBeTruthy()
 
   const row = within(panel).getByText('Codex · Company key').closest('li') as HTMLElement
   fireEvent.click(within(row).getByRole('button', { name: 'Test Codex · Company key' }))
-  expect(await within(row).findByText('The provider accepted the key.')).toBeTruthy()
+  expect(await within(row).findByText(/The provider accepted the key for its model list/)).toBeTruthy()
 
   fireEvent.click(within(panel).getByRole('button', { name: 'Add a shared account' }))
   const form = screen.getByRole('dialog', { name: 'New shared account' })
   expect(
-    within(within(form).getByLabelText('CLI'))
+    within(within(form).getByLabelText('Which agent'))
       .getAllByRole('option')
       .map((o) => o.textContent),
   ).toEqual(['Claude Code', 'Codex', 'Grok Build'])
-  fireEvent.change(within(form).getByLabelText('CLI'), { target: { value: 'claude' } })
+  fireEvent.change(within(form).getByLabelText('Which agent'), { target: { value: 'claude' } })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Anthropic key' } })
   fireEvent.change(within(form).getByLabelText('API key'), { target: { value: 'fake-key-for-the-test' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Add' }))
@@ -529,9 +532,7 @@ test('automatic switching: off until turned on, with the warning and terms; the 
     name: 'Switch automatically when an account stops',
   })) as HTMLInputElement
   expect(toggle.checked).toBe(false)
-  expect(within(panel).getByText(/may break its terms/)).toBeTruthy()
-  expect(within(panel).getByRole('link', { name: "Claude Code's terms" })).toBeTruthy()
-  expect(within(panel).getByRole('link', { name: "OpenAI's Services Agreement" })).toBeTruthy()
+  expect(within(panel).queryByText(/may break its terms/)).toBeNull()
   expect(within(panel).getByText(/At its limit until/)).toBeTruthy()
   expect(within(panel).getByRole('option', { name: 'Claude Code (account 3)' })).toBeTruthy()
 
@@ -548,6 +549,18 @@ test('automatic switching: off until turned on, with the warning and terms; the 
   expect(calls.filter((c) => c.method === 'PUT')[2].body).toEqual({
     queue: [{ account: 'claude' }, { shared: 4 }, { account: 'claude-2' }],
   })
+})
+
+test('switching explains the empty list and shows terms when enabled', async () => {
+  fakeCli({
+    'GET /api/me/cli-accounts': list(account('claude', 'Claude Code', { state: 'connected' })),
+    'GET /api/me/cli-switching': { body: { enabled: true, queue: [], available: [] } },
+  })
+  render(<CliAccountsTab />)
+  const panel = await screen.findByRole('region', { name: 'Automatic switching' })
+  expect(await within(panel).findByText(/Connect an account or add an AI service/)).toBeTruthy()
+  expect(within(panel).getByText(/may break its terms/)).toBeTruthy()
+  expect(within(panel).queryByLabelText('Add to the queue')).toBeNull()
 })
 
 test('automatic switching: a model of the workspace can end the queue, and a CLI provider is never offered', async () => {
