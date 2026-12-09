@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ApiError,
   api,
+  type DataSourceApprovalList,
   errorText,
   type Integration,
   type IntegrationApproval,
@@ -40,6 +41,24 @@ type Queue = 'integrations' | 'sources'
 export function ApprovalsTab({ workspace }: { workspace: number }) {
   const t = useT()
   const [queue, setQueue] = useState<Queue>('integrations')
+  const chosenQueue = useRef(false)
+  useEffect(() => {
+    chosenQueue.current = false
+    setQueue('integrations')
+    let current = true
+    Promise.all([
+      api<IntegrationApprovalList>(`${ws(workspace)}/integration-approvals?status=requested`),
+      api<DataSourceApprovalList>(`${ws(workspace)}/data-source-approvals?status=requested`),
+    ])
+      .then(([services, sources]) => {
+        if (current && !chosenQueue.current && services.approvals.length === 0 && sources.approvals.length > 0)
+          setQueue('sources')
+      })
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [workspace])
   return (
     <SettingsTab
       title={t('settings.approvals.title')}
@@ -49,7 +68,10 @@ export function ApprovalsTab({ workspace }: { workspace: number }) {
         <SegmentedControl<Queue>
           label={t('settings.approvals.queue')}
           value={queue}
-          onChange={setQueue}
+          onChange={(value) => {
+            chosenQueue.current = true
+            setQueue(value)
+          }}
           options={[
             { value: 'integrations', label: t('settings.approvals.queues.integrations') },
             { value: 'sources', label: t('settings.approvals.queues.sources') },
@@ -148,7 +170,7 @@ function IntegrationApprovals({ workspace }: { workspace: number }) {
                 title={a.app_name}
                 onOpen={() => setReviewing(a)}
                 detail={t('settings.approvals.detail', {
-                  slot: a.slot,
+                  kind: t(`settings.integrations.kind.${a.kind}` as Key),
                   space: a.space_kind === 'private' ? t('knowledge.spaces.private') : a.space_name,
                   who: a.requested_by?.name ?? t('settings.approvals.unknownPerson'),
                   when: f.dateTime(a.requested_at),
@@ -262,6 +284,16 @@ function ReviewDialog({
     return a
   }
 
+  const reject = async () => {
+    const yes = await confirm({
+      title: t('settings.approvals.rejectQuestion', { app: a.app_name }),
+      body: t('settings.approvals.rejectBody'),
+      confirmLabel: t('settings.approvals.reject'),
+      tone: 'danger',
+    })
+    if (yes) await decide('reject', t('settings.approvals.rejected', { app: a.app_name }))
+  }
+
   const revoke = async () => {
     let row: IntegrationApproval = a
     setBusy(true)
@@ -298,7 +330,7 @@ function ReviewDialog({
         size="lg"
         title={t('settings.approvals.dialogTitle', { app: a.app_name })}
         description={t('settings.approvals.dialogDetail', {
-          slot: a.slot,
+          kind: t(`settings.integrations.kind.${a.kind}` as Key),
           space,
           who: a.requested_by?.name ?? t('settings.approvals.unknownPerson'),
           when: f.dateTime(a.requested_at),
@@ -309,11 +341,7 @@ function ReviewDialog({
               {t('common.close')}
             </Button>
             {waiting && (
-              <Button
-                variant="danger"
-                disabled={busy}
-                onClick={() => decide('reject', t('settings.approvals.rejected', { app: a.app_name }))}
-              >
+              <Button variant="danger" disabled={busy} onClick={reject}>
                 {t('settings.approvals.reject')}
               </Button>
             )}
@@ -341,6 +369,10 @@ function ReviewDialog({
             {a.live && <span className="approvals-note">{t('settings.approvals.isLive')}</span>}
           </div>
           <ContractSummary contract={a.contract} />
+          <details>
+            <summary>{t('settings.approvals.exactDetails')}</summary>
+            <pre>{JSON.stringify(a.contract, null, 2)}</pre>
+          </details>
           {a.integration && a.status === 'approved' && (
             <p className="approvals-note">
               {t(a.integration.usable ? 'apps.integrations.connectedTo' : 'apps.integrations.connectedUnusable', {
@@ -372,6 +404,7 @@ function ReviewDialog({
                   ))}
                 </Select>
               </Field>
+              {!picked && <p className="approvals-note">{t('settings.approvals.chooseHint')}</p>}
               {integrations.error && <Notice tone="danger">{integrations.error}</Notice>}
               {integrations.data && options.length === 0 && (
                 <Notice

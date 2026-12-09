@@ -97,7 +97,7 @@ test('the panel says what the app asks of an outside service in words, and where
   fakeFetch({ 'GET /api/x/integrations': status(slot()) })
   panel(appOf())
   expect(await screen.findByText('Outside services')).toBeTruthy()
-  const section = screen.getByRole('region', { name: 'Service “payments”' })
+  const section = screen.getByRole('region', { name: 'Payments' })
   expect(within(section).getByText('Not asked for yet')).toBeTruthy()
   expect(section.textContent).toContain('it asks for a payment link for the amount in “total”, in EUR')
   expect(section.textContent).toContain('sets “status” to “paid”')
@@ -141,14 +141,14 @@ test('a publisher asks for the approval of the contract they read, and publishin
   })
   panel(appOf())
   expect(
-    await screen.findByText('Publishing waits for an admin to approve what this app asks of payments.'),
+    await screen.findByText('Publishing waits for an admin to approve what this app asks of Payments.'),
   ).toBeTruthy()
   expect(screen.queryByRole('button', { name: /publish/i })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Ask an admin to approve' }))
   await waitFor(() => expect(sent(calls, 'POST', '/api/x/integrations/payments/request')).toHaveLength(1))
   expect(sent(calls, 'POST', '/api/x/integrations/payments/request')[0]).toEqual({ contract_hash: 'a'.repeat(64) })
   expect(await screen.findByText('Waiting for an admin')).toBeTruthy()
-  expect(screen.getByText(/An admin can review this request in Workspace admin/)).toBeTruthy()
+  expect(screen.getByText(/A workspace admin can review this request in Workspace admin/)).toBeTruthy()
   expect(screen.getByText('Admins have been told. They can review this request in Workspace admin.')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Ask an admin to approve' })).toBeNull()
   expect(adminCalls(calls)).toEqual([])
@@ -182,7 +182,7 @@ test('an approval whose integration was switched off holds the publish, and an a
   })
   panel(appOf(), team, true)
   expect(
-    await screen.findByText(/The integration for payments is switched off or isn’t allowed in this space/),
+    await screen.findByText(/The integration for Payments is switched off or isn’t allowed in this space/),
   ).toBeTruthy()
   expect(screen.getByText('Approved, but not usable now')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /publish/i })).toBeNull()
@@ -370,6 +370,16 @@ test('an admin who may not publish the app is offered no approve and publish', a
 const approvedShop = { id: 7, name: 'shop', display_name: 'Shop', usable: true }
 const billing = () => slot({ slot: 'billing', contract_hash: 'b'.repeat(64) })
 
+test('the publishing notice distinguishes two requests for the same service kind', async () => {
+  fakeFetch({ 'GET /api/x/integrations': status(slot(), billing()) })
+  panel(appOf())
+  expect(
+    await screen.findByText(
+      'Publishing waits for an admin to approve what this app asks of Payments (1 of 2) and Payments (2 of 2).',
+    ),
+  ).toBeTruthy()
+})
+
 async function openApproveAndPublish() {
   fireEvent.click(await screen.findByRole('button', { name: 'Approve and publish…' }))
   const dialog = await screen.findByRole('dialog', { name: 'Approve and publish' })
@@ -403,7 +413,7 @@ test('a contract that changed under the admin closes the dialog, reads the app a
   expect(changed).toHaveBeenCalled()
   await waitFor(() => expect(slotReads()).toBeGreaterThan(before))
   expect(screen.getByText(/The draft changed while you were reviewing it/)).toBeTruthy()
-  expect(await screen.findByText(/These approvals went through and stay active: payments\./)).toBeTruthy()
+  expect(await screen.findByText(/These approvals went through and stay active: Payments/)).toBeTruthy()
   expect(sent(calls, 'POST', '/api/x/publish')).toEqual([])
 })
 
@@ -441,7 +451,7 @@ test('approvals that stand after a contract change are said even when the panel 
   const second = await openApproveAndPublish()
   fireEvent.click(second.confirm)
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Approve and publish' })).toBeNull())
-  expect(await screen.findByText(/These approvals went through and stay active: payments\./)).toBeTruthy()
+  expect(await screen.findByText(/These approvals went through and stay active: Payments/)).toBeTruthy()
 })
 
 test('the retained approvals stay said when the admin opens another attempt', async () => {
@@ -464,10 +474,10 @@ test('the retained approvals stay said when the admin opens another attempt', as
   const { confirm } = await openApproveAndPublish()
   fireEvent.click(confirm)
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Approve and publish' })).toBeNull())
-  expect(await screen.findByText(/These approvals went through and stay active: payments\./)).toBeTruthy()
+  expect(await screen.findByText(/These approvals went through and stay active: Payments/)).toBeTruthy()
   fireEvent.click(await screen.findByRole('button', { name: 'Approve and publish…' }))
   await screen.findByRole('dialog', { name: 'Approve and publish' })
-  expect(screen.getByText(/These approvals went through and stay active: payments\./)).toBeTruthy()
+  expect(screen.getByText(/These approvals went through and stay active: Payments/)).toBeTruthy()
 })
 
 test('an approval an admin has revoked since is not said to stay active', async () => {
@@ -558,7 +568,7 @@ test('an approval made by an attempt the draft superseded is still said to stay 
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Approve and publish' })).toBeNull())
   expect(screen.queryByText(/These approvals went through/)).toBeNull()
   release?.()
-  expect(await screen.findByText(/These approvals went through and stay active: payments\./)).toBeTruthy()
+  expect(await screen.findByText(/These approvals went through and stay active: Payments/)).toBeTruthy()
 })
 
 test('a slot the draft no longer declares closes the dialog, reads the app and the slots again and says the draft changed', async () => {
@@ -612,7 +622,7 @@ test('approvals made before a publish that waits for the schema changes are said
   expect(migration).not.toBeNull()
   fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(await screen.findByText(/These approvals went through and stay active: payments\./)).toBeTruthy()
+  expect(await screen.findByText(/These approvals went through and stay active: Payments/)).toBeTruthy()
 })
 
 test('a refused approval reads the integrations again, so one switched off is no longer offered', async () => {
@@ -666,13 +676,17 @@ test('when a later slot is refused, the dialog says the earlier approvals went t
     'POST /api/x/publish': { body: { id: 9, live: { number: 1 } } },
   })
   panel(appOf(), team, true)
+  expect(await screen.findByRole('region', { name: 'Payments (1 of 2)' })).toBeTruthy()
+  expect(screen.getByRole('region', { name: 'Payments (2 of 2)' })).toBeTruthy()
   const { dialog, confirm } = await openApproveAndPublish()
+  expect(within(dialog).getByRole('region', { name: 'Payments (1 of 2)' })).toBeTruthy()
+  expect(within(dialog).getByRole('region', { name: 'Payments (2 of 2)' })).toBeTruthy()
   fireEvent.click(confirm)
   expect(await within(dialog).findByText('This integration is switched off.')).toBeTruthy()
-  expect(within(dialog).getByText(/These approvals went through and stay active: payments\./)).toBeTruthy()
+  expect(within(dialog).getByText(/These approvals went through and stay active: Payments \(1 of 2\)/)).toBeTruthy()
   expect(sent(calls, 'POST', '/api/x/publish')).toEqual([])
-  await waitFor(() => expect(within(dialog).queryByRole('region', { name: 'Service “payments”' })).toBeNull())
-  expect(within(dialog).getByRole('region', { name: 'Service “billing”' })).toBeTruthy()
+  await waitFor(() => expect(within(dialog).queryByRole('region', { name: 'Payments (1 of 2)' })).toBeNull())
+  expect(within(dialog).getByRole('region', { name: 'Payments (2 of 2)' })).toBeTruthy()
   const again = within(dialog).getByRole('button', { name: 'Approve and publish' }) as HTMLButtonElement
   await waitFor(() => expect(again.disabled).toBe(false))
   fireEvent.click(again)
@@ -696,7 +710,7 @@ test('when the publish is refused after every approval, the dialog says they wen
   panel(appOf(), team, true)
   const { dialog, confirm } = await openApproveAndPublish()
   fireEvent.click(confirm)
-  expect(await within(dialog).findByText(/These approvals went through and stay active: payments\./)).toBeTruthy()
+  expect(await within(dialog).findByText(/These approvals went through and stay active: Payments/)).toBeTruthy()
   expect(
     await within(dialog).findByText(/Everything this app asks of outside services is approved already/),
   ).toBeTruthy()
@@ -733,7 +747,7 @@ test('a draft that changed while the approvals were made is not published at the
   view.rerender(render1(appOf({ version: 3 })))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Approve and publish' })).toBeNull())
   release?.()
-  await waitFor(() => expect(screen.getByText(/These approvals went through and stay active: payments\./)).toBeTruthy())
+  await waitFor(() => expect(screen.getByText(/These approvals went through and stay active: Payments/)).toBeTruthy())
   expect(screen.getByText(/The draft changed while you were reviewing it/)).toBeTruthy()
   expect(sent(calls, 'POST', '/api/x/publish')).toEqual([])
 })

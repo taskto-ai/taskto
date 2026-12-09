@@ -32,6 +32,7 @@ import { ApproveAndPublishDialog, SlotsSection, undecided, usable, useSlots } fr
 import { useIsAdmin } from './admin'
 import { draftFieldLabels } from './draftLabels'
 import { effectLines } from './effectLines'
+import { requestName } from './requestNames'
 import { scheduleLines } from './scheduleLines'
 
 export function appError(e: unknown, name?: string): string {
@@ -270,7 +271,10 @@ export function PublishPanel({
   const sourcesToApprove = (sources.data?.slots ?? []).filter((s) => !approved(s))
   const toApprove = blocked.filter(undecided)
   const broken = blocked.filter((s) => !undecided(s))
-  const waitingOn = [...blocked, ...sourcesToApprove].map((s) => s.slot)
+  const waitingOn = [
+    ...blocked.map((s) => requestName(t, s, slots.data?.slots ?? [], false)),
+    ...sourcesToApprove.map((s) => requestName(t, s, sources.data?.slots ?? [], true)),
+  ]
   const sourcesUnknown = readsSources && (sources.data === undefined || sources.error !== null)
   const gated =
     (declares && (blocked.length > 0 || slots.data === undefined)) ||
@@ -279,7 +283,7 @@ export function PublishPanel({
     if (!readsSources) return null
     try {
       const status = await api<DataSourceStatus>(`${base}/data-sources`)
-      const waiting = status.slots.filter((s) => !approved(s)).map((s) => s.slot)
+      const waiting = status.slots.filter((s) => !approved(s)).map((s) => requestName(t, s, status.slots, true))
       return waiting.length === 0 ? null : t('apps.integrations.publishWaits', { slots: f.list(waiting) })
     } catch (e) {
       return errorText(e)
@@ -503,7 +507,21 @@ export function PublishPanel({
       {error && !migration && <Notice tone="danger">{error}</Notice>}
       {moved && <Notice tone="danger">{t('apps.builder.publish.moved')}</Notice>}
       {standing.length > 0 && (
-        <Notice tone="warning">{t('apps.integrations.approve.kept', { slots: f.list(standing) })}</Notice>
+        <Notice tone="warning">
+          {t('apps.integrations.approve.kept', {
+            slots: f.list(
+              standing.map((slot) => {
+                const service = slots.data?.slots.find((item) => item.slot === slot)
+                const source = sources.data?.slots.find((item) => item.slot === slot)
+                return service
+                  ? requestName(t, service, slots.data?.slots ?? [], false)
+                  : source
+                    ? requestName(t, source, sources.data?.slots ?? [], true)
+                    : slot
+              }),
+            ),
+          })}
+        </Notice>
       )}
       {mayPublish && !nothing && !migration && (
         <Field label={t('apps.releases.noteLabel')} hint={t('apps.releases.noteHint')}>
@@ -532,6 +550,8 @@ export function PublishPanel({
           space={space}
           slots={toApprove}
           sources={sourcesToApprove}
+          allSlots={slots.data?.slots ?? []}
+          allSources={sources.data?.slots ?? []}
           onClose={() => {
             if (busy) return
             setApproving(null)
