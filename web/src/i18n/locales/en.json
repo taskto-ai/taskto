@@ -1264,7 +1264,7 @@
     "server_unavailable": "The server answered, but the service is unavailable. It may be restarting. Wait a moment; if you were saving, check whether it went through before trying again.",
     "request_timed_out": "The request took too long. If you were saving, check whether it went through before trying again.",
     "too_many_requests": "Too many requests. Wait a moment and try again.",
-    "request_too_large": "That is too large to send.",
+    "payload_too_large": "That is too large to send.",
     "unknown_code": "That didn’t work (code: {code}). If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
     "unexpected": "Something unexpected happened. If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
     "bad_request": "The server refused the request.",

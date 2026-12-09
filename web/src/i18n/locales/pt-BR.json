@@ -1277,7 +1277,7 @@
     "server_unavailable": "O servidor respondeu, mas o serviço está indisponível. Ele pode estar reiniciando. Aguarde um pouco; se você estava salvando, confira se deu certo antes de tentar de novo.",
     "request_timed_out": "A solicitação demorou demais. Se você estava salvando, confira se deu certo antes de tentar de novo.",
     "too_many_requests": "Muitas solicitações. Aguarde um pouco e tente de novo.",
-    "request_too_large": "O que você tentou enviar é grande demais.",
+    "payload_too_large": "O que você tentou enviar é grande demais.",
     "unknown_code": "Não foi possível concluir (código: {code}). Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
     "unexpected": "Algo inesperado aconteceu. Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
     "bad_request": "O servidor recusou a solicitação.",

@@ -88,6 +88,20 @@ test.each([
   expect(errorText(new ApiError(status, 'raw response'))).toContain(expected)
 })
 
+test('an oversized request reports the limit when the server supplies it', async () => {
+  const generic = new ApiError(413, 'raw response')
+  const withoutLimit = new ApiError(413, 'raw response', { code: 'request_too_large' })
+  const withLimit = new ApiError(413, 'raw response', { code: 'request_too_large', params: { max: 1024 } })
+  expect(errorText(generic)).toBe('That is too large to send.')
+  expect(errorText(withoutLimit)).toBe(errorText(generic))
+  expect(errorText(withLimit)).toBe('The request is too large: at most 1,024 bytes.')
+
+  await setPreferences({ user: 'pt-BR' })
+  expect(errorText(generic)).toBe('O que você tentou enviar é grande demais.')
+  expect(errorText(withoutLimit)).toBe(errorText(generic))
+  expect(errorText(withLimit)).toBe('A requisição é grande demais: o máximo é 1.024 bytes.')
+})
+
 test('a feature-specific refusal keeps its details even on a gateway status', () => {
   const e = new ApiError(503, 'raw', { code: 'dictation_local_downloading', params: { percent: 40 } })
   expect(errorText(e)).toContain('downloading (40%)')

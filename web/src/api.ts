@@ -197,7 +197,9 @@ export function errorText(e: unknown, fieldLabels?: ReadonlyMap<string, string>)
     if ([502, 503, 504].includes(e.status) && (!e.code || e.code === 'internal')) return t('errors.server_unavailable')
     if (e.status === 408 && (!e.code || !has(`errors.${e.code}`))) return t('errors.request_timed_out')
     if (e.status === 429 && !e.code) return t('errors.too_many_requests')
-    if (e.status === 413 && !e.code) return t('errors.request_too_large')
+    if (e.status === 413 && (!e.code || (e.code === 'request_too_large' && e.params?.max === undefined))) {
+      return t('errors.payload_too_large')
+    }
     const key = e.code && `errors.${e.code}`
     if (key && hasLocal(key)) {
       const params = { ...e.params }
