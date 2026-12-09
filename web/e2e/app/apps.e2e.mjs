@@ -109,7 +109,7 @@ scenario(
     await page.getByRole('menuitem', { name: 'Publish…' }).click()
     const panel = page.getByRole('dialog', { name: 'Publish Leads' })
     await panel.getByRole('button', { name: 'Publish', exact: true }).click()
-    await panel.getByText(/Published as release 1\./).waitFor()
+    await panel.getByText(/Published as version 1\./).waitFor()
     await panel.getByRole('button', { name: 'Set up a public form…' }).click()
     const dialog = page.getByRole('dialog', { name: 'Publish a form' })
     const row = dialog.getByRole('region', { name: 'form' })
@@ -400,7 +400,7 @@ scenario(
     const dialog = page.getByRole('dialog', { name: 'Approve and publish' })
     await dialog.getByText(/Reads each person’s storage use and quota/).waitFor()
     await dialog.getByRole('button', { name: 'Approve and publish' }).click()
-    await panel.getByText(/Published as release 1\./).waitFor()
+    await panel.getByText(/Published as version 1\./).waitFor()
     await page.keyboard.press('Escape')
 
     await page.getByRole('link', { name: 'Open Expense tracker' }).click()

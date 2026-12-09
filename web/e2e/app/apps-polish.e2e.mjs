@@ -189,7 +189,7 @@ scenario(
     await page.getByRole('link', { name: 'Expenses', exact: true }).click()
     await page.getByRole('heading', { name: 'Publish', level: 2 }).waitFor()
     await page.getByRole('button', { name: 'Publish', exact: true }).click()
-    await page.getByText('Published as release 1.').waitFor()
+    await page.getByText('Published as version 1.').waitFor()
     const { apps } = await api(context, 'GET', base)
     assert.equal(apps[0].live.number, 1)
   },
