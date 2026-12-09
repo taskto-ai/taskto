@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, type Conversation, type ConversationListItem, errorText, forAccount, ws } from '../api'
+import { api, type ConversationListItem, errorText, forAccount, ws } from '../api'
 import { builderPath } from '../apps/route'
 import { usePoll } from '../boards/poll'
 import { useFormat, useT } from '../i18n'
@@ -21,6 +21,7 @@ import { ConversationView } from './ConversationView'
 import './Conversations.css'
 import { ListResizer, useListPane } from './ListPane'
 import { isUnread, useSeen } from './seen'
+import { createConversation } from './startConversation'
 import { conversationTitle } from './title'
 import type { EventSourceFactory } from './useConversationStream'
 
@@ -155,7 +156,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
     setError(null)
     const s = steps(mounted)
     try {
-      const c = await api<Conversation>(`${ws(workspace)}/conversations`, { method: 'POST', body: {} })
+      const c = await createConversation(workspace)
       if (!s.ok()) return
       onChanged()
       openConversation(link(c.id))
