@@ -32,8 +32,8 @@ services:
       # The repositories, and the users' .htpasswd. A path (/srv/restic) or a volume name.
       - ${TASKTO_BACKUP_REPOS:-repos}:/data
 
-  # Forgets snapshots older than the window and prunes what they alone used. Run it from
-  # cron on this machine, or by hand. --keep-within is the only rule that a server able to
+  # Forgets snapshots older than the window and prunes what they alone used. The optional
+  # systemd timer runs this on the backup host. --keep-within is the only rule that a server able to
   # add forged snapshots can't game (restic's "Security considerations in append-only mode").
   prune:
     profiles: [prune]

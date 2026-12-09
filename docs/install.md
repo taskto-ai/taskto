@@ -1462,8 +1462,7 @@ backup host.
 #### 1. The backup host
 
 Any machine with Docker and room for the backups: a NAS, a small server, a VPS from
-another provider than the server's. Copy `deploy/backup-host/compose.yaml` there and
-start it:
+another provider than the server's. Copy `deploy/backup-host/` there and start it:
 
 ```sh
 cd deploy/backup-host
@@ -1577,7 +1576,7 @@ cd deploy/backup-host
 install -d -m 700 prune
 printf '%s\n' '<repository-password>' > prune/password && chmod 600 prune/password
 docker compose run --rm prune snapshots    # what is there
-docker compose run --rm prune              # forget snapshots older than 90 days, and prune
+flock -n /run/lock/taskto-backup-prune.lock docker compose run --rm -T prune
 docker compose run --rm prune check
 ```
 
@@ -1592,13 +1591,49 @@ takeover. If you suspect one, stop pruning until you have looked.
 its own: `docker compose run --rm prune key add`, then put the new password in
 `prune/password`.)
 
+On a Linux backup host with systemd, the supplied timer can run this job weekly. It is
+off until you enable it. It runs on Sunday at 18:00 UTC, well after the default 03:15 UTC
+nightly backup and its retries. If your backup time or timeout differs, choose a window
+that leaves enough time for backups and retries to finish. Restic's repository lock also
+prevents a prune and a backup from writing at the same time; a conflict can make a job
+fail, so check both jobs. A missed timer while the host is off waits for the next Sunday.
+
+Keep the backup host's Compose file, `.env` and `prune/password` together in a stable
+directory. Install the units on the **backup host**, and change `WorkingDirectory` in
+the installed service to that directory (the default is `/srv/taskto-backup-host`):
+
+```sh
+sudo install -m 644 taskto-backup-prune.service taskto-backup-prune.timer /etc/systemd/system/
+sudo systemctl edit taskto-backup-prune.service
+# In the editor, add [Service] and WorkingDirectory=/absolute/path/to/backup-host
+sudo systemctl daemon-reload
+sudo systemctl enable --now taskto-backup-prune.timer
+systemctl list-timers taskto-backup-prune.timer
+systemctl status taskto-backup-prune.timer taskto-backup-prune.service
+journalctl -u taskto-backup-prune.service
+```
+
+Run the install commands from the directory containing the shipped unit files. To change
+the time, use `sudo systemctl edit taskto-backup-prune.timer` and add a `[Timer]` section
+with an empty `OnCalendar=` followed by your chosen `OnCalendar=...`; reload systemd
+and restart the timer. The service takes a host-local lock, so another invocation using
+the same lock cannot overlap. For a manual cleanup use `sudo systemctl start
+taskto-backup-prune.service`, or run `flock -n /run/lock/taskto-backup-prune.lock docker
+compose run --rm -T prune` from the Compose directory. A lock conflict fails and appears
+in the journal; investigate it rather than starting an unlocked cleanup. Other manual or
+cron jobs must use that same lock. To pause cleanup, disable the timer with `sudo systemctl
+disable --now taskto-backup-prune.timer`; this does not stop a job already running.
+The lock file is owned by the user that first creates it; run manual commands with
+appropriate permissions (for example, with `sudo` if the service created it). The timer
+runs the one repository selected by the backup host's `.env`.
+
 #### For one person
 
 - The backup host can be anything you own that isn't the server: a NAS or a mini PC at
   home, or a cheap VPS at another provider. A private network between the two (Tailscale,
   WireGuard) saves setting up TLS and opening a port.
-- Back up daily (the schedule above). Prune by hand a few times a year, after a look at
-  `snapshots`; a full disk is the only reason to hurry.
+- Back up daily (the schedule above). Enable the weekly cleanup above or prune by hand
+  a few times a year, after a look at `snapshots`; a full disk is the only reason to hurry.
 - Keep the repository's password in your password manager, and try a restore once (below),
   so you know it works before you need it.
 
@@ -1611,11 +1646,11 @@ its own: `docker compose run --rm prune key add`, then put the new password in
   only the servers' addresses through the firewall.
 - One rest-server can hold several servers' backups: a user per server (`create_user
   taskto-eu`), each with its own repository. Run the prune job per repository
-  (`TASKTO_BACKUP_USER=taskto-eu docker compose run --rm prune`).
+  (`flock -n /run/lock/taskto-backup-prune.lock env TASKTO_BACKUP_USER=taskto-eu docker compose run --rm -T prune`).
 - If a day's work is too much to lose, back up more often as well: `docker compose run
   --rm -T backup-schedule -now` from cron, hourly. Snapshots of unchanged data are small.
 - Point your monitoring at `/healthz/backup`, so a missed night pages someone.
-- Prune from cron on the backup host, weekly, and keep the window long enough to notice a
+- Schedule cleanup on the backup host, weekly, and keep the window long enough to notice a
   takeover (the 90-day default, or longer).
 - Watch that backups arrive, from the backup host, where the server can't silence it. With
   `TASKTO_BACKUP_REPOS=/srv/restic`:

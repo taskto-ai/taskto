@@ -128,6 +128,25 @@ func TestBackupsAreAppendOnly(t *testing.T) {
 	}
 }
 
+func TestBackupHostCleanupSchedule(t *testing.T) {
+	service := readRepoFile(t, "deploy/backup-host/taskto-backup-prune.service")
+	for _, want := range []string{
+		"WorkingDirectory=/srv/taskto-backup-host",
+		"ExecStart=/usr/bin/flock --exclusive --nonblock /run/lock/taskto-backup-prune.lock /usr/bin/docker compose run --rm -T prune",
+		"TimeoutStartSec=infinity",
+	} {
+		if !strings.Contains(service, want+"\n") {
+			t.Errorf("backup host cleanup service lacks %q", want)
+		}
+	}
+	timer := readRepoFile(t, "deploy/backup-host/taskto-backup-prune.timer")
+	for _, want := range []string{"OnCalendar=Sun *-*-* 18:00:00 UTC", "Persistent=false", "WantedBy=timers.target"} {
+		if !strings.Contains(timer, want+"\n") {
+			t.Errorf("backup host cleanup timer lacks %q", want)
+		}
+	}
+}
+
 func archiveWithoutMember(rawURL, member string) bool {
 	u, err := url.Parse(rawURL)
 	if err != nil {
