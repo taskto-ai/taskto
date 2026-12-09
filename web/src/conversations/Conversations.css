@@ -190,7 +190,8 @@
   }
 
   @container chat-head (max-inline-size: 40rem) {
-    .ui-chat-chips {
+    .ui-chat-chips,
+    .ui-chat-rename-action {
       display: none;
     }
   }

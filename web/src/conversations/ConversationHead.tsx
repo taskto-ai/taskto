@@ -176,7 +176,13 @@ export function ConversationHead({
           </Heading>
         )}
         {conversation && !reader && !editing && (
-          <Button ref={renameAction} variant="ghost" size="sm" onClick={() => startEditing('action')}>
+          <Button
+            ref={renameAction}
+            variant="ghost"
+            size="sm"
+            className="ui-chat-rename-action"
+            onClick={() => startEditing('action')}
+          >
             {t('conversations.rename')}
           </Button>
         )}
