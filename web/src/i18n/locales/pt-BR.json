@@ -2944,6 +2944,7 @@
       "noMatches": "Nenhum evento corresponde a esses filtros.",
       "filters": {
         "titleActive_one": "Filtros ({count} ativo)",
+        "titleActive_many": "Filtros ({count} ativos)",
         "titleActive_other": "Filtros ({count} ativos)",
         "action": "Ação",
         "actor": "Feito por",
