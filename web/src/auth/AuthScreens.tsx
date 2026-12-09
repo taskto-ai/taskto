@@ -369,12 +369,17 @@ export function LoginScreen({ onDone, sessionEnded = false }: { onDone: (me: Me)
   }, onDone)
   const [forgot, setForgot] = useState(false)
   const [deleted, setDeleted] = useState(peekDeletion)
+  const [receivedDeletion, setReceivedDeletion] = useState(deleted !== null)
   useEffect(() => {
     const told = () => {
       const at = peekDeletion()
-      if (at) setDeleted(at)
+      if (at) {
+        setDeleted(at)
+        setReceivedDeletion(true)
+      }
     }
     window.addEventListener(DELETION_EVENT, told)
+    told()
     return () => window.removeEventListener(DELETION_EVENT, told)
   }, [])
   const methods = loaded.state.kind === 'ready' ? loaded.state.methods : null
@@ -412,7 +417,7 @@ export function LoginScreen({ onDone, sessionEnded = false }: { onDone: (me: Me)
         ))
       }
     >
-      {sessionEnded && <Notice tone="info">{t('auth.login.sessionEnded')}</Notice>}
+      {sessionEnded && !receivedDeletion && <Notice tone="info">{t('auth.login.sessionEnded')}</Notice>}
       {deleted && <Notice tone="info">{t('auth.accountDeleted', { date: f.date(deleted) })}</Notice>}
       {ssoError && <Notice tone="danger">{ssoError}</Notice>}
       <SsoButtons providers={methods.sso} next={here()} />
