@@ -274,7 +274,12 @@ const routes: Record<string, { status?: number; body?: unknown }> = {
   'GET /api/workspaces/1/dictation': {
     body: {
       engine: 'api',
-      settings: { engine: 'api', language: '', api: { base_url: 'https://voice.example', model: '', api_key: 'set' }, accepted_notice: '' },
+      settings: {
+        engine: 'api',
+        language: '',
+        api: { base_url: 'https://voice.example', model: '', api_key: 'set' },
+        accepted_notice: '',
+      },
       local: null,
       addons: [],
       credits: [],
