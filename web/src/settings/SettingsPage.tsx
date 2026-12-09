@@ -129,7 +129,14 @@ export function SettingsPage({
 function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; workspace: Workspace }) {
   switch (tab) {
     case 'general':
-      return <GeneralTab workspace={workspace} user={me.user.id} computers={me.computers === true} />
+      return (
+        <GeneralTab
+          workspace={workspace}
+          user={me.user.id}
+          computers={me.computers === true}
+          operator={me.is_operator === true}
+        />
+      )
     case 'members':
       return <MembersTab workspace={workspace.id} me={me.user.id} operator={me.is_operator === true} />
     case 'spaces':
@@ -141,7 +148,7 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'providers':
       return <ProvidersTab workspace={workspace.id} scope={scope} />
     case 'integrations':
-      return <IntegrationsTab workspace={workspace.id} />
+      return <IntegrationsTab workspace={workspace.id} operator={me.is_operator === true} />
     case 'integration-approvals':
       return <ApprovalsTab workspace={workspace.id} />
     case 'integration-events':

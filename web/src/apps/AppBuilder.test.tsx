@@ -352,7 +352,7 @@ test('leaving and reopening keeps the message, the app being built and the pane'
     'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
   })
   render(<Routed />)
-  const resume = await screen.findByRole('link', { name: 'Continue building' })
+  const resume = await screen.findByRole('link', { name: 'Continue the app you were building' })
   expect(resume.getAttribute('href')).toBe('/w/1/apps/build-9')
   cleanup()
 

@@ -92,12 +92,15 @@
     },
     "gallery": {
       "title": "Galeria de aplicativos",
-      "origin": "Origem: {origin}",
+      "origin": "Da galeria de apps",
       "adapt": "Adapte este aplicativo ao seu negócio com o agente antes de publicar.",
       "adaptAction": "Adaptar ao meu negócio",
-      "adaptPrompt": "Este aplicativo foi instalado da galeria. Faça algumas perguntas curtas sobre meu negócio e adapte o rascunho: renomeie campos e opções com as palavras que usamos, remova o que não precisamos, acrescente o que falta e mantenha-o válido. Não publique."
+      "adaptPrompt": "Este aplicativo foi instalado da galeria. Faça algumas perguntas curtas sobre meu negócio e adapte o rascunho: renomeie campos e opções com as palavras que usamos, remova o que não precisamos, acrescente o que falta e mantenha-o válido. Não publique.",
+      "intro": "Apps oferecidos por quem administra o servidor. A autenticidade é verificada, mas sua equipe pode não ter revisado esses apps. Confira o que um app pode ler e alterar antes de publicá-lo.",
+      "off": "A galeria de apps não está configurada. Escolha um modelo acima ou descreva um app para o agente.",
+      "unavailable": "Não foi possível carregar a galeria de apps. Escolha um modelo acima ou tente novamente mais tarde."
     },
-    "intro": "Apps pessoais são telas que o agente cria para você: peça uma em uma conversa, como “um controle de despesas no meu espaço pessoal”. Os apps de um espaço compartilhado são de todos os membros: mova um app para lá para compartilhá-lo.",
+    "intro": "Apps são ferramentas que o agente cria para você, como um controle de despesas ou uma lista de tarefas. Descreva o que precisa ou comece com um modelo. Teste o rascunho e publique quando estiver pronto. Os apps no seu espaço pessoal são só seus; mova um para um espaço compartilhado para que os membros possam usá-lo.",
     "noSpaces": "Você não tem espaços neste espaço de trabalho.",
     "rows_one": "{count} linha",
     "rows_other": "{count} linhas",
@@ -407,7 +410,7 @@
     },
     "builder": {
       "build": "Criar um app",
-      "continue": "Continuar criando",
+      "continue": "Continuar criando o app",
       "title": "Criar um app",
       "intro": "Descreva o app que você quer. O agente faz um rascunho com dados de exemplo em uma conversa, e você o experimenta aqui antes de qualquer outra pessoa poder usá-lo. Nada que você testar na prévia altera dados reais.",
       "editTitle": "Editar com IA",
@@ -728,7 +731,7 @@
     "templates": {
       "start": "Começar de um modelo",
       "title": "Começar de um modelo",
-      "intro": "Um modelo é um app pronto. Instalar um cria um app novo, só seu, no espaço que você escolher, como rascunho: nada fica no ar até você testar e publicar, e ele não traz dados de ninguém.",
+      "intro": "Um modelo é um app pronto. Ao instalá-lo, você cria um rascunho sem registros no espaço escolhido. Teste o rascunho com dados de exemplo e publique quando estiver pronto.",
       "use": "Usar este modelo",
       "useNamed": "Usar este modelo: {name}",
       "install": "Instalar como rascunho",
@@ -739,19 +742,19 @@
         "name": "Dê um nome ao app para instalá-lo.",
         "space": "Escolha o espaço do app para instalá-lo."
       },
-      "forPrivate": "Feito para o seu espaço pessoal.",
-      "forShared": "Feito para um espaço compartilhado, para uma equipe.",
+      "forPrivate": "Para uso pessoal",
+      "forShared": "Para equipes",
       "betterPrivate": "Este modelo é feito para o seu espaço pessoal; também funciona em um compartilhado.",
       "betterShared": "Este modelo é feito para uma equipe em um espaço compartilhado; no seu espaço pessoal só você vai usá-lo.",
-      "captures": "Usa o seu celular para: {kinds}.",
+      "captures": "Pode registrar: {kinds}",
       "capture": {
-        "attachment": "a câmera",
-        "location": "a sua posição",
-        "signature": "um campo de assinatura",
-        "barcode": "ler um código"
+        "attachment": "fotos",
+        "location": "localização",
+        "signature": "assinaturas",
+        "barcode": "códigos"
       },
-      "needsBoard": "Precisa de um quadro seu para os cartões que cria.",
-      "widgets": "Oferece um widget para a sua página Início.",
+      "needsBoard": "Precisa de um quadro em que você possa escrever",
+      "widgets": "Oferece um cartão para o Início",
       "board": "Quadro para os cartões que ele cria",
       "chooseBoard": "Escolha um quadro…",
       "boardIn": "{board} · {space}",
@@ -1074,6 +1077,7 @@
       "lost": "Perdeu o celular? Use um dos códigos de recuperação que você guardou. Se não tiver mais nenhum, peça a um administrador do espaço de trabalho para limpar o seu login em duas etapas."
     },
     "login": {
+      "sessionEnded": "Sua sessão terminou. Entre novamente para continuar. Sua última alteração pode não ter sido salva.",
       "forgot": "Esqueceu sua senha? Peça um link de redefinição a um administrador do espaço de trabalho.",
       "title": "Entrar",
       "submit": "Entrar",
@@ -1160,6 +1164,7 @@
     "cardMoved": "Alguém alterou “{title}” depois que o quadro foi carregado. Ele aparece como está agora: tente de novo.",
     "blocked": "Bloqueado",
     "agent": "Agente",
+    "agentHint": "Marca o cartão como uma tarefa para um agente. Para que ele trabalhe no cartão, peça ao seu agente em uma conversa.",
     "assigned": "Atribuído",
     "someone": "Usuário excluído",
     "byAgent": "{name} (agente)",
@@ -1944,11 +1949,17 @@
       },
       "publicLinks": {
         "title": "Links públicos",
-        "help": "Permite que quem pode escrever em um espaço publique um documento em um link que qualquer pessoa lê sem conta. Precisa do endereço público do servidor.",
+        "help": "Quem pode editar um espaço pode publicar documentos e formulários de apps. Visitantes podem abrir links públicos e protegidos por senha sem entrar na conta. Para publicar, o servidor precisa de um endereço público.",
         "label": "Permitir links públicos",
-        "formCap": "Respostas por dia em um formulário",
-        "formCapHint": "Cada link de formulário público deixa de receber respostas depois de tantas em 24 horas, um número inteiro de {min} a {max}.",
-        "formCapSave": "Salvar o limite"
+        "formCap": "Envios por dia em formulários públicos",
+        "formCapHint": "Um formulário público é uma tela de app que qualquer pessoa com o link pode preencher. Cada formulário deixa de receber envios após essa quantidade em 24 horas, um número inteiro de {min} a {max}.",
+        "formCapSave": "Salvar o limite",
+        "noAddress": "O servidor não tem endereço público, por isso não é possível criar novos links.",
+        "addressLink": "Definir o endereço público na administração do servidor.",
+        "askOperator": "Peça a quem administra o servidor para configurá-lo.",
+        "offQuestion": "Desativar links públicos?",
+        "offHelp": "Links públicos e protegidos por senha para páginas e formulários publicados deixarão de abrir. Membros do workspace ainda podem usar os links do workspace. Ao reativar os links públicos, os que continuarem publicados poderão ser abertos novamente.",
+        "off": "Desativar links públicos"
       },
       "computers": {
         "title": "Computadores pareados",
@@ -1975,7 +1986,7 @@
       "qrAlt": "QR code para o seu app autenticador",
       "qrFailed": "Não foi possível desenhar o QR code aqui. Digite no app o segredo abaixo.",
       "codesTitle": "Seus códigos de recuperação",
-      "codesHelp": "Guarde-os em um lugar seguro, como um gerenciador de senhas. Cada um vale uma vez, no lugar de um código do app, se você perder o celular. Eles aparecem só agora.",
+      "codesHelp": "Guarde os códigos em um lugar seguro, como um gerenciador de senhas. Cada um pode ser usado uma vez no lugar do código do aplicativo. Se sair, eles não poderão ser exibidos novamente; você poderá gerar novos com sua senha e um código do autenticador.",
       "codesName": "os códigos de recuperação",
       "codesSaved": "Já guardei",
       "on": "O login em duas etapas está ativado.",
@@ -1989,7 +2000,16 @@
       "turnOffConfirm": "Sim, desativar",
       "onBadge": "Ligado",
       "offBadge": "Desligado",
-      "turnOffQuestion": "Desligar o login em duas etapas?"
+      "turnOffQuestion": "Desligar o login em duas etapas?",
+      "download": "Baixar arquivo de texto",
+      "downloadName": "codigos-de-recuperacao.txt",
+      "stored": "Guardei estes códigos",
+      "leaveTitle": "Sair sem guardar os códigos de recuperação?",
+      "leaveBody": "Estes códigos não poderão ser exibidos novamente. Você pode gerar novos com sua senha e um código do autenticador.",
+      "leaveConfirm": "Sair",
+      "newCodesQuestion": "Gerar novos códigos de recuperação?",
+      "newCodesBody": "Os códigos atuais deixarão de funcionar. Confira se você pode guardar os novos códigos.",
+      "turnOffBody": "Sua conta ficará protegida apenas pela senha e seus códigos de recuperação deixarão de funcionar. Você pode ativar a verificação em duas etapas novamente quando quiser."
     },
     "members": {
       "clearTwoFactor": "Limpar duas etapas",
@@ -2226,7 +2246,7 @@
       "backups": {
         "title": "Backups",
         "health": {
-          "none": "Nenhum backup agendado rodou neste servidor. O guia de instalação do servidor (docs/install.md, Backups) explica como configurá-los.",
+          "none": "Nenhum backup agendado foi informado. Backups noturnos podem manter uma cópia dos dados do servidor em outra máquina caso o disco deste servidor falhe. Veja como configurá-los no <guide>guia de instalação</guide>.",
           "pending": "O agendamento está rodando, e nenhum backup terminou ainda.",
           "ok": "Os backups estão em dia.",
           "failing": "O último backup falhou. O agendamento tenta de novo no horário abaixo.",
@@ -2250,7 +2270,8 @@
           "ok": "Em dia",
           "failing": "Falhando",
           "late": "Atrasado"
-        }
+        },
+        "retention": "Com o host de backup fornecido, que aceita apenas acréscimos, este servidor só pode adicionar backups. A limpeza ocorre no host de backup se você a agendar. Por padrão, a tarefa mantém os snapshots dos 90 dias anteriores ao mais recente. Em armazenamento compatível com S3, a retenção depende da configuração do bucket e da limpeza."
       },
       "updates": {
         "title": "Atualizações",
@@ -2272,7 +2293,7 @@
           },
           "title": "Atualizar o servidor agora?"
         },
-        "notConfigured": "Este servidor não está configurado para mostrar o estado do atualizador. O guia de instalação (docs/install.md, Atualizações automáticas) explica como.",
+        "notConfigured": "Este servidor não está configurado para mostrar o estado do atualizador. Atualizações automáticas podem instalar novas versões em uma programação noturna. Veja como configurá-las no <guide>guia de instalação</guide>.",
         "noStatus": "O atualizador ainda não informou nada. Ele informa depois de cada execução, que é toda noite no host; até rodar uma vez, não há o que mostrar.",
         "health": {
           "ok": "As atualizações estão funcionando.",
@@ -2370,6 +2391,11 @@
           "upToDate": "Atualizado: nada mais novo neste canal.",
           "looked": "Última busca por atualizações"
         }
+      },
+      "keeps": {
+        "title": "O que este servidor mantém",
+        "updates": "Após uma atualização bem-sucedida, o atualizador fornecido tenta remover backups antigos de atualização. Por padrão, mantém três neste servidor, incluindo o que acabou de criar. Atualizações malsucedidas podem deixar backups extras.",
+        "images": "Imagens antigas do Docker permanecem até que quem administra o host as remova. Os backups noturnos são separados."
       }
     },
     "actions": {
@@ -2439,7 +2465,16 @@
       "accounts": "Contas conectadas",
       "intro": "Conecte uma conta para pagamentos, arquivos ou mensagens. As credenciais são criptografadas no servidor e nunca mostradas novamente. Escolha quais espaços podem usar cada conta.",
       "backupHint": "Um backup guarda a chave do servidor junto das credenciais, então é tão sensível quanto elas. Depois de restaurar um backup em outra máquina, troque cada credencial no provedor e aqui.",
-      "webhooksUnavailable": "Webhooks indisponíveis: defina a URL pública do servidor (-public-url). A conferência de pagamentos sem webhooks ainda não foi construída.",
+      "webhooksUnavailable": "Este servidor não tem endereço público para receber atualizações de pagamentos.",
+      "testConnectionNamed": "Testar conexão de {name}",
+      "testConnection": "Testar conexão",
+      "checkSettingsNamed": "Verificar configurações de {name}",
+      "checkSettings": "Verificar configurações",
+      "remoteBadge": "Conexão OK",
+      "settingsBadge": "Configurações OK",
+      "publicAddressLink": "Definir o endereço público em Administração do servidor → Email e endereço",
+      "noWebhookAddress": "Este servidor não tem endereço público para receber notificações.",
+      "squareNoAddress": "Este servidor não tem endereço público para receber atualizações de pagamentos. O Square precisa de um endereço do servidor para enviar notificações de pagamento.",
       "add": "Conectar uma conta",
       "none": "Nenhuma conta conectada ainda.",
       "newIntegration": "Nova integração",
@@ -2449,7 +2484,8 @@
         "stripe": "Stripe",
         "square": "Square",
         "email_imap": "Email (IMAP)",
-        "microsoft_files": "Microsoft Files"
+        "microsoft_files": "Microsoft Files",
+        "google_drive": "Google Drive"
       },
       "kind": {
         "payments": "Pagamentos",
@@ -2484,6 +2520,7 @@
         "environment": "Ambiente",
         "location_id": "ID do local",
         "client_id": "ID do cliente",
+        "hosted_domain": "Domínio do Google Workspace",
         "host": "Servidor de email",
         "port": "Porta",
         "username": "Nome de usuário",
@@ -2495,7 +2532,9 @@
         "download_hosts": "Hosts de download",
         "sharepoint_libraries": "IDs de bibliotecas do SharePoint"
       },
+      "hostedDomainHint": "Opcional. Exemplo: example.com. Somente pessoas com uma conta Google nesse domínio do Workspace podem conectar o Google Drive.",
       "settingOption": {
+        "v27": { "0": "v27.0" },
         "sandbox": "Sandbox",
         "production": "Produção",
         "993": "993",
@@ -2529,12 +2568,12 @@
         "verifyToken": "Token de verificação do webhook"
       },
       "squareSignsAddress": "O Square assina cada evento sobre exatamente este endereço: se a URL pública do servidor mudar, registre o novo endereço no Square e salve a chave de assinatura de novo.",
-      "polling": "Sem URL pública: os webhooks ficam indisponíveis, e a conferência de pagamentos sem eles ainda não foi construída.",
+      "polling": "Este servidor não tem endereço público para receber atualizações de pagamentos. O taskto verifica atualizações periodicamente, então elas podem chegar mais tarde.",
       "switchedOff": "Desligada",
       "switchOff": "Desligar",
       "switchOn": "Ligar",
       "checking": "Verificando…",
-      "checkOk": "As credenciais guardadas abrem e as configurações estão certas. O provedor não foi consultado.",
+      "checkOk": "As credenciais salvas podem ser lidas e as configurações parecem corretas. O provedor não foi contatado, então as credenciais não foram verificadas com ele.",
       "spaces": "Espaços",
       "spacesNamed": "Espaços de {name}",
       "spacesHint": "Os apps dos espaços que você escolher podem usar esta conta, depois que você os aprovar. O espaço pessoal de outra pessoa não pode ser escolhido.",
@@ -2814,7 +2853,7 @@
     },
     "audit": {
       "title": "Registro de auditoria",
-      "help": "Ações de segurança e de administração neste espaço de trabalho: quem fez o quê, quando e de qual endereço. Os nomes aparecem para os membros atuais; quem saiu aparece pelo número. Entradas e eventos de senha pertencem a cada pessoa, não a um espaço de trabalho, e por isso não são listados aqui. Os eventos são mantidos pelo tempo que o operador do servidor definir (365 dias por padrão).",
+      "help": "Ações de segurança e de administração neste espaço de trabalho: quem fez o quê, quando e de qual endereço. Os nomes aparecem para os membros atuais; quem saiu aparece pelo número. Entradas e alterações pessoais de senha não aparecem aqui. Links de redefinição de senha criados por administradores são incluídos. Os eventos são mantidos pelo tempo que o operador do servidor definir (365 dias por padrão).",
       "refresh": "Atualizar",
       "more": "Mostrar eventos mais antigos",
       "empty": "Nada foi registrado ainda.",
@@ -3202,8 +3241,9 @@
     },
     "actionsColumn": "Ações",
     "events": {
+      "notPayments": "Esta integração não tem eventos de pagamento.",
       "title": "Eventos das integrações",
-      "intro": "O que aconteceu com os pagamentos e outros eventos que o provedor de uma integração enviou: o que foi aplicado aos registros de um app, o que foi deixado como estava e por quê, e o que precisa de você. Você vê o tipo, o valor e o estado de cada evento, nunca o app nem o registro a que ele se referia.",
+      "intro": "Confira os eventos de pagamento recebidos de um provedor. A lista não identifica o app nem o registro. Atividades de mensagens e arquivos não aparecem aqui.",
       "integration": "Integração",
       "noIntegrations": "Não há integração para mostrar eventos.",
       "openIntegrations": "Abrir integrações",
@@ -3249,7 +3289,7 @@
       "older": "Mostrar eventos mais antigos",
       "list": {
         "title": "Eventos",
-        "intro": "Os mais recentes primeiro. Um evento que falhou espera até você corrigir o problema; depois, tente de novo.",
+        "intro": "Mais recentes primeiro. Eventos aplicados ou ignorados podem ser removidos 30 dias após o recebimento; os que falharam, após 90 dias. Uma notificação pendente pode manter um evento por mais tempo. Tente novamente um evento que falhou antes que ele seja removido.",
         "label": "Eventos"
       },
       "links": {
@@ -3262,22 +3302,24 @@
         "since": "Resultado desconhecido desde {when}.",
         "looking": "Ainda procurando",
         "needsYou": "Precisa de você",
-        "checkTitle": "O que conferir no Stripe",
-        "checkWhere": "Abra a conta do Stripe em que o link de pagamento foi pedido pela primeira vez (a da integração, a menos que a chave tenha sido trocada), no mesmo modo, de teste ou real, do pagamento.",
+        "checkTitle": "O que conferir no {provider}",
+        "checkWhere": "Abra a conta do {provider} usada para o pagamento, no mesmo modo de teste ou real.",
         "checkSession": "Para uma sessão de checkout, abra os detalhes e procure “client_reference_id”.",
         "checkPaymentLink": "Para um link de pagamento, procure “metadata[taskto_ref]”.",
-        "checkValue": "O valor é a referência aleatória de 32 caracteres que o TaskTo deu a cada tentativa deste pagamento, e ela deve ser procurada em todas as tentativas, não só na última. Cada pagamento abaixo lista suas tentativas com a referência a procurar. Onde o Stripe não puder ser pesquisado por ela, ache os candidatos pelo valor e pelo horário mostrados, ativos ou não, e leia esse campo em cada um.",
+        "checkValue": "Confira cada tentativa abaixo usando a referência indicada. Se não puder buscar pela referência, procure pelo valor e pela data e confira os detalhes, inclusive de links inativos ou expirados.",
         "checkFound": "Se achar um, deixe-o e não confirme. Quem executou a ação original no app, e não o pagador, tenta de novo: o link é encontrado e usado.",
         "checkNone": "Se não houver nenhum, nem inativo nem expirado, confirme abaixo que nenhum existe.",
         "stopped": "Busca parada",
         "stoppedTitle": "O servidor parou de procurar este link",
         "stoppedFallback": "O servidor parou de procurar e não deu um motivo que possa ser mostrado.",
-        "stoppedDo": "Nada pode ser confirmado aqui. Confira a conta do Stripe como descrito acima e resolva o que foi dito antes de executar a ação de novo.",
+        "stoppedDo": "Não é possível confirmar nada aqui. Confira a conta do {provider} como descrito acima e resolva o problema antes de executar a ação novamente.",
         "confirmAction": "Confirmar que não há link",
         "confirmNamed": "Confirmar que não existe link de pagamento de {amount}",
-        "confirmQuestion": "Confirmar que o Stripe não tem link de pagamento de {amount}?",
-        "confirmBody": "Você está dizendo que conferiu a conta do Stripe e não achou link de pagamento nem sessão de checkout de {amount} para o registro {record}, com resultado desconhecido desde {since}. Mais uma tentativa de criar um link de pagamento será colocada na fila, uma única vez. Ela pode encontrar e usar um link que exista, ou falhar.",
-        "confirmWarning": "Se um existir e você não o viu, o pagador ficará com dois links e poderá pagar duas vezes. Confira no Stripe antes de confirmar.",
+        "confirmQuestion": "Confirmar que não há link de pagamento de {amount} no {provider}?",
+        "confirmBody": "Você está afirmando que conferiu a conta do {provider} e não encontrou {objects} para os {amount} do registro {record}, sem resultado confirmado desde {since}. Mais uma tentativa de criar o link será colocada na fila, uma única vez. Ela pode encontrar e usar um link existente ou falhar.",
+        "paymentLinkOrSession": "link de pagamento nem sessão de checkout",
+        "paymentLink": "link de pagamento",
+        "confirmWarning": "Se existir um link que passou despercebido, a pessoa pagadora poderá receber dois links e pagar duas vezes. Confira no {provider} antes de confirmar.",
         "confirmed": "Mais uma tentativa de criar um link de pagamento de {amount} está na fila, uma única vez. Ela pode encontrar e usar um link que exista, ou falhar; se um existir e você não o viu, o pagador poderá ficar com dois links e pagar duas vezes.",
         "attemptsList": "Tentativas deste pagamento",
         "attemptTitle": "Tentativa {n} · {kind}",
@@ -3288,13 +3330,14 @@
         "searchField": "Campo em que procurá-la:",
         "objectSeenAccepted": "Objeto visto: {id} (aceito para esta tentativa)",
         "objectSeenNotAccepted": "Objeto visto: {id} (visto, não aceito)",
-        "objectNote": "Um objeto visto mas não aceito bloqueia um novo link de pagamento até que uma pessoa o confira no Stripe.",
+        "objectNote": "Um objeto encontrado, mas não aceito, impede a criação de outro link até que alguém o confira no {provider}.",
         "objectNone": "Nenhum objeto visto",
         "account": "Conta {account}",
         "accountNone": "Conta não registrada",
         "firstSent": "Enviada pela primeira vez em {when}",
         "notSent": "Nunca enviada",
-        "space": "Espaço {id}"
+        "space": "Espaço {id}",
+        "myFiles": "Meus arquivos"
       }
     },
     "approvals": {
@@ -3690,7 +3733,7 @@
       }
     },
     "status": {
-      "intro": "Se este servidor está atualizado, os backups noturnos e o CLI worker."
+      "intro": "Veja se este servidor está atualizado e como estão seus backups."
     }
   },
   "pwa": {
@@ -3861,6 +3904,11 @@
       "tooLarge": "Este arquivo passa de {size} e não tem prévia. Baixe-o para abri-lo.",
       "failed": "Não foi possível mostrar a prévia deste arquivo; baixe-o para abri-lo.",
       "label": "Prévia de {name}",
+      "unavailable": "Não há prévia para este tipo de arquivo.",
+      "empty": "Este arquivo não tem texto para pré-visualizar.",
+      "pageOf": "Página {page} de {total}",
+      "previousPage": "Página anterior",
+      "nextPage": "Próxima página",
       "slide": "Slide {n}: {title}",
       "untitled": "Sem título",
       "notes": "Anotações",
@@ -4074,6 +4122,14 @@
       "name": "Nome do arquivo",
       "submit": "Copiar para espaço compartilhado",
       "exists": "{path} já existe. Escolha outro nome ou pasta."
+    },
+    "folderMove": {
+      "rename": "Renomear pasta",
+      "move": "Mover pasta",
+      "name": "Nome da pasta",
+      "warning": "Os links públicos e documentos fixados nesta pasta deixarão de funcionar. Outros links ou itens fixados também podem ser afetados.",
+      "links": "Links públicos que você pode ver:",
+      "pins": "Documentos fixados que você pode ver:"
     }
   },
   "publish": {
@@ -4721,7 +4777,15 @@
     }
   },
   "home": {
-    "intro": "Widgets dos seus apps e os apps que você fixou no menu. Cada um mostra só o que você pode ver no app.",
+    "startChat": "Iniciar uma conversa",
+    "builtIns": "Adicionar ao Início",
+    "shortcuts": "Atalhos do espaço de trabalho",
+    "recentChats": "Conversas recentes",
+    "builtInHelp": {
+      "conversations": "Continue de onde parou.",
+      "knowledge": "Abra a Biblioteca do seu espaço de trabalho.",
+      "boards": "Vá direto aos seus quadros de tarefas."
+    },
     "widgets": "Widgets",
     "customize": "Personalizar",
     "done": "Concluir",
@@ -4760,10 +4824,8 @@
     },
     "removePinNamed": "Remover {name} do menu",
     "emptyTitle": "Nada no seu Início ainda",
-    "emptyHelp": "O Início reúne widgets dos seus apps, cada um mostrando só o que você pode ver no app. Adicione um para ver os números dele aqui ou fixe um app no menu.",
-    "emptyNoApps": "O Início reúne widgets dos seus apps, cada um mostrando só o que você pode ver no app. Crie ou instale um app primeiro e volte para colocá-lo aqui.",
-    "emptyAdd": "Adicionar widgets",
-    "emptyApps": "Abrir Apps",
+    "emptyHelp": "Adicione conversas recentes, atalhos do espaço de trabalho ou widgets dos seus apps.",
+    "emptyAdd": "Adicionar ao Início",
     "addShort": "Adicionar",
     "added": "Adicionado",
     "pin": "Fixar",
@@ -4799,8 +4861,8 @@
   },
   "checklist": {
     "title": "Configure seu workspace",
-    "intro": "Alguns passos que tornam este workspace útil para uma equipe. Cada um é concluído quando isso é verdade no servidor; pule os que não se aplicam a você.",
-    "progress": "{done} de {total} passos resolvidos",
+    "intro": "Alguns passos para preparar este workspace para sua equipe. Cada um é marcado automaticamente quando concluído. Pule os que não precisar.",
+    "progress": "{done} de {total} passos obrigatórios concluídos ou pulados",
     "dismiss": "Dispensar a lista",
     "optional": "Opcional",
     "state": {
@@ -4839,7 +4901,7 @@
       "email": {
         "title": "Configure o e-mail",
         "text": "Permite que o servidor envie convites e redefinições de senha. Quem administra o servidor configura; veja o guia de instalação.",
-        "action": "Ver o estado do servidor"
+        "action": "Ver e-mail e endereço"
       },
       "backups": {
         "title": "Configure os backups",
@@ -4849,6 +4911,17 @@
     }
   },
   "offline": {
+    "shellOutbox": {
+      "open": "{count} registros offline aguardando envio ou precisando de atenção",
+      "button": "Registros offline ({count})",
+      "title": "Registros offline",
+      "description": "Abra um aplicativo para revisar os registros salvos neste dispositivo. O acesso é verificado ao abrir cada aplicativo.",
+      "unknownApp": "Aplicativo",
+      "unavailableApp": "Aplicativo indisponível",
+      "unavailableWorkspace": "Espaço de trabalho indisponível",
+      "waiting": "{count} aguardando",
+      "attention": "{count} precisam de atenção"
+    },
     "writer": {
       "elsewhere": "As alterações estão sendo feitas em outra aba. Os registros e a fila aparecem aqui e são alterados lá.",
       "waiting": "Esperando a outra aba largar…",

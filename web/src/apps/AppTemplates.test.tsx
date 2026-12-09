@@ -155,13 +155,14 @@ test('the Apps page starts from a template, listing each with what it needs', as
   expect(ways.every((b) => !b.className.includes('ui-button-primary'))).toBe(true)
   expect(ways.map((b) => b.getAttribute('aria-label')?.startsWith(b.textContent ?? '\0'))).toEqual(Array(4).fill(true))
   const inspection = screen.getByRole('button', { name: 'Use this template: Inspection' }).closest('li') as HTMLElement
-  expect(within(inspection).getByText(/Needs a board of yours/)).toBeTruthy()
-  expect(within(inspection).getByText('Uses your phone for: your position, a signature pad.')).toBeTruthy()
+  expect(within(inspection).getByText(/Needs a board you can write to/)).toBeTruthy()
+  expect(within(inspection).getByText('Can capture: location, signatures')).toBeTruthy()
   const expense = screen
     .getByRole('button', { name: 'Use this template: Expense tracker' })
     .closest('li') as HTMLElement
-  expect(within(expense).getByText('Uses your phone for: the camera.')).toBeTruthy()
+  expect(within(expense).getByText('Can capture: photos')).toBeTruthy()
   expect(within(expense).queryByText(/Needs a board/)).toBeNull()
+  expect(await screen.findByText(/The app gallery is not configured/)).toBeTruthy()
 })
 
 test('installs into the personal space by default and opens the draft with its audience and publish', async () => {

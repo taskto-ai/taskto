@@ -90,12 +90,15 @@
     },
     "gallery": {
       "title": "App gallery",
-      "origin": "Origin: {origin}",
+      "origin": "From the app gallery",
       "adapt": "Adapt this app to your business with the agent before publishing.",
       "adaptAction": "Adapt to my business",
-      "adaptPrompt": "This app was installed from the gallery. Ask me about my business in a few short questions, then adapt the draft: rename fields and choices to the words we use, remove what we do not need, add what is missing, and keep it valid. Do not publish."
+      "adaptPrompt": "This app was installed from the gallery. Ask me about my business in a few short questions, then adapt the draft: rename fields and choices to the words we use, remove what we do not need, add what is missing, and keep it valid. Do not publish.",
+      "intro": "Apps offered by your server’s operator. Their authenticity is checked, but your team has not necessarily reviewed them. Check what an app can read and change before publishing it.",
+      "off": "The app gallery is not configured. Choose a template above or describe an app to the agent.",
+      "unavailable": "The app gallery could not be loaded. Choose a template above or try again later."
     },
-    "intro": "Personal apps are screens the agent builds for you: ask it in a conversation for one, such as “an expense tracker in my personal space”. A shared space’s apps are its members’: move an app to one to share it.",
+    "intro": "Apps are small tools the agent builds for you, like an expense tracker or a checklist. Describe what you need or start from a template. Try the draft, then publish it. Apps in your personal space are yours; move one to a shared space to share it with its members.",
     "noSpaces": "You have no spaces in this workspace.",
     "rows_one": "{count} row",
     "rows_other": "{count} rows",
@@ -398,7 +401,7 @@
     },
     "builder": {
       "build": "Build an app",
-      "continue": "Continue building",
+      "continue": "Continue the app you were building",
       "title": "Build an app",
       "intro": "Describe the app you want. The agent makes a draft with sample data in a conversation, and you try it here before anyone else can use it. Nothing you try in the preview changes real data.",
       "editTitle": "Edit with AI",
@@ -719,7 +722,7 @@
     "templates": {
       "start": "Start from a template",
       "title": "Start from a template",
-      "intro": "A template is a ready-made app. Installing one makes a new app of your own in the space you choose, as a draft: nothing is live until you try it and publish it, and it comes with no data from anyone.",
+      "intro": "A template is a ready-made app. Installing it creates a draft in the space you choose, with no records. You can try the draft with sample data and publish it when it is ready.",
       "use": "Use this template",
       "useNamed": "Use this template: {name}",
       "install": "Install as a draft",
@@ -730,19 +733,19 @@
         "name": "Give the app a name to install it.",
         "space": "Choose the space the app goes in to install it."
       },
-      "forPrivate": "Made for your personal space.",
-      "forShared": "Made for a shared space, for a team.",
+      "forPrivate": "For personal use",
+      "forShared": "For a team",
       "betterPrivate": "This template is made for your personal space; it works in a shared one too.",
       "betterShared": "This template is made for a team in a shared space; in your personal space only you will use it.",
-      "captures": "Uses your phone for: {kinds}.",
+      "captures": "Can capture: {kinds}",
       "capture": {
-        "attachment": "the camera",
-        "location": "your position",
-        "signature": "a signature pad",
-        "barcode": "scanning a code"
+        "attachment": "photos",
+        "location": "location",
+        "signature": "signatures",
+        "barcode": "codes"
       },
-      "needsBoard": "Needs a board of yours for the cards it makes.",
-      "widgets": "Offers a widget for your Home page.",
+      "needsBoard": "Needs a board you can write to",
+      "widgets": "Offers a card for Home",
       "board": "Board for the cards it makes",
       "chooseBoard": "Choose a board…",
       "boardIn": "{board} · {space}",
@@ -1061,6 +1064,7 @@
       "lost": "Lost your phone? Use one of the recovery codes you saved. If you have none left, ask a workspace admin to clear your two-factor login."
     },
     "login": {
+      "sessionEnded": "Your session ended. Sign in again to continue. Your last change may not have been saved.",
       "forgot": "Forgot your password? Ask a workspace admin for a reset link.",
       "title": "Log in",
       "submit": "Log in",
@@ -1147,6 +1151,7 @@
     "cardMoved": "Someone changed “{title}” since the board was loaded. It is shown as it is now: try again.",
     "blocked": "Blocked",
     "agent": "Agent",
+    "agentHint": "Marks the card as one for an agent. To have it worked on, ask your agent in a conversation.",
     "assigned": "Assigned",
     "someone": "Deleted user",
     "byAgent": "{name} (agent)",
@@ -1931,11 +1936,17 @@
       },
       "publicLinks": {
         "title": "Public links",
-        "help": "Lets people who can write a space publish a document to a link that anyone can read without an account. It needs the server’s public address.",
+        "help": "People who can edit a space can publish documents and app forms. Visitors can open public and password-protected links without signing in. Publishing needs the server’s public address.",
         "label": "Allow public links",
-        "formCap": "Submissions a form takes a day",
-        "formCapHint": "Each public form link stops taking submissions after this many in 24 hours, a whole number from {min} to {max}.",
-        "formCapSave": "Save the limit"
+        "formCap": "Public form submissions per day",
+        "formCapHint": "A public form is an app screen anyone with its link can fill in. Each form stops accepting submissions after this many in 24 hours, a whole number from {min} to {max}.",
+        "formCapSave": "Save the limit",
+        "noAddress": "The server has no public address, so new links cannot be created.",
+        "addressLink": "Set the public address in Server admin.",
+        "askOperator": "Ask the server’s operator to set it.",
+        "offQuestion": "Turn off public links?",
+        "offHelp": "Public and password-protected links to published pages and forms will stop opening. Workspace members can still use workspace links. When you turn public links back on, links that are still published can open again.",
+        "off": "Turn off public links"
       },
       "computers": {
         "title": "Paired computers",
@@ -1962,7 +1973,7 @@
       "qrAlt": "QR code for your authenticator app",
       "qrFailed": "The QR code couldn't be drawn here. Type the secret below into your app instead.",
       "codesTitle": "Your recovery codes",
-      "codesHelp": "Keep them somewhere safe, like a password manager. Each works once, in place of a code from the app, if you lose your phone. They are shown only now.",
+      "codesHelp": "Keep them somewhere safe, like a password manager. Each works once in place of an app code. If you leave, these codes cannot be shown again; you can make new ones with your password and an authenticator code.",
       "codesName": "the recovery codes",
       "codesSaved": "I saved them",
       "on": "Two-factor login is on.",
@@ -1975,7 +1986,16 @@
       "turnOffConfirm": "Yes, turn off",
       "onBadge": "On",
       "offBadge": "Off",
-      "turnOffQuestion": "Turn off two-factor login?"
+      "turnOffQuestion": "Turn off two-factor login?",
+      "download": "Download as a text file",
+      "downloadName": "recovery-codes.txt",
+      "stored": "I have stored these codes",
+      "leaveTitle": "Leave without saving your recovery codes?",
+      "leaveBody": "These codes cannot be shown again. You can make new ones with your password and an authenticator code.",
+      "leaveConfirm": "Leave",
+      "newCodesQuestion": "Make new recovery codes?",
+      "newCodesBody": "Your existing recovery codes will stop working. Make sure you can store the new ones.",
+      "turnOffBody": "Your account will be protected by your password only. Your recovery codes will stop working. You can turn two-factor login on again at any time."
     },
     "members": {
       "clearTwoFactor": "Clear two-factor",
@@ -2212,7 +2232,7 @@
       "backups": {
         "title": "Backups",
         "health": {
-          "none": "No scheduled backup has run on this server. The server's install guide (docs/install.md, Backups) explains how to set them up.",
+          "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <guide>install guide</guide> to set them up.",
           "pending": "The schedule is running, and no backup has finished yet.",
           "ok": "Backups are on time.",
           "failing": "The last backup failed. The schedule tries again at the time below.",
@@ -2235,7 +2255,8 @@
           "ok": "On time",
           "failing": "Failing",
           "late": "Late"
-        }
+        },
+        "retention": "With the bundled append-only backup host, this server can only add backups. Cleanup runs on the backup host if you schedule it. By default, the cleanup job keeps snapshots within 90 days of the newest snapshot. For S3-compatible storage, retention depends on your bucket and cleanup setup."
       },
       "updates": {
         "title": "Updates",
@@ -2257,7 +2278,7 @@
           },
           "title": "Update the server now?"
         },
-        "notConfigured": "This server isn't set up to show the updater's status. The install guide (docs/install.md, Automatic updates) says how.",
+        "notConfigured": "This server is not set up to show updater status. Automatic updates can install new versions on a nightly schedule. See the <guide>install guide</guide> to set them up.",
         "noStatus": "The updater hasn't reported yet. It reports after each run, which is every night on the host; until it has run once there is nothing to show.",
         "health": {
           "ok": "Updates are working.",
@@ -2355,6 +2376,11 @@
           "upToDate": "Up to date: nothing newer on this channel.",
           "looked": "Last looked for updates"
         }
+      },
+      "keeps": {
+        "title": "What this server keeps",
+        "updates": "After a successful update, the bundled updater tries to remove older update backups. By default it keeps three on this server, including the one it just made. Failed updates can leave extra backups.",
+        "images": "Old Docker images stay until the host operator removes them. Nightly backups are separate."
       }
     },
     "actions": {
@@ -2423,7 +2449,16 @@
       "accounts": "Connected accounts",
       "intro": "Connect an account for payments, files or messages. Credentials are encrypted on the server and never shown again. Choose which spaces may use each account.",
       "backupHint": "A backup holds the server's key next to the stored credentials, so it is as sensitive as they are. After restoring a backup on another machine, replace each credential at its provider and here.",
-      "webhooksUnavailable": "Webhooks unavailable: set the server's public URL (-public-url). Reconciling payments without webhooks isn't built yet.",
+      "webhooksUnavailable": "This server has no public address for receiving payment updates.",
+      "testConnectionNamed": "Test connection for {name}",
+      "testConnection": "Test connection",
+      "checkSettingsNamed": "Check settings for {name}",
+      "checkSettings": "Check settings",
+      "remoteBadge": "Connection OK",
+      "settingsBadge": "Settings OK",
+      "publicAddressLink": "Set the public address in Server admin → Email and address",
+      "noWebhookAddress": "This server has no public address for receiving notifications.",
+      "squareNoAddress": "This server has no public address for receiving payment updates. Square needs a server address to send payment notifications.",
       "add": "Connect an account",
       "none": "No accounts connected yet.",
       "newIntegration": "New integration",
@@ -2433,7 +2468,8 @@
         "stripe": "Stripe",
         "square": "Square",
         "email_imap": "Email (IMAP)",
-        "microsoft_files": "Microsoft Files"
+        "microsoft_files": "Microsoft Files",
+        "google_drive": "Google Drive"
       },
       "kind": {
         "payments": "Payments",
@@ -2468,6 +2504,7 @@
         "environment": "Environment",
         "location_id": "Location ID",
         "client_id": "Client ID",
+        "hosted_domain": "Google Workspace domain",
         "host": "Mail server",
         "port": "Port",
         "username": "Username",
@@ -2479,7 +2516,9 @@
         "download_hosts": "Download hosts",
         "sharepoint_libraries": "SharePoint library IDs"
       },
+      "hostedDomainHint": "Optional. Example: example.com. Only people with a Google account in this Workspace domain can connect their Google Drive.",
       "settingOption": {
+        "v27": { "0": "v27.0" },
         "sandbox": "Sandbox",
         "production": "Production",
         "993": "993",
@@ -2512,12 +2551,12 @@
         "verifyToken": "Webhook verify token"
       },
       "squareSignsAddress": "Square signs each event over this exact address: if the server’s public URL changes, register the new address at Square and save the signature key again.",
-      "polling": "No public URL: webhooks are unavailable, and reconciling payments without them isn't built yet.",
+      "polling": "This server has no public address for receiving payment updates. taskto checks for payment updates periodically, so they can arrive later.",
       "switchedOff": "Switched off",
       "switchOff": "Switch off",
       "switchOn": "Switch on",
       "checking": "Checking…",
-      "checkOk": "The stored credentials open and the settings are right. The provider wasn't called.",
+      "checkOk": "The saved credentials are readable and the settings look right. The provider wasn't contacted, so the credentials haven't been verified with it.",
       "spaces": "Spaces",
       "spacesNamed": "Spaces of {name}",
       "spacesHint": "Apps in the spaces you choose may use this account, once you approve them. Another person's personal space can't be chosen.",
@@ -2790,7 +2829,7 @@
     },
     "audit": {
       "title": "Audit log",
-      "help": "Security and admin actions in this workspace: who did what, when and from which address. Names are shown for current members; someone who has left appears by number. Sign-ins and password events belong to each person, not to a workspace, so they are not listed here. Events are kept for the time the server's operator sets (365 days by default).",
+      "help": "Security and admin actions in this workspace: who did what, when and from which address. Names are shown for current members; someone who has left appears by number. Personal sign-ins and password changes are not listed here. Password reset links created by an administrator are included. Events are kept for the time the server's operator sets (365 days by default).",
       "refresh": "Refresh",
       "more": "Show older events",
       "empty": "Nothing has been recorded yet.",
@@ -3178,8 +3217,9 @@
     },
     "actionsColumn": "Actions",
     "events": {
+      "notPayments": "There are no payment events for this integration.",
       "title": "Integration events",
-      "intro": "What happened to the payments and other events an integration’s provider sent: what was applied to an app’s records, what was left alone and why, and what needs you. You see each event’s kind, amount and state, never the app or the record it was for.",
+      "intro": "Review payment events received from a payment provider. The event list does not identify the app or record. Message and file activity is not listed here.",
       "integration": "Integration",
       "noIntegrations": "There is no integration to show events for.",
       "openIntegrations": "Open integrations",
@@ -3224,7 +3264,7 @@
       "older": "Show older events",
       "list": {
         "title": "Events",
-        "intro": "Newest first. A failed event waits until you fix what is wrong, then retry it.",
+        "intro": "Newest first. Applied and ignored events are eligible for removal 30 days after receipt; failed events after 90 days. Events with a pending notice may be kept longer. Retry a failed event before it is removed.",
         "label": "Events"
       },
       "links": {
@@ -3237,22 +3277,24 @@
         "since": "Outcome unknown since {when}.",
         "looking": "Still looking",
         "needsYou": "Needs you",
-        "checkTitle": "What to check at Stripe",
-        "checkWhere": "Open the Stripe account the payment link was first asked in (the integration’s account, unless its key was replaced), in the same mode, test or live, as the payment.",
+        "checkTitle": "What to check at {provider}",
+        "checkWhere": "Open the {provider} account used for the payment, in the same test or live mode.",
         "checkSession": "For a Checkout Session, open its details and look for “client_reference_id”.",
         "checkPaymentLink": "For a Payment Link, look for “metadata[taskto_ref]”.",
-        "checkValue": "The value is the random 32-character reference TaskTo gave each attempt at this payment, and it must be looked for on every attempt, not only the last. Each payment below lists its attempts with the reference to look for. Where Stripe can’t be searched by it, find the candidates by the amount and the time shown, active or not, and read that field on each.",
+        "checkValue": "Check every attempt below using its reference. If you cannot search by reference, find candidates by amount and time and check their details, including inactive or expired links.",
         "checkFound": "If you find one, leave it and don’t confirm. The person who ran the original action in the app, not the payer, retries it: the link is found and used.",
         "checkNone": "If there is none, including an inactive or expired one, confirm below that none exists.",
         "stopped": "Lookup stopped",
         "stoppedTitle": "The server stopped looking for this link",
         "stoppedFallback": "The server stopped looking and gave no reason that can be shown.",
-        "stoppedDo": "Nothing can be confirmed here. Check the Stripe account as described above, and settle what is said before the action is run again.",
+        "stoppedDo": "Nothing can be confirmed here. Check the {provider} account as described above, and resolve the issue before the action is run again.",
         "confirmAction": "Confirm no link exists",
         "confirmNamed": "Confirm that no payment link of {amount} exists",
-        "confirmQuestion": "Confirm that Stripe has no payment link for {amount}?",
-        "confirmBody": "You are saying that you checked the Stripe account and found no payment link or checkout session for the {amount} of record {record}, outcome unknown since {since}. One more attempt to make a payment link will be queued, once. It may find and use a link that exists, or fail.",
-        "confirmWarning": "If one does exist and you missed it, the payer ends up with two links and could pay twice. Check Stripe before you confirm.",
+        "confirmQuestion": "Confirm that {provider} has no payment link for {amount}?",
+        "confirmBody": "You are saying that you checked the {provider} account and found no {objects} for the {amount} of record {record}, outcome unknown since {since}. One more attempt to make a payment link will be queued, once. It may find and use a link that exists, or fail.",
+        "paymentLinkOrSession": "payment link or checkout session",
+        "paymentLink": "payment link",
+        "confirmWarning": "If one does exist and you missed it, the payer ends up with two links and could pay twice. Check {provider} before you confirm.",
         "confirmed": "Another attempt to make a payment link for {amount} is queued, once. It may find and use a link that exists, or fail; if one exists and you missed it, the payer could end up with two links and pay twice.",
         "attemptsList": "Attempts at this payment",
         "attemptTitle": "Attempt {n} · {kind}",
@@ -3263,13 +3305,14 @@
         "searchField": "Field to search for it:",
         "objectSeenAccepted": "Object seen: {id} (accepted for this attempt)",
         "objectSeenNotAccepted": "Object seen: {id} (seen, not accepted)",
-        "objectNote": "An object that is seen but not accepted blocks a new payment link until a person checks it at Stripe.",
+        "objectNote": "An object that is seen but not accepted blocks a new payment link until a person checks it at {provider}.",
         "objectNone": "No object seen",
         "account": "Account {account}",
         "accountNone": "Account not recorded",
         "firstSent": "First sent {when}",
         "notSent": "Never sent",
-        "space": "Space {id}"
+        "space": "Space {id}",
+        "myFiles": "My files"
       }
     },
     "approvals": {
@@ -3662,7 +3705,7 @@
       }
     },
     "status": {
-      "intro": "Whether this server is up to date, its nightly backups, and the CLI worker."
+      "intro": "Whether this server is up to date and how its backups are doing."
     }
   },
   "pwa": {
@@ -3832,6 +3875,11 @@
       "tooLarge": "This file is over {size}, so it isn't previewed. Download it to open it.",
       "failed": "This file can't be previewed; download it to open it.",
       "label": "Preview of {name}",
+      "unavailable": "A preview isn’t available for this file type.",
+      "empty": "This file has no text to preview.",
+      "pageOf": "Page {page} of {total}",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
       "slide": "Slide {n}: {title}",
       "untitled": "Untitled",
       "notes": "Notes",
@@ -4041,6 +4089,14 @@
       "name": "File name",
       "submit": "Copy to shared space",
       "exists": "{path} already exists. Choose another name or folder."
+    },
+    "folderMove": {
+      "rename": "Rename folder",
+      "move": "Move folder",
+      "name": "Folder name",
+      "warning": "Published links and pins for documents in this folder will stop working. Other links or pins may also be affected.",
+      "links": "Published links you can see:",
+      "pins": "Pinned documents you can see:"
     }
   },
   "publish": {
@@ -4679,7 +4735,15 @@
     }
   },
   "home": {
-    "intro": "Widgets from your apps, and the apps you pinned to the menu. Each shows only what you may see in its app.",
+    "startChat": "Start a conversation",
+    "builtIns": "Add to Home",
+    "shortcuts": "Workspace shortcuts",
+    "recentChats": "Recent conversations",
+    "builtInHelp": {
+      "conversations": "Pick up where you left off.",
+      "knowledge": "Open your workspace’s Library.",
+      "boards": "Go straight to your task boards."
+    },
     "widgets": "Widgets",
     "customize": "Customize",
     "done": "Done",
@@ -4718,10 +4782,8 @@
     },
     "removePinNamed": "Remove {name} from the menu",
     "emptyTitle": "Nothing on your Home yet",
-    "emptyHelp": "Home holds widgets from your apps, each showing only what you may see in its app. Add one to see its numbers here, or pin an app to the menu.",
-    "emptyNoApps": "Home holds widgets from your apps, each showing only what you may see in its app. Build or install an app first, then come back to put it here.",
-    "emptyAdd": "Add widgets",
-    "emptyApps": "Open Apps",
+    "emptyHelp": "Add recent conversations, workspace shortcuts, or widgets from your apps.",
+    "emptyAdd": "Add to Home",
     "addShort": "Add",
     "added": "Added",
     "pin": "Pin",
@@ -4757,8 +4819,8 @@
   },
   "checklist": {
     "title": "Set up your workspace",
-    "intro": "A few steps that make this workspace useful to a team. Each is done when it is true on the server; skip any that doesn’t apply to you.",
-    "progress": "{done} of {total} steps handled",
+    "intro": "A few steps to get this workspace ready for your team. Each one ticks itself when it’s done. Skip any you don’t need.",
+    "progress": "{done} of {total} required steps done or skipped",
     "dismiss": "Dismiss checklist",
     "optional": "Optional",
     "state": {
@@ -4797,7 +4859,7 @@
       "email": {
         "title": "Set up email",
         "text": "Lets the server send invites and password resets. Whoever runs the server sets it up; see the install guide.",
-        "action": "See the server’s status"
+        "action": "See email and address"
       },
       "backups": {
         "title": "Set up backups",
@@ -4807,6 +4869,17 @@
     }
   },
   "offline": {
+    "shellOutbox": {
+      "open": "{count} offline records waiting or needing attention",
+      "button": "Offline records ({count})",
+      "title": "Offline records",
+      "description": "Open an app to review records saved on this device. Access to each app is checked when you open it.",
+      "unknownApp": "App",
+      "unavailableApp": "Unavailable app",
+      "unavailableWorkspace": "Unavailable workspace",
+      "waiting": "{count} waiting",
+      "attention": "{count} need attention"
+    },
     "writer": {
       "elsewhere": "Changes are being made in another tab. Records and the queue are shown here, and changed there.",
       "waiting": "Waiting for the other tab to let go…",

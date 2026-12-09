@@ -1072,6 +1072,7 @@ export type HomeItem = {
 }
 
 export type HomeView = {
+  built_ins: string[]
   widgets: HomeItem[]
   pins: HomeItem[]
   hidden: HomeItem[]
@@ -1131,6 +1132,35 @@ export type IntegrationRegistry = {
   max_amount_minor: number
   webhooks_available: boolean
   managed_sign_in: boolean
+}
+
+export type IntegrationsPaymentLinkAttempt = {
+  reference: string
+  kind: string
+  object_id: string
+  object_verified: boolean
+  account_id: string
+  mode: string
+  first_sent_at: string
+}
+
+export type IntegrationsPaymentLinkOutcome = {
+  effect_id: number
+  app_id: number
+  app_name: string
+  space_id: number
+  record_id: number
+  amount: string
+  currency: string
+  since: string
+  waiting: boolean
+  can_confirm: boolean
+  object_id: string
+  code?: string
+  params?: Record<string, string | number>
+  attempt_seq: number
+  attempt_sends: number
+  attempts: IntegrationsPaymentLinkAttempt[]
 }
 
 export type IntegrationsProviderInfo = {
@@ -1274,6 +1304,10 @@ export type OfflineApp = {
   modifiable: number[]
 }
 
+export type PaymentLinkOutcomes = {
+  payment_links: IntegrationsPaymentLinkOutcome[]
+}
+
 export type PendingDeletion = {
   user: AuthUser
   requested_at: string
@@ -1367,6 +1401,10 @@ export type PublishRequest = {
   title: string
   access: string
   password?: string
+}
+
+export type RecentConversations = {
+  conversations: Conversation[]
 }
 
 export type RecentDocumentList = {
@@ -1893,6 +1931,7 @@ export type Workspace = {
 
 export type WorkspacePublications = {
   public_links: string
+  available: boolean
   public_form_daily_cap: number
   publications: PublishPublication[]
 }
