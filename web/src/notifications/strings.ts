@@ -2,6 +2,7 @@ import type { T } from '../i18n'
 
 export function pushStrings(t: T): Record<string, string> {
   return {
+    approval_requested: t('notifications.push.approval_requested'),
     card_assigned: t('notifications.push.card_assigned'),
     card_due: t('notifications.push.card_due'),
     card_overdue: t('notifications.push.card_overdue'),

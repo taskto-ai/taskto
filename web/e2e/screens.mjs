@@ -198,7 +198,7 @@ export const SETTINGS_HEADINGS = {
   'settings/data': 'Your data',
   'settings/notifications': 'Notifications',
   'settings/providers': 'Model providers',
-  'settings/cli-accounts': 'CLI accounts',
+  'settings/cli-accounts': 'Coding agents',
   'settings/connections': 'Connections',
   'settings/skills': 'Skills',
   'settings/search': 'Search',
@@ -211,7 +211,7 @@ export const SETTINGS_HEADINGS = {
   'admin/audit': 'Audit log',
   'admin/export': 'Export the workspace',
   'admin/providers': 'Model providers',
-  'admin/cli-accounts': 'CLI accounts',
+  'admin/cli-accounts': 'Coding agents',
   'admin/skills': 'Skills',
   'admin/search': 'Search',
   'admin/dictation': 'Dictation',
@@ -378,6 +378,15 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Audit log filters'), text(s, 'Blocked: waiting for the audit log API')],
   },
   {
+    name: 'card-blocked-form',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('boards', `${s.ids.space}:${s.ids.board}:${s.ids.card}`))
+      await s.page.getByRole('button', { name: 'Mark as blocked' }).click()
+    },
+    ready: (s) => [s.page.getByRole('form', { name: 'Mark as blocked' }), text(s, 'Enter a reason or choose a card.')],
+  },
+  {
     name: 'card-move',
     phase: 'seeded',
     show: async (s) => {
@@ -446,7 +455,7 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: 'Records and history' }).click()
+      await s.page.getByRole('button', { name: 'Records and changes' }).click()
       await text(s, 'Riverside depot', true).first().waitFor()
     },
     ready: (s) => [text(s, 'Riverside depot', true).first(), text(s, /matching records/)],
@@ -466,13 +475,13 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: 'Records and history' }).click()
+      await s.page.getByRole('button', { name: 'Records and changes' }).click()
       await s.page
         .getByRole('button', { name: /^Open record \d+$/ })
         .first()
         .click()
     },
-    ready: (s) => [heading(s, /^Record \d+$/), text(s, /^History$/)],
+    ready: (s) => [heading(s, /^Record \d+$/), text(s, /^Record changes$/)],
   },
   {
     name: 'app-capture',
@@ -501,12 +510,147 @@ export const SCREENS = [
     show: (s) => s.go(s.path('inbox')),
     ready: (s) => [heading(s, 'Notifications'), text(s, INBOX_CARD)],
   },
+  ...['payment', 'message'].map((kind) => ({
+    name: `integration-events-${kind}-synthetic`,
+    phase: 'seeded',
+    show: async (s) => {
+      const payment = kind === 'payment'
+      await s.page.route('**/api/workspaces/*/integrations', (route) =>
+        route.fulfill({
+          json: {
+            integrations: [
+              {
+                id: 999,
+                provider: payment ? 'square' : 'email_imap',
+                kind: payment ? 'payments' : 'messages',
+                display_name: payment ? 'Sample Square account' : 'Sample mailbox',
+                name: 'sample',
+                mode: 'test',
+              },
+            ],
+          },
+        }),
+      )
+      await s.page.route('**/integrations/999/events', (route) =>
+        route.fulfill({
+          json: {
+            events: [
+              {
+                id: 1,
+                kind: 'payment.succeeded',
+                state: 'applied',
+                amount_minor: 12000,
+                currency: 'EUR',
+                occurred_at: '2026-11-26T12:00:00Z',
+                livemode: false,
+                attempts: 1,
+                retriable: false,
+              },
+            ],
+            next_before: 0,
+          },
+        }),
+      )
+      await s.page.route('**/integrations/999/payment-links/unresolved', (route) =>
+        route.fulfill({
+          json: {
+            payment_links: [
+              {
+                effect_id: 31,
+                app_id: 4,
+                app_name: 'Invoices',
+                space_id: s.ids.space,
+                record_id: 88,
+                amount: '120.00',
+                currency: 'EUR',
+                since: '2026-11-26T12:00:00Z',
+                waiting: false,
+                can_confirm: true,
+                attempt_seq: 0,
+                attempt_sends: 1,
+                attempts: [
+                  {
+                    reference: 'a'.repeat(32),
+                    kind: 'payment_link',
+                    object_id: '',
+                    object_verified: false,
+                    account_id: 'sample',
+                    mode: 'test',
+                    first_sent_at: '2026-11-26T12:00:00Z',
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      )
+      await s.go(s.path('admin', 'integration-events'))
+    },
+    ready: (s) => [
+      heading(s, 'Integration events'),
+      text(s, kind === 'payment' ? 'What to check at Square' : 'There are no payment events for this integration.'),
+    ],
+  })),
   ...SETTINGS_TABS.map((tab) => ({
     name: tab.replace('/', '-'),
     phase: 'seeded',
-    show: (s) => s.go(s.path(...tab.split('/'))),
+    show: async (s) => {
+      await s.page.unroute('**/server-settings')
+      await s.go(s.path(...tab.split('/')))
+    },
     ready: (s) => [heading(s, SETTINGS_HEADINGS[tab])],
   })),
+  {
+    name: 'server-public-address-confirm',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('server', 'email'))
+      await s.page.getByRole('button', { name: 'Edit Public address' }).click()
+      await s.page.getByLabel('Public address', { exact: true }).fill('https://workspace.example.com')
+      await s.page
+        .locator('.server-setting', { hasText: 'public_url' })
+        .getByRole('button', { name: 'Save', exact: true })
+        .click()
+    },
+    ready: (s) => [s.page.getByRole('alertdialog', { name: 'Change the public address?' })],
+  },
+  {
+    name: 'server-retention-confirm',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('server', 'limits'))
+      await s.page.getByRole('button', { name: 'Edit Audit log retention' }).click()
+      await s.page.getByLabel('Audit log retention', { exact: true }).fill('30')
+      await s.page
+        .locator('.server-setting', { hasText: 'audit_retention' })
+        .getByRole('button', { name: 'Save', exact: true })
+        .click()
+    },
+    ready: (s) => [s.page.getByRole('alertdialog', { name: 'Keep records for a shorter time?' })],
+  },
+  {
+    name: 'server-model-chooser',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.page.route('**/server-settings', async (route) => {
+        if (route.request().method() !== 'GET') return route.continue()
+        const response = await route.fetch()
+        const body = await response.json()
+        const setting = body.settings.find((item) => item.name === 'dictation_local')
+        setting.source = 'screen'
+        setting.models = setting.models.map((item) =>
+          item.model === setting.value ? { ...item, state: 'failed' } : item,
+        )
+        await route.fulfill({ response, json: body })
+      })
+      await s.go(s.path('server', 'host'))
+      await s.page.getByRole('button', { name: 'Edit Local dictation model' }).click()
+      await s.page.locator('.server-setting', { hasText: 'dictation_cache' }).evaluate((row) => {
+        row.style.visibility = 'hidden'
+      })
+    },
+    ready: (s) => [s.page.getByLabel('Local dictation model', { exact: true })],
+  },
   {
     name: 'account-menu',
     phase: 'seeded',

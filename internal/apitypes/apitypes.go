@@ -10,6 +10,7 @@ import (
 	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/cliaccounts"
@@ -38,6 +39,11 @@ type Health struct {
 	Version  string `json:"version"`
 	Database string `json:"database"`
 	Agent    string `json:"agent"`
+}
+
+type BackupReport struct {
+	Health backup.Health `json:"health"`
+	*backup.Status
 }
 
 type Root struct {
@@ -77,6 +83,7 @@ func Roots() []Root {
 		root[knowledge.Result]("DocResult"),
 		root[knowledge.DocReply]("Doc"),
 		root[knowledge.RecentDocumentList]("RecentDocumentList"),
+		root[knowledge.DeletedDocumentList]("DeletedDocumentList"),
 		root[knowledge.Removed]("RemovedVersions"),
 		root[knowledge.RemovalPreview]("RemovalPreview"),
 		root[doccomments.List]("DocumentCommentList"),
@@ -95,6 +102,7 @@ func Roots() []Root {
 		root[conversations.ConversationListItem]("ConversationListItem"),
 		root[conversations.RecentConversations]("RecentConversations"),
 		root[conversations.Members]("ConversationMembers"),
+		root[conversations.ShareAvailability]("ConversationShareAvailability"),
 		root[conversations.Member]("ConversationMember"),
 		root[conversations.ConversationOrigin]("ConversationOrigin"),
 		root[conversations.SendReply]("SendReply"),
@@ -125,6 +133,7 @@ func Roots() []Root {
 		root[apps.IntegrationStatus]("AppIntegrationStatus"),
 		root[apps.IntegrationApproval]("AppIntegrationApproval"),
 		root[apps.ApprovalList]("AppIntegrationApprovalList"),
+		root[apps.ApprovalCount]("ApprovalCount"),
 		root[apps.DataSourceStatus]("AppDataSourceStatus"),
 		root[apps.DataSourceApproval]("AppDataSourceApproval"),
 		root[apps.DataSourceApprovalList]("AppDataSourceApprovalList"),
@@ -158,6 +167,7 @@ func Roots() []Root {
 		root[integrations.FileItem]("FileItem"),
 		root[integrations.SpaceIntegration]("SpaceIntegration"),
 		root[integrations.Registry]("IntegrationRegistry"),
+		root[integrations.PaymentLinkOutcomes]("PaymentLinkOutcomes"),
 		root[integrations.ConnectStart]("IntegrationConnectStart"),
 		root[integrations.CheckResult]("IntegrationCheck"),
 

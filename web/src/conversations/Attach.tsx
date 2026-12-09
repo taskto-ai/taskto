@@ -1,5 +1,5 @@
 import { type ClipboardEvent, type DragEvent, useEffect, useRef, useState } from 'react'
-import { ApiError, api, errorText, type Space, ws } from '../api'
+import { ApiError, api, DisplayError, errorText, type Space, ws } from '../api'
 import { useT } from '../i18n'
 import { isImage } from '../knowledge/docs'
 import { useLoad } from '../load'
@@ -144,7 +144,7 @@ export function useAttachments({
         patch(item.key, { status: 'done', ref: { space: target.id, path }, error: undefined })
         return
       }
-      throw new Error(t('conversations.attach.nameTaken', { name: item.name }))
+      throw new DisplayError(t('conversations.attach.nameTaken', { name: item.name }))
     } catch (e) {
       patch(item.key, { status: 'failed', error: errorText(e), maybe: e instanceof ApiError ? undefined : attempted })
     } finally {
