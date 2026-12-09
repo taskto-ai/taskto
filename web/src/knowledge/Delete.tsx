@@ -5,6 +5,7 @@ import { steps } from '../session'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Notice } from '../ui/Notice'
+import { DocumentImpact } from './DocumentImpact'
 import { type Change, type Commit, encodePath, useMounted } from './docs'
 import { Problem } from './Problem'
 import { ConfirmRemoveHistory, RemovedNotice } from './RemoveHistory'
@@ -15,8 +16,10 @@ export function ConfirmDelete({
   onDeleted,
   onReload,
   onCancel,
+  impactBase,
 }: {
   url: string
+  impactBase?: string
   doc: Doc
   onDeleted: () => void
   onReload: () => void
@@ -52,6 +55,7 @@ export function ConfirmDelete({
             path: doc.path,
           })}
         </p>
+        {impactBase && <DocumentImpact base={impactBase} path={doc.path} />}
         {error !== null && (
           <Problem
             error={error}

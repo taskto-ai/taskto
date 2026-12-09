@@ -5,6 +5,7 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
+import { DocumentImpact } from './DocumentImpact'
 import { type Change, encodePath } from './docs'
 import { Problem } from './Problem'
 
@@ -14,8 +15,10 @@ export function Move({
   onMoved,
   onReload,
   onCancel,
+  documentImpact = false,
 }: {
   base: string
+  documentImpact?: boolean
   doc: Doc
   onMoved: (to: string) => void
   onReload: () => void
@@ -67,6 +70,7 @@ export function Move({
         <Field label={t('knowledge.move.to')}>
           <Input data-autofocus value={to} onChange={(e) => setTo(e.target.value)} />
         </Field>
+        {documentImpact && <DocumentImpact base={base} path={doc.path} />}
         {error !== null && (
           <Problem
             error={error}

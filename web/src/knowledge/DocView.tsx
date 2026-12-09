@@ -331,6 +331,7 @@ export function DocView({
       )}
       {doc.data && asking === 'move' && (
         <Move
+          documentImpact
           base={base}
           doc={doc.data}
           onMoved={(to) => {
@@ -354,6 +355,7 @@ export function DocView({
       )}
       {doc.data && asking === 'delete' && (
         <ConfirmDelete
+          impactBase={base}
           url={url}
           doc={doc.data}
           onDeleted={() => doc.data && onDeleted(doc.data)}

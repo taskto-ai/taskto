@@ -3917,6 +3917,11 @@
       "discard": "Discard my changes",
       "keepEditing": "Keep editing"
     },
+    "impact": {
+      "general": "Links and cards pointing to this path may no longer find this document.",
+      "publication": "The published link “{title}” will stop working permanently. Publish the document again to get a new link.",
+      "pin": "The pin for “{path}” will be removed."
+    },
     "move": {
       "label": "Move the document",
       "to": "New name",
