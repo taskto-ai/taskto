@@ -403,6 +403,7 @@ for (const [width, dir] of [
       const dialog = page.getByRole('alertdialog', { name: 'Keep records for a shorter time?' })
       await dialog.waitFor()
       assert.match(await dialog.textContent(), /\d+ audit events? would be removed\./)
+      assert.match(await dialog.textContent(), /Audit log cleanup runs hourly/)
       assert.match(await dialog.textContent(), /can't be brought back/)
       const box = await dialog.boundingBox()
       assert.ok(box && box.x >= -0.5 && box.x + box.width <= width + 0.5, 'the dialog is inside the screen')
@@ -502,11 +503,11 @@ for (const [width, dir, touch] of [
       const select = row.getByLabel('Local dictation model')
       const options = await select.locator('option').allTextContents()
       assert.equal(options.length, 3)
-      assert.match(options[0], /^parakeet-v3 \([\d.,]+ [A-Z]?B, /)
-      assert.match(options[1], /^whistle \([\d.,]+ [A-Z]?B, /)
+      assert.match(options[0], /^Parakeet v3 · 25 European languages, including Portuguese \([\d.,]+ [A-Z]?B, /)
+      assert.match(options[1], /^Whistle · 7 languages, without Portuguese \([\d.,]+ [A-Z]?B, /)
       assert.equal(options[2], 'Off')
       await select.selectOption('whistle')
-      assert.match(await row.textContent(), /Saving starts the download of whistle|already downloading|Downloaded/)
+      assert.match(await row.textContent(), /Saving starts the download of Whistle|already downloading|Downloaded/)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth <= 0), true)
       const outside = await row.locator('.server-model, select, button').evaluateAll((els) =>
         els

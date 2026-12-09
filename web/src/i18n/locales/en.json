@@ -3557,7 +3557,11 @@
         "removeTitle": "Keep records for a shorter time?",
         "accountsTitle": "Erase deleted accounts sooner?",
         "removeConfirm": "Shorten and save",
-        "removalNote": "The cleanup runs hourly and removes these; they can't be brought back. Anything older than the new value at the moment you save is included; nothing that ages past it later is.",
+        "removalNote": "These items can't be brought back. This cleanup covers items already older than the new limit when you save.",
+        "cleanup": {
+          "audit_events": "Audit log cleanup runs hourly.",
+          "app_records": "Deleted app record cleanup runs every 10 minutes."
+        },
         "accounts": "The new period applies to accounts deleted from now on. Accounts already waiting keep their erase date.",
         "removed": {
           "audit_events_one": "{count} audit event would be removed.",
@@ -3578,10 +3582,15 @@
         "off": "Nobody"
       },
       "model": {
+        "name": {
+          "parakeet-v3": "Parakeet v3",
+          "whistle": "Whistle",
+          "supertonic": "Supertonic"
+        },
         "description": {
-          "parakeet-v3": "Parakeet v3 · 25 European languages, including Portuguese",
-          "whistle": "Whistle · 7 languages, without Portuguese",
-          "supertonic": "Supertonic · 31 languages"
+          "parakeet-v3": "{name} · 25 European languages, including Portuguese",
+          "whistle": "{name} · 7 languages, without Portuguese",
+          "supertonic": "{name} · 31 languages"
         },
         "retryButton": "Retry download",
         "retryChanged": "The selected model or its download state changed. Close and reopen the editor to check it.",

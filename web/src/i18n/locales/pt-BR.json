@@ -3583,7 +3583,11 @@
         "removeTitle": "Guardar os registros por menos tempo?",
         "accountsTitle": "Apagar contas excluídas mais cedo?",
         "removeConfirm": "Encurtar e salvar",
-        "removalNote": "A limpeza ocorre a cada hora e remove estes itens, que não voltam. Entra tudo o que for mais antigo que o novo valor no momento em que você salva; o que passar dele depois não entra.",
+        "removalNote": "Não é possível recuperar esses itens. Esta limpeza abrange os itens que já ultrapassaram o novo prazo quando você salva.",
+        "cleanup": {
+          "audit_events": "A limpeza do histórico de auditoria ocorre a cada hora.",
+          "app_records": "A limpeza dos registros excluídos de apps ocorre a cada 10 minutos."
+        },
         "accounts": "O novo prazo vale para contas excluídas a partir de agora. Contas que já aguardam exclusão mantêm sua data.",
         "removed": {
           "audit_events_one": "{count} evento de auditoria seria removido.",
@@ -3606,10 +3610,15 @@
         "off": "Ninguém"
       },
       "model": {
+        "name": {
+          "parakeet-v3": "Parakeet v3",
+          "whistle": "Whistle",
+          "supertonic": "Supertonic"
+        },
         "description": {
-          "parakeet-v3": "Parakeet v3 · 25 idiomas europeus, incluindo português",
-          "whistle": "Whistle · 7 idiomas, sem português",
-          "supertonic": "Supertonic · 31 idiomas"
+          "parakeet-v3": "{name} · 25 idiomas europeus, incluindo português",
+          "whistle": "{name} · 7 idiomas, sem português",
+          "supertonic": "{name} · 31 idiomas"
         },
         "retryButton": "Tentar baixar novamente",
         "retryChanged": "O modelo selecionado ou o estado do download mudou. Feche e abra o editor para conferir.",

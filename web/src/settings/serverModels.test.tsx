@@ -105,7 +105,7 @@ test('the list says what each model is: downloaded, downloading with progress, f
   await screen.findByText('Local dictation model')
   const row = rowOf('dictation_local')
   expect(within(row).getByText('600 MB · Downloading, 42%')).toBeTruthy()
-  const bar = within(row).getByRole('progressbar', { name: 'Download progress of parakeet-v3' }) as HTMLProgressElement
+  const bar = within(row).getByRole('progressbar', { name: 'Download progress of Parakeet v3' }) as HTMLProgressElement
   expect(bar.value).toBeCloseTo(0.42)
   edit('dictation_local')
   expect(within(row).getByText(/Downloading the local speech model failed/)).toBeTruthy()
@@ -147,7 +147,7 @@ test('a code the screen has no words for still gives a reason for an unavailable
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local voice for spoken replies')
-  expect(within(edit('speech_local')).getByText("This server can't run supertonic.")).toBeTruthy()
+  expect(within(edit('speech_local')).getByText("This server can't run Supertonic.")).toBeTruthy()
 })
 
 test('picking a model that is not downloaded sends nothing; saving says it downloads, and is the one request', async () => {
@@ -168,7 +168,7 @@ test('picking a model that is not downloaded sends nothing; saving says it downl
   const row = edit('dictation_local')
   expect(within(row).queryByText(/Saving starts the download/)).toBeNull()
   choose(row, 'Local dictation model', 'whistle')
-  expect(within(row).getByText(/Saving starts the download of whistle \(200 MB\)/)).toBeTruthy()
+  expect(within(row).getByText(/Saving starts the download of Whistle \(200 MB\)/)).toBeTruthy()
   expect(calls.filter((c) => c.method !== 'GET')).toEqual([])
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await screen.findByText('Saved. It is in use now.')
@@ -588,11 +588,11 @@ test('a saved model whose download failed says how to try again, since saving it
   await screen.findByText('Local dictation model')
   const row = edit('dictation_local')
   expect(within(row).queryByText(/Saving starts the download/)).toBeNull()
-  expect(within(row).getByText(/The download of parakeet-v3 failed/)).toBeTruthy()
+  expect(within(row).getByText(/The download of Parakeet v3 failed/)).toBeTruthy()
   expect((within(row).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
   choose(row, 'Local dictation model', 'off')
   choose(row, 'Local dictation model', 'parakeet-v3')
-  expect(within(row).getByText(/The download of parakeet-v3 failed/)).toBeTruthy()
+  expect(within(row).getByText(/The download of Parakeet v3 failed/)).toBeTruthy()
 })
 
 test('retry sends only the selected failed model and shows its progress', async () => {

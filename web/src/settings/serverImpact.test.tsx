@@ -183,7 +183,8 @@ test('a shorter retention shows what the next cleanup removes per kind and sends
   save(row)
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toContain('Keep records for a shorter time?')
-  expect(dialog.textContent).toContain('1,234 audit events would be removed.')
+  expect(dialog.textContent).toContain('1,234 audit events would be removed. Audit log cleanup runs hourly.')
+  expect(dialog.textContent).toContain('already older than the new limit when you save')
   expect(dialog.textContent).toContain('Accounts already waiting keep their erase date.')
   expect(dialog.textContent).toContain("can't be brought back")
   expect(only(calls, 'PATCH')).toEqual([])
@@ -212,7 +213,9 @@ test('deleted app records are counted as up to, and Cancel on the retention dial
   typeInto(row, 'Deleted app records retention', '7')
   save(row)
   const dialog = await screen.findByRole('alertdialog')
-  expect(dialog.textContent).toContain('Up to 1 deleted app record would be removed.')
+  expect(dialog.textContent).toContain(
+    'Up to 1 deleted app record would be removed. Deleted app record cleanup runs every 10 minutes.',
+  )
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(only(calls, 'PATCH')).toEqual([])
@@ -671,7 +674,8 @@ test('the grace preview says accounts that already wait keep their date', async 
   const dialog = await screen.findByRole('alertdialog')
   expect(within(dialog).getByText('Erase deleted accounts sooner?')).toBeTruthy()
   expect(dialog.textContent).toContain('The new period applies to accounts deleted from now on.')
-  expect(dialog.textContent).not.toContain('The cleanup runs hourly')
+  expect(dialog.textContent).not.toContain('cleanup')
+  expect(dialog.textContent).not.toContain("can't be brought back")
   fireEvent.click(within(dialog).getByRole('button', { name: 'Shorten and save' }))
   await screen.findByText('Saved. It is in use now.')
   expect(only(calls, 'PATCH')).toEqual([
@@ -699,17 +703,25 @@ test.each([
 const messages = (tag: string) =>
   JSON.parse(readFileSync(resolve(__dirname, `../i18n/locales/${tag}.json`), 'utf8')) as {
     settings: {
-      server: { impact: { accounts: string; over: Record<string, string>; removed: Record<string, string> } }
+      server: {
+        impact: {
+          accounts: string
+          over: Record<string, string>
+          removed: Record<string, string>
+          cleanup: Record<string, string>
+        }
+      }
     }
   }
 
 test.each(['en', 'pt-BR'])('every unit the preview names has its words in %s', (tag) => {
-  const { accounts, over, removed } = messages(tag).settings.server.impact
+  const { accounts, over, removed, cleanup } = messages(tag).settings.server.impact
   expect(typeof accounts).toBe('string')
   for (const unit of ['workspaces', 'private_spaces', 'spaces']) expect(typeof over[unit], unit).toBe('string')
   for (const unit of ['audit_events', 'app_records']) {
     expect(typeof removed[`${unit}_one`], unit).toBe('string')
     expect(typeof removed[`${unit}_other`], unit).toBe('string')
+    expect(typeof cleanup[unit], unit).toBe('string')
   }
 })
 
