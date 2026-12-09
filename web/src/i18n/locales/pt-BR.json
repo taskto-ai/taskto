@@ -1126,6 +1126,8 @@
       "loginIntro": "Entre na conta do endereço ao qual o convite foi enviado.",
       "loginSubmit": "Entrar e participar",
       "newIntro": "Você foi convidado. Crie sua conta: seu e-mail é o endereço ao qual o convite foi enviado.",
+      "toLogin": "Já tem uma conta? Entre",
+      "toNew": "Ainda não tem conta? Crie uma",
       "create": "Criar a conta"
     },
     "accountDeleted": "Sua conta foi excluída. Ela está desativada agora e será apagada de vez em {date}; um operador deste servidor pode cancelar isso até lá."

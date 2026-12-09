@@ -1113,6 +1113,8 @@
       "loginIntro": "Log in to the account of the address the invite was sent to.",
       "loginSubmit": "Log in and join",
       "newIntro": "You were invited. Create your account: your email is the address the invite was sent to.",
+      "toLogin": "Already have an account? Sign in",
+      "toNew": "New here? Create an account",
       "create": "Create the account"
     },
     "accountDeleted": "Your account was deleted. It is switched off now and will be erased for good on {date}; an operator of this server can cancel that until then."

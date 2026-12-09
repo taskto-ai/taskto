@@ -563,8 +563,8 @@ export function App() {
             token={window.location.hash.slice(1)}
             me={me}
             onDone={joined}
-            onLogout={() =>
-              me && logOut({ user: me.user.id, session: me.session ?? '', next: { state: 'invite', me: null } })
+            onLogout={(account) =>
+              logOut({ user: account.user.id, session: account.session ?? '', next: { state: 'invite', me: null } })
             }
           />
           {leavingGuard}
