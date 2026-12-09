@@ -263,54 +263,50 @@ func (s *Service) readDoc(ctx context.Context, c *call, args json.RawMessage) (a
 		return nil, err
 	}
 	ctx = marks.Context(ctx)
-	if !knowledge.IsPersonalFile(sp, a.Path) {
-		return s.readPath(ctx, sp, a.Path, a.At, a.Offset)
+	if knowledge.IsPersonalFile(sp, a.Path) {
+		files := s.files.Load()
+		if a.At != "" || files == nil || c.Token != "" || c.Conversation == 0 || sp.Role != access.RoleOwner || marks.Hidden(a.Path) {
+			return nil, errNotFound
+		}
+		head, err := s.o.Knowledge.Head(ctx, sp)
+		if err != nil {
+			return nil, err
+		}
+		if head == "" {
+			return nil, errNotFound
+		}
+		entry, f, err := s.o.Knowledge.Open(ctx, sp, a.Path, head)
+		if errors.Is(err, knowledge.ErrNotFound) || errors.Is(err, knowledge.ErrInvalid) || errors.Is(err, knowledge.ErrNotKept) {
+			return nil, errNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		_ = f.Close()
+		allowed, err := files.AttachedFile(ctx, c.Workspace, c.User, c.Conversation,
+			conversations.FileRef{Space: sp.ID, Path: a.Path, Version: entry.Version})
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			return nil, errNotFound
+		}
+		if err := c.last(ctx); err != nil {
+			return nil, err
+		}
+		a.At = head
 	}
-	files := s.files.Load()
-	if a.At != "" || files == nil || c.Token != "" || c.Conversation == 0 || sp.Role != access.RoleOwner || marks.Hidden(a.Path) {
-		return nil, errNotFound
+	if imageName(a.Path) {
+		return s.readImage(ctx, sp, a.Path, a.At)
 	}
-	head, err := s.o.Knowledge.Head(ctx, sp)
+	if doctext.Supported(a.Path) {
+		return s.readDocument(ctx, sp, a.Path, a.At, a.Offset)
+	}
+	doc, err := s.o.Knowledge.ReadText(ctx, sp, a.Path, a.At, maxTextFile)
 	if err != nil {
 		return nil, err
 	}
-	if head == "" {
-		return nil, errNotFound
-	}
-	entry, f, err := s.o.Knowledge.Open(ctx, sp, a.Path, head)
-	if errors.Is(err, knowledge.ErrNotFound) || errors.Is(err, knowledge.ErrInvalid) || errors.Is(err, knowledge.ErrNotKept) {
-		return nil, errNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	_ = f.Close()
-	allowed, err := files.AttachedFile(ctx, c.Workspace, c.User, c.Conversation,
-		conversations.FileRef{Space: sp.ID, Path: a.Path, Version: entry.Version})
-	if err != nil {
-		return nil, err
-	}
-	if !allowed {
-		return nil, errNotFound
-	}
-	if err := c.last(ctx); err != nil {
-		return nil, err
-	}
-	return s.readPath(ctx, sp, a.Path, head, a.Offset)
-}
-
-func (s *Service) readPath(ctx context.Context, sp access.Space, name, at string, offset int) (any, error) {
-	if imageName(name) {
-		return s.readImage(ctx, sp, name, at)
-	}
-	if doctext.Supported(name) {
-		return s.readDocument(ctx, sp, name, at, offset)
-	}
-	doc, err := s.o.Knowledge.ReadText(ctx, sp, name, at, maxTextFile)
-	if err != nil {
-		return nil, err
-	}
-	return readPiece(doc.Entry, string(doc.Content), at, offset, nil)
+	return readPiece(doc.Entry, string(doc.Content), a.At, a.Offset, nil)
 }
 
 func (s *Service) readDocument(ctx context.Context, sp access.Space, name, at string, offset int) (any, error) {

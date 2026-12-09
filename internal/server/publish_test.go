@@ -1243,3 +1243,15 @@ func TestRemovedProtectedDocumentDoesNotRevealVisitorPolicy(t *testing.T) {
 	s.remove(s.bob.cookie, s.one, s.team, "protected.md")
 	s.gone(token)
 }
+
+func TestMovingFolderEndsPublishedLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "draft/note.md", "synthetic text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "draft/note.md")
+	if code, body := s.browser(s.bob.cookie, http.MethodPatch, s.docs(s.one, s.team)+"/draft", map[string]any{"to": "final"}); code != http.StatusOK {
+		t.Fatalf("move folder = %d %v", code, body)
+	}
+	s.gone(p.token)
+	s.put(s.bob.cookie, s.one, s.team, "draft/note.md", "replacement")
+	s.gone(p.token)
+}

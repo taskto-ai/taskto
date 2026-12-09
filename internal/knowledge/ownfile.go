@@ -12,10 +12,9 @@ func (s *Store) OwnPrivateFileVersion(ctx context.Context, spaces *access.Checke
 		return ""
 	}
 	entry, f, err := s.Open(ctx, sp, name, "")
-	if err != nil {
+	if err != nil || f.Close() != nil {
 		return ""
 	}
-	_ = f.Close()
 	return entry.Version
 }
 

@@ -103,6 +103,31 @@ test('My Files lists personal uploads and dated chat uploads, with thumbnails', 
   await screen.findByText('notes.md')
 })
 
+test('folder moves stay in the personal collection and preserve dated chat groups', async () => {
+  const calls = setUp({ [`PATCH ${uploads}/work/drafts`]: { body: { commit: 'moved' } } }, [
+    ...listed,
+    doc(`${personalRoot}/work/drafts/plan.md`),
+  ])
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for Chat uploads' }))
+  expect(screen.queryByRole('menuitem', { name: 'Move folder' })).toBeNull()
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+  fireEvent.click(screen.getByRole('button', { name: 'Chat uploads' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for 2026-12-07' }))
+  expect(screen.queryByRole('menuitem', { name: 'Rename folder' })).toBeNull()
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Folders' })).getByRole('button', { name: 'My files' }))
+  fireEvent.click(screen.getByRole('button', { name: 'work' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for drafts' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Move folder' }))
+  const select = screen.getByLabelText('Folder')
+  expect(within(select).queryByRole('option', { name: /2026-12-07/ })).toBeNull()
+  fireEvent.change(select, { target: { value: personalRoot } })
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Move folder' }))
+  await waitFor(() =>
+    expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({ to: `${personalRoot}/drafts` }),
+  )
+})
+
 test('Chat uploads is visible when its only entry is a file directly under attachments', async () => {
   setUp({}, [doc('attachments/2026-12-07')])
   fireEvent.click(await screen.findByRole('button', { name: 'Chat uploads' }))
