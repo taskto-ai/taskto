@@ -327,7 +327,7 @@ func (s *Service) handleModelRetry(w http.ResponseWriter, r *http.Request) {
 					writeFailure(w, r, err)
 					return
 				}
-				defer tx.Rollback()
+				defer func() { _ = tx.Rollback() }()
 				user, _ := auth.UserFrom(r.Context())
 				if err := s.requireOperator(r.Context(), tx, user.ID); err != nil {
 					writeFailure(w, r, err)

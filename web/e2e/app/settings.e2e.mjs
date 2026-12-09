@@ -305,8 +305,8 @@ for (const [width, dir] of [
       const proxies = row('trusted_proxies')
       await proxies.getByRole('button', { name: /^Edit / }).click()
       await proxies.getByLabel('Trusted proxies').fill('10.0.0.0/8')
-      await proxies.getByRole('button', { name: 'Check the address' }).click()
-      await proxies.getByText('The address the server would read for you').waitFor()
+      await proxies.getByRole('button', { name: 'Preview' }).click()
+      await proxies.getByText('What the server would see for you').waitFor()
       assert.match(await proxies.locator('.server-proxy-facts').textContent(), /127\.0\.0\.1/)
       await proxies.getByLabel('Confirmation phrase').fill('trust these addresses')
       await proxies.getByLabel('Your password').fill(owner.password)
@@ -371,8 +371,8 @@ scenario(
     const proxies = page.locator('.server-setting', { has: page.locator('code', { hasText: /^trusted_proxies$/ }) })
     await proxies.getByRole('button', { name: /^Edit / }).click()
     await proxies.getByLabel('Trusted proxies').fill('10.0.0.0/8')
-    await proxies.getByRole('button', { name: 'Check the address' }).click()
-    await proxies.getByText('The address the server would read for you').waitFor()
+    await proxies.getByRole('button', { name: 'Preview' }).click()
+    await proxies.getByText('What the server would see for you').waitFor()
     assert.deepEqual(await smallTargets(page, '.server-setting button, .server-setting input'), [])
   },
   { contextOptions: { hasTouch: true }, publicUrl: true },

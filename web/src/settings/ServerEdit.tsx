@@ -420,6 +420,7 @@ export function SettingEditor({
     void send(false)
   }
 
+  const showProof = guarded && (!proxies || shown !== null)
   const atPrompt = failure !== null && failure.code !== undefined && REAUTH_CODES.has(failure.code)
   const atPhrase = failure?.code === 'server_setting_confirmation'
   const atPhraseBox = atPhrase && failure?.reason === 'phrase' && needPhrase
@@ -474,7 +475,7 @@ export function SettingEditor({
             {t('settings.server.gallery.checking')}
           </p>
         )}
-        {guarded && (!proxies || shown) && (
+        {showProof && (
           <div className="server-edit-prove">
             <p className="settings-muted">{t('settings.server.proveHint')}</p>
             {needPhrase && (
@@ -497,9 +498,9 @@ export function SettingEditor({
               </Field>
             )}
             {reauth.fields}
-            {(atPrompt || (atPhrase && !atPhraseBox)) && <Alert error={failure?.text} />}
           </div>
         )}
+        {(atPrompt || (atPhrase && !(showProof && atPhraseBox))) && <Alert error={failure?.text} />}
         {infoOf(s, s.value)?.state === 'failed' && drafts[s.name] === s.value && (
           <Button type="button" disabled={busy || locked} onClick={() => void retryModel()}>
             {t('settings.server.model.retryButton')}

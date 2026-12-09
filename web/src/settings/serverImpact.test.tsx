@@ -79,7 +79,7 @@ test('a lowered quota shows how many private spaces are over it, says nothing is
   typeInto(row, 'Storage quota per private space', '1GiB')
   save(row)
   const dialog = await screen.findByRole('alertdialog')
-  expect(dialog.textContent).toContain('Private spaces over the new quota: 4 of 20.')
+  expect(dialog.textContent).toContain('4 of 20 private spaces are over the new quota.')
   expect(dialog.textContent).toContain('Nothing is removed.')
   expect(dialog.textContent).toContain('a write that adds to it is refused')
   expect(dialog.textContent).toContain(
@@ -144,13 +144,13 @@ test('a lowered quota that puts nothing over still says so before it saves', asy
   typeInto(row, 'Storage quota per private space', '9GiB')
   save(row)
   const dialog = await screen.findByRole('alertdialog')
-  expect(dialog.textContent).toContain('Private spaces over the new quota: 0 of 20.')
+  expect(dialog.textContent).toContain('0 of 20 private spaces are over the new quota.')
 })
 
 test.each([
-  ['storage_quota_workspace', 'workspaces', 'Workspaces over the new quota: 2 of 3.'],
-  ['kb_max_repo_size', 'spaces', 'Spaces over the new limit: 2 of 3.'],
-  ['kb_max_unversioned_size', 'spaces', 'Spaces over the new limit: 2 of 3.'],
+  ['storage_quota_workspace', 'workspaces', '2 of 3 workspaces are over the new quota.'],
+  ['kb_max_repo_size', 'spaces', '2 of 3 spaces are over the new limit.'],
+  ['kb_max_unversioned_size', 'spaces', '2 of 3 spaces are over the new limit.'],
 ] as const)('%s is previewed before it is saved', async (name, unit, words) => {
   const calls = fakeFetch({
     [get]: { body: { settings: [setting({ name, value: '10GiB' })] } },
@@ -184,7 +184,7 @@ test('a shorter retention shows what the next cleanup removes per kind and sends
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toContain('Keep records for a shorter time?')
   expect(dialog.textContent).toContain('1,234 audit events would be removed.')
-  expect(dialog.textContent).toContain('Accounts already waiting for their deletion keep their date.')
+  expect(dialog.textContent).toContain('Accounts already waiting keep their erase date.')
   expect(dialog.textContent).toContain("can't be brought back")
   expect(only(calls, 'PATCH')).toEqual([])
   fireEvent.click(within(dialog).getByRole('button', { name: 'Shorten and save' }))
@@ -669,8 +669,9 @@ test('the grace preview says accounts that already wait keep their date', async 
   typeInto(row, 'Days a deleted account is kept', '7')
   save(row)
   const dialog = await screen.findByRole('alertdialog')
-  expect(dialog.textContent).toContain('The new number applies to deletions asked for after the save.')
-  expect(dialog.textContent).not.toContain('The next cleanup removes these')
+  expect(within(dialog).getByText('Erase deleted accounts sooner?')).toBeTruthy()
+  expect(dialog.textContent).toContain('The new period applies to accounts deleted from now on.')
+  expect(dialog.textContent).not.toContain('The cleanup runs hourly')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Shorten and save' }))
   await screen.findByText('Saved. It is in use now.')
   expect(only(calls, 'PATCH')).toEqual([

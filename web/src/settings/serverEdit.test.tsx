@@ -486,7 +486,7 @@ test('an egress policy asks for its own phrase', async () => {
   typeInto(row, 'Where personal provider accounts may connect', '10.0.0.0/8')
   typeInto(row, 'Your password', 'p')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
-  await within(row).findByText(/lets provider accounts and integrations reach this server's private network/)
+  await within(row).findByText(/allows provider accounts and integrations to reach private services/)
 })
 
 const refusals: [number, string, Record<string, string>, RegExp][] = [

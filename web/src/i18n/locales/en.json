@@ -3578,7 +3578,11 @@
         "off": "Nobody"
       },
       "model": {
-        "description": { "parakeet-v3": "Parakeet v3 · 25 European languages, including Portuguese", "whistle": "Whistle · 7 languages, without Portuguese", "supertonic": "Supertonic · 31 languages" },
+        "description": {
+          "parakeet-v3": "Parakeet v3 · 25 European languages, including Portuguese",
+          "whistle": "Whistle · 7 languages, without Portuguese",
+          "supertonic": "Supertonic · 31 languages"
+        },
         "retryButton": "Retry download",
         "retryChanged": "The selected model or its download state changed. Close and reopen the editor to check it.",
         "failedNote": "The download of {name} failed. Try it again.",
