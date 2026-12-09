@@ -555,7 +555,7 @@ test('automatic switching: off until turned on, with the warning and terms; the 
     name: 'Switch automatically when an account stops',
   })) as HTMLInputElement
   expect(toggle.checked).toBe(false)
-  expect(within(panel).queryByText(/may break its terms/)).toBeNull()
+  expect(within(panel).getByText(/may break its terms/)).toBeTruthy()
   expect(within(panel).getByText(/At its limit until/)).toBeTruthy()
   expect(within(panel).getByRole('option', { name: 'Claude Code (account 3)' })).toBeTruthy()
 

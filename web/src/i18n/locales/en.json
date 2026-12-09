@@ -2793,7 +2793,7 @@
       "defaultMode": "Default for members",
       "accountsFor": "Accounts for {name}",
       "theDefault": "Use the default ({mode})",
-      "accepted": "Key accepted",
+      "accepted": "Service answered: model list loaded",
       "refused": "Test failed",
       "none": "No shared accounts yet.",
       "noneHelp": "Add an API key paid for by the workspace so members can use it."
@@ -2802,7 +2802,7 @@
       "title": "Automatic switching",
       "intro": "The list sets your preferred order of accounts, even when switching is off. Workspace rules still decide which accounts you may use.",
       "behaviour": "When switching is on and the current account reaches a usage limit or needs you to sign in again, the run can continue on another eligible account. An existing conversation may stay on its last eligible account.",
-      "fallback": "If no coding account can run, an eligible model in the list can continue the conversation.",
+      "fallback": "With switching on, if no coding account can run, an eligible model in the list can continue the conversation. With switching off, a run on an account that has stopped just stops, and models in the list are not used.",
       "emptyAvailable": "Add an available account or model below to set your preferred order.",
       "toggle": "Switch automatically when an account stops",
       "warning": "Each account must be your own login, or your workspace's. Providers' plans assume individual use: switching between extra subscriptions to get around a plan's limits may break its terms.",

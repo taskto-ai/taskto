@@ -155,31 +155,29 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
           disabled={action.busy}
           onChange={(e) => save({ enabled: e.target.checked })}
         />
-        {enabled && (
-          <Notice tone="warning">
-            {t('settings.switching.warning')}
-            {clis.length > 0 && (
-              <ul className="settings-terms" aria-label={t('settings.switching.termsLabel')}>
-                {clis.map((cli) => (
-                  <li key={cli}>
-                    <a href={CLI_TERMS[cli]} target="_blank" rel="noopener noreferrer">
-                      {t('settings.actions.termsOf', { name: CLI_PRODUCTS[cli] })}
-                    </a>
-                    {available.some((a) => a.cli === cli && a.kind === 'shared') &&
-                      SHARED_TERMS[cli].map((term) => (
-                        <span key={term.href}>
-                          {' · '}
-                          <a href={term.href} target="_blank" rel="noopener noreferrer">
-                            {t(term.label)}
-                          </a>
-                        </span>
-                      ))}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Notice>
-        )}
+        <Notice tone="warning">
+          {t('settings.switching.warning')}
+          {clis.length > 0 && (
+            <ul className="settings-terms" aria-label={t('settings.switching.termsLabel')}>
+              {clis.map((cli) => (
+                <li key={cli}>
+                  <a href={CLI_TERMS[cli]} target="_blank" rel="noopener noreferrer">
+                    {t('settings.actions.termsOf', { name: CLI_PRODUCTS[cli] })}
+                  </a>
+                  {available.some((a) => a.cli === cli && a.kind === 'shared') &&
+                    SHARED_TERMS[cli].map((term) => (
+                      <span key={term.href}>
+                        {' · '}
+                        <a href={term.href} target="_blank" rel="noopener noreferrer">
+                          {t(term.label)}
+                        </a>
+                      </span>
+                    ))}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Notice>
       </Panel>
       <Alert error={action.error} />
       {providers.error && (
