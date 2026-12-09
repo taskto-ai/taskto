@@ -85,7 +85,7 @@
       "title": "Allow this app to ask the agent?",
       "intro": "This app sends the agent its instructions and values from the record fields it chooses. The agent writes its answer into one field of the record.",
       "noTools": "The agent cannot open other documents or take actions in your account.",
-      "limit": "You can ask the agent at most 50 times in 24 hours across your apps. This permission applies only to you and this app.",
+      "limit": "The agent answers at most 50 of your requests in 24 hours across your apps; any more wait their turn. This permission applies only to you and this app.",
       "model": "Model and account",
       "accountUser": "Uses your AI service account “{account}”. Any charges go to that account.",
       "accountWorkspace": "Uses the workspace AI service account “{account}”. Any charges go to that account.",
