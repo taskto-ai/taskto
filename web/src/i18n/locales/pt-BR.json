@@ -4820,8 +4820,8 @@
   },
   "checklist": {
     "title": "Configure seu workspace",
-    "intro": "Alguns passos que tornam este workspace útil para uma equipe. Cada um é concluído quando isso é verdade no servidor; pule os que não se aplicam a você.",
-    "progress": "{done} de {total} passos resolvidos",
+    "intro": "Alguns passos para preparar este workspace para sua equipe. Cada um é marcado automaticamente quando concluído. Pule os que não precisar.",
+    "progress": "{done} de {total} passos obrigatórios concluídos ou pulados",
     "dismiss": "Dispensar a lista",
     "optional": "Opcional",
     "state": {
@@ -4860,7 +4860,7 @@
       "email": {
         "title": "Configure o e-mail",
         "text": "Permite que o servidor envie convites e redefinições de senha. Quem administra o servidor configura; veja o guia de instalação.",
-        "action": "Ver o estado do servidor"
+        "action": "Ver e-mail e endereço"
       },
       "backups": {
         "title": "Configure os backups",
