@@ -912,6 +912,11 @@ export type CopyRequest = {
   destination_path: string
 }
 
+export type DeletedDocumentList = {
+  documents: KnowledgeDeletedDocument[] | null
+  next?: string
+}
+
 export type DeletionReply = {
   purge_at: string
 }
@@ -1202,6 +1207,19 @@ export type InviteCreated = {
   expires_at: string
   token: string
   email_sent?: boolean
+}
+
+export type KnowledgeDeletedDocument = {
+  path: string
+  commit: string
+  deleted_at: string
+  author: KnowledgePerson
+  restorable: boolean
+}
+
+export type KnowledgePerson = {
+  name: string
+  email: string
 }
 
 export type KnowledgeRecentDocument = {
