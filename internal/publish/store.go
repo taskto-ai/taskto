@@ -75,6 +75,7 @@ type PublicationList struct {
 
 type WorkspacePublications struct {
 	PublicLinks        string        `json:"public_links"`
+	Available          bool          `json:"available"`
 	PublicFormDailyCap int           `json:"public_form_daily_cap"`
 	Publications       []Publication `json:"publications" apitypes:"nonnull"`
 }
@@ -547,7 +548,7 @@ func (s *Service) ListWorkspace(ctx context.Context, actor, workspace int64) (Wo
 	if err != nil {
 		return WorkspacePublications{}, err
 	}
-	out := WorkspacePublications{PublicLinks: on, Publications: all}
+	out := WorkspacePublications{PublicLinks: on, Available: s.publicURL != "", Publications: all}
 	err = s.db.QueryRowContext(ctx, `SELECT public_form_daily_cap FROM workspaces WHERE id = ?`, workspace).Scan(&out.PublicFormDailyCap)
 	return out, err
 }
