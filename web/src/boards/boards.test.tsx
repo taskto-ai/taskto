@@ -492,10 +492,14 @@ test("links documents and the writer's own conversations, and unlinks any", asyn
   const links = view
 
   const doc = within(links).getByRole('form', { name: 'Link a document' })
-  fireEvent.change(within(doc).getByLabelText('Path of a document in this space'), { target: { value: ' notes/plan.md ' } })
+  fireEvent.change(within(doc).getByLabelText('Path of a document in this space'), {
+    target: { value: ' notes/plan.md ' },
+  })
   fireEvent.click(within(doc).getByRole('button', { name: 'Link' }))
   await within(links).findByText('notes/plan.md')
-  await waitFor(() => expect((within(doc).getByLabelText('Path of a document in this space') as HTMLInputElement).value).toBe(''))
+  await waitFor(() =>
+    expect((within(doc).getByLabelText('Path of a document in this space') as HTMLInputElement).value).toBe(''),
+  )
 
   const conv = await within(links).findByRole('form', { name: 'Link a conversation' })
   const choices = within(conv)
