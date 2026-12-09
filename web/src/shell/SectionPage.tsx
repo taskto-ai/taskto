@@ -2,7 +2,7 @@ import { lazy, type ReactNode, Suspense } from 'react'
 import type { Me, Workspace } from '../api'
 import { WorkspaceAdmin } from '../apps/admin'
 import { BoardsPage } from '../boards/BoardsPage'
-import { ConversationsPage } from '../conversations/ConversationsPage'
+import { ConversationsPage, type DeskConversationNavigation } from '../conversations/ConversationsPage'
 import { FilesPage } from '../files/FilesPage'
 import { useT } from '../i18n'
 import { KnowledgePage } from '../knowledge/KnowledgePage'
@@ -16,16 +16,31 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 const AppsPage = lazy(() => import('../apps/AppsPage').then((m) => ({ default: m.AppsPage })))
 const HomePage = lazy(() => import('../home/HomePage').then((m) => ({ default: m.HomePage })))
 
-export function SectionPage({ route, me, workspace }: { route: Route; me: Me; workspace: Workspace }): ReactNode {
+export function SectionPage({
+  route,
+  me,
+  workspace,
+  conversationNavigation,
+}: {
+  route: Route
+  me: Me
+  workspace: Workspace
+  conversationNavigation?: DeskConversationNavigation
+}): ReactNode {
   switch (route.section) {
     case 'home':
       return (
         <Suspense fallback={<Loading />}>
-          <HomePage workspace={route.workspace} admin={workspace.role === 'admin'} />
+          <HomePage
+            key={`${me.user.id}:${route.workspace}`}
+            workspace={route.workspace}
+            user={me.user.id}
+            admin={workspace.role === 'admin'}
+          />
         </Suspense>
       )
     case 'conversations':
-      return <ConversationsPage workspace={route.workspace} open={route.item} />
+      return <ConversationsPage workspace={route.workspace} open={route.item} deskNavigation={conversationNavigation} />
     case 'knowledge':
       return (
         <KnowledgePage
@@ -46,7 +61,7 @@ export function SectionPage({ route, me, workspace }: { route: Route; me: Me; wo
         </WorkspaceAdmin>
       )
     case 'files':
-      return <FilesPage key={route.workspace} workspace={route.workspace} item={route.item} />
+      return <FilesPage key={route.workspace} workspace={route.workspace} item={route.item} role={workspace.role} />
     case 'settings':
     case 'admin':
     case 'server':

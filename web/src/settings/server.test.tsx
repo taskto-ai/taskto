@@ -93,7 +93,7 @@ test('a refusal is a plain notice, not the raw error, and the heading stays', as
 test('another failure is shown as an error', async () => {
   fakeFetch({ [route]: { status: 500, body: { error: 'the server broke' } } })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
-  expect((await screen.findByRole('alert')).textContent).toMatch(/the server broke/)
+  expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened (error 500)')
 })
 
 test('every setting is listed once under its group, in the order the API gave, and an unknown group lands under Host', async () => {
@@ -467,5 +467,49 @@ test('setting guidance remains visible in the row and appears in its editor', as
     'The outgoing mail server, such as smtp.example.com. Without one, the server sends no email; a sender address is also required.'
   expect(within(row).getByText(help)).toBeTruthy()
   fireEvent.click(within(row).getByRole('button', { name: 'Edit SMTP server' }))
-  expect(within(row).getAllByText(help)).toHaveLength(2)
+  expect(within(row).getByText(help)).toBeTruthy()
+  expect(within(row).getByText(new RegExp(help.slice(0, 40)), { selector: '.ui-field-hint' })).toBeTruthy()
+})
+
+test('the editor ties its guidance to the control it describes', async () => {
+  fakeFetch({ [route]: { body: { settings: [setting({ editable: true })] } } })
+  render(<ServerTab workspace={1} groups={['email']} />)
+  await screen.findByText('SMTP server')
+  fireEvent.click(within(rowOf('smtp_host')).getByRole('button', { name: 'Edit SMTP server' }))
+  const input = await screen.findByRole('textbox', { name: 'SMTP server' })
+  const described = (input.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent)
+  expect(described.join(' ')).toContain('The outgoing mail server, such as smtp.example.com.')
+})
+
+test('the numbers in the guidance are formatted for the language', async () => {
+  fakeFetch({
+    [route]: {
+      body: {
+        settings: [
+          setting({ name: 'cli_files_max_files', group: 'host' }),
+          setting({ name: 'kb_max_file_size', group: 'limits' }),
+        ],
+      },
+    },
+  })
+  const { unmount } = render(<ServerTab workspace={1} groups={['host', 'limits']} />)
+  expect(await screen.findByText(/\(default 5,000\)/)).toBeTruthy()
+  expect(screen.getByText(/by default 2 GiB\./)).toBeTruthy()
+  unmount()
+  await setPreferences({ user: 'pt-BR' })
+  render(<ServerTab workspace={1} groups={['host', 'limits']} />)
+  expect(await screen.findByText(/\(padrão: 5\.000\)/)).toBeTruthy()
+  expect(screen.getByText(/por padrão 2 GiB\./)).toBeTruthy()
+  await setPreferences({ user: null })
+})
+
+test('the guidance for turning the gallery off and for evicted CLI folders matches the server', () => {
+  const catalog = JSON.parse(readFileSync(resolve(__dirname, '../i18n/locales/en.json'), 'utf8'))
+  const gallery: string = catalog.settings.server.help.app_gallery_url
+  expect(gallery).not.toMatch(/leave empty/i)
+  expect(gallery).toContain(catalog.settings.server.gallery.off)
+  const folders: string = catalog.settings.server.help.cli_files_per_person
+  expect(folders).toMatch(/only to files its owner can still edit/)
 })

@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import {
   ApiError,
   api,
@@ -27,6 +27,7 @@ import { ProxyResult, unusableChain, useProxyCheck } from './ProxyPreview'
 import { Alert } from './parts'
 import { ImpactBody, labelOf, needsAsk, shortens } from './ServerImpact'
 import { choicesOf, firstSave, infoOf, ModelNote, ModelRows, useOptionLabel } from './ServerModels'
+import { useServerHelp } from './serverHelp'
 import {
   CHANGED_CODE,
   CHOICES,
@@ -85,10 +86,12 @@ function Control({
   const optionLabel = useOptionLabel()
   const kind = valueKind(m.name)
   const label = nameOf(t, m)
+  const help = useServerHelp()(m.name)
+  const helpId = useId()
   if (kind === 'model') {
     return (
       <>
-        <Field label={label} error={error}>
+        <Field label={label} hint={help} error={error}>
           <Select value={draft} disabled={frozen} onChange={(e) => onChange(e.target.value)}>
             {choicesOf(m).map((v) => (
               <option key={v} value={v} disabled={infoOf(m, v)?.state === 'unavailable' && v !== m.value}>
@@ -109,14 +112,21 @@ function Control({
           label={label}
           checked={draft === 'true'}
           disabled={frozen}
+          aria-describedby={help ? helpId : undefined}
           onChange={(e) => onChange(String(e.target.checked))}
         />
+        {help && (
+          <p className="ui-field-hint" id={helpId}>
+            {help}
+          </p>
+        )}
         <Alert error={error} />
       </>
     )
   }
   const parsed = kind === 'size' ? parseSize(draft.trim()) : null
   const hint = [
+    help ?? null,
     m.secret ? t('settings.server.secretHint') : null,
     kind === 'size' ? (parsed !== null ? f.bytes(parsed) : t('settings.server.sizeHint')) : null,
     kind === 'days'
@@ -314,7 +324,13 @@ export function SettingEditor({
           if (needsAsk(impact)) {
             const removes = shortens(impact)
             const yes = await confirm({
-              title: t(removes ? 'settings.server.impact.removeTitle' : 'settings.server.impact.overTitle'),
+              title: t(
+                removes
+                  ? impact.removals.every((r) => r.unit === 'accounts') && impact.removals.length > 0
+                    ? 'settings.server.impact.accountsTitle'
+                    : 'settings.server.impact.removeTitle'
+                  : 'settings.server.impact.overTitle',
+              ),
               body: <ImpactBody impact={impact} stale={stale} />,
               confirmLabel: t(removes ? 'settings.server.impact.removeConfirm' : 'settings.server.impact.overConfirm'),
               tone: removes ? 'danger' : 'primary',
@@ -379,11 +395,42 @@ export function SettingEditor({
     }
   }
 
+  const retryModel = async () => {
+    if (inflight.current || locked) return
+    inflight.current = true
+    setBusy(true)
+    onBusy(true)
+    const mine = sameLogin()
+    try {
+      const list = await api<ServerSettings>(`${serverSettingsPath(workspace)}/model-retry`, {
+        method: 'POST',
+        body: { setting: s.name, model: s.value },
+      })
+      if (mine() && mounted.current)
+        onSaved(
+          list,
+          list.settings.find((x) => x.name === s.name),
+        )
+    } catch (e) {
+      if (mine() && mounted.current)
+        setFailure(
+          e instanceof ApiError && e.code === CHANGED_CODE
+            ? { text: t('settings.server.model.retryChanged') }
+            : failureOf(e),
+        )
+    } finally {
+      inflight.current = false
+      onBusy(false)
+      if (mounted.current) setBusy(false)
+    }
+  }
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
     void send(false)
   }
 
+  const showProof = guarded && (!proxies || shown !== null)
   const atPrompt = failure !== null && failure.code !== undefined && REAUTH_CODES.has(failure.code)
   const atPhrase = failure?.code === 'server_setting_confirmation'
   const atPhraseBox = atPhrase && failure?.reason === 'phrase' && needPhrase
@@ -410,26 +457,24 @@ export function SettingEditor({
   return (
     <>
       <form ref={form} className="server-edit" onSubmit={submit} noValidate>
+        {proxies && <p className="settings-muted">{t('settings.server.proxies.intro')}</p>}
+        {s.name === 'public_url' && <p className="settings-muted">{t('settings.server.publicUrl.body')}</p>}
         {members.map((m) => (
-          <div key={m.name} className="server-edit-member">
-            {has(`settings.server.help.${m.name}`) && (
-              <p className="server-setting-help">{t(`settings.server.help.${m.name}` as Key)}</p>
-            )}
-            <Control
-              member={m}
-              draft={drafts[m.name] ?? ''}
-              error={errorAt(m)}
-              frozen={frozen}
-              onChange={(value) => {
-                if (inflight.current) return
-                if (proxies && m === s) {
-                  proxy.forget()
-                  dropPhrase()
-                }
-                setDrafts((was) => ({ ...was, [m.name]: value }))
-              }}
-            />
-          </div>
+          <Control
+            key={m.name}
+            member={m}
+            draft={drafts[m.name] ?? ''}
+            error={errorAt(m)}
+            frozen={frozen}
+            onChange={(value) => {
+              if (inflight.current) return
+              if (proxies && m === s) {
+                proxy.forget()
+                dropPhrase()
+              }
+              setDrafts((was) => ({ ...was, [m.name]: value }))
+            }}
+          />
         ))}
         {alsoCleared && (
           <p className="settings-muted">{t('settings.server.clearIgnoredHint', { names: alsoCleared })}</p>
@@ -440,10 +485,9 @@ export function SettingEditor({
             {t('settings.server.gallery.checking')}
           </p>
         )}
-        {guarded && (
+        {showProof && (
           <div className="server-edit-prove">
             <p className="settings-muted">{t('settings.server.proveHint')}</p>
-            {reauth.fields}
             {needPhrase && (
               <Field
                 label={t('settings.server.phraseLabel')}
@@ -463,8 +507,18 @@ export function SettingEditor({
                 />
               </Field>
             )}
-            {(atPrompt || (atPhrase && !atPhraseBox)) && <Alert error={failure?.text} />}
+            {reauth.fields}
           </div>
+        )}
+        {(atPrompt || (atPhrase && !(showProof && atPhraseBox))) && <Alert error={failure?.text} />}
+        {infoOf(s, s.value)?.state === 'failed' && drafts[s.name] === s.value && (
+          <Button type="button" disabled={busy || locked} onClick={() => void retryModel()}>
+            {t('settings.server.model.retryButton')}
+          </Button>
+        )}
+        {!changed && <p className="settings-muted">{t('settings.server.nothingChanged')}</p>}
+        {changed && guarded && !proven && (!proxies || forSave) && (
+          <p className="settings-muted">{t('settings.server.proofNeeded')}</p>
         )}
         <div className="server-edit-actions">
           <Button

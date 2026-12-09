@@ -46,12 +46,6 @@
     overflow-wrap: anywhere;
   }
 
-  .server-edit-member {
-    display: grid;
-    gap: var(--space-2);
-    min-inline-size: 0;
-  }
-
   .server-setting-meta {
     display: flex;
     flex-wrap: wrap;

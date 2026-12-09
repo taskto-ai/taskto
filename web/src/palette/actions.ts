@@ -51,7 +51,7 @@ const STATIC: PaletteAction[] = [
     id: 'goKnowledge',
     label: 'palette.actions.goKnowledge',
     keywords: 'palette.keywords.goKnowledge',
-    run: go('knowledge'),
+    run: go('files'),
   },
   { id: 'goBoards', label: 'palette.actions.goBoards', keywords: 'palette.keywords.goBoards', run: go('boards') },
   { id: 'goApps', label: 'palette.actions.goApps', keywords: 'palette.keywords.goApps', run: go('apps') },

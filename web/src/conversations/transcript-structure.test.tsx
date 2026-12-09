@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { appPath } from '../apps/route'
 import { fakeFetch, fakeStreams } from '../test/fakes'
@@ -143,8 +143,9 @@ test('every kind of entry shows as its own part, in order', async () => {
   expect(within(mine).getByText('Plan the **week**')).toBeTruthy()
 
   expect(within(plan).getByText('the plan').tagName).toBe('STRONG')
-  expect(within(plan).getByText(wholeText('Used create_app'))).toBeTruthy()
-  expect(within(plan).getByText('create_app').tagName).toBe('CODE')
+  expect(within(plan).getByText(wholeText('Create an app'))).toBeTruthy()
+  fireEvent.click(within(plan).getByLabelText('Details: Create an app'))
+  expect((await within(plan).findByText(/create_app/)).tagName).toBe('PRE')
   expect(within(plan).getByRole('link', { name: 'Open the app' }).getAttribute('href')).toBe(appPath(1, 2, 5))
 
   expect(within(cli).getByText('Claude Code worked')).toBeTruthy()
