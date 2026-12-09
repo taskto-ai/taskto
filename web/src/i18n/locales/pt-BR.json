@@ -4346,7 +4346,6 @@
       "done": "Concluir"
     },
     "none": "Nenhuma conversa ainda.",
-    "noneHelp": "Comece uma em Nova, ou peça ao agente para criar um app.",
     "pick": "Escolha uma conversa ou comece uma nova.",
     "untitled": "Conversa de {date}",
     "conversation": "Conversa",
