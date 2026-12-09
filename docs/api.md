@@ -5864,7 +5864,7 @@ for one that didn't fail.
 
 Admin only. The payment links of this integration whose outcome at the provider is unknown and that
 have no object, in the spaces the admin manages (another person's private space is not listed):
-`{"payment_links": [{"effect_id", "app_id", "space_id", "record_id", "amount", "currency", "since",
+`{"payment_links": [{"effect_id", "app_id", "app_name", "space_id", "record_id", "amount", "currency", "since",
 "waiting", "can_confirm", "object_id", "code"?, "params"?, "attempts"}]}`. `effect_id` is the entry's number, as in the app's effects; `amount` is
 decimal text with the currency's decimals; `since` is when the outcome became unknown. `waiting` is
 true while the server still looks (nothing is asked of the admin); `can_confirm` is true once the

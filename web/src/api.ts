@@ -1119,33 +1119,11 @@ export type IntegrationEvent = {
 }
 export type IntegrationEventList = { events: IntegrationEvent[]; next_before: number }
 
-export type PaymentLinkOutcome = {
-  effect_id: number
-  app_id: number
-  space_id: number
-  record_id: number
-  amount: string
-  currency: string
-  since: string
-  waiting: boolean
-  can_confirm: boolean
-  code?: string
-  params?: Params
-  object_id: string
-  attempt_seq: number
-  attempt_sends: number
-  attempts: PaymentLinkAttempt[]
-}
-export type PaymentLinkAttempt = {
-  reference: string
-  kind: 'checkout_session' | 'payment_link'
-  object_id: string
-  object_verified: boolean
-  account_id: string
-  mode: string
-  first_sent_at: string
-}
-export type PaymentLinkOutcomes = { payment_links: PaymentLinkOutcome[] }
+export type {
+  IntegrationsPaymentLinkAttempt as PaymentLinkAttempt,
+  IntegrationsPaymentLinkOutcome as PaymentLinkOutcome,
+  PaymentLinkOutcomes,
+} from './api.gen'
 
 export type SpaceIntegration = {
   id: number

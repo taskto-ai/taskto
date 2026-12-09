@@ -107,15 +107,29 @@ function IntegrationEvents({
   spaces: Space[]
 }) {
   const base = `${ws(workspace)}/integrations/${integration.id}`
+  const t = useT()
+  const providerKey = `settings.integrations.provider.${integration.provider}`
+  const provider = has(providerKey) ? t(providerKey as Key) : integration.provider
+  if (integration.kind !== 'payments') return <p>{t('settings.events.notPayments')}</p>
   return (
     <>
-      <UnresolvedLinks base={base} spaces={spaces} />
+      <UnresolvedLinks base={base} spaces={spaces} provider={provider} isStripe={integration.provider === 'stripe'} />
       <Events base={base} exponents={exponents} />
     </>
   )
 }
 
-function UnresolvedLinks({ base, spaces }: { base: string; spaces: Space[] }) {
+function UnresolvedLinks({
+  base,
+  spaces,
+  provider,
+  isStripe,
+}: {
+  base: string
+  spaces: Space[]
+  provider: string
+  isStripe: boolean
+}) {
   const t = useT()
   const f = useFormat()
   const links = useLoad(
@@ -130,16 +144,21 @@ function UnresolvedLinks({ base, spaces }: { base: string; spaces: Space[] }) {
   const space = (id: number): string => {
     const s = spaces.find((x) => x.id === id)
     if (!s) return t('settings.events.links.space', { id })
-    return s.kind === 'private' ? t('knowledge.spaces.private') : s.name
+    return s.kind === 'private' ? t('settings.events.links.myFiles') : s.name
   }
 
   const confirmNone = async (link: PaymentLinkOutcome) => {
     const amount = decimalMoney(f, link.amount, link.currency)
     const yes = await confirm({
-      title: t('settings.events.links.confirmQuestion', { amount }),
+      title: t('settings.events.links.confirmQuestion', { amount, provider }),
       body: [
-        t('settings.events.links.confirmBody', { amount, record: link.record_id, since: f.dateTime(link.since) }),
-        t('settings.events.links.confirmWarning'),
+        t('settings.events.links.confirmBody', {
+          amount,
+          record: link.record_id,
+          since: f.dateTime(link.since),
+          provider,
+        }),
+        t('settings.events.links.confirmWarning', { provider }),
       ].join(' '),
       confirmLabel: t('settings.events.links.confirmAction'),
       tone: 'danger',
@@ -176,12 +195,12 @@ function UnresolvedLinks({ base, spaces }: { base: string; spaces: Space[] }) {
       )}
       {rows.length > 0 && (
         <>
-          <Notice tone="warning" title={t('settings.events.links.checkTitle')} live={false}>
+          <Notice tone="warning" title={t('settings.events.links.checkTitle', { provider })} live={false}>
             <ol className="events-steps">
-              <li>{t('settings.events.links.checkWhere')}</li>
-              <li>{t('settings.events.links.checkSession')}</li>
-              <li>{t('settings.events.links.checkPaymentLink')}</li>
-              <li>{t('settings.events.links.checkValue')}</li>
+              <li>{t('settings.events.links.checkWhere', { provider })}</li>
+              {isStripe && <li>{t('settings.events.links.checkSession')}</li>}
+              {isStripe && <li>{t('settings.events.links.checkPaymentLink')}</li>}
+              <li>{t('settings.events.links.checkValue', { provider })}</li>
               <li>{t('settings.events.links.checkFound')}</li>
               <li>{t('settings.events.links.checkNone')}</li>
             </ol>
@@ -199,7 +218,7 @@ function UnresolvedLinks({ base, spaces }: { base: string; spaces: Space[] }) {
                         <span>
                           {t('settings.events.links.detail', {
                             record: l.record_id,
-                            app: l.app_id,
+                            app: l.app_name,
                             space: space(l.space_id),
                           })}
                         </span>
@@ -237,11 +256,11 @@ function UnresolvedLinks({ base, spaces }: { base: string; spaces: Space[] }) {
                       <Notice tone="warning" title={t('settings.events.links.stoppedTitle')} live={false}>
                         <p>
                           {codeText(l.code, l.params, t('settings.events.links.stoppedFallback'))}{' '}
-                          {t('settings.events.links.stoppedDo')}
+                          {t('settings.events.links.stoppedDo', { provider })}
                         </p>
                       </Notice>
                     )}
-                    <Attempts attempts={l.attempts} />
+                    <Attempts attempts={l.attempts} provider={provider} isStripe={isStripe} />
                   </Row>
                 )
               })}
@@ -259,13 +278,21 @@ const REFERENCE_FIELD: Record<PaymentLinkAttempt['kind'], string> = {
   payment_link: 'metadata[taskto_ref]',
 }
 
-function Attempts({ attempts }: { attempts: PaymentLinkAttempt[] }) {
+function Attempts({
+  attempts,
+  provider,
+  isStripe,
+}: {
+  attempts: PaymentLinkAttempt[]
+  provider: string
+  isStripe: boolean
+}) {
   const t = useT()
   const f = useFormat()
   if (attempts.length === 0) return null
   return (
     <>
-      <p className="events-attempts-note">{t('settings.events.links.objectNote')}</p>
+      <p className="events-attempts-note">{t('settings.events.links.objectNote', { provider })}</p>
       <ol className="events-attempts" aria-label={t('settings.events.links.attemptsList')}>
         {attempts.map((a, i) => {
           const n = i + 1
@@ -285,10 +312,12 @@ function Attempts({ attempts }: { attempts: PaymentLinkAttempt[] }) {
                 <CopyButton size="sm" text={a.reference} name={t('settings.events.links.referenceName', { n })} />
               </div>
               <span className="events-attempt-facts">
-                <span>
-                  {t('settings.events.links.searchField')}{' '}
-                  <code className="events-field-name">{REFERENCE_FIELD[a.kind]}</code>
-                </span>
+                {isStripe && (
+                  <span>
+                    {t('settings.events.links.searchField')}{' '}
+                    <code className="events-field-name">{REFERENCE_FIELD[a.kind]}</code>
+                  </span>
+                )}
                 <span>
                   {a.object_id
                     ? t(
