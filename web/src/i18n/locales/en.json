@@ -4276,6 +4276,8 @@
     "pane": {
       "collapse": "Hide the conversations list",
       "expand": "Show the conversations list",
+      "collapseShort": "Hide list",
+      "expandShort": "Show list",
       "resize": "Resize the conversations list"
     },
     "row": {
@@ -4294,6 +4296,7 @@
     "nothingArchived": "Nothing archived.",
     "nothingShared": "Nobody has shared a conversation with you.",
     "sharedWithMe": "Shared with me",
+    "sharedArchived": "Archived · Shared with me",
     "sharedBy": "Shared by {owner}",
     "sharedReadOnly": "Shared by {owner} · read only",
     "untitledShort": "Untitled",

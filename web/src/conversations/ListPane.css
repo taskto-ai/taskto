@@ -29,7 +29,7 @@
     }
 
     .ui-chat-layout[data-collapsed] {
-      --ui-chat-pane-column: 3rem;
+      --ui-chat-pane-column: 8rem;
     }
 
     .ui-chat-pane-resizer {

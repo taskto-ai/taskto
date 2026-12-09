@@ -24,6 +24,15 @@
     padding: var(--space-1) var(--space-2) var(--space-2);
   }
 
+  .ui-chat-list-title {
+    flex-basis: 100%;
+  }
+
+  .ui-chat-filter[aria-pressed="true"] {
+    background: var(--color-selected);
+    border-color: var(--color-text);
+  }
+
   .ui-chat-list-loading {
     display: grid;
     gap: var(--space-3);
