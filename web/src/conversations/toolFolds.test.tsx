@@ -23,15 +23,15 @@ test('one tool stays as the one line it was', () => {
 test('several tools fold into one line that says how many', () => {
   show([tool('a'), tool('b')])
   const fold = document.querySelector('.ui-chat-fold') as HTMLDetailsElement
-  expect(fold.querySelector('summary')?.textContent).toBe('Used 2 tools')
+  expect(fold.querySelector('summary')?.textContent).toBe('Used 2 tools · Search the Library')
   expect(fold.open).toBe(false)
   expect(fold.querySelectorAll('.ui-chat-tool')).toHaveLength(2)
-  fireEvent.click(screen.getByText('Used 2 tools'))
+  fireEvent.click(screen.getByText('Used 2 tools · Search the Library'))
 })
 
 test('several CLI runs are commands', () => {
   show([cli('a'), cli('b'), cli('c')])
-  expect(document.querySelector('.ui-chat-fold summary')?.textContent).toBe('Ran 3 commands')
+  expect(document.querySelector('.ui-chat-fold summary')?.textContent).toBe('Ran 3 commands · Codex worked')
 })
 
 test('a tool that is running keeps its fold open, and it stays as the person leaves it once they touch it', () => {
