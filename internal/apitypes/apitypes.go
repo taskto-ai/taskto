@@ -57,6 +57,7 @@ const Output = "../../web/src/api.gen.ts"
 
 func Roots() []Root {
 	return []Root{
+		root[access.AppRolePreview]("AppRolePreview"),
 		root[Health]("Health"),
 		root[speech.Status]("SpeechStatus"),
 		root[serversettings.List]("ServerSettings"),

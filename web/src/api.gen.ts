@@ -4,6 +4,13 @@
 // (internal/apitypes lists which). api.contract.ts checks the types api.ts declares against
 // these, so a field renamed or retyped in Go fails the web build. See docs/api.md#api-types.
 
+export type AccessAppRoleImpact = {
+  id: number
+  name: string
+  before: AppAccess
+  after: AppAccess
+}
+
 export type AgentPrivateMark = {
   path: string
   folder: boolean
@@ -188,6 +195,11 @@ export type AppRelease = {
   live: boolean
   live_since?: string
   definition?: AppsDefinition
+}
+
+export type AppRolePreview = {
+  changes: AccessAppRoleImpact[]
+  confirmation: string
 }
 
 export type AppSchedule = {

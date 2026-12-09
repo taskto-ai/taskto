@@ -306,6 +306,24 @@
       "every": "{every}, {days}"
     },
     "roles": {
+      "review": "Review changes",
+      "reviewTitle": "Review access changes",
+      "reviewHelp": "These permissions reflect current access for members you can see. Publishing and record rules also affect what they can use. Access may change before you save.",
+      "noChanges": "No effective access changes for current members.",
+      "back": "Back to roles",
+      "impact": "{capability}: {before} → {after}",
+      "cap_view": "See the app",
+      "cap_design": "Edit the app",
+      "cap_publish": "Publish or take offline",
+      "cap_submit": "Add records",
+      "cap_manage_roles": "Manage roles",
+      "cap_read_records": "Read records",
+      "cap_modify_records": "Change records",
+      "value_yes": "allowed",
+      "value_no": "not allowed",
+      "value_none": "none",
+      "value_own": "own",
+      "value_all": "all",
       "open": "Roles",
       "openNamed": "Roles of {name}",
       "saved": "Saved.",
@@ -916,7 +934,9 @@
             "network_last_hour": "the network traffic received and sent over the last hour"
           }
         }
-      }
+      },
+      "groups": { "cpu": "CPU", "memory": "Memory", "disk": "Disk", "network": "Network" },
+      "readsKind": "Reads {what}. It can show:"
     },
     "integrations": {
       "title": "Outside services",
@@ -1010,13 +1030,13 @@
           "editable": "can be replaced once stored",
           "maxFiles_one": "up to {count} file",
           "maxFiles_other": "up to {count} files",
-          "maxBytes": "each up to {size}"
+          "maxBytes": "each up to {size} bytes"
         },
-        "limits": "Nothing else: no other field, no web address, no key. An admin connects the account and sets its limits.",
+        "limits": "It cannot do anything beyond what is listed. An admin connects the account and sets its limits.",
         "messages": {
           "intro": "Receives messages from the connected channel and adds each as a new record: {fields}.",
-          "fill": "{field} ← {source}",
-          "value": "{field} ← {value}",
+          "fill": "{field} gets {source}",
+          "value": "{field} gets {value}",
           "source": {
             "channel": "the channel",
             "from_address": "the sender's address",
@@ -1031,6 +1051,7 @@
           "cut_one": "Text in {field} longer than {count} character is cut.",
           "cut_other": "Text in {field} longer than {count} characters is cut.",
           "readers": "Messages are visible to people who may read all records of this app.",
+          "receiveWhen": "For event {event}, only when {rule}.",
           "replyIntro": "Replies the app may send:",
           "replyLimits": "Through a WhatsApp integration, replies go to the WhatsApp phone number or business-scoped user ID the message came from, and WhatsApp delivers them only within 24 hours of the customer’s last message. On an integration that also has a WhatsApp number, WhatsApp is the channel for any app whose channel field accepts text; to reply on Instagram too, the app’s channel field must be a choice that lists both channels, and the integration needs its own Instagram access token.",
           "replyInstagram": "Through a Meta integration with an Instagram account ID (an Instagram access token, or the access token itself when there is no WhatsApp number), a reply is a plain-text direct message of up to 1,000 bytes to the Instagram account the message came from. Instagram delivers it only inside its messaging window, usually 24 hours after the customer’s last message.",
@@ -1038,8 +1059,13 @@
           "replyChannelsChoice": "In the field {field}, the channels a reply can go out on are: {channels}.",
           "replyChannelsText": "The field {field} accepts any text, so on an integration that has both a WhatsApp number and an Instagram account a reply goes out only on WhatsApp. To reply on both, make it a choice that lists both channels.",
           "replyEmail": "Through an email mailbox, a reply is a plain-text email sent from the mailbox’s own address, only to the address the customer’s email came from, with no copy or blind copy and no attachments. Its subject is “Re:” and the customer’s subject, and it is threaded under their message when their message has a usable ID. It goes once, when the action runs. If the mail server never confirms it, it is not sent again by itself. The server then tries to keep a copy in the mailbox’s Sent folder; when that fails the reply was still sent.",
-          "replySent": "{reply} It then writes the time it was sent to {sent}."
-        }
+          "replySent": "{reply} It then writes the time it was sent to {sent}.",
+          "overview": "This app can receive messages and add them as records.",
+          "overviewReply": "It can also reply to the sender on the channel the message came from."
+        },
+        "details": "Show contract details",
+        "paymentOverview": "This app can ask for payment links using the amounts and currencies described in the contract.",
+        "paymentUpdates": "It can also update records when the payment service reports an event."
       },
       "adminsTold": "Admins have been told. They can review this request in Workspace admin."
     },

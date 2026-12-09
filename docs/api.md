@@ -3725,12 +3725,22 @@ work for an offline app, whose data is kept.
 Those who manage the app's roles (`403 app_forbidden`, `manage_roles`, otherwise):
 `{"grants": [{"user_id": 3, "roles": ["user"]}, {"user_id": null, "roles": ["reader"]}], "roles": [every role]}`.
 
+### `POST …/apps/{app}/roles/preview`
+
+A role manager with write access may submit `{"grants": […]}` to compare the proposed
+assignments with current effective access. The reply contains `changes`, with the names and
+before and after access of affected current space members visible in the space roster, and a
+`confirmation` for this proposal. Disabled accounts are omitted; space limits and admin rescue
+access are included. Publication and record rules can further limit use.
+
 ### `PUT …/apps/{app}/roles`
 
 Those who manage the app's roles, in a space they may write. `{"grants": […]}` replaces all
 the assignments; an empty list makes the app unrestricted again. Every `user_id` must be able
 to read the space (`400 app_roles_not_member`), and the caller must keep the right to manage
-the roles (`400 app_roles_lockout`). `200` with the same reply as `GET`.
+the roles (`400 app_roles_lockout`). A client may send the preview's `confirmation` with the
+same grants; if the relevant access or grants changed, the save makes no change and returns
+`409 app_changed`. Existing clients may omit it. `200` with the same reply as `GET`.
 
 **Offline.** Taking an app offline archives it: it can't be launched (`409` from
 `…/surface`) and its actions don't run (`409`), and its rows are kept, until it is
