@@ -282,7 +282,9 @@ for (const [label, viewport, contextOptions] of [
       await noSideScroll(page, 'the edit form')
       await page
         .locator('.ui-routine-form')
-        .getByText('O agente executa isso por conta própria, com seu acesso a documentos, quadros e apps naquele momento.')
+        .getByText(
+          'O agente executa isso por conta própria, com seu acesso a documentos, quadros e apps naquele momento.',
+        )
         .waitFor()
 
       await page.goto('/w/1/conversations/routines%3Anew')
