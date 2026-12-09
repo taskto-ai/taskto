@@ -27,8 +27,6 @@ const conv = (id: number, title: string, minutes: number) => ({
   created_at: ago(minutes + 30),
   updated_at: ago(minutes),
   cli_permissions: 'ask',
-  role: 'owner',
-  owner: { id: 1, name: 'Ana Silva' },
 })
 const list = [
   {
