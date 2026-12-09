@@ -726,7 +726,7 @@ test('the server unreachable and no workspace are the frame’s own form: a disp
   expect(heading.getAttribute('data-size')).toBe('display')
   expect(document.querySelectorAll('h1')).toHaveLength(1)
   expect(document.querySelector('.ui-auth-card .ui-empty')).toBeNull()
-  expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
 })
 
 test('an invite for someone signed in names the account, joins with one button, and offers to log out', async () => {
