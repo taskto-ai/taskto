@@ -5,7 +5,6 @@ import type { ApprovalCount } from '../api.gen'
 import { BrandLogo } from '../BrandLogo'
 import { PinnedNav } from '../home/PinnedNav'
 import { type T, useFormat } from '../i18n'
-import { useUnread } from '../notifications/useUnread'
 import { ShellOutbox } from '../offline/ShellOutbox'
 import { type Route, routePath } from '../router'
 import { areasFor } from '../settings/areas'
@@ -23,6 +22,7 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 export interface SidebarProps {
   me: Me
   workspace: Workspace
+  unread: number
   route: Route
   path: string
   onLogout: () => void
@@ -38,6 +38,7 @@ export interface SidebarProps {
 export function Sidebar({
   me,
   workspace,
+  unread,
   route,
   path,
   onLogout,
@@ -102,7 +103,7 @@ export function Sidebar({
           />
         ))}
         <ShellOutbox user={me.user.id} workspaces={me.workspaces} />
-        <InboxLink workspace={workspace.id} current={route.section === 'notifications'} t={t} />
+        <InboxLink workspace={workspace.id} unread={unread} current={route.section === 'notifications'} t={t} />
         <ErrorBoundary fallback={null} resetKey={workspace.id}>
           <PinnedNav workspace={workspace.id} path={path} />
         </ErrorBoundary>
@@ -132,8 +133,7 @@ export function Sidebar({
   )
 }
 
-function InboxLink({ workspace, current, t }: { workspace: number; current: boolean; t: T }) {
-  const unread = useUnread(workspace)
+function InboxLink({ workspace, unread, current, t }: { workspace: number; unread: number; current: boolean; t: T }) {
   const f = useFormat()
   return (
     <NavLink

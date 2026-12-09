@@ -168,7 +168,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     'Sessions',
     'Access tokens',
     'Your data',
-    'Notifications',
+    'Notification settings',
     'Model providers',
     'Coding agents',
     'Connections',

@@ -593,7 +593,7 @@ test('the inbox is in the sidebar, with its unread count in its name', async () 
   })
   render(<App />)
   const nav = await screen.findByRole('navigation', { name: 'Sections' })
-  const inbox = await within(nav).findByRole('link', { name: 'Notifications, 3 unread' })
+  const inbox = await within(nav).findByRole('link', { name: 'Notifications, 3 unread in this workspace' })
   expect(inbox.getAttribute('href')).toBe('/w/1/notifications')
   expect(inbox.textContent).toBe('Notifications3')
   fireEvent.click(inbox)
@@ -707,15 +707,16 @@ async function clickMenuAtFirstDraw(): Promise<string> {
   const root = createRoot(host)
   try {
     root.render(<Shell me={me as unknown as Me} onLogout={() => {}} />)
-    await new Promise<void>((resolve) => {
+    const menu = await new Promise<HTMLElement>((resolve) => {
       const seen = new MutationObserver(() => {
-        if (!host.querySelector('.ui-shell-menu-button')) return
+        const button = within(host).queryByRole('button', { name: 'Open the menu' })
+        if (!button) return
         seen.disconnect()
-        resolve()
+        resolve(button)
       })
       seen.observe(host, { childList: true, subtree: true })
     })
-    host.querySelector<HTMLButtonElement>('.ui-shell-menu-button')?.click()
+    menu.click()
     await new Promise((resolve) => setTimeout(resolve, 50))
     return shellOf(host).dataset.drawer ?? ''
   } finally {
