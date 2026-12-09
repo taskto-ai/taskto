@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, type PublicFormView, submitPublicForm } from '../api'
+import { ApiError, DisplayError, type PublicFormView, submitPublicForm } from '../api'
 import { LazyAppView } from '../apps/LazyAppView'
 import type { AppTransport } from '../apps/transport'
 import { has, useT } from '../i18n'
@@ -109,7 +109,7 @@ export function PublicForm({
             )
           } catch {
             if (!alive.current) return []
-            throw new Error(t('publish.form.unconfirmed'))
+            throw new DisplayError(t('publish.form.unconfirmed'))
           }
           if (!alive.current) return []
           if (res.status === 201) {
@@ -125,7 +125,7 @@ export function PublicForm({
           else if (res.status === 409 && code === 'publication_form_changed')
             report.current({ kind: 'changed', values })
           else if (code && has(`errors.${code}`)) throw new ApiError(res.status, code, body)
-          else throw new Error(t('publish.form.failed'))
+          else throw new DisplayError(t('publish.form.failed'))
           return []
         } finally {
           sending.current = false

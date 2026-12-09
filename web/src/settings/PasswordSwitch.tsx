@@ -206,9 +206,7 @@ export function PasswordSwitch({
           disabled={busy}
           onChange={(e) => setOff(!e.target.checked)}
         />
-        <p className="settings-muted">
-          {t('settings.server.passwordSwitch.hint')}
-        </p>
+        <p className="settings-muted">{t('settings.server.passwordSwitch.hint')}</p>
         <div className="server-edit-prove">
           <p className="settings-muted">{t('settings.server.proveHint')}</p>
           {reauth.fields}

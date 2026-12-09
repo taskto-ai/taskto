@@ -452,7 +452,11 @@ test('the password switch opens its own editor, not the generic one', async () =
   const row = rowOf('disable_password_login')
   fireEvent.click(within(row).getByRole('button', { name: /^Edit / }))
   expect(within(row).getByRole('switch')).toBeTruthy()
-  expect(within(row).getByText(/Turn this off to require a sign-in provider/)).toBeTruthy()
+  expect(
+    within(row).getByText(
+      /Turn this off to require a sign-in provider.*must still work with the settings the server starts with/,
+    ),
+  ).toBeTruthy()
 })
 
 test('a retention has an Edit button, and a retention the host pins has none', async () => {
@@ -486,7 +490,7 @@ test('an egress policy asks for its own phrase', async () => {
   typeInto(row, 'Where personal provider accounts may connect', '10.0.0.0/8')
   typeInto(row, 'Your password', 'p')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
-  await within(row).findByText(/lets provider accounts and integrations reach this server's private network/)
+  await within(row).findByText(/allows provider accounts and integrations to reach private services/)
 })
 
 const refusals: [number, string, Record<string, string>, RegExp][] = [

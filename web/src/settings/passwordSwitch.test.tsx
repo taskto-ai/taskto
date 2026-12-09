@@ -122,15 +122,15 @@ const saved = (over: Partial<ServerSetting> = {}) => ({
   body: { settings: [passwordSetting({ value: 'true', source: 'screen', pending_restart: true, ...over })] },
 })
 
-test.each([['false', 'On', true], ['true', 'Off', false]])(
-  'stored disabled value %s displays password sign-in %s',
-  async (value, shown, checked) => {
-    const { row: r } = await open(passwordSetting({ value }))
-    expect(within(r).getByText(shown)).toBeTruthy()
-    edit(r)
-    expect(within(r).getByRole('switch')).toHaveProperty('checked', checked)
-  },
-)
+test.each([
+  ['false', 'On', true],
+  ['true', 'Off', false],
+])('stored disabled value %s displays password sign-in %s', async (value, shown, checked) => {
+  const { row: r } = await open(passwordSetting({ value }))
+  expect(within(r).getByText(shown)).toBeTruthy()
+  edit(r)
+  expect(within(r).getByRole('switch')).toHaveProperty('checked', checked)
+})
 
 test('turning passwords off shows how many members rely only on a password and sends nothing until it is confirmed', async () => {
   const { calls, row: r } = await open(passwordSetting(), { [patch]: saved() })

@@ -79,7 +79,7 @@ for (const [label, path] of [
       'GET /api/me': { status: 401, body: { error: 'not logged in' } },
     })
     render(<App />)
-    await screen.findByRole('button', { name: 'Log in' })
+    await screen.findByRole('button', { name: 'Sign in' })
     await waitFor(() => expect(frame().nav).toBeNull())
     expect(calls.some((c) => c.path === EMAIL_CONFIRM_API || c.path.startsWith('/api/me/notifications'))).toBe(false)
   })
