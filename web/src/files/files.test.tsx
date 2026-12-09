@@ -180,7 +180,7 @@ test('Library groups destinations and restores a provider folder from its addres
   window.history.replaceState(null, '', '/w/1/files')
   const view = render(<RoutedFiles />)
   expect(await screen.findByRole('heading', { name: 'Personal' })).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Team spaces' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Shared spaces' })).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Connected sources' })).toBeTruthy()
   expect((await screen.findByRole('link', { name: 'Team' })).getAttribute('href')).toBe('/w/1/knowledge/2')
   fireEvent.click(await screen.findByRole('link', { name: 'Drive' }))

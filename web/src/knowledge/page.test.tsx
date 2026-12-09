@@ -209,7 +209,7 @@ test('a list that fails says what failed, apart from the spaces, and tries again
 test('an empty space says so and offers to write or upload', async () => {
   kb('write', { [`GET ${S}/docs`]: { body: { docs: [] } } })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Team yet.')
   expect(screen.getAllByRole('button', { name: 'New' })).toHaveLength(2)
   fireEvent.click(screen.getAllByRole('button', { name: 'Upload' }).at(-1) as HTMLElement)
   expect(screen.getByRole('dialog', { name: 'Upload a file' })).toBeTruthy()
@@ -241,7 +241,7 @@ test('a search result opens beside nothing: the document takes the keyboard, and
   })
   render(<KnowledgePage workspace={1} />)
   await screen.findByRole('list', { name: 'Documents' })
-  fireEvent.change(screen.getByLabelText('Search the knowledge base'), { target: { value: 'ideas' } })
+  fireEvent.change(screen.getByLabelText('Search this space'), { target: { value: 'ideas' } })
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
   const results = await screen.findByRole('region', { name: 'Search results' })
   fireEvent.click(await within(results).findByRole('button', { name: 'Ideas' }))
@@ -383,7 +383,7 @@ const searchRoutes = {
   [`GET ${S}/search/records`]: { body: { results: [] } },
 }
 function searchFor(q: string) {
-  fireEvent.change(screen.getByLabelText('Search the knowledge base'), { target: { value: q } })
+  fireEvent.change(screen.getByLabelText('Search this space'), { target: { value: q } })
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 }
 
@@ -729,7 +729,7 @@ test('the knowledge base reports its title to its place, and withdraws it with t
     </PlaceContext.Provider>,
   )
   await screen.findByRole('button', { name: /^ideas\.md/ })
-  expect(titles.at(-1)).toBe('Knowledge base')
+  expect(titles.at(-1)).toBe('Team')
   view.unmount()
   expect(titles.at(-1)).toBeNull()
 })

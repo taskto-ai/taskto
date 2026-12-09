@@ -72,11 +72,11 @@ test('a request is listed by app, space, requester and date, never by what is in
   expect(within(row).getByRole('button', { name: 'Review the request of Invoices' })).toBeTruthy()
 })
 
-test('a request in a private space says so without naming the space, and an empty queue says it is empty', async () => {
+test('a request in a personal space says so without naming the space, and an empty queue says it is empty', async () => {
   fakeFetch({ ...waiting(approval({ space_kind: 'private', space_name: 'Alice' })) })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
   const row = within(await screen.findByRole('list', { name: 'Requests' })).getByRole('listitem')
-  expect(row.textContent).toContain('Private')
+  expect(row.textContent).toContain('My files')
   expect(row.textContent).not.toContain('· Alice ·')
   cleanup()
   fakeFetch({ ...waiting() })
@@ -322,7 +322,7 @@ test('revoking an approval whose space an admin allowed says nothing about the s
   expect(within(sure).queryByText(/stops being allowed/)).toBeNull()
 })
 
-test('revoking an approval in another member’s private space warns that its grant ends, though the admin can’t list that space', async () => {
+test('revoking an approval in another member’s personal space warns that its grant ends, though the admin can’t list that space', async () => {
   const calls = fakeFetch(
     approved({ space_kind: 'private', space_name: 'Alice', space_id: 55, space_grant: 'approval' }, 12),
   )
@@ -333,7 +333,7 @@ test('revoking an approval in another member’s private space warns that its gr
   expect(calls.some((c) => c.path === '/api/workspaces/1/integrations')).toBe(false)
 })
 
-test('approving in another member’s private space says the grant lasts as long as the approval, and offers no way to keep it', async () => {
+test('approving in another member’s personal space says the grant lasts as long as the approval, and offers no way to keep it', async () => {
   const calls = fakeFetch({
     ...waiting(approval({ space_kind: 'private', space_name: 'Alice', space_id: 55 })),
     ...spaceList(12),

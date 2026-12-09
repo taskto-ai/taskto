@@ -142,7 +142,7 @@ test.each([
   ['agent_private', 'This file is private, so agents can’t change it.'],
   ['save_failed', 'The change could not be saved. It is still in the working folder and may be tried again.'],
   ['quota_workspace', 'This workspace has used its storage.'],
-  ['quota_user', 'Your private space has used its storage.'],
+  ['quota_user', 'Your personal space has used its storage.'],
   ['doc_changed', 'The file changed meanwhile.'],
 ])('a refusal as %s says why, and has no link', (code, text) => {
   line({ changes: [{ space: 4, path: 'x/r.md', outcome: 'refused', code }] })

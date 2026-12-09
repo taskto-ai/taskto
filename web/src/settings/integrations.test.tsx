@@ -200,16 +200,18 @@ test('an amount is written with the server’s decimals, not the browser’s', a
   expect(within(row).getByText(/COP\s?5,000\.00 per payment/)).toBeTruthy()
 })
 
-test('a private space of another admin is only counted, never named', async () => {
+test('a personal space of another admin is only counted, never named', async () => {
   fakeFetch(routes([{ ...shop, other_spaces: 2 }]))
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   const row = await findRow('Shop')
-  expect(within(row).getByText(/Allowed in: Shop floor/).textContent).toContain('And 2 private spaces of other members')
+  expect(within(row).getByText(/Allowed in: Shop floor/).textContent).toContain(
+    'And 2 personal spaces of other members',
+  )
   cleanup()
   fakeFetch(routes([{ ...shop, spaces: [], other_spaces: 1 }]))
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   const only = await findRow('Shop')
-  expect(within(only).getByText(/And 1 private space of another member/)).toBeTruthy()
+  expect(within(only).getByText(/And 1 personal space of another member/)).toBeTruthy()
   expect(within(only).queryByText(/Not allowed in any space yet/)).toBeNull()
 })
 

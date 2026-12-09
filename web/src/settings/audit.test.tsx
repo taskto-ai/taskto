@@ -332,5 +332,5 @@ test('an event of a deleted account says so, and its target is not a stray numbe
   expect(log().getByText('Account purged')).toBeTruthy()
   expect(screen.getByText('Member: Deleted user')).toBeTruthy()
   expect(screen.queryByText(/number 9/)).toBeNull()
-  expect(screen.getByText('Private spaces deleted')).toBeTruthy()
+  expect(screen.getByText('Personal spaces deleted')).toBeTruthy()
 })

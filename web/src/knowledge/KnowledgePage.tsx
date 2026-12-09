@@ -4,6 +4,7 @@ import { clearFilesReturn, filesFolderPath, filesReturn } from '../files/returnT
 import { useT } from '../i18n'
 import {
   documentItem,
+  Link,
   PlaceContext,
   parseDocumentItem,
   routePath,
@@ -67,7 +68,7 @@ export function KnowledgePage({
   const [browsing, setBrowsing] = useState(false)
   const canWrite = space?.access === 'write'
   const t = useT()
-  usePlaceTitle(t('shell.sections.knowledge'))
+  usePlaceTitle(space ? spaceLabel(space) : t('shell.sections.knowledge'))
   const guard = useGuard()
   const { ask } = guard
   useBeforeLeave((go) => ask(go))
@@ -214,7 +215,7 @@ export function KnowledgePage({
             <div className="kb-side" ref={side}>
               <div className="kb-side-head">
                 <Heading level={1} size="title" tabIndex={-1}>
-                  {t('shell.sections.knowledge')}
+                  {space ? spaceLabel(space) : t('shell.sections.knowledge')}
                 </Heading>
                 {base && canWrite && (
                   <>
@@ -235,6 +236,7 @@ export function KnowledgePage({
                   </>
                 )}
               </div>
+              <Link href={routePath({ workspace, section: 'files' })}>{t('files.library')}</Link>
               {spaces.data && spaces.data.length > 1 && (
                 <Select
                   aria-label={t('knowledge.spaces.label')}
@@ -406,6 +408,7 @@ export function KnowledgePage({
                   <SpaceLanding
                     key={base}
                     base={base}
+                    workspace={workspace}
                     name={spaceLabel(space)}
                     onBrowse={() => {
                       browseFocus.current = true
@@ -417,10 +420,12 @@ export function KnowledgePage({
                   <div className="kb-empty">
                     <EmptyState
                       icon={<Icon name="knowledge" size={24} />}
-                      title={t('knowledge.empty')}
+                      title={t('knowledge.empty', { space: space ? spaceLabel(space) : t('shell.sections.knowledge') })}
                       actions={canWrite ? addButtons : undefined}
                     >
-                      {canWrite ? t('knowledge.emptyHelp') : null}
+                      {canWrite
+                        ? t(space?.kind === 'private' ? 'knowledge.emptyHelpPrivate' : 'knowledge.emptyHelp')
+                        : null}
                     </EmptyState>
                   </div>
                 ) : (

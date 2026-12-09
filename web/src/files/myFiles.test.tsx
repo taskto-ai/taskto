@@ -70,7 +70,7 @@ test('a document returns to the folder it was opened from in its own place', asy
     </PlaceContext.Provider>,
   )
   const article = await screen.findByRole('article', { name: special })
-  fireEvent.click(within(article).getByRole('button', { name: 'Back to files' }))
+  fireEvent.click(within(article).getByRole('button', { name: 'Back to My files' }))
   expect(place.navigate).toHaveBeenLastCalledWith(`/w/1/files/${encodeURIComponent('folder:a # %')}`)
   view.rerender(
     <PlaceContext.Provider value={place}>
@@ -94,7 +94,7 @@ test('a document returns to the folder it was opened from in its own place', asy
   expect(place.navigate).toHaveBeenLastCalledWith('/w/1/knowledge/4')
 })
 
-test("my files are the private space's, in folders, with thumbnails for images, and no other space is listed", async () => {
+test("my files are the personal space's, in folders, with thumbnails for images, and no other space is listed", async () => {
   const calls = setUp()
   await screen.findByText('notes.md')
   expect(rows()).toEqual(['attachments', 'notes.md', 'shot.png'])
@@ -187,13 +187,13 @@ test('a file is deleted from its menu with the version that was listed', async (
   await waitFor(() => expect(calls.find((c) => c.method === 'DELETE')?.body).toEqual({ base_version: 'v-shot.png' }))
 })
 
-test('without a private space there is nowhere to keep files, and nothing is listed', async () => {
+test('without a personal space there is nowhere to keep files, and nothing is listed', async () => {
   const calls = fakeFetch({
     [`GET ${ws}/spaces`]: { body: { spaces: [spaces.spaces[0]] } },
     [`GET ${ws}/spaces/2/integrations`]: { body: { integrations: [] } },
   })
   render(<FilesPage workspace={1} item="mine" />)
-  expect(await screen.findByText(/no private space/)).toBeTruthy()
+  expect(await screen.findByText(/no personal space/)).toBeTruthy()
   expect(calls.some((c) => c.path.includes('/docs'))).toBe(false)
 })
 
@@ -390,15 +390,15 @@ test('the lock appears once a file is marked and goes once it is cleared', async
   await waitFor(() => expect(screen.queryByRole('img', { name: 'Private: hidden from agents' })).toBeNull())
 })
 
-test('a private file offers copy to a team space, while whiteboards do not', async () => {
+test('a private file offers copy to a shared space, while whiteboards do not', async () => {
   setUp({}, [doc('notes.md'), doc('drawing.whiteboard.json')])
   await screen.findByText('notes.md')
   fireEvent.click(screen.getByRole('button', { name: 'Actions for notes.md' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy to team space' }))
-  expect(await screen.findByRole('dialog', { name: 'Copy to team space' })).toBeTruthy()
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy to shared space' }))
+  expect(await screen.findByRole('dialog', { name: 'Copy to shared space' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   fireEvent.click(screen.getByRole('button', { name: 'Actions for drawing.whiteboard.json' }))
-  expect(screen.queryByRole('menuitem', { name: 'Copy to team space' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Copy to shared space' })).toBeNull()
 })
 
 test('multi-upload can select a team folder and labels its audience', async () => {
@@ -413,7 +413,7 @@ test('multi-upload can select a team folder and labels its audience', async () =
   const dialog = screen.getByRole('dialog', { name: 'Upload' })
   expect(await within(dialog).findByText(/Only you can access/)).toBeTruthy()
   fireEvent.change(within(dialog).getByLabelText('Destination space'), { target: { value: '2' } })
-  expect(await within(dialog).findByText(/Members of this team space/)).toBeTruthy()
+  expect(await within(dialog).findByText(/Members of this shared space/)).toBeTruthy()
   await within(dialog).findByRole('option', { name: 'plans' })
   fireEvent.change(within(dialog).getByLabelText('Folder'), { target: { value: 'plans' } })
   fireEvent.change(within(dialog).getByLabelText('File'), {

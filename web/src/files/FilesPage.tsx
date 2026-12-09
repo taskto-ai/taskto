@@ -81,7 +81,14 @@ export function FilesPage({ workspace, item }: { workspace: number; item?: strin
   return (
     <Page>
       <PageHeader
-        title={t('files.library')}
+        title={
+          mine
+            ? t('files.mine.title')
+            : selected
+              ? (source?.display_name ?? t('files.sourceUnavailable'))
+              : t('files.library')
+        }
+        help={!item ? t('files.description') : undefined}
         path={item ? <Link href={routePath({ workspace, section: 'files' })}>{t('files.library')}</Link> : undefined}
       />
       {error && <Notice tone="warning">{t('files.sourcesError')}</Notice>}

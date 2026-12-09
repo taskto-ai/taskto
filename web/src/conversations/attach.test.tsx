@@ -102,7 +102,7 @@ async function ready() {
   )
 }
 
-test('a chosen file is uploaded with the raw PUT into the private space, shown as a chip and sent with the message', async () => {
+test('a chosen file is uploaded with the raw PUT into the personal space, shown as a chip and sent with the message', async () => {
   const { calls, container } = setup()
   await ready()
   choose(container, pdf())
@@ -185,7 +185,7 @@ const refusals: [string, number, Record<string, unknown>, RegExp][] = [
     'over the quota',
     507,
     { error: 'x', code: 'quota_user', params: { max_mib: 5 } },
-    /Your private space has used its storage/,
+    /Your personal space has used its storage/,
   ],
   ['in a space that cannot be written', 403, { error: 'x', code: 'space_read_only' }, /read/i],
 ]
@@ -266,7 +266,7 @@ const closed: [string, Parameters<typeof setup>[0], RegExp][] = [
     /other people can read/,
   ],
   [
-    'an unreachable private space',
+    'an unreachable personal space',
     { routes: { 'GET /api/workspaces/1/spaces': { status: 500, body: { error: 'x' } } } },
     /can't be reached/,
   ],
@@ -588,7 +588,7 @@ test('until the people of the conversation are known nothing can be attached, an
   const { container, calls } = setup({ routes: { [`GET ${base}/members`]: () => members.promise } })
   await screen.findByRole('heading', { name: 'Talk' })
   const button = await screen.findByRole('button', {
-    name: 'Attach files. The agent opens text and Markdown files and the text of Word, Excel, PowerPoint and PDF files; other files are saved in your private space and the agent can list them.',
+    name: 'Attach files. The agent opens text and Markdown files and the text of Word, Excel, PowerPoint and PDF files; other files are saved in My files and the agent can list them.',
   })
   await waitFor(() => expect(calls.some((c) => c.path === '/api/workspaces/1/spaces')).toBe(true))
 

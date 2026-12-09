@@ -290,7 +290,7 @@ test('a request that already waits is approved as it is, and an integration not 
   const dialog = await screen.findByRole('dialog', { name: 'Approve and publish' })
   const confirm = within(dialog).getByRole('button', { name: 'Approve and publish' }) as HTMLButtonElement
   await waitFor(() => expect(confirm.disabled).toBe(false))
-  expect(within(dialog).getByText(/This also allows the integration in Private/)).toBeTruthy()
+  expect(within(dialog).getByText(/This also allows the integration in My files/)).toBeTruthy()
   fireEvent.click(confirm)
   await waitFor(() => expect(sent(calls, 'POST', '/api/x/publish')).toHaveLength(1))
   expect(calls.filter((c) => c.path.endsWith('/request'))).toEqual([])
