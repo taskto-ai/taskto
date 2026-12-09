@@ -61,11 +61,16 @@ export function SettingsPage({
   useEffect(() => {
     if (target && settled) go(target, { replace: true })
   }, [target, settled, go])
+  const networkWorkspace =
+    me.is_operator === true
+      ? ((workspace.role === 'admin' ? workspace : me.workspaces.find((w) => w.role === 'admin'))?.id ?? null)
+      : null
   return (
     <div className="settings-layout">
       <div className="settings-frame">
         <nav className="settings-nav" aria-label={title}>
           <p className="settings-nav-title">{title}</p>
+          <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
           {groups.map((group) => {
             const id = `settings-group-${group.replaceAll('.', '-')}`
             return (
@@ -93,6 +98,7 @@ export function SettingsPage({
           })}
         </nav>
         <div className="settings-picker">
+          <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
           <Select
             aria-label={t('settings.choose')}
             value={current.tab}
@@ -114,7 +120,7 @@ export function SettingsPage({
             ))}
           </Select>
         </div>
-        <EgressContext.Provider value={{ operator: me.is_operator === true, workspace: workspace.id }}>
+        <EgressContext.Provider value={{ networkWorkspace }}>
           <AreaContext.Provider value={shownArea}>
             <Panel
               tab={current.tab}
@@ -132,7 +138,14 @@ export function SettingsPage({
 function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; workspace: Workspace }) {
   switch (tab) {
     case 'general':
-      return <GeneralTab workspace={workspace} user={me.user.id} computers={me.computers === true} />
+      return (
+        <GeneralTab
+          workspace={workspace}
+          user={me.user.id}
+          computers={me.computers === true}
+          operator={me.is_operator === true}
+        />
+      )
     case 'members':
       return <MembersTab workspace={workspace.id} me={me.user.id} operator={me.is_operator === true} />
     case 'spaces':
@@ -144,7 +157,7 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'providers':
       return <ProvidersTab workspace={workspace.id} scope={scope} />
     case 'integrations':
-      return <IntegrationsTab workspace={workspace.id} />
+      return <IntegrationsTab workspace={workspace.id} operator={me.is_operator === true} />
     case 'integration-approvals':
       return <ApprovalsTab workspace={workspace.id} />
     case 'integration-events':

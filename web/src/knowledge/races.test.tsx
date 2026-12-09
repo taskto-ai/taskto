@@ -294,7 +294,9 @@ test('the space picker, a search result and a form that opens its document each 
   fireEvent.click(within(doc).getByRole('button', { name: 'Keep editing' }))
   expect(screen.getByRole('article', { name: 'notes/plan.md' })).toBeTruthy()
 
-  fireEvent.change(screen.getByLabelText('Search the knowledge base'), { target: { value: 'other' } })
+  fireEvent.change(screen.getByLabelText('Search documents, cards, records and conversations'), {
+    target: { value: 'other' },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
   fireEvent.click(await screen.findByRole('button', { name: /Other note/ }))
   expect(asked()).toBeTruthy()
@@ -643,7 +645,7 @@ test('an older page that fails some other way has no Reload to offer', async () 
   fireEvent.click(await within(doc).findByRole('button', { name: 'History' }))
   fireEvent.click(await within(doc).findByRole('button', { name: 'Older' }))
   const alert = await within(doc).findByRole('alert')
-  expect(alert.textContent).toContain('disk on fire')
+  expect(alert.textContent).toContain('Something unexpected happened (error 500)')
   expect(within(alert).queryByRole('button', { name: 'Reload' })).toBeNull()
 })
 

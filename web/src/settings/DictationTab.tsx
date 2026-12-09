@@ -274,7 +274,7 @@ function DictationForm({
               </FormActions>
             )}
           </fieldset>
-          <Alert error={action.error} />
+          <Alert error={action.error} code={action.code} />
           <FormActions>
             <Button type="submit" variant="primary" loading={action.busy} disabled={needsNotice && !accepted}>
               {t('settings.actions.save')}

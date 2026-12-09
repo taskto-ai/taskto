@@ -11,6 +11,7 @@ import (
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/egress"
 )
 
@@ -19,6 +20,7 @@ type imapCheckResult string
 const (
 	imapCheckOK                 imapCheckResult = "ok"
 	imapCheckUnreachable        imapCheckResult = "integration_unreachable"
+	imapCheckEgressRefused      imapCheckResult = imapCheckResult(apierr.CodeEgressRefused)
 	imapCheckCredentialsRefused imapCheckResult = "integration_credentials_refused"
 	imapCheckFolderMissing      imapCheckResult = "integration_folder_missing"
 	imapCheckTimeout                            = 20 * time.Second
@@ -33,6 +35,9 @@ type imapCheckClient struct {
 func (c *imapCheckClient) check(ctx context.Context, host, port, username, password, folder string) imapCheckResult {
 	conn, cleanup, err := c.connect(ctx, host, port)
 	if err != nil {
+		if errors.Is(err, egress.ErrRefused) {
+			return imapCheckEgressRefused
+		}
 		return imapCheckUnreachable
 	}
 	defer cleanup()

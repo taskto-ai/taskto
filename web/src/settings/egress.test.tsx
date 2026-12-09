@@ -14,11 +14,11 @@ test.each([
   ['en', false, 'Ask the server operator'],
   ['en', true, 'Server admin → Network'],
   ['pt-BR', false, 'Peça à pessoa responsável pelo servidor'],
-  ['pt-BR', true, 'Administração do servidor → Rede'],
+  ['pt-BR', true, 'Admin do servidor → Rede'],
 ])('%s refusal for operator=%s', async (locale, operator, next) => {
   await setPreferences({ user: locale })
   const { container } = render(
-    <EgressContext.Provider value={{ operator, workspace: 1 }}>
+    <EgressContext.Provider value={{ networkWorkspace: operator ? 1 : null }}>
       <EgressMessage code="egress_refused" fallback="private.example" />
     </EgressContext.Provider>,
   )

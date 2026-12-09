@@ -180,9 +180,9 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 		}
 		return out
 	}
+	const workingFolderNote = "echo: Knowledge base documents are in files/"
 	withoutFilesNote := func(answer string) string {
-		const echo = "echo: The person's files are"
-		if !strings.HasPrefix(answer, echo) {
+		if !strings.HasPrefix(answer, workingFolderNote) {
 			return answer
 		}
 		_, rest, ok := strings.Cut(answer, "\n\n")
@@ -213,7 +213,7 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 	if got := ask(owner, conv, "hello from the test"); got != "echo: hello from the test" {
 		t.Fatalf("answer = %q", got)
 	}
-	if got := answers(owner, conv); !strings.HasPrefix(got[len(got)-1], "echo: The person's files are in files/") {
+	if got := answers(owner, conv); !strings.HasPrefix(got[len(got)-1], workingFolderNote) {
 		t.Fatalf("the turn was not told where the files are: %q", got[len(got)-1])
 	}
 	if got := ask(owner, conv, "and again"); got != "echo: and again (turn 2 of this session)" {

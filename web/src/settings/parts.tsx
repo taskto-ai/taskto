@@ -27,7 +27,7 @@ import { placeholders } from '../byPlace'
 import { Link, routePath } from '../router'
 import { AreaContext } from './areas'
 
-export const EgressContext = createContext<{ operator: boolean; workspace: number } | null>(null)
+export const EgressContext = createContext<{ networkWorkspace: number | null } | null>(null)
 
 export function EgressMessage({ code, fallback }: { code?: string; fallback: string }) {
   const context = useContext(EgressContext)
@@ -36,8 +36,8 @@ export function EgressMessage({ code, fallback }: { code?: string; fallback: str
   return (
     <>
       {t('errors.egress_refused')}{' '}
-      {context?.operator ? (
-        <Link href={routePath({ workspace: context.workspace, section: 'server', item: 'network' })}>
+      {context?.networkWorkspace != null ? (
+        <Link href={routePath({ workspace: context.networkWorkspace, section: 'server', item: 'network' })}>
           {t('errors.egress_network')}
         </Link>
       ) : (
@@ -195,7 +195,17 @@ export function day(time: string): string {
   return Number.isNaN(d.getTime()) ? time : format().date(d)
 }
 
-export function CopyButton({ text, name, size = 'md' }: { text: string; name?: string; size?: 'md' | 'sm' }) {
+export function CopyButton({
+  text,
+  name,
+  size = 'md',
+  onCopied,
+}: {
+  text: string
+  name?: string
+  size?: 'md' | 'sm'
+  onCopied?: () => void
+}) {
   const t = useT()
   const [copied, setCopied] = useState(false)
   useEffect(() => {
@@ -207,6 +217,7 @@ export function CopyButton({ text, name, size = 'md' }: { text: string; name?: s
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
+      onCopied?.()
     } catch {}
   }
   return (

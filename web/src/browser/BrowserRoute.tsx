@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, api, BROWSER, type BrowserRouteStatus, codeText } from '../api'
+import { ApiError, api, BROWSER, type BrowserRouteStatus, errorText } from '../api'
 import { useT } from '../i18n'
 import { onSessionChange, sameLogin } from '../session'
 import { useReauth } from '../settings/ComputersTab'
@@ -66,10 +66,7 @@ export function BrowserRoute({
     })
   }, [clear, onBusy])
 
-  const failure = (e: unknown) =>
-    e instanceof ApiError
-      ? codeText(e.code, e.params, t('errors.http', { status: String(e.status) }))
-      : t('browser.route.failed')
+  const failure = (e: unknown) => (e instanceof ApiError ? errorText(e) : t('browser.route.failed'))
 
   const send = async (body: Record<string, unknown>) => {
     if (inflight.current) return
