@@ -50,7 +50,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const emptyHome: HomeView = { widgets: [], pins: [], hidden: [], limits: { widgets: 24, pins: 20 } }
+const emptyHome: HomeView = {
+  built_ins: [],
+  widgets: [],
+  pins: [],
+  hidden: [],
+  limits: { widgets: 24, pins: 20 },
+}
 
 test('an invite link creates the account and opens the workspace, without the token in the URL', async () => {
   window.history.replaceState(null, '', '/invite#fake-invite-token')
