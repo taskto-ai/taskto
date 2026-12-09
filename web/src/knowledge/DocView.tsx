@@ -73,7 +73,7 @@ export function DocView({
   const privateSpace = spaceInfo.kind === 'private' ? spaceInfo.id : undefined
   const personal = privateSpace !== undefined && isPersonalPath(path)
   const url = `${base}/docs/${encodePath(path)}`
-  const doc = useDoc(url)
+  const doc = useDoc(url, path)
   const pin = usePin(base, path, doc.data?.identity, shared && canWrite)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')

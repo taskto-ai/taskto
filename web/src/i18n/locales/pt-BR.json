@@ -1948,11 +1948,17 @@
       },
       "publicLinks": {
         "title": "Links públicos",
-        "help": "Permite que quem pode escrever em um espaço publique um documento em um link que qualquer pessoa lê sem conta. Precisa do endereço público do servidor.",
+        "help": "Quem pode editar um espaço pode publicar documentos e formulários de apps. Visitantes podem abrir links públicos e protegidos por senha sem entrar na conta. Para publicar, o servidor precisa de um endereço público.",
         "label": "Permitir links públicos",
-        "formCap": "Respostas por dia em um formulário",
-        "formCapHint": "Cada link de formulário público deixa de receber respostas depois de tantas em 24 horas, um número inteiro de {min} a {max}.",
-        "formCapSave": "Salvar o limite"
+        "formCap": "Envios por dia em formulários públicos",
+        "formCapHint": "Um formulário público é uma tela de app que qualquer pessoa com o link pode preencher. Cada formulário deixa de receber envios após essa quantidade em 24 horas, um número inteiro de {min} a {max}.",
+        "formCapSave": "Salvar o limite",
+        "noAddress": "O servidor não tem endereço público, por isso não é possível criar novos links.",
+        "addressLink": "Definir o endereço público na administração do servidor.",
+        "askOperator": "Peça a quem administra o servidor para configurá-lo.",
+        "offQuestion": "Desativar links públicos?",
+        "offHelp": "Links públicos e protegidos por senha para páginas e formulários publicados deixarão de abrir. Membros do workspace ainda podem usar os links do workspace. Ao reativar os links públicos, os que continuarem publicados poderão ser abertos novamente.",
+        "off": "Desativar links públicos"
       },
       "computers": {
         "title": "Computadores pareados",
@@ -1979,7 +1985,7 @@
       "qrAlt": "QR code para o seu app autenticador",
       "qrFailed": "Não foi possível desenhar o QR code aqui. Digite no app o segredo abaixo.",
       "codesTitle": "Seus códigos de recuperação",
-      "codesHelp": "Guarde-os em um lugar seguro, como um gerenciador de senhas. Cada um vale uma vez, no lugar de um código do app, se você perder o celular. Eles aparecem só agora.",
+      "codesHelp": "Guarde os códigos em um lugar seguro, como um gerenciador de senhas. Cada um pode ser usado uma vez no lugar do código do aplicativo. Se sair, eles não poderão ser exibidos novamente; você poderá gerar novos com sua senha e um código do autenticador.",
       "codesName": "os códigos de recuperação",
       "codesSaved": "Já guardei",
       "on": "O login em duas etapas está ativado.",
@@ -1993,7 +1999,16 @@
       "turnOffConfirm": "Sim, desativar",
       "onBadge": "Ligado",
       "offBadge": "Desligado",
-      "turnOffQuestion": "Desligar o login em duas etapas?"
+      "turnOffQuestion": "Desligar o login em duas etapas?",
+      "download": "Baixar arquivo de texto",
+      "downloadName": "codigos-de-recuperacao.txt",
+      "stored": "Guardei estes códigos",
+      "leaveTitle": "Sair sem guardar os códigos de recuperação?",
+      "leaveBody": "Estes códigos não poderão ser exibidos novamente. Você pode gerar novos com sua senha e um código do autenticador.",
+      "leaveConfirm": "Sair",
+      "newCodesQuestion": "Gerar novos códigos de recuperação?",
+      "newCodesBody": "Os códigos atuais deixarão de funcionar. Confira se você pode guardar os novos códigos.",
+      "turnOffBody": "Sua conta ficará protegida apenas pela senha e seus códigos de recuperação deixarão de funcionar. Você pode ativar a verificação em duas etapas novamente quando quiser."
     },
     "members": {
       "clearTwoFactor": "Limpar duas etapas",
@@ -2468,7 +2483,8 @@
         "stripe": "Stripe",
         "square": "Square",
         "email_imap": "Email (IMAP)",
-        "microsoft_files": "Microsoft Files"
+        "microsoft_files": "Microsoft Files",
+        "google_drive": "Google Drive"
       },
       "kind": {
         "payments": "Pagamentos",
@@ -2503,6 +2519,7 @@
         "environment": "Ambiente",
         "location_id": "ID do local",
         "client_id": "ID do cliente",
+        "hosted_domain": "Domínio do Google Workspace",
         "host": "Servidor de email",
         "port": "Porta",
         "username": "Nome de usuário",
@@ -2514,7 +2531,9 @@
         "download_hosts": "Hosts de download",
         "sharepoint_libraries": "IDs de bibliotecas do SharePoint"
       },
+      "hostedDomainHint": "Opcional. Exemplo: example.com. Somente pessoas com uma conta Google nesse domínio do Workspace podem conectar o Google Drive.",
       "settingOption": {
+        "v27": { "0": "v27.0" },
         "sandbox": "Sandbox",
         "production": "Produção",
         "993": "993",
@@ -3221,8 +3240,9 @@
     },
     "actionsColumn": "Ações",
     "events": {
+      "notPayments": "Esta integração não tem eventos de pagamento.",
       "title": "Eventos das integrações",
-      "intro": "O que aconteceu com os pagamentos e outros eventos que o provedor de uma integração enviou: o que foi aplicado aos registros de um app, o que foi deixado como estava e por quê, e o que precisa de você. Você vê o tipo, o valor e o estado de cada evento, nunca o app nem o registro a que ele se referia.",
+      "intro": "Confira os eventos de pagamento recebidos de um provedor. A lista não identifica o app nem o registro. Atividades de mensagens e arquivos não aparecem aqui.",
       "integration": "Integração",
       "noIntegrations": "Não há integração para mostrar eventos.",
       "openIntegrations": "Abrir integrações",
@@ -3268,7 +3288,7 @@
       "older": "Mostrar eventos mais antigos",
       "list": {
         "title": "Eventos",
-        "intro": "Os mais recentes primeiro. Um evento que falhou espera até você corrigir o problema; depois, tente de novo.",
+        "intro": "Mais recentes primeiro. Eventos aplicados ou ignorados podem ser removidos 30 dias após o recebimento; os que falharam, após 90 dias. Uma notificação pendente pode manter um evento por mais tempo. Tente novamente um evento que falhou antes que ele seja removido.",
         "label": "Eventos"
       },
       "links": {
@@ -3281,22 +3301,24 @@
         "since": "Resultado desconhecido desde {when}.",
         "looking": "Ainda procurando",
         "needsYou": "Precisa de você",
-        "checkTitle": "O que conferir no Stripe",
-        "checkWhere": "Abra a conta do Stripe em que o link de pagamento foi pedido pela primeira vez (a da integração, a menos que a chave tenha sido trocada), no mesmo modo, de teste ou real, do pagamento.",
+        "checkTitle": "O que conferir no {provider}",
+        "checkWhere": "Abra a conta do {provider} usada para o pagamento, no mesmo modo de teste ou real.",
         "checkSession": "Para uma sessão de checkout, abra os detalhes e procure “client_reference_id”.",
         "checkPaymentLink": "Para um link de pagamento, procure “metadata[taskto_ref]”.",
-        "checkValue": "O valor é a referência aleatória de 32 caracteres que o TaskTo deu a cada tentativa deste pagamento, e ela deve ser procurada em todas as tentativas, não só na última. Cada pagamento abaixo lista suas tentativas com a referência a procurar. Onde o Stripe não puder ser pesquisado por ela, ache os candidatos pelo valor e pelo horário mostrados, ativos ou não, e leia esse campo em cada um.",
+        "checkValue": "Confira cada tentativa abaixo usando a referência indicada. Se não puder buscar pela referência, procure pelo valor e pela data e confira os detalhes, inclusive de links inativos ou expirados.",
         "checkFound": "Se achar um, deixe-o e não confirme. Quem executou a ação original no app, e não o pagador, tenta de novo: o link é encontrado e usado.",
         "checkNone": "Se não houver nenhum, nem inativo nem expirado, confirme abaixo que nenhum existe.",
         "stopped": "Busca parada",
         "stoppedTitle": "O servidor parou de procurar este link",
         "stoppedFallback": "O servidor parou de procurar e não deu um motivo que possa ser mostrado.",
-        "stoppedDo": "Nada pode ser confirmado aqui. Confira a conta do Stripe como descrito acima e resolva o que foi dito antes de executar a ação de novo.",
+        "stoppedDo": "Não é possível confirmar nada aqui. Confira a conta do {provider} como descrito acima e resolva o problema antes de executar a ação novamente.",
         "confirmAction": "Confirmar que não há link",
         "confirmNamed": "Confirmar que não existe link de pagamento de {amount}",
-        "confirmQuestion": "Confirmar que o Stripe não tem link de pagamento de {amount}?",
-        "confirmBody": "Você está dizendo que conferiu a conta do Stripe e não achou link de pagamento nem sessão de checkout de {amount} para o registro {record}, com resultado desconhecido desde {since}. Mais uma tentativa de criar um link de pagamento será colocada na fila, uma única vez. Ela pode encontrar e usar um link que exista, ou falhar.",
-        "confirmWarning": "Se um existir e você não o viu, o pagador ficará com dois links e poderá pagar duas vezes. Confira no Stripe antes de confirmar.",
+        "confirmQuestion": "Confirmar que não há link de pagamento de {amount} no {provider}?",
+        "confirmBody": "Você está afirmando que conferiu a conta do {provider} e não encontrou {objects} para os {amount} do registro {record}, sem resultado confirmado desde {since}. Mais uma tentativa de criar o link será colocada na fila, uma única vez. Ela pode encontrar e usar um link existente ou falhar.",
+        "paymentLinkOrSession": "link de pagamento nem sessão de checkout",
+        "paymentLink": "link de pagamento",
+        "confirmWarning": "Se existir um link que passou despercebido, a pessoa pagadora poderá receber dois links e pagar duas vezes. Confira no {provider} antes de confirmar.",
         "confirmed": "Mais uma tentativa de criar um link de pagamento de {amount} está na fila, uma única vez. Ela pode encontrar e usar um link que exista, ou falhar; se um existir e você não o viu, o pagador poderá ficar com dois links e pagar duas vezes.",
         "attemptsList": "Tentativas deste pagamento",
         "attemptTitle": "Tentativa {n} · {kind}",
@@ -3307,13 +3329,14 @@
         "searchField": "Campo em que procurá-la:",
         "objectSeenAccepted": "Objeto visto: {id} (aceito para esta tentativa)",
         "objectSeenNotAccepted": "Objeto visto: {id} (visto, não aceito)",
-        "objectNote": "Um objeto visto mas não aceito bloqueia um novo link de pagamento até que uma pessoa o confira no Stripe.",
+        "objectNote": "Um objeto encontrado, mas não aceito, impede a criação de outro link até que alguém o confira no {provider}.",
         "objectNone": "Nenhum objeto visto",
         "account": "Conta {account}",
         "accountNone": "Conta não registrada",
         "firstSent": "Enviada pela primeira vez em {when}",
         "notSent": "Nunca enviada",
-        "space": "Espaço {id}"
+        "space": "Espaço {id}",
+        "myFiles": "Meus arquivos"
       }
     },
     "approvals": {
@@ -3880,6 +3903,11 @@
       "tooLarge": "Este arquivo passa de {size} e não tem prévia. Baixe-o para abri-lo.",
       "failed": "Não foi possível mostrar a prévia deste arquivo; baixe-o para abri-lo.",
       "label": "Prévia de {name}",
+      "unavailable": "Não há prévia para este tipo de arquivo.",
+      "empty": "Este arquivo não tem texto para pré-visualizar.",
+      "pageOf": "Página {page} de {total}",
+      "previousPage": "Página anterior",
+      "nextPage": "Próxima página",
       "slide": "Slide {n}: {title}",
       "untitled": "Sem título",
       "notes": "Anotações",
@@ -4885,6 +4913,17 @@
     }
   },
   "offline": {
+    "shellOutbox": {
+      "open": "{count} registros offline aguardando envio ou precisando de atenção",
+      "button": "Registros offline ({count})",
+      "title": "Registros offline",
+      "description": "Abra um aplicativo para revisar os registros salvos neste dispositivo. O acesso é verificado ao abrir cada aplicativo.",
+      "unknownApp": "Aplicativo",
+      "unavailableApp": "Aplicativo indisponível",
+      "unavailableWorkspace": "Espaço de trabalho indisponível",
+      "waiting": "{count} aguardando",
+      "attention": "{count} precisam de atenção"
+    },
     "writer": {
       "elsewhere": "As alterações estão sendo feitas em outra aba. Os registros e a fila aparecem aqui e são alterados lá.",
       "waiting": "Esperando a outra aba largar…",

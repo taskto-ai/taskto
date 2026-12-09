@@ -150,6 +150,7 @@ func Roots() []Root {
 		root[integrations.FileItem]("FileItem"),
 		root[integrations.SpaceIntegration]("SpaceIntegration"),
 		root[integrations.Registry]("IntegrationRegistry"),
+		root[integrations.PaymentLinkOutcomes]("PaymentLinkOutcomes"),
 		root[integrations.ConnectStart]("IntegrationConnectStart"),
 		root[integrations.CheckResult]("IntegrationCheck"),
 

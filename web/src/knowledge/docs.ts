@@ -111,4 +111,7 @@ export { useMounted } from '../mounted'
 export const useDocs = (base: string | null, collection: 'wiki' | 'personal' = 'wiki') =>
   useLoad(() => (base ? listDocs(base, collection) : Promise.resolve(undefined)), [base, collection])
 
-export const useDoc = (url: string) => useLoad(() => api<Doc>(url), [url])
+export const useDoc = (url: string, path: string) => {
+  const read = isMarkdown(path) ? url : `${url}${url.includes('?') ? '&' : '?'}metadata=true`
+  return useLoad(() => api<Doc>(read), [read])
+}

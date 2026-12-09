@@ -2345,6 +2345,8 @@ changes when the file is replaced after a delete or move.
 ```
 
 - `?at=<commit>`: the document as it was at that commit (`404` if it didn't exist then, or if the commit isn't in the space's history: one a failed change left behind is never read).
+- `?metadata=true`: the same JSON reply with the content fields omitted, including for
+  versioned files. The workspace and space read checks apply to every request.
 - `?raw=true`: the bytes themselves, as a download: `application/octet-stream` (audio
   and video: their media type, such as `video/mp4`, so the web app can play them; PNG,
   JPEG, GIF, WebP and AVIF images: theirs, such as `image/png`, so the chat shows them as
@@ -2352,6 +2354,17 @@ changes when the file is replaced after a delete or move.
   `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` and
   `Content-Security-Policy: sandbox`, so an uploaded file never runs as a page of this
   site. `Range` requests are served (`206`), so players can seek.
+- `?raw=true&version=<version>`: serve bytes only if they match the version from the
+  JSON reply. A different version at the selected path returns `409 doc_changed`
+  before any bytes are sent. A preview can use this on each range request so a
+  replacement cannot mix bytes from two versions. Version-pinned responses set
+  `Cross-Origin-Resource-Policy: same-origin`.
+- `preview_user` and `preview_session`: expected account ID and login identifier for native
+  media previews. With `raw=true` and `version`, send both values once. Use these parameters
+  only when the player cannot set the expected-account and expected-session headers. The
+  route returns `400 bad_request` for incomplete parameters or when expectation headers are
+  also supplied. It applies the same session and space authorization checks on every range
+  request, returning `409 account_changed` or `409 session_replaced` on a mismatch.
 
 `404` for a document or commit that doesn't exist, or a folder; `410` for the bytes of an
 unversioned file's older version.
@@ -5883,7 +5896,7 @@ for one that didn't fail.
 
 Admin only. The payment links of this integration whose outcome at the provider is unknown and that
 have no object, in the spaces the admin manages (another person's private space is not listed):
-`{"payment_links": [{"effect_id", "app_id", "space_id", "record_id", "amount", "currency", "since",
+`{"payment_links": [{"effect_id", "app_id", "app_name", "space_id", "record_id", "amount", "currency", "since",
 "waiting", "can_confirm", "object_id", "code"?, "params"?, "attempts"}]}`. `effect_id` is the entry's number, as in the app's effects; `amount` is
 decimal text with the currency's decimals; `since` is when the outcome became unknown. `waiting` is
 true while the server still looks (nothing is asked of the admin); `can_confirm` is true once the
