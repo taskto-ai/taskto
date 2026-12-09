@@ -110,7 +110,12 @@ export function DeleteAccount({
             <p className="settings-muted">{t('settings.delete.exportScope')}</p>
             <Alert error={exporting.error} />
             <FormActions>
-              <Button icon="down" onClick={() => download(workspace)} loading={exporting.busy}>
+              <Button
+                icon="down"
+                className="settings-export-button"
+                onClick={() => download(workspace)}
+                loading={exporting.busy}
+              >
                 {t('settings.delete.exportFirst')}
               </Button>
             </FormActions>
@@ -120,13 +125,14 @@ export function DeleteAccount({
                   {w.id === workspace ? (
                     w.name
                   ) : (
-                    <Button onClick={() => download(w.id)} disabled={exporting.busy}>
+                    <Button className="settings-export-button" onClick={() => download(w.id)} disabled={exporting.busy}>
                       {t('settings.delete.exportWorkspace', { workspace: w.name })}
                     </Button>
                   )}
                 </li>
               ))}
             </ul>
+            <p className="settings-muted">{t('settings.delete.exportLimit')}</p>
             {needsFreshLogin && <Notice tone="info">{t('settings.delete.signInAgain')}</Notice>}
             {!needsFreshLogin && (
               <form className="settings-form" onSubmit={submit} aria-label={t('settings.delete.formLabel')}>
