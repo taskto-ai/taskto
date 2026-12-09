@@ -222,7 +222,7 @@ test('with a public URL the row shows the address to register', async () => {
   )
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   const row = await findRow('Shop')
-  expect(within(row).getByText('https://tasks.example.com/hooks/0123456789abcdef0123456789abcdef')).toBeTruthy()
+  expect(within(row).getAllByText('https://tasks.example.com/hooks/0123456789abcdef0123456789abcdef')).toHaveLength(2)
   expect(screen.queryByText(/Webhooks unavailable: set the server/)).toBeNull()
 })
 
@@ -917,3 +917,37 @@ describe('a mailbox says whether apps can reply through it', () => {
     expect(within(row).queryByText(/Receives only|Can send replies/)).toBeNull()
   })
 })
+
+test('payment notification instructions follow the selected provider and address availability', async () => {
+  fakeFetch(routes([], registry({ webhooks_available: true })))
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
+  const form = screen.getByRole('form', { name: 'New integration' })
+  expect(within(form).getByText(/Save this account first/)).toBeTruthy()
+  fireEvent.change(within(form).getByLabelText('Provider'), { target: { value: 'square' } })
+  expect(within(form).getByText(/Save this account first/)).toBeTruthy()
+  cleanup()
+  fakeFetch(routes())
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  const row = await findRow('Shop')
+  expect(within(row).getByText(/This server has no public address/)).toBeTruthy()
+})
+
+test.each(['stripe', 'square'])(
+  '%s notification instructions use the integration address and supported events',
+  async (provider) => {
+    const url = 'https://tasks.example.com/hooks/0123456789abcdef0123456789abcdef'
+    fakeFetch(routes([{ ...shop, provider, webhook_url: url }], registry({ webhooks_available: true })))
+    render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+    const row = await findRow('Shop')
+    expect(within(row).getAllByText(url)).toHaveLength(2)
+    expect(
+      within(row).getByText(
+        provider === 'stripe' ? /checkout.session.async_payment_failed/ : /payment.created and payment.updated/,
+      ),
+    ).toBeTruthy()
+    expect(
+      within(row).getByText(provider === 'stripe' ? /reveal its signing secret/ : /copy its signature key/),
+    ).toBeTruthy()
+  },
+)

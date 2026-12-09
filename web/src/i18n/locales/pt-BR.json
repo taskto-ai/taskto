@@ -2517,6 +2517,18 @@
       "limits": "Até {amounts} por pagamento",
       "allowedIn": "Permitida em: {spaces}",
       "allowedNowhere": "Ainda não permitida em nenhum espaço, então nenhum app pode usá-la.",
+      "notificationSetup": {
+        "title": "Configurar notificações de pagamento",
+        "noAddress": "Este servidor não tem um endereço público. Peça à pessoa responsável pelo servidor que configure um antes de ativar as notificações.",
+        "saveFirst": "Salve esta conta primeiro. Depois, abra-a novamente para encontrar o endereço de notificação e concluir a configuração.",
+        "stripeDashboard": "No Stripe, abra Developers → Webhooks e adicione um endpoint no ambiente de teste ou de produção correspondente.",
+        "squareDashboard": "No Square Developer Console, abra sua aplicação, escolha o ambiente Sandbox ou Production correspondente e acesse Webhooks → Subscriptions para adicionar uma assinatura.",
+        "address": "Cole esta URL de notificação:",
+        "stripeEvents": "Selecione checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, checkout.session.expired e charge.refunded.",
+        "squareEvents": "Selecione payment.created e payment.updated.",
+        "stripeSecret": "Crie o endpoint, revele o segredo de assinatura e edite esta conta para colá-lo no campo de segredo de assinatura do webhook.",
+        "squareSecret": "Salve a assinatura, copie a chave de assinatura e edite esta conta para colá-la no campo de chave de assinatura do webhook."
+      },
       "webhookAddress": "Registre este endereço no provedor:",
       "webhookMoved": "Endereço mudou",
       "webhookMovedHelp": "A URL pública do servidor mudou depois que o campo “{secret}” foi salvo, então o provedor ainda envia os eventos para o endereço antigo. Registre o endereço acima no provedor e salve o campo “{secret}” de novo.",

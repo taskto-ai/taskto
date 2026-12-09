@@ -39,6 +39,57 @@ function secretLabel(t: Translate, provider: string, code: string): string {
   return has(key) ? t(key as Key) : label(t, 'secret', code)
 }
 
+function PaymentNotifications({
+  provider,
+  url,
+  available,
+}: {
+  provider: string
+  url?: string | null
+  available: boolean
+}) {
+  const t = useT()
+  if (provider !== 'stripe' && provider !== 'square') return null
+  const stripe = provider === 'stripe'
+  return (
+    <details className="settings-text">
+      <summary>{t('settings.integrations.notificationSetup.title')}</summary>
+      {!available ? (
+        <p>{t('settings.integrations.notificationSetup.noAddress')}</p>
+      ) : !url ? (
+        <p>{t('settings.integrations.notificationSetup.saveFirst')}</p>
+      ) : (
+        <ol>
+          <li>
+            {t(
+              stripe
+                ? 'settings.integrations.notificationSetup.stripeDashboard'
+                : 'settings.integrations.notificationSetup.squareDashboard',
+            )}
+          </li>
+          <li>
+            {t('settings.integrations.notificationSetup.address')} <code>{url}</code>
+          </li>
+          <li>
+            {t(
+              stripe
+                ? 'settings.integrations.notificationSetup.stripeEvents'
+                : 'settings.integrations.notificationSetup.squareEvents',
+            )}
+          </li>
+          <li>
+            {t(
+              stripe
+                ? 'settings.integrations.notificationSetup.stripeSecret'
+                : 'settings.integrations.notificationSetup.squareSecret',
+            )}
+          </li>
+        </ol>
+      )}
+    </details>
+  )
+}
+
 export function IntegrationsTab({ workspace }: { workspace: number }) {
   const t = useT()
   const base = `${ws(workspace)}/integrations`
@@ -328,6 +379,7 @@ function IntegrationRow({
         </>
       }
     >
+      <PaymentNotifications provider={i.provider} url={i.webhook_url} available={Boolean(i.webhook_url)} />
       {choosing && (
         <SpacesForm
           url={url}
@@ -568,6 +620,13 @@ function IntegrationForm({
         {provider?.id === 'meta' && <p className="settings-text">{t('settings.integrations.meta.tokensHelp')}</p>}
         {provider?.id === 'microsoft_files' && (
           <p className="settings-text">{t('settings.integrations.microsoftHelp')}</p>
+        )}
+        {provider && (
+          <PaymentNotifications
+            provider={provider.id}
+            url={integration?.webhook_url}
+            available={registry.webhooks_available}
+          />
         )}
         {managedChoice && <p className="settings-text">{t('settings.integrations.managedHelp')}</p>}
         {provider?.settings.map((spec) => (
