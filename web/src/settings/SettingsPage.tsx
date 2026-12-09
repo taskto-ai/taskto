@@ -21,6 +21,7 @@ import { NotificationsTab } from './NotificationsTab'
 import { PasswordTab } from './PasswordTab'
 import { ProfileTab } from './ProfileTab'
 import { ProvidersTab } from './ProvidersTab'
+import { EgressContext } from './parts'
 import { SearchTab } from './SearchTab'
 import { ServerTab } from './ServerTab'
 import { SessionsTab } from './SessionsTab'
@@ -113,14 +114,16 @@ export function SettingsPage({
             ))}
           </Select>
         </div>
-        <AreaContext.Provider value={shownArea}>
-          <Panel
-            tab={current.tab}
-            scope={current.area === 'admin' ? 'workspace' : 'mine'}
-            me={me}
-            workspace={workspace}
-          />
-        </AreaContext.Provider>
+        <EgressContext.Provider value={{ operator: me.is_operator === true, workspace: workspace.id }}>
+          <AreaContext.Provider value={shownArea}>
+            <Panel
+              tab={current.tab}
+              scope={current.area === 'admin' ? 'workspace' : 'mine'}
+              me={me}
+              workspace={workspace}
+            />
+          </AreaContext.Provider>
+        </EgressContext.Provider>
       </div>
     </div>
   )

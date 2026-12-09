@@ -1,4 +1,14 @@
-import { type ReactNode, type Ref, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react'
 import { ApiError, errorText } from '../api'
 import { format, useT } from '../i18n'
 import { useMounted } from '../mounted'
@@ -14,7 +24,28 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import './Settings.css'
 import { placeholders } from '../byPlace'
+import { Link, routePath } from '../router'
 import { AreaContext } from './areas'
+
+export const EgressContext = createContext<{ operator: boolean; workspace: number } | null>(null)
+
+export function EgressMessage({ code, fallback }: { code?: string; fallback: string }) {
+  const context = useContext(EgressContext)
+  const t = useT()
+  if (code !== 'egress_refused') return <>{fallback}</>
+  return (
+    <>
+      {t('errors.egress_refused')}{' '}
+      {context?.operator ? (
+        <Link href={routePath({ workspace: context.workspace, section: 'server', item: 'network' })}>
+          {t('errors.egress_network')}
+        </Link>
+      ) : (
+        t('errors.egress_contact')
+      )}
+    </>
+  )
+}
 
 export function useAction(labels?: ReadonlyMap<string, string>) {
   const [busy, setBusy] = useState(false)
@@ -47,12 +78,16 @@ export function useAction(labels?: ReadonlyMap<string, string>) {
   return { busy, error, code, run }
 }
 
-export function Alert({ error }: { error: string | null | undefined }) {
+export function Alert({ error, code }: { error: string | null | undefined; code?: string }) {
   if (!error) return null
-  return <Notice tone="danger">{error}</Notice>
+  return (
+    <Notice tone="danger">
+      <EgressMessage code={code} fallback={error} />
+    </Notice>
+  )
 }
 
-export function FormError({ error }: { error: string | null | undefined }) {
+export function FormError({ error, code }: { error: string | null | undefined; code?: string }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (error) box.current?.focus()
@@ -60,7 +95,9 @@ export function FormError({ error }: { error: string | null | undefined }) {
   if (!error) return null
   return (
     <div ref={box} tabIndex={-1} className="settings-form-error">
-      <Notice tone="danger">{error}</Notice>
+      <Notice tone="danger">
+        <EgressMessage code={code} fallback={error} />
+      </Notice>
     </div>
   )
 }

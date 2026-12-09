@@ -917,3 +917,26 @@ describe('a mailbox says whether apps can reply through it', () => {
     expect(within(row).queryByText(/Receives only|Can send replies/)).toBeNull()
   })
 })
+
+test.each([false, true])('an egress refusal gives the right next step for operator=%s', async (operator) => {
+  fakeFetch({
+    ...routes(),
+    'POST /api/workspaces/1/integrations/7/check': {
+      body: { ok: false, code: 'egress_refused', params: { host: 'private.example' } },
+    },
+  })
+  render(<SettingsPage me={{ ...me, is_operator: operator }} workspace={admin} tab="integrations" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Test Shop' }))
+  const message = await screen.findByText(/The server refused to connect/)
+  expect(message.textContent).not.toContain('private.example')
+  if (operator) {
+    expect(
+      within(message)
+        .getByRole('link', { name: /Server admin → Network/ })
+        .getAttribute('href'),
+    ).toContain('/server/network')
+  } else {
+    expect(message.textContent).toContain('Ask the server operator')
+    expect(within(message).queryByRole('link')).toBeNull()
+  }
+})

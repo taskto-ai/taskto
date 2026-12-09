@@ -28,7 +28,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Textarea } from '../ui/Textarea'
 import type { Scope } from './areas'
 import { ModelChooser } from './ModelChooser'
-import { Alert, Loading, Section, SettingsTab, useAction, useRefocus } from './parts'
+import { Alert, EgressMessage, Loading, Section, SettingsTab, useAction, useRefocus } from './parts'
 
 export function ProvidersTab({ workspace, scope }: { workspace: number; scope: Scope }) {
   const admin = scope === 'workspace'
@@ -189,12 +189,12 @@ function AccountRow({
           )}
           {check && !check.ok && (
             <span role="alert" className="settings-error-text">
-              {codeText(check.code, check.params, check.error ?? '')}
+              <EgressMessage code={check.code} fallback={codeText(check.code, check.params, check.error ?? '')} />
             </span>
           )}
           {action.error && (
             <span role="alert" className="settings-error-text">
-              {action.error}
+              <EgressMessage code={action.code} fallback={action.error} />
             </span>
           )}
         </span>
@@ -294,7 +294,7 @@ function useListing(base: string, account: ProviderAccount | undefined, baseURL:
   }
   const meta = (model: string) =>
     list?.models.find((m) => m.id === model) ?? (picked?.inputs === current ? picked.models.get(model) : undefined)
-  return { listing: { list, error: action.error, busy: action.busy }, find, pick, meta }
+  return { listing: { list, error: action.error, code: action.code, busy: action.busy }, find, pick, meta }
 }
 
 function AccountForm({
@@ -445,7 +445,7 @@ function AccountForm({
             placeholder="llama3.1:8b"
           />
         </Field>
-        <Alert error={action.error} />
+        <Alert error={action.error} code={action.code} />
       </form>
     </Dialog>
   )

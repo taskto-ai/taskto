@@ -25,7 +25,17 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { amounts, type Exponents } from './money'
-import { Alert, CopyButton, FormError, Loading, Section, SettingsTab, useAction, useRefocus } from './parts'
+import {
+  Alert,
+  CopyButton,
+  EgressMessage,
+  FormError,
+  Loading,
+  Section,
+  SettingsTab,
+  useAction,
+  useRefocus,
+} from './parts'
 
 type Translate = ReturnType<typeof useT>
 
@@ -288,14 +298,16 @@ function IntegrationRow({
           </span>
           {check && !check.ok && (
             <span role="alert" className="settings-error-text">
-              {i.provider === 'email_imap' && check.code === 'integration_credentials_refused'
-                ? t('settings.integrations.emailImap.credentialsRefused')
-                : codeText(check.code, check.params, '')}
+              {i.provider === 'email_imap' && check.code === 'integration_credentials_refused' ? (
+                t('settings.integrations.emailImap.credentialsRefused')
+              ) : (
+                <EgressMessage code={check.code} fallback={codeText(check.code, check.params, '')} />
+              )}
             </span>
           )}
           {action.error && (
             <span role="alert" className="settings-error-text">
-              {action.error}
+              <EgressMessage code={action.code} fallback={action.error} />
             </span>
           )}
         </span>
@@ -418,7 +430,7 @@ function SpacesForm({
             )
           })}
         </fieldset>
-        <FormError error={action.error} />
+        <FormError error={action.error} code={action.code} />
       </form>
     </Dialog>
   )
@@ -691,7 +703,7 @@ function IntegrationForm({
             </fieldset>
           </>
         )}
-        <FormError error={action.error} />
+        <FormError error={action.error} code={action.code} />
       </form>
     </Dialog>
   )
