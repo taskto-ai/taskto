@@ -64,7 +64,7 @@ export function Move({
       }
     >
       <form id={form} className="kb-form" aria-label={t('knowledge.move.label')} onSubmit={submit}>
-        <Field label={t('knowledge.move.to')}>
+        <Field label={t('knowledge.move.to')} hint={t('knowledge.move.hint')}>
           <Input data-autofocus value={to} onChange={(e) => setTo(e.target.value)} />
         </Field>
         {error !== null && (

@@ -37,6 +37,17 @@ test('a Markdown file whose bytes are not UTF-8 still says so, and sends nothing
   const file = new File([new Uint8Array([0xff, 0xfe, 0xfd])], 'notes.md')
   const calls = upload(file)
   const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toContain("notes.md isn't UTF-8 text")
+  expect(alert.textContent).toContain("notes.md couldn't be read as UTF-8 text")
   await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toEqual([]))
+})
+
+test('a changed document is not offered as an existing-name replacement', async () => {
+  fakeFetch({
+    [`PUT ${base}/docs/notes.md`]: { status: 409, body: { code: 'doc_changed', params: { path: 'notes.md' } } },
+  })
+  render(<Upload base={base} onDone={() => {}} onChanged={() => {}} onCancel={() => {}} />)
+  fireEvent.change(screen.getByLabelText('File'), { target: { files: [new File(['text'], 'notes.md')] } })
+  fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('has changed')
+  expect(screen.queryByRole('button', { name: 'Replace the existing file' })).toBeNull()
 })

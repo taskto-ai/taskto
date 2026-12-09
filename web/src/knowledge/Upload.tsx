@@ -9,7 +9,7 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Spinner } from '../ui/Spinner'
 import { DestinationForm, DestinationPicker, type useDestination } from './DestinationPicker'
-import { type Change, encodePath, isConflict, isMarkdown, useMounted } from './docs'
+import { type Change, encodePath, isMarkdown, useMounted } from './docs'
 
 async function markdownText(file: File, messages: { notUtf8: string; unreadable: string }): Promise<string> {
   let bytes: ArrayBuffer
@@ -110,14 +110,9 @@ function UploadForm({
     } catch (err) {
       if (!s.ok()) return
       if (signal.aborted) return onChanged()
-      setExists(isConflict(err) && !replace)
-      setError(
-        isConflict(err)
-          ? replace
-            ? t('knowledge.uploadForm.changed', { path: target })
-            : t('knowledge.uploadForm.exists', { path: target })
-          : errorText(err),
-      )
+      const taken = err instanceof ApiError && err.code === 'doc_exists'
+      setExists(taken && !replace)
+      setError(taken && !replace ? t('knowledge.uploadForm.exists', { path: target }) : errorText(err))
     } finally {
       if (!signal.aborted && mounted.current) setBusy(false)
     }
@@ -187,7 +182,7 @@ function UploadForm({
             }}
           />
         </Field>
-        <Field label={t('knowledge.uploadForm.saveAs')} hint={t('knowledge.uploadForm.hint')}>
+        <Field label={t('knowledge.uploadForm.saveAs')} hint={t('knowledge.uploadForm.pathHint')}>
           <Input
             value={path}
             onChange={(e) => {
@@ -203,6 +198,7 @@ function UploadForm({
           </p>
         )}
         {error && <Notice tone="danger">{error}</Notice>}
+        {exists && <p>{t('knowledge.uploadForm.replaceHint')}</p>}
       </form>
     </Dialog>
   )
