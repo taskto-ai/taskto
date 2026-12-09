@@ -248,7 +248,9 @@ export const SCREENS = [
           .fill(kind === 'hosted' ? 'https://api.example.com/v1' : 'http://localhost:11434/v1')
         await dialog.getByLabel('Models', { exact: true }).fill(kind === 'hosted' ? 'example-model' : 'llama3.1:8b')
       }
-      await dialog.locator('.ui-dialog-body').evaluate((body) => { body.scrollTop = 0 })
+      await dialog.locator('.ui-dialog-body').evaluate((body) => {
+        body.scrollTop = 0
+      })
     },
     ready: (s) => [s.page.getByRole('dialog'), s.page.getByLabel('Address of the AI service')],
   })),
