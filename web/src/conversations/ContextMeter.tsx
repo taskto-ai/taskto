@@ -1,8 +1,6 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { CliName } from '../api'
 import { useFormat, useT } from '../i18n'
-import { Button } from '../ui/Button'
-import { Tooltip } from '../ui/Tooltip'
 import './ContextMeter.css'
 import type { ModelProvider, ModelRef } from './ModelPicker'
 import type { ChatMessage, LastCall, TurnMetrics } from './transcript'
@@ -73,6 +71,27 @@ export function ContextMeter({
   const t = useT()
   const f = useFormat()
   const kept = useLatestTurn(base, turns, engine)
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!open) return
+    const position = () => {
+      if (!anchor.current || !panel.current) return
+      const target = anchor.current.getBoundingClientRect()
+      const box = panel.current.getBoundingClientRect()
+      const top = target.top >= box.height + 8 ? target.top - box.height - 4 : target.bottom + 4
+      panel.current.style.top = `${Math.max(8, Math.min(top, globalThis.innerHeight - box.height - 8))}px`
+      panel.current.style.left = `${Math.max(8, Math.min(target.right - box.width, document.documentElement.clientWidth - box.width - 8))}px`
+    }
+    position()
+    globalThis.addEventListener('resize', position)
+    globalThis.addEventListener('scroll', position, true)
+    return () => {
+      globalThis.removeEventListener('resize', position)
+      globalThis.removeEventListener('scroll', position, true)
+    }
+  }, [open])
   const turn = kept?.turn
   const counted = turn ? contextTokens(turn.last_call, kept.engine) : null
   if (!turn || counted === null || window === undefined) return null
@@ -83,13 +102,19 @@ export function ContextMeter({
     percent,
     used: f.number(used),
     window: f.number(window),
-    cached: f.number(Math.min(turn.last_call?.cache_read_tokens ?? 0, used)),
   }
   return (
-    <Tooltip content={t('conversations.context.details', numbers)}>
-      <Button
-        size="sm"
-        variant="ghost"
+    <details
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.currentTarget.open = false
+          anchor.current?.focus()
+        }
+      }}
+    >
+      <summary
+        ref={anchor}
         className="ui-chat-toolbar-chip ui-chat-context"
         aria-label={t('conversations.context.label', { percent })}
         data-nearly-full={ratio >= NEARLY_FULL || undefined}
@@ -106,9 +131,13 @@ export function ContextMeter({
               strokeDasharray={`${ratio * 100} 100`}
             />
           </svg>
-          <span aria-hidden="true">{percent}</span>
+          <span>{t('conversations.context.label', { percent })}</span>
         </span>
-      </Button>
-    </Tooltip>
+      </summary>
+      <div ref={panel} className="ui-chat-context-popover">
+        <p>{t('conversations.context.details', numbers)}</p>
+        <p>{t('conversations.context.explanation')}</p>
+      </div>
+    </details>
   )
 }

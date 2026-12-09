@@ -109,7 +109,7 @@ test('the history names each field by its label', async () => {
     ],
   })
   await openDrawer()
-  const line = within(within(drawer()).getByRole('list', { name: 'History of record 4' })).getByRole('listitem')
+  const line = within(within(drawer()).getByRole('list', { name: 'Changes to record 4' })).getByRole('listitem')
   expect(line.textContent).toContain('What was it for?: Lunch')
   expect(line.textContent).toContain('Amount: 12.5')
   expect(line.textContent).not.toContain('description')
@@ -267,7 +267,7 @@ test('a field no screen labels is named by its key in the drawer, the conflict l
   await openDrawer()
   expect(within(drawer()).getByLabelText(/^note/)).toBeTruthy()
   expect(within(drawer()).getByLabelText(/^qty/)).toBeTruthy()
-  const line = within(within(drawer()).getByRole('list', { name: 'History of record 4' })).getByRole('listitem')
+  const line = within(within(drawer()).getByRole('list', { name: 'Changes to record 4' })).getByRole('listitem')
   expect(line.textContent).toContain('note: a')
   fireEvent.change(within(drawer()).getByLabelText(/^note/), { target: { value: 'c' } })
   fireEvent.click(within(drawer()).getByRole('button', { name: 'Save changes' }))

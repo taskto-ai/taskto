@@ -8,6 +8,8 @@ import { Input } from '../ui/Input'
 import { DestinationForm, DestinationPicker, type useDestination } from './DestinationPicker'
 import { type Change, encodePath, isConflict, isMarkdown, isWhiteboard, useMounted } from './docs'
 
+const EMPTY_WHITEBOARD = '{"version":1,"shapes":[]}'
+
 type Props = {
   base: string
   folder?: string
@@ -62,7 +64,7 @@ function NewDocForm({
     try {
       await api<Change>(`${choice?.base ?? base}/docs/${encodePath(path)}`, {
         method: 'PUT',
-        body: { content: whiteboard ? '{"version":1,"shapes":[]}' : `# ${title}\n` },
+        body: whiteboard ? { content_base64: btoa(EMPTY_WHITEBOARD) } : { content: `# ${title}\n` },
       })
       onChanged()
       if (mounted.current) onCreated(path, choice?.selected)

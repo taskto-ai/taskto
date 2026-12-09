@@ -36,6 +36,7 @@ export type ToolUse = {
   id: string
   key: string
   name: string
+  input?: unknown
   app?: AppRef
   routine?: { id: number }
   cli?: CliName
@@ -114,6 +115,7 @@ type Kept = {
 function toolsOf(content: unknown, key: string, { saved, routines, done, changed }: Kept): ToolUse[] {
   return callsOf(content, key).map(({ part, at }) => {
     const use: ToolUse = { id: String(part.id ?? part.name), key: at, name: part.name as string }
+    if (part.arguments !== undefined) use.input = part.arguments
     const app = APP_TOOLS.has(use.name) ? saved.get(at) : undefined
     if (app) use.app = app
     const routine = ROUTINE_TOOLS.has(use.name) ? routines.get(at) : undefined

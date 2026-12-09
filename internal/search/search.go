@@ -150,14 +150,14 @@ func (x *Index) syncLoop(ctx context.Context) {
 }
 
 func (x *Index) syncAll(ctx context.Context) error {
-	rows, err := x.db.QueryContext(ctx, `SELECT id, workspace_id, generation FROM spaces ORDER BY id`)
+	rows, err := x.db.QueryContext(ctx, `SELECT id, workspace_id, generation, kind FROM spaces ORDER BY id`)
 	if err != nil {
 		return err
 	}
 	var spaces []access.Space
 	for rows.Next() {
 		var sp access.Space
-		if err := rows.Scan(&sp.ID, &sp.WorkspaceID, &sp.Generation); err != nil {
+		if err := rows.Scan(&sp.ID, &sp.WorkspaceID, &sp.Generation, &sp.Kind); err != nil {
 			_ = rows.Close()
 			return err
 		}
