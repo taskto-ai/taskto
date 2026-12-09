@@ -240,7 +240,7 @@ export const SCREENS = [
     name: 'login',
     phase: 'signed-out',
     show: (s) => s.go('/'),
-    ready: (s) => [heading(s, 'Log in'), s.page.getByRole('button', { name: 'Log in', exact: true })],
+    ready: (s) => [heading(s, 'Sign in'), s.page.getByRole('button', { name: 'Sign in', exact: true })],
   },
   {
     name: 'empty-home',
@@ -516,7 +516,7 @@ export const SCREENS = [
       if (await drawer.isVisible()) await drawer.click()
       await s.page.getByRole('button', { name: `Account: ${owner.name}` }).click()
     },
-    ready: (s) => [heading(s, 'Home'), s.page.getByRole('menuitem', { name: 'Log out' })],
+    ready: (s) => [heading(s, 'Home'), s.page.getByRole('menuitem', { name: 'Sign out' })],
   },
   {
     name: 'drawer',

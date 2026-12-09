@@ -85,7 +85,7 @@ afterEach(async () => {
 
 function logOut() {
   fireEvent.click(screen.getByRole('button', { name: /^Account: / }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }))
 }
 
 async function signOutDiscarding() {
@@ -120,7 +120,7 @@ test('a logout that got no answer and reaches the server after Back finishes the
   await act(async () => {
     await api('/api/me').catch(() => {})
   })
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   await waitFor(() => expect(pending()).toEqual([]))
   expect(lastUser()).toBeNull()
   expect(await databases()).not.toContain('taskto-offline-7')
@@ -142,7 +142,7 @@ test('a logout the server refused, then Back, is no sign-out: a session that end
   await act(async () => {
     await api('/api/me').catch(() => {})
   })
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   expect(lastUser()).toEqual({ id: 7, name: 'Pat' })
   const store = await OfflineStore.open(7)
   expect(await store.listItems()).toHaveLength(1)
@@ -167,10 +167,10 @@ test('another tab finishing the same sign-out takes this one to the login even w
   await waitFor(() => expect(confirm).not.toBeNull())
   localStorage.removeItem('taskto:offline-last')
   window.dispatchEvent(new StorageEvent('storage', { key: 'taskto:offline-last', newValue: null }))
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   expect(screen.queryByText('The account changed')).toBeNull()
   await new Promise((r) => setTimeout(r, 150))
-  expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
   expect(screen.queryByText('The account changed')).toBeNull()
 })
 
@@ -192,7 +192,7 @@ test('a logout confirmed after the same person signed in again in another tab le
   await finishUnfinishedSignOuts({ ...me, session: 's2' } as never)
   localStorage.setItem('taskto:builder-start:7:1', 'a draft of the newer login')
   await act(async () => confirm?.())
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   expect(localStorage.getItem('taskto:builder-start:7:1')).toBe('a draft of the newer login')
   expect(lastUser()).toEqual({ id: 7, name: 'Pat' })
   expect(await databases()).toContain('taskto-offline-7')
@@ -241,7 +241,7 @@ test('“Discard and sign out” for a database the person was told can’t be r
   await screen.findByRole('alertdialog')
   fireEvent.click(screen.getByRole('button', { name: 'Discard and sign out' }))
   fireEvent.click(screen.getByRole('button', { name: 'Yes, discard' }))
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   await waitFor(async () => expect(await databases()).not.toContain('taskto-offline-7'))
   expect(pending()).toEqual([])
 })
