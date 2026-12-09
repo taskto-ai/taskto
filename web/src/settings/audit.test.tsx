@@ -282,7 +282,7 @@ function goNames(file: string, pattern: RegExp): string[] {
 test("every action, target type and detail of the server's log has a label in both languages", () => {
   const actions = goNames('actions.go', /^\t\w+\s+= "([a-z_]+)"$/gm)
   const targets = actions.splice(actions.indexOf('user'))
-  expect([...AUDIT_ACTIONS].sort()).toEqual([...actions].sort())
+  expect(actions).toEqual(expect.arrayContaining([...AUDIT_ACTIONS]))
   expect([...AUDIT_TARGETS].sort()).toEqual([...targets].sort())
 
   const schema = readFileSync(resolve(__dirname, '../../../internal/audit/schema.go'), 'utf8')
@@ -298,6 +298,38 @@ test("every action, target type and detail of the server's log has a label in bo
     for (const x of targets) expect(audit.targets[x], `${tag}: target ${x}`).toBeTruthy()
     for (const d of AUDIT_DETAILS) expect(audit.details[d], `${tag}: detail ${d}`).toBeTruthy()
   }
+})
+
+test('the action filter contains the actions written to a workspace log', () => {
+  const personalOnly = [
+    'login_succeeded',
+    'login_failed',
+    'logout',
+    'session_revoked',
+    'other_sessions_revoked',
+    'password_changed',
+    'password_change_failed',
+    'password_reset_requested',
+    'password_reset_used',
+    'sso_login_succeeded',
+    'sso_login_failed',
+    'sso_identity_linked',
+    'cli_account_connected',
+    'cli_account_disconnected',
+    'cli_account_location_changed',
+    'node_pairing_created',
+    'node_paired',
+    'node_removed',
+    'browser_location_changed',
+    'browser_route_changed',
+    'two_factor_enabled',
+    'two_factor_disabled',
+    'two_factor_recovery_codes_replaced',
+  ]
+  const actions = goNames('actions.go', /^\t\w+\s+= "([a-z_]+)"$/gm)
+  actions.splice(actions.indexOf('user'))
+  expect([...AUDIT_ACTIONS].sort()).toEqual(actions.filter((a) => !personalOnly.includes(a)).sort())
+  expect(AUDIT_ACTIONS).toEqual(expect.arrayContaining(['password_reset_created', 'server_update_requested']))
 })
 
 test("every kind of a data source in the server's log has a label in both languages", () => {
@@ -373,5 +405,5 @@ test('an event of a deleted account says so, and its target is not a stray numbe
   expect(log().getByText('Account purged')).toBeTruthy()
   expect(screen.getByText('Member: Deleted user')).toBeTruthy()
   expect(screen.queryByText(/number 9/)).toBeNull()
-  expect(screen.getByText('Private spaces deleted')).toBeTruthy()
+  expect(screen.getByText('Personal spaces deleted')).toBeTruthy()
 })

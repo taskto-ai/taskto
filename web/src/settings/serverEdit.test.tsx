@@ -448,7 +448,7 @@ test('an address or chain refusal shows its words and no phrase box, which could
 test('the password switch opens its own editor, not the generic one', async () => {
   fakeFetch({ [get]: { body: { settings: [{ ...guarded, name: 'disable_password_login', value: 'false' }] } } })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
-  await screen.findByText('Password login disabled')
+  await screen.findByText('Password sign-in disabled')
   const row = rowOf('disable_password_login')
   fireEvent.click(within(row).getByRole('button', { name: /^Edit / }))
   expect(within(row).getByRole('switch')).toBeTruthy()
@@ -486,7 +486,7 @@ test('an egress policy asks for its own phrase', async () => {
   typeInto(row, 'Where personal provider accounts may connect', '10.0.0.0/8')
   typeInto(row, 'Your password', 'p')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
-  await within(row).findByText(/lets provider accounts and integrations reach this server's private network/)
+  await within(row).findByText(/allows provider accounts and integrations to reach private services/)
 })
 
 const refusals: [number, string, Record<string, string>, RegExp][] = [

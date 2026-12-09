@@ -19,7 +19,7 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
   const f = useFormat()
   const url = `${base}/publications`
   const name = path.split('/').pop() ?? path
-  const [title, setTitle] = useState(name)
+  const [title, setTitle] = useState(name.replace(/\.md$/i, ''))
   const [access, setAccess] = useState<'public' | 'team' | 'password'>('team')
   const [password, setPassword] = useState('')
   const form = useId()
@@ -156,7 +156,7 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
                 />
               </Field>
             )}
-            <Field label={t('publish.pageTitle')}>
+            <Field label={t('publish.pageTitle')} hint={t('publish.pageTitleHint')}>
               <Input data-autofocus value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
             </Field>
           </form>
