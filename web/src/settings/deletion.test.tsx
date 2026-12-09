@@ -98,7 +98,7 @@ test('the answer arriving after another account signed in here, in another tab, 
   window.removeEventListener(SESSION_LOST, lost)
 })
 
-test('an account with two-factor login sends its code too, and a wrong password is shown and nothing ends', async () => {
+test('an account with two-factor sign-in sends its code too, and a wrong password is shown and nothing ends', async () => {
   const calls = fakeFetch({
     'GET /api/me/deletion': { body: status({ two_factor: true }) },
     'POST /api/me/deletion': { status: 403, body: { error: 'x', code: 'wrong_password' } },

@@ -107,7 +107,7 @@ test.each([false, true])('a fresh member sees a usable first step with shortcuts
   render(<Shell me={member} onLogout={() => {}} />)
   expect(await screen.findByText('Start with your Library')).toBeTruthy()
   expect(screen.getByText(/workspace admin sets up the agent/)).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/w/1/files')
+  expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/w/1/knowledge')
   expect(screen.queryByText('Workspace admin')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
   if (shortcuts) {
@@ -147,7 +147,17 @@ test('a person pins an app and places a widget, and both show: the widget on Hom
     within(nav)
       .getAllByRole('link')
       .map((a) => a.textContent),
-  ).toEqual(['Home', 'Conversations', 'Boards', 'Apps', 'Library', 'Notifications', 'Settings', 'Workspace admin'])
+  ).toEqual([
+    'Home',
+    'Conversations',
+    'Boards',
+    'Apps',
+    'Knowledge base',
+    'My files',
+    'Notifications',
+    'Settings',
+    'Workspace admin',
+  ])
   expect(within(nav).queryByText('Pinned apps')).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Customize' }))

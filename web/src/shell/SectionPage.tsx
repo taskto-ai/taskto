@@ -61,7 +61,7 @@ export function SectionPage({
         </WorkspaceAdmin>
       )
     case 'files':
-      return <FilesPage key={route.workspace} workspace={route.workspace} item={route.item} />
+      return <FilesPage key={route.workspace} workspace={route.workspace} item={route.item} role={workspace.role} />
     case 'settings':
     case 'admin':
     case 'server':

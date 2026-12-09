@@ -83,11 +83,11 @@ test('an invite link creates the account and opens the workspace, without the to
     { token: 'fake-invite-token', name: 'New', password: 'fake-password-123' },
   ])
   expect(window.location.pathname).toBe('/w/7/home')
-  expect(library.getAttribute('href')).toBe('/w/7/files')
+  expect(library.getAttribute('href')).toBe('/w/7/knowledge')
   expect(window.location.hash).toBe('')
 })
 
-test('an invite for an address with an account logs in, then joins', async () => {
+test('an invited person with an account signs in, then joins', async () => {
   window.history.replaceState(null, '', '/invite#fake-invite-token')
   const joined: Me = {
     user: { id: 2, email: 'alice@example.com', name: 'Alice' },
@@ -119,16 +119,16 @@ test('an invite for an address with an account logs in, then joins', async () =>
   fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Alice' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
-  await screen.findByRole('heading', { name: 'Log in to join' })
-  expect(screen.getByRole('alert').textContent).toMatch(/log in, then accept/)
+  await screen.findByRole('heading', { name: 'Sign in to join' })
+  expect(screen.getByRole('alert').textContent).toMatch(/sign in, then accept/)
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'alice@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-456' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in and join' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in and join' }))
   const library = await screen.findByRole('link', { name: 'Open Library' })
   expect(sent(calls, 'POST', '/api/login')).toEqual([{ email: 'alice@example.com', password: 'fake-password-456' }])
   expect(sent(calls, 'POST', '/api/invites/accept').at(-1)).toEqual({ token: 'fake-invite-token' })
   expect(window.location.pathname).toBe('/w/7/home')
-  expect(library.getAttribute('href')).toBe('/w/7/files')
+  expect(library.getAttribute('href')).toBe('/w/7/knowledge')
 })
 
 test('signed in, an invite joins the new workspace and goes to it', async () => {
@@ -148,7 +148,7 @@ test('signed in, an invite joins the new workspace and goes to it', async () => 
   const library = await screen.findByRole('link', { name: 'Open Library' })
   expect(sent(calls, 'POST', '/api/invites/accept')).toEqual([{ token: 'fake-invite-token' }])
   expect(window.location.pathname).toBe('/w/9/home')
-  expect(library.getAttribute('href')).toBe('/w/9/files')
+  expect(library.getAttribute('href')).toBe('/w/9/knowledge')
 })
 
 test('members see only the Settings area, an admin tab of theirs going to its first tab; admins see the workspace admin tabs in their own area', async () => {

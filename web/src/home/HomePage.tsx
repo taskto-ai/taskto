@@ -227,7 +227,7 @@ function WelcomeHome({ workspace, onDismiss }: { workspace: number; onDismiss: (
       title={t('home.startTitle')}
       actions={
         <>
-          <ButtonLink variant="primary" href={routePath({ workspace, section: 'files' })}>
+          <ButtonLink variant="primary" href={routePath({ workspace, section: 'knowledge' })}>
             {t('home.startAction')}
           </ButtonLink>
           <Button onClick={onDismiss}>{t('home.startDismiss')}</Button>

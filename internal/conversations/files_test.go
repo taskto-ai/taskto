@@ -18,9 +18,12 @@ type filesEnv struct {
 func newFilesEnv(t *testing.T) (*filesEnv, *client) {
 	l, owner := newLinkEnv(t)
 	f := &filesEnv{linkEnv: l, known: map[FileRef]bool{}}
-	l.svc.SetFileCheck(func(_ context.Context, workspace, user int64, file FileRef) bool {
+	l.svc.SetFileCheck(func(_ context.Context, workspace, user int64, file FileRef) string {
 		f.asked = append(f.asked, file)
-		return workspace == l.ws && user == owner.id && f.known[file]
+		if workspace == l.ws && user == owner.id && f.known[file] {
+			return "file-version"
+		}
+		return ""
 	})
 	return f, owner
 }
@@ -51,7 +54,14 @@ func TestAnAttachedFileIsKeptInTheEntryAndNamedToTheAgent(t *testing.T) {
 	current := owner.create(f.ws, nil)
 	a := f.file("attachments/2026-12-06/notes.md")
 	b := f.file("attachments/2026-12-06/plan (2).pdf")
+	stale := a
+	stale.Version = "older-version"
+	f.expectCode(f.post(owner, current, "see this", stale), http.StatusBadRequest, "conversation_file_invalid")
+	if n := f.inputsTo(current); n != 0 {
+		t.Fatalf("the agent got %d messages for a stale attachment", n)
+	}
 
+	a.Version = "file-version"
 	res := f.post(owner, current, "see these", a, b)
 	if res.code != http.StatusAccepted {
 		t.Fatalf("the send = %d %s", res.code, res.body)
@@ -63,6 +73,7 @@ func TestAnAttachedFileIsKeptInTheEntryAndNamedToTheAgent(t *testing.T) {
 			t.Fatalf("the agent got %q, want it to contain %q", in.Content, want)
 		}
 	}
+	b.Version = "file-version"
 	if d := entryOf(t, in); len(d.Files) != 2 || d.Files[0] != a || d.Files[1] != b {
 		t.Fatalf("entry files = %+v, want both files in order", d.Files)
 	}
