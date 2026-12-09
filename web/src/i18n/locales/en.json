@@ -4039,6 +4039,14 @@
       "name": "File name",
       "submit": "Copy to team space",
       "exists": "{path} already exists. Choose another name or folder."
+    },
+    "folderMove": {
+      "rename": "Rename folder",
+      "move": "Move folder",
+      "name": "Folder name",
+      "warning": "Published links and pins for documents in this folder will stop working. Other links or pins may also be affected.",
+      "links": "Published links you can see:",
+      "pins": "Pinned documents you can see:"
     }
   },
   "publish": {
