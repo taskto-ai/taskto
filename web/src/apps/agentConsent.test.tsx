@@ -44,6 +44,8 @@ function setup() {
         providers: [
           { provider: 'cli-codex', scope: 'cli', name: 'CLI', models: [{ id: 'cli', name: 'CLI model' }] },
           { provider: 'user-1', scope: 'user', name: 'Account', models: [{ id: 'model', name: 'Model' }] },
+          { provider: 'ws-1', scope: 'workspace', name: 'Team', models: [{ id: 'team', name: 'Team model' }] },
+          { provider: 'server', scope: 'instance', name: 'Server', models: [{ id: 'server', name: 'Server model' }] },
         ],
       },
     },
@@ -59,6 +61,12 @@ test('allow chooses a non-CLI model before submitting, and revoke deletes consen
   fireEvent.click(screen.getByText('Submit'))
   expect(await screen.findByRole('option', { name: 'Model' })).toBeTruthy()
   expect(screen.queryByText('CLI model')).toBeNull()
+  expect(screen.getByText('Uses your AI service account “Account”. Any charges go to that account.')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Model and account'), { target: { value: JSON.stringify(['ws-1', 'team']) } })
+  expect(screen.getByText('Uses the workspace AI service account “Team”. Any charges go to that account.')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Model and account'), { target: { value: JSON.stringify(['server', 'server']) } })
+  expect(screen.getByText('Uses the server AI service “Server”. Any charges go to its configured account.')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Model and account'), { target: { value: JSON.stringify(['user-1', 'model']) } })
   fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
   await waitFor(() => expect(calls.some((c) => c.path === '/submit')).toBe(true))
   expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ provider: 'user-1', model_id: 'model' })
