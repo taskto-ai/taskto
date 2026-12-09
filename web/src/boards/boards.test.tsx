@@ -691,7 +691,9 @@ test('reading the thread backs off after failures, and stops for good when acces
 
   failing = 404
   await after(10_000, 6)
-  expect((await within(view).findByRole('alert')).textContent).toBe("This card's comments stopped updating: not found")
+  expect((await within(view).findByRole('alert')).textContent).toContain(
+    "This card's comments stopped updating: Something unexpected happened (error 404)",
+  )
   await after(120_000, 6)
 })
 
@@ -1422,7 +1424,7 @@ test('a refresh of the archive that fails after a restore says so and offers to 
   await choose(old, 'Card actions', 'Restore')
   const archived = screen.getByRole('region', { name: 'Archived cards' })
   const alert = await within(archived).findByRole('alert')
-  expect(alert.textContent).toContain('The archive could not be read')
+  expect(alert.textContent).toContain('the service is unavailable')
   failing = false
   fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(within(archived).queryByRole('button', { name: /^Old plan/ })).toBeNull())

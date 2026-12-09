@@ -2,6 +2,9 @@
   "app": {
     "loading": "Loading…",
     "unreachableTitle": "Can't reach the server",
+    "unexpectedTitle": "Something went wrong",
+    "serverProblemTitle": "The server had a problem",
+    "serverProblemHelp": "Try again in a moment. If it keeps happening, tell whoever runs this server.",
     "unreachableHelp": "Check your connection, or ask whoever runs this server whether it is up, then try again.",
     "unreachableDetail": "What went wrong: {error}",
     "tryAgain": "Try again",
@@ -1255,9 +1258,15 @@
     "nameDue": "due {date}"
   },
   "errors": {
-    "http": "The server answered {status}.",
-    "network": "Can’t reach the server. We can’t confirm whether your change was saved. Check the page before you try again.",
-    "internal": "Something went wrong on the server. Try again; if it keeps happening, the server's log says why.",
+    "http": "Something unexpected happened (error {status}). If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
+    "network": "Can’t reach the server. Check your connection. If you were saving something, check whether it went through before trying again.",
+    "internal": "Something went wrong on the server. If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
+    "server_unavailable": "The server answered, but the service is unavailable. It may be restarting. Wait a moment; if you were saving, check whether it went through before trying again.",
+    "request_timed_out": "The request took too long. If you were saving, check whether it went through before trying again.",
+    "too_many_requests": "Too many requests. Wait a moment and try again.",
+    "request_too_large": "That is too large to send.",
+    "unknown_code": "That didn’t work (code: {code}). If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
+    "unexpected": "Something unexpected happened. If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
     "bad_request": "The server refused the request.",
     "audit_time_invalid": "A date in the filters is outside the years 1000 to 9999.",
     "invalid_json": "The server couldn't read the request.",

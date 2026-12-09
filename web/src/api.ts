@@ -1,6 +1,6 @@
 import type { Rule } from './apps/rules'
 import { browserTimeZone } from './browserZone'
-import { has, type Key, type Params, t } from './i18n'
+import { has, hasLocal, type Key, type Params, t } from './i18n'
 import { endSession, loginReplaced, sameSession, sessionUser } from './session'
 
 export class ApiError extends Error {
@@ -22,6 +22,8 @@ export class ApiError extends Error {
     return params && typeof params === 'object' ? (params as Params) : undefined
   }
 }
+
+export class DisplayError extends Error {}
 
 export class NetworkError extends TypeError {
   constructor(readonly cause: unknown) {
@@ -192,8 +194,12 @@ export async function apiBytes(path: string, init: RequestInit = {}): Promise<Ar
 
 export function errorText(e: unknown, fieldLabels?: ReadonlyMap<string, string>): string {
   if (e instanceof ApiError) {
+    if ([502, 503, 504].includes(e.status) && (!e.code || e.code === 'internal')) return t('errors.server_unavailable')
+    if (e.status === 408 && (!e.code || !has(`errors.${e.code}`))) return t('errors.request_timed_out')
+    if (e.status === 429 && !e.code) return t('errors.too_many_requests')
+    if (e.status === 413 && !e.code) return t('errors.request_too_large')
     const key = e.code && `errors.${e.code}`
-    if (key && has(key)) {
+    if (key && hasLocal(key)) {
       const params = { ...e.params }
       for (const name of ['field', 'secret'] as const) {
         const code = params[name]
@@ -204,16 +210,18 @@ export function errorText(e: unknown, fieldLabels?: ReadonlyMap<string, string>)
       if (e.code === 'desk_invalid' && has(reasonKey)) params.reason = t(reasonKey as Key)
       return t(key as Key, params)
     }
-    const said = (e.body as { error?: unknown } | undefined)?.error
-    if (typeof said !== 'string') return t('errors.http', { status: String(e.status) })
+    if (e.code) return t('errors.unknown_code', { code: e.code })
+    return t('errors.http', { status: String(e.status) })
   }
+  if (e instanceof DisplayError) return e.message
   if (e instanceof NetworkError) return t('errors.network')
-  return e instanceof Error ? e.message : String(e)
+  if (e && typeof e === 'object' && 'name' in e && e.name === 'TimeoutError') return t('errors.request_timed_out')
+  return t('errors.unexpected')
 }
 
 export function codeText(code: string | undefined, params: Params | undefined, said: string): string {
   const key = code && `errors.${code}`
-  return key && has(key) ? t(key as Key, params) : said
+  return key && hasLocal(key) ? t(key as Key, params) : code ? t('errors.unknown_code', { code }) : said
 }
 
 export type Workspace = { id: number; name: string; role: 'admin' | 'member'; locale?: string }

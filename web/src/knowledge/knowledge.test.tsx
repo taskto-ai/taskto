@@ -229,7 +229,9 @@ test("a stale save whose document can't be reloaded offers no overwrite of an un
   fireEvent.click(await within(doc).findByRole('button', { name: 'Edit' }))
   fireEvent.change(within(doc).getByLabelText('Text'), { target: { value: 'Mine.' } })
   fireEvent.click(within(doc).getByRole('button', { name: 'Save' }))
-  expect((await within(doc).findByRole('alert')).textContent).toContain("couldn't be reloaded: disk on fire")
+  expect((await within(doc).findByRole('alert')).textContent).toContain(
+    "couldn't be reloaded: Something unexpected happened (error 500)",
+  )
   expect(within(doc).queryByRole('button', { name: /Overwrite|Save mine again/ })).toBeNull()
 })
 

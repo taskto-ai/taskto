@@ -7,6 +7,7 @@ import {
   errorText,
   forAccount,
   type Me,
+  NetworkError,
   SESSION_LOST,
 } from './api'
 import { forgetOperationsOf } from './apps/operations'
@@ -87,7 +88,7 @@ type Session =
   | { state: 'reset' }
   | { state: 'payment'; outcome: 'done' | 'cancelled' }
   | { state: 'offline'; name: string }
-  | { state: 'error'; error: string }
+  | { state: 'error'; error: string; kind: 'network' | 'response' | 'unexpected' }
   | { state: 'leaving'; tail: Tail; failed?: string; busy?: boolean }
 
 const INVITE_PATH = '/invite'
@@ -490,12 +491,16 @@ export function App() {
         await lapsed()
         return setSession({ state: 'login' })
       }
-      const before = !(e instanceof ApiError) ? lastUser() : null
+      const before = e instanceof NetworkError ? lastUser() : null
       if (before && !signOutPending(before.id)) {
         void activate(before.id)
         setSession({ state: 'offline', name: before.name })
       } else {
-        setSession({ state: 'error', error: errorText(e) })
+        setSession({
+          state: 'error',
+          error: errorText(e),
+          kind: e instanceof NetworkError ? 'network' : e instanceof ApiError ? 'response' : 'unexpected',
+        })
       }
     }
   }, [signIn, claim, resumed])
@@ -576,7 +581,7 @@ export function App() {
     case 'reset':
       return <ResetPasswordScreen token={window.location.hash.slice(1)} onDone={resetDone} />
     case 'error':
-      return <ServerUnreachable error={session.error} onRetry={load} />
+      return <ServerUnreachable error={session.error} kind={session.kind} onRetry={load} />
     case 'leaving':
       return (
         <SigningOut

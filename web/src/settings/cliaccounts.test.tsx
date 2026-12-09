@@ -336,7 +336,7 @@ test('a sign-in the server keeps failing to report is read again less and less o
   expect(reads()).toBe(1)
   await poll()
   await waitFor(() => expect(reads()).toBe(2))
-  expect((await screen.findByRole('alert')).textContent).toContain('internal error')
+  expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened (error 500)')
 })
 
 test('several accounts of one CLI: each its own card, a name, and another one added on the next number', async () => {

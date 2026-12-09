@@ -361,7 +361,7 @@ test('a refusal that leaves the event failed stays under it and is said in words
   fireEvent.click(button)
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toContain(
-    "Something went wrong on the server. Try again; if it keeps happening, the server's log says why.",
+    'Something went wrong on the server. If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.',
   )
   expect(alert.textContent).not.toContain('boom')
   expect(alert.textContent).not.toContain('500')
