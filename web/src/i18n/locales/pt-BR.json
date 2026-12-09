@@ -3770,7 +3770,11 @@
   "shell": {
     "noWorkspaceCanCreate": "Você entrou como {email}, mas essa conta ainda não pertence a um espaço de trabalho. Crie um espaço, peça um convite a um administrador ou saia para usar outra conta.",
     "signOut": "Sair",
-    "areaDescriptions": {"settings": "Sua conta e suas preferências neste espaço de trabalho.", "admin": "Pessoas, espaços compartilhados e recursos deste espaço de trabalho.", "server": "Acesso, e-mail, limites, atualizações e backups do servidor."},
+    "areaDescriptions": {
+      "settings": "Sua conta e suas preferências neste espaço de trabalho.",
+      "admin": "Pessoas, espaços compartilhados e recursos deste espaço de trabalho.",
+      "server": "Acesso, e-mail, limites, atualizações e backups do servidor."
+    },
     "sections": {
       "conversations": "Conversas",
       "knowledge": "Base de conhecimento",
