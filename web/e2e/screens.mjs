@@ -258,7 +258,7 @@ export const SCREENS = [
     name: 'empty-knowledge',
     phase: 'empty',
     show: (s) => s.go(s.path('knowledge')),
-    ready: (s) => [heading(s, 'Knowledge base'), text(s, 'No documents in this space yet.')],
+    ready: (s) => [heading(s, 'Library'), text(s, 'Nothing in Library yet.')],
   },
   {
     name: 'empty-boards',
@@ -310,10 +310,38 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Plan the launch week'), text(s, 'Add a card to my board')],
   },
   {
+    name: 'library-sidebar',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('files'))
+      const menu = s.page.getByRole('button', { name: 'Open the menu' })
+      if (await menu.isVisible()) await menu.click()
+    },
+    ready: (s) => [s.page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Library' })],
+  },
+  {
+    name: 'library',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('knowledge')),
+    ready: (s) => [heading(s, 'Library'), text(s, 'welcome.md', true)],
+  },
+  {
+    name: 'my-files',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('files')),
+    ready: (s) => [heading(s, 'My files')],
+  },
+  {
+    name: 'shared-space',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('knowledge', `${s.ids.team}`)),
+    ready: (s) => [heading(s, 'Product team')],
+  },
+  {
     name: 'knowledge',
     phase: 'seeded',
     show: (s) => s.go(s.path('knowledge')),
-    ready: (s) => [heading(s, 'Knowledge base'), text(s, 'welcome.md', true)],
+    ready: (s) => [heading(s, 'Library'), text(s, 'welcome.md', true)],
   },
   {
     name: 'knowledge-document',

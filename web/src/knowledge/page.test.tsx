@@ -221,7 +221,7 @@ test('a list that fails says what failed, apart from the spaces, and tries again
 test('an empty space says so and offers to write or upload', async () => {
   kb('write', { [`GET ${S}/docs`]: { body: { docs: [] } } })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Team yet.')
   expect(screen.getAllByRole('button', { name: 'New' })).toHaveLength(2)
   fireEvent.click(screen.getAllByRole('button', { name: 'Upload' }).at(-1) as HTMLElement)
   expect(screen.getByRole('dialog', { name: 'Upload a file' })).toBeTruthy()
@@ -745,7 +745,7 @@ test('the knowledge base reports its title to its place, and withdraws it with t
     </PlaceContext.Provider>,
   )
   await screen.findByRole('button', { name: /^ideas\.md/ })
-  expect(titles.at(-1)).toBe('Knowledge base')
+  expect(titles.at(-1)).toBe('Team')
   view.unmount()
   expect(titles.at(-1)).toBeNull()
 })

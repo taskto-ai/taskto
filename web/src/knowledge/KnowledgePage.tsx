@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, ws } from '../api'
 import { isPersonalPath, personalFilePath } from '../files/personalPaths'
 import { useT } from '../i18n'
-import { documentItem, parseDocumentItem, routePath, useBeforeLeave, useNavigate, usePlaceTitle } from '../router'
+import { documentItem, Link, parseDocumentItem, routePath, useBeforeLeave, useNavigate, usePlaceTitle } from '../router'
 import { SearchBox, type SearchQuery, SearchResults } from '../search/Search'
 import { spaceLabel, useSpaces } from '../spaces'
 import { Button } from '../ui/Button'
@@ -65,7 +65,9 @@ export function KnowledgePage({
   const [browsing, setBrowsing] = useState(false)
   const canWrite = space?.access === 'write'
   const t = useT()
-  usePlaceTitle(t('shell.sections.knowledge'))
+  const library = t('shell.sections.knowledge')
+  const spaceName = space?.kind === 'shared' ? spaceLabel(space) : library
+  usePlaceTitle(spaceName)
   const guard = useGuard()
   const { ask } = guard
   useBeforeLeave((go) => ask(go))
@@ -212,7 +214,7 @@ export function KnowledgePage({
             <div className="kb-side" ref={side}>
               <div className="kb-side-head">
                 <Heading level={1} size="title" tabIndex={-1}>
-                  {t('shell.sections.knowledge')}
+                  {spaceName}
                 </Heading>
                 {base && canWrite && (
                   <>
@@ -233,6 +235,8 @@ export function KnowledgePage({
                   </>
                 )}
               </div>
+              {space?.kind === 'shared' && <Link href={routePath({ workspace, section: 'knowledge' })}>{library}</Link>}
+              {!link && <p>{t('files.description')}</p>}
               {spaces.data && spaces.data.length > 1 && (
                 <Select
                   aria-label={t('knowledge.spaces.label')}
@@ -251,7 +255,7 @@ export function KnowledgePage({
                 >
                   {spaces.data.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {spaceLabel(s)}
+                      {s.kind === 'private' ? library : spaceLabel(s)}
                     </option>
                   ))}
                 </Select>
@@ -409,6 +413,7 @@ export function KnowledgePage({
                   <SpaceLanding
                     key={base}
                     base={base}
+                    workspace={workspace}
                     name={spaceLabel(space)}
                     onBrowse={() => {
                       browseFocus.current = true
@@ -420,10 +425,12 @@ export function KnowledgePage({
                   <div className="kb-empty">
                     <EmptyState
                       icon={<Icon name="knowledge" size={24} />}
-                      title={t('knowledge.empty')}
+                      title={t('knowledge.empty', { space: spaceName })}
                       actions={canWrite ? addButtons : undefined}
                     >
-                      {canWrite ? t('knowledge.emptyHelp') : null}
+                      {canWrite
+                        ? t(space?.kind === 'private' ? 'knowledge.emptyHelpPrivate' : 'knowledge.emptyHelp')
+                        : null}
                     </EmptyState>
                   </div>
                 ) : (

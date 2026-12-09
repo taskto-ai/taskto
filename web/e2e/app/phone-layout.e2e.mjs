@@ -104,7 +104,7 @@ for (const width of [320, 360, 393, 412]) {
       if (width === 393) {
         const attach = s.page.getByRole('button', { name: 'Attach files' })
         await attach.tap()
-        const picker = s.page.getByRole('dialog', { name: 'Attach from My Files' })
+        const picker = s.page.getByRole('dialog', { name: 'Attach from My files' })
         await picker.getByText('No files available to attach').waitFor()
         await s.page.keyboard.press('Escape')
         await picker.waitFor({ state: 'hidden' })

@@ -6,7 +6,7 @@ for (const viewport of [
   { width: 390, height: 844 },
 ]) {
   scenario(
-    `My Files and the knowledge base have separate navigation at ${viewport.width}px`,
+    `My files and Library have separate navigation at ${viewport.width}px`,
     async (s) => {
       const { page, context } = s
       await setUp(s)
@@ -19,7 +19,7 @@ for (const viewport of [
       await page.goto('/w/1/home')
       const open = async (name) => {
         if (viewport.width < 500) await page.getByRole('button', { name: 'Open the menu' }).click()
-        await page.getByRole('link', { name, exact: true }).click()
+        await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true }).click()
       }
       await open('My files')
       await page.getByRole('heading', { name: 'My files' }).waitFor()
@@ -28,7 +28,8 @@ for (const viewport of [
       await page.getByRole('link', { name: 'budget.md' }).waitFor()
       assert.equal(await page.getByRole('link', { name: 'wiki.md' }).count(), 0)
 
-      await open('Knowledge base')
+      await open('Library')
+      await page.getByRole('heading', { name: 'Library', exact: true }).waitFor()
       await page.getByRole('button', { name: /^wiki\.md/ }).waitFor()
       assert.equal(await page.getByRole('button', { name: /^attachments/ }).count(), 0)
 
@@ -87,7 +88,7 @@ scenario('deep provider folders stay browsable and browser Back restores the pre
 })
 
 scenario(
-  'on a phone Back from a recent document focuses the team space overview',
+  'on a phone Back from a recent document focuses the shared space overview',
   async (s) => {
     const { page, context } = s
     await setUp(s)

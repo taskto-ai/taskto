@@ -165,7 +165,7 @@ test('the Apps page starts from a template, listing each with what it needs', as
   expect(await screen.findByText(/The app gallery is not configured/)).toBeTruthy()
 })
 
-test('installs into the private space by default and opens the draft with its audience and publish', async () => {
+test('installs into the personal space by default and opens the draft with its audience and publish', async () => {
   let installed = false
   const calls = fakeFetch({
     ...base,
@@ -188,7 +188,7 @@ test('installs into the private space by default and opens the draft with its au
   render(<Routed />)
   fireEvent.click(await screen.findByRole('button', { name: 'Use this template: Expense tracker' }))
   const form = await screen.findByRole('dialog', { name: 'Use this template: Expense tracker' })
-  expect((within(form).getByLabelText('In my private space') as HTMLInputElement).checked).toBe(true)
+  expect((within(form).getByLabelText('In my personal space') as HTMLInputElement).checked).toBe(true)
   expect(within(form).queryByLabelText('Board for the cards it makes')).toBeNull()
   expect((within(form).getByLabelText('Name') as HTMLInputElement).value).toBe('Expense tracker')
   fireEvent.click(within(form).getByRole('button', { name: 'Install as a draft' }))
@@ -199,7 +199,7 @@ test('installs into the private space by default and opens the draft with its au
   expect(screen.getByText(/This is a draft: nothing is live yet/)).toBeTruthy()
   expect(screen.queryByText(/Origin:/)).toBeNull()
   const panel = await screen.findByRole('region', { name: 'Publish' })
-  expect(within(panel).getByText('Only you: it is in your private space.')).toBeTruthy()
+  expect(within(panel).getByText('Only you: it is in your personal space.')).toBeTruthy()
   fireEvent.click(within(panel).getByRole('button', { name: 'Publish' }))
   await within(panel).findByText(/Published as version 1/)
 })
@@ -348,7 +348,7 @@ test('a template that makes cards needs a board the person may write: only those
   await waitFor(() => expect(board.options.length).toBe(3))
   expect([...board.options].map((o) => o.textContent)).toEqual([
     'Choose a board…',
-    'Personal · Private',
+    'Personal · My files',
     'Repairs · Team',
   ])
   expect(calls.some((c) => c.path.includes('/spaces/4/boards'))).toBe(false)
@@ -393,7 +393,7 @@ test('a shared space is chosen explicitly, and says which roles the install give
   render(<Routed />)
   fireEvent.click(await screen.findByRole('button', { name: 'Use this template: Equipment checkout' }))
   const form = await screen.findByRole('dialog', { name: 'Use this template: Equipment checkout' })
-  expect((within(form).getByLabelText('In my private space') as HTMLInputElement).checked).toBe(true)
+  expect((within(form).getByLabelText('In my personal space') as HTMLInputElement).checked).toBe(true)
   expect(within(form).getByText(/made for a team in a shared space/)).toBeTruthy()
   fireEvent.click(within(form).getByLabelText('In a shared space'))
   fireEvent.change(within(form).getByLabelText('Shared space'), { target: { value: '3' } })
@@ -476,7 +476,7 @@ test('duplicating an app copies the definition into a space the person picks, pr
   expect(within(form).getByText(/no records, photos, history or roles come with it/)).toBeTruthy()
   expect((within(form).getByLabelText('Name') as HTMLInputElement).value).toBe('Copy of Expenses')
   const to = within(form).getByLabelText('Put the copy in') as HTMLSelectElement
-  expect([...to.options].map((o) => o.textContent)).toEqual(['Team', 'Private'])
+  expect([...to.options].map((o) => o.textContent)).toEqual(['Team', 'My files'])
   expect(to.value).toBe('2')
   fireEvent.click(within(form).getByRole('button', { name: 'Make the copy' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/installed-2-20'))
@@ -691,7 +691,7 @@ test('the name is checked against the space the app goes to, not another one', a
   fireEvent.change(within(form).getByLabelText('Shared space'), { target: { value: '3' } })
   await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/spaces/3/apps?'))).toBe(true))
   await waitFor(() => expect(within(form).queryByText(/already has an app named/)).toBeNull())
-  fireEvent.click(within(form).getByLabelText('In my private space'))
+  fireEvent.click(within(form).getByLabelText('In my personal space'))
   await within(form).findByText(/already has an app named “Equipment checkout”/)
 })
 
@@ -910,11 +910,11 @@ test('the install notices are in Portuguese too', async () => {
   await within(form).findByText(/já tem um app chamado “Inspeção”/)
 })
 
-test('with no shared space at all, the install says plainly that the app goes in the private space', async () => {
+test('with no shared space at all, the install says plainly that the app goes in the personal space', async () => {
   const form = await namedInstall('Expense tracker', {
     'GET /api/workspaces/1/spaces': { body: { spaces: [privateSpace] } },
   })
-  expect(within(form).getByText('It goes in your private space.')).toBeTruthy()
+  expect(within(form).getByText('It goes in your personal space.')).toBeTruthy()
   expect(within(form).queryByText(/You can’t change any shared space/)).toBeNull()
 })
 
@@ -923,9 +923,9 @@ test('with shared spaces that are all read-only, the install says the person can
     'GET /api/workspaces/1/spaces': { body: { spaces: [privateSpace, readOnly] } },
   })
   expect(
-    within(form).getByText('You can’t change any shared space, so the app can only go in your private space.'),
+    within(form).getByText('You can’t change any shared space, so the app can only go in your personal space.'),
   ).toBeTruthy()
-  expect(within(form).queryByText('It goes in your private space.')).toBeNull()
+  expect(within(form).queryByText('It goes in your personal space.')).toBeNull()
 })
 
 test('with no space to write to, the install says it needs one', async () => {

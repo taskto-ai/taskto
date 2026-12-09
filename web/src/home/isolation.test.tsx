@@ -164,7 +164,7 @@ test('a pin can’t stand in for a platform page: pins come after the sections a
     'Conversations',
     'Boards',
     'Apps',
-    'Knowledge base',
+    'Library',
     'My files',
     'Notifications',
     'Settings',

@@ -130,7 +130,7 @@ test('a person pins an app and places a widget, and both show: the widget on Hom
     'Conversations',
     'Boards',
     'Apps',
-    'Knowledge base',
+    'Library',
     'My files',
     'Notifications',
     'Settings',
@@ -355,7 +355,7 @@ test('an empty Home opens customization with built-in options even when no apps 
   fireEvent.click(await screen.findByRole('button', { name: /^Add to Home$/ }))
   expect(await screen.findByRole('button', { name: 'Add Recent conversations to Home' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Add Boards to Home' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Add Knowledge base to Home' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Add Library to Home' })).toBeTruthy()
 })
 
 test('while Home loads it shows the shape of widgets, and says it is loading', async () => {
