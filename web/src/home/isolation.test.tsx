@@ -38,7 +38,7 @@ const widget = (id: number, title: string, over: Record<string, unknown> = {}): 
     ...over,
   }) as HomeItem
 const view = (over: Record<string, unknown>) =>
-  ({ widgets: [], pins: [], hidden: [], limits: { widgets: 24, pins: 20 }, ...over }) as HomeView
+  ({ built_ins: [], widgets: [], pins: [], hidden: [], limits: { widgets: 24, pins: 20 }, ...over }) as HomeView
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/w/1/home')
