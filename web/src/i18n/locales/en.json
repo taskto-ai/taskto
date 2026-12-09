@@ -66,11 +66,11 @@
     "send": "Send to chat",
     "microsoft": {
       "root": "Microsoft Files",
-      "myFiles": "My files",
       "sites": "SharePoint libraries",
       "notConnected": "Connect Microsoft Files",
       "connect": "Connect Microsoft Files",
-      "connectHelp": "Connect your Microsoft account to browse its files."
+      "connectHelp": "Connect your Microsoft account to browse its files.",
+      "myFiles": "My files"
     }
   },
   "apps": {
@@ -89,32 +89,35 @@
     },
     "gallery": {
       "title": "App gallery",
-      "origin": "Origin: {origin}",
+      "origin": "From the app gallery",
       "adapt": "Adapt this app to your business with the agent before publishing.",
       "adaptAction": "Adapt to my business",
-      "adaptPrompt": "This app was installed from the gallery. Ask me about my business in a few short questions, then adapt the draft: rename fields and choices to the words we use, remove what we do not need, add what is missing, and keep it valid. Do not publish."
+      "adaptPrompt": "This app was installed from the gallery. Ask me about my business in a few short questions, then adapt the draft: rename fields and choices to the words we use, remove what we do not need, add what is missing, and keep it valid. Do not publish.",
+      "intro": "Apps offered by your server’s operator. Their authenticity is checked, but your team has not necessarily reviewed them. Check what an app can read and change before publishing it.",
+      "off": "The app gallery is not configured. Choose a template above or describe an app to the agent.",
+      "unavailable": "The app gallery could not be loaded. Choose a template above or try again later."
     },
-    "intro": "Personal apps are screens the agent builds for you: ask it in a conversation for one, such as “an expense tracker in my private space”. A shared space’s apps are its members’: move an app to one to share it.",
+    "intro": "Apps are small tools the agent builds for you, like an expense tracker or a checklist. Describe what you need or start from a template. Try the draft, then publish it. Apps in your private space are yours; move one to a shared space to share it with its members.",
     "noSpaces": "You have no spaces in this workspace.",
-    "rows_one": "{count} row",
-    "rows_other": "{count} rows",
+    "rows_one": "{count} record",
+    "rows_other": "{count} records",
     "changed": "Someone changed {name} since the list was loaded. It is shown as it is now: try again.",
     "name": "Name",
     "save": "Save",
     "rename": "Rename",
-    "restore": "Restore",
-    "restoreNamed": "Restore {name}",
-    "takeOffline": "Take offline",
+    "restore": "Turn back on",
+    "restoreNamed": "Turn {name} back on",
+    "takeOffline": "Turn off for everyone",
     "moveNamed": "Move {name} to",
     "moveTo": "Move to…",
     "move": "Move",
     "app": "App",
     "all": "All apps",
-    "offlineNotice": "This app is offline: it can’t be launched. Its data is kept.",
+    "offlineNotice": "This app is switched off on the server. Its records are kept.",
     "viewOnly": "You can view this app; only the space’s editors change it.",
     "unavailable": "This app isn’t available: it was removed or moved, or you can no longer read its space.",
     "cantShow": "This app can’t be shown: {error}",
-    "offlineNamed": "{name} is offline: it can’t be launched.",
+    "offlineNamed": "{name} is switched off on the server.",
     "openInApps": "Open in Apps",
     "openNamedInApps": "Open {name} in Apps",
     "kanban": {
@@ -151,9 +154,9 @@
     "noDataChanges": "Your role in this app lets you view it, not change its data.",
     "ownRecords": "You see only the records you added.",
     "records": {
-      "open": "Records and history",
-      "close": "Hide records and history",
-      "intro": "Every change to a record is kept. A deleted record can be restored, and keeps its history.",
+      "open": "Records and changes",
+      "close": "Hide records and changes",
+      "intro": "See recent changes to records, including deleted records while they can be restored.",
       "tabs": "Which records",
       "live": "Records",
       "deleted": "Deleted",
@@ -168,9 +171,9 @@
       "yes": "yes",
       "no": "no",
       "empty": "no data",
-      "history": "History",
-      "historyNamed": "History of record {id}",
-      "hideHistory": "Hide history",
+      "history": "Record changes",
+      "historyNamed": "Changes to record {id}",
+      "hideHistory": "Hide changes",
       "restore": "Restore",
       "restoreNamed": "Restore record {id}",
       "restored": "Record {id} restored.",
@@ -326,15 +329,15 @@
     "previewDraft": "Preview draft",
     "previewDraftNamed": "Preview the draft of {name}",
     "stage": {
-      "live": "Live · release {number}",
+      "live": "Live · version {number}",
       "draft": "Preview · sample data",
       "showDraft": "Preview the draft",
-      "showLive": "Back to the live release",
+      "showLive": "Back to the live version",
       "draftNote": "This is a preview of changes that aren’t published yet, on sample data. Try it: its buttons work, but they change nothing real, and nobody else sees it.",
-      "unpublishedNote": "You are looking at the live release, which everyone uses. It has changes that aren’t published yet.",
-      "newDraft": "A new draft is ready. You are still on the live release, and its buttons change real data; preview the draft when you are done here.",
+      "unpublishedNote": "You are looking at the live version, which everyone uses. It has changes that aren’t published yet.",
+      "newDraft": "A new draft is ready. You are still on the live version, and its buttons change real data; preview the draft when you are done here.",
       "notPublished": "This app isn’t published yet: it can be launched once someone who may publish it does.",
-      "liveNote": "This is the live release. Its buttons change real data.",
+      "liveNote": "This is the live version. Its buttons change real data.",
       "queued": "Couldn’t reach the server. Your change is saved on this device and will be sent when the connection is back.",
       "nothingUnpublished": "This is the live app, and it has no unpublished changes. Its buttons change real data."
     },
@@ -368,17 +371,17 @@
     "releases": {
       "noteLabel": "What changed? (optional)",
       "noteHint": "Add a short note to help identify this version later.",
-      "open": "History",
-      "openNamed": "Release history of {name}",
-      "title": "Releases",
-      "none": "No releases yet.",
-      "number": "Release {number}",
+      "open": "Published versions and roll back",
+      "openNamed": "Published versions of {name}",
+      "title": "Published versions",
+      "none": "No published versions yet.",
+      "number": "Version {number}",
       "live": "Live",
       "published": "Published {date}",
       "publishedBy": "Published by {name}, {date}",
       "rollBack": "Roll back",
-      "rollBackNamed": "Roll back to release {number}",
-      "rollBackNote": "Rolling back makes an earlier release the live one. It never changes the data. If that release declares different fields, it is refused unless the data fits it."
+      "rollBackNamed": "Roll back to version {number}",
+      "rollBackNote": "Rolling back makes an earlier published version live. It does not change the records. If that version has different fields, rollback is refused unless the records fit."
     },
     "migration": {
       "title": "This publish may change how your app treats its data",
@@ -399,7 +402,7 @@
     },
     "builder": {
       "build": "Build an app",
-      "continue": "Continue building",
+      "continue": "Continue the app you were building",
       "title": "Build an app",
       "intro": "Describe the app you want. The agent makes a draft with sample data in a conversation, and you try it here before anyone else can use it. Nothing you try in the preview changes real data.",
       "editTitle": "Edit with AI",
@@ -504,11 +507,11 @@
         "now": "Publish",
         "confirmShared": "This makes the app live for everyone in {space} who may use it.",
         "confirm": "Publish for {space}",
-        "donePersonal": "Published as release {number}. It is live in your private space.",
-        "doneShared": "Published as release {number}. It is live for the people who may use it in {space}.",
+        "donePersonal": "Published as version {number}. It is live in My files.",
+        "doneShared": "Published as version {number}. It is live for the people who may use it in {space}.",
         "needsPublisher": "You can build the draft, but publishing it needs the publisher role in this app. Ask someone who has it to publish.",
         "readOnly": "You can only read this space, so you can’t publish here.",
-        "nothing": "Nothing new to publish: the draft is the live release.",
+        "nothing": "Nothing new to publish: the draft is the live version.",
         "moved": "The draft changed while you were reviewing it, so nothing was published. What it can read and change above is up to date: review it again before you publish."
       }
     },
@@ -720,7 +723,7 @@
     "templates": {
       "start": "Start from a template",
       "title": "Start from a template",
-      "intro": "A template is a ready-made app. Installing one makes a new app of your own in the space you choose, as a draft: nothing is live until you try it and publish it, and it comes with no data from anyone.",
+      "intro": "A template is a ready-made app. Installing it creates a draft in the space you choose, with no records. You can try the draft with sample data and publish it when it is ready.",
       "use": "Use this template",
       "useNamed": "Use this template: {name}",
       "install": "Install as a draft",
@@ -731,19 +734,19 @@
         "name": "Give the app a name to install it.",
         "space": "Choose the space the app goes in to install it."
       },
-      "forPrivate": "Made for your private space.",
-      "forShared": "Made for a shared space, for a team.",
+      "forPrivate": "For personal use",
+      "forShared": "For a team",
       "betterPrivate": "This template is made for your private space; it works in a shared one too.",
       "betterShared": "This template is made for a team in a shared space; in your private space only you will use it.",
-      "captures": "Uses your phone for: {kinds}.",
+      "captures": "Can capture: {kinds}",
       "capture": {
-        "attachment": "the camera",
-        "location": "your position",
-        "signature": "a signature pad",
-        "barcode": "scanning a code"
+        "attachment": "photos",
+        "location": "location",
+        "signature": "signatures",
+        "barcode": "codes"
       },
-      "needsBoard": "Needs a board of yours for the cards it makes.",
-      "widgets": "Offers a widget for your Home page.",
+      "needsBoard": "Needs a board you can write to",
+      "widgets": "Offers a card for Home",
       "board": "Board for the cards it makes",
       "chooseBoard": "Choose a board…",
       "boardIn": "{board} · {space}",
@@ -806,9 +809,9 @@
       }
     },
     "duplicate": {
-      "open": "Duplicate as template",
-      "title": "Duplicate {name}",
-      "note": "This copies the app’s definition only, into a new app of your own: no records, photos, history or roles come with it, and boards you can’t write to are cleared and chosen again before publishing.",
+      "open": "Duplicate as draft",
+      "title": "Duplicate {name} as a draft",
+      "note": "This copies the app’s definition only, into a new draft in the space you choose: no records, photos, history or roles come with it, and boards you can’t write to are cleared and chosen again before publishing.",
       "defaultName": "Copy of {name}",
       "space": "Put the copy in",
       "make": "Make the copy"
@@ -824,8 +827,8 @@
       "shared": "Apps here belong to everyone in this space. Build one with the agent, start from a template, or move one of yours here to share it.",
       "sharedReadOnly": "Apps here belong to everyone in this space. Its editors can build one."
     },
-    "offlineBadge": "Offline",
-    "publishedOn": "published {date}",
+    "offlineBadge": "Switched off",
+    "publishedOn": "last published {date}",
     "open": "Open",
     "openNamed": "Open {name}",
     "openWindow": "Open in a new window",
@@ -846,8 +849,8 @@
     "iconPreview": "Preview",
     "iconInvalid": "Use a single emoji.",
     "takeOfflineConfirm": {
-      "title": "Take {name} offline?",
-      "body": "Nobody can open it until someone who may publish it restores it. Its records are kept."
+      "title": "Turn off {name}?",
+      "body": "The app will be unavailable on the server until someone who may publish it turns it back on. Its records are kept. Downloaded copies may still be available on devices."
     },
     "dataSources": {
       "title": "Data this app reads",
@@ -855,7 +858,7 @@
       "slotNamed": "Data “{slot}”",
       "reads": "Reads {what}, and can show {values}.",
       "unavailable": "Not available",
-      "waiting": "An admin will see this request in Settings, under Integration approvals, in Data sources. Publishing waits for their answer.",
+      "waiting": "An admin can review this request in Workspace admin, under Integration approvals and Data sources. Publishing waits for their answer.",
       "openQueue": "Open the approvals to decide",
       "scope": {
         "viewer": "Only each person’s own data: whoever opens the app sees their own, never anyone else’s.",
@@ -930,7 +933,7 @@
         "rejected": "An admin turned this down. You can change the app and ask again, or ask again as it is.",
         "revoked": "An admin withdrew this approval. Ask again to get it back."
       },
-      "waiting": "An admin will see this request in Settings, under Integration approvals. Publishing waits for their answer.",
+      "waiting": "An admin can review this request in Workspace admin, under Integration approvals. Publishing waits for their answer.",
       "openQueue": "Open the approvals to decide",
       "request": "Ask an admin to approve",
       "requestAgain": "Ask again",
@@ -1036,7 +1039,8 @@
           "replyEmail": "Through an email mailbox, a reply is a plain-text email sent from the mailbox’s own address, only to the address the customer’s email came from, with no copy or blind copy and no attachments. Its subject is “Re:” and the customer’s subject, and it is threaded under their message when their message has a usable ID. It goes once, when the action runs. If the mail server never confirms it, it is not sent again by itself. The server then tries to keep a copy in the mailbox’s Sent folder; when that fails the reply was still sent.",
           "replySent": "{reply} It then writes the time it was sent to {sent}."
         }
-      }
+      },
+      "adminsTold": "Admins have been told. They can review this request in Workspace admin."
     },
     "rendererFailed": "This screen couldn't be loaded: its code didn't arrive. Check your connection, then try again."
   },
@@ -1062,6 +1066,7 @@
       "lost": "Lost your phone? Use one of the recovery codes you saved. If you have none left, ask a workspace admin to clear your two-factor login."
     },
     "login": {
+      "sessionEnded": "Your session ended. Sign in again to continue. Your last change may not have been saved.",
       "forgot": "Forgot your password? Ask a workspace admin for a reset link.",
       "title": "Log in",
       "submit": "Log in",
@@ -1120,6 +1125,21 @@
     "accountDeleted": "Your account was deleted. It is switched off now and will be erased for good on {date}; an operator of this server can cancel that until then."
   },
   "boards": {
+    "personalHelp": "Your personal board is only visible to you. Team boards are in shared spaces.",
+    "teamHelp": "This board belongs to a shared space.",
+    "columnHints": {
+      "backlog": "Ideas and work for later.",
+      "todo": "Work to do next.",
+      "doing": "Work in progress.",
+      "review": "Work waiting to be checked.",
+      "done": "Finished work."
+    },
+    "firstCardWriter": "No cards yet. Add one here, or ask the agent in a conversation to add one.",
+    "firstCardReader": "No cards yet.",
+    "emptyColumn": "No cards in this column.",
+    "blockedHelp": "Blocking records what is holding up this card; it does not move or stop work. Clear it yourself: moving a card it waits for to Done does not remove the dependency.",
+    "blockedRequired": "Enter a reason or choose a card.",
+    "archivedCardsHelp": "Archived cards stay here until restored.",
     "board": "Board",
     "archivedBoard": "{name} (archived)",
     "newBoard": "New board",
@@ -1148,6 +1168,7 @@
     "cardMoved": "Someone changed “{title}” since the board was loaded. It is shown as it is now: try again.",
     "blocked": "Blocked",
     "agent": "Agent",
+    "agentHint": "Marks the card as one for an agent. To have it worked on, ask your agent in a conversation.",
     "assigned": "Assigned",
     "someone": "Deleted user",
     "byAgent": "{name} (agent)",
@@ -1155,7 +1176,7 @@
     "addCard": "Add a card",
     "addCardTo": "Add a card to {column}",
     "newCardIn": "New card in {column}",
-    "cardTitle": "Title",
+    "cardTitle": "Card title",
     "add": "Add",
     "card": "Card",
     "cardNumber": "Card {id}",
@@ -1178,10 +1199,10 @@
     "blockedBecauseWaiting": "Blocked: {reason} (waiting for {cards})",
     "notBlocked": "Not blocked.",
     "changeBlocked": "Change",
-    "setBlocked": "Set blocked",
+    "setBlocked": "Mark as blocked",
     "unblock": "Unblock",
-    "reason": "Reason",
-    "waitingFor": "Waiting for",
+    "reason": "Why is it blocked?",
+    "waitingFor": "Waiting for these cards (optional)",
     "assignee": "Assignee",
     "nobody": "Nobody",
     "links": "Links",
@@ -1230,10 +1251,10 @@
     "archiveBoardBody": "It leaves the list of boards and becomes read-only for everyone in the space. You can find it among the archived boards and unarchive it.",
     "noBoardsWriter": "A board holds the space's cards by column. Create the first one.",
     "moveCard": "Move “{title}”",
-    "moveTop": "To the top of {column}",
-    "moveBottom": "To the bottom of {column}",
+    "moveTop": "To the top of “{column}”",
+    "moveBottom": "To the bottom of “{column}”",
     "moveTo": "To the “{column}” column",
-    "showArchivedCards": "Show archived cards",
+    "showArchivedCards": "Show archived cards instead of the board",
     "archivedCards": "Archived cards",
     "noArchivedCards": "No archived cards.",
     "archivedFrom": "From {column}",
@@ -1244,9 +1265,9 @@
     "discardTitle": "Discard what you haven’t saved?",
     "discardBody": "This card holds something you haven’t saved or sent yet: a description, a comment, a label, a reason, a date or a path. Closing it throws that away.",
     "discard": "Discard",
-    "movedTop": "Moved “{title}” to the top of {column}.",
-    "movedBefore": "Moved “{title}” before “{before}” in {column}.",
-    "movedBottom": "Moved “{title}” to the bottom of {column}.",
+    "movedTop": "Moved “{title}” to the top of “{column}”.",
+    "movedBefore": "Moved “{title}” before “{before}” in “{column}”.",
+    "movedBottom": "Moved “{title}” to the bottom of “{column}”.",
     "dueToday": "Due today",
     "dueTomorrow": "Due tomorrow",
     "cardName": "{title}: {details}",
@@ -1397,7 +1418,7 @@
     "card_label_invalid": "A label needs 1 to {max} characters, on one line.",
     "too_many_labels": "A card can have at most {max} labels.",
     "card_blocker_not_found": "Card {id} isn’t on this board any more: reload, then pick the cards it waits for again.",
-    "app_offline": "This app is offline: restore it to launch it.",
+    "app_offline": "This app is switched off on the server. Someone who may publish it can turn it back on.",
     "app_changed": "Someone changed this app meanwhile: reload and try again.",
     "app_name_length": "An app name needs 1 to {max} characters.",
     "app_icon_invalid": "An icon is one emoji.",
@@ -1724,11 +1745,11 @@
     "app_icon_label": "The icon “{component}” is in a button or a trigger that shows only icons, so it needs a name: give it an accessibility label.",
     "app_not_published": "This app isn’t published yet: it can be launched once someone who may publish it does.",
     "app_release_not_found": "That release of the app doesn’t exist.",
-    "app_schedule_not_found": "That schedule isn’t in the live release of the app.",
+    "app_schedule_not_found": "That schedule isn’t in the live version of the app.",
     "app_release_outdated": "This screen is from an older release of the app (release {release}; the live one is {live}). Reload the app to continue.",
     "app_release_incompatible": "The app’s data doesn’t fit that release, so it can’t go back to it. Fields that don’t fit: {fields}.",
     "app_release_already_live": "That release is already the live one.",
-    "app_nothing_to_publish": "There is nothing to publish: the draft is the live release.",
+    "app_nothing_to_publish": "There is nothing to publish: the draft is the live version.",
     "app_migration_required": "This publish changes the data’s schema and needs your confirmation first.",
     "app_migration_unneeded": "Those changes aren’t part of this publish any more: reload the app and try again.",
     "app_migration_invalid": "The confirmation of the schema changes isn’t valid.",
@@ -1883,7 +1904,7 @@
       "storage": "Storage",
       "providers": "Model providers",
       "integrations": "Integrations",
-      "cliAccounts": "CLI accounts",
+      "cliAccounts": "Coding agents",
       "skills": "Skills",
       "search": "Search",
       "dictation": "Dictation",
@@ -1932,11 +1953,17 @@
       },
       "publicLinks": {
         "title": "Public links",
-        "help": "Lets people who can write a space publish a document to a link that anyone can read without an account. It needs the server’s public address.",
+        "help": "People who can edit a space can publish documents and app forms. Visitors can open public and password-protected links without signing in. Publishing needs the server’s public address.",
         "label": "Allow public links",
-        "formCap": "Submissions a form takes a day",
-        "formCapHint": "Each public form link stops taking submissions after this many in 24 hours, a whole number from {min} to {max}.",
-        "formCapSave": "Save the limit"
+        "formCap": "Public form submissions per day",
+        "formCapHint": "A public form is an app screen anyone with its link can fill in. Each form stops accepting submissions after this many in 24 hours, a whole number from {min} to {max}.",
+        "formCapSave": "Save the limit",
+        "noAddress": "The server has no public address, so new links cannot be created.",
+        "addressLink": "Set the public address in Server admin.",
+        "askOperator": "Ask the server’s operator to set it.",
+        "offQuestion": "Turn off public links?",
+        "offHelp": "Public and password-protected links to published pages and forms will stop opening. Workspace members can still use workspace links. When you turn public links back on, links that are still published can open again.",
+        "off": "Turn off public links"
       },
       "computers": {
         "title": "Paired computers",
@@ -1963,7 +1990,7 @@
       "qrAlt": "QR code for your authenticator app",
       "qrFailed": "The QR code couldn't be drawn here. Type the secret below into your app instead.",
       "codesTitle": "Your recovery codes",
-      "codesHelp": "Keep them somewhere safe, like a password manager. Each works once, in place of a code from the app, if you lose your phone. They are shown only now.",
+      "codesHelp": "Keep them somewhere safe, like a password manager. Each works once in place of an app code. If you leave, these codes cannot be shown again; you can make new ones with your password and an authenticator code.",
       "codesName": "the recovery codes",
       "codesSaved": "I saved them",
       "on": "Two-factor login is on.",
@@ -1976,7 +2003,16 @@
       "turnOffConfirm": "Yes, turn off",
       "onBadge": "On",
       "offBadge": "Off",
-      "turnOffQuestion": "Turn off two-factor login?"
+      "turnOffQuestion": "Turn off two-factor login?",
+      "download": "Download as a text file",
+      "downloadName": "recovery-codes.txt",
+      "stored": "I have stored these codes",
+      "leaveTitle": "Leave without saving your recovery codes?",
+      "leaveBody": "These codes cannot be shown again. You can make new ones with your password and an authenticator code.",
+      "leaveConfirm": "Leave",
+      "newCodesQuestion": "Make new recovery codes?",
+      "newCodesBody": "Your existing recovery codes will stop working. Make sure you can store the new ones.",
+      "turnOffBody": "Your account will be protected by your password only. Your recovery codes will stop working. You can turn two-factor login on again at any time."
     },
     "members": {
       "clearTwoFactor": "Clear two-factor",
@@ -2213,7 +2249,7 @@
       "backups": {
         "title": "Backups",
         "health": {
-          "none": "No scheduled backup has run on this server. The server's install guide (docs/install.md, Backups) explains how to set them up.",
+          "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <guide>install guide</guide> to set them up.",
           "pending": "The schedule is running, and no backup has finished yet.",
           "ok": "Backups are on time.",
           "failing": "The last backup failed. The schedule tries again at the time below.",
@@ -2236,7 +2272,8 @@
           "ok": "On time",
           "failing": "Failing",
           "late": "Late"
-        }
+        },
+        "retention": "With the bundled append-only backup host, this server can only add backups. Cleanup runs on the backup host if you schedule it. By default, the cleanup job keeps snapshots within 90 days of the newest snapshot. For S3-compatible storage, retention depends on your bucket and cleanup setup."
       },
       "updates": {
         "title": "Updates",
@@ -2258,7 +2295,7 @@
           },
           "title": "Update the server now?"
         },
-        "notConfigured": "This server isn't set up to show the updater's status. The install guide (docs/install.md, Automatic updates) says how.",
+        "notConfigured": "This server is not set up to show updater status. Automatic updates can install new versions on a nightly schedule. See the <guide>install guide</guide> to set them up.",
         "noStatus": "The updater hasn't reported yet. It reports after each run, which is every night on the host; until it has run once there is nothing to show.",
         "health": {
           "ok": "Updates are working.",
@@ -2356,6 +2393,11 @@
           "upToDate": "Up to date: nothing newer on this channel.",
           "looked": "Last looked for updates"
         }
+      },
+      "keeps": {
+        "title": "What this server keeps",
+        "updates": "After a successful update, the bundled updater tries to remove older update backups. By default it keeps three on this server, including the one it just made. Failed updates can leave extra backups.",
+        "images": "Old Docker images stay until the host operator removes them. Nightly backups are separate."
       }
     },
     "actions": {
@@ -2424,7 +2466,16 @@
       "accounts": "Connected accounts",
       "intro": "Connect an account for payments, files or messages. Credentials are encrypted on the server and never shown again. Choose which spaces may use each account.",
       "backupHint": "A backup holds the server's key next to the stored credentials, so it is as sensitive as they are. After restoring a backup on another machine, replace each credential at its provider and here.",
-      "webhooksUnavailable": "Webhooks unavailable: set the server's public URL (-public-url). Reconciling payments without webhooks isn't built yet.",
+      "webhooksUnavailable": "This server has no public address for receiving payment updates.",
+      "testConnectionNamed": "Test connection for {name}",
+      "testConnection": "Test connection",
+      "checkSettingsNamed": "Check settings for {name}",
+      "checkSettings": "Check settings",
+      "remoteBadge": "Connection OK",
+      "settingsBadge": "Settings OK",
+      "publicAddressLink": "Set the public address in Server admin → Email and address",
+      "noWebhookAddress": "This server has no public address for receiving notifications.",
+      "squareNoAddress": "This server has no public address for receiving payment updates. Square needs a server address to send payment notifications.",
       "add": "Connect an account",
       "none": "No accounts connected yet.",
       "newIntegration": "New integration",
@@ -2434,7 +2485,8 @@
         "stripe": "Stripe",
         "square": "Square",
         "email_imap": "Email (IMAP)",
-        "microsoft_files": "Microsoft Files"
+        "microsoft_files": "Microsoft Files",
+        "google_drive": "Google Drive"
       },
       "kind": {
         "payments": "Payments",
@@ -2469,6 +2521,7 @@
         "environment": "Environment",
         "location_id": "Location ID",
         "client_id": "Client ID",
+        "hosted_domain": "Google Workspace domain",
         "host": "Mail server",
         "port": "Port",
         "username": "Username",
@@ -2480,7 +2533,9 @@
         "download_hosts": "Download hosts",
         "sharepoint_libraries": "SharePoint library IDs"
       },
+      "hostedDomainHint": "Optional. Example: example.com. Only people with a Google account in this Workspace domain can connect their Google Drive.",
       "settingOption": {
+        "v27": { "0": "v27.0" },
         "sandbox": "Sandbox",
         "production": "Production",
         "993": "993",
@@ -2513,12 +2568,12 @@
         "verifyToken": "Webhook verify token"
       },
       "squareSignsAddress": "Square signs each event over this exact address: if the server’s public URL changes, register the new address at Square and save the signature key again.",
-      "polling": "No public URL: webhooks are unavailable, and reconciling payments without them isn't built yet.",
+      "polling": "This server has no public address for receiving payment updates. taskto checks for payment updates periodically, so they can arrive later.",
       "switchedOff": "Switched off",
       "switchOff": "Switch off",
       "switchOn": "Switch on",
       "checking": "Checking…",
-      "checkOk": "The stored credentials open and the settings are right. The provider wasn't called.",
+      "checkOk": "The saved credentials are readable and the settings look right. The provider wasn't contacted, so the credentials haven't been verified with it.",
       "spaces": "Spaces",
       "spacesNamed": "Spaces of {name}",
       "spacesHint": "Apps in the spaces you choose may use this account, once you approve them. Another person's private space can't be chosen.",
@@ -2543,13 +2598,20 @@
       "managedHelp": "Leave the client ID and secret empty to let members sign in with Google through taskto.ai, or fill in both to use your own Google app."
     },
     "cliAccounts": {
-      "title": "Your CLI accounts",
-      "intro": "Conversations can run on Claude Code, Codex or Grok Build, signed in with your own subscription. Only you use these logins, in your own conversations, in any of your workspaces.",
+      "title": "Your coding agent accounts",
+      "intro": "Sign in to your own coding agent accounts to use them in conversations. Only you can use these sign-ins, across your workspaces.",
+      "methodUnknown": "Signed in",
+      "methodApiKey": "Signed in with an API key",
+      "methodChatGPT": "Signed in with your ChatGPT account",
+      "methodClaude": "Signed in with your Claude account",
+      "connectFirst": "Connect your existing {name} account before adding another.",
+      "accountLimit": "You can add up to {max} {name} accounts.",
+      "supported": "Supported agents: {names}.",
       "off": "CLI workers are off.",
       "addAnother": "Add another account",
       "opencode": {
         "keyLabel": "OpenAI API key",
-        "keyHelp": "Imported once into this account's own folder on the server's worker. It is never shown again.",
+        "keyHelp": "Imported into this account on the server. It is never shown again.",
         "import": "Import key",
         "replace": "Replace key",
         "keyOf": "API key for {name}",
@@ -2560,7 +2622,7 @@
       },
       "place": {
         "label": "Runs on",
-        "hint": "Where this account's CLI runs and keeps its sign-in.",
+        "hint": "Choose where this coding agent runs: on this server or a paired computer. Its sign-in is stored there.",
         "server": "This server",
         "gone": "A computer that is no longer paired",
         "goneNotice": "The computer this account ran on isn't paired any more. Choose where it runs again.",
@@ -2568,12 +2630,12 @@
         "offline": "{name} is offline",
         "offlineHelp": "Turn it on and let it connect to sign in, check or run conversations here.",
         "refresh": "Check again",
-        "notInstalled": "This CLI isn't installed on {name}.",
+        "notInstalled": "This coding agent is not installed on {name}.",
         "moveQuestion": "Run {name} on {place}?",
-        "moveBody": "The sign-in is on the other machine, so you will need to sign in again there. Conversations start new sessions.",
+        "moveBody": "The sign-in stays on the other machine, so you will need to sign in again there. Conversations will start a new agent session.",
         "moveConfirm": "Yes, move it",
-        "disconnectQuestion": "Disconnect {name}? This removes the account here and deletes its sessions. The sign-in stays on {computer}.",
-        "ownSubscription": "The CLI runs on your own subscription, and its sign-in stays on {name}.",
+        "disconnectQuestion": "Disconnect {name}? This removes the account here and its session data. Your conversations stay. The sign-in remains on {computer}; remove it there if you want it gone.",
+        "ownSubscription": "The agent runs on {name}, where your sign-in stays.",
         "signingInOn": "The sign-in runs on {name}. Keep it on and connected until you finish."
       },
       "ownLogin": "Each account must be your own login. Providers' plans assume individual use: extra accounts to get around a plan's limits may break its terms.",
@@ -2586,12 +2648,12 @@
       "check": "Check",
       "checkNamed": "Check {name}",
       "disconnect": "Disconnect",
-      "disconnectQuestion": "Disconnect {name}? This signs the CLI out on the server and deletes its sessions.",
+      "disconnectQuestion": "Disconnect {name}? This signs the agent out on the server and removes its session data. Your conversations stay.",
       "disconnectConfirm": "Yes, disconnect",
       "notInstalled": "Not installed on this server.",
       "connect": "Connect",
       "reconnect": "Reconnect",
-      "ownSubscription": "The CLI runs on your own subscription, and its login stays on this server's worker.",
+      "ownSubscription": "Your sign-in stays on this server and is only for you.",
       "nameOf": "Name of {name}",
       "namePlaceholder": "Personal, Work…",
       "accountNumber": "{name} · account {number}",
@@ -2640,9 +2702,9 @@
       }
     },
     "sharedCli": {
-      "title": "This workspace's shared CLI accounts",
+      "title": "This workspace's shared coding agent accounts",
       "add": "Add a shared account",
-      "intro": "An API key the workspace pays for, which members' turns use through this server: the key never reaches the CLIs, and members never see it. A shared account is never a subscription login: the providers' terms forbid sharing one.",
+      "intro": "Members can use API keys paid for by this workspace in their conversations. The server keeps the keys from members and coding agents. Shared accounts are not subscription sign-ins.",
       "termsLabel": "The providers' terms for API keys",
       "termsOf": "{name}:",
       "terms": {
@@ -2657,33 +2719,33 @@
         "shared": "The workspace’s accounts only"
       },
       "yours": {
-        "own_else_shared": "Your turns here use your own account when one is connected, and this workspace’s otherwise.",
-        "own": "Your turns here use your own accounts only.",
-        "shared": "Your turns here use this workspace’s accounts only."
+        "own_else_shared": "Your conversations here use your own account when connected, and this workspace’s otherwise.",
+        "own": "Your conversations here use only your own accounts.",
+        "shared": "Your conversations here use only this workspace’s accounts."
       },
       "model": "model {model}",
       "keySet": "key set",
       "keyAccepted": "The provider accepted the key.",
       "removeQuestion": "Remove {name}? Its key is deleted, and members' sessions on it end.",
       "newAccount": "New shared account",
-      "cli": "CLI",
+      "cli": "Coding agent",
       "namePlaceholder": "Company key",
       "address": "API address",
       "addressHint": "The provider's API by default; a gateway's otherwise. https, unless on this machine.",
-      "modelHint": "Only for a gateway that names its models differently: every turn asks for it.",
+      "modelHint": "Only for a gateway that names its models differently: each request asks for this model.",
       "keyHint": "Stored encrypted on the server, never shown again, and never given to the CLIs.",
-      "modesTitle": "Which accounts members' turns use",
+      "modesTitle": "Which accounts members use in conversations",
       "defaultMode": "Default",
       "accountsFor": "Accounts for {name}",
       "theDefault": "The default",
       "accepted": "Key accepted",
       "refused": "Key refused",
       "none": "No shared accounts yet.",
-      "noneHelp": "Add an API key the workspace pays for, for members' turns."
+      "noneHelp": "Add an API key paid for by the workspace for members' conversations."
     },
     "switching": {
       "title": "Automatic switching",
-      "intro": "When the account a turn runs on stops (it reaches a usage limit, or needs you to sign in again), the turn goes on with the next account below that can run, starting with the conversation so far. When none can, a model of yours or your workspace's in the queue takes over and the conversation carries on there. The queue also orders your accounts while switching is off.",
+      "intro": "The list below sets the order in which accounts are used, even when automatic switching is off. When switching is on and an account reaches its limit or needs you to sign in again, the conversation continues with the next available account. If none can run, an available model in the list can take over.",
       "toggle": "Switch automatically when an account stops",
       "warning": "Each account must be your own login, or your workspace's. Providers' plans assume individual use: switching between extra subscriptions to get around a plan's limits may break its terms.",
       "termsLabel": "The providers' terms",
@@ -2750,48 +2812,55 @@
       "offBadge": "Off"
     },
     "search": {
-      "title": "Semantic search",
-      "intro": "Full-text search always works, on this server. With an embeddings model, search also finds documents by meaning, but only in spaces whose owner or editors consented to send their documents to it.",
-      "noModel": "No embeddings model: search is full text only.",
-      "status": "Embeddings model {model} on {account} ({provider}).",
+      "title": "Search by meaning",
+      "intro": "Word search runs on this server. Search by meaning can also find documents by their meaning. It sends Markdown documents and searches to the selected service only for spaces that agree.",
+      "noModel": "Search by meaning is off. Results match words only.",
+      "status": "Model {model}, run by {account}.",
       "anAccount": "an account",
       "documents_one": "{count} document indexed.",
       "documents_other": "{count} documents indexed.",
-      "documentsPending_one": "{count} document indexed, {pending} waiting to be embedded.",
-      "documentsPending_other": "{count} documents indexed, {pending} waiting to be embedded.",
+      "documentsPending_one": "{count} document indexed, {pending} waiting for search by meaning.",
+      "documentsPending_other": "{count} documents indexed, {pending} waiting for search by meaning.",
       "yourSpaces": "Your spaces",
       "spacesIntro": "Whether each space you can read is searched by meaning. Its owner, or one of its editors for a shared space, decides.",
-      "accountsFirst": "Add one of this workspace's model provider accounts first, such as a local Ollama.",
-      "form": "Embeddings model",
+      "accountsFirst": "Search by meaning is off. First add an <link>AI service</link>, such as a local Ollama.",
+      "form": "Search by meaning",
       "account": "Account",
       "provider": "Provider",
-      "servedAt": "Served at {url}. The server asks it for one embedding before saving.",
-      "changeWarning": "Changing the account, the model, or that account's base URL stops semantic search in every space until a member of each space consents to the new endpoint. Nothing is sent to it before then. Choose an endpoint the workspace trusts, such as a local Ollama.",
-      "turnOff": "Turn semantic search off",
+      "servedAt": "The server tests the model at {url} before saving.",
+      "changeWarning": "Changing the account, model, or account address stops search by meaning in every space until its owner or an editor agrees to the new service.",
+      "turnOff": "Turn off search by meaning",
       "formerMember": "a former member",
-      "fullTextOnly": "Full text only: the workspace has no embeddings model. Nothing leaves this server.",
-      "on": "<strong>On.</strong> This space's Markdown documents, and searches of it, are sent from the server to this endpoint:",
-      "onBy": "<strong>On.</strong> This space's Markdown documents, and searches of it, are sent from the server to this endpoint, with the consent of {name} on {date}:",
-      "paused": "<strong>Paused.</strong> Consent was given for an earlier endpoint. The workspace's endpoint has changed since, so nothing is sent until someone consents to this one:",
-      "offState": "<strong>Off.</strong> Searched by full text only; nothing leaves this server. Consent would send this space's Markdown documents, and searches of it, from the server to:",
+      "fullTextOnly": "Search by meaning is off for this workspace. Searches match words on this server.",
+      "on": "<strong>On.</strong> This space’s Markdown documents and searches are sent from the server to:",
+      "onBy": "<strong>On.</strong> This space’s Markdown documents and searches are sent from the server to the service below, with the consent of {name} on {date}:",
+      "paused": "<strong>Paused.</strong> The service changed since consent was given. Nothing is sent until someone agrees to this service:",
+      "offState": "<strong>Off.</strong> Searches match words on this server. Turning on search by meaning would send this space’s Markdown documents and searches to:",
       "onlyOwner": "Only this space's owner can change this.",
       "onlyEditors": "Only this space's editors can change this.",
-      "withdraw": "Withdraw consent",
-      "withdrawNote": "This space's embeddings are deleted at once.",
-      "consent": "Consent…",
-      "consentFor": "Consent for {name}",
-      "askPrivate": "Send your private space's Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown aren't sent. If an admin changes this endpoint, sending stops until someone consents again.",
-      "askShared": "Send the {name} space's Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown aren't sent. If an admin changes this endpoint, sending stops until someone consents again.",
+      "withdraw": "Turn off search by meaning",
+      "withdrawNote": "Stored data for search by meaning is deleted now.",
+      "consent": "Turn on search by meaning…",
+      "consentFor": "Turn on search by meaning for {name}",
+      "askPrivate": "Send your private space’s Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown are not sent. If an admin changes this service, sending stops until someone agrees again.",
+      "askShared": "Send the {name} space’s Markdown documents, now and as they change, and every search of it, to {url} for the model {model}? Uploads other than Markdown are not sent. If an admin changes this service, sending stops until someone agrees again.",
       "yes": "Yes, send them there",
       "onBadge": "On",
-      "offBadge": "Off on this server",
-      "consentOn": "Consented",
-      "consentPaused": "Paused",
-      "consentOff": "Full text only"
+      "offBadge": "Off",
+      "consentOn": "Search by meaning: on",
+      "consentPaused": "Search by meaning: paused",
+      "consentOff": "Search by meaning: off",
+      "myFiles": "My files",
+      "changeTitle": "Change the search service?",
+      "changeConfirm": "Stored data for search by meaning will be deleted across the workspace. Search by meaning stops in each space until its owner or an editor agrees to the new service.",
+      "turnOffTitle": "Turn off search by meaning?",
+      "turnOffConfirm": "Stored data for search by meaning will be deleted across the workspace. Searches will still match words.",
+      "withdrawTitle": "Turn off search by meaning for {name}?",
+      "withdrawConfirm": "Stored data for search by meaning in this space will be deleted. Turning it on again sends its Markdown documents to the service again."
     },
     "audit": {
       "title": "Audit log",
-      "help": "Security and admin actions in this workspace: who did what, when and from which address. Names are shown for current members; someone who has left appears by number. Sign-ins and password events belong to each person, not to a workspace, so they are not listed here. Events are kept for the time the server's operator sets (365 days by default).",
+      "help": "Security and admin actions in this workspace: who did what, when and from which address. Names are shown for current members; someone who has left appears by number. Personal sign-ins and password changes are not listed here. Password reset links created by an administrator are included. Events are kept for the time the server's operator sets (365 days by default).",
       "refresh": "Refresh",
       "more": "Show older events",
       "empty": "Nothing has been recorded yet.",
@@ -3113,10 +3182,10 @@
       "tokens": "Tokens for your own agents and scripts.",
       "profile": "The name other people see.",
       "password": "Your password and two-factor login.",
-      "cliAccounts": "The Claude Code, Codex and Grok Build logins your conversations run on.",
+      "cliAccounts": "Sign in to coding agents for your conversations.",
       "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
       "providers": "The model endpoints conversations can use.",
-      "search": "How search finds documents, and which spaces consent to semantic search.",
+      "search": "How search finds documents and how spaces choose search by meaning.",
       "integrations": "Accounts at payment providers that apps may use.",
       "computers": "Pair your own computer so the agent can work there with your files and your CLI logins.",
       "sharedCliAccounts": "Shared API keys that the workspace's members can use for Claude Code, Codex and Grok Build, and how each member may use them."
@@ -3179,8 +3248,9 @@
     },
     "actionsColumn": "Actions",
     "events": {
+      "notPayments": "There are no payment events for this integration.",
       "title": "Integration events",
-      "intro": "What happened to the payments and other events an integration’s provider sent: what was applied to an app’s records, what was left alone and why, and what needs you. You see each event’s kind, amount and state, never the app or the record it was for.",
+      "intro": "Review payment events received from a payment provider. The event list does not identify the app or record. Message and file activity is not listed here.",
       "integration": "Integration",
       "noIntegrations": "There is no integration to show events for.",
       "openIntegrations": "Open integrations",
@@ -3225,7 +3295,7 @@
       "older": "Show older events",
       "list": {
         "title": "Events",
-        "intro": "Newest first. A failed event waits until you fix what is wrong, then retry it.",
+        "intro": "Newest first. Applied and ignored events are eligible for removal 30 days after receipt; failed events after 90 days. Events with a pending notice may be kept longer. Retry a failed event before it is removed.",
         "label": "Events"
       },
       "links": {
@@ -3238,22 +3308,24 @@
         "since": "Outcome unknown since {when}.",
         "looking": "Still looking",
         "needsYou": "Needs you",
-        "checkTitle": "What to check at Stripe",
-        "checkWhere": "Open the Stripe account the payment link was first asked in (the integration’s account, unless its key was replaced), in the same mode, test or live, as the payment.",
+        "checkTitle": "What to check at {provider}",
+        "checkWhere": "Open the {provider} account used for the payment, in the same test or live mode.",
         "checkSession": "For a Checkout Session, open its details and look for “client_reference_id”.",
         "checkPaymentLink": "For a Payment Link, look for “metadata[taskto_ref]”.",
-        "checkValue": "The value is the random 32-character reference TaskTo gave each attempt at this payment, and it must be looked for on every attempt, not only the last. Each payment below lists its attempts with the reference to look for. Where Stripe can’t be searched by it, find the candidates by the amount and the time shown, active or not, and read that field on each.",
+        "checkValue": "Check every attempt below using its reference. If you cannot search by reference, find candidates by amount and time and check their details, including inactive or expired links.",
         "checkFound": "If you find one, leave it and don’t confirm. The person who ran the original action in the app, not the payer, retries it: the link is found and used.",
         "checkNone": "If there is none, including an inactive or expired one, confirm below that none exists.",
         "stopped": "Lookup stopped",
         "stoppedTitle": "The server stopped looking for this link",
         "stoppedFallback": "The server stopped looking and gave no reason that can be shown.",
-        "stoppedDo": "Nothing can be confirmed here. Check the Stripe account as described above, and settle what is said before the action is run again.",
+        "stoppedDo": "Nothing can be confirmed here. Check the {provider} account as described above, and resolve the issue before the action is run again.",
         "confirmAction": "Confirm no link exists",
         "confirmNamed": "Confirm that no payment link of {amount} exists",
-        "confirmQuestion": "Confirm that Stripe has no payment link for {amount}?",
-        "confirmBody": "You are saying that you checked the Stripe account and found no payment link or checkout session for the {amount} of record {record}, outcome unknown since {since}. One more attempt to make a payment link will be queued, once. It may find and use a link that exists, or fail.",
-        "confirmWarning": "If one does exist and you missed it, the payer ends up with two links and could pay twice. Check Stripe before you confirm.",
+        "confirmQuestion": "Confirm that {provider} has no payment link for {amount}?",
+        "confirmBody": "You are saying that you checked the {provider} account and found no {objects} for the {amount} of record {record}, outcome unknown since {since}. One more attempt to make a payment link will be queued, once. It may find and use a link that exists, or fail.",
+        "paymentLinkOrSession": "payment link or checkout session",
+        "paymentLink": "payment link",
+        "confirmWarning": "If one does exist and you missed it, the payer ends up with two links and could pay twice. Check {provider} before you confirm.",
         "confirmed": "Another attempt to make a payment link for {amount} is queued, once. It may find and use a link that exists, or fail; if one exists and you missed it, the payer could end up with two links and pay twice.",
         "attemptsList": "Attempts at this payment",
         "attemptTitle": "Attempt {n} · {kind}",
@@ -3264,13 +3336,14 @@
         "searchField": "Field to search for it:",
         "objectSeenAccepted": "Object seen: {id} (accepted for this attempt)",
         "objectSeenNotAccepted": "Object seen: {id} (seen, not accepted)",
-        "objectNote": "An object that is seen but not accepted blocks a new payment link until a person checks it at Stripe.",
+        "objectNote": "An object that is seen but not accepted blocks a new payment link until a person checks it at {provider}.",
         "objectNone": "No object seen",
         "account": "Account {account}",
         "accountNone": "Account not recorded",
         "firstSent": "First sent {when}",
         "notSent": "Never sent",
-        "space": "Space {id}"
+        "space": "Space {id}",
+        "myFiles": "My files"
       }
     },
     "approvals": {
@@ -3304,13 +3377,13 @@
       "approved": "Approved {app}. It can be published now.",
       "rejected": "Turned down the request of {app}.",
       "revoked": "Revoked the approval of {app}.",
-      "isLive": "This is what the live release asks.",
+      "isLive": "This is what the live version asks.",
       "decidedBy": "Decided by {who}, {when}.",
       "allowSpace": "The integration isn’t allowed in {space} yet. Approving also allows it there, for as long as an approval needs it.",
       "keepLink": "To keep it allowed afterwards, tick “Keep … after the approval ends” in the integration’s spaces.",
       "revokeQuestion": "Revoke the approval of {app}?",
       "revokeBody": "The app stops using the integration at once. It can’t be published, or rolled back to, with this contract until it is approved again.",
-      "revokeLive": "This is what the live release asks. It stops using the integration at once, though it stays online, and it can’t be published or rolled back to until it is approved again.",
+      "revokeLive": "This is what the live version asks. It stops using the integration at once, though it stays online, and it can’t be published or rolled back to until it is approved again.",
       "revokeSpace": "If no other approval needs it, {space} also stops being allowed for the integration, unless it is kept in the integration’s spaces.",
       "allowSpaceTemporary": "Approving also allows the integration in that space, for as long as this approval lasts. It isn’t a space you manage, so it can’t be kept after the approval ends.",
       "revokeSpaceTemporary": "If no other approval needs it, that space also stops being allowed for the integration. It isn’t a space you manage, so it can’t be kept.",
@@ -3663,7 +3736,7 @@
       }
     },
     "status": {
-      "intro": "Whether this server is up to date, its nightly backups, and the CLI worker."
+      "intro": "Whether this server is up to date and how its backups are doing."
     }
   },
   "pwa": {
@@ -3777,7 +3850,9 @@
     "workspaces": "Your workspaces",
     "workspaceCreated": "“{name}” was created.",
     "openWorkspace": "Open it",
-    "accountLabel": "Account"
+    "accountLabel": "Account",
+    "approvalCount_one": "Workspace admin, {count} request waiting",
+    "approvalCount_other": "Workspace admin, {count} requests waiting"
   },
   "common": {
     "cancel": "Cancel",
@@ -3833,6 +3908,11 @@
       "tooLarge": "This file is over {size}, so it isn't previewed. Download it to open it.",
       "failed": "This file can't be previewed; download it to open it.",
       "label": "Preview of {name}",
+      "unavailable": "A preview isn’t available for this file type.",
+      "empty": "This file has no text to preview.",
+      "pageOf": "Page {page} of {total}",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
       "slide": "Slide {n}: {title}",
       "untitled": "Untitled",
       "notes": "Notes",
@@ -4041,6 +4121,14 @@
       "name": "File name",
       "submit": "Copy to team space",
       "exists": "{path} already exists. Choose another name or folder."
+    },
+    "folderMove": {
+      "rename": "Rename folder",
+      "move": "Move folder",
+      "name": "Folder name",
+      "warning": "Published links and pins for documents in this folder will stop working. Other links or pins may also be affected.",
+      "links": "Published links you can see:",
+      "pins": "Pinned documents you can see:"
     }
   },
   "publish": {
@@ -4122,12 +4210,14 @@
   },
   "search": {
     "box": {
-      "label": "Search the knowledge base",
+      "label": "Search documents, cards, records and conversations",
       "placeholder": "Search…",
       "where": "Where to search",
       "inSpace": "Search in {space}",
-      "everywhere": "Search in all spaces",
-      "submit": "Search"
+      "everywhere": "Search all spaces",
+      "submit": "Search",
+      "spaceHelp": "Search documents, cards and app records in this space.",
+      "workspaceHelp": "Search documents, cards and app records in spaces you can read, and your own conversations."
     },
     "results": {
       "label": "Search results",
@@ -4169,12 +4259,12 @@
       "incomplete": "Some conversations changed just now, or the agent could not be reached, so they are not in these results. Search again in a moment."
     },
     "notice": {
-      "embeddings_off": "Semantic search is off: no embeddings model is set for this workspace. These are full-text results.",
-      "embeddings_failed": "The embeddings model didn't answer, so these are full-text results only.",
-      "egress_refused": "The server's egress policy doesn't allow the embeddings model's endpoint, so these are full-text results only.",
-      "no_consent": "Semantic search is off for these spaces until one of their members turns it on for this workspace's embeddings model. These are full-text results.",
-      "pending_one": "{count} document is still being embedded; until it is, only its text is searched.",
-      "pending_other": "{count} documents are still being embedded; until they are, only their text is searched.",
+      "embeddings_off": "Results match words only. Search by meaning is off.",
+      "embeddings_failed": "Search by meaning did not respond, so results match words only.",
+      "egress_refused": "Search by meaning is unavailable, so results match words only.",
+      "no_consent": "Search by meaning is off in some spaces, so those results match words only.",
+      "pending_one": "{count} document is still being prepared for search by meaning; its text can still be searched.",
+      "pending_other": "{count} documents are still being prepared for search by meaning; their text can still be searched.",
       "behind": "The index is catching up with recent changes: some results may be missing or out of date."
     }
   },
@@ -4302,7 +4392,8 @@
     "share": {
       "button": "Share",
       "title": "Share this conversation",
-      "help": "People you add can read this conversation and watch the agent work, live. They can't write to it, stop it or change it. Only the people you pick can see it.",
+      "help": "People you add can read the conversation from the start, including notes, and watch the agent work live. Some tool output and diagnostics are filtered out. Viewers can’t write, stop or change it. While it is shared, you can’t attach files and your files aren’t sent to the agent.",
+      "attachmentsBlocked": "This conversation contains attached private transcripts or files and can’t be shared.",
       "people": "People it is shared with",
       "none": "It isn't shared with anyone.",
       "person": "Add a person",
@@ -4484,14 +4575,14 @@
       "label": "Reconnect {name}",
       "text": "{account} needs you to sign in again — this conversation continues once you have.",
       "button": "Reconnect",
-      "settings": "Open Settings → CLI accounts"
+      "settings": "Open Settings → Coding agents"
     },
     "model": {
       "label": "Model",
       "unavailable": "{model} ({provider}, not available)",
       "cliOption": "{provider}: {model}",
-      "signInAgain": "{cli} needs you to sign in again: reconnect it here or in <link>Settings → CLI accounts</link>.",
-      "notConnected": "{cli} isn't connected: connect it in <link>Settings → CLI accounts</link>.",
+      "signInAgain": "{cli} needs you to sign in again: reconnect it here or in <link>Settings → Coding agents</link>.",
+      "notConnected": "{cli} isn't connected: connect it in <link>Settings → Coding agents</link>.",
       "search": "Search models",
       "searchPlaceholder": "Search models",
       "context": "{size} context",
@@ -4509,7 +4600,7 @@
     "note": {
       "modeNote": "Note",
       "placeholder": "Add a note for the record",
-      "hint": "A note stays in this conversation but the agent never sees it.",
+      "hint": "A note is for people who can see this conversation; the agent never sees it.",
       "send": "Add note",
       "hidden": "Note · the agent doesn’t see this"
     },
@@ -4679,7 +4770,15 @@
     }
   },
   "home": {
-    "intro": "Widgets from your apps, and the apps you pinned to the menu. Each shows only what you may see in its app.",
+    "startChat": "Start a conversation",
+    "builtIns": "Add to Home",
+    "shortcuts": "Workspace shortcuts",
+    "recentChats": "Recent conversations",
+    "builtInHelp": {
+      "conversations": "Pick up where you left off.",
+      "knowledge": "Open your workspace’s knowledge base.",
+      "boards": "Go straight to your task boards."
+    },
     "widgets": "Widgets",
     "customize": "Customize",
     "done": "Done",
@@ -4718,10 +4817,8 @@
     },
     "removePinNamed": "Remove {name} from the menu",
     "emptyTitle": "Nothing on your Home yet",
-    "emptyHelp": "Home holds widgets from your apps, each showing only what you may see in its app. Add one to see its numbers here, or pin an app to the menu.",
-    "emptyNoApps": "Home holds widgets from your apps, each showing only what you may see in its app. Build or install an app first, then come back to put it here.",
-    "emptyAdd": "Add widgets",
-    "emptyApps": "Open Apps",
+    "emptyHelp": "Add recent conversations, workspace shortcuts, or widgets from your apps.",
+    "emptyAdd": "Add to Home",
     "addShort": "Add",
     "added": "Added",
     "pin": "Pin",
@@ -4757,8 +4854,8 @@
   },
   "checklist": {
     "title": "Set up your workspace",
-    "intro": "A few steps that make this workspace useful to a team. Each is done when it is true on the server; skip any that doesn’t apply to you.",
-    "progress": "{done} of {total} steps handled",
+    "intro": "A few steps to get this workspace ready for your team. Each one ticks itself when it’s done. Skip any you don’t need.",
+    "progress": "{done} of {total} required steps done or skipped",
     "dismiss": "Dismiss checklist",
     "optional": "Optional",
     "state": {
@@ -4797,7 +4894,7 @@
       "email": {
         "title": "Set up email",
         "text": "Lets the server send invites and password resets. Whoever runs the server sets it up; see the install guide.",
-        "action": "See the server’s status"
+        "action": "See email and address"
       },
       "backups": {
         "title": "Set up backups",
@@ -4807,10 +4904,21 @@
     }
   },
   "offline": {
+    "shellOutbox": {
+      "open": "{count} offline records waiting or needing attention",
+      "button": "Offline records ({count})",
+      "title": "Offline records",
+      "description": "Open an app to review records saved on this device. Access to each app is checked when you open it.",
+      "unknownApp": "App",
+      "unavailableApp": "Unavailable app",
+      "unavailableWorkspace": "Unavailable workspace",
+      "waiting": "{count} waiting",
+      "attention": "{count} need attention"
+    },
     "writer": {
-      "elsewhere": "Changes are being made in another tab. Records and the queue are shown here, and changed there.",
-      "waiting": "Waiting for the other tab to let go…",
-      "takeOver": "Make changes here"
+      "elsewhere": "Another tab or window manages changes to existing records and the list on this device. You can still add records here, and any tab can send them. Use the other tab or switch control to this one.",
+      "waiting": "Switching control to this tab…",
+      "takeOver": "Use this tab"
     },
     "title": "Offline use",
     "download": "Download for offline use",
@@ -4821,9 +4929,9 @@
     "remove": "Remove download",
     "removeNamed": "Remove the download of {name}",
     "notDownloaded": "Not downloaded yet. Download this app to open it and add records without a connection.",
-    "ready": "Ready for offline use",
-    "readyDetail": "Release {release}, downloaded {when}. {records} of {total} records are on this device.",
-    "newerRelease": "A newer release (number {live}) is live. Download again to use it offline.",
+    "ready": "Available offline",
+    "readyDetail": "Version {release}, downloaded {when}. {records} of {total} records are on this device.",
+    "newerRelease": "A newer version (number {live}) is live. Download again to use it offline.",
     "truncated": "Only the latest {records} of your {total} records are downloaded.",
     "ownOnly": "Only the records you added are downloaded.",
     "cantInsert": "You can look at this copy offline, but not add records.",
@@ -4951,7 +5059,7 @@
     "pendingChanges_other": "{count} changes to records you downloaded are waiting to sync. The screen shows them as you left them.",
     "resolve": {
       "title": "Review {name}",
-      "close": "Close",
+      "close": "Decide later",
       "empty": "(empty)",
       "yes": "yes",
       "no": "no",
@@ -4963,24 +5071,24 @@
       "photosKept": "Photos stay as they are.",
       "save": "Save and try again",
       "cancel": "Cancel",
-      "edit": "Edit and try again",
-      "reapply": "Apply my change on top",
+      "edit": "Edit before retrying",
+      "reapply": "Retry with my changes",
       "deleteAnyway": "Delete it anyway",
-      "keepServer": "Keep the server’s version",
+      "keepServer": "Keep the saved version and drop my change",
       "column": {
         "field": "Field",
-        "original": "When you started",
+        "original": "Before your change",
         "mine": "Your change",
         "deleted": "Your deletion",
-        "server": "On the server now"
+        "server": "Saved now"
       },
       "conflict": {
-        "title": "This record changed on the server",
-        "titleDelete": "You deleted a record that has changed since",
-        "intro": "Your change was not sent, so nothing was overwritten. Compare it with the record as the server has it now, then choose.",
-        "unreadable": "The server has a newer version of this record, but you can no longer read it, so your change can’t be applied. You can discard it.",
-        "checking": "Checking what the server has now…",
-        "nowDeleted": "This record was deleted on the server meanwhile. Your change can’t be applied on top of it."
+        "title": "This record has changed",
+        "titleDelete": "This record changed after you chose to delete it",
+        "intro": "Your change was not applied. Compare it with the saved record, then choose what to do. Retrying sends your change against the version shown here.",
+        "unreadable": "A newer version exists, but you can no longer read it. Your change cannot be applied; you can discard it.",
+        "checking": "Checking the saved record…",
+        "nowDeleted": "This record has since been deleted. Your change cannot be applied to it."
       },
       "deleted": {
         "title": "This record was deleted on the server",
@@ -5003,7 +5111,9 @@
       "refusedDelete": {
         "title": "The server did not accept this deletion",
         "body": "The reason is shown on the item. You can try again from the list, or discard it."
-      }
+      },
+      "keepServerDelete": "Cancel my deletion",
+      "dropChange": "Drop my change"
     }
   },
   "notifications": {
@@ -5036,7 +5146,8 @@
       "integration_event": "A payment from {integration} wasn't applied and needs an admin",
       "conversation_shared": "{owner} shared a conversation with you: {title}",
       "changed": "Something changed. Open it to see what you can still see.",
-      "conversation_mention": "{by} mentioned you in a conversation: {title}"
+      "conversation_mention": "{by} mentioned you in a conversation: {title}",
+      "approval_requested": "An app is waiting for approval"
     },
     "push": {
       "card_assigned": "A card was assigned to you",
@@ -5055,7 +5166,8 @@
       "integration_event": "A payment needs an admin",
       "conversation_shared": "A conversation was shared with you",
       "changed": "Something changed",
-      "conversation_mention": "You were mentioned in a conversation"
+      "conversation_mention": "You were mentioned in a conversation",
+      "approval_requested": "An app is waiting for approval"
     },
     "settings": {
       "inbox": "Notifications always appear in your inbox, whether or not this browser can show push notifications.",
@@ -5094,7 +5206,8 @@
         "app_schedule_failed": "A scheduled app action needs your attention",
         "routine_finished": "A routine finished",
         "routine_failed": "A routine failed",
-        "conversation_mention": "You were mentioned in a conversation"
+        "conversation_mention": "You were mentioned in a conversation",
+        "approval_requested": "An app is waiting for approval"
       },
       "emailOff": "Don't email me",
       "emailInstant": "Email me soon after",

@@ -127,6 +127,13 @@
     list-style: none;
   }
 
+  .ui-board-hint {
+    margin: 0;
+    padding-inline: var(--space-1);
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
   .ui-board-empty {
     margin: 0;
     min-block-size: var(--space-16);
@@ -320,6 +327,12 @@
     min-block-size: var(--control-sm);
     min-inline-size: 0;
     margin: 0;
+  }
+
+  .ui-board-assignee-hint {
+    padding: var(--space-1) var(--space-3) var(--space-2);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
   }
 
   .ui-board-value {

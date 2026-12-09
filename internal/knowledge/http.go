@@ -32,11 +32,30 @@ func (s *Store) Routes(mux *http.ServeMux, c *access.Checker) {
 
 	mux.Handle("POST "+space+"/copy", c.RequireSpace(access.Write, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.handleCopy(w, r, c) })))
 	mux.Handle("GET "+space+"/docs", read(s.handleList))
-	mux.Handle("GET "+space+"/docs/{path...}", read(s.handleRead))
+	docRead := read(s.handleRead)
+	expectedRead := c.ExpectUser(docRead)
+	mux.Handle("GET "+space+"/docs/{path...}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		users, hasUser := q["preview_user"]
+		logins, hasLogin := q["preview_session"]
+		if !hasUser && !hasLogin {
+			docRead.ServeHTTP(w, r)
+			return
+		}
+		if len(users) != 1 || users[0] == "" || len(logins) != 1 || logins[0] == "" || q.Get("raw") != "true" || q.Get("version") == "" || access.NamesAnAccountOrLogin(r) {
+			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid preview expectation")
+			return
+		}
+		request := r.Clone(r.Context())
+		request.Header.Set(access.ExpectedUserHeader, users[0])
+		request.Header.Set(access.ExpectedSessionHeader, logins[0])
+		expectedRead.ServeHTTP(w, request)
+	}))
 	mux.Handle("PUT "+space+"/docs/{path...}", write(s.handlePut))
 	mux.Handle("PATCH "+space+"/docs/{path...}", write(s.handleMove))
 	mux.Handle("DELETE "+space+"/docs/{path...}", write(s.handleDelete))
 	mux.Handle("GET "+space+"/history", read(s.handleHistory))
+	mux.Handle("GET "+space+"/deleted-documents", read(func(w http.ResponseWriter, r *http.Request) { s.handleDeletedDocuments(w, r, c) }))
 	mux.Handle("GET "+space+"/recent-documents", read(func(w http.ResponseWriter, r *http.Request) {
 		s.handleRecentDocuments(w, r, c)
 	}))
@@ -66,6 +85,32 @@ func (s *Store) handleRecentDocuments(w http.ResponseWriter, r *http.Request, c 
 		return
 	}
 	writeJSON(w, http.StatusOK, RecentDocumentList{Docs: docs})
+}
+
+func (s *Store) handleDeletedDocuments(w http.ResponseWriter, r *http.Request, c *access.Checker) {
+	sp, ok := space(w, r)
+	if !ok {
+		return
+	}
+	limit, ok := queryLimit(w, r)
+	if !ok {
+		return
+	}
+	page, err := s.DeletedDocuments(r.Context(), sp, r.URL.Query().Get("cursor"), limit)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	user, _ := auth.UserFrom(r.Context())
+	current, err := c.Check(r.Context(), user.ID, sp.ID)
+	if err == nil && (current.WorkspaceID != sp.WorkspaceID || current.Generation != sp.Generation) {
+		err = access.ErrNotFound
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
 }
 
 const maxBody = 64 << 10
@@ -111,18 +156,23 @@ func (s *Store) handleRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if raw {
-		s.serveRaw(w, r, sp, q.Get("at"))
+		s.serveRaw(w, r, sp, q.Get("at"), q.Get("version"))
+		return
+	}
+	metadata := q.Get("metadata")
+	if metadata != "" && metadata != "true" && metadata != "false" {
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `metadata must be "true" or "false"`)
 		return
 	}
 	at := q.Get("at")
-	doc, identity, err := s.readDocument(r.Context(), sp, r.PathValue("path"), at, at == "" && sp.Kind == access.Shared)
+	doc, identity, err := s.readDocument(r.Context(), sp, r.PathValue("path"), at, at == "" && sp.Kind == access.Shared, metadata == "true")
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	reply := DocReply{Entry: doc.Entry, Identity: identity}
 	switch {
-	case !doc.Versioned:
+	case metadata == "true" || !doc.Versioned:
 	case IsMarkdown(doc.Path) && utf8.Valid(doc.Content):
 		text := string(doc.Content)
 		reply.Content = &text
@@ -133,8 +183,12 @@ func (s *Store) handleRead(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, reply)
 }
 
-func (s *Store) serveRaw(w http.ResponseWriter, r *http.Request, sp access.Space, at string) {
-	entry, f, err := s.Open(r.Context(), sp, r.PathValue("path"), at)
+func (s *Store) serveRaw(w http.ResponseWriter, r *http.Request, sp access.Space, at, version string) {
+	if err := checkVersion(version); err != nil {
+		fail(w, r, err)
+		return
+	}
+	entry, f, err := s.open(r.Context(), sp, r.PathValue("path"), at, version)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -146,6 +200,9 @@ func (s *Store) serveRaw(w http.ResponseWriter, r *http.Request, sp access.Space
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "sandbox")
 	w.Header().Set("Cache-Control", "no-store")
+	if version != "" {
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+	}
 	http.ServeContent(w, r, "", time.Time{}, f)
 }
 
@@ -306,11 +363,22 @@ func (s *Store) handleRestore(w http.ResponseWriter, r *http.Request) {
 		Commit      string `json:"commit"`
 		BaseVersion string `json:"base_version"`
 		Message     string `json:"message"`
+		IfAbsent    bool   `json:"if_absent"`
 	}
 	if !readJSON(w, r, &req, maxBody) {
 		return
 	}
-	res, err := s.Restore(r.Context(), sp, r.PathValue("path"), req.Commit, req.BaseVersion, who, req.Message)
+	var res Result
+	var err error
+	if req.IfAbsent {
+		if req.BaseVersion != "" {
+			fail(w, r, fmt.Errorf("%w: if_absent cannot be combined with base_version", ErrInvalid))
+			return
+		}
+		res, err = s.RestoreAbsent(r.Context(), sp, r.PathValue("path"), req.Commit, who, req.Message)
+	} else {
+		res, err = s.Restore(r.Context(), sp, r.PathValue("path"), req.Commit, req.BaseVersion, who, req.Message)
+	}
 	if err != nil {
 		fail(w, r, err)
 		return

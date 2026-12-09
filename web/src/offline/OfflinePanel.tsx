@@ -12,7 +12,6 @@ import { useOfflineData, useRuntime } from './hooks'
 import { OutboxList } from './OutboxList'
 import { NotSaved, StaleDownload, scopeKey } from './store'
 import { notSavedText } from './transport'
-import { WriterNotice } from './WriterNotice'
 import './OfflinePanel.css'
 
 export function OfflinePanel({
@@ -158,16 +157,7 @@ export function OfflinePanel({
       )}
       <p className="ui-offline-note">{t('offline.onlineOnly')}</p>
       {runtime && data.items.length > 0 && (
-        <>
-          <WriterNotice runtime={runtime} />
-          <OutboxList
-            runtime={runtime}
-            items={data.items}
-            status={data.status}
-            apps={apps}
-            downloads={data.downloads}
-          />
-        </>
+        <OutboxList runtime={runtime} items={data.items} status={data.status} apps={apps} downloads={data.downloads} />
       )}
     </section>
   )
