@@ -1738,13 +1738,17 @@ const treeMark = (path: string, folder = false) => ({ path, folder, created_at: 
 test('a reader of a shared space can mark a file private from the list, and a folder too', async () => {
   const calls = kb('read', { [`POST ${S}/agent-private`]: { status: 201, body: treeMark('notes', true) } })
   render(<KnowledgePage workspace={1} />)
-  expect(await screen.findByText('Agents can use these files. Private ones are hidden from them.')).toBeTruthy()
+  expect(
+    await screen.findByText(
+      'Agents can use files you can access. Choose Hide from agents in a file’s menu to hide it from every member’s agent. People who can read this space can still read it. Hidden files have a lock.',
+    ),
+  ).toBeTruthy()
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide from agents' }))
   await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ path: 'notes', folder: true }))
   fireEvent.click(screen.getByRole('button', { name: /^notes/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for plan.md' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide from agents' }))
   await waitFor(() =>
     expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
       { path: 'notes', folder: true },
@@ -1761,10 +1765,10 @@ test('the list locks a marked folder and what is under it, and Not private clear
   render(<KnowledgePage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: /^notes/ }))
   const list = screen.getByRole('list', { name: 'Documents' })
-  expect(within(list).getAllByRole('img', { name: 'Private: hidden from agents' })).toHaveLength(1)
-  expect(within(list).getAllByRole('img', { name: 'Private through its folder: hidden from agents' })).toHaveLength(1)
+  expect(within(list).getAllByRole('img', { name: 'Hidden from agents' })).toHaveLength(1)
+  expect(within(list).getAllByRole('img', { name: 'Hidden from agents through its folder' })).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: 'Actions for notes' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Not private' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Show to agents again' }))
   await waitFor(() =>
     expect(calls.some((c) => c.method === 'DELETE' && c.path === `${S}/agent-private/notes`)).toBe(true),
   )
@@ -1779,6 +1783,6 @@ test('a refused mark in a shared space shows the translated error', async () => 
   })
   render(<KnowledgePage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide from agents' }))
   expect(await screen.findByText('A space can hide at most 500 files and folders from agents.')).toBeTruthy()
 })

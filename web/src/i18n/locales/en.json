@@ -4013,12 +4013,13 @@
     },
     "private": {
       "actions": "Actions for {name}",
-      "set": "Private",
-      "clear": "Not private",
-      "fromFolder": "Private (its folder is)",
-      "lock": "Private: hidden from agents",
-      "lockInherited": "Private through its folder: hidden from agents",
-      "note": "Agents can use these files. Private ones are hidden from them."
+      "set": "Hide from agents",
+      "clear": "Show to agents again",
+      "fromFolder": "Hidden from agents through its folder",
+      "lock": "Hidden from agents",
+      "lockInherited": "Hidden from agents through its folder",
+      "sharedNote": "Agents can use files you can access. Choose Hide from agents in a file’s menu to hide it from every member’s agent. People who can read this space can still read it. Hidden files have a lock.",
+      "note": "Agents can use files you can access. To hide a file from agents, choose Hide from agents in its menu. Hidden files have a lock."
     },
     "destination": {
       "space": "Destination space",

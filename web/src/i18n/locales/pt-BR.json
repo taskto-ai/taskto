@@ -4046,12 +4046,13 @@
     },
     "private": {
       "actions": "Ações para {name}",
-      "set": "Privado",
-      "clear": "Não privado",
-      "fromFolder": "Privado (a pasta é)",
-      "lock": "Privado: escondido dos agentes",
-      "lockInherited": "Privado pela pasta: escondido dos agentes",
-      "note": "Os agentes podem usar estes arquivos. Os privados ficam escondidos deles."
+      "set": "Ocultar dos agentes",
+      "clear": "Mostrar aos agentes novamente",
+      "fromFolder": "Oculto dos agentes pela pasta",
+      "lock": "Oculto dos agentes",
+      "lockInherited": "Oculto dos agentes pela pasta",
+      "sharedNote": "Os agentes podem usar os arquivos aos quais você tem acesso. Escolha Ocultar dos agentes no menu de um arquivo para ocultá-lo dos agentes de todos os membros. As pessoas que podem ler este espaço ainda podem ler o arquivo. Arquivos ocultos têm um cadeado.",
+      "note": "Os agentes podem usar os arquivos aos quais você tem acesso. Para ocultar um arquivo dos agentes, escolha Ocultar dos agentes no menu dele. Arquivos ocultos têm um cadeado."
     },
     "destination": {
       "space": "Espaço de destino",

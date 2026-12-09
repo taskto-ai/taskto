@@ -90,11 +90,11 @@ export function PrivateMenuItem({ marks, path, folder }: { marks: AgentPrivate; 
   )
 }
 
-export function PrivateNotes({ marks }: { marks: AgentPrivate }) {
+export function PrivateNotes({ marks, shared = false }: { marks: AgentPrivate; shared?: boolean }) {
   const t = useT()
   return (
     <>
-      <p className="private-note">{t('knowledge.private.note')}</p>
+      <p className="private-note">{t(shared ? 'knowledge.private.sharedNote' : 'knowledge.private.note')}</p>
       {marks.error && (
         <Notice
           tone="danger"
