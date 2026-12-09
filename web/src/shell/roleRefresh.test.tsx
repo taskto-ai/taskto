@@ -85,7 +85,7 @@ test('a demoted admin whose change is refused on the search tab loses its contro
     'GET /api/me': { body: demoted },
   })
   render(<Holder first={asAdmin} />)
-  const form = await screen.findByRole('form', { name: 'Embeddings model' })
+  const form = await screen.findByRole('form', { name: 'Search by meaning' })
   expect(screen.getByRole('navigation', { name: 'Workspace admin' })).toBeTruthy()
   const sections = screen.getByRole('navigation', { name: 'Sections' })
   expect(within(sections).getByRole('link', { name: 'Workspace admin' })).toBeTruthy()
@@ -94,7 +94,7 @@ test('a demoted admin whose change is refused on the search tab loses its contro
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'embed-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
 
-  await waitFor(() => expect(screen.queryByRole('form', { name: 'Embeddings model' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Search by meaning' })).toBeNull())
   expect(within(sections).queryByRole('link', { name: 'Workspace admin' })).toBeNull()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/search'))
   const nav = await screen.findByRole('navigation', { name: 'Settings' })
