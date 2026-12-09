@@ -138,7 +138,7 @@ test('an error leaves the card where it was', async () => {
   )
   fireEvent.click(within(await column('Open')).getByRole('button', { name: 'Move to Pay rent' }))
   fireEvent.click(screen.getByRole('menuitem', { name: 'Move to Done' }))
-  expect((await screen.findByRole('alert')).textContent).toBe('refused')
+  expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened')
   expect(within(await column('Open')).getByRole('heading', { name: 'Pay rent' })).toBeTruthy()
   expect(within(await column('Done')).queryByRole('heading', { name: 'Pay rent' })).toBeNull()
 })

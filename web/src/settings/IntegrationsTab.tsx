@@ -654,6 +654,7 @@ function IntegrationForm({
           <Field
             key={spec.name}
             label={label(t, 'setting', spec.name)}
+            hint={spec.name === 'hosted_domain' ? t('settings.integrations.hostedDomainHint') : undefined}
             required={optionalClient && spec.name === 'client_id' ? clientTyped : spec.required}
           >
             {spec.options.length > 0 ? (

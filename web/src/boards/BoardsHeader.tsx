@@ -58,6 +58,7 @@ export function BoardsHeader({
         </>
       }
       title={board?.name ?? t('shell.sections.boards')}
+      help={board && space ? t(space.kind === 'private' ? 'boards.personalHelp' : 'boards.teamHelp') : undefined}
       titleAction={
         boards &&
         (boards.length > 1 || (boards.length > 0 && !board)) && (

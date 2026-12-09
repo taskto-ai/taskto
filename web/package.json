@@ -23,6 +23,7 @@
     "barcode-detector": "3.2.4",
     "docx-preview": "0.4.1",
     "jszip": "3.10.2",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^3.25.76",
