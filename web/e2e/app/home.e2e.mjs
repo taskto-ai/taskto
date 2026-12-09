@@ -110,7 +110,8 @@ scenario('Home retries a first message with the same request and opens the conve
   const send = composer.getByRole('button', { name: 'Send', exact: true })
   await input.fill('Draft the agenda')
   await send.click()
-  await composer.getByText('Agent is starting.').waitFor()
+  await composer.getByText(/The server answered, but the service is unavailable\./).waitFor()
+  assert.equal(await composer.getByText('Agent is starting.', { exact: true }).count(), 0)
   assert.equal(await input.inputValue(), 'Draft the agenda')
 
   await input.press('Enter')
