@@ -140,7 +140,7 @@ test('an admin removes the API key', async () => {
 test('About works on a server without dictation', async () => {
   fakeFetch({})
   render(<SettingsPage me={me} workspace={member} tab="about" />)
-  expect(await screen.findByText(/Nothing this workspace uses now asks for a credit/)).toBeTruthy()
+  expect(await screen.findByText(/No third-party models or runtimes are in use here/)).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
