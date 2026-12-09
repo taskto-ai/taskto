@@ -135,14 +135,39 @@ test('New three times and a first message leave one conversation', async () => {
   render(<Page streams={factory} />)
   fireEvent.click(await screen.findByRole('button', { name: 'New' }))
   const box = await screen.findByLabelText('Message')
-  fireEvent.click(screen.getByRole('button', { name: 'New' }))
-  fireEvent.click(screen.getByRole('button', { name: 'New' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  await screen.findByRole('button', { name: 'New' })
   fireEvent.change(box, { target: { value: 'Hello' } })
   fireEvent.keyDown(box, { key: 'Enter' })
   await waitFor(() => expect(calls.some((c) => c.path.endsWith('/7/messages') && c.method === 'POST')).toBe(true))
   await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
   expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(1)
   endSession()
+})
+
+test('New creates a fresh conversation when the untouched one was deleted elsewhere', async () => {
+  beginSession(1)
+  try {
+    let next = 7
+    let deleted = false
+    const calls = fakeFetch({
+      'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+      'POST /api/workspaces/1/conversations': () => ({ status: 201, body: conversation(next++, '') }),
+      'GET /api/workspaces/1/conversations/7': () =>
+        deleted ? { status: 404, body: { code: 'conversation_not_found' } } : { body: conversation(7, '') },
+      'GET /api/workspaces/1/conversations/8': { body: conversation(8, '') },
+    })
+    render(<Page streams={fakeStreams().factory} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+    await screen.findByLabelText('Message')
+    deleted = true
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/8'))
+    expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(2)
+  } finally {
+    endSession()
+  }
 })
 
 test('typing in a new conversation makes the next New a separate conversation', async () => {

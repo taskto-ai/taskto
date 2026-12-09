@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { api, type Conversation, type ConversationListItem, errorText, forAccount, ws } from '../api'
+import { ApiError, api, type Conversation, type ConversationListItem, errorText, forAccount, ws } from '../api'
 import { builderPath } from '../apps/route'
 import { usePoll } from '../boards/poll'
 import { useFormat, useT } from '../i18n'
@@ -45,7 +45,7 @@ function listPath(workspace: number, archived: boolean, shared: boolean): string
 
 type Listed = { view: string; rows: ConversationListItem[] }
 
-const scratch = new Map<string, number>()
+const scratch = new Map<string, Conversation>()
 const creatingScratch = new Map<string, Promise<Conversation>>()
 const transfers = new Map<string, { pane: string; owner: string }>()
 onSessionChange(() => {
@@ -56,7 +56,7 @@ onSessionChange(() => {
 
 function retireScratch(workspace: number, id: number) {
   for (const [key, value] of scratch) {
-    if (key.startsWith(`${workspace}:`) && value === id) scratch.delete(key)
+    if (key.startsWith(`${workspace}:`) && value.id === id) scratch.delete(key)
   }
 }
 
@@ -113,9 +113,10 @@ function Conversations({ workspace, open, streams }: Props) {
     const transferKey = `${workspace}:${openId}`
     const transfer = transfers.get(transferKey)
     if (openId === null || !transfer || transfer.pane !== paneKey) return
-    if (scratch.get(transfer.owner) === openId) {
+    const pending = scratch.get(transfer.owner)
+    if (pending?.id === openId) {
       scratch.delete(transfer.owner)
-      scratch.set(scratchKey, openId)
+      scratch.set(scratchKey, pending)
     }
     transfers.delete(transferKey)
   }, [openId, paneKey, scratchKey, workspace])
@@ -155,22 +156,30 @@ function Conversations({ workspace, open, streams }: Props) {
 
   const create = async () => {
     if (creatingRef.current) return
-    const existing = scratch.get(scratchKey)
-    if (existing !== undefined) {
-      if (openId !== existing) openConversation(link(existing))
-      return
-    }
     creatingRef.current = true
     setCreating(true)
     setError(null)
     const s = steps(mounted)
     try {
+      const existing = scratch.get(scratchKey)
+      if (existing) {
+        const current = await api<Conversation>(`${ws(workspace)}/conversations/${existing.id}`).catch((e: unknown) => {
+          if (e instanceof ApiError && [403, 404, 410].includes(e.status)) return null
+          throw e
+        })
+        if (!s.ok() || scratch.get(scratchKey) !== existing) return
+        if (current?.role === 'owner' && !current.archived_at && current.updated_at === existing.updated_at) {
+          if (openId !== existing.id) openConversation(link(existing.id))
+          return
+        }
+        retireScratch(workspace, existing.id)
+      }
       let pending = creatingScratch.get(scratchKey)
       if (!pending) {
         const same = sameSession()
         pending = api<Conversation>(`${ws(workspace)}/conversations`, { method: 'POST', body: {} }).then((c) => {
           if (same()) {
-            scratch.set(scratchKey, c.id)
+            scratch.set(scratchKey, c)
             transfers.set(`${workspace}:${c.id}`, { pane: paneKey, owner: scratchKey })
           }
           return c
