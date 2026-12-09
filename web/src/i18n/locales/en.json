@@ -880,10 +880,9 @@
     "dataSources": {
       "title": "Data this app reads",
       "intro": "This app reads these values, and always the viewer’s own. An admin has to approve exactly what is listed before it can be published, and changing any of it needs a new approval. To change what it reads, ask the agent in the conversation.",
-      "slotNamed": "Data “{slot}”",
       "reads": "Reads {what}, and can show {values}.",
       "unavailable": "Not available",
-      "waiting": "An admin can review this request in Workspace admin, under Integration approvals and Data sources. Publishing waits for their answer.",
+      "waiting": "A workspace admin can review this request in Workspace admin → App requests. Publishing waits for their answer.",
       "openQueue": "Open the approvals to decide",
       "scope": {
         "viewer": "Only each person’s own data: whoever opens the app sees their own, never anyone else’s.",
@@ -947,7 +946,6 @@
     "integrations": {
       "title": "Outside services",
       "intro": "This app asks these outside services for something. An admin has to approve exactly what is listed before it can be published, and changing any of it needs a new approval. To change what it asks, ask the agent in the conversation.",
-      "slotNamed": "Service “{slot}”",
       "status": {
         "none": "Not asked for yet",
         "requested": "Waiting for an admin",
@@ -960,15 +958,15 @@
         "rejected": "An admin turned this down. You can change the app and ask again, or ask again as it is.",
         "revoked": "An admin withdrew this approval. Ask again to get it back."
       },
-      "waiting": "An admin can review this request in Workspace admin, under Integration approvals. Publishing waits for their answer.",
+      "waiting": "A workspace admin can review this request in Workspace admin → App requests. Publishing waits for their answer.",
       "openQueue": "Open the approvals to decide",
       "request": "Ask an admin to approve",
       "requestAgain": "Ask again",
       "connectedTo": "Connected to {name}.",
-      "connectedUnusable": "Connected to {name}, which is switched off or not allowed in this space now. An admin changes that in Settings, under Integrations.",
+      "connectedUnusable": "Connected to {name}, which is switched off or not allowed in this space now. An admin changes that in Workspace admin → Integrations.",
       "liveUnusable": "The live release can’t use this service right now: an admin withdrew the approval, switched the integration off or no longer allows it in this space.",
       "publishWaits": "Publishing waits for an admin to approve what this app asks of {slots}.",
-      "publishBroken": "The integration for {slots} is switched off or isn’t allowed in this space. An admin has to change that in Settings, under Integrations, before this can be published.",
+      "publishBroken": "The integration for {slots} is switched off or isn’t allowed in this space. An admin has to change that in Workspace admin → Integrations, before this can be published.",
       "approveAndPublish": "Approve and publish…",
       "approve": {
         "title": "Approve and publish",
@@ -978,11 +976,11 @@
         "option": "{name} ({mode})",
         "none": "No integration for {kind} is connected and switched on yet.",
         "openSettings": "Open the integrations",
-        "allowSpace": "This also allows the integration in {space}, for as long as an approval needs it. An admin keeps it longer in the integration’s spaces, in Settings.",
+        "allowSpace": "This also allows the integration in {space}, for as long as an approval needs it. An admin keeps it longer in the integration’s spaces, in Workspace admin → Integrations.",
         "consent": "By continuing you approve exactly what is listed above, for this app, and publish it.",
         "confirm": "Approve and publish",
         "nothingLeft": "Everything this app asks of outside services is approved already. Close this and publish as usual.",
-        "kept": "These approvals went through and stay active: {slots}. They are not undone by this refusal; revoke them in Settings, under Integration approvals, if you don’t want them."
+        "kept": "These approvals went through and stay active: {slots}. They are not undone by this refusal; revoke them in Workspace admin → App requests, if you don’t want them."
       },
       "contract": {
         "field": "“{name}”",
@@ -1600,7 +1598,7 @@
     "integration_message_no_app": "A message arrived, but no app is connected to receive messages from this integration. Nothing was kept.",
     "integration_message_refused": "A message arrived, but the apps connected to this integration refused it. Nothing was kept.",
     "app_reply_channel_unavailable": "This app sends replies, but the integration \"{slot}\" it was approved with can’t reply right now: it isn’t a Meta integration with an access token and either a WhatsApp phone number ID or, with no WhatsApp number, an Instagram account ID, or a mailbox with an outgoing server, port, sending address and app password; it is switched off; it isn’t allowed in this space; or the app’s channel field can’t hold the channel it replies on. Ask an admin.",
-    "integration_instagram_reply_unsupported": "This Instagram message can’t be answered: this integration has no working Instagram access token (an integration with a WhatsApp number needs its own), so nothing was sent. Add one in Settings, then try again.",
+    "integration_instagram_reply_unsupported": "This Instagram message can’t be answered: this integration has no working Instagram access token (an integration with a WhatsApp number needs its own), so nothing was sent. Add one in Workspace admin → Integrations, then try again.",
     "integration_business_scoped_reply_unsupported": "This WhatsApp reply couldn’t be sent to its business-scoped recipient, so nothing was sent.",
     "integration_message_window_closed": "The reply wasn’t sent: more than 24 hours have passed since the customer’s last WhatsApp message, and WhatsApp then needs an approved template, which taskto doesn’t send. Nothing was sent.",
     "integration_message_app_full": "A message arrived, but the app already holds as many records as it can. Nothing new was kept. Make room, and the next message can be received.",
@@ -1959,7 +1957,7 @@
       "tokens": "Access tokens",
       "about": "About",
       "notifications": "Notification settings",
-      "integrationApprovals": "Integration approvals",
+      "integrationApprovals": "App requests",
       "integrationEvents": "Integration events",
       "voice": "Voice",
       "connections": "Connections",
@@ -3402,7 +3400,7 @@
       }
     },
     "approvals": {
-      "title": "Integration approvals",
+      "title": "App requests",
       "intro": "Apps ask here to use an outside service, such as taking payments. You see what an app asks in plain words, who asked and where, and never the app or its records. Approving connects the app to one of the workspace’s integrations.",
       "filter": "Show requests that are",
       "filters": {
@@ -3418,18 +3416,24 @@
         "revoked": "Nothing was revoked."
       },
       "list": "Requests",
-      "detail": "{slot} · {space} · asked by {who}, {when}",
+      "detail": "{kind} · {space} · asked by {who}, {when}",
       "unknownPerson": "someone who has left",
       "review": "Review",
       "view": "View",
       "reviewNamed": "Review the request of {app}",
       "older": "Show older requests",
       "dialogTitle": "Request of {app}",
-      "dialogDetail": "Service {slot} in {space}. Asked by {who}, {when}.",
+      "dialogDetail": "{kind} in {space}. Asked by {who}, {when}.",
+      "numberedKind": "{kind} ({number} of {total})",
+      "rejectQuestion": "Turn down the request of {app}?",
+      "rejectBody": "The app cannot use this request unless an admin approves a later request.",
+      "exactDetails": "Details of the exact contract",
+      "contractScope": "Approval covers this exact request. A changed contract needs approval again.",
+      "chooseHint": "Choose an integration to approve this request.",
       "reject": "Turn down",
       "approve": "Approve",
       "revoke": "Revoke approval",
-      "approved": "Approved {app}. It can be published now.",
+      "approved": "Approved the request of {app}. Other publishing checks may still apply.",
       "rejected": "Turned down the request of {app}.",
       "revoked": "Revoked the approval of {app}.",
       "isLive": "This is what the live version asks.",
@@ -3449,8 +3453,7 @@
       },
       "dataSources": {
         "intro": "Apps ask here to read data such as a person’s storage use. You see what an app reads in plain words, who asked and where, and never the app or its records. Whoever opens the app only ever sees their own values.",
-        "dialogDetail": "Data {slot} in {space}. Asked by {who}, {when}.",
-        "hash": "Approves exactly this contract: {hash}",
+        "dialogDetail": "{kind} in {space}. Asked by {who}, {when}.",
         "revokeBody": "The app stops showing these values at once. It can’t be published, or rolled back to, with this contract until it is approved again."
       }
     },
