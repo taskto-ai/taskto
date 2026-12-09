@@ -252,6 +252,9 @@ function HeldPage({
       setTitle: (title) => {
         if (title !== null) setTitle(tab.id, tab.path, title)
       },
+      setTabTitle: (title) => {
+        if (title !== null) setTitle(tab.id, tab.path, title)
+      },
       pane: groupId,
     }),
     [tab.id, tab.path, focused, change, setTitle, groupId],

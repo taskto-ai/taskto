@@ -172,6 +172,11 @@ export function ConversationHead({
             )}
           </Heading>
         )}
+        {conversation && !reader && !editing && (
+          <Button variant="ghost" size="sm" onClick={startEditing}>
+            {t('conversations.rename')}
+          </Button>
+        )}
         {!editing && (modelName || conversation?.origin) && (
           <span className="ui-chat-chips">
             {modelName && <Badge className="ui-chat-chip">{modelName}</Badge>}

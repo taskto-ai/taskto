@@ -1210,3 +1210,54 @@ test('a failed model read back does not replace a model chosen while it was in f
   expect(select.value).toBe(modelKey('script', 'script-2'))
   expect(read).toBe(2)
 })
+
+test('private excerpts label owner rows and desk tabs, while a viewer and a named conversation keep their titles', async () => {
+  window.history.replaceState(null, '', '/w/1/conversations/7')
+  const mine = { ...conversation(7, ''), excerpt: 'Plan a quiet launch' }
+  const named = { ...conversation(8, 'Release'), excerpt: 'must not replace name' }
+  const viewer = { ...conversation(9, ''), role: 'viewer', excerpt: 'must not be shown', owner: { id: 2, name: 'Bea' } }
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [mine, named, viewer] } },
+    'GET /api/workspaces/1/conversations/7': { body: mine },
+  })
+  const tabTitles: (string | null)[] = []
+  const safeTitles: (string | null)[] = []
+  const at: Place = {
+    id: 'a',
+    path: '/w/1/conversations/7',
+    navigate: vi.fn(),
+    setTitle: (v) => safeTitles.push(v),
+    setTabTitle: (v) => tabTitles.push(v),
+  }
+  render(
+    <PlaceContext.Provider value={at}>
+      <Page streams={fakeStreams().factory} />
+    </PlaceContext.Provider>,
+  )
+  await screen.findByRole('link', { name: 'Plan a quiet launch' })
+  expect(screen.getByRole('link', { name: 'Release' })).toBeTruthy()
+  expect(screen.queryByText('must not be shown')).toBeNull()
+  expect(screen.queryByText('must not replace name')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Rename Plan a quiet launch' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Rename must not be shown/ })).toBeNull()
+  await waitFor(() => expect(tabTitles.at(-1)).toBe('Plan a quiet launch'))
+  expect(safeTitles).not.toContain('Plan a quiet launch')
+  expect(document.title).not.toContain('Plan a quiet launch')
+})
+
+test('the row Rename saves an explicit title', async () => {
+  let current = { ...conversation(7, ''), excerpt: 'First question' }
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': () => ({ body: { conversations: [current] } }),
+    'PATCH /api/workspaces/1/conversations/7': () => {
+      current = { ...current, title: 'A name' }
+      return { body: current }
+    },
+  })
+  render(<Page streams={fakeStreams().factory} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Rename First question' }))
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A name' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByRole('link', { name: 'A name' })
+  expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ title: 'A name' }])
+})

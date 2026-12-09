@@ -861,6 +861,7 @@ export type ConversationListItem = {
   running: boolean
   pending_questions: number
   model: ConversationsModelRef | null
+  excerpt?: string
   state_unknown: boolean
 }
 

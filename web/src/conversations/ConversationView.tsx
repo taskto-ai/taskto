@@ -50,6 +50,7 @@ export function ConversationView({
   id,
   backHref,
   onChanged,
+  refresh = 0,
   streams,
   buildHref,
   embedApps = true,
@@ -61,6 +62,7 @@ export function ConversationView({
   id: number
   backHref: string
   onChanged: () => void
+  refresh?: number
   streams?: EventSourceFactory
   buildHref?: string
   embedApps?: boolean
@@ -85,6 +87,10 @@ export function ConversationView({
       },
     )
   }, [base])
+  const reloadAfterRename = useEffectEvent(() => meta.reload())
+  useEffect(() => {
+    if (refresh > 0) reloadAfterRename()
+  }, [refresh])
   const shownTitle = meta.data?.id === id ? conversationTitle(meta.data) : null
   const reportTitle = useEffectEvent((title: string) => onTitle?.(id, title))
   useEffect(() => {

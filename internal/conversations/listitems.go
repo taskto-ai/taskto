@@ -2,6 +2,8 @@ package conversations
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -17,6 +19,7 @@ type ConversationListItem struct {
 	Running          bool      `json:"running"`
 	PendingQuestions int       `json:"pending_questions"`
 	Model            *modelRef `json:"model"`
+	Excerpt          string    `json:"excerpt,omitempty"`
 	StateUnknown     bool      `json:"state_unknown"`
 }
 
@@ -30,14 +33,16 @@ func plainItems(list []Conversation) []ConversationListItem {
 
 func (s *Service) listItems(ctx context.Context, workspace, user int64, list []Conversation, archived, shared bool) ([]ConversationListItem, error) {
 	items := plainItems(list)
-	if archived || s.agent == nil || len(items) == 0 {
+	if s.agent == nil || len(items) == 0 {
 		return items, nil
 	}
 	window := items[:min(len(items), listLiveRows)]
-	for i := range window {
-		window[i].StateUnknown = true
+	if !archived {
+		for i := range window {
+			window[i].StateUnknown = true
+		}
 	}
-	s.fillAll(ctx, user, window)
+	s.fillAll(ctx, user, items, archived)
 	fresh, err := s.list(ctx, workspace, user, archived, shared)
 	if err != nil {
 		return nil, err
@@ -55,6 +60,9 @@ func stillReachable(items []ConversationListItem, fresh []Conversation) []Conver
 		item, ok := byID[c.ID]
 		if ok && item.Owner.ID == c.Owner.ID && item.agentID == c.agentID && item.Role == c.Role {
 			item.Conversation = c
+			if c.Role != RoleOwner || strings.TrimSpace(c.Title) != "" {
+				item.Excerpt = ""
+			}
 			out = append(out, item)
 			continue
 		}
@@ -63,13 +71,42 @@ func stillReachable(items []ConversationListItem, fresh []Conversation) []Conver
 	return out
 }
 
-func (s *Service) fillAll(ctx context.Context, user int64, items []ConversationListItem) {
+func (s *Service) fillAll(ctx context.Context, user int64, items []ConversationListItem, archived bool) {
 	ctx, cancel := context.WithTimeout(ctx, s.listWait)
 	defer cancel()
 	rt, err := s.agent(ctx)
 	if err != nil {
 		return
 	}
+	if source, ok := rt.(interface {
+		FirstInputs(context.Context, []int64) (map[string]string, error)
+	}); ok {
+		for start := 0; start < len(items) && ctx.Err() == nil; start += listLiveRows {
+			end := min(start+listLiveRows, len(items))
+			var ids []int64
+			for _, item := range items[start:end] {
+				if item.Role == RoleOwner && strings.TrimSpace(item.Title) == "" {
+					ids = append(ids, item.agentID)
+				}
+			}
+			if len(ids) == 0 {
+				continue
+			}
+			excerpts, err := source.FirstInputs(ctx, ids)
+			if err != nil {
+				break
+			}
+			for i := start; i < end; i++ {
+				if items[i].Role == RoleOwner && strings.TrimSpace(items[i].Title) == "" {
+					items[i].Excerpt = excerpts[strconv.FormatInt(items[i].agentID, 10)]
+				}
+			}
+		}
+	}
+	if archived {
+		return
+	}
+	items = items[:min(len(items), listLiveRows)]
 	slots := make(chan struct{}, listLiveWorkers)
 	var wg sync.WaitGroup
 	for i := range items {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -346,4 +347,49 @@ func TestAListWhoseSecondReadFailsIsAnErrorAndNotTheFirstRows(t *testing.T) {
 		})
 	}
 	owner.expect(http.StatusInternalServerError, http.MethodGet, path(ws, ""), nil)
+}
+
+type excerptRuntime struct {
+	Runtime
+	calls [][]int64
+}
+
+func (r *excerptRuntime) FirstInputs(_ context.Context, ids []int64) (map[string]string, error) {
+	r.calls = append(r.calls, ids)
+	out := make(map[string]string)
+	for _, id := range ids {
+		out[fmt.Sprint(id)] = "a private first message"
+	}
+	return out, nil
+}
+
+func TestExcerptsStayInTheOwnersUntitledList(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	viewer := e.invite(owner, ws, "viewer@example.com")
+	c := owner.create(ws, nil)
+	owner.expect(http.StatusOK, http.MethodPut, path(ws, fmt.Sprintf("/%d/members/%d", c.ID, viewer.id)), map[string]any{"role": "viewer"})
+	rt := &excerptRuntime{Runtime: e.rt}
+	e.svc.agent = func(context.Context) (Runtime, error) { return rt, nil }
+	if got := itemsOf(t, owner, ws, "")[c.ID]; got.Excerpt != "a private first message" || got.Title != "" {
+		t.Fatalf("owner row = %+v", got)
+	}
+	if len(rt.calls) != 1 || len(rt.calls[0]) != 1 || rt.calls[0][0] != e.agentID(c.ID) {
+		t.Fatalf("batch calls = %v", rt.calls)
+	}
+	for _, url := range []string{path(ws, "?shared=true"), path(ws, fmt.Sprintf("/%d", c.ID))} {
+		body := viewer.expect(http.StatusOK, http.MethodGet, url, nil).Body.String()
+		if strings.Contains(body, "excerpt") || strings.Contains(body, "a private first message") {
+			t.Fatalf("viewer reply leaked excerpt: %s", body)
+		}
+	}
+	owner.expect(http.StatusOK, http.MethodPatch, path(ws, fmt.Sprintf("/%d", c.ID)), map[string]any{"title": "Named"})
+	for _, item := range []ConversationListItem{itemsOf(t, owner, ws, "")[c.ID], itemsOf(t, viewer, ws, "?shared=true")[c.ID]} {
+		if item.Title != "Named" || item.Excerpt != "" {
+			t.Fatalf("renamed row = %+v", item)
+		}
+	}
+	if len(rt.calls) != 1 {
+		t.Fatalf("requested excerpt for viewer or named row: %v", rt.calls)
+	}
 }

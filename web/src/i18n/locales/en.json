@@ -4345,6 +4345,7 @@
     "agentWorkingLive": "The agent is working…",
     "loadEarlier": "Load earlier messages",
     "start": "Say something to start.",
+    "renameNamed": "Rename {name}",
     "titleField": "Title",
     "save": "Save",
     "rename": "Rename",

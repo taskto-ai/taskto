@@ -37,6 +37,10 @@
     border-radius: var(--radius-md);
   }
 
+  .ui-chat-rows .ui-row-main {
+    flex-basis: 5rem;
+  }
+
   .ui-chat-rows .ui-row-title {
     font: var(--type-ui);
     overflow: hidden;
