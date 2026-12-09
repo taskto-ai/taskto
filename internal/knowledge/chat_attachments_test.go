@@ -118,7 +118,7 @@ func TestOnlyTheOwnersExistingFileInTheirPrivateSpaceCountsAsTheirs(t *testing.T
 	expect(t, w.owner.do(http.MethodPut, spacePath(w.team, chatFile), rawBody("bytes")), http.StatusCreated)
 	name := "attachments/2026-12-06/report.pdf"
 	own := func(u *user, ws int64, space access.Space, name string) bool {
-		return w.e.store.IsOwnPrivateFile(ctx, w.e.spaces, ws, u.id, space.ID, name)
+		return w.e.store.OwnPrivateFileVersion(ctx, w.e.spaces, ws, u.id, space.ID, name) != ""
 	}
 
 	if !own(w.owner, w.ws, w.ownerPrivate, name) {

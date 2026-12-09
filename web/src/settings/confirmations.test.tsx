@@ -162,7 +162,7 @@ const CASES: Case[] = [
     body: undefined,
   },
   {
-    name: "clearing a member's two-factor login",
+    name: "clearing a member's two-factor sign-in",
     workspace: admin,
     tab: 'members',
     routes: membersTab,
@@ -334,12 +334,12 @@ const CASES: Case[] = [
     body: undefined,
   },
   {
-    name: 'turning off your two-factor login',
+    name: 'turning off your two-factor sign-in',
     workspace: member,
     tab: 'password',
     routes: { 'GET /api/me/two-factor': { body: { enabled: true, recovery_codes_left: 3 } } },
     ask: async () => {
-      await screen.findByText('Two-factor login is on.')
+      await screen.findByText('Two-factor sign-in is on.')
       fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'fake-password-123' } })
       fireEvent.change(screen.getByLabelText('Code from your app, or a recovery code'), {
         target: { value: '654321' },

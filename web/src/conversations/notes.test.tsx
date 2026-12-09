@@ -42,7 +42,7 @@ test('the toggle posts a note to /notes and a message to /messages', async () =>
 
   fireEvent.click(screen.getByRole('button', { name: 'Note' }))
   expect(box().placeholder).toBe('Add a note for the record')
-  expect(screen.getByText('A note stays in this conversation but the agent never sees it.')).toBeTruthy()
+  expect(screen.getByText('A note is for people who can see this conversation; the agent never sees it.')).toBeTruthy()
   fireEvent.change(box(), { target: { value: 'checked with finance' } })
   fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
   await waitFor(() => expect(box().value).toBe(''))

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { api, type Conversation, type Effort, errorText, type ModelRef } from '../api'
 import { useT } from '../i18n'
 import { useChanged } from '../memo'
@@ -27,6 +27,7 @@ export function EffortChip({
   onChanged: () => void
 }) {
   const t = useT()
+  const helpId = useId()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmed, setConfirmed] = useState<{ value: Effort | null; at: number } | null>(null)
@@ -95,8 +96,16 @@ export function EffortChip({
           {name(current)}
         </MenuButton>
         <MenuList>
+          <p id={helpId} className="ui-chat-model-help">
+            {t('conversations.effort.note')}
+          </p>
           {[null, ...EFFORTS].map((effort) => (
-            <MenuItem key={effort ?? 'default'} checked={effort === current} onSelect={() => set(effort)}>
+            <MenuItem
+              key={effort ?? 'default'}
+              describedBy={helpId}
+              checked={effort === current}
+              onSelect={() => set(effort)}
+            >
               {option(effort)}
             </MenuItem>
           ))}
