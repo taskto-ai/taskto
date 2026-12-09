@@ -6,6 +6,7 @@ import { sameSession } from '../session'
 import { Loading } from '../shell/SectionPage'
 import { toast } from '../ui/Toast'
 import { readState, writeState } from '../uiState'
+import { DeskHint } from './DeskHint'
 import { DeskSwitcher } from './DeskSwitcher'
 import {
   activate,
@@ -286,6 +287,7 @@ function DeskView({
     <div className="desk-root">
       <div className="desk-bar">
         <DeskSwitcher {...switcher} />
+        <DeskHint user={me.user.id} />
       </div>
       {board}
       <DeskPages

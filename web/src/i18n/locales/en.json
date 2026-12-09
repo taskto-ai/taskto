@@ -3692,6 +3692,9 @@
     }
   },
   "desk": {
+    "description": "Desks are saved arrangements of tabs and panes. Your layout follows you across devices.",
+    "hint": "Keep pages open in tabs or split them into panes. Shift-click a link to open it beside the current page.",
+    "dismissHint": "Dismiss desk tip",
     "tabs": "Tabs",
     "tabsButton_one": "Tabs, {count} open",
     "tabsButton_other": "Tabs, {count} open",
@@ -3705,7 +3708,7 @@
     "saveFailed": "Your desk layout could not be saved.",
     "loadFailed": "Your saved desk could not be loaded.",
     "unavailable": "That desk isn’t available, so the main desk is open.",
-    "main": "Main desk",
+    "main": "Your main desk",
     "switch": "Desk",
     "list": "Your desks",
     "new": "New empty desk",

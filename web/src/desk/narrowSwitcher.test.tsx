@@ -108,7 +108,7 @@ afterEach(() => {
 test('the Tabs drawer begins with the desk switcher, which names the open desk', async () => {
   await mount()
   fireEvent.click(tabsButton())
-  expect(deskButton().textContent).toContain('Main desk')
+  expect(deskButton().textContent).toContain('Your main desk')
   const body = drawer().querySelector('.ui-drawer-body') as HTMLElement
   expect(body.firstElementChild?.contains(deskButton())).toBe(true)
 })
@@ -117,7 +117,7 @@ test('the drawer’s desk menu lists every desk with the open one checked', asyn
   await mount()
   openMenu()
   const items = screen.getAllByRole('menuitemradio')
-  expect(items.map((i) => i.textContent)).toEqual(['Main desk', 'Acme'])
+  expect(items.map((i) => i.textContent)).toEqual(['Your main desk', 'Acme'])
   expect(items.map((i) => i.getAttribute('aria-checked'))).toEqual(['true', 'false'])
 })
 

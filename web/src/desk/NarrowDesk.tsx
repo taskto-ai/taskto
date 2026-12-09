@@ -12,6 +12,7 @@ import { Drawer } from '../ui/Drawer'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Row, Rows } from '../ui/Rows'
+import { DeskHint } from './DeskHint'
 import { DeskDialogs, DeskMenu, type SwitcherArgs, useDeskSwitcher } from './DeskSwitcher'
 import { activate, closeTab, groupsOf, type Layout, setSide, tabCount } from './layout'
 import { type ChangeFn, type Titles, tabTitle } from './Pane'
@@ -137,6 +138,7 @@ export function NarrowDesk({
       <Drawer modal open={open} onClose={() => setOpen(false)} title={t('desk.tabs')}>
         <div className="desk-narrow-switcher">
           <DeskMenu switcher={desks} />
+          <DeskHint user={me.user.id} />
         </div>
         <div ref={list} className="desk-narrow-list">
           {groups.map((g, i) => (

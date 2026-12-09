@@ -3720,6 +3720,9 @@
     }
   },
   "desk": {
+    "description": "Mesas guardam suas abas e painéis. Sua organização acompanha você em outros dispositivos.",
+    "hint": "Mantenha páginas abertas em abas ou divida a tela em painéis. Use Shift e clique em um link para abri-lo ao lado.",
+    "dismissHint": "Dispensar dica sobre mesas",
     "tabs": "Abas",
     "tabsButton_one": "Abas, {count} aberta",
     "tabsButton_many": "Abas, {count} abertas",
@@ -3734,7 +3737,7 @@
     "saveFailed": "Não foi possível salvar o layout da sua mesa.",
     "loadFailed": "Não foi possível carregar a sua mesa salva.",
     "unavailable": "Essa mesa não está disponível, então a mesa principal foi aberta.",
-    "main": "Mesa principal",
+    "main": "Sua mesa principal",
     "switch": "Mesa",
     "list": "Suas mesas",
     "new": "Nova mesa vazia",

@@ -110,10 +110,10 @@ afterEach(() => {
 
 test('the switcher names the open desk and lists every desk with the open one checked', async () => {
   await mount('/w/1/boards')
-  expect(switcher().textContent).toContain('Main desk')
+  expect(switcher().textContent).toContain('Your main desk')
   fireEvent.click(switcher())
   const items = screen.getAllByRole('menuitemradio')
-  expect(items.map((i) => i.textContent)).toEqual(['Main desk', 'Acme', 'Launch'])
+  expect(items.map((i) => i.textContent)).toEqual(['Your main desk', 'Acme', 'Launch'])
   expect(items.map((i) => i.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false'])
   expect(screen.getByRole('menuitem', { name: 'Rename this desk' }).getAttribute('aria-disabled')).toBe('true')
   expect(screen.getByRole('menuitem', { name: 'Delete this desk' }).getAttribute('aria-disabled')).toBe('true')
@@ -144,8 +144,8 @@ test('switching after the guards agree opens the other desk at its focused tab a
 test('the main desk is the one opened when nothing is remembered, and picking it clears the choice', async () => {
   await mount('/w/1/apps', {}, '7')
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Main desk', 'menuitemradio')
-  await waitFor(() => expect(switcher().textContent).toContain('Main desk'))
+  pick('Your main desk', 'menuitemradio')
+  await waitFor(() => expect(switcher().textContent).toContain('Your main desk'))
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/boards'))
 })
@@ -156,7 +156,7 @@ test('a remembered desk that no longer exists falls back to the main desk and fo
     { 'GET /api/workspaces/1/desks/7': { status: 404, body: { code: 'not_found' } } },
     '7',
   )
-  await waitFor(() => expect(switcher().textContent).toContain('Main desk'))
+  await waitFor(() => expect(switcher().textContent).toContain('Your main desk'))
   expect(named(calls, 'GET', '/api/workspaces/1/desks/main')).toHaveLength(1)
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
   expect(pages()).toEqual(['boards'])
@@ -184,7 +184,7 @@ test('a desk link to a desk that is not the person’s opens the main desk', asy
   const calls = await mount('/w/1/boards?desk=99', {
     'GET /api/workspaces/1/desks/99': { status: 404, body: { code: 'not_found' } },
   })
-  await waitFor(() => expect(switcher().textContent).toContain('Main desk'))
+  await waitFor(() => expect(switcher().textContent).toContain('Your main desk'))
   expect(await screen.findByText('That desk isn’t available, so the main desk is open.')).toBeTruthy()
   expect(named(calls, 'GET', '/api/workspaces/1/desks/99')).toHaveLength(1)
   expect(window.location.search).toBe('')
@@ -237,7 +237,7 @@ test('a refused name is said in the dialog and the dialog stays for another try'
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
   expect(await within(dialog).findByText('You already have a desk with that name.')).toBeTruthy()
   expect(screen.getByRole('dialog')).toBeTruthy()
-  expect(switcher().textContent).toContain('Main desk')
+  expect(switcher().textContent).toContain('Your main desk')
   expect(named(calls, 'POST', '/api/workspaces/1/desks')).toHaveLength(1)
 })
 
@@ -317,7 +317,7 @@ test('deleting the open desk asks first, deletes it and falls back to the main d
   expect(within(dialog).getByText('Delete the desk “Acme”?')).toBeTruthy()
   expect(named(calls, 'DELETE', '/api/workspaces/1/desks/7')).toHaveLength(0)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Delete this desk' }))
-  await waitFor(() => expect(switcher().textContent).toContain('Main desk'))
+  await waitFor(() => expect(switcher().textContent).toContain('Your main desk'))
   expect(named(calls, 'DELETE', '/api/workspaces/1/desks/7')).toHaveLength(1)
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/boards'))
@@ -482,7 +482,7 @@ test('an open desk that another browser deleted asks the pages before the main d
   const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[1][0] as () => void
   vi.useRealTimers()
   await act(async () => go())
-  await waitFor(() => expect(switcher().textContent).toContain('Main desk'))
+  await waitFor(() => expect(switcher().textContent).toContain('Your main desk'))
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
 })
 
@@ -573,7 +573,7 @@ test('a delete whose reply lands after the page got a draft asks the pages again
   expect(localStorage.getItem('taskto:desk:1:1')).toBe('7')
   const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[1][0] as () => void
   await act(async () => go())
-  await waitFor(() => expect(switcher().textContent).toContain('Main desk'))
+  await waitFor(() => expect(switcher().textContent).toContain('Your main desk'))
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
 })
 
@@ -593,7 +593,7 @@ test.each([
   await waitFor(() => expect(guards.ask).toHaveBeenCalledTimes(1))
   await act(async () => {})
   expect(named(calls, 'POST', '/api/workspaces/1/desks')).toHaveLength(0)
-  expect(switcher().textContent).toContain('Main desk')
+  expect(switcher().textContent).toContain('Your main desk')
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(within(dialog).getByRole('button', { name: 'Create' }).hasAttribute('disabled')).toBe(false)
   const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[0][0] as () => void
@@ -634,7 +634,7 @@ test.each(['New empty desk', 'Save this layout as a new desk'])(
     const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[0][0] as () => void
     await act(async () => go())
     expect(named(calls, 'POST', '/api/workspaces/1/desks')).toHaveLength(0)
-    expect(switcher().textContent).toContain('Main desk')
+    expect(switcher().textContent).toContain('Your main desk')
   },
 )
 
@@ -1017,7 +1017,7 @@ test('a desk list asked for before this browser renamed the desk does not undo t
   opens[1]()
   await act(async () => {})
   fireEvent.click(switcher())
-  expect(screen.getAllByRole('menuitemradio').map((i) => i.textContent)).toEqual(['Main desk', 'Acme Inc', 'Launch'])
+  expect(screen.getAllByRole('menuitemradio').map((i) => i.textContent)).toEqual(['Your main desk', 'Acme Inc', 'Launch'])
 })
 
 test('a layout save whose reply arrives after another session began is dropped: nothing is sent again, asked or said, and its version is not kept', async () => {
