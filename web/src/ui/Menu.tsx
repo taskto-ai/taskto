@@ -154,7 +154,7 @@ export function MenuButton({
   )
 }
 
-const ITEM = '[role="menuitem"], [role="menuitemradio"]'
+const ITEM = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'
 
 export function MenuList({ children, label }: { children: ReactNode; label?: string }) {
   const menu = useMenu('MenuList')
@@ -305,9 +305,11 @@ export interface MenuItemProps {
   tone?: 'danger'
   disabled?: boolean
   checked?: boolean
+  checkbox?: boolean
+  describedBy?: string
 }
 
-export function MenuItem({ children, onSelect, icon, tone, disabled, checked }: MenuItemProps) {
+export function MenuItem({ children, onSelect, icon, tone, disabled, checked, checkbox, describedBy }: MenuItemProps) {
   const menu = useMenu('MenuItem')
   const common = {
     type: 'button' as const,
@@ -315,6 +317,7 @@ export function MenuItem({ children, onSelect, icon, tone, disabled, checked }: 
     className: 'ui-menu-item',
     'data-tone': tone,
     'aria-disabled': disabled || undefined,
+    'aria-describedby': describedBy,
     onClick: () => {
       if (disabled) return
       menu.closeMenu(true)
@@ -331,6 +334,14 @@ export function MenuItem({ children, onSelect, icon, tone, disabled, checked }: 
     return (
       <button role="menuitem" {...common}>
         {content}
+      </button>
+    )
+  }
+  if (checkbox) {
+    return (
+      <button role="menuitemcheckbox" aria-checked={checked} {...common}>
+        {content}
+        <Icon name="check" size={16} className="ui-menu-item-check" />
       </button>
     )
   }

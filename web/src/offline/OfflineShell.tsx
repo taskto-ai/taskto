@@ -18,7 +18,6 @@ import { OutboxList, SyncNotice } from './OutboxList'
 import type { Runtime } from './runtime'
 import { type Download, kindOf, type OutboxItem, type Scope, scopeKey } from './store'
 import { type OfflineTransport, offlineTransport } from './transport'
-import { WriterNotice } from './WriterNotice'
 import './OfflineShell.css'
 
 export function OfflineShell({
@@ -99,7 +98,6 @@ export function OfflineShell({
           </Notice>
         )}
         {problem === 'unavailable' && <Notice tone="neutral">{t('offline.unavailable')}</Notice>}
-        {runtime && <WriterNotice runtime={runtime} />}
         {runtime && !download && (
           <>
             {data.loaded && data.downloads.length === 0 && (

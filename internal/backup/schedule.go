@@ -213,6 +213,7 @@ func (s *Scheduler) publish(next, now time.Time) {
 	st := s.read()
 	s.settings(&st)
 	st.NextAttempt = next
+	st.ReportedAt = now
 	st.DueBy = s.Schedule.dueBy(st, now)
 	if err := writeStatus(s.DataDir, st); err != nil {
 		s.log().Warn("backup: write the status", "err", err)
@@ -247,6 +248,8 @@ func (s *Scheduler) Attempt(ctx context.Context) (Status, error) {
 	st := s.read()
 	s.settings(&st)
 	st.LastAttempt = start
+	st.ReportedAt = start
+	st.AttemptDeadline = start.Add(s.Schedule.CheckTimeout + s.Schedule.Timeout)
 	if st.DueBy.IsZero() {
 		st.DueBy = s.Schedule.dueBy(st, start)
 	}
@@ -257,6 +260,7 @@ func (s *Scheduler) Attempt(ctx context.Context) (Status, error) {
 
 	id, err := s.run(ctx)
 	end := s.clock()
+	st.ReportedAt = end
 	if err == nil {
 		st.LastSuccess, st.LastSnapshot = end, id
 		st.Night, st.Failures = time.Time{}, 0

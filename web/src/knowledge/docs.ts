@@ -69,12 +69,12 @@ export const isVideo = (path: string) => /\.(mp4|m4v|mov|webm|ogv)$/i.test(path)
 export const isImage = (path: string) => /\.(png|jpe?g|gif|webp|avif)$/i.test(path)
 export const isAudio = (path: string) => /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|weba)$/i.test(path)
 
-async function listDocs(base: string): Promise<Doc[]> {
+async function listDocs(base: string, collection: 'wiki' | 'personal'): Promise<Doc[]> {
   const docs: Doc[] = []
   let after = ''
   do {
     const page = await api<{ docs: Doc[]; next?: string }>(
-      `${base}/docs?limit=1000${after ? `&after=${encodeURIComponent(after)}` : ''}`,
+      `${base}/docs?limit=1000${collection === 'personal' ? '&collection=personal' : ''}${after ? `&after=${encodeURIComponent(after)}` : ''}`,
     )
     docs.push(...page.docs)
     after = page.next ?? ''
@@ -108,7 +108,10 @@ export function useLatest<T>(value: T) {
 
 export { useMounted } from '../mounted'
 
-export const useDocs = (base: string | null) =>
-  useLoad(() => (base ? listDocs(base) : Promise.resolve(undefined)), [base])
+export const useDocs = (base: string | null, collection: 'wiki' | 'personal' = 'wiki') =>
+  useLoad(() => (base ? listDocs(base, collection) : Promise.resolve(undefined)), [base, collection])
 
-export const useDoc = (url: string) => useLoad(() => api<Doc>(url), [url])
+export const useDoc = (url: string, path: string) => {
+  const read = isMarkdown(path) ? url : `${url}${url.includes('?') ? '&' : '?'}metadata=true`
+  return useLoad(() => api<Doc>(read), [read])
+}
