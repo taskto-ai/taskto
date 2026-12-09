@@ -6661,6 +6661,15 @@ A value saved on the screen is applied at the start only for a setting that is e
 nothing pins; a row for any other setting does nothing. [`PATCH`](#patch-apiworkspacesworkspaceserver-settings)
 below saves one.
 
+### `POST /api/workspaces/{workspace}/server-settings/model-retry`
+
+An operator with a browser session can retry the currently configured failed local speech model.
+Send `{"setting":"dictation_local","model":"parakeet-v3"}` (or `speech_local` and its current
+model). The route checks the setting and failed state again while serializing against settings saves,
+then starts the existing downloader and returns the settings list. A different selection or state is
+`409 server_setting_changed`; it never changes the setting. It uses the same operator access and
+same-origin guard as the server settings routes.
+
 ### `PATCH /api/workspaces/{workspace}/server-settings`
 
 Saves or clears values of the server's settings. The same access as the `GET`: the server's
