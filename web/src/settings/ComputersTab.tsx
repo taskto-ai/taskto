@@ -124,11 +124,12 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
     if (!pairingUntil) return
     const mine = sameLogin()
     const timer = window.setInterval(() => {
-      if (!mine() || Date.now() >= pairingUntil) {
+      if (!mine()) {
         setPairingUntil(0)
         return
       }
       nodes.reload()
+      if (Date.now() >= pairingUntil) setPairingUntil(0)
     }, 5000)
     return () => window.clearInterval(timer)
   }, [pairingUntil, nodes.reload])
@@ -356,6 +357,30 @@ function FormDialog({
   )
 }
 
+const BUILD_GUIDE = 'https://github.com/taskto-ai/taskto#development'
+const NODE_REQUIREMENTS =
+  'https://github.com/taskto-ai/taskto/blob/main/docs/paired-computers.md#install-and-uninstall-linux-systemd'
+
+function SetupGuide() {
+  const t = useT()
+  return (
+    <p className="settings-muted">
+      {t.rich('settings.computers.installGuide', {
+        build: (
+          <a key="build" href={BUILD_GUIDE} target="_blank" rel="noreferrer">
+            {t('settings.computers.installGuideLink')}
+          </a>
+        ),
+        requirements: (
+          <a key="requirements" href={NODE_REQUIREMENTS} target="_blank" rel="noreferrer">
+            {t('settings.computers.requirementsLink')}
+          </a>
+        ),
+      })}
+    </p>
+  )
+}
+
 function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: number) => void }) {
   const t = useT()
   const f = useFormat()
@@ -390,15 +415,7 @@ function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: 
             <code>{made.code}</code>
             <CopyButton text={made.code} name={t('settings.computers.codeName')} />
           </div>
-          <p className="settings-muted">
-            {t.rich('settings.computers.installGuide', {
-              guide: (
-                <a key="guide" href="https://github.com/taskto-ai/taskto#development" target="_blank" rel="noreferrer">
-                  {t('settings.computers.installGuideLink')}
-                </a>
-              ),
-            })}
-          </p>
+          <SetupGuide />
           <p className="settings-muted">{t('settings.computers.commands')}</p>
           <pre className="computers-commands">
             <code>{`sudo taskto node install\n${pair}`}</code>
@@ -431,6 +448,7 @@ function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: 
       }}
     >
       {expired && <Notice tone="warning">{t('settings.computers.expired')}</Notice>}
+      <SetupGuide />
       <p className="settings-text">{t('settings.computers.askAgain')}</p>
       {reauth.fields}
     </FormDialog>
