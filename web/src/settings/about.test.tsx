@@ -21,6 +21,7 @@ const member: Workspace = { id: 1, name: 'Home', role: 'member' }
 
 afterEach(() => {
   cleanup()
+  setPreferences({ user: null })
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -73,20 +74,26 @@ test('a missed night is an alert; a later success hides an old error; a running 
   fakeFetch({
     ...noUpdater,
     'GET /api/workspaces/1/backup': {
-      body: failing({ health: 'ok', last_success: ago(0.5), last_attempt: ago(0.1), last_error_at: ago(2) }),
+      body: failing({
+        health: 'ok',
+        last_success: ago(0.5),
+        last_attempt: ago(0.1),
+        attempt_deadline: ago(-1),
+        last_error_at: ago(2),
+      }),
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   await screen.findByText('Backups are on time.')
   expect(screen.queryByText(/connection refused/)).toBeNull()
-  expect(screen.getByText(/A backup has been running since/)).toBeTruthy()
+  expect(screen.getByText(/A result has not been reported yet/)).toBeTruthy()
 })
 
 test('a server without scheduled backups says so, in the admin language', async () => {
   fakeFetch({ ...noUpdater, ...noBackups })
   await act(() => setPreferences({ user: 'pt-BR' }))
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/Nenhum backup agendado rodou neste servidor/)).toBeTruthy()
+  expect(await screen.findByText(/Nenhum backup agendado foi informado/)).toBeTruthy()
   expect(screen.queryByText('Último backup bem-sucedido')).toBeNull()
   await act(() => setPreferences({ user: null }))
 })
@@ -120,6 +127,7 @@ const updates = (
   status: {
     version: 1,
     checked: ago(2),
+    looked: ago(2),
     channel: 'release',
     recorded_version: 'v0.3.0',
     last_run: {
@@ -535,14 +543,14 @@ test('on the main channel a waiting commit is shown short, with what changed sin
 test('with nothing newer it says up to date, and an updater that never looked says nothing of it', async () => {
   fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': { body: updates({}, { looked: ago(1) }) } })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText('Up to date: nothing newer on this channel.')).toBeTruthy()
+  expect(await screen.findByText(/No update found at the last check,/)).toBeTruthy()
   expect(screen.queryByText(/^Update available/)).toBeNull()
   cleanup()
 
-  fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': { body: updates() } })
+  fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': { body: updates({}, { looked: undefined }) } })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  await screen.findByText('Updates are working.')
-  expect(screen.queryByText(/Up to date: nothing newer/)).toBeNull()
+  await screen.findByText(/no successful update check is recorded yet/)
+  expect(screen.queryByText(/No update found at the last check/)).toBeNull()
   expect(screen.queryByText('Last looked for updates')).toBeNull()
 })
 
@@ -572,7 +580,7 @@ test('operators see when the CLI worker lost its authority, with the command tha
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  await screen.findByText(/No scheduled backup has run on this server/)
+  await screen.findByText(/No scheduled backup reported/)
   expect(screen.queryByText(/lost its history/)).toBeNull()
 })
 
@@ -592,4 +600,67 @@ test('operators see when the CLI worker belongs to another installation, with th
     screen.getByText(`taskto cli-worker trust-server -homes /homes -boot ${boot} -installation ${installation}`)
       .tagName,
   ).toBe('CODE')
+})
+
+test('stale and failed reports do not claim a current check verdict', async () => {
+  for (const report of [updates({ stale: true }), updates({}, { last_run: { finished: ago(1), result: 'failed' } })]) {
+    fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': { body: report } })
+    render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+    await screen.findByText(/Last looked for updates/)
+    expect(screen.queryByText(/No update found at the last check/)).toBeNull()
+    expect(screen.queryByText('Working')).toBeNull()
+    cleanup()
+  }
+})
+
+test('an expired backup attempt has no reported result and can be refreshed', async () => {
+  const calls = fakeFetch({
+    ...noUpdater,
+    'GET /api/workspaces/1/backup': {
+      body: failing({
+        health: 'late',
+        last_attempt: ago(5),
+        last_success: ago(30),
+        last_error_at: ago(6),
+        attempt_deadline: ago(3),
+        reported_at: ago(5),
+      }),
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  expect(await screen.findByText(/No result was reported/)).toBeTruthy()
+  expect(screen.getByText(/Backup report:/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Check backup status again' }))
+  await screen.findByText(/No result was reported/)
+  expect(asked(calls).length).toBeGreaterThanOrEqual(2)
+})
+
+test('the last requested update is shown after a reload', async () => {
+  const at = ago(1)
+  fakeFetch({
+    ...noBackups,
+    'GET /api/workspaces/1/updates': {
+      body: updates({}, { requests: { supported: true, last: { at, finished: at, result: 'skipped', code: 'hold' } } }),
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  expect(await screen.findByText(/Last requested update: Nothing done,/)).toBeTruthy()
+  expect(screen.getByText(/Why: Updates are on hold/)).toBeTruthy()
+})
+
+test('the new status messages are translated in Portuguese', async () => {
+  const at = ago(1)
+  fakeFetch({
+    'GET /api/workspaces/1/updates': {
+      body: updates({}, { requests: { supported: true, last: { at, result: 'skipped' } } }),
+    },
+    'GET /api/workspaces/1/backup': {
+      body: failing({ last_attempt: ago(5), last_error_at: ago(6), reported_at: ago(5), attempt_deadline: ago(3) }),
+    },
+  })
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  expect(await screen.findByText(/Nenhum resultado foi informado/)).toBeTruthy()
+  expect(screen.getByText(/Última atualização solicitada:/)).toBeTruthy()
+  await act(() => setPreferences({ user: null }))
 })

@@ -104,7 +104,7 @@ const open = async (
     ...(routes as Record<string, never>),
   })
   render(<ServerTab workspace={1} session={session} groups={SETTING_GROUPS} />)
-  await screen.findByText('Password login disabled')
+  await screen.findByText('Password sign-in disabled')
   await screen.findByText('Okta')
   return { calls, row: row() }
 }
@@ -656,7 +656,7 @@ test('the Server screen of the settings page hands the login the page was loaded
     session: 'login-first',
   }
   render(<SettingsPage me={me} workspace={me.workspaces[0]} area="server" tab="signin" />)
-  await screen.findByText('Password login disabled')
+  await screen.findByText('Password sign-in disabled')
   const r = row()
   edit(r)
   flip(r)

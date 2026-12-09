@@ -33,6 +33,7 @@ export function ChatTranscript({
   canRetry = false,
   onSent,
   sends = 0,
+  showToolInput = false,
 }: {
   workspace: number
   messages: ChatMessage[]
@@ -50,6 +51,7 @@ export function ChatTranscript({
   canRetry?: boolean
   onSent: () => void
   sends?: number
+  showToolInput?: boolean
 }) {
   const t = useT()
   const f = useFormat()
@@ -133,6 +135,7 @@ export function ChatTranscript({
                 changes={changes.get(m.key)}
                 files={files.get(m.key)}
                 spaces={spaces.data}
+                showToolInput={showToolInput}
               />
               {place?.footer && <TurnFooter group={place.footer} base={base} canRetry={canRetry} onSent={onSent} />}
             </Fragment>

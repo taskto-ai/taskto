@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { api, type Me } from '../api'
-import { Link } from '../router'
 import { useT } from '../i18n'
+import { Link, useNavigate } from '../router'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
@@ -16,11 +16,12 @@ export function PasswordTab({ me, workspace }: { me: Me; workspace: number }) {
   const t = useT()
   const [form, setForm] = useState(empty)
   const action = useAction()
+  const navigate = useNavigate()
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => {
     setForm((f) => ({ ...f, [key]: e.target.value }))
   }
   const tokens = (text: React.ReactNode) => <Link href={`/w/${workspace}/settings/tokens`}>{text}</Link>
-  const available = me.has_password && me.password_login
+  const canEnrol = me.has_password && me.password_login
   const mismatch = form.again !== '' && form.next !== form.again
 
   const submit = async (e: FormEvent) => {
@@ -34,7 +35,14 @@ export function PasswordTab({ me, workspace }: { me: Me; workspace: number }) {
     )
     if (ok) {
       setForm(empty)
-      toast({ message: t.rich('settings.password.changed', { tokens }), tone: 'success' })
+      toast({
+        message: t('settings.password.changed'),
+        tone: 'success',
+        action: {
+          label: t('settings.tabs.tokens'),
+          onClick: () => navigate(`/w/${workspace}/settings/tokens`),
+        },
+      })
     }
   }
 
@@ -42,9 +50,9 @@ export function PasswordTab({ me, workspace }: { me: Me; workspace: number }) {
     <SettingsTab title={t('settings.tabs.password')} help={t('settings.help.password')}>
       <Section
         title={t('settings.password.title')}
-        help={available ? t.rich('settings.password.intro', { tokens }) : undefined}
+        help={me.has_password ? t.rich('settings.password.intro', { tokens }) : undefined}
       >
-        {!available ? (
+        {!me.has_password ? (
           <Panel padded>
             <p className="settings-text">
               {t(me.password_login ? 'settings.password.noPassword' : 'settings.password.disabled')}
@@ -52,6 +60,20 @@ export function PasswordTab({ me, workspace }: { me: Me; workspace: number }) {
           </Panel>
         ) : (
           <Panel padded>
+            {me.password_login ? (
+              <p>
+                {t('settings.password.recovery')}{' '}
+                <a
+                  href="https://github.com/taskto-ai/taskto/blob/main/docs/install.md#locked-out"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t('settings.password.recoveryGuide')}
+                </a>
+              </p>
+            ) : (
+              <p className="settings-text">{t('settings.password.signInOff')}</p>
+            )}
             <form className="settings-form" onSubmit={submit}>
               <Field label={t('settings.password.current')} required>
                 <Input type="password" value={form.current} onChange={set('current')} autoComplete="current-password" />
@@ -82,7 +104,7 @@ export function PasswordTab({ me, workspace }: { me: Me; workspace: number }) {
           </Panel>
         )}
       </Section>
-      <TwoFactorPanel allowStart={available} />
+      <TwoFactorPanel allowStart={canEnrol} />
     </SettingsTab>
   )
 }

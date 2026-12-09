@@ -384,6 +384,7 @@ export function ConversationView({
           turns={turns}
           base={base}
           canRetry={!readOnly && meta.data?.role === 'owner' && !archived && !unreadable && !continuing}
+          showToolInput={meta.data?.role === 'owner'}
           onSent={changed}
           footer={
             !readOnly && reply?.failed && !running && !archived && !unreadable && model && lastEntry !== undefined ? (

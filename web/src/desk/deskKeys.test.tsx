@@ -112,7 +112,7 @@ test('a pane’s tab list has one tab stop, the shown tab, and the same after an
   await mount(two, '/w/1/conversations')
   expect(tabsOf(0).map((t) => t.tabIndex)).toEqual([0, -1, -1])
   expect(tabsOf(1).map((t) => t.tabIndex)).toEqual([0])
-  fireEvent.click(tabNamed('Knowledge base'))
+  fireEvent.click(tabNamed('Library'))
   expect(tabsOf(0).map((t) => t.tabIndex)).toEqual([-1, 0, -1])
   const closes = within(strip(0)).getAllByRole('button', { name: /^Close/ })
   expect(closes.map((b) => b.tabIndex)).toEqual([-1, 0, -1])

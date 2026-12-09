@@ -859,10 +859,23 @@ func TestMePasswordAvailability(t *testing.T) {
 		}
 	}
 	check(true, true)
+	e.svc.opts.DisablePasswordLogin = true
+	check(true, false)
+	e.svc.opts.DisablePasswordLogin = false
 	if _, err := e.db.Exec(`UPDATE users SET password_hash = '' WHERE email = 'owner@example.com'`); err != nil {
 		t.Fatal(err)
 	}
 	check(false, true)
 	e.svc.opts.DisablePasswordLogin = true
 	check(false, false)
+}
+
+func TestAPasswordCanStillBeChangedWhilePasswordLoginIsOff(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, _ := e.setup()
+	e.svc.opts.DisablePasswordLogin = true
+	expect(t, owner.do(http.MethodPost, "/api/me/password",
+		map[string]string{"current_password": ownerPassword, "new_password": "a-brand-new-long-password"}), http.StatusNoContent)
+	expect(t, owner.do(http.MethodPost, "/api/me/two-factor/enrol",
+		map[string]string{"password": "a-brand-new-long-password"}), http.StatusForbidden)
 }

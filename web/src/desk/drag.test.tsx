@@ -202,23 +202,18 @@ test('the only tab of the desk is not draggable', async () => {
 
 test('dropping on another pane’s tab puts the dragged tab before it, and the move is saved', async () => {
   const calls = await mount(pair)
-  const dt = grab('Knowledge base')
+  const dt = grab('Library')
   expect(aim(wrapper('Apps'), 'dragOver', dt)).toBe(false)
   expect(wrapper('Apps').dataset.drop).toBe('before')
   aim(wrapper('Apps'), 'drop', dt)
   expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'tb', 'td']])
-  expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual([
-    'Conversations',
-    'Boards',
-    'Knowledge base',
-    'Apps',
-  ])
+  expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Conversations', 'Boards', 'Library', 'Apps'])
 })
 
 test('dropping on a tab of its own pane reorders it without asking any page', async () => {
   guards.ask = vi.fn()
   const calls = await mount(pair)
-  const dt = grab('Knowledge base')
+  const dt = grab('Library')
   aim(wrapper('Conversations'), 'dragOver', dt)
   aim(wrapper('Conversations'), 'drop', dt)
   expect(order(await saved(calls))[0]).toEqual(['tb', 'ta'])
@@ -230,12 +225,12 @@ test('reordering an inactive tab inside its pane leaves the shown page mounted a
   const calls = await mount(pair)
   const shown = screen.getAllByTestId('page')[0]
   expect(shown.textContent).toBe('conversations')
-  const dt = grab('Knowledge base')
+  const dt = grab('Library')
   aim(wrapper('Conversations'), 'dragOver', dt)
   aim(wrapper('Conversations'), 'drop', dt)
   expect(screen.getAllByTestId('page')[0]).toBe(shown)
   expect(tab('Conversations').getAttribute('aria-selected')).toBe('true')
-  expect(tab('Knowledge base').getAttribute('aria-selected')).toBe('false')
+  expect(tab('Library').getAttribute('aria-selected')).toBe('false')
   expect(guards.ask).not.toHaveBeenCalled()
   const layout = await saved(calls)
   expect(order(layout)[0]).toEqual(['tb', 'ta'])
@@ -259,18 +254,18 @@ test('reordering the tabs of another pane leaves that pane’s shown tab alone',
 
 test('a reorder from the keyboard in the focused pane keeps the focus on the moved tab', async () => {
   const calls = await mount(pair)
-  tab('Knowledge base').focus()
-  await menuOf('Knowledge base')
+  tab('Library').focus()
+  await menuOf('Library')
   pick('Move earlier in this pane')
   await frame()
   expect(order(await saved(calls))[0]).toEqual(['tb', 'ta'])
-  expect(document.activeElement).toBe(tab('Knowledge base'))
+  expect(document.activeElement).toBe(tab('Library'))
   expect(panes()[0].dataset.focused).toBe('true')
 })
 
 test('dropping on the empty end of a strip appends the tab', async () => {
   const calls = await mount(pair)
-  const dt = grab('Knowledge base')
+  const dt = grab('Library')
   expect(aim(stripOf('Boards'), 'dragOver', dt)).toBe(false)
   expect(stripOf('Boards').dataset.drop).toBe('end')
   aim(stripOf('Boards'), 'drop', dt)
@@ -279,7 +274,7 @@ test('dropping on the empty end of a strip appends the tab', async () => {
 
 test('the middle of a pane moves the tab into it, and the overlay shows that zone first', async () => {
   const calls = await mount(lone)
-  const dt = grab('Knowledge base')
+  const dt = grab('Library')
   expect(aim(panes()[1], 'dragOver', dt, 200, 200)).toBe(false)
   expect(zoneOf(panes()[1])?.dataset.zone).toBe('middle')
   aim(panes()[1], 'drop', dt, 200, 200)
@@ -293,7 +288,7 @@ test.each([
   ['block-end', 200, 390, [['ta'], ['tc'], ['tb']]],
 ])('the %s edge of a pane splits it and puts the tab in the new half', async (zone, x, y, expected) => {
   const calls = await mount(lone)
-  const dt = grab('Knowledge base')
+  const dt = grab('Library')
   aim(panes()[1], 'dragOver', dt, x as number, y as number)
   expect(zoneOf(panes()[1])?.dataset.zone).toBe(zone)
   aim(panes()[1], 'drop', dt, x as number, y as number)
@@ -309,7 +304,7 @@ test('the zones follow the writing direction: in a right-to-left desk the inline
   expect(zoneAt(10, 200, box, true)).toBe('inline-end')
   expect(zoneAt(200, 200, box, true)).toBe('middle')
   await mount(lone, true)
-  const dt = grab('Knowledge base')
+  const dt = grab('Library')
   aim(panes()[1], 'dragOver', dt, 10, 200)
   expect(zoneOf(panes()[1])?.dataset.zone).toBe('inline-end')
 })
@@ -323,7 +318,7 @@ test('a drag that is not one of the desk’s tabs is ignored: no overlay, no dro
   expect(aim(panes()[1], 'dragOver', foreign, 200, 200)).toBe(true)
   expect(zoneOf(panes()[1])).toBeNull()
   aim(panes()[1], 'drop', foreign, 200, 200)
-  grab('Knowledge base')
+  grab('Library')
   const text = transfer({ 'text/plain': 'tb' })
   expect(aim(panes()[1], 'dragOver', text, 200, 200)).toBe(true)
   expect(zoneOf(panes()[1])).toBeNull()
@@ -352,7 +347,7 @@ test('moving the shown tab into another pane keeps its page and draft, and asks 
   const knowledge = vi.fn()
   guards.by = { knowledge }
   await mount(pair)
-  fireEvent.click(tab('Knowledge base'))
+  fireEvent.click(tab('Library'))
   const input = draftBox('knowledge')
   fireEvent.change(input, { target: { value: 'keep me' } })
   const kept = () => {
@@ -361,38 +356,38 @@ test('moving the shown tab into another pane keeps its page and draft, and asks 
     expect(knowledge).not.toHaveBeenCalled()
   }
 
-  const dt = grab('Knowledge base')
+  const dt = grab('Library')
   aim(wrapper('Apps'), 'dragOver', dt)
   aim(wrapper('Apps'), 'drop', dt)
-  expect(paneOf('Knowledge base')).toBe(1)
+  expect(paneOf('Library')).toBe(1)
   kept()
 
-  await menuOf('Knowledge base')
+  await menuOf('Library')
   pick('Move to the previous pane')
   await frame()
-  expect(paneOf('Knowledge base')).toBe(0)
+  expect(paneOf('Library')).toBe(0)
   kept()
 
-  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+  fireEvent.keyDown(tab('Library'), { key: 'ArrowRight', altKey: true, shiftKey: true })
   await frame()
-  expect(paneOf('Knowledge base')).toBe(1)
+  expect(paneOf('Library')).toBe(1)
   kept()
 
-  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
+  fireEvent.keyDown(tab('Library'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
   await frame()
-  expect(paneOf('Knowledge base')).toBe(0)
+  expect(paneOf('Library')).toBe(0)
   kept()
 
-  await menuOf('Knowledge base')
+  await menuOf('Library')
   pick('Move to the next pane')
   await frame()
-  expect(paneOf('Knowledge base')).toBe(1)
+  expect(paneOf('Library')).toBe(1)
   kept()
 })
 
 test('a page already in a pane moves with moveBefore, so an embedded document is not appended again', async () => {
   await mount(pair)
-  fireEvent.click(tab('Knowledge base'))
+  fireEvent.click(tab('Library'))
   const page = document.querySelector('.desk-page')
   expect(page?.parentElement).toBeTruthy()
   const moved: Node[] = []
@@ -407,7 +402,7 @@ test('a page already in a pane moves with moveBefore, so an embedded document is
       },
     })
   }
-  const dt = grab('Knowledge base')
+  const dt = grab('Library')
   aim(wrapper('Apps'), 'dragOver', dt)
   aim(wrapper('Apps'), 'drop', dt)
   expect(moved).toContain(page)
@@ -443,7 +438,7 @@ test('moving the last tab of a pane keeps its page when moveBefore refuses a nod
 test('a move between panes asks the pages’ guards first and waits for their answer', async () => {
   guards.ask = vi.fn()
   const calls = await mount(pair)
-  const dt = grab('Knowledge base')
+  const dt = grab('Library')
   aim(wrapper('Apps'), 'dragOver', dt)
   aim(wrapper('Apps'), 'drop', dt)
   expect(guards.ask).toHaveBeenCalled()
@@ -470,7 +465,7 @@ test('a waiting move asks again the page a later change put in its way, and a re
   const apps = vi.fn()
   guards.by = { conversations, apps }
   const calls = await mount(pair)
-  const dt = grab('Knowledge base')
+  const dt = grab('Library')
   aim(stripOf('Apps'), 'dragOver', dt)
   aim(stripOf('Apps'), 'drop', dt)
   expect(conversations).toHaveBeenCalledTimes(1)
@@ -492,7 +487,7 @@ test('a waiting move that every asked page agrees to asks each page once and the
   const apps = vi.fn((go: () => void) => go())
   guards.by = { conversations, apps }
   const calls = await mount(pair)
-  const dt = grab('Knowledge base')
+  const dt = grab('Library')
   aim(stripOf('Apps'), 'dragOver', dt)
   aim(stripOf('Apps'), 'drop', dt)
   fireEvent.click(tab('Apps'))
@@ -504,19 +499,19 @@ test('a waiting move that every asked page agrees to asks each page once and the
 
 test('Alt+Shift+Arrow moves the focused tab to the neighbouring pane, announces it and keeps focus on it', async () => {
   const calls = await mount(lone)
-  tab('Knowledge base').focus()
-  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+  tab('Library').focus()
+  fireEvent.keyDown(tab('Library'), { key: 'ArrowRight', altKey: true, shiftKey: true })
   await frame()
-  expect(status()).toBe('Knowledge base moved to pane 2 of 2')
-  expect(document.activeElement).toBe(tab('Knowledge base'))
+  expect(status()).toBe('Library moved to pane 2 of 2')
+  expect(document.activeElement).toBe(tab('Library'))
   expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'tb']])
 })
 
 test('with no pane on that side the tab splits its pane, and Up and Down split into rows', async () => {
   const calls = await mount(single)
-  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowDown', altKey: true, shiftKey: true })
+  fireEvent.keyDown(tab('Library'), { key: 'ArrowDown', altKey: true, shiftKey: true })
   await frame()
-  expect(status()).toBe('Knowledge base moved to pane 2 of 2')
+  expect(status()).toBe('Library moved to pane 2 of 2')
   const layout = await saved(calls)
   expect((layout.root as { split: string }).split).toBe('column')
   expect(order(layout)).toEqual([['ta', 'tc'], ['tb']])
@@ -524,15 +519,15 @@ test('with no pane on that side the tab splits its pane, and Up and Down split i
 
 test('in a right-to-left desk ArrowLeft is the way to the end side and ArrowRight to the start side', async () => {
   const calls = await mount(lone, true)
-  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
+  fireEvent.keyDown(tab('Library'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
   await frame()
-  expect(status()).toBe('Knowledge base moved to pane 2 of 2')
+  expect(status()).toBe('Library moved to pane 2 of 2')
   expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'tb']])
   cleanup()
   const again = await mount(lone, true)
-  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+  fireEvent.keyDown(tab('Library'), { key: 'ArrowRight', altKey: true, shiftKey: true })
   await frame()
-  expect(status()).toBe('Knowledge base moved to pane 1 of 3')
+  expect(status()).toBe('Library moved to pane 1 of 3')
   expect(order(await saved(again))).toEqual([['tb'], ['ta'], ['tc']])
 })
 
@@ -555,19 +550,19 @@ function watchStatus() {
   return seen
 }
 
-const MOVED = 'Knowledge base moved to pane 1 of 2'
+const MOVED = 'Library moved to pane 1 of 2'
 
 test('the same move announced twice empties the live region between the two, so it is heard twice', async () => {
   await mount(pair)
   const seen = watchStatus()
-  const first = grab('Knowledge base')
+  const first = grab('Library')
   aim(wrapper('Conversations'), 'dragOver', first)
   aim(wrapper('Conversations'), 'drop', first)
   await frame()
   expect(status()).toBe(MOVED)
-  const second = grab('Knowledge base')
-  aim(stripOf('Knowledge base'), 'dragOver', second)
-  aim(stripOf('Knowledge base'), 'drop', second)
+  const second = grab('Library')
+  aim(stripOf('Library'), 'dragOver', second)
+  aim(stripOf('Library'), 'drop', second)
   expect(status()).toBe('')
   await frame()
   expect(status()).toBe(MOVED)
@@ -597,25 +592,25 @@ const threePanes = deskWith(
 test('two moves inside the announcement gap are both announced, in order', async () => {
   await mount(threePanes)
   const seen = watchStatus()
-  tab('Knowledge base').focus()
-  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
-  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true, repeat: true })
+  tab('Library').focus()
+  fireEvent.keyDown(tab('Library'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+  fireEvent.keyDown(tab('Library'), { key: 'ArrowRight', altKey: true, shiftKey: true, repeat: true })
   await frame()
   await frame()
   await frame()
-  expect(seen.filter(Boolean)).toEqual(['Knowledge base moved to pane 2 of 3', 'Knowledge base moved to pane 3 of 3'])
-  expect(status()).toBe('Knowledge base moved to pane 3 of 3')
+  expect(seen.filter(Boolean)).toEqual(['Library moved to pane 2 of 3', 'Library moved to pane 3 of 3'])
+  expect(status()).toBe('Library moved to pane 3 of 3')
 })
 
 test('arrow keys move focus between the tabs of a pane, mirrored when right to left, without activating them', async () => {
   await mount(single)
   expect(tab('Conversations').tabIndex).toBe(0)
-  expect(tab('Knowledge base').tabIndex).toBe(-1)
+  expect(tab('Library').tabIndex).toBe(-1)
   tab('Conversations').focus()
   fireEvent.keyDown(tab('Conversations'), { key: 'ArrowRight' })
-  expect(document.activeElement).toBe(tab('Knowledge base'))
+  expect(document.activeElement).toBe(tab('Library'))
   expect(tab('Conversations').getAttribute('aria-selected')).toBe('true')
-  fireEvent.keyDown(tab('Knowledge base'), { key: 'End' })
+  fireEvent.keyDown(tab('Library'), { key: 'End' })
   expect(document.activeElement).toBe(tab('Boards'))
   fireEvent.keyDown(tab('Boards'), { key: 'Home' })
   expect(document.activeElement).toBe(tab('Conversations'))
@@ -632,8 +627,8 @@ test('Delete closes the focused tab, and Enter on a tab activates it', async () 
   await mount(single)
   fireEvent.keyDown(tab('Boards'), { key: 'Delete' })
   expect(screen.queryByRole('tab', { name: 'Boards' })).toBeNull()
-  fireEvent.click(tab('Knowledge base'))
-  expect(tab('Knowledge base').getAttribute('aria-selected')).toBe('true')
+  fireEvent.click(tab('Library'))
+  expect(tab('Library').getAttribute('aria-selected')).toBe('true')
 })
 
 test('Ctrl+Alt+Arrow moves focus to the next or previous pane, mirrored when right to left', async () => {
@@ -682,7 +677,7 @@ const pick = (name: string) => fireEvent.click(screen.getByRole('menuitem', { na
 
 test('a tab’s menu moves it to the next or previous pane, and says when there is none', async () => {
   const calls = await mount(lone)
-  const items = await menuOf('Knowledge base')
+  const items = await menuOf('Library')
   expect(items.map((x) => x.textContent)).toEqual([
     'Move to the next pane',
     'Move to the previous pane',
@@ -699,7 +694,7 @@ test('a tab’s menu moves it to the next or previous pane, and says when there 
   expect(screen.getByText(/Alt\+Shift\+arrow keys move the tab/)).toBeTruthy()
   pick('Move to the next pane')
   await frame()
-  expect(status()).toBe('Knowledge base moved to pane 2 of 2')
+  expect(status()).toBe('Library moved to pane 2 of 2')
   expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'tb']])
 })
 
@@ -710,12 +705,12 @@ test('the menu’s previous pane, split to the side and split downwards do what 
   expect(order(await saved(calls))).toEqual([['ta', 'tb', 'tc']])
   cleanup()
   const side = await mount(lone)
-  await menuOf('Knowledge base')
+  await menuOf('Library')
   pick('Split to the side')
   expect(order(await saved(side))).toEqual([['ta'], ['tb'], ['tc']])
   cleanup()
   const down = await mount(lone)
-  await menuOf('Knowledge base')
+  await menuOf('Library')
   pick('Split downwards')
   const layout = await saved(down)
   expect(order(layout)).toEqual([['ta'], ['tb'], ['tc']])
@@ -724,7 +719,7 @@ test('the menu’s previous pane, split to the side and split downwards do what 
 
 test('the menu closes the other tabs of the pane or just the one', async () => {
   const calls = await mount(single)
-  await menuOf('Knowledge base')
+  await menuOf('Library')
   pick('Close other tabs')
   expect(screen.getAllByRole('tab')).toHaveLength(1)
   expect(order(await saved(calls))).toEqual([['tb']])
@@ -737,7 +732,7 @@ test('the menu closes the other tabs of the pane or just the one', async () => {
 
 test('the context menu key and a right click open the same menu', async () => {
   await mount(lone)
-  fireEvent.contextMenu(wrapper('Knowledge base'))
+  fireEvent.contextMenu(wrapper('Library'))
   expect(screen.getAllByRole('menuitem')).toHaveLength(10)
 })
 
@@ -757,13 +752,13 @@ const five = deskWith(
 test('with five panes the tab menu is still there for the context menu, and the keys still move tabs', async () => {
   const calls = await mount(five)
   expect(panes()[0].dataset.crowded).toBe('true')
-  fireEvent.contextMenu(wrapper('Knowledge base'))
+  fireEvent.contextMenu(wrapper('Library'))
   expect(screen.getAllByRole('menuitem')).toHaveLength(10)
   pick('Split to the side')
   expect(order(await saved(calls))).toEqual([['ta'], ['t1'], ['tb'], ['tc'], ['td'], ['te']])
   cleanup()
   const keys = await mount(five)
-  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+  fireEvent.keyDown(tab('Library'), { key: 'ArrowRight', altKey: true, shiftKey: true })
   expect(order(await saved(keys))[1]).toEqual(['tb', 't1'])
 })
 
@@ -788,8 +783,8 @@ test('with five panes a touch screen keeps the shown tab’s menu button, and th
     expect(menuButton(shown).tabIndex).toBe(0)
     expect(menuButton(shown).classList.contains('desk-tab-menu-hidden')).toBe(false)
   }
-  expect(menuButton('Knowledge base').tabIndex).toBe(-1)
-  expect(menuButton('Knowledge base').classList.contains('desk-tab-menu-hidden')).toBe(true)
+  expect(menuButton('Library').tabIndex).toBe(-1)
+  expect(menuButton('Library').classList.contains('desk-tab-menu-hidden')).toBe(true)
   await menuOf('Boards')
   pick('Move to the previous pane')
   expect(order(await saved(calls))).toEqual([['ta', 't1', 'tb'], ['tc'], ['td'], ['te']])
@@ -798,7 +793,7 @@ test('with five panes a touch screen keeps the shown tab’s menu button, and th
 test('with five panes and a mouse every menu button is out of the way', async () => {
   pointer(false)
   await mount(five)
-  for (const name of ['Conversations', 'Knowledge base', 'Boards', 'Apps', 'Settings', 'Home']) {
+  for (const name of ['Conversations', 'Library', 'Boards', 'Apps', 'Settings', 'Home']) {
     expect(menuButton(name).tabIndex).toBe(-1)
     expect(menuButton(name).classList.contains('desk-tab-menu-hidden')).toBe(true)
   }
@@ -812,17 +807,17 @@ test('at the pane limit every split a drag can make is in the menu, and each is 
     row(pane('gd', ['td', 'settings']), pane('ge', ['te', 'home']), pane('gf', ['tf', 'boards'])),
   )
   await mount(six)
-  fireEvent.contextMenu(wrapper('Knowledge base'))
+  fireEvent.contextMenu(wrapper('Library'))
   for (const name of ['Split to the side', 'Split to the other side', 'Split downwards', 'Split upwards']) {
     expect(screen.getByRole('menuitem', { name }).getAttribute('aria-disabled')).toBe('true')
   }
 })
 
 test.each([
-  ['Split to the other side', 'Knowledge base', [['tb'], ['ta'], ['tc']]],
-  ['Split upwards', 'Knowledge base', [['tb'], ['ta'], ['tc']]],
+  ['Split to the other side', 'Library', [['tb'], ['ta'], ['tc']]],
+  ['Split upwards', 'Library', [['tb'], ['ta'], ['tc']]],
   ['Move later in this pane', 'Conversations', [['tb', 'ta'], ['tc']]],
-  ['Move earlier in this pane', 'Knowledge base', [['tb', 'ta'], ['tc']]],
+  ['Move earlier in this pane', 'Library', [['tb', 'ta'], ['tc']]],
 ])('the menu’s “%s” does what its drag does', async (name, from, expected) => {
   const calls = await mount(lone)
   await menuOf(from)

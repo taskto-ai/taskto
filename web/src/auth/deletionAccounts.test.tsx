@@ -72,7 +72,7 @@ async function askDeletion(routes: Parameters<typeof fakeFetch>[0]) {
 function signInAs(email: string) {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 }
 
 test('case 1: an answer that arrives after another account signed in is not told to anyone', async () => {
@@ -99,7 +99,7 @@ test('case 2: an answer that arrives while another account is on the code step i
   render(<LoginScreen onDone={onDone} />)
   await screen.findByLabelText('Password')
   signInAs('next@example.com')
-  await screen.findByRole('heading', { name: 'Two-factor login' })
+  await screen.findByRole('heading', { name: 'Two-factor sign-in' })
   await arrive()
   expect(peekDeletion()).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Back to the password' }))
@@ -160,7 +160,7 @@ test('case 4: another account that goes to the code step and back is not shown t
   render(<LoginScreen onDone={() => {}} />)
   await screen.findByLabelText('Password')
   signInAs('next@example.com')
-  await screen.findByRole('heading', { name: 'Two-factor login' })
+  await screen.findByRole('heading', { name: 'Two-factor sign-in' })
   fireEvent.click(screen.getByRole('button', { name: 'Back to the password' }))
   await screen.findByLabelText('Password')
   state = 'visible'
@@ -180,7 +180,7 @@ test('case 4: a notice that was shown is not shown again on the password form af
   render(<LoginScreen onDone={() => {}} />)
   await screen.findByText(/will be erased for good on .*2026/)
   signInAs('next@example.com')
-  await screen.findByRole('heading', { name: 'Two-factor login' })
+  await screen.findByRole('heading', { name: 'Two-factor sign-in' })
   fireEvent.click(screen.getByRole('button', { name: 'Back to the password' }))
   await screen.findByLabelText('Password')
   expect(screen.queryByText(NOTICE)).toBeNull()
@@ -245,8 +245,8 @@ test('case 4: a reset link asked for at the sign-in screen is a submission too: 
   fireEvent.click(await screen.findByRole('button', { name: 'Forgot your password?' }))
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'next@example.com' } })
   fireEvent.click(screen.getByRole('button', { name: 'Email me a link' }))
-  await screen.findByRole('button', { name: 'Back to login' })
-  fireEvent.click(screen.getByRole('button', { name: 'Back to login' }))
+  await screen.findByRole('button', { name: 'Back to sign-in' })
+  fireEvent.click(screen.getByRole('button', { name: 'Back to sign-in' }))
   await screen.findByLabelText('Password')
   state = 'visible'
   act(() => {
