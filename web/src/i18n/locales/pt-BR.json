@@ -1073,6 +1073,7 @@
       "lost": "Perdeu o celular? Use um dos códigos de recuperação que você guardou. Se não tiver mais nenhum, peça a um administrador do espaço de trabalho para limpar o seu login em duas etapas."
     },
     "login": {
+      "sessionEnded": "Sua sessão terminou. Entre novamente para continuar. Sua última alteração pode não ter sido salva.",
       "forgot": "Esqueceu sua senha? Peça um link de redefinição a um administrador do espaço de trabalho.",
       "title": "Entrar",
       "submit": "Entrar",

@@ -202,6 +202,8 @@ async function deleteAccountHere(refusedFirst: boolean) {
   fireEvent.click(within(form).getByRole('button', { name: 'Delete my account' }))
 
   await screen.findByRole('heading', { name: /sign in|log in/i })
+  expect(await screen.findByText(/Your account was deleted/)).toBeTruthy()
+  expect(screen.queryByText(/Your session ended/)).toBeNull()
   await waitFor(async () => expect((await indexedDB.databases()).map((d) => d.name)).not.toContain('taskto-offline-7'))
   expect(window.localStorage.getItem('taskto:message:7:1')).toBeNull()
   expect(lastUser()).toBeNull()
