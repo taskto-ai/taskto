@@ -1891,6 +1891,12 @@ export type Workspace = {
   locale: string
 }
 
+export type WorkspaceNameChanged = {
+  error: string
+  code: string
+  current: string
+}
+
 export type WorkspacePublications = {
   public_links: string
   public_form_daily_cap: number

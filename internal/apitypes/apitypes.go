@@ -51,6 +51,7 @@ func Roots() []Root {
 		root[serversettings.ProviderList]("SSOProviderList"),
 		root[auth.Me]("Me"),
 		root[auth.Membership]("Workspace"),
+		root[auth.WorkspaceNameChanged]("WorkspaceNameChanged"),
 		root[auth.Member]("Member"),
 		root[auth.Invite]("Invite"),
 		root[auth.Token]("Token"),

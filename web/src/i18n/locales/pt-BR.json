@@ -1303,6 +1303,7 @@
     "gallery_rollback": "O catálogo da galeria é mais antigo que o que este servidor já guarda, então foi recusado.",
     "gallery_expired": "O catálogo da galeria expirou, então foi recusado.",
     "gallery_app_invalid": "Um app do catálogo da galeria não passou nas verificações, então o catálogo inteiro foi recusado.",
+    "workspace_name_changed": "O nome do espaço de trabalho mudou. Confira e tente novamente.",
     "workspace_name_length": "O nome de um espaço de trabalho precisa ter de 1 a {max} caracteres.",
     "password_too_short": "A senha precisa ter pelo menos {min} caracteres.",
     "password_too_long": "A senha pode ter no máximo {max} bytes.",
@@ -1915,6 +1916,8 @@
       "export": "Exportar o espaço de trabalho"
     },
     "general": {
+      "workspaceName": "Nome do espaço de trabalho",
+      "nameChanged": "Outra pessoa administradora mudou o nome para {name}. Confira o nome e salve novamente.",
       "language": "Idioma padrão",
       "languageHelp": "Para membros cujo navegador pede um idioma que o taskto.ai não tem. Cada pessoa pode escolher o seu no menu da conta.",
       "save": "Salvar",

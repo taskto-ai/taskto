@@ -61,7 +61,6 @@ func TestLocales(t *testing.T) {
 		expect(t, member.do(http.MethodPatch, "/api/me", body), http.StatusBadRequest)
 		expect(t, owner.do(http.MethodPatch, fmt.Sprintf("/api/workspaces/%d", ws), body), http.StatusBadRequest)
 	}
-	expect(t, owner.do(http.MethodPatch, fmt.Sprintf("/api/workspaces/%d", ws), map[string]string{"name": "Renamed"}), http.StatusBadRequest)
 
 	path := fmt.Sprintf("/api/workspaces/%d", ws)
 	expect(t, member.do(http.MethodPatch, path, map[string]string{"locale": "pt-BR"}), http.StatusForbidden)
@@ -73,5 +72,65 @@ func TestLocales(t *testing.T) {
 	}
 	if got := decode[me](t, member.do(http.MethodGet, "/api/me", nil)); got.Workspaces[0].Locale != "pt-BR" || got.User.Locale != "" {
 		t.Fatalf("a member's GET /api/me = %+v, want the workspace's pt-BR and their own none", got)
+	}
+}
+
+func TestWorkspaceRename(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, ws := e.setup()
+	member, _ := e.join(e.invite(owner, ws, "member@example.com", RoleMember), "Member")
+	path := fmt.Sprintf("/api/workspaces/%d", ws)
+	count := func() int {
+		var n int
+		if err := e.db.QueryRow(`SELECT count(*) FROM audit_events WHERE action = 'workspace_updated'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := count()
+	expect(t, member.do(http.MethodPatch, path, map[string]string{"name": "Denied", "current_name": "Home"}), http.StatusForbidden)
+	if count() != before {
+		t.Fatal("member attempt recorded an audit event")
+	}
+	for _, bad := range []string{"", strings.Repeat("x", maxNameLen+1), "bad\x00name"} {
+		expect(t, owner.do(http.MethodPatch, path, map[string]string{"name": bad, "current_name": "Home"}), http.StatusBadRequest)
+	}
+	got := decode[Membership](t, owner.do(http.MethodPatch, path, map[string]string{"name": "  Studio  ", "current_name": "Home"}))
+	if got.WorkspaceName != "Studio" || got.WorkspaceID != ws {
+		t.Fatalf("rename: %+v", got)
+	}
+	rec := owner.do(http.MethodPatch, path, map[string]string{"name": "Other", "current_name": "Home", "locale": "pt-BR"})
+	expect(t, rec, http.StatusConflict)
+	conflict := decode[WorkspaceNameChanged](t, rec)
+	if conflict.Current != "Studio" {
+		t.Fatalf("conflict: %+v", conflict)
+	}
+	if count() != before+1 {
+		t.Fatal("unexpected audit count")
+	}
+	me := decode[me](t, member.do(http.MethodGet, "/api/me", nil))
+	if me.Workspaces[0].WorkspaceName != "Studio" || me.Workspaces[0].Locale != "" {
+		t.Fatalf("member sees %+v", me.Workspaces[0])
+	}
+}
+
+func TestWorkspaceRenameConcurrent(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, ws := e.setup()
+	other, _ := e.join(e.invite(owner, ws, "admin@example.com", RoleAdmin), "Admin")
+	path := fmt.Sprintf("/api/workspaces/%d", ws)
+	start := make(chan struct{})
+	results := make(chan int, 2)
+	for i, c := range []*client{owner, other} {
+		go func(i int, c *client) {
+			<-start
+			rec := c.do(http.MethodPatch, path, map[string]string{"name": fmt.Sprintf("Name %d", i), "current_name": "Home"})
+			results <- rec.Code
+		}(i, c)
+	}
+	close(start)
+	a, b := <-results, <-results
+	if !((a == http.StatusOK && b == http.StatusConflict) || (b == http.StatusOK && a == http.StatusConflict)) {
+		t.Fatalf("simultaneous renames: %d, %d", a, b)
 	}
 }

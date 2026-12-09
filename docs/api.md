@@ -997,6 +997,11 @@ Admins. `{"locale": "pt-BR"}` → the workspace as in `GET /api/me`
 get when their browser asks for none the web app has; `""` is English. Same tags as
 `PATCH /api/me`.
 
+`{"name": "Studio", "current_name": "Home"}` renames the workspace. Names are trimmed and
+follow the same rules as setup. The current name must match what the admin last read; otherwise
+`409 workspace_name_changed` returns `{"error", "code", "current"}` and changes nothing. The
+name and the audit event are saved together. The workspace ID and routes stay the same.
+
 `{"public_links": "on"}` (or `"off"`, the default of a workspace) lets members who can write a
 space publish its documents to a link anyone can open, and turns every existing link off at once
 when set to `off` ([Publishing](#publishing)); anything else is `400 bad_request`.

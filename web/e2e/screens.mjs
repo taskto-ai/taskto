@@ -508,6 +508,19 @@ export const SCREENS = [
     ready: (s) => [heading(s, SETTINGS_HEADINGS[tab])],
   })),
   {
+    name: 'workspace-switcher',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('admin', 'general'))
+      await s.page.getByLabel('Workspace name').fill('Field Studio')
+      await s.page.getByRole('button', { name: 'Save', exact: true }).click()
+      const drawer = s.page.getByRole('button', { name: 'Open the menu' })
+      if (await drawer.isVisible()) await drawer.click()
+      await s.page.getByRole('button', { name: 'Workspace: Field Studio' }).click()
+    },
+    ready: (s) => [s.page.getByRole('button', { name: 'Workspace: Field Studio' }), s.page.getByRole('menu')],
+  },
+  {
     name: 'account-menu',
     phase: 'seeded',
     show: async (s) => {
