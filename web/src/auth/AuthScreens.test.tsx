@@ -121,7 +121,7 @@ test('the reason a sign-in failed shows in the language, and leaves the address'
   cleanup()
   window.history.replaceState(null, '', '/?sso_error=from_a_newer_server')
   render(<LoginScreen onDone={() => {}} />)
-  expect((await screen.findByRole('alert')).textContent).toMatch(/Signing in with your provider didn't work/)
+  expect((await screen.findByRole('alert')).textContent).toContain('code: from_a_newer_server')
 
   cleanup()
   await setPreferences({ user: 'pt-BR' })
@@ -705,7 +705,7 @@ test('before the login methods are known, the logo and a still form are shown, n
 
 test('the server unreachable says what happened, and Try again tries again', () => {
   const retry = vi.fn()
-  render(<ServerUnreachable error="Failed to fetch" onRetry={retry} />)
+  render(<ServerUnreachable kind="network" error="Failed to fetch" onRetry={retry} />)
   const alert = screen.getByRole('alert')
   expect(alert.textContent).toContain("Can't reach the server")
   expect(alert.textContent).toContain('Failed to fetch')
@@ -713,8 +713,17 @@ test('the server unreachable says what happened, and Try again tries again', () 
   expect(retry).toHaveBeenCalledOnce()
 })
 
+test('a server response has its own startup heading and retry', () => {
+  const retry = vi.fn()
+  render(<ServerUnreachable kind="response" error="The server answered" onRetry={retry} />)
+  expect(screen.getByRole('heading', { name: 'The server had a problem' })).toBeTruthy()
+  expect(screen.queryByText("Can't reach the server")).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(retry).toHaveBeenCalledOnce()
+})
+
 test('the server unreachable and no workspace are the frame’s own form: a display title, no box inside the card', () => {
-  render(<ServerUnreachable error="Failed to fetch" onRetry={() => {}} />)
+  render(<ServerUnreachable kind="network" error="Failed to fetch" onRetry={() => {}} />)
   const title = screen.getByRole('heading', { level: 1, name: "Can't reach the server" })
   expect(title.getAttribute('data-size')).toBe('display')
   expect(document.querySelector('.ui-auth-card .ui-empty')).toBeNull()
