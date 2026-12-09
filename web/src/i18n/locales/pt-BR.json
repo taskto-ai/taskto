@@ -920,7 +920,9 @@
             "network_last_hour": "o tráfego de rede recebido e enviado na última hora"
           }
         }
-      }
+      },
+      "groups": { "cpu": "CPU", "memory": "Memória", "disk": "Disco", "network": "Rede" },
+      "readsKind": "Lê {what}. Pode mostrar:"
     },
     "integrations": {
       "title": "Serviços externos",
@@ -1016,13 +1018,13 @@
           "maxFiles_one": "até {count} arquivo",
           "maxFiles_many": "até {count} arquivos",
           "maxFiles_other": "até {count} arquivos",
-          "maxBytes": "cada um com até {size}"
+          "maxBytes": "cada um com até {size} bytes"
         },
-        "limits": "Nada além disso: nenhum outro campo, nenhum endereço da web, nenhuma chave. Um administrador conecta a conta e define os limites dela.",
+        "limits": "Ele não pode fazer nada além do que está listado. Um administrador conecta a conta e define os limites dela.",
         "messages": {
           "intro": "Recebe mensagens do canal conectado e adiciona cada uma como um registro novo: {fields}.",
-          "fill": "{field} ← {source}",
-          "value": "{field} ← {value}",
+          "fill": "{field} recebe {source}",
+          "value": "{field} recebe {value}",
           "source": {
             "channel": "o canal",
             "from_address": "o endereço de quem enviou",
@@ -1038,6 +1040,7 @@
           "cut_many": "O texto em {field} com mais de {count} caracteres é cortado.",
           "cut_other": "O texto em {field} com mais de {count} caracteres é cortado.",
           "readers": "As mensagens ficam visíveis para quem pode ler todos os registros deste app.",
+          "receiveWhen": "Para o evento {event}, somente quando {rule}.",
           "replyIntro": "Respostas que o app pode enviar:",
           "replyLimits": "Por uma integração do WhatsApp, as respostas vão para o número de telefone do WhatsApp ou o ID de usuário do negócio de onde a mensagem veio, e o WhatsApp só as entrega até 24 horas depois da última mensagem do cliente. Em uma integração que também tem número do WhatsApp, o WhatsApp é o canal de qualquer app cujo campo de canal aceite texto; para responder também no Instagram, o campo de canal do app precisa ser uma escolha que liste os dois canais, e a integração precisa do próprio token de acesso do Instagram.",
           "replyInstagram": "Por uma integração Meta com ID de conta do Instagram (um token de acesso do Instagram, ou o próprio token de acesso quando não há número do WhatsApp), a resposta é uma mensagem direta em texto simples de até 1.000 bytes para a conta do Instagram de onde veio a mensagem. O Instagram só a entrega dentro da janela de mensagens, em geral 24 horas depois da última mensagem do cliente.",
@@ -1045,8 +1048,13 @@
           "replyChannelsChoice": "No campo {field}, os canais em que uma resposta pode sair são: {channels}.",
           "replyChannelsText": "O campo {field} aceita qualquer texto, então em uma integração que tem número do WhatsApp e conta do Instagram a resposta sai só pelo WhatsApp. Para responder nos dois, faça dele uma escolha que liste os dois canais.",
           "replyEmail": "Por uma caixa de e-mail, a resposta é um e-mail em texto simples enviado do próprio endereço da caixa, só para o endereço de onde veio o e-mail do cliente, sem cópia nem cópia oculta e sem anexos. O assunto é “Re:” e o assunto do cliente, e ela fica encadeada sob a mensagem dele quando a mensagem tem um ID utilizável. Sai uma vez, quando a ação é executada. Se o servidor de e-mail nunca a confirmar, ela não é enviada de novo sozinha. Depois o servidor tenta guardar uma cópia na pasta Enviados da caixa; se isso falhar, a resposta foi enviada mesmo assim.",
-          "replySent": "{reply} Depois escreve a hora do envio em {sent}."
-        }
+          "replySent": "{reply} Depois escreve a hora do envio em {sent}.",
+          "overview": "Este app pode receber mensagens e adicioná-las como registros.",
+          "overviewReply": "Ele também pode responder a quem enviou, pelo mesmo canal da mensagem."
+        },
+        "details": "Ver detalhes do contrato",
+        "paymentOverview": "Este app pode pedir links de pagamento com os valores e as moedas descritos no contrato.",
+        "paymentUpdates": "Ele também pode atualizar registros quando o serviço de pagamento informa um evento."
       }
     },
     "rendererFailed": "Não foi possível carregar esta tela: o código dela não chegou. Verifique sua conexão e tente de novo."
