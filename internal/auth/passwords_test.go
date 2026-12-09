@@ -1,8 +1,12 @@
 package auth
 
 import (
+	"context"
+	"strings"
+
 	"fmt"
 	"net/http"
+	"taskto.ai/taskto/internal/audit"
 	"testing"
 	"time"
 )
@@ -292,5 +296,26 @@ func TestResetLinkAccess(t *testing.T) {
 	}
 	if _, code := e.login("other@example.com", otherPassword); code != http.StatusOK {
 		t.Errorf("a refused reset changed the password: %d", code)
+	}
+}
+
+func TestHostResetIsSingleUseAndAudited(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, _ := e.setup()
+	id := e.userID(owner)
+	token, expires, err := e.svc.HostReset(context.Background(), "owner@example.com")
+	if err != nil || expires == "" {
+		t.Fatalf("host reset: %v", err)
+	}
+	row := e.one(audit.PasswordResetCreated)
+	wantID(t, "target", row.TargetID, id)
+	if row.ActorID != nil || row.WorkspaceID != nil || row.ClientAddr != nil || row.TargetType != audit.TargetUser {
+		t.Fatal("unexpected host audit attribution")
+	}
+	body := map[string]string{"token": token, "password": newPassword}
+	expect(t, e.client().do(http.MethodPost, "/api/password-reset", body), http.StatusOK)
+	expect(t, e.client().do(http.MethodPost, "/api/password-reset", body), http.StatusNotFound)
+	if strings.Contains(fmt.Sprint(row), token) {
+		t.Fatal("audit contains token")
 	}
 }
