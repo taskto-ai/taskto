@@ -269,6 +269,8 @@ export type ConversationListItem = Conversation & {
   state_unknown: boolean
 }
 
+export type RecentConversations = { conversations: Conversation[] }
+
 export type ConversationMember = {
   user: { id: number; name: string }
   role: 'viewer' | 'participant'
@@ -607,6 +609,7 @@ export type HomeItem = {
 }
 
 export type HomeView = {
+  built_ins: string[]
   widgets: HomeItem[]
   pins: HomeItem[]
   hidden: HomeItem[]
@@ -1571,6 +1574,7 @@ export type PublicationCreated = { publication: Publication; url: string }
 export type PublicationList = { enabled: boolean; available: boolean; publications: Publication[] }
 export type WorkspacePublications = {
   public_links: 'on' | 'off'
+  available: boolean
   public_form_daily_cap: number
   publications: Publication[]
 }

@@ -19,6 +19,7 @@ const member: Workspace = { id: 1, name: 'Home', role: 'member' }
 
 afterEach(() => {
   cleanup()
+  setPreferences({ user: null })
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -84,7 +85,7 @@ test('a server without scheduled backups says so, in the admin language', async 
   fakeFetch({ ...noUpdater, ...noBackups })
   await act(() => setPreferences({ user: 'pt-BR' }))
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/Nenhum backup agendado rodou neste servidor/)).toBeTruthy()
+  expect(await screen.findByText(/Nenhum backup agendado foi informado/)).toBeTruthy()
   expect(screen.queryByText('Último backup bem-sucedido')).toBeNull()
   await act(() => setPreferences({ user: null }))
 })
@@ -570,7 +571,7 @@ test('operators see when the CLI worker lost its authority, with the command tha
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  await screen.findByText(/No scheduled backup has run on this server/)
+  await screen.findByText(/No scheduled backup reported/)
   expect(screen.queryByText(/lost its history/)).toBeNull()
 })
 
