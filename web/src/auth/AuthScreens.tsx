@@ -648,11 +648,13 @@ export function InviteScreen({
   token,
   me,
   onDone,
+  onContinue,
   onLogout,
 }: {
   token: string
   me: Me | null
   onDone: (me: Me, before: Me | null) => void
+  onContinue: (me: Me) => void
   onLogout: (me: Me) => void
 }) {
   const t = useT()
@@ -674,8 +676,8 @@ export function InviteScreen({
           method: 'POST',
           body: { email: form.email, password: form.password },
         })
+        setForm((f) => ({ ...f, password: '' }))
         if (needsCode(reply)) {
-          setForm((f) => ({ ...f, password: '' }))
           setChallenge(reply.challenge)
           return null
         }
@@ -729,6 +731,7 @@ export function InviteScreen({
   }
   if (current) {
     const errors = placed(failure, [])
+    const inviteEnded = failure?.code === 'invite_invalid' || failure?.code === 'already_member'
     return (
       <AuthLayout
         title={t('auth.invite.title')}
@@ -739,10 +742,21 @@ export function InviteScreen({
           </Button>
         }
       >
-        <AuthForm key="invite-join" failure={failure} onEdit={edited} onSubmit={submit}>
+        <AuthForm
+          key="invite-join"
+          failure={failure}
+          onSubmit={(event) => {
+            if (inviteEnded) {
+              event.preventDefault()
+              onContinue(current)
+            } else {
+              void submit(event)
+            }
+          }}
+        >
           {errors.form}
           <Button type="submit" variant="primary" loading={busy}>
-            {t('auth.invite.join')}
+            {t(inviteEnded ? 'auth.invite.continue' : 'auth.invite.join')}
           </Button>
         </AuthForm>
       </AuthLayout>
