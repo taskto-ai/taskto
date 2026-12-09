@@ -25,7 +25,7 @@ scenario(
     for (const name of [
       'Home',
       'Conversations',
-      'Knowledge base',
+      'Library',
       'My files',
       'Boards',
       'Apps',
@@ -353,7 +353,7 @@ scenario(
     const list = page.getByRole('dialog', { name: 'Tabs' })
     await list.waitFor()
     assert.equal(await list.getByRole('button', { name: 'Close Boards' }).count(), 0)
-    await list.getByRole('button', { name: 'Close Knowledge base' }).click()
+    await list.getByRole('button', { name: 'Close Library' }).click()
     assert.equal(await list.getByRole('button', { name: /^Close / }).count(), 0)
     let saved
     for (let i = 0; i < 40; i++) {

@@ -80,7 +80,7 @@ test('a file opens in My Files and its old wiki link redirects to the same file'
     </PlaceContext.Provider>,
   )
   const article = await screen.findByRole('article', { name: special })
-  fireEvent.click(within(article).getByRole('button', { name: 'Back to files' }))
+  fireEvent.click(within(article).getByRole('button', { name: 'Back to My files' }))
   expect(place.navigate).toHaveBeenLastCalledWith(`/w/1/files/${encodeURIComponent(`folder:${personalRoot}/a # %`)}`)
 })
 
@@ -207,7 +207,7 @@ test('a new folder is opened before anything is in it, and a new document is cre
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.path === `${uploads}/plans/todo.md`)).toBe(true))
   await waitFor(() => expect(place.navigate).toHaveBeenLastCalledWith(`/w/1/files/${encodeURIComponent(`4:${path}`)}`))
   view.rerender(screenAt(`4:${path}`))
-  fireEvent.click(await screen.findByRole('button', { name: 'Back to files' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Back to My files' }))
   view.rerender(screenAt(`folder:${personalRoot}/plans`))
   await screen.findByText('Nothing here yet')
   expect(screen.queryByRole('dialog', { name: 'New document' })).toBeNull()
@@ -249,13 +249,13 @@ test('a file is deleted from its menu with the version that was listed', async (
   )
 })
 
-test('without a private space there is nowhere to keep files, and nothing is listed', async () => {
+test('without a personal space there is nowhere to keep files, and nothing is listed', async () => {
   const calls = fakeFetch({
     [`GET ${ws}/spaces`]: { body: { spaces: [spaces.spaces[0]] } },
     [`GET ${ws}/spaces/2/integrations`]: { body: { integrations: [] } },
   })
   render(<FilesPage workspace={1} item="mine" />)
-  expect(await screen.findByText(/no private space/)).toBeTruthy()
+  expect(await screen.findByText(/no personal space/)).toBeTruthy()
   expect(calls.some((c) => c.path.includes('/docs'))).toBe(false)
 })
 
@@ -443,15 +443,15 @@ test('the lock appears once a file is marked and goes once it is cleared', async
   await waitFor(() => expect(screen.queryByRole('img', { name: 'Private: hidden from agents' })).toBeNull())
 })
 
-test('a private file offers copy to a team space, while whiteboards do not', async () => {
+test('a private file offers copy to a shared space, while whiteboards do not', async () => {
   setUp({}, [doc(`${personalRoot}/notes.md`), doc(`${personalRoot}/drawing.whiteboard.json`)])
   await screen.findByText('notes.md')
   fireEvent.click(screen.getByRole('button', { name: 'Actions for notes.md' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy to team space' }))
-  expect(await screen.findByRole('dialog', { name: 'Copy to team space' })).toBeTruthy()
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy to shared space' }))
+  expect(await screen.findByRole('dialog', { name: 'Copy to shared space' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   fireEvent.click(screen.getByRole('button', { name: 'Actions for drawing.whiteboard.json' }))
-  expect(screen.queryByRole('menuitem', { name: 'Copy to team space' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Copy to shared space' })).toBeNull()
 })
 
 test('My Files keeps uploads personal even when writable team spaces exist', async () => {

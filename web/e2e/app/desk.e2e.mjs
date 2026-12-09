@@ -381,7 +381,7 @@ scenario('a refused Back across panes leaves the address, the focus and the hist
   await place(page, 'tb').waitFor()
   await nav(page, 'My files').click()
   await place(page, 'tc').waitFor()
-  await nav(page, 'Knowledge base').click()
+  await nav(page, 'Library').click()
   await place(page, 'tb').waitFor()
   await draft(page)
   await place(page, 'ta').getByRole('heading', { name: 'Home', exact: true }).click()
@@ -620,7 +620,7 @@ scenario('a conflict from the workspace that was left asks nothing in the one th
   await page.getByRole('button', { name: 'Workspace' }).click()
   await page.getByText('Second workspace', { exact: true }).click()
   await page.waitForURL(`**/w/${other}/home`)
-  await nav(page, 'Knowledge base').click()
+  await nav(page, 'Library').click()
   await page.getByRole('button', { name: /^draft\.md/ }).click()
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await editor(page).fill('unsaved draft')
@@ -809,15 +809,15 @@ scenario('a tab’s name is read only once its page has reported its title', asy
   })
   await page.goto(at('boards'))
   await place(page, 'ta').waitFor()
-  assert.deepEqual(await tabNames(page), ['Boards', 'Knowledge base'])
+  assert.deepEqual(await tabNames(page), ['Boards', 'Library'])
   let answered = false
-  const names = tabsAre(page, ['Personal', 'Knowledge base']).then((seen) => {
+  const names = tabsAre(page, ['Personal', 'Library']).then((seen) => {
     answered = true
     return seen
   })
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   assert.equal(answered, false)
-  assert.deepEqual(await tabNames(page), ['Boards', 'Knowledge base'])
+  assert.deepEqual(await tabNames(page), ['Boards', 'Library'])
   held.release()
-  assert.deepEqual(await names, ['Personal', 'Knowledge base'])
+  assert.deepEqual(await names, ['Personal', 'Library'])
 })

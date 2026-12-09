@@ -98,6 +98,28 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+test.each([false, true])('a fresh member sees a usable first step with shortcuts enabled: %s', async (shortcuts) => {
+  const member: Me = { ...me, workspaces: [{ id: 1, name: 'Team', role: 'member' }] }
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: home({ built_ins: shortcuts ? ['boards'] : [] }) },
+    'GET /api/workspaces/1/home/available': { body: { apps: [] } },
+  })
+  render(<Shell me={member} onLogout={() => {}} />)
+  expect(await screen.findByText('Start with your Library')).toBeTruthy()
+  expect(screen.getByText(/workspace admin sets up the agent/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/w/1/knowledge')
+  expect(screen.queryByText('Workspace admin')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
+  if (shortcuts) {
+    const nav = screen.getByRole('navigation', { name: 'Workspace shortcuts' })
+    expect(within(nav).getByRole('link', { name: 'Boards' })).toBeTruthy()
+    expect(screen.queryByText('Nothing on your Home yet')).toBeNull()
+  } else {
+    expect(await screen.findByText('Nothing on your Home yet')).toBeTruthy()
+  }
+  expect(localStorage.getItem('taskto:welcome:v1:1:1')).toBe('dismissed')
+})
+
 test('a person pins an app and places a widget, and both show: the widget on Home, the pin in the menu', async () => {
   let view = home()
   let next = 10
@@ -130,7 +152,7 @@ test('a person pins an app and places a widget, and both show: the widget on Hom
     'Conversations',
     'Boards',
     'Apps',
-    'Knowledge base',
+    'Library',
     'My files',
     'Notifications',
     'Settings',
@@ -355,7 +377,7 @@ test('an empty Home opens customization with built-in options even when no apps 
   fireEvent.click(await screen.findByRole('button', { name: /^Add to Home$/ }))
   expect(await screen.findByRole('button', { name: 'Add Recent conversations to Home' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Add Boards to Home' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Add Knowledge base to Home' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Add Library to Home' })).toBeTruthy()
 })
 
 test('while Home loads it shows the shape of widgets, and says it is loading', async () => {

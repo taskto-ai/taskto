@@ -54,6 +54,8 @@ func (s *Store) Routes(mux *http.ServeMux, c *access.Checker) {
 	mux.Handle("PUT "+space+"/docs/{path...}", write(s.handlePut))
 	mux.Handle("PATCH "+space+"/docs/{path...}", write(s.handleMove))
 	mux.Handle("DELETE "+space+"/docs/{path...}", write(s.handleDelete))
+	mux.Handle("GET "+space+"/folder-deletion/{path...}", read(s.handleFolderDeletionPreview))
+	mux.Handle("POST "+space+"/folder-deletion/{path...}", write(s.handleFolderDeletion))
 	mux.Handle("GET "+space+"/history", read(s.handleHistory))
 	mux.Handle("GET "+space+"/deleted-documents", read(func(w http.ResponseWriter, r *http.Request) { s.handleDeletedDocuments(w, r, c) }))
 	mux.Handle("GET "+space+"/recent-documents", read(func(w http.ResponseWriter, r *http.Request) {
@@ -63,6 +65,42 @@ func (s *Store) Routes(mux *http.ServeMux, c *access.Checker) {
 	mux.Handle("POST "+space+"/restore/{path...}", write(s.handleRestore))
 	mux.Handle("DELETE "+space+"/history/{path...}", c.RequireSpaceAdmin(http.HandlerFunc(s.handleRemoveOldVersions)))
 	mux.Handle("GET "+space+"/history-removal/{path...}", c.RequireSpaceAdmin(http.HandlerFunc(s.handlePreviewRemoval)))
+}
+
+func (s *Store) handleFolderDeletionPreview(w http.ResponseWriter, r *http.Request) {
+	sp, ok := space(w, r)
+	if !ok {
+		return
+	}
+	preview, err := s.PreviewFolderDeletion(r.Context(), sp, r.PathValue("path"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, preview)
+}
+
+func (s *Store) handleFolderDeletion(w http.ResponseWriter, r *http.Request) {
+	sp, ok := space(w, r)
+	if !ok {
+		return
+	}
+	who, ok := author(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Version string `json:"version"`
+	}
+	if !readJSON(w, r, &req, maxBody) {
+		return
+	}
+	result, err := s.DeleteFolder(r.Context(), sp, r.PathValue("path"), req.Version, who)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (s *Store) handleRecentDocuments(w http.ResponseWriter, r *http.Request, c *access.Checker) {
