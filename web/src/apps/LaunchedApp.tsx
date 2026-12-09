@@ -240,7 +240,7 @@ function LaunchedAppInner({
             reloadKey={actions}
             allowAgentRetry={(force) => consent.ask(true, force)}
           />
-          <AppSchedules base={base} canChange={writable && data.access.publish} />
+          <AppSchedules base={base} canChange={writable && data.access.publish} definition={data.live?.definition} />
           <AppRecords
             id={recordsId}
             open={recordsOpen}
