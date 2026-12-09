@@ -8066,6 +8066,12 @@ and in the workspace, or the viewer removing themself), and record nothing when 
 
 A conversation is shared with at most 50 people.
 
+#### `GET /api/workspaces/{workspace}/conversations/{conversation}/share-availability`
+
+The owner can check whether private attachments prevent sharing. Returns
+`{"private_attachments": true}` or `false`. This is a point-in-time indication;
+the share request checks again. Other conversation members cannot use this route.
+
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/members`
 
 For the owner and any person it is shared with: `{"members": [{"user": {"id": 5, "name": "Bo"}, "role": "viewer", "added_at": "…"}]}`,

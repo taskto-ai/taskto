@@ -9,6 +9,7 @@ import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
+import type { ConversationShareAvailability } from '../api.gen'
 import './Conversations.css'
 
 export function ShareDialog({
@@ -26,6 +27,7 @@ export function ShareDialog({
 }) {
   const t = useT()
   const shared = useLoad(() => api<ConversationMembers>(`${url}/members`).then((r) => r.members ?? []), [url])
+  const availability = useLoad(() => api<ConversationShareAvailability>(`${url}/share-availability`), [url])
   const everyone = useLoad(
     () => api<{ members: Member[] }>(`${ws(workspace)}/members`).then((r) => r.members),
     [workspace],
@@ -59,7 +61,8 @@ export function ShareDialog({
   const candidates = (everyone.data ?? []).filter(
     (m) => m.id !== owner && !m.disabled && !people.some((p) => p.user.id === m.id),
   )
-  const loadError = shared.error ?? everyone.error
+  const loadError = shared.error ?? everyone.error ?? availability.error
+  const blocked = availability.data?.private_attachments !== false || !!availability.error
 
   return (
     <Dialog
@@ -75,12 +78,13 @@ export function ShareDialog({
     >
       <div className="ui-chat-share">
         {(error ?? loadError) && <Notice tone="danger">{error ?? loadError}</Notice>}
+        {availability.data?.private_attachments && <Notice tone="warning">{t('conversations.share.attachmentsBlocked')}</Notice>}
         <form className="ui-chat-share-add" onSubmit={add}>
           <Field label={t('conversations.share.person')}>
             <Select
               value={chosen}
               onChange={(e) => setChosen(e.target.value)}
-              disabled={busy || candidates.length === 0}
+              disabled={busy || blocked || candidates.length === 0}
             >
               <option value="">{t('conversations.share.choose')}</option>
               {candidates.map((m) => (
@@ -90,7 +94,7 @@ export function ShareDialog({
               ))}
             </Select>
           </Field>
-          <Button type="submit" variant="primary" loading={busy} disabled={!chosen}>
+          <Button type="submit" variant="primary" loading={busy} disabled={busy || blocked || !chosen}>
             {t('conversations.share.add')}
           </Button>
         </form>
