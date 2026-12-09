@@ -16,6 +16,10 @@ func TestWikiSearchOmitsPersonalFilesAndIndexesTeamAssets(t *testing.T) {
 	}
 	w.put(w.owner, w.team, legacy, "# Thimble")
 
+	if err := w.e.idx.syncAll(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
 	rec := w.search(w.owner, nil, "thimble")
 	expect(t, rec, http.StatusOK)
 	got := decode[Results](t, rec).Results

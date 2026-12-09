@@ -70,7 +70,7 @@ function sourceRoute(workspace: number, item?: string): { id: number; folders: F
   }
 }
 
-export function FilesPage({ workspace, item }: { workspace: number; item?: string }) {
+export function FilesPage({ workspace, item, role }: { workspace: number; item?: string; role?: string }) {
   const t = useT()
   const { sources, error } = useFileSources(workspace)
   const selected = sourceRoute(workspace, item)
@@ -111,6 +111,7 @@ export function FilesPage({ workspace, item }: { workspace: number; item?: strin
       ) : (
         <MyFiles
           workspace={workspace}
+          admin={role === 'admin'}
           initialFolder={item?.startsWith('folder:') ? item.slice(7) : undefined}
           file={parseDocumentItem(item)?.path ? item : undefined}
         />

@@ -103,6 +103,12 @@ test('My Files lists personal uploads and dated chat uploads, with thumbnails', 
   await screen.findByText('notes.md')
 })
 
+test('Chat uploads is visible when its only entry is a file directly under attachments', async () => {
+  setUp({}, [doc('attachments/2026-12-07')])
+  fireEvent.click(await screen.findByRole('button', { name: 'Chat uploads' }))
+  expect(await screen.findByRole('link', { name: '2026-12-07' })).toBeTruthy()
+})
+
 test('uploads go into the folder that is open, and a taken name gets a number instead of replacing', async () => {
   const puts: string[] = []
   const calls = setUp({
@@ -143,7 +149,21 @@ test('a file dropped on the page is uploaded, and a refused one is named in the 
 })
 
 test('a new folder is opened before anything is in it, and a new document is created inside it', async () => {
-  const calls = setUp({ [`PUT ${uploads}/plans/todo.md`]: { status: 201, body: {} } })
+  const path = `${personalRoot}/plans/todo.md`
+  const calls = fakeFetch({
+    [`GET ${ws}/spaces`]: { body: spaces },
+    [`GET ${listing}`]: { body: { docs: listed } },
+    [`GET ${mine}/agent-private`]: { body: { paths: [] } },
+    [`PUT ${uploads}/plans/todo.md`]: { status: 201, body: {} },
+    [`GET ${uploads}/plans/todo.md`]: { body: doc(path) },
+  })
+  const place: Place = { id: 'files-place', path: '/w/1/files', navigate: vi.fn(), setTitle: vi.fn() }
+  const screenAt = (item?: string) => (
+    <PlaceContext.Provider value={place}>
+      <FilesPage workspace={1} item={item} />
+    </PlaceContext.Provider>
+  )
+  const view = render(screenAt())
   await screen.findByText('notes.md')
   fireEvent.click(screen.getByRole('button', { name: 'New folder' }))
   fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'plans' } })
@@ -160,6 +180,36 @@ test('a new folder is opened before anything is in it, and a new document is cre
   )
   fireEvent.submit(screen.getByRole('form', { name: /new document/i }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.path === `${uploads}/plans/todo.md`)).toBe(true))
+  await waitFor(() => expect(place.navigate).toHaveBeenLastCalledWith(`/w/1/files/${encodeURIComponent(`4:${path}`)}`))
+  view.rerender(screenAt(`4:${path}`))
+  fireEvent.click(await screen.findByRole('button', { name: 'Back to files' }))
+  view.rerender(screenAt(`folder:${personalRoot}/plans`))
+  await screen.findByText('Nothing here yet')
+  expect(screen.queryByRole('dialog', { name: 'New document' })).toBeNull()
+})
+
+test.each([true, false])('personal file history uses the workspace admin role (%s)', async (admin) => {
+  const path = `${personalRoot}/notes.md`
+  const entries = ['latest', 'original'].map((commit, index) => ({
+    commit,
+    author: { name: 'Ana', email: 'ana@example.test' },
+    time: '2026-12-07T10:00:00.000Z',
+    message: commit,
+    change: 'update',
+    version: String(index + 1).repeat(40),
+    versioned: true,
+  }))
+  fakeFetch({
+    [`GET ${ws}/spaces`]: { body: spaces },
+    [`GET ${listing}`]: { body: { docs: listed } },
+    [`GET ${mine}/agent-private`]: { body: { paths: [] } },
+    [`GET ${uploads}/notes.md`]: { body: doc(path) },
+    [`GET ${mine}/history/${path}`]: { body: { commits: entries } },
+  })
+  render(<FilesPage workspace={1} item={`4:${path}`} role={admin ? 'admin' : 'member'} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'History' }))
+  await screen.findAllByRole('button', { name: 'View' })
+  expect(Boolean(screen.queryByRole('button', { name: 'Remove old versions from history…' }))).toBe(admin)
 })
 
 test('a file is deleted from its menu with the version that was listed', async () => {

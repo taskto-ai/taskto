@@ -64,15 +64,8 @@ export function useMySpace(workspace: number) {
   )
 }
 
-export function MyFiles({
-  workspace,
-  initialFolder = personalRoot,
-  file,
-}: {
-  workspace: number
-  initialFolder?: string
-  file?: string
-}) {
+export function MyFiles(props: { workspace: number; admin: boolean; initialFolder?: string; file?: string }) {
+  const { workspace, initialFolder = personalRoot, file, admin } = props
   const t = useT()
   const f = useFormat()
   const navigate = useNavigate()
@@ -101,8 +94,9 @@ export function MyFiles({
   const here = folderAt(root, folder)
   const chat = folderAt(root, chatUploads)
   const dated = chat?.folders.filter((sub) => sub.path !== personalRoot) ?? []
-  const folders = [...(folder === chatUploads ? dated : (here?.folders ?? []))]
-  if (folder === personalRoot && chat && (dated.length > 0 || marks.state(chatUploads)))
+  const atChatRoot = folder === chatUploads
+  const folders = [...(atChatRoot ? dated : (here?.folders ?? []))]
+  if (folder === personalRoot && chat && (dated.length || chat.files.length || marks.state(chatUploads)))
     folders.unshift({ ...chat, name: t('files.mine.chatUploads') })
   const files = here?.files ?? []
   const hasEntries = folders.length > 0 || files.length > 0
@@ -110,7 +104,7 @@ export function MyFiles({
   const crumbs = (browsingChat ? folder.slice(chatUploads.length + 1) : personalLabel(folder))
     .split('/')
     .filter((name) => name && folder !== personalRoot)
-  const uploadFolder = folder === chatUploads ? personalRoot : folder
+  const uploadFolder = atChatRoot ? personalRoot : folder
 
   const upload = async (files: File[]) => {
     if (files.length === 0) return
@@ -170,7 +164,12 @@ export function MyFiles({
     setFolder(path)
     navigate(filesFolderPath(workspace, path))
   }
-  const openFile = (path: string) => navigate(open(path))
+  const openWikiFile = (id: number, path: string) =>
+    navigate(routePath({ workspace, section: 'knowledge', item: documentItem(id, path) }))
+  const openFile = (path: string) => {
+    setDialog(null)
+    navigate(open(path))
+  }
   const raw = (path: string) => `${documentUrl(base, path)}?raw=true`
 
   if (file) {
@@ -192,16 +191,12 @@ export function MyFiles({
           shared={false}
           archived={false}
           visible
-          admin={false}
+          admin={admin}
           editing={false}
           back="files"
           takeFocus
           onBack={back}
-          onOpen={(name) =>
-            isPersonalPath(name)
-              ? openFile(name)
-              : navigate(routePath({ workspace, section: 'knowledge', item: documentItem(spaceId, name) }))
-          }
+          onOpen={(name) => (isPersonalPath(name) ? openFile(name) : openWikiFile(spaceId, name))}
           onChanged={docs.reload}
           onDeleted={() => {
             docs.reload()
@@ -252,18 +247,13 @@ export function MyFiles({
           })}
         </nav>
         <div className="files-actions">
-          <Button
-            icon="upload"
-            variant="primary"
-            disabled={folder === chatUploads}
-            onClick={() => setDialog({ kind: 'upload' })}
-          >
+          <Button icon="upload" variant="primary" disabled={atChatRoot} onClick={() => setDialog({ kind: 'upload' })}>
             {t('files.mine.upload')}
           </Button>
-          <Button icon="plus" disabled={folder === chatUploads} onClick={() => setDialog({ kind: 'new' })}>
+          <Button icon="plus" disabled={atChatRoot} onClick={() => setDialog({ kind: 'new' })}>
             {t('files.mine.newDocument')}
           </Button>
-          <Button icon="folder" disabled={folder === chatUploads} onClick={() => setDialog({ kind: 'folder' })}>
+          <Button icon="folder" disabled={atChatRoot} onClick={() => setDialog({ kind: 'folder' })}>
             {t('files.mine.newFolder')}
           </Button>
         </div>
@@ -378,9 +368,7 @@ export function MyFiles({
           sourceSpace={spaceId}
           path={dialog.doc.path}
           onCancel={() => setDialog(null)}
-          onCopied={(id, path) =>
-            navigate(routePath({ workspace, section: 'knowledge', item: documentItem(id, path) }))
-          }
+          onCopied={openWikiFile}
         />
       )}
       {dialog?.kind === 'upload' && (
