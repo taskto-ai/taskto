@@ -352,6 +352,20 @@ func TestOnlyAMarkdownDocumentThatExistsIsPublished(t *testing.T) {
 	}
 }
 
+func TestOnlyWikiDocumentsCanBePublished(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	const name = "attachments/2026-12-06/notes.md"
+	s.put(s.bob.cookie, s.one, s.bob.private, name, "# My attachment")
+	if code, body := s.publish(s.bob.cookie, s.one, s.bob.private, name); code != http.StatusBadRequest || body["code"] != "publication_invalid" {
+		t.Fatalf("publishing a personal file = %d %v", code, body)
+	}
+	s.put(s.bob.cookie, s.one, s.team, name, "# Wiki asset")
+	pub := s.mustPublish(s.bob.cookie, s.one, s.team, name)
+	if got := s.content(pub.token); got != "# Wiki asset" {
+		t.Fatalf("published wiki asset = %q", got)
+	}
+}
+
 func TestADocumentHasOneLiveLinkAtATime(t *testing.T) {
 	s := newPublishStack(t, publicOrigin)
 	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")

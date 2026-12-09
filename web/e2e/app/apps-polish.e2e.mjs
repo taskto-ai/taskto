@@ -57,11 +57,11 @@ scenario(
     const space = await privateSpace(context)
     await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Studio' })
 
-    const mine = page.getByRole('region', { name: 'Private' })
+    const mine = page.getByRole('region', { name: 'My files' })
     const studio = page.getByRole('region', { name: 'Studio' })
-    const apps = mine.getByRole('list', { name: 'Private' }).getByRole('listitem')
+    const apps = mine.getByRole('list', { name: 'My files' }).getByRole('listitem')
     await page.goto('/w/1/apps')
-    await mine.getByText('No apps in Private yet').waitFor()
+    await mine.getByText('No apps in My files yet').waitFor()
     for (const group of [mine, studio]) {
       assert.equal(await group.getByRole('link', { name: 'Build an app' }).getAttribute('href'), '/w/1/apps/build')
       assert.equal(
@@ -292,14 +292,14 @@ scenario(
     await page.getByRole('link', { name: 'Expenses', exact: true }).click()
     await page.getByRole('heading', { name: 'Publish', level: 2 }).waitFor()
     await page.getByRole('button', { name: 'Publish', exact: true }).click()
-    await page.getByText('Published as release 1.').waitFor()
+    await page.getByText('Published as version 1.').waitFor()
     const { apps } = await api(context, 'GET', base)
     assert.equal(apps[0].live.number, 1)
   },
 )
 
 scenario(
-  "a record's summary in Records and history stays clear of its open chevron on a phone",
+  "a record's summary in Records and changes stays clear of its open chevron on a phone",
   async (s) => {
     const { page, context } = s
     await setUp(s)
@@ -316,7 +316,7 @@ scenario(
     await page.getByRole('button', { name: 'Save expense' }).click()
     await page.getByText('Saved.').first().waitFor()
 
-    await page.getByRole('button', { name: 'Records and history' }).click()
+    await page.getByRole('button', { name: 'Records and changes' }).click()
     const open = page.getByRole('button', { name: /^Open record/ }).first()
     await open.waitFor()
     const chevron = await open.boundingBox()

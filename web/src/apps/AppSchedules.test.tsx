@@ -148,7 +148,7 @@ test('a refusal is told, translated, and the button works again', async () => {
   render(<AppSchedules base={base} canChange />)
   const button = await screen.findByRole('button', { name: /Pause the schedule/ })
   fireEvent.click(button)
-  await screen.findByText('That schedule isn’t in the live release of the app.')
+  await screen.findByText('That schedule isn’t in the live version of the app.')
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
 })
 
@@ -172,6 +172,6 @@ test('a reply that comes after the person opened another app lands nowhere', asy
   await screen.findByText('Runs the “add_note” action.')
   fail()
   await new Promise((resolve) => setTimeout(resolve, 20))
-  expect(screen.queryByText('That schedule isn’t in the live release of the app.')).toBeNull()
+  expect(screen.queryByText('That schedule isn’t in the live version of the app.')).toBeNull()
   expect((screen.getByRole('button', { name: /Pause the schedule/ }) as HTMLButtonElement).disabled).toBe(false)
 })
