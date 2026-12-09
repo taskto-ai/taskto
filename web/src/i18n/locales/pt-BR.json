@@ -4847,6 +4847,17 @@
     }
   },
   "offline": {
+    "shellOutbox": {
+      "open": "{count} registros offline aguardando envio ou precisando de atenção",
+      "button": "Registros offline ({count})",
+      "title": "Registros offline",
+      "description": "Abra um aplicativo para revisar os registros salvos neste dispositivo. O acesso é verificado ao abrir cada aplicativo.",
+      "unknownApp": "Aplicativo",
+      "unavailableApp": "Aplicativo indisponível",
+      "unavailableWorkspace": "Espaço de trabalho indisponível",
+      "waiting": "{count} aguardando",
+      "attention": "{count} precisam de atenção"
+    },
     "writer": {
       "elsewhere": "As alterações estão sendo feitas em outra aba. Os registros e a fila aparecem aqui e são alterados lá.",
       "waiting": "Esperando a outra aba largar…",
