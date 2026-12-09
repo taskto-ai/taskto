@@ -2345,6 +2345,8 @@ changes when the file is replaced after a delete or move.
 ```
 
 - `?at=<commit>`: the document as it was at that commit (`404` if it didn't exist then, or if the commit isn't in the space's history: one a failed change left behind is never read).
+- `?metadata=true`: the same JSON reply with the content fields omitted, including for
+  versioned files. The workspace and space read checks apply to every request.
 - `?raw=true`: the bytes themselves, as a download: `application/octet-stream` (audio
   and video: their media type, such as `video/mp4`, so the web app can play them; PNG,
   JPEG, GIF, WebP and AVIF images: theirs, such as `image/png`, so the chat shows them as
@@ -2352,6 +2354,17 @@ changes when the file is replaced after a delete or move.
   `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` and
   `Content-Security-Policy: sandbox`, so an uploaded file never runs as a page of this
   site. `Range` requests are served (`206`), so players can seek.
+- `?raw=true&version=<version>`: serve bytes only if they match the version from the
+  JSON reply. A different version at the selected path returns `409 doc_changed`
+  before any bytes are sent. A preview can use this on each range request so a
+  replacement cannot mix bytes from two versions. Version-pinned responses set
+  `Cross-Origin-Resource-Policy: same-origin`.
+- `preview_user` and `preview_session`: expected account ID and login identifier for native
+  media previews. With `raw=true` and `version`, send both values once. Use these parameters
+  only when the player cannot set the expected-account and expected-session headers. The
+  route returns `400 bad_request` for incomplete parameters or when expectation headers are
+  also supplied. It applies the same session and space authorization checks on every range
+  request, returning `409 account_changed` or `409 session_replaced` on a mismatch.
 
 `404` for a document or commit that doesn't exist, or a folder; `410` for the bytes of an
 unversioned file's older version.
@@ -5464,8 +5477,9 @@ draft, when this arrived; nothing about who can use it changed.
 
 ## Home widgets and pins
 
-Each person has a **Home** page in a workspace: widgets from their apps, and **pins**, apps listed
-in the navigation in a section of their own, after the platform's pages. An app *offers* them
+Each person has a **Home** page in a workspace. It has a chat composer, optional built-in
+items, widgets from their apps, and **pins**, apps listed in the navigation after the platform's
+pages. An app *offers* widgets and pins
 in its definition ([`contributions`](#the-definition)); the person chooses which to use. A widget
 is a bounded view, never markup of its own, and a contribution can't replace the platform's login,
 settings, permission prompts or publishing controls: pins are one more link to launch an app, their
@@ -5474,7 +5488,7 @@ labels are plain text, and what a widget shows or does is the app's own surface 
 the app, so a read scope of `own` shows only their own records' summaries and an action needs
 the capability it always does.
 
-What is on a person's Home is a list of **placements**, each naming an app and, for a widget, one
+The app items on a person's Home are **placements**, each naming an app and, for a widget, one
 of its widgets; they are stored per user and read back through the one place that answers app
 access, so nothing about a placement is trusted. Reading Home gives each item as the caller
 sees it **now**:
@@ -5495,12 +5509,20 @@ id is `404`, never `403`).
 
 ### `GET /api/workspaces/{workspace}/home`
 
-The caller's Home: `{"widgets": […], "pins": […], "hidden": […], "limits": {"widgets": 24,
+The caller's Home: `{"built_ins": […], "widgets": […], "pins": […], "hidden": […], "limits": {"widgets": 24,
 "pins": 20}}`. An item is `{"id"?, "default_id"?, "source": "personal"|"default", "kind":
 "widget"|"pin", "space_id", "app_id", "app_name", "app_icon"?, "widget_id"?, "widget"?, "label"?, "screen"?,
 "state", "reason"?, "release"?, "can_manage"?}`. The defaults of the caller's shared spaces
 come first, then their own in the order they chose; an item the caller placed themselves
 replaces the same default. `hidden` are the defaults they hid.
+
+### `PUT` and `DELETE /api/workspaces/{workspace}/home/built-ins/{kind}`
+
+Add or remove one of the caller's own built-in items. Available kinds are `conversations`
+(recent conversations), `knowledge` (a shortcut to the knowledge base), and `boards` (a shortcut
+to task boards). Both operations return `204`, including repeats, and an unknown kind returns
+`404`. The selected kinds appear in `built_ins` and are kept per workspace membership separately
+from app placements. The usual access rules apply to every destination they open.
 
 ### `GET /api/workspaces/{workspace}/home/available`
 
@@ -5864,7 +5886,7 @@ for one that didn't fail.
 
 Admin only. The payment links of this integration whose outcome at the provider is unknown and that
 have no object, in the spaces the admin manages (another person's private space is not listed):
-`{"payment_links": [{"effect_id", "app_id", "space_id", "record_id", "amount", "currency", "since",
+`{"payment_links": [{"effect_id", "app_id", "app_name", "space_id", "record_id", "amount", "currency", "since",
 "waiting", "can_confirm", "object_id", "code"?, "params"?, "attempts"}]}`. `effect_id` is the entry's number, as in the app's effects; `amount` is
 decimal text with the currency's decimals; `since` is when the outcome became unknown. `waiting` is
 true while the server still looks (nothing is asked of the admin); `can_confirm` is true once the
@@ -7994,6 +8016,12 @@ and a server with the agent runtime off are not read at all and have `state_unkn
 or the caller's role changed while its state was read is given with none of it, and one the caller
 can no longer reach is left out; if the list can't be read again for that check, the answer is a
 `500` and no rows.
+
+### `GET /api/workspaces/{workspace}/conversations/recent`
+
+Up to three of the caller's own unarchived conversations in the workspace, most recently updated
+first, as `{"conversations": […]}`. Home uses this list. It reads the conversations from storage
+without querying the agent runtime for live state.
 
 ### `POST /api/workspaces/{workspace}/conversations`
 

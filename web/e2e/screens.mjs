@@ -501,6 +501,87 @@ export const SCREENS = [
     show: (s) => s.go(s.path('inbox')),
     ready: (s) => [heading(s, 'Notifications'), text(s, INBOX_CARD)],
   },
+  ...['payment', 'message'].map((kind) => ({
+    name: `integration-events-${kind}-synthetic`,
+    phase: 'seeded',
+    show: async (s) => {
+      const payment = kind === 'payment'
+      await s.page.route('**/api/workspaces/*/integrations', (route) =>
+        route.fulfill({
+          json: {
+            integrations: [
+              {
+                id: 999,
+                provider: payment ? 'square' : 'email_imap',
+                kind: payment ? 'payments' : 'messages',
+                display_name: payment ? 'Sample Square account' : 'Sample mailbox',
+                name: 'sample',
+                mode: 'test',
+              },
+            ],
+          },
+        }),
+      )
+      await s.page.route('**/integrations/999/events', (route) =>
+        route.fulfill({
+          json: {
+            events: [
+              {
+                id: 1,
+                kind: 'payment.succeeded',
+                state: 'applied',
+                amount_minor: 12000,
+                currency: 'EUR',
+                occurred_at: '2026-11-26T12:00:00Z',
+                livemode: false,
+                attempts: 1,
+                retriable: false,
+              },
+            ],
+            next_before: 0,
+          },
+        }),
+      )
+      await s.page.route('**/integrations/999/payment-links/unresolved', (route) =>
+        route.fulfill({
+          json: {
+            payment_links: [
+              {
+                effect_id: 31,
+                app_id: 4,
+                app_name: 'Invoices',
+                space_id: s.ids.space,
+                record_id: 88,
+                amount: '120.00',
+                currency: 'EUR',
+                since: '2026-11-26T12:00:00Z',
+                waiting: false,
+                can_confirm: true,
+                attempt_seq: 0,
+                attempt_sends: 1,
+                attempts: [
+                  {
+                    reference: 'a'.repeat(32),
+                    kind: 'payment_link',
+                    object_id: '',
+                    object_verified: false,
+                    account_id: 'sample',
+                    mode: 'test',
+                    first_sent_at: '2026-11-26T12:00:00Z',
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      )
+      await s.go(s.path('admin', 'integration-events'))
+    },
+    ready: (s) => [
+      heading(s, 'Integration events'),
+      text(s, kind === 'payment' ? 'What to check at Square' : 'There are no payment events for this integration.'),
+    ],
+  })),
   ...[false, true].map((hasAccount) => ({
     name: hasAccount ? 'admin-coding-agents-shared' : 'admin-coding-agents-empty',
     phase: 'seeded',
@@ -536,7 +617,10 @@ export const SCREENS = [
       )
       await s.go(s.path('admin', 'cli-accounts'))
     },
-    ready: (s) => [heading(s, 'CLI accounts'), text(s, hasAccount ? 'Codex · Company key' : 'No shared accounts yet.')],
+    ready: (s) => [
+      heading(s, SETTINGS_HEADINGS['admin/cli-accounts']),
+      text(s, hasAccount ? 'Codex · Company key' : 'No shared accounts yet.'),
+    ],
   })),
   ...SETTINGS_TABS.map((tab) => ({
     name: tab.replace('/', '-'),

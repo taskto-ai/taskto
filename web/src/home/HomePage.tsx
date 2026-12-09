@@ -1,16 +1,17 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { type AvailableApp, api, errorText, type HomeItem, type HomeView, ws } from '../api'
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
+import { api, errorText, type HomeItem, type HomeView, ws } from '../api'
 import { useFormat, useT } from '../i18n'
-import { routePath } from '../router'
 import { sameSession } from '../session'
 import { ErrorBoundary } from '../shell/ErrorBoundary'
-import { Button, ButtonLink } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { HomeBuiltIns } from './HomeBuiltIns'
+import { HomeComposer } from './HomeComposer'
 import { HomeCustomize } from './HomeCustomize'
 import { SetupChecklist } from './SetupChecklist'
 import { homeChanged, homeVersion, useHomeLoad, useHomeVersion } from './store'
@@ -39,6 +40,7 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
   const f = useFormat()
   const heading = useRef<HTMLHeadingElement>(null)
   const customize = useRef<HTMLButtonElement>(null)
+  const customizeId = useId()
   const version = useHomeVersion()
   const home = useHomeLoad(() => {
     const at = homeVersion()
@@ -46,7 +48,6 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
   }, [workspace])
   const view = home.data?.view
   const [customizing, setCustomizing] = useState(false)
-  const [openedFromEmpty, setOpenedFromEmpty] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [said, setSaid] = useState('')
   const pendingFocus = useRef<{ names: string[]; at: number } | null>(null)
@@ -112,6 +113,7 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
   }
 
   const widgets = view?.widgets ?? []
+  const builtIns = view?.built_ins ?? []
   const own = widgets.filter((i) => i.source === 'personal')
   const problem = error ?? home.error
   return (
@@ -124,11 +126,8 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
             ref={customize}
             icon={customizing ? 'check' : 'edit'}
             aria-expanded={customizing}
-            aria-controls="ui-home-customize"
-            onClick={() => {
-              setOpenedFromEmpty(false)
-              setCustomizing((c) => !c)
-            }}
+            aria-controls={customizing && view ? customizeId : undefined}
+            onClick={() => setCustomizing((c) => !c)}
           >
             {customizing ? t('home.done') : t('home.customize')}
           </Button>
@@ -137,6 +136,7 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
       <VisuallyHidden>
         <span role="status">{said}</span>
       </VisuallyHidden>
+      <HomeComposer key={workspace} workspace={workspace} />
       {admin && (
         <SetupChecklist
           workspace={workspace}
@@ -146,15 +146,10 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
       )}
       {problem && <Notice tone="danger">{problem}</Notice>}
       {!home.data && !home.error && <WidgetSkeletons />}
-      {home.data && widgets.length === 0 && !customizing && (
-        <EmptyHome
-          workspace={workspace}
-          onCustomize={() => {
-            setOpenedFromEmpty(true)
-            setCustomizing(true)
-          }}
-        />
+      {home.data && widgets.length === 0 && builtIns.length === 0 && !customizing && (
+        <EmptyHome onCustomize={() => setCustomizing(true)} />
       )}
+      <HomeBuiltIns workspace={workspace} selected={builtIns} />
       {widgets.length > 0 && (
         <ul className="ui-home-widgets" aria-label={t('home.widgets')}>
           {widgets.map((item) => {
@@ -185,11 +180,10 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
       )}
       {customizing && view && (
         <HomeCustomize
-          id="ui-home-customize"
+          id={customizeId}
           workspace={workspace}
           admin={admin}
           home={view}
-          focusOnOpen={openedFromEmpty}
           run={run}
           move={move}
           remove={remove}
@@ -205,32 +199,19 @@ function sizeOf(item: HomeItem): string {
   return size === 'medium' || size === 'large' ? size : 'small'
 }
 
-function EmptyHome({ workspace, onCustomize }: { workspace: number; onCustomize: () => void }) {
+function EmptyHome({ onCustomize }: { onCustomize: () => void }) {
   const t = useT()
-  const available = useHomeLoad(
-    () => api<{ apps: AvailableApp[] }>(`${ws(workspace)}/home/available`).then((r) => r.apps),
-    [workspace],
-  )
-  const offers = available.data?.some((a) => a.widgets.length > 0)
-  const settled = available.data !== undefined || available.error !== null
   return (
     <EmptyState
       icon={<Icon name="home" size={24} />}
       title={t('home.emptyTitle')}
       actions={
-        settled &&
-        (offers ? (
-          <Button icon="plus" onClick={onCustomize}>
-            {t('home.emptyAdd')}
-          </Button>
-        ) : (
-          <ButtonLink icon="apps" href={routePath({ workspace, section: 'apps' })}>
-            {t('home.emptyApps')}
-          </ButtonLink>
-        ))
+        <Button icon="plus" onClick={onCustomize}>
+          {t('home.emptyAdd')}
+        </Button>
       }
     >
-      <p>{t(offers ? 'home.emptyHelp' : 'home.emptyNoApps')}</p>
+      <p>{t('home.emptyHelp')}</p>
     </EmptyState>
   )
 }
