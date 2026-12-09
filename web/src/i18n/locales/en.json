@@ -4851,6 +4851,17 @@
     }
   },
   "offline": {
+    "shellOutbox": {
+      "open": "{count} offline records waiting or needing attention",
+      "button": "Offline records ({count})",
+      "title": "Offline records",
+      "description": "Open an app to review records saved on this device. Access to each app is checked when you open it.",
+      "unknownApp": "App",
+      "unavailableApp": "Unavailable app",
+      "unavailableWorkspace": "Unavailable workspace",
+      "waiting": "{count} waiting",
+      "attention": "{count} need attention"
+    },
     "writer": {
       "elsewhere": "Changes are being made in another tab. Records and the queue are shown here, and changed there.",
       "waiting": "Waiting for the other tab to let go…",
