@@ -2421,7 +2421,7 @@
       "keeps": {
         "title": "O que este servidor mantém",
         "updates": "Após uma atualização bem-sucedida, o atualizador fornecido tenta remover backups antigos de atualização. Por padrão, mantém três neste servidor, incluindo o que acabou de criar. Atualizações malsucedidas podem deixar backups extras.",
-        "images": "Imagens antigas do Docker permanecem até que quem administra o host as remova. Os backups noturnos são separados."
+        "images": "Após uma atualização bem-sucedida, o atualizador fornecido mantém as imagens em uso e uma versão para reversão e tenta remover imagens antigas que registrou em atualizações bem-sucedidas. Outras imagens podem permanecer. Os backups noturnos são separados."
       }
     },
     "actions": {

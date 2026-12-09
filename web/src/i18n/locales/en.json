@@ -2406,7 +2406,7 @@
       "keeps": {
         "title": "What this server keeps",
         "updates": "After a successful update, the bundled updater tries to remove older update backups. By default it keeps three on this server, including the one it just made. Failed updates can leave extra backups.",
-        "images": "Old Docker images stay until the host operator removes them. Nightly backups are separate."
+        "images": "After a successful update, the bundled updater keeps the running images and one rollback version, and tries to remove older images it recorded from successful updates. Other images can remain. Nightly backups are separate."
       }
     },
     "actions": {
