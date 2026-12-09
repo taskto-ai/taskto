@@ -72,6 +72,44 @@ func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
 	return decode[struct{ Code string }](t, rec).Code
 }
 
+func TestReleaseNotes(t *testing.T) {
+	w := newWorld(t)
+	s, a := w.shared, w.sharedApp
+	cur := w.view(w.alice, s, a)
+	cur = w.mustPatchDraft(w.alice, s, cur, with(*cur.Draft, Field{Name: "category", Type: TypeString}))
+	path := appPath(s, a.ID, "")
+	rec := w.alice.do(http.MethodPost, path+"/publish", map[string]any{"version": cur.Version, "note": strings.Repeat("x", 501)})
+	expect(t, rec, http.StatusBadRequest)
+	rec = w.alice.do(http.MethodPost, path+"/publish", map[string]any{"version": cur.Version, "note": "  Added category  "})
+	expect(t, rec, http.StatusOK)
+	cur = decode[App](t, rec)
+	if cur.Live.Note != "" {
+		t.Fatal("ordinary app response exposes the note")
+	}
+	rec = w.alice.do(http.MethodGet, path+"/releases", nil)
+	expect(t, rec, http.StatusOK)
+	list := decode[ReleaseList](t, rec).Releases
+	if len(list) != 2 || list[0].Note != "Added category" || list[1].Note != "" {
+		t.Fatalf("releases: %+v", list)
+	}
+	for _, suffix := range []string{"/releases", "/releases/2"} {
+		expect(t, w.mallory.do(http.MethodGet, path+suffix, nil), http.StatusNotFound)
+	}
+	cur = w.mustPatchDraft(w.alice, s, cur, with(*cur.Draft, Field{Name: "extra", Type: TypeString}))
+	rec = w.tryPublish(w.alice, s, cur)
+	expect(t, rec, http.StatusOK)
+	cur = decode[App](t, rec)
+	rec = w.tryRollback(w.alice, s, cur, 2)
+	expect(t, rec, http.StatusOK)
+	rec = w.alice.do(http.MethodGet, path+"/releases/2", nil)
+	if got := decode[Release](t, rec); got.Note != "Added category" || !got.Live {
+		t.Fatalf("rolled back: %+v", got)
+	}
+	if _, err := w.e.db.Exec(`UPDATE app_releases SET note = 'changed' WHERE app_id = ? AND number = 2`, a.ID); err == nil {
+		t.Fatal("release note was mutable")
+	}
+}
+
 func TestDraftEditsLeaveTheLiveAppUnchanged(t *testing.T) {
 	w := newWorld(t)
 	s, a := w.alicePrivate, w.aliceApp

@@ -79,7 +79,7 @@ test('a lowered quota shows how many private spaces are over it, says nothing is
   typeInto(row, 'Storage quota per private space', '1GiB')
   save(row)
   const dialog = await screen.findByRole('alertdialog')
-  expect(dialog.textContent).toContain('Private spaces over the new quota: 4 of 20.')
+  expect(dialog.textContent).toContain('4 of 20 private spaces are over the new quota.')
   expect(dialog.textContent).toContain('Nothing is removed.')
   expect(dialog.textContent).toContain('a write that adds to it is refused')
   expect(dialog.textContent).toContain(
@@ -144,13 +144,13 @@ test('a lowered quota that puts nothing over still says so before it saves', asy
   typeInto(row, 'Storage quota per private space', '9GiB')
   save(row)
   const dialog = await screen.findByRole('alertdialog')
-  expect(dialog.textContent).toContain('Private spaces over the new quota: 0 of 20.')
+  expect(dialog.textContent).toContain('0 of 20 private spaces are over the new quota.')
 })
 
 test.each([
-  ['storage_quota_workspace', 'workspaces', 'Workspaces over the new quota: 2 of 3.'],
-  ['kb_max_repo_size', 'spaces', 'Spaces over the new limit: 2 of 3.'],
-  ['kb_max_unversioned_size', 'spaces', 'Spaces over the new limit: 2 of 3.'],
+  ['storage_quota_workspace', 'workspaces', '2 of 3 workspaces are over the new quota.'],
+  ['kb_max_repo_size', 'spaces', '2 of 3 spaces are over the new limit.'],
+  ['kb_max_unversioned_size', 'spaces', '2 of 3 spaces are over the new limit.'],
 ] as const)('%s is previewed before it is saved', async (name, unit, words) => {
   const calls = fakeFetch({
     [get]: { body: { settings: [setting({ name, value: '10GiB' })] } },
@@ -183,8 +183,9 @@ test('a shorter retention shows what the next cleanup removes per kind and sends
   save(row)
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toContain('Keep records for a shorter time?')
-  expect(dialog.textContent).toContain('1,234 audit events would be removed.')
-  expect(dialog.textContent).toContain('Accounts already waiting for their deletion keep their date.')
+  expect(dialog.textContent).toContain('1,234 audit events would be removed. Audit log cleanup runs hourly.')
+  expect(dialog.textContent).toContain('already older than the new limit when you save')
+  expect(dialog.textContent).toContain('Accounts already waiting keep their erase date.')
   expect(dialog.textContent).toContain("can't be brought back")
   expect(only(calls, 'PATCH')).toEqual([])
   fireEvent.click(within(dialog).getByRole('button', { name: 'Shorten and save' }))
@@ -212,7 +213,9 @@ test('deleted app records are counted as up to, and Cancel on the retention dial
   typeInto(row, 'Deleted app records retention', '7')
   save(row)
   const dialog = await screen.findByRole('alertdialog')
-  expect(dialog.textContent).toContain('Up to 1 deleted app record would be removed.')
+  expect(dialog.textContent).toContain(
+    'Up to 1 deleted app record would be removed. Deleted app record cleanup runs every 10 minutes.',
+  )
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(only(calls, 'PATCH')).toEqual([])
@@ -669,8 +672,10 @@ test('the grace preview says accounts that already wait keep their date', async 
   typeInto(row, 'Days a deleted account is kept', '7')
   save(row)
   const dialog = await screen.findByRole('alertdialog')
-  expect(dialog.textContent).toContain('The new number applies to deletions asked for after the save.')
-  expect(dialog.textContent).not.toContain('The next cleanup removes these')
+  expect(within(dialog).getByText('Erase deleted accounts sooner?')).toBeTruthy()
+  expect(dialog.textContent).toContain('The new period applies to accounts deleted from now on.')
+  expect(dialog.textContent).not.toContain('cleanup')
+  expect(dialog.textContent).not.toContain("can't be brought back")
   fireEvent.click(within(dialog).getByRole('button', { name: 'Shorten and save' }))
   await screen.findByText('Saved. It is in use now.')
   expect(only(calls, 'PATCH')).toEqual([
@@ -698,17 +703,25 @@ test.each([
 const messages = (tag: string) =>
   JSON.parse(readFileSync(resolve(__dirname, `../i18n/locales/${tag}.json`), 'utf8')) as {
     settings: {
-      server: { impact: { accounts: string; over: Record<string, string>; removed: Record<string, string> } }
+      server: {
+        impact: {
+          accounts: string
+          over: Record<string, string>
+          removed: Record<string, string>
+          cleanup: Record<string, string>
+        }
+      }
     }
   }
 
 test.each(['en', 'pt-BR'])('every unit the preview names has its words in %s', (tag) => {
-  const { accounts, over, removed } = messages(tag).settings.server.impact
+  const { accounts, over, removed, cleanup } = messages(tag).settings.server.impact
   expect(typeof accounts).toBe('string')
   for (const unit of ['workspaces', 'private_spaces', 'spaces']) expect(typeof over[unit], unit).toBe('string')
   for (const unit of ['audit_events', 'app_records']) {
     expect(typeof removed[`${unit}_one`], unit).toBe('string')
     expect(typeof removed[`${unit}_other`], unit).toBe('string')
+    expect(typeof cleanup[unit], unit).toBe('string')
   }
 })
 

@@ -281,6 +281,12 @@ test('a builder sets the roles of members of a shared space', async () => {
     'GET /api/workspaces/1/spaces/4/members': {
       body: { members: [{ id: 5, email: 'a@example.com', name: 'Ann', role: 'editor', added_at: '' }] },
     },
+    'POST /api/workspaces/1/spaces/4/apps/1/roles/preview': {
+      body: {
+        confirmation: 'preview-token',
+        changes: [{ id: 5, name: 'Ann', before: everything, after: { ...everything, view: false, submit: false } }],
+      },
+    },
     'PUT /api/workspaces/1/spaces/4/apps/1/roles': { body: { grants: [], roles: everything.roles } },
   })
   render(<Routed />)
@@ -301,6 +307,9 @@ test('a builder sets the roles of members of a shared space', async () => {
   const reader = within(table).getByRole('checkbox', { name: 'Reader: Everyone else' })
   expect((reader as HTMLInputElement).checked).toBe(true)
   fireEvent.click(within(table).getByRole('checkbox', { name: 'User: Ann' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Review changes' }))
+  await within(dialog).findByText('See the app: allowed → not allowed')
+  expect(within(dialog).getByText('Ann')).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   await within(dialog).findByText('Saved.')
   expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({
@@ -308,6 +317,7 @@ test('a builder sets the roles of members of a shared space', async () => {
       { user_id: null, roles: ['reader'] },
       { user_id: 5, roles: ['user'] },
     ],
+    confirmation: 'preview-token',
   })
 })
 
@@ -463,7 +473,7 @@ test('publishing shows what the draft does first, asks to acknowledge the schema
 test('the release history rolls back, and says why a release is refused', async () => {
   const releases = [
     release({ number: 3, live: true }),
-    release({ number: 2, live: false, published_by: null }),
+    release({ number: 2, live: false, published_by: null, note: 'Added categories' }),
     release({ number: 1, live: false }),
   ]
   const calls = fakeFetch({
@@ -485,10 +495,12 @@ test('the release history rolls back, and says why a release is refused', async 
   expect(within(crew).getByText('Live')).toBeTruthy()
   expect(within(crew).getAllByText(/Published by Ann/)).toHaveLength(2)
   expect(within(crew).getByText(/^Published Nov/)).toBeTruthy()
+  expect(within(crew).getByText('Added categories')).toBeTruthy()
   expect(within(crew).getAllByRole('button', { name: /^Roll back to version/ })).toHaveLength(2)
 
   fireEvent.click(within(crew).getByRole('button', { name: 'Roll back to version 2' }))
   let ask = await screen.findByRole('alertdialog', { name: 'Roll back to version 2' })
+  expect(within(ask).getByText('Added categories')).toBeTruthy()
   fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(calls.some((c) => c.method === 'POST')).toBe(false)

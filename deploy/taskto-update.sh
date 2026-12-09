@@ -1214,6 +1214,45 @@ protect_old_images() {
 	done
 }
 
+cleanup_images() {
+	local file=$STATE/pulled-images entries n ref id current version keep kept
+	kept='[]'
+	for n in $IMAGE_NAMES; do
+		keep=$("$DOCKER" image inspect --format '{{.Id}}' "$KEEP_TAG:$n" 2>/dev/null) || continue
+		kept=$(jq -c --arg id "$keep" '. + [$id]' <<<"$kept") || return 1
+	done
+	entries='[]'
+	if [ -e "$file" ]; then
+		entries=$(jq -ce 'if type == "array" and all(.[]; type == "object" and (.version | type == "string") and (.name | type == "string") and (.prefix | type == "string") and (.id | type == "string")) then . else error("invalid image list") end' "$file") || { log "can't read the updater's image list; images left alone"; return 1; }
+	fi
+	for n in $IMAGE_NAMES; do
+		ref=$prefix$n:$to
+		id=$(jq -r --arg ref "$ref" '.[$ref] // empty' <<<"$new_images")
+		[ -n "$id" ] || return 1
+		entries=$(jq -c --arg v "$to" --arg n "$n" --arg p "$prefix" --arg id "$id" '[.[] | select(.version != $v or .name != $n or .prefix != $p)] + [{version:$v,name:$n,prefix:$p,id:$id}]' <<<"$entries") || return 1
+	done
+	printf '%s\n' "$entries" >"$file.new" && mv -f "$file.new" "$file" || { log "can't save the updater's image list; images left alone"; return 1; }
+	while IFS=$'\t' read -r version n ref id; do
+		[ "$version" != "$from" ] && [ "$version" != "$to" ] || continue
+		failed_before "$version" && continue
+		case " $IMAGE_NAMES " in *" $n "*) ;; *) continue ;; esac
+		is_semver "$version" || is_sha "$version" || continue
+		[ "$ref" = "$prefix$n:$version" ] || continue
+		jq -e --arg id "$id" '[.[]] | index($id) != null' <<<"$old_images" >/dev/null && continue
+		jq -e --arg id "$id" '[.[]] | index($id) != null' <<<"$new_images" >/dev/null && continue
+		jq -e --arg id "$id" 'index($id) != null' <<<"$kept" >/dev/null && continue
+		current=$("$DOCKER" image inspect --format '{{.Id}}' "$ref" 2>/dev/null) || continue
+		[ "$current" = "$id" ] || continue
+		entries=$(jq -c --arg v "$version" --arg n "$n" --arg p "$prefix" --arg id "$id" '[.[] | select(.version != $v or .name != $n or .prefix != $p or .id != $id)]' <<<"$entries") || return 1
+		printf '%s\n' "$entries" >"$file.new" && mv -f "$file.new" "$file" || { log "can't save the updater's image list; remaining images left alone"; return 1; }
+		if "$DOCKER" image rm "$ref" >/dev/null; then
+			log "removed old image $ref"
+		else
+			log "couldn't remove old image $ref; it was left alone"
+		fi
+	done < <(jq -r '.[] | [.version, .name, (.prefix + .name + ":" + .version), .id] | @tsv' <<<"$entries")
+}
+
 # tx_write PHASE: the record, before the step it names; durable before anything is changed.
 tx_write() {
 	phase=$1
@@ -1613,6 +1652,7 @@ fi
 if apply_update; then
 	rm -f "$TX" "$STATE/blocked"
 	prune_backups || true
+	cleanup_images || log "image cleanup was skipped"
 	finish updated "" 0
 fi
 cause=$reason

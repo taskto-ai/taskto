@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -550,5 +551,91 @@ func TestRolesDontOutliveTheSpaceTheyWereSetIn(t *testing.T) {
 	}
 	if got := w.view(w.mallory, dest, a).Access; got.Restricted || got.ModifyRecords != access.ScopeNone {
 		t.Fatalf("Mallory in the new space = %+v; want a viewer's access", got)
+	}
+}
+
+func TestRolePreviewShowsEffectiveChangesAndRejectsStaleConfirmation(t *testing.T) {
+	w := newWorld(t)
+	s, a := w.shared, w.sharedApp
+	w.e.addMember(w.owner, s, w.mallory, access.RoleEditor)
+	w.mustSetRoles(w.alice, s, a, grant(w.alice.id, access.AppBuilder), grant(w.mallory.id, access.AppUser), fallback(access.AppReader))
+	proposed := []access.AppGrant{grant(w.alice.id, access.AppBuilder)}
+	preview := func(u *user) *httptest.ResponseRecorder {
+		return u.do(http.MethodPost, rolesPath(s, a)+"/preview", map[string]any{"grants": proposed})
+	}
+	rec := preview(w.alice)
+	expect(t, rec, http.StatusOK)
+	got := decode[access.AppRolePreview](t, rec)
+	found := false
+	for _, change := range got.Changes {
+		if change.ID == w.mallory.id {
+			found = change.Before.View && !change.After.View && change.Before.Submit && !change.After.Submit
+		}
+	}
+	if !found {
+		t.Fatalf("removed user's access missing: %+v", got.Changes)
+	}
+	expect(t, preview(w.bob), http.StatusForbidden)
+	w.mustSetRoles(w.alice, s, a, grant(w.alice.id, access.AppBuilder), fallback(access.AppUser))
+	rec = w.alice.do(http.MethodPut, rolesPath(s, a), map[string]any{"grants": proposed, "confirmation": got.Confirmation})
+	expect(t, rec, http.StatusConflict)
+	rec = preview(w.alice)
+	expect(t, rec, http.StatusOK)
+	got = decode[access.AppRolePreview](t, rec)
+	rec = w.alice.do(http.MethodPut, rolesPath(s, a), map[string]any{"grants": proposed, "confirmation": got.Confirmation})
+	expect(t, rec, http.StatusOK)
+}
+
+func TestRolePreviewOmitsDisabledAndRespectsAdminRescue(t *testing.T) {
+	w := newWorld(t)
+	s, a := w.shared, w.sharedApp
+	w.e.addMember(w.owner, s, w.mallory, access.RoleEditor)
+	if _, err := w.e.db.Exec(`UPDATE users SET disabled_at = '2026-01-01T00:00:00Z' WHERE id = ?`, w.mallory.id); err != nil {
+		t.Fatal(err)
+	}
+	proposed := []access.AppGrant{fallback(access.AppReader)}
+	rec := w.alice.do(http.MethodPost, rolesPath(s, a)+"/preview", map[string]any{"grants": proposed})
+	expect(t, rec, http.StatusOK)
+	got := decode[access.AppRolePreview](t, rec)
+	rescueSeen := false
+	for _, change := range got.Changes {
+		if change.ID == w.mallory.id {
+			t.Fatal("disabled member appeared in preview")
+		}
+		if change.ID == w.owner.id {
+			rescueSeen = true
+			if !change.After.View || !change.After.ManageRoles {
+				t.Fatalf("admin rescue missing: %+v", change)
+			}
+		}
+	}
+	if !rescueSeen {
+		t.Fatal("admin not included in preview")
+	}
+}
+
+func TestRolePreviewMatchesSavedAccess(t *testing.T) {
+	w := newWorld(t)
+	s, a := w.shared, w.sharedApp
+	w.e.addMember(w.owner, s, w.mallory, access.RoleEditor)
+	for _, role := range access.AppRoles {
+		t.Run(string(role), func(t *testing.T) {
+			w.mustSetRoles(w.alice, s, a, grant(w.alice.id, access.AppBuilder))
+			proposed := []access.AppGrant{grant(w.alice.id, access.AppBuilder), fallback(role)}
+			rec := w.alice.do(http.MethodPost, rolesPath(s, a)+"/preview", map[string]any{"grants": proposed})
+			expect(t, rec, http.StatusOK)
+			preview := decode[access.AppRolePreview](t, rec)
+			rec = w.alice.do(http.MethodPut, rolesPath(s, a), map[string]any{"grants": proposed, "confirmation": preview.Confirmation})
+			expect(t, rec, http.StatusOK)
+			for _, change := range preview.Changes {
+				actual, err := w.e.s.access.App(context.Background(), change.ID, s.ID, a.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(actual, change.After) {
+					t.Fatalf("member %d: preview %+v, saved %+v", change.ID, change.After, actual)
+				}
+			}
+		})
 	}
 }

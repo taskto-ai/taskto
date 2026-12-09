@@ -409,6 +409,7 @@ export type AppRelease = DefinitionNeeds & {
   published_by: Author
   live: boolean
   live_since?: string
+  note?: string
   definition?: AppDefinition
 }
 
@@ -1348,6 +1349,8 @@ export const dictationPath = (workspace: number) => `${ws(workspace)}/dictation`
 export type BackupHealth = 'none' | 'pending' | 'ok' | 'failing' | 'late'
 export type BackupStatus = {
   health: BackupHealth
+  reported_at?: string
+  attempt_deadline?: string
   at?: string
   retries?: number
   retry_every_seconds?: number
