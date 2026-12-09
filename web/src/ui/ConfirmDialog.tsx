@@ -7,6 +7,7 @@ import './ConfirmDialog.css'
 export interface ConfirmDialogProps {
   open: boolean
   title: ReactNode
+  description?: ReactNode
   children?: ReactNode
   confirmLabel: string
   tone?: 'danger' | 'primary'
@@ -20,6 +21,7 @@ export interface ConfirmDialogProps {
 export function ConfirmDialog({
   open,
   title,
+  description,
   children,
   confirmLabel,
   tone = 'primary',
@@ -44,6 +46,7 @@ export function ConfirmDialog({
       open={open}
       onClose={cancel}
       title={title}
+      description={description}
       size="sm"
       role="alertdialog"
       actions={

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, BROWSER, type BrowserStatus, codeText, errorText } from '../api'
+import { ApiError, api, BROWSER, type BrowserStatus, codeText, errorText } from '../api'
 import { useT } from '../i18n'
 import type { Loaded } from '../load'
 import { Button } from '../ui/Button'
@@ -10,7 +10,7 @@ import { Notice } from '../ui/Notice'
 import { BrowserLocation } from './BrowserLocation'
 import { BrowserRoute } from './BrowserRoute'
 import './Browser.css'
-import { useComputers, whereOf } from './computers'
+import { useComputers, type Where, whereOf } from './computers'
 import { LiveView } from './LiveView'
 import type { RFBConstructor } from './novnc'
 import { useNodeList } from './useNodeList'
@@ -25,6 +25,14 @@ const CHROME_WHY = [
 ] as const
 
 type ChromeWhy = (typeof CHROME_WHY)[number]
+
+type Place = { kind: 'server' } | { kind: 'computer'; node_id: number }
+
+const placeOf = (where: Where): Place | null => {
+  if (where?.kind === 'server') return { kind: 'server' }
+  if (where?.kind === 'computer') return { kind: 'computer', node_id: where.id ?? 0 }
+  return null
+}
 
 const chromeWhyOf = (detail: string | undefined): ChromeWhy | undefined => CHROME_WHY.find((why) => why === detail)
 
@@ -53,7 +61,7 @@ export function BrowserPanel({
   const locating = lifted ?? own
   const setLocating = onLocating ?? setOwn
   const [error, setError] = useState<string | null>(null)
-  const [confirmStop, setConfirmStop] = useState(false)
+  const [confirmStop, setConfirmStop] = useState<Place | null>(null)
   const st = status.data
   const computers = useComputers()
   const nodes = useNodeList(computers && Boolean(st?.location || st?.route))
@@ -67,18 +75,19 @@ export function BrowserPanel({
   const noChromeHere =
     personalReason === 'no_chrome' && (st?.enabled === true || st?.reason_code === 'browser_not_installed')
   const mayAct = !busy && !locating
-  const act = async (what: 'start' | 'stop') => {
+  const act = async (what: 'start' | 'stop', place: Place | null) => {
     setBusy(true)
     setError(null)
     try {
       await api(`${BROWSER}/${what}`, {
         method: 'POST',
-        body: { browser: 'personal' },
+        body: place ? { browser: 'personal', where: place } : { browser: 'personal' },
       })
       if (what === 'stop') onInteractive(false)
       status.reload()
     } catch (e) {
       setError(errorText(e))
+      if (e instanceof ApiError && e.code === 'browser_location_changed') status.reload()
     } finally {
       setBusy(false)
     }
@@ -96,26 +105,26 @@ export function BrowserPanel({
           </Button>
         )}
         {personal?.running && (onServer || onComputer) && (
-          <Button size="sm" variant="ghost" disabled={!mayAct} onClick={() => setConfirmStop(true)}>
+          <Button size="sm" variant="ghost" disabled={!mayAct} onClick={() => setConfirmStop(placeOf(where))}>
             {t('browser.stop')}
           </Button>
         )}
         <IconButton icon="close" size="sm" label={t('browser.close')} onClick={onClose} />
       </div>
       <ConfirmDialog
-        open={confirmStop}
+        open={confirmStop !== null}
         title={t('browser.stopTitle')}
+        description={t('browser.stopDescription')}
         confirmLabel={t('browser.stop')}
         tone="danger"
         busy={busy}
-        onCancel={() => setConfirmStop(false)}
+        onCancel={() => setConfirmStop(null)}
         onConfirm={() => {
-          setConfirmStop(false)
-          void act('stop')
+          const place = confirmStop
+          setConfirmStop(null)
+          void act('stop', place)
         }}
-      >
-        {t('browser.stopDescription')}
-      </ConfirmDialog>
+      />
       {(error ?? status.error) && <Notice tone="danger">{error ?? status.error}</Notice>}
       {computers && st?.location && (
         <BrowserLocation
@@ -187,7 +196,7 @@ export function BrowserPanel({
       {st?.enabled && personal?.available && !personal.running && where !== null && (
         <div className="ui-browser-start">
           <p className="ui-browser-note">{t('browser.notRunning')}</p>
-          <Button size="sm" disabled={!mayAct} onClick={() => act('start')}>
+          <Button size="sm" disabled={!mayAct} onClick={() => act('start', placeOf(where))}>
             {t('browser.start')}
           </Button>
         </div>

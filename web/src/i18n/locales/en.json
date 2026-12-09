@@ -4882,7 +4882,7 @@
     },
     "giveBack": "Give the browser back",
     "stopTitle": "Stop the browser?",
-    "stopDescription": "The current page will close and the agent may be interrupted. Saved logins stay."
+    "stopDescription": "The current page will close and the agent may be interrupted. Saved sign-ins stay."
   },
   "home": {
     "startDismiss": "Got it",

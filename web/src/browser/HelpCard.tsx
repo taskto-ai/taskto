@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, errorText } from '../api'
 import { t as translate, useT } from '../i18n'
 import { Button } from '../ui/Button'
@@ -42,6 +42,14 @@ export function HelpCard({
   const [replying, setReplying] = useState(false)
   const [reply, setReply] = useState('')
   const [origin, setOrigin] = useState<Where>(null)
+  const done = useRef<HTMLButtonElement>(null)
+  const cancelled = useRef(false)
+  useEffect(() => {
+    if (!replying && cancelled.current) {
+      cancelled.current = false
+      done.current?.focus()
+    }
+  }, [replying])
   if (origin === null && current !== null) setOrigin(current)
   const where = sameWhere(origin, current) ? current : null
   const answer = async (content: string) => {
@@ -83,7 +91,7 @@ export function HelpCard({
                 : t('browser.help.lookWhere')}
             </p>
           )}
-          <Button size="sm" variant="ghost" disabled={busy || replying} onClick={() => setReplying(true)}>
+          <Button ref={done} size="sm" variant="ghost" disabled={busy || replying} onClick={() => setReplying(true)}>
             {t('browser.help.done')}
           </Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => answer(notNowMessage())}>
@@ -100,7 +108,15 @@ export function HelpCard({
               <Button size="sm" disabled={busy || !reply.trim()} onClick={() => answer(reply.trim())}>
                 {t('browser.help.sendReply')}
               </Button>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setReplying(false)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  cancelled.current = true
+                  setReplying(false)
+                }}
+              >
                 {t('common.cancel')}
               </Button>
             </div>

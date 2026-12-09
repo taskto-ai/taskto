@@ -140,6 +140,22 @@ test('the help card shows the request as plain text, and Done answers the agent'
   expect(sent?.body).toEqual({ content: 'I signed in.', request_id: expect.any(String) })
 })
 
+test('a shared viewer sees the help request in the transcript and none of the owner-only controls', async () => {
+  const calls = await open(helpEntries('Sign in, then press Done.'), ON, false, {
+    'GET /api/workspaces/1/conversations/7': { body: { ...conversation, role: 'viewer' } },
+    'GET /api/workspaces/1/conversations': {
+      body: { conversations: [{ ...conversation, role: 'viewer' }] },
+    },
+  })
+  expect(await screen.findByText('Please sign in to your bank.')).toBeTruthy()
+  expect(screen.queryByRole('region', { name: 'The agent needs you in the browser' })).toBeNull()
+  for (const name of ['Take over', 'Done', 'Not now', 'Stop', 'Send reply']) {
+    expect(screen.queryByRole('button', { name })).toBeNull()
+  }
+  expect(screen.queryByRole('region', { name: 'Your browser' })).toBeNull()
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})
+
 test('Not now answers the agent too', async () => {
   const calls = await open(helpEntries('Solve the captcha'))
   fireEvent.click(await screen.findByRole('button', { name: 'Not now' }))
@@ -350,10 +366,15 @@ test('stopping the browser requires confirmation', async () => {
   render(<BrowserPanel status={loaded(ON)} interactive={false} onInteractive={vi.fn()} onClose={vi.fn()} />)
   fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
   const dialog = screen.getByRole('alertdialog', { name: 'Stop the browser?' })
-  expect(within(dialog).getByText(/current page will close/)).toBeTruthy()
+  const consequence = within(dialog).getByText(/current page will close/)
+  expect(dialog.getAttribute('aria-describedby')).toBe(consequence.id)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   expect(calls).toHaveLength(0)
   fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Stop' }))
   await waitFor(() => expect(calls.some((c) => c.path === '/api/me/browser/stop')).toBe(true))
+  expect(calls.find((c) => c.path === '/api/me/browser/stop')?.body).toEqual({
+    browser: 'personal',
+    where: { kind: 'server' },
+  })
 })
