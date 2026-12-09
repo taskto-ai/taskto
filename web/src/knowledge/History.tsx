@@ -387,7 +387,9 @@ export function History({
         />
       )}
       {notice && <Notice tone="neutral">{notice}</Notice>}
-      {open?.mode === 'view' && <AtCommit key={open.commit.commit} url={url} commit={open.commit} onLink={onLink} />}
+      {open?.mode === 'view' && (
+        <AtCommit key={open.commit.commit} url={url} path={current.path} commit={open.commit} onLink={onLink} />
+      )}
       {open?.mode === 'diff' && (
         <VersionDiff
           key={`${open.commit.commit}:${open.against.kind}`}
@@ -407,9 +409,9 @@ export function History({
   )
 }
 
-function AtCommit({ url, commit, onLink }: { url: string; commit: Commit; onLink: LinkHandler }) {
+function AtCommit({ url, path, commit, onLink }: { url: string; path: string; commit: Commit; onLink: LinkHandler }) {
   const at = `${url}?at=${commit.commit}`
-  const doc = useDoc(at)
+  const doc = useDoc(at, path)
   useLoadingStatus(!doc.data && !doc.error)
   const t = useT()
   const f = useFormat()

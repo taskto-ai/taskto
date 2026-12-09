@@ -69,6 +69,7 @@ const pinItem = (over: Partial<HomeItem> = {}): HomeItem => ({
   ...over,
 })
 const home = (over: Partial<HomeView> = {}): HomeView => ({
+  built_ins: [],
   widgets: [],
   pins: [],
   hidden: [],
@@ -124,7 +125,17 @@ test('a person pins an app and places a widget, and both show: the widget on Hom
     within(nav)
       .getAllByRole('link')
       .map((a) => a.textContent),
-  ).toEqual(['Home', 'Conversations', 'Boards', 'Apps', 'Library', 'Notifications', 'Settings', 'Workspace admin'])
+  ).toEqual([
+    'Home',
+    'Conversations',
+    'Boards',
+    'Apps',
+    'Knowledge base',
+    'My files',
+    'Notifications',
+    'Settings',
+    'Workspace admin',
+  ])
   expect(within(nav).queryByText('Pinned apps')).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
@@ -279,7 +290,7 @@ test('those who may publish an app set its widgets and pin as defaults of its sp
 test('a failing request for Home leaves the menu and the page standing, with the error', async () => {
   fakeFetch({ 'GET /api/workspaces/1/home': { status: 500, body: { error: 'boom' } } })
   render(<Shell me={me} onLogout={() => {}} />)
-  expect((await screen.findByRole('alert')).textContent).toBe('boom')
+  expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened (error 500)')
   expect(
     within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: 'Settings' }),
   ).toBeTruthy()
@@ -323,16 +334,16 @@ test('in customize mode a widget of one’s own has named move and remove button
   expect(within(first).getByRole('button', { name: 'Remove First' })).toBeTruthy()
 })
 
-test('an empty Home offers the first step: adding a widget when an app offers one, the apps otherwise', async () => {
+test('an empty Home opens customization with built-in options even when no apps are available', async () => {
   fakeFetch({
     'GET /api/workspaces/1/home': { body: home() },
     'GET /api/workspaces/1/home/available': { body: { apps: [offered] } },
   })
   const { unmount } = render(<Shell me={me} onLogout={() => {}} />)
   await screen.findByText('Nothing on your Home yet')
-  fireEvent.click(await screen.findByRole('button', { name: 'Add widgets' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Add to Home$/ }))
   expect(await screen.findByRole('button', { name: 'Add Spending to Home' })).toBeTruthy()
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Add from your apps' }))
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Add to Home' }))
   expect(screen.getByRole('button', { name: 'Done' }).getAttribute('aria-expanded')).toBe('true')
   unmount()
 
@@ -341,9 +352,10 @@ test('an empty Home offers the first step: adding a widget when an app offers on
     'GET /api/workspaces/1/home/available': { body: { apps: [] } },
   })
   render(<Shell me={me} onLogout={() => {}} />)
-  const apps = await screen.findByRole('link', { name: 'Open Apps' })
-  expect(apps.getAttribute('href')).toBe('/w/1/apps')
-  expect(screen.queryByRole('button', { name: 'Add widgets' })).toBeNull()
+  fireEvent.click(await screen.findByRole('button', { name: /^Add to Home$/ }))
+  expect(await screen.findByRole('button', { name: 'Add Recent conversations to Home' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Add Boards to Home' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Add Knowledge base to Home' })).toBeTruthy()
 })
 
 test('while Home loads it shows the shape of widgets, and says it is loading', async () => {

@@ -112,20 +112,20 @@ test("lists every space's apps, and changes only the ones the user may", async (
   const team = screen.getByRole('region', { name: 'Team' })
   await within(team).findByText('Team tracker')
   expect(within(team).getByText(/read-only/)).toBeTruthy()
-  expect(within(team).getByText(/^3 rows · published/)).toBeTruthy()
+  expect(within(team).getByText(/^3 records · last published/)).toBeTruthy()
   expect(within(team).getByRole('link', { name: 'Open Team tracker' })).toBeTruthy()
   expect(within(team).queryByRole('link', { name: /with AI/ })).toBeNull()
-  expect(await menuItems(team, 'Team tracker')).toEqual(['Open in a new window', 'Duplicate as template'])
+  expect(await menuItems(team, 'Team tracker')).toEqual(['Open in a new window', 'Duplicate as draft'])
 
   await within(mine).findByText('Expenses')
-  expect(within(mine).getByText('Live · release 1')).toBeTruthy()
+  expect(within(mine).getByText('Live · version 1')).toBeTruthy()
   expect(await menuItems(mine, 'Expenses')).toEqual([
     'Open in a new window',
-    'History',
+    'Published versions and roll back',
     'Rename',
     'Change icon',
-    'Duplicate as template',
-    'Take offline',
+    'Duplicate as draft',
+    'Turn off for everyone',
   ])
 
   await choose(mine, 'Expenses', 'Rename')
@@ -136,19 +136,19 @@ test("lists every space's apps, and changes only the ones the user may", async (
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 1, name: 'Spending' })
 
-  await choose(mine, 'Spending', 'Take offline')
-  let ask = await screen.findByRole('alertdialog', { name: 'Take Spending offline?' })
+  await choose(mine, 'Spending', 'Turn off for everyone')
+  let ask = await screen.findByRole('alertdialog', { name: 'Turn off Spending?' })
   fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1)
 
-  await choose(mine, 'Spending', 'Take offline')
-  ask = await screen.findByRole('alertdialog', { name: 'Take Spending offline?' })
-  fireEvent.click(within(ask).getByRole('button', { name: 'Take offline' }))
-  const restore = await within(mine).findByRole('button', { name: 'Restore Spending' })
+  await choose(mine, 'Spending', 'Turn off for everyone')
+  ask = await screen.findByRole('alertdialog', { name: 'Turn off Spending?' })
+  fireEvent.click(within(ask).getByRole('button', { name: 'Turn off for everyone' }))
+  const restore = await within(mine).findByRole('button', { name: 'Turn Spending back on' })
   expect(within(mine).queryByRole('link', { name: 'Open Spending' })).toBeNull()
-  expect(within(mine).getByText('Offline')).toBeTruthy()
-  expect(within(mine).getByText(/^1 row/)).toBeTruthy()
+  expect(within(mine).getByText('Switched off')).toBeTruthy()
+  expect(within(mine).getByText(/^1 record/)).toBeTruthy()
   fireEvent.click(restore)
   await within(mine).findByRole('link', { name: 'Open Spending' })
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
@@ -214,7 +214,7 @@ test('launching an app draws it with its data', async () => {
   await screen.findByRole('heading', { name: 'Expenses' })
   await screen.findByText('Coffee')
   expect(screen.getByRole('region', { name: 'Expenses' })).toBeTruthy()
-  expect(screen.getByText('Live · release 1')).toBeTruthy()
+  expect(screen.getByText('Live · version 1')).toBeTruthy()
 })
 
 test('an offline app is not launched, and its editors can restore it', async () => {
@@ -230,9 +230,9 @@ test('an offline app is not launched, and its editors can restore it', async () 
     'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
   })
   render(<Routed />)
-  await screen.findByText(/This app is offline/)
+  await screen.findByText(/This app is switched off/)
   expect(calls.some((c) => c.path.includes('/surface'))).toBe(false)
-  fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Turn back on' }))
   await screen.findByText('Coffee')
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 2, archived: false }))
 })
@@ -263,7 +263,7 @@ test("an app user can launch it but isn't offered what only builders and publish
   const crew = await screen.findByRole('region', { name: 'Crew' })
   await within(crew).findByRole('link', { name: 'Open Expenses' })
   expect(within(crew).queryByRole('link', { name: /with AI/ })).toBeNull()
-  expect(await menuItems(crew, 'Expenses')).toEqual(['Open in a new window', 'Duplicate as template'])
+  expect(await menuItems(crew, 'Expenses')).toEqual(['Open in a new window', 'Duplicate as draft'])
 })
 
 test('a builder sets the roles of members of a shared space', async () => {
@@ -280,6 +280,12 @@ test('a builder sets the roles of members of a shared space', async () => {
     },
     'GET /api/workspaces/1/spaces/4/members': {
       body: { members: [{ id: 5, email: 'a@example.com', name: 'Ann', role: 'editor', added_at: '' }] },
+    },
+    'POST /api/workspaces/1/spaces/4/apps/1/roles/preview': {
+      body: {
+        confirmation: 'preview-token',
+        changes: [{ id: 5, name: 'Ann', before: everything, after: { ...everything, view: false, submit: false } }],
+      },
     },
     'PUT /api/workspaces/1/spaces/4/apps/1/roles': { body: { grants: [], roles: everything.roles } },
   })
@@ -301,6 +307,9 @@ test('a builder sets the roles of members of a shared space', async () => {
   const reader = within(table).getByRole('checkbox', { name: 'Reader: Everyone else' })
   expect((reader as HTMLInputElement).checked).toBe(true)
   fireEvent.click(within(table).getByRole('checkbox', { name: 'User: Ann' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Review changes' }))
+  await within(dialog).findByText('See the app: allowed → not allowed')
+  expect(within(dialog).getByText('Ann')).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   await within(dialog).findByText('Saved.')
   expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({
@@ -308,6 +317,7 @@ test('a builder sets the roles of members of a shared space', async () => {
       { user_id: null, roles: ['reader'] },
       { user_id: 5, roles: ['user'] },
     ],
+    confirmation: 'preview-token',
   })
 })
 
@@ -380,14 +390,14 @@ test('shows what is live and what is only a draft, and offers Publish only to th
 
   const items = (name: string) => menuItems(row(name), name)
 
-  expect(within(row('Publishable')).getByText('Live · release 2')).toBeTruthy()
+  expect(within(row('Publishable')).getByText('Live · version 2')).toBeTruthy()
   expect(within(row('Publishable')).getByText('Unpublished changes')).toBeTruthy()
   expect(await items('Publishable')).toContain('Publish…')
   expect(within(row('Builders')).getByText('Unpublished changes')).toBeTruthy()
   expect(await items('Builders')).not.toContain('Publish…')
-  expect(within(row('Users')).getByText('Live · release 1')).toBeTruthy()
+  expect(within(row('Users')).getByText('Live · version 1')).toBeTruthy()
   expect(within(row('Users')).queryByText('Unpublished changes')).toBeNull()
-  expect(await items('Users')).toEqual(['Open in a new window', 'Duplicate as template'])
+  expect(await items('Users')).toEqual(['Open in a new window', 'Duplicate as draft'])
   expect(within(row('Fresh')).getByText('Not published')).toBeTruthy()
   expect(within(row('Fresh')).queryByRole('link', { name: /^Open/ })).toBeNull()
   expect(within(row('Fresh')).getByRole('link', { name: 'Preview the draft of Fresh' })).toBeTruthy()
@@ -453,7 +463,7 @@ test('publishing shows what the draft does first, asks to acknowledge the schema
   await waitFor(() =>
     expect(screen.queryByRole('dialog', { name: 'This publish may change how your app treats its data' })).toBeNull(),
   )
-  await within(dialog).findByText(/Published as release 2/)
+  await within(dialog).findByText(/Published as version 2/)
   expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
     { version: 5, acknowledge: [] },
     { version: 5, acknowledge: changes },
@@ -463,7 +473,7 @@ test('publishing shows what the draft does first, asks to acknowledge the schema
 test('the release history rolls back, and says why a release is refused', async () => {
   const releases = [
     release({ number: 3, live: true }),
-    release({ number: 2, live: false, published_by: null }),
+    release({ number: 2, live: false, published_by: null, note: 'Added categories' }),
     release({ number: 1, live: false }),
   ]
   const calls = fakeFetch({
@@ -479,28 +489,30 @@ test('the release history rolls back, and says why a release is refused', async 
   })
   render(<Routed />)
   const crew = await screen.findByRole('region', { name: 'Crew' })
-  await choose(crew, 'Expenses', 'History')
-  const dialog = await screen.findByRole('dialog', { name: 'Release history of Expenses' })
-  await within(dialog).findByText('Release 3')
+  await choose(crew, 'Expenses', 'Published versions and roll back')
+  const dialog = await screen.findByRole('dialog', { name: 'Published versions of Expenses' })
+  await within(dialog).findByText('Version 3')
   expect(within(crew).getByText('Live')).toBeTruthy()
   expect(within(crew).getAllByText(/Published by Ann/)).toHaveLength(2)
   expect(within(crew).getByText(/^Published Nov/)).toBeTruthy()
-  expect(within(crew).getAllByRole('button', { name: /^Roll back to release/ })).toHaveLength(2)
+  expect(within(crew).getByText('Added categories')).toBeTruthy()
+  expect(within(crew).getAllByRole('button', { name: /^Roll back to version/ })).toHaveLength(2)
 
-  fireEvent.click(within(crew).getByRole('button', { name: 'Roll back to release 2' }))
-  let ask = await screen.findByRole('alertdialog', { name: 'Roll back to release 2' })
+  fireEvent.click(within(crew).getByRole('button', { name: 'Roll back to version 2' }))
+  let ask = await screen.findByRole('alertdialog', { name: 'Roll back to version 2' })
+  expect(within(ask).getByText('Added categories')).toBeTruthy()
   fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
 
-  fireEvent.click(within(crew).getByRole('button', { name: 'Roll back to release 2' }))
-  ask = await screen.findByRole('alertdialog', { name: 'Roll back to release 2' })
+  fireEvent.click(within(crew).getByRole('button', { name: 'Roll back to version 2' }))
+  ask = await screen.findByRole('alertdialog', { name: 'Roll back to version 2' })
   fireEvent.click(within(ask).getByRole('button', { name: 'Roll back' }))
   expect((await within(crew).findByRole('alert')).textContent).toBe(
     'The app’s data doesn’t fit that release, so it can’t go back to it. Fields that don’t fit: amount.',
   )
-  fireEvent.click(within(crew).getByRole('button', { name: 'Roll back to release 1' }))
-  ask = await screen.findByRole('alertdialog', { name: 'Roll back to release 1' })
+  fireEvent.click(within(crew).getByRole('button', { name: 'Roll back to version 1' }))
+  ask = await screen.findByRole('alertdialog', { name: 'Roll back to version 1' })
   fireEvent.click(within(ask).getByRole('button', { name: 'Roll back' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
   expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
@@ -521,9 +533,9 @@ test('a publisher without the right to design can roll back, and a builder can r
   })
   render(<Routed />)
   const crew = await screen.findByRole('region', { name: 'Crew' })
-  await choose(crew, 'Expenses', 'History')
-  await screen.findByRole('dialog', { name: 'Release history of Expenses' })
-  await within(crew).findByText('Release 2')
+  await choose(crew, 'Expenses', 'Published versions and roll back')
+  await screen.findByRole('dialog', { name: 'Published versions of Expenses' })
+  await within(crew).findByText('Version 2')
   expect(within(crew).queryByRole('button', { name: /^Roll back/ })).toBeNull()
 })
 
@@ -563,7 +575,7 @@ test('a launched app says it is live, and those who may review it can try the dr
     'GET /api/workspaces/1/spaces/2/apps/1/effects?limit=50': { body: { effects: [], active: 0, failed: 0 } },
   })
   render(<Routed />)
-  await screen.findByText('Live · release 4')
+  await screen.findByText('Live · version 4')
   await screen.findByText('Coffee')
   expect(screen.getByText(/It has changes that aren’t published yet/)).toBeTruthy()
 
@@ -581,11 +593,11 @@ test('a launched app says it is live, and those who may review it can try the dr
   expect(sent[1].body).toMatchObject({ rows: [{ id: 1, revision: 1, data: {} }], action: { name: 'delete_expense' } })
   expect(calls.some((c) => c.path.endsWith('/actions'))).toBe(false)
 
-  fireEvent.click(screen.getByRole('button', { name: 'Back to the live release' }))
-  await screen.findByText('Live · release 4')
+  fireEvent.click(screen.getByRole('button', { name: 'Back to the live version' }))
+  await screen.findByText('Live · version 4')
 })
 
-test('someone who may only use an app launches the live release and is offered no draft', async () => {
+test('someone who may only use an app launches the live version and is offered no draft', async () => {
   window.history.replaceState(null, '', '/w/1/apps/2-1')
   fakeFetch({
     'GET /api/workspaces/1/spaces': { body: spaces },
@@ -593,7 +605,7 @@ test('someone who may only use an app launches the live release and is offered n
     'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
   })
   render(<Routed />)
-  await screen.findByText('Live · release 1')
+  await screen.findByText('Live · version 1')
   await screen.findByText('Coffee')
   expect(screen.queryByRole('button', { name: /draft/i })).toBeNull()
 })
@@ -747,7 +759,7 @@ test('Move is offered only to those who may design the app, and Duplicate only w
   const items = await menuItems(crew, 'Expenses')
   expect(items).not.toContain('Move to a space…')
   expect(items).not.toContain('Rename')
-  expect(items).toContain('Duplicate as template')
+  expect(items).toContain('Duplicate as draft')
   cleanup()
 
   fakeFetch({

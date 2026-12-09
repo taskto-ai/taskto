@@ -1,16 +1,8 @@
-import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, ws } from '../api'
-import { clearFilesReturn, filesFolderPath, filesReturn } from '../files/returnToFiles'
+import { isPersonalPath, personalFilePath } from '../files/personalPaths'
 import { useT } from '../i18n'
-import {
-  documentItem,
-  PlaceContext,
-  parseDocumentItem,
-  routePath,
-  useBeforeLeave,
-  useNavigate,
-  usePlaceTitle,
-} from '../router'
+import { documentItem, parseDocumentItem, routePath, useBeforeLeave, useNavigate, usePlaceTitle } from '../router'
 import { SearchBox, type SearchQuery, SearchResults } from '../search/Search'
 import { spaceLabel, useSpaces } from '../spaces'
 import { Button } from '../ui/Button'
@@ -26,6 +18,7 @@ import { Deleted } from './Delete'
 import { DocList, type Reveal } from './DocList'
 import { DocView } from './DocView'
 import { useDocs, useLatest } from './docs'
+import { FolderMove } from './FolderMove'
 import { focusLost } from './focus'
 import { type Guard, GuardContext, useGuard } from './guard'
 import { LoadingStatus } from './loading'
@@ -48,21 +41,25 @@ export function KnowledgePage({
   const space = target?.path ? spaces.data?.find((s) => s.id === target.space) : selected
   const unavailable = !!target?.path && !!spaces.data && !space
   const navigate = useNavigate()
-  const place = useContext(PlaceContext)?.id ?? null
-  const [filesOrigin] = useState(() => ({ link, folder: filesReturn(place, link) }))
-  const filesFolder = filesOrigin.link === link ? filesOrigin.folder : null
-  useLayoutEffect(() => clearFilesReturn(place), [place])
   const base = space ? `${ws(workspace)}/spaces/${space.id}` : null
   const docs = useDocs(base)
   const marks = useAgentPrivate(base, docs.data)
   const [open, setOpen] = useState<{ path: string; editing?: boolean; fromTree?: boolean } | null>(
     target?.path ? { path: target.path, fromTree: true } : null,
   )
+  const personal =
+    space?.kind === 'private' && target?.space === space.id && target.path && isPersonalPath(target.path)
+      ? personalFilePath(workspace, space.id, target.path)
+      : null
+  useLayoutEffect(() => {
+    if (personal) navigate(personal, { replace: true })
+  }, [navigate, personal])
   const [query, setQuery] = useState<(SearchQuery & { n: number }) | null>(null)
   const [resultsInFront, setResultsInFront] = useState(false)
   const showResults = !!query && (!open || resultsInFront)
   const [adding, setAdding] = useState<'new' | 'upload' | null>(null)
   const [deleted, setDeleted] = useState<{ base: string; path: string; versioned: boolean } | null>(null)
+  const [folderAction, setFolderAction] = useState<{ path: string; mode: 'rename' | 'move' } | null>(null)
   const [editing, setEditing] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const canWrite = space?.access === 'write'
@@ -311,6 +308,11 @@ export function KnowledgePage({
               <DocList
                 key={base ?? ''}
                 marks={marks}
+                onFolderAction={
+                  canWrite && !space?.archived_at
+                    ? (path, mode) => ask(() => setFolderAction({ path, mode }))
+                    : undefined
+                }
                 docs={docs.data}
                 loading={loadingList}
                 current={open?.path}
@@ -364,7 +366,7 @@ export function KnowledgePage({
                       </>
                     }
                   />
-                ) : base && space && open ? (
+                ) : personal ? null : base && space && open ? (
                   <DocView
                     key={`${base}/${open.path}`}
                     base={base}
@@ -380,10 +382,9 @@ export function KnowledgePage({
                     editing={open.editing ?? false}
                     takeFocus={!open.fromTree}
                     onEditing={setEditing}
-                    back={query ? 'results' : filesFolder !== null ? 'files' : 'list'}
+                    back={query ? 'results' : 'list'}
                     onBack={() => {
                       if (query) return setResultsInFront(true)
-                      if (filesFolder !== null) return navigate(filesFolderPath(workspace, filesFolder))
                       backFrom.current = open.path
                       setOpen(null)
                       navigate(listRoute)
@@ -430,6 +431,22 @@ export function KnowledgePage({
                 )}
               </Page>
             </div>
+            {base && folderAction && docs.data && (
+              <FolderMove
+                base={base}
+                path={folderAction.path}
+                mode={folderAction.mode}
+                docs={docs.data}
+                onCancel={() => setFolderAction(null)}
+                onReload={docs.reload}
+                onMoved={(to) => {
+                  const from = folderAction.path
+                  setFolderAction(null)
+                  docs.reload()
+                  if (open?.path.startsWith(`${from}/`)) show(`${to}${open.path.slice(from.length)}`)
+                }}
+              />
+            )}
             {base && adding === 'new' && (
               <NewDoc
                 base={base}
