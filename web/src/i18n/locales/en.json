@@ -1969,7 +1969,7 @@
       "qrAlt": "QR code for your authenticator app",
       "qrFailed": "The QR code couldn't be drawn here. Type the secret below into your app instead.",
       "codesTitle": "Your recovery codes",
-      "codesHelp": "Keep them somewhere safe, like a password manager. Each works once, in place of a code from the app, if you lose your phone. They are shown only now.",
+      "codesHelp": "Keep them somewhere safe, like a password manager. Each works once in place of an app code. If you leave, these codes cannot be shown again; you can make new ones with your password and an authenticator code.",
       "codesName": "the recovery codes",
       "codesSaved": "I saved them",
       "on": "Two-factor login is on.",
@@ -1982,7 +1982,16 @@
       "turnOffConfirm": "Yes, turn off",
       "onBadge": "On",
       "offBadge": "Off",
-      "turnOffQuestion": "Turn off two-factor login?"
+      "turnOffQuestion": "Turn off two-factor login?",
+      "download": "Download as a text file",
+      "downloadName": "recovery-codes.txt",
+      "stored": "I have stored these codes",
+      "leaveTitle": "Leave without saving your recovery codes?",
+      "leaveBody": "These codes cannot be shown again. You can make new ones with your password and an authenticator code.",
+      "leaveConfirm": "Leave",
+      "newCodesQuestion": "Make new recovery codes?",
+      "newCodesBody": "Your existing recovery codes will stop working. Make sure you can store the new ones.",
+      "turnOffBody": "Your account will be protected by your password only. Your recovery codes will stop working. You can turn two-factor login on again at any time."
     },
     "members": {
       "clearTwoFactor": "Clear two-factor",
