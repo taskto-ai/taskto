@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, test, vi } from 'vitest'
 import type { DictationAddon, DictationStatus, Me, Workspace } from '../api'
 import { type Call, fakeFetch } from '../test/fakes'
+import { answer } from '../test/ui'
 import { SettingsPage } from './SettingsPage'
 
 const me: Me = {
@@ -134,6 +135,8 @@ test('an admin removes the API key', async () => {
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="dictation" />)
   expect((await screen.findByLabelText('API key')).getAttribute('placeholder')).toBe('set: type to replace it')
   fireEvent.click(screen.getByRole('button', { name: 'Remove the API key' }))
+  expect(patches(calls)).toEqual([])
+  await answer('Remove the API key')
   await waitFor(() => expect(patches(calls)).toEqual([{ api: { api_key: null } }]))
 })
 

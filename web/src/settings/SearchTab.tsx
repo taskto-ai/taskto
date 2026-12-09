@@ -11,15 +11,18 @@ import {
 } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameSession } from '../session'
 import { spaceLabel } from '../spaces'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { useConfirm } from '../ui/ConfirmDialog'
 import { Field } from '../ui/Field'
 import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
+import { toast } from '../ui/Toast'
 import type { Scope } from './areas'
 import { Alert, day, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
@@ -133,10 +136,16 @@ function EmbeddingsForm({
   const [model, setModel] = useState(settings.embeddings?.model ?? '')
   const action = useAction()
   const t = useT()
+  const [confirmDialog, confirm] = useConfirm()
   const put = (embeddings: object | null) =>
     action
       .run(() => api(`${base}/search/settings`, { method: 'PUT', body: { embeddings } }))
-      .then((ok) => ok && onSaved())
+      .then((ok) => {
+        if (ok) {
+          toast({ message: t('settings.general.saved'), tone: 'success' })
+          onSaved()
+        }
+      })
   const submit = (e: FormEvent) => {
     e.preventDefault()
     put({ account: Number(account), model: model.trim() })
@@ -190,12 +199,28 @@ function EmbeddingsForm({
             {t('settings.actions.save')}
           </Button>
           {settings.embeddings && (
-            <Button variant="ghost" disabled={action.busy} onClick={() => put(null)}>
+            <Button
+              variant="ghost"
+              disabled={action.busy}
+              onClick={async () => {
+                const same = sameSession()
+                if (
+                  await confirm({
+                    title: t('settings.search.offQuestion'),
+                    body: t('settings.search.offBody'),
+                    confirmLabel: t('settings.search.turnOff'),
+                    tone: 'danger',
+                  })
+                )
+                  if (same()) put(null)
+              }}
+            >
               {t('settings.search.turnOff')}
             </Button>
           )}
         </FormActions>
       </form>
+      {confirmDialog}
     </Panel>
   )
 }
@@ -237,6 +262,7 @@ function SpaceConsent({
   const consent = useLoad(() => api<Consent>(url), [url])
   const [shown, setShown] = useState<Consent | null>(null)
   const [asking, setAsking] = useState(false)
+  const [confirmDialog, confirm] = useConfirm()
   const action = useAction()
   const t = useT()
   const c = shown ?? consent.data
@@ -294,7 +320,21 @@ function SpaceConsent({
           )}
           {canDecide && c.enabled && (
             <FormActions>
-              <Button disabled={action.busy} onClick={() => put({ enabled: false })}>
+              <Button
+                disabled={action.busy}
+                onClick={async () => {
+                  const same = sameSession()
+                  if (
+                    await confirm({
+                      title: t('settings.search.withdrawQuestion'),
+                      body: t('settings.search.withdrawBody'),
+                      confirmLabel: t('settings.search.withdraw'),
+                      tone: 'danger',
+                    })
+                  )
+                    if (same()) put({ enabled: false })
+                }}
+              >
                 {t('settings.search.withdraw')}
               </Button>
               <span className="settings-muted">{t('settings.search.withdrawNote')}</span>
@@ -329,6 +369,7 @@ function SpaceConsent({
         </>
       )}
       <Alert error={action.error} />
+      {confirmDialog}
     </Panel>
   )
 }

@@ -15,6 +15,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
 import { Textarea } from '../ui/Textarea'
+import { toast } from '../ui/Toast'
 import type { Scope } from './areas'
 import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 import './Skills.css'
@@ -192,6 +193,7 @@ function Skills({
   const remove = async (skill: Skill) => {
     const yes = await confirm({
       title: t('settings.skills.removeQuestion', { name: skill.title }),
+      body: t('settings.skills.removeBody'),
       confirmLabel: t('settings.skills.removeConfirm'),
       tone: 'danger',
     })
@@ -365,8 +367,10 @@ function SkillDialog({
         ? api(`${base}/${skill.id}`, { method: 'PATCH', body: patch })
         : api(base, { method: 'POST', body: { title, name, description, body } }),
     )
-    if (ok) onSaved()
-    else onRefused()
+    if (ok) {
+      toast({ message: t('settings.general.saved'), tone: 'success' })
+      onSaved()
+    } else onRefused()
   }
 
   if (readOnly && skill) {

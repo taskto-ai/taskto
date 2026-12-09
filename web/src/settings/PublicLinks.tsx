@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api, PUBLIC_FORM_DAILY_CAP, type Publication, publicationsPath, type WorkspacePublications, ws } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -10,16 +10,40 @@ import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Switch } from '../ui/Switch'
+import { toast } from '../ui/Toast'
 import { Alert, Loading, Section, useAction } from './parts'
 
 export function PublicLinksPanel({ workspace }: { workspace: number }) {
   const t = useT()
   const state = useLoad(() => api<WorkspacePublications>(publicationsPath(workspace)), [workspace])
   const action = useAction()
+  const [confirmDialog, confirm] = useConfirm()
+  const shown = useRef(workspace)
+  shown.current = workspace
   const set = async (on: boolean) => {
     const same = sameSession()
-    await action.run(() => api(ws(workspace), { method: 'PATCH', body: { public_links: on ? 'on' : 'off' } }))
-    if (same()) state.reload()
+    if (
+      !on &&
+      !(await confirm({
+        title: t('settings.general.publicLinks.offQuestion'),
+        body: t('settings.general.publicLinks.offBody'),
+        confirmLabel: t('settings.general.publicLinks.offConfirm'),
+        tone: 'danger',
+      }))
+    )
+      return
+    if (!same() || shown.current !== workspace) return
+    const ok = await action.run(() =>
+      api(ws(workspace), { method: 'PATCH', body: { public_links: on ? 'on' : 'off' } }),
+    )
+    if (same()) {
+      if (ok)
+        toast({
+          message: t(on ? 'settings.general.publicLinks.turnedOn' : 'settings.general.publicLinks.turnedOff'),
+          tone: 'success',
+        })
+      state.reload()
+    }
   }
   return (
     <Section title={t('settings.general.publicLinks.title')} help={t('settings.general.publicLinks.help')}>
@@ -33,6 +57,7 @@ export function PublicLinksPanel({ workspace }: { workspace: number }) {
           onChange={(e) => set(e.target.checked)}
         />
       )}
+      {confirmDialog}
       {state.data && (
         <FormCap
           workspace={workspace}
@@ -71,8 +96,11 @@ function FormCap({
     e.preventDefault()
     if (!valid || shut) return
     const same = sameLogin()
-    await action.run(() => api(ws(workspace), { method: 'PATCH', body: { public_form_daily_cap: value } }))
-    if (same()) reload()
+    const ok = await action.run(() => api(ws(workspace), { method: 'PATCH', body: { public_form_daily_cap: value } }))
+    if (ok && same()) {
+      toast({ message: t('settings.general.saved'), tone: 'success' })
+      reload()
+    }
   }
   return (
     <form onSubmit={save} noValidate>
@@ -92,9 +120,14 @@ function FormCap({
           onChange={(e) => setDraft(e.target.value)}
         />
       </Field>
-      <Button type="submit" disabled={!valid || shut || value === saved}>
+      <Button
+        type="submit"
+        disabled={!valid || shut || value === saved}
+        title={value === saved ? t('settings.general.noChanges') : undefined}
+      >
         {t('settings.general.publicLinks.formCapSave')}
       </Button>
+      {value === saved && <p className="settings-muted">{t('settings.general.noChanges')}</p>}
     </form>
   )
 }

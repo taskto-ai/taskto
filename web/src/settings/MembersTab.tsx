@@ -12,6 +12,7 @@ import {
 } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameSession } from '../session'
 import { Avatar } from '../ui/Avatar'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -25,6 +26,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Table } from '../ui/Table'
+import { toast } from '../ui/Toast'
 import { Alert, CopyField, day, Loading, Section, SettingsTab, useAction } from './parts'
 
 type Role = Member['role']
@@ -66,8 +68,23 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
     action
       .run(() => api(`${base}/account-deletions/${user}`, { method: 'DELETE' }))
       .then(() => Promise.all([members.reload(), deletions.reload()]))
-  const setRole = (m: Member, role: Role) =>
-    action.run(() => api(`${base}/members/${m.id}`, { method: 'PATCH', body: { role } })).then(members.reload)
+  const setRole = async (m: Member, role: Role) => {
+    const same = sameSession()
+    if (
+      role === 'admin' &&
+      !(await confirm({
+        title: t('settings.members.promoteQuestion', { name: m.name }),
+        body: t('settings.members.promoteBody'),
+        confirmLabel: t('settings.members.promoteConfirm'),
+      }))
+    )
+      return
+    if (!same()) return
+    if (await action.run(() => api(`${base}/members/${m.id}`, { method: 'PATCH', body: { role } }))) {
+      toast({ message: t('settings.general.saved'), tone: 'success' })
+      members.reload()
+    }
+  }
   const remove = (m: Member) =>
     action.run(() => api(`${base}/members/${m.id}`, { method: 'DELETE' })).then(members.reload)
   const setDisabled = (m: Member, disabled: boolean) =>
@@ -119,6 +136,7 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
   const askRemove = async (m: Member) => {
     const yes = await confirm({
       title: t('settings.members.removeQuestion', { name: m.name }),
+      body: t('settings.members.removeBody', { name: m.name }),
       confirmLabel: t('settings.members.removeConfirm'),
       tone: 'danger',
     })
@@ -127,6 +145,7 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
   const askWithdraw = async (i: Invite) => {
     const yes = await confirm({
       title: t('settings.members.withdrawQuestion', { email: i.email }),
+      body: t('settings.members.withdrawBody'),
       confirmLabel: t('settings.members.withdrawConfirm'),
       tone: 'danger',
     })
