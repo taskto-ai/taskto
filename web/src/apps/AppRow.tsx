@@ -90,7 +90,7 @@ export function AppRow({
 
   const detail = [
     t('apps.rows', { count: app.rows }),
-    ...(app.origin?.startsWith('gallery:') ? [t('apps.gallery.origin', { origin: app.origin })] : []),
+    ...(app.origin?.startsWith('gallery:') ? [t('apps.gallery.origin')] : []),
     ...(app.live && !Number.isNaN(Date.parse(app.live.published_at))
       ? [t('apps.publishedOn', { date: f.date(app.live.published_at) })]
       : []),

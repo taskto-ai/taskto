@@ -541,7 +541,7 @@ const REFUSALS: [number, string, string][] = [
     "The computer your agent browser browses through isn't connected: check that it is on and online.",
   ],
   [503, 'browser_busy', 'Too many browsers are open on this server: try again in a few minutes.'],
-  [403, 'token_refused', "Access tokens can't be used here: this needs a login in the browser."],
+  [403, 'token_refused', "Access tokens can't be used here: this needs a browser sign-in."],
 ]
 
 test.each(REFUSALS)('a refusal %i %s is shown translated and keeps the choice', async (httpStatus, code, text) => {

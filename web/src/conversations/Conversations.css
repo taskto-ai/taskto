@@ -5,6 +5,10 @@
     grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
   }
 
+  .ui-chat-layout[data-transcript-only] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .ui-chat-list {
     position: relative;
     display: flex;
@@ -99,11 +103,6 @@
 
   .ui-chat-rows .ui-row[data-current] .ui-row-title {
     font: var(--type-ui-strong);
-  }
-
-  .ui-chat-list-foot {
-    margin-block-start: auto;
-    padding-block-start: var(--space-3);
   }
 
   .ui-chat {

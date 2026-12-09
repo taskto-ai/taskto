@@ -1,19 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { apiBytes, forAccount } from '../../api'
 import { useFormat, useT } from '../../i18n'
-import { sameSession, sessionUser } from '../../session'
+import { sameSession } from '../../session'
 import { Notice } from '../../ui/Notice'
 import { Skeleton } from '../../ui/Skeleton'
 import { Tabs, tabPanelProps } from '../../ui/Tabs'
 import { isSlides, isSpreadsheet } from '../docs'
+import { MAX_PREVIEW_BYTES, readPreviewBytes } from './bytes'
 import { renderDocx } from './docx'
 import { PreviewFrame } from './PreviewFrame'
 import { readDeck, renderDeck } from './pptx'
 import { readWorkbook, type Workbook } from './xlsx/read'
 import { renderSheet, type SheetLabels } from './xlsx/render'
 import './preview.css'
-
-export const MAX_PREVIEW_BYTES = 20 * 1000 * 1000
 
 type State =
   | { phase: 'loading' }
@@ -50,11 +48,10 @@ export function FilePreview({ src, name, size }: FilePreviewProps) {
     setState({ phase: 'loading' })
     const controller = new AbortController()
     const same = sameSession()
-    const account = sessionUser()
-    apiBytes(src, { signal: controller.signal, ...(account === null ? {} : { headers: forAccount(account) }) })
+    readPreviewBytes(src, controller.signal, MAX_PREVIEW_BYTES)
       .then((bytes) => {
         if (controller.signal.aborted || !same()) return
-        if (bytes.byteLength > MAX_PREVIEW_BYTES) {
+        if (!bytes) {
           setState({ phase: 'tooLarge' })
           return
         }
