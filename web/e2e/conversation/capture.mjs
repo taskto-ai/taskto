@@ -69,7 +69,7 @@ async function checkLocators(page) {
   const live = page.getByRole('img', { name: 'The browser, under your control' })
   await live.waitFor({ timeout: 5000 })
   assert.equal(await live.count(), 1, 'the live view under control')
-  const status = page.getByRole('region', { name: 'Your browser' }).getByRole('status')
+  const status = page.getByRole('region', { name: "The agent's browser" }).getByRole('status')
   await status.first().waitFor({ timeout: 5000 })
   assert.equal(await status.count(), 1, "the live view's status line")
   console.log('locators: each finds exactly what it should')

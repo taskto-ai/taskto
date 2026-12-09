@@ -207,7 +207,7 @@ test('a real model asks for help, the user signs in in the live view, and the ag
     const canvas = live.locator('canvas')
     await canvas.waitFor({ timeout: minute })
     await page
-      .getByRole('region', { name: 'Your browser' })
+      .getByRole('region', { name: "The agent's browser" })
       .getByRole('status')
       .waitFor({ state: 'detached', timeout: minute })
     await page.waitForTimeout(2000)
