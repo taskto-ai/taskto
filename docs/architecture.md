@@ -200,12 +200,18 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
 
 ## Previews of uploaded files
 
-The knowledge base shows a Word file (`.docx`) on its page, formatted and read-only, instead of
-only a Download link. It is drawn in the browser, not on the server: the bytes are the same
-`?raw=true` download a person could make (the server changes nothing, and an older version in the
-history is asked for with its `at` commit), and the library that reads them (`docx-preview`, with
-`jszip`) is a separate chunk loaded when the first such file is opened (the service worker does not
-precache it). A file is previewed only if it is within 20 MB, expands to no more than 100 MB over
+Opening a file in the knowledge base shows a preview with an explicit Download link. The
+browser renders raster images and plays its supported audio and video formats. It reads up to
+512 KiB of UTF-8 text as literal text and renders PDFs up to 20 MB with PDF.js, one canvas page
+at a time. The PDF worker loads on demand. The app draws the page without a viewer that runs
+document actions or follows its links. Images up to 20 MB can be previewed and media players
+can seek with byte-range requests. Other formats show the name, type and size, including SVG
+and HTML. Each preview reads current or historical bytes through the authorized raw file
+route, with the version from the file's metadata and the `at` commit for history.
+
+A Word file (`.docx`) is formatted and read-only. The library that reads it (`docx-preview`, with
+`jszip`) is a separate chunk loaded when the first such file is opened. The service worker does
+not precache it. An Office file is previewed only if it is within 20 MB, expands to no more than 100 MB over
 at most 2000 parts (the archive is read through once, stopping at the budget, before the renderer
 sees it), and the renderer does not draw HTML embedded in the archive. The preview of a version
 is drawn again when the file's version changes, and a download that outlives the person who
@@ -220,10 +226,10 @@ is `allow-same-origin` alone (no scripts, forms, popups or navigation), whose ow
 nothing, and in which a click on a link opens only an `http` or `https` address, in a new tab with
 no opener. `allow-same-origin` without `allow-scripts` is what lets the app write into the frame
 while nothing inside can run. Files over 20 MB, and files the library can't read, show a notice
-and keep the Download link. The code is `web/src/knowledge/preview/`; other formats join it by
-adding a renderer. A PowerPoint file (`.pptx`) uses that same frame and those same limits, and shows
+and keep the Download link. The code is `web/src/knowledge/preview/`. A PowerPoint file
+(`.pptx`) uses that same frame and those same limits, and shows
 the file's cover picture when it has one plus a read-only outline of each slide's title, bullets and
-speaker notes; `.ppt` and `.odp` stay download-only, and the slides are not drawn as they look.
+speaker notes. The preview shows file details for `.ppt` and `.odp`.
 An Excel workbook (`.xlsx`) uses them too, with a tab per sheet: each sheet is drawn as a read-only
 table of the values Excel saved — number, date and percentage formats in the person's language,
 merged cells (clipped to those same limits, so a workbook cannot make the preview enumerate more
@@ -234,7 +240,8 @@ and alignment, each from the file's own fonts, fills, borders and cell formats, 
 ARGB value, by the legacy indexed palette, or by the workbook's theme part with its tint — and
 every colour is rebuilt into CSS from closed lists, so nothing from the file reaches the frame as
 a URL or a script; row heights are kept too. At most 50 sheets, and 5000 rows by 200
-columns, are drawn; the rest stays in the download, and `.xls` and `.ods` stay download-only.
+columns, are drawn. The download has the complete workbook. The preview shows file details
+for `.xls` and `.ods`.
 
 ## Integrations with outside services
 

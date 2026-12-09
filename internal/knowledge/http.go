@@ -111,18 +111,23 @@ func (s *Store) handleRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if raw {
-		s.serveRaw(w, r, sp, q.Get("at"))
+		s.serveRaw(w, r, sp, q.Get("at"), q.Get("version"))
+		return
+	}
+	metadata := q.Get("metadata")
+	if metadata != "" && metadata != "true" && metadata != "false" {
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `metadata must be "true" or "false"`)
 		return
 	}
 	at := q.Get("at")
-	doc, identity, err := s.readDocument(r.Context(), sp, r.PathValue("path"), at, at == "" && sp.Kind == access.Shared)
+	doc, identity, err := s.readDocument(r.Context(), sp, r.PathValue("path"), at, at == "" && sp.Kind == access.Shared, metadata == "true")
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	reply := DocReply{Entry: doc.Entry, Identity: identity}
 	switch {
-	case !doc.Versioned:
+	case metadata == "true" || !doc.Versioned:
 	case IsMarkdown(doc.Path) && utf8.Valid(doc.Content):
 		text := string(doc.Content)
 		reply.Content = &text
@@ -133,8 +138,12 @@ func (s *Store) handleRead(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, reply)
 }
 
-func (s *Store) serveRaw(w http.ResponseWriter, r *http.Request, sp access.Space, at string) {
-	entry, f, err := s.Open(r.Context(), sp, r.PathValue("path"), at)
+func (s *Store) serveRaw(w http.ResponseWriter, r *http.Request, sp access.Space, at, version string) {
+	if err := checkVersion(version); err != nil {
+		fail(w, r, err)
+		return
+	}
+	entry, f, err := s.open(r.Context(), sp, r.PathValue("path"), at, version)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -146,6 +155,9 @@ func (s *Store) serveRaw(w http.ResponseWriter, r *http.Request, sp access.Space
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "sandbox")
 	w.Header().Set("Cache-Control", "no-store")
+	if version != "" {
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+	}
 	http.ServeContent(w, r, "", time.Time{}, f)
 }
 

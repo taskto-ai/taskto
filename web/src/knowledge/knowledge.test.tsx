@@ -715,8 +715,8 @@ test('an unversioned file plays, says it is not versioned, and its history and d
   expect(item.textContent).toContain('80 MB · not versioned')
   fireEvent.click(item)
   const doc = await screen.findByRole('article', { name: 'talks/intro.mp4' })
-  const video = await within(doc).findByLabelText('talks/intro.mp4', { selector: 'video' })
-  expect(video.getAttribute('src')).toBe(`${S}/docs/talks/intro.mp4?raw=true`)
+  const video = await within(doc).findByLabelText('Preview of intro.mp4', { selector: 'video' })
+  expect(video.getAttribute('src')).toBe(`${S}/docs/talks/intro.mp4?raw=true&version=${V2}`)
   expect(within(doc).getByText('Not versioned: only its current version is kept.')).toBeTruthy()
 
   fireEvent.click(within(doc).getByRole('button', { name: 'History' }))
