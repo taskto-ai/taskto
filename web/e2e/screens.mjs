@@ -230,6 +230,20 @@ export const SETTINGS_HEADINGS = {
 export const SETTINGS_TABS = Object.keys(SETTINGS_HEADINGS)
 
 export const SCREENS = [
+  ...[
+    ['integration-switch-off', 'Switch off', 'Switch off Sample shop?'],
+    ['integration-remove', 'Remove', 'Remove Sample shop?'],
+    ['integration-spaces', 'Where it can be used', 'Spaces of Sample shop'],
+  ].map(([name, action, title]) => ({
+    name,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('admin', 'integrations'))
+      await s.page.getByRole('button', { name: 'More actions for Sample shop' }).click()
+      await s.page.getByRole('menuitem', { name: action, exact: true }).click()
+    },
+    ready: (s) => s.page.getByRole(name === 'integration-spaces' ? 'dialog' : 'alertdialog', { name: title }),
+  })),
   {
     name: 'setup',
     phase: 'first-run',
@@ -897,6 +911,15 @@ async function seed({ api, base, workspace, agent, say }) {
   const { spaces } = await api('GET', `${W}/spaces`)
   const mine = spaces.find((s) => s.kind === 'private') ?? spaces[0]
   const team = await api('POST', `${W}/spaces`, { name: 'Product team' })
+  await api('POST', `${W}/integrations`, {
+    provider: 'stripe',
+    name: 'sample-shop',
+    display_name: 'Sample shop',
+    secrets: { api_key: `${['sk', 'test'].join('_')}_${'a'.repeat(24)}` },
+    settings: {},
+    max_amount_minor: 50000,
+    currencies: ['EUR'],
+  })
   const P = `${W}/spaces/${mine.id}`
   const T = `${W}/spaces/${team.id}`
 
