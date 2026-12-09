@@ -2,6 +2,9 @@
   "app": {
     "loading": "Carregando…",
     "unreachableTitle": "Não foi possível falar com o servidor",
+    "unexpectedTitle": "Algo deu errado",
+    "serverProblemTitle": "O servidor teve um problema",
+    "serverProblemHelp": "Tente de novo daqui a pouco. Se o problema continuar, avise quem cuida deste servidor.",
     "unreachableHelp": "Verifique a sua conexão, ou pergunte a quem cuida deste servidor se ele está no ar, e tente de novo.",
     "unreachableDetail": "O que deu errado: {error}",
     "tryAgain": "Tentar de novo",
@@ -1291,9 +1294,15 @@
     "nameDue": "prazo {date}"
   },
   "errors": {
-    "http": "O servidor respondeu {status}.",
-    "network": "Não foi possível falar com o servidor. Não dá para confirmar se sua alteração foi salva. Confira a página antes de tentar de novo.",
-    "internal": "Algo deu errado no servidor. Tente de novo; se continuar acontecendo, o log do servidor diz por quê.",
+    "http": "Algo inesperado aconteceu (erro {status}). Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
+    "network": "Não foi possível falar com o servidor. Confira sua conexão. Se você estava salvando algo, confira se deu certo antes de tentar de novo.",
+    "internal": "Algo deu errado no servidor. Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
+    "server_unavailable": "O servidor respondeu, mas o serviço está indisponível. Ele pode estar reiniciando. Aguarde um pouco; se você estava salvando, confira se deu certo antes de tentar de novo.",
+    "request_timed_out": "A solicitação demorou demais. Se você estava salvando, confira se deu certo antes de tentar de novo.",
+    "too_many_requests": "Muitas solicitações. Aguarde um pouco e tente de novo.",
+    "payload_too_large": "O que você tentou enviar é grande demais.",
+    "unknown_code": "Não foi possível concluir (código: {code}). Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
+    "unexpected": "Algo inesperado aconteceu. Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
     "bad_request": "O servidor recusou a solicitação.",
     "audit_time_invalid": "Uma data nos filtros está fora dos anos 1000 a 9999.",
     "invalid_json": "O servidor não conseguiu ler a solicitação.",
@@ -2092,6 +2101,8 @@
       "saved": "Seu nome foi salvo."
     },
     "password": {
+      "recovery": "Se você é a única pessoa administradora, não há envio de e-mail nem outra pessoa administradora que possa redefinir sua senha, e você não consegue entrar por um provedor, será necessário acessar o servidor para recuperar a conta.",
+      "recoveryGuide": "Veja como recuperar o acesso",
       "intro": "Mudar sua senha encerra suas sessões em todos os outros lugares. Este navegador continua conectado. Seus tokens de acesso continuam funcionando: revogue-os em Tokens de acesso.",
       "current": "Senha atual",
       "new": "Nova senha",
