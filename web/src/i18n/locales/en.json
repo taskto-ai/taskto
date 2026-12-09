@@ -4402,7 +4402,7 @@
     "notifyShort": {
       "always": "Notification: after every run",
       "on_error": "Notification: only on error",
-      "agent": "Notification: when the agent says so"
+      "agent": "Notification: on failure, or when the agent says so"
     },
     "runs": {
       "state": {
@@ -4433,10 +4433,13 @@
       "save": "Save changes",
       "noDays": "Pick at least one day.",
       "hoursHelp": "Runs at intervals from midnight on the selected days, in this time zone.",
-      "zoneHelp": "This routine will use your profile time zone: {zone}. Later profile changes will not change this routine.",
-      "fallbackZoneHelp": "No profile time zone is set. This routine will use {zone}; later profile changes will not change it.",
-      "savedZoneHelp": "This routine uses {zone}. Editing it or changing your profile will not change its time zone.",
-      "profileLink": "Open Profile",
+      "zoneHelp": {
+        "profile": "This routine will use the time zone saved in your notification settings: {zone}. Later changes there will not change this routine.",
+        "browser": "No time zone is saved in your notification settings, so this routine will use your browser’s time zone: {zone}. Later changes there will not change it.",
+        "utc": "No time zone is saved in your notification settings and your browser did not report one, so this routine will use {zone}. Later changes there will not change it."
+      },
+      "savedZoneHelp": "This routine uses {zone}. Editing it or changing your notification settings will not change its time zone.",
+      "zoneLink": "Open notification settings",
       "modelHelp": "Coding agents cannot run routines."
     },
     "proposal": {
@@ -4449,13 +4452,13 @@
       "notifyMode": {
         "always": "after every run",
         "on_error": "only when a run fails",
-        "agent": "only when the agent asks to"
+        "agent": "when a run fails or the agent asks to"
       },
       "prompt": "What it will do",
       "turnOn": "Turn on",
       "paused": "Paused: it does nothing until you turn it on.",
       "on": "On.",
-      "onNext": "On. Next run {when}.",
+      "onNext": "On. Next run {when} ({zone}).",
       "changed": "The agent changed this routine after you opened it. Read the new version above and turn it on if it is right.",
       "gone": "This routine isn’t available any more.",
       "edit": "Edit"
@@ -4468,7 +4471,7 @@
     "deleteHelp": "This deletes the routine and its run history. Any turn already in progress continues in its conversation.",
     "saveBeforeDelete": "Save or discard your changes before deleting.",
     "pausedHelp": "Paused: this routine will not run on its schedule until you resume it.",
-    "runStarted": "Run queued. Its conversation will appear in run history when it starts."
+    "runQueued": "Run queued."
   },
   "conversations": {
     "askAgent": "Ask the agent",

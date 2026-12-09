@@ -4437,7 +4437,7 @@
     "notifyShort": {
       "always": "Notificação: após cada execução",
       "on_error": "Notificação: só em caso de erro",
-      "agent": "Notificação: quando o agente disser"
+      "agent": "Notificação: em caso de falha ou quando o agente disser"
     },
     "runs": {
       "state": {
@@ -4468,10 +4468,13 @@
       "save": "Salvar alterações",
       "noDays": "Escolha pelo menos um dia.",
       "hoursHelp": "Executa em intervalos a partir da meia-noite nos dias escolhidos, neste fuso horário.",
-      "zoneHelp": "Esta rotina usará o fuso horário do seu perfil: {zone}. Alterações futuras no perfil não mudarão esta rotina.",
-      "fallbackZoneHelp": "Nenhum fuso horário está definido no perfil. Esta rotina usará {zone}; alterações futuras no perfil não a mudarão.",
-      "savedZoneHelp": "Esta rotina usa {zone}. Editá-la ou alterar seu perfil não mudará seu fuso horário.",
-      "profileLink": "Abrir Perfil",
+      "zoneHelp": {
+        "profile": "Esta rotina usará o fuso horário salvo nas suas configurações de notificações: {zone}. Alterações futuras ali não mudarão esta rotina.",
+        "browser": "Nenhum fuso horário está salvo nas suas configurações de notificações, então esta rotina usará o fuso horário do seu navegador: {zone}. Alterações futuras ali não a mudarão.",
+        "utc": "Nenhum fuso horário está salvo nas suas configurações de notificações e o navegador não informou um, então esta rotina usará {zone}. Alterações futuras ali não a mudarão."
+      },
+      "savedZoneHelp": "Esta rotina usa {zone}. Editá-la ou alterar suas configurações de notificações não mudará seu fuso horário.",
+      "zoneLink": "Abrir configurações de notificações",
       "modelHelp": "Agentes de programação não podem executar rotinas."
     },
     "proposal": {
@@ -4484,13 +4487,13 @@
       "notifyMode": {
         "always": "depois de cada execução",
         "on_error": "só quando uma execução falha",
-        "agent": "só quando o agente pedir"
+        "agent": "quando uma execução falha ou o agente pedir"
       },
       "prompt": "O que ela vai fazer",
       "turnOn": "Ativar",
       "paused": "Pausada: não faz nada até você ativar.",
       "on": "Ativa.",
-      "onNext": "Ativa. Próxima execução {when}.",
+      "onNext": "Ativa. Próxima execução {when} ({zone}).",
       "changed": "O agente alterou esta rotina depois que você a abriu. Leia a nova versão acima e ative se estiver certa.",
       "gone": "Esta rotina não está mais disponível.",
       "edit": "Editar"
@@ -4503,7 +4506,7 @@
     "deleteHelp": "Isso exclui a rotina e seu histórico de execuções. Uma execução já iniciada continua na conversa.",
     "saveBeforeDelete": "Salve ou descarte suas alterações antes de excluir.",
     "pausedHelp": "Pausada: esta rotina não seguirá o horário até você retomá-la.",
-    "runStarted": "Execução agendada. A conversa aparecerá no histórico quando começar."
+    "runQueued": "Execução na fila."
   },
   "conversations": {
     "askAgent": "Converse com o agente",

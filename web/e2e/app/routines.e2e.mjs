@@ -36,8 +36,9 @@ async function radiosAreTouchTargets(page, what) {
 }
 
 const scheduleStatus = /Active routines run on their schedule\. Notifications follow your choice\./
-const newZoneHelp = /This routine will use .*(Later|later) profile changes will not (change this routine|change it)\./
-const savedZoneHelp = /This routine uses .* Editing it or changing your profile will not change its time zone\./
+const newZoneHelp = /This routine will use .*Later changes there will not change (this routine|it)\./
+const savedZoneHelp =
+  /This routine uses .* Editing it or changing your notification settings will not change its time zone\./
 
 const closeTabCancelled = (page) =>
   page.evaluate(() => {
@@ -287,7 +288,9 @@ for (const [label, viewport, contextOptions] of [
       await noSideScroll(page, 'the edit form')
       await page
         .locator('.ui-routine-form')
-        .getByText(/Esta rotina usa .* Editá-la ou alterar seu perfil não mudará seu fuso horário\./)
+        .getByText(
+          /Esta rotina usa .* Editá-la ou alterar suas configurações de notificações não mudará seu fuso horário\./,
+        )
         .waitFor()
 
       await page.goto('/w/1/conversations/routines%3Anew')

@@ -16,11 +16,13 @@ import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
 import { bodyFrom, dayIndex, HOURS_MAX, modelKey, NOTIFY_MODES, PROMPT_MAX, type RoutineFields, WEEK } from './fields'
 
+export type ZoneSource = 'profile' | 'browser' | 'utc'
+
 type Props = {
   workspace: number
   initial: RoutineFields
   routineId?: number
-  zoneFromProfile?: boolean
+  zoneSource?: ZoneSource
   submitLabel: string
   onSaved: (routine: Routine) => void
   onCancel?: () => void
@@ -31,7 +33,7 @@ export function RoutineForm({
   workspace,
   initial,
   routineId,
-  zoneFromProfile = true,
+  zoneSource = 'profile',
   submitLabel,
   onSaved,
   onCancel,
@@ -177,16 +179,11 @@ export function RoutineForm({
         </Field>
       )}
       <p className="ui-routine-help">
-        {t(
-          routineId
-            ? 'routines.form.savedZoneHelp'
-            : zoneFromProfile
-              ? 'routines.form.zoneHelp'
-              : 'routines.form.fallbackZoneHelp',
-          { zone: fields.zone },
-        )}{' '}
-        <Link href={routePath({ workspace, section: 'settings', item: 'profile' })}>
-          {t('routines.form.profileLink')}
+        {t(routineId ? 'routines.form.savedZoneHelp' : (`routines.form.zoneHelp.${zoneSource}` as Key), {
+          zone: fields.zone,
+        })}{' '}
+        <Link href={routePath({ workspace, section: 'settings', item: 'notifications' })}>
+          {t('routines.form.zoneLink')}
         </Link>
       </p>
       <Field label={t('routines.form.model')} error={models.error ?? undefined} hint={t('routines.form.modelHelp')}>

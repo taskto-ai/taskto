@@ -29,7 +29,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   const routine = useLoad(() => api<Routine>(`${ws(workspace)}/routines/${id}`), [workspace, id])
   const [dirty, setDirty] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [runStarted, setRunStarted] = useState(false)
+  const [runQueued, setRunQueued] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
@@ -66,6 +66,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
     }
     setBusy(true)
     setError(null)
+    if (kind === 'run') setRunQueued(false)
     try {
       if (kind === 'delete') await api(path, { method: 'DELETE' })
       else if (kind === 'run') await api(`${path}/run`, { method: 'POST', body: {} })
@@ -76,7 +77,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         go(backHref)
         return
       }
-      if (kind === 'run') setRunStarted(true)
+      if (kind === 'run') setRunQueued(true)
       routine.reload()
       runs.reload()
       onChanged()
@@ -116,7 +117,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         r.next_run_at && (
           <p className="ui-routine-help">
             {t('routines.next', {
-              when: `${new Intl.DateTimeFormat(f.locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: r.calendar.time_zone }).format(new Date(r.next_run_at))} (${r.calendar.time_zone})`,
+              when: `${f.dateTimeIn(r.next_run_at, r.calendar.time_zone)} (${r.calendar.time_zone})`,
             })}
           </p>
         )
@@ -132,7 +133,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
           {t('routines.delete')}
         </Button>
       </div>
-      {runStarted && <Notice tone="success">{t('routines.runStarted')}</Notice>}
+      {runQueued && <Notice tone="success">{t('routines.runQueued')}</Notice>}
       {dirty && <p className="ui-routine-help">{t('routines.saveBeforeDelete')}</p>}
       {error && <Notice tone="danger">{error}</Notice>}
       <Heading level={3} size="section">
