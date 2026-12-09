@@ -10,6 +10,7 @@ import { Notice } from '../ui/Notice'
 import { ApprovalBadge } from './AppIntegrations'
 import { DataSourceSummary } from './DataSourceSummary'
 import { requestApproval } from './dataSourceApproval'
+import { requestName } from './requestNames'
 import './Integrations.css'
 
 export function useDataSources(base: string, app: App) {
@@ -59,12 +60,16 @@ export function DataSourcesSection({
   const t = useT()
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  const [sent, setSent] = useState<string | null>(null)
 
   const request = async (s: DataSourceSlotStatus) => {
     setBusy(s.slot)
     setFailed(null)
+    setSent(null)
     try {
-      await requestApproval(base, s)
+      const result = await requestApproval(base, s)
+      if (result.status === 'requested' && result.admins_notified) setSent(s.slot)
+      window.dispatchEvent(new Event('taskto:approvals-changed'))
     } catch (e) {
       setFailed(errorText(e))
     } finally {
@@ -80,14 +85,15 @@ export function DataSourcesSection({
     <div className="apps-slots">
       <p>{t('apps.dataSources.intro')}</p>
       {slots.slots.map((s) => (
-        <section key={s.slot} className="apps-slot" aria-label={t('apps.dataSources.slotNamed', { slot: s.slot })}>
+        <section key={s.slot} className="apps-slot" aria-label={requestName(t, s, slots.slots, true)}>
           <div className="apps-slot-head">
             <Heading level={4} size="subsection">
-              {t('apps.dataSources.slotNamed', { slot: s.slot })}
+              {requestName(t, s, slots.slots, true)}
             </Heading>
             <ApprovalBadge status={s.status} />
           </div>
           <DataSourceSummary contract={s.contract} />
+          {sent === s.slot && <Notice tone="neutral">{t('apps.integrations.adminsTold')}</Notice>}
           {s.status === 'requested' && (
             <p className="apps-note">
               {admin ? <Link href={queue}>{t('apps.dataSources.openQueue')}</Link> : t('apps.dataSources.waiting')}

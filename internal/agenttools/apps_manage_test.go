@@ -293,6 +293,19 @@ func TestListAppReleasesPages(t *testing.T) {
 	w.status(http.StatusForbidden, w.bobConv, "list_app_releases", map[string]any{"space_id": w.shared, "app_id": app, "before": 5})
 }
 
+func TestPublishAppWithNote(t *testing.T) {
+	w := newWorld(t)
+	created := w.ok(w.aliceConv, "create_app", map[string]any{"space_id": w.shared, "name": "Expenses", "definition": expenses(t)})
+	app := id(created["id"])
+	args := map[string]any{"space_id": w.shared, "app_id": app, "version": created["version"], "note": "First version"}
+	w.status(http.StatusForbidden, w.bobConv, "publish_app", args)
+	w.ok(w.aliceConv, "publish_app", args)
+	list := w.ok(w.aliceConv, "list_app_releases", map[string]any{"space_id": w.shared, "app_id": app})["releases"].([]any)
+	if got := list[0].(map[string]any)["note"]; got != "First version" {
+		t.Fatalf("note = %v", got)
+	}
+}
+
 type toolGallery map[string][]byte
 
 func (g toolGallery) GalleryTemplate(_ context.Context, id string) ([]byte, error) {

@@ -89,6 +89,17 @@ test('the app a run address names opens at once, as the whole page, with its nam
   expect(document.title).toBe('taskto.ai')
 })
 
+test('an open offline app shows one writer notice by the queue', async () => {
+  const runtime = runtimeState().runtime
+  if (!runtime) throw new Error('no runtime')
+  vi.spyOn(runtime.writer, 'holds').mockReturnValue(false)
+  render(<OfflineShell user="Pat" onReconnect={() => {}} requested={{ workspace: 1, space: 2, app: 2 }} />)
+  await screen.findByRole('heading', { level: 1, name: 'Mileage' })
+  const queue = screen.getByRole('region', { name: 'On this device' })
+  const takeOver = screen.getByRole('button', { name: 'Use this tab' })
+  expect(queue.contains(takeOver)).toBe(true)
+})
+
 test('the signed-in name is a line of its own, and the intro sentence ends where it did', async () => {
   render(<OfflineShell user="Pat" onReconnect={() => {}} />)
   await screen.findByRole('button', { name: 'Open Expenses' })

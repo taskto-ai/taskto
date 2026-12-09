@@ -23,10 +23,14 @@ type stubModel struct {
 	warms     int
 	saw       func() string
 	savedWhen []string
+	state     string
 }
 
 func (m *stubModel) Model() string { return m.model }
 func (m *stubModel) State() dictation.LocalState {
+	if m.state != "" {
+		return dictation.LocalState{State: m.state}
+	}
 	return dictation.LocalState{State: dictation.LocalReady}
 }
 func (m *stubModel) Warm() {
@@ -135,5 +139,58 @@ func TestASavedSpeechModelReachesTheRealServicesThroughTheRoute(t *testing.T) {
 	}
 	if code, body := s.patchSettings(s.alice.cookie, s.one, changes("dictation_local", "whisper-xl")); code != http.StatusBadRequest || body["code"] != "server_setting_invalid" {
 		t.Fatalf("an unknown model: %d %v", code, body)
+	}
+}
+
+func TestRetryOnlyTheConfiguredFailedModel(t *testing.T) {
+	var svc *serversettings.Service
+	made := map[string]*stubModel{}
+	s := newStackDB(t, func(o *Options, db *sql.DB) {
+		key, err := serverkey.Load(o.BackupDataDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.Auth.Key = key
+		host, err := config.Load(nil, func(string) string { return "" }, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc, err = serversettings.New(db, key, host, serversettings.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := dictation.New(dictation.Config{DB: db, Key: key, NewLocal: func(model string) (dictation.Local, error) {
+			m := &stubModel{model: model, state: dictation.LocalFailed}
+			made[model] = m
+			return m, nil
+		}})
+		o.Dictation, o.ServerSettings = d, svc
+		o.AccountsReady = func(*auth.Service) { svc.BindLive(serversettings.Consumers{Dictation: d}) }
+	})
+	if code, body := s.patchSettings(s.alice.cookie, s.one, changes("dictation_local", "whistle")); code != http.StatusOK {
+		t.Fatalf("save: %d %v", code, body)
+	}
+	post := func(cookie string, ws int64, setting, model string) int {
+		code, _ := s.browser(cookie, http.MethodPost, settingsPath(ws)+"/model-retry", map[string]any{"setting": setting, "model": model})
+		return code
+	}
+	if code := post(s.alice.cookie, s.one, "dictation_local", "parakeet-v3"); code != http.StatusConflict {
+		t.Fatalf("wrong model: %d", code)
+	}
+	if code := post(s.bob.cookie, s.one, "dictation_local", "whistle"); code != http.StatusForbidden {
+		t.Fatalf("non-operator: %d", code)
+	}
+	if code := post(s.alice.cookie, s.one, "dictation_local", "whistle"); code != http.StatusOK {
+		t.Fatalf("retry: %d", code)
+	}
+	if made["whistle"].warms != 2 {
+		t.Fatalf("warms: %d", made["whistle"].warms)
+	}
+	made["whistle"].state = dictation.LocalReady
+	if code := post(s.alice.cookie, s.one, "dictation_local", "whistle"); code != http.StatusConflict {
+		t.Fatalf("ready: %d", code)
+	}
+	if made["whistle"].warms != 2 {
+		t.Fatal("ready model was warmed")
 	}
 }
