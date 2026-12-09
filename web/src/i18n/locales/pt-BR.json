@@ -4527,14 +4527,14 @@
       "label": "Reconectar {name}",
       "text": "{account} precisa que você entre de novo — esta conversa continua assim que você entrar.",
       "button": "Reconectar",
-      "settings": "Abrir Configurações → Contas de CLI"
+      "settings": "Abrir Configurações → Agentes de programação"
     },
     "model": {
       "label": "Modelo",
       "unavailable": "{model} ({provider}, indisponível)",
       "cliOption": "{provider}: {model}",
-      "signInAgain": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Contas de CLI</link>.",
-      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Contas de CLI</link>.",
+      "signInAgain": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Agentes de programação</link>.",
+      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Agentes de programação</link>.",
       "search": "Buscar modelos",
       "searchPlaceholder": "Buscar modelos",
       "context": "{size} de contexto",
