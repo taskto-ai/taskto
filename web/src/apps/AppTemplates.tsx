@@ -18,6 +18,7 @@ import { routePath, useNavigate } from '../router'
 import { sameLogin, sessionUser, steps } from '../session'
 import { spaceLabel } from '../spaces'
 import { Avatar } from '../ui/Avatar'
+import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
@@ -103,16 +104,24 @@ function TemplateFacts({ template }: { template: AppTemplate }) {
   const t = useT()
   return (
     <ul className="apps-facts">
-      <li>{t(template.recommended_space === 'private' ? 'apps.templates.forPrivate' : 'apps.templates.forShared')}</li>
+      <li>
+        <Badge>{t(template.recommended_space === 'private' ? 'apps.templates.forPrivate' : 'apps.templates.forShared')}</Badge>
+      </li>
       {template.captures.length > 0 && (
         <li>
-          {t('apps.templates.captures', {
-            kinds: template.captures.map((c) => t(`apps.templates.capture.${c}`)).join(', '),
-          })}
+          <Badge>
+            {t('apps.templates.captures', {
+              kinds: template.captures.map((c) => t(`apps.templates.capture.${c}`)).join(', '),
+            })}
+          </Badge>
         </li>
       )}
-      {template.needs_board && <li>{t('apps.templates.needsBoard')}</li>}
-      {template.widgets.length > 0 && <li>{t('apps.templates.widgets')}</li>}
+      {template.needs_board && (
+        <li><Badge>{t('apps.templates.needsBoard')}</Badge></li>
+      )}
+      {template.widgets.length > 0 && (
+        <li><Badge>{t('apps.templates.widgets')}</Badge></li>
+      )}
     </ul>
   )
 }
@@ -171,10 +180,12 @@ export function TemplatesPage({ workspace }: { workspace: number }) {
         </Panel>
       )}
       {templates.data && !gallery.data && !gallery.error && <LoadingRows count={1} />}
-      {gallery.error && <Notice tone="danger">{gallery.error}</Notice>}
+      {gallery.error && <Notice>{t('apps.gallery.unavailable')}</Notice>}
+      {gallery.data?.status === 'off' && <p className="apps-note">{t('apps.gallery.off')}</p>}
       {gallery.data && gallery.data.apps.length > 0 && (
         <>
           <h2>{t('apps.gallery.title')}</h2>
+          <p>{t('apps.gallery.intro')}</p>
           <Panel>
             <Rows label={t('apps.gallery.title')}>
               {gallery.data.apps.map((tpl) => (
@@ -464,7 +475,7 @@ export function InstalledApp({ workspace, space, app }: { workspace: number; spa
       {!info.data && !info.error && <LoadingRows count={1} />}
       {info.data && (
         <>
-          {info.data.origin?.startsWith('gallery:') && <p>{t('apps.gallery.origin', { origin: info.data.origin })}</p>}
+          {info.data.origin?.startsWith('gallery:') && <p>{t('apps.gallery.origin')}</p>}
           {mayReview ? (
             <AppStage key={base} base={base} app={info.data} builder />
           ) : (
