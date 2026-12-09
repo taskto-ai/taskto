@@ -20,5 +20,9 @@ export async function approveSlot(workspace: number, base: string, slot: DataSou
     if (asked.contract_hash !== slot.contract_hash) throw new ContractChanged(slot.slot)
     id = asked.id
   }
-  await api(`${ws(workspace)}/data-source-approvals/${id}/approve`, { method: 'POST', body: {} })
+  try {
+    await api(`${ws(workspace)}/data-source-approvals/${id}/approve`, { method: 'POST', body: {} })
+  } finally {
+    window.dispatchEvent(new Event('taskto:approvals-changed'))
+  }
 }

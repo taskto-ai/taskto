@@ -2,6 +2,7 @@ import { ws } from '../api'
 import type { Section } from '../router'
 
 export type NotificationKind =
+  | 'approval_requested'
   | 'card_assigned'
   | 'card_comment'
   | 'card_mention'
@@ -46,6 +47,7 @@ export const INBOX_CHANGED = 'taskto:inbox-changed'
 export type EmailMode = 'off' | 'instant' | 'digest'
 export type EmailKind =
   | 'conversation_mention'
+  | 'approval_requested'
   | 'card_assigned'
   | 'card_comment'
   | 'card_mention'
@@ -58,6 +60,7 @@ export type EmailKind =
   | 'routine_failed'
 export const EMAIL_KINDS: EmailKind[] = [
   'conversation_mention',
+  'approval_requested',
   'card_assigned',
   'card_comment',
   'card_mention',

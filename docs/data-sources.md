@@ -169,11 +169,12 @@ the container's own limit.
   slot the request (unless one waits), then the approval, then the publish, in that order. A request
   that answers another contract's hash is never approved. The same dialog also approves the app's
   outside services, if it has any.
-- **The queue.** Settings, Integration approvals, has a switch between outside services and data
-  sources. The data sources queue lists requests by state with the app, the space (a private space only
-  as "private"), who asked and when, and the contract in words with its exact hash. An admin approves,
-  turns down or revokes there; a request that is no longer in the state the decision needs is said and
-  the list read again. Members have no such tab.
+- **The queue.** **Workspace admin → App requests** has a switch between outside services and data
+  sources. It opens on **Data sources** when only that queue has waiting requests. Each request shows
+  the app, the space (shown as **My files** for a personal space), who asked and when, and the contract
+  in words. Expand **Details of the exact contract** to see what the approval covers. An admin can
+  approve a request, confirm turning it down, or revoke an existing approval. If a request no longer
+  has the required state, the tab explains what happened and reloads the list.
 - **Values.** An open app asks the values route again every minute while its page is visible, and at
   once when it becomes visible again. Each answer replaces `/_sources` whole, so a slot that stopped
   being approved draws as unavailable at the next refresh, and an answer the server refuses marks every

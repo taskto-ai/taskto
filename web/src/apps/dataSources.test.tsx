@@ -89,7 +89,7 @@ test('the panel says in words what the app reads and for whom, and where its app
   fakeFetch({ 'GET /api/x/data-sources': status(slot()) })
   panel(appOf())
   expect(await screen.findByText('Data this app reads')).toBeTruthy()
-  const section = screen.getByRole('region', { name: 'Data “usage”' })
+  const section = screen.getByRole('region', { name: 'each person’s storage use and quota' })
   expect(within(section).getByText('Not asked for yet')).toBeTruthy()
   expect(section.textContent).toContain('Reads each person’s storage use and quota')
   expect(section.textContent).toContain('the storage quota, in MB')
@@ -111,13 +111,18 @@ test('a publisher asks for the approval of the contract hash they read, and publ
     'GET /api/x/data-sources': () => status(asked ? slot({ status: 'requested', approval_id: 4 }) : slot()),
     'POST /api/x/data-sources/usage/request': () => {
       asked = true
-      return { body: { id: 4, contract_hash: hash } }
+      return { body: { id: 4, contract_hash: hash, status: 'requested', admins_notified: true } }
     },
   })
   panel(appOf())
-  expect(await screen.findByText('Publishing waits for an admin to approve what this app asks of usage.')).toBeTruthy()
+  expect(
+    await screen.findByText(
+      'Publishing waits for an admin to approve what this app asks of each person’s storage use and quota.',
+    ),
+  ).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Ask an admin to approve' }))
   await waitFor(() => expect(screen.getByText('Waiting for an admin')).toBeTruthy())
+  expect(screen.getByText('Admins have been told. They can review this request in Workspace admin.')).toBeTruthy()
   expect(sent(calls, 'POST', '/api/x/data-sources/usage/request')).toEqual([{ contract_hash: hash }])
   expect(screen.queryByRole('button', { name: 'Ask an admin to approve' })).toBeNull()
 })

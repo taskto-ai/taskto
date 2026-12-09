@@ -1,7 +1,7 @@
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { CLI_PRODUCTS } from '../api'
 import { appPath } from '../apps/route'
-import { type T, useT } from '../i18n'
+import { has, type Key, type T, useT } from '../i18n'
 import { Link, useOpenBeside } from '../router'
 import { Icon } from '../ui/Icon'
 import { Skeleton } from '../ui/Skeleton'
@@ -39,17 +39,43 @@ export function toolRuns(tools: ToolUse[]): (ToolUse | ToolUse[])[] {
   return out
 }
 
-export function ToolRuns({ tools, workspace, apps }: { tools: ToolUse[]; workspace: number; apps: Set<ToolUse> }) {
+export function ToolRuns({
+  tools,
+  workspace,
+  apps,
+  showToolInput = false,
+}: {
+  tools: ToolUse[]
+  workspace: number
+  apps: Set<ToolUse>
+  showToolInput?: boolean
+}) {
   return toolRuns(tools).map((item) =>
     Array.isArray(item) ? (
-      <ToolFold key={item[0].id} tools={item} workspace={workspace} apps={apps} />
+      <ToolFold key={item[0].id} tools={item} workspace={workspace} apps={apps} showToolInput={showToolInput} />
     ) : (
-      <ToolLine key={item.id} tool={item} workspace={workspace} launched={apps.has(item)} />
+      <ToolLine
+        key={item.id}
+        tool={item}
+        workspace={workspace}
+        launched={apps.has(item)}
+        showToolInput={showToolInput}
+      />
     ),
   )
 }
 
-function ToolFold({ tools, workspace, apps }: { tools: ToolUse[]; workspace: number; apps: Set<ToolUse> }) {
+function ToolFold({
+  tools,
+  workspace,
+  apps,
+  showToolInput,
+}: {
+  tools: ToolUse[]
+  workspace: number
+  apps: Set<ToolUse>
+  showToolInput: boolean
+}) {
   const t = useT()
   const running = tools.some((tool) => tool.running)
   const [open, setOpen] = useState(running)
@@ -57,9 +83,11 @@ function ToolFold({ tools, workspace, apps }: { tools: ToolUse[]; workspace: num
   useEffect(() => {
     if (!touched.current) setOpen(running)
   }, [running])
-  const label = tools.every((tool) => tool.name === CLI_TOOL)
+  const count = tools.every((tool) => tool.name === CLI_TOOL)
     ? t('conversations.fold.commands', { count: tools.length })
     : t('conversations.fold.tools', { count: tools.length })
+  const activity = toolLabel(t, tools[0], showToolInput)
+  const sharedActivity = tools.every((tool) => toolLabel(t, tool, showToolInput) === activity)
   return (
     <details
       className="ui-chat-fold"
@@ -74,25 +102,43 @@ function ToolFold({ tools, workspace, apps }: { tools: ToolUse[]; workspace: num
     >
       <summary className="ui-chat-fold-summary">
         {running && <Spinner size="sm" />}
-        <span>{label}</span>
+        <span>{sharedActivity ? t('conversations.tool.foldSummary', { count, activity }) : count}</span>
         <Icon name="chevron-down" size={14} className="ui-chat-fold-chevron" />
       </summary>
       <div className="ui-chat-fold-body">
         {tools.map((tool) => (
-          <ToolLine key={tool.id} tool={tool} workspace={workspace} launched={apps.has(tool)} />
+          <ToolLine
+            key={tool.id}
+            tool={tool}
+            workspace={workspace}
+            launched={apps.has(tool)}
+            showToolInput={showToolInput}
+          />
         ))}
       </div>
     </details>
   )
 }
 
-export function ToolLine({ tool, workspace, launched }: { tool: ToolUse; workspace: number; launched: boolean }) {
+export function ToolLine({
+  tool,
+  workspace,
+  launched,
+  showToolInput = false,
+}: {
+  tool: ToolUse
+  workspace: number
+  launched: boolean
+  showToolInput?: boolean
+}) {
   const t = useT()
   const { beside } = useOpenBeside()
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const label = toolLabel(t, tool, showToolInput)
   const line = (
     <>
       {tool.running ? <Spinner size="sm" /> : <Icon name="check" size={14} className="ui-chat-tool-check" />}
-      <span className="ui-chat-tool-label">{toolLabel(t, tool)}</span>
+      <span className="ui-chat-tool-label">{label}</span>
     </>
   )
   return (
@@ -120,6 +166,18 @@ export function ToolLine({ tool, workspace, launched }: { tool: ToolUse; workspa
           )}
         </p>
       )}
+      <details className="ui-chat-tool-output" onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
+        <summary className="ui-chat-tool-line" aria-label={t('conversations.tool.detailsFor', { activity: label })}>
+          {t('conversations.tool.details')}
+          <Icon name="chevron-down" size={14} className="ui-chat-tool-chevron" />
+        </summary>
+        {detailsOpen && (
+          <pre className="ui-chat-output">
+            {tool.name}
+            {showToolInput && tool.input !== undefined ? `\n${JSON.stringify(tool.input, null, 2)}` : ''}
+          </pre>
+        )}
+      </details>
       {tool.app && launched && <InlineApp workspace={workspace} app={tool.app} />}
       {tool.routine && <RoutineProposal workspace={workspace} routine={tool.routine.id} />}
     </div>
@@ -179,16 +237,26 @@ function InlineApp({ workspace, app }: { workspace: number; app: AppRef }) {
   )
 }
 
-function toolLabel(t: T, tool: ToolUse): ReactNode {
+function toolLabel(t: T, tool: ToolUse, showToolInput: boolean): string {
   if (tool.name === HELP_TOOL) return t('conversations.tool.help')
-  if (tool.name !== CLI_TOOL)
-    return t.rich('conversations.tool.used', {
-      name: (
-        <code key="name" className="ui-chat-tool-name">
-          {tool.name}
-        </code>
-      ),
-    })
+  if (tool.name !== CLI_TOOL) {
+    const key = `conversations.tool.labels.${tool.name}`
+    if (!has(key)) return t('conversations.tool.unknown')
+    const args =
+      showToolInput && tool.input && typeof tool.input === 'object' && !Array.isArray(tool.input)
+        ? (tool.input as Record<string, unknown>)
+        : undefined
+    if (tool.name === 'search_docs' && typeof args?.query === 'string' && args.query.trim())
+      return t('conversations.tool.searchQuery', { query: args.query })
+    const action = t(key as Key)
+    if (
+      ['read_doc', 'write_doc', 'delete_doc', 'restore_doc', 'doc_history'].includes(tool.name) &&
+      typeof args?.path === 'string' &&
+      args.path.trim()
+    )
+      return t('conversations.tool.filePath', { action, path: args.path })
+    return action
+  }
   if (!tool.cli) return tool.running ? t('conversations.tool.someCliWorking') : t('conversations.tool.someCliWorked')
   const cli = CLI_PRODUCTS[tool.cli]
   return tool.running ? t('conversations.tool.cliWorking', { cli }) : t('conversations.tool.cliWorked', { cli })

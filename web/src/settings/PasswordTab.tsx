@@ -39,6 +39,16 @@ export function PasswordTab() {
     <SettingsTab title={t('settings.tabs.password')} help={t('settings.help.password')}>
       <Section title={t('settings.password.title')} help={t('settings.password.intro')}>
         <Panel padded>
+          <p>
+            {t('settings.password.recovery')}{' '}
+            <a
+              href="https://github.com/taskto-ai/taskto/blob/main/docs/install.md#locked-out"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t('settings.password.recoveryGuide')}
+            </a>
+          </p>
           <form className="settings-form" onSubmit={submit}>
             <Field label={t('settings.password.current')} required>
               <Input type="password" value={form.current} onChange={set('current')} autoComplete="current-password" />

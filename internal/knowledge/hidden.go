@@ -15,6 +15,9 @@ func WithHidden(ctx context.Context, hidden func(path string) bool) context.Cont
 	if hidden == nil {
 		return ctx
 	}
+	if previous := hiddenFrom(ctx); previous != nil {
+		return context.WithValue(ctx, hiddenKey{}, func(name string) bool { return previous(name) || hidden(name) })
+	}
 	return context.WithValue(ctx, hiddenKey{}, hidden)
 }
 
