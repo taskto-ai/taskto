@@ -1898,6 +1898,7 @@ export type Workspace = {
 
 export type WorkspacePublications = {
   public_links: string
+  available: boolean
   public_form_daily_cap: number
   publications: PublishPublication[]
 }

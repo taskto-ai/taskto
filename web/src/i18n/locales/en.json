@@ -1932,11 +1932,17 @@
       },
       "publicLinks": {
         "title": "Public links",
-        "help": "Lets people who can write a space publish a document to a link that anyone can read without an account. It needs the server’s public address.",
+        "help": "People who can edit a space can publish documents and app forms. Visitors can open public and password-protected links without signing in. Publishing needs the server’s public address.",
         "label": "Allow public links",
-        "formCap": "Submissions a form takes a day",
-        "formCapHint": "Each public form link stops taking submissions after this many in 24 hours, a whole number from {min} to {max}.",
-        "formCapSave": "Save the limit"
+        "formCap": "Public form submissions per day",
+        "formCapHint": "A public form is an app screen anyone with its link can fill in. Each form stops accepting submissions after this many in 24 hours, a whole number from {min} to {max}.",
+        "formCapSave": "Save the limit",
+        "noAddress": "The server has no public address, so new links cannot be created.",
+        "addressLink": "Set the public address in Server admin.",
+        "askOperator": "Ask the server’s operator to set it.",
+        "offQuestion": "Turn off public links?",
+        "offHelp": "Public and password-protected links to published pages and forms will stop opening. Workspace members can still use workspace links. When you turn public links back on, links that are still published can open again.",
+        "off": "Turn off public links"
       },
       "computers": {
         "title": "Paired computers",

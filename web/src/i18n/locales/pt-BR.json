@@ -1945,11 +1945,17 @@
       },
       "publicLinks": {
         "title": "Links públicos",
-        "help": "Permite que quem pode escrever em um espaço publique um documento em um link que qualquer pessoa lê sem conta. Precisa do endereço público do servidor.",
+        "help": "Quem pode editar um espaço pode publicar documentos e formulários de apps. Visitantes podem abrir links públicos e protegidos por senha sem entrar na conta. Para publicar, o servidor precisa de um endereço público.",
         "label": "Permitir links públicos",
-        "formCap": "Respostas por dia em um formulário",
-        "formCapHint": "Cada link de formulário público deixa de receber respostas depois de tantas em 24 horas, um número inteiro de {min} a {max}.",
-        "formCapSave": "Salvar o limite"
+        "formCap": "Envios por dia em formulários públicos",
+        "formCapHint": "Um formulário público é uma tela de app que qualquer pessoa com o link pode preencher. Cada formulário deixa de receber envios após essa quantidade em 24 horas, um número inteiro de {min} a {max}.",
+        "formCapSave": "Salvar o limite",
+        "noAddress": "O servidor não tem endereço público, por isso não é possível criar novos links.",
+        "addressLink": "Definir o endereço público na administração do servidor.",
+        "askOperator": "Peça a quem administra o servidor para configurá-lo.",
+        "offQuestion": "Desativar links públicos?",
+        "offHelp": "Links públicos e protegidos por senha para páginas e formulários publicados deixarão de abrir. Membros do workspace ainda podem usar os links do workspace. Ao reativar os links públicos, os que continuarem publicados poderão ser abertos novamente.",
+        "off": "Desativar links públicos"
       },
       "computers": {
         "title": "Computadores pareados",
