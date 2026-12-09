@@ -4,9 +4,12 @@ export const MAX_NAME_TRIES = 20
 const FOLDER = 'attachments'
 const NAME_LIMIT = 255
 const RESERVED = /^(?:\.|\.\.|\.git|\.taskto|\.gitmodules|taskto~1|git~1)$/i
-const FILES_HEADER = "Attached files (in the user's knowledge base):"
+const FILES_HEADERS = [
+  "Attached files (in the user's knowledge base):",
+  'Attached files (use read_doc with the path and space_id):',
+]
 
-export type FileRef = { space: number; path: string }
+export type FileRef = { space: number; path: string; version?: string }
 
 function pad(n: number): string {
   return String(n).padStart(2, '0')
@@ -103,8 +106,8 @@ export function rawUrl(workspaceBase: string, ref: FileRef): string {
 }
 
 export function typedText(content: string): string {
-  const own = content.lastIndexOf(`\n\n${FILES_HEADER}`)
-  return own >= 0 ? content.slice(0, own) : content.startsWith(FILES_HEADER) ? '' : content
+  const own = Math.max(...FILES_HEADERS.map((header) => content.lastIndexOf(`\n\n${header}`)))
+  return own >= 0 ? content.slice(0, own) : FILES_HEADERS.some((header) => content.startsWith(header)) ? '' : content
 }
 
 export function parseRefs(raw: string | null): FileRef[] {
@@ -116,7 +119,13 @@ export function parseRefs(raw: string | null): FileRef[] {
       .flatMap((item) => {
         const ref = item as Partial<FileRef> | null
         return ref && Number.isInteger(ref.space) && (ref.space ?? 0) > 0 && typeof ref.path === 'string'
-          ? [{ space: ref.space as number, path: ref.path }]
+          ? [
+              {
+                space: ref.space as number,
+                path: ref.path,
+                ...(typeof ref.version === 'string' ? { version: ref.version } : {}),
+              },
+            ]
           : []
       })
       .filter((ref) => ref.path.startsWith(`${FOLDER}/`))

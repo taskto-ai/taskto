@@ -759,7 +759,7 @@ func (s *Store) move(ctx context.Context, sp access.Space, from, to, base string
 		} else if !errors.Is(err, ErrNotFound) {
 			return err
 		}
-		edits, err := r.moveEdits(cur, from, to)
+		edits, err := r.moveEdits(sp, cur, from, to)
 		if err != nil {
 			return err
 		}

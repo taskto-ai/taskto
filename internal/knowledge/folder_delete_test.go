@@ -58,6 +58,31 @@ func TestFolderDeleteChecksPreviewAndPreservesHistory(t *testing.T) {
 	wantErr(t, err, ErrNotFound)
 }
 
+func TestFolderDeleteRespectsPersonalFilesBoundary(t *testing.T) {
+	s, _ := newStore(t, Options{})
+	sp := writable(1)
+	sp.Kind = access.Private
+	const wiki = "attachments/wiki.md"
+	const personal = "attachments/.personal/reports/report.md"
+	must[Result](t)(s.Put(ctx, sp, wiki, []byte("wiki"), "", alice, ""))
+	latest := must[Result](t)(s.Put(ctx, sp, personal, []byte("personal"), "", alice, ""))
+	s.SetRemovalBatch(func(_ access.Space, _ []string) error { return nil })
+
+	_, err := s.PreviewFolderDeletion(ctx, sp, "attachments")
+	wantErr(t, err, ErrInvalid)
+	_, err = s.DeleteFolder(ctx, sp, "attachments", latest.Commit, alice)
+	wantErr(t, err, ErrInvalid)
+	readText(t, s, sp, wiki, "")
+	readText(t, s, sp, personal, "")
+
+	const reports = "attachments/.personal/reports"
+	preview := must[FolderDeletionPreview](t)(s.PreviewFolderDeletion(ctx, sp, reports))
+	must[Result](t)(s.DeleteFolder(ctx, sp, reports, preview.Version, alice))
+	_, err = s.Read(ctx, sp, personal, "")
+	wantErr(t, err, ErrNotFound)
+	readText(t, s, sp, wiki, "")
+}
+
 func TestFolderDeleteCommitFailureIsFailClosedAndRetryable(t *testing.T) {
 	s, dir := newStore(t, Options{})
 	sp := writable(1)

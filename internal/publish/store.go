@@ -306,6 +306,9 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 	var boundary int64
 	var snap knowledge.Doc
 	if req.Kind == KindDocument {
+		if knowledge.IsPersonalFile(sp, req.Subject) {
+			return PublicationCreated{}, errInvalid
+		}
 		if err := s.db.QueryRowContext(ctx, `SELECT `+removalBoundary).Scan(&boundary); err != nil {
 			return PublicationCreated{}, err
 		}

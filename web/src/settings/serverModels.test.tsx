@@ -82,8 +82,8 @@ test('each option shows the model size and its state, off included', async () =>
   const select = within(row).getByLabelText('Local dictation model') as HTMLSelectElement
   expect([...select.options].map((o) => o.value)).toEqual(['parakeet-v3', 'whistle', 'off'])
   expect([...select.options].map((o) => o.textContent)).toEqual([
-    'parakeet-v3 (600 MB, Downloaded)',
-    'whistle (200 MB, Not downloaded)',
+    'Parakeet v3 · 25 European languages, including Portuguese (600 MB, Downloaded)',
+    'Whistle · 7 languages, without Portuguese (200 MB, Not downloaded)',
     'Off',
   ])
 })
@@ -105,7 +105,7 @@ test('the list says what each model is: downloaded, downloading with progress, f
   await screen.findByText('Local dictation model')
   const row = rowOf('dictation_local')
   expect(within(row).getByText('600 MB · Downloading, 42%')).toBeTruthy()
-  const bar = within(row).getByRole('progressbar', { name: 'Download progress of parakeet-v3' }) as HTMLProgressElement
+  const bar = within(row).getByRole('progressbar', { name: 'Download progress of Parakeet v3' }) as HTMLProgressElement
   expect(bar.value).toBeCloseTo(0.42)
   edit('dictation_local')
   expect(within(row).getByText(/Downloading the local speech model failed/)).toBeTruthy()
@@ -133,7 +133,7 @@ test('an unsupported build says so with the platform and cannot be picked', asyn
   const row = edit('speech_local')
   expect(within(row).getByText("The server's voice can't run on plan9/arm.")).toBeTruthy()
   const option = within(row).getByRole('option', {
-    name: 'supertonic (Unavailable on this server)',
+    name: 'Supertonic · 31 languages (Unavailable on this server)',
   }) as HTMLOptionElement
   expect(option.disabled).toBe(true)
   expect(within(row).getByRole('option', { name: 'Off' })).toBeTruthy()
@@ -147,7 +147,7 @@ test('a code the screen has no words for still gives a reason for an unavailable
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local voice for spoken replies')
-  expect(within(edit('speech_local')).getByText("This server can't run supertonic.")).toBeTruthy()
+  expect(within(edit('speech_local')).getByText("This server can't run Supertonic.")).toBeTruthy()
 })
 
 test('picking a model that is not downloaded sends nothing; saving says it downloads, and is the one request', async () => {
@@ -168,7 +168,7 @@ test('picking a model that is not downloaded sends nothing; saving says it downl
   const row = edit('dictation_local')
   expect(within(row).queryByText(/Saving starts the download/)).toBeNull()
   choose(row, 'Local dictation model', 'whistle')
-  expect(within(row).getByText(/Saving starts the download of whistle \(200 MB\)/)).toBeTruthy()
+  expect(within(row).getByText(/Saving starts the download of Whistle \(200 MB\)/)).toBeTruthy()
   expect(calls.filter((c) => c.method !== 'GET')).toEqual([])
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await screen.findByText('Saved. It is in use now.')
@@ -588,11 +588,41 @@ test('a saved model whose download failed says how to try again, since saving it
   await screen.findByText('Local dictation model')
   const row = edit('dictation_local')
   expect(within(row).queryByText(/Saving starts the download/)).toBeNull()
-  expect(within(row).getByText(/Download of parakeet-v3 failed\. Save Off, then choose it again and save/)).toBeTruthy()
+  expect(within(row).getByText(/The download of Parakeet v3 failed/)).toBeTruthy()
   expect((within(row).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
   choose(row, 'Local dictation model', 'off')
   choose(row, 'Local dictation model', 'parakeet-v3')
-  expect(within(row).getByText(/Download of parakeet-v3 failed/)).toBeTruthy()
+  expect(within(row).getByText(/The download of Parakeet v3 failed/)).toBeTruthy()
+})
+
+test('retry sends only the selected failed model and shows its progress', async () => {
+  const failed = dictation([model('parakeet-v3', 'failed')])
+  const downloading = dictation([model('parakeet-v3', 'downloading', { progress: 0.2 })])
+  const calls = fakeFetch({
+    [get]: { body: { settings: [failed] } },
+    'POST /api/workspaces/1/server-settings/model-retry': { body: { settings: [downloading] } },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('Local dictation model')
+  const row = edit('dictation_local')
+  fireEvent.click(within(row).getByRole('button', { name: 'Retry download' }))
+  await screen.findByText('600 MB · Downloading, 20%')
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ setting: 'dictation_local', model: 'parakeet-v3' })
+})
+
+test('a host-pinned failed model can be retried without editing its setting', async () => {
+  const failed = dictation([model('parakeet-v3', 'failed')], { editable: false, source: 'host' })
+  const downloading = dictation([model('parakeet-v3', 'downloading')], { editable: false, source: 'host' })
+  const calls = fakeFetch({
+    [get]: { body: { settings: [failed] } },
+    'POST /api/workspaces/1/server-settings/model-retry': { body: { settings: [downloading] } },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('Local dictation model')
+  const row = rowOf('dictation_local')
+  fireEvent.click(within(row).getByRole('button', { name: 'Retry download' }))
+  await screen.findByText('600 MB · Downloading, 0%')
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ setting: 'dictation_local', model: 'parakeet-v3' })
 })
 
 test('every refresh names the account it was asked for, so another login can not answer it', async () => {

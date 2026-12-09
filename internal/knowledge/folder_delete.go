@@ -17,7 +17,7 @@ type FolderDeletionPreview struct {
 	Unversioned int    `json:"unversioned"`
 }
 
-func folderContents(ctx context.Context, r *repo, name string) (FolderDeletionPreview, []edit, error) {
+func folderContents(ctx context.Context, r *repo, sp access.Space, name string) (FolderDeletionPreview, []edit, error) {
 	if err := ctx.Err(); err != nil {
 		return FolderDeletionPreview{}, nil, err
 	}
@@ -33,6 +33,7 @@ func folderContents(ctx context.Context, r *repo, name string) (FolderDeletionPr
 		return FolderDeletionPreview{}, nil, fmt.Errorf("%w: %s is not a folder", ErrInvalid, name)
 	}
 	preview := FolderDeletionPreview{Version: head.Hash.String()}
+	personal := IsPersonalFile(sp, name)
 	var edits []edit
 	err = r.walk(cur.Hash, name, func(path string, entry object.TreeEntry) error {
 		if err := ctx.Err(); err != nil {
@@ -40,6 +41,9 @@ func folderContents(ctx context.Context, r *repo, name string) (FolderDeletionPr
 		}
 		if r.isHidden(path) {
 			return hiddenWrite(path, "")
+		}
+		if IsPersonalFile(sp, path) != personal {
+			return fmt.Errorf("%w: folder crosses the Library and My files boundary", ErrInvalid)
 		}
 		_, ptr, err := r.describe(path, entry.Hash)
 		if err != nil {
@@ -63,7 +67,7 @@ func (s *Store) PreviewFolderDeletion(ctx context.Context, sp access.Space, name
 	err := s.read(sp, func(r *repo) error {
 		r.hide(ctx)
 		var err error
-		preview, _, err = folderContents(ctx, r, name)
+		preview, _, err = folderContents(ctx, r, sp, name)
 		return err
 	})
 	return preview, err
@@ -82,7 +86,7 @@ func (s *Store) DeleteFolder(ctx context.Context, sp access.Space, name, version
 	var result Result
 	err := s.write(sp, -1, false, func(r *repo) error {
 		r.hide(ctx)
-		preview, edits, err := folderContents(ctx, r, name)
+		preview, edits, err := folderContents(ctx, r, sp, name)
 		if err != nil {
 			return err
 		}

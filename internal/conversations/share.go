@@ -339,6 +339,12 @@ func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conversation) (bool, error) {
+	return s.matchPrivateInput(ctx, rt, c, func(input inputData) bool {
+		return len(input.Attached) > 0 || len(input.Files) > 0
+	})
+}
+
+func (s *Service) matchPrivateInput(ctx context.Context, rt Runtime, c Conversation, match func(inputData) bool) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.exportTimeout)
 	defer cancel()
 	var before int64
@@ -360,7 +366,7 @@ func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conve
 				if err := json.Unmarshal(entry.Data, &input); err != nil {
 					return false, err
 				}
-				if len(input.Attached) > 0 || len(input.Files) > 0 {
+				if match(input) {
 					return true, nil
 				}
 			}
