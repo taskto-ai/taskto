@@ -2215,6 +2215,10 @@
       "licence": "O taskto.ai é código aberto, sob a licença MIT.",
       "credits": "Créditos",
       "noCredits": "Nada do que este espaço de trabalho usa agora pede um crédito aqui.",
+      "keeps": {
+        "title": "O que este servidor mantém",
+        "images": "Após uma atualização bem-sucedida, o atualizador fornecido mantém as imagens em uso e uma versão para reversão e tenta remover imagens antigas que registrou em atualizações bem-sucedidas. Outras imagens podem permanecer."
+      },
       "credit": "<work>{name}</work>, de {by}, sob <licenceLink>{licence}</licenceLink>.",
       "cliWorker": {
         "title": "Worker das CLIs",

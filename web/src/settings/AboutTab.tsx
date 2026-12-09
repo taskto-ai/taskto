@@ -65,6 +65,9 @@ export function ServerStatusTab({ workspace }: { workspace: number }) {
     <SettingsTab title={t('settings.tabs.status')} help={t('settings.status.intro')}>
       <UpdatesPanel workspace={workspace} />
       <BackupsPanel workspace={workspace} />
+      <Section title={t('settings.about.keeps.title')}>
+        <p className="settings-text">{t('settings.about.keeps.images')}</p>
+      </Section>
       <CLIWorkerPanel workspace={workspace} />
     </SettingsTab>
   )

@@ -2201,6 +2201,10 @@
       "licence": "taskto.ai is open source, under the MIT licence.",
       "credits": "Credits",
       "noCredits": "Nothing this workspace uses now asks for a credit here.",
+      "keeps": {
+        "title": "What this server keeps",
+        "images": "After a successful update, the bundled updater keeps the running images and one rollback version, and tries to remove older images it recorded from successful updates. Other images can remain."
+      },
       "credit": "<work>{name}</work> by {by}, under <licenceLink>{licence}</licenceLink>.",
       "cliWorker": {
         "title": "CLI worker",
