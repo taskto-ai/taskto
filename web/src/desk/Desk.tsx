@@ -292,6 +292,7 @@ function DeskView({
         groups={groups}
         me={me}
         workspace={workspace}
+        desk={desk}
         focus={layout.focus}
         setTitle={setTitle}
         change={change}

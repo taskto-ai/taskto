@@ -13,6 +13,7 @@ import { Resolve } from './Resolve'
 import type { Runtime } from './runtime'
 import { type Download, kindOf, NotWriter, type OutboxItem } from './store'
 import { RESOLVE, type SyncStatus, waitsForEarlier } from './sync'
+import { WriterNotice } from './WriterNotice'
 import './OutboxList.css'
 
 function summaryOf(item: OutboxItem): string | undefined {
@@ -93,6 +94,7 @@ export function OutboxList({
           </Button>
         )}
       </header>
+      <WriterNotice runtime={runtime} />
       <SyncNotice status={status} waiting={waiting.length} />
       {notice && <Notice tone="danger">{notice}</Notice>}
       {shown.length === 0 && <p className="ui-outbox-note">{t('offline.queue.none')}</p>}

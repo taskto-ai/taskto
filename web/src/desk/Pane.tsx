@@ -1,8 +1,29 @@
-import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 import type { Me, Workspace } from '../api'
+import { conversationId, type DeskConversationNavigation } from '../conversations/ConversationsPage'
 import { type T, useT } from '../i18n'
-import { askPlace, navigate, type Place, PlaceContext, type PlaceSide, PlaceSideContext, parseRoute } from '../router'
+import { useMemoBy } from '../memo'
+import {
+  askPlace,
+  navigate,
+  type Place,
+  PlaceContext,
+  type PlaceSide,
+  PlaceSideContext,
+  parseRoute,
+  type Route,
+} from '../router'
+import { isRoutinesItem } from '../routines/RoutinesPage'
 import { ErrorBoundary } from '../shell/ErrorBoundary'
 import { SECTION_LABEL } from '../shell/nav'
 import { SectionPage } from '../shell/SectionPage'
@@ -164,6 +185,7 @@ export function DeskPages({
   groups,
   me,
   workspace,
+  desk,
   focus,
   setTitle,
   change,
@@ -173,22 +195,39 @@ export function DeskPages({
   groups: GroupNode[]
   me: Me
   workspace: Workspace
+  desk: number
   focus: string
   setTitle: (tab: string, path: string, title: string) => void
   change: ChangeFn
   failed: ReactNode
   panels: Panels
 }) {
-  return groups.map((group) => {
+  const [changes] = useState(() => new EventTarget())
+  const pages = groups.map((group) => {
     const tab = shownTab(group)
+    const route = parseRoute(tab.path)
+    const chat =
+      route?.section === 'conversations' && !isRoutinesItem(route.item) ? { id: conversationId(route.item) } : null
+    return { group, tab, route, chat }
+  })
+  const chats = pages.filter(({ chat }) => chat !== null)
+  const listOwner = chats.find(({ chat }) => chat?.id === null) ?? chats[0]
+  const visibleIds = chats.flatMap(({ chat }) => (chat?.id ? [chat.id] : []))
+  const openIds = useMemoBy(() => visibleIds, visibleIds)
+
+  return pages.map((page) => {
+    const { group, tab, route, chat } = page
     return (
       <HeldPage
         key={tab.id}
         tab={tab}
+        route={route}
+        conversationNavigation={chat ? { showList: page === listOwner, openIds, changes } : undefined}
         groupId={group.group}
         focused={focus === group.group}
         me={me}
         workspace={workspace}
+        desk={desk}
         setTitle={setTitle}
         change={change}
         failed={failed}
@@ -208,20 +247,26 @@ function placePage(slot: HTMLElement, el: HTMLElement) {
 
 function HeldPage({
   tab,
+  route,
+  conversationNavigation,
   groupId,
   focused,
   me,
   workspace,
+  desk,
   setTitle,
   change,
   failed,
   panels,
 }: {
   tab: Tab
+  route: Route | null
+  conversationNavigation?: DeskConversationNavigation
   groupId: string
   focused: boolean
   me: Me
   workspace: Workspace
+  desk: number
   setTitle: (tab: string, path: string, title: string) => void
   change: ChangeFn
   failed: ReactNode
@@ -242,7 +287,6 @@ function HeldPage({
     const el = host.current
     return () => el?.remove()
   }, [])
-  const route = parseRoute(tab.path)
   const place = useMemo<Place>(
     () => ({
       id: tab.id,
@@ -253,8 +297,9 @@ function HeldPage({
         if (title !== null) setTitle(tab.id, tab.path, title)
       },
       pane: groupId,
+      desk,
     }),
-    [tab.id, tab.path, focused, change, setTitle, groupId],
+    [tab.id, tab.path, focused, change, setTitle, groupId, desk],
   )
   const tabId = tab.id
   const side = useMemo<PlaceSide>(
@@ -266,7 +311,13 @@ function HeldPage({
       <PlaceSideContext.Provider value={side}>
         <ErrorBoundary fallback={failed} resetKey={tab.path}>
           {route ? (
-            <SectionPage key={`${tab.id}/${route.section}`} route={route} me={me} workspace={workspace} />
+            <SectionPage
+              key={`${tab.id}/${route.section}`}
+              route={route}
+              me={me}
+              workspace={workspace}
+              conversationNavigation={conversationNavigation}
+            />
           ) : (
             failed
           )}

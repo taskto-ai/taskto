@@ -76,7 +76,7 @@ test('one change is said in the singular', () => {
   expect(screen.getByText('1 change saved to your files')).toBeTruthy()
 })
 
-test('a file links to its document in My files or in the shared space, and My files is named', () => {
+test('a file links to its document in the private wiki or shared space', () => {
   line({
     changes: [
       { space: 1, path: 'notes/a.md', outcome: 'saved' },
@@ -86,7 +86,7 @@ test('a file links to its document in My files or in the shared space, and My fi
   expect(href('a.md')).toBe(docHref(1, 'notes/a.md'))
   expect(href('plan.md')).toBe(docHref(4, 'Q3/plan.md'))
   const [mine, shared] = rows()
-  expect(mine.textContent).toContain('My files · notes')
+  expect(mine.textContent).toContain('Library · notes')
   expect(shared.textContent).toContain('Plans · Q3')
 })
 
@@ -140,9 +140,9 @@ test.each([
   ['space_read_only', 'You can only read this space, so nothing was saved.'],
   ['outside_space', 'This file is not inside My files or one of your spaces.'],
   ['agent_private', 'This file is private, so agents can’t change it.'],
-  ['save_failed', 'The change could not be saved. It is still in the working folder and may be tried again.'],
+  ['save_failed', 'The change could not be saved. The agent’s copy is kept and may be tried again later.'],
   ['quota_workspace', 'This workspace has used its storage.'],
-  ['quota_user', 'Your private space has used its storage.'],
+  ['quota_user', 'Your personal space has used its storage.'],
   ['doc_changed', 'The file changed meanwhile.'],
 ])('a refusal as %s says why, and has no link', (code, text) => {
   line({ changes: [{ space: 4, path: 'x/r.md', outcome: 'refused', code }] })
@@ -175,7 +175,7 @@ test('a skipped file and a file left out say their reasons, each in its own word
   expect(screen.getByText('3 changes not saved, 1 file not sent to the agent')).toBeTruthy()
   const text = rows().map((r) => r.textContent)
   expect(text[0]).toContain('The file is too large.')
-  expect(text[1]).toContain('Links are not saved.')
+  expect(text[1]).toContain('Links cannot be saved.')
   expect(text[2]).toContain('It could not be saved.')
   expect(text[3]).toContain('The files are too big together.')
   expect(text[3]).toContain('Not sent')
@@ -187,11 +187,14 @@ test.each([
   ['disabled', 'Your files were not used: your account is disabled.'],
   ['computer', 'Your files are not available when the agent runs on one of your computers.'],
   ['failed', 'Your files could not be prepared for this turn.'],
-  ['collect_failed', 'Changes from an earlier turn could not be saved yet. They are tried again before the next turn.'],
+  [
+    'collect_failed',
+    'Changes from an earlier reply could not be saved yet. The agent will try again before your next reply.',
+  ],
   ['from_the_future', 'Your files were not used in this turn.'],
 ])('a turn with no files because of %s says why', (unavailable, text) => {
   line({ unavailable })
-  expect(screen.getByText('Your files in this turn')).toBeTruthy()
+  expect(screen.getByText('Your files in this reply')).toBeTruthy()
   expect(screen.getByText(text)).toBeTruthy()
   expect(screen.queryAllByRole('listitem').map((r) => r.textContent)).toEqual([text])
 })
@@ -288,7 +291,7 @@ test('in the conversation, the line is under the turn’s answer, with the space
   )
   expect(screen.getByText('2 changes saved to your files')).toBeTruthy()
   await waitFor(() => expect(document.body.textContent).toContain('Plans'))
-  expect(document.body.textContent).toContain('My files · notes')
+  expect(document.body.textContent).toContain('Library · notes')
   expect(calls.filter((c) => c.path === '/api/workspaces/1/spaces')).toHaveLength(1)
   expect(href('plan.md')).toBe(docHref(4, 'plan.md'))
 })
@@ -313,7 +316,7 @@ test('in Portuguese the line and its reasons are translated, the plural too', as
     })
     expect(screen.getByText('1 alteração salva nos seus arquivos e 2 alterações não salvas')).toBeTruthy()
     const text = rows().map((r) => r.textContent)
-    expect(text[0]).toContain('Meus arquivos')
+    expect(text[0]).toContain('Biblioteca')
     expect(text[1]).toContain('Você só pode ler este espaço, então nada foi salvo.')
     expect(text[2]).toContain('Não foi possível salvar.')
   } finally {

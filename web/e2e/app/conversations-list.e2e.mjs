@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { scenario, setUp, TOUCH_TARGET } from '../support.mjs'
+import { api, scenario, setUp, TOUCH_TARGET } from '../support.mjs'
 
 const LONG = 'a-very-long-unbroken-conversation-title-that-has-no-spaces-at-all-and-keeps-going-and-going'
 const LONG_MODEL = 'a-model-with-an-unbroken-identifier-that-is-far-too-long-for-a-narrow-phone-list'
@@ -60,8 +60,15 @@ scenario('New three times and a message leave one conversation', async (s) => {
   )
   await page.getByRole('button', { name: 'New', exact: true }).click()
   await page.getByLabel('Message', { exact: true }).waitFor()
-  await page.getByRole('button', { name: 'New', exact: true }).click()
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  for (let again = 0; again < 2; again++) {
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'GET' && response.url().endsWith('/api/workspaces/1/conversations/1'),
+      ),
+      page.getByRole('button', { name: 'New', exact: true }).click(),
+    ])
+  }
   await page.getByLabel('Message', { exact: true }).fill('Hello')
   await Promise.all([
     page.waitForResponse((response) => response.url().endsWith('/messages') && response.status() === 202),
@@ -69,6 +76,118 @@ scenario('New three times and a message leave one conversation', async (s) => {
   ])
   assert.equal(await page.locator('.ui-chat-rows .ui-row').count(), 1)
   assert.equal(created, 1)
+})
+
+scenario('visible conversation panes share a list and keep separate transcripts and drafts', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const base = '/w/1/conversations'
+  const conversations = [row(7, 'First chat'), row(8, 'Second chat'), row(9, 'Third chat')]
+  let listReads = 0
+  await page.route('**/api/workspaces/1/conversations', (route) => {
+    listReads++
+    return route.fulfill({ json: { conversations } })
+  })
+  for (const chat of conversations) {
+    const path = `**/api/workspaces/1/conversations/${chat.id}`
+    await page.route(path, (route) => {
+      if (route.request().method() === 'PATCH') {
+        Object.assign(chat, route.request().postDataJSON(), { updated_at: '2026-12-02T10:00:00.000Z' })
+      }
+      return route.fulfill({ json: chat })
+    })
+    await page.route(`${path}/events`, (route) =>
+      route.fulfill({
+        contentType: 'text/event-stream',
+        body: `data: ${JSON.stringify({
+          type: 'value',
+          value: { entries: [{ id: 1, kind: 'pi.user', model: [{ role: 'user', content: `Message ${chat.id}` }] }] },
+        })}\n\n`,
+      }),
+    )
+  }
+  const deskPath = '/api/workspaces/1/desks/main'
+  const { version } = await api(context, 'GET', deskPath)
+  await api(context, 'PUT', `${deskPath}/layout`, {
+    version,
+    layout: {
+      v: 1,
+      focus: 'ga',
+      root: {
+        split: 'row',
+        sizes: [0.5, 0.5],
+        children: [
+          {
+            group: 'ga',
+            active: 'ta',
+            tabs: [
+              { id: 'ta', path: `${base}/7` },
+              { id: 'tb', path: '/w/1/home' },
+            ],
+          },
+          {
+            group: 'gb',
+            active: 'tc',
+            tabs: [
+              { id: 'tc', path: `${base}/8` },
+              { id: 'td', path: base },
+            ],
+          },
+        ],
+      },
+    },
+  })
+  await page.goto(`${base}/7`)
+  const first = page.locator('[data-pane="ga"]')
+  const second = page.locator('[data-pane="gb"]')
+  const lists = page.locator('.ui-chat-list')
+  const firstList = first.locator('.ui-chat-list')
+  const secondList = second.locator('.ui-chat-list')
+  await first.getByText('Message 7', { exact: true }).waitFor()
+  await second.getByText('Message 8', { exact: true }).waitFor()
+  await firstList.getByRole('link', { name: 'Third chat' }).waitFor()
+  assert.deepEqual(
+    {
+      lists: await lists.count(),
+      appLinks: await lists.getByRole('link', { name: 'Build an app', exact: true }).count(),
+    },
+    { lists: 1, appLinks: 0 },
+  )
+  assert.equal(listReads, 1)
+
+  const firstDraft = first.getByRole('combobox', { name: 'Message', exact: true })
+  const secondDraft = second.getByRole('combobox', { name: 'Message', exact: true })
+  await firstDraft.fill('First draft')
+  await secondDraft.fill('Second draft')
+  await page.waitForURL(`**${base}/8`)
+  assert.equal(await firstDraft.inputValue(), 'First draft')
+  assert.equal(await secondDraft.inputValue(), 'Second draft')
+  assert.equal(await firstList.count(), 1)
+  assert.equal(await secondList.count(), 0)
+  const panel = await second.getByRole('tabpanel').boundingBox()
+  const transcript = await second.getByRole('region', { name: 'Conversation', exact: true }).boundingBox()
+  assert.ok(transcript.width >= panel.width - 1, 'the second transcript uses the whole pane')
+
+  await second.getByRole('button', { name: 'Second chat', exact: true }).click()
+  await second.getByRole('textbox', { name: 'Title', exact: true }).fill('Renamed chat')
+  await second.getByRole('button', { name: 'Save', exact: true }).click()
+  await firstList.getByRole('link', { name: 'Renamed chat' }).waitFor()
+  await firstList.locator('.ui-row', { hasText: 'Renamed chat' }).locator('[data-state="none"]').waitFor()
+
+  await second.getByRole('tab', { name: 'Conversations', exact: true }).click()
+  await secondList.getByRole('link', { name: 'Third chat' }).waitFor()
+  assert.equal(await lists.count(), 1)
+  await secondList.getByRole('link', { name: 'Third chat' }).click()
+  await second.getByText('Message 9', { exact: true }).waitFor()
+  assert.equal(await firstDraft.inputValue(), 'First draft')
+  await firstList.getByRole('link', { name: 'Third chat' }).waitFor()
+  assert.equal(await lists.count(), 1)
+
+  await first.getByRole('tab', { name: 'Home', exact: true }).click()
+  await secondList.getByRole('link', { name: 'Third chat' }).waitFor()
+  assert.equal(await lists.count(), 1)
+  await secondList.getByRole('link', { name: 'Renamed chat' }).click()
+  await second.getByText('Message 8', { exact: true }).waitFor()
 })
 
 for (const dir of ['ltr', 'rtl']) {

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { useEffect, useState } from 'react'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import afterAdd from '../../../internal/apps/testdata/expenses.after-add.json'
 import surface from '../../../internal/apps/testdata/expenses.surface.json'
 import { SESSION_LOST } from '../api'
 import { confirmDelete } from '../apps/confirmDelete.testing'
+import { setTabHandler } from '../desk/open'
 import { navigate, type Place, PlaceContext, parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
@@ -227,6 +229,144 @@ test('an attached file stays with its conversation when New is chosen', async ()
   endSession()
 })
 
+function Tabs({ streams, opened }: { streams: ReturnType<typeof fakeStreams>['factory']; opened: string[] }) {
+  const [tabs, setTabs] = useState([{ id: 'ta', item: '3' }])
+  useEffect(() => {
+    setTabHandler((path) => {
+      opened.push(path)
+      setTabs((all) => [...all, { id: 'tb', item: path.split('/').at(-1) ?? '' }])
+      return true
+    })
+    return () => setTabHandler(null)
+  }, [opened])
+  return (
+    <>
+      {tabs.map((tab) => (
+        <div key={tab.id} data-testid={tab.id}>
+          <PlaceContext.Provider
+            value={{
+              id: tab.id,
+              pane: 'ga',
+              desk: 1,
+              path: `/w/1/conversations/${tab.item}`,
+              navigate: vi.fn(),
+              setTitle: vi.fn(),
+            }}
+          >
+            <ConversationsPage workspace={1} open={tab.item} streams={streams} />
+          </PlaceContext.Provider>
+        </div>
+      ))}
+    </>
+  )
+}
+
+test('a copied desk keeps tab IDs but not the untouched conversation of the original desk', async () => {
+  beginSession(1)
+  try {
+    let next = 7
+    const calls = fakeFetch({
+      'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+      'POST /api/workspaces/1/conversations': () => ({ status: 201, body: conversation(next++, '') }),
+      'GET /api/workspaces/1/conversations/7': { body: conversation(7, '') },
+      'GET /api/workspaces/1/conversations/8': { body: conversation(8, '') },
+    })
+    const streams = fakeStreams().factory
+    const at = (desk: number): Place => ({
+      id: 'ta',
+      pane: 'ga',
+      desk,
+      path: '/w/1/conversations',
+      navigate: vi.fn(),
+      setTitle: vi.fn(),
+    })
+    const original = at(1)
+    const first = render(
+      <PlaceContext.Provider value={original}>
+        <ConversationsPage workspace={1} streams={streams} />
+      </PlaceContext.Provider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+    await waitFor(() => expect(original.navigate).toHaveBeenCalledWith('/w/1/conversations/7'))
+    first.unmount()
+    const copy = at(2)
+    render(
+      <PlaceContext.Provider value={copy}>
+        <ConversationsPage workspace={1} streams={streams} />
+      </PlaceContext.Provider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+    await waitFor(() => expect(copy.navigate).toHaveBeenCalledWith('/w/1/conversations/8'))
+    expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(2)
+  } finally {
+    endSession()
+  }
+})
+
+test('New still creates a conversation when the untouched one is typed into while it is being checked', async () => {
+  beginSession(1)
+  claimDrafts(1)
+  try {
+    let next = 7
+    let hold: (() => void) | null = null
+    let held = false
+    const calls = fakeFetch({
+      'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+      'POST /api/workspaces/1/conversations': () => ({ status: 201, body: conversation(next++, '') }),
+      'GET /api/workspaces/1/conversations/7': () =>
+        held
+          ? new Promise((done) => {
+              hold = () => done({ body: conversation(7, '') })
+            })
+          : { body: conversation(7, '') },
+      'GET /api/workspaces/1/conversations/8': { body: conversation(8, '') },
+    })
+    render(<Page streams={fakeStreams().factory} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+    const box = await screen.findByLabelText('Message')
+    held = true
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    await waitFor(() => expect(hold).not.toBeNull())
+    fireEvent.change(box, { target: { value: 'Typed meanwhile' } })
+    held = false
+    await act(async () => {
+      hold?.()
+    })
+    await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/8'))
+    expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(2)
+  } finally {
+    endSession()
+  }
+})
+
+test('New with a conversation open, then New in the tab it opened, leaves one new conversation', async () => {
+  beginSession(1)
+  try {
+    const calls = fakeFetch({
+      'GET /api/workspaces/1/conversations': { body: { conversations: [conversation(3, 'Old')] } },
+      'POST /api/workspaces/1/conversations': { status: 201, body: conversation(7, '') },
+      'GET /api/workspaces/1/conversations/3': { body: conversation(3, 'Old') },
+      'GET /api/workspaces/1/conversations/7': { body: conversation(7, '') },
+    })
+    const streams = fakeStreams().factory
+    const opened: string[] = []
+    render(<Tabs streams={streams} opened={opened} />)
+    const create = (id: string) => async () =>
+      fireEvent.click(await within(screen.getByTestId(id)).findByRole('button', { name: 'New' }))
+    await create('ta')()
+    await waitFor(() => expect(opened).toEqual(['/w/1/conversations/7']))
+    await within(screen.getByTestId('tb')).findByLabelText('Message')
+    await create('tb')()
+    await waitFor(() =>
+      expect(calls.filter((c) => c.path === '/api/workspaces/1/conversations/7').length).toBeGreaterThan(1),
+    )
+    expect(opened).toEqual(['/w/1/conversations/7'])
+    expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(1)
+  } finally {
+    endSession()
+  }
+})
+
 test('overlapping New requests stay separate across tabs and panes', async () => {
   beginSession(1)
   const replies: (() => void)[] = []
@@ -414,14 +554,16 @@ test('an archived conversation cannot be sent to', async () => {
   expect((screen.getByLabelText('Message') as HTMLTextAreaElement).disabled).toBe(true)
 })
 
-test('with no conversation, the words say what each button does', async () => {
+test('the empty conversation list explains how to start a conversation', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations: [] } } })
   render(<Page streams={fakeStreams().factory} />)
   expect(await screen.findByText('No conversations yet.')).toBeTruthy()
-  expect(screen.getByText('Start one with New, or ask the agent to build an app.')).toBeTruthy()
+  expect(screen.getByText('Ask the agent')).toBeTruthy()
+  expect(screen.getByText(/ask a workspace admin to set it up/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'New conversation' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'New' })).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Build an app' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Build an app' })).toBeNull()
 })
 
 const settle = () => act(async () => {})
@@ -742,12 +884,15 @@ test('a model the user may no longer use shows as such, and a refused choice goe
       },
     },
     'GET /api/workspaces/1/conversations/7/model': { body: { provider: 'gone', model_id: 'old' } },
-    'PUT /api/workspaces/1/conversations/7/model': { status: 400, body: { error: 'unknown model' } },
+    'PUT /api/workspaces/1/conversations/7/model': {
+      status: 400,
+      body: { error: 'unknown model', code: 'model_unknown' },
+    },
   })
   const picker = await modelPicker(PICKER)
   expect(picker.value).toBe('old (gone, not available)')
   await picker.choose(modelKey('script', 'script-1'))
-  expect(await screen.findByText('unknown model')).toBeTruthy()
+  expect(await screen.findByText("That model isn't available to you.")).toBeTruthy()
   expect(picker.value).toBe('old (gone, not available)')
 })
 
@@ -841,7 +986,7 @@ test('a page that fails to load says so, and can be tried again', async () => {
     viewOf([entry(8, 'user', 'Newer question')], { before: 7 }),
   )
   fireEvent.click(screen.getByRole('button', { name: 'Load earlier messages' }))
-  expect((await screen.findByRole('alert')).textContent).toContain('the agent runtime is off')
+  expect((await screen.findByRole('alert')).textContent).toContain('the service is unavailable')
   expect((screen.getByRole('button', { name: 'Load earlier messages' }) as HTMLButtonElement).disabled).toBe(false)
 })
 
@@ -934,8 +1079,8 @@ test("a saved app's screen shows in the conversation, as the server has it", asy
   const app = screen.getByRole('region', { name: 'Expenses' })
   await within(app).findByText('Expense tracker')
   await within(app).findByText('Coffee')
-  await screen.findByText('Live · release 1')
-  expect(screen.getByText(wholeText('Used create_app'))).toBeTruthy()
+  await screen.findByText('Live · version 1')
+  expect(screen.getByText(wholeText('Create an app'))).toBeTruthy()
   expect(screen.queryByText('From the arguments')).toBeNull()
   expect(appCalls(calls).map((c) => c.path)).toEqual([
     '/api/workspaces/1/spaces/2/apps/1',
@@ -949,7 +1094,7 @@ test("a live embed stays labelled Live and its buttons still act on the app's re
     'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
     'POST /api/workspaces/1/spaces/2/apps/1/actions': { body: afterAdd },
   })
-  await screen.findByText('Live · release 1')
+  await screen.findByText('Live · version 1')
   await screen.findByText('Coffee')
   fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
   expect(appCalls(calls).some((c) => c.method === 'POST')).toBe(false)
@@ -977,7 +1122,7 @@ test('the agent changed the app: the conversation shows the live release, and th
     'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
     'POST /api/workspaces/1/spaces/2/apps/1/preview': { body: { messages: surface, rows: [] } },
   })
-  await screen.findByText('Live · release 1')
+  await screen.findByText('Live · version 1')
   await screen.findByText(/It has changes that aren’t published yet/)
   expect(appCalls(calls).some((c) => c.path.endsWith('/preview'))).toBe(false)
   fireEvent.click(await screen.findByRole('button', { name: 'Preview the draft' }))
@@ -1014,8 +1159,8 @@ test('a refused or failed app tool call shows no app', async () => {
     ],
     {},
   )
-  await screen.findByText(wholeText('Used update_app'))
-  expect(screen.getAllByText(wholeText('Used create_app'))).toHaveLength(2)
+  await screen.findByText(wholeText('Edit an app'))
+  expect(screen.getAllByText(wholeText('Create an app'))).toHaveLength(2)
   expect(screen.queryByRole('link', { name: /Open/ })).toBeNull()
   expect(screen.queryByText('Loading…')).toBeNull()
   expect(appCalls(calls)).toEqual([])
@@ -1035,7 +1180,7 @@ test('an app the user cannot read, or that was taken offline, is a note', async 
     },
   )
   expect(await screen.findByText(/This app isn’t available/)).toBeTruthy()
-  expect(await screen.findByText('Old is offline: it can’t be launched.')).toBeTruthy()
+  expect(await screen.findByText('Old is switched off on the server.')).toBeTruthy()
   expect(await screen.findByRole('link', { name: 'Open Old in Apps' })).toBeTruthy()
   expect(appCalls(calls).filter((c) => c.path.includes('/surface'))).toEqual([])
   expect(screen.queryByRole('link', { name: 'Open the app in Apps' })).toBeNull()

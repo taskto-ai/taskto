@@ -9,14 +9,18 @@ scenario(
     await setUp(s)
     const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
     const space = spaces.find((candidate) => candidate.kind === 'private')
-    const path = 'Plans #1/Drafts/plan.md'
-    const folder = `/w/1/files/${encodeURIComponent('folder:Plans #1/Drafts')}`
-    const document = `/w/1/knowledge/${encodeURIComponent(`${space.id}:${path}`)}`
-    await api(context, 'PUT', `/api/workspaces/1/spaces/${space.id}/docs/Plans%20%231/Drafts/plan.md`, {
-      content: '# Launch plan',
-    })
+    const path = 'attachments/.personal/Plans #1/Drafts/plan.md'
+    const folder = `/w/1/files/${encodeURIComponent('folder:attachments/.personal/Plans #1/Drafts')}`
+    const document = `/w/1/files/${encodeURIComponent(`${space.id}:${path}`)}`
+    await api(
+      context,
+      'PUT',
+      `/api/workspaces/1/spaces/${space.id}/docs/attachments/.personal/Plans%20%231/Drafts/plan.md`,
+      {
+        content: '# Launch plan',
+      },
+    )
     await page.goto('/w/1/files')
-    await page.getByRole('link', { name: 'My files' }).click()
     await page.getByRole('button', { name: /^Plans #1/ }).click()
     await page.getByRole('button', { name: /^Drafts/ }).click()
     await page.waitForURL((url) => url.pathname === folder)
@@ -28,7 +32,7 @@ scenario(
     await page.goBack()
     await page.waitForURL((url) => url.pathname === folder)
     await link.click()
-    await page.getByRole('button', { name: 'Back to files' }).click()
+    await page.getByRole('button', { name: 'Back to My files' }).click()
     await page.waitForURL((url) => url.pathname === folder)
     await link.waitFor()
   },
@@ -40,7 +44,7 @@ scenario('a document is created, edited, shown in its history and restored', asy
   await setUp(s)
 
   await page.goto('/w/1/knowledge')
-  await page.getByText('No documents in this space yet.').waitFor()
+  await page.getByText('Nothing in Library yet.').waitFor()
 
   await page.getByRole('button', { name: 'New', exact: true }).first().click()
   await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
@@ -500,7 +504,7 @@ async function createPlan(s) {
   const { page } = s
   await setUp(s)
   await page.goto('/w/1/knowledge')
-  await page.getByText('No documents in this space yet.').waitFor()
+  await page.getByText('Nothing in Library yet.').waitFor()
   await page.getByRole('button', { name: 'New', exact: true }).first().click()
   await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
@@ -528,7 +532,7 @@ scenario(
     const gutter = 16
     const width = 390
     for (const control of [
-      page.getByRole('heading', { name: 'Knowledge base' }),
+      page.getByRole('heading', { name: 'Library', exact: true }),
       page.getByRole('button', { name: 'New', exact: true }).first(),
       page.getByRole('searchbox').first(),
     ]) {
@@ -540,7 +544,10 @@ scenario(
         `a control of the list ends ${width - box.x - box.width}px from the edge, not ${gutter}`,
       )
     }
-    for (const start of [page.getByRole('heading', { name: 'Knowledge base' }), page.getByRole('searchbox').first()]) {
+    for (const start of [
+      page.getByRole('heading', { name: 'Library', exact: true }),
+      page.getByRole('searchbox').first(),
+    ]) {
       const box = await start.boundingBox()
       assert.ok(
         Math.abs(box.x - gutter) <= 0.5,

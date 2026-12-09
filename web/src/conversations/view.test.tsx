@@ -197,7 +197,7 @@ async function showTurn(entries: unknown[]) {
 
 test('the answer ends with a list of what the turn changed, each opening its page', async () => {
   await showTurn(turn)
-  const title = await screen.findByText('Changed in this turn (3)')
+  const title = await screen.findByText('Changed by this reply (3)')
   const box = title.closest('details') as HTMLDetailsElement
   expect(box.open).toBe(true)
   const links = within(box).getAllByRole('link')
@@ -210,7 +210,7 @@ test('the answer ends with a list of what the turn changed, each opening its pag
   expect(within(box).getAllByText('Created')).toHaveLength(3)
   const answer = screen.getByText('Done: the notes, the card and the record are in.').closest('article') as HTMLElement
   expect(answer.contains(box)).toBe(true)
-  expect(screen.getAllByText('Changed in this turn (3)')).toHaveLength(1)
+  expect(screen.getAllByText('Changed by this reply (3)')).toHaveLength(1)
 })
 
 test('a click on a listed item goes to its page without a reload', async () => {
@@ -247,7 +247,7 @@ test('what was deleted or archived is listed without a link', async () => {
     { id: 4, kind: 'pi.tool', model: [result('b', 'archive_card', { id: 9, board_id: 4, title: 'Old card' })] },
     { id: 5, kind: 'pi.assistant', model: [{ role: 'assistant', content: [{ type: 'text', text: 'Cleaned.' }] }] },
   ])
-  const box = (await screen.findByText('Changed in this turn (2)')).closest('details') as HTMLElement
+  const box = (await screen.findByText('Changed by this reply (2)')).closest('details') as HTMLElement
   expect(within(box).queryAllByRole('link')).toHaveLength(0)
   expect(within(box).getByText('a.md')).toBeTruthy()
   expect(within(box).getByText('Old card')).toBeTruthy()
@@ -257,17 +257,17 @@ test('what was deleted or archived is listed without a link', async () => {
 
 test('failed and read-only calls list nothing', async () => {
   await showTurn(turn.slice(0, 1).concat(turn.slice(1, 3), turn.slice(5, 6)))
-  expect(screen.queryByText(/Changed in this turn/)).toBeNull()
+  expect(screen.queryByText(/Changed by this reply/)).toBeNull()
 })
 
 test("a running turn's list grows as its tools finish", async () => {
   const source = await showTurn(turn.slice(0, 4))
-  expect(await screen.findByText('Changed in this turn (1)')).toBeTruthy()
+  expect(await screen.findByText('Changed by this reply (1)')).toBeTruthy()
   act(() => source.send({ type: 'value', value: { entries: turn.slice(0, 5) } }))
-  expect(await screen.findByText('Changed in this turn (2)')).toBeTruthy()
+  expect(await screen.findByText('Changed by this reply (2)')).toBeTruthy()
   act(() => source.send({ type: 'value', value: { entries: turn } }))
-  expect(await screen.findByText('Changed in this turn (3)')).toBeTruthy()
-  expect(screen.getAllByText(/Changed in this turn/)).toHaveLength(1)
+  expect(await screen.findByText('Changed by this reply (3)')).toBeTruthy()
+  expect(screen.getAllByText(/Changed by this reply/)).toHaveLength(1)
 })
 
 test("a turn's list doesn't carry into the next turn's answer", async () => {
@@ -277,9 +277,9 @@ test("a turn's list doesn't carry into the next turn's answer", async () => {
     { id: 21, kind: 'pi.assistant', model: [{ role: 'assistant', content: [{ type: 'text', text: 'Welcome.' }] }] },
   ])
   await screen.findByText('Welcome.')
-  expect(screen.getAllByText(/Changed in this turn/)).toHaveLength(1)
+  expect(screen.getAllByText(/Changed by this reply/)).toHaveLength(1)
   const first = screen.getByText('Done: the notes, the card and the record are in.').closest('article') as HTMLElement
-  expect(within(first).getByText('Changed in this turn (3)')).toBeTruthy()
+  expect(within(first).getByText('Changed by this reply (3)')).toBeTruthy()
 })
 
 test('the transcript follows a list that appears under the newest answer while the reader is at the bottom', async () => {
@@ -290,13 +290,13 @@ test('the transcript follows a list that appears under the newest answer while t
   el.scrollTop = 800
   fireEvent.scroll(el)
   act(() => source.send({ type: 'value', value: { entries: turn.slice(0, 4) } }))
-  await screen.findByText('Changed in this turn (1)')
+  await screen.findByText('Changed by this reply (1)')
   expect(el.scrollTop).toBe(1000)
 
   el.scrollTop = 100
   fireEvent.scroll(el)
   act(() => source.send({ type: 'value', value: { entries: turn.slice(0, 5) } }))
-  await screen.findByText('Changed in this turn (2)')
+  await screen.findByText('Changed by this reply (2)')
   expect(el.scrollTop).toBe(100)
 })
 
@@ -330,7 +330,7 @@ test('boards link to the board, a card the turn only commented on is named by it
     { id: 5, kind: 'pi.tool', model: [result('c', 'run_app_action', { kind: 'delete', id: 12, changed: true })] },
     { id: 6, kind: 'pi.assistant', model: [{ role: 'assistant', content: [{ type: 'text', text: 'Tidied.' }] }] },
   ])
-  const box = (await screen.findByText('Changed in this turn (3)')).closest('details') as HTMLElement
+  const box = (await screen.findByText('Changed by this reply (3)')).closest('details') as HTMLElement
   expect(
     within(box)
       .getAllByRole('link')

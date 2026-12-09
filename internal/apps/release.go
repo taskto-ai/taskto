@@ -10,6 +10,9 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -24,6 +27,11 @@ type Release struct {
 	Live              bool        `json:"live"`
 	LiveSince         string      `json:"live_since,omitempty"`
 	Definition        *Definition `json:"definition,omitempty"`
+	Note              string      `json:"note,omitempty"`
+}
+
+type ReleaseList struct {
+	Releases []Release `json:"releases" apitypes:"nonnull"`
 }
 
 var (
@@ -79,6 +87,7 @@ type SchemaChange struct {
 type Publish struct {
 	Version     int64          `json:"version"`
 	Acknowledge []SchemaChange `json:"acknowledge"`
+	Note        string         `json:"note,omitempty"`
 }
 
 type Rollback struct {
@@ -145,16 +154,16 @@ const releaseFrom = `
 	LEFT JOIN users u ON u.id = r.published_by`
 
 const releaseFields = `r.number, r.definition_version, r.requires, r.published_at, r.published_by, coalesce(u.name, ''),
-	r.number = a.live_release, coalesce(a.live_at, ''), `
+	r.number = a.live_release, coalesce(a.live_at, ''), r.note, `
 
 func scanRelease(row scanner, withDefinition bool) (Release, error) {
 	var number int64
 	var version int
-	var requires, at, liveSince, def string
+	var requires, at, liveSince, note, def string
 	var by sql.NullInt64
 	var byName string
 	var live bool
-	if err := row.Scan(&number, &version, &requires, &at, &by, &byName, &live, &liveSince, &def); err != nil {
+	if err := row.Scan(&number, &version, &requires, &at, &by, &byName, &live, &liveSince, &note, &def); err != nil {
 		return Release{}, err
 	}
 	rel, err := newRelease(number, version, requires, at, by, byName)
@@ -164,6 +173,7 @@ func scanRelease(row scanner, withDefinition bool) (Release, error) {
 	if live {
 		rel.Live, rel.LiveSince = true, liveSince
 	}
+	rel.Note = note
 	if withDefinition {
 		d, err := decodeDefinition(def, rel.DefinitionVersion, rel.Requires)
 		if err != nil {
@@ -267,6 +277,10 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 	if err := checkAcknowledge(req.Acknowledge); err != nil {
 		return App{}, err
 	}
+	if !utf8.ValidString(req.Note) || utf8.RuneCountInString(req.Note) > 500 || strings.IndexFunc(req.Note, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) >= 0 {
+		return App{}, invalidf("note must be plain text of at most 500 characters")
+	}
+	req.Note = strings.TrimSpace(req.Note)
 	var published App
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		acc, err := s.recheckApp(ctx, a, sp.ID, appID)
@@ -333,8 +347,8 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 		}
 		stamp := now()
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO app_releases (app_id, number, definition, definition_version, requires, published_at, published_by)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, appID, number, string(raw), checked.DefinitionVersion, string(requires), stamp, a.UserID); err != nil {
+			INSERT INTO app_releases (app_id, number, definition, definition_version, requires, published_at, published_by, note)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, appID, number, string(raw), checked.DefinitionVersion, string(requires), stamp, a.UserID, req.Note); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `

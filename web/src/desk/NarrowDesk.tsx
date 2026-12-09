@@ -59,8 +59,9 @@ export function NarrowDesk({
       setTitle: (next) => {
         if (next !== null) setTitle(active.id, active.path, next)
       },
+      desk: switcher.desk,
     }),
-    [active.id, active.path, setTitle],
+    [active.id, active.path, setTitle, switcher.desk],
   )
 
   const activeId = active.id

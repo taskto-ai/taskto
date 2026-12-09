@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api, errorText } from '../api'
-import { type Key, useFormat, useT } from '../i18n'
+import { useFormat, useT } from '../i18n'
 import { Link, routePath, useNavigate } from '../router'
 import { Button, ButtonLink } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -13,7 +13,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
-import { INBOX_CHANGED, inboxPath, type NotificationItem, type NotificationList } from './api'
+import { INBOX_CHANGED, inboxPath, type NotificationItem, type NotificationList, notificationPath } from './api'
 import './Inbox.css'
 
 const PAGE = 30
@@ -153,7 +153,11 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
             {items.map((item) => (
               <Row
                 key={item.id}
-                href={routePath({ workspace: item.workspace_id, ...item.target })}
+                href={
+                  item.kind === 'approval_requested'
+                    ? notificationPath(item.id)
+                    : routePath({ workspace: item.workspace_id, ...item.target })
+                }
                 onOpen={() => markRead(item)}
                 leading={<span className="ui-inbox-mark" data-unread={item.read ? undefined : true} />}
                 title={
@@ -173,16 +177,7 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
                       ` — ${item.params.note}`}
                   </span>
                 }
-                detail={
-                  item.kind === 'changed' ? (
-                    <When at={item.created_at} now={now} />
-                  ) : (
-                    <>
-                      {t('notifications.in', { where: t(`shell.sections.${item.target.section}` as Key) })}{' '}
-                      <When at={item.created_at} now={now} />
-                    </>
-                  )
-                }
+                detail={<When at={item.created_at} now={now} />}
               />
             ))}
           </Rows>

@@ -11,3 +11,5 @@ allowBuilds:
 # Patched versions of transitive dependencies with published advisories.
 overrides:
   dompurify: ^3.4.18
+  # The PDF renderer runs in the browser and uses its built-in Canvas.
+  "pdfjs-dist>@napi-rs/canvas": "-"
