@@ -1592,11 +1592,25 @@ its own: `docker compose run --rm prune key add`, then put the new password in
 `prune/password`.)
 
 On a Linux backup host with systemd, the supplied timer can run this job weekly. It is
-off until you enable it. It runs on Sunday at 18:00 UTC, well after the default 03:15 UTC
-nightly backup and its retries. If your backup time or timeout differs, choose a window
-that leaves enough time for backups and retries to finish. Restic's repository lock also
-prevents a prune and a backup from writing at the same time; a conflict can make a job
-fail, so check both jobs. A missed timer while the host is off waits for the next Sunday.
+off until you enable it. It runs on Sunday at 18:00 UTC. On a normal night that is long
+after the default 03:15 UTC backup and its retries, but no fixed time is always clear of
+them: with the defaults (`TASKTO_BACKUP_TIMEOUT=4h`, one hour between retries) a night in
+which every attempt runs to its timeout has its fourth attempt start around 18:20 UTC. So
+the prune doesn't depend on the clock: it runs with `--retry-lock=6h`, which makes restic
+wait up to six hours for the repository's lock instead of failing at once when a backup
+holds it. A backup that starts while the prune holds the lock fails at once and the
+schedule retries it, so check both jobs if you see a lock conflict. If you change
+`TASKTO_BACKUP_AT`, `TASKTO_BACKUP_TIMEOUT` or the retries, choose a cleanup time that
+leaves their window clear.
+
+The timer never wakes the machine (`WakeSystem=false`) and has `Persistent=false`, so a
+host that was powered off at 18:00 does not catch up when it boots: the cleanup waits for
+the next Sunday. A host that was only suspended or hibernated is different: systemd keeps
+running its calendar timer, so the cleanup that came due while it slept runs once when it
+wakes (a monotonic timer would not count the time asleep; this one is a calendar timer).
+That late run is safe, since it takes the same lock, but if you don't want a cleanup right
+after a NAS wakes, keep the host from sleeping on Sundays or disable the timer and run the
+cleanup by hand.
 
 Keep the backup host's Compose file, `.env` and `prune/password` together in a stable
 directory. Install the units on the **backup host**, and change `WorkingDirectory` in
@@ -1619,7 +1633,12 @@ with an empty `OnCalendar=` followed by your chosen `OnCalendar=...`; reload sys
 and restart the timer. The service takes a host-local lock, so another invocation using
 the same lock cannot overlap. For a manual cleanup use `sudo systemctl start
 taskto-backup-prune.service`, or run `flock -n /run/lock/taskto-backup-prune.lock docker
-compose run --rm -T prune` from the Compose directory. A lock conflict fails and appears
+compose run --rm -T prune` from the Compose directory. That command and the service need
+`flock` from util-linux on the host (`/usr/bin/flock` in the service; a minimal or NAS
+Docker host may not have it: install it, with `apt install util-linux` or `apk add flock`,
+or, if it is somewhere else, set the path in a drop-in of the service with an empty
+`ExecStart=` followed by your own). Without it, use `sudo systemctl start` on a host that
+has systemd, and don't run the job by hand beside the timer. A lock conflict fails and appears
 in the journal; investigate it rather than starting an unlocked cleanup. Other manual or
 cron jobs must use that same lock. To pause cleanup, disable the timer with `sudo systemctl
 disable --now taskto-backup-prune.timer`; this does not stop a job already running.

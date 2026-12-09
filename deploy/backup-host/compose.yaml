@@ -35,6 +35,8 @@ services:
   # Forgets snapshots older than the window and prunes what they alone used. The optional
   # systemd timer runs this on the backup host. --keep-within is the only rule that a server able to
   # add forged snapshots can't game (restic's "Security considerations in append-only mode").
+  # --retry-lock makes it wait up to six hours for a backup that holds the repository's lock,
+  # instead of failing at once.
   prune:
     profiles: [prune]
     image: restic/restic:0.19.1@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
@@ -45,7 +47,7 @@ services:
     environment:
       RESTIC_REPOSITORY: /repos/${TASKTO_BACKUP_USER:-taskto}
       RESTIC_PASSWORD_FILE: /run/taskto-prune/password
-    command: [forget, "--keep-within=${TASKTO_BACKUP_KEEP:-90d}", --prune]
+    command: [forget, "--retry-lock=6h", "--keep-within=${TASKTO_BACKUP_KEEP:-90d}", --prune]
 
 volumes:
   repos:

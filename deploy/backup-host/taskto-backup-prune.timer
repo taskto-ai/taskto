@@ -4,6 +4,7 @@ Description=taskto.ai: weekly backup host cleanup
 [Timer]
 OnCalendar=Sun *-*-* 18:00:00 UTC
 Persistent=false
+WakeSystem=false
 
 [Install]
 WantedBy=timers.target

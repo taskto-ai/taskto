@@ -139,12 +139,55 @@ func TestBackupHostCleanupSchedule(t *testing.T) {
 			t.Errorf("backup host cleanup service lacks %q", want)
 		}
 	}
-	timer := readRepoFile(t, "deploy/backup-host/taskto-backup-prune.timer")
-	for _, want := range []string{"OnCalendar=Sun *-*-* 18:00:00 UTC", "Persistent=false", "WantedBy=timers.target"} {
-		if !strings.Contains(timer, want+"\n") {
-			t.Errorf("backup host cleanup timer lacks %q", want)
+	timer := parseUnit(t, readRepoFile(t, "deploy/backup-host/taskto-backup-prune.timer"))
+	for section, wants := range map[string]map[string][]string{
+		"Timer": {
+			"OnCalendar": {"Sun *-*-* 18:00:00 UTC"},
+			"Persistent": {"false"},
+			"WakeSystem": {"false"},
+		},
+		"Install": {"WantedBy": {"timers.target"}},
+	} {
+		for key, want := range wants {
+			if got := timer[section][key]; !slices.Equal(got, want) {
+				t.Errorf("backup host cleanup timer [%s] %s = %q, want %q", section, key, got, want)
+			}
 		}
 	}
+	for _, key := range []string{"OnBootSec", "OnStartupSec", "OnActiveSec", "OnUnitActiveSec", "OnUnitInactiveSec"} {
+		if got := timer["Timer"][key]; len(got) > 0 {
+			t.Errorf("backup host cleanup timer has %s=%q beside its weekly OnCalendar", key, got)
+		}
+	}
+	host := readRepoFile(t, "deploy/backup-host/compose.yaml")
+	if !strings.Contains(host, `command: [forget, "--retry-lock=6h", "--keep-within=`) {
+		t.Error("the backup host's prune job doesn't wait for the repository's lock")
+	}
+}
+
+func parseUnit(t *testing.T, text string) map[string]map[string][]string {
+	t.Helper()
+	unit := map[string]map[string][]string{}
+	section := ""
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			section = line[1 : len(line)-1]
+			if unit[section] == nil {
+				unit[section] = map[string][]string{}
+			}
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok || section == "" {
+			t.Fatalf("unit line %q is not a setting in a section", line)
+		}
+		unit[section][key] = append(unit[section][key], value)
+	}
+	return unit
 }
 
 func archiveWithoutMember(rawURL, member string) bool {
