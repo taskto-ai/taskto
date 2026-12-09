@@ -780,7 +780,7 @@ test("a saved app's screen shows in the conversation, as the server has it", asy
   const app = screen.getByRole('region', { name: 'Expenses' })
   await within(app).findByText('Expense tracker')
   await within(app).findByText('Coffee')
-  await screen.findByText('Live · release 1')
+  await screen.findByText('Live · version 1')
   expect(screen.getByText(wholeText('Create an app'))).toBeTruthy()
   expect(screen.queryByText('From the arguments')).toBeNull()
   expect(appCalls(calls).map((c) => c.path)).toEqual([
@@ -795,7 +795,7 @@ test("a live embed stays labelled Live and its buttons still act on the app's re
     'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
     'POST /api/workspaces/1/spaces/2/apps/1/actions': { body: afterAdd },
   })
-  await screen.findByText('Live · release 1')
+  await screen.findByText('Live · version 1')
   await screen.findByText('Coffee')
   fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
   expect(appCalls(calls).some((c) => c.method === 'POST')).toBe(false)
@@ -823,7 +823,7 @@ test('the agent changed the app: the conversation shows the live release, and th
     'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
     'POST /api/workspaces/1/spaces/2/apps/1/preview': { body: { messages: surface, rows: [] } },
   })
-  await screen.findByText('Live · release 1')
+  await screen.findByText('Live · version 1')
   await screen.findByText(/It has changes that aren’t published yet/)
   expect(appCalls(calls).some((c) => c.path.endsWith('/preview'))).toBe(false)
   fireEvent.click(await screen.findByRole('button', { name: 'Preview the draft' }))
@@ -881,7 +881,7 @@ test('an app the user cannot read, or that was taken offline, is a note', async 
     },
   )
   expect(await screen.findByText(/This app isn’t available/)).toBeTruthy()
-  expect(await screen.findByText('Old is offline: it can’t be launched.')).toBeTruthy()
+  expect(await screen.findByText('Old is switched off on the server.')).toBeTruthy()
   expect(await screen.findByRole('link', { name: 'Open Old in Apps' })).toBeTruthy()
   expect(appCalls(calls).filter((c) => c.path.includes('/surface'))).toEqual([])
   expect(screen.queryByRole('link', { name: 'Open the app in Apps' })).toBeNull()

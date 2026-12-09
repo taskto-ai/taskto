@@ -13,7 +13,6 @@ import { recordSignOut, settleSignOut } from './pendingSignOut'
 import { activate, deactivate, type Runtime, rememberUser, setSyncDeps } from './runtime'
 import { OfflineStore, type OutboxItem, scopeKey, seenAs, seenOf } from './store'
 import { SyncEngine } from './sync'
-import { WriterNotice } from './WriterNotice'
 import { OfflineWriter, type WriterDeps } from './writer'
 
 const scope = { workspace: 1, space: 2, app: 1 }
@@ -110,16 +109,13 @@ function itemOf(over: Partial<OutboxItem> = {}): Omit<OutboxItem, 'seq' | 'versi
 function Harness({ runtime }: { runtime: Runtime }) {
   const data = useOfflineData(runtime)
   return (
-    <>
-      <WriterNotice runtime={runtime} />
-      <OutboxList
-        runtime={runtime}
-        items={data.items}
-        status={data.status}
-        apps={{ [scopeKey(scope)]: 'Expenses' }}
-        downloads={data.downloads}
-      />
-    </>
+    <OutboxList
+      runtime={runtime}
+      items={data.items}
+      status={data.status}
+      apps={{ [scopeKey(scope)]: 'Expenses' }}
+      downloads={data.downloads}
+    />
   )
 }
 
@@ -152,7 +148,7 @@ test('a tab that takes the writer role back shows the queue as the tab that held
   await b.store.updateItem('item-1', (i) => ({ ...i, state: 'queued' }), { guarded: true })
   b.writer.stop()
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Make changes here' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Use this tab' }))
   await waitFor(() => expect(a.writer.holds()).toBe(true))
   await screen.findByText(QUEUED)
   expect(screen.queryByText(DRAFT)).toBeNull()

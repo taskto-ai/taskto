@@ -198,7 +198,7 @@ export const SETTINGS_HEADINGS = {
   'settings/data': 'Your data',
   'settings/notifications': 'Notifications',
   'settings/providers': 'Model providers',
-  'settings/cli-accounts': 'CLI accounts',
+  'settings/cli-accounts': 'Coding agents',
   'settings/connections': 'Connections',
   'settings/skills': 'Skills',
   'settings/search': 'Search',
@@ -211,7 +211,7 @@ export const SETTINGS_HEADINGS = {
   'admin/audit': 'Audit log',
   'admin/export': 'Export the workspace',
   'admin/providers': 'Model providers',
-  'admin/cli-accounts': 'CLI accounts',
+  'admin/cli-accounts': 'Coding agents',
   'admin/skills': 'Skills',
   'admin/search': 'Search',
   'admin/dictation': 'Dictation',
@@ -378,6 +378,15 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Audit log filters'), text(s, 'Blocked: waiting for the audit log API')],
   },
   {
+    name: 'card-blocked-form',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('boards', `${s.ids.space}:${s.ids.board}:${s.ids.card}`))
+      await s.page.getByRole('button', { name: 'Mark as blocked' }).click()
+    },
+    ready: (s) => [s.page.getByRole('form', { name: 'Mark as blocked' }), text(s, 'Enter a reason or choose a card.')],
+  },
+  {
     name: 'card-move',
     phase: 'seeded',
     show: async (s) => {
@@ -446,7 +455,7 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: 'Records and history' }).click()
+      await s.page.getByRole('button', { name: 'Records and changes' }).click()
       await text(s, 'Riverside depot', true).first().waitFor()
     },
     ready: (s) => [text(s, 'Riverside depot', true).first(), text(s, /matching records/)],
@@ -466,13 +475,13 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: 'Records and history' }).click()
+      await s.page.getByRole('button', { name: 'Records and changes' }).click()
       await s.page
         .getByRole('button', { name: /^Open record \d+$/ })
         .first()
         .click()
     },
-    ready: (s) => [heading(s, /^Record \d+$/), text(s, /^History$/)],
+    ready: (s) => [heading(s, /^Record \d+$/), text(s, /^Record changes$/)],
   },
   {
     name: 'app-capture',
@@ -501,6 +510,87 @@ export const SCREENS = [
     show: (s) => s.go(s.path('inbox')),
     ready: (s) => [heading(s, 'Notifications'), text(s, INBOX_CARD)],
   },
+  ...['payment', 'message'].map((kind) => ({
+    name: `integration-events-${kind}-synthetic`,
+    phase: 'seeded',
+    show: async (s) => {
+      const payment = kind === 'payment'
+      await s.page.route('**/api/workspaces/*/integrations', (route) =>
+        route.fulfill({
+          json: {
+            integrations: [
+              {
+                id: 999,
+                provider: payment ? 'square' : 'email_imap',
+                kind: payment ? 'payments' : 'messages',
+                display_name: payment ? 'Sample Square account' : 'Sample mailbox',
+                name: 'sample',
+                mode: 'test',
+              },
+            ],
+          },
+        }),
+      )
+      await s.page.route('**/integrations/999/events', (route) =>
+        route.fulfill({
+          json: {
+            events: [
+              {
+                id: 1,
+                kind: 'payment.succeeded',
+                state: 'applied',
+                amount_minor: 12000,
+                currency: 'EUR',
+                occurred_at: '2026-11-26T12:00:00Z',
+                livemode: false,
+                attempts: 1,
+                retriable: false,
+              },
+            ],
+            next_before: 0,
+          },
+        }),
+      )
+      await s.page.route('**/integrations/999/payment-links/unresolved', (route) =>
+        route.fulfill({
+          json: {
+            payment_links: [
+              {
+                effect_id: 31,
+                app_id: 4,
+                app_name: 'Invoices',
+                space_id: s.ids.space,
+                record_id: 88,
+                amount: '120.00',
+                currency: 'EUR',
+                since: '2026-11-26T12:00:00Z',
+                waiting: false,
+                can_confirm: true,
+                attempt_seq: 0,
+                attempt_sends: 1,
+                attempts: [
+                  {
+                    reference: 'a'.repeat(32),
+                    kind: 'payment_link',
+                    object_id: '',
+                    object_verified: false,
+                    account_id: 'sample',
+                    mode: 'test',
+                    first_sent_at: '2026-11-26T12:00:00Z',
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      )
+      await s.go(s.path('admin', 'integration-events'))
+    },
+    ready: (s) => [
+      heading(s, 'Integration events'),
+      text(s, kind === 'payment' ? 'What to check at Square' : 'There are no payment events for this integration.'),
+    ],
+  })),
   ...SETTINGS_TABS.map((tab) => ({
     name: tab.replace('/', '-'),
     phase: 'seeded',

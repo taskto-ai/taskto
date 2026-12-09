@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict'
+import { api, scenario, setUp } from '../support.mjs'
+
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+)
+const webm = Buffer.from(
+  'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAAG3EU2bdLlNu4tTq4QVSalmU6yBbk27i1OrhBZUrmtTrIGTTbuLU6uEH0O2dVOsgdRNu4xTq4QcU7trU6yCAaXsrgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBEiYRDSKl5TYCGQ2hyb21lV0GGQ2hyb21lFlSua7yuuteBAXPFh3ZU1AHWs72DgQFV7oEBhoVWX1ZQOOCdsIEQuoEQU8CBAVWwkFWxgQFVuYECVbqBDVW7gQEfQ7Z1AQAAAAAAAMXngQCgzqGjgQAAABACAJ0BKhAAEAAABwiFhYiZhIgBJBAAYGsA/v+6/0B1oaampO6BAaWfEAIAnQEqEAAQAAAHCIWFiJmEiAEkEABgawD+/7qDAKC3oZaBAGkA0QEAABAJIADAAMLBf6AAQAAAdaGZppfugQGlktEBAAAQCSAAwADCwX+gAEAAAPuBAKC3oZaBAMgA0QEAABAJIADAAMLBf6AAQAAAdaGZppfugQGlktEBAAAQCSAAwADCwX+gAEAAAPuBaRxTu2uNu4uzgQC3hveBAfGB1A==',
+  'base64',
+)
+
+function pdf() {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 180 240] /Contents 5 0 R >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 240 180] /Contents 5 0 R >>',
+  ]
+  const drawing = '1 0 0 rg 0 0 240 240 re f\n'
+  objects.push(`<< /Length ${drawing.length} >>\nstream\n${drawing}endstream`)
+  let file = '%PDF-1.4\n'
+  const offsets = []
+  for (const [index, object] of objects.entries()) {
+    offsets.push(file.length)
+    file += `${index + 1} 0 obj\n${object}\nendobj\n`
+  }
+  const xref = file.length
+  file += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  for (const offset of offsets) file += `${String(offset).padStart(10, '0')} 00000 n \n`
+  file += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(file)
+}
+
+function wave() {
+  const bytes = Buffer.alloc(44 + 800)
+  bytes.write('RIFF')
+  bytes.writeUInt32LE(bytes.length - 8, 4)
+  bytes.write('WAVEfmt ', 8)
+  bytes.writeUInt32LE(16, 16)
+  bytes.writeUInt16LE(1, 20)
+  bytes.writeUInt16LE(1, 22)
+  bytes.writeUInt32LE(8000, 24)
+  bytes.writeUInt32LE(8000, 28)
+  bytes.writeUInt16LE(1, 32)
+  bytes.writeUInt16LE(8, 34)
+  bytes.write('data', 36)
+  bytes.writeUInt32LE(800, 40)
+  bytes.fill(128, 44)
+  return bytes
+}
+
+async function seed(s, files) {
+  await setUp(s)
+  const { spaces } = await api(s.context, 'GET', '/api/workspaces/1/spaces')
+  const space = spaces.find((candidate) => candidate.kind === 'private')
+  const base = `/api/workspaces/1/spaces/${space.id}/docs`
+  for (const [name, data] of Object.entries(files)) {
+    const path = name.split('/').map(encodeURIComponent).join('/')
+    const reply = await s.context.request.put(`${base}/${path}`, {
+      headers: { 'Content-Type': 'application/octet-stream' },
+      data,
+    })
+    assert.equal(reply.status(), 201, `${name}: ${await reply.text()}`)
+  }
+  await s.page.goto('/w/1/knowledge')
+  const tree = s.page.getByRole('list', { name: 'Documents' })
+  return async (label) => {
+    const back = s.page.getByRole('button', { name: 'Back to the documents' })
+    if (await back.isVisible()) await back.click()
+    await tree.getByRole('button', { name: label }).click()
+  }
+}
+
+scenario('a private attachment PNG opens in the Library and only Download saves the file', async (s) => {
+  const { page } = s
+  const open = await seed(s, { 'attachments/2026-12-07/Screenshot (2).PNG': png })
+  const downloads = []
+  page.on('download', (download) => downloads.push(download))
+  await open(/^attachments/)
+  await open(/^2026-12-07/)
+  await open(/^Screenshot/)
+  const preview = page.getByRole('img', { name: 'Preview of Screenshot (2).PNG' })
+  await preview.waitFor()
+  assert.equal(await preview.evaluate((img) => img.naturalWidth), 1)
+  assert.deepEqual(downloads, [])
+  const downloaded = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Download', exact: true }).click()
+  assert.equal((await downloaded).suggestedFilename(), 'Screenshot (2).PNG')
+})
+
+scenario(
+  'the Library renders PDF pages, UTF-8 text and media, with file details for unsupported content',
+  async (s) => {
+    const { page } = s
+    const inert = '<img src="/file-preview-external" onerror="window.previewExecuted = true">'
+    const open = await seed(s, {
+      'report.pdf': pdf(),
+      'report.txt': Buffer.from(inert),
+      'recording.wav': wave(),
+      'clip.webm': webm,
+      'example.html': Buffer.from(inert),
+      'broken.png': Buffer.from('invalid PNG'),
+    })
+    const requested = []
+    const downloads = []
+    page.on('request', (request) => requested.push(request.url()))
+    page.on('download', (download) => downloads.push(download))
+
+    await open(/^report\.pdf/)
+    const canvas = page.getByRole('img', { name: 'Preview of report.pdf' })
+    await canvas.waitFor()
+    assert.deepEqual(
+      await canvas.evaluate((el) => [...el.getContext('2d').getImageData(1, 1, 1, 1).data]),
+      [255, 0, 0, 255],
+    )
+    await page.getByRole('button', { name: 'Next page' }).click()
+    await page.getByText('Page 2 of 2', { exact: true }).waitFor()
+    await canvas.waitFor()
+    assert.equal(await canvas.evaluate((el) => el.width > el.height), true)
+    assert.equal(
+      await canvas.evaluate((el) => {
+        const view = el.getBoundingClientRect()
+        return view.left >= 0 && view.right <= window.innerWidth
+      }),
+      true,
+    )
+
+    await open(/^report\.txt/)
+    await page.getByText(inert, { exact: true }).waitFor()
+    await open(/^recording\.wav/)
+    await page.waitForFunction(() => document.querySelector('audio[controls]')?.readyState >= 1)
+    await open(/^clip\.webm/)
+    await page.waitForFunction(() => document.querySelector('video[controls]')?.videoWidth === 16)
+    await open(/^example\.html/)
+    const details = page.getByRole('region', { name: 'Preview of example.html' })
+    await details.getByText('A preview isn’t available for this file type.').waitFor()
+    await details.getByText(/^HTML ·/).waitFor()
+    await details.getByRole('link', { name: 'Download', exact: true }).waitFor()
+    assert.equal(
+      requested.some((url) => url.includes('example.html?raw') || url.includes('/file-preview-external')),
+      false,
+    )
+    assert.equal(await page.evaluate(() => window.previewExecuted), undefined)
+
+    await open(/^broken\.png/)
+    await page.getByText("This file can't be previewed; download it to open it.").waitFor()
+    assert.deepEqual(downloads, [])
+  },
+  { viewport: { width: 390, height: 844 }, touch: true },
+)

@@ -305,9 +305,10 @@ export interface MenuItemProps {
   tone?: 'danger'
   disabled?: boolean
   checked?: boolean
+  describedBy?: string
 }
 
-export function MenuItem({ children, onSelect, icon, tone, disabled, checked }: MenuItemProps) {
+export function MenuItem({ children, onSelect, icon, tone, disabled, checked, describedBy }: MenuItemProps) {
   const menu = useMenu('MenuItem')
   const common = {
     type: 'button' as const,
@@ -315,6 +316,7 @@ export function MenuItem({ children, onSelect, icon, tone, disabled, checked }: 
     className: 'ui-menu-item',
     'data-tone': tone,
     'aria-disabled': disabled || undefined,
+    'aria-describedby': describedBy,
     onClick: () => {
       if (disabled) return
       menu.closeMenu(true)
