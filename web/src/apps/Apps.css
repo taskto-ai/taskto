@@ -38,8 +38,26 @@
     gap: var(--space-1);
   }
 
+  .apps-index {
+    padding-inline: clamp(var(--space-2), 4%, var(--space-8));
+  }
+
+  .apps-index > .ui-page-inner {
+    max-inline-size: var(--width-list);
+  }
+
+  .apps-index :is(.ui-empty, .apps-loading) {
+    max-inline-size: 34rem;
+    overflow-wrap: anywhere;
+  }
+
+  .apps-index :is(.ui-page-header-actions, .ui-empty-actions, .ui-row-actions) > .ui-button {
+    max-inline-size: 100%;
+  }
+
   .apps-group {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
   }
 
@@ -48,6 +66,51 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--space-1) var(--space-2);
+    overflow-wrap: anywhere;
+  }
+
+  .apps-group > .ui-rows {
+    grid-template-columns: repeat(auto-fill, min(100%, 20rem));
+    gap: var(--space-4);
+  }
+
+  .apps-group > .ui-rows > .ui-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-4);
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .apps-group :is(.ui-row-status, .ui-row-actions) {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    margin-inline-start: 0;
+  }
+
+  .apps-group .ui-row-actions {
+    align-self: end;
+  }
+
+  .apps-group .ui-row-actions:empty {
+    display: none;
+  }
+
+  .apps-group .ui-row-status > .ui-badge {
+    block-size: auto;
+    min-block-size: var(--space-5);
+    padding-block: var(--space-1);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  @media (hover: hover) {
+    .apps-group > .ui-rows > .ui-row[data-link]:hover {
+      background: var(--color-hover);
+    }
   }
 
   .apps-detail-line {

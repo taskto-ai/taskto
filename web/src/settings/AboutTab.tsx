@@ -66,6 +66,7 @@ export function ServerStatusTab({ workspace }: { workspace: number }) {
       <UpdatesPanel workspace={workspace} />
       <BackupsPanel workspace={workspace} />
       <Section title={t('settings.about.keeps.title')}>
+        <p className="settings-text">{t('settings.about.keeps.updates')}</p>
         <p className="settings-text">{t('settings.about.keeps.images')}</p>
       </Section>
       <CLIWorkerPanel workspace={workspace} />
@@ -197,7 +198,21 @@ function UpdatesPanel({ workspace }: { workspace: number }) {
     >
       {!(st?.running || (st && u?.request.reason === 'pending')) && <Alert error={updates.error} />}
       {!u && !updates.error && <Loading lines={3} />}
-      {u && !u.configured && <Notice tone="neutral">{t('settings.about.updates.notConfigured')}</Notice>}
+      {u && !u.configured && (
+        <Notice tone="neutral">
+          {t.rich('settings.about.updates.notConfigured', {
+            guide: (text) => (
+              <a
+                href="https://github.com/taskto-ai/taskto/blob/main/docs/install.md#automatic-updates"
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                {text}
+              </a>
+            ),
+          })}
+        </Notice>
+      )}
       {u?.configured && !st && !u.expects_status && (
         <Notice tone="neutral">{t('settings.about.updates.noStatus')}</Notice>
       )}
@@ -501,7 +516,24 @@ function BackupsPanel({ workspace }: { workspace: number }) {
     >
       <Alert error={backups.error} />
       {!b && !backups.error && <Loading lines={3} />}
-      {b && <Notice tone={BACKUP_TONE[b.health]}>{t(`settings.about.backups.health.${b.health}`)}</Notice>}
+      {b && (
+        <Notice tone={BACKUP_TONE[b.health]}>
+          {b.health === 'none'
+            ? t.rich('settings.about.backups.health.none', {
+                guide: (text) => (
+                  <a
+                    href="https://github.com/taskto-ai/taskto/blob/main/docs/install.md#backups"
+                    target="_blank"
+                    rel="noreferrer noopener"
+                  >
+                    {text}
+                  </a>
+                ),
+              })
+            : t(`settings.about.backups.health.${b.health}`)}
+        </Notice>
+      )}
+      <p className="settings-text">{t('settings.about.backups.retention')}</p>
       {running && <p className="settings-text">{t('settings.about.backups.running', { time: f.dateTime(attempt) })}</p>}
       {b && b.health !== 'none' && (
         <Panel padded>
