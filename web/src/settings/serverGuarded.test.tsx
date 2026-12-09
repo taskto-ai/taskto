@@ -657,7 +657,9 @@ test('a saved public address awaiting restart is explained beside providers', as
       },
     },
   })
-  expect(await within(panel).findByText('The saved public address will be used after the server restarts.')).toBeTruthy()
+  expect(
+    await within(panel).findByText('The saved public address will be used after the server restarts.'),
+  ).toBeTruthy()
 })
 
 test('a provider save answered after the session ended changes nothing on the screen', async () => {

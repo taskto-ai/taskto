@@ -762,7 +762,11 @@ test('Cancel closes the editor and sends nothing, and focus returns to Edit', as
 test('Send a test email posts once, says where it went, and is cleared when a setting is saved', async () => {
   let answer: (v: { body: unknown }) => void = () => {}
   const calls = fakeFetch({
-    [get]: { body: { settings: [setting({ value: 'mail.example.org' }), setting({ name: 'smtp_from' })] } },
+    [get]: {
+      body: {
+        settings: [setting({ value: 'mail.example.org' }), setting({ name: 'smtp_from', value: 'sender@example.com' })],
+      },
+    },
     [test_]: () =>
       new Promise((done) => {
         answer = done
@@ -791,7 +795,11 @@ test('Send a test email posts once, says where it went, and is cleared when a se
 
 test('a failed test email is shown in words with the host it tried', async () => {
   fakeFetch({
-    [get]: { body: { settings: [setting({ value: 'mail.example.org' })] } },
+    [get]: {
+      body: {
+        settings: [setting({ value: 'mail.example.org' }), setting({ name: 'smtp_from', value: 'sender@example.com' })],
+      },
+    },
     [test_]: {
       status: 502,
       body: { error: 'RAW', code: 'mail_connect_failed', params: { host: 'mail.example.org' } },
@@ -805,7 +813,11 @@ test('a failed test email is shown in words with the host it tried', async () =>
 
 test('the server’s limit on test emails is shown as its own words', async () => {
   fakeFetch({
-    [get]: { body: { settings: [setting({ value: 'mail.example.org' })] } },
+    [get]: {
+      body: {
+        settings: [setting({ value: 'mail.example.org' }), setting({ name: 'smtp_from', value: 'sender@example.com' })],
+      },
+    },
     [test_]: { status: 429, body: { error: 'RAW', code: 'mail_test_rate_limited' } },
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
@@ -825,8 +837,12 @@ test('without an SMTP server the test button waits and sends nothing', async () 
 
 test('a test email answered after the session ended is not said', async () => {
   let answer: (v: { body: unknown }) => void = () => {}
-  fakeFetch({
-    [get]: { body: { settings: [setting({ value: 'mail.example.org' })] } },
+  const calls = fakeFetch({
+    [get]: {
+      body: {
+        settings: [setting({ value: 'mail.example.org' }), setting({ name: 'smtp_from', value: 'sender@example.com' })],
+      },
+    },
     [test_]: () =>
       new Promise((done) => {
         answer = done
@@ -835,6 +851,7 @@ test('a test email answered after the session ended is not said', async () => {
   beginSession(1)
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Send a test email' }))
+  expect(bodies(calls, 'POST')).toEqual([{}])
   endSession()
   await act(async () => answer({ body: { sent_to: 'owner@example.com' } }))
   await new Promise((r) => setTimeout(r, 20))
