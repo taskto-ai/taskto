@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -695,15 +694,18 @@ func (s *Service) effectRecordLabels(ctx context.Context, appID int64, live *Col
 		return nil
 	}
 	seen := map[int64]bool{}
-	args := []any{appID}
+	ids := []int64{}
 	for _, v := range views {
 		if !seen[v.Record] {
 			seen[v.Record] = true
-			args = append(args, v.Record)
+			ids = append(ids, v.Record)
 		}
 	}
-	marks := strings.TrimSuffix(strings.Repeat("?,", len(args)-1), ",")
-	rows, err := s.db.QueryContext(ctx, `SELECT id, data FROM app_rows WHERE app_id = ? AND deleted_at IS NULL AND id IN (`+marks+`)`, args...)
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, data FROM app_rows WHERE app_id = ? AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`, appID, string(list))
 	if err != nil {
 		return err
 	}
