@@ -122,9 +122,10 @@ const FAILURES = ['failed', 'rolled-back', 'rollback-failed', 'stopped', 'stop-f
 const isResult = (r: string): r is (typeof RESULTS)[number] => (RESULTS as readonly string[]).includes(r)
 const isChannel = (c: string): c is (typeof CHANNELS)[number] => (CHANNELS as readonly string[]).includes(c)
 
-type UpdateHealth = 'ok' | 'hold' | 'off' | 'stale' | 'failed' | 'blocked' | 'manualUpgrade'
+type UpdateHealth = 'reported' | 'ok' | 'hold' | 'off' | 'stale' | 'failed' | 'blocked' | 'manualUpgrade'
 
 const UPDATE_TONE: Record<UpdateHealth, NoticeTone> = {
+  reported: 'neutral',
   ok: 'success',
   hold: 'warning',
   off: 'neutral',
@@ -149,6 +150,7 @@ function UpdatesPanel({ workspace }: { workspace: number }) {
     else if (st.last_run && FAILURES.includes(st.last_run.result)) health = 'failed'
     else if (st.channel === 'off') health = 'off'
     else if (st.hold) health = 'hold'
+    else if (!st.checked || !st.looked) health = 'reported'
     else health = 'ok'
   }
   const mismatch = !!st?.recorded_version && !!u && st.recorded_version !== u.running_version
@@ -243,8 +245,10 @@ function UpdatesPanel({ workspace }: { workspace: number }) {
         </Panel>
       )}
       {st?.available && <AvailableUpdate available={st.available} notesUrl={u?.notes_url} />}
-      {st && !st.available && st.looked && st.channel !== 'off' && (
-        <p className="settings-muted">{t('settings.about.updates.available.upToDate')}</p>
+      {st && !st.available && st.looked && health === 'ok' && (
+        <p className="settings-muted">
+          {t('settings.about.updates.available.upToDate', { time: f.dateTime(st.looked) })}
+        </p>
       )}
       {u?.configured && st && (
         <UpdateNow
@@ -384,6 +388,7 @@ function UpdateNow({
 }) {
   const t = useT()
   const action = useAction()
+  const f = useFormat()
   const [confirmDialog, confirm] = useConfirm()
   const [requestedAt, setRequestedAt] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -422,7 +427,8 @@ function UpdateNow({
     reload()
     return ok
   }
-  const outcome = answered && !busy && last
+  const outcome = !busy && last && (answered || requestedAt === null) ? last : null
+  const outcomeTime = outcome?.finished || outcome?.at
   return (
     <>
       {busy && (
@@ -434,7 +440,14 @@ function UpdateNow({
       {gaveUp && <Notice tone="warning">{t('settings.about.updates.now.gaveUp')}</Notice>}
       {outcome && (
         <Notice tone={outcome.result === 'updated' ? 'success' : 'neutral'}>
-          <p className="settings-text">{t('settings.about.updates.now.outcome', { result: label(outcome.result) })}</p>
+          <p className="settings-text">
+            {answered
+              ? t('settings.about.updates.now.outcome', { result: label(outcome.result) })
+              : t('settings.about.updates.now.lastOutcome', {
+                  result: label(outcome.result),
+                  time: outcomeTime ? f.dateTime(outcomeTime) : t('settings.about.updates.now.unknownDate'),
+                })}
+          </p>
           {outcome.code && (
             <p className="settings-text">{t('settings.about.updates.why', { reason: reasonText(outcome.code) })}</p>
           )}
@@ -500,7 +513,9 @@ function BackupsPanel({ workspace }: { workspace: number }) {
   const backups = useLoad(() => api<BackupStatus>(backupPath(workspace)), [workspace])
   const b = backups.data
   const attempt = b?.last_attempt
-  const running = attempt && [b.last_success, b.last_error_at].every((x) => !x || Date.parse(x) < Date.parse(attempt))
+  const unresolved =
+    attempt && [b.last_success, b.last_error_at].every((x) => !x || Date.parse(x) < Date.parse(attempt))
+  const awaiting = unresolved && b.attempt_deadline && Date.now() <= Date.parse(b.attempt_deadline)
   const failedSince =
     b?.last_error && b.last_error_at && (!b.last_success || Date.parse(b.last_error_at) > Date.parse(b.last_success))
   return (
@@ -534,7 +549,25 @@ function BackupsPanel({ workspace }: { workspace: number }) {
         </Notice>
       )}
       <p className="settings-text">{t('settings.about.backups.retention')}</p>
-      {running && <p className="settings-text">{t('settings.about.backups.running', { time: f.dateTime(attempt) })}</p>}
+      {unresolved && (
+        <p className="settings-text">
+          {t(awaiting ? 'settings.about.backups.awaiting' : 'settings.about.backups.noResult', {
+            time: f.dateTime(attempt),
+          })}
+        </p>
+      )}
+      {b && (
+        <p className="settings-muted">
+          {b.reported_at
+            ? t('settings.about.backups.reported', { time: f.dateTime(b.reported_at), age: f.relative(b.reported_at) })
+            : t('settings.about.backups.reportUnknown')}
+        </p>
+      )}
+      <FormActions>
+        <Button disabled={backups.loading} onClick={backups.reload}>
+          {t('settings.about.backups.refresh')}
+        </Button>
+      </FormActions>
       {b && b.health !== 'none' && (
         <Panel padded>
           <Facts

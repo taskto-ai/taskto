@@ -233,6 +233,7 @@ login) echo "${DOCKER_CONFIG:-unset}" >>"$d/login-config" ;;
 pull)
 	echo "${DOCKER_CONFIG:-unset}" >>"$d/pull-config"
 	while [ -e "$d/block" ]; do sleep 0.1; done
+	printf '%s\n' "$last" >>"$d/pulled-images"
 	;;
 info) echo "$d/root" ;;
 volume)
@@ -264,6 +265,11 @@ volume)
 	esac
 	;;
 image)
+	if [ "$2" = rm ]; then
+		grep -vxF "$last" "$d/pulled-images" >"$d/pulled-images.new" || true
+		mv "$d/pulled-images.new" "$d/pulled-images"
+		exit 0
+	fi
 	if [ -s "$d/missing-images" ] && grep -qxF "$last" "$d/missing-images"; then exit 1; fi
 	case "$*" in
 	*Labels*RepoDigests*) echo "$(cat "$d/revision-${last##*:}" 2>/dev/null || true)|$(image_id "$last")|$last@sha256:$(printf '%s' "$last" | sha256sum | cut -c1-64)" ;;

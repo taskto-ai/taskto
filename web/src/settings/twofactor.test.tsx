@@ -57,15 +57,15 @@ test('turning it on: the password, then the secret as a QR code and as text, the
     },
   })
   render(<SettingsPage me={me} workspace={member} tab="password" />)
-  await screen.findByText('Two-factor login is off.')
+  await screen.findByText('Two-factor sign-in is off.')
 
   fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'fake-wrong-password' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Turn on two-factor login' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Turn on two-factor sign-in' }))
   expect((await screen.findAllByRole('alert')).map((a) => a.textContent).join()).toContain('current password is wrong')
   expect(drawn.texts).toEqual([])
 
   fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'fake-password-123' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Turn on two-factor login' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Turn on two-factor sign-in' }))
   const secret = (await screen.findByLabelText('Secret for the authenticator app')) as HTMLInputElement
   expect(secret.value).toBe('AAAABBBBCCCCDDDD')
   const qr = await screen.findByRole('img', { name: 'QR code for your authenticator app' })
@@ -101,7 +101,7 @@ test('turning it on: the password, then the secret as a QR code and as text, the
   window.dispatchEvent(savedUnload)
   expect(savedUnload.defaultPrevented).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'I saved them' }))
-  await screen.findByText('Two-factor login is on.')
+  await screen.findByText('Two-factor sign-in is on.')
   expect(screen.queryByText('aaaa-bbbb-cccc')).toBeNull()
   expect(screen.getByText('10 recovery codes left.')).toBeTruthy()
 })
@@ -119,7 +119,7 @@ test('with it on: new recovery codes and turning it off take the password and a 
     },
   })
   render(<SettingsPage me={me} workspace={member} tab="password" />)
-  await screen.findByText('Two-factor login is on.')
+  await screen.findByText('Two-factor sign-in is on.')
   expect(screen.getByText('3 recovery codes left.')).toBeTruthy()
   const newCodes = screen.getByRole('button', { name: 'Make new recovery codes' }) as HTMLButtonElement
   expect(newCodes.disabled).toBe(true)
@@ -160,16 +160,16 @@ test('with it on: new recovery codes and turning it off take the password and a 
   await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:recovery-codes-test'))
   clicked.mockRestore()
   fireEvent.click(done)
-  await screen.findByText('Two-factor login is on.')
+  await screen.findByText('Two-factor sign-in is on.')
 
   fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'fake-password-123' } })
   fireEvent.change(screen.getByLabelText('Code from your app, or a recovery code'), { target: { value: '000000' } })
   fireEvent.click(screen.getByRole('button', { name: 'Turn off…' }))
   expect(sent(calls, 'POST', '/api/me/two-factor/disable')).toEqual([])
-  expect(await screen.findByRole('alertdialog', { name: 'Turn off two-factor login?' })).toBeTruthy()
+  expect(await screen.findByRole('alertdialog', { name: 'Turn off two-factor sign-in?' })).toBeTruthy()
   expect(
     screen.getByText(
-      'Your account will be protected by your password only. Your recovery codes will stop working. You can turn two-factor login on again at any time.',
+      'Your account will be protected by your password only. Your recovery codes will stop working. You can turn two-factor sign-in on again at any time.',
     ),
   ).toBeTruthy()
   await answer('Yes, turn off')
@@ -177,7 +177,7 @@ test('with it on: new recovery codes and turning it off take the password and a 
   fireEvent.change(screen.getByLabelText('Code from your app, or a recovery code'), { target: { value: '654321' } })
   fireEvent.click(screen.getByRole('button', { name: 'Turn off…' }))
   await answer('Yes, turn off')
-  await screen.findByText('Two-factor login is off.')
+  await screen.findByText('Two-factor sign-in is off.')
   expect(sent(calls, 'POST', '/api/me/two-factor/disable').at(-1)).toEqual({
     password: 'fake-password-123',
     code: '654321',
@@ -192,12 +192,12 @@ test('cancelling the enrolment forgets the secret', async () => {
     },
   })
   render(<SettingsPage me={me} workspace={member} tab="password" />)
-  await screen.findByText('Two-factor login is off.')
+  await screen.findByText('Two-factor sign-in is off.')
   fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'fake-password-123' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Turn on two-factor login' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Turn on two-factor sign-in' }))
   await screen.findByLabelText('Secret for the authenticator app')
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-  await screen.findByText('Two-factor login is off.')
+  await screen.findByText('Two-factor sign-in is off.')
   expect(screen.queryByLabelText('Secret for the authenticator app')).toBeNull()
 })
 
@@ -228,7 +228,7 @@ const people = [
   },
 ]
 
-test("an admin clears a member's two-factor login, once asked, only where the member has it on", async () => {
+test("an admin clears a member's two-factor sign-in, once asked, only where the member has it on", async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/members': { body: { members: people } },
     'GET /api/workspaces/1/invites': { body: { invites: [] } },
@@ -275,13 +275,13 @@ test('a confirmation that fails reloads the status, and a panel that finds it on
     },
   })
   render(<SettingsPage me={me} workspace={member} tab="password" />)
-  await screen.findByText('Two-factor login is off.')
+  await screen.findByText('Two-factor sign-in is off.')
   fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'fake-password-123' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Turn on two-factor login' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Turn on two-factor sign-in' }))
   fireEvent.change(await screen.findByLabelText('Then enter the six-digit code the app shows'), {
     target: { value: '123456' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'Confirm and turn on' }))
-  await screen.findByText('Two-factor login is on.')
+  await screen.findByText('Two-factor sign-in is on.')
   expect(sent(calls, 'GET', '/api/me/two-factor')).toHaveLength(2)
 })
