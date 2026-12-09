@@ -52,7 +52,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `logout` | logging out of a live session: one that has expired is no logout, and records nothing | | user | |
 | `password_changed` | a user changes their own password | | user | |
 | `password_change_failed` | the current password was wrong | | user | |
-| `password_reset_created` | an admin makes a reset link | the admin's | the member | |
+| `password_reset_created` | an admin or the host operator makes a reset link | the admin's, or none for the host command | the account | The host command records no client address. |
 | `password_reset_used` | a reset link sets a password | | user | |
 | `two_factor_enabled` | a user confirms their [two-factor login](api.md#two-factor-login) with a code | | user | |
 | `two_factor_disabled` | a user turns it off, with their password and a code | | user | |

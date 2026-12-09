@@ -2,6 +2,7 @@ package export
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,32 +35,42 @@ type allWorkspace struct {
 
 func (s *Service) allFlow() flow {
 	return flow{tickets: s.allTickets, gate: s.allGate, base: func(int64) string { return AllPath + "/" }, prepare: s.prepareAll,
-		record: func(ctx context.Context, u auth.User, _ auth.Membership, ex *run) {
-			for _, w := range ex.all {
-				audit.Log(ctx, s.db, audit.Event{Workspace: w.Membership.WorkspaceID, Actor: u.ID, Action: audit.AllDataExportStarted, TargetType: audit.TargetUser, Target: u.ID})
-			}
-		}}
+		record: s.recordAll}
 }
 func (s *Service) startAll(w http.ResponseWriter, r *http.Request) { s.handleStart(w, r, s.allFlow()) }
 func (s *Service) downloadAll(w http.ResponseWriter, r *http.Request) {
 	s.handleDownload(w, r, s.allFlow())
 }
-func (s *Service) prepareAll(ctx context.Context, u auth.User, _ auth.Membership) (*run, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT w.id,w.name,m.role,w.locale,m.generation FROM memberships m JOIN workspaces w ON w.id=m.workspace_id JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND u.disabled_at IS NULL ORDER BY w.id`, u.ID)
+func (s *Service) prepareAll(_ context.Context, u auth.User, _ auth.Membership) (*run, error) {
+	return &run{svc: s, user: u, at: s.now().UTC(), all: []workspaceSnapshot{}}, nil
+}
+func (s *Service) recordAll(ctx context.Context, tx *sql.Tx, u auth.User, _ auth.Membership, ex *run) error {
+	rows, err := tx.QueryContext(ctx, `SELECT w.id,w.name,m.role,w.locale,m.generation FROM memberships m JOIN workspaces w ON w.id=m.workspace_id JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND u.disabled_at IS NULL ORDER BY w.id`, u.ID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-	ex := &run{svc: s, user: u, at: s.now().UTC(), all: []workspaceSnapshot{}}
 	for rows.Next() {
 		var item workspaceSnapshot
 		m := &item.Membership
 		if err := rows.Scan(&m.WorkspaceID, &m.WorkspaceName, &m.Role, &m.Locale, &item.Generation); err != nil {
-			return nil, err
+			return err
 		}
 		ex.all = append(ex.all, item)
 	}
-	return ex, rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, w := range ex.all {
+		if err := audit.Record(ctx, tx, audit.Event{Workspace: w.Membership.WorkspaceID, Actor: u.ID, Action: audit.AllDataExportStarted, TargetType: audit.TargetUser, Target: u.ID}); err != nil {
+			ex.all = []workspaceSnapshot{}
+			return err
+		}
+	}
+	return nil
 }
 func (ex *run) checkPersonal(ctx context.Context) error {
 	var n int
@@ -110,6 +121,9 @@ func (ex *run) writeAll(ctx context.Context) error {
 		}
 		mf.Workspaces = append(mf.Workspaces, item)
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	w, err := ex.zw.Create("manifest.json")
 	if err != nil {
 		return err
@@ -119,5 +133,5 @@ func (ex *run) writeAll(ctx context.Context) error {
 	if err = enc.Encode(mf); err != nil {
 		return err
 	}
-	return ex.zw.Close()
+	return ex.closeZip(ctx)
 }

@@ -308,7 +308,7 @@ test('vertical arrows stay vertical when the page is right to left', async () =>
   expect(document.getElementById(box.getAttribute('aria-activedescendant') ?? '')?.textContent).toContain('Beta')
 })
 
-test('a private space matches its translated label', async () => {
+test('a personal space matches its translated label', async () => {
   fakeFetch({
     'GET /api/workspaces/1/spaces': {
       body: {
@@ -329,9 +329,9 @@ test('a private space matches its translated label', async () => {
     'GET /api/workspaces/1/search/palette': { body: emptyPage },
   })
   renderPalette()
-  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'priv' } })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'my files' } })
   const spaces = await screen.findByRole('group', { name: 'Spaces' })
-  expect(within(spaces).getByRole('option', { name: 'Private' })).toBeTruthy()
+  expect(within(spaces).getByRole('option', { name: 'My files' })).toBeTruthy()
 })
 
 test('two documents with the same title are told apart by their path', async () => {

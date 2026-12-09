@@ -32,6 +32,36 @@ func TestPrepareWritesEveryReadableSpaceUnderItsFolder(t *testing.T) {
 	}
 }
 
+func TestCLIWorkingFolderKeepsWikiAssetsButExcludesPersonalFiles(t *testing.T) {
+	w := newWorld(t, nil)
+	mine := w.private(w.alice)
+	for _, name := range []string{
+		"attachments/.personal/data.txt",
+		"attachments/2026-12-06/report.txt",
+		"attachments/assets/logo.txt",
+	} {
+		w.put(w.alice, mine, name, "data")
+		w.put(w.alice, w.team, name, "wiki asset")
+	}
+	p := w.prepare()
+	want := []string{
+		"My files/attachments/assets/logo.txt",
+		"Team/attachments/.personal/data.txt",
+		"Team/attachments/2026-12-06/report.txt",
+		"Team/attachments/assets/logo.txt",
+	}
+	if got := w.fw.paths(w.conv); !p.Available || !slices.Equal(got, want) {
+		t.Fatalf("prepared = %+v, paths = %v, want %v", p, got, want)
+	}
+	w.fw.edit(w.conv, "My files/attachments/.personal/data.txt", "changed without attachment")
+	if c := changeOf(t, w.svc.Finish(bg, w.turn()), "attachments/.personal/data.txt"); c.Code != clifiles.CodePrivate {
+		t.Fatalf("change = %+v", c)
+	}
+	if got, _ := w.content(w.alice, mine, "attachments/.personal/data.txt"); got != "data" {
+		t.Fatalf("personal file changed to %q", got)
+	}
+}
+
 func TestAPrivateFileIsNeverWrittenAndAMarkedFolderIsLeftOut(t *testing.T) {
 	w := newWorld(t, nil)
 	mine := w.private(w.alice)

@@ -309,7 +309,42 @@ func (s *Service) handleMembers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list)
 }
 
+type ShareAvailability struct {
+	PrivateAttachments bool `json:"private_attachments"`
+}
+
+func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.ownedInPath(w, r)
+	if !ok {
+		return
+	}
+	rt, ok := s.runtime(w, r)
+	if !ok {
+		return
+	}
+	attached, err := s.hasPrivateAttachments(r.Context(), rt, c)
+	if err != nil {
+		conversationError(w, r, c, err)
+		return
+	}
+	current, ok := s.ownedInPath(w, r)
+	if !ok {
+		return
+	}
+	if current.ID != c.ID || current.Owner.ID != c.Owner.ID || current.agentID != c.agentID {
+		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, ShareAvailability{PrivateAttachments: attached})
+}
+
 func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conversation) (bool, error) {
+	return s.matchPrivateInput(ctx, rt, c, func(input inputData) bool {
+		return len(input.Attached) > 0 || len(input.Files) > 0
+	})
+}
+
+func (s *Service) matchPrivateInput(ctx context.Context, rt Runtime, c Conversation, match func(inputData) bool) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.exportTimeout)
 	defer cancel()
 	var before int64
@@ -331,7 +366,7 @@ func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conve
 				if err := json.Unmarshal(entry.Data, &input); err != nil {
 					return false, err
 				}
-				if len(input.Attached) > 0 || len(input.Files) > 0 {
+				if match(input) {
 					return true, nil
 				}
 			}
