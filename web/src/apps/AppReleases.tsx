@@ -35,7 +35,12 @@ export function AppReleases({
   const rollBack = async (release: AppRelease) => {
     const yes = await confirm({
       title: t('apps.releases.rollBackNamed', { number: release.number }),
-      body: t('apps.releases.rollBackNote'),
+      body: (
+        <>
+          <p>{t('apps.releases.rollBackNote')}</p>
+          {release.note && <p>{release.note}</p>}
+        </>
+      ),
       confirmLabel: t('apps.releases.rollBack'),
     })
     if (!yes) return
@@ -67,9 +72,17 @@ export function AppReleases({
                 key={r.number}
                 title={t('apps.releases.number', { number: r.number })}
                 detail={
-                  r.published_by
-                    ? t('apps.releases.publishedBy', { name: r.published_by.name, date: f.dateTime(r.published_at) })
-                    : t('apps.releases.published', { date: f.dateTime(r.published_at) })
+                  <>
+                    {r.published_by
+                      ? t('apps.releases.publishedBy', { name: r.published_by.name, date: f.dateTime(r.published_at) })
+                      : t('apps.releases.published', { date: f.dateTime(r.published_at) })}
+                    {r.note && (
+                      <>
+                        <br />
+                        <span>{r.note}</span>
+                      </>
+                    )}
+                  </>
                 }
                 status={
                   r.live && (

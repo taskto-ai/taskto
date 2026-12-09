@@ -21,6 +21,8 @@ const build = [
   'assets/docx-preview-pqr678.js',
   'assets/jszip.min-stu901.js',
   'assets/jszip.min-vwx234.js',
+  'assets/pdf-abc456.js',
+  'assets/pdf.worker.min-def789.mjs',
   'vendor/novnc/core/rfb.js',
   'assets/THIRD_PARTY_NOTICES.txt',
   'sw.js',
@@ -53,6 +55,12 @@ test('leaves out every chunk the Word preview loads: its library and both copies
     expect(precacheEntries(build)).not.toContain(`/${chunk}`)
   }
   expect(precacheEntries(build)).toEqual(precacheEntries(build.filter((f) => !wordChunks.includes(f))))
+})
+
+test('leaves out the PDF renderer and its worker', () => {
+  const entries = precacheEntries(build)
+  expect(entries).not.toContain('/assets/pdf-abc456.js')
+  expect(entries).not.toContain('/assets/pdf.worker.min-def789.mjs')
 })
 
 test('leaves out the worker itself, source maps, the vendored live view and the licence notices', () => {

@@ -9,6 +9,8 @@ const SKIP = [
   /^vendor\//,
   /(^|\/)zxing_writer[^/]*\.wasm$/,
   /(^|\/)(docx-preview|jszip)[^/]*\.js$/,
+  /(^|\/)pdf-[^/]+\.js$/,
+  /(^|\/)pdf\.worker\.min-[^/]+\.mjs$/,
   /(^|\/)THIRD_PARTY_NOTICES\.txt$/,
 ]
 

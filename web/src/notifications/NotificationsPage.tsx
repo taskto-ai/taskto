@@ -13,7 +13,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
-import { INBOX_CHANGED, inboxPath, type NotificationItem, type NotificationList } from './api'
+import { INBOX_CHANGED, inboxPath, type NotificationItem, type NotificationList, notificationPath } from './api'
 import './Inbox.css'
 
 const PAGE = 30
@@ -153,7 +153,11 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
             {items.map((item) => (
               <Row
                 key={item.id}
-                href={routePath({ workspace: item.workspace_id, ...item.target })}
+                href={
+                  item.kind === 'approval_requested'
+                    ? notificationPath(item.id)
+                    : routePath({ workspace: item.workspace_id, ...item.target })
+                }
                 onOpen={() => markRead(item)}
                 leading={<span className="ui-inbox-mark" data-unread={item.read ? undefined : true} />}
                 title={

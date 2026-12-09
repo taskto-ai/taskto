@@ -177,6 +177,7 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       app_effect_failed: 'An app action needs your attention',
       app_reminder: 'A reminder from one of your apps',
       app_schedule_failed: 'A scheduled app action needs your attention',
+      approval_requested: 'An app is waiting for approval',
       routine_finished: 'A routine finished',
       routine_failed: 'A routine failed',
       publication_form: 'One of your forms has a new submission',
@@ -286,9 +287,9 @@ test('signing out removes this device once the server confirmed it, which droppe
   await screen.findByRole('heading', { name: 'Notifications' })
   fireEvent.click(screen.getByRole('button', { name: /^Account: Owner/ }))
   await act(async () => {
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }))
   })
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   const order = calls
     .filter((c) => c.method === 'DELETE' || c.path === '/api/logout')
     .map((c) => `${c.method} ${c.path}`)
@@ -655,7 +656,7 @@ test('a click on a push while the login is showing is kept: signing in opens the
     'POST /api/workspaces/1/notifications/8/read': { status: 204 },
   })
   render(<App />)
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   const container = navigator.serviceWorker as unknown as { addEventListener: ReturnType<typeof vi.fn> }
   const handlers = container.addEventListener.mock.calls
     .filter((c) => c[0] === 'message')
@@ -664,12 +665,12 @@ test('a click on a push while the login is showing is kept: signing in opens the
     for (const h of handlers) h({ data: { type: 'OPEN', path: '/notification/8' } } as MessageEvent)
   })
   expect(window.location.pathname).toBe('/notification/8')
-  expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
   expect(calls.some((c) => c.path === '/api/me/notifications/8')).toBe(false)
 
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'owner@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'right password!' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/boards/3%3A4%3A8'))
   expect(calls.some((c) => c.method === 'POST' && c.path === '/api/workspaces/1/notifications/8/read')).toBe(true)
 })
@@ -754,6 +755,7 @@ const emailChoices = (over: Record<string, unknown> = {}) => ({
   available: true,
   address: { email: 'owner@example.com', state: 'verified' },
   kinds: {
+    approval_requested: 'off',
     card_assigned: 'off',
     card_comment: 'off',
     card_mention: 'off',
@@ -818,6 +820,7 @@ test('every kind that can be mailed has a choice of its own, off until chosen', 
   })
   render(<NotificationsTab me={1} workspace={1} />)
   const labels: Record<string, string> = {
+    approval_requested: 'An app is waiting for approval',
     card_assigned: 'A card was assigned to you',
     card_comment: 'A card of yours has a new comment',
     card_mention: 'You were mentioned in a comment',
@@ -1707,4 +1710,25 @@ test('a push service that answers is shown at once, with no timer left running',
   } finally {
     vi.useRealTimers()
   }
+})
+
+test('an approval notice is resolved again when opened', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/notifications': {
+      body: {
+        notifications: [
+          item(12, {
+            kind: 'approval_requested',
+            params: undefined,
+            target: { section: 'admin', item: 'integration-approvals' },
+          }),
+        ],
+        more: false,
+        unread: 1,
+      },
+    },
+  })
+  render(<NotificationsPage workspace={1} />)
+  const link = await screen.findByRole('link', { name: /An app is waiting for approval/ })
+  expect(link.getAttribute('href')).toBe('/notification/12')
 })

@@ -103,11 +103,16 @@ test('the panel says what the app asks of an outside service in words, and where
   expect(section.textContent).toContain('sets “status” to “paid”')
   expect(section.textContent).toContain('When the action “send” (it changes a record) runs')
   expect(section.textContent).toContain('The description it sends names “customer”, “number”, and the record’s number.')
-  expect(section.textContent).toContain('“total”: number, required, at least 1, at most 100,000.')
-  expect(section.textContent).toContain('“status”: choice, required, one of “draft”, “paid”, and “sent”.')
-  expect(section.textContent).toContain('“pay_url”: text, may be left empty, up to 2,048 characters.')
-  expect(section.textContent).toContain(
-    '“receipt”: photos, required when status is “paid”, up to 2 files, each up to 5 MB.',
+  const summary = within(section).getByText('Show contract details', { selector: 'summary' })
+  const details = summary.closest('details') as HTMLDetailsElement
+  expect(details.open).toBe(false)
+  fireEvent.click(summary)
+  expect(details.open).toBe(true)
+  expect(details.textContent).toContain('“total”: number, required, at least 1, at most 100,000.')
+  expect(details.textContent).toContain('“status”: choice, required, one of “draft”, “paid”, and “sent”.')
+  expect(details.textContent).toContain('“pay_url”: text, may be left empty, up to 2,048 characters.')
+  expect(details.textContent).toContain(
+    '“receipt”: photos, required when status is “paid”, up to 2 files, each up to 5,000,000 bytes.',
   )
   expect(
     screen.getByText(
@@ -131,7 +136,7 @@ test('a publisher asks for the approval of the contract they read, and publishin
     'GET /api/x/integrations': () => status(asked ? slot({ status: 'requested', approval_id: 4 }) : slot()),
     'POST /api/x/integrations/payments/request': () => {
       asked = true
-      return { body: { id: 4 } }
+      return { body: { id: 4, status: 'requested', admins_notified: true } }
     },
   })
   panel(appOf())
@@ -143,7 +148,8 @@ test('a publisher asks for the approval of the contract they read, and publishin
   await waitFor(() => expect(sent(calls, 'POST', '/api/x/integrations/payments/request')).toHaveLength(1))
   expect(sent(calls, 'POST', '/api/x/integrations/payments/request')[0]).toEqual({ contract_hash: 'a'.repeat(64) })
   expect(await screen.findByText('Waiting for an admin')).toBeTruthy()
-  expect(screen.getByText(/An admin will see this request in Settings/)).toBeTruthy()
+  expect(screen.getByText(/An admin can review this request in Workspace admin/)).toBeTruthy()
+  expect(screen.getByText('Admins have been told. They can review this request in Workspace admin.')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Ask an admin to approve' })).toBeNull()
   expect(adminCalls(calls)).toEqual([])
 })
@@ -290,7 +296,7 @@ test('a request that already waits is approved as it is, and an integration not 
   const dialog = await screen.findByRole('dialog', { name: 'Approve and publish' })
   const confirm = within(dialog).getByRole('button', { name: 'Approve and publish' }) as HTMLButtonElement
   await waitFor(() => expect(confirm.disabled).toBe(false))
-  expect(within(dialog).getByText(/This also allows the integration in Private/)).toBeTruthy()
+  expect(within(dialog).getByText(/This also allows the integration in My files/)).toBeTruthy()
   fireEvent.click(confirm)
   await waitFor(() => expect(sent(calls, 'POST', '/api/x/publish')).toHaveLength(1))
   expect(calls.filter((c) => c.path.endsWith('/request'))).toEqual([])
@@ -429,7 +435,7 @@ test('approvals that stand after a contract change are said even when the panel 
   const view = render(element(appOf()))
   const first = await openApproveAndPublish()
   fireEvent.click(first.confirm)
-  expect(await screen.findByText(/Published as release 1|release 1/)).toBeTruthy()
+  expect(await screen.findByText(/Published as version 1|release 1/)).toBeTruthy()
   phase = 'second'
   view.rerender(element(appOf({ version: 3 })))
   const second = await openApproveAndPublish()
