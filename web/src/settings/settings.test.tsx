@@ -67,7 +67,7 @@ test('an invite link creates the account and opens the workspace, without the to
   expect(window.location.hash).toBe('')
 })
 
-test('an invite for an address with an account logs in, then joins', async () => {
+test('an invited person with an account signs in, then joins', async () => {
   window.history.replaceState(null, '', '/invite#fake-invite-token')
   const joined: Me = {
     user: { id: 2, email: 'alice@example.com', name: 'Alice' },
@@ -99,7 +99,7 @@ test('an invite for an address with an account logs in, then joins', async () =>
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
   await screen.findByRole('heading', { name: 'Sign in to join' })
-  expect(screen.getByRole('alert').textContent).toMatch(/log in, then accept/)
+  expect(screen.getByRole('alert').textContent).toMatch(/sign in, then accept/)
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'alice@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-456' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in and join' }))
