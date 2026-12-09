@@ -89,6 +89,13 @@ function MyCliAccounts({ workspace, user, computers }: { workspace?: number; use
   return (
     <SettingsTab title={t('settings.tabs.cliAccounts')} help={t('settings.help.cliAccounts')}>
       <Section title={t('settings.cliAccounts.title')} help={t('settings.cliAccounts.intro')}>
+        {list.data?.enabled && list.data.accounts.length > 0 && (
+          <p className="settings-muted">
+            {t('settings.cliAccounts.supported', {
+              names: [...new Set(list.data.accounts.map((a) => a.name))].join(', '),
+            })}
+          </p>
+        )}
         <Alert error={list.error ?? nodes.error} />
         {computers && nodes.error && (
           <FormActions>
@@ -146,14 +153,15 @@ function AddAccount({
   const [signingIn, setSigningIn] = useState(false)
   const first = accounts[0]
   const placed = computers.length > 0
-  if (
-    !first ||
-    (!first.available && !placed) ||
-    accounts.some((a) => a.state === 'disconnected') ||
-    accounts.length >= MAX_CLI_ACCOUNTS
-  ) {
-    return null
-  }
+  if (!first || (!first.available && !placed)) return null
+  if (accounts.length >= MAX_CLI_ACCOUNTS)
+    return (
+      <p className="settings-muted">
+        {t('settings.cliAccounts.accountLimit', { max: MAX_CLI_ACCOUNTS, name: first.name })}
+      </p>
+    )
+  if (accounts.some((a) => a.state === 'disconnected'))
+    return <p className="settings-muted">{t('settings.cliAccounts.connectFirst', { name: first.name })}</p>
   const used = new Set(accounts.map((a) => a.slot))
   let next = 2
   while (used.has(next)) next++
@@ -282,7 +290,17 @@ function AccountCard({
             </Badge>
           </Heading>
           {a.auth_method && (
-            <p className="settings-section-help">{t('settings.cliAccounts.signedInWith', { method: a.auth_method })}</p>
+            <p className="settings-section-help">
+              {t(
+                a.auth_method === 'claude.ai'
+                  ? 'settings.cliAccounts.methodClaude'
+                  : a.auth_method === 'chatgpt'
+                    ? 'settings.cliAccounts.methodChatGPT'
+                    : a.auth_method === 'api_key'
+                      ? 'settings.cliAccounts.methodApiKey'
+                      : 'settings.cliAccounts.methodUnknown',
+              )}
+            </p>
           )}
         </div>
         {(usable || place.kind !== 'server') && (
@@ -687,8 +705,7 @@ function minutes(m: number): string {
 export function windowLabel(l: CliLimit): string {
   if (WINDOWS[l.window]) return translate(WINDOWS[l.window])
   if (l.window_minutes && l.window_minutes > 0) return minutes(l.window_minutes)
-  const words = l.window.replace(/_/g, ' ').trim()
-  return words ? words[0].toUpperCase() + words.slice(1) : translate('settings.cliAccounts.limits.limit')
+  return translate('settings.cliAccounts.limits.limit')
 }
 
 export function CliLimits({ account: a }: { account: CliAccount }) {

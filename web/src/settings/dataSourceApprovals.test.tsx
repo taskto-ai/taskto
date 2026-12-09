@@ -90,13 +90,13 @@ test('switching queues keeps the switch itself in place, so a keyboard user stay
   expect((services as HTMLInputElement).checked).toBe(true)
 })
 
-test('a request is listed by app, space, requester and date, and a private space is only said to be private', async () => {
+test('a request is listed by app, space, requester and date, and a personal space is only said to be private', async () => {
   fakeFetch({ ...listed('requested', approval(), approval({ id: 5, space_kind: 'private', space_name: 'Alice' })) })
   await openDataSources()
   const rows = within(await screen.findByRole('list', { name: 'Requests' })).getAllByRole('listitem')
   expect(rows[0].textContent).toContain('each person’s storage use and quota · Shop floor · asked by Alice')
   expect(within(rows[0]).getByText('Waiting for an admin')).toBeTruthy()
-  expect(rows[1].textContent).toContain('Private')
+  expect(rows[1].textContent).toContain('My files')
   expect(rows[1].textContent).not.toContain('· Alice ·')
 })
 

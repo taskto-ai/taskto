@@ -165,7 +165,7 @@ test('the Apps page starts from a template, listing each with what it needs', as
   expect(await screen.findByText(/The app gallery is not configured/)).toBeTruthy()
 })
 
-test('installs into the private space by default and opens the draft with its audience and publish', async () => {
+test('installs into the personal space by default and opens the draft with its audience and publish', async () => {
   let installed = false
   const calls = fakeFetch({
     ...base,
@@ -188,7 +188,7 @@ test('installs into the private space by default and opens the draft with its au
   render(<Routed />)
   fireEvent.click(await screen.findByRole('button', { name: 'Use this template: Expense tracker' }))
   const form = await screen.findByRole('dialog', { name: 'Use this template: Expense tracker' })
-  expect((within(form).getByLabelText('In my private space') as HTMLInputElement).checked).toBe(true)
+  expect((within(form).getByLabelText('In my personal space') as HTMLInputElement).checked).toBe(true)
   expect(within(form).queryByLabelText('Board for the cards it makes')).toBeNull()
   expect((within(form).getByLabelText('Name') as HTMLInputElement).value).toBe('Expense tracker')
   fireEvent.click(within(form).getByRole('button', { name: 'Install as a draft' }))
@@ -199,9 +199,9 @@ test('installs into the private space by default and opens the draft with its au
   expect(screen.getByText(/This is a draft: nothing is live yet/)).toBeTruthy()
   expect(screen.queryByText(/Origin:/)).toBeNull()
   const panel = await screen.findByRole('region', { name: 'Publish' })
-  expect(within(panel).getByText('Only you: it is in your private space.')).toBeTruthy()
+  expect(within(panel).getByText('Only you: it is in your personal space.')).toBeTruthy()
   fireEvent.click(within(panel).getByRole('button', { name: 'Publish' }))
-  await within(panel).findByText(/Published as release 1/)
+  await within(panel).findByText(/Published as version 1/)
 })
 
 const install = async () => {
@@ -288,9 +288,9 @@ test('once published, the install page shows the live app and no longer offers t
   await screen.findByText('Preview · sample data')
   const panel = await screen.findByRole('region', { name: 'Publish' })
   fireEvent.click(within(panel).getByRole('button', { name: 'Publish' }))
-  await within(panel).findByText(/Published as release 1/)
+  await within(panel).findByText(/Published as version 1/)
 
-  await screen.findByText('Live · release 1')
+  await screen.findByText('Live · version 1')
   expect(screen.queryByText('Preview · sample data')).toBeNull()
   expect(screen.getByText(/This is the live app, and it has no unpublished changes/)).toBeTruthy()
   expect(screen.queryByText(/This app is live/)).toBeNull()
@@ -314,11 +314,11 @@ test('a live app with changes not yet published is described by one note about w
   render(<Routed />)
   await screen.findByText('Preview · sample data')
   expect(screen.queryByText(/This app is live/)).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Back to the live release' }))
-  await screen.findByText('Live · release 1')
+  fireEvent.click(screen.getByRole('button', { name: 'Back to the live version' }))
+  await screen.findByText('Live · version 1')
   expect(screen.queryByText(/This app is live/)).toBeNull()
   expect(screen.queryByText(/no unpublished changes/)).toBeNull()
-  expect(screen.getByText(/You are still on the live release, and its buttons change real data/)).toBeTruthy()
+  expect(screen.getByText(/You are still on the live version, and its buttons change real data/)).toBeTruthy()
 })
 
 test('a template that makes cards needs a board the person may write: only those are offered', async () => {
@@ -348,7 +348,7 @@ test('a template that makes cards needs a board the person may write: only those
   await waitFor(() => expect(board.options.length).toBe(3))
   expect([...board.options].map((o) => o.textContent)).toEqual([
     'Choose a board…',
-    'Personal · Private',
+    'Personal · My files',
     'Repairs · Team',
   ])
   expect(calls.some((c) => c.path.includes('/spaces/4/boards'))).toBe(false)
@@ -393,7 +393,7 @@ test('a shared space is chosen explicitly, and says which roles the install give
   render(<Routed />)
   fireEvent.click(await screen.findByRole('button', { name: 'Use this template: Equipment checkout' }))
   const form = await screen.findByRole('dialog', { name: 'Use this template: Equipment checkout' })
-  expect((within(form).getByLabelText('In my private space') as HTMLInputElement).checked).toBe(true)
+  expect((within(form).getByLabelText('In my personal space') as HTMLInputElement).checked).toBe(true)
   expect(within(form).getByText(/made for a team in a shared space/)).toBeTruthy()
   fireEvent.click(within(form).getByLabelText('In a shared space'))
   fireEvent.change(within(form).getByLabelText('Shared space'), { target: { value: '3' } })
@@ -471,12 +471,12 @@ test('duplicating an app copies the definition into a space the person picks, pr
   render(<Routed />)
   const team = await screen.findByRole('region', { name: 'Team' })
   fireEvent.click(await within(team).findByRole('button', { name: 'More actions for Expenses' }))
-  fireEvent.click(within(team).getByRole('menuitem', { name: 'Duplicate as template' }))
-  const form = await screen.findByRole('dialog', { name: 'Duplicate Expenses' })
+  fireEvent.click(within(team).getByRole('menuitem', { name: 'Duplicate as draft' }))
+  const form = await screen.findByRole('dialog', { name: 'Duplicate Expenses as a draft' })
   expect(within(form).getByText(/no records, photos, history or roles come with it/)).toBeTruthy()
   expect((within(form).getByLabelText('Name') as HTMLInputElement).value).toBe('Copy of Expenses')
   const to = within(form).getByLabelText('Put the copy in') as HTMLSelectElement
-  expect([...to.options].map((o) => o.textContent)).toEqual(['Team', 'Private'])
+  expect([...to.options].map((o) => o.textContent)).toEqual(['Team', 'My files'])
   expect(to.value).toBe('2')
   fireEvent.click(within(form).getByRole('button', { name: 'Make the copy' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/installed-2-20'))
@@ -542,8 +542,8 @@ test('a copy that answers after its session ended opens nothing', async () => {
   render(<Routed />)
   const team = await screen.findByRole('region', { name: 'Team' })
   fireEvent.click(await within(team).findByRole('button', { name: 'More actions for Expenses' }))
-  fireEvent.click(within(team).getByRole('menuitem', { name: 'Duplicate as template' }))
-  const form = await screen.findByRole('dialog', { name: 'Duplicate Expenses' })
+  fireEvent.click(within(team).getByRole('menuitem', { name: 'Duplicate as draft' }))
+  const form = await screen.findByRole('dialog', { name: 'Duplicate Expenses as a draft' })
   fireEvent.click(within(form).getByRole('button', { name: 'Make the copy' }))
   endSession()
   await act(async () => answer())
@@ -566,8 +566,8 @@ test('a copy that answers after the page went opens nothing', async () => {
   const { unmount } = render(<Routed />)
   const team = await screen.findByRole('region', { name: 'Team' })
   fireEvent.click(await within(team).findByRole('button', { name: 'More actions for Expenses' }))
-  fireEvent.click(within(team).getByRole('menuitem', { name: 'Duplicate as template' }))
-  const form = await screen.findByRole('dialog', { name: 'Duplicate Expenses' })
+  fireEvent.click(within(team).getByRole('menuitem', { name: 'Duplicate as draft' }))
+  const form = await screen.findByRole('dialog', { name: 'Duplicate Expenses as a draft' })
   fireEvent.click(within(form).getByRole('button', { name: 'Make the copy' }))
   unmount()
   await act(async () => answer())
@@ -691,7 +691,7 @@ test('the name is checked against the space the app goes to, not another one', a
   fireEvent.change(within(form).getByLabelText('Shared space'), { target: { value: '3' } })
   await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/spaces/3/apps?'))).toBe(true))
   await waitFor(() => expect(within(form).queryByText(/already has an app named/)).toBeNull())
-  fireEvent.click(within(form).getByLabelText('In my private space'))
+  fireEvent.click(within(form).getByLabelText('In my personal space'))
   await within(form).findByText(/already has an app named “Equipment checkout”/)
 })
 
@@ -910,11 +910,11 @@ test('the install notices are in Portuguese too', async () => {
   await within(form).findByText(/já tem um app chamado “Inspeção”/)
 })
 
-test('with no shared space at all, the install says plainly that the app goes in the private space', async () => {
+test('with no shared space at all, the install says plainly that the app goes in the personal space', async () => {
   const form = await namedInstall('Expense tracker', {
     'GET /api/workspaces/1/spaces': { body: { spaces: [privateSpace] } },
   })
-  expect(within(form).getByText('It goes in your private space.')).toBeTruthy()
+  expect(within(form).getByText('It goes in your personal space.')).toBeTruthy()
   expect(within(form).queryByText(/You can’t change any shared space/)).toBeNull()
 })
 
@@ -923,9 +923,9 @@ test('with shared spaces that are all read-only, the install says the person can
     'GET /api/workspaces/1/spaces': { body: { spaces: [privateSpace, readOnly] } },
   })
   expect(
-    within(form).getByText('You can’t change any shared space, so the app can only go in your private space.'),
+    within(form).getByText('You can’t change any shared space, so the app can only go in your personal space.'),
   ).toBeTruthy()
-  expect(within(form).queryByText('It goes in your private space.')).toBeNull()
+  expect(within(form).queryByText('It goes in your personal space.')).toBeNull()
 })
 
 test('with no space to write to, the install says it needs one', async () => {
@@ -949,7 +949,7 @@ test('a person who can only use a live app is told once that it is live', async 
   expect(screen.getAllByText(/This app is live/)).toHaveLength(1)
 })
 
-test('a builder on the live release with changes not yet published reads one stage note about it', async () => {
+test('a builder on the live version with changes not yet published reads one stage note about it', async () => {
   const live = { ...needs, number: 1, published_at: 'x', published_by: null, live: true }
   fakeFetch({
     ...base,
@@ -960,11 +960,11 @@ test('a builder on the live release with changes not yet published reads one sta
   window.history.replaceState(null, '', '/w/1/apps/installed-2-9')
   const { container } = render(<Routed />)
   await screen.findByText('Preview · sample data')
-  fireEvent.click(screen.getByRole('button', { name: 'Back to the live release' }))
-  await screen.findByText('Live · release 1')
+  fireEvent.click(screen.getByRole('button', { name: 'Back to the live version' }))
+  await screen.findByText('Live · version 1')
   const notes = container.querySelectorAll('[data-stage="live"] .apps-note')
   expect([...notes].map((n) => n.textContent)).toEqual([
-    'A new draft is ready. You are still on the live release, and its buttons change real data; preview the draft when you are done here.',
+    'A new draft is ready. You are still on the live version, and its buttons change real data; preview the draft when you are done here.',
   ])
 })
 

@@ -20,10 +20,12 @@ import { spaceLabel } from '../spaces'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { Dialog } from '../ui/Dialog'
+import { Field } from '../ui/Field'
 import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Skeleton } from '../ui/Skeleton'
+import { Textarea } from '../ui/Textarea'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { approved, DataSourcesSection, useDataSources } from './AppDataSources'
 import { ApproveAndPublishDialog, SlotsSection, undecided, usable, useSlots } from './AppIntegrations'
@@ -49,9 +51,13 @@ export async function publishDraft(
   base: string,
   version: number,
   acknowledge: SchemaChange[],
+  note = '',
 ): Promise<{ published: App } | { changes: SchemaChange[] }> {
   try {
-    const published = await api<App>(`${base}/publish`, { method: 'POST', body: { version, acknowledge } })
+    const published = await api<App>(`${base}/publish`, {
+      method: 'POST',
+      body: { version, acknowledge, ...(note ? { note } : {}) },
+    })
     return { published }
   } catch (e) {
     if (e instanceof ApiError && e.code === 'app_migration_required') {
@@ -287,6 +293,7 @@ export function PublishPanel({
   const [reviewed, setReviewed] = useState<number | null>(null)
   const confirming = reviewed !== null
   const [migration, setMigration] = useState<{ changes: SchemaChange[]; version: number } | null>(null)
+  const [note, setNote] = useState('')
   const [published, setPublished] = useState<number | null>(null)
   const [moved, setMoved] = useState(false)
   const [forming, setForming] = useState(false)
@@ -325,13 +332,14 @@ export function PublishPanel({
     setError(null)
     setMoved(false)
     try {
-      const result = await publishDraft(base, version, acknowledge)
+      const result = await publishDraft(base, version, acknowledge, note)
       if ('changes' in result) {
         setMigration({ changes: result.changes, version })
       } else {
         setMigration(null)
         setReviewed(null)
         setGranted([])
+        setNote('')
         setPublished(result.published.live?.number ?? null)
         onChanged()
       }
@@ -514,6 +522,11 @@ export function PublishPanel({
             ),
           })}
         </Notice>
+      )}
+      {mayPublish && !nothing && !migration && (
+        <Field label={t('apps.releases.noteLabel')} hint={t('apps.releases.noteHint')}>
+          <Textarea value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
+        </Field>
       )}
       {action}
       {forming && <PublishFormDialog base={base} spaceBase={spaceBase} app={app} onClose={() => setForming(false)} />}

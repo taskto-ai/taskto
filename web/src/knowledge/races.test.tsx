@@ -645,7 +645,7 @@ test('an older page that fails some other way has no Reload to offer', async () 
   fireEvent.click(await within(doc).findByRole('button', { name: 'History' }))
   fireEvent.click(await within(doc).findByRole('button', { name: 'Older' }))
   const alert = await within(doc).findByRole('alert')
-  expect(alert.textContent).toContain('disk on fire')
+  expect(alert.textContent).toContain('Something unexpected happened (error 500)')
   expect(within(alert).queryByRole('button', { name: 'Reload' })).toBeNull()
 })
 

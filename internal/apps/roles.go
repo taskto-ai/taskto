@@ -23,10 +23,14 @@ func (s *Service) appRoles(ctx context.Context, sp access.Space, a Actor, appID 
 }
 
 func (s *Service) setAppRoles(ctx context.Context, sp access.Space, a Actor, appID int64, grants []access.AppGrant) ([]access.AppGrant, error) {
+	return s.setAppRolesConfirmed(ctx, sp, a, appID, grants, "")
+}
+
+func (s *Service) setAppRolesConfirmed(ctx context.Context, sp access.Space, a Actor, appID int64, grants []access.AppGrant, confirmation string) ([]access.AppGrant, error) {
 	if err := may(sp, access.Write); err != nil {
 		return nil, err
 	}
-	if err := s.access.SetAppGrants(ctx, a.UserID, sp.ID, appID, grants); err != nil {
+	if err := s.access.SetAppGrantsConfirmed(ctx, a.UserID, sp.ID, appID, grants, confirmation); err != nil {
 		return nil, roleError(err)
 	}
 	return s.access.AppGrants(ctx, sp.ID, appID)
@@ -34,6 +38,8 @@ func (s *Service) setAppRoles(ctx context.Context, sp access.Space, a Actor, app
 
 func roleError(err error) error {
 	switch {
+	case errors.Is(err, access.ErrGrantPreviewChanged):
+		return ErrStale
 	case errors.Is(err, access.ErrBadGrants):
 		return invalidAs(apierr.CodeAppRolesInvalid, nil, "%v", err)
 	case errors.Is(err, access.ErrGrantUnknownUser):
