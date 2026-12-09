@@ -2218,6 +2218,11 @@
           "late": "A night was missed: no backup has succeeded since one was due. Look at the error below, and at the backup host."
         },
         "running": "A backup has been running since {time}.",
+        "awaiting": "Last attempt started {time}. A result has not been reported yet.",
+        "noResult": "Last attempt started {time}. No result was reported.",
+        "reported": "Backup report: {time} ({age}).",
+        "reportUnknown": "The age of this backup report is unknown.",
+        "refresh": "Check backup status again",
         "lastSuccess": "Last successful backup",
         "never": "Never",
         "snapshot": "Snapshot",
@@ -2248,6 +2253,8 @@
           "reconnecting": "The server isn't answering (it restarts during an update). Trying again…",
           "gaveUp": "The host hasn't started the update. Check that its path unit is on (systemctl status taskto-update-request.path) and look at its journal (journalctl -u taskto-update-request).",
           "outcome": "The update you asked for: {result}.",
+          "lastOutcome": "Last requested update: {result}, {time}.",
+          "unknownDate": "date unknown",
           "hint": "Once that is dealt with, to install anyway run {command} on the host.",
           "unavailable": {
             "not_configured": "This server isn't set up to take an update request (it has no request directory). The install guide (docs/install.md, Update now) says how.",
@@ -2260,6 +2267,7 @@
         "noStatus": "The updater hasn't reported yet. It reports after each run, which is every night on the host; until it has run once there is nothing to show.",
         "health": {
           "ok": "Updates are working.",
+          "reported": "The updater has reported; no successful update check is recorded yet.",
           "hold": "Updates are on hold: no automatic run installs anything until the hold file is removed on the host.",
           "off": "Automatic updates are off on this server (the channel is off).",
           "stale": "The updater hasn't reported for days. Check its timer on the host (systemctl status taskto-update.timer).",
@@ -2336,6 +2344,7 @@
         },
         "badge": {
           "ok": "Working",
+          "reported": "Status reported",
           "hold": "On hold",
           "off": "Off",
           "stale": "Not reporting",
@@ -2351,7 +2360,7 @@
           "compare": "What changed",
           "needsPerson": "Needs a person",
           "manual": "It needs steps by hand, so neither the nightly run nor Update now installs it: read its notes, do what they say on the host, then run {command} there.",
-          "upToDate": "Up to date: nothing newer on this channel.",
+          "upToDate": "No update found at the last check, {time}.",
           "looked": "Last looked for updates"
         }
       }
