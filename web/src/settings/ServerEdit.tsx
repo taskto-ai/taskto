@@ -411,21 +411,25 @@ export function SettingEditor({
     <>
       <form ref={form} className="server-edit" onSubmit={submit} noValidate>
         {members.map((m) => (
-          <Control
-            key={m.name}
-            member={m}
-            draft={drafts[m.name] ?? ''}
-            error={errorAt(m)}
-            frozen={frozen}
-            onChange={(value) => {
-              if (inflight.current) return
-              if (proxies && m === s) {
-                proxy.forget()
-                dropPhrase()
-              }
-              setDrafts((was) => ({ ...was, [m.name]: value }))
-            }}
-          />
+          <div key={m.name} className="server-edit-member">
+            {has(`settings.server.help.${m.name}`) && (
+              <p className="server-setting-help">{t(`settings.server.help.${m.name}` as Key)}</p>
+            )}
+            <Control
+              member={m}
+              draft={drafts[m.name] ?? ''}
+              error={errorAt(m)}
+              frozen={frozen}
+              onChange={(value) => {
+                if (inflight.current) return
+                if (proxies && m === s) {
+                  proxy.forget()
+                  dropPhrase()
+                }
+                setDrafts((was) => ({ ...was, [m.name]: value }))
+              }}
+            />
+          </div>
         ))}
         {alsoCleared && (
           <p className="settings-muted">{t('settings.server.clearIgnoredHint', { names: alsoCleared })}</p>

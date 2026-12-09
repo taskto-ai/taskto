@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, api, type ServerSetting, type ServerSettings, serverSettingsPath } from '../api'
-import { type Key, useFormat, useT } from '../i18n'
+import { has, type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
@@ -175,6 +175,9 @@ function SettingRow({
     <li className="server-setting" data-open={open || undefined}>
       <div className="server-setting-name">
         <span className="server-setting-label">{label}</span>
+        {has(`settings.server.help.${s.name}`) && (
+          <p className="server-setting-help">{t(`settings.server.help.${s.name}` as Key)}</p>
+        )}
         <div className="server-setting-meta">
           <code className="server-setting-key">{s.name}</code>
           {notes.map((n, i) => (

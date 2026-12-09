@@ -30,6 +30,12 @@
     color: var(--color-text);
   }
 
+  .settings-server-scope {
+    margin: var(--space-2);
+    color: var(--color-text-muted);
+    font: var(--type-small);
+  }
+
   .settings-nav-group {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

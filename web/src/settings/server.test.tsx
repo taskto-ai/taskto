@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Me, ServerSetting, Workspace } from '../api'
 import { setPreferences } from '../i18n'
@@ -446,4 +446,26 @@ test("an admin's old address of a workspace tab is replaced by the Workspace adm
   await screen.findByRole('heading', { name: 'Profile', level: 1 })
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
   expect(screen.queryByRole('link', { name: 'Members' })).toBeNull()
+})
+
+test('every server setting has nonempty help in both locales', () => {
+  for (const locale of ['en', 'pt-BR']) {
+    const catalog = JSON.parse(readFileSync(resolve(__dirname, `../i18n/locales/${locale}.json`), 'utf8'))
+    for (const name of SETTING_NAMES) {
+      expect(catalog.settings.server.help[name], `${locale}: ${name}`).toEqual(expect.any(String))
+      expect(catalog.settings.server.help[name].trim(), `${locale}: ${name}`).not.toBe('')
+    }
+  }
+})
+
+test('setting guidance remains visible in the row and appears in its editor', async () => {
+  fakeFetch({ [route]: { body: { settings: [setting({ editable: true })] } } })
+  render(<ServerTab workspace={1} groups={['email']} />)
+  await screen.findByText('SMTP server')
+  const row = rowOf('smtp_host')
+  const help =
+    'The outgoing mail server, such as smtp.example.com. Without one, the server sends no email; a sender address is also required.'
+  expect(within(row).getByText(help)).toBeTruthy()
+  fireEvent.click(within(row).getByRole('button', { name: 'Edit SMTP server' }))
+  expect(within(row).getAllByText(help)).toHaveLength(2)
 })

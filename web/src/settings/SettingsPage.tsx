@@ -65,6 +65,7 @@ export function SettingsPage({
       <div className="settings-frame">
         <nav className="settings-nav" aria-label={title}>
           <p className="settings-nav-title">{title}</p>
+          {shownArea === 'server' && <p className="settings-server-scope">{t('settings.server.scope')}</p>}
           {groups.map((group) => {
             const id = `settings-group-${group.replaceAll('.', '-')}`
             return (
@@ -112,6 +113,7 @@ export function SettingsPage({
               </optgroup>
             ))}
           </Select>
+          {shownArea === 'server' && <p className="settings-server-scope">{t('settings.server.scope')}</p>}
         </div>
         <AreaContext.Provider value={shownArea}>
           <Panel

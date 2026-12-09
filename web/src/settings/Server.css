@@ -40,6 +40,18 @@
     overflow-wrap: anywhere;
   }
 
+  .server-setting-help {
+    margin: 0;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .server-edit-member {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
   .server-setting-meta {
     display: flex;
     flex-wrap: wrap;
