@@ -3,9 +3,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
+import { t } from '../i18n'
 import { WIDE } from '../media'
 import { type BeforeLeave, navigate, setFocusedPlace, usePath, whenNoGuards } from '../router'
 import { beginSession } from '../session'
+import { SECTION_LABEL } from '../shell/nav'
 import { Shell } from '../shell/Shell'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts, Toaster } from '../ui/Toast'
@@ -16,11 +18,12 @@ const guards = vi.hoisted(() => ({
   ask: null as BeforeLeave | null,
   by: {} as Record<string, BeforeLeave>,
   dialog: false,
+  privateTitle: false,
   refresh: new Set<() => void>(),
 }))
 
 vi.mock('../shell/SectionPage', async () => {
-  const { useBeforeLeave } = await import('../router')
+  const { useBeforeLeave, usePlaceTitle } = await import('../router')
   const { useEffect, useState } = await import('react')
   return {
     Loading: () => null,
@@ -34,6 +37,7 @@ vi.mock('../shell/SectionPage', async () => {
         }
       }, [])
       useBeforeLeave(guards.by[route.section] ?? guards.ask)
+      usePlaceTitle(route.section === 'conversations' && guards.privateTitle ? 'Private excerpt' : null)
       return (
         <div data-testid="page">
           {route.section}
@@ -132,6 +136,7 @@ beforeEach(() => {
   guards.ask = null
   guards.by = {}
   guards.dialog = false
+  guards.privateTitle = false
   beginSession(1)
   localStorage.clear()
   resetToasts()
@@ -142,6 +147,23 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   setFocusedPlace(null)
+})
+
+test.each(Object.entries(SECTION_LABEL))('browser title follows the %s section', async (section, label) => {
+  const path = `/w/1/${section}`
+  const layout = { v: 1, focus: 'g', root: { group: 'g', active: 'a', tabs: [{ id: 'a', path }] } }
+  await mount(layout, path)
+  await waitFor(() => expect(document.title).toBe(`${t(label)} · Home · taskto.ai`))
+})
+
+test('browser title follows the focused pane', async () => {
+  guards.privateTitle = true
+  await mount(two, '/w/1/conversations')
+  await waitFor(() => expect(document.title).toBe(`${t(SECTION_LABEL.conversations)} · Home · taskto.ai`))
+  fireEvent.pointerDown(within(screen.getAllByRole('region')[1]).getByTestId('page'))
+  await waitFor(() => expect(document.title).toBe(`${t(SECTION_LABEL.boards)} · Home · taskto.ai`))
+  act(() => navigate('/w/1/apps'))
+  await waitFor(() => expect(document.title).toBe(`${t(SECTION_LABEL.apps)} · Home · taskto.ai`))
 })
 
 test('a saved two-pane layout draws both panes, and only the active tab of each is mounted', async () => {
