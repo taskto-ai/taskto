@@ -1160,12 +1160,15 @@
       "incomplete": "Este link de convite está incompleto: abra o link inteiro que você recebeu.",
       "loggedInAs": "Você está conectado como {email}. O convite vale para o endereço ao qual foi enviado.",
       "join": "Entrar no espaço de trabalho",
+      "continue": "Continuar para o TaskTo",
       "logOut": "Sair, para usar outra conta",
       "ssoIntro": "Você foi convidado. Entre com o seu provedor, usando o endereço para o qual o convite foi enviado.",
       "loginTitle": "Entre para participar",
       "loginIntro": "Entre na conta do endereço ao qual o convite foi enviado.",
       "loginSubmit": "Entrar e participar",
       "newIntro": "Você foi convidado. Crie sua conta: seu e-mail é o endereço ao qual o convite foi enviado.",
+      "toLogin": "Já tem uma conta? Entre",
+      "toNew": "Ainda não tem conta? Crie uma",
       "create": "Criar a conta"
     },
     "accountDeleted": "Sua conta foi excluída. Ela está desativada agora e será apagada de vez em {date}; um operador deste servidor pode cancelar isso até lá."

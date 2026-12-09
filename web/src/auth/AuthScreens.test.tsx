@@ -134,7 +134,9 @@ test('the reason a sign-in failed shows in the language, and leaves the address'
   screen.getByRole('button', { name: 'Continuar com Google' })
 })
 
-const invite = () => <InviteScreen token="fake-invite-token" me={null} onDone={() => {}} onLogout={() => {}} />
+const invite = () => (
+  <InviteScreen token="fake-invite-token" me={null} onDone={() => {}} onContinue={() => {}} onLogout={() => {}} />
+)
 
 test('an invite offers the providers and comes back to the invite', async () => {
   window.history.replaceState(null, '', '/invite#fake-invite-token')
@@ -197,7 +199,7 @@ test('the invite screen too waits for the methods and retries', async () => {
   fakeFetch({
     'GET /api/login/methods': () => (answers++ === 0 ? { status: 500, body: {} } : { body: both }),
   })
-  render(<InviteScreen token="tok" me={null} onDone={() => {}} onLogout={() => {}} />)
+  render(<InviteScreen token="tok" me={null} onDone={() => {}} onContinue={() => {}} onLogout={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
   await screen.findByRole('button', { name: 'Continue with Google' })
 })
@@ -333,6 +335,25 @@ function fillInviteLogin() {
   fireEvent.click(screen.getByRole('button', { name: /Sign in/ }))
 }
 
+test('invitation sign-in clears the password while acceptance is pending', async () => {
+  const onDone = vi.fn()
+  const joined = { ...owner, workspaces: [{ id: 7 }] }
+  let answer: (v: { body: unknown }) => void = () => {}
+  fakeFetch({
+    'GET /api/login/methods': { body: { password: true, sso: [] } },
+    'POST /api/login': { body: owner },
+    'POST /api/invites/accept': () => new Promise((resolve) => (answer = resolve)),
+  })
+  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onContinue={() => {}} onLogout={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Already have an account? Sign in' }))
+  const password = screen.getByLabelText<HTMLInputElement>('Password')
+  fillInviteLogin()
+  await vi.waitFor(() => expect(password.value).toBe(''))
+  expect(onDone).not.toHaveBeenCalled()
+  answer({ body: joined })
+  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
+})
+
 test('an invite taken with an account that has two-factor sign-in asks for the code, then accepts', async () => {
   const joined = { ...owner, workspaces: [{ id: 7 }] }
   const onDone = vi.fn()
@@ -345,7 +366,7 @@ test('an invite taken with an account that has two-factor sign-in asks for the c
     'POST /api/login': { body: challenged },
     'POST /api/login/two-factor': { body: owner },
   })
-  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onLogout={() => {}} />)
+  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onContinue={() => {}} onLogout={() => {}} />)
   fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Owner' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
@@ -375,7 +396,7 @@ test('an invite whose acceptance fails after the code retries the acceptance onl
     'POST /api/login': { body: challenged },
     'POST /api/login/two-factor': { body: owner },
   })
-  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onLogout={() => {}} />)
+  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onContinue={() => {}} onLogout={() => {}} />)
   fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Owner' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
@@ -385,7 +406,7 @@ test('an invite whose acceptance fails after the code retries the acceptance onl
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   await screen.findByRole('alert')
   expect(onDone).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Join the workspace' }))
   await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
   expect(calls.filter((c) => c.path === '/api/login/two-factor')).toHaveLength(1)
 })
@@ -568,7 +589,7 @@ test('a signed-in person is never told a deletion notice nobody saw', async () =
     'GET /api/login/methods': { body: { password: true, sso: [] } },
     'POST /api/invites/accept': { body: joined },
   })
-  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onLogout={() => {}} />)
+  render(<InviteScreen token="fake-invite-token" me={null} onDone={onDone} onContinue={() => {}} onLogout={() => {}} />)
   fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Owner' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
@@ -743,7 +764,15 @@ test('an invite for someone signed in names the account, joins with one button, 
   const joined = { ...owner, workspaces: [{ id: 7 }] }
   const onDone = vi.fn()
   const calls = fakeFetch({ 'POST /api/invites/accept': { body: joined } })
-  render(<InviteScreen token="fake-invite-token" me={owner as never} onDone={onDone} onLogout={onLogout} />)
+  render(
+    <InviteScreen
+      token="fake-invite-token"
+      me={owner as never}
+      onDone={onDone}
+      onContinue={() => {}}
+      onLogout={onLogout}
+    />,
+  )
   screen.getByText('owner@example.com')
   fireEvent.click(screen.getByRole('button', { name: 'Sign out, to use another account' }))
   expect(onLogout).toHaveBeenCalledOnce()
@@ -1001,3 +1030,93 @@ test('the notice is waiting for the page to be seen from the commit that shows i
   render(<LoginScreen onDone={() => {}} />)
   expect(await seen).toBeNull()
 })
+
+for (const locale of [
+  {
+    tag: 'en',
+    choose: 'Already have an account? Sign in',
+    reverse: 'New here? Create an account',
+    name: 'Your name',
+    email: 'Email',
+    password: 'Password',
+    submit: 'Sign in and join',
+    join: 'Join the workspace',
+    logout: 'Sign out, to use another account',
+    mismatch: 'This invite is for another email address.',
+    expired: 'The invite is unknown, used or expired.',
+    alreadyMember: 'Already a member of this workspace.',
+    continue: 'Continue to TaskTo',
+  },
+  {
+    tag: 'pt-BR',
+    choose: 'Já tem uma conta? Entre',
+    reverse: 'Ainda não tem conta? Crie uma',
+    name: 'Seu nome',
+    email: 'E-mail',
+    password: 'Senha',
+    submit: 'Entrar e participar',
+    join: 'Entrar no espaço de trabalho',
+    logout: 'Sair, para usar outra conta',
+    mismatch: 'Este convite é para outro endereço de e-mail.',
+    expired: 'O convite é desconhecido, já foi usado ou expirou.',
+    alreadyMember: 'Já é membro deste espaço de trabalho.',
+    continue: 'Continuar para o TaskTo',
+  },
+] as const) {
+  const notJoined = {
+    mismatch: { status: 403, body: { code: 'invite_other_email' } },
+    expired: { status: 404, body: { code: 'invite_invalid' } },
+    alreadyMember: { status: 409, body: { code: 'already_member' } },
+  }
+  for (const outcome of ['joined', 'mismatch', 'expired', 'alreadyMember'] as const) {
+    test(`invitation sign-in: ${outcome} (${locale.tag})`, async () => {
+      await setPreferences({ user: locale.tag })
+      const joined = { ...owner, workspaces: [{ id: 7, name: 'Example workspace' }] }
+      const onDone = vi.fn()
+      const onContinue = vi.fn()
+      const onLogout = vi.fn()
+      const calls = fakeFetch({
+        'GET /api/login/methods': { body: { password: true, sso: [] } },
+        'POST /api/login': { body: owner },
+        'POST /api/invites/accept': outcome === 'joined' ? { body: joined } : notJoined[outcome],
+      })
+      render(
+        <InviteScreen
+          token="fake-invite-token"
+          me={null}
+          onDone={onDone}
+          onContinue={onContinue}
+          onLogout={onLogout}
+        />,
+      )
+      fireEvent.click(await screen.findByRole('button', { name: locale.choose }))
+      fireEvent.click(screen.getByRole('button', { name: locale.reverse }))
+      expect(screen.getByLabelText(locale.name)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: locale.choose }))
+      fireEvent.change(screen.getByLabelText(locale.email), { target: { value: 'owner@example.com' } })
+      fireEvent.change(screen.getByLabelText(locale.password), { target: { value: 'fake-password-123' } })
+      fireEvent.click(screen.getByRole('button', { name: locale.submit }))
+      if (outcome === 'joined') {
+        await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
+      } else {
+        expect((await screen.findByRole('alert')).textContent).toContain(locale[outcome])
+        expect(onDone).not.toHaveBeenCalled()
+        screen.getByText('owner@example.com')
+        if (outcome === 'mismatch') {
+          expect(screen.queryByRole('button', { name: locale.continue })).toBeNull()
+          fireEvent.click(screen.getByRole('button', { name: locale.logout }))
+          expect(onLogout).toHaveBeenCalledWith(owner)
+        } else {
+          expect(screen.queryByRole('button', { name: locale.join })).toBeNull()
+          fireEvent.click(screen.getByRole('button', { name: locale.continue }))
+          expect(onContinue).toHaveBeenCalledWith(owner)
+          expect(onLogout).not.toHaveBeenCalled()
+        }
+      }
+      expect(calls.filter((c) => c.path === '/api/invites/accept').map((c) => c.body)).toEqual([
+        { token: 'fake-invite-token' },
+      ])
+      expect(calls.map((c) => c.path)).toEqual(['/api/login/methods', '/api/login', '/api/invites/accept'])
+    })
+  }
+}
