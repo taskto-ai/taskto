@@ -4719,7 +4719,15 @@
     }
   },
   "home": {
-    "intro": "Widgets dos seus apps e os apps que você fixou no menu. Cada um mostra só o que você pode ver no app.",
+    "startChat": "Iniciar uma conversa",
+    "builtIns": "Adicionar ao Início",
+    "shortcuts": "Atalhos do espaço de trabalho",
+    "recentChats": "Conversas recentes",
+    "builtInHelp": {
+      "conversations": "Continue de onde parou.",
+      "knowledge": "Abra a base de conhecimento do seu espaço de trabalho.",
+      "boards": "Vá direto aos seus quadros de tarefas."
+    },
     "widgets": "Widgets",
     "customize": "Personalizar",
     "done": "Concluir",
@@ -4758,10 +4766,8 @@
     },
     "removePinNamed": "Remover {name} do menu",
     "emptyTitle": "Nada no seu Início ainda",
-    "emptyHelp": "O Início reúne widgets dos seus apps, cada um mostrando só o que você pode ver no app. Adicione um para ver os números dele aqui ou fixe um app no menu.",
-    "emptyNoApps": "O Início reúne widgets dos seus apps, cada um mostrando só o que você pode ver no app. Crie ou instale um app primeiro e volte para colocá-lo aqui.",
-    "emptyAdd": "Adicionar widgets",
-    "emptyApps": "Abrir Apps",
+    "emptyHelp": "Adicione conversas recentes, atalhos do espaço de trabalho ou widgets dos seus apps.",
+    "emptyAdd": "Adicionar ao Início",
     "addShort": "Adicionar",
     "added": "Adicionado",
     "pin": "Fixar",

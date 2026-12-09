@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { type AvailableApp, api, type HomeView, ws } from '../api'
 import { AppAvatar } from '../apps/AppAvatar'
 import { type Key, useT } from '../i18n'
@@ -10,6 +10,7 @@ import { MenuItem, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
+import { HomeBuiltInOptions } from './HomeBuiltIns'
 import { type Act, focusName, type Move, neighbours, type Run } from './HomePage'
 import { ChecklistRestore } from './SetupChecklist'
 import { useHomeLoad } from './store'
@@ -24,7 +25,6 @@ export function HomeCustomize({
   move,
   remove,
   hide,
-  focusOnOpen = false,
 }: {
   id: string
   workspace: number
@@ -34,14 +34,10 @@ export function HomeCustomize({
   move: Move
   remove: Act
   hide: Act
-  focusOnOpen?: boolean
 }) {
   const t = useT()
   const addHeading = useRef<HTMLHeadingElement>(null)
-  const focusWhenOpened = useEffectEvent(() => {
-    if (focusOnOpen) addHeading.current?.focus()
-  })
-  useEffect(() => focusWhenOpened(), [])
+  useEffect(() => addHeading.current?.focus(), [])
   const base = ws(workspace)
   const available = useHomeLoad(
     () => api<{ apps: AvailableApp[] }>(`${base}/home/available`).then((r) => r.apps),
@@ -100,12 +96,12 @@ export function HomeCustomize({
 
   return (
     <div id={id} className="ui-home-customize">
-      <p className="ui-home-help">{t('home.intro')}</p>
+      <HomeBuiltInOptions workspace={workspace} selected={home.built_ins ?? []} heading={addHeading} run={run} />
       {admin && <ChecklistRestore workspace={workspace} />}
 
-      <section className="ui-home-section" aria-labelledby="ui-home-pins">
+      <section className="ui-home-section" aria-labelledby={`${id}-pins`}>
         <header className="ui-home-section-head">
-          <Heading level={2} id="ui-home-pins">
+          <Heading level={2} id={`${id}-pins`}>
             {t('home.pins')}
           </Heading>
           <p className="ui-home-help">{t('home.pinsIntro')}</p>
@@ -177,8 +173,8 @@ export function HomeCustomize({
       </section>
 
       {home.hidden.length > 0 && (
-        <section className="ui-home-section" aria-labelledby="ui-home-hidden">
-          <Heading level={2} id="ui-home-hidden">
+        <section className="ui-home-section" aria-labelledby={`${id}-hidden`}>
+          <Heading level={2} id={`${id}-hidden`}>
             {t('home.hidden')}
           </Heading>
           <Panel>
@@ -215,8 +211,8 @@ export function HomeCustomize({
         </section>
       )}
 
-      <section className="ui-home-section" aria-labelledby="ui-home-add">
-        <Heading level={2} id="ui-home-add" ref={addHeading} tabIndex={-1}>
+      <section className="ui-home-section" aria-labelledby={`${id}-apps`}>
+        <Heading level={2} id={`${id}-apps`}>
           {t('home.add')}
         </Heading>
         {available.error && <Notice tone="danger">{available.error}</Notice>}

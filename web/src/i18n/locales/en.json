@@ -4677,7 +4677,15 @@
     }
   },
   "home": {
-    "intro": "Widgets from your apps, and the apps you pinned to the menu. Each shows only what you may see in its app.",
+    "startChat": "Start a conversation",
+    "builtIns": "Add to Home",
+    "shortcuts": "Workspace shortcuts",
+    "recentChats": "Recent conversations",
+    "builtInHelp": {
+      "conversations": "Pick up where you left off.",
+      "knowledge": "Open your workspace’s knowledge base.",
+      "boards": "Go straight to your task boards."
+    },
     "widgets": "Widgets",
     "customize": "Customize",
     "done": "Done",
@@ -4716,10 +4724,8 @@
     },
     "removePinNamed": "Remove {name} from the menu",
     "emptyTitle": "Nothing on your Home yet",
-    "emptyHelp": "Home holds widgets from your apps, each showing only what you may see in its app. Add one to see its numbers here, or pin an app to the menu.",
-    "emptyNoApps": "Home holds widgets from your apps, each showing only what you may see in its app. Build or install an app first, then come back to put it here.",
-    "emptyAdd": "Add widgets",
-    "emptyApps": "Open Apps",
+    "emptyHelp": "Add recent conversations, workspace shortcuts, or widgets from your apps.",
+    "emptyAdd": "Add to Home",
     "addShort": "Add",
     "added": "Added",
     "pin": "Pin",
