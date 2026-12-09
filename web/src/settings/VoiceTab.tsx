@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { api, codeText, type SpeechStatus, speechPath } from '../api'
-import { useT } from '../i18n'
+import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -24,6 +24,7 @@ export function VoiceTab({ workspace }: { workspace: number }) {
 function VoiceForm({ workspace, initial }: { workspace: number; initial: SpeechStatus }) {
   const t = useT()
   const [status, setStatus] = useState(initial)
+  const f = useFormat()
   const s = status.settings
   const [engine, setEngine] = useState(s.engine)
   const [baseURL, setBaseURL] = useState(s.api.base_url)
@@ -62,8 +63,11 @@ function VoiceForm({ workspace, initial }: { workspace: number; initial: SpeechS
     <>
       <Panel padded className="settings-panel-body">
         <p className="settings-text">{status.engine ? t('settings.voice.enabled') : t('settings.voice.off')}</p>
-        {status.reason && (
-          <p className="settings-muted">{codeText(status.reason_code, status.reason_params, status.reason)}</p>
+        {status.reason && !(status.reason_code === 'speech_local_not_downloaded' && status.local_size_bytes > 0) && (
+          <p className="settings-muted">{status.reason_code === 'speech_local_off' ? t('settings.voice.localOffReason') : codeText(status.reason_code, status.reason_params, status.reason)}</p>
+        )}
+      {status.engine === 'local' && status.local?.state === 'not_downloaded' && status.local_size_bytes > 0 && (
+          <p className="settings-muted">{t('settings.voice.downloadSize', { size: f.bytes(status.local_size_bytes) })}</p>
         )}
       </Panel>
       <Section title={t('settings.voice.settings')}>
@@ -72,13 +76,13 @@ function VoiceForm({ workspace, initial }: { workspace: number; initial: SpeechS
             <Field label={t('settings.voice.engine')}>
               <Select value={engine} onChange={(e) => setEngine(e.target.value)}>
                 <option value="off">{t('settings.voice.offOption')}</option>
-                <option value="local">{t('settings.voice.localOption')}</option>
+                <option value="local" disabled={!status.local_enabled}>{t(status.local_enabled ? 'settings.voice.localOption' : 'settings.voice.localOffOption')}</option>
                 <option value="api">{t('settings.voice.apiOption')}</option>
               </Select>
             </Field>
             {engine === 'api' && (
               <fieldset className="settings-fieldset">
-                <legend>{t('settings.dictation.hosted')}</legend>
+                <legend>{t('settings.voice.hosted')}</legend>
                 <p className="settings-muted">{t('settings.voice.hostedNote')}</p>
                 <Field label={t('settings.actions.baseUrl')}>
                   <Input value={baseURL} onChange={(e) => setBaseURL(e.target.value)} />

@@ -44,13 +44,15 @@ type SettingsReply struct {
 }
 
 type Status struct {
-	Engine       string        `json:"engine"`
-	Reason       string        `json:"reason,omitempty"`
-	ReasonCode   apierr.Code   `json:"reason_code,omitempty"`
-	ReasonParams apierr.Params `json:"reason_params,omitempty"`
-	Local        *LocalState   `json:"local,omitempty"`
-	Credits      []Credit      `json:"credits,omitempty"`
-	Settings     SettingsReply `json:"settings"`
+	Engine         string        `json:"engine"`
+	Reason         string        `json:"reason,omitempty"`
+	ReasonCode     apierr.Code   `json:"reason_code,omitempty"`
+	ReasonParams   apierr.Params `json:"reason_params,omitempty"`
+	Local          *LocalState   `json:"local,omitempty"`
+	Credits        []Credit      `json:"credits,omitempty"`
+	Settings       SettingsReply `json:"settings"`
+	LocalEnabled   bool          `json:"local_enabled"`
+	LocalSizeBytes int64         `json:"local_size_bytes"`
 }
 
 func (s *Service) status(ctx context.Context, workspaceID int64) (Status, error) {
@@ -69,6 +71,10 @@ func (s *Service) status(ctx context.Context, workspaceID int64) (Status, error)
 		},
 	}
 	local := s.selected()
+	reply.LocalEnabled = local != nil
+	if lv, ok := local.(*LocalEngine); ok {
+		reply.LocalSizeBytes = lv.total
+	}
 	name, _, err := s.engineWith(workspaceID, st, local)
 	if u, ok := unavailable(err); ok {
 		reply.Reason, reply.ReasonCode, reply.ReasonParams = u.Reason, u.Code, u.Params

@@ -1738,6 +1738,8 @@ export type SpeechStatus = {
   local?: SpeechLocalState
   credits?: SpeechCredit[]
   settings: SpeechSettingsReply
+  local_enabled: boolean
+  local_size_bytes: number
 }
 
 export type SubmissionReply = {

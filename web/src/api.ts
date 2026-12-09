@@ -1339,6 +1339,7 @@ export type DictationStatus = {
   }
   local: {
     model: string
+    size_bytes: number
     state: LocalModelState
     progress?: number
     error?: string

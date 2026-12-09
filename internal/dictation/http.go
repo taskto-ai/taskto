@@ -49,7 +49,8 @@ type settingsReply struct {
 }
 
 type localReply struct {
-	Model string `json:"model"`
+	Model     string `json:"model"`
+	SizeBytes int64  `json:"size_bytes"`
 	LocalState
 }
 
@@ -99,6 +100,9 @@ func (s *Service) statusWith(workspaceID int64, st settings, local Local) (statu
 	}
 	if local != nil {
 		reply.Local = &localReply{Model: local.Model(), LocalState: local.State()}
+		if z, ok := local.(sized); ok {
+			reply.Local.SizeBytes = z.Size()
+		}
 	}
 	name, _, err := s.engineWith(workspaceID, st, local)
 	if u, ok := unavailable(err); ok {

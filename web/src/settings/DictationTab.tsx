@@ -98,7 +98,7 @@ function Current({
               ? t('settings.dictation.uses', { engine: engineName(status, status.engine) })
               : t('settings.dictation.off')}
           </p>
-          {status.reason && (
+          {status.reason && !(status.engine === 'local' && local?.state === 'not_downloaded') && (
             <p className="settings-muted">{codeText(status.reason_code, status.reason_params, status.reason)}</p>
           )}
         </div>
@@ -117,7 +117,8 @@ function Current({
       {local && (
         <div className="settings-actions">
           <span className="settings-muted">
-            {t('settings.dictation.localLine', { model: localModel(local.model), state })}
+            {status.engine === 'local' ? state : t('settings.dictation.localLine', { model: localModel(local.model), state })}
+            {status.engine === 'local' && local.state === 'not_downloaded' && local.size_bytes > 0 && ` ${t('settings.dictation.downloadSize', { size: f.bytes(local.size_bytes) })}`}
             {local.error ? ` ${codeText(local.error_code, local.error_params, local.error)}` : ''}
           </span>
           {showDownload && (
@@ -201,7 +202,7 @@ function DictationForm({
                 setAccepted(false)
               }}
             >
-              <option value="local" disabled={!status.local && s.engine !== 'local'}>
+              <option value="local" disabled={!status.local}>
                 {status.local ? t('settings.dictation.localOption') : t('settings.dictation.localOffOption')}
               </option>
               <option value="api">{t('settings.dictation.apiOption')}</option>
@@ -244,7 +245,7 @@ function DictationForm({
               maxLength={3}
             />
           </Field>
-          <fieldset className="settings-fieldset">
+          {engine === 'api' && <fieldset className="settings-fieldset">
             <legend>{t('settings.dictation.hosted')}</legend>
             <p className="settings-muted">{t('settings.dictation.hostedNote')}</p>
             <Field label={t('settings.actions.baseUrl')}>
@@ -273,7 +274,7 @@ function DictationForm({
                 </Button>
               </FormActions>
             )}
-          </fieldset>
+          </fieldset>}
           <Alert error={action.error} />
           <FormActions>
             <Button type="submit" variant="primary" loading={action.busy} disabled={needsNotice && !accepted}>
