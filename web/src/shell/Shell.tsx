@@ -8,6 +8,7 @@ import { EMAIL_CONFIRM_PATH, parseNotificationPath } from '../notifications/api'
 import { ConfirmEmail } from '../notifications/ConfirmEmail'
 import { OpenNotification } from '../notifications/NotificationsPage'
 import { usePushSync } from '../notifications/usePushSync'
+import { useUnread } from '../notifications/useUnread'
 import { ShellOutbox } from '../offline/ShellOutbox'
 import { Palette } from '../palette/Palette'
 import { useShortcutHint } from '../palette/shortcut'
@@ -152,6 +153,7 @@ function Frame({
     if (target && target !== path) navigate(target, { replace: true })
   }, [target, path])
   const shown = route?.workspace
+  const unread = useUnread(shown)
   useEffect(() => {
     if (shown) rememberWorkspace(shown)
   }, [shown])
@@ -226,8 +228,7 @@ function Frame({
         {t('shell.skipToContent')}
       </Button>
       <PhoneBar
-        key={workspace.id}
-        workspace={workspace.id}
+        unread={unread}
         drawer={drawer}
         onToggle={() => setDrawer((d) => !d)}
         menuButton={menuButton}
@@ -244,6 +245,7 @@ function Frame({
       <Sidebar
         me={me}
         workspace={workspace}
+        unread={unread}
         route={route}
         path={path}
         onLogout={onLogout}

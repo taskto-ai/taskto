@@ -5226,8 +5226,10 @@
   },
   "notifications": {
     "title": "Notifications",
-    "bellUnread": "Notifications, {count} unread in this workspace",
-    "menuUnread": "{menu}, {count} unread notifications in this workspace",
+    "bellUnread_one": "Notifications, {count} unread in this workspace",
+    "bellUnread_other": "Notifications, {count} unread in this workspace",
+    "menuUnread_one": "{menu}, {count} unread notification in this workspace",
+    "menuUnread_other": "{menu}, {count} unread notifications in this workspace",
     "intro": "Cards assigned to you, mentions, due dates and updates from your apps appear here for this workspace. You can also receive notifications by push or email.",
     "pushSettings": "Notification settings",
     "none": "No notifications yet.",

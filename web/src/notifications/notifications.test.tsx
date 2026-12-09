@@ -5,10 +5,12 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
 import { setPreferences } from '../i18n'
 import { listenForInstall, resetInstallInfo } from '../pwa/install'
+import { navigate } from '../router'
 import { beginSession, endSession, SessionEnded } from '../session'
 import { NotificationsTab } from '../settings/NotificationsTab'
 import { Shell } from '../shell/Shell'
 import { fakeFetch } from '../test/fakes'
+import { INBOX_CHANGED } from './api'
 import { NotificationsPage } from './NotificationsPage'
 import { disablePush, enablePush, leavePush, PushBusy, sendPushStrings, syncPush } from './push'
 
@@ -540,7 +542,7 @@ test('an empty inbox says what will show there', async () => {
 
 test("the sidebar's inbox has the unread count, which opens it", async () => {
   window.history.replaceState(null, '', '/w/1/home')
-  fakeFetch({
+  const calls = fakeFetch({
     'GET /api/workspaces/1/notifications/count': { body: { unread: 120 } },
     'GET /api/workspaces/1/notifications': { body: { notifications: [], more: false, unread: 120 } },
     'GET /api/workspaces/1/home': { body: { items: [] } },
@@ -551,6 +553,7 @@ test("the sidebar's inbox has the unread count, which opens it", async () => {
   expect(bell.textContent).toBe('Notifications99+')
   const menu = screen.getByRole('button', { name: 'Open the menu, 120 unread notifications in this workspace' })
   expect(menu.closest('.ui-shell-phone-menu')?.textContent).toContain('99+')
+  expect(calls.filter((call) => call.path === '/api/workspaces/1/notifications/count')).toHaveLength(1)
   fireEvent.click(menu)
   expect(
     screen.getByRole('button', { name: 'Close the menu, 120 unread notifications in this workspace' }),
@@ -560,23 +563,52 @@ test("the sidebar's inbox has the unread count, which opens it", async () => {
   await screen.findByRole('heading', { name: 'Notifications' })
 })
 
-test('the phone menu announces unread notifications in Portuguese', async () => {
+test.each([
+  [1, 'Abrir o menu, 1 notificação não lida neste espaço de trabalho'],
+  [4, 'Abrir o menu, 4 notificações não lidas neste espaço de trabalho'],
+])('the phone menu announces %i unread notifications in Portuguese', async (unread, name) => {
   await act(() => setPreferences({ user: 'pt-BR', workspace: null }))
   window.history.replaceState(null, '', '/w/1/home')
   fakeFetch({
-    'GET /api/workspaces/1/notifications/count': { body: { unread: 4 } },
+    'GET /api/workspaces/1/notifications/count': { body: { unread } },
     'GET /api/workspaces/1/home': { body: { items: [] } },
   })
   try {
     render(<Shell me={me} onLogout={() => {}} />)
-    const menu = await screen.findByRole('button', {
-      name: 'Abrir o menu, 4 notificações não lidas neste espaço de trabalho',
-    })
-    expect(menu.closest('.ui-shell-phone-menu')?.textContent).toContain('4')
+    const menu = await screen.findByRole('button', { name })
+    expect(menu.closest('.ui-shell-phone-menu')?.textContent).toContain(String(unread))
   } finally {
     cleanup()
     await act(() => setPreferences({ user: 'en', workspace: null }))
   }
+})
+
+test('switching workspaces keeps both badges on the new workspace even when an older count arrives', async () => {
+  window.history.replaceState(null, '', '/w/1/home')
+  const oldCount = '/api/workspaces/1/notifications/count'
+  let requests = 0
+  let answer: (reply: { body: { unread: number } }) => void = () => {}
+  const calls = fakeFetch({
+    [`GET ${oldCount}`]: () => {
+      if (++requests === 1) return { body: { unread: 4 } }
+      return new Promise((resolve) => (answer = resolve))
+    },
+    'GET /api/workspaces/2/notifications/count': { body: { unread: 1 } },
+    'GET /api/workspaces/1/home': { body: { items: [] } },
+    'GET /api/workspaces/2/home': { body: { items: [] } },
+  })
+  const workspaces = [...me.workspaces, { id: 2, name: 'Other', role: 'member' as const }]
+  render(<Shell me={{ ...me, workspaces }} onLogout={() => {}} />)
+  await screen.findByRole('button', { name: 'Open the menu, 4 unread notifications in this workspace' })
+  act(() => window.dispatchEvent(new Event(INBOX_CHANGED)))
+  await waitFor(() => expect(calls.filter((call) => call.path === oldCount)).toHaveLength(2))
+  act(() => navigate('/w/2/home'))
+  const menu = await screen.findByRole('button', { name: 'Open the menu, 1 unread notification in this workspace' })
+  const bell = screen.getByRole('link', { name: 'Notifications, 1 unread in this workspace' })
+  await act(async () => answer({ body: { unread: 99 } }))
+  expect(menu.getAttribute('aria-label')).toBe('Open the menu, 1 unread notification in this workspace')
+  expect(bell.getAttribute('aria-label')).toBe('Notifications, 1 unread in this workspace')
+  expect(bell.getAttribute('href')).toBe('/w/2/notifications')
 })
 
 test('a server without an inbox, or one that fails, leaves the bell quiet and the app usable', async () => {

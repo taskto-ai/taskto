@@ -1,13 +1,12 @@
 import type { ReactNode, Ref } from 'react'
 import { BrandLogo } from '../BrandLogo'
 import { type T, useFormat } from '../i18n'
-import { useUnread } from '../notifications/useUnread'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { BRAND, SIDEBAR_ID } from './nav'
 
 export interface PhoneBarProps {
-  workspace: number
+  unread: number
   drawer: boolean
   onToggle: () => void
   menuButton: Ref<HTMLButtonElement>
@@ -17,8 +16,7 @@ export interface PhoneBarProps {
   trailing?: ReactNode
 }
 
-export function PhoneBar({ workspace, drawer, onToggle, menuButton, t, shortcut, onSearch, trailing }: PhoneBarProps) {
-  const unread = useUnread(workspace)
+export function PhoneBar({ unread, drawer, onToggle, menuButton, t, shortcut, onSearch, trailing }: PhoneBarProps) {
   const f = useFormat()
   const menu = drawer ? t('shell.closeMenu') : t('shell.openMenu')
   return (
