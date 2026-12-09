@@ -1,13 +1,16 @@
-# My files on disk for CLI agents
+# Knowledge-base working folders for CLI agents
 
 Status: **agreed design**, built in the slices below; all six are in: the worker's side, the server's (the copy service, the events, the cleanup), the web app's and the paired computers'.
 
-A person's agents work with every file the person can read: their My files (their private
-space, [my-files.md](my-files.md)) and the shared spaces they are a member of, except what is
-marked **private**. A conversation on a
-CLI worker (Claude Code, Codex, Grok Build) gets them as a folder of ordinary files, so the
-CLI's own tools (`ls`, `grep`, an editor, a script) work on them; the other agents keep
-reaching them through the knowledge-base tools. There is no setting to turn on.
+A CLI turn receives knowledge-base files from the private and shared spaces its owner
+can read, excluding paths marked Private. CLI tools can work on those copies on disk.
+[My Files](my-files.md) uploads and chat attachments are outside the working-folder copy.
+The conversation's agent can read a personal file through `read_doc` once its owner
+attaches it to that conversation.
+
+A working folder made by an older server can still contain copies it sent before this
+split. The next CLI turn in that conversation refreshes its folder and removes those
+copies, and idle cleanup releases the folder if it is unused.
 
 ## Why the CLI gets a working folder
 
@@ -20,8 +23,7 @@ is what keeps one person's CLI out of everyone else's files and out of the serve
 So the server writes the files out as plain files in the person's own home in the
 worker before a turn, and reads the changes back after it, saving them through
 `internal/knowledge` as the person. The person never sees this folder or manages it: for
-them the agent simply has their files, and what the agent changed shows in My files after
-the turn.
+them the agent simply has their files, and changes to the copies are saved to the corresponding wiki space after the turn.
 
 A live mount instead of a working folder would need a FUSE filesystem in the worker, which
 needs `/dev/fuse` and `CAP_SYS_ADMIN`; the worker drops every capability but the four it
@@ -30,9 +32,9 @@ is giving a way out of the container.
 
 ## Private: hidden from every agent
 
-A file or folder has a **Private** mark (in its menu, in My files and in a shared space, and
-shown as a lock). A private file or folder, and everything under a private folder, is hidden
-from agents:
+Choose **Hide from agents** from a file’s or folder’s menu to set a private mark. A lock
+shows the mark. A marked file or folder, including everything under a marked folder, is
+hidden from agents:
 
 - not written to a CLI's working folder;
 - not listed or read by the knowledge-base tools (`list_docs`, `read_doc`, `doc_history`,
@@ -42,8 +44,7 @@ from agents:
   agent;
 - not sent to a model as an image or document.
 
-Attaching a file in the chat is the person handing it to the agent, so an attachment is
-read even if it is private, for that message only.
+Private marks also prevent attachments and new reads of an earlier attachment. Clear the mark before attaching a file.
 
 Who sets a mark, and whose agents it hides from:
 
@@ -75,9 +76,10 @@ Marks follow a move and are never left to chance:
 
 ## What the person sees
 
-- My files and each shared space: a **Private** item in each file's and folder's menu, a lock
-  on what is private, and one line on the page: "Agents can use these files. Private ones are
-  hidden from them."
+- The file and folder menus offer **Hide from agents** and, for a marked item, **Show to
+  agents again**. Locked items under a marked folder inherit its mark. The shared-space note
+  explains that the mark applies to every member’s agents and that people with read access can
+  still open the file or folder. My files explains conversation access through attachments.
 - A CLI turn: its CLI is told the files are in `files/` in its working directory (`files/My
   files/` and `files/<space name>/` for each shared space) and that changes are saved after
   the turn.

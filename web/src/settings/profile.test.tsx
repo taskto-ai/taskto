@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -521,4 +523,37 @@ test('a reply made under another login than the form was opened with is not appl
 
   expect(delivered).not.toHaveBeenCalled()
   expect(menuName().getByText('Maria')).toBeTruthy()
+})
+
+test("saving the browser's time zone leaves the focus on the time zone list, not on the button that went away", async () => {
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+    timeZone: 'Asia/Tokyo',
+  } as Intl.ResolvedDateTimeFormatOptions)
+  const zoned: Me = { ...me, user: { ...me.user, time_zone: 'Europe/Lisbon' } }
+  const tokyo: Me = { ...me, user: { ...me.user, time_zone: 'Asia/Tokyo' } }
+  let current = zoned
+  const calls = fakeFetch({
+    'GET /api/me': () => ({ body: current }),
+    'PATCH /api/me': () => {
+      current = tokyo
+      return { body: tokyo }
+    },
+  })
+  render(<SettingsPage me={me} workspace={me.workspaces[0]} tab="profile" />)
+  const button = await screen.findByRole('button', { name: /Use this browser's/ })
+  button.focus()
+  fireEvent.click(button)
+  await screen.findByText('Your time zone is saved.')
+  expect(patches(calls).map((c) => c.body)).toEqual([{ time_zone: 'Asia/Tokyo' }])
+  expect(screen.queryByRole('button', { name: /Use this browser's/ })).toBeNull()
+  const list = screen.getByLabelText('Your time zone')
+  await waitFor(() => expect(document.activeElement).toBe(list))
+})
+
+test('a long address with no break points wraps instead of running past the edge of a phone', () => {
+  const css = readFileSync(resolve(__dirname, 'Settings.css'), 'utf8')
+  const rule = /\.settings-text\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+  expect(rule).toMatch(/overflow-wrap:\s*anywhere/)
+  const tab = readFileSync(resolve(__dirname, 'ProfileTab.tsx'), 'utf8')
+  expect(tab).toMatch(/className="settings-text" dir="auto"/)
 })

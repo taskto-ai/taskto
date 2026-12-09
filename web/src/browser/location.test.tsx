@@ -228,7 +228,7 @@ const STATUSES: [string, BrowserStatus, string][] = [
       reason_code: 'new_code',
       browsers: {},
     }),
-    "The browser's state can't be shown now.",
+    'That didn’t work (code: new_code). If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.',
   ],
   ['not running', status(ON(2, 'Studio Mac'), STOPPED), "It isn't running: it starts when the agent needs it, or now."],
 ]

@@ -38,7 +38,7 @@ const (
 )
 
 func EmailKinds() []string {
-	return []string{KindCardAssigned, KindCardComment, KindCardMention, KindCardDue, KindCardOverdue, KindAppEffectFailed, KindAppScheduleFailed, KindAppReminder, KindConversationMention, KindRoutineFinished, KindRoutineFailed}
+	return []string{KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindCardDue, KindCardOverdue, KindAppEffectFailed, KindAppScheduleFailed, KindAppReminder, KindConversationMention, KindRoutineFinished, KindRoutineFailed}
 }
 
 func emailKind(kind string) bool {
@@ -170,10 +170,46 @@ func (s *Service) SyncTimeZone(ctx context.Context, tx *sql.Tx, userID int64) er
 }
 
 func (s *Service) FollowProfileTimeZone(ctx context.Context, tx *sql.Tx, userID int64) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE notification_email_settings SET timezone_chosen = 0, timezone = 'UTC' WHERE user_id = ? AND timezone_chosen = 1`, userID); err != nil {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT s.workspace_id, s.timezone = CASE WHEN u.time_zone <> '' THEN u.time_zone ELSE 'UTC' END
+		FROM notification_email_settings s JOIN users u ON u.id = s.user_id
+		WHERE s.user_id = ? AND s.timezone_chosen = 1 ORDER BY s.workspace_id`, userID)
+	if err != nil {
 		return err
 	}
-	return s.SyncTimeZone(ctx, tx, userID)
+	type followed struct {
+		workspace int64
+		same      bool
+	}
+	var all []followed
+	for rows.Next() {
+		var f followed
+		if err := rows.Scan(&f.workspace, &f.same); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		all = append(all, f)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	for _, f := range all {
+		if _, err := tx.ExecContext(ctx, `UPDATE notification_email_settings SET timezone_chosen = 0, timezone = 'UTC' WHERE user_id = ? AND workspace_id = ?`, userID, f.workspace); err != nil {
+			return err
+		}
+		if f.same || s.sched == nil {
+			continue
+		}
+		if uses, err := s.usesDigest(ctx, tx, userID, f.workspace); err != nil {
+			return err
+		} else if !uses {
+			continue
+		}
+		if err := s.scheduleDigest(ctx, tx, userID, f.workspace); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) SetEmailChoices(ctx context.Context, userID, workspaceID int64, u EmailUpdate) error {

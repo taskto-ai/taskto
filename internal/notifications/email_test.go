@@ -1145,6 +1145,92 @@ func TestTheSummaryFollowsTheProfilesTimeZoneUntilItsOwnIsChosen(t *testing.T) {
 
 }
 
+func TestSavingTheSameProfileZoneKeepsADueSummary(t *testing.T) {
+	w := newMailWorld(t)
+	w.skew = time.Until(time.Date(2027, 10, 30, 6, 0, 0, 0, time.UTC))
+	w.setZone(w.bob, "Europe/Lisbon")
+	w.choose(w.bob, map[string]any{
+		"kinds":  map[string]string{notifications.KindCardAssigned: "digest"},
+		"digest": map[string]any{"hour": 8, "timezone": "Europe/Lisbon"},
+	})
+	before := w.summaryRunAt(w.bob)
+	if before != "2027-10-30T07:00:00.000Z" {
+		t.Fatalf("summary at %s", before)
+	}
+	w.skew = time.Until(time.Date(2027, 10, 30, 7, 30, 0, 0, time.UTC))
+	w.setZone(w.bob, "Europe/Lisbon")
+	if got := w.put(w.bob, map[string]any{}); got.Digest.Chosen || got.Digest.Timezone != "Europe/Lisbon" {
+		t.Fatalf("digest = %+v, want Lisbon following the profile", got.Digest)
+	}
+	if after := w.summaryRunAt(w.bob); after != before {
+		t.Fatalf("an unchanged zone moved the due summary from %s to %s", before, after)
+	}
+}
+
+func TestFollowingTheProfileZoneMovesOnlyASummaryThatChanges(t *testing.T) {
+	w := newMailWorld(t)
+	w.skew = time.Until(time.Date(2027, 10, 30, 6, 0, 0, 0, time.UTC))
+	w.setZone(w.bob, "Europe/Lisbon")
+	w.choose(w.bob, map[string]any{
+		"kinds":  map[string]string{notifications.KindCardAssigned: "digest"},
+		"digest": map[string]any{"hour": 8, "timezone": "Asia/Tokyo"},
+	})
+	if at := w.summaryRunAt(w.bob); at != "2027-10-30T23:00:00.000Z" {
+		t.Fatalf("summary at %s", at)
+	}
+	w.setZone(w.bob, "Europe/Lisbon")
+	if at := w.summaryRunAt(w.bob); at != "2027-10-30T07:00:00.000Z" {
+		t.Fatalf("summary at %s after following the profile, want 08:00 in Lisbon", at)
+	}
+}
+
+func TestSummariesInTwoWorkspacesFollowOneProfileZone(t *testing.T) {
+	w := newMailWorld(t)
+	w.skew = time.Until(time.Date(2027, 10, 30, 6, 0, 0, 0, time.UTC))
+	var other int64
+	if err := w.db.QueryRow(`INSERT INTO workspaces (name) VALUES ('Second') RETURNING id`).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.db.Exec(`INSERT INTO memberships (user_id, workspace_id, role) VALUES (?, ?, 'member')`, w.bob.id, other); err != nil {
+		t.Fatal(err)
+	}
+	otherPath := fmt.Sprintf("/api/workspaces/%d/notification-email", other)
+	body := map[string]any{"kinds": map[string]string{notifications.KindCardAssigned: "digest"}}
+	w.choose(w.bob, body)
+	expect(t, w.bob.do(http.MethodPut, otherPath, body), http.StatusOK)
+	runs := func() []string {
+		rows, err := w.db.Query(`SELECT run_at FROM scheduled_jobs WHERE user_id = ? AND kind = ? ORDER BY workspace_id`, w.bob.id, notifications.KindDigest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = rows.Close() }()
+		var out []string
+		for rows.Next() {
+			var at string
+			if err := rows.Scan(&at); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, at)
+		}
+		return out
+	}
+	if got := runs(); len(got) != 2 {
+		t.Fatalf("summaries = %v, want one per workspace", got)
+	}
+	w.setZone(w.bob, "Asia/Tokyo")
+	for _, at := range runs() {
+		if at != "2027-10-30T23:00:00.000Z" {
+			t.Fatalf("summaries = %v, want 08:00 in Tokyo in both", runs())
+		}
+	}
+	w.put(w.bob, map[string]any{"digest": map[string]any{"hour": 8, "timezone": "Europe/Lisbon"}})
+	w.setZone(w.bob, "Asia/Tokyo")
+	got := runs()
+	if len(got) != 2 || got[0] != "2027-10-30T23:00:00.000Z" || got[1] != "2027-10-30T23:00:00.000Z" {
+		t.Fatalf("summaries = %v after following the profile again", got)
+	}
+}
+
 func TestBrowserZoneDoesNotReplaceChosenSummary(t *testing.T) {
 	w := newMailWorld(t)
 	w.skew = time.Until(time.Date(2027, 10, 30, 6, 0, 0, 0, time.UTC))
