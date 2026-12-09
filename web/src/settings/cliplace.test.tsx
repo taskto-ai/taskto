@@ -185,7 +185,7 @@ test('a computer that is offline is shown as offline: no check or sign-in, but m
   expect(within(claude).getByText(/Turn it on and let it connect/)).toBeTruthy()
   expect(within(claude).queryByRole('button', { name: 'Check Claude Code' })).toBeNull()
   expect(within(claude).queryByRole('button', { name: 'Reconnect Claude Code' })).toBeNull()
-  expect(within(claude).queryByText('Not installed on this server.')).toBeNull()
+  expect(within(claude).queryByText(/Claude Code is not installed on this server/)).toBeNull()
   expect(picker(claude, 'Claude Code').disabled).toBe(false)
   fireEvent.click(within(claude).getByRole('button', { name: 'Check again Claude Code' }))
   await waitFor(() => expect(sent(calls, 'GET', '/api/me/cli-accounts')).toHaveLength(2))
@@ -325,10 +325,10 @@ test('a CLI missing on this server can still be signed in on a computer', async 
   open()
   const claude = await card('Claude Code')
   await waitFor(() => expect(picker(claude, 'Claude Code').options.length).toBe(2))
-  expect(within(claude).getByText('Not installed on this server.')).toBeTruthy()
+  expect(within(claude).getByText(/Claude Code is not installed on this server/)).toBeTruthy()
   expect(within(claude).queryByRole('button', { name: 'Connect Claude Code' })).toBeNull()
   fireEvent.change(picker(claude, 'Claude Code'), { target: { value: '7' } })
-  expect(within(claude).queryByText('Not installed on this server.')).toBeNull()
+  expect(within(claude).queryByText(/Claude Code is not installed on this server/)).toBeNull()
   fireEvent.click(within(claude).getByRole('button', { name: 'Connect Claude Code' }))
   await within(claude).findByRole('link', { name: 'https://claude.ai/oauth/authorize?x=1' })
   expect(sent(calls, 'POST', '/api/me/cli-accounts/claude/login')).toEqual([{ node_id: 7 }])
@@ -418,7 +418,7 @@ test.each([
   open()
   const claude = await card('Claude Code')
   expect(await within(claude).findByText('Studio laptop is offline')).toBeTruthy()
-  expect(within(claude).queryByText('Not installed on this server.')).toBeNull()
+  expect(within(claude).queryByText(/Claude Code is not installed on this server/)).toBeNull()
   expect(within(claude).getByRole('button', { name: 'Disconnect Claude Code' })).toBeTruthy()
   expect(within(claude).queryByRole('button', { name: 'Check Claude Code' })).toBeNull()
 })
@@ -515,7 +515,7 @@ test('another account can be added on another computer while the first account i
     [computer(), computer({ id: 8, name: 'Desk machine' })],
   )
   open()
-  const add = (await screen.findByRole('button', { name: 'Add another account Claude Code' })).closest(
+  const add = (await screen.findByLabelText('Runs on Claude Code', { selector: '.settings-cli-add select' })).closest(
     '.settings-cli-add',
   ) as HTMLElement
   fireEvent.change(within(add).getByLabelText('Runs on Claude Code'), { target: { value: '8' } })
