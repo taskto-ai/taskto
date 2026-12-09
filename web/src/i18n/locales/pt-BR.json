@@ -2829,7 +2829,7 @@
     },
     "audit": {
       "title": "Registro de auditoria",
-      "help": "Ações de segurança e de administração neste espaço de trabalho: quem fez o quê, quando e de qual endereço. Os nomes aparecem para os membros atuais; quem saiu aparece pelo número. Entradas e eventos de senha pertencem a cada pessoa, não a um espaço de trabalho, e por isso não são listados aqui. Os eventos são mantidos pelo tempo que o operador do servidor definir (365 dias por padrão).",
+      "help": "Ações de segurança e de administração neste espaço de trabalho: quem fez o quê, quando e de qual endereço. Os nomes aparecem para os membros atuais; quem saiu aparece pelo número. Entradas e alterações pessoais de senha não aparecem aqui. Links de redefinição de senha criados por administradores são incluídos. Os eventos são mantidos pelo tempo que o operador do servidor definir (365 dias por padrão).",
       "refresh": "Atualizar",
       "more": "Mostrar eventos mais antigos",
       "empty": "Nada foi registrado ainda.",
