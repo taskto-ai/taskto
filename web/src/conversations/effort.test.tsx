@@ -97,14 +97,14 @@ async function pick(name: string) {
 
 test('the owner picks an effort: one PATCH, the chip shows what the server says, and Default clears it', async () => {
   const { calls } = setup()
-  expect(value(await chip())).toBe('Effort')
+  expect(value(await chip())).toBe('Effort: default')
 
   await pick('High')
   await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('High effort'))
   expect(patches(calls).map((c) => c.body)).toEqual([{ effort: 'high' }])
 
   await pick('Default')
-  await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('Effort'))
+  await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('Effort: default'))
   expect(patches(calls).map((c) => c.body)).toEqual([{ effort: 'high' }, { effort: 'default' }])
 })
 
@@ -153,7 +153,7 @@ test('a refused change shows the error, a retry works without a reload, and the 
   )
   await pick('High')
   expect((await screen.findByRole('alert')).textContent).toBe('could not save')
-  expect(value(await chip())).toBe('Effort')
+  expect(value(await chip())).toBe('Effort: default')
 
   await pick('High')
   await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('Medium effort'))
@@ -224,7 +224,7 @@ test('a change that finishes after the person opened another conversation does n
   expect(reads(calls, other)).toBe(afterOpen)
   expect(patches(calls).every((c) => c.path === base)).toBe(true)
   const button = await chip()
-  expect(value(button)).toBe('Effort')
+  expect(value(button)).toBe('Effort: default')
 })
 
 test('a saved effort that another session has since replaced does not stay on the chip', async () => {

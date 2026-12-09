@@ -959,6 +959,14 @@
     background: var(--color-surface);
   }
 
+  .ui-chat-model-help {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    max-inline-size: 32ch;
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
   .ui-chat-model-item {
     display: grid;
     min-inline-size: 0;

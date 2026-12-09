@@ -90,7 +90,7 @@ test('a model shows its context window and whether it reasons, in the language o
     within(menu)
       .getByRole('menuitemradio', { name: new RegExp(name) })
       .querySelector('.ui-chat-model-meta')?.textContent
-  expect(meta('Big')).toBe('1.5M context · Reasoning')
+  expect(meta('Big')).toBe('1.5M token context · Supports reasoning')
   expect(meta('Plain')).toBeUndefined()
   expect(within(menu).queryByRole('searchbox')).toBeNull()
   expect(within(menu).queryByLabelText('Search models')).toBeNull()

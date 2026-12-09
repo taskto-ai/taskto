@@ -101,10 +101,14 @@ function setup(
   return { calls, streams, props, ...rendered }
 }
 
-const meter = () => screen.findByRole('button', { name: /^Context|^Contexto/ })
+const meter = () =>
+  waitFor(() => {
+    const control = document.querySelector<HTMLElement>('.ui-chat-context')
+    expect(control).not.toBeNull()
+    return control!
+  })
 const noMeter = () => document.querySelector('.ui-chat-context')
-const tip = () =>
-  document.querySelector('.ui-chat-context')?.parentElement?.querySelector('[role="tooltip"]')?.textContent
+const tip = () => document.querySelector('.ui-chat-context-popover')?.textContent
 const entriesReads = (calls: { method: string; path: string }[]) =>
   calls.filter((c) => c.method === 'GET' && c.path.endsWith('/entries')).length
 const snapshot = (source: ReturnType<typeof fakeStreams>['sources'][number], entries: unknown[], running = false) =>
@@ -130,10 +134,12 @@ test('a half full context shows half the ring, the figures and what came from th
   const { streams } = setup({ provider: 'script', model_id: 'big' }, [turn(40_000, 50_000, 10_000)])
   await opened(streams)
   const gauge = await meter()
-  expect(gauge.getAttribute('aria-label')).toBe('Context 50% full')
-  expect(gauge.textContent).toBe('50%')
+  expect(gauge.getAttribute('aria-label')).toBe('Context used: 50%')
+  expect(gauge.textContent).toBe('Context used: 50%')
   expect(gauge.hasAttribute('data-nearly-full')).toBe(false)
-  expect(tip()).toBe('100,000 of 200,000 tokens in use after the last turn (50%); 50,000 of them came from the cache.')
+  expect(tip()).toBe(
+    'After the last turn: 100,000 of 200,000 tokens (50%).Tokens are pieces of text. The engine decides what happens as its context fills; you can start a new conversation.',
+  )
   expect(document.querySelector('.ui-chat-context-fill')?.getAttribute('stroke-dasharray')).toBe('50 100')
 })
 
@@ -146,9 +152,11 @@ test('a turn of three model calls shows the last call’s figure, not the sum of
   const { streams } = setup({ provider: 'script', model_id: 'big' }, [calls])
   await opened(streams)
   const gauge = await meter()
-  expect(gauge.textContent).toBe('25%')
+  expect(gauge.textContent).toBe('Context used: 25%')
   expect(gauge.hasAttribute('data-nearly-full')).toBe(false)
-  expect(tip()).toBe('50,000 of 200,000 tokens in use after the last turn (25%); 40,000 of them came from the cache.')
+  expect(tip()).toBe(
+    'After the last turn: 50,000 of 200,000 tokens (25%).Tokens are pieces of text. The engine decides what happens as its context fills; you can start a new conversation.',
+  )
 })
 
 test('a turn with no last call figure has no meter, whatever its totals', async () => {
@@ -165,12 +173,12 @@ test('a nearly full context is marked, and one past the window stops at the wind
   const first = setup({ provider: 'script', model_id: 'big' }, [turn(190_000)])
   await opened(first.streams)
   const gauge = await meter()
-  expect(gauge.textContent).toBe('95%')
+  expect(gauge.textContent).toBe('Context used: 95%')
   expect(gauge.hasAttribute('data-nearly-full')).toBe(true)
   cleanup()
   const second = setup({ provider: 'script', model_id: 'big' }, [turn(500_000, 100_000)])
   await opened(second.streams)
-  expect((await meter()).textContent).toBe('100%')
+  expect((await meter()).textContent).toBe('Context used: 100%')
   expect(tip()).toContain('200,000 of 200,000 tokens')
 })
 
@@ -185,9 +193,9 @@ test('a model whose window is not known has no meter', async () => {
 test('after a model switch the meter uses the new model’s window, never the old one', async () => {
   const { streams } = setup({ provider: 'script', model_id: 'big' }, [turn(40_000)])
   await opened(streams)
-  expect((await meter()).textContent).toBe('20%')
+  expect((await meter()).textContent).toBe('Context used: 20%')
   await pick('Small')
-  await waitFor(() => expect(noMeter()?.textContent).toBe('80%'))
+  await waitFor(() => expect(noMeter()?.textContent).toBe('Context used: 80%'))
   expect(tip()).toContain('of 50,000 tokens')
   expect(tip()).not.toContain('200,000')
   await pick('Unknown')
@@ -199,30 +207,30 @@ test('the same counts fill the window differently for each engine, and the last 
   const codex = { provider: 'cli-codex', model_id: 'default' }
   const first = setup(codex, [counts])
   await opened(first.streams, 'codex')
-  expect((await meter()).textContent).toBe('25%')
+  expect((await meter()).textContent).toBe('Context used: 25%')
   cleanup()
   const second = setup(codex, [counts])
   await opened(second.streams, 'claude')
-  expect((await meter()).textContent).toBe('45%')
+  expect((await meter()).textContent).toBe('Context used: 45%')
   cleanup()
   const third = setup(codex, [counts])
   await opened(third.streams)
-  expect((await meter()).textContent).toBe('45%')
+  expect((await meter()).textContent).toBe('Context used: 45%')
 })
 
 test('after switching from Claude Code to Codex the last turn is still counted as Claude Code’s, and back', async () => {
   const counts = turn(100_000, 60_000, 20_000)
   const { streams } = setup({ provider: 'script', model_id: 'big' }, [counts])
   await opened(streams, 'claude')
-  expect((await meter()).textContent).toBe('90%')
+  expect((await meter()).textContent).toBe('Context used: 90%')
   await pick('Small')
-  await waitFor(() => expect(noMeter()?.textContent).toBe('100%'))
+  await waitFor(() => expect(noMeter()?.textContent).toBe('Context used: 100%'))
   cleanup()
   const codex = setup({ provider: 'script', model_id: 'big' }, [counts])
   await opened(codex.streams, 'codex')
-  expect((await meter()).textContent).toBe('50%')
+  expect((await meter()).textContent).toBe('Context used: 50%')
   await pick('Small')
-  await waitFor(() => expect(noMeter()?.textContent).toBe('100%'))
+  await waitFor(() => expect(noMeter()?.textContent).toBe('Context used: 100%'))
   expect(tip()).toContain('50,000 of 50,000 tokens')
 })
 
@@ -232,18 +240,20 @@ test('a figure kept from a Claude Code turn is not recounted the Codex way when 
     [`GET ${base()}/entries`]: () => answer,
   })
   await opened(streams, 'claude')
-  expect((await meter()).textContent).toBe('45%')
+  expect((await meter()).textContent).toBe('Context used: 45%')
   answer = { status: 500, body: { error: 'down' } }
   await snapshot(streams.sources[0], [user(1), reply(2, 'claude'), user(3), reply(4, 'codex')])
   await new Promise((r) => setTimeout(r, 20))
-  expect(noMeter()?.textContent).toBe('45%')
+  expect(noMeter()?.textContent).toBe('Context used: 45%')
 })
 
 test('what the tooltip says came from the cache never exceeds what it says is in use', async () => {
   const { streams } = setup({ provider: 'script', model_id: 'small' }, [turn(10_000, 100_000)])
   await opened(streams)
   await meter()
-  expect(tip()).toBe('50,000 of 50,000 tokens in use after the last turn (100%); 50,000 of them came from the cache.')
+  expect(tip()).toBe(
+    'After the last turn: 50,000 of 50,000 tokens (100%).Tokens are pieces of text. The engine decides what happens as its context fills; you can start a new conversation.',
+  )
 })
 
 test('when the last turn’s engine cannot be told there is no meter', async () => {
@@ -308,14 +318,14 @@ test('turns are read again when a run ends, not while it runs', async () => {
     [`GET ${base()}/entries`]: () => ({ body: { entries: [], turns: answer } }),
   })
   await opened(streams)
-  expect((await meter()).textContent).toBe('10%')
+  expect((await meter()).textContent).toBe('Context used: 10%')
   await snapshot(streams.sources[0], [user(1), reply(2)], true)
   answer = [turn(100_000)]
   const reads = entriesReads(calls)
   await snapshot(streams.sources[0], [user(1), reply(2), user(3)], true)
   expect(entriesReads(calls)).toBe(reads)
   await snapshot(streams.sources[0], [user(1), reply(2), user(3), reply(4)])
-  await waitFor(() => expect(noMeter()?.textContent).toBe('50%'))
+  await waitFor(() => expect(noMeter()?.textContent).toBe('Context used: 50%'))
   expect(entriesReads(calls)).toBeGreaterThan(reads)
 })
 
@@ -325,13 +335,13 @@ test('a read that fails keeps the last figure, and a reply that lists no turn do
     [`GET ${base()}/entries`]: () => answer,
   })
   await opened(streams)
-  expect((await meter()).textContent).toBe('50%')
+  expect((await meter()).textContent).toBe('Context used: 50%')
   answer = { status: 500, body: { error: 'down' } }
   await snapshot(streams.sources[0], [user(1), reply(2)])
   answer = { body: { entries: [], turns: [] } }
   await snapshot(streams.sources[0], [user(1), reply(2), user(3), reply(4)])
   await new Promise((r) => setTimeout(r, 20))
-  expect(noMeter()?.textContent).toBe('50%')
+  expect(noMeter()?.textContent).toBe('Context used: 50%')
 })
 
 const direct = (id: number, turns: TurnMetrics[], over: Partial<Parameters<typeof ContextMeter>[0]> = {}) => (
@@ -348,17 +358,17 @@ const held = () => {
 
 test('another conversation never shows the figure of the one before while its own is not read', async () => {
   const { rerender } = render(direct(7, [turn(150_000)]))
-  expect((await meter()).textContent).toBe('75%')
+  expect((await meter()).textContent).toBe('Context used: 75%')
   rerender(direct(8, []))
   expect(noMeter()).toBeNull()
   rerender(direct(8, [turn(20_000)]))
-  await waitFor(() => expect(noMeter()?.textContent).toBe('10%'))
+  await waitFor(() => expect(noMeter()?.textContent).toBe('Context used: 10%'))
 })
 
 test('the meter reads no turns of its own: one read of the entries serves the footer and the meter', async () => {
   const { calls, streams } = setup({ provider: 'script', model_id: 'big' }, [turn(40_000)])
   await opened(streams)
-  expect((await meter()).textContent).toBe('20%')
+  expect((await meter()).textContent).toBe('Context used: 20%')
   expect(entriesReads(calls)).toBe(1)
 })
 
@@ -374,13 +384,13 @@ test('while a conversation’s model is not read yet there is no meter, not the 
     [`GET ${base(8)}/cli-permissions`]: { body: { requests: [] } },
   })
   await opened(streams)
-  expect((await meter()).textContent).toBe('75%')
+  expect((await meter()).textContent).toBe('Context used: 75%')
   rerender(<ConversationView {...props} id={8} />)
   await waitFor(() => expect(streams.sources).toHaveLength(2))
   await snapshot(streams.sources[1], [user(1), reply(2)])
   expect(noMeter()).toBeNull()
   await act(async () => next.release())
-  await waitFor(() => expect(noMeter()?.textContent).toBe('40%'))
+  await waitFor(() => expect(noMeter()?.textContent).toBe('Context used: 40%'))
 })
 
 test('a shared viewer has no chat box, so no meter', async () => {
@@ -399,8 +409,20 @@ test('in Portuguese the figures use the language’s separators', async () => {
     const gauge = await meter()
     expect(gauge.getAttribute('aria-label')).toBe(ptBR.conversations.context.label.replace('{percent}', '50%'))
     expect(tip()).toContain('100.000 de 200.000')
-    expect(tip()).toContain('50.000 vieram do cache')
+    expect(tip()).toContain('Tokens são partes de texto')
   } finally {
     await act(() => setPreferences({ user: null }))
   }
+})
+
+test('context details open and close from the keyboard-accessible control', async () => {
+  render(direct(7, [turn(40_000)]))
+  const control = await meter()
+  const details = control.closest('details')!
+  expect(details.open).toBe(false)
+  fireEvent.click(control)
+  expect(details.open).toBe(true)
+  expect(tip()).toContain('40,000 of 200,000 tokens')
+  fireEvent.click(control)
+  expect(details.open).toBe(false)
 })

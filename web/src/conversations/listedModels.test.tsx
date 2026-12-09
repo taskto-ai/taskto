@@ -60,10 +60,10 @@ test('the endpoint’s other models stay out of the menu until a search asks for
   setup([gateway([{ id: 'zeta/big', name: 'Zeta Big' }, ...catalogue(10)])])
   const { menu } = await open()
   expect(rows(menu).map((r) => r.textContent)).toEqual(['Small', 'Shared'])
-  expect(within(menu).queryByText('From the endpoint')).toBeNull()
+  expect(within(menu).queryByText('Listed by the provider')).toBeNull()
 
   fireEvent.change(await screen.findByLabelText('Search models'), { target: { value: 'zeta' } })
-  expect(rows(menu).map((r) => r.textContent)).toEqual(['Zeta BigFrom the endpoint'])
+  expect(rows(menu).map((r) => r.textContent)).toEqual(['Zeta BigListed by the provider'])
 })
 
 test('a search lists the ticked matches first, then the listed ones, and a model in both shows once', async () => {
@@ -78,7 +78,7 @@ test('a search lists the ticked matches first, then the listed ones, and a model
   const { menu } = await open()
   await waitFor(() => expect(screen.queryByLabelText('Search models')).not.toBeNull())
   fireEvent.change(screen.getByLabelText('Search models'), { target: { value: 'small' } })
-  expect(rows(menu).map((r) => r.textContent)).toEqual(['Small', 'Small extraFrom the endpoint · 32K context'])
+  expect(rows(menu).map((r) => r.textContent)).toEqual(['Small', 'Small extraListed by the provider · 32K token context'])
   expect(within(menu).getByRole('status').textContent).toBe('2 models found')
 })
 
@@ -114,7 +114,7 @@ test('a conversation on a listed model names it on the chip and checks it in the
     rows(menu)
       .filter((r) => r.getAttribute('aria-checked') === 'true')
       .map((r) => r.textContent),
-  ).toEqual(['Zeta BigFrom the endpoint'])
+  ).toEqual(['Zeta BigListed by the provider'])
 })
 
 test('a model in neither list still shows as unavailable', async () => {
@@ -186,7 +186,7 @@ test('opening the menu fetches the model list again and shows a model listed sin
   const menu = await screen.findByRole('menu')
   await waitFor(() => expect(loads()).toBe(2))
   fireEvent.change(await screen.findByLabelText('Search models'), { target: { value: 'fresh' } })
-  await waitFor(() => expect(rows(menu).map((r) => r.textContent)).toEqual(['Fresh ArrivalFrom the endpoint']))
+  await waitFor(() => expect(rows(menu).map((r) => r.textContent)).toEqual(['Fresh ArrivalListed by the provider']))
 })
 
 test('a refreshed list that no longer needs the search field keeps the focus inside the menu', async () => {

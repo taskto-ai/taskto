@@ -4365,7 +4365,7 @@
     "mentionUntitled": "Conversa sem título",
     "mentionGroup": {
       "person": "Pessoas",
-      "agent": "Passar esta conversa a um agente",
+      "agent": "Passar esta conversa a outro modelo",
       "document": "Documentos",
       "conversation": "Conversas"
     },
@@ -4500,7 +4500,7 @@
     },
     "effort": {
       "label": "Esforço",
-      "unset": "Esforço",
+      "unset": "Esforço: padrão",
       "low": "Esforço baixo",
       "medium": "Esforço médio",
       "high": "Esforço alto",
@@ -4508,7 +4508,7 @@
       "optionLow": "Baixo",
       "optionMedium": "Médio",
       "optionHigh": "Alto",
-      "note": "Quanto o modelo pensa. Uma mudança vale a partir da próxima mensagem."
+      "note": "Define o esforço de raciocínio do modelo. Mais esforço pode usar mais recursos. A mudança vale a partir da próxima mensagem."
     },
     "permissions": {
       "label": "Permissões",
@@ -4520,23 +4520,26 @@
       "label": "Reconectar {name}",
       "text": "{account} precisa que você entre de novo — esta conversa continua assim que você entrar.",
       "button": "Reconectar",
-      "settings": "Abrir Configurações → Contas de CLI"
+      "settings": "Abrir Configurações → Agentes de programação"
     },
     "model": {
       "label": "Modelo",
+      "switchHelp": "A conversa continua ao trocar de modelo. O histórico disponível para o novo modelo pode variar.",
+      "serviceHelp": "Serviço de IA: responde usando as ferramentas do Taskto.",
+      "codingHelp": "Agente de programação: trabalha com arquivos e comandos usando uma conta. As permissões dependem das suas configurações.",
       "unavailable": "{model} ({provider}, indisponível)",
       "cliOption": "{provider}: {model}",
-      "signInAgain": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Contas de CLI</link>.",
-      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Contas de CLI</link>.",
+      "signInAgain": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Agentes de programação</link>.",
+      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Agentes de programação</link>.",
       "search": "Buscar modelos",
       "searchPlaceholder": "Buscar modelos",
-      "context": "{size} de contexto",
-      "reasoning": "Raciocínio",
+      "context": "contexto de {size} tokens",
+      "reasoning": "Aceita raciocínio",
       "notSignedIn": "Sem login",
       "signInLink": "Entrar no {cli}",
       "reconnectLink": "Entrar no {cli} de novo",
       "noMatch": "Nenhum modelo corresponde à busca.",
-      "listedMark": "Do endpoint",
+      "listedMark": "Listado pelo provedor",
       "listedMore_one": "mais {count} resultado: refine a busca para vê-lo",
       "listedMore_many": "mais {count} resultados: refine a busca para vê-los",
       "listedMore_other": "mais {count} resultados: refine a busca para vê-los",
@@ -4584,8 +4587,9 @@
       "steerTitle": "Enviar agora: o agente considera no próximo passo"
     },
     "context": {
-      "label": "Contexto {percent} cheio",
-      "details": "{used} de {window} tokens em uso após o último turno ({percent}); {cached} vieram do cache."
+      "label": "Contexto usado: {percent}",
+      "explanation": "Tokens são partes de texto. O mecanismo decide o que acontece quando o contexto enche; você pode iniciar outra conversa.",
+      "details": "Após a última resposta: {used} de {window} tokens ({percent})."
     },
     "dictation": {
       "noSpeech": "Nenhuma fala foi ouvida.",
@@ -4629,7 +4633,7 @@
     "footer": {
       "copy": "Copiar a resposta",
       "retry": "Enviar de novo",
-      "tokens": "{input} entrada · {output} saída",
+      "tokens": "{input} tokens de entrada · {output} de saída",
       "cache": "Cache: {read} lidos, {write} gravados"
     },
     "fold": {

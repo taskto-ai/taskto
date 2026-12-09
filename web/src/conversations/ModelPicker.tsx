@@ -248,6 +248,7 @@ function ModelMenuItems({
         }
         return (
           <MenuGroup key={p.provider} label={p.name}>
+            <p className="ui-chat-model-help">{t(cliOfProvider(p.provider) ? 'conversations.model.codingHelp' : 'conversations.model.serviceHelp')}</p>
             {models.map((m) => row(m, false))}
             {listed.map((m) => row(m, true))}
             {hidden > 0 && (
@@ -263,6 +264,7 @@ function ModelMenuItems({
           </MenuGroup>
         )
       })}
+      <p className="ui-chat-model-help">{t('conversations.model.switchHelp')}</p>
       {searchable && (
         <p role="status" className={groups.length === 0 ? 'ui-chat-model-empty' : 'ui-visually-hidden'}>
           {groups.length === 0

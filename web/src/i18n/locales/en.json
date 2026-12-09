@@ -4331,7 +4331,7 @@
     "mentionUntitled": "Untitled conversation",
     "mentionGroup": {
       "person": "People",
-      "agent": "Hand this conversation to an agent",
+      "agent": "Hand this conversation to another model",
       "document": "Documents",
       "conversation": "Conversations"
     },
@@ -4462,7 +4462,7 @@
     },
     "effort": {
       "label": "Effort",
-      "unset": "Effort",
+      "unset": "Effort: default",
       "low": "Low effort",
       "medium": "Medium effort",
       "high": "High effort",
@@ -4470,7 +4470,7 @@
       "optionLow": "Low",
       "optionMedium": "Medium",
       "optionHigh": "High",
-      "note": "How hard the model thinks. A change applies from the next message."
+      "note": "Sets the model’s thinking effort. Higher effort can use more resources. Changes apply from the next message."
     },
     "permissions": {
       "label": "Permissions",
@@ -4482,23 +4482,26 @@
       "label": "Reconnect {name}",
       "text": "{account} needs you to sign in again — this conversation continues once you have.",
       "button": "Reconnect",
-      "settings": "Open Settings → CLI accounts"
+      "settings": "Open Settings → Coding agents"
     },
     "model": {
       "label": "Model",
+      "switchHelp": "Switching keeps this conversation. The history available to the new model can vary.",
+      "serviceHelp": "AI service: responds using Taskto’s tools.",
+      "codingHelp": "Coding agent: works with files and commands using an account. Permissions depend on your settings.",
       "unavailable": "{model} ({provider}, not available)",
       "cliOption": "{provider}: {model}",
-      "signInAgain": "{cli} needs you to sign in again: reconnect it here or in <link>Settings → CLI accounts</link>.",
-      "notConnected": "{cli} isn't connected: connect it in <link>Settings → CLI accounts</link>.",
+      "signInAgain": "{cli} needs you to sign in again: reconnect it here or in <link>Settings → Coding agents</link>.",
+      "notConnected": "{cli} isn't connected: connect it in <link>Settings → Coding agents</link>.",
       "search": "Search models",
       "searchPlaceholder": "Search models",
-      "context": "{size} context",
-      "reasoning": "Reasoning",
+      "context": "{size} token context",
+      "reasoning": "Supports reasoning",
       "notSignedIn": "Not signed in",
       "signInLink": "Sign in to {cli}",
       "reconnectLink": "Sign in to {cli} again",
       "noMatch": "No model matches your search.",
-      "listedMark": "From the endpoint",
+      "listedMark": "Listed by the provider",
       "listedMore_one": "{count} more match: narrow your search to see it",
       "listedMore_other": "{count} more matches: narrow your search to see them",
       "found_one": "{count} model found",
@@ -4544,8 +4547,9 @@
       "steerTitle": "Send now: the agent takes it in at its next step"
     },
     "context": {
-      "label": "Context {percent} full",
-      "details": "{used} of {window} tokens in use after the last turn ({percent}); {cached} of them came from the cache."
+      "label": "Context used: {percent}",
+      "explanation": "Tokens are pieces of text. The engine decides what happens as its context fills; you can start a new conversation.",
+      "details": "After the last turn: {used} of {window} tokens ({percent})."
     },
     "dictation": {
       "noSpeech": "No speech was heard.",
@@ -4589,7 +4593,7 @@
     "footer": {
       "copy": "Copy the reply",
       "retry": "Send again",
-      "tokens": "{input} in · {output} out",
+      "tokens": "{input} input tokens · {output} output tokens",
       "cache": "Cache: {read} read, {write} written"
     },
     "fold": {

@@ -95,6 +95,7 @@ export function EffortChip({
           {name(current)}
         </MenuButton>
         <MenuList>
+          <p className="ui-chat-model-help">{t('conversations.effort.note')}</p>
           {[null, ...EFFORTS].map((effort) => (
             <MenuItem key={effort ?? 'default'} checked={effort === current} onSelect={() => set(effort)}>
               {option(effort)}
