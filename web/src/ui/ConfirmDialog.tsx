@@ -11,6 +11,7 @@ export interface ConfirmDialogProps {
   confirmLabel: string
   tone?: 'danger' | 'primary'
   busy?: boolean
+  disabled?: boolean
   onConfirm: () => void
   onCancel: () => void
   cancelLabel?: string
@@ -23,6 +24,7 @@ export function ConfirmDialog({
   confirmLabel,
   tone = 'primary',
   busy = false,
+  disabled = false,
   onConfirm,
   onCancel,
   cancelLabel,
@@ -44,12 +46,13 @@ export function ConfirmDialog({
       title={title}
       size="sm"
       role="alertdialog"
+      describedByBody
       actions={
         <>
           <Button ref={cancelButton} variant="secondary" onClick={cancel} disabled={busy} data-autofocus>
             {cancelLabel ?? t('common.cancel')}
           </Button>
-          <Button ref={confirmButton} variant={tone} onClick={onConfirm} loading={busy}>
+          <Button ref={confirmButton} variant={tone} onClick={onConfirm} loading={busy} disabled={disabled}>
             {confirmLabel}
           </Button>
         </>

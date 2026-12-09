@@ -168,7 +168,7 @@ test('browses OneDrive and searches within a SharePoint library', async () => {
   expect(calls.some((c) => c.path.endsWith('/search?q=plan&scope=drive%3AYWJj'))).toBe(true)
 })
 
-test('Library groups destinations and restores a provider folder from its address', async () => {
+test('My Files keeps connected sources and restores a provider folder from its address', async () => {
   fakeFetch({
     [`GET ${base}/spaces`]: { body: { spaces: [{ id: 2, kind: 'shared', name: 'Team', access: 'read' }] } },
     [`GET ${base}/spaces/2/integrations`]: {
@@ -179,10 +179,8 @@ test('Library groups destinations and restores a provider folder from its addres
   })
   window.history.replaceState(null, '', '/w/1/files')
   const view = render(<RoutedFiles />)
-  expect(await screen.findByRole('heading', { name: 'Personal' })).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Team spaces' })).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Connected sources' })).toBeTruthy()
-  expect((await screen.findByRole('link', { name: 'Team' })).getAttribute('href')).toBe('/w/1/knowledge/2')
+  expect(await screen.findByRole('heading', { name: 'My files' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Team' })).toBeNull()
   fireEvent.click(await screen.findByRole('link', { name: 'Drive' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Projects' }))
   await screen.findByRole('button', { name: 'Plan' })
