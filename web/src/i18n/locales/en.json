@@ -4043,6 +4043,7 @@
       "notUtf8": "{name} couldn't be read as UTF-8 text. Save it as UTF-8 for a Markdown document, or choose a name without .md to keep it as a file.",
       "unreadable": "{name} couldn't be read. Check that the file is still where you chose it, then choose it again.",
       "exists": "{path} already exists.",
+      "pathTaken": "{path} can't be used: a folder has that name, or a file is in the way. Choose another name in Save as.",
       "changed": "{path} changed while it was being replaced. Try again.",
       "replace": "Replace the existing file",
       "submit": "Upload",

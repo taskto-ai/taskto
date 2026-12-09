@@ -4073,6 +4073,7 @@
       "notUtf8": "Não foi possível ler {name} como texto UTF-8. Salve-o em UTF-8 para criar um documento Markdown ou escolha um nome sem .md para mantê-lo como arquivo.",
       "unreadable": "Não foi possível ler {name}. Confira se o arquivo ainda está onde você o escolheu e escolha-o de novo.",
       "exists": "{path} já existe.",
+      "pathTaken": "Não dá para usar {path}: uma pasta tem esse nome, ou há um arquivo no caminho. Escolha outro nome em Salvar como.",
       "changed": "{path} mudou enquanto era substituído. Tente de novo.",
       "replace": "Substituir o arquivo existente",
       "submit": "Enviar",

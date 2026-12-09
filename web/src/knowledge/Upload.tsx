@@ -60,6 +60,7 @@ function UploadForm({
   const t = useT()
   const f = useFormat()
   const form = useId()
+  const hint = useId()
 
   const sending = useRef<AbortController | null>(null)
   const mounted = useMounted()
@@ -112,7 +113,14 @@ function UploadForm({
       if (signal.aborted) return onChanged()
       const taken = err instanceof ApiError && err.code === 'doc_exists'
       setExists(taken && !replace)
-      setError(taken && !replace ? t('knowledge.uploadForm.exists', { path: target }) : errorText(err))
+      const occupied = err instanceof ApiError && err.code === 'doc_path_taken'
+      setError(
+        taken && !replace
+          ? t('knowledge.uploadForm.exists', { path: target })
+          : occupied
+            ? t('knowledge.uploadForm.pathTaken', { path: target })
+            : errorText(err),
+      )
     } finally {
       if (!signal.aborted && mounted.current) setBusy(false)
     }
@@ -131,6 +139,7 @@ function UploadForm({
               variant="danger"
               loading={busy}
               disabled={busy || (choice && !choice.ready)}
+              aria-describedby={hint}
               onClick={() => send(true)}
             >
               {t('knowledge.uploadForm.replace')}
@@ -198,7 +207,7 @@ function UploadForm({
           </p>
         )}
         {error && <Notice tone="danger">{error}</Notice>}
-        {exists && <p>{t('knowledge.uploadForm.replaceHint')}</p>}
+        {exists && <p id={hint}>{t('knowledge.uploadForm.replaceHint')}</p>}
       </form>
     </Dialog>
   )
