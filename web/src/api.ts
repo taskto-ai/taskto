@@ -1048,6 +1048,7 @@ export type SlotStatus = {
 export type IntegrationStatus = { slots: SlotStatus[] }
 
 export type IntegrationApproval = {
+  admins_notified?: boolean
   id: number
   app_id: number
   app_name: string
@@ -1083,6 +1084,7 @@ export type DataSourceSlotStatus = {
 export type DataSourceStatus = { slots: DataSourceSlotStatus[] }
 
 export type DataSourceApproval = {
+  admins_notified?: boolean
   id: number
   app_id: number
   app_name: string

@@ -699,3 +699,16 @@ test('a creation whose shell went away while its read was in flight says nothing
   expect(screen.queryByText(createdToast)).toBeNull()
   expect(heard).not.toHaveBeenCalled()
 })
+
+test('the admin entry shows waiting approvals and clears after a decision', async () => {
+  let count = 2
+  fakeFetch({
+    ...quiet,
+    'GET /api/workspaces/1/approval-count': () => ({ body: { count } }),
+  })
+  render(<Holder first={asAdmin} />)
+  expect(await screen.findByRole('link', { name: 'Workspace admin, 2 requests waiting' })).toBeTruthy()
+  count = 0
+  act(() => window.dispatchEvent(new Event('taskto:approvals-changed')))
+  await waitFor(() => expect(screen.getByRole('link', { name: 'Workspace admin' })).toBeTruthy())
+})

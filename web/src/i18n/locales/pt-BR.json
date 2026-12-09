@@ -863,7 +863,7 @@
       "slotNamed": "Dados “{slot}”",
       "reads": "Lê {what} e pode mostrar {values}.",
       "unavailable": "Indisponível",
-      "waiting": "Um administrador verá este pedido em Configurações, em Aprovações de integrações, em Fontes de dados. A publicação espera a resposta dele.",
+      "waiting": "Um administrador pode analisar este pedido na administração do espaço de trabalho, em Aprovações de integrações e Fontes de dados. A publicação espera a resposta.",
       "openQueue": "Abrir as aprovações para decidir",
       "scope": {
         "viewer": "Somente os dados de cada pessoa: quem abre o app vê os seus, nunca os de outra pessoa.",
@@ -938,7 +938,7 @@
         "rejected": "Um administrador recusou isto. Você pode alterar o app e pedir de novo, ou pedir de novo como está.",
         "revoked": "Um administrador retirou esta aprovação. Peça de novo para recuperá-la."
       },
-      "waiting": "Um administrador verá este pedido em Configurações, em Aprovações de integrações. A publicação espera a resposta dele.",
+      "waiting": "Um administrador pode analisar este pedido na administração do espaço de trabalho, em Aprovações de integrações. A publicação espera a resposta.",
       "openQueue": "Abrir as aprovações para decidir",
       "request": "Pedir a um administrador que aprove",
       "requestAgain": "Pedir de novo",
@@ -1047,7 +1047,8 @@
           "replyEmail": "Por uma caixa de e-mail, a resposta é um e-mail em texto simples enviado do próprio endereço da caixa, só para o endereço de onde veio o e-mail do cliente, sem cópia nem cópia oculta e sem anexos. O assunto é “Re:” e o assunto do cliente, e ela fica encadeada sob a mensagem dele quando a mensagem tem um ID utilizável. Sai uma vez, quando a ação é executada. Se o servidor de e-mail nunca a confirmar, ela não é enviada de novo sozinha. Depois o servidor tenta guardar uma cópia na pasta Enviados da caixa; se isso falhar, a resposta foi enviada mesmo assim.",
           "replySent": "{reply} Depois escreve a hora do envio em {sent}."
         }
-      }
+      },
+      "adminsTold": "Os administradores foram avisados. Eles podem analisar o pedido na administração do espaço de trabalho."
     },
     "rendererFailed": "Não foi possível carregar esta tela: o código dela não chegou. Verifique sua conexão e tente de novo."
   },
@@ -3804,7 +3805,10 @@
     "workspaces": "Seus espaços de trabalho",
     "workspaceCreated": "“{name}” foi criado.",
     "openWorkspace": "Abrir",
-    "accountLabel": "Conta"
+    "accountLabel": "Conta",
+    "approvalCount_one": "Administração do espaço de trabalho, {count} pedido aguardando",
+    "approvalCount_many": "Administração do espaço de trabalho, {count} pedidos aguardando",
+    "approvalCount_other": "Administração do espaço de trabalho, {count} pedidos aguardando"
   },
   "common": {
     "cancel": "Cancelar",
@@ -5083,7 +5087,8 @@
       "integration_event": "Um pagamento de {integration} não foi aplicado e precisa de um administrador",
       "conversation_shared": "{owner} compartilhou uma conversa com você: {title}",
       "changed": "Algo mudou. Abra para ver o que você ainda pode ver.",
-      "conversation_mention": "{by} mencionou você em uma conversa: {title}"
+      "conversation_mention": "{by} mencionou você em uma conversa: {title}",
+      "approval_requested": "Um app aguarda aprovação"
     },
     "push": {
       "card_assigned": "Um cartão foi atribuído a você",
@@ -5102,7 +5107,8 @@
       "integration_event": "Um pagamento precisa de um administrador",
       "conversation_shared": "Uma conversa foi compartilhada com você",
       "changed": "Algo mudou",
-      "conversation_mention": "Você foi mencionado em uma conversa"
+      "conversation_mention": "Você foi mencionado em uma conversa",
+      "approval_requested": "Um app aguarda aprovação"
     },
     "settings": {
       "inbox": "As notificações sempre aparecem na sua caixa de entrada, mesmo que este navegador não consiga mostrar notificações push.",
@@ -5141,7 +5147,8 @@
         "app_schedule_failed": "Uma ação agendada de app precisa da sua atenção",
         "routine_finished": "Uma rotina foi concluída",
         "routine_failed": "Uma rotina falhou",
-        "conversation_mention": "Você foi mencionado em uma conversa"
+        "conversation_mention": "Você foi mencionado em uma conversa",
+        "approval_requested": "Um app aguarda aprovação"
       },
       "emailOff": "Não me enviar e-mail",
       "emailInstant": "Enviar e-mail logo depois",
