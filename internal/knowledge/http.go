@@ -70,7 +70,7 @@ func (s *Store) handleRecentDocuments(w http.ResponseWriter, r *http.Request, c 
 	if !ok {
 		return
 	}
-	docs, err := s.RecentDocuments(r.Context(), sp)
+	docs, err := s.RecentDocuments(WikiContext(r.Context(), sp), sp)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -125,7 +125,18 @@ func (s *Store) handleList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	page, err := s.List(r.Context(), sp, q.Get("prefix"), q.Get("after"), limit)
+	ctx := WikiContext(r.Context(), sp)
+	if q.Get("collection") == "personal" {
+		_, token := auth.TokenFrom(r.Context())
+		if token || sp.Kind != access.Private || sp.Role != access.RoleOwner {
+			fail(w, r, ErrNotFound)
+			return
+		}
+		ctx = WithHidden(r.Context(), func(name string) bool {
+			return name != AttachmentsFolder && !IsPersonalFile(sp, name)
+		})
+	}
+	page, err := s.List(ctx, sp, q.Get("prefix"), q.Get("after"), limit)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -301,7 +312,11 @@ func (s *Store) handleMove(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req, maxBody) {
 		return
 	}
-	res, err := s.Move(r.Context(), sp, r.PathValue("path"), req.To, req.BaseVersion, who, req.Message)
+	ctx := r.Context()
+	if _, token := auth.TokenFrom(ctx); token {
+		ctx = WikiContext(ctx, sp)
+	}
+	res, err := s.Move(ctx, sp, r.PathValue("path"), req.To, req.BaseVersion, who, req.Message)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -342,7 +357,11 @@ func (s *Store) handleHistory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h, err := s.History(r.Context(), sp, r.PathValue("path"), r.URL.Query().Get("before"), limit)
+	ctx := r.Context()
+	if r.PathValue("path") == "" {
+		ctx = WikiContext(ctx, sp)
+	}
+	h, err := s.History(ctx, sp, r.PathValue("path"), r.URL.Query().Get("before"), limit)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -437,6 +456,10 @@ func space(w http.ResponseWriter, r *http.Request) (access.Space, bool) {
 	if !ok {
 		slog.Error("knowledge: no space on the request: route mounted without RequireSpace", "method", r.Method, "path", r.URL.Path)
 		apierr.Internal(w)
+		return access.Space{}, false
+	}
+	if _, token := auth.TokenFrom(r.Context()); token && IsPersonalFile(sp, r.PathValue("path")) {
+		fail(w, r, ErrNotFound)
 		return access.Space{}, false
 	}
 	return sp, true

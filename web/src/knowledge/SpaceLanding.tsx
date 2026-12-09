@@ -31,7 +31,7 @@ export function SpaceLanding({
   return (
     <div className="kb-landing">
       <header className="kb-landing-head">
-        <Link href={routePath({ workspace, section: 'files' })}>{t('files.library')}</Link>
+        <Link href={routePath({ workspace, section: 'knowledge' })}>{t('files.library')}</Link>
         <Heading level={2} size="title" data-landing-title tabIndex={-1}>
           {name}
         </Heading>

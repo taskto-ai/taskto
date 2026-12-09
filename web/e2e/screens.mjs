@@ -240,7 +240,7 @@ export const SCREENS = [
     name: 'login',
     phase: 'signed-out',
     show: (s) => s.go('/'),
-    ready: (s) => [heading(s, 'Log in'), s.page.getByRole('button', { name: 'Log in', exact: true })],
+    ready: (s) => [heading(s, 'Sign in'), s.page.getByRole('button', { name: 'Sign in', exact: true })],
   },
   {
     name: 'empty-home',
@@ -258,7 +258,7 @@ export const SCREENS = [
     name: 'empty-knowledge',
     phase: 'empty',
     show: (s) => s.go(s.path('knowledge')),
-    ready: (s) => [heading(s, 'My files'), text(s, 'Nothing in My files yet.')],
+    ready: (s) => [heading(s, 'Library'), text(s, 'Nothing in Library yet.')],
   },
   {
     name: 'empty-boards',
@@ -322,13 +322,13 @@ export const SCREENS = [
   {
     name: 'library',
     phase: 'seeded',
-    show: (s) => s.go(s.path('files')),
-    ready: (s) => [heading(s, 'Library'), heading(s, 'Shared spaces')],
+    show: (s) => s.go(s.path('knowledge')),
+    ready: (s) => [heading(s, 'Library'), text(s, 'welcome.md', true)],
   },
   {
     name: 'my-files',
     phase: 'seeded',
-    show: (s) => s.go(s.path('files', 'mine')),
+    show: (s) => s.go(s.path('files')),
     ready: (s) => [heading(s, 'My files')],
   },
   {
@@ -341,7 +341,7 @@ export const SCREENS = [
     name: 'knowledge',
     phase: 'seeded',
     show: (s) => s.go(s.path('knowledge')),
-    ready: (s) => [heading(s, 'My files'), text(s, 'welcome.md', true)],
+    ready: (s) => [heading(s, 'Library'), text(s, 'welcome.md', true)],
   },
   {
     name: 'knowledge-document',
@@ -688,7 +688,7 @@ export const SCREENS = [
       if (await drawer.isVisible()) await drawer.click()
       await s.page.getByRole('button', { name: `Account: ${owner.name}` }).click()
     },
-    ready: (s) => [heading(s, 'Home'), s.page.getByRole('menuitem', { name: 'Log out' })],
+    ready: (s) => [heading(s, 'Home'), s.page.getByRole('menuitem', { name: 'Sign out' })],
   },
   {
     name: 'drawer',

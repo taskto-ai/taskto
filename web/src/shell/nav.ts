@@ -9,6 +9,8 @@ export const NAV: { section: NavSection; label: Key; icon: IconName }[] = [
   { section: 'conversations', label: 'shell.sections.conversations', icon: 'conversations' },
   { section: 'boards', label: 'shell.sections.boards', icon: 'boards' },
   { section: 'apps', label: 'shell.sections.apps', icon: 'apps' },
+  { section: 'knowledge', label: 'shell.sections.knowledge', icon: 'knowledge' },
+  { section: 'files', label: 'files.mine.title', icon: 'folder' },
 ]
 
 export const SECTION_LABEL: Record<Section, Key> = {
@@ -17,7 +19,7 @@ export const SECTION_LABEL: Record<Section, Key> = {
   knowledge: 'shell.sections.knowledge',
   boards: 'shell.sections.boards',
   apps: 'shell.sections.apps',
-  files: 'files.library',
+  files: 'files.mine.title',
   settings: 'shell.sections.settings',
   admin: 'shell.sections.admin',
   server: 'shell.sections.server',
@@ -26,7 +28,6 @@ export const SECTION_LABEL: Record<Section, Key> = {
 
 export const SECTION_ICON: Record<Section, IconName> = {
   ...Object.fromEntries(NAV.map((n) => [n.section, n.icon])),
-  files: 'folder',
   settings: 'settings',
   admin: 'shield',
   server: 'server',

@@ -396,10 +396,11 @@ test('a private app is published in one step, and the panel says who can use it 
   expect(within(section).getByText('Delete records (a deleted record can be restored).')).toBeTruthy()
   expect(within(section).queryByText('Change records.')).toBeNull()
 
+  fireEvent.change(within(section).getByLabelText('What changed? (optional)'), { target: { value: 'First version' } })
   fireEvent.click(within(section).getByRole('button', { name: 'Publish' }))
   await within(section).findByText('Published as version 1. It is live in My files.')
   const post = calls.find((c) => c.path === `${apps}/publish`)
-  expect(post?.body).toEqual({ version: 1, acknowledge: [] })
+  expect(post?.body).toEqual({ version: 1, acknowledge: [], note: 'First version' })
   await within(panel('preview')).findByText('Live · version 1')
   expect(within(panel('preview')).queryByText('Preview · sample data')).toBeNull()
   expect(within(panel('preview')).queryByRole('button', { name: 'Back to the live version' })).toBeNull()

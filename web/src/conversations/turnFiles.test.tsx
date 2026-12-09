@@ -76,7 +76,7 @@ test('one change is said in the singular', () => {
   expect(screen.getByText('1 change saved to your files')).toBeTruthy()
 })
 
-test('a file links to its document in My files or in the shared space, and My files is named', () => {
+test('a file links to its document in the private wiki or shared space', () => {
   line({
     changes: [
       { space: 1, path: 'notes/a.md', outcome: 'saved' },
@@ -86,7 +86,7 @@ test('a file links to its document in My files or in the shared space, and My fi
   expect(href('a.md')).toBe(docHref(1, 'notes/a.md'))
   expect(href('plan.md')).toBe(docHref(4, 'Q3/plan.md'))
   const [mine, shared] = rows()
-  expect(mine.textContent).toContain('My files · notes')
+  expect(mine.textContent).toContain('Library · notes')
   expect(shared.textContent).toContain('Plans · Q3')
 })
 
@@ -288,7 +288,7 @@ test('in the conversation, the line is under the turn’s answer, with the space
   )
   expect(screen.getByText('2 changes saved to your files')).toBeTruthy()
   await waitFor(() => expect(document.body.textContent).toContain('Plans'))
-  expect(document.body.textContent).toContain('My files · notes')
+  expect(document.body.textContent).toContain('Library · notes')
   expect(calls.filter((c) => c.path === '/api/workspaces/1/spaces')).toHaveLength(1)
   expect(href('plan.md')).toBe(docHref(4, 'plan.md'))
 })
@@ -313,7 +313,7 @@ test('in Portuguese the line and its reasons are translated, the plural too', as
     })
     expect(screen.getByText('1 alteração salva nos seus arquivos e 2 alterações não salvas')).toBeTruthy()
     const text = rows().map((r) => r.textContent)
-    expect(text[0]).toContain('Meus arquivos')
+    expect(text[0]).toContain('Biblioteca')
     expect(text[1]).toContain('Você só pode ler este espaço, então nada foi salvo.')
     expect(text[2]).toContain('Não foi possível salvar.')
   } finally {
