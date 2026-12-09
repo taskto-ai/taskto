@@ -144,7 +144,7 @@ test("OpenCode's reconnect banner points to Settings, since the generic login ro
   )
   const banner = screen.getByRole('region', { name: 'Reconnect OpenCode' })
   expect(within(banner).queryByRole('button')).toBeNull()
-  const link = within(banner).getByRole('link', { name: 'Open Settings → CLI accounts' })
+  const link = within(banner).getByRole('link', { name: 'Open Settings → Coding agents' })
   expect(link.getAttribute('href')).toBe('/w/1/settings/cli-accounts')
   expect(calls).toHaveLength(0)
   rerender(
@@ -196,7 +196,9 @@ test('a finished CLI turn says the CLI worked', () => {
     ],
     docs: { 'pi.live': {} },
   })
-  expect(t.messages[1].tools).toEqual([{ id: 'call-1', key: '2.0.0', name: 'cli_turn', cli: 'claude' }])
+  expect(t.messages[1].tools).toEqual([
+    { id: 'call-1', input: { cli: 'claude', model: 'default' }, key: '2.0.0', name: 'cli_turn', cli: 'claude' },
+  ])
 })
 
 test('a finished CLI turn keeps showing what the CLI did, from its result', () => {
@@ -221,7 +223,16 @@ test('a finished CLI turn keeps showing what the CLI did, from its result', () =
     ],
     docs: { 'pi.live': {} },
   })
-  expect(t.messages[1].tools).toEqual([{ id: 'call-1', key: '2.0.0', name: 'cli_turn', cli: 'claude', output: kept }])
+  expect(t.messages[1].tools).toEqual([
+    {
+      id: 'call-1',
+      input: { cli: 'claude', model: 'default' },
+      key: '2.0.0',
+      name: 'cli_turn',
+      cli: 'claude',
+      output: kept,
+    },
+  ])
 })
 
 test('a turn waiting for a new login shows the banner; Reconnect signs in right there and it goes', async () => {
@@ -277,7 +288,7 @@ test('a turn waiting for a new login shows the banner; Reconnect signs in right 
   act(() =>
     es.send(
       running(
-        'Looking at the tests\n⚠ Claude Code needs you to sign in again: reconnect it (Settings → CLI accounts).\n',
+        'Looking at the tests\n⚠ Claude Code needs you to sign in again: reconnect it (Settings → Coding agents).\n',
       ),
     ),
   )
@@ -344,7 +355,7 @@ test('each CLI is its own group; one not signed in is still offered, with a sign
     ]),
   )
   const hint = await screen.findByText(/Codex isn't connected: connect it in/)
-  expect(within(hint).getByRole('link', { name: 'Settings → CLI accounts' }).getAttribute('href')).toBe(
+  expect(within(hint).getByRole('link', { name: 'Settings → Coding agents' }).getAttribute('href')).toBe(
     '/w/1/settings/cli-accounts',
   )
   expect(screen.queryByRole('region', { name: /Reconnect/ })).toBeNull()
@@ -531,7 +542,15 @@ test("a CLI's request to take over the browser is shown as the built-in agent's"
     })
   const t = result({ transcript: '▸ mcp__taskto__browser_help', help })
   expect(t.messages[1].tools).toEqual([
-    { id: 'call-1', key: '2.0.0', name: 'cli_turn', cli: 'claude', output: '▸ mcp__taskto__browser_help', help },
+    {
+      id: 'call-1',
+      input: { cli: 'claude', model: 'default' },
+      key: '2.0.0',
+      name: 'cli_turn',
+      cli: 'claude',
+      output: '▸ mcp__taskto__browser_help',
+      help,
+    },
   ])
   expect(pendingHelp(t.messages)).toEqual(help)
 

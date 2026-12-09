@@ -105,6 +105,9 @@ func (x *Index) sync(ctx context.Context, sp access.Space, limit int) (string, e
 
 	var todo []knowledge.Change
 	for _, c := range diff.Changes {
+		if knowledge.IsPersonalFile(sp, c.Path) {
+			continue
+		}
 		if d, ok := have[c.Path]; (c.Version == "" && !ok) || (ok && d.version == c.Version && d.format == textFormat) {
 			continue
 		}

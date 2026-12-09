@@ -3,9 +3,8 @@ import { ApiError, api, apiBytesResponse, type Conversation, errorText, ws } fro
 import type { FileItem, FileList } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useMounted } from '../mounted'
-import { Link, routePath, useNavigate } from '../router'
+import { Link, parseDocumentItem, routePath, useNavigate } from '../router'
 import { sessionUser, steps } from '../session'
-import { useSpaces } from '../spaces'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Icon } from '../ui/Icon'
@@ -71,27 +70,33 @@ function sourceRoute(workspace: number, item?: string): { id: number; folders: F
   }
 }
 
-export function FilesPage({ workspace, item }: { workspace: number; item?: string }) {
+export function FilesPage({ workspace, item, role }: { workspace: number; item?: string; role?: string }) {
   const t = useT()
   const { sources, error } = useFileSources(workspace)
-  const { spaces } = useSpaces(workspace)
   const selected = sourceRoute(workspace, item)
   const source = selected && sources?.find((s) => s.id === selected.id)
-  const mine = item === 'mine' || item?.startsWith('folder:')
+  const title = t('files.mine.title')
   return (
     <Page>
       <PageHeader
-        title={t('files.library')}
-        path={item ? <Link href={routePath({ workspace, section: 'files' })}>{t('files.library')}</Link> : undefined}
+        title={source?.display_name ?? title}
+        path={selected ? <Link href={routePath({ workspace, section: 'files' })}>{title}</Link> : undefined}
       />
       {error && <Notice tone="warning">{t('files.sourcesError')}</Notice>}
-      {mine ? (
-        <MyFiles
-          key={workspace}
-          workspace={workspace}
-          initialFolder={item?.startsWith('folder:') ? item.slice(7) : ''}
-        />
-      ) : selected ? (
+      {!!sources?.length && (
+        <nav className="files-breadcrumbs" aria-label={t('files.connectedSources')}>
+          {sources.map((s) => (
+            <Link
+              key={s.id}
+              href={sourcePath(workspace, s.id) ?? ''}
+              aria-current={source?.id === s.id ? 'page' : undefined}
+            >
+              {s.display_name}
+            </Link>
+          ))}
+        </nav>
+      )}
+      {selected ? (
         source ? (
           <Browser
             key={`${workspace}:${source.id}:${JSON.stringify(selected.folders)}`}
@@ -104,56 +109,12 @@ export function FilesPage({ workspace, item }: { workspace: number; item?: strin
           sources && <EmptyState title={t('files.sourceUnavailable')} />
         )
       ) : (
-        <div className="library-groups">
-          <section>
-            <h2>{t('files.personal')}</h2>
-            <Rows>
-              <Row
-                title={t('files.mine.title')}
-                leading={<Icon name="folder" />}
-                href={routePath({ workspace, section: 'files', item: 'mine' })}
-              />
-            </Rows>
-          </section>
-          <section>
-            <h2>{t('files.teamSpaces')}</h2>
-            <p>{t('files.spacesHelp')}</p>
-            {spaces.data?.some((s) => s.kind === 'shared' && !s.archived_at && s.access !== 'none') ? (
-              <Rows>
-                {spaces.data
-                  .filter((s) => s.kind === 'shared' && !s.archived_at && s.access !== 'none')
-                  .map((s) => (
-                    <Row
-                      key={s.id}
-                      title={s.name}
-                      leading={<Icon name="knowledge" />}
-                      href={routePath({ workspace, section: 'knowledge', item: String(s.id) })}
-                    />
-                  ))}
-              </Rows>
-            ) : (
-              spaces.data && <p>{t('files.noTeamSpaces')}</p>
-            )}
-            {spaces.error && <Notice tone="danger">{spaces.error}</Notice>}
-          </section>
-          <section>
-            <h2>{t('files.connectedSources')}</h2>
-            {sources?.length ? (
-              <Rows>
-                {sources.map((s) => (
-                  <Row
-                    key={s.id}
-                    title={s.display_name}
-                    leading={<Icon name="folder" />}
-                    href={sourcePath(workspace, s.id)}
-                  />
-                ))}
-              </Rows>
-            ) : (
-              sources && <p>{t('files.noSources')}</p>
-            )}
-          </section>
-        </div>
+        <MyFiles
+          workspace={workspace}
+          admin={role === 'admin'}
+          initialFolder={item?.startsWith('folder:') ? item.slice(7) : undefined}
+          file={parseDocumentItem(item)?.path ? item : undefined}
+        />
       )}
     </Page>
   )

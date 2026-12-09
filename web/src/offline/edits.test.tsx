@@ -924,17 +924,18 @@ test('the screen: a deleted record leaves the list as pending, and a conflict sh
   expect(within(list).queryByRole('button', { name: /Try .* again now/ })).toBeNull()
   fireEvent.click(within(list).getByRole('button', { name: /Review/ }))
   const review = await within(list).findByRole('region', { name: /Review/ })
-  expect(within(review).getByText('When you started')).toBeTruthy()
+  expect(within(review).getByRole('rowheader', { name: 'Amount' })).toBeTruthy()
+  expect(within(review).getByText('Before your change')).toBeTruthy()
   expect(
     within(review)
       .getAllByRole('cell')
       .map((c) => c.dataset.label),
-  ).toEqual(expect.arrayContaining(['When you started', 'On the server now']))
-  expect(within(review).getByText('On the server now')).toBeTruthy()
+  ).toEqual(expect.arrayContaining(['Before your change', 'Saved now']))
+  expect(within(review).getByText('Saved now')).toBeTruthy()
   expect(within(review).getAllByText('(deleted)').length).toBeGreaterThan(0)
   expect(within(review).getByText('20')).toBeTruthy()
   expect(within(review).getByRole('button', { name: 'Delete it anyway' })).toBeTruthy()
-  fireEvent.click(within(review).getByRole('button', { name: 'Keep the server’s version' }))
+  fireEvent.click(within(review).getByRole('button', { name: 'Cancel my deletion' }))
   await waitFor(async () => expect(await store.listItems()).toEqual([]))
   expect(row.deleted).toBeUndefined()
   const copy = (await store.getDownload(scope)) as Download
@@ -972,6 +973,14 @@ test('the screen: what no longer fits is listed, can be discarded on purpose, an
     [`GET ${base}/offline`]: {
       body: offlineApp({
         release: 4,
+        messages: [
+          ...surface,
+          {
+            updateComponents: {
+              components: [{ component: 'TextField', label: 'Category', value: { path: '/draft/kind' } }],
+            },
+          },
+        ],
         definition: {
           ...definition,
           definition_version: 2,
@@ -994,10 +1003,48 @@ test('the screen: what no longer fits is listed, can be discarded on purpose, an
   fireEvent.click(within(list).getByRole('button', { name: /Review/ }))
   const review = await within(list).findByRole('region', { name: /Review/ })
   expect(await within(review).findByText(/no longer fits the app/i)).toBeTruthy()
-  await waitFor(() => expect(within(review).getByText(/kind must be one of the options/)).toBeTruthy())
+  await waitFor(() => expect(within(review).getByText(/Category must be one of the options/)).toBeTruthy())
   fireEvent.click(within(review).getByRole('button', { name: /Discard/ }))
   fireEvent.click(within(review).getByRole('button', { name: 'Yes, discard' }))
   await waitFor(async () => expect(await store.listItems()).toEqual([]))
+})
+
+test('a removed field keeps its downloaded label when the app is refreshed', async () => {
+  const messages = [
+    ...surface,
+    {
+      updateComponents: {
+        components: [{ component: 'TextField', label: 'Old category', value: { path: '/draft/kind' } }],
+      },
+    },
+  ]
+  const { store, runtime, transport } = await setup({ messages })
+  await transport.act(press('edit_expense', { id: 1, kind: 'food' }, 1))
+  fakeFetch({
+    [`POST ${base}/actions`]: {
+      status: 422,
+      body: { error: 'x', code: 'app_field_unknown', params: { field: 'kind' } },
+    },
+    [`GET ${base}/offline`]: {
+      body: offlineApp({
+        release: 4,
+        definition: {
+          ...definition,
+          definition_version: 2,
+          collection: { fields: definition.collection.fields.filter((f) => f.name !== 'kind') },
+        },
+      }),
+    },
+  })
+  runtime.engine.gate = true
+  await runtime.engine.run()
+  render(<Harness runtime={runtime} />)
+  const list = (await screen.findByText(/Expenses: change to Coffee/)).closest('li') as HTMLElement
+  fireEvent.click(within(list).getByRole('button', { name: /Review/ }))
+  const review = await within(list).findByRole('region', { name: /Review/ })
+  expect(await within(review).findByText(/the app no longer has this field/)).toBeTruthy()
+  expect(within(review).getAllByText('Old category').length).toBeGreaterThan(0)
+  expect((await store.listItems())[0].action.context.kind).toBe('food')
 })
 
 function Shell({ runtime }: { runtime: ReturnType<typeof runtimeOf> }) {
@@ -1245,7 +1292,7 @@ test('a conflict is shown with the record as the server has it when it is opened
   await within(review).findByText('25')
   expect(within(review).queryByText('20')).toBeNull()
   runtime.engine.gate = true
-  fireEvent.click(within(review).getByRole('button', { name: 'Apply my change on top' }))
+  fireEvent.click(within(review).getByRole('button', { name: 'Retry with my changes' }))
   await waitFor(async () => expect((await store.listItems())[0].record.revision).toBe(3))
   expect(item.version).toBeLessThan((await store.listItems())[0].version)
 })
@@ -1400,16 +1447,16 @@ test('edit and try again applies only the fields the person changed: one they le
   fireEvent.click(within(entry.closest('li') as HTMLElement).getByRole('button', { name: /Review/ }))
   const review = await screen.findByRole('region', { name: /Review/ })
   await within(review).findByText('20')
-  fireEvent.click(within(review).getByRole('button', { name: 'Edit and try again' }))
-  const form = await screen.findByRole('form', { name: 'Edit and try again' })
-  expect((within(form).getByLabelText('amount') as HTMLInputElement).value).toBe('9')
-  expect((within(form).getByLabelText('description') as HTMLInputElement).value).toBe('Coffee')
+  fireEvent.click(within(review).getByRole('button', { name: 'Edit before retrying' }))
+  const form = await screen.findByRole('form', { name: 'Edit before retrying' })
+  expect((within(form).getByLabelText('Amount') as HTMLInputElement).value).toBe('9')
+  expect((within(form).getByLabelText('Description') as HTMLInputElement).value).toBe('Coffee')
   fireEvent.change(within(form).getByLabelText('kind'), { target: { value: 'food' } })
   row.data.description = 'Tea'
   row.rev = 3
   fireEvent.click(within(form).getByRole('button', { name: 'Save and try again' }))
   await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/changed|again/i))
-  await waitFor(() => expect((screen.getByLabelText('description') as HTMLInputElement).value).toBe('Tea'))
+  await waitFor(() => expect((screen.getByLabelText('Description') as HTMLInputElement).value).toBe('Tea'))
   expect((screen.getByLabelText('kind') as HTMLSelectElement).value).toBe('food')
   fireEvent.click(screen.getByRole('button', { name: 'Save and try again' }))
   await waitFor(async () => expect((await store.listItems())[0].state).toBe('queued'))
