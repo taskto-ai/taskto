@@ -50,7 +50,7 @@ func runPasswordReset(ctx context.Context, args []string, getenv func(string) st
 	}
 	defer database.Close()
 	svc := auth.New(database, auth.Options{})
-	defer svc.Shutdown(context.Background())
+	defer func() { _ = svc.Shutdown(context.Background()) }()
 	token, expires, err := svc.HostReset(ctx, fs.Arg(0))
 	if err != nil {
 		return err

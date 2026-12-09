@@ -2,13 +2,13 @@ package auth
 
 import (
 	"context"
-	"strings"
-
 	"fmt"
 	"net/http"
-	"taskto.ai/taskto/internal/audit"
+	"strings"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/audit"
 )
 
 const newPassword = "fake-new-password"

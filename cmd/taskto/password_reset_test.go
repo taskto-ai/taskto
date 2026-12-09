@@ -42,7 +42,11 @@ func TestPasswordResetCommand(t *testing.T) {
 		t.Fatal("missing reset link")
 	}
 	addr, stop = startRun(t, cfg)
-	defer stop()
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Error(err)
+		}
+	})
 	for _, want := range []int{http.StatusOK, http.StatusNotFound} {
 		body, _ := json.Marshal(map[string]string{"token": token, "password": "fake-new-password"})
 		resp, err := http.Post("http://"+addr+"/api/password-reset", "application/json", bytes.NewReader(body))
