@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type DataSourceApproval, type DataSourceApprovalList, errorText, ws } from '../api'
 import { ApprovalBadge } from '../apps/AppIntegrations'
-import { DataSourceSummary } from '../apps/DataSourceSummary'
+import { DataSourceSummary, kindName } from '../apps/DataSourceSummary'
 import { type Key, useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -85,7 +85,7 @@ export function DataSourceApprovals({ workspace }: { workspace: number }) {
                 title={a.app_name}
                 onOpen={() => setReviewing(a)}
                 detail={t('settings.approvals.detail', {
-                  slot: a.slot,
+                  kind: kindName(t, a.kind),
                   space: a.space_kind === 'private' ? t('knowledge.spaces.private') : a.space_name,
                   who: a.requested_by?.name ?? t('settings.approvals.unknownPerson'),
                   when: f.dateTime(a.requested_at),
@@ -143,6 +143,7 @@ function ReviewDialog({
     setError(null)
     try {
       await api(`${ws(workspace)}/data-source-approvals/${a.id}/${verb}`, { method: 'POST', body: {} })
+      window.dispatchEvent(new Event('taskto:approvals-changed'))
       onDecided(message)
     } catch (e) {
       if (e instanceof ApiError && STALE.includes(e.code ?? '')) onStale(errorText(e))
@@ -151,6 +152,16 @@ function ReviewDialog({
         setBusy(false)
       }
     }
+  }
+
+  const reject = async () => {
+    const yes = await confirm({
+      title: t('settings.approvals.rejectQuestion', { app: a.app_name }),
+      body: t('settings.approvals.rejectBody'),
+      confirmLabel: t('settings.approvals.reject'),
+      tone: 'danger',
+    })
+    if (yes) await decide('reject', t('settings.approvals.rejected', { app: a.app_name }))
   }
 
   const revoke = async () => {
@@ -172,7 +183,7 @@ function ReviewDialog({
         size="lg"
         title={t('settings.approvals.dialogTitle', { app: a.app_name })}
         description={t('settings.approvals.dataSources.dialogDetail', {
-          slot: a.slot,
+          kind: kindName(t, a.kind),
           space,
           who: a.requested_by?.name ?? t('settings.approvals.unknownPerson'),
           when: f.dateTime(a.requested_at),
@@ -183,11 +194,7 @@ function ReviewDialog({
               {t('common.close')}
             </Button>
             {a.status === 'requested' && (
-              <Button
-                variant="danger"
-                disabled={busy}
-                onClick={() => decide('reject', t('settings.approvals.rejected', { app: a.app_name }))}
-              >
+              <Button variant="danger" disabled={busy} onClick={reject}>
                 {t('settings.approvals.reject')}
               </Button>
             )}
@@ -213,7 +220,11 @@ function ReviewDialog({
             <ApprovalBadge status={a.status} />
           </div>
           <DataSourceSummary contract={a.contract} />
-          <p className="approvals-note">{t('settings.approvals.dataSources.hash', { hash: a.contract_hash })}</p>
+          <p className="approvals-note">{t('settings.approvals.contractScope')}</p>
+          <details>
+            <summary>{t('settings.approvals.exactDetails')}</summary>
+            <pre>{JSON.stringify(a.contract, null, 2)}</pre>
+          </details>
           {a.decided_by && a.decided_at && (
             <p className="approvals-note">
               {t('settings.approvals.decidedBy', { who: a.decided_by.name, when: f.dateTime(a.decided_at) })}

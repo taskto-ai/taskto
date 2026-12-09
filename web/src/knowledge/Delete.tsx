@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { api, type Doc, errorText, type RemovedVersions } from '../api'
+import { api, DisplayError, type Doc, errorText, type RemovedVersions } from '../api'
+import type { FolderDeletionPreview } from '../api.gen'
 import { useT } from '../i18n'
+import { useLoad } from '../load'
 import { steps } from '../session'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
@@ -8,6 +10,83 @@ import { Notice } from '../ui/Notice'
 import { type Change, type Commit, encodePath, useMounted } from './docs'
 import { Problem } from './Problem'
 import { ConfirmRemoveHistory, RemovedNotice } from './RemoveHistory'
+
+export function ConfirmFolderDelete({
+  base,
+  path,
+  onDeleted,
+  onCancel,
+}: {
+  base: string
+  path: string
+  onDeleted: () => void
+  onCancel: () => void
+}) {
+  const t = useT()
+  const url = `${base}/folder-deletion/${encodePath(path)}`
+  const preview = useLoad(() => api<FolderDeletionPreview>(url), [url])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const remove = async () => {
+    if (!preview.data || preview.loading || preview.error || error) return
+    setBusy(true)
+    try {
+      await api<Change>(url, { method: 'POST', body: { version: preview.data.version } })
+      onDeleted()
+    } catch (err) {
+      setError(err)
+      setBusy(false)
+    }
+  }
+  return (
+    <ConfirmDialog
+      open
+      title={t('knowledge.folderDelete.title')}
+      confirmLabel={t('knowledge.folderDelete.submit')}
+      tone="danger"
+      busy={busy}
+      disabled={!preview.data || !!preview.loading || !!preview.error || !!error}
+      onConfirm={remove}
+      onCancel={onCancel}
+    >
+      <div className="kb-dialog-text">
+        {preview.data && !preview.loading && !preview.error && (
+          <>
+            <p>{t('knowledge.folderDelete.question', { path, count: preview.data.count })}</p>
+            <p>{t('knowledge.folderDelete.history')}</p>
+            {preview.data.unversioned > 0 && (
+              <p>{t('knowledge.folderDelete.unversioned', { count: preview.data.unversioned })}</p>
+            )}
+            <p>{t('knowledge.folderDelete.effects')}</p>
+          </>
+        )}
+        {preview.loading && <p>{t('knowledge.folderDelete.loading')}</p>}
+        {preview.error && (
+          <Notice
+            tone="danger"
+            action={
+              <Button size="sm" onClick={preview.reload}>
+                {t('knowledge.reload')}
+              </Button>
+            }
+          >
+            {preview.error}
+          </Notice>
+        )}
+        {error !== null && (
+          <Problem
+            error={error}
+            reloadable
+            onReload={() => {
+              setError(null)
+              preview.reload()
+            }}
+          />
+        )}
+      </div>
+    </ConfirmDialog>
+  )
+}
 
 export function ConfirmDelete({
   url,
@@ -28,9 +107,10 @@ export function ConfirmDelete({
   const remove = async () => {
     setBusy(true)
     setError(null)
+    const s = steps()
     try {
       const change = await api<Change>(url, { method: 'DELETE', body: { base_version: doc.version } })
-      onDeleted(change)
+      if (s.ok()) onDeleted(change)
     } catch (err) {
       setError(err)
       setBusy(false)
@@ -75,6 +155,7 @@ export function Deleted({
   admin,
   onRestored,
   onChanged,
+  onGone,
   onRemoved,
 }: {
   base: string
@@ -85,6 +166,7 @@ export function Deleted({
   admin: boolean
   onRestored: (path: string) => void
   onChanged: () => void
+  onGone: () => void
   onRemoved: () => void
 }) {
   const [busy, setBusy] = useState(false)
@@ -107,20 +189,25 @@ export function Deleted({
           ),
         )
         if (first && deletionCommit && res.commits[0]?.commit !== deletionCommit) {
-          throw new Error(t('knowledge.deleted.changed', { path }))
+          throw new DisplayError(t('knowledge.deleted.changed', { path }))
         }
         if (first && res.commits[0] && res.commits[0].change !== 'delete') {
+          onGone()
           onChanged()
           if (mounted.current) onRestored(path)
           return
         }
         before = res.commits.find((c) => c.change !== 'delete' && c.versioned !== false)
-        if (!before && !res.next) throw new Error(t('knowledge.deleted.noEarlier', { path }))
+        if (!before && !res.next) throw new DisplayError(t('knowledge.deleted.noEarlier', { path }))
         page = res.next ?? ''
       }
       s.check(
-        await api<Change>(`${base}/restore/${encodePath(path)}`, { method: 'POST', body: { commit: before.commit } }),
+        await api<Change>(`${base}/restore/${encodePath(path)}`, {
+          method: 'POST',
+          body: deletionCommit ? { commit: before.commit, deleted_at: deletionCommit } : { commit: before.commit },
+        }),
       )
+      onGone()
       onChanged()
       if (mounted.current) onRestored(path)
     } catch (err) {

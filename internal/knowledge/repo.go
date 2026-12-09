@@ -251,7 +251,7 @@ func findEntry(entries []object.TreeEntry, name string) *object.TreeEntry {
 	return nil
 }
 
-func (r *repo) readDoc(c *object.Commit, name string) (Doc, error) {
+func (r *repo) readDoc(c *object.Commit, name string, metadataOnly bool) (Doc, error) {
 	e, err := r.entryAt(c, name)
 	if err != nil {
 		return Doc{}, err
@@ -260,7 +260,7 @@ func (r *repo) readDoc(c *object.Commit, name string) (Doc, error) {
 		return Doc{}, fmt.Errorf("%w: %s is a folder", ErrNotFound, name)
 	}
 	entry, p, err := r.describe(name, e.Hash)
-	if err != nil || p != nil {
+	if err != nil || p != nil || metadataOnly {
 		return Doc{Entry: entry}, err
 	}
 	content, err := r.blobBytes(e.Hash)
@@ -305,7 +305,7 @@ type edit struct {
 	checked int
 }
 
-func (r *repo) moveEdits(cur *object.TreeEntry, from, to string) ([]edit, error) {
+func (r *repo) moveEdits(sp access.Space, cur *object.TreeEntry, from, to string) ([]edit, error) {
 	if cur.Mode != filemode.Dir {
 		return []edit{{name: from}, {name: to, hash: cur.Hash}}, nil
 	}
@@ -313,6 +313,12 @@ func (r *repo) moveEdits(cur *object.TreeEntry, from, to string) ([]edit, error)
 	destDepth := strings.Count(to, "/") + 1
 	err := r.walk(cur.Hash, from, func(name string, e object.TreeEntry) error {
 		dest := to + strings.TrimPrefix(name, from)
+		if r.isHidden(name) || r.isHidden(dest) {
+			return fmt.Errorf("%w: %s", ErrNotFound, from)
+		}
+		if IsPersonalFile(sp, name) != IsPersonalFile(sp, dest) {
+			return fmt.Errorf("%w: a folder cannot be moved across file collections", ErrInvalid)
+		}
 		if err := checkPath(dest); err != nil {
 			return err
 		}
@@ -856,6 +862,34 @@ func (r *repo) history(ctx context.Context, name, before string, limit int) (His
 		c, cur = parent, prev
 	}
 	return h, nil
+}
+
+func (r *repo) lastChange(head *object.Commit, name string) (*object.Commit, error) {
+	c := head
+	if c == nil {
+		return nil, nil
+	}
+	cur, err := r.blobAt(c, name)
+	if err != nil {
+		return nil, err
+	}
+	for c != nil {
+		parent, err := r.parent(c)
+		if err != nil {
+			return nil, err
+		}
+		var prev plumbing.Hash
+		if parent != nil {
+			if prev, err = r.blobAt(parent, name); err != nil {
+				return nil, err
+			}
+		}
+		if cur != prev {
+			return c, nil
+		}
+		c, cur = parent, prev
+	}
+	return nil, nil
 }
 
 func (r *repo) parent(c *object.Commit) (*object.Commit, error) {

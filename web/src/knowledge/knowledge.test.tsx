@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { BoardsPage } from '../boards/BoardsPage'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { resolveDocLink } from './docs'
@@ -229,7 +230,9 @@ test("a stale save whose document can't be reloaded offers no overwrite of an un
   fireEvent.click(await within(doc).findByRole('button', { name: 'Edit' }))
   fireEvent.change(within(doc).getByLabelText('Text'), { target: { value: 'Mine.' } })
   fireEvent.click(within(doc).getByRole('button', { name: 'Save' }))
-  expect((await within(doc).findByRole('alert')).textContent).toContain("couldn't be reloaded: disk on fire")
+  expect((await within(doc).findByRole('alert')).textContent).toContain(
+    "couldn't be reloaded: Something unexpected happened (error 500)",
+  )
   expect(within(doc).queryByRole('button', { name: /Overwrite|Save mine again/ })).toBeNull()
 })
 
@@ -325,7 +328,7 @@ test('deletes a document, then restores it from its history', async () => {
   fireEvent.click(restore)
   const back = await screen.findByRole('article', { name: 'notes/plan.md' })
   await waitFor(() => expect(document.activeElement).toBe(within(back).getByRole('heading', { level: 2 })))
-  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2' })
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2', deleted_at: 'c3' })
   expect(screen.queryByText(/Deleted notes\/plan\.md/)).toBeNull()
   endSession()
 })
@@ -686,6 +689,8 @@ test('a conflict the server names says what happened; another says what may have
 })
 
 test('an unversioned file plays, says it is not versioned, and its history and deletion say so too', async () => {
+  beginSession(1)
+  rememberLogin(1, 'test-login')
   const talk = { path: 'talks/intro.mp4', version: V2, size: 80_000_000, versioned: false }
   const calls = kb('write', {
     [`GET ${S}/docs`]: { body: { docs: [plan, talk] } },
@@ -720,8 +725,10 @@ test('an unversioned file plays, says it is not versioned, and its history and d
   expect(item.textContent).toContain('80 MB · not versioned')
   fireEvent.click(item)
   const doc = await screen.findByRole('article', { name: 'talks/intro.mp4' })
-  const video = await within(doc).findByLabelText('talks/intro.mp4', { selector: 'video' })
-  expect(video.getAttribute('src')).toBe(`${S}/docs/talks/intro.mp4?raw=true`)
+  const video = await within(doc).findByLabelText('Preview of intro.mp4', { selector: 'video' })
+  expect(video.getAttribute('src')).toBe(
+    `${S}/docs/talks/intro.mp4?raw=true&version=${V2}&preview_user=1&preview_session=test-login`,
+  )
   expect(within(doc).getByText('Not versioned: only its current version is kept.')).toBeTruthy()
 
   fireEvent.click(within(doc).getByRole('button', { name: 'History' }))
@@ -1740,16 +1747,32 @@ test('team pins appear above recent documents and writers can unpin the open doc
 
 const treeMark = (path: string, folder = false) => ({ path, folder, created_at: '2026-12-07T10:00:00.000Z' })
 
-test('a reader of a shared space can mark a file private from the list, and a folder too', async () => {
+test('Library in a private space explains how to hide files and folders from agents', async () => {
+  kb('write', {
+    'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space('write'), kind: 'private' }] } },
+  })
+  render(<KnowledgePage workspace={1} />)
+  expect(
+    await screen.findByText(
+      'Agents can use files you can access. To hide a file or folder from agents, choose Hide from agents in its menu. Hidden items have a lock.',
+    ),
+  ).toBeTruthy()
+})
+
+test('a reader of a shared space can hide a file or folder from agents', async () => {
   const calls = kb('read', { [`POST ${S}/agent-private`]: { status: 201, body: treeMark('notes', true) } })
   render(<KnowledgePage workspace={1} />)
-  expect(await screen.findByText('Agents can use these files. Private ones are hidden from them.')).toBeTruthy()
+  expect(
+    await screen.findByText(
+      'Agents can use files you can access. To hide a file or folder from every member’s agents, choose Hide from agents in its menu. People who can read this space can still open it. Hidden items have a lock.',
+    ),
+  ).toBeTruthy()
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide from agents' }))
   await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ path: 'notes', folder: true }))
   fireEvent.click(screen.getByRole('button', { name: /^notes/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for plan.md' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide from agents' }))
   await waitFor(() =>
     expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
       { path: 'notes', folder: true },
@@ -1758,7 +1781,7 @@ test('a reader of a shared space can mark a file private from the list, and a fo
   )
 })
 
-test('the list locks a marked folder and what is under it, and Not private clears the folder mark', async () => {
+test('the list marks a hidden folder and its contents, and Show to agents again clears the folder mark', async () => {
   const calls = kb('write', {
     [`GET ${S}/agent-private`]: { body: { paths: [treeMark('notes', true)] } },
     [`DELETE ${S}/agent-private/notes`]: { status: 204 },
@@ -1766,10 +1789,10 @@ test('the list locks a marked folder and what is under it, and Not private clear
   render(<KnowledgePage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: /^notes/ }))
   const list = screen.getByRole('list', { name: 'Documents' })
-  expect(within(list).getAllByRole('img', { name: 'Private: hidden from agents' })).toHaveLength(1)
-  expect(within(list).getAllByRole('img', { name: 'Private through its folder: hidden from agents' })).toHaveLength(1)
+  expect(within(list).getAllByRole('img', { name: 'Hidden from agents' })).toHaveLength(1)
+  expect(within(list).getAllByRole('img', { name: 'Hidden from agents through its folder' })).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: 'Actions for notes' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Not private' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Show to agents again' }))
   await waitFor(() =>
     expect(calls.some((c) => c.method === 'DELETE' && c.path === `${S}/agent-private/notes`)).toBe(true),
   )
@@ -1784,6 +1807,6 @@ test('a refused mark in a shared space shows the translated error', async () => 
   })
   render(<KnowledgePage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide from agents' }))
   expect(await screen.findByText('A space can hide at most 500 files and folders from agents.')).toBeTruthy()
 })

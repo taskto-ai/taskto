@@ -140,7 +140,8 @@ test('the fake ends an aborted request as a fetch does', async () => {
   await expect(fetch('/x', { signal: stop.signal })).rejects.toMatchObject({ name: 'AbortError' })
 })
 
-test('a delete that finishes in another space leaves that space alone', async () => {
+test('a delete that finishes in another space leaves that space alone, and its reminder waits in its own', async () => {
+  beginSession(12)
   const held = gate<{ body: unknown }>()
   const calls = fakeFetch({
     'GET /api/workspaces/1/spaces': { body: { spaces: [space(3, 'Team'), space(4, 'Other')] } },
@@ -166,6 +167,10 @@ test('a delete that finishes in another space leaves that space alone', async ()
   expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull()
   expect(screen.getByRole('article', { name: 'notes/plan.md' })).toBeTruthy()
   expect(made(calls, 'POST')).toBe(false)
+
+  fireEvent.change(await screen.findByLabelText('Space'), { target: { value: '3' } })
+  await screen.findByText(/Deleted notes\/plan\.md/)
+  expect(screen.getByRole('button', { name: 'Restore' })).toBeTruthy()
 })
 
 test('a delete that finishes beside another open document of its space keeps that one open', async () => {
@@ -296,7 +301,9 @@ test('the space picker, a search result and a form that opens its document each 
   fireEvent.click(within(doc).getByRole('button', { name: 'Keep editing' }))
   expect(screen.getByRole('article', { name: 'notes/plan.md' })).toBeTruthy()
 
-  fireEvent.change(screen.getByLabelText('Search the knowledge base'), { target: { value: 'other' } })
+  fireEvent.change(screen.getByLabelText('Search documents, cards, records and conversations'), {
+    target: { value: 'other' },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
   fireEvent.click(await screen.findByRole('button', { name: /Other note/ }))
   expect(asked()).toBeTruthy()
@@ -645,7 +652,7 @@ test('an older page that fails some other way has no Reload to offer', async () 
   fireEvent.click(await within(doc).findByRole('button', { name: 'History' }))
   fireEvent.click(await within(doc).findByRole('button', { name: 'Older' }))
   const alert = await within(doc).findByRole('alert')
-  expect(alert.textContent).toContain('disk on fire')
+  expect(alert.textContent).toContain('Something unexpected happened (error 500)')
   expect(within(alert).queryByRole('button', { name: 'Reload' })).toBeNull()
 })
 
@@ -688,7 +695,7 @@ test('restoring a deleted document finds the version however far back it is', as
   })
   fireEvent.click(restore)
   await screen.findByRole('article', { name: 'notes/plan.md' })
-  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c1' })
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c1', deleted_at: 'c30' })
 })
 
 test('restoring a deleted document says so when no version of it is left, and sends nothing', async () => {
@@ -737,7 +744,7 @@ test('a restore whose history is still being searched is sent all the same when 
 
   held.release({ body: { commits: [commit('c30', 'delete'), commit('c2', 'update', { version: V1 })] } })
   await waitFor(() => expect(made(calls, 'POST')).toBe(true))
-  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2' })
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2', deleted_at: 'c30' })
   await delivered(calls, 'POST', `${S}/restore/notes/plan.md`)
   expect(screen.getByRole('article', { name: 'notes/other.md' })).toBeTruthy()
   expect(reads(calls, LIST)).toBe(3)
@@ -940,7 +947,7 @@ test('a restore refused after access is removed never opens the document', async
   cleanup()
   render(<KnowledgePage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
-  await screen.findByText(/Forbidden/)
+  await screen.findByText(/Something unexpected happened \(error 403\)/)
   expect(made(calls, 'POST')).toBe(false)
   expect(screen.queryByRole('article', { name: 'notes/plan.md' })).toBeNull()
 })
@@ -957,5 +964,42 @@ test('a reminder from another workspace is never shown', async () => {
   view.unmount()
   render(<KnowledgePage workspace={2} />)
   await screen.findByText('You have no spaces in this workspace.')
+  expect(screen.queryByText(/Deleted notes\/plan\.md/)).toBeNull()
+})
+
+test('a workspace admin who leaves and returns can still remove the history of a deleted document', async () => {
+  beginSession(12)
+  kb({ [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } } })
+  render(<KnowledgePage workspace={1} admin />)
+  await confirmDelete(await open())
+  await screen.findByRole('button', { name: 'Remove its history…' })
+  cleanup()
+  render(<KnowledgePage workspace={1} admin />)
+  expect(await screen.findByRole('button', { name: 'Remove its history…' })).toBeTruthy()
+  cleanup()
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByRole('button', { name: 'Restore' })
+  expect(screen.queryByRole('button', { name: 'Remove its history…' })).toBeNull()
+})
+
+test('a restore that finishes after the page is gone does not leave its reminder behind', async () => {
+  beginSession(12)
+  const held = gate<{ body: unknown }>()
+  const calls = kb({
+    [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } },
+    [`GET ${S}/history/notes/plan.md`]: {
+      body: { commits: [commit('c3', 'delete'), commit('c2', 'update', { version: V1 })] },
+    },
+    [`POST ${S}/restore/notes/plan.md`]: () => held.answer,
+  })
+  const view = render(<KnowledgePage workspace={1} />)
+  await confirmDelete(await open())
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+  await waitFor(() => expect(made(calls, 'POST')).toBe(true))
+  view.unmount()
+  held.release({ body: { commit: 'c4' } })
+  await delivered(calls, 'POST', `${S}/restore/notes/plan.md`)
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByRole('list', { name: 'Documents' })
   expect(screen.queryByText(/Deleted notes\/plan\.md/)).toBeNull()
 })
