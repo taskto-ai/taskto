@@ -1,8 +1,4 @@
 @layer screens {
-  .ui-chat-context-details {
-    position: relative;
-  }
-
   .ui-chat-context-popover {
     position: fixed;
     z-index: var(--z-overlay);

@@ -4788,8 +4788,7 @@
     "footer": {
       "copy": "Copy the reply",
       "retry": "Send again",
-      "tokens": "{input} input tokens · {output} output tokens",
-      "cache": "Cache: {read} read, {write} written"
+      "tokens": "{input} input tokens · {output} output tokens"
     },
     "fold": {
       "commands_one": "Ran {count} command",

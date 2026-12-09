@@ -156,7 +156,15 @@ export function MenuButton({
 
 const ITEM = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'
 
-export function MenuList({ children, label }: { children: ReactNode; label?: string }) {
+export function MenuList({
+  children,
+  label,
+  describedBy,
+}: {
+  children: ReactNode
+  label?: string
+  describedBy?: string
+}) {
   const menu = useMenu('MenuList')
   const { open, start, list, button, closeMenu, align } = menu
   const typed = useRef({ text: '', at: 0 })
@@ -289,6 +297,7 @@ export function MenuList({ children, label }: { children: ReactNode; label?: str
       role="menu"
       aria-labelledby={label ? undefined : menu.buttonId}
       aria-label={label}
+      aria-describedby={describedBy}
       popover="manual"
       tabIndex={-1}
       onKeyDown={keyDown}

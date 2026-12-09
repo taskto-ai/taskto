@@ -114,7 +114,11 @@ test('the menu marks the current effort and picking it again sends nothing', asy
   expect(value(button)).toBe('Medium effort')
   fireEvent.click(button)
   const menu = await screen.findByRole('menu')
-  expect(within(menu).getByRole('menuitemradio', { name: 'Medium' }).getAttribute('aria-checked')).toBe('true')
+  const current = within(menu).getByRole('menuitemradio', {
+    name: 'Medium',
+    description: /Sets the model’s thinking effort/,
+  })
+  expect(current.getAttribute('aria-checked')).toBe('true')
   expect(within(menu).getByRole('menuitemradio', { name: 'Default' }).getAttribute('aria-checked')).toBe('false')
   fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Medium' }))
   await act(async () => {})

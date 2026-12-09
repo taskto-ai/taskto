@@ -105,7 +105,6 @@ export function ContextMeter({
   }
   return (
     <details
-      className="ui-chat-context-details"
       onToggle={(e) => setOpen(e.currentTarget.open)}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {

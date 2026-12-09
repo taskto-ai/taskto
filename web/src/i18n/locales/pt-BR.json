@@ -4785,7 +4785,7 @@
     "context": {
       "label": "Contexto usado: {percent}",
       "explanation": "Tokens são partes de texto. O mecanismo decide o que acontece quando o contexto enche; você pode iniciar outra conversa.",
-      "details": "Após a última resposta: {used} de {window} tokens ({percent})."
+      "details": "Após o último turno: {used} de {window} tokens ({percent})."
     },
     "dictation": {
       "noSpeech": "Nenhuma fala foi ouvida.",
@@ -4829,8 +4829,7 @@
     "footer": {
       "copy": "Copiar a resposta",
       "retry": "Enviar de novo",
-      "tokens": "{input} tokens de entrada · {output} de saída",
-      "cache": "Cache: {read} lidos, {write} gravados"
+      "tokens": "{input} tokens de entrada · {output} de saída"
     },
     "fold": {
       "commands_many": "Executou {count} comandos",

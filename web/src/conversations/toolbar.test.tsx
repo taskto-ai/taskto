@@ -85,7 +85,15 @@ const value = (chip: HTMLElement) => chip.querySelector('.ui-menu-button-value')
 test('a model shows its context window and whether it reasons, in the language of the page', async () => {
   setup([few], { provider: 'script', model_id: 'plain' })
   fireEvent.click(await modelChip())
-  const menu = await screen.findByRole('menu')
+  const menu = await screen.findByRole('menu', {
+    description: 'Switching keeps this conversation. The history available to the new model can vary.',
+  })
+  expect(
+    within(menu).getByRole('menuitemradio', {
+      name: 'Plain',
+      description: 'AI service: responds using Taskto’s tools.',
+    }),
+  ).toBeTruthy()
   const meta = (name: string) =>
     within(menu)
       .getByRole('menuitemradio', { name: new RegExp(name) })

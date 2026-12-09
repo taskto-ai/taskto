@@ -130,7 +130,7 @@ test('with no finished turn there is no meter', async () => {
   expect(noMeter()).toBeNull()
 })
 
-test('a half full context shows half the ring, the figures and what came from the cache', async () => {
+test('a half full context shows half the ring and the token figures', async () => {
   const { streams } = setup({ provider: 'script', model_id: 'big' }, [turn(40_000, 50_000, 10_000)])
   await opened(streams)
   const gauge = await meter()
