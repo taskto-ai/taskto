@@ -140,7 +140,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     'Your data',
     'Notifications',
     'Model providers',
-    'CLI accounts',
+    'Coding agents',
     'Connections',
     'Skills',
     'Search',
@@ -176,7 +176,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['Audit log', '/w/1/admin/audit'],
     ['Workspace export', '/w/1/admin/export'],
     ['Model providers', '/w/1/admin/providers'],
-    ['CLI accounts', '/w/1/admin/cli-accounts'],
+    ['Coding agents', '/w/1/admin/cli-accounts'],
     ['Skills', '/w/1/admin/skills'],
     ['Search', '/w/1/admin/search'],
     ['Dictation', '/w/1/admin/dictation'],
@@ -782,12 +782,10 @@ test('admins choose the embeddings model, and are told what a change does to con
     'GET /api/workspaces/1/members': { body: { members: people } },
   })
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="search" />)
-  await screen.findByText('No embeddings model: search is full text only.')
-  const form = screen.getByRole('form', { name: 'Embeddings model' })
-  expect(
-    within(form).getByText(/stops semantic search in every space until a member of each space consents/),
-  ).toBeTruthy()
-  expect(within(form).getByText('https://llm.example.com/v1/embeddings')).toBeTruthy()
+  await screen.findByText('Search by meaning is off. Results match words only.')
+  const form = screen.getByRole('form', { name: 'Search by meaning' })
+  expect(within(form).getByText(/stops search by meaning in every space/)).toBeTruthy()
+  expect(within(form).getByText('https://llm.example.com/v1')).toBeTruthy()
 
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'chat-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
@@ -795,7 +793,7 @@ test('admins choose the embeddings model, and are told what a change does to con
 
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'embed-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
-  await screen.findByText(/3 waiting to be embedded/)
+  await screen.findByText(/3 waiting for search by meaning/)
   expect(sent(calls, 'PUT', '/api/workspaces/1/search/settings').at(-1)).toEqual({
     embeddings: { account: 4, model: 'embed-model' },
   })
@@ -817,11 +815,11 @@ test('after a save, the embeddings form shows what the server has, not what it h
     'GET /api/workspaces/1/members': { body: { members: people } },
   })
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="search" />)
-  const form = await screen.findByRole('form', { name: 'Embeddings model' })
+  const form = await screen.findByRole('form', { name: 'Search by meaning' })
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'my-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
   await waitFor(() => {
-    const field = within(screen.getByRole('form', { name: 'Embeddings model' })).getByLabelText(
+    const field = within(screen.getByRole('form', { name: 'Search by meaning' })).getByLabelText(
       'Model',
     ) as HTMLInputElement
     expect(field.value).toBe('their-model')
@@ -861,9 +859,9 @@ test('consent shows the exact endpoint, names it back, and a changed endpoint mu
   })
   render(<SettingsPage me={me} workspace={admin} tab="search" />)
 
-  const mine = await screen.findByRole('region', { name: 'Private' })
+  const mine = await screen.findByRole('region', { name: 'My files' })
   await within(mine).findByText(/Off\./)
-  for (const value of ['Team gateway', 'ws1-gateway', 'embed-model', 'https://llm.example.com/v1']) {
+  for (const value of ['Team gateway', 'embed-model', 'https://llm.example.com/v1']) {
     expect(within(mine).getAllByText(value, { exact: false }).length).toBeGreaterThan(0)
   }
 
@@ -873,15 +871,15 @@ test('consent shows the exact endpoint, names it back, and a changed endpoint mu
   expect(within(shared).getByText("Only this space's editors can change this.")).toBeTruthy()
 
   current = { ...endpoint, base_url: 'https://elsewhere.example.com/v1' }
-  fireEvent.click(within(mine).getByRole('button', { name: 'Consent…' }))
-  const ask = within(mine).getByRole('group', { name: 'Consent for Private' })
+  fireEvent.click(within(mine).getByRole('button', { name: 'Turn on search by meaning…' }))
+  const ask = within(mine).getByRole('group', { name: 'Turn on search by meaning for My files' })
   expect(ask.textContent).toMatch(/to https:\/\/llm\.example\.com\/v1 for the model embed-model/)
   fireEvent.click(within(ask).getByRole('button', { name: 'Yes, send them there' }))
   expect((await within(mine).findByRole('alert')).textContent).toMatch(/has changed: review it/)
   expect(sent(calls, 'PUT', '/api/workspaces/1/spaces/2/search/embedding')).toEqual([{ enabled: true, endpoint }])
   await within(mine).findByText('https://elsewhere.example.com/v1')
 
-  fireEvent.click(within(mine).getByRole('button', { name: 'Consent…' }))
+  fireEvent.click(within(mine).getByRole('button', { name: 'Turn on search by meaning…' }))
   fireEvent.click(within(mine).getByRole('button', { name: 'Yes, send them there' }))
   await within(mine).findByText(/On\./)
   expect(sent(calls, 'PUT', '/api/workspaces/1/spaces/2/search/embedding').at(-1)).toEqual({
@@ -889,7 +887,9 @@ test('consent shows the exact endpoint, names it back, and a changed endpoint mu
     endpoint: current,
   })
 
-  fireEvent.click(within(mine).getByRole('button', { name: 'Withdraw consent' }))
+  fireEvent.click(within(mine).getByRole('button', { name: 'Turn off search by meaning' }))
+  const dialog = await screen.findByRole('alertdialog')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off search by meaning' }))
   await within(mine).findByText(/Off\./)
   expect(sent(calls, 'PUT', '/api/workspaces/1/spaces/2/search/embedding').at(-1)).toEqual({ enabled: false })
 })
@@ -921,9 +921,9 @@ test('consent given for an earlier endpoint says that sending stopped', async ()
     },
   })
   render(<SettingsPage me={me} workspace={member} tab="search" />)
-  const mine = await screen.findByRole('region', { name: 'Private' })
-  expect((await within(mine).findByText(/Paused\./)).parentElement?.textContent).toMatch(/nothing is sent until/)
-  expect(screen.queryByRole('form', { name: 'Embeddings model' })).toBeNull()
+  const mine = await screen.findByRole('region', { name: 'My files' })
+  expect((await within(mine).findByText(/Paused\./)).parentElement?.textContent).toMatch(/nothing is sent until/i)
+  expect(screen.queryByRole('form', { name: 'Search by meaning' })).toBeNull()
 })
 
 async function createToken(name: string, expires?: string) {
@@ -1314,3 +1314,25 @@ for (const ending of ['the person leaves the tab', 'the session ends'] as const)
     expect(assign).not.toHaveBeenCalled()
   })
 }
+
+test('changing or turning off search by meaning asks before deleting stored data', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/search/settings': {
+      body: { embeddings: { account: 4, provider: 'ws1-gateway', model: 'embed-model' }, documents: 3, pending: 0 },
+    },
+    'GET /api/workspaces/1/providers': { body: { providers: [account({})] } },
+    'PUT /api/workspaces/1/search/settings': { body: {} },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="search" />)
+  const form = await screen.findByRole('form', { name: 'Search by meaning' })
+  fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'another-model' } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
+  let dialog = await screen.findByRole('alertdialog', { name: 'Change the search service?' })
+  expect(within(dialog).getByText(/deleted across the workspace/)).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(sent(calls, 'PUT', '/api/workspaces/1/search/settings')).toEqual([])
+  fireEvent.click(within(form).getByRole('button', { name: 'Turn off search by meaning' }))
+  dialog = await screen.findByRole('alertdialog', { name: 'Turn off search by meaning?' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off search by meaning' }))
+  await waitFor(() => expect(sent(calls, 'PUT', '/api/workspaces/1/search/settings')).toEqual([{ embeddings: null }]))
+})

@@ -55,6 +55,7 @@ export type AppAgentConsent = {
 }
 
 export type AppDataSourceApproval = {
+  admins_notified?: boolean
   id: number
   app_id: number
   app_name: string
@@ -133,6 +134,7 @@ export type AppGalleryList = {
 }
 
 export type AppIntegrationApproval = {
+  admins_notified?: boolean
   id: number
   app_id: number
   app_name: string
@@ -213,6 +215,10 @@ export type AppTemplate = {
   captures: string[]
   roles?: AppsTemplateRoles
   widgets: string[]
+}
+
+export type ApprovalCount = {
+  count: number
 }
 
 export type AppsAction = {
@@ -881,6 +887,10 @@ export type ConversationOrigin = {
   routine_id?: number
 }
 
+export type ConversationShareAvailability = {
+  private_attachments: boolean
+}
+
 export type ConversationsCallUsage = {
   input_tokens: number
   cache_read_tokens: number
@@ -906,6 +916,11 @@ export type CopyRequest = {
   source_space: number
   source_path: string
   destination_path: string
+}
+
+export type DeletedDocumentList = {
+  documents: KnowledgeDeletedDocument[] | null
+  next?: string
 }
 
 export type DeletionReply = {
@@ -1198,6 +1213,19 @@ export type InviteCreated = {
   expires_at: string
   token: string
   email_sent?: boolean
+}
+
+export type KnowledgeDeletedDocument = {
+  path: string
+  commit: string
+  deleted_at: string
+  author: KnowledgePerson
+  restorable: boolean
+}
+
+export type KnowledgePerson = {
+  name: string
+  email: string
 }
 
 export type KnowledgeRecentDocument = {

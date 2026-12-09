@@ -119,7 +119,7 @@ describe("the workspace's shared CLI accounts", () => {
         },
       },
     })
-  const panel = () => screen.findByRole('region', { name: "This workspace's shared CLI accounts" })
+  const panel = () => screen.findByRole('region', { name: "This workspace's shared coding agent accounts" })
 
   test('a member reads the accounts, without add, test, the more menu or the modes', async () => {
     const calls = routes()
@@ -141,7 +141,7 @@ describe("the workspace's shared CLI accounts", () => {
     expect(within(region).getByRole('button', { name: 'Test Codex · Company key' })).toBeTruthy()
     expect(within(region).getByRole('button', { name: 'More actions for Codex · Company key' })).toBeTruthy()
     expect(await within(region).findByLabelText('Accounts for Bea')).toBeTruthy()
-    expect(screen.queryByRole('region', { name: 'Your CLI accounts' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Your coding agent accounts' })).toBeNull()
   })
 
   test('an admin in their own Settings reads the shared accounts without managing them', async () => {
@@ -151,7 +151,7 @@ describe("the workspace's shared CLI accounts", () => {
     await within(region).findByText('Codex · Company key')
     expect(within(region).queryByRole('button')).toBeNull()
     expect(calls.filter((c) => c.path.endsWith('/modes'))).toEqual([])
-    expect(screen.getByRole('region', { name: 'Your CLI accounts' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Your coding agent accounts' })).toBeTruthy()
   })
 })
 
