@@ -990,6 +990,63 @@ export type DeskSummary = {
   updated_at: string
 }
 
+export type DictationAPIReply = {
+  base_url: string
+  model: string
+  api_key: string
+}
+
+export type DictationAddonReply = {
+  id: string
+  name: string
+  vendor: string
+  kind: string
+  licence_name: string
+  licence_url: string
+  notice: string
+  attribution: DictationCredit
+  installed: boolean
+}
+
+export type DictationCredit = {
+  name: string
+  by: string
+  url: string
+  licence: string
+  licence_url: string
+  note?: string
+}
+
+export type DictationLocalReply = {
+  model: string
+  size_bytes: number
+  state: string
+  progress?: number
+  error?: string
+  error_code?: string
+  error_params?: Record<string, string | number>
+}
+
+export type DictationSettingsReply = {
+  engine: string
+  language: string
+  api: DictationAPIReply
+  accepted_notice: string
+  updated_at?: string
+}
+
+export type DictationStatus = {
+  engine: string
+  reason?: string
+  reason_code?: string
+  reason_params?: Record<string, string | number>
+  settings: DictationSettingsReply
+  local: DictationLocalReply | null
+  addons: DictationAddonReply[]
+  credits: DictationCredit[]
+  max_seconds: number
+}
+
 export type Doc = {
   path: string
   version: string

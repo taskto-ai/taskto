@@ -34,72 +34,72 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service, c *access.Checker)
 	mux.Handle("POST /api/workspaces/{workspace}/dictation/transcriptions", member(s.handleTranscribe(c)))
 }
 
-type apiReply struct {
+type APIReply struct {
 	BaseURL string `json:"base_url"`
 	Model   string `json:"model"`
 	APIKey  string `json:"api_key"`
 }
 
-type settingsReply struct {
+type SettingsReply struct {
 	Engine         string   `json:"engine"`
 	Language       string   `json:"language"`
-	API            apiReply `json:"api"`
+	API            APIReply `json:"api"`
 	AcceptedNotice string   `json:"accepted_notice"`
 	UpdatedAt      string   `json:"updated_at,omitempty"`
 }
 
-type localReply struct {
+type LocalReply struct {
 	Model     string `json:"model"`
 	SizeBytes int64  `json:"size_bytes"`
 	LocalState
 }
 
-type addonReply struct {
+type AddonReply struct {
 	Addon
 	Installed bool `json:"installed"`
 }
 
-type statusReply struct {
+type StatusReply struct {
 	Engine       string        `json:"engine"`
 	Reason       string        `json:"reason,omitempty"`
 	ReasonCode   apierr.Code   `json:"reason_code,omitempty"`
 	ReasonParams apierr.Params `json:"reason_params,omitempty"`
-	Settings     settingsReply `json:"settings"`
-	Local        *localReply   `json:"local"`
-	Addons       []addonReply  `json:"addons"`
-	Credits      []Credit      `json:"credits"`
+	Settings     SettingsReply `json:"settings"`
+	Local        *LocalReply   `json:"local"`
+	Addons       []AddonReply  `json:"addons" apitypes:"nonnull"`
+	Credits      []Credit      `json:"credits" apitypes:"nonnull"`
 	MaxSeconds   int           `json:"max_seconds"`
 }
 
-func (s *Service) status(ctx context.Context, workspaceID int64) (statusReply, error) {
+func (s *Service) status(ctx context.Context, workspaceID int64) (StatusReply, error) {
 	st, err := s.load(ctx, workspaceID)
 	if err != nil {
-		return statusReply{}, err
+		return StatusReply{}, err
 	}
 	return s.statusWith(workspaceID, st, s.selected())
 }
 
-func (s *Service) statusWith(workspaceID int64, st settings, local Local) (statusReply, error) {
+func (s *Service) statusWith(workspaceID int64, st settings, local Local) (StatusReply, error) {
 	keyState := "not set"
 	if st.sealed != nil {
 		keyState = "set"
 	}
-	reply := statusReply{
-		Settings: settingsReply{
+	reply := StatusReply{
+		Settings: SettingsReply{
 			Engine: st.engine, Language: st.language,
-			API:            apiReply{BaseURL: st.baseURL, Model: st.model, APIKey: keyState},
+			API:            APIReply{BaseURL: st.baseURL, Model: st.model, APIKey: keyState},
 			AcceptedNotice: st.notice, UpdatedAt: st.updatedAt,
 		},
 		Credits:    []Credit{},
-		Addons:     []addonReply{},
+		Addons:     []AddonReply{},
 		MaxSeconds: int(MaxDuration / time.Second),
 	}
 	for _, a := range Addons {
 		_, installed := s.addons[a.ID]
-		reply.Addons = append(reply.Addons, addonReply{Addon: a, Installed: installed})
+		reply.Addons = append(reply.Addons, AddonReply{Addon: a, Installed: installed})
 	}
 	if local != nil {
-		reply.Local = &localReply{Model: local.Model(), LocalState: local.State()}
+		reply.Local = &LocalReply{Model: local.Model(), LocalState: local.State()}
 		if z, ok := local.(sized); ok {
 			reply.Local.SizeBytes = z.Size()
 		}
@@ -110,7 +110,7 @@ func (s *Service) statusWith(workspaceID int64, st settings, local Local) (statu
 		return reply, nil
 	}
 	if err != nil {
-		return statusReply{}, err
+		return StatusReply{}, err
 	}
 	reply.Engine = name
 	if a, ok := s.addons[name]; ok {
@@ -290,8 +290,14 @@ func (s *Service) apply(ctx context.Context, st *settings, req updateRequest) (*
 		switch e := *req.Engine; e {
 		case EngineAPI:
 		case EngineLocal:
-			if s.selected() == nil && st.engine != EngineLocal {
-				return nil, false, badRequest(apierr.CodeDictationLocalOff, "engine: the server's local speech model is off (dictation_local)")
+			if st.engine != EngineLocal {
+				local := s.selected()
+				if local == nil {
+					return nil, false, badRequest(apierr.CodeDictationLocalOff, "engine: the server's local speech model is off (dictation_local)")
+				}
+				if ls := local.State(); ls.State == LocalUnavailable {
+					return nil, false, badRequest(cmp.Or(ls.ErrorCode, apierr.CodeDictationLocalNoBuild), "engine: "+ls.Error, ls.ErrorParams)
+				}
 			}
 		default:
 			if _, ok := s.addons[e]; !ok {

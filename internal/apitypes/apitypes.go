@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/desk"
+	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/doccomments"
 	"taskto.ai/taskto/internal/docpins"
 	"taskto.ai/taskto/internal/gallery"
@@ -52,6 +53,7 @@ func Roots() []Root {
 	return []Root{
 		root[access.AppRolePreview]("AppRolePreview"),
 		root[speech.Status]("SpeechStatus"),
+		root[dictation.StatusReply]("DictationStatus"),
 		root[serversettings.List]("ServerSettings"),
 		root[serversettings.Impact]("ServerSettingsImpact"),
 		root[serversettings.Preview]("ServerSettingsProxyPreview"),

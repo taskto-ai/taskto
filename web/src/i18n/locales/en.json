@@ -2820,7 +2820,7 @@
       "limitedBadge": "At its limit"
     },
     "dictation": {
-      "intro": "The microphone in the chat box turns speech into text that you can edit before sending. Add a file called {file} to a space, with one term per list item, to spell names and product words your way.",
+      "intro": "The microphone in the chat box turns speech into text that you can edit before sending. Add a file called {file} at the top level of a space, not inside a folder, with one term per list item, to spell names and product words your way.",
       "uses": "Dictation uses {engine}.",
       "off": "Dictation is off.",
       "engines": {
@@ -2847,6 +2847,7 @@
       "engine": "Engine",
       "localOption": "The local model, on this server (default)",
       "localOffOption": "The local model (off on this server)",
+      "localUnavailableOption": "The local model (not available on this server)",
       "apiOption": "The hosted API",
       "notice": "{name} notice",
       "licence": "Licence: <link>{name}</link>",

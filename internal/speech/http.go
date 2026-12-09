@@ -1,6 +1,7 @@
 package speech
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -72,8 +73,11 @@ func (s *Service) status(ctx context.Context, workspaceID int64) (Status, error)
 	}
 	local := s.selected()
 	reply.LocalEnabled = local != nil
-	if lv, ok := local.(*LocalEngine); ok {
+	lv, isLocal := local.(*LocalEngine)
+	if isLocal {
 		reply.LocalSizeBytes = lv.total
+		ls := lv.State()
+		reply.Local = &ls
 	}
 	name, _, err := s.engineWith(workspaceID, st, local)
 	if u, ok := unavailable(err); ok {
@@ -81,9 +85,9 @@ func (s *Service) status(ctx context.Context, workspaceID int64) (Status, error)
 		return reply, nil
 	}
 	reply.Engine = name
-	if lv, ok := local.(*LocalEngine); ok && name == EngineLocal {
-		ls := lv.State()
-		reply.Local, reply.Credits = &ls, lv.Credits()
+	if isLocal && name == EngineLocal {
+		ls := *reply.Local
+		reply.Credits = lv.Credits()
 		if ls.State != LocalReady {
 			u := LocalReason(ls)
 			reply.Reason, reply.ReasonCode, reply.ReasonParams = u.Reason, u.Code, u.Params
@@ -224,8 +228,16 @@ func (s *Service) apply(ctx context.Context, st *settings, req updateRequest) (*
 		switch e := *req.Engine; e {
 		case EngineAPI, EngineOff:
 		case EngineLocal:
-			if s.selected() == nil && st.engine != EngineLocal {
-				return nil, badRequest(apierr.CodeSpeechLocalOff, "engine: the server's local voice is off (speech_local)")
+			if st.engine != EngineLocal {
+				local := s.selected()
+				if local == nil {
+					return nil, badRequest(apierr.CodeSpeechLocalOff, "engine: the server's local voice is off (speech_local)")
+				}
+				if lv, ok := local.(*LocalEngine); ok {
+					if ls := lv.State(); ls.State == LocalUnavailable {
+						return nil, badRequest(cmp.Or(ls.ErrorCode, apierr.CodeSpeechLocalNoBuild), "engine: "+ls.Error, ls.ErrorParams)
+					}
+				}
 			}
 		default:
 			return nil, badRequest(apierr.CodeBadRequest, "engine must be local, api or off")

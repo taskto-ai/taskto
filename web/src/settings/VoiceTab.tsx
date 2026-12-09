@@ -9,6 +9,8 @@ import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
 import { Alert, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
+const SIZED_STATES = ['not_downloaded', 'downloading', 'failed']
+
 export function VoiceTab({ workspace }: { workspace: number }) {
   const t = useT()
   const status = useLoad(() => api<SpeechStatus>(speechPath(workspace)), [workspace])
@@ -26,6 +28,10 @@ function VoiceForm({ workspace, initial }: { workspace: number; initial: SpeechS
   const [status, setStatus] = useState(initial)
   const f = useFormat()
   const s = status.settings
+  const localUnavailable = status.local?.state === 'unavailable'
+  const localReason = status.local
+    ? codeText(status.local.error_code, status.local.error_params, status.local.error ?? '')
+    : ''
   const [engine, setEngine] = useState(s.engine)
   const [baseURL, setBaseURL] = useState(s.api.base_url)
   const [model, setModel] = useState(s.api.model)
@@ -49,10 +55,12 @@ function VoiceForm({ workspace, initial }: { workspace: number; initial: SpeechS
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const part: Record<string, string> = {}
-    if (baseURL.trim() !== s.api.base_url) part.base_url = baseURL.trim()
-    if (model.trim() !== s.api.model) part.model = model.trim()
-    if (voice.trim() !== s.api.voice) part.voice = voice.trim()
-    if (key.trim()) part.api_key = key.trim()
+    if (engine === 'api') {
+      if (baseURL.trim() !== s.api.base_url) part.base_url = baseURL.trim()
+      if (model.trim() !== s.api.model) part.model = model.trim()
+      if (voice.trim() !== s.api.voice) part.voice = voice.trim()
+      if (key.trim()) part.api_key = key.trim()
+    }
     const change = {
       ...(engine !== s.engine ? { engine } : {}),
       ...(Object.keys(part).length ? { api: part } : {}),
@@ -70,20 +78,27 @@ function VoiceForm({ workspace, initial }: { workspace: number; initial: SpeechS
               : codeText(status.reason_code, status.reason_params, status.reason)}
           </p>
         )}
-        {status.engine === 'local' && status.local?.state === 'not_downloaded' && status.local_size_bytes > 0 && (
-          <p className="settings-muted">
-            {t('settings.voice.downloadSize', { size: f.bytes(status.local_size_bytes) })}
-          </p>
-        )}
+        {status.engine === 'local' &&
+          status.local &&
+          SIZED_STATES.includes(status.local.state) &&
+          status.local_size_bytes > 0 && (
+            <p className="settings-muted">
+              {t('settings.voice.downloadSize', { size: f.bytes(status.local_size_bytes) })}
+            </p>
+          )}
       </Panel>
       <Section title={t('settings.voice.settings')}>
         <Panel padded>
           <form className="settings-form" onSubmit={submit} aria-label={t('settings.voice.settings')}>
-            <Field label={t('settings.voice.engine')}>
+            <Field label={t('settings.voice.engine')} hint={localUnavailable ? localReason : undefined}>
               <Select value={engine} onChange={(e) => setEngine(e.target.value)}>
                 <option value="off">{t('settings.voice.offOption')}</option>
-                <option value="local" disabled={!status.local_enabled}>
-                  {t(status.local_enabled ? 'settings.voice.localOption' : 'settings.voice.localOffOption')}
+                <option value="local" disabled={!status.local_enabled || localUnavailable}>
+                  {t(
+                    status.local_enabled && !localUnavailable
+                      ? 'settings.voice.localOption'
+                      : 'settings.voice.localOffOption',
+                  )}
                 </option>
                 <option value="api">{t('settings.voice.apiOption')}</option>
               </Select>

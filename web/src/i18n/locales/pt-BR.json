@@ -1683,7 +1683,7 @@
     "dictation_notice_required": "Confirme o aviso do complemento antes.",
     "dictation_engine_unavailable": "O mecanismo de ditado deste espaço de trabalho não está disponível neste servidor.",
     "dictation_addon_missing": "O complemento {name} ({vendor}) não está mais instalado neste servidor.",
-    "dictation_local_off": "O modelo local de fala está desligado neste servidor. Um administrador pode escolher outro mecanismo em Administração do espaço de trabalho → Ditado.",
+    "dictation_local_off": "O modelo local de fala está desligado neste servidor. Um administrador pode escolher outro mecanismo em Admin do espaço de trabalho → Ditado.",
     "dictation_local_not_downloaded": "O modelo de fala local ainda não foi baixado: ele é baixado no primeiro uso.",
     "dictation_local_downloading": "O modelo de fala local está sendo baixado ({percent}%).",
     "dictation_local_no_build": "O modelo de fala local {model} não tem versão para {platform}.",
@@ -1697,7 +1697,7 @@
     "speech_name_invalid": "O modelo e a voz precisam ter de 1 a {max} caracteres imprimíveis.",
     "speech_key_required": "Informe a chave de API de novo para enviá-la a outro host.",
     "speech_off": "As respostas faladas estão desligadas neste espaço de trabalho.",
-    "speech_local_off": "A voz local está desligada neste servidor. Um administrador pode escolher outro mecanismo em Administração do espaço de trabalho → Voz.",
+    "speech_local_off": "A voz local está desligada neste servidor. Um administrador pode escolher outro mecanismo em Admin do espaço de trabalho → Voz.",
     "speech_reply_not_found": "Não há texto dessa resposta para ler em voz alta.",
     "speech_reply_too_long": "Essa resposta é longa demais para ler em voz alta.",
     "speech_reply_changed": "A resposta mudou enquanto virava fala. Tente de novo.",
@@ -2842,7 +2842,7 @@
       "limitedBadge": "No limite"
     },
     "dictation": {
-      "intro": "O microfone na caixa de conversa transforma a fala em texto, que você pode editar antes de enviar. Para ditar nomes e termos do seu jeito, crie um arquivo {file} em um espaço, com um termo em cada item da lista.",
+      "intro": "O microfone na caixa de conversa transforma a fala em texto, que você pode editar antes de enviar. Para ditar nomes e termos do seu jeito, crie um arquivo {file} na raiz de um espaço, fora de qualquer pasta, com um termo em cada item da lista.",
       "uses": "O ditado usa {engine}.",
       "off": "O ditado está desligado.",
       "engines": {
@@ -2869,6 +2869,7 @@
       "engine": "Mecanismo",
       "localOption": "O modelo local, neste servidor (padrão)",
       "localOffOption": "O modelo local (desligado neste servidor)",
+      "localUnavailableOption": "O modelo local (indisponível neste servidor)",
       "apiOption": "A API hospedada",
       "notice": "Aviso do {name}",
       "licence": "Licença: <link>{name}</link>",

@@ -1,3 +1,4 @@
+import type * as Gen from './api.gen'
 import type { Rule } from './apps/rules'
 import { browserTimeZone } from './browserZone'
 import { has, hasLocal, type Key, type Params, t } from './i18n'
@@ -1303,46 +1304,16 @@ export function cliOfProvider(provider: string | undefined): CliName | null {
   return isCliName(name) ? name : null
 }
 
-export type Credit = { name: string; by: string; url: string; licence: string; licence_url: string; note?: string }
+export type Credit = Gen.DictationCredit
 
-export type DictationAddon = {
-  id: string
-  name: string
-  vendor: string
-  kind: string
-  licence_name: string
-  licence_url: string
-  notice: string
-  attribution: Credit
-  installed: boolean
-}
+export type DictationAddon = Gen.DictationAddonReply
 
 export type LocalModelState = 'unavailable' | 'not_downloaded' | 'downloading' | 'ready' | 'failed'
 
-export type DictationStatus = {
-  engine: string
-  reason?: string
-  reason_code?: string
-  reason_params?: Params
-  settings: {
-    engine: string
-    language: string
-    api: { base_url: string; model: string; api_key: 'set' | 'not set' }
-    accepted_notice: string
-    updated_at?: string
-  }
-  local: {
-    model: string
-    size_bytes: number
-    state: LocalModelState
-    progress?: number
-    error?: string
-    error_code?: string
-    error_params?: Params
-  } | null
-  addons: DictationAddon[]
-  credits: Credit[]
-  max_seconds: number
+export type DictationStatus = Omit<Gen.DictationStatus, 'local'> & {
+  local:
+    | (Omit<Gen.DictationLocalReply, 'state' | 'error_params'> & { state: LocalModelState; error_params?: Params })
+    | null
 }
 
 export const dictationPath = (workspace: number) => `${ws(workspace)}/dictation`

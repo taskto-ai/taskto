@@ -149,7 +149,10 @@ test('About works on a server without dictation', async () => {
 test('the local model is the default engine, and a key alone never picks the API', async () => {
   const keyed = status()
   keyed.settings.api.api_key = 'set'
-  fakeFetch({ 'GET /api/workspaces/1/dictation': { body: keyed } })
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/dictation': { body: keyed },
+    'PATCH /api/workspaces/1/dictation': { body: keyed },
+  })
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="dictation" />)
   const engine = (await screen.findByLabelText('Engine')) as HTMLSelectElement
   expect(engine.value).toBe('local')
@@ -158,6 +161,56 @@ test('the local model is the default engine, and a key alone never picks the API
   expect(screen.queryByLabelText('API key')).toBeNull()
   fireEvent.change(engine, { target: { value: 'api' } })
   expect(screen.getByText(/Recordings are sent to this service/)).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'fake-replacement-key' } })
+  fireEvent.change(engine, { target: { value: 'local' } })
+  expect(screen.queryByLabelText('API key')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(patches(calls)).toHaveLength(1))
+  expect(patches(calls)[0]).toEqual({ engine: 'local', language: '' })
+})
+
+test('hosted fields the admin changed and then hid are not sent with the local engine', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/dictation': { body: status() },
+    'PATCH /api/workspaces/1/dictation': { body: status() },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="dictation" />)
+  const engine = (await screen.findByLabelText('Engine')) as HTMLSelectElement
+  fireEvent.change(engine, { target: { value: 'api' } })
+  fireEvent.change(screen.getByLabelText('Model'), { target: { value: '' } })
+  fireEvent.change(screen.getByLabelText('Base URL'), { target: { value: 'https://speech.example.com/v1' } })
+  fireEvent.change(engine, { target: { value: 'local' } })
+  fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'pt' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(patches(calls)).toHaveLength(1))
+  expect(patches(calls)[0]).toEqual({ engine: 'local', language: 'pt' })
+})
+
+test('a local model that can’t run here is listed but not selectable, and says why', async () => {
+  const none = status({
+    engine: '',
+    local: {
+      model: 'parakeet-v3',
+      size_bytes: 0,
+      state: 'unavailable',
+      error: 'no build',
+      error_code: 'dictation_local_no_build',
+      error_params: { model: 'parakeet-v3', platform: 'plan9/mips' },
+    },
+  })
+  none.settings.engine = 'api'
+  fakeFetch({ 'GET /api/workspaces/1/dictation': { body: none } })
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="dictation" />)
+  const engine = (await screen.findByLabelText('Engine')) as HTMLSelectElement
+  expect(engine.options[0].textContent).toBe('The local model (not available on this server)')
+  expect(engine.options[0].disabled).toBe(true)
+  expect(screen.getAllByText(/plan9\/mips/).length).toBeGreaterThan(0)
+})
+
+test('the download size stays beside the progress while the model downloads', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/dictation': { body: status() } })
+  render(<SettingsPage me={me} workspace={member} tab="dictation" />)
+  expect(await screen.findByText(/downloading, 40%.*Download size:/)).toBeTruthy()
 })
 
 test('where the operator turned the local model off, it is still listed, and only as the current choice', async () => {
