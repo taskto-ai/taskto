@@ -14,6 +14,7 @@ import { useLoad } from '../load'
 import { spaceLabel } from '../spaces'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { useConfirm } from '../ui/ConfirmDialog'
 import { Field } from '../ui/Field'
 import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
@@ -60,13 +61,16 @@ export function SearchTab({ workspace, scope }: { workspace: number; scope: Scop
       >
         <Alert error={settings.error ?? accounts.error} />
         {!settings.data && !settings.error && <Loading lines={2} />}
-        {settings.data && <Status settings={settings.data} accounts={accounts.data} />}
+        {settings.data && !(admin && accounts.data?.length === 0 && !settings.data.embeddings) && (
+          <Status settings={settings.data} accounts={accounts.data} />
+        )}
         {admin && settings.data && accounts.data && (
           <EmbeddingsForm
             key={
               settings.data.embeddings ? `${settings.data.embeddings.account}/${settings.data.embeddings.model}` : 'off'
             }
             base={base}
+            workspace={workspace}
             settings={settings.data}
             accounts={accounts.data}
             onSaved={() => {
@@ -120,11 +124,13 @@ function Status({ settings, accounts }: { settings: SearchSettings; accounts: Pr
 
 function EmbeddingsForm({
   base,
+  workspace,
   settings,
   accounts,
   onSaved,
 }: {
   base: string
+  workspace: number
   settings: SearchSettings
   accounts: ProviderAccount[]
   onSaved: () => void
@@ -133,23 +139,54 @@ function EmbeddingsForm({
   const [model, setModel] = useState(settings.embeddings?.model ?? '')
   const action = useAction()
   const t = useT()
+  const [confirmDialog, confirm] = useConfirm()
   const put = (embeddings: object | null) =>
     action
       .run(() => api(`${base}/search/settings`, { method: 'PUT', body: { embeddings } }))
       .then((ok) => ok && onSaved())
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (
+      settings.embeddings &&
+      (Number(account) !== settings.embeddings.account || model.trim() !== settings.embeddings.model)
+    ) {
+      if (
+        !(await confirm({
+          title: t('settings.search.changeTitle'),
+          body: t('settings.search.changeConfirm'),
+          confirmLabel: t('settings.actions.save'),
+        }))
+      )
+        return
+    }
     put({ account: Number(account), model: model.trim() })
+  }
+  const turnOff = async () => {
+    if (
+      await confirm({
+        title: t('settings.search.turnOffTitle'),
+        body: t('settings.search.turnOffConfirm'),
+        confirmLabel: t('settings.search.turnOff'),
+      })
+    )
+      put(null)
   }
   const chosen = accounts.find((a) => String(a.id) === account)
   const listId = useId()
   const servedId = useId()
 
   if (accounts.length === 0) {
-    return <Notice tone="neutral">{t('settings.search.accountsFirst')}</Notice>
+    return (
+      <Notice tone="neutral">
+        {t.rich('settings.search.accountsFirst', {
+          link: (text) => <a href={`/w/${workspace}/admin/providers`}>{text}</a>,
+        })}
+      </Notice>
+    )
   }
   return (
     <Panel padded>
+      {confirmDialog}
       <form className="settings-form" onSubmit={submit} aria-label={t('settings.search.form')}>
         <div className="settings-form-row">
           <Field label={t('settings.search.account')}>
@@ -180,7 +217,7 @@ function EmbeddingsForm({
         </div>
         {chosen && (
           <p className="settings-muted" id={servedId}>
-            {t.rich('settings.search.servedAt', { url: <code>{`${chosen.base_url}/embeddings`}</code> })}
+            {t.rich('settings.search.servedAt', { url: <code>{chosen.base_url}</code> })}
           </p>
         )}
         <Notice tone="warning">{t('settings.search.changeWarning')}</Notice>
@@ -190,7 +227,7 @@ function EmbeddingsForm({
             {t('settings.actions.save')}
           </Button>
           {settings.embeddings && (
-            <Button variant="ghost" disabled={action.busy} onClick={() => put(null)}>
+            <Button variant="ghost" disabled={action.busy} onClick={turnOff}>
               {t('settings.search.turnOff')}
             </Button>
           )}
@@ -206,18 +243,9 @@ function Endpoint({ endpoint, accounts }: { endpoint: ConsentEndpoint; accounts:
   return (
     <Facts
       items={[
-        {
-          term: t('settings.search.account'),
-          value: (
-            <>
-              {name ? `${name} ` : ''}
-              <code>{`#${endpoint.account}`}</code>
-            </>
-          ),
-        },
-        { term: t('settings.search.provider'), value: <code>{endpoint.provider}</code> },
-        { term: t('settings.actions.model'), value: <code>{endpoint.model}</code> },
-        { term: t('settings.actions.baseUrl'), value: <code>{endpoint.base_url}</code> },
+        { term: t('settings.search.account'), value: name ?? t('settings.search.anAccount') },
+        { term: t('settings.actions.model'), value: endpoint.model },
+        { term: t('settings.actions.baseUrl'), value: endpoint.base_url },
       ]}
     />
   )
@@ -237,11 +265,12 @@ function SpaceConsent({
   const consent = useLoad(() => api<Consent>(url), [url])
   const [shown, setShown] = useState<Consent | null>(null)
   const [asking, setAsking] = useState(false)
+  const [confirmDialog, confirm] = useConfirm()
   const action = useAction()
   const t = useT()
   const c = shown ?? consent.data
   const canDecide = space.role === 'owner' || space.role === 'editor'
-  const label = spaceLabel(space)
+  const label = space.kind === 'private' ? t('settings.search.myFiles') : spaceLabel(space)
   const by =
     c?.given_by != null ? (members?.find((m) => m.id === c.given_by)?.name ?? t('settings.search.formerMember')) : null
   const strong = (text: ReactNode) => <strong>{text}</strong>
@@ -257,6 +286,7 @@ function SpaceConsent({
 
   return (
     <Panel as="section" padded className="settings-panel-body" aria-label={label}>
+      {confirmDialog}
       <header className="settings-section-head">
         <div className="settings-section-titles">
           <Heading level={3}>{label}</Heading>
@@ -294,7 +324,19 @@ function SpaceConsent({
           )}
           {canDecide && c.enabled && (
             <FormActions>
-              <Button disabled={action.busy} onClick={() => put({ enabled: false })}>
+              <Button
+                disabled={action.busy}
+                onClick={async () => {
+                  if (
+                    await confirm({
+                      title: t('settings.search.withdrawTitle', { name: label }),
+                      body: t('settings.search.withdrawConfirm'),
+                      confirmLabel: t('settings.search.withdraw'),
+                    })
+                  )
+                    put({ enabled: false })
+                }}
+              >
                 {t('settings.search.withdraw')}
               </Button>
               <span className="settings-muted">{t('settings.search.withdrawNote')}</span>

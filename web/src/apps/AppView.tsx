@@ -2,7 +2,7 @@ import { A2uiSurface, type ReactCatalogComponent } from '@a2ui/react/v0_9'
 import { MessageProcessor, STRICT_VALIDATION, type SurfaceModel } from '@a2ui/web_core/v0_9'
 import { setMarkdownRenderer } from '@a2ui/web_core/v0_9/basic_catalog'
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ApiError, type AppEffect, type DefinitionNeeds, errorText } from '../api'
+import { ApiError, type AppEffect, type DefinitionNeeds, DisplayError, errorText } from '../api'
 import { t as translate, useT } from '../i18n'
 import { applyUpdate, useUpdatePrompt } from '../pwa/update'
 import { Button } from '../ui/Button'
@@ -124,7 +124,8 @@ export function AppView({
         processor.model.surfacesMap.has(surfaceId)
       if (redrawn) processor.processMessages([{ version: 'v0.9', deleteSurface: { surfaceId } }])
       const errors = processor.processMessagesWithErrors(messages)
-      if (errors.length > 0) throw new Error(translate('apps.invalidScreen', { error: JSON.stringify(errors[0]) }))
+      if (errors.length > 0)
+        throw new DisplayError(translate('apps.invalidScreen', { error: JSON.stringify(errors[0]) }))
       confirmed = confirmedBy(messages) ?? confirmed
       if (kept !== undefined) {
         processor.processMessages([{ version: 'v0.9', updateDataModel: { surfaceId, path: SOURCES_KEY, value: kept } }])

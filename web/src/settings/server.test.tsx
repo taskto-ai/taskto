@@ -54,7 +54,7 @@ test('only an operator who is an admin sees the server area, in the navigation a
   const seen = (workspace: Workspace, who: Me) => {
     const { unmount } = render(<SettingsPage me={who} workspace={workspace} area="server" />)
     const link = screen.queryByRole('link', { name: 'Email and address' })
-    const option = screen.queryByRole('option', { name: 'Email and address' })
+    const option = screen.queryByRole('option', { name: /· Email and address$/ })
     unmount()
     return [link !== null, option !== null]
   }
@@ -93,7 +93,7 @@ test('a refusal is a plain notice, not the raw error, and the heading stays', as
 test('another failure is shown as an error', async () => {
   fakeFetch({ [route]: { status: 500, body: { error: 'the server broke' } } })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
-  expect((await screen.findByRole('alert')).textContent).toMatch(/the server broke/)
+  expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened (error 500)')
 })
 
 test('every setting is listed once under its group, in the order the API gave, and an unknown group lands under Host', async () => {

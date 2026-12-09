@@ -183,7 +183,7 @@ test('an upload refused for want of storage is not retried, and says so', async 
   render(<Field onValue={added} />)
   fireEvent.change(library(), { target: { files: [picture('cat.png', 8)] } })
   const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toContain('Your private space has used its storage (10 MiB)')
+  expect(alert.textContent).toContain('Your personal space has used its storage (10 MiB)')
   expect(puts).toBe(1)
   expect(added).not.toHaveBeenCalled()
 }, 20000)

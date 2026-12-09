@@ -12,16 +12,18 @@ import {
   AreaContext,
   areasFor,
   findTab,
+  requestedTab,
   type Scope,
   SettingsNoticeContext,
-  TABS,
   type Tab,
   type TabInfo,
   tabsOf,
+  whyUnavailable,
 } from './areas'
 import { CliAccountsTab } from './CliAccountsTab'
 import { ComputersTab } from './ComputersTab'
 import { ConnectionsTab } from './ConnectionsTab'
+import { adoptNotice, type CarriedNotice, carryNotice, releaseNotice } from './carriedNotice'
 import { DataTab, WorkspaceExportTab } from './DataTab'
 import { DictationTab } from './DictationTab'
 import { IntegrationEventsTab } from './EventsTab'
@@ -68,38 +70,23 @@ export function SettingsPage({
   const shown = usePath()
   const placed = usePlacePath()
   const settled = shown === placed
-  const [notice, setNotice] = useState<{ path: string; text: string } | null>(null)
-  const requested = TABS.find((x) => x.area === area && x.tab === tab)
-  const reason =
+  const requested = requestedTab(area, tab)
+  const message =
     target && (!areas.includes(area) || (!wanted && tab !== undefined))
-      ? !requested && tab !== undefined
-        ? 'unknown'
-        : requested?.computers && !me.computers
-          ? 'computers'
-          : area === 'server' && workspace.role !== 'admin' && me.is_operator
-            ? 'operatorMember'
-            : area === 'server' && workspace.role === 'admin' && !me.is_operator
-              ? 'operator'
-              : area === 'admin' || area === 'server'
-                ? 'admin'
-                : 'unknown'
+      ? t(`settings.unavailable.${whyUnavailable(me, area, tab, requested)}`, {
+          page: requested ? t(requested.label) : t(SECTION_LABEL[area]),
+        })
       : null
-  const message = reason
-    ? t(`settings.unavailable.${reason}`, {
-        page: requested ? t(requested.label) : t(SECTION_LABEL[area]),
-      })
-    : null
+  const [notice, setNotice] = useState<CarriedNotice | null>(() => adoptNotice(placed))
+  useEffect(() => releaseNotice, [])
   useEffect(() => {
     if (target && settled) {
-      setNotice((previous) =>
-        message
-          ? previous?.path === target && previous.text === message
-            ? previous
-            : { path: target, text: message }
-          : null,
-      )
+      const next = message ? { path: target, text: message } : null
+      setNotice((previous) => (previous?.path === next?.path && previous?.text === next?.text ? previous : next))
+      if (next) carryNotice(next)
       go(target, { replace: true })
     } else if (settled && notice && placed !== notice.path) {
+      releaseNotice()
       setNotice(null)
     }
   }, [target, settled, go, message, notice, placed])
@@ -108,6 +95,7 @@ export function SettingsPage({
       <div className="settings-frame">
         <nav className="settings-nav" aria-label={title}>
           <p className="settings-nav-title">{title}</p>
+          <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
           {groups.map((group) => {
             const id = `settings-group-${group.replaceAll('.', '-')}`
             return (
@@ -135,6 +123,7 @@ export function SettingsPage({
           })}
         </nav>
         <div className="settings-picker">
+          <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
           <Select
             aria-label={t('settings.chooseArea', { area: title })}
             value={current.tab}
@@ -174,7 +163,14 @@ export function SettingsPage({
 function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; workspace: Workspace }) {
   switch (tab) {
     case 'general':
-      return <GeneralTab workspace={workspace} user={me.user.id} computers={me.computers === true} />
+      return (
+        <GeneralTab
+          workspace={workspace}
+          user={me.user.id}
+          computers={me.computers === true}
+          operator={me.is_operator === true}
+        />
+      )
     case 'members':
       return <MembersTab workspace={workspace.id} me={me.user.id} operator={me.is_operator === true} />
     case 'spaces':
@@ -186,7 +182,7 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'providers':
       return <ProvidersTab workspace={workspace.id} scope={scope} />
     case 'integrations':
-      return <IntegrationsTab workspace={workspace.id} />
+      return <IntegrationsTab workspace={workspace.id} operator={me.is_operator === true} />
     case 'integration-approvals':
       return <ApprovalsTab workspace={workspace.id} />
     case 'integration-events':

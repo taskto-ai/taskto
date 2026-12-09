@@ -160,7 +160,17 @@ export function day(time: string): string {
   return Number.isNaN(d.getTime()) ? time : format().date(d)
 }
 
-export function CopyButton({ text, name, size = 'md' }: { text: string; name?: string; size?: 'md' | 'sm' }) {
+export function CopyButton({
+  text,
+  name,
+  size = 'md',
+  onCopied,
+}: {
+  text: string
+  name?: string
+  size?: 'md' | 'sm'
+  onCopied?: () => void
+}) {
   const t = useT()
   const [copied, setCopied] = useState(false)
   useEffect(() => {
@@ -172,6 +182,7 @@ export function CopyButton({ text, name, size = 'md' }: { text: string; name?: s
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
+      onCopied?.()
     } catch {}
   }
   return (

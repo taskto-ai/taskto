@@ -27,7 +27,10 @@ afterEach(cleanup)
 test.each([
   ['/w/1/admin/members', me, member, /Only workspace admins can open this page/],
   ['/w/1/server/status', me, admin, /Only server operators can open this page/],
+  ['/w/1/server/status', me, member, /Only server operators can open this page/],
   ['/w/1/server/status', { ...me, is_operator: true }, member, /workspace they administer/],
+  ['/w/1/settings/members', me, member, /Only workspace admins can open this page/],
+  ['/w/1/settings/status', me, member, /Only server operators can open this page/],
   ['/w/1/settings/computers', me, member, /Paired computers are turned off/],
 ])('explains %s after replacing the inaccessible route', async (path, user, workspace, message) => {
   window.history.replaceState(null, '', path)
