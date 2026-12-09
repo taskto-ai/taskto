@@ -174,8 +174,6 @@ function AccountRow({
       detail={
         <span className="settings-row-extra">
           <span>
-            <code>{a.provider}</code>
-            {' · '}
             <code>{a.base_url}</code>
           </span>
           <span>{f.list(a.models.map((m) => m.name || m.id))}</span>
@@ -309,8 +307,12 @@ function AccountForm({
   onCancel: () => void
 }) {
   const [goPreset, setGoPreset] = useState(false)
+  const [manualModels, setManualModels] = useState(false)
+  const [internalName] = useState(
+    () =>
+      `s-${Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')}`,
+  )
   const [form, setForm] = useState({
-    name: account?.name ?? '',
     display_name: account?.display_name ?? '',
     base_url: account?.base_url ?? '',
     models: account?.models.map((m) => m.id).join('\n') ?? '',
@@ -339,7 +341,7 @@ function AccountForm({
     const ok = await action.run(() =>
       account
         ? api(`${base}/${account.id}`, { method: 'PATCH', body })
-        : api(base, { method: 'POST', body: { name: form.name.trim(), ...body } }),
+        : api(base, { method: 'POST', body: { name: internalName, ...body } }),
     )
     if (ok) onDone()
   }
@@ -363,40 +365,34 @@ function AccountForm({
     >
       <form id={formId} className="settings-form" onSubmit={submit} aria-label={label}>
         {!account && (
-          <Button
-            type="button"
-            onClick={() => {
-              setGoPreset(true)
-              setForm((f) => ({
-                ...f,
-                name: 'opencode-go',
-                display_name: 'OpenCode Go',
-                base_url: 'https://opencode.ai/inference/go/openai/v1',
-                models: 'glm-5.3-flash',
-              }))
-            }}
-          >
-            {t('settings.providers.useOpenCodeGo')}
-          </Button>
+          <>
+            <p>
+              {t('settings.providers.openCodeGoIntro')}{' '}
+              <a href="https://opencode.ai/docs/go/" target="_blank" rel="noreferrer">
+                {t('settings.providers.openCodeGoTerms')}
+              </a>
+            </p>
+            <Button
+              type="button"
+              onClick={() => {
+                setGoPreset(true)
+                setForm((f) => ({
+                  ...f,
+                  display_name: f.display_name || 'OpenCode Go',
+                  base_url: f.base_url || 'https://opencode.ai/inference/go/openai/v1',
+                  models: f.models || 'glm-5.3-flash',
+                }))
+              }}
+            >
+              {t('settings.providers.useOpenCodeGo')}
+            </Button>
+          </>
         )}
         {goPreset && <p>{t('settings.providers.openCodeGoHint')}</p>}
-        {!account && (
-          <Field label={t('settings.actions.name')} hint={t('settings.providers.nameHint')} required>
-            <Input
-              value={form.name}
-              onChange={set('name')}
-              maxLength={40}
-              pattern="[a-z0-9][a-z0-9._\-]*"
-              autoComplete="off"
-              spellCheck={false}
-              data-autofocus
-            />
-          </Field>
-        )}
-        <Field label={t('settings.providers.displayName')}>
-          <Input value={form.display_name} onChange={set('display_name')} maxLength={100} placeholder={form.name} />
+        <Field label={t('settings.actions.name')} required>
+          <Input value={form.display_name} onChange={set('display_name')} maxLength={100} />
         </Field>
-        <Field label={t('settings.actions.baseUrl')} hint={t('settings.providers.urlHint')} required>
+        <Field label={t('settings.providers.address')} hint={t('settings.providers.urlHint')} required>
           <Input
             type="url"
             value={form.base_url}
@@ -436,15 +432,21 @@ function AccountForm({
           onFind={find}
           canFind={form.base_url.trim() !== ''}
         />
-        <Field label={t('settings.providers.models')} hint={t('settings.providers.modelsHint')} required>
-          <Textarea
-            value={form.models}
-            onChange={set('models')}
-            rows={3}
-            spellCheck={false}
-            placeholder="llama3.1:8b"
-          />
-        </Field>
+        {listing.list && modelIDs(form.models).length > 0 && !manualModels ? (
+          <Button type="button" onClick={() => setManualModels(true)}>
+            {t('settings.providers.addModelById')}
+          </Button>
+        ) : (
+          <Field label={t('settings.providers.models')} hint={t('settings.providers.modelsHint')} required>
+            <Textarea
+              value={form.models}
+              onChange={set('models')}
+              rows={3}
+              spellCheck={false}
+              placeholder="llama3.1:8b"
+            />
+          </Field>
+        )}
         <Alert error={action.error} />
       </form>
     </Dialog>
