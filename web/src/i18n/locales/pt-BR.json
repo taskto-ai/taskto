@@ -1974,7 +1974,7 @@
       "qrAlt": "QR code para o seu app autenticador",
       "qrFailed": "Não foi possível desenhar o QR code aqui. Digite no app o segredo abaixo.",
       "codesTitle": "Seus códigos de recuperação",
-      "codesHelp": "Guarde-os em um lugar seguro, como um gerenciador de senhas. Cada um vale uma vez, no lugar de um código do app, se você perder o celular. Eles aparecem só agora.",
+      "codesHelp": "Guarde os códigos em um lugar seguro, como um gerenciador de senhas. Cada um pode ser usado uma vez no lugar do código do aplicativo. Se sair, eles não poderão ser exibidos novamente; você poderá gerar novos com sua senha e um código do autenticador.",
       "codesName": "os códigos de recuperação",
       "codesSaved": "Já guardei",
       "on": "O login em duas etapas está ativado.",
@@ -1988,7 +1988,15 @@
       "turnOffConfirm": "Sim, desativar",
       "onBadge": "Ligado",
       "offBadge": "Desligado",
-      "turnOffQuestion": "Desligar o login em duas etapas?"
+      "turnOffQuestion": "Desligar o login em duas etapas?",
+      "download": "Baixar arquivo de texto",
+      "stored": "Guardei estes códigos",
+      "leaveTitle": "Sair sem guardar os códigos de recuperação?",
+      "leaveBody": "Estes códigos não poderão ser exibidos novamente. Você pode gerar novos com sua senha e um código do autenticador.",
+      "leaveConfirm": "Sair",
+      "newCodesQuestion": "Gerar novos códigos de recuperação?",
+      "newCodesBody": "Os códigos atuais deixarão de funcionar. Confira se você pode guardar os novos códigos.",
+      "turnOffBody": "Sua conta ficará protegida apenas pela senha e seus códigos de recuperação deixarão de funcionar. Você pode ativar a verificação em duas etapas novamente quando quiser."
     },
     "members": {
       "clearTwoFactor": "Limpar duas etapas",

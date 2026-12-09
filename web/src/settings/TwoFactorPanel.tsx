@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { api } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
+import { useBeforeLeave } from '../router'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -196,6 +197,37 @@ function Qr({ text }: { text: string }) {
 
 function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const t = useT()
+  const [saved, setSaved] = useState(false)
+  const [dialog, confirm] = useConfirm()
+  useBeforeLeave((go) => {
+    if (saved) return go()
+    void confirm({
+      title: t('settings.twoFactor.leaveTitle'),
+      body: t('settings.twoFactor.leaveBody'),
+      confirmLabel: t('settings.twoFactor.leaveConfirm'),
+      tone: 'danger',
+    }).then((yes) => {
+      if (yes) go()
+    })
+  })
+  useEffect(() => {
+    if (saved) return
+    const unload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', unload)
+    return () => window.removeEventListener('beforeunload', unload)
+  }, [saved])
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([codes.join('\n') + '\n'], { type: 'text/plain' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'recovery-codes.txt'
+    link.click()
+    URL.revokeObjectURL(url)
+    setSaved(true)
+  }
   return (
     <Notice tone="warning" title={t('settings.twoFactor.codesTitle')}>
       <div className="settings-panel-body">
@@ -207,11 +239,23 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
             </li>
           ))}
         </ul>
+        <label>
+          <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />{' '}
+          {t('settings.twoFactor.stored')}
+        </label>
         <FormActions>
-          <CopyButton text={codes.join('\n')} name={t('settings.twoFactor.codesName')} />
-          <Button onClick={onDone}>{t('settings.twoFactor.codesSaved')}</Button>
+          <CopyButton
+            text={codes.join('\n')}
+            name={t('settings.twoFactor.codesName')}
+            onCopied={() => setSaved(true)}
+          />
+          <Button onClick={download}>{t('settings.twoFactor.download')}</Button>
+          <Button onClick={onDone} disabled={!saved}>
+            {t('settings.twoFactor.codesSaved')}
+          </Button>
         </FormActions>
       </div>
+      {dialog}
     </Notice>
   )
 }
@@ -234,6 +278,12 @@ function TurnedOn({
   const ready = form.password !== '' && form.code.trim() !== ''
 
   const newCodes = async () => {
+    const yes = await confirm({
+      title: t('settings.twoFactor.newCodesQuestion'),
+      body: t('settings.twoFactor.newCodesBody'),
+      confirmLabel: t('settings.twoFactor.newCodes'),
+    })
+    if (!yes) return
     let got: { recovery_codes: string[] } | undefined
     const ok = await action.run(async () => {
       got = await api<{ recovery_codes: string[] }>('/api/me/two-factor/recovery-codes', { method: 'POST', body: form })
@@ -254,6 +304,7 @@ function TurnedOn({
   const askOff = async () => {
     const yes = await confirm({
       title: t('settings.twoFactor.turnOffQuestion'),
+      body: t('settings.twoFactor.turnOffBody'),
       confirmLabel: t('settings.twoFactor.turnOffConfirm'),
       tone: 'danger',
     })
