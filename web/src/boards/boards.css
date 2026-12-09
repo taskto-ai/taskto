@@ -322,6 +322,12 @@
     margin: 0;
   }
 
+  .ui-board-assignee-hint {
+    padding: var(--space-1) var(--space-3) var(--space-2);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
   .ui-board-value {
     display: inline-flex;
     align-items: center;

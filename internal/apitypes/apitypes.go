@@ -85,6 +85,7 @@ func Roots() []Root {
 
 		root[conversations.Conversation]("Conversation"),
 		root[conversations.ConversationListItem]("ConversationListItem"),
+		root[conversations.RecentConversations]("RecentConversations"),
 		root[conversations.Members]("ConversationMembers"),
 		root[conversations.Member]("ConversationMember"),
 		root[conversations.ConversationOrigin]("ConversationOrigin"),
@@ -149,6 +150,7 @@ func Roots() []Root {
 		root[integrations.FileItem]("FileItem"),
 		root[integrations.SpaceIntegration]("SpaceIntegration"),
 		root[integrations.Registry]("IntegrationRegistry"),
+		root[integrations.PaymentLinkOutcomes]("PaymentLinkOutcomes"),
 		root[integrations.ConnectStart]("IntegrationConnectStart"),
 		root[integrations.CheckResult]("IntegrationCheck"),
 
