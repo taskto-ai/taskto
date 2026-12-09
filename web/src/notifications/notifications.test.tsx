@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
+import { setPreferences } from '../i18n'
 import { listenForInstall, resetInstallInfo } from '../pwa/install'
 import { beginSession, endSession, SessionEnded } from '../session'
 import { NotificationsTab } from '../settings/NotificationsTab'
@@ -105,7 +106,7 @@ test('a browser that cannot push is told so, keeps the inbox, and nothing is ask
   render(<NotificationsTab me={1} workspace={1} />)
   await screen.findByText(/can't receive push notifications here/)
   expect(screen.queryByRole('button', { name: /Turn on push/ })).toBeNull()
-  expect(screen.getByRole('link', { name: 'Open the inbox' }).getAttribute('href')).toBe('/w/1/notifications')
+  expect(screen.getByRole('link', { name: 'Open Notifications' }).getAttribute('href')).toBe('/w/1/notifications')
   expect(pushCalls(calls)).toEqual([])
 })
 
@@ -132,7 +133,7 @@ test('a blocked permission is explained, with no button to ask again and the inb
   render(<NotificationsTab me={1} workspace={1} />)
   await screen.findByText(/blocked for this site in your browser/)
   expect(screen.queryByRole('button', { name: /Turn on push/ })).toBeNull()
-  expect(screen.getByRole('link', { name: 'Open the inbox' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Open Notifications' })).toBeTruthy()
   expect(pushCalls(calls)).toEqual([])
 })
 
@@ -474,8 +475,8 @@ test('each notification says where it happened and when: how long ago for the la
     render(<NotificationsPage workspace={1} />)
     const list = await screen.findByRole('list', { name: 'Notifications' })
     const [recent, app, old] = within(list).getAllByRole('listitem')
-    expect(within(recent).getByText('Boards ·')).toBeTruthy()
-    expect(within(app).getByText('Apps ·')).toBeTruthy()
+    expect(within(recent).queryByText('Boards ·')).toBeNull()
+    expect(within(app).queryByText('Apps ·')).toBeNull()
     const when = recent.querySelector('time') as HTMLTimeElement
     expect(when.textContent).toBe('2 hours ago')
     expect(when.dateTime).toBe('2026-03-01T10:00:00.000Z')
@@ -544,11 +545,37 @@ test("the sidebar's inbox has the unread count, which opens it", async () => {
     'GET /api/workspaces/1/home': { body: { items: [] } },
   })
   render(<Shell me={me} onLogout={() => {}} />)
-  const bell = await screen.findByRole('link', { name: 'Notifications, 120 unread' })
+  const bell = await screen.findByRole('link', { name: 'Notifications, 120 unread in this workspace' })
   expect(bell.getAttribute('href')).toBe('/w/1/notifications')
   expect(bell.textContent).toBe('Notifications99+')
+  const menu = screen.getByRole('button', { name: 'Open the menu, 120 unread notifications in this workspace' })
+  expect(menu.closest('.ui-shell-phone-menu')?.textContent).toContain('99+')
+  fireEvent.click(menu)
+  expect(
+    screen.getByRole('button', { name: 'Close the menu, 120 unread notifications in this workspace' }),
+  ).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Close the menu, 120 unread notifications in this workspace' }))
   fireEvent.click(bell)
   await screen.findByRole('heading', { name: 'Notifications' })
+})
+
+test('the phone menu announces unread notifications in Portuguese', async () => {
+  await act(() => setPreferences({ user: 'pt-BR', workspace: null }))
+  window.history.replaceState(null, '', '/w/1/home')
+  fakeFetch({
+    'GET /api/workspaces/1/notifications/count': { body: { unread: 4 } },
+    'GET /api/workspaces/1/home': { body: { items: [] } },
+  })
+  try {
+    render(<Shell me={me} onLogout={() => {}} />)
+    const menu = await screen.findByRole('button', {
+      name: 'Abrir o menu, 4 notificações não lidas neste espaço de trabalho',
+    })
+    expect(menu.closest('.ui-shell-phone-menu')?.textContent).toContain('4')
+  } finally {
+    cleanup()
+    await act(() => setPreferences({ user: 'en', workspace: null }))
+  }
 })
 
 test('a server without an inbox, or one that fails, leaves the bell quiet and the app usable', async () => {

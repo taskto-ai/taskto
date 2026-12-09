@@ -225,6 +225,8 @@ function Frame({
         {t('shell.skipToContent')}
       </Button>
       <PhoneBar
+        key={workspace.id}
+        workspace={workspace.id}
         drawer={drawer}
         onToggle={() => setDrawer((d) => !d)}
         menuButton={menuButton}
