@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { ApiError, api, WORKSPACE_RENAMED, type Workspace } from '../api'
 import { DEFAULT_LOCALE, LOCALES, localeName, setPreferences, t as translate, useT } from '../i18n'
 import { useMounted } from '../mounted'
@@ -13,27 +13,39 @@ import { ComputersSwitchPanel } from './ComputersSwitch'
 import { PublicLinksPanel } from './PublicLinks'
 import { Alert, FormActions, SettingsTab, useAction } from './parts'
 
-export function GeneralTab({ workspace, user, computers }: { workspace: Workspace; user: number; computers: boolean }) {
+export function GeneralTab({
+  workspace,
+  user,
+  computers,
+  operator,
+}: {
+  workspace: Workspace
+  user: number
+  computers: boolean
+  operator: boolean
+}) {
   const t = useT()
-  const [name, setName] = useState(workspace.name)
-  const [savedName, setSavedName] = useState(workspace.name)
-  const knownName = useRef(workspace.name)
+  const [form, setForm] = useState({
+    name: workspace.name,
+    nameBase: workspace.name,
+    locale: workspace.locale || DEFAULT_LOCALE,
+    localeBase: workspace.locale || DEFAULT_LOCALE,
+  })
   const [conflict, setConflict] = useState<string | null>(null)
-  const [locale, setLocale] = useState(workspace.locale || DEFAULT_LOCALE)
   useEffect(() => {
-    const previous = knownName.current
-    knownName.current = workspace.name
-    setName((draft) => (draft === previous ? workspace.name : draft))
-    setSavedName(workspace.name)
+    setForm((f) => (f.name === f.nameBase ? { ...f, name: workspace.name, nameBase: workspace.name } : f))
   }, [workspace.name])
-  useEffect(() => setLocale(workspace.locale || DEFAULT_LOCALE), [workspace.locale])
+  useEffect(() => {
+    const current = workspace.locale || DEFAULT_LOCALE
+    setForm((f) => (f.locale === f.localeBase ? { ...f, locale: current, localeBase: current } : f))
+  }, [workspace.locale])
   const { busy, error, run } = useAction()
   const mounted = useMounted()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const body = {
-      locale: locale === DEFAULT_LOCALE ? '' : locale,
-      ...(name.trim() !== savedName ? { name: name.trim(), current_name: savedName } : {}),
+      ...(form.locale !== form.localeBase ? { locale: form.locale === DEFAULT_LOCALE ? '' : form.locale } : {}),
+      ...(form.name.trim() !== form.nameBase ? { name: form.name.trim(), current_name: form.nameBase } : {}),
     }
     setConflict(null)
     const session = sameSession()
@@ -44,7 +56,7 @@ export function GeneralTab({ workspace, user, computers }: { workspace: Workspac
       } catch (e) {
         if (e instanceof ApiError && e.code === 'workspace_name_changed') {
           const current = (e.body as { current: string }).current
-          setSavedName(current)
+          setForm((f) => ({ ...f, nameBase: current }))
           setConflict(current)
           window.dispatchEvent(new Event(WORKSPACE_RENAMED))
         }
@@ -52,9 +64,13 @@ export function GeneralTab({ workspace, user, computers }: { workspace: Workspac
       }
     })
     if (ok) {
-      if (updated && body.name !== undefined) {
-        setName(updated.name)
-        setSavedName(updated.name)
+      const saved = updated
+      setForm((f) => ({
+        ...f,
+        ...(body.name !== undefined && saved ? { name: saved.name, nameBase: saved.name } : {}),
+        ...(body.locale !== undefined ? { localeBase: body.locale || DEFAULT_LOCALE } : {}),
+      }))
+      if (saved && body.name !== undefined) {
         window.dispatchEvent(new Event(WORKSPACE_RENAMED))
       }
       await setPreferences({ workspace: body.locale })
@@ -69,8 +85,8 @@ export function GeneralTab({ workspace, user, computers }: { workspace: Workspac
           <Field label={t('settings.general.workspaceName')}>
             <Input
               disabled={busy}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              value={form.name}
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               required
               maxLength={200}
               dir="auto"
@@ -78,7 +94,7 @@ export function GeneralTab({ workspace, user, computers }: { workspace: Workspac
           </Field>
           {conflict !== null && <p role="alert">{t('settings.general.nameChanged', { name: conflict })}</p>}
           <Field label={t('settings.general.language')} hint={t('settings.general.languageHelp')}>
-            <Select value={locale} onChange={(e) => setLocale(e.target.value)}>
+            <Select value={form.locale} onChange={(e) => setForm((f) => ({ ...f, locale: e.target.value }))}>
               {LOCALES.map((tag) => (
                 <option key={tag} value={tag} lang={tag}>
                   {localeName(tag)}
@@ -94,7 +110,7 @@ export function GeneralTab({ workspace, user, computers }: { workspace: Workspac
           </FormActions>
         </form>
       </Panel>
-      <PublicLinksPanel workspace={workspace.id} />
+      <PublicLinksPanel workspace={workspace.id} operator={operator} />
       {computers && <ComputersSwitchPanel workspace={workspace.id} user={user} />}
     </SettingsTab>
   )

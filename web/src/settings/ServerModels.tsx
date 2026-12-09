@@ -55,11 +55,24 @@ function useStateText() {
   }
 }
 
+const modelName = (model: string): string => {
+  const key = `settings.server.model.name.${model}`
+  return has(key) ? translate(key as Key) : model
+}
+
+const modelDescription = (model: string): string => {
+  const key = `settings.server.model.description.${model}`
+  const name = modelName(model)
+  return has(key) ? translate(key as Key, { name }) : name
+}
+
 function reasonOf(t: ReturnType<typeof useT>, info: LocalmodelInfo): string | null {
   if (info.state !== 'unavailable' && info.state !== 'failed') return null
   const key = `errors.${info.error_code}`
   if (info.error_code && has(key)) return t(key as Key, info.error_params)
-  return info.state === 'unavailable' ? t('settings.server.model.unavailableReason', { name: info.model }) : null
+  return info.state === 'unavailable'
+    ? t('settings.server.model.unavailableReason', { name: modelName(info.model) })
+    : null
 }
 
 export function ModelRows({ setting: m, show }: { setting: ServerSetting; show?: (info: LocalmodelInfo) => boolean }) {
@@ -75,7 +88,7 @@ export function ModelRows({ setting: m, show }: { setting: ServerSetting; show?:
         return (
           <li key={info.model} className="server-model">
             <span className="server-model-line">
-              <code className="server-model-name">{info.model}</code>
+              <span className="server-model-name">{modelDescription(info.model)}</span>
               <span className="server-model-state">
                 {info.size_bytes > 0 ? `${f.bytes(info.size_bytes)} · ${stateText(info)}` : stateText(info)}
               </span>
@@ -84,7 +97,7 @@ export function ModelRows({ setting: m, show }: { setting: ServerSetting; show?:
               <progress
                 value={info.progress ?? 0}
                 max={1}
-                aria-label={t('settings.server.model.progress', { name: info.model })}
+                aria-label={t('settings.server.model.progress', { name: modelName(info.model) })}
               />
             )}
             {reason && <span className="settings-muted">{reason}</span>}
@@ -122,13 +135,14 @@ export function useOptionLabel() {
   return (model: string, info: LocalmodelInfo | undefined): string => {
     if (model === 'off') return t('settings.server.model.off')
     if (!info) return model
+    const name = modelDescription(model)
     if (info.size_bytes > 0)
       return t('settings.server.model.optionSized', {
-        name: model,
+        name,
         size: f.bytes(info.size_bytes),
         state: stateText(info),
       })
-    return t('settings.server.model.option', { name: model, state: stateText(info) })
+    return t('settings.server.model.option', { name, state: stateText(info) })
   }
 }
 
@@ -138,19 +152,20 @@ export function ModelNote({ setting: m, draft }: { setting: ServerSetting; draft
   if (draft === 'off') return <p className="settings-muted">{t('settings.server.model.offNote')}</p>
   const info = infoOf(m, draft)
   if (!info) return null
+  const name = modelName(draft)
   if (draft === m.value && !firstSave(m, draft)) {
     if (info.state === 'failed')
-      return <p className="settings-muted">{t('settings.server.model.retry', { name: draft })}</p>
+      return <p className="settings-muted">{t('settings.server.model.failedNote', { name })}</p>
     if (info.state === 'not_downloaded') return null
   }
   if (STARTABLE.includes(info.state))
     return (
       <p className="settings-muted">
-        {t('settings.server.model.willDownload', { name: draft, size: f.bytes(info.size_bytes) })}
+        {t('settings.server.model.willDownload', { name, size: f.bytes(info.size_bytes) })}
       </p>
     )
   if (info.state === 'downloading')
-    return <p className="settings-muted">{t('settings.server.model.alreadyDownloading', { name: draft })}</p>
+    return <p className="settings-muted">{t('settings.server.model.alreadyDownloading', { name })}</p>
   return null
 }
 

@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/audit"
 )
 
 func TestValidLocale(t *testing.T) {
@@ -108,8 +110,25 @@ func TestWorkspaceRename(t *testing.T) {
 	if count() != before+1 {
 		t.Fatal("unexpected audit count")
 	}
+	ownerID := decode[me](t, owner.do(http.MethodGet, "/api/me", nil)).User.ID
+	var eventWorkspace, eventActor, eventTarget int64
+	var targetType, fields string
+	if err := e.db.QueryRow(`SELECT workspace_id, actor_id, target_id, target_type, details->>'$.fields' FROM audit_events WHERE action = 'workspace_updated' ORDER BY id DESC LIMIT 1`).
+		Scan(&eventWorkspace, &eventActor, &eventTarget, &targetType, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if eventWorkspace != ws || eventActor != ownerID || eventTarget != ws || targetType != string(audit.TargetWorkspace) || fields != `["name"]` {
+		t.Fatalf("audit event = workspace %d actor %d target %d %q fields %s", eventWorkspace, eventActor, eventTarget, targetType, fields)
+	}
+	if got := decode[Membership](t, owner.do(http.MethodPatch, path, map[string]string{"locale": "pt-BR"})); got.Locale != "pt-BR" {
+		t.Fatalf("locale change: %+v", got)
+	}
+	again := decode[Membership](t, owner.do(http.MethodPatch, path, map[string]string{"name": "Atelier", "current_name": "Studio"}))
+	if again.WorkspaceName != "Atelier" || again.Locale != "pt-BR" {
+		t.Fatalf("a rename without a locale changed the language: %+v", again)
+	}
 	me := decode[me](t, member.do(http.MethodGet, "/api/me", nil))
-	if me.Workspaces[0].WorkspaceName != "Studio" || me.Workspaces[0].Locale != "" {
+	if me.Workspaces[0].WorkspaceName != "Atelier" || me.Workspaces[0].Locale != "pt-BR" {
 		t.Fatalf("member sees %+v", me.Workspaces[0])
 	}
 }

@@ -85,7 +85,7 @@ test('a demoted admin whose change is refused on the search tab loses its contro
     'GET /api/me': { body: demoted },
   })
   render(<Holder first={asAdmin} />)
-  const form = await screen.findByRole('form', { name: 'Embeddings model' })
+  const form = await screen.findByRole('form', { name: 'Search by meaning' })
   expect(screen.getByRole('navigation', { name: 'Workspace admin' })).toBeTruthy()
   const sections = screen.getByRole('navigation', { name: 'Sections' })
   expect(within(sections).getByRole('link', { name: 'Workspace admin' })).toBeTruthy()
@@ -94,7 +94,7 @@ test('a demoted admin whose change is refused on the search tab loses its contro
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'embed-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
 
-  await waitFor(() => expect(screen.queryByRole('form', { name: 'Embeddings model' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Search by meaning' })).toBeNull())
   expect(within(sections).queryByRole('link', { name: 'Workspace admin' })).toBeNull()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/search'))
   const nav = await screen.findByRole('navigation', { name: 'Settings' })
@@ -708,4 +708,17 @@ test('a workspace rename refreshes the switcher', async () => {
   await screen.findByRole('button', { name: 'Workspace: Home' })
   act(() => window.dispatchEvent(new Event('taskto:workspace-renamed')))
   expect(await screen.findByRole('button', { name: 'Workspace: Studio' })).toBeTruthy()
+})
+
+test('the admin entry shows waiting approvals and clears after a decision', async () => {
+  let count = 2
+  fakeFetch({
+    ...quiet,
+    'GET /api/workspaces/1/approval-count': () => ({ body: { count } }),
+  })
+  render(<Holder first={asAdmin} />)
+  expect(await screen.findByRole('link', { name: 'Workspace admin, 2 requests waiting' })).toBeTruthy()
+  count = 0
+  act(() => window.dispatchEvent(new Event('taskto:approvals-changed')))
+  await waitFor(() => expect(screen.getByRole('link', { name: 'Workspace admin' })).toBeTruthy())
 })

@@ -375,7 +375,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
 | `conversation_private_attachments` | 409 | The conversation contains an attached private transcript or attached files and cannot be shared. |
 | `conversation_files_shared` | 409 | A message with `attachments` was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
-| `conversation_file_invalid` | 400 | An entry of `attachments` is not an existing file under `attachments/` in the caller's own private space, is repeated, is longer than 1024 bytes or holds a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
+| `conversation_file_invalid` | 400 | An entry of `attachments` is unavailable in My Files, has changed since it was selected, is repeated, is longer than 1024 bytes or contains a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
 | `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
 | `conversation_shared_tools` | 403 | The agent's tool call for a conversation that has participants: taskto's tools, the browser's and the CLI turns are off in it (the tool's error says so). |
 | `conversation_members_limit` | 409 | A conversation is shared with at most `max` people. |
@@ -624,7 +624,7 @@ workspace, and acts with exactly that user's access there, checked again on ever
   |---|---|
   | `GET /api/workspaces/{workspace}/members` | who can be assigned a card |
   | `GET …/spaces`, `GET …/spaces/{space}`, `GET …/spaces/{space}/members` | reading spaces |
-  | `…/spaces/{space}/docs…`, `GET …/history…`, `…/restore/…` | the [knowledge base](#knowledge-base), all of it but removing old versions from history |
+  | `…/spaces/{space}/docs…`, `GET …/history…`, `GET …/deleted-documents`, `…/restore/…` | the [knowledge base](#knowledge-base), all of it but removing old versions from history |
   | `GET …/search`, `GET …/spaces/{space}/search` | [searching](#search) |
   | `…/spaces/{space}/boards…` | the [boards](#boards), all of it |
   | `GET …/apps`, `GET …/apps/{app}`, `GET …/apps/{app}/surface`, `GET …/apps/{app}/releases[/{release}]`, `GET …/apps/{app}/records…` (the list, `deleted`, `query` and a record's `history` and `effects`), `GET …/apps/{app}/effects`, `POST …/apps/{app}/actions` | [personal apps](#personal-apps): reading an app and its rows, and running its actions, as the token's user: the space's access and the app's roles are checked as for a session, and rows a token adds or changes are marked with its name |
@@ -2350,6 +2350,8 @@ changes when the file is replaced after a delete or move.
 ```
 
 - `?at=<commit>`: the document as it was at that commit (`404` if it didn't exist then, or if the commit isn't in the space's history: one a failed change left behind is never read).
+- `?metadata=true`: the same JSON reply with the content fields omitted, including for
+  versioned files. The workspace and space read checks apply to every request.
 - `?raw=true`: the bytes themselves, as a download: `application/octet-stream` (audio
   and video: their media type, such as `video/mp4`, so the web app can play them; PNG,
   JPEG, GIF, WebP and AVIF images: theirs, such as `image/png`, so the chat shows them as
@@ -2357,6 +2359,17 @@ changes when the file is replaced after a delete or move.
   `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` and
   `Content-Security-Policy: sandbox`, so an uploaded file never runs as a page of this
   site. `Range` requests are served (`206`), so players can seek.
+- `?raw=true&version=<version>`: serve bytes only if they match the version from the
+  JSON reply. A different version at the selected path returns `409 doc_changed`
+  before any bytes are sent. A preview can use this on each range request so a
+  replacement cannot mix bytes from two versions. Version-pinned responses set
+  `Cross-Origin-Resource-Policy: same-origin`.
+- `preview_user` and `preview_session`: expected account ID and login identifier for native
+  media previews. With `raw=true` and `version`, send both values once. Use these parameters
+  only when the player cannot set the expected-account and expected-session headers. The
+  route returns `400 bad_request` for incomplete parameters or when expectation headers are
+  also supplied. It applies the same session and space authorization checks on every range
+  request, returning `409 account_changed` or `409 session_replaced` on a mismatch.
 
 `404` for a document or commit that doesn't exist, or a folder; `410` for the bytes of an
 unversioned file's older version.
@@ -2425,6 +2438,20 @@ The body is optional: `{"base_version": "…", "message": "…"}`, with `base_ve
 as above. `200` with `{"commit": "…"}`; `404` if there is no such document, `400` for a
 folder.
 
+### Folder deletion
+
+`GET /api/workspaces/{workspace}/spaces/{space}/folder-deletion/{path}` returns
+`{"version":"…","count":3,"unversioned":1}` for a folder and all its descendants.
+`POST` to the same URL with `{"version":"…"}` deletes those files in one commit.
+The version is required and any intervening space commit returns `409`; fetch a new
+preview and confirm it before retrying. The GET requires read access and the POST requires write
+access. A folder deletion cannot cross between Library documents and My files.
+A successful deletion ends published links and pins for every removed path.
+Versioned files remain in history; unversioned bytes can be collected and cannot be
+recovered from history. History continues to count toward storage limits. Removal
+records are committed together before the Git commit; if that later commit fails,
+links and pins remain ended, as for a single-document deletion.
+
 ### `GET /api/workspaces/{workspace}/spaces/{space}/history/{path}`
 
 The commits that changed a document, newest first. It doesn't follow moves: a move is a
@@ -2463,6 +2490,23 @@ has no diff.
 Every commit of the space, newest first, paged the same way, without `change` and
 `version`.
 
+### `GET /api/workspaces/{workspace}/spaces/{space}/deleted-documents`
+
+Lists deletion events from the space's Git history, newest commit first. Each `documents`
+entry has `path`, the `commit` to pass to restore, `deleted_at`, `author` (name and email,
+as in history), and `restorable`. This flag means the path is free and the old content is
+still kept; restore also requires write access and can fail if the space changes or another
+write constraint applies. Use `if_absent` when restoring from this list so a path taken after
+the listing cannot be overwritten. A move can appear as a deletion, and a path deleted more than
+once can appear more than once. Removed history and unversioned content whose bytes are
+gone are not restorable.
+
+`limit` is 1–200 (default 50). The scan examines at most 50 commits per request, so a page
+can be empty even when `next` is present. Pass `next` as the `cursor` query parameter to
+continue. Cursors are opaque and expire on a server restart, space replacement, or any
+change to the space's history; restart the listing when a cursor is refused. A cursor does
+not grant access to the space. The caller's access is checked again before the reply.
+
 ### `POST /api/workspaces/{workspace}/spaces/{space}/restore/{path}`
 
 Makes a document what it was at a past commit, as a new commit; it also brings back a
@@ -2472,7 +2516,8 @@ deleted document.
 {"commit": "…", "base_version": "…", "message": "…"}
 ```
 
-`base_version` is optional and checked as above (`409`). `200` with the change's result;
+`base_version` is optional and checked as above (`409`). Set `if_absent: true` without a
+`base_version` to refuse an occupied path atomically (`409`). `200` with the change's result;
 `404` if the document didn't exist at that commit, or if `commit` isn't in the space's history
 (a commit a failed change left behind is never a source); `410` for an unversioned file whose
 bytes at that commit are gone.
@@ -2539,6 +2584,16 @@ for the agent, through `knowledge.Store` with the user it acts for (after
 `access.Checker` allows it) and the agent's name in `knowledge.Author.Agent`, as the
 agent's tools do ([agent-tools.md](agent-tools.md)). Files
 written into the directory any other way aren't committed and aren't seen by the API.
+
+### Personal files
+
+`GET /api/workspaces/{workspace}/spaces/{space}/docs?collection=personal` lists
+My Files through the same `prefix`, `after` and `limit` options as the wiki listing.
+It requires the private space owner's session. In a private space the default docs
+listing, recent documents and wiki search exclude the `attachments/.personal/`
+namespace and the dated chat-upload folders. Access tokens cannot address these
+personal paths directly. The owner's session can still read existing raw and document
+links, including older versions where those bytes are kept.
 
 ### Private paths
 
@@ -3699,12 +3754,22 @@ work for an offline app, whose data is kept.
 Those who manage the app's roles (`403 app_forbidden`, `manage_roles`, otherwise):
 `{"grants": [{"user_id": 3, "roles": ["user"]}, {"user_id": null, "roles": ["reader"]}], "roles": [every role]}`.
 
+### `POST …/apps/{app}/roles/preview`
+
+A role manager with write access may submit `{"grants": […]}` to compare the proposed
+assignments with current effective access. The reply contains `changes`, with the names and
+before and after access of affected current space members visible in the space roster, and a
+`confirmation` for this proposal. Disabled accounts are omitted; space limits and admin rescue
+access are included. Publication and record rules can further limit use.
+
 ### `PUT …/apps/{app}/roles`
 
 Those who manage the app's roles, in a space they may write. `{"grants": […]}` replaces all
 the assignments; an empty list makes the app unrestricted again. Every `user_id` must be able
 to read the space (`400 app_roles_not_member`), and the caller must keep the right to manage
-the roles (`400 app_roles_lockout`). `200` with the same reply as `GET`.
+the roles (`400 app_roles_lockout`). A client may send the preview's `confirmation` with the
+same grants; if the relevant access or grants changed, the save makes no change and returns
+`409 app_changed`. Existing clients may omit it. `200` with the same reply as `GET`.
 
 **Offline.** Taking an app offline archives it: it can't be launched (`409` from
 `…/surface`) and its actions don't run (`409`), and its rows are kept, until it is
@@ -4479,10 +4544,14 @@ integration switched on, the space allowed.
 Callers who may publish the app. `{"contract_hash"}`: asks for the approval of the draft's contract
 for the slot, naming the hash they read. `404 app_integration_slot_unknown` if the draft doesn't
 declare the slot; `409 app_integration_contract_changed` if the draft's contract is no longer that
-hash. Asking again for a contract that is waiting or approved changes nothing; for one that was
+hash. Asking again for a contract that is waiting or approved returns that request; a waiting request also tells any current admin who has not yet been notified. For one that was
 turned down or revoked, it asks anew: a new request, with a new `id` and its own place in the queue
 (the old one keeps its decision, and a decision on its id never reaches the new one). `200` with the
-approval (below).
+approval (below). A request response includes `admins_notified: true` when at least one enabled admin has an inbox notification; it is omitted otherwise. Notifications contain a reference and are rendered again against current admin access. Push and email carry no app records; email follows each recipient’s notification choices.
+
+#### `GET /api/workspaces/{workspace}/approval-count`
+
+Admin only, session only. Returns `{"count": 2}`, the number of requested integration and data-source approvals in this workspace. Decisions and deletion of an app remove its requests from the count.
 
 #### `GET /api/workspaces/{workspace}/integration-approvals`
 
@@ -4621,7 +4690,7 @@ see `{"_unavailable": true}`. See [data-sources.md](data-sources.md).
 - `POST …/apps/{app}/data-sources/{slot}/request` with `{"contract_hash"}` asks for the draft's
   contract to be approved (publishers only; `409 app_data_source_contract_changed` if the draft
   changed, `404 app_data_source_slot_unknown`). Asking again for a contract that waits or is
-  approved returns the same request.
+  approved returns the same request. As with integration requests, the response includes `admins_notified: true` when an enabled admin was notified, and a repeat tells any current admin who has not yet been notified.
 - `GET /api/workspaces/{workspace}/data-source-approvals?status=` (workspace admins; `requested` by
   default, or `approved`, `rejected`, `revoked`, `all`; the latest 200) is the admins' queue, and
   `POST …/data-source-approvals/{approval}/approve`, `reject` and `revoke` with `{}` decide: `403`
@@ -5399,7 +5468,7 @@ publisher read.
 
 `{"version": 4, "acknowledge": [{"change": "field_removed", "field": "notes"}]}`. Makes the
 draft the next release (its number is one more than any before) and the live one, and answers
-`200` with the app. First the server checks the draft against the catalog again (`400`), then
+`200` with the app. An optional `note` is plain text of at most 500 characters, stored on the release and visible to those who may read its history. First the server checks the draft against the catalog again (`400`), then
 against **the app's rows**. Changes of the collection against the live release that stored rows
 are affected by are **schema changes that must be acknowledged**, by naming each one in
 `acknowledge` and nothing else:
@@ -5469,8 +5538,9 @@ draft, when this arrived; nothing about who can use it changed.
 
 ## Home widgets and pins
 
-Each person has a **Home** page in a workspace: widgets from their apps, and **pins**, apps listed
-in the navigation in a section of their own, after the platform's pages. An app *offers* them
+Each person has a **Home** page in a workspace. It has a chat composer, optional built-in
+items, widgets from their apps, and **pins**, apps listed in the navigation after the platform's
+pages. An app *offers* widgets and pins
 in its definition ([`contributions`](#the-definition)); the person chooses which to use. A widget
 is a bounded view, never markup of its own, and a contribution can't replace the platform's login,
 settings, permission prompts or publishing controls: pins are one more link to launch an app, their
@@ -5479,7 +5549,7 @@ labels are plain text, and what a widget shows or does is the app's own surface 
 the app, so a read scope of `own` shows only their own records' summaries and an action needs
 the capability it always does.
 
-What is on a person's Home is a list of **placements**, each naming an app and, for a widget, one
+The app items on a person's Home are **placements**, each naming an app and, for a widget, one
 of its widgets; they are stored per user and read back through the one place that answers app
 access, so nothing about a placement is trusted. Reading Home gives each item as the caller
 sees it **now**:
@@ -5500,12 +5570,20 @@ id is `404`, never `403`).
 
 ### `GET /api/workspaces/{workspace}/home`
 
-The caller's Home: `{"widgets": […], "pins": […], "hidden": […], "limits": {"widgets": 24,
+The caller's Home: `{"built_ins": […], "widgets": […], "pins": […], "hidden": […], "limits": {"widgets": 24,
 "pins": 20}}`. An item is `{"id"?, "default_id"?, "source": "personal"|"default", "kind":
 "widget"|"pin", "space_id", "app_id", "app_name", "app_icon"?, "widget_id"?, "widget"?, "label"?, "screen"?,
 "state", "reason"?, "release"?, "can_manage"?}`. The defaults of the caller's shared spaces
 come first, then their own in the order they chose; an item the caller placed themselves
 replaces the same default. `hidden` are the defaults they hid.
+
+### `PUT` and `DELETE /api/workspaces/{workspace}/home/built-ins/{kind}`
+
+Add or remove one of the caller's own built-in items. Available kinds are `conversations`
+(recent conversations), `knowledge` (a shortcut to the knowledge base), and `boards` (a shortcut
+to task boards). Both operations return `204`, including repeats, and an unknown kind returns
+`404`. The selected kinds appear in `built_ins` and are kept per workspace membership separately
+from app placements. The usual access rules apply to every destination they open.
 
 ### `GET /api/workspaces/{workspace}/home/available`
 
@@ -5869,7 +5947,7 @@ for one that didn't fail.
 
 Admin only. The payment links of this integration whose outcome at the provider is unknown and that
 have no object, in the spaces the admin manages (another person's private space is not listed):
-`{"payment_links": [{"effect_id", "app_id", "space_id", "record_id", "amount", "currency", "since",
+`{"payment_links": [{"effect_id", "app_id", "app_name", "space_id", "record_id", "amount", "currency", "since",
 "waiting", "can_confirm", "object_id", "code"?, "params"?, "attempts"}]}`. `effect_id` is the entry's number, as in the app's effects; `amount` is
 decimal text with the currency's decimals; `since` is when the outcome became unknown. `waiting` is
 true while the server still looks (nothing is asked of the admin); `can_confirm` is true once the
@@ -6621,6 +6699,15 @@ in the row. A blank value is a translated word (*Unlimited*, *Found at start*, *
 A value saved on the screen is applied at the start only for a setting that is editable and that
 nothing pins; a row for any other setting does nothing. [`PATCH`](#patch-apiworkspacesworkspaceserver-settings)
 below saves one.
+
+### `POST /api/workspaces/{workspace}/server-settings/model-retry`
+
+An operator with a browser session can retry the currently configured failed local speech model.
+Send `{"setting":"dictation_local","model":"parakeet-v3"}` (or `speech_local` and its current
+model). The route checks the setting and failed state again while serializing against settings saves,
+then starts the existing downloader and returns the settings list. A different selection or state is
+`409 server_setting_changed`; it never changes the setting. It uses the same operator access and
+same-origin guard as the server settings routes.
 
 ### `PATCH /api/workspaces/{workspace}/server-settings`
 
@@ -8000,6 +8087,12 @@ or the caller's role changed while its state was read is given with none of it, 
 can no longer reach is left out; if the list can't be read again for that check, the answer is a
 `500` and no rows.
 
+### `GET /api/workspaces/{workspace}/conversations/recent`
+
+Up to three of the caller's own unarchived conversations in the workspace, most recently updated
+first, as `{"conversations": […]}`. Home uses this list. It reads the conversations from storage
+without querying the agent runtime for live state.
+
 ### `POST /api/workspaces/{workspace}/conversations`
 
 Creates one: `{}`, or with `"title"` and `"model"`. Without a model it runs on the agent
@@ -8070,6 +8163,12 @@ and in the workspace, or the viewer removing themself), and record nothing when 
 `conversation_shared`, `conversation_share_changed` and `conversation_unshared`.
 
 A conversation is shared with at most 50 people.
+
+#### `GET /api/workspaces/{workspace}/conversations/{conversation}/share-availability`
+
+The owner can check whether private attachments prevent sharing. Returns
+`{"private_attachments": true}` or `false`. This is a point-in-time indication;
+the share request checks again. Other conversation members cannot use this route.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/members`
 
@@ -8152,15 +8251,13 @@ Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", 
 
 - `content`: not empty, unless `attachments` is given.
 - `attachments`: optional, `[{"space": 7, "path": "attachments/2026-12-06/report.pdf"}]`, up to 10
-  files that are in the knowledge base of the caller's own private space ([chat-attachments.md](chat-attachments.md)).
-  Only the conversation's owner may send them (`403 conversation_read_only` for anyone else), and
-  only while nobody else can read the conversation (`409 conversation_files_shared`). Each file is
-  checked when the message is sent: it must exist now, under `attachments/`, in a space the caller
-  owns as their private space of this workspace (`400 conversation_file_invalid` otherwise, and
-  nothing is sent). The files are kept in the entry's data as `files`, and the agent's copy of the
-  message ends with a line `Attached files (in the user's knowledge base):` and a line
-  `- <path> (space_id <id>)` for each. Text typed by hand in that form is only text. A conversation
-  with an entry that has `files` can't be shared (`409 conversation_private_attachments`).
+  [My Files uploads](my-files.md). The conversation's owner can send them while nobody else
+  can read the conversation (`403 conversation_read_only` or `409 conversation_files_shared`).
+  The server checks each file's workspace, ownership, availability and Private marks, and
+  rejects a stale `version` when included (`400 conversation_file_invalid`). The server
+  records the verified versions in the entry's `files` and gives the agent the paths and
+  space IDs for a scoped `read_doc` call. A conversation carrying files cannot be shared
+  (`409 conversation_private_attachments`). [Attaching files](chat-attachments.md)
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the

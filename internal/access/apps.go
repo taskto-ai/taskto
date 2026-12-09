@@ -2,7 +2,10 @@ package access
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"slices"
 )
@@ -440,31 +443,35 @@ func sameUser(a *int64, b sql.NullInt64) bool {
 }
 
 func (c *Checker) SetAppGrants(ctx context.Context, actorID, spaceID, appID int64, grants []AppGrant) error {
+	return c.SetAppGrantsConfirmed(ctx, actorID, spaceID, appID, grants, "")
+}
+
+func grantInput(grants []AppGrant) ([]grantRow, map[int64]bool, error) {
 	if len(grants) > maxAppGrants {
-		return ErrBadGrants
+		return nil, nil, ErrBadGrants
 	}
 	seen := map[int64]bool{}
 	sawDefault := false
 	var rows []grantRow
 	for _, g := range grants {
 		if len(g.Roles) == 0 {
-			return ErrBadGrants
+			return nil, nil, ErrBadGrants
 		}
 		if g.UserID == nil {
 			if sawDefault {
-				return ErrBadGrants
+				return nil, nil, ErrBadGrants
 			}
 			sawDefault = true
 		} else {
 			if *g.UserID < 1 || seen[*g.UserID] {
-				return ErrBadGrants
+				return nil, nil, ErrBadGrants
 			}
 			seen[*g.UserID] = true
 		}
 		roles := map[AppRole]bool{}
 		for _, r := range g.Roles {
 			if !r.valid() || roles[r] {
-				return ErrBadGrants
+				return nil, nil, ErrBadGrants
 			}
 			roles[r] = true
 			row := grantRow{role: r}
@@ -473,6 +480,14 @@ func (c *Checker) SetAppGrants(ctx context.Context, actorID, spaceID, appID int6
 			}
 			rows = append(rows, row)
 		}
+	}
+	return rows, seen, nil
+}
+
+func (c *Checker) SetAppGrantsConfirmed(ctx context.Context, actorID, spaceID, appID int64, grants []AppGrant, confirmation string) error {
+	rows, seen, err := grantInput(grants)
+	if err != nil {
+		return err
 	}
 	return c.write(ctx, func(tx *sql.Tx) error {
 		sp, err := c.Check(ctx, actorID, spaceID)
@@ -491,6 +506,15 @@ func (c *Checker) SetAppGrants(ctx context.Context, actorID, spaceID, appID int6
 			return err
 		} else if !now.ManageRoles {
 			return ErrGrantForbidden
+		}
+		if confirmation != "" {
+			preview, err := c.On(tx).previewAppGrants(ctx, actorID, spaceID, appID, grants, rows)
+			if err != nil {
+				return err
+			}
+			if preview.Confirmation != confirmation {
+				return ErrGrantPreviewChanged
+			}
 		}
 		for id := range seen {
 			if _, err := c.Check(ctx, id, spaceID); errors.Is(err, ErrNotFound) {
@@ -525,4 +549,98 @@ func (c *Checker) SetAppGrants(ctx context.Context, actorID, spaceID, appID int6
 		}
 		return nil
 	})
+}
+
+var ErrGrantPreviewChanged = errors.New("app role preview changed")
+
+type AppRoleImpact struct {
+	ID     int64     `json:"id"`
+	Name   string    `json:"name"`
+	Before AppAccess `json:"before"`
+	After  AppAccess `json:"after"`
+}
+
+type AppRolePreview struct {
+	Changes      []AppRoleImpact `json:"changes" apitypes:"nonnull"`
+	Confirmation string          `json:"confirmation"`
+}
+
+func (c *Checker) PreviewAppGrants(ctx context.Context, actorID int64, expected Space, appID int64, grants []AppGrant) (AppRolePreview, error) {
+	rows, _, err := grantInput(grants)
+	if err != nil {
+		return AppRolePreview{}, err
+	}
+	var result AppRolePreview
+	err = c.Snapshot(ctx, func(snap *Checker, _ *sql.Tx) error {
+		var err error
+		current, checkErr := snap.Check(ctx, actorID, expected.ID)
+		if checkErr != nil {
+			return checkErr
+		}
+		if current.WorkspaceID != expected.WorkspaceID || current.Generation != expected.Generation {
+			return ErrNotFound
+		}
+		result, err = snap.previewAppGrants(ctx, actorID, expected.ID, appID, grants, rows)
+		return err
+	})
+	return result, err
+}
+
+func (c *Checker) previewAppGrants(ctx context.Context, actorID, spaceID, appID int64, grants []AppGrant, rows []grantRow) (AppRolePreview, error) {
+	sp, err := c.Check(ctx, actorID, spaceID)
+	if err != nil {
+		return AppRolePreview{}, err
+	}
+	if !sp.Access.Allows(Write) {
+		return AppRolePreview{}, ErrGrantForbidden
+	}
+	actor, err := c.App(ctx, actorID, spaceID, appID)
+	if err != nil {
+		return AppRolePreview{}, err
+	}
+	if !actor.ManageRoles {
+		return AppRolePreview{}, ErrGrantForbidden
+	}
+	members, err := c.members(ctx, spaceID)
+	if err != nil {
+		return AppRolePreview{}, err
+	}
+	current, err := c.AppGrants(ctx, spaceID, appID)
+	if err != nil {
+		return AppRolePreview{}, err
+	}
+	result := AppRolePreview{Changes: []AppRoleImpact{}}
+	for _, member := range members {
+		memberSpace, err := c.Check(ctx, member.ID, spaceID)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return AppRolePreview{}, err
+		}
+		before, err := c.App(ctx, member.ID, spaceID, appID)
+		if err != nil {
+			return AppRolePreview{}, err
+		}
+		roles, restricted := resolve(rows, member.ID, len(rows) > 0)
+		admin, err := c.administers(ctx, member.ID, memberSpace)
+		if err != nil {
+			return AppRolePreview{}, err
+		}
+		after := appAccess(memberSpace.Access, roles, restricted, admin && stranded(rows))
+		if before.View != after.View || before.Design != after.Design || before.Publish != after.Publish || before.Submit != after.Submit || before.ManageRoles != after.ManageRoles || before.ReadRecords != after.ReadRecords || before.ModifyRecords != after.ModifyRecords {
+			result.Changes = append(result.Changes, AppRoleImpact{ID: member.ID, Name: member.Name, Before: before, After: after})
+		}
+	}
+	data, err := json.Marshal(struct {
+		ActorID, SpaceID, Generation, AppID int64
+		Current, Proposed                   []AppGrant
+		Changes                             []AppRoleImpact
+	}{actorID, spaceID, sp.Generation, appID, current, grants, result.Changes})
+	if err != nil {
+		return AppRolePreview{}, err
+	}
+	sum := sha256.Sum256(data)
+	result.Confirmation = hex.EncodeToString(sum[:])
+	return result, nil
 }
