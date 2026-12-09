@@ -64,9 +64,15 @@ test('allow chooses a non-CLI model before submitting, and revoke deletes consen
   expect(screen.getByText('Uses your AI service account “Account”. Any charges go to that account.')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Model and account'), { target: { value: JSON.stringify(['ws-1', 'team']) } })
   expect(screen.getByText('Uses the workspace AI service account “Team”. Any charges go to that account.')).toBeTruthy()
-  fireEvent.change(screen.getByLabelText('Model and account'), { target: { value: JSON.stringify(['server', 'server']) } })
-  expect(screen.getByText('Uses the server AI service “Server”. Any charges go to its configured account.')).toBeTruthy()
-  fireEvent.change(screen.getByLabelText('Model and account'), { target: { value: JSON.stringify(['user-1', 'model']) } })
+  fireEvent.change(screen.getByLabelText('Model and account'), {
+    target: { value: JSON.stringify(['server', 'server']) },
+  })
+  expect(
+    screen.getByText('Uses the server AI service “Server”. Any charges go to its configured account.'),
+  ).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Model and account'), {
+    target: { value: JSON.stringify(['user-1', 'model']) },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
   await waitFor(() => expect(calls.some((c) => c.path === '/submit')).toBe(true))
   expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ provider: 'user-1', model_id: 'model' })
