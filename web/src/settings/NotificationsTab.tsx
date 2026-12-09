@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { DisplayError } from '../api'
 import { useT } from '../i18n'
 import {
   disablePush,
@@ -58,7 +59,7 @@ export function NotificationsTab({
         await sendPushStrings(pushStrings(t))
       } catch (e) {
         if (e instanceof SessionEnded) return
-        if (e instanceof PushBusy) throw new Error(t('notifications.settings.busy'))
+        if (e instanceof PushBusy) throw new DisplayError(t('notifications.settings.busy'))
         if (!(e instanceof PushDenied)) throw e
         setDismissed(Notification.permission === 'default')
       }
@@ -71,8 +72,8 @@ export function NotificationsTab({
         await disablePush()
       } catch (e) {
         if (e instanceof SessionEnded) return
-        if (e instanceof PushUnsubscribeFailed) throw new Error(t('notifications.settings.turnOffFailed'))
-        if (e instanceof PushBusy) throw new Error(t('notifications.settings.busy'))
+        if (e instanceof PushUnsubscribeFailed) throw new DisplayError(t('notifications.settings.turnOffFailed'))
+        if (e instanceof PushBusy) throw new DisplayError(t('notifications.settings.busy'))
         throw e
       }
     })

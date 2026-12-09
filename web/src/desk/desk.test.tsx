@@ -245,7 +245,7 @@ test('replacing the active page and closing a pane each ask the page they would 
     act()
     expect(asked() - before).toBe(calls)
   }
-  step(() => fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' })), 1)
+  step(() => fireEvent.click(screen.getByRole('tab', { name: 'Library' })), 1)
   step(() => fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0]), 1)
   expect(pages()).toEqual(['conversations', 'boards'])
   expect(screen.getAllByRole('tab')).toHaveLength(3)
@@ -318,7 +318,7 @@ test('a change made while a save is in flight is sent after it even if the desk 
     },
   })
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS)
   expect(puts(calls)).toHaveLength(1)
   fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
@@ -334,7 +334,7 @@ test('a change made while a save is in flight is sent after it even if the desk 
 test('several quick changes are saved once, 800 ms after the last, with the version read', async () => {
   const calls = await mount(two, '/w/1/conversations')
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS - 1)
   fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
   await wait(SAVE_DELAY_MS - 1)
@@ -358,7 +358,7 @@ test('a save that fails says so, keeps the change, and the next change sends bot
   })
   render(<Toaster />)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS)
   expect(puts(calls)).toHaveLength(1)
   expect(screen.getAllByText('Your desk layout could not be saved.')).not.toHaveLength(0)
@@ -375,7 +375,7 @@ test('a save that fails says so, keeps the change, and the next change sends bot
 
 test('leaving the page sends a pending change at once, kept alive', async () => {
   const calls = await mount(two, '/w/1/conversations')
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   expect(puts(calls)).toHaveLength(0)
   act(() => {
     window.dispatchEvent(new Event('pagehide'))
@@ -393,7 +393,7 @@ test('a conflict adopts the layout the server has and its version', async () => 
         : { body: deskOf(other, 8) },
   })
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS)
   expect(pages()).toEqual(['apps'])
   expect(window.location.pathname).toBe('/w/1/apps')
@@ -406,7 +406,7 @@ test('a conflict adopts the layout the server has and its version', async () => 
 test('nothing is sent once another session has begun', async () => {
   const calls = await mount(two, '/w/1/conversations')
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   act(() => beginSession(2))
   await wait(SAVE_DELAY_MS)
   act(() => {
@@ -417,7 +417,7 @@ test('nothing is sent once another session has begun', async () => {
 
 test('a pending change is sent when the desk goes away in the same session, as on a switch of workspace', async () => {
   const calls = await mount(two, '/w/1/conversations')
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   expect(puts(calls)).toHaveLength(0)
   cleanup()
   await waitFor(() => expect(puts(calls)).toHaveLength(1))
@@ -426,7 +426,7 @@ test('a pending change is sent when the desk goes away in the same session, as o
 test('a pending change is not sent after the desk is gone and the session ended', async () => {
   const calls = await mount(two, '/w/1/conversations')
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   act(() => beginSession(2))
   cleanup()
   await wait(SAVE_DELAY_MS * 2)
@@ -606,7 +606,7 @@ test('a conflict with an empty layout adopts it, shows one pane and does not sav
         : { body: deskOf((call.body as { layout: unknown }).layout, 8) },
   })
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS)
   await wait(SAVE_DELAY_MS * 3)
   expect(puts(calls)).toHaveLength(1)
@@ -636,11 +636,11 @@ test('closing a tab leaves the focus on the tab that is shown next, or on the fo
   const close = screen.getByRole('button', { name: 'Close Conversations' })
   close.focus()
   fireEvent.click(close)
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Knowledge base' })))
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Library' })))
   const boards = screen.getByRole('button', { name: 'Close Boards' })
   boards.focus()
   fireEvent.click(boards)
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Knowledge base' })))
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Library' })))
 })
 
 test('leaving the page while a save is in flight sends the newer layout at once, kept alive, at the confirmed version', async () => {
@@ -660,7 +660,7 @@ test('leaving the page while a save is in flight sends the newer layout at once,
     },
   })
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS)
   expect(puts(calls)).toHaveLength(1)
   fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
@@ -745,7 +745,7 @@ test('a switch of workspace while a save is in flight sends the last change once
   render(<Shell me={me} onLogout={() => undefined} />)
   await screen.findAllByRole('tablist')
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS)
   expect(puts(calls)).toHaveLength(1)
   fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
@@ -828,7 +828,7 @@ test('a keepalive save that reaches the server before the one in flight keeps th
   const calls = await mount(two, '/w/1/conversations', remote.routes)
   remote.state.arrives = late.wait
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS)
   expect(puts(calls)).toHaveLength(1)
   fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
@@ -855,7 +855,7 @@ test('the refusal of an older save is not taken for another writer while the kee
   remote.state.arrives = late.wait
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   fireEvent.pointerDown(within(document.querySelector<HTMLElement>('.desk-pane') as HTMLElement).getByTestId('page'))
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS)
   expect(puts(calls)).toHaveLength(1)
   remote.state.replies = answer.wait
@@ -885,7 +885,7 @@ test('a pagehide save does not overwrite a concurrent writer whose version it gu
   const calls = await mount(two, '/w/1/conversations', remote.routes)
   remote.state.arrives = late.wait
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS)
   expect(puts(calls)).toHaveLength(1)
   remote.state.layout = other
@@ -910,7 +910,7 @@ test('an older save’s reply that arrives after a newer one does not move the v
   const calls = await mount(two, '/w/1/conversations', remote.routes)
   remote.state.replies = reply.wait
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS)
   remote.state.version = 5
   fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
@@ -945,7 +945,7 @@ test('a conflict that arrives after the workspace changed asks nobody in the new
   remote.state.replies = reply.wait
   guards.by.home = vi.fn()
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS)
   act(() => navigate('/w/2/home'))
   await wait(0)
@@ -1053,7 +1053,7 @@ test('a save that fails after another session began says nothing and keeps nothi
   })
   render(<Toaster />)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS)
   expect(puts(calls)).toHaveLength(1)
   act(() => beginSession(2))
@@ -1112,7 +1112,7 @@ test('work waiting for the guards does not run while a page that mounts in the s
   await mount(two, '/w/1/conversations')
   const waiting = vi.fn()
   whenNoGuards(waiting)
-  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await clean()
   expect(pages()).toEqual(['knowledge', 'boards'])
   expect(waiting).not.toHaveBeenCalled()
