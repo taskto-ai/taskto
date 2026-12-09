@@ -207,7 +207,7 @@ test('revoking asks first, and says what stops when the contract is the live one
   fireEvent.click(await screen.findByRole('button', { name: 'Review the request of Invoices' }).then((b) => b))
   const dialog = await screen.findByRole('dialog', { name: 'Request of Invoices' })
   expect(within(dialog).getByText('Connected to Shop.')).toBeTruthy()
-  expect(within(dialog).getByText('This is what the live release asks.')).toBeTruthy()
+  expect(within(dialog).getByText('This is what the live version asks.')).toBeTruthy()
   expect(within(dialog).getByText(/Decided by Owner/)).toBeTruthy()
   expect(within(dialog).queryByRole('button', { name: 'Approve' })).toBeNull()
   expect(within(dialog).queryByRole('button', { name: 'Turn down' })).toBeNull()

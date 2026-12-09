@@ -7,7 +7,7 @@ scenario('a record added offline is kept on the device and syncs when back onlin
   const app = await installExpenseTracker(s)
 
   await page.getByRole('button', { name: 'Download Expense tracker for offline use' }).click()
-  await page.getByText('Ready for offline use').waitFor()
+  await page.getByText('Available offline').waitFor()
 
   await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true), null, { timeout: 15_000 })
   await context.setOffline(true)
@@ -42,7 +42,7 @@ scenario('a downloaded app’s own address opens that app when the page is loade
   const run = `/w/1/run/${spaceId}-${appId}`
 
   await page.getByRole('button', { name: 'Download Expense tracker for offline use' }).click()
-  await page.getByText('Ready for offline use').waitFor()
+  await page.getByText('Available offline').waitFor()
   await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true), null, { timeout: 15_000 })
 
   await context.setOffline(true)
