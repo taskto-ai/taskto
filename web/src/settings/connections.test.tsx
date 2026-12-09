@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import type { Me } from '../api'
 import type { IntegrationConnectionStatus } from '../api.gen'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { ConnectionsTab, consentAddress } from './ConnectionsTab'
+import { SettingsPage } from './SettingsPage'
 
 afterEach(() => {
   cleanup()
@@ -515,7 +517,7 @@ test('a status failure that answers after another login of the same person began
   await act(async () => held[0]({ status: 503, body: { error: 'down' } }))
   await waitFor(() => expect(held).toHaveLength(2))
   expect(within(row).queryByRole('button', { name: 'Check again' })).toBeNull()
-  expect(within(row).queryByText(/down/)).toBeNull()
+  expect(within(row).queryByText(/the service is unavailable/)).toBeNull()
   await act(async () => held[1]({ body: status({ state: 'connected', account: 'second@example.com' }) }))
   expect(await within(row).findByText(/second@example.com/)).toBeTruthy()
 })
@@ -923,12 +925,12 @@ test('a status failure discarded because the login changed clears the error and 
   await act(async () => held[0]({ status: 503, body: { error: 'down' } }))
   fireEvent.click(await within(row).findByRole('button', { name: 'Check again' }))
   await waitFor(() => expect(held).toHaveLength(2))
-  expect(within(row).getByText(/down/)).toBeTruthy()
+  expect(within(row).getByText(/the service is unavailable/)).toBeTruthy()
   rememberLogin(1, 'login-b', Date.now() + 1000)
   await act(async () => held[1]({ body: status({ managed_available: true, custom_available: false }) }))
   await waitFor(() => expect(held).toHaveLength(3))
   expect(within(row).queryByRole('button', { name: 'Check again' })).toBeNull()
-  expect(within(row).queryByText(/down/)).toBeNull()
+  expect(within(row).queryByText(/the service is unavailable/)).toBeNull()
 })
 
 test('a consent address with a user name or a password alone is refused, and a plain https one is kept', () => {
@@ -967,13 +969,30 @@ test('when the status cannot be read, both actions sit below the title so they w
   expect(row.dataset.actionsBelow).toBeUndefined()
 })
 
-test('offers the right next step when no cloud files are available', async () => {
+const settingsMe: Me = {
+  user: { id: 1, email: 'owner@example.com', name: 'Owner' },
+  workspaces: [{ id: 1, name: 'Home', role: 'member' }],
+  can_create_workspace: false,
+  is_operator: false,
+}
+
+test('a member is told to ask an admin when no cloud files are available', async () => {
   fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [] } } })
-  const view = render(<ConnectionsTab workspace={1} />)
+  render(<SettingsPage me={settingsMe} workspace={{ id: 1, name: 'Home', role: 'member' }} tab="connections" />)
   expect(await screen.findByText(/Ask a workspace admin to set up Google Drive/)).toBeTruthy()
   expect(screen.queryByRole('link', { name: 'Open Integrations' })).toBeNull()
-  view.unmount()
-  render(<ConnectionsTab workspace={1} admin />)
+})
+
+test('an admin gets a link to Integrations when no cloud files are available', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [] } } })
+  render(<SettingsPage me={settingsMe} workspace={{ id: 1, name: 'Home', role: 'admin' }} tab="connections" />)
   expect(await screen.findByText(/Set up Google Drive or Microsoft Files in Workspace admin/)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Open Integrations' }).getAttribute('href')).toContain('/admin/integrations')
+})
+
+test('the introduction says files are browsed in the Library and sent to a conversation as a reference', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [] } } })
+  render(<SettingsPage me={settingsMe} workspace={{ id: 1, name: 'Home', role: 'member' }} tab="connections" />)
+  const intro = await screen.findByText(/browse its files in the Library and send a file reference to a conversation/)
+  expect(intro.textContent).not.toMatch(/attach/i)
 })

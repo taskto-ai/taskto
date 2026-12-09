@@ -199,7 +199,7 @@ func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliow
 		case !ok || st == nil:
 			got.refused = append(got.refused, cliworker.FilesChange{Path: f.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeOutside})
 			return nil
-		case st.marks.Hidden(rel):
+		case st.marks.Hidden(rel) || knowledge.IsPersonalFile(st.sp, rel):
 			got.refused = append(got.refused, cliworker.FilesChange{Space: st.sp.ID, Path: rel, Outcome: string(knowledge.OutcomeRefused), Code: CodePrivate})
 			return nil
 		}
@@ -237,7 +237,7 @@ func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliow
 	if !report.Truncated {
 		for _, p := range report.Gone {
 			folder, rel, ok := splitFolder(p)
-			if st := byFolder[folder]; ok && st != nil && !st.marks.Hidden(rel) {
+			if st := byFolder[folder]; ok && st != nil && !st.marks.Hidden(rel) && !knowledge.IsPersonalFile(st.sp, rel) {
 				if m, known := st.manifest[rel]; known {
 					st.ops = append(st.ops, knowledge.Op{Kind: knowledge.OpDelete, Path: rel, Base: m.version})
 				}
