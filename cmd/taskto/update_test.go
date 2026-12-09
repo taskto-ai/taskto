@@ -587,6 +587,116 @@ func TestUpdateSucceeds(t *testing.T) {
 	}
 }
 
+func TestUpdateCleansOnlySuccessfulPulls(t *testing.T) {
+	t.Parallel()
+	e := newUpdEnv(t)
+	for _, v := range []string{"v0.3.0", "v0.4.0", "v0.5.0"} {
+		e.release(v, "", false, false)
+		if code, out := e.run(); code != 0 {
+			t.Fatalf("update to %s: %d\n%s", v, code, out)
+		}
+	}
+	for _, n := range []string{"taskto", "taskto-cli-worker", "taskto-backup"} {
+		for _, v := range []string{"v0.3.0", "v0.4.0", "v0.5.0"} {
+			ref := "ghcr.io/taskto-ai/" + n + ":" + v
+			got := strings.Contains(e.read("fake/pulled-images"), ref+"\n")
+			if got != (v != "v0.3.0") {
+				t.Errorf("%s present = %v", ref, got)
+			}
+		}
+	}
+	if got := e.count(`^image rm `); got != 3 {
+		t.Errorf("removed %d tags, want 3", got)
+	}
+}
+
+func TestUpdateImageCleanupProtectsUncertainImages(t *testing.T) {
+	t.Parallel()
+	e := newUpdEnv(t)
+	e.release("v0.3.0", "", false, false)
+	if code, _ := e.run(); code != 0 {
+		t.Fatal("first update failed")
+	}
+	e.release("v0.4.0", "", false, false)
+	if code, _ := e.run(); code != 0 {
+		t.Fatal("second update failed")
+	}
+	e.write("fake/retagged", "ghcr.io/taskto-ai/taskto:v0.3.0\n")
+	e.write("state/failed", "v0.3.0\n")
+	e.release("v0.5.0", "", false, false)
+	if code, _ := e.run(); code != 0 {
+		t.Fatal("third update failed")
+	}
+	if got := e.count(`^image rm `); got != 0 {
+		t.Errorf("removed %d tags of a recorded failure", got)
+	}
+	e.write("state/transaction", `{"from":"v0.4.0","to":"v0.5.0","phase":"stopped"}`)
+	if code, _ := e.run(); code == 0 {
+		t.Fatal("blocked update succeeded")
+	}
+	if got := e.count(`^image rm `); got != 0 {
+		t.Errorf("blocked update removed %d tags", got)
+	}
+}
+
+func TestUpdateImageCleanupChangedTagAndRemovalFailure(t *testing.T) {
+	t.Parallel()
+	e := newUpdEnv(t)
+	for _, v := range []string{"v0.3.0", "v0.4.0"} {
+		e.release(v, "", false, false)
+		if code, _ := e.run(); code != 0 {
+			t.Fatalf("update to %s failed", v)
+		}
+	}
+	e.write("fake/retagged", "ghcr.io/taskto-ai/taskto:v0.3.0\n")
+	e.failCalls(`^image rm ghcr.io/taskto-ai/taskto-cli-worker:v0.3.0 `)
+	e.release("v0.5.0", "", false, false)
+	if code, out := e.run(); code != 0 || !strings.Contains(out, "couldn't remove old image") {
+		t.Fatalf("cleanup failure should not fail update: %d\n%s", code, out)
+	}
+	if e.count(`^image rm ghcr.io/taskto-ai/taskto:v0.3.0 `) != 0 {
+		t.Error("removed a moved tag")
+	}
+	if e.count(`^image rm ghcr.io/taskto-ai/taskto-backup:v0.3.0 `) != 1 {
+		t.Error("didn't remove the unchanged old tag")
+	}
+}
+
+func TestUpdateImageCleanupInvalidRecord(t *testing.T) {
+	t.Parallel()
+	e := newUpdEnv(t)
+	e.write("state/pulled-images", "invalid")
+	e.release(updNew, "", false, false)
+	if code, out := e.run(); code != 0 || !strings.Contains(out, "images left alone") {
+		t.Fatalf("invalid list should skip cleanup: %d\n%s", code, out)
+	}
+	if e.count(`^image rm `) != 0 {
+		t.Error("removed images with an invalid list")
+	}
+}
+
+func TestUpdateImageCleanupLeavesFailedPulls(t *testing.T) {
+	t.Parallel()
+	e := newUpdEnv(t)
+	e.release("v0.3.0", "", false, false)
+	e.write("fake/revision-v0.3.0", "wrong")
+	if code, _ := e.run(); code == 0 {
+		t.Fatal("bad revision was accepted")
+	}
+	for _, v := range []string{"v0.4.0", "v0.5.0", "v0.6.0"} {
+		e.release(v, "", false, false)
+		if code, _ := e.run(); code != 0 {
+			t.Fatalf("update to %s failed", v)
+		}
+	}
+	if e.count(`^image rm .*:v0.3.0 `) != 0 {
+		t.Error("removed an image from a failed preflight")
+	}
+	if !strings.Contains(e.read("fake/pulled-images"), "ghcr.io/taskto-ai/taskto:v0.3.0\n") {
+		t.Error("failed pull was not kept")
+	}
+}
+
 func TestUpdateNeverDowngradesNorRepeats(t *testing.T) {
 	t.Parallel()
 	e := newUpdEnv(t)

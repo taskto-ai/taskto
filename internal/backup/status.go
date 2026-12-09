@@ -22,9 +22,11 @@ func StatusPath(dataDir string) string {
 }
 
 type Status struct {
-	At                string `json:"at"`
-	Retries           int    `json:"retries"`
-	RetryEverySeconds int64  `json:"retry_every_seconds"`
+	ReportedAt        time.Time `json:"reported_at,omitzero"`
+	AttemptDeadline   time.Time `json:"attempt_deadline,omitzero"`
+	At                string    `json:"at"`
+	Retries           int       `json:"retries"`
+	RetryEverySeconds int64     `json:"retry_every_seconds"`
 
 	LastSuccess  time.Time `json:"last_success,omitzero"`
 	LastSnapshot string    `json:"last_snapshot,omitempty"`

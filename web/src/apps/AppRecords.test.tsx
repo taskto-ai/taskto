@@ -91,7 +91,7 @@ const renderRecords = (over: Partial<RecordsProps> = {}) =>
   )
 const drawer = (id = 4) => screen.getByRole('region', { name: `Record ${id}` })
 const field = (name: string) => within(drawer()).getByLabelText(new RegExp(`^${name}`))
-const openExplorer = () => fireEvent.click(screen.getByRole('button', { name: 'Records and history' }))
+const openExplorer = () => fireEvent.click(screen.getByRole('button', { name: 'Records and changes' }))
 
 test('pages by cursor, with the total and the sums of every matching record, not of the page', async () => {
   const calls = fakeFetch({
@@ -436,7 +436,7 @@ test('shows a change the server made on its own as an integration, not as a pers
   renderRecords()
   openExplorer()
   fireEvent.click(await screen.findByRole('button', { name: 'Open record 4' }))
-  const versions = within(await screen.findByRole('list', { name: 'History of record 4' })).getAllByRole('listitem')
+  const versions = within(await screen.findByRole('list', { name: 'Changes to record 4' })).getAllByRole('listitem')
   expect(versions.map((v) => v.textContent)).toEqual([
     expect.stringContaining('an integration that was removed'),
     expect.stringContaining('payments (integration)'),
@@ -510,7 +510,7 @@ test('shows the history of a record, and offers no restore or edit without the r
   const { unmount } = renderRecords({ access: reader })
   openExplorer()
   fireEvent.click(await screen.findByRole('button', { name: 'Open record 4' }))
-  const versions = within(await screen.findByRole('list', { name: 'History of record 4' })).getAllByRole('listitem')
+  const versions = within(await screen.findByRole('list', { name: 'Changes to record 4' })).getAllByRole('listitem')
   expect(versions).toHaveLength(2)
   expect(versions[0].textContent).toContain('Changed')
   expect(versions[1].textContent).toContain('Rui (through the agent)')
@@ -522,7 +522,7 @@ test('shows the history of a record, and offers no restore or edit without the r
 
   const builder: AppAccess = { ...manager, roles: ['builder'], read_records: 'none', modify_records: 'none' }
   renderRecords({ access: builder })
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Records and history' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Records and changes' })).toBeNull())
 })
 
 test('on a phone: cards, an editor that sends the revision it saw, and a conflict that keeps what was typed', async () => {
@@ -726,7 +726,7 @@ test('a choice reads by its label in the table, the filter and the record, and i
   const picker = (await waitFor(() => field('kind'))) as HTMLSelectElement
   expect([...picker.options].map((o) => o.textContent)).toEqual(['Not set', 'Food', 'Travel'])
   expect(picker.value).toBe('food')
-  const versions = within(await screen.findByRole('list', { name: 'History of record 4' })).getAllByRole('listitem')
+  const versions = within(await screen.findByRole('list', { name: 'Changes to record 4' })).getAllByRole('listitem')
   expect(versions[0].textContent).toContain('kind: Travel')
 })
 
