@@ -3967,6 +3967,7 @@
       "shared": "People with access to this space can open the current document. Editors can change it; viewers can read it. Copying the link does not grant access.",
       "members": "Space members",
       "manage": "Manage space access",
+      "copyTitle": "Copy for your team",
       "copyHelp": "Members of the shared space can read the copy; editors can change it.",
       "publishTitle": "Publish to a link",
       "publishHelp": "Create a separate link to a read-only copy. Choose who can open it; later edits appear only when you update the copy.",

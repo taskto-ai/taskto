@@ -74,6 +74,17 @@
     white-space: normal;
   }
 
+  @media (pointer: coarse) {
+    .pub-dialog .ui-segment {
+      margin-block: 0;
+      padding-block: 0;
+    }
+
+    .pub-dialog .ui-segment-face {
+      min-block-size: var(--control-touch);
+    }
+  }
+
   .pub-actions {
     display: flex;
     flex-wrap: wrap;

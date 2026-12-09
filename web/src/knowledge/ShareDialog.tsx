@@ -74,7 +74,7 @@ export function ShareDialog({
         {copyFailed && <p role="alert">{t('knowledge.share.copyFailed')}</p>}
         {onCopyToShared && (
           <>
-            <h3>{t('knowledge.copy.title')}</h3>
+            <h3>{t('knowledge.share.copyTitle')}</h3>
             <p>{t('knowledge.share.copyHelp')}</p>
             <Button onClick={onCopyToShared}>{t('knowledge.copy.title')}</Button>
           </>

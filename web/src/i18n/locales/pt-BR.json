@@ -3997,8 +3997,9 @@
       "shared": "Quem tem acesso a este espaço pode abrir o documento atual. Editores podem alterá-lo; leitores podem consultá-lo. Copiar o link não concede acesso.",
       "members": "Membros do espaço",
       "manage": "Gerenciar acesso ao espaço",
+      "copyTitle": "Cópia para a equipe",
       "copyHelp": "Membros do espaço compartilhado podem ler a cópia; editores podem alterá-la.",
-      "publishTitle": "Publicar com um link",
+      "publishTitle": "Publicar em um link",
       "publishHelp": "Crie outro link para uma cópia somente para leitura. Escolha quem pode abri-la; alterações posteriores só aparecem quando você atualiza a cópia.",
       "publishAction": "Publicar ou gerenciar link…"
     },
@@ -4335,8 +4336,8 @@
     "access": "Quem pode ler",
     "team": "Membros conectados a este espaço de trabalho com o link podem ler, mesmo sem acesso a este espaço.",
     "anyone": "Qualquer pessoa com o link pode abrir, sem entrar.",
-    "noAddress": "Este servidor não tem endereço público, então não é possível criar ou atualizar links. Peça à pessoa responsável pelo servidor para configurá-lo em Administração do servidor, Email e endereço.",
-    "publicOff": "Links públicos estão desativados neste espaço de trabalho. Links para membros conectados continuam funcionando; links públicos e com senha não abrem. Uma pessoa administradora pode ativá-los em Administração do espaço de trabalho, Geral."
+    "noAddress": "Este servidor não tem endereço público, então não é possível criar ou atualizar links. Peça à pessoa responsável pelo servidor para configurá-lo em Admin do servidor → E-mail e endereço.",
+    "publicOff": "Links públicos estão desativados neste espaço de trabalho. Links para membros conectados continuam funcionando; links públicos e com senha não abrem. Uma pessoa administradora pode ativá-los em Admin do espaço de trabalho → Geral."
   },
   "search": {
     "box": {

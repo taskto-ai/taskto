@@ -32,16 +32,32 @@ scenario(
     }
     await write(PLAN + WIDE)
 
+    await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/w/1/knowledge')
     await page
       .getByRole('list', { name: 'Documents' })
       .getByRole('button', { name: /^plan\.md/ })
       .click()
     await page.getByRole('button', { name: 'Share', exact: true }).click()
-    await page.getByRole('dialog', { name: 'Share' }).getByRole('button', { name: 'Publish or manage link…' }).click()
+    const share = page.getByRole('dialog', { name: 'Share' })
+    await share.getByRole('button', { name: 'Copy to shared space' }).waitFor()
+    await share.getByRole('button', { name: 'Publish or manage link…' }).click()
     const dialog = page.getByRole('dialog', { name: 'Publish to a link' })
     await dialog.getByLabel('Title of the page').fill('Plan')
     await dialog.getByRole('radio', { name: 'Anyone', exact: true }).check()
+    const audience = dialog.getByRole('radio')
+    await audience.first().waitFor()
+    const targets = await audience.evaluateAll((options) =>
+      options.map((option) => {
+        const { width, height } = option.getBoundingClientRect()
+        return { width, height }
+      }),
+    )
+    assert.equal(targets.length, 3)
+    assert.ok(
+      targets.every(({ width, height }) => width >= 44 && height >= 44),
+      JSON.stringify(targets),
+    )
     await dialog.getByRole('button', { name: 'Publish' }).click()
     const link = await dialog.getByLabel('Link to the published page').inputValue()
     assert.match(link, new RegExp(`^${base}/p/`))
@@ -92,5 +108,5 @@ scenario(
     await seen.getByText('Second copy.').waitFor()
     await visitor.close()
   },
-  { publicUrl: true },
+  { publicUrl: true, touch: true },
 )
