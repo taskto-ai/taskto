@@ -21,7 +21,7 @@ import { Dialog } from '../ui/Dialog'
 import { Icon, type IconName } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
-import { actionMatches, type PaletteAction, paletteActions } from './actions'
+import { actionMatches, actionTitle, type PaletteAction, paletteActions } from './actions'
 import { fold } from './fold'
 import { PALETTE_GROUPS, type PaletteGroup, type RecentItem, readRecent, rememberRecent } from './recent'
 import { usePaletteSearch } from './usePaletteSearch'
@@ -84,6 +84,7 @@ type Entry = {
 
 function actionIcon(id: string): IconName {
   if (id.startsWith('switchWorkspace')) return 'folder'
+  if (id.startsWith('settings:')) return 'settings'
   return ACTION_ICON[id] ?? 'search'
 }
 
@@ -144,9 +145,7 @@ export function Palette({
   )
   const search = usePaletteSearch(workspace.id, query)
   const known = spaces.data ?? []
-  const actions = paletteActions(workspace.role, me.workspaces, workspace.id, section).filter((action) =>
-    actionMatches(action, query, t),
-  )
+  const actions = paletteActions(me, workspace, section).filter((action) => actionMatches(action, query, t))
   const recent = query.trim() ? [] : readRecent(me.user.id, workspace.id)
   const entries = useMemo(
     () => buildEntries(t, workspace.id, known, query, search.results, actions, recent),
@@ -263,6 +262,7 @@ export function Palette({
         {!search.searching && !shownError && query.trim().length >= 2 && entries.length === 0 && (
           <p className="palette-status">{t('palette.noResults')}</p>
         )}
+        {query.trim().length === 1 && <p className="palette-status">{t('palette.shortQuery')}</p>}
         <div className="palette-list" id={listId} role="listbox" aria-label={t('palette.title')}>
           {groups.map((group) => (
             <fieldset key={group.key} className="palette-group" aria-label={t(GROUP_LABEL[group.key])}>
@@ -307,6 +307,7 @@ export function Palette({
             </fieldset>
           ))}
         </div>
+        <p className="palette-hint">{t('palette.hint')}</p>
       </div>
     </Dialog>
   )
@@ -331,7 +332,7 @@ function buildEntries(
   const entries: Entry[] = actions.map((action) => ({
     id: action.id,
     group: 'actions',
-    title: t(action.label, action.params),
+    title: actionTitle(action, t),
     detail: '',
     path: '',
     icon: actionIcon(action.id),

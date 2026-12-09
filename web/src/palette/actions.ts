@@ -1,7 +1,9 @@
-import { api, type Conversation, ws } from '../api'
+import { api, type Conversation, type Me, type Workspace, ws } from '../api'
 import { builderPath, templatesPath } from '../apps/route'
 import type { Key, Params } from '../i18n'
 import { navigateWholeApp, routePath, type Section } from '../router'
+import { type Area, areasFor, type Tab, tabsOf } from '../settings/areas'
+import { SECTION_LABEL } from '../shell/nav'
 import type { Theme } from '../theme'
 import { fold } from './fold'
 
@@ -18,7 +20,7 @@ export type PaletteAction = {
   label: Key
   keywords: Key
   params?: Params
-  admin?: boolean
+  area?: Area
   run: (ctx: ActionContext) => void | Promise<void>
 }
 
@@ -37,6 +39,17 @@ const settings =
 const theme = (next: Theme) => (ctx: ActionContext) => {
   ctx.setTheme(next)
   ctx.close()
+}
+
+const ALIASES: Partial<Record<Tab, Key>> = {
+  providers: 'palette.keywords.providers',
+  'cli-accounts': 'palette.keywords.cliAccounts',
+  connections: 'palette.keywords.connections',
+  password: 'palette.keywords.password',
+  profile: 'palette.keywords.profile',
+  notifications: 'palette.keywords.notifications',
+  data: 'palette.keywords.data',
+  email: 'palette.keywords.email',
 }
 
 const STATIC: PaletteAction[] = [
@@ -96,43 +109,21 @@ const STATIC: PaletteAction[] = [
     keywords: 'palette.keywords.themeSystem',
     run: theme('system'),
   },
-  {
-    id: 'settingsTokens',
-    label: 'palette.actions.settingsTokens',
-    keywords: 'palette.keywords.settingsTokens',
-    run: settings('tokens'),
-  },
-  {
-    id: 'settingsSessions',
-    label: 'palette.actions.settingsSessions',
-    keywords: 'palette.keywords.settingsSessions',
-    run: settings('sessions'),
-  },
-  {
-    id: 'settingsMembers',
-    label: 'palette.actions.settingsMembers',
-    keywords: 'palette.keywords.settingsMembers',
-    admin: true,
-    run: settings('members', 'admin'),
-  },
-  {
-    id: 'settingsSpaces',
-    label: 'palette.actions.settingsSpaces',
-    keywords: 'palette.keywords.settingsSpaces',
-    admin: true,
-    run: settings('spaces', 'admin'),
-  },
 ]
 
-export function paletteActions(
-  role: 'admin' | 'member',
-  workspaces: { id: number; name: string }[],
-  workspace: number,
-  section: Section,
-): PaletteAction[] {
-  const visible = STATIC.filter((action) => role === 'admin' || !action.admin)
-  const switches = workspaces
-    .filter((w) => w.id !== workspace)
+export function paletteActions(me: Me, workspace: Workspace, section: Section): PaletteAction[] {
+  const visible = STATIC
+  const settingsActions: PaletteAction[] = areasFor(me, workspace).flatMap((area) =>
+    tabsOf(area, me).map((tab) => ({
+      id: `settings:${area}:${tab.tab}`,
+      label: tab.label,
+      keywords: ALIASES[tab.tab] ?? 'palette.keywords.settings',
+      area,
+      run: settings(tab.tab, area),
+    })),
+  )
+  const switches = me.workspaces
+    .filter((w) => w.id !== workspace.id)
     .map(
       (w): PaletteAction => ({
         id: `switchWorkspace-${w.id}`,
@@ -146,7 +137,7 @@ export function paletteActions(
       }),
     )
   const settingsAt = visible.findIndex((action) => action.id === 'themeLight')
-  return [...visible.slice(0, settingsAt), ...switches, ...visible.slice(settingsAt)]
+  return [...visible.slice(0, settingsAt), ...switches, ...visible.slice(settingsAt), ...settingsActions]
 }
 
 export function actionMatches(action: PaletteAction, query: string, text: Text): boolean {
@@ -154,5 +145,14 @@ export function actionMatches(action: PaletteAction, query: string, text: Text):
   if (!needle) return true
   const label = fold(text(action.label, action.params))
   const keywords = fold(text(action.keywords, action.params))
-  return label.includes(needle) || keywords.includes(needle)
+  return (
+    label.includes(needle) ||
+    keywords.includes(needle) ||
+    (action.area ? fold(text(SECTION_LABEL[action.area])).includes(needle) : false)
+  )
+}
+
+export function actionTitle(action: PaletteAction, text: Text): string {
+  const label = text(action.label, action.params)
+  return action.area ? text('palette.settingsAction', { tab: label, area: text(SECTION_LABEL[action.area]) }) : label
 }

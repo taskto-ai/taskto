@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'vitest'
+import type { Me, Workspace } from '../api'
 import { setPreferences, t } from '../i18n'
 import { actionMatches, paletteActions } from './actions'
 
@@ -6,28 +7,102 @@ afterEach(async () => {
   await setPreferences({ user: null })
 })
 
-const home = { id: 1, name: 'Home' }
-const team = { id: 4, name: 'Team' }
+const member: Workspace = { id: 1, name: 'Home', role: 'member' }
+const admin: Workspace = { ...member, role: 'admin' }
+const me: Me = {
+  user: { id: 1, email: 'person@example.test', name: 'Person' },
+  workspaces: [member],
+  can_create_workspace: false,
+  is_operator: false,
+}
+const personal = [
+  'profile',
+  'password',
+  'sessions',
+  'tokens',
+  'data',
+  'notifications',
+  'providers',
+  'cli-accounts',
+  'connections',
+  'skills',
+  'search',
+  'dictation',
+  'storage',
+  'about',
+]
+const workspaceTabs = [
+  'general',
+  'members',
+  'spaces',
+  'audit',
+  'export',
+  'providers',
+  'cli-accounts',
+  'skills',
+  'search',
+  'dictation',
+  'voice',
+  'storage',
+  'integrations',
+  'integration-approvals',
+  'integration-events',
+]
+const server = ['status', 'email', 'signin', 'limits', 'network', 'host']
+const ids = (area: string, tabs: string[]) => tabs.map((tab) => `settings:${area}:${tab}`)
 
-test('matching ignores case and accents', async () => {
-  await setPreferences({ user: 'pt-BR' })
-  const actions = paletteActions('member', [home, team], home.id, 'conversations')
-  const found = actions.filter((action) => actionMatches(action, 'configuracoes', t))
-  expect(found.map((action) => action.id)).toContain('goSettings')
-  expect(actions.filter((action) => actionMatches(action, 'CONFIGURACOES', t)).map((action) => action.id)).toContain(
-    'goSettings',
-  )
+test('settings discovery follows the member, admin and operator gates', () => {
+  const settings = (person: Me, workspace: Workspace) =>
+    paletteActions(person, workspace, 'home')
+      .filter((a) => a.id.startsWith('settings:'))
+      .map((a) => a.id)
+  expect(settings(me, member)).toEqual(ids('settings', personal))
+  expect(settings(me, admin)).toEqual([...ids('settings', personal), ...ids('admin', workspaceTabs)])
+  expect(settings({ ...me, is_operator: true, computers: true }, admin)).toEqual([
+    ...ids('settings', [...personal.slice(0, 4), 'computers', ...personal.slice(4)]),
+    ...ids('admin', workspaceTabs),
+    ...ids('server', server),
+  ])
+  expect(settings({ ...me, is_operator: true }, member)).toEqual(ids('settings', personal))
 })
 
-test('admin-only actions are hidden from a member', () => {
-  const member = paletteActions('member', [home, team], home.id, 'home').map((action) => action.id)
-  const admin = paletteActions('admin', [home], home.id, 'home').map((action) => action.id)
-  expect(member).not.toContain('settingsMembers')
-  expect(member).not.toContain('settingsSpaces')
-  expect(admin).toContain('settingsMembers')
-  expect(admin).toContain('settingsSpaces')
-  expect(member).toContain('settingsTokens')
-  expect(member).toContain('settingsSessions')
-  expect(member.filter((id) => id.startsWith('switchWorkspace'))).toEqual(['switchWorkspace-4'])
-  expect(admin.some((id) => id.startsWith('switchWorkspace'))).toBe(false)
+test('settings and sidebar names and former names are searchable in both locales', async () => {
+  const actions = paletteActions(me, member, 'home')
+  for (const [query, id] of [
+    ['library', 'goKnowledge'],
+    ['knowledge base', 'goKnowledge'],
+    ['inbox', 'goInbox'],
+    ['coding agents', 'settings:settings:cli-accounts'],
+    ['cloud files', 'settings:settings:connections'],
+    ['two-factor', 'settings:settings:password'],
+  ]) {
+    expect(actions.filter((a) => actionMatches(a, query, t)).map((a) => a.id)).toContain(id)
+  }
+  await setPreferences({ user: 'pt-BR' })
+  for (const [query, id] of [
+    ['biblioteca', 'goKnowledge'],
+    ['configuracoes', 'goSettings'],
+    ['agentes de programação', 'settings:settings:cli-accounts'],
+  ]) {
+    expect(actions.filter((a) => actionMatches(a, query, t)).map((a) => a.id)).toContain(id)
+  }
+})
+
+test('a settings action opens its own area and tab', () => {
+  const action = paletteActions({ ...me, is_operator: true }, admin, 'home').find(
+    (a) => a.id === 'settings:server:email',
+  )
+  expect(action).toBeDefined()
+  if (!action) throw new Error('Missing server email action')
+  let path = ''
+  action.run({
+    workspace: 1,
+    section: 'home',
+    open: (value) => {
+      path = value
+    },
+    close: () => {},
+    setTheme: () => {},
+  })
+  expect(path).toBe('/w/1/server/email')
 })
