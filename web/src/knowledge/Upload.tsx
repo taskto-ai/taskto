@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { ApiError, api, type Doc, errorText } from '../api'
+import { ApiError, api, DisplayError, type Doc, errorText } from '../api'
 import { useFormat, useT } from '../i18n'
 import { steps } from '../session'
 import { Button } from '../ui/Button'
@@ -16,12 +16,12 @@ async function markdownText(file: File, messages: { notUtf8: string; unreadable:
   try {
     bytes = await file.arrayBuffer()
   } catch {
-    throw new Error(messages.unreadable)
+    throw new DisplayError(messages.unreadable)
   }
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
-    throw new Error(messages.notUtf8)
+    throw new DisplayError(messages.notUtf8)
   }
 }
 
@@ -203,7 +203,12 @@ function UploadForm({
           </p>
         )}
         {error && <Notice tone="danger">{error}</Notice>}
-        {exists && <Notice tone="neutral">{t('knowledge.uploadForm.replaceHistory')}</Notice>}
+        {exists && (
+          <Notice tone="neutral">
+            <p>{t('knowledge.uploadForm.replaceHistory')}</p>
+            <p>{t('knowledge.uploadForm.replaceLarge')}</p>
+          </Notice>
+        )}
       </form>
     </Dialog>
   )

@@ -54,13 +54,13 @@ const report: StorageReport = {
   ],
 }
 
-test('admins see every space, the biggest first, and each private space under its owner', async () => {
+test('admins see every space, the biggest first, and each personal space under its owner', async () => {
   const calls = fakeFetch({ 'GET /api/workspaces/1/usage': { body: report } })
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="storage" />)
   expect(await screen.findByText('14 MB of 100 MB')).toBeTruthy()
-  expect(screen.getByText("Each member's private space may store up to 10 MB.")).toBeTruthy()
+  expect(screen.getByText("Each member's personal space may store up to 10 MB.")).toBeTruthy()
   const rows = within(screen.getByRole('list', { name: 'Spaces' })).getAllByRole('listitem')
-  expect(within(rows[0]).getByText("Bob's private space")).toBeTruthy()
+  expect(within(rows[0]).getByText("Bob's personal space")).toBeTruthy()
   expect(within(rows[0]).getByText('Full')).toBeTruthy()
   expect(within(rows[1]).queryByText('Full')).toBeNull()
   expect(within(rows[0]).getByText('bob@example.com')).toBeTruthy()
@@ -68,7 +68,7 @@ test('admins see every space, the biggest first, and each private space under it
     within(rows[0]).getByText('Files with history 0 B · Files without history 8 MB · App photos 3 MB'),
   ).toBeTruthy()
   expect(within(rows[0]).getByText('11 MB of 10 MB')).toBeTruthy()
-  expect(within(rows[0]).getByRole('progressbar', { name: "Bob's private space" })).toBeTruthy()
+  expect(within(rows[0]).getByRole('progressbar', { name: "Bob's personal space" })).toBeTruthy()
   expect(within(rows[1]).getByText('Team')).toBeTruthy()
   expect(within(rows[1]).queryByRole('progressbar')).toBeNull()
   expect(calls.map((c) => c.path)).toEqual(['/api/workspaces/1/usage'])
@@ -78,7 +78,7 @@ test('without quotas the figures are shown with no bar', async () => {
   fakeFetch({ 'GET /api/workspaces/1/usage': { body: { ...report, quota: { workspace: 0, user: 0 } } } })
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="storage" />)
   expect(await screen.findByText('14 MB, no limit')).toBeTruthy()
-  expect(screen.getByText("A member's private space has no limit.")).toBeTruthy()
+  expect(screen.getByText("A member's personal space has no limit.")).toBeTruthy()
 })
 
 test.each([
@@ -98,9 +98,35 @@ test.each([
   }
   const calls = fakeFetch({ 'GET /api/workspaces/1/usage/me': { body: mine } })
   render(<SettingsPage me={me} workspace={workspace} tab="storage" />)
-  expect(await screen.findByText('Your private space')).toBeTruthy()
+  expect(await screen.findByText('Your personal space')).toBeTruthy()
   expect(screen.getByText('4 MB of 10 MB')).toBeTruthy()
   expect(calls.map((c) => c.path)).toEqual(['/api/workspaces/1/usage/me'])
+})
+
+test.each([
+  [
+    'a member is told to ask an admin to remove old versions',
+    member,
+    /ask a workspace admin to remove old document versions/,
+  ],
+  ['an admin is told to remove old versions from History', admin, /or remove old document versions from History/],
+])('a full personal space: %s', async (_who, workspace, advice) => {
+  const mine: MyStorage = {
+    quota: { workspace: 0, user: 10 * MB },
+    space: space({
+      id: 5,
+      kind: 'private',
+      name: 'Private',
+      total: 10 * MB,
+      knowledge_versioned: 10 * MB,
+      limit: 10 * MB,
+    }),
+  }
+  fakeFetch({ 'GET /api/workspaces/1/usage/me': { body: mine } })
+  render(<SettingsPage me={me} workspace={workspace} tab="storage" />)
+  expect((await screen.findByText(/Uploads and other changes that add storage may be refused/)).textContent).toMatch(
+    advice,
+  )
 })
 
 test('a refused report is shown as an error', async () => {

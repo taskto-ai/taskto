@@ -9,8 +9,12 @@ import { Row, Rows } from '../ui/Rows'
 import type { Scope } from './areas'
 import { Alert, Loading, Section, SettingsTab } from './parts'
 
-export function StorageTab({ workspace, scope }: { workspace: number; scope: Scope }) {
-  return scope === 'workspace' ? <AdminStorage workspace={workspace} /> : <MemberStorage workspace={workspace} />
+export function StorageTab({ workspace, scope, admin }: { workspace: number; scope: Scope; admin: boolean }) {
+  return scope === 'workspace' ? (
+    <AdminStorage workspace={workspace} />
+  ) : (
+    <MemberStorage workspace={workspace} admin={admin} />
+  )
 }
 
 function AdminStorage({ workspace }: { workspace: number }) {
@@ -69,7 +73,7 @@ function AdminStorage({ workspace }: { workspace: number }) {
   )
 }
 
-function MemberStorage({ workspace }: { workspace: number }) {
+function MemberStorage({ workspace, admin }: { workspace: number; admin: boolean }) {
   const t = useT()
   const f = useFormat()
   const mine = useLoad(() => api<MyStorage>(`${usagePath(workspace)}/me`), [workspace])
@@ -87,7 +91,7 @@ function MemberStorage({ workspace }: { workspace: number }) {
         </Panel>
       )}
       {m?.space && m.space.limit > 0 && m.space.total >= m.space.limit && (
-        <p className="settings-muted">{t('settings.storage.fullHelp')}</p>
+        <p className="settings-muted">{t(admin ? 'settings.storage.fullHelp' : 'settings.storage.fullHelpMember')}</p>
       )}
       {m && m.quota.workspace > 0 && (
         <p className="settings-muted">{t('settings.storage.workspaceQuota', { limit: f.bytes(m.quota.workspace) })}</p>
