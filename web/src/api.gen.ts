@@ -881,6 +881,10 @@ export type ConversationOrigin = {
   routine_id?: number
 }
 
+export type ConversationShareAvailability = {
+  private_attachments: boolean
+}
+
 export type ConversationsCallUsage = {
   input_tokens: number
   cache_read_tokens: number

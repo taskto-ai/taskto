@@ -4356,7 +4356,8 @@
     "share": {
       "button": "Share",
       "title": "Share this conversation",
-      "help": "People you add can read this conversation and watch the agent work, live. They can't write to it, stop it or change it. Only the people you pick can see it.",
+      "help": "People you add can read the conversation from the start, including notes, and watch the agent work live. Some tool output and diagnostics are filtered out. Viewers can’t write, stop or change it. While it is shared, you can’t attach files and your files aren’t sent to the agent.",
+      "attachmentsBlocked": "This conversation contains attached private transcripts or files and can’t be shared.",
       "people": "People it is shared with",
       "none": "It isn't shared with anyone.",
       "person": "Add a person",
@@ -4563,7 +4564,7 @@
     "note": {
       "modeNote": "Note",
       "placeholder": "Add a note for the record",
-      "hint": "A note stays in this conversation but the agent never sees it.",
+      "hint": "A note is for people who can see this conversation; the agent never sees it.",
       "send": "Add note",
       "hidden": "Note · the agent doesn’t see this"
     },

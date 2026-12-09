@@ -87,6 +87,7 @@ func Roots() []Root {
 		root[conversations.ConversationListItem]("ConversationListItem"),
 		root[conversations.RecentConversations]("RecentConversations"),
 		root[conversations.Members]("ConversationMembers"),
+		root[conversations.ShareAvailability]("ConversationShareAvailability"),
 		root[conversations.Member]("ConversationMember"),
 		root[conversations.ConversationOrigin]("ConversationOrigin"),
 		root[conversations.SendReply]("SendReply"),
