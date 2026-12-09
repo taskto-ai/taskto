@@ -2225,7 +2225,7 @@
       "backups": {
         "title": "Backups",
         "health": {
-          "none": "Nenhum backup agendado rodou neste servidor. O guia de instalação do servidor (docs/install.md, Backups) explica como configurá-los.",
+          "none": "Nenhum backup agendado foi informado. Backups noturnos podem manter uma cópia dos dados do servidor em outra máquina caso o disco deste servidor falhe. Veja como configurá-los no <guide>guia de instalação</guide>.",
           "pending": "O agendamento está rodando, e nenhum backup terminou ainda.",
           "ok": "Os backups estão em dia.",
           "failing": "O último backup falhou. O agendamento tenta de novo no horário abaixo.",
@@ -2249,7 +2249,8 @@
           "ok": "Em dia",
           "failing": "Falhando",
           "late": "Atrasado"
-        }
+        },
+        "retention": "Com o host de backup fornecido, que aceita apenas acréscimos, este servidor só pode adicionar backups. A limpeza ocorre no host de backup se você a agendar. Por padrão, a tarefa mantém os snapshots dos 90 dias anteriores ao mais recente. Em armazenamento compatível com S3, a retenção depende da configuração do bucket e da limpeza."
       },
       "updates": {
         "title": "Atualizações",
@@ -2271,7 +2272,7 @@
           },
           "title": "Atualizar o servidor agora?"
         },
-        "notConfigured": "Este servidor não está configurado para mostrar o estado do atualizador. O guia de instalação (docs/install.md, Atualizações automáticas) explica como.",
+        "notConfigured": "Este servidor não está configurado para mostrar o estado do atualizador. Atualizações automáticas podem instalar novas versões em uma programação noturna. Veja como configurá-las no <guide>guia de instalação</guide>.",
         "noStatus": "O atualizador ainda não informou nada. Ele informa depois de cada execução, que é toda noite no host; até rodar uma vez, não há o que mostrar.",
         "health": {
           "ok": "As atualizações estão funcionando.",
@@ -2369,6 +2370,11 @@
           "upToDate": "Atualizado: nada mais novo neste canal.",
           "looked": "Última busca por atualizações"
         }
+      },
+      "keeps": {
+        "title": "O que este servidor mantém",
+        "updates": "Após uma atualização bem-sucedida, o atualizador fornecido tenta remover backups antigos de atualização. Por padrão, mantém três neste servidor, incluindo o que acabou de criar. Atualizações malsucedidas podem deixar backups extras.",
+        "images": "Imagens antigas do Docker permanecem até que quem administra o host as remova. Os backups noturnos são separados."
       }
     },
     "actions": {
@@ -3698,7 +3704,7 @@
       }
     },
     "status": {
-      "intro": "Se este servidor está atualizado, os backups noturnos e o CLI worker."
+      "intro": "Veja se este servidor está atualizado e como estão seus backups."
     }
   },
   "pwa": {
