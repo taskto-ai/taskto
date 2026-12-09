@@ -37,10 +37,10 @@ test('copies into a selected folder after showing the audience, and recovers fro
   expect(screen.getByText(/original stays in your private space/)).toBeTruthy()
   expect(screen.queryByRole('option', { name: 'Read only' })).toBeNull()
   fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: 'plans' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Copy to team space' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy to a shared space' }))
   expect(await screen.findByText('plans/note.md already exists. Choose another name or folder.')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('File name'), { target: { value: 'new.md' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Copy to team space' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy to a shared space' }))
   await waitFor(() => expect(copied).toHaveBeenCalledWith(2, 'plans/new.md'))
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2)
   expect(calls.filter((c) => c.method === 'POST')[1].body).toEqual({
@@ -67,7 +67,7 @@ test('shows a failed folder load and permits retry', async () => {
   expect(screen.getByText(/Members of this space can read/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLSelectElement).disabled).toBe(false))
-  fireEvent.click(screen.getByRole('button', { name: 'Copy to team space' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy to a shared space' }))
   expect(await screen.findByText('Access lost')).toBeTruthy()
 })
 
@@ -85,7 +85,7 @@ test('requires the destination audience before sending a copy', async () => {
   })
   render(<CopyToTeam workspace={1} sourceSpace={4} path="note.md" onCopied={() => {}} onCancel={() => {}} />)
   fireEvent.change(await screen.findByLabelText('Team space'), { target: { value: '2' } })
-  const submit = screen.getByRole('button', { name: 'Copy to team space' }) as HTMLButtonElement
+  const submit = screen.getByRole('button', { name: 'Copy to a shared space' }) as HTMLButtonElement
   expect(submit.disabled).toBe(true)
   await screen.findByText('Audience unavailable')
   expect(submit.disabled).toBe(true)

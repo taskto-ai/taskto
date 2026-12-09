@@ -113,7 +113,7 @@ scenario(
     await panel.getByRole('button', { name: 'Set up a public form…' }).click()
     const dialog = page.getByRole('dialog', { name: 'Publish a form' })
     const row = dialog.getByRole('region', { name: 'form' })
-    await row.getByRole('radio', { name: 'Public', exact: true }).check()
+    await row.getByRole('radio', { name: 'Anyone', exact: true }).check()
     await row.getByRole('button', { name: 'Publish', exact: true }).click()
     const link = await row.getByLabel('Link to the published page').inputValue()
     assert.match(link, new RegExp(`^${base}/p/`))

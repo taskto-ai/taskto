@@ -229,8 +229,8 @@ test('sharing a private file copies its canonical document link without granting
   fireEvent.click(screen.getByRole('button', { name: 'Actions for shot.png' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Share' }))
   const dialog = screen.getByRole('dialog', { name: 'Share' })
-  expect(within(dialog).getByText(/Only you can open this link/)).toBeTruthy()
-  expect(within(dialog).queryByText('Published snapshot')).toBeNull()
+  expect(within(dialog).getByText(/Only you can open the current document/)).toBeTruthy()
+  expect(within(dialog).queryByRole('button', { name: 'Publish or manage link…' })).toBeNull()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Copy document link' }))
   await waitFor(() =>
     expect(writeText).toHaveBeenCalledWith(
@@ -390,15 +390,15 @@ test('the lock appears once a file is marked and goes once it is cleared', async
   await waitFor(() => expect(screen.queryByRole('img', { name: 'Private: hidden from agents' })).toBeNull())
 })
 
-test('a private file offers copy to a team space, while whiteboards do not', async () => {
+test('a private file offers copy to a shared space, while whiteboards do not', async () => {
   setUp({}, [doc('notes.md'), doc('drawing.whiteboard.json')])
   await screen.findByText('notes.md')
   fireEvent.click(screen.getByRole('button', { name: 'Actions for notes.md' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy to team space' }))
-  expect(await screen.findByRole('dialog', { name: 'Copy to team space' })).toBeTruthy()
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy to a shared space' }))
+  expect(await screen.findByRole('dialog', { name: 'Copy to a shared space' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   fireEvent.click(screen.getByRole('button', { name: 'Actions for drawing.whiteboard.json' }))
-  expect(screen.queryByRole('menuitem', { name: 'Copy to team space' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Copy to a shared space' })).toBeNull()
 })
 
 test('multi-upload can select a team folder and labels its audience', async () => {

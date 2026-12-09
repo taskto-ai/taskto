@@ -856,10 +856,10 @@ test('Publish to a link is offered to a writer of a Markdown document, and opens
   await within(article).findByRole('button', { name: 'Edit' })
   fireEvent.click(within(article).getByRole('button', { name: 'Share' }))
   fireEvent.click(
-    within(screen.getByRole('dialog', { name: 'Share' })).getByRole('button', { name: 'Publish or manage snapshot…' }),
+    within(screen.getByRole('dialog', { name: 'Share' })).getByRole('button', { name: 'Publish or manage link…' }),
   )
   const dialog = await screen.findByRole('dialog', { name: 'Publish to a link' })
-  expect(((await within(dialog).findByLabelText('Title of the page')) as HTMLInputElement).value).toBe('ideas.md')
+  expect(((await within(dialog).findByLabelText('Title of the page')) as HTMLInputElement).value).toBe('ideas')
 })
 
 test('a reader has no Publish, and neither does a file that is not Markdown', async () => {
