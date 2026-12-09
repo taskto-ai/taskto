@@ -4,6 +4,7 @@ import { BrandLogo } from '../BrandLogo'
 import { PinnedNav } from '../home/PinnedNav'
 import { type T, useFormat } from '../i18n'
 import { useUnread } from '../notifications/useUnread'
+import { ShellOutbox } from '../offline/ShellOutbox'
 import { type Route, routePath } from '../router'
 import { areasFor } from '../settings/areas'
 import type { Theme } from '../theme'
@@ -74,6 +75,7 @@ export function Sidebar({
           leading={<Icon name="folder" size={18} />}
           label={t('files.library')}
         />
+        <ShellOutbox user={me.user.id} workspaces={me.workspaces} />
         <InboxLink workspace={workspace.id} current={route.section === 'notifications'} t={t} />
         <ErrorBoundary fallback={null} resetKey={workspace.id}>
           <PinnedNav workspace={workspace.id} path={path} />

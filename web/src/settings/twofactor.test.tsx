@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me, Workspace } from '../api'
+import { navigate } from '../router'
 import { type Call, fakeFetch } from '../test/fakes'
 import { answer, chooseFromMenu } from '../test/ui'
 import { SettingsPage } from './SettingsPage'
@@ -36,6 +37,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -87,6 +89,17 @@ test('turning it on: the password, then the secret as a QR code and as text, the
     code: '123456',
   })
 
+  const unload = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(unload)
+  expect(unload.defaultPrevented).toBe(true)
+  navigate('/w/1/settings/profile')
+  expect(await screen.findByRole('alertdialog', { name: 'Leave without saving your recovery codes?' })).toBeTruthy()
+  await answer('Cancel')
+  expect(screen.getByText('aaaa-bbbb-cccc')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText('I have stored these codes'))
+  const savedUnload = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(savedUnload)
+  expect(savedUnload.defaultPrevented).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'I saved them' }))
   await screen.findByText('Two-factor sign-in is on.')
   expect(screen.queryByText('aaaa-bbbb-cccc')).toBeNull()
@@ -115,11 +128,38 @@ test('with it on: new recovery codes and turning it off take the password and a 
   fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'fake-password-123' } })
   fireEvent.change(screen.getByLabelText('Code from your app, or a recovery code'), { target: { value: '654321' } })
   fireEvent.click(newCodes)
+  expect(
+    await screen.findByText('Your existing recovery codes will stop working. Make sure you can store the new ones.'),
+  ).toBeTruthy()
+  await answer('Make new recovery codes')
   await screen.findByRole('list', { name: 'Your recovery codes' })
   expect(sent(calls, 'POST', '/api/me/two-factor/recovery-codes')).toEqual([
     { password: 'fake-password-123', code: '654321' },
   ])
-  fireEvent.click(screen.getByRole('button', { name: 'I saved them' }))
+  const revoke = vi.fn()
+  const create = vi.fn(() => 'blob:recovery-codes-test')
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = create
+      static revokeObjectURL = revoke
+    },
+  )
+  const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    expect(this.isConnected).toBe(true)
+    expect(this.download).toBe('recovery-codes.txt')
+    expect(this.href).toBe('blob:recovery-codes-test')
+    expect(revoke).not.toHaveBeenCalled()
+  })
+  const done = screen.getByRole<HTMLButtonElement>('button', { name: 'I saved them' })
+  expect(done.disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Download as a text file' }))
+  expect(clicked).toHaveBeenCalledOnce()
+  expect(create).toHaveBeenCalledWith(expect.any(Blob))
+  expect(done.disabled).toBe(false)
+  await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:recovery-codes-test'))
+  clicked.mockRestore()
+  fireEvent.click(done)
   await screen.findByText('Two-factor sign-in is on.')
 
   fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'fake-password-123' } })
@@ -127,6 +167,11 @@ test('with it on: new recovery codes and turning it off take the password and a 
   fireEvent.click(screen.getByRole('button', { name: 'Turn off…' }))
   expect(sent(calls, 'POST', '/api/me/two-factor/disable')).toEqual([])
   expect(await screen.findByRole('alertdialog', { name: 'Turn off two-factor sign-in?' })).toBeTruthy()
+  expect(
+    screen.getByText(
+      'Your account will be protected by your password only. Your recovery codes will stop working. You can turn two-factor sign-in on again at any time.',
+    ),
+  ).toBeTruthy()
   await answer('Yes, turn off')
   expect((await screen.findByRole('alert')).textContent).toContain('code is wrong')
   fireEvent.change(screen.getByLabelText('Code from your app, or a recovery code'), { target: { value: '654321' } })
