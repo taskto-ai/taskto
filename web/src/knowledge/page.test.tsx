@@ -198,7 +198,7 @@ test('a list that fails says what failed, apart from the spaces, and tries again
   render(<KnowledgePage workspace={1} />)
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toContain("The documents couldn't be loaded.")
-  expect(alert.textContent).toContain('disk on fire')
+  expect(alert.textContent).toContain('Something unexpected happened (error 500)')
   expect(screen.queryByText("The spaces couldn't be loaded.")).toBeNull()
   fail = false
   fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
@@ -241,7 +241,9 @@ test('a search result opens beside nothing: the document takes the keyboard, and
   })
   render(<KnowledgePage workspace={1} />)
   await screen.findByRole('list', { name: 'Documents' })
-  fireEvent.change(screen.getByLabelText('Search the knowledge base'), { target: { value: 'ideas' } })
+  fireEvent.change(screen.getByLabelText('Search documents, cards, records and conversations'), {
+    target: { value: 'ideas' },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
   const results = await screen.findByRole('region', { name: 'Search results' })
   fireEvent.click(await within(results).findByRole('button', { name: 'Ideas' }))
@@ -383,7 +385,9 @@ const searchRoutes = {
   [`GET ${S}/search/records`]: { body: { results: [] } },
 }
 function searchFor(q: string) {
-  fireEvent.change(screen.getByLabelText('Search the knowledge base'), { target: { value: q } })
+  fireEvent.change(screen.getByLabelText('Search documents, cards, records and conversations'), {
+    target: { value: q },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 }
 

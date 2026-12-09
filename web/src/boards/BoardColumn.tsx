@@ -68,6 +68,7 @@ export function BoardColumn({
           />
         )}
       </div>
+      {all.length === 0 && !filtering && <p className="ui-board-hint">{t(`boards.columnHints.${col.id}`)}</p>}
       {inColumn.length > 0 ? (
         <ul className="ui-board-cards">
           {inColumn.map((c) => (
@@ -92,7 +93,13 @@ export function BoardColumn({
       ) : filtering ? (
         <p className="ui-board-empty">{t('boards.noMatches')}</p>
       ) : (
-        !adding && <div className="ui-board-empty" />
+        !adding && (
+          <p className="ui-board-empty">
+            {all.length === 0 && col.id === 'backlog'
+              ? t(canWrite ? 'boards.firstCardWriter' : 'boards.firstCardReader')
+              : t('boards.emptyColumn')}
+          </p>
+        )
       )}
       {canWrite && adding && <AddCard url={url} column={col} onAdded={onAdded} onCancel={() => onAdding(false)} />}
     </section>

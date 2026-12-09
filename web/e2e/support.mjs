@@ -180,7 +180,7 @@ export async function installExpenseTracker({ page, context }) {
   await page.getByRole('button', { name: 'Install as a draft' }).click()
   await page.getByText('This is a draft: nothing is live yet.').waitFor()
   await page.getByRole('button', { name: 'Publish', exact: true }).click()
-  await page.getByText('Published as release 1.').waitFor()
+  await page.getByText('Published as version 1.').waitFor()
   await page.getByRole('link', { name: 'All apps' }).click()
   await page.getByRole('link', { name: 'Open Expense tracker' }).click()
   await page.getByRole('button', { name: 'New expense' }).waitFor()

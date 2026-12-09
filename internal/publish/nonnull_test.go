@@ -45,4 +45,12 @@ func TestPublicationListsAreNeverNil(t *testing.T) {
 		t.Fatalf("%v, %v", all, err)
 	}
 	nonnull.Require(t, all)
+	if !all.Available {
+		t.Fatal("configured public address should be available")
+	}
+	withoutAddress := New(d, access.New(d, nil), nil, key, "")
+	all, err = withoutAddress.ListWorkspace(ctx, 1, workspace)
+	if err != nil || all.Available {
+		t.Fatalf("missing public address: %+v, %v", all, err)
+	}
 }
