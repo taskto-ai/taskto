@@ -4689,7 +4689,7 @@
       "unknown": "{cli} quer usar uma ferramenta.",
       "details": "Detalhes",
       "tool": "Ferramenta: {tool}",
-      "explanation": "Permitir autoriza apenas esta solicitação. Negar recusa esta ação. A configuração de permissões da conversa é separada.",
+      "explanation": "Permitir esta solicitação autoriza apenas esta vez. Negar recusa a ação. A configuração de permissões da conversa é separada.",
       "allow": "Permitir esta solicitação",
       "deny": "Negar"
     },

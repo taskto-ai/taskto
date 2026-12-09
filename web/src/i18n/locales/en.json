@@ -4650,7 +4650,7 @@
       "unknown": "{cli} wants to use a tool.",
       "details": "Details",
       "tool": "Tool: {tool}",
-      "explanation": "Allow permits this request once. Deny refuses this action. The conversation's permission setting is separate.",
+      "explanation": "Allow this request permits it once. Deny refuses it. The conversation's permission setting is separate.",
       "allow": "Allow this request",
       "deny": "Deny"
     },

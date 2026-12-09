@@ -10,8 +10,20 @@ import { Notice } from '../ui/Notice'
 
 export const QUESTIONS_POLL_MS = 10_000
 
-function questionKind(tool: string) {
-  switch (tool) {
+function questionKind(q: CliQuestion) {
+  switch (q.kind) {
+    case 'command':
+      return 'command'
+    case 'edit':
+      return 'changeFile'
+    case 'read':
+      return 'readFile'
+    case 'web':
+      return 'openPage'
+    case 'other':
+      return 'unknown'
+  }
+  switch (q.tool) {
     case 'Bash':
       return 'command'
     case 'Edit':
@@ -40,6 +52,22 @@ export function useCliQuestions(url: string, trigger: string, running: boolean, 
     return () => window.clearInterval(timer)
   }, [running, enabled, reload])
   return questions
+}
+
+function QuestionBody({ question }: { question: CliQuestion }) {
+  const t = useT()
+  const input = question.input != null ? <pre className="ui-chat-output">{question.input}</pre> : null
+  const upfront = questionKind(question) === 'command' && input
+  return (
+    <>
+      {upfront}
+      <details>
+        <summary>{t('conversations.question.details')}</summary>
+        <p>{t('conversations.question.tool', { tool: question.tool })}</p>
+        {!upfront && input}
+      </details>
+    </>
+  )
 }
 
 export function CliQuestions({
@@ -80,7 +108,7 @@ export function CliQuestions({
         >
           <Notice
             tone="warning"
-            title={t(`conversations.question.${questionKind(q.tool)}`, { cli: CLI_PRODUCTS[cli] })}
+            title={t(`conversations.question.${questionKind(q)}`, { cli: CLI_PRODUCTS[cli] })}
             action={
               <span className="ui-chat-question-actions">
                 <Button
@@ -103,13 +131,9 @@ export function CliQuestions({
               </span>
             }
           >
-            <details>
-              <summary>{t('conversations.question.details')}</summary>
-              <p>{t('conversations.question.tool', { tool: q.tool })}</p>
-              {q.input != null && <pre className="ui-chat-output">{q.input}</pre>}
-            </details>
+            <p>{t('conversations.question.explanation')}</p>
+            <QuestionBody question={q} />
           </Notice>
-          <p>{t('conversations.question.explanation')}</p>
         </section>
       ))}
     </>
