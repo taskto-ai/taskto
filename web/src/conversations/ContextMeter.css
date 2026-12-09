@@ -5,7 +5,7 @@
 
   .ui-chat-context-popover {
     position: fixed;
-    z-index: 2;
+    z-index: var(--z-overlay);
     inline-size: min(28rem, 80vw);
     padding: var(--space-3);
     background: var(--color-surface);

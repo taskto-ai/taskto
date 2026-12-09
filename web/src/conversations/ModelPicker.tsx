@@ -248,7 +248,9 @@ function ModelMenuItems({
         }
         return (
           <MenuGroup key={p.provider} label={p.name}>
-            <p className="ui-chat-model-help">{t(cliOfProvider(p.provider) ? 'conversations.model.codingHelp' : 'conversations.model.serviceHelp')}</p>
+            <p className="ui-chat-model-help">
+              {t(cliOfProvider(p.provider) ? 'conversations.model.codingHelp' : 'conversations.model.serviceHelp')}
+            </p>
             {models.map((m) => row(m, false))}
             {listed.map((m) => row(m, true))}
             {hidden > 0 && (

@@ -144,7 +144,7 @@ test("OpenCode's reconnect banner points to Settings, since the generic login ro
   )
   const banner = screen.getByRole('region', { name: 'Reconnect OpenCode' })
   expect(within(banner).queryByRole('button')).toBeNull()
-  const link = within(banner).getByRole('link', { name: 'Open Settings → CLI accounts' })
+  const link = within(banner).getByRole('link', { name: 'Open Settings → Coding agents' })
   expect(link.getAttribute('href')).toBe('/w/1/settings/cli-accounts')
   expect(calls).toHaveLength(0)
   rerender(
@@ -344,7 +344,7 @@ test('each CLI is its own group; one not signed in is still offered, with a sign
     ]),
   )
   const hint = await screen.findByText(/Codex isn't connected: connect it in/)
-  expect(within(hint).getByRole('link', { name: 'Settings → CLI accounts' }).getAttribute('href')).toBe(
+  expect(within(hint).getByRole('link', { name: 'Settings → Coding agents' }).getAttribute('href')).toBe(
     '/w/1/settings/cli-accounts',
   )
   expect(screen.queryByRole('region', { name: /Reconnect/ })).toBeNull()
