@@ -4172,8 +4172,8 @@
       "fromFolder": "Hidden from agents through its folder",
       "lock": "Hidden from agents",
       "lockInherited": "Hidden from agents through its folder",
-      "sharedNote": "Agents can use files you can access. Choose Hide from agents in a file’s menu to hide it from every member’s agent. People who can read this space can still read it. Hidden files have a lock.",
-      "note": "Agents can use files you can access. To hide a file from agents, choose Hide from agents in its menu. Hidden files have a lock."
+      "sharedNote": "Agents can use files you can access. To hide a file or folder from every member’s agents, choose Hide from agents in its menu. People who can read this space can still open it. Hidden items have a lock.",
+      "note": "Agents can use files you can access. To hide a file or folder from agents, choose Hide from agents in its menu. Hidden items have a lock."
     },
     "destination": {
       "space": "Destination space",

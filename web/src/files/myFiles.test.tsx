@@ -312,7 +312,7 @@ test('a folder is marked private from its own menu, as a folder', async () => {
   )
 })
 
-test('a private file offers Not private, which clears its mark by its path', async () => {
+test('Show to agents again clears the file’s mark by its path', async () => {
   const calls = setUp({
     [`GET ${mine}/agent-private`]: { body: { paths: [mark(`${personalRoot}/notes.md`)] } },
     [`DELETE ${mine}/agent-private/${personalRoot}/notes.md`]: { status: 204 },

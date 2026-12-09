@@ -1742,12 +1742,24 @@ test('team pins appear above recent documents and writers can unpin the open doc
 
 const treeMark = (path: string, folder = false) => ({ path, folder, created_at: '2026-12-07T10:00:00.000Z' })
 
-test('a reader of a shared space can mark a file private from the list, and a folder too', async () => {
+test('Library in a private space explains how to hide files and folders from agents', async () => {
+  kb('write', {
+    'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space('write'), kind: 'private' }] } },
+  })
+  render(<KnowledgePage workspace={1} />)
+  expect(
+    await screen.findByText(
+      'Agents can use files you can access. To hide a file or folder from agents, choose Hide from agents in its menu. Hidden items have a lock.',
+    ),
+  ).toBeTruthy()
+})
+
+test('a reader of a shared space can hide a file or folder from agents', async () => {
   const calls = kb('read', { [`POST ${S}/agent-private`]: { status: 201, body: treeMark('notes', true) } })
   render(<KnowledgePage workspace={1} />)
   expect(
     await screen.findByText(
-      'Agents can use files you can access. Choose Hide from agents in a file’s menu to hide it from every member’s agent. People who can read this space can still read it. Hidden files have a lock.',
+      'Agents can use files you can access. To hide a file or folder from every member’s agents, choose Hide from agents in its menu. People who can read this space can still open it. Hidden items have a lock.',
     ),
   ).toBeTruthy()
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
@@ -1764,7 +1776,7 @@ test('a reader of a shared space can mark a file private from the list, and a fo
   )
 })
 
-test('the list locks a marked folder and what is under it, and Not private clears the folder mark', async () => {
+test('the list marks a hidden folder and its contents, and Show to agents again clears the folder mark', async () => {
   const calls = kb('write', {
     [`GET ${S}/agent-private`]: { body: { paths: [treeMark('notes', true)] } },
     [`DELETE ${S}/agent-private/notes`]: { status: 204 },
