@@ -6,7 +6,9 @@ import type { BrowserStatus } from '../../src/api'
 import { BrowserPanel } from '../../src/browser/BrowserPanel'
 import { ComputersContext } from '../../src/browser/computers'
 
-const computer = new URLSearchParams(location.search).has('computer')
+const params = new URLSearchParams(location.search)
+const computer = params.has('computer')
+const routed = params.has('routed')
 window.fetch = async () =>
   new Response(
     JSON.stringify({
@@ -24,10 +26,20 @@ const status: BrowserStatus = {
   location: computer
     ? { kind: 'computer', node_id: 2, name: 'Studio Mac', online: true }
     : { kind: 'server', online: false },
-  route: { state: 'direct', available: true },
+  route: routed
+    ? { state: 'routed', node_id: 2, name: 'Studio Mac', available: true }
+    : { state: 'direct', available: true },
 }
 createRoot(document.getElementById('root')!).render(
-  <main style={{ width: 500, margin: '32px auto' }}>
+  <main
+    style={{
+      inlineSize: 'min(100%, 31.25rem)',
+      marginBlock: 'var(--space-8)',
+      marginInline: 'auto',
+      paddingInline: 'var(--space-4)',
+      boxSizing: 'border-box',
+    }}
+  >
     <ComputersContext value={true}>
       <BrowserPanel
         status={{ data: status, error: null, reload: () => {}, loading: false }}

@@ -890,7 +890,7 @@ func (s *Service) pick(ctx context.Context, p conversations.Principal, cli cliwo
 	case mode == SharedOnly:
 		return choice{}, fmt.Sprintf("in this workspace, %s runs on the workspace's shared accounts only, and it has none: ask an admin to add one", cli.Name()), nil
 	}
-	return choice{}, fmt.Sprintf("%s isn't connected: connect it in Settings → CLI accounts, then send the message again", cli.Name()), nil
+	return choice{}, fmt.Sprintf("%s isn't connected: connect it in Settings → Coding agents, then send the message again", cli.Name()), nil
 }
 
 type decision struct {

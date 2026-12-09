@@ -157,7 +157,7 @@ test('offers this server and the computers that serve a workspace, with what the
   const hint = screen.getByText(/can see each site's host and port/)
   expect(hint.textContent).toMatch(/unencrypted text/)
   expect(hint.textContent).toMatch(/local network/)
-  expect(hint.textContent).toMatch(/restarts/)
+  expect(hint.textContent).toMatch(/stops the browser; it stays stopped until it is started again/)
 })
 
 test('sits beside the location choice and shows with the browser on this server only, or to turn a saved route off', async () => {
@@ -541,7 +541,7 @@ const REFUSALS: [number, string, string][] = [
     "The computer your agent browser browses through isn't connected: check that it is on and online.",
   ],
   [503, 'browser_busy', 'Too many browsers are open on this server: try again in a few minutes.'],
-  [403, 'token_refused', "Access tokens can't be used here: this needs a login in the browser."],
+  [403, 'token_refused', "Access tokens can't be used here: this needs a browser sign-in."],
 ]
 
 test.each(REFUSALS)('a refusal %i %s is shown translated and keeps the choice', async (httpStatus, code, text) => {

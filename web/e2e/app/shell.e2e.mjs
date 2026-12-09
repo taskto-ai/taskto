@@ -22,7 +22,16 @@ scenario(
     const links = tree.split('\n').filter((line) => /^\s*- link\b/.test(line))
     assert.ok(links.length >= 8, `the sections, the inbox, Settings and the pin: ${tree}`)
     for (const line of links) assert.match(line, /- link "[^"]+"/, `a link with no name: ${line}`)
-    for (const name of ['Home', 'Conversations', 'Library', 'Boards', 'Apps', 'Notifications', 'Settings']) {
+    for (const name of [
+      'Home',
+      'Conversations',
+      'Library',
+      'My files',
+      'Boards',
+      'Apps',
+      'Notifications',
+      'Settings',
+    ]) {
       assert.equal(await nav.getByRole('link', { name, exact: true }).count(), 1, name)
     }
     assert.equal(await nav.getByRole('region', { name: 'Pinned apps' }).getByRole('link').count(), 1)
@@ -116,16 +125,22 @@ scenario(
     await page.route('**/notifications/count', (r) => r.fulfill({ json: { unread: 150 } }))
     await page.goto('/w/1/conversations')
     const nav = page.getByRole('navigation', { name: 'Sections' })
-    const count = nav.locator('.ui-shell-count')
+    const notifications = nav.getByRole('link', { name: 'Notifications, 150 unread in this workspace' })
+    const count = notifications.locator('.ui-shell-count')
     await count.waitFor()
     assert.equal(await count.textContent(), '99+')
-    const facts = await page.evaluate(() => {
-      const sidebar = document.querySelector('.ui-shell-sidebar')
-      const pill = document.querySelector('.ui-shell-count').getBoundingClientRect()
-      const bell = document.querySelector('.ui-shell-count').parentElement.querySelector('svg').getBoundingClientRect()
-      return { overflow: sidebar.scrollWidth - sidebar.clientWidth, overTop: Math.max(0, pill.bottom - bell.top) }
+    const facts = await count.evaluate((badge) => {
+      const sidebar = badge.closest('.ui-shell-sidebar')
+      const pill = badge.getBoundingClientRect()
+      const bell = badge.parentElement.querySelector('svg').getBoundingClientRect()
+      return {
+        overflow: sidebar.scrollWidth - sidebar.clientWidth,
+        overTop: Math.max(0, pill.bottom - bell.top),
+        visibleBell: bell.width > 0 && bell.height > 0,
+      }
     })
     assert.equal(facts.overflow, 0, 'the rail does not overflow sideways')
+    assert.ok(facts.visibleBell, 'the notification bell has a visible box')
     assert.ok(facts.overTop <= 4, `the count covers ${facts.overTop}px of the bell`)
     const switcher = page.getByRole('button', { name: /^Workspace: / })
     await switcher.hover()
@@ -344,7 +359,7 @@ scenario(
     const list = page.getByRole('dialog', { name: 'Tabs' })
     await list.waitFor()
     assert.equal(await list.getByRole('button', { name: 'Close Boards' }).count(), 0)
-    await list.getByRole('button', { name: 'Close Knowledge base' }).click()
+    await list.getByRole('button', { name: 'Close Library' }).click()
     assert.equal(await list.getByRole('button', { name: /^Close / }).count(), 0)
     let saved
     for (let i = 0; i < 40; i++) {

@@ -655,3 +655,18 @@ func TestRealAgentConcurrentStartsOfOneKeyLeaveOneConversationWithOneTurn(t *tes
 	}
 	a.mustHoldOneConversationWithOneTurn(t, results[0].started.Submission)
 }
+
+func TestRealAgentRecordsTheFileGrantBeforeTheReply(t *testing.T) {
+	a := startRealAgentAt(t, "")
+	f, owner := newFilesEnv(t)
+	f.svc.agent = func(context.Context) (Runtime, error) { return Client(a.client), nil }
+	current := owner.create(f.ws, nil)
+	file := f.file("attachments/.personal/plan.md")
+	if res := f.post(owner, current, "read the draft", file); res.code != http.StatusAccepted {
+		t.Fatalf("the send = %d %s", res.code, res.body)
+	}
+	file.Version = "file-version"
+	if allowed, err := f.svc.AttachedFile(t.Context(), f.ws, owner.id, current.ID, file); err != nil || !allowed {
+		t.Fatalf("the just-admitted attachment was not readable: %v, %v", allowed, err)
+	}
+}

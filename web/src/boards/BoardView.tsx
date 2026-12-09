@@ -113,7 +113,8 @@ export function BoardView({
     if (!focusLost()) return
     const column = here.querySelector(`[data-column="${openColumn.current}"]`)
     const board = here.querySelector('.ui-board-columns')
-    const toggle = here.querySelector<HTMLElement>('[data-archived-toggle]')
+    const toggles = [...here.querySelectorAll<HTMLElement>('[data-archived-toggle]')]
+    const toggle = toggles.find((el) => el.getClientRects().length) ?? toggles[0]
     ;((column && focusables(column)[0]) ?? (board && focusables(board)[0]) ?? toggle)?.focus()
   }, [visible, open, refreshing])
 
@@ -195,36 +196,56 @@ export function BoardView({
           <ArchivedCards cards={archivedCards} open={open} onOpen={show} />
         </div>
       ) : (
-        <div
-          ref={setColumns}
-          className="ui-board-columns ui-scroll-cue"
-          data-more={more}
-          style={{ '--board-columns': COLUMNS.length } as CSSProperties}
-        >
-          {COLUMNS.map((col) => (
-            <BoardColumn
-              key={col.id}
-              column={col}
-              cards={all.filter((c) => c.column === col.id && shown(c))}
-              all={all}
-              url={url}
-              canWrite={canWrite}
-              open={open}
-              filtering={filtering}
-              today={today}
-              f={f}
-              drag={drag}
-              adding={adding === col.id}
-              onAdding={(on) => setAdding(on ? col.id : null)}
-              onOpen={show}
-              onAdded={(c) => {
-                setAdding((now) => (now === col.id ? null : now))
-                cards.reload()
-                void show(c.id)
-              }}
-            />
-          ))}
-        </div>
+        <>
+          <nav className="ui-board-column-nav" aria-label={t('boards.columnNavigation')}>
+            {COLUMNS.map((col) => (
+              <Button
+                key={col.id}
+                variant="ghost"
+                onClick={() => {
+                  columns
+                    ?.querySelector(`[data-column="${col.id}"]`)
+                    ?.scrollIntoView({ block: 'nearest', inline: 'start' })
+                }}
+              >
+                {t(col.label)}{' '}
+                <span className="ui-board-count">
+                  {f.number(all.filter((c) => c.column === col.id && shown(c)).length)}
+                </span>
+              </Button>
+            ))}
+          </nav>
+          <div
+            ref={setColumns}
+            className="ui-board-columns ui-scroll-cue"
+            data-more={more}
+            style={{ '--board-columns': COLUMNS.length } as CSSProperties}
+          >
+            {COLUMNS.map((col) => (
+              <BoardColumn
+                key={col.id}
+                column={col}
+                cards={all.filter((c) => c.column === col.id && shown(c))}
+                all={all}
+                url={url}
+                canWrite={canWrite}
+                open={open}
+                filtering={filtering}
+                today={today}
+                f={f}
+                drag={drag}
+                adding={adding === col.id}
+                onAdding={(on) => setAdding(on ? col.id : null)}
+                onOpen={show}
+                onAdded={(c) => {
+                  setAdding((now) => (now === col.id ? null : now))
+                  cards.reload()
+                  void show(c.id)
+                }}
+              />
+            ))}
+          </div>
+        </>
       )}
       {open && (
         <CardView

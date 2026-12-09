@@ -15,14 +15,22 @@ await server.listen()
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ viewport: { width: 620, height: 900 } })
-  for (const state of ['server', 'computer']) {
+  for (const state of ['server', 'computer', 'routed']) {
     await page.goto(
-      `${server.resolvedUrls.local[0]}e2e/browser-copy/index.html${state === 'computer' ? '?computer' : ''}`,
+      `${server.resolvedUrls.local[0]}e2e/browser-copy/index.html${state === 'server' ? '' : `?${state}`}`,
     )
     await page.getByLabel('Where the browser runs').waitFor()
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: `${out}/${state}.png` })
   }
+  await page.setViewportSize({ width: 320, height: 900 })
+  await page.goto(`${server.resolvedUrls.local[0]}e2e/browser-copy/index.html?routed`)
+  await page.getByLabel('Where the browser runs').waitFor()
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  if (overflow > 0) throw new Error(`the panel overflows a 320px screen by ${overflow}px`)
+  await page.screenshot({ path: `${out}/narrow.png` })
 } finally {
   await browser.close()
   await server.close()
