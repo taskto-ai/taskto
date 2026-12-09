@@ -126,7 +126,7 @@ export function Palette({
 }) {
   const t = useT()
   const navigate = useNavigate()
-  const { beside } = useOpenBeside()
+  const { beside, available } = useOpenBeside()
   const listId = useId()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -177,7 +177,7 @@ export function Palette({
     const openPath = (path: string) => {
       if (!open.current) return
       close()
-      if (shift) beside(path)
+      if (shift && available) beside(path)
       else navigate(path)
     }
     setActionError(null)
@@ -307,7 +307,7 @@ export function Palette({
             </fieldset>
           ))}
         </div>
-        <p className="palette-hint">{t('palette.hint')}</p>
+        <p className="palette-hint">{t(available ? 'palette.hint' : 'palette.hintInPlace')}</p>
       </div>
     </Dialog>
   )

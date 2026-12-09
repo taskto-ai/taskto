@@ -42,6 +42,10 @@ const theme = (next: Theme) => (ctx: ActionContext) => {
 }
 
 const ALIASES: Partial<Record<Tab, Key>> = {
+  sessions: 'palette.keywords.settingsSessions',
+  tokens: 'palette.keywords.settingsTokens',
+  members: 'palette.keywords.settingsMembers',
+  spaces: 'palette.keywords.settingsSpaces',
   providers: 'palette.keywords.providers',
   'cli-accounts': 'palette.keywords.cliAccounts',
   connections: 'palette.keywords.connections',
@@ -64,7 +68,7 @@ const STATIC: PaletteAction[] = [
     id: 'goKnowledge',
     label: 'palette.actions.goKnowledge',
     keywords: 'palette.keywords.goKnowledge',
-    run: go('knowledge'),
+    run: go('files'),
   },
   { id: 'goBoards', label: 'palette.actions.goBoards', keywords: 'palette.keywords.goBoards', run: go('boards') },
   { id: 'goApps', label: 'palette.actions.goApps', keywords: 'palette.keywords.goApps', run: go('apps') },
@@ -144,9 +148,11 @@ export function actionMatches(action: PaletteAction, query: string, text: Text):
   const needle = fold(query.trim())
   if (!needle) return true
   const label = fold(text(action.label, action.params))
+  const title = fold(actionTitle(action, text))
   const keywords = fold(text(action.keywords, action.params))
   return (
     label.includes(needle) ||
+    title.includes(needle) ||
     keywords.includes(needle) ||
     (action.area ? fold(text(SECTION_LABEL[action.area])).includes(needle) : false)
   )

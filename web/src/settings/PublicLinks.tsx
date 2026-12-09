@@ -1,7 +1,8 @@
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api, PUBLIC_FORM_DAILY_CAP, type Publication, publicationsPath, type WorkspacePublications, ws } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { Link, routePath } from '../router'
 import { sameLogin, sameSession } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -12,12 +13,26 @@ import { Row, Rows } from '../ui/Rows'
 import { Switch } from '../ui/Switch'
 import { Alert, Loading, Section, useAction } from './parts'
 
-export function PublicLinksPanel({ workspace }: { workspace: number }) {
+export function PublicLinksPanel({ workspace, operator = false }: { workspace: number; operator?: boolean }) {
   const t = useT()
   const state = useLoad(() => api<WorkspacePublications>(publicationsPath(workspace)), [workspace])
   const action = useAction()
+  const [confirmDialog, confirm] = useConfirm()
+  const shown = useRef(workspace)
+  shown.current = workspace
   const set = async (on: boolean) => {
     const same = sameSession()
+    if (
+      !on &&
+      !(await confirm({
+        title: t('settings.general.publicLinks.offQuestion'),
+        body: t('settings.general.publicLinks.offHelp'),
+        confirmLabel: t('settings.general.publicLinks.off'),
+        tone: 'danger',
+      }))
+    )
+      return
+    if (!same() || shown.current !== workspace) return
     await action.run(() => api(ws(workspace), { method: 'PATCH', body: { public_links: on ? 'on' : 'off' } }))
     if (same()) state.reload()
   }
@@ -25,11 +40,23 @@ export function PublicLinksPanel({ workspace }: { workspace: number }) {
     <Section title={t('settings.general.publicLinks.title')} help={t('settings.general.publicLinks.help')}>
       <Alert error={state.error ?? action.error} />
       {!state.data && !state.error && <Loading lines={1} />}
+      {state.data && !state.data.available && (
+        <p className="settings-muted">
+          {t('settings.general.publicLinks.noAddress')}{' '}
+          {operator ? (
+            <Link href={routePath({ workspace, section: 'server', item: 'email' })}>
+              {t('settings.general.publicLinks.addressLink')}
+            </Link>
+          ) : (
+            t('settings.general.publicLinks.askOperator')
+          )}
+        </p>
+      )}
       {state.data && (
         <Switch
           label={t('settings.general.publicLinks.label')}
           checked={state.data.public_links === 'on'}
-          disabled={action.busy}
+          disabled={action.busy || state.loading === true}
           onChange={(e) => set(e.target.checked)}
         />
       )}
@@ -41,6 +68,7 @@ export function PublicLinksPanel({ workspace }: { workspace: number }) {
           refreshing={state.loading === true}
         />
       )}
+      {confirmDialog}
     </Section>
   )
 }

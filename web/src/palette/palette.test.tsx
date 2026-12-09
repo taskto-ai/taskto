@@ -207,6 +207,26 @@ test('results are grouped, ArrowDown and Enter open the result, and Shift+Enter 
   expect(window.location.pathname).toBe('/w/1/conversations')
 })
 
+test('without a beside handler the hint omits Shift+Enter and it opens in place', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
+    'GET /api/workspaces/1/search/palette': { body: found },
+  })
+  renderPalette()
+  expect(screen.getByText('↑↓ to move · Enter to open · Esc to close')).toBeTruthy()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'zzqq' } })
+  await screen.findByRole('option', { name: /Expenses/ })
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Search' }), { key: 'Enter', shiftKey: true })
+  expect(window.location.pathname).toBe(routePath({ workspace: 1, section: 'apps', item: '3-9' }))
+})
+
+test('with a beside handler the hint mentions Shift+Enter', () => {
+  fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [] } } })
+  setBesideHandler(() => {})
+  renderPalette()
+  expect(screen.getByText(/Shift\+Enter to open beside/)).toBeTruthy()
+})
+
 test('New conversation posts and navigates', async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
@@ -308,7 +328,7 @@ test('vertical arrows stay vertical when the page is right to left', async () =>
   expect(document.getElementById(box.getAttribute('aria-activedescendant') ?? '')?.textContent).toContain('Beta')
 })
 
-test('a private space matches its translated label', async () => {
+test('a personal space matches its translated label', async () => {
   fakeFetch({
     'GET /api/workspaces/1/spaces': {
       body: {
@@ -329,9 +349,9 @@ test('a private space matches its translated label', async () => {
     'GET /api/workspaces/1/search/palette': { body: emptyPage },
   })
   renderPalette()
-  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'priv' } })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'my files' } })
   const spaces = await screen.findByRole('group', { name: 'Spaces' })
-  expect(within(spaces).getByRole('option', { name: 'Private' })).toBeTruthy()
+  expect(within(spaces).getByRole('option', { name: 'My files' })).toBeTruthy()
 })
 
 test('two documents with the same title are told apart by their path', async () => {

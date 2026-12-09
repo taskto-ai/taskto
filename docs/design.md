@@ -652,7 +652,7 @@ it can be opened without a keyboard. The hint reads ⌘K or Ctrl+K from the brow
 The dialog is a combobox: the field and a list of options grouped as Actions, Apps, Boards, Spaces,
 Documents, Cards, Records and Conversations. Arrow keys move through the options and wrap, Home and
 End go to the ends, Enter opens the choice, Shift+Enter opens it beside (the desk's next pane, when
-that opener is registered, and the same navigation otherwise), and Escape closes. The active option
+that opener is registered, and the same navigation otherwise; the footer hint names Shift+Enter only while the opener is registered), and Escape closes. The active option
 scrolls into view. A private space is matched here against the translated label "Private", which the
 search itself does not know.
 
@@ -732,6 +732,9 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
 - **Focused pane.** With more than one pane, the focused pane is marked by a line in the focus
   colour above its strip and `aria-current` on the pane; a lone pane has no mark. A tab never
   opened shows its section's name until its page reports a title.
+- **Conversations.** On a wide desk, the first visible conversation pane in reading order holds
+  the conversation list. A visible Conversations index tab takes priority. The list stays in place
+  when focus moves between panes, and each chat keeps its own transcript and composer.
 - **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
   again and the saved layout is left as it is) draws `NarrowDesk`: only the page of the focused
   pane's active tab, with no strip, and a **Tabs** button named with the count ("Tabs, 3 open").

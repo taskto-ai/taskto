@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import type { Me, Workspace } from '../api'
 import { setPreferences, t } from '../i18n'
 import { actionMatches, paletteActions } from './actions'
@@ -86,6 +86,38 @@ test('settings and sidebar names and former names are searchable in both locales
   ]) {
     expect(actions.filter((a) => actionMatches(a, query, t)).map((a) => a.id)).toContain(id)
   }
+})
+
+test('Library searches by its name and opens the landing page', () => {
+  const action = paletteActions(me, member, 'home').find((item) => item.id === 'goKnowledge')
+  expect(action).toBeDefined()
+  if (!action) return
+  expect(actionMatches(action, 'library', t)).toBe(true)
+  const open = vi.fn()
+  action.run({ workspace: 1, section: 'home', open, close: vi.fn(), setTheme: vi.fn() })
+  expect(open).toHaveBeenCalledWith('/w/1/files')
+})
+
+test('former aliases still find their settings in both locales', async () => {
+  const actions = paletteActions(me, admin, 'home')
+  const find = (query: string) => actions.filter((a) => actionMatches(a, query, t)).map((a) => a.id)
+  expect(find('devices')).toContain('settings:settings:sessions')
+  expect(find('keys')).toContain('settings:settings:tokens')
+  expect(find('people')).toContain('settings:admin:members')
+  expect(find('shared')).toContain('settings:admin:spaces')
+  await setPreferences({ user: 'pt-BR' })
+  expect(find('dispositivos')).toContain('settings:settings:sessions')
+  expect(find('chaves')).toContain('settings:settings:tokens')
+  expect(find('pessoas')).toContain('settings:admin:members')
+  expect(find('compartilhados')).toContain('settings:admin:spaces')
+})
+
+test('the displayed title of a settings action matches as a whole', () => {
+  const action = paletteActions(me, member, 'home').find((a) => a.id === 'settings:settings:profile')
+  expect(action).toBeDefined()
+  if (!action) return
+  expect(actionMatches(action, 'Profile (Settings)', t)).toBe(true)
+  expect(actionMatches(action, 'Profile (Server admin)', t)).toBe(false)
 })
 
 test('a settings action opens its own area and tab', () => {

@@ -127,7 +127,7 @@ func filesNote(p clifiles.Prepared) string {
 		return "The person's files are not in files/ in this turn.\n\n"
 	}
 	var b strings.Builder
-	b.WriteString("The person's files are in files/ in your working directory (files/My files/, and one folder for each shared space they are in). Edit them there: your changes are saved to the person's files after this turn.")
+	b.WriteString("Knowledge base documents are in files/ in your working directory, grouped by space. Edits there are saved back to the corresponding space after this turn.")
 	if left := p.Summary.LeftOut; len(left) > 0 {
 		b.WriteString(" Not copied, over a limit:")
 		for i, f := range left {

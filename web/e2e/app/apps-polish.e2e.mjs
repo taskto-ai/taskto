@@ -32,6 +32,109 @@ async function publish(context, space, body) {
   return app
 }
 
+async function assertControlsInsideCard(card, box) {
+  await card.getByRole('button', { name: /^More actions for / }).waitFor()
+  const controls = await card.getByRole('link').or(card.getByRole('button')).all()
+  for (const control of controls) {
+    const bounds = await control.boundingBox()
+    const name = (await control.getAttribute('aria-label')) ?? (await control.textContent())
+    assert.ok(
+      bounds &&
+        bounds.x >= box.x &&
+        bounds.x + bounds.width <= box.x + box.width &&
+        bounds.y >= box.y &&
+        bounds.y + bounds.height <= box.y + box.height,
+      `${name} stays inside its app card`,
+    )
+  }
+}
+
+scenario(
+  'Apps cards stay compact on a wide desk and stack in a split pane and on a phone',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const space = await privateSpace(context)
+    await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Studio' })
+
+    const mine = page.getByRole('region', { name: 'My files' })
+    const studio = page.getByRole('region', { name: 'Studio' })
+    const apps = mine.getByRole('list', { name: 'My files' }).getByRole('listitem')
+    await page.goto('/w/1/apps')
+    await mine.getByText('No apps in My files yet').waitFor()
+    for (const group of [mine, studio]) {
+      assert.equal(await group.getByRole('link', { name: 'Build an app' }).getAttribute('href'), '/w/1/apps/build')
+      assert.equal(
+        await group.getByRole('link', { name: 'Start from a template' }).getAttribute('href'),
+        '/w/1/apps/templates',
+      )
+      assert.ok((await group.locator('.ui-empty').boundingBox()).width < 640)
+    }
+
+    const live = await publish(context, space, { name: 'Expenses', definition: expenses.definition })
+    await page.reload()
+    const liveCard = apps.filter({ has: page.getByRole('link', { name: 'Open Expenses' }) })
+    await liveCard.waitFor()
+    const single = await liveCard.boundingBox()
+    assert.ok(single.width < 400)
+    await api(context, 'POST', `/api/workspaces/1/spaces/${space.id}/apps`, {
+      name: 'Equipment',
+      definition: expenses.definition,
+    })
+    await page.reload()
+    const draftCard = apps.filter({ has: page.getByRole('link', { name: 'Preview the draft of Equipment' }) })
+    await draftCard.waitFor()
+    const wide = await Promise.all([liveCard.boundingBox(), draftCard.boundingBox()])
+    assert.equal(wide[0].width, single.width)
+    assert.equal(wide[0].y, wide[1].y)
+    assert.ok(Math.abs(wide[1].x - wide[0].x) < 420)
+    await assertControlsInsideCard(liveCard, wide[0])
+    await assertControlsInsideCard(draftCard, wide[1])
+
+    await page.setViewportSize({ width: 1280, height: 900 })
+    assert.equal((await liveCard.boundingBox()).y, (await draftCard.boundingBox()).y)
+    await page.getByRole('button', { name: 'Split to the side' }).click()
+    await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
+    const split = await Promise.all([liveCard.boundingBox(), draftCard.boundingBox()])
+    assert.equal(split[0].x, split[1].x)
+    assert.notEqual(split[0].y, split[1].y)
+    const splitContent = await page.locator('.apps-index:visible > .ui-page-inner').evaluate((inner) => {
+      const outer = inner.parentElement
+      const style = getComputedStyle(outer)
+      const paddingStart = parseFloat(style.paddingInlineStart)
+      return {
+        start: outer.getBoundingClientRect().left + paddingStart,
+        available: outer.clientWidth - paddingStart - parseFloat(style.paddingInlineEnd),
+        width: inner.getBoundingClientRect().width,
+      }
+    })
+    assert.ok(Math.abs(splitContent.width - splitContent.available) < 1.5, 'the directory fits the split pane')
+    assert.ok(Math.abs(split[0].x - splitContent.start) < 1.5, 'the cards align with the start of the split pane')
+    assert.ok(split.every((box) => box.x + box.width <= splitContent.start + splitContent.width))
+    await assertControlsInsideCard(liveCard, split[0])
+    await assertControlsInsideCard(draftCard, split[1])
+    await draftCard.getByRole('button', { name: 'More actions for Equipment' }).click()
+    await draftCard.getByRole('menuitem', { name: 'Rename' }).click()
+    const rename = page.getByRole('dialog', { name: 'Rename Equipment' })
+    await rename.getByRole('button', { name: 'Cancel' }).click()
+
+    await page.setViewportSize({ width: 320, height: 844 })
+    await page.goto('/w/1/apps')
+    await draftCard.waitFor()
+    const phone = await Promise.all([liveCard.boundingBox(), draftCard.boundingBox()])
+    assert.equal(phone[0].x, phone[1].x)
+    assert.notEqual(phone[0].y, phone[1].y)
+    assert.ok(phone.every((box) => box.x >= 0 && box.x + box.width <= 320))
+    await assertControlsInsideCard(liveCard, phone[0])
+    await assertControlsInsideCard(draftCard, phone[1])
+    assert.deepEqual(await smallTargets(page, '.apps-index .ui-button, .apps-index .ui-icon-button'), [])
+    await liveCard.getByRole('link', { name: 'Open Expenses' }).tap()
+    await page.waitForURL(`**/w/1/apps/${space.id}-${live.id}`)
+    await page.getByRole('button', { name: 'New expense' }).waitFor()
+  },
+  { viewport: { width: 2200, height: 900 }, touch: true },
+)
+
 for (const width of [390, 320]) {
   scenario(
     `at ${width}px on a touch screen the builder's bar, chat header and composer stay inside the screen with 44px controls`,
@@ -189,14 +292,14 @@ scenario(
     await page.getByRole('link', { name: 'Expenses', exact: true }).click()
     await page.getByRole('heading', { name: 'Publish', level: 2 }).waitFor()
     await page.getByRole('button', { name: 'Publish', exact: true }).click()
-    await page.getByText('Published as release 1.').waitFor()
+    await page.getByText('Published as version 1.').waitFor()
     const { apps } = await api(context, 'GET', base)
     assert.equal(apps[0].live.number, 1)
   },
 )
 
 scenario(
-  "a record's summary in Records and history stays clear of its open chevron on a phone",
+  "a record's summary in Records and changes stays clear of its open chevron on a phone",
   async (s) => {
     const { page, context } = s
     await setUp(s)
@@ -213,7 +316,7 @@ scenario(
     await page.getByRole('button', { name: 'Save expense' }).click()
     await page.getByText('Saved.').first().waitFor()
 
-    await page.getByRole('button', { name: 'Records and history' }).click()
+    await page.getByRole('button', { name: 'Records and changes' }).click()
     const open = page.getByRole('button', { name: /^Open record/ }).first()
     await open.waitFor()
     const chevron = await open.boundingBox()
