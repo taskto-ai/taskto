@@ -5,7 +5,7 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
-import { DocumentImpact } from './DocumentImpact'
+import { DocumentImpact, useDocumentImpact } from './DocumentImpact'
 import { type Change, encodePath } from './docs'
 import { Problem } from './Problem'
 
@@ -34,8 +34,10 @@ export function Move({
   const target = prefix + name
   const t = useT()
   const form = useId()
+  const impact = useDocumentImpact(documentImpact ? base : undefined, doc.path)
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (impact.checking) return
     setBusy(true)
     setError(null)
     try {
@@ -63,7 +65,7 @@ export function Move({
             form={form}
             variant="primary"
             loading={busy}
-            disabled={busy || !name || target === doc.path}
+            disabled={busy || !name || target === doc.path || impact.checking}
           >
             {t('knowledge.move.submit')}
           </Button>
@@ -74,7 +76,7 @@ export function Move({
         <Field label={t('knowledge.move.to')}>
           <Input data-autofocus value={to} onChange={(e) => setTo(e.target.value)} />
         </Field>
-        {documentImpact && <DocumentImpact base={base} path={doc.path} />}
+        {documentImpact && <DocumentImpact path={doc.path} impact={impact} />}
         {error !== null && (
           <Problem
             error={error}

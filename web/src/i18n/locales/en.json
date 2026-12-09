@@ -4097,7 +4097,9 @@
     },
     "impact": {
       "general": "Links and cards pointing to this path may no longer find this document.",
-      "publication": "The published link “{title}” will stop working permanently. Publish the document again to get a new link.",
+      "publication": "The published link “{title}” will stop working permanently. To share the document again, withdraw this link and publish it again.",
+      "checking": "Checking what this affects…",
+      "failed": "Could not check what this affects. You can still continue.",
       "pin": "The pin for “{path}” will be removed."
     },
     "move": {

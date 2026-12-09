@@ -1559,6 +1559,7 @@ export type Publication = {
   created_at: string
   updated_at: string
   views: number
+  ended: boolean
 }
 export type PublishRequest = { kind: string; subject: string; title: string; access: string; password?: string | null }
 export type PublicationUpdate = { access: string; password?: string | null }
