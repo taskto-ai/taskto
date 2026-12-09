@@ -416,6 +416,47 @@ export const SCREENS = [
     show: (s) => s.go(s.path('apps', `${s.ids.space}-${s.ids.app}`)),
     ready: (s) => heading(s, s.ids.appName),
   },
+  ...['personal', 'shared'].map((kind) => ({
+    name: `app-builder-${kind}`,
+    phase: 'seeded',
+    needsAgent: true,
+    show: async (s) => {
+      const space = kind === 'personal' ? s.ids.space : s.ids.team
+      const app = kind === 'personal' ? s.ids.draft : s.ids.sharedDraft
+      await s.page.evaluate(
+        ({ user, workspace, conversation, space, app }) => {
+          localStorage.setItem(
+            `taskto:builder:${user}:${workspace}:${conversation}`,
+            JSON.stringify({ space, app, since: 0 }),
+          )
+        },
+        { user: s.ids.owner, workspace: s.ids.workspace, conversation: s.ids.builderConversation, space, app },
+      )
+      await s.go(s.path('apps', `build-${s.ids.builderConversation}`))
+    },
+    ready: (s) => text(s, 'A draft holds your changes.'),
+  })),
+  {
+    name: 'app-publish-personal',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('apps'))
+      await s.page.getByRole('button', { name: `More actions for ${s.ids.draftName}` }).click()
+      await s.page.getByRole('menuitem', { name: 'Publish…' }).click()
+    },
+    ready: (s) => s.page.getByRole('dialog', { name: `Publish ${s.ids.draftName}` }),
+  },
+  {
+    name: 'app-publish-shared',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('apps'))
+      await s.page.getByRole('button', { name: `More actions for ${s.ids.sharedDraftName}` }).click()
+      await s.page.getByRole('menuitem', { name: 'Publish…' }).click()
+      await s.page.getByRole('dialog').getByRole('button', { name: 'Publish…' }).click()
+    },
+    ready: (s) => s.page.getByRole('button', { name: /Publish for / }),
+  },
   {
     name: 'app-standalone',
     phase: 'seeded',
@@ -1019,6 +1060,11 @@ async function seed({ api, base, workspace, agent, say }) {
     await api('POST', `${P}/apps/${app.id}/publish`, { version: app.version, acknowledge: [] })
     apps.captureApp = app.id
   }
+  const personalDraft = await api('POST', `${P}/apps`, { name: 'Personal draft', definition: CAPTURE_APP })
+  const sharedDraft = await api('POST', `${T}/apps`, { name: 'Team draft', definition: CAPTURE_APP })
+  const builderConversation = agent.startsWith('on')
+    ? await api('POST', `${W}/conversations`, { title: 'Build an app' })
+    : null
   const available = (await api('GET', `${W}/home/available`)).apps ?? []
   let homeApp
   for (const app of available.slice(0, 3)) {
@@ -1059,6 +1105,11 @@ async function seed({ api, base, workspace, agent, say }) {
   }
 
   return {
+    owner: ownerId,
+    workspace,
+    builderConversation: builderConversation?.id,
+    draft: personalDraft.id,
+    sharedDraft: sharedDraft.id,
     space: mine.id,
     team: team.id,
     board: board.id,
@@ -1066,6 +1117,8 @@ async function seed({ api, base, workspace, agent, say }) {
     card: card.id,
     app: apps[0].id,
     appName: apps[0].name,
+    draftName: personalDraft.name,
+    sharedDraftName: sharedDraft.name,
     homeApp: homeApp ?? apps[0].name,
     componentsApp: apps.componentsApp,
     captureApp: apps.captureApp,

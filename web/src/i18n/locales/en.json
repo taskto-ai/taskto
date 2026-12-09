@@ -498,7 +498,9 @@
       "field": "{name} ({type})",
       "publish": {
         "title": "Publish",
-        "review": "Review and publish…",
+        "introPersonal": "A draft holds your changes. Preview uses sample data that is never saved. Publishing makes the draft the version you use in My files; until then, any previously published version stays live.",
+        "introShared": "A draft holds your changes. Preview uses sample data that is never saved. Publishing makes the draft the version people who may use the app in {space} see; until then, any previously published version stays live.",
+        "review": "Publish…",
         "now": "Publish",
         "confirmShared": "This makes the app live for everyone in {space} who may use it.",
         "confirm": "Publish for {space}",
@@ -948,6 +950,7 @@
         "openSettings": "Open the integrations",
         "allowSpace": "This also allows the integration in {space}, for as long as an approval needs it. An admin keeps it longer in the integration’s spaces, in Settings.",
         "consent": "By continuing you approve exactly what is listed above, for this app, and publish it.",
+        "consentShared": "By continuing you approve exactly what is listed above for this app and publish it for everyone in {space} who may use it.",
         "confirm": "Approve and publish",
         "nothingLeft": "Everything this app asks of outside services is approved already. Close this and publish as usual.",
         "kept": "These approvals went through and stay active: {slots}. They are not undone by this refusal; revoke them in Settings, under Integration approvals, if you don’t want them."
