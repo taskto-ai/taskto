@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffectEvent, useLayoutEffect, useRef, useSt
 import type { Doc, Space } from '../api'
 import { byPlace } from '../byPlace'
 import { OpenBesideButton } from '../desk/OpenBesideButton'
+import { isPersonalPath, personalLabel, personalMoveRoot, personalRoot } from '../files/personalPaths'
 import { useFormat, useT } from '../i18n'
 import { documentItem, routePath, useNavigate } from '../router'
 import { Button } from '../ui/Button'
@@ -70,12 +71,13 @@ export function DocView({
 }) {
   const navigate = useNavigate()
   const privateSpace = spaceInfo.kind === 'private' ? spaceInfo.id : undefined
+  const personal = privateSpace !== undefined && isPersonalPath(path)
   const url = `${base}/docs/${encodePath(path)}`
-  const doc = useDoc(url)
+  const doc = useDoc(url, path)
   const pin = usePin(base, path, doc.data?.identity, shared && canWrite)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')
-  const [asking, setAsking] = useState<'move' | 'delete' | 'share' | 'copy' | null>(null)
+  const [asking, setAsking] = useState<'move' | 'delete' | 'share' | 'copy' | 'to-files' | null>(null)
   const text = doc.data?.content
   const t = useT()
   const f = useFormat()
@@ -146,7 +148,7 @@ export function DocView({
   }
 
   const name = path.split('/').pop() ?? path
-  const folders = path.split('/').slice(0, -1)
+  const folders = (personal ? personalLabel(path) : path).split('/').slice(0, -1)
 
   return (
     <article className="kb-doc" aria-label={path} ref={article}>
@@ -191,9 +193,11 @@ export function DocView({
         {doc.data && mode !== 'edit' && (
           <div className="kb-doc-actions">
             <OpenBesideButton />
-            <Button icon="share" onClick={() => setAsking('share')}>
-              {t('knowledge.share.title')}
-            </Button>
+            {!personal && (
+              <Button icon="share" onClick={() => setAsking('share')}>
+                {t('knowledge.share.title')}
+              </Button>
+            )}
             {mode === 'history' ? (
               <Button ref={toggleButton} variant="ghost" icon="back" onClick={() => setMode('view')}>
                 {t(text !== undefined ? 'knowledge.doc.document' : 'knowledge.doc.file')}
@@ -225,6 +229,11 @@ export function DocView({
                 <MenuItem icon="move" onSelect={() => setAsking('move')}>
                   {t('knowledge.doc.move')}
                 </MenuItem>
+                {privateSpace && !personal && !isWhiteboard(path) && (
+                  <MenuItem icon="folder" onSelect={() => setAsking('to-files')}>
+                    {t('files.mine.moveHere')}
+                  </MenuItem>
+                )}
                 {shared && (
                   <MenuItem disabled={pin.disabled} onSelect={pin.toggle}>
                     {t(pin.pinned ? 'knowledge.landing.unpin' : 'knowledge.landing.pin')}
@@ -329,10 +338,11 @@ export function DocView({
           }}
         />
       )}
-      {doc.data && asking === 'move' && (
+      {doc.data && (asking === 'move' || asking === 'to-files') && (
         <Move
           base={base}
           doc={doc.data}
+          destinationRoot={asking === 'to-files' ? personalRoot : personal ? personalMoveRoot(path) : undefined}
           onMoved={(to) => {
             onChanged()
             if (mounted.current) ask(() => onOpen(to), 'moved')
@@ -348,6 +358,7 @@ export function DocView({
           base={base}
           path={doc.data.path}
           canPublish={canWrite && text !== undefined && isMarkdown(path)}
+          onCopyToShared={canWrite && privateSpace && !isWhiteboard(path) ? () => setAsking('copy') : undefined}
           admin={admin}
           onClose={() => setAsking(null)}
         />

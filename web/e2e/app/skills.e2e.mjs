@@ -34,7 +34,7 @@ for (const [label, viewport, contextOptions] of [
       await setUp(s)
       await page.setViewportSize(viewport)
       await page.goto('/w/1/settings/skills')
-      await page.getByRole('heading', { name: 'Skills', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Your skills', level: 1 }).waitFor()
 
       await page.getByRole('button', { name: 'New skill' }).first().click()
       const dialog = page.getByRole('dialog', { name: 'New skill' })

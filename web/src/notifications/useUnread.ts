@@ -1,19 +1,24 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { INBOX_CHANGED, inboxPath } from './api'
 
 const POLL_MS = 60_000
 
-export function useUnread(workspace: number): number {
-  const [unread, setUnread] = useState(0)
-  const ask = useCallback(() => {
-    api<{ unread: number }>(`${inboxPath(workspace)}/count`).then(
-      (r) => setUnread(r.unread),
-      () => {},
-    )
-  }, [workspace])
+export function useUnread(workspace: number | undefined): number {
+  const [count, setCount] = useState<{ workspace: number; unread: number } | null>(null)
   useEffect(() => {
-    setUnread(0)
+    setCount(null)
+    if (workspace === undefined) return
+    let latest = 0
+    const ask = () => {
+      const request = ++latest
+      api<{ unread: number }>(`${inboxPath(workspace)}/count`).then(
+        ({ unread }) => {
+          if (request === latest) setCount({ workspace, unread })
+        },
+        () => {},
+      )
+    }
     ask()
     const visible = () => {
       if (document.visibilityState === 'visible') ask()
@@ -27,12 +32,13 @@ export function useUnread(workspace: number): number {
     window.addEventListener(INBOX_CHANGED, ask)
     navigator.serviceWorker?.addEventListener('message', onMessage)
     return () => {
+      latest++
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', visible)
       window.removeEventListener('focus', ask)
       window.removeEventListener(INBOX_CHANGED, ask)
       navigator.serviceWorker?.removeEventListener('message', onMessage)
     }
-  }, [ask])
-  return unread
+  }, [workspace])
+  return count && count.workspace === workspace ? count.unread : 0
 }

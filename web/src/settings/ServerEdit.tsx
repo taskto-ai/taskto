@@ -314,7 +314,13 @@ export function SettingEditor({
           if (needsAsk(impact)) {
             const removes = shortens(impact)
             const yes = await confirm({
-              title: t(removes ? 'settings.server.impact.removeTitle' : 'settings.server.impact.overTitle'),
+              title: t(
+                removes
+                  ? impact.removals.every((r) => r.unit === 'accounts') && impact.removals.length > 0
+                    ? 'settings.server.impact.accountsTitle'
+                    : 'settings.server.impact.removeTitle'
+                  : 'settings.server.impact.overTitle',
+              ),
               body: <ImpactBody impact={impact} stale={stale} />,
               confirmLabel: t(removes ? 'settings.server.impact.removeConfirm' : 'settings.server.impact.overConfirm'),
               tone: removes ? 'danger' : 'primary',
@@ -379,11 +385,42 @@ export function SettingEditor({
     }
   }
 
+  const retryModel = async () => {
+    if (inflight.current || locked) return
+    inflight.current = true
+    setBusy(true)
+    onBusy(true)
+    const mine = sameLogin()
+    try {
+      const list = await api<ServerSettings>(`${serverSettingsPath(workspace)}/model-retry`, {
+        method: 'POST',
+        body: { setting: s.name, model: s.value },
+      })
+      if (mine() && mounted.current)
+        onSaved(
+          list,
+          list.settings.find((x) => x.name === s.name),
+        )
+    } catch (e) {
+      if (mine() && mounted.current)
+        setFailure(
+          e instanceof ApiError && e.code === CHANGED_CODE
+            ? { text: t('settings.server.model.retryChanged') }
+            : failureOf(e),
+        )
+    } finally {
+      inflight.current = false
+      onBusy(false)
+      if (mounted.current) setBusy(false)
+    }
+  }
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
     void send(false)
   }
 
+  const showProof = guarded && (!proxies || shown !== null)
   const atPrompt = failure !== null && failure.code !== undefined && REAUTH_CODES.has(failure.code)
   const atPhrase = failure?.code === 'server_setting_confirmation'
   const atPhraseBox = atPhrase && failure?.reason === 'phrase' && needPhrase
@@ -410,6 +447,8 @@ export function SettingEditor({
   return (
     <>
       <form ref={form} className="server-edit" onSubmit={submit} noValidate>
+        {proxies && <p className="settings-muted">{t('settings.server.proxies.intro')}</p>}
+        {s.name === 'public_url' && <p className="settings-muted">{t('settings.server.publicUrl.body')}</p>}
         {members.map((m) => (
           <Control
             key={m.name}
@@ -436,10 +475,9 @@ export function SettingEditor({
             {t('settings.server.gallery.checking')}
           </p>
         )}
-        {guarded && (
+        {showProof && (
           <div className="server-edit-prove">
             <p className="settings-muted">{t('settings.server.proveHint')}</p>
-            {reauth.fields}
             {needPhrase && (
               <Field
                 label={t('settings.server.phraseLabel')}
@@ -459,8 +497,18 @@ export function SettingEditor({
                 />
               </Field>
             )}
-            {(atPrompt || (atPhrase && !atPhraseBox)) && <Alert error={failure?.text} />}
+            {reauth.fields}
           </div>
+        )}
+        {(atPrompt || (atPhrase && !(showProof && atPhraseBox))) && <Alert error={failure?.text} />}
+        {infoOf(s, s.value)?.state === 'failed' && drafts[s.name] === s.value && (
+          <Button type="button" disabled={busy || locked} onClick={() => void retryModel()}>
+            {t('settings.server.model.retryButton')}
+          </Button>
+        )}
+        {!changed && <p className="settings-muted">{t('settings.server.nothingChanged')}</p>}
+        {changed && guarded && !proven && (!proxies || forSave) && (
+          <p className="settings-muted">{t('settings.server.proofNeeded')}</p>
         )}
         <div className="server-edit-actions">
           <Button

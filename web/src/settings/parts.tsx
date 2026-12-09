@@ -106,6 +106,11 @@ const twins: Partial<Record<Tab, { mine: Key; workspace: Key; mineHelp: Key; wor
   },
 }
 
+const manageLabel: Partial<Record<Tab, Key>> = {
+  search: 'settings.scope.manageSearch',
+  storage: 'settings.scope.viewStorage',
+}
+
 export function SettingsTab({
   title,
   help,
@@ -126,7 +131,7 @@ export function SettingsTab({
     title = t(isAdminPage ? twin.workspace : twin.mine)
     const scopeHelp = t(isAdminPage ? twin.workspaceHelp : twin.mineHelp)
     help =
-      context?.tab === 'cli-accounts' || (context?.tab === 'dictation' && isAdminPage) ? (
+      context?.tab === 'cli-accounts' || context?.tab === 'dictation' ? (
         <>
           {scopeHelp} {help}
         </>
@@ -152,13 +157,7 @@ export function SettingsTab({
                 item: context.tab,
               })}
             >
-              {t(
-                isAdminPage
-                  ? 'settings.scope.personal'
-                  : context.tab === 'storage'
-                    ? 'settings.scope.viewStorage'
-                    : 'settings.scope.manage',
-              )}
+              {t(isAdminPage ? 'settings.scope.personal' : (manageLabel[context.tab] ?? 'settings.scope.manage'))}
             </Link>
           ) : (
             t('settings.scope.managed')
@@ -237,7 +236,17 @@ export function day(time: string): string {
   return Number.isNaN(d.getTime()) ? time : format().date(d)
 }
 
-export function CopyButton({ text, name, size = 'md' }: { text: string; name?: string; size?: 'md' | 'sm' }) {
+export function CopyButton({
+  text,
+  name,
+  size = 'md',
+  onCopied,
+}: {
+  text: string
+  name?: string
+  size?: 'md' | 'sm'
+  onCopied?: () => void
+}) {
   const t = useT()
   const [copied, setCopied] = useState(false)
   useEffect(() => {
@@ -249,6 +258,7 @@ export function CopyButton({ text, name, size = 'md' }: { text: string; name?: s
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
+      onCopied?.()
     } catch {}
   }
   return (
