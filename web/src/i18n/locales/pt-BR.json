@@ -4217,14 +4217,13 @@
     "new": "Nova rotina",
     "newTitle": "Nova rotina",
     "none": "Nenhuma rotina ainda",
-    "noneHelp": "Uma rotina pede ao agente para fazer algo em um horário, como um resumo matinal do que mudou nos seus quadros.",
+    "noneHelp": "Uma rotina envia uma mensagem ao agente em uma programação, por exemplo, todos os dias às 8h. Cada execução abre uma conversa própria que você pode ler depois.",
     "pick": "Escolha uma rotina ou crie uma nova.",
     "paused": "Pausada",
     "next": "Próxima no horário: {when}",
     "last": "Última execução {when}",
     "neverRan": "Ainda não rodou",
     "retry": "Tentar de novo",
-    "scheduleStatus": "Rotinas ativas seguem sua programação. As notificações seguem sua escolha.",
     "leave": {
       "title": "Descartar suas alterações nesta rotina?",
       "body": "O que você mudou aqui não foi salvo. Continue editando para voltar a isso ou descarte.",
@@ -4262,6 +4261,7 @@
     "form": {
       "name": "Nome",
       "prompt": "O que o agente deve fazer?",
+      "promptHelp": "O agente executa isso por conta própria, com seu acesso a documentos, quadros e apps naquele momento.",
       "promptCount": "{count} de {max} caracteres",
       "days": "Dias",
       "when": "Quando",
