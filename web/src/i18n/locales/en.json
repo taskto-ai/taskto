@@ -3705,8 +3705,6 @@
       },
       "mailTest": {
         "needsHost": "Set an SMTP server first.",
-        "needsFrom": "Set a sender address first.",
-        "needsRestart": "Restart the server to apply the mail settings.",
         "destination": "The test is sent to your own email address. Delivery depends on your mail relay."
       },
       "choice": {

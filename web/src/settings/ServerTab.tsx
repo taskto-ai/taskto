@@ -7,6 +7,7 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { takeSettingFocus } from './focusRequest'
 import { PasswordSwitch } from './PasswordSwitch'
 import { Alert, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
@@ -81,10 +82,7 @@ export function ServerTab({
   }
   const only = groups.length === 1 ? groups[0] : undefined
   const publicURL = list?.find((s) => s.name === 'public_url')
-  const mailSettings = list?.filter((s) => s.name.startsWith('smtp_')) ?? []
-  const hasHost = mailSettings.some((s) => s.name === 'smtp_host' && s.value !== '')
-  const hasFrom = mailSettings.some((s) => s.name === 'smtp_from' && s.value !== '')
-  const mailPending = mailSettings.some((s) => s.pending_restart)
+  const hasHost = list?.some((s) => s.name === 'smtp_host' && s.value !== '') ?? false
   return (
     <SettingsTab
       title={only ? t(`settings.server.groups.${only}`) : t('settings.server.title')}
@@ -136,13 +134,7 @@ export function ServerTab({
                 />
               )}
               {group === 'email' && (
-                <ServerMailTest
-                  key={fresh?.count ?? 0}
-                  workspace={workspace}
-                  hasHost={hasHost}
-                  hasFrom={hasFrom}
-                  pending={mailPending}
-                />
+                <ServerMailTest key={fresh?.count ?? 0} workspace={workspace} configured={hasHost} />
               )}
             </Section>
           )
@@ -213,8 +205,10 @@ function SettingRow({
   }, [open])
   const row = useRef<HTMLLIElement>(null)
   useLayoutEffect(() => {
-    if (s.name === 'public_url' && window.location.hash === '#public-address') row.current?.scrollIntoView?.()
-  }, [s.name])
+    if (!takeSettingFocus(workspace, s.name)) return
+    row.current?.scrollIntoView?.()
+    row.current?.focus()
+  }, [workspace, s.name])
   const label = isSettingName(s.name) ? t(`settings.server.names.${s.name}`) : s.name
   const notes = [
     sourceText(t, s),
@@ -223,12 +217,7 @@ function SettingRow({
     s.restart_required && t('settings.server.restart'),
   ].filter((x): x is string => typeof x === 'string')
   return (
-    <li
-      ref={row}
-      id={s.name === 'public_url' ? 'public-address' : undefined}
-      className="server-setting"
-      data-open={open || undefined}
-    >
+    <li ref={row} tabIndex={-1} className="server-setting" data-open={open || undefined}>
       <div className="server-setting-name">
         <span className="server-setting-label">{label}</span>
         <div className="server-setting-meta">

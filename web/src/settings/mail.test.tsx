@@ -141,13 +141,10 @@ test('a test email sent after the session ended, the page still showing, is not 
   expect(screen.queryByText(/Test email sent to/)).toBeNull()
 })
 
-test('a missing sender and pending restart explain why the test is disabled', async () => {
-  fakeFetch({
-    [settingsRoute]: { body: { settings: [hostRow('smtp.example.com'), { ...fromRow(''), pending_restart: true }] } },
-  })
+test('without an SMTP server the test says why it waits and where it would go', async () => {
+  fakeFetch({ [settingsRoute]: { body: { settings: [hostRow('')] } } })
   render(emailPage())
-  expect(await screen.findByText('Set a sender address first.')).toBeTruthy()
-  expect(screen.getByText('Restart the server to apply the mail settings.')).toBeTruthy()
+  expect(await screen.findByText('Set an SMTP server first.')).toBeTruthy()
   expect(screen.getByText(/The test is sent to your own email address/)).toBeTruthy()
   expect((screen.getByRole('button', { name: 'Send a test email' }) as HTMLButtonElement).disabled).toBe(true)
 })

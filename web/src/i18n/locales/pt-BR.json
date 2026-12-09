@@ -3733,8 +3733,6 @@
       },
       "mailTest": {
         "needsHost": "Defina antes um servidor SMTP.",
-        "needsFrom": "Defina antes um endereço de remetente.",
-        "needsRestart": "Reinicie o servidor para aplicar as configurações de e-mail.",
         "destination": "O teste é enviado ao seu próprio endereço de e-mail. A entrega depende do servidor de envio."
       },
       "choice": {

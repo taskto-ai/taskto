@@ -10,7 +10,7 @@ import {
 import { type Key, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
-import { routePath } from '../router'
+import { Link, routePath } from '../router'
 import { sameLogin } from '../session'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -20,6 +20,7 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Switch } from '../ui/Switch'
 import { useReauth } from './ComputersTab'
+import { requestSettingFocus } from './focusRequest'
 import { Alert, Loading } from './parts'
 import { refusalText } from './ServerEdit'
 import { CHANGED_CODE } from './serverSettings'
@@ -127,9 +128,12 @@ export function SignInProviders({
         )}
         {list && pinned === '' && !list.public_url_set && (
           <Notice tone="warning">
-            <a href={`${routePath({ workspace, section: 'server', item: 'email' })}#public-address`}>
+            <Link
+              href={routePath({ workspace, section: 'server', item: 'email' })}
+              onClick={() => requestSettingFocus(workspace, 'public_url')}
+            >
               {t('settings.server.providers.needsUrl')}
-            </a>
+            </Link>
           </Notice>
         )}
         {list && pinned === '' && publicURLPending && (

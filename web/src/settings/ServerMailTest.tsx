@@ -8,18 +8,7 @@ import { Notice } from '../ui/Notice'
 
 type Outcome = { to: string } | { error: string }
 
-export function ServerMailTest({
-  workspace,
-  hasHost,
-  hasFrom,
-  pending,
-}: {
-  workspace: number
-  hasHost: boolean
-  hasFrom: boolean
-  pending: boolean
-}) {
-  const configured = hasHost && hasFrom && !pending
+export function ServerMailTest({ workspace, configured }: { workspace: number; configured: boolean }) {
   const t = useT()
   const mounted = useMounted()
   const inflight = useRef(false)
@@ -49,9 +38,7 @@ export function ServerMailTest({
         <Button loading={busy} disabled={!configured} onClick={() => void send()}>
           {t('settings.general.mail.test')}
         </Button>
-        {!hasHost && <span className="settings-muted">{t('settings.server.mailTest.needsHost')}</span>}
-        {!hasFrom && <span className="settings-muted">{t('settings.server.mailTest.needsFrom')}</span>}
-        {pending && <span className="settings-muted">{t('settings.server.mailTest.needsRestart')}</span>}
+        {!configured && <span className="settings-muted">{t('settings.server.mailTest.needsHost')}</span>}
       </div>
       <p className="settings-muted">{t('settings.server.mailTest.destination')}</p>
       {outcome && 'to' in outcome && (

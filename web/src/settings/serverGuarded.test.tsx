@@ -643,7 +643,7 @@ test('providers the host sets are read-only and say where they come from', async
 test('without a public address a provider can not be added, and the screen says why', async () => {
   const { panel } = await openProviders(providerList({ providers: [], public_url_set: false }))
   expect((await within(panel).findByRole('link', { name: 'Set the public address first' })).getAttribute('href')).toBe(
-    '/w/1/server/email#public-address',
+    '/w/1/server/email',
   )
   expect((within(panel).getByRole('button', { name: 'Add a provider' }) as HTMLButtonElement).disabled).toBe(true)
 })
