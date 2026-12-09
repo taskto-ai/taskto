@@ -43,6 +43,34 @@ test('says what runs, as whom, when next and when it last ran', async () => {
   expect(row).not.toContain('Paused')
 })
 
+test('uses the live action label and falls back to an unlabelled action name for readers', async () => {
+  fakeFetch(listed(schedule(), schedule({ name: 'other', action: 'unlabelled' })))
+  render(
+    <AppSchedules
+      base={base}
+      canChange={false}
+      definition={{
+        collection: { fields: [] },
+        actions: { add_checkin: { kind: 'insert' }, unlabelled: { kind: 'insert' } },
+        screens: [
+          {
+            name: 'main',
+            components: [
+              { id: 'button', component: 'Button', child: 'label', action: { event: { name: 'add_checkin' } } },
+              { id: 'label', component: 'Text', text: 'Add a check-in' },
+            ],
+          },
+        ],
+      }}
+    />,
+  )
+  const rows = await screen.findAllByRole('listitem')
+  expect(rows[0].textContent).toContain('Runs the “Add a check-in” action.')
+  expect(rows[0].textContent).toContain('Next run:')
+  expect(rows[1].textContent).toContain('Runs the “unlabelled” action.')
+  expect(screen.queryByRole('button')).toBeNull()
+})
+
 test('says when it has never run, and leaves out a runner the server did not name', async () => {
   fakeFetch(listed(schedule({ runner: undefined })))
   render(<AppSchedules base={base} canChange={false} />)
