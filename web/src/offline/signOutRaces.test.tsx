@@ -248,7 +248,7 @@ afterEach(async () => {
 
 function logOut() {
   fireEvent.click(screen.getByRole('button', { name: /^Account: / }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }))
 }
 
 async function signedInAs() {
@@ -288,7 +288,7 @@ test('a newer login that is over shields nothing: Try again, answered 401 for it
   await finishUnfinishedSignOuts({ ...me, session: 's2' })
   logout = { status: 401, body: { error: 'not logged in' } }
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   await waitFor(() => expect(lastUser()).toBeNull())
   expect(await databases()).not.toContain('taskto-offline-7')
   expect(signOutPending(7)).toBe(false)
@@ -303,7 +303,7 @@ test('a login whose session is lost is forgotten: a late cleanup of an older log
   await act(async () => {
     await api('/api/me').catch(() => {})
   })
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   expect(await cleanUpAfterSignOut(7, 's1', { keep: false, approved: new Map() })).toBe(true)
   expect(lastUser()).toBeNull()
   expect(await databases()).not.toContain('taskto-offline-7')
@@ -406,10 +406,10 @@ test('Back stops before starting the app again when another tab finished the sig
   const release = await backWithPreferencesHeld()
   localStorage.removeItem(LAST)
   window.dispatchEvent(new StorageEvent('storage', { key: LAST, newValue: null }))
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   await act(async () => release())
   await idle()
-  expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
   expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull()
   expect(lastUser()).toBeNull()
 })
@@ -453,11 +453,11 @@ test('Back that started the app again just as another tab finished the sign-out 
   await waitFor(() => expect(report).toBeDefined())
   localStorage.removeItem(LAST)
   window.dispatchEvent(new StorageEvent('storage', { key: LAST, newValue: null }))
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   await act(async () => report?.())
   await waitFor(() => expect(runtimeState().runtime).toBeNull())
   expect(lastUser()).toBeNull()
-  expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
   expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull()
 })
 
@@ -498,7 +498,7 @@ test('Back whose claim of the account comes just after another tab finished the 
     window.dispatchEvent(new StorageEvent('storage', { key: LAST, newValue: null }))
   }
   fireEvent.click(screen.getByRole('button', { name: /Back to the app/ }))
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   await waitFor(() => expect(lastUser()).toBeNull())
   expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull()
 })
@@ -563,7 +563,7 @@ test('a start answered 401 leaves a sign-out another tab recorded after it asked
   vi.setSystemTime(Date.now() + 1000)
   recordSignOut(7, 's2', false, new Map())
   await act(async () => answer?.())
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   await settled()
   expect(pendingSignOutOf(7)).toMatchObject({ session: 's2' })
   expect(lastUser()).toEqual({ id: 7, name: 'Pat' })
@@ -1310,7 +1310,7 @@ test('a sign-in in a tab whose runtime is still open lets it go when another log
   }
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'pat@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   expect(await screen.findByText('The account changed')).toBeTruthy()
   await waitFor(() => expect(runtimeState().runtime).toBeNull())
 })
@@ -1374,7 +1374,7 @@ test.each([
     }
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'pat@example.com' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByText('The account changed')).toBeTruthy()
     expect(lastUser()).toEqual({ id: user, name })
     expect(resume).not.toHaveBeenCalled()
@@ -1395,7 +1395,7 @@ test("a sign-in overtaken while it takes the account up never sets the browser's
   }
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'pat@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   expect(await screen.findByText('The account changed')).toBeTruthy()
   expect(localStorage.getItem('taskto.locale')).toBeNull()
 })

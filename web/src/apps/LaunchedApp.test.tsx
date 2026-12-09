@@ -67,7 +67,7 @@ test("the app's name heads the page, with the way back, to its records and to ed
   const header = heading.closest('header') as HTMLElement
   expect(within(header).getByRole('link', { name: 'All apps' }).getAttribute('href')).toBe('/w/1/apps')
   expect(within(header).getByRole('link', { name: 'Edit Expenses with AI' })).toBeTruthy()
-  expect(within(header).getByRole('button', { name: 'Records and history' })).toBeTruthy()
+  expect(within(header).getByRole('button', { name: 'Records and changes' })).toBeTruthy()
 })
 
 test("the app's emoji stands before its name in the header, and does not become part of the name", async () => {
@@ -88,17 +88,17 @@ test("nothing the frame draws is a primary button: the app's own is the page's o
 test('opening the records shows them under the app and takes the keyboard there; closing gives it back', async () => {
   serve()
   render(<LaunchedApp workspace={1} space={2} app={1} writable />)
-  const toggle = await screen.findByRole('button', { name: 'Records and history' })
+  const toggle = await screen.findByRole('button', { name: 'Records and changes' })
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
   fireEvent.click(toggle)
-  const panel = await screen.findByRole('region', { name: 'Records and history' })
+  const panel = await screen.findByRole('region', { name: 'Records and changes' })
   expect(toggle.getAttribute('aria-expanded')).toBe('true')
   expect(toggle.getAttribute('aria-controls')).toBe(panel.id)
   await waitFor(() => expect(document.activeElement).toBe(within(panel).getByRole('heading', { level: 2 })))
   await within(panel).findByText('No records yet.')
 
-  fireEvent.click(within(panel).getByRole('button', { name: 'Hide records and history' }))
-  expect(screen.queryByRole('region', { name: 'Records and history' })).toBeNull()
+  fireEvent.click(within(panel).getByRole('button', { name: 'Hide records and changes' }))
+  expect(screen.queryByRole('region', { name: 'Records and changes' })).toBeNull()
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
   expect(document.activeElement).toBe(toggle)
 })
@@ -107,7 +107,7 @@ test('a reader without records sees no way to them, and a viewer no way to edit'
   serve({ access: { ...everything, design: false, read_records: 'none' } })
   render(<LaunchedApp workspace={1} space={2} app={1} writable={false} />)
   await screen.findByRole('heading', { level: 1, name: 'Expenses' })
-  expect(screen.queryByRole('button', { name: 'Records and history' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Records and changes' })).toBeNull()
   expect(screen.queryByRole('link', { name: /with AI/ })).toBeNull()
   expect(screen.getByText(/You can view this app/)).toBeTruthy()
 })
@@ -115,10 +115,10 @@ test('a reader without records sees no way to them, and a viewer no way to edit'
 test('an offline app says so, and its restore is the one primary action', async () => {
   serve({ archived_at: '2026-11-18T00:00:00.000Z' })
   render(<LaunchedApp workspace={1} space={2} app={1} writable />)
-  const restore = await screen.findByRole('button', { name: 'Restore' })
+  const restore = await screen.findByRole('button', { name: 'Turn back on' })
   expect(restore.className).toContain('ui-button-primary')
-  expect(screen.getByText(/This app is offline/)).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Records and history' })).toBeNull()
+  expect(screen.getByText(/This app is switched off/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Records and changes' })).toBeNull()
 })
 
 test('editing with the agent takes both a space to write in and the right to design the app', async () => {
@@ -133,14 +133,14 @@ test('editing with the agent takes both a space to write in and the right to des
   render(<LaunchedApp workspace={1} space={2} app={1} writable />)
   await screen.findByRole('heading', { level: 1, name: 'Expenses' })
   expect(screen.queryByRole('link', { name: /with AI/ })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Records and history' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Records and changes' })).toBeTruthy()
 })
 
 test('only someone who may publish the app restores it; nobody sees an offline app or its offline use', async () => {
   const calls = serve({ archived_at: '2026-11-18T00:00:00.000Z', access: { ...everything, publish: false } })
   render(<LaunchedApp workspace={1} space={2} app={1} writable />)
-  await screen.findByText(/This app is offline/)
-  expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull()
+  await screen.findByText(/This app is switched off/)
+  expect(screen.queryByRole('button', { name: 'Turn back on' })).toBeNull()
   expect(screen.queryByRole('region', { name: 'Expenses' })).toBeNull()
   expect(screen.queryByRole('region', { name: 'Offline use' })).toBeNull()
   expect(calls.some((c) => c.path.includes('/surface'))).toBe(false)
@@ -163,14 +163,14 @@ test('opening the records scrolls the page to the panel’s top, leaving the hea
   const page = container.firstElementChild as HTMLElement
   Object.defineProperty(page, 'scrollHeight', { value: 2000 })
   Object.defineProperty(page, 'clientHeight', { value: 800 })
-  const toggle = await screen.findByRole('button', { name: 'Records and history' })
+  const toggle = await screen.findByRole('button', { name: 'Records and changes' })
   const panelId = toggle.getAttribute('aria-controls') as string
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const top = this.id === panelId ? 700 : this.id === `${panelId}-title` ? 716 : 0
     return { top, left: 0, right: 0, bottom: top, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect
   })
   fireEvent.click(toggle)
-  await screen.findByRole('region', { name: 'Records and history' })
+  await screen.findByRole('region', { name: 'Records and changes' })
   await waitFor(() => expect(page.scrollTop).toBe(700))
 })
 
@@ -197,7 +197,7 @@ test('closing the records with an unsaved change in a record asks first, from th
     [`GET ${base}/records/4/history`]: { body: { record: lunch, history: [], truncated: false } },
   })
   render(<LaunchedApp workspace={1} space={2} app={1} writable />)
-  const toggle = await screen.findByRole('button', { name: 'Records and history' })
+  const toggle = await screen.findByRole('button', { name: 'Records and changes' })
   fireEvent.click(toggle)
   fireEvent.click(await screen.findByRole('button', { name: 'Open record 4' }))
   const drawer = await screen.findByRole('region', { name: 'Record 4' })
@@ -208,13 +208,13 @@ test('closing the records with an unsaved change in a record asks first, from th
   fireEvent.click(toggle)
   fireEvent.click(within(await ask()).getByRole('button', { name: 'Keep editing' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(screen.getByRole('region', { name: 'Records and history' })).toBeTruthy()
+  expect(screen.getByRole('region', { name: 'Records and changes' })).toBeTruthy()
   expect((within(drawer).getByLabelText(/^description/) as HTMLInputElement).value).toBe('Team lunch')
 
-  const panel = screen.getByRole('region', { name: 'Records and history' })
-  fireEvent.click(within(panel).getByRole('button', { name: 'Hide records and history' }))
+  const panel = screen.getByRole('region', { name: 'Records and changes' })
+  fireEvent.click(within(panel).getByRole('button', { name: 'Hide records and changes' }))
   fireEvent.click(within(await ask()).getByRole('button', { name: 'Discard my changes' }))
-  await waitFor(() => expect(screen.queryByRole('region', { name: 'Records and history' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Records and changes' })).toBeNull())
 })
 
 test('standalone, the app has no way back to the list and none to its builder, and fills the width', async () => {
@@ -227,7 +227,7 @@ test('standalone, the app has no way back to the list and none to its builder, a
   expect(within(header).queryByRole('button', { name: 'Open in a new window' })).toBeNull()
   expect(within(header).queryByRole('link', { name: 'Open in a new tab' })).toBeNull()
   expect(within(header).getByRole('link', { name: 'Open in taskto' }).getAttribute('href')).toBe('/w/1/apps/2-1')
-  expect(within(header).getByRole('button', { name: 'Records and history' })).toBeTruthy()
+  expect(within(header).getByRole('button', { name: 'Records and changes' })).toBeTruthy()
   expect(container.querySelector('.ui-page')?.getAttribute('data-width')).toBe('full')
 })
 
@@ -272,7 +272,7 @@ test('the app opens in a window of its own, a popup named for the app, or in a n
 test('an offline app has no window to open', async () => {
   serve({ archived_at: '2026-11-18T00:00:00.000Z' })
   render(<LaunchedApp workspace={1} space={2} app={1} writable />)
-  await screen.findByText(/This app is offline/)
+  await screen.findByText(/This app is switched off/)
   expect(screen.queryByRole('button', { name: 'Open in a new window' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Open in a new tab' })).toBeNull()
 })
@@ -280,9 +280,9 @@ test('an offline app has no window to open', async () => {
 test('standalone, an offline app or one that fails to load still has the way to taskto', async () => {
   serve({ archived_at: '2026-11-18T00:00:00.000Z' })
   const { unmount } = render(<LaunchedApp standalone workspace={1} space={2} app={1} writable />)
-  await screen.findByText(/This app is offline/)
+  await screen.findByText(/This app is switched off/)
   expect(screen.getByRole('link', { name: 'Open in taskto' }).getAttribute('href')).toBe('/w/1/apps/2-1')
-  expect(screen.queryByRole('button', { name: 'Records and history' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Records and changes' })).toBeNull()
   unmount()
   cleanup()
 
@@ -373,7 +373,7 @@ test('on a phone the ways to open the app elsewhere and the consent are one menu
   expect(within(header).queryByRole('button', { name: 'Open in a new window' })).toBeNull()
   expect(within(header).queryByRole('link', { name: 'Open in a new tab' })).toBeNull()
   expect(within(header).queryByRole('button', { name: 'Stop letting this app ask the agent' })).toBeNull()
-  expect(within(header).getByRole('button', { name: 'Records and history' })).toBeTruthy()
+  expect(within(header).getByRole('button', { name: 'Records and changes' })).toBeTruthy()
   expect(within(header).getByRole('link', { name: 'Edit Expenses with AI' })).toBeTruthy()
 
   fireEvent.click(more)
@@ -410,7 +410,7 @@ test('in a short landscape window the ways to open the app elsewhere are one men
   await within(header).findByRole('button', { name: 'More actions' })
   expect(within(header).queryByRole('button', { name: 'Open in a new window' })).toBeNull()
   expect(within(header).queryByRole('link', { name: 'Open in a new tab' })).toBeNull()
-  expect(within(header).getByRole('button', { name: 'Records and history' })).toBeTruthy()
+  expect(within(header).getByRole('button', { name: 'Records and changes' })).toBeTruthy()
 })
 
 test('on a wide screen the header keeps its buttons, each with an icon', async () => {
@@ -429,7 +429,7 @@ test('an offline app has no menu of ways to open it on a phone', async () => {
   phone(true)
   serve({ archived_at: '2026-11-18T00:00:00.000Z' })
   render(<LaunchedApp workspace={1} space={2} app={1} writable />)
-  await screen.findByText(/This app is offline/)
+  await screen.findByText(/This app is switched off/)
   expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
 })
 
@@ -479,7 +479,7 @@ test('a live app with changes not yet published offers its Publish panel, and ke
   render(<LaunchedApp workspace={1} space={2} app={1} writable spaceInfo={privateSpace} />)
   const panel = await screen.findByRole('region', { name: 'Publish' })
   fireEvent.click(within(panel).getByRole('button', { name: 'Publish' }))
-  await within(panel).findByText(/Published as release 1/)
+  await within(panel).findByText(/Published as version 1/)
   expect(screen.getByRole('region', { name: 'Publish' })).toBeTruthy()
 })
 
@@ -487,7 +487,7 @@ test('no Publish panel when there is nothing to publish, for a reader, offline, 
   serve()
   const { unmount } = render(<LaunchedApp workspace={1} space={2} app={1} writable spaceInfo={privateSpace} />)
   await screen.findByRole('heading', { level: 1, name: 'Expenses' })
-  await screen.findByText('Live · release 1')
+  await screen.findByText('Live · version 1')
   expect(screen.queryByRole('region', { name: 'Publish' })).toBeNull()
   unmount()
   cleanup()
@@ -501,7 +501,7 @@ test('no Publish panel when there is nothing to publish, for a reader, offline, 
 
   serveDraft({ archived_at: '2026-11-18T00:00:00.000Z' })
   const offline = render(<LaunchedApp workspace={1} space={2} app={1} writable spaceInfo={privateSpace} />)
-  await screen.findByText(/This app is offline/)
+  await screen.findByText(/This app is switched off/)
   expect(screen.queryByRole('region', { name: 'Publish' })).toBeNull()
   offline.unmount()
   cleanup()

@@ -169,7 +169,7 @@ test('an account on an online computer says so, signs in there and keeps its ter
   const claude = await card('Claude Code')
   expect(await within(claude).findByText('Studio laptop is online')).toBeTruthy()
   expect(picker(claude, 'Claude Code').value).toBe('7')
-  expect(within(claude).getByText(/its sign-in stays on Studio laptop/)).toBeTruthy()
+  expect(within(claude).getByText(/where your sign-in stays/)).toBeTruthy()
   expect(within(claude).getByRole('button', { name: 'Check Claude Code' })).toBeTruthy()
   expect(within(claude).queryByText(/Not installed/)).toBeNull()
 })
@@ -190,7 +190,7 @@ test('a computer that is offline is shown as offline: no check or sign-in, but m
   fireEvent.click(within(claude).getByRole('button', { name: 'Check again Claude Code' }))
   await waitFor(() => expect(sent(calls, 'GET', '/api/me/cli-accounts')).toHaveLength(2))
   fireEvent.click(within(claude).getByRole('button', { name: 'Disconnect Claude Code' }))
-  expect(await screen.findByText(/The sign-in stays on Studio laptop/)).toBeTruthy()
+  expect(await screen.findByText(/The sign-in remains on Studio laptop/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Yes, disconnect' }))
   await waitFor(() => expect(sent(calls, 'DELETE', '/api/me/cli-accounts/claude')).toHaveLength(1))
 })
@@ -199,7 +199,7 @@ test('a computer that is online but lacks the CLI says so', async () => {
   fake({ 'GET /api/me/cli-accounts': list(onLaptop(true, { available: false })) })
   open()
   const claude = await card('Claude Code')
-  expect(await within(claude).findByText("This CLI isn't installed on Studio laptop.")).toBeTruthy()
+  expect(await within(claude).findByText('This coding agent is not installed on Studio laptop.')).toBeTruthy()
   expect(within(claude).queryByRole('button', { name: 'Check Claude Code' })).toBeNull()
 })
 
@@ -292,7 +292,7 @@ test('a computer is chosen before the first sign-in, which names it and shows it
   const claude = await card('Claude Code')
   await waitFor(() => expect(picker(claude, 'Claude Code').options.length).toBe(2))
   fireEvent.change(picker(claude, 'Claude Code'), { target: { value: '7' } })
-  expect(within(claude).getByText(/its sign-in stays on Studio laptop/)).toBeTruthy()
+  expect(within(claude).getByText(/where your sign-in stays/)).toBeTruthy()
   fireEvent.click(within(claude).getByRole('button', { name: 'Connect Claude Code' }))
   const link = await within(claude).findByRole('link', { name: 'https://claude.ai/oauth/authorize?x=1' })
   expect(link.getAttribute('rel')).toBe('noopener noreferrer')
@@ -476,7 +476,7 @@ test('a disconnect confirmed after the same account signed in again elsewhere is
   open()
   const claude = await card('Claude Code')
   fireEvent.click(await within(claude).findByRole('button', { name: 'Disconnect Claude Code' }))
-  await screen.findByText(/The sign-in stays on Studio laptop/)
+  await screen.findByText(/The sign-in remains on Studio laptop/)
   rememberLogin(1, 'second-login', Date.now() + 1000)
   fireEvent.click(screen.getByRole('button', { name: 'Yes, disconnect' }))
   await settle()
@@ -524,6 +524,42 @@ test('another account can be added on another computer while the first account i
   expect(sent(calls, 'POST', '/api/me/cli-accounts/claude-2/login')).toEqual([{ node_id: 8 }])
 })
 
+test('with the first account on a computer and the second on a server without the CLI, adding is offered on computers only', async () => {
+  const calls = fake(
+    {
+      'GET /api/me/cli-accounts': list(
+        onLaptop(true),
+        account('claude', 'Claude Code', { id: 'claude-2', slot: 2, state: 'connected', available: false }),
+      ),
+      'POST /api/me/cli-accounts/claude-3/login': { body: login() },
+    },
+    [computer(), computer({ id: 8, name: 'Desk machine' })],
+  )
+  open()
+  const add = (await screen.findByLabelText('Runs on Claude Code', { selector: '.settings-cli-add select' })).closest(
+    '.settings-cli-add',
+  ) as HTMLElement
+  expect(within(add).queryByRole('button', { name: 'Add another account Claude Code' })).toBeNull()
+  fireEvent.change(within(add).getByLabelText('Runs on Claude Code'), { target: { value: '8' } })
+  fireEvent.click(within(add).getByRole('button', { name: 'Add another account Claude Code' }))
+  await within(add).findByRole('link', { name: 'https://claude.ai/oauth/authorize?x=1' })
+  expect(sent(calls, 'POST', '/api/me/cli-accounts/claude-3/login')).toEqual([{ node_id: 8 }])
+})
+
+test('with the first account on a computer and the second on a server that has the CLI, adding on the server is offered', async () => {
+  fake({
+    'GET /api/me/cli-accounts': list(
+      onLaptop(true),
+      account('claude', 'Claude Code', { id: 'claude-2', slot: 2, state: 'connected' }),
+    ),
+  })
+  open()
+  const add = (await screen.findByLabelText('Runs on Claude Code', { selector: '.settings-cli-add select' })).closest(
+    '.settings-cli-add',
+  ) as HTMLElement
+  expect(within(add).getByRole('button', { name: 'Add another account Claude Code' })).toBeTruthy()
+})
+
 test('no add button when the first account is unavailable and there is no computer to add one on', async () => {
   fake(
     { 'GET /api/me/cli-accounts': list(account('claude', 'Claude Code', { available: false, state: 'connected' })) },
@@ -544,7 +580,7 @@ test('when the server stops offering computers, a chosen computer is no longer s
   const claude = await card('Claude Code')
   await waitFor(() => expect(picker(claude, 'Claude Code').options.length).toBe(2))
   fireEvent.change(picker(claude, 'Claude Code'), { target: { value: '7' } })
-  expect(within(claude).getByText(/its sign-in stays on Studio laptop/)).toBeTruthy()
+  expect(within(claude).getByText(/where your sign-in stays/)).toBeTruthy()
   view.rerender(<CliAccountsTab user={1} />)
   await waitFor(() => expect(within(claude).queryByText('Runs on')).toBeNull())
   expect(within(claude).queryByText(/Studio laptop/)).toBeNull()

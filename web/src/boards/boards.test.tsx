@@ -253,7 +253,7 @@ test('a viewer reads the board, its cards and their threads, but changes nothing
   expect(within(view).getByText('To do')).toBeTruthy()
   expect(within(view).queryByRole('button', { name: /^Status/ })).toBeNull()
   expect(within(view).queryByRole('button', { name: /^Assignee/ })).toBeNull()
-  for (const name of ['Edit', 'Set blocked', 'Card actions', 'Comment', 'Add a label']) {
+  for (const name of ['Edit', 'Mark as blocked', 'Card actions', 'Comment', 'Add a label']) {
     expect(within(view).queryByRole('button', { name })).toBeNull()
   }
   expect(within(view).queryByLabelText('Comment')).toBeNull()
@@ -278,7 +278,7 @@ test('adds a card to a column and opens it', async () => {
   render(<BoardsPage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Add a card to Review' }))
   const form = screen.getByRole('form', { name: 'New card in Review' })
-  fireEvent.change(within(form).getByLabelText('Title'), { target: { value: '  Proofread  ' } })
+  fireEvent.change(within(form).getByLabelText('Card title'), { target: { value: '  Proofread  ' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Add' }))
   await screen.findByRole('region', { name: 'Proofread' })
   expect(sent('POST', C)).toEqual([{ title: 'Proofread', column: 'review' }])
@@ -291,7 +291,7 @@ test('edits a card, moves it to another column, and comments', async () => {
   render(<BoardsPage workspace={1} />)
   const view = await openCard('Write the post')
   fireEvent.click(await within(view).findByRole('button', { name: 'Edit' }))
-  fireEvent.change(within(view).getByLabelText('Title'), { target: { value: 'Write the launch post' } })
+  fireEvent.change(within(view).getByLabelText('Card title'), { target: { value: 'Write the launch post' } })
   fireEvent.change(within(view).getByLabelText('Description'), { target: { value: 'Draft in `notes`' } })
   press(within(view).getByRole('button', { name: 'Save' }))
   await screen.findByRole('region', { name: 'Write the launch post' })
@@ -403,11 +403,11 @@ test('sets a card blocked by a reason and another card, then unblocks it', async
   render(<BoardsPage workspace={1} />)
   const view = await openCard('Write the post')
   expect(await within(view).findByText('Not blocked.')).toBeTruthy()
-  fireEvent.click(within(view).getByRole('button', { name: 'Set blocked' }))
-  const form = within(view).getByRole('form', { name: 'Set blocked' })
-  fireEvent.change(within(form).getByLabelText('Reason'), { target: { value: 'waiting for legal' } })
+  fireEvent.click(within(view).getByRole('button', { name: 'Mark as blocked' }))
+  const form = within(view).getByRole('form', { name: 'Mark as blocked' })
+  fireEvent.change(within(form).getByLabelText('Why is it blocked?'), { target: { value: 'waiting for legal' } })
   fireEvent.click(within(form).getByLabelText('Get approval'))
-  fireEvent.click(within(form).getByRole('button', { name: 'Set blocked' }))
+  fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
   expect((await within(view).findByText(/Blocked: waiting for legal/)).textContent).toBe(
     'Blocked: waiting for legal (waiting for Get approval)',
   )
@@ -423,6 +423,33 @@ test('sets a card blocked by a reason and another card, then unblocks it', async
     { version: 1, blocked_reason: 'waiting for legal', blocked_by: [2] },
     { version: 2, blocked_reason: null, blocked_by: [] },
   ])
+})
+
+test('completed blockers remain editable, while other completed cards are not offered', async () => {
+  server('write', (cards) => {
+    cards[0].blocked = true
+    cards[0].blocked_by = [2]
+    cards[1].column = 'done'
+    cards.push(card(3, 'Finished elsewhere', 'done'))
+  })
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  fireEvent.click(within(view).getByRole('button', { name: 'Change' }))
+  const blocker = within(view).getByLabelText<HTMLInputElement>('Get approval')
+  expect(blocker.checked).toBe(true)
+  fireEvent.click(blocker)
+  const save = within(view).getByRole<HTMLButtonElement>('button', { name: 'Save' })
+  expect(save.disabled).toBe(true)
+  expect(
+    within(view).getByRole('textbox', {
+      name: 'Why is it blocked?',
+      description: 'Enter a reason or choose a card.',
+    }),
+  ).toBeTruthy()
+  fireEvent.click(within(view).getByLabelText('Get approval'))
+  expect(save.disabled).toBe(false)
+  expect(within(view).queryByLabelText('Finished elsewhere')).toBeNull()
+  expect(within(view).getByText(/does not remove the dependency/)).toBeTruthy()
 })
 
 test('a stale change is shown, and redone over the current card only when asked', async () => {
@@ -450,7 +477,7 @@ test('a stale change is shown, and redone over the current card only when asked'
 
   Object.assign(cards.find((c) => c.id === 1) as TestCard, { title: 'Newer title', version: 9 })
   fireEvent.click(within(view).getByRole('button', { name: 'Edit' }))
-  fireEvent.change(within(view).getByLabelText('Title'), { target: { value: 'Mine' } })
+  fireEvent.change(within(view).getByLabelText('Card title'), { target: { value: 'Mine' } })
   fireEvent.click(within(view).getByRole('button', { name: 'Save' }))
   fireEvent.click(await within(view).findByRole('button', { name: 'Load their version' }))
   await screen.findByRole('region', { name: 'Newer title' })
@@ -691,7 +718,9 @@ test('reading the thread backs off after failures, and stops for good when acces
 
   failing = 404
   await after(10_000, 6)
-  expect((await within(view).findByRole('alert')).textContent).toBe("This card's comments stopped updating: not found")
+  expect((await within(view).findByRole('alert')).textContent).toContain(
+    "This card's comments stopped updating: Something unexpected happened (error 404)",
+  )
   await after(120_000, 6)
 })
 
@@ -812,7 +841,7 @@ test('a board with no due dates or labels offers only the archived cards, not th
     within(filters)
       .getAllByRole('checkbox')
       .map((c) => c.closest('label')?.textContent),
-  ).toEqual(['Show archived cards'])
+  ).toEqual(['Show archived cards instead of the board'])
   expect(within(filters).queryByRole('button')).toBeNull()
 })
 
@@ -981,25 +1010,25 @@ test('a card moves by its Move menu, without a mouse, as a drop there would, and
   const todo = await screen.findByRole('region', { name: 'To do' })
 
   expect((await menuItems(todo, 'Move “Write the post”')).names).toEqual([
-    'To the bottom of To do',
+    'To the bottom of “To do”',
     'To the “Backlog” column',
     'To the “Doing” column',
     'To the “Review” column',
     'To the “Done” column',
   ])
-  expect((await menuItems(todo, 'Move “Book the call”')).names[0]).toBe('To the top of To do')
-  expect((await menuItems(todo, 'Move “Book the call”')).names).not.toContain('To the bottom of To do')
+  expect((await menuItems(todo, 'Move “Book the call”')).names[0]).toBe('To the top of “To do”')
+  expect((await menuItems(todo, 'Move “Book the call”')).names).not.toContain('To the bottom of “To do”')
 
-  await choose(todo, 'Move “Book the call”', 'To the top of To do')
+  await choose(todo, 'Move “Book the call”', 'To the top of “To do”')
   await waitFor(() => expect(sent('POST', `${C}/4/move`)).toEqual([{ version: 1, column: 'todo', position: 0 }]))
-  expect((await screen.findByRole('status')).textContent).toBe('Moved “Book the call” to the top of To do.')
+  expect((await screen.findByRole('status')).textContent).toBe('Moved “Book the call” to the top of “To do”.')
 
   await choose(todo, 'Move “Draft the email”', 'To the “Review” column')
   const review = screen.getByRole('region', { name: 'Review' })
   const moved = await within(review).findByRole('button', { name: /^Draft the email/ })
   expect(sent('POST', `${C}/3/move`)).toEqual([{ version: 1, column: 'review' }])
   await waitFor(() =>
-    expect(screen.getByRole('status').textContent).toBe('Moved “Draft the email” to the bottom of Review.'),
+    expect(screen.getByRole('status').textContent).toBe('Moved “Draft the email” to the bottom of “Review”.'),
   )
   await waitFor(() => expect(document.activeElement).toBe(moved))
 })
@@ -1131,7 +1160,7 @@ test("a column's add button opens its form, and Escape closes it with the focus 
   const add = await screen.findByRole('button', { name: 'Add a card to Done' })
   press(add)
   const form = screen.getByRole('form', { name: 'New card in Done' })
-  fireEvent.keyDown(within(form).getByLabelText('Title'), { key: 'Escape' })
+  fireEvent.keyDown(within(form).getByLabelText('Card title'), { key: 'Escape' })
   expect(screen.queryByRole('form', { name: 'New card in Done' })).toBeNull()
   await waitFor(() => expect(document.activeElement).toBe(add))
   fireEvent.click(screen.getByRole('button', { name: 'Add a card' }))
@@ -1251,8 +1280,8 @@ test('a label typed into its form, or a reason into the blocked form, is asked a
   await waitFor(() => expect(discardAsked()).toBeNull())
   fireEvent.click(within(view).getByRole('button', { name: 'Cancel' }))
 
-  fireEvent.click(within(view).getByRole('button', { name: 'Set blocked' }))
-  fireEvent.change(within(view).getByLabelText('Reason'), { target: { value: 'waiting' } })
+  fireEvent.click(within(view).getByRole('button', { name: 'Mark as blocked' }))
+  fireEvent.change(within(view).getByLabelText('Why is it blocked?'), { target: { value: 'waiting' } })
   fireEvent.click(within(view).getByRole('button', { name: 'Close' }))
   expect(await screen.findByRole('alertdialog')).toBeTruthy()
 })
@@ -1263,11 +1292,13 @@ test('moving a card to the top and then the bottom of its column says each place
   })
   render(<BoardsPage workspace={1} />)
   const todo = await screen.findByRole('region', { name: 'To do' })
-  await choose(todo, 'Move “Book the call”', 'To the top of To do')
-  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Moved “Book the call” to the top of To do.'))
-  await choose(todo, 'Move “Book the call”', 'To the bottom of To do')
+  await choose(todo, 'Move “Book the call”', 'To the top of “To do”')
   await waitFor(() =>
-    expect(screen.getByRole('status').textContent).toBe('Moved “Book the call” to the bottom of To do.'),
+    expect(screen.getByRole('status').textContent).toBe('Moved “Book the call” to the top of “To do”.'),
+  )
+  await choose(todo, 'Move “Book the call”', 'To the bottom of “To do”')
+  await waitFor(() =>
+    expect(screen.getByRole('status').textContent).toBe('Moved “Book the call” to the bottom of “To do”.'),
   )
 })
 
@@ -1282,7 +1313,7 @@ test('a drop onto a card in the middle of a column says before which card it wen
   fireEvent.dragStart(item('Book the call'))
   fireEvent.drop(item('Draft the email'))
   await waitFor(() =>
-    expect(screen.getByRole('status').textContent).toBe('Moved “Book the call” before “Draft the email” in To do.'),
+    expect(screen.getByRole('status').textContent).toBe('Moved “Book the call” before “Draft the email” in “To do”.'),
   )
 })
 
@@ -1297,7 +1328,7 @@ test('with a filter hiding the first card of a column, its top is the top of wha
   const filters = await screen.findByRole('group', { name: 'Filter the cards' })
   await choose(filters, 'Label: All labels', 'x')
   const todo = screen.getByRole('region', { name: 'To do' })
-  await choose(todo, 'Move “Book the call”', 'To the top of To do')
+  await choose(todo, 'Move “Book the call”', 'To the top of “To do”')
   await waitFor(() => expect(sent('POST', `${C}/4/move`)).toEqual([{ version: 1, column: 'todo', position: 1 }]))
   const item = (title: string) =>
     screen.getByRole('button', { name: new RegExp(`^${title}`) }).closest('li') as HTMLElement
@@ -1360,7 +1391,7 @@ test('a board shows its archived cards on request, and a card comes back from th
   fireEvent.click(within(view).getByRole('button', { name: 'Close' }))
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Write the post' })).toBeNull())
 
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
   const archived = await screen.findByRole('region', { name: 'Archived cards' })
   const names = () =>
     within(archived)
@@ -1375,7 +1406,7 @@ test('a board shows its archived cards on request, and a card comes back from th
   await waitFor(() => expect(sent('POST', `${C}/5/restore`)).toEqual([{ version: 1 }]))
   await waitFor(() => expect(within(archived).queryByRole('button', { name: /^Old plan/ })).toBeNull())
 
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
   const doing = await screen.findByRole('region', { name: 'Doing' })
   expect(within(doing).getByRole('button', { name: /^Old plan/ })).toBeTruthy()
 })
@@ -1394,7 +1425,7 @@ test('opening the archive while a card is being archived still lists that card',
   const view = await openCard('Write the post')
   fireEvent.click(await within(view).findByRole('button', { name: 'Card actions' }))
   fireEvent.click(await within(view).findByRole('menuitem', { name: 'Archive' }))
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
   const archived = await screen.findByRole('region', { name: 'Archived cards' })
   await within(archived).findByText('No archived cards.')
   await act(async () => release())
@@ -1417,12 +1448,12 @@ test('a refresh of the archive that fails after a restore says so and offers to 
   )
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
   const old = await openCard('Old plan')
   await choose(old, 'Card actions', 'Restore')
   const archived = screen.getByRole('region', { name: 'Archived cards' })
   const alert = await within(archived).findByRole('alert')
-  expect(alert.textContent).toContain('The archive could not be read')
+  expect(alert.textContent).toContain('the service is unavailable')
   failing = false
   fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(within(archived).queryByRole('button', { name: /^Old plan/ })).toBeNull())
@@ -1437,7 +1468,7 @@ test('closing the card just restored from the archive gives the focus to another
   })
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
   const tile = await screen.findByRole('button', { name: /^Old plan/ })
   press(tile)
   const view = await screen.findByRole('region', { name: 'Old plan' })
@@ -1457,7 +1488,7 @@ test('closing the last card restored from the archive gives the focus to the arc
   })
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
   press(await screen.findByRole('button', { name: /^Old plan/ }))
   const view = await screen.findByRole('region', { name: 'Old plan' })
   await choose(view, 'Card actions', 'Restore')
@@ -1466,7 +1497,9 @@ test('closing the last card restored from the archive gives the focus to the arc
   fireEvent.click(within(view).getByRole('button', { name: 'Close' }))
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Old plan' })).toBeNull())
   await waitFor(() =>
-    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Show archived cards' })),
+    expect(document.activeElement).toBe(
+      screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }),
+    ),
   )
 })
 
@@ -1480,14 +1513,14 @@ test('the label and overdue filters of the columns are gone while the archive is
   const filters = screen.getByRole('group', { name: 'Filter the cards' })
   expect(within(filters).getByRole('button', { name: /^Label/ })).toBeTruthy()
   expect(within(filters).getByRole('checkbox', { name: 'Overdue only' })).toBeTruthy()
-  fireEvent.click(within(filters).getByRole('checkbox', { name: 'Show archived cards' }))
+  fireEvent.click(within(filters).getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
   await screen.findByRole('region', { name: 'Archived cards' })
   expect(within(filters).queryByRole('button')).toBeNull()
   expect(
     within(filters)
       .getAllByRole('checkbox')
       .map((c) => c.closest('label')?.textContent),
-  ).toEqual(['Show archived cards'])
+  ).toEqual(['Show archived cards instead of the board'])
 })
 
 test('the Move menu names its columns plainly in Brazilian Portuguese', async () => {
@@ -1519,7 +1552,7 @@ for (const another of [true, false]) {
     )
     render(<BoardsPage workspace={1} />)
     await screen.findByRole('region', { name: 'To do' })
-    const toggle = screen.getByRole('checkbox', { name: 'Show archived cards' })
+    const toggle = screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' })
     fireEvent.click(toggle)
     const archived = await screen.findByRole('region', { name: 'Archived cards' })
     const tile = await within(archived).findByRole('button', { name: /^Old plan/ })
@@ -1540,7 +1573,7 @@ test('a board with no archived cards says so', async () => {
   server('write')
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
   const archived = await screen.findByRole('region', { name: 'Archived cards' })
   expect(within(archived).getByText('No archived cards.')).toBeTruthy()
 })
@@ -1551,7 +1584,7 @@ test('a viewer reads the archived cards but cannot restore one', async () => {
   })
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
   const view = await openCard('Old plan')
   expect(within(view).queryByRole('button', { name: 'Card actions' })).toBeNull()
 })
@@ -1596,7 +1629,7 @@ test('opening a card brings its tile into view beside the drawer', async () => {
   }
 })
 
-test("a private space's board menu has no New board and no archiving", async () => {
+test("a personal space's board menu has no New board and no archiving", async () => {
   server('write')
   const answered = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
@@ -1672,16 +1705,16 @@ test("a card added in one column doesn't close the form opened meanwhile in anot
   render(<BoardsPage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Add a card to Review' }))
   const first = screen.getByRole('form', { name: 'New card in Review' })
-  fireEvent.change(within(first).getByLabelText('Title'), { target: { value: 'Proofread' } })
+  fireEvent.change(within(first).getByLabelText('Card title'), { target: { value: 'Proofread' } })
   fireEvent.click(within(first).getByRole('button', { name: 'Add' }))
   fireEvent.click(screen.getByRole('button', { name: 'Add a card to Done' }))
   const second = screen.getByRole('form', { name: 'New card in Done' })
-  fireEvent.change(within(second).getByLabelText('Title'), { target: { value: 'Half typed' } })
+  fireEvent.change(within(second).getByLabelText('Card title'), { target: { value: 'Half typed' } })
   await act(async () => release())
   await waitFor(() => expect(sent('POST', C)).toHaveLength(1))
   await screen.findByRole('region', { name: 'Proofread' })
   const kept = screen.getByRole('form', { name: 'New card in Done' })
-  expect((within(kept).getByLabelText('Title') as HTMLInputElement).value).toBe('Half typed')
+  expect((within(kept).getByLabelText('Card title') as HTMLInputElement).value).toBe('Half typed')
 })
 
 test("a card with only labels is named by its title, not by its labels and who it's for", async () => {

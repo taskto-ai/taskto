@@ -82,12 +82,14 @@ export function SharedCliAccountsPanel({
     </Button>
   )
   const empty = list.data?.accounts.length === 0
+  const canAdd = admin && list.data?.reason_code !== 'shared_accounts_off'
+  const notRunning = canAdd && list.data?.enabled === false
   const account = typeof editing === 'number' ? list.data?.accounts.find((a) => a.id === editing) : undefined
   return (
     <Section
       title={t('settings.sharedCli.title')}
       help={t('settings.sharedCli.intro')}
-      actions={admin && list.data?.enabled && !empty && add}
+      actions={canAdd && !empty && add}
     >
       <ul className="settings-terms" aria-label={t('settings.sharedCli.termsLabel')}>
         {(Object.keys(SHARED_TERMS) as SharedCliName[]).map((cli) => (
@@ -114,12 +116,13 @@ export function SharedCliAccountsPanel({
           )}
         </Notice>
       )}
+      {notRunning && <Notice tone="neutral">{t('settings.sharedCli.notRunning')}</Notice>}
       {list.data && <Notice tone="info">{t(YOURS[list.data.mode])}</Notice>}
       {!list.data && !list.error && <Loading lines={2} />}
       {empty && (
         <Panel>
-          <EmptyState title={t('settings.sharedCli.none')} actions={admin && list.data?.enabled && add}>
-            {admin && list.data?.enabled && t('settings.sharedCli.noneHelp')}
+          <EmptyState title={t('settings.sharedCli.none')} actions={canAdd && add}>
+            {canAdd && t('settings.sharedCli.noneHelp')}
           </EmptyState>
         </Panel>
       )}

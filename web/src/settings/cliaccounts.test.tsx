@@ -53,6 +53,29 @@ const count = (calls: Call[], method: string, path: string) =>
 
 const poll = () => act(() => vi.advanceTimersByTimeAsync(LOGIN_POLL_MS))
 
+test('agent names and known and unknown sign-in methods are presented safely', async () => {
+  fakeCli({
+    'GET /api/me/cli-accounts': list(
+      account('claude', 'Claude Code', { state: 'connected', auth_method: 'claude.ai' }),
+      account('codex', 'Codex', { state: 'connected', auth_method: 'chatgpt' }),
+      account('grok', 'Grok Build', { state: 'connected', auth_method: 'unrecognized_internal_value' }),
+      account('opencode', 'OpenCode', { state: 'connected', auth_method: 'api_key' }),
+    ),
+  })
+  render(<CliAccountsTab />)
+  expect(await screen.findByText('Supported agents: Claude Code, Codex, Grok Build, OpenCode.')).toBeTruthy()
+  expect(screen.getByText('Signed in with your Claude account')).toBeTruthy()
+  expect(screen.getByText('Signed in with your ChatGPT account')).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: 'Grok Build' })).getByText('Signed in')).toBeTruthy()
+  expect(screen.queryByText(/unrecognized_internal_value/)).toBeNull()
+})
+
+test('explains why adding an account is unavailable', async () => {
+  fakeCli({ 'GET /api/me/cli-accounts': list(account('claude', 'Claude Code')) })
+  render(<CliAccountsTab />)
+  expect(await screen.findByText('Connect your existing Claude Code account before adding another.')).toBeTruthy()
+})
+
 test('CLI workers that are off say why, with no buttons', async () => {
   fakeCli({
     'GET /api/me/cli-accounts': {
@@ -86,14 +109,14 @@ test('one card per CLI: its state, how it signed in, terms next to Connect, and 
   render(<CliAccountsTab />)
   const claude = await screen.findByRole('region', { name: 'Claude Code' })
   expect(within(claude).getByText('Connected')).toBeTruthy()
-  expect(within(claude).getByText(/signed in with claude\.ai/)).toBeTruthy()
+  expect(within(claude).getByText('Signed in with your Claude account')).toBeTruthy()
   expect(within(claude).queryByRole('button', { name: 'Connect Claude Code' })).toBeNull()
   expect(within(claude).getByRole('button', { name: 'Check Claude Code' })).toBeTruthy()
   expect(within(claude).getByRole('button', { name: 'Disconnect Claude Code' })).toBeTruthy()
   const terms = within(claude).getByRole('link', { name: "Claude Code's terms" })
   expect(terms.getAttribute('href')).toBe('https://code.claude.com/docs/en/legal-and-compliance')
   expect(terms.getAttribute('rel')).toBe('noopener noreferrer')
-  expect(within(claude).getByText(/runs on your own subscription/)).toBeTruthy()
+  expect(within(claude).getByText(/Your sign-in stays on this server/)).toBeTruthy()
 
   const codex = screen.getByRole('region', { name: 'Codex' })
   expect(within(codex).getByText('Needs you to sign in again')).toBeTruthy()
@@ -263,7 +286,7 @@ test('Check asks the CLI; Disconnect asks first, then signs it out', async () =>
 
   fireEvent.click(screen.getByRole('button', { name: 'Disconnect Claude Code' }))
   expect(count(calls, 'DELETE', '/api/me/cli-accounts/claude')).toBe(0)
-  expect(screen.getByText(/signs the CLI out on the server and deletes its sessions/)).toBeTruthy()
+  expect(screen.getByText(/signs the agent out on the server and removes its session data/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Yes, disconnect' }))
   expect(await screen.findByText('Not connected')).toBeTruthy()
   expect(count(calls, 'DELETE', '/api/me/cli-accounts/claude')).toBe(1)
@@ -314,7 +337,7 @@ test("no limits yet, Grok's none, and Codex's windows named by their length", ()
   expect(windowLabel({ window: 'secondary', window_minutes: 1440 })).toBe('1-day limit')
   expect(windowLabel({ window: 'secondary', window_minutes: 20160 })).toBe('2-week limit')
   expect(windowLabel({ window: 'secondary', window_minutes: 90 })).toBe('90-minute limit')
-  expect(windowLabel({ window: 'overage_extra' })).toBe('Overage extra')
+  expect(windowLabel({ window: 'overage_extra' })).toBe('Limit')
 })
 
 test('a sign-in the server keeps failing to report is read again less and less often', async () => {
@@ -336,7 +359,7 @@ test('a sign-in the server keeps failing to report is read again less and less o
   expect(reads()).toBe(1)
   await poll()
   await waitFor(() => expect(reads()).toBe(2))
-  expect((await screen.findByRole('alert')).textContent).toContain('internal error')
+  expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened (error 500)')
 })
 
 test('several accounts of one CLI: each its own card, a name, and another one added on the next number', async () => {
@@ -432,13 +455,13 @@ test("a workspace's shared accounts: terms for API keys, the member's mode, and 
     'POST /api/workspaces/1/cli-accounts/4/test': { body: { ok: true, message: 'the provider accepted the key' } },
   })
   render(<CliAccountsTab workspace={1} scope="workspace" />)
-  const panel = await screen.findByRole('region', { name: "This workspace's shared CLI accounts" })
-  expect(within(panel).getByText(/never a subscription login/)).toBeTruthy()
+  const panel = await screen.findByRole('region', { name: "This workspace's shared coding agent accounts" })
+  expect(within(panel).getByText(/not subscription sign-ins/)).toBeTruthy()
   expect(within(panel).getByRole('link', { name: "OpenAI's Services Agreement" }).getAttribute('href')).toBe(
     'https://openai.com/policies/services-agreement/',
   )
   expect(within(panel).getByRole('link', { name: "Anthropic's Commercial Terms" })).toBeTruthy()
-  expect(await within(panel).findByText(/use your own account when one is connected/)).toBeTruthy()
+  expect(await within(panel).findByText(/use your own account when connected/)).toBeTruthy()
 
   const row = within(panel).getByText('Codex · Company key').closest('li') as HTMLElement
   fireEvent.click(within(row).getByRole('button', { name: 'Test Codex · Company key' }))
@@ -447,11 +470,11 @@ test("a workspace's shared accounts: terms for API keys, the member's mode, and 
   fireEvent.click(within(panel).getByRole('button', { name: 'Add a shared account' }))
   const form = screen.getByRole('dialog', { name: 'New shared account' })
   expect(
-    within(within(form).getByLabelText('CLI'))
+    within(within(form).getByLabelText('Coding agent'))
       .getAllByRole('option')
       .map((o) => o.textContent),
   ).toEqual(['Claude Code', 'Codex', 'Grok Build'])
-  fireEvent.change(within(form).getByLabelText('CLI'), { target: { value: 'claude' } })
+  fireEvent.change(within(form).getByLabelText('Coding agent'), { target: { value: 'claude' } })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Anthropic key' } })
   fireEvent.change(within(form).getByLabelText('API key'), { target: { value: 'fake-key-for-the-test' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Add' }))
@@ -482,9 +505,9 @@ test('members see the shared accounts without the buttons that change them', asy
     },
   })
   render(<CliAccountsTab workspace={1} />)
-  const panel = await screen.findByRole('region', { name: "This workspace's shared CLI accounts" })
+  const panel = await screen.findByRole('region', { name: "This workspace's shared coding agent accounts" })
   expect(await within(panel).findByText('this server has no proxy for the CLIs')).toBeTruthy()
-  expect(within(panel).getByText(/use this workspace’s accounts only/)).toBeTruthy()
+  expect(within(panel).getByText(/use only this workspace’s accounts/)).toBeTruthy()
   expect(within(panel).queryByRole('button')).toBeNull()
 })
 
@@ -843,7 +866,7 @@ test('operators see the installation guide when coding agents are off', async ()
   expect(screen.queryByText(/Ask the person who runs/)).toBeNull()
 })
 
-test('workspace admins cannot add shared accounts while coding agents are off', async () => {
+test('workspace admins can still add shared accounts while coding agents are off, and are told they will not run yet', async () => {
   fakeCli({
     'GET /api/workspaces/1/cli-accounts': {
       body: {
@@ -859,5 +882,26 @@ test('workspace admins cannot add shared accounts while coding agents are off', 
   })
   render(<CliAccountsTab workspace={1} scope="workspace" operator />)
   expect(await screen.findByText(/Coding agents are not turned on/)).toBeTruthy()
+  expect(screen.getByText(/They will not run until coding agents and the proxy/)).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: /Add a shared account/i }).length).toBeGreaterThan(0)
+})
+
+test('workspace admins are offered no shared account where the server refuses to make them', async () => {
+  fakeCli({
+    'GET /api/workspaces/1/cli-accounts': {
+      body: {
+        enabled: false,
+        reason: 'shared accounts are off on this server',
+        reason_code: 'shared_accounts_off',
+        mode: 'own',
+        default_mode: 'own',
+        accounts: [],
+      },
+    },
+    'GET /api/workspaces/1/cli-accounts/modes': { body: { default_mode: 'own', members: [] } },
+  })
+  render(<CliAccountsTab workspace={1} scope="workspace" operator />)
+  expect(await screen.findByText('Shared accounts are off on this server.')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /Add a shared account/i })).toBeNull()
+  expect(screen.queryByText(/They will not run until/)).toBeNull()
 })

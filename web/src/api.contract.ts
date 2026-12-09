@@ -34,6 +34,7 @@ export type Contract = [
   Is<Check<Gen.BoardsAuthor, NonNullable<Api.Author>>>,
   Is<Check<Gen.Conversation, Api.Conversation>>,
   Is<Check<Gen.ConversationListItem, Api.ConversationListItem>>,
+  Is<Check<Gen.RecentConversations, Api.RecentConversations>>,
   Is<Check<Gen.SwitchingState, Api.CliSwitching, 'queue[].model_id'>>,
   Is<Check<Gen.ConversationMember, Api.ConversationMember>>,
   Is<Check<Gen.ConversationMembers, Api.ConversationMembers>>,
