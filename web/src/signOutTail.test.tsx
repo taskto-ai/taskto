@@ -75,6 +75,7 @@ test("an older tab's logout confirmed after another tab signed someone else in l
   localStorage.setItem('taskto:builder-start:2:1', 'a draft of the second person')
   await act(async () => answer?.())
   await screen.findByRole('heading', { name: 'Sign in' }).catch(() => {})
+  expect(screen.queryByText(/Your session ended/)).toBeNull()
   expect(localStorage.getItem('taskto:drafts-of')).toBe('2')
   expect(localStorage.getItem('taskto:builder-start:2:1')).toBe('a draft of the second person')
 })
