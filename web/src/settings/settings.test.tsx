@@ -1382,7 +1382,7 @@ test.each([
         tab="password"
       />,
     )
-    const text = (await screen.findByText(new RegExp(message.replace(/\./g, '\\.')))).textContent ?? ''
+    const text = (await screen.findByText(new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).textContent ?? ''
     expect(text).toContain(rest)
     expect(text).not.toMatch(/may also be available|também pode estar disponível/)
     expect(screen.queryByLabelText(/Current password|Senha atual/)).toBeNull()
