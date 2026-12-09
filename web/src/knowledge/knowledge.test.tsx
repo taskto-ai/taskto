@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { BoardsPage } from '../boards/BoardsPage'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { resolveDocLink } from './docs'
@@ -229,7 +230,9 @@ test("a stale save whose document can't be reloaded offers no overwrite of an un
   fireEvent.click(await within(doc).findByRole('button', { name: 'Edit' }))
   fireEvent.change(within(doc).getByLabelText('Text'), { target: { value: 'Mine.' } })
   fireEvent.click(within(doc).getByRole('button', { name: 'Save' }))
-  expect((await within(doc).findByRole('alert')).textContent).toContain("couldn't be reloaded: disk on fire")
+  expect((await within(doc).findByRole('alert')).textContent).toContain(
+    "couldn't be reloaded: Something unexpected happened (error 500)",
+  )
   expect(within(doc).queryByRole('button', { name: /Overwrite|Save mine again/ })).toBeNull()
 })
 
@@ -681,6 +684,8 @@ test('a conflict the server names says what happened; another says what may have
 })
 
 test('an unversioned file plays, says it is not versioned, and its history and deletion say so too', async () => {
+  beginSession(1)
+  rememberLogin(1, 'test-login')
   const talk = { path: 'talks/intro.mp4', version: V2, size: 80_000_000, versioned: false }
   const calls = kb('write', {
     [`GET ${S}/docs`]: { body: { docs: [plan, talk] } },
@@ -715,8 +720,10 @@ test('an unversioned file plays, says it is not versioned, and its history and d
   expect(item.textContent).toContain('80 MB · not versioned')
   fireEvent.click(item)
   const doc = await screen.findByRole('article', { name: 'talks/intro.mp4' })
-  const video = await within(doc).findByLabelText('talks/intro.mp4', { selector: 'video' })
-  expect(video.getAttribute('src')).toBe(`${S}/docs/talks/intro.mp4?raw=true`)
+  const video = await within(doc).findByLabelText('Preview of intro.mp4', { selector: 'video' })
+  expect(video.getAttribute('src')).toBe(
+    `${S}/docs/talks/intro.mp4?raw=true&version=${V2}&preview_user=1&preview_session=test-login`,
+  )
   expect(within(doc).getByText('Not versioned: only its current version is kept.')).toBeTruthy()
 
   fireEvent.click(within(doc).getByRole('button', { name: 'History' }))

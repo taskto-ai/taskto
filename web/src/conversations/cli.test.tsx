@@ -277,7 +277,7 @@ test('a turn waiting for a new login shows the banner; Reconnect signs in right 
   act(() =>
     es.send(
       running(
-        'Looking at the tests\n⚠ Claude Code needs you to sign in again: reconnect it (Settings → CLI accounts).\n',
+        'Looking at the tests\n⚠ Claude Code needs you to sign in again: reconnect it (Settings → Coding agents).\n',
       ),
     ),
   )

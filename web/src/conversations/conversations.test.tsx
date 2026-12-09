@@ -588,12 +588,15 @@ test('a model the user may no longer use shows as such, and a refused choice goe
       },
     },
     'GET /api/workspaces/1/conversations/7/model': { body: { provider: 'gone', model_id: 'old' } },
-    'PUT /api/workspaces/1/conversations/7/model': { status: 400, body: { error: 'unknown model' } },
+    'PUT /api/workspaces/1/conversations/7/model': {
+      status: 400,
+      body: { error: 'unknown model', code: 'model_unknown' },
+    },
   })
   const picker = await modelPicker(PICKER)
   expect(picker.value).toBe('old (gone, not available)')
   await picker.choose(modelKey('script', 'script-1'))
-  expect(await screen.findByText('unknown model')).toBeTruthy()
+  expect(await screen.findByText("That model isn't available to you.")).toBeTruthy()
   expect(picker.value).toBe('old (gone, not available)')
 })
 
@@ -687,7 +690,7 @@ test('a page that fails to load says so, and can be tried again', async () => {
     viewOf([entry(8, 'user', 'Newer question')], { before: 7 }),
   )
   fireEvent.click(screen.getByRole('button', { name: 'Load earlier messages' }))
-  expect((await screen.findByRole('alert')).textContent).toContain('the agent runtime is off')
+  expect((await screen.findByRole('alert')).textContent).toContain('the service is unavailable')
   expect((screen.getByRole('button', { name: 'Load earlier messages' }) as HTMLButtonElement).disabled).toBe(false)
 })
 
@@ -780,7 +783,7 @@ test("a saved app's screen shows in the conversation, as the server has it", asy
   const app = screen.getByRole('region', { name: 'Expenses' })
   await within(app).findByText('Expense tracker')
   await within(app).findByText('Coffee')
-  await screen.findByText('Live · release 1')
+  await screen.findByText('Live · version 1')
   expect(screen.getByText(wholeText('Used create_app'))).toBeTruthy()
   expect(screen.queryByText('From the arguments')).toBeNull()
   expect(appCalls(calls).map((c) => c.path)).toEqual([
@@ -795,7 +798,7 @@ test("a live embed stays labelled Live and its buttons still act on the app's re
     'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
     'POST /api/workspaces/1/spaces/2/apps/1/actions': { body: afterAdd },
   })
-  await screen.findByText('Live · release 1')
+  await screen.findByText('Live · version 1')
   await screen.findByText('Coffee')
   fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
   expect(appCalls(calls).some((c) => c.method === 'POST')).toBe(false)
@@ -823,7 +826,7 @@ test('the agent changed the app: the conversation shows the live release, and th
     'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
     'POST /api/workspaces/1/spaces/2/apps/1/preview': { body: { messages: surface, rows: [] } },
   })
-  await screen.findByText('Live · release 1')
+  await screen.findByText('Live · version 1')
   await screen.findByText(/It has changes that aren’t published yet/)
   expect(appCalls(calls).some((c) => c.path.endsWith('/preview'))).toBe(false)
   fireEvent.click(await screen.findByRole('button', { name: 'Preview the draft' }))
@@ -881,7 +884,7 @@ test('an app the user cannot read, or that was taken offline, is a note', async 
     },
   )
   expect(await screen.findByText(/This app isn’t available/)).toBeTruthy()
-  expect(await screen.findByText('Old is offline: it can’t be launched.')).toBeTruthy()
+  expect(await screen.findByText('Old is switched off on the server.')).toBeTruthy()
   expect(await screen.findByRole('link', { name: 'Open Old in Apps' })).toBeTruthy()
   expect(appCalls(calls).filter((c) => c.path.includes('/surface'))).toEqual([])
   expect(screen.queryByRole('link', { name: 'Open the app in Apps' })).toBeNull()

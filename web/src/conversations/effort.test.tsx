@@ -152,7 +152,7 @@ test('a refused change shows the error, a retry works without a reload, and the 
     },
   )
   await pick('High')
-  expect((await screen.findByRole('alert')).textContent).toBe('could not save')
+  expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened (error 500)')
   expect(value(await chip())).toBe('Effort: default')
 
   await pick('High')
