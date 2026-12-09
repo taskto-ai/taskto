@@ -202,12 +202,12 @@ export function PasswordSwitch({
       <form className="server-edit" onSubmit={submit} noValidate>
         <Switch
           label={t('settings.server.names.disable_password_login')}
-          checked={off}
+          checked={!off}
           disabled={busy}
-          onChange={(e) => setOff(e.target.checked)}
+          onChange={(e) => setOff(!e.target.checked)}
         />
         <p className="settings-muted">
-          {t(off ? 'settings.server.passwordSwitch.offHint' : 'settings.server.passwordSwitch.onHint')}
+          {t('settings.server.passwordSwitch.hint')}
         </p>
         <div className="server-edit-prove">
           <p className="settings-muted">{t('settings.server.proveHint')}</p>

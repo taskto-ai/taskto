@@ -248,7 +248,7 @@ test('sizes, days and switches are formatted, with the written size kept beside 
   expect(shownValue('audit_retention')).toBe('365 days')
   expect(shownValue('account_deletion_days')).toBe('1 day')
   expect(shownValue('app_deleted_retention')).toBe('Kept for ever')
-  expect(shownValue('disable_password_login')).toBe('On')
+  expect(shownValue('disable_password_login')).toBe('Off')
   expect(shownValue('paired_computers')).toBe('Off')
 })
 

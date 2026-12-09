@@ -448,11 +448,11 @@ test('an address or chain refusal shows its words and no phrase box, which could
 test('the password switch opens its own editor, not the generic one', async () => {
   fakeFetch({ [get]: { body: { settings: [{ ...guarded, name: 'disable_password_login', value: 'false' }] } } })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
-  await screen.findByText('Password login disabled')
+  await screen.findByText('Sign in with a password')
   const row = rowOf('disable_password_login')
   fireEvent.click(within(row).getByRole('button', { name: /^Edit / }))
   expect(within(row).getByRole('switch')).toBeTruthy()
-  expect(within(row).getByText(/Password sign-in stays on/)).toBeTruthy()
+  expect(within(row).getByText(/Turn this off to require a sign-in provider/)).toBeTruthy()
 })
 
 test('a retention has an Edit button, and a retention the host pins has none', async () => {
