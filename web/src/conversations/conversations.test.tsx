@@ -786,7 +786,7 @@ test("a saved app's screen shows in the conversation, as the server has it", asy
   await within(app).findByText('Expense tracker')
   await within(app).findByText('Coffee')
   await screen.findByText('Live · version 1')
-  expect(screen.getByText(wholeText('Used create_app'))).toBeTruthy()
+  expect(screen.getByText(wholeText('Create an app'))).toBeTruthy()
   expect(screen.queryByText('From the arguments')).toBeNull()
   expect(appCalls(calls).map((c) => c.path)).toEqual([
     '/api/workspaces/1/spaces/2/apps/1',
@@ -865,8 +865,8 @@ test('a refused or failed app tool call shows no app', async () => {
     ],
     {},
   )
-  await screen.findByText(wholeText('Used update_app'))
-  expect(screen.getAllByText(wholeText('Used create_app'))).toHaveLength(2)
+  await screen.findByText(wholeText('Edit an app'))
+  expect(screen.getAllByText(wholeText('Create an app'))).toHaveLength(2)
   expect(screen.queryByRole('link', { name: /Open/ })).toBeNull()
   expect(screen.queryByText('Loading…')).toBeNull()
   expect(appCalls(calls)).toEqual([])
