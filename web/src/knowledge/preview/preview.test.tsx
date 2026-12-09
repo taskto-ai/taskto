@@ -714,7 +714,6 @@ test('a styled cell keeps its font and fill in the frame', async () => {
 })
 
 test('a small PNG is checked before display, and an unsupported image offers download', async () => {
-  // A real 1×1 PNG, generated locally for this test.
   const png = Uint8Array.from(
     atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=='),
     (c) => c.charCodeAt(0),
@@ -731,7 +730,7 @@ test('a small PNG is checked before display, and an unsupported image offers dow
   expect(image.hidden).toBe(false)
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3]))))
   rerender(<Content url="/other.gif" doc={{ ...doc, path: 'other.gif', size: 3 }} onLink={() => null} />)
-  expect(await screen.findByText('A preview isn’t available for this file type.')).toBeTruthy()
+  expect(await screen.findByText("This file can't be previewed; download it to open it.")).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/other.gif?raw=true')
   expect(create).toHaveBeenCalledOnce()
 })

@@ -1,7 +1,6 @@
 import { expect, test } from 'vitest'
 import { rasterType } from './raster'
 
-// Minimal structural fixtures; no image is decoded in these tests.
 function png(width: number, height: number, extra = ''): ArrayBuffer {
   const chunk = (type: string, payload: number[]) => [
     0,

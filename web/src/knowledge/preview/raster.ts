@@ -1,5 +1,3 @@
-// Only static images whose structure and canvas fit our budget are handed to
-// the browser decoder. Other formats remain available to download.
 const MAX_PIXELS = 16_000_000
 const MAX_DIMENSION = 8192
 
@@ -30,8 +28,6 @@ function safePNG(bytes: ArrayBuffer): boolean {
   return false
 }
 
-// Baseline, single-scan JPEG only. Progressive and multi-frame JPEGs fall
-// back to download: their complete decode cost is harder to establish here.
 function safeJPEG(bytes: ArrayBuffer): boolean {
   const b = new Uint8Array(bytes)
   if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return false

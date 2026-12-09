@@ -32,8 +32,6 @@ func (s *Store) Routes(mux *http.ServeMux, c *access.Checker) {
 
 	mux.Handle("POST "+space+"/copy", c.RequireSpace(access.Write, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.handleCopy(w, r, c) })))
 	mux.Handle("GET "+space+"/docs", read(s.handleList))
-	// Native media elements cannot set expectation headers. Translate the two
-	// preview-only query values into the same session gate used by API calls.
 	docRead := read(s.handleRead)
 	expectedRead := c.ExpectUser(docRead)
 	mux.Handle("GET "+space+"/docs/{path...}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

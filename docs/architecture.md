@@ -200,14 +200,18 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
 
 ## Previews of uploaded files
 
-Opening a file in the knowledge base shows a preview with an explicit Download link. The
-browser renders raster images and plays its supported audio and video formats. It reads up to
-512 KiB of UTF-8 text as literal text and renders PDFs up to 20 MB with PDF.js, one canvas page
-at a time. The PDF worker loads on demand. The app draws the page without a viewer that runs
-document actions or follows its links. Images up to 20 MB can be previewed and media players
-can seek with byte-range requests. Other formats show the name, type and size, including SVG
-and HTML. Each preview reads current or historical bytes through the authorized raw file
-route, with the version from the file's metadata and the `at` commit for history.
+Opening a file in the knowledge base shows an explicit Download link. The browser previews
+static PNGs and single-scan baseline JPEGs up to 20 MB, with at most 8192 pixels on either
+side and 16 million pixels per image. The app checks the stored image structure and dimensions
+before handing it to the browser decoder. Images outside those limits, other raster formats,
+HTML, and SVG are available to download.
+
+The app reads up to 512 KiB of UTF-8 text as literal text and renders PDFs up to 20 MB with
+PDF.js, one canvas page at a time. The PDF worker loads on demand. The canvas preview offers
+no document actions or links. Supported audio and video can seek with byte-range requests.
+Each preview reads current or historical bytes through the authorized raw file route, with
+the version from the file's metadata and the `at` commit for history. Native media requests
+also carry the preview's expected account and login because the player cannot set request headers.
 
 A Word file (`.docx`) is formatted and read-only. The library that reads it (`docx-preview`, with
 `jszip`) is a separate chunk loaded when the first such file is opened. The service worker does

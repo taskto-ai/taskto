@@ -2359,6 +2359,12 @@ changes when the file is replaced after a delete or move.
   before any bytes are sent. A preview can use this on each range request so a
   replacement cannot mix bytes from two versions. Version-pinned responses set
   `Cross-Origin-Resource-Policy: same-origin`.
+- `preview_user` and `preview_session`: expected account ID and login identifier for native
+  media previews. With `raw=true` and `version`, send both values once. Use these parameters
+  only when the player cannot set the expected-account and expected-session headers. The
+  route returns `400 bad_request` for incomplete parameters or when expectation headers are
+  also supplied. It applies the same session and space authorization checks on every range
+  request, returning `409 account_changed` or `409 session_replaced` on a mismatch.
 
 `404` for a document or commit that doesn't exist, or a folder; `410` for the bytes of an
 unversioned file's older version.

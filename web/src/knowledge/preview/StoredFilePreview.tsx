@@ -63,15 +63,9 @@ export function StoredFilePreview({ name, size, src, downloadUrl, versioned }: S
 
 type PreviewSource = { src: string; size: number; label: string }
 
-function useUnavailable() {
-  return useT()('knowledge.preview.unavailable')
-}
-
 function NativePreview({ src, size, label, name }: PreviewSource & { name: string }) {
-  const unavailable = useUnavailable()
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
-  const [unsupported, setUnsupported] = useState(false)
   const [imageURL, setImageURL] = useState<string | null>(null)
   const [ended, setEnded] = useState(false)
   const [login] = useState(() => {
@@ -93,7 +87,7 @@ function NativePreview({ src, size, label, name }: PreviewSource & { name: strin
           if (controller.signal.aborted || !same()) return
           const type = bytes && rasterType(bytes)
           if (!bytes || !type) {
-            setUnsupported(true)
+            setFailed(true)
             return
           }
           url = URL.createObjectURL(new Blob([bytes], { type }))
@@ -111,7 +105,6 @@ function NativePreview({ src, size, label, name }: PreviewSource & { name: strin
     }
   }, [src, size, image])
   if (failed || ended) return <PreviewFailed />
-  if (unsupported) return <p className="kb-preview-note">{unavailable}</p>
   if (image) {
     if (size > MAX_PREVIEW_BYTES) return <PreviewTooLarge limit={MAX_PREVIEW_BYTES} />
     return (
