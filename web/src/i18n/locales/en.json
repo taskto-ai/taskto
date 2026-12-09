@@ -1947,6 +1947,7 @@
     },
     "twoFactor": {
       "title": "Two-factor login",
+      "providerOnly": "Two-factor login here protects password sign-in. For provider sign-in, manage two-factor authentication with your provider.",
       "intro": "After your password, log in with a six-digit code from an authenticator app on your phone. Signing in with a provider doesn't ask for it: the provider decides that.",
       "off": "Two-factor login is off.",
       "password": "Your password",
@@ -2040,14 +2041,16 @@
       "saved": "Your name is saved."
     },
     "password": {
-      "intro": "Changing your password signs you out everywhere else. This browser stays signed in. Your access tokens keep working: revoke them under Access tokens.",
+      "intro": "Changing your password signs you out everywhere else. This browser stays signed in. Your access tokens keep working: revoke them under <tokens>Access tokens</tokens>.",
       "current": "Current password",
       "new": "New password",
       "hint": "At least 12 characters.",
       "again": "New password again",
       "mismatch": "The new passwords don't match.",
       "change": "Change the password",
-      "changed": "Your password is changed, and your other sessions are signed out.",
+      "changed": "Your password is changed, and your other sessions are signed out. Your tokens still work; revoke them under <tokens>Access tokens</tokens>.",
+      "noPassword": "This account has no password. Another administrator who administers all your workspaces can create a reset link. Password reset by email may also be available on the sign-in page.",
+      "disabled": "Password sign-in is turned off on this server. Continue with your sign-in provider.",
       "title": "Change your password"
     },
     "data": {

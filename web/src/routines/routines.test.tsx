@@ -42,6 +42,8 @@ const me = {
   user: { id: 1, email: 'ana@example.com', name: 'Ana', time_zone: 'Europe/Lisbon' },
   workspaces: [],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 

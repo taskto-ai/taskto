@@ -15,6 +15,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
@@ -76,6 +78,8 @@ test('an invite for an address with an account logs in, then joins', async () =>
       { id: 7, name: 'Team', role: 'member' },
     ],
     can_create_workspace: false,
+    has_password: true,
+    password_login: true,
     is_operator: false,
   }
   const calls = fakeFetch({
@@ -1314,3 +1318,27 @@ for (const ending of ['the person leaves the tab', 'the session ends'] as const)
     expect(assign).not.toHaveBeenCalled()
   })
 }
+
+test.each([
+  ['en', false, true, 'This account has no password.'],
+  ['en', true, false, 'Password sign-in is turned off on this server.'],
+  ['pt-BR', false, true, 'Esta conta não tem senha.'],
+  ['pt-BR', true, false, 'A entrada por senha está desativada neste servidor.'],
+] as const)(
+  'password guidance for %s, password %s, sign-in %s',
+  async (locale, hasPassword, passwordLogin, message) => {
+    await act(() => setPreferences({ user: locale }))
+    fakeFetch({ 'GET /api/me/two-factor': { body: { enabled: false, recovery_codes_left: 0 } } })
+    render(
+      <SettingsPage
+        me={{ ...me, has_password: hasPassword, password_login: passwordLogin }}
+        workspace={member}
+        tab="password"
+      />,
+    )
+    expect(await screen.findByText(new RegExp(message.replace('.', '\\.')))).toBeTruthy()
+    expect(screen.queryByLabelText(/Current password|Senha atual/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Turn on two-factor|Ativar autenticação/ })).toBeNull()
+    await act(() => setPreferences({ user: null }))
+  },
+)

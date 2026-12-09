@@ -1960,6 +1960,7 @@
     },
     "twoFactor": {
       "title": "Login em duas etapas",
+      "providerOnly": "A autenticação em duas etapas aqui protege a entrada por senha. Para entrar com um provedor, gerencie a autenticação em duas etapas nele.",
       "intro": "Depois da senha, entre com um código de seis dígitos de um app autenticador no celular. Entrar com um provedor não pede o código: isso é decisão do provedor.",
       "off": "O login em duas etapas está desativado.",
       "password": "Sua senha",
@@ -2054,14 +2055,16 @@
       "saved": "Seu nome foi salvo."
     },
     "password": {
-      "intro": "Mudar sua senha encerra suas sessões em todos os outros lugares. Este navegador continua conectado. Seus tokens de acesso continuam funcionando: revogue-os em Tokens de acesso.",
+      "intro": "Ao alterar sua senha, você sai das outras sessões. Este navegador continua conectado. Seus tokens de acesso continuam funcionando: revogue-os em <tokens>Tokens de acesso</tokens>.",
       "current": "Senha atual",
       "new": "Nova senha",
       "hint": "Pelo menos 12 caracteres.",
       "again": "Repita a nova senha",
       "mismatch": "As novas senhas não coincidem.",
       "change": "Alterar a senha",
-      "changed": "Sua senha foi alterada, e suas outras sessões foram encerradas.",
+      "changed": "Sua senha foi alterada e suas outras sessões foram encerradas. Seus tokens continuam funcionando; revogue-os em <tokens>Tokens de acesso</tokens>.",
+      "noPassword": "Esta conta não tem senha. Outro administrador responsável por todos os seus espaços de trabalho pode criar um link de redefinição. A redefinição por email também pode estar disponível na página de entrada.",
+      "disabled": "A entrada por senha está desativada neste servidor. Continue com seu provedor de acesso.",
       "title": "Alterar sua senha"
     },
     "data": {

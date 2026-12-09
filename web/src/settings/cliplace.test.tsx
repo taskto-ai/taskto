@@ -108,6 +108,8 @@ test("the settings page passes the server's computers switch and the signed-in u
     user: { id: 4, email: 'owner@example.com', name: 'Owner' },
     workspaces: [home],
     can_create_workspace: false,
+    has_password: true,
+    password_login: true,
     is_operator: false,
     computers: true,
   }
@@ -127,6 +129,8 @@ test('a server that does not serve the computers routes shows the settings page 
     user: { id: 4, email: 'owner@example.com', name: 'Owner' },
     workspaces: [home],
     can_create_workspace: false,
+    has_password: true,
+    password_login: true,
     is_operator: false,
     computers: false,
   }

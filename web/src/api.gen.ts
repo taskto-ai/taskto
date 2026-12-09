@@ -1197,6 +1197,8 @@ export type ManagedConnectStart = {
 }
 
 export type Me = {
+  has_password: boolean
+  password_login: boolean
   user: AuthMeUser
   workspaces: Workspace[]
   can_create_workspace: boolean

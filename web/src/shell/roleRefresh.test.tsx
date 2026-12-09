@@ -18,6 +18,8 @@ const asAdmin: Me = {
     { id: 4, name: 'Team', role: 'member' },
   ],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const demoted: Me = { ...asAdmin, workspaces: [{ id: 1, name: 'Home', role: 'member' }, asAdmin.workspaces[1]] }
