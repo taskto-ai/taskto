@@ -65,6 +65,7 @@ export function SettingsPage({
       <div className="settings-frame">
         <nav className="settings-nav" aria-label={title}>
           <p className="settings-nav-title">{title}</p>
+          <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
           {groups.map((group) => {
             const id = `settings-group-${group.replaceAll('.', '-')}`
             return (
@@ -92,6 +93,7 @@ export function SettingsPage({
           })}
         </nav>
         <div className="settings-picker">
+          <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
           <Select
             aria-label={t('settings.choose')}
             value={current.tab}

@@ -763,7 +763,7 @@ test('the drawer takes focus, makes the page inert, and Escape closes it back to
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
   await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const menu = screen.getByRole('button', { name: 'Open the menu' })
   const main = container.querySelector('main') as HTMLElement
   expect(main.hasAttribute('inert')).toBe(false)
@@ -784,7 +784,7 @@ test('with the drawer open only the menu button and the drawer are reachable: th
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
   await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const skip = screen.getByRole('button', { name: 'Skip to the content' })
   const bar = container.querySelector('.ui-shell-bar') as HTMLElement
   const search = bar.querySelector('.ui-shell-bar-search') as HTMLElement
@@ -816,14 +816,14 @@ test('the search button shows the shortcut of the platform, and none on a device
     }))
   hover(false)
   const keyboard = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const hints = () => [...keyboard.container.querySelectorAll('.ui-shell-search-keys')].map((k) => k.textContent)
   expect(hints()).toEqual(['⌘K', '⌘K'])
   keyboard.unmount()
 
   hover(true)
   const touch = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   expect(touch.container.querySelectorAll('.ui-shell-search-keys')).toHaveLength(0)
 })
 
@@ -831,7 +831,7 @@ test('with a tooltip showing in the drawer, the first Escape closes only the too
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   sidebarTooltipsSeen = true
   fireEvent.click(screen.getByRole('button', { name: 'Open the menu' }))
   const link = within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: 'Conversations' })
@@ -851,7 +851,7 @@ test('with the drawer and the account menu open, Escape closes the menu first an
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const button = screen.getByRole('button', { name: 'Open the menu' })
   const shell = shellOf(container)
   fireEvent.click(button)
@@ -873,7 +873,7 @@ test('with the drawer and the workspace switcher open, Escape closes the menu fi
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const button = screen.getByRole('button', { name: 'Open the menu' })
   const shell = shellOf(container)
   fireEvent.click(button)
@@ -902,7 +902,7 @@ test("an Escape in the new workspace's dialog, over the drawer, is the dialog's:
     ...pages,
   })
   const { container } = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   fireEvent.click(screen.getByRole('button', { name: 'Open the menu' }))
   fireEvent.click(within(await openSwitcher()).getByRole('menuitem', { name: 'New workspace' }))
   const field = await screen.findByLabelText(/^Name of the new workspace/)
@@ -915,7 +915,7 @@ test('a link of the drawer that a page stops (to ask first) still closes the dra
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   fireEvent.click(screen.getByRole('button', { name: 'Open the menu' }))
   const stop = (e: MouseEvent) => {
     e.preventDefault()
@@ -937,7 +937,7 @@ test('picking a page in the drawer moves focus to the page', async () => {
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
   await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   fireEvent.click(screen.getByRole('button', { name: 'Open the menu' }))
   const real = HTMLElement.prototype.focus
   const inertWhenFocused: boolean[] = []
@@ -977,7 +977,7 @@ test('the focus leaving the account menu by Tab closes it', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const account = screen.getByRole('button', { name: /^Account: Owner/ })
   const menu = await openAccount()
   fireEvent.keyDown(within(menu).getAllByRole('menuitemradio')[0], { key: 'Tab' })
@@ -989,7 +989,7 @@ test('Escape closes the account menu and gives focus back to its button; a press
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const account = screen.getByRole('button', { name: /^Account: Owner/ })
   const menu = await openAccount()
   expect(document.activeElement).toBe(within(menu).getAllByRole('menuitemradio')[0])
@@ -1214,8 +1214,8 @@ test('someone with no workspace is offered "New workspace" when the server lets 
   })
   render(<App />)
   await screen.findByRole('heading', { level: 1, name: 'No workspace yet' })
-  expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'New workspace' }))
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }))
   const dialog = screen.getByRole('dialog', { name: 'New workspace' })
   fireEvent.change(within(dialog).getByLabelText(/Name of the new workspace/), { target: { value: ' Mine ' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create workspace' }))
@@ -1229,7 +1229,7 @@ test('someone with no workspace is offered "New workspace" when the server lets 
     'GET /api/me': { body: { user: me.user, workspaces: [], can_create_workspace: false } },
   })
   render(<App />)
-  await screen.findByText(/member of any workspace/)
+  await screen.findByText(/signed in as owner@example.com/)
   expect(screen.queryByRole('button', { name: 'New workspace' })).toBeNull()
 })
 

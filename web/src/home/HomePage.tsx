@@ -34,7 +34,7 @@ export function neighbours(scope: string, list: HomeItem[], item: HomeItem): str
     .flatMap((i) => ['remove', 'hide'].map((c) => focusName(scope, itemKey(i), c)))
 }
 
-export function HomePage({ workspace, admin = false }: { workspace: number; admin?: boolean }) {
+export function HomePage({ workspace, user, admin = false }: { workspace: number; user?: number; admin?: boolean }) {
   const t = useT()
   const f = useFormat()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -45,6 +45,20 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
     return api<HomeView>(`${ws(workspace)}/home`).then((view) => ({ view, at }))
   }, [workspace])
   const view = home.data?.view
+  const welcomeKey = `taskto:welcome:v1:${user}:${workspace}`
+  const [welcome, setWelcome] = useState(() => {
+    try {
+      return user !== undefined && localStorage.getItem(welcomeKey) !== 'dismissed'
+    } catch {
+      return true
+    }
+  })
+  const dismissWelcome = () => {
+    try {
+      localStorage.setItem(welcomeKey, 'dismissed')
+    } catch {}
+    setWelcome(false)
+  }
   const [customizing, setCustomizing] = useState(false)
   const [openedFromEmpty, setOpenedFromEmpty] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -119,6 +133,7 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
       <PageHeader
         title={t('shell.sections.home')}
         titleRef={heading}
+        help={t('home.welcomeIntro')}
         actions={
           <Button
             ref={customize}
@@ -149,6 +164,8 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
       {home.data && widgets.length === 0 && !customizing && (
         <EmptyHome
           workspace={workspace}
+          showWelcome={!admin && welcome}
+          onDismissWelcome={dismissWelcome}
           onCustomize={() => {
             setOpenedFromEmpty(true)
             setCustomizing(true)
@@ -205,7 +222,17 @@ function sizeOf(item: HomeItem): string {
   return size === 'medium' || size === 'large' ? size : 'small'
 }
 
-function EmptyHome({ workspace, onCustomize }: { workspace: number; onCustomize: () => void }) {
+function EmptyHome({
+  workspace,
+  showWelcome,
+  onDismissWelcome,
+  onCustomize,
+}: {
+  workspace: number
+  showWelcome: boolean
+  onDismissWelcome: () => void
+  onCustomize: () => void
+}) {
   const t = useT()
   const available = useHomeLoad(
     () => api<{ apps: AvailableApp[] }>(`${ws(workspace)}/home/available`).then((r) => r.apps),
@@ -213,6 +240,24 @@ function EmptyHome({ workspace, onCustomize }: { workspace: number; onCustomize:
   )
   const offers = available.data?.some((a) => a.widgets.length > 0)
   const settled = available.data !== undefined || available.error !== null
+  if (showWelcome) {
+    return (
+      <EmptyState
+        title={t('home.startTitle')}
+        actions={
+          <>
+            <ButtonLink variant="primary" href={routePath({ workspace, section: 'files' })}>
+              {t('home.startAction')}
+            </ButtonLink>
+            <Button onClick={onDismissWelcome}>{t('home.startDismiss')}</Button>
+          </>
+        }
+      >
+        <p>{t('home.startHelp')}</p>
+        <p>{t('home.startAgent')}</p>
+      </EmptyState>
+    )
+  }
   return (
     <EmptyState
       icon={<Icon name="home" size={24} />}

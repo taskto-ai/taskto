@@ -3739,6 +3739,9 @@
     "shortcuts": "Alt+Shift+arrow keys move the tab. Ctrl+Alt+left or right arrow (⌘+Alt on a Mac) switches pane."
   },
   "shell": {
+    "noWorkspaceCanCreate": "You are signed in as {email}, which isn't in a workspace yet. Create a workspace, ask an admin to invite this address, or sign out and use another account.",
+    "signOut": "Sign out",
+    "areaDescriptions": {"settings": "Your account and preferences in this workspace.", "admin": "Members, shared spaces and features for this workspace.", "server": "Server-wide sign-in, email, limits, updates and backups."},
     "sections": {
       "conversations": "Conversations",
       "knowledge": "Knowledge base",
@@ -3750,7 +3753,7 @@
       "admin": "Workspace admin",
       "server": "Server admin"
     },
-    "noWorkspace": "You aren't a member of any workspace. Ask an admin for an invite.",
+    "noWorkspace": "You are signed in as {email}, which isn't in a workspace yet. Ask an admin to invite this address, or sign out and use another account.",
     "logOut": "Log out",
     "phoneBar": "App bar",
     "openMenu": "Open the menu",
@@ -4273,6 +4276,10 @@
     "saveBeforeDelete": "Save or discard your changes before deleting."
   },
   "conversations": {
+    "askAgent": "Ask the agent",
+    "agentSetup": "If the agent is not available yet, ask a workspace admin to set it up.",
+    "intro": "Ask for help with your Library, boards or apps. The agent works with the access you have.",
+    "newConversation": "New conversation",
     "pane": {
       "collapse": "Hide the conversations list",
       "expand": "Show the conversations list",
@@ -4677,6 +4684,12 @@
     }
   },
   "home": {
+    "startDismiss": "Got it",
+    "welcomeIntro": "Home brings together your workspace and widgets from your apps.",
+    "startTitle": "Start with your Library",
+    "startHelp": "Library holds My files and the Shared spaces you can access. Boards keep track of tasks, and Apps are tools for your work.",
+    "startAgent": "Conversations let you ask the agent for help. A workspace admin sets up the agent before you can use it.",
+    "startAction": "Open Library",
     "intro": "Widgets from your apps, and the apps you pinned to the menu. Each shows only what you may see in its app.",
     "widgets": "Widgets",
     "customize": "Customize",

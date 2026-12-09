@@ -86,6 +86,7 @@ export function Sidebar({
               current={route.section === area}
               leading={<Icon name={SECTION_ICON[area]} size={18} />}
               label={t(SECTION_LABEL[area])}
+              description={t(`shell.areaDescriptions.${area}`)}
             />
           ))}
         </span>

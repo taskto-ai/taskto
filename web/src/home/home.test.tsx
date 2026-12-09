@@ -97,6 +97,22 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+test('a fresh member sees a usable first step without admin controls', async () => {
+  const member: Me = { ...me, workspaces: [{ id: 1, name: 'Team', role: 'member' }] }
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: home() },
+    'GET /api/workspaces/1/home/available': { body: { apps: [] } },
+  })
+  render(<Shell me={member} onLogout={() => {}} />)
+  expect(await screen.findByText('Start with your Library')).toBeTruthy()
+  expect(screen.getByText(/workspace admin sets up the agent/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/w/1/files')
+  expect(screen.queryByText('Workspace admin')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
+  expect(await screen.findByText('Nothing on your Home yet')).toBeTruthy()
+  expect(localStorage.getItem('taskto:welcome:v1:1:1')).toBe('dismissed')
+})
+
 test('a person pins an app and places a widget, and both show: the widget on Home, the pin in the menu', async () => {
   let view = home()
   let next = 10

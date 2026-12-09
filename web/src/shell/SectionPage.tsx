@@ -21,7 +21,12 @@ export function SectionPage({ route, me, workspace }: { route: Route; me: Me; wo
     case 'home':
       return (
         <Suspense fallback={<Loading />}>
-          <HomePage workspace={route.workspace} admin={workspace.role === 'admin'} />
+          <HomePage
+            key={`${me.user.id}:${route.workspace}`}
+            workspace={route.workspace}
+            user={me.user.id}
+            admin={workspace.role === 'admin'}
+          />
         </Suspense>
       )
     case 'conversations':

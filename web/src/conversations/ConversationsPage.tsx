@@ -212,15 +212,16 @@ function Conversations({ workspace, open, streams }: Props) {
           ) : archived ? (
             <EmptyState title={t('conversations.nothingArchived')} />
           ) : (
-            <EmptyState
-              title={t('conversations.none')}
-              actions={
-                <ButtonLink href={buildHref} icon="apps" size="sm">
-                  {t('apps.builder.build')}
-                </ButtonLink>
-              }
-            >
-              {t('conversations.noneHelp')}
+            <EmptyState title={t('conversations.none')}>
+              {pane.phone && (
+                <>
+                  <p>{t('conversations.intro')}</p>
+                  <p>{t('conversations.agentSetup')}</p>
+                  <Button variant="primary" onClick={create} loading={creating}>
+                    {t('conversations.newConversation')}
+                  </Button>
+                </>
+              )}
             </EmptyState>
           ))}
         {rows && rows.length > 0 && (
@@ -284,7 +285,21 @@ function Conversations({ workspace, open, streams }: Props) {
         />
       ) : (
         <section className="ui-chat ui-chat-none">
-          <EmptyState title={t('conversations.pick')} />
+          {rows?.length === 0 && !shared && !archived ? (
+            <EmptyState
+              title={t('conversations.askAgent')}
+              actions={
+                <Button variant="primary" onClick={create} loading={creating}>
+                  {t('conversations.newConversation')}
+                </Button>
+              }
+            >
+              <p>{t('conversations.intro')}</p>
+              <p>{t('conversations.agentSetup')}</p>
+            </EmptyState>
+          ) : (
+            <EmptyState title={t('conversations.pick')} />
+          )}
         </section>
       )}
     </div>
