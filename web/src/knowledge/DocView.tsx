@@ -182,6 +182,9 @@ export function DocView({
             ))}
             <span className="kb-doc-name">{name}</span>
           </Heading>
+          {doc.data && / \((?:[2-9]|[1-9][0-9]+)\)(?:\.[^./]+)?$/.test(name) && (
+            <p className="kb-note">{t('knowledge.numberedCopy')}</p>
+          )}
           {doc.data && (
             <span className="kb-doc-meta">
               {doc.data.versioned === false

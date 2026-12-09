@@ -248,6 +248,12 @@ func TestHTTPDocs(t *testing.T) {
 		http.StatusConflict, "doc_exists", map[string]any{"path": "notes/plan.md"})
 	expectCode(t, alice.do(http.MethodPut, spacePath(sp, "/docs/notes/plan.md/x.png"), map[string]string{"content_base64": "eA=="}),
 		http.StatusConflict, "doc_path_taken", map[string]any{"path": "notes/plan.md/x.png"})
+	expectCode(t, alice.do(http.MethodPut, spacePath(sp, "/docs/notes"), map[string]string{"content_base64": "eA=="}),
+		http.StatusConflict, "doc_path_taken", map[string]any{"path": "notes"})
+	expectCode(t, alice.do(http.MethodPut, spacePath(sp, "/docs/notes"), map[string]string{"content_base64": "eA==", "base_version": v1}),
+		http.StatusConflict, "doc_path_taken", map[string]any{"path": "notes"})
+	expectCode(t, alice.do(http.MethodPut, spacePath(sp, "/docs/notes"), rawBody("bytes")),
+		http.StatusConflict, "doc_path_taken", map[string]any{"path": "notes"})
 	expectCode(t, alice.do(http.MethodPut, spacePath(sp, "/docs/a%5Cb.md"), map[string]string{"content": "x"}),
 		http.StatusBadRequest, "doc_name_invalid", map[string]any{"name": `a\b.md`})
 	expectCode(t, alice.do(http.MethodPut, spacePath(sp, "/docs/c.md"), map[string]string{"content": "x", "message": "two\nlines"}),

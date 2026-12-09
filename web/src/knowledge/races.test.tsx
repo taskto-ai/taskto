@@ -112,7 +112,7 @@ async function move(doc: HTMLElement, to: string) {
   await within(doc).findByRole('button', { name: 'More actions' })
   fromMenu(doc, 'Move')
   const dialog = within(doc).getByRole('dialog', { name: 'Move the document' })
-  fireEvent.change(within(dialog).getByLabelText('New name'), { target: { value: to } })
+  fireEvent.change(within(dialog).getByLabelText('New name or path'), { target: { value: to } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }))
 }
 

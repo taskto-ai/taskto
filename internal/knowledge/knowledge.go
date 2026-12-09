@@ -604,6 +604,8 @@ func (s *Store) putCore(sp access.Space, name string, adding int64, quotaFirst b
 		}
 		verb := "Create"
 		switch {
+		case cur != nil && cur.Mode == filemode.Dir:
+			return errorf(apierr.CodeDocPathTaken, pathParams(name), "%w: %s is a folder", ErrConflict, name)
 		case cur == nil && base != "":
 			return errorf(apierr.CodeDocDeleted, pathParams(name), "%w: %s was deleted since version %s", ErrConflict, name, base)
 		case cur != nil && base == "":

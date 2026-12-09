@@ -1487,7 +1487,7 @@
     "doc_path_too_deep": "That path has too many folders: at most {max} levels.",
     "doc_name_too_long": "A file or folder name is at most {max} bytes.",
     "doc_message_invalid": "Describe the change in one line of at most {max} characters.",
-    "doc_not_utf8": "{path} isn't UTF-8 text: save it under a name that doesn't end in .md.",
+    "doc_not_utf8": "{path} couldn't be read as UTF-8 text. Save it as UTF-8 for a Markdown document, or choose a name without .md to keep it as a file.",
     "doc_conflict": "That change conflicts with the documents as they are now. Reload and try again.",
     "doc_changed": "{path} has changed since you opened it.",
     "doc_deleted": "{path} was deleted since you opened it.",
@@ -1495,7 +1495,7 @@
     "doc_case_conflict": "“{name}” differs from “{other}”, which already exists, only in case or in how an accent is written.",
     "doc_path_taken": "{path} can't be saved there: a folder has that name, or a file is in the way.",
     "doc_move_into_itself": "{path} can't be moved into itself.",
-    "doc_move_kind": "{path} can't change between a Markdown document and an unversioned file.",
+    "doc_move_kind": "{path} can't be moved between a Markdown name and a file kept without history. Choose a name that keeps the same kind of file.",
     "doc_delete_folder": "{path} is a folder: delete the documents in it instead.",
     "file_too_large": "{path} is too large: the limit is {max} bytes.",
     "knowledge_full": "This space's Library is full.",
@@ -4034,7 +4034,7 @@
       "label": "New document",
       "name": "Name",
       "placeholder": "notes/plan.md",
-      "hint": "Folders are made by the name: notes/plan.md.",
+      "hint": "Enter a name or a folder and name, such as notes/plan. The .md ending is added if missing. Use / between folders; avoid backslashes, . and .. as folder names.",
       "create": "Create",
       "exists": "{path} already exists, or a folder has its name."
     },
@@ -4044,12 +4044,15 @@
       "saveAs": "Save as",
       "hint": "Large files, audio and video, and heavy files such as archives, disk images and Photoshop or TIFF images aren't versioned: only their current version is kept.",
       "sending": "Uploading {name} ({size})…",
-      "notUtf8": "{name} isn't UTF-8 text: save it under a name that doesn't end in .md.",
+      "notUtf8": "{name} couldn't be read as UTF-8 text. Save it as UTF-8 for a Markdown document, or choose a name without .md to keep it as a file.",
       "unreadable": "{name} couldn't be read. Check that the file is still where you chose it, then choose it again.",
       "exists": "{path} already exists.",
+      "pathTaken": "{path} can't be used: a folder has that name, or a file is in the way. Choose another name in Save as.",
       "changed": "{path} changed while it was being replaced. Try again.",
-      "replace": "Replace it",
-      "submit": "Upload"
+      "replace": "Replace the existing file",
+      "submit": "Upload",
+      "pathHint": "Use / between folders and the file name, such as notes/report.pdf. Avoid backslashes, . and .. as folder names.",
+      "replaceHint": "Replacing saves over the existing file. Depending on the file type and size, its earlier versions may be removed permanently."
     },
     "deleted": {
       "unversioned": "Deleted {path}. It wasn't versioned, so it can't come back.",
@@ -4101,8 +4104,9 @@
     },
     "move": {
       "label": "Move the document",
-      "to": "New name",
-      "submit": "Move"
+      "to": "New name or path",
+      "submit": "Move",
+      "hint": "Use / between folders and the file name, such as notes/report.pdf. Avoid backslashes, . and .. as folder names."
     },
     "delete": {
       "label": "Delete the document",
@@ -4231,7 +4235,8 @@
       "warning": "Published links and pins for documents in this folder will stop working. Other links or pins may also be affected.",
       "links": "Published links you can see:",
       "pins": "Pinned documents you can see:"
-    }
+    },
+    "numberedCopy": "A numbered name can mean a copy was saved because the name was taken or a file changed at the same time. Compare the files before choosing which to keep."
   },
   "publish": {
     "title": "Publish to a link",

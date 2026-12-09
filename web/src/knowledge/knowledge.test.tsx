@@ -275,7 +275,7 @@ test('moves a document, naming its version', async () => {
   await within(doc).findByRole('button', { name: 'Edit' })
   fromMenu(doc, 'Move')
   const dialog = within(doc).getByRole('dialog', { name: 'Move the document' })
-  fireEvent.change(within(dialog).getByLabelText('New name'), { target: { value: 'archive/plan.md' } })
+  fireEvent.change(within(dialog).getByLabelText('New name or path'), { target: { value: 'archive/plan.md' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }))
   const moved = await screen.findByRole('article', { name: 'archive/plan.md' })
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ to: 'archive/plan.md', base_version: V1 })
@@ -594,7 +594,7 @@ test('uploads a file as bytes, and replaces one only when asked', async () => {
   const calls = kb('write', {
     [`PUT ${S}/docs/logo.png`]: (call) =>
       exists && !call.path.includes('base_version=')
-        ? { status: 409, body: { error: 'conflict' } }
+        ? { status: 409, body: { error: 'conflict', code: 'doc_exists' } }
         : { status: 201, body: { commit: 'c1', doc: { path: 'logo.png', version: V2, size: 3 } } },
     [`GET ${S}/docs/logo.png`]: () =>
       gone
@@ -635,7 +635,7 @@ test('uploads a file as bytes, and replaces one only when asked', async () => {
   exists = true
   const form = await upload(new File([new Uint8Array([1, 2, 3])], 'logo.png'))
   expect(await within(form).findByText('logo.png already exists.')).toBeTruthy()
-  fireEvent.click(within(form).getByRole('button', { name: 'Replace it' }))
+  fireEvent.click(within(form).getByRole('button', { name: 'Replace the existing file' }))
   await screen.findByRole('article', { name: 'logo.png' })
   expect(lastPut()?.path).toBe(`${S}/docs/logo.png?base_version=${V2}`)
   expect(lastPut()?.body).toBeInstanceOf(Blob)
@@ -644,7 +644,7 @@ test('uploads a file as bytes, and replaces one only when asked', async () => {
   expect(await within(again).findByText('logo.png already exists.')).toBeTruthy()
   exists = false
   gone = true
-  fireEvent.click(within(again).getByRole('button', { name: 'Replace it' }))
+  fireEvent.click(within(again).getByRole('button', { name: 'Replace the existing file' }))
   await waitFor(() => expect(lastPut()?.path).toBe(`${S}/docs/logo.png`))
   expect(screen.queryByRole('dialog', { name: 'Upload a file' })).toBeNull()
 })
@@ -670,7 +670,7 @@ test('a conflict the server names says what happened; another says what may have
   await within(doc).findByRole('button', { name: 'Edit' })
   fromMenu(doc, 'Move')
   const dialog = within(doc).getByRole('dialog', { name: 'Move the document' })
-  fireEvent.change(within(dialog).getByLabelText('New name'), { target: { value: 'archive/plan.md' } })
+  fireEvent.change(within(dialog).getByLabelText('New name or path'), { target: { value: 'archive/plan.md' } })
   const move = within(dialog).getByRole('button', { name: 'Move' })
   fireEvent.click(move)
   const said = (await within(dialog).findByRole('alert')).textContent
@@ -944,7 +944,7 @@ test('an upload that replaces a file, whose session ends while it reads the curr
   const calls = kb('write', {
     [`PUT ${S}/docs/logo.png`]: (call) =>
       !call.path.includes('base_version=')
-        ? { status: 409, body: { error: 'conflict' } }
+        ? { status: 409, body: { error: 'conflict', code: 'doc_exists' } }
         : { status: 201, body: { commit: 'c1', doc: { path: 'logo.png', version: V2, size: 3 } } },
     [`GET ${S}/docs/logo.png`]: () => {
       if (first) {
@@ -967,7 +967,7 @@ test('an upload that replaces a file, whose session ends while it reads the curr
     expect((within(dialog).getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(false),
   )
   fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }))
-  fireEvent.click(await within(dialog).findByRole('button', { name: 'Replace it' }))
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Replace the existing file' }))
   await waitFor(() =>
     expect(calls.filter((c) => c.method === 'GET' && c.path === `${S}/docs/logo.png`)).toHaveLength(1),
   )
