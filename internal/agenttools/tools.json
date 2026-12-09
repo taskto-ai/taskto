@@ -3342,19 +3342,12 @@
                 "type": "string"
               }
             },
-            "required": [
-              "change",
-              "field"
-            ],
+            "required": ["change", "field"],
             "additionalProperties": false
           }
         }
       },
-      "required": [
-        "space_id",
-        "app_id",
-        "version"
-      ],
+      "required": ["space_id", "app_id", "version"],
       "additionalProperties": false
     }
   }
