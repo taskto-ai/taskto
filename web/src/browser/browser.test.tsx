@@ -10,7 +10,7 @@ import { parseRoute, usePath } from '../router'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { BrowserPanel } from './BrowserPanel'
 import { ComputersContext } from './computers'
-import { doneMessage, notNowMessage } from './HelpCard'
+import { notNowMessage } from './HelpCard'
 import { LiveView } from './LiveView'
 import { liveURL, type RFB, type RFBConstructor } from './novnc'
 
@@ -128,13 +128,16 @@ test('the help card shows the request as plain text, and Done answers the agent'
 
   fireEvent.click(screen.getByRole('button', { name: 'Take over' }))
   const panel = await screen.findByRole('region', { name: 'Your browser' })
-  expect(panel.textContent).toContain('You have the browser')
-  expect(screen.getByRole('button', { name: 'Just watch' })).toBeTruthy()
+  expect(panel.textContent).toContain('Taking control here does not pause the agent.')
+  expect(screen.getByRole('button', { name: 'Give the browser back' })).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+  expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/messages'))).toBe(false)
+  fireEvent.change(screen.getByRole('textbox', { name: 'What did you do?' }), { target: { value: 'I signed in.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send reply' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/messages'))).toBe(true))
   const sent = calls.find((c) => c.method === 'POST' && c.path.endsWith('/messages'))
-  expect(sent?.body).toEqual({ content: doneMessage(), request_id: expect.any(String) })
+  expect(sent?.body).toEqual({ content: 'I signed in.', request_id: expect.any(String) })
 })
 
 test('Not now answers the agent too', async () => {
@@ -325,4 +328,32 @@ test('the conversation keeps Stop and the chooser waiting through a move, even w
   await waitFor(() =>
     expect((within(again).getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(false),
   )
+})
+
+test('taking control and giving it back only changes live input', async () => {
+  const calls = fakeFetch({})
+  const changed = vi.fn()
+  const view = render(
+    <BrowserPanel status={loaded(ON)} interactive={false} onInteractive={changed} onClose={vi.fn()} />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Take over' }))
+  expect(changed).toHaveBeenCalledWith(true)
+  view.rerender(<BrowserPanel status={loaded(ON)} interactive onInteractive={changed} onClose={vi.fn()} />)
+  expect(screen.getByText(/does not pause the agent/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Give the browser back' }))
+  expect(changed).toHaveBeenCalledWith(false)
+  expect(calls).toHaveLength(0)
+})
+
+test('stopping the browser requires confirmation', async () => {
+  const calls = fakeFetch({ 'POST /api/me/browser/stop': { body: {} } })
+  render(<BrowserPanel status={loaded(ON)} interactive={false} onInteractive={vi.fn()} onClose={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+  const dialog = screen.getByRole('alertdialog', { name: 'Stop the browser?' })
+  expect(within(dialog).getByText(/current page will close/)).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(calls).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Stop' }))
+  await waitFor(() => expect(calls.some((c) => c.path === '/api/me/browser/stop')).toBe(true))
 })

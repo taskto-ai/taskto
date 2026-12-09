@@ -12,7 +12,7 @@ import { beginSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { BrowserPanel } from './BrowserPanel'
 import { ComputersContext } from './computers'
-import { doneMessage, HelpCard } from './HelpCard'
+import { HelpCard } from './HelpCard'
 import type { RFBConstructor } from './novnc'
 
 beforeEach(() => {
@@ -543,9 +543,11 @@ test('the help card for a computer says to look at it and never offers the live 
   expect(container.querySelector('i, b, strong')).toBeNull()
   expect(screen.getByText(help.message).textContent).toBe(help.message)
   fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'What did you do?' }), { target: { value: 'Signed in.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send reply' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
-    content: doneMessage(),
+    content: 'Signed in.',
     request_id: expect.any(String),
   })
 })

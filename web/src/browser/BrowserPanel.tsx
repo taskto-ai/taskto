@@ -3,6 +3,7 @@ import { api, BROWSER, type BrowserStatus, codeText, errorText } from '../api'
 import { useT } from '../i18n'
 import type { Loaded } from '../load'
 import { Button } from '../ui/Button'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Heading } from '../ui/Heading'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
@@ -52,6 +53,7 @@ export function BrowserPanel({
   const locating = lifted ?? own
   const setLocating = onLocating ?? setOwn
   const [error, setError] = useState<string | null>(null)
+  const [confirmStop, setConfirmStop] = useState(false)
   const st = status.data
   const computers = useComputers()
   const nodes = useNodeList(computers && Boolean(st?.location || st?.route))
@@ -69,7 +71,10 @@ export function BrowserPanel({
     setBusy(true)
     setError(null)
     try {
-      await api(`${BROWSER}/${what}`, { method: 'POST', body: { browser: 'personal' } })
+      await api(`${BROWSER}/${what}`, {
+        method: 'POST',
+        body: { browser: 'personal' },
+      })
       if (what === 'stop') onInteractive(false)
       status.reload()
     } catch (e) {
@@ -87,16 +92,30 @@ export function BrowserPanel({
         </Heading>
         {personal?.running && onServer && (
           <Button size="sm" variant="ghost" disabled={locating} onClick={() => onInteractive(!interactive)}>
-            {interactive ? t('browser.justWatch') : t('browser.takeOver')}
+            {interactive ? t('browser.giveBack') : t('browser.takeOver')}
           </Button>
         )}
         {personal?.running && (onServer || onComputer) && (
-          <Button size="sm" variant="ghost" disabled={!mayAct} onClick={() => act('stop')}>
+          <Button size="sm" variant="ghost" disabled={!mayAct} onClick={() => setConfirmStop(true)}>
             {t('browser.stop')}
           </Button>
         )}
         <IconButton icon="close" size="sm" label={t('browser.close')} onClick={onClose} />
       </div>
+      <ConfirmDialog
+        open={confirmStop}
+        title={t('browser.stopTitle')}
+        confirmLabel={t('browser.stop')}
+        tone="danger"
+        busy={busy}
+        onCancel={() => setConfirmStop(false)}
+        onConfirm={() => {
+          setConfirmStop(false)
+          void act('stop')
+        }}
+      >
+        {t('browser.stopDescription')}
+      </ConfirmDialog>
       {(error ?? status.error) && <Notice tone="danger">{error ?? status.error}</Notice>}
       {computers && st?.location && (
         <BrowserLocation
@@ -175,7 +194,9 @@ export function BrowserPanel({
       )}
       {personal?.running && onComputer && (
         <p className="ui-browser-note">
-          {t('browser.location.running', { name: where.name ?? t('browser.location.unknownComputer') })}
+          {t('browser.location.running', {
+            name: where.name ?? t('browser.location.unknownComputer'),
+          })}
         </p>
       )}
       {personal?.running && onServer && (

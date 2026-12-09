@@ -20,6 +20,8 @@ const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
 const conv = (id: number, title: string, minutes: number) => ({
   id,
   workspace_id: 1,
+  role: 'owner',
+  owner: { id: 1, name: 'Ana' },
   title,
   archived_at: null,
   created_at: ago(minutes + 30),

@@ -4643,14 +4643,13 @@
   },
   "browser": {
     "yours": "Seu navegador",
-    "justWatch": "Só assistir",
     "takeOver": "Assumir",
     "stop": "Parar",
     "close": "Fechar",
     "notInstalled": "O navegador não está instalado neste servidor.",
     "notRunning": "Ele não está aberto: abre quando o agente precisar, ou agora mesmo.",
     "start": "Abrir o navegador",
-    "youHaveIt": "O navegador está com você: o que você digita vai para ele, e o agente espera até você dizer que terminou.",
+    "youHaveIt": "Seus cliques e sua digitação vão para o navegador. Assumir o controle aqui não pausa o agente.",
     "help": {
       "label": "O agente precisa de você no navegador",
       "login": "O agente precisa que você entre na conta",
@@ -4659,10 +4658,15 @@
       "other": "O agente precisa da sua ajuda no navegador",
       "done": "Pronto",
       "notNow": "Agora não",
-      "doneMessage": "Pronto: terminei isso no navegador. Faça um novo snapshot da página e continue.",
-      "notNowMessage": "Agora não: não vou fazer isso no navegador agora. Continue sem isso, ou pare.",
+      "notNowMessage": "Não posso fazer isso no navegador agora. Continue sem essa etapa ou pare.",
       "lookAt": "Olhe a janela do navegador em {name} e depois toque em Pronto.",
-      "lookWhere": "Olhe o navegador onde ele roda e depois toque em Pronto."
+      "lookWhere": "Olhe o navegador onde ele roda e depois toque em Pronto.",
+      "waiting": "O agente foi orientado a esperar sua resposta. Em Pronto, você pode escrever uma mensagem para a conversa.",
+      "unavailable": "O navegador está indisponível aqui. Por isso, não é possível assumir o controle agora.",
+      "replyLabel": "O que você fez?",
+      "replyHint": "Sua resposta será enviada como mensagem nesta conversa. Não inclua senhas nem códigos.",
+      "sendReply": "Enviar resposta",
+      "notNowHint": "Agora não envia uma mensagem dizendo que você não pode fazer isso agora e pede ao agente que continue sem essa etapa ou pare."
     },
     "live": {
       "loading": "Carregando a visualização ao vivo…",
@@ -4716,7 +4720,10 @@
       "failed": "Não foi possível fazer a alteração. Verifique sua conexão e tente de novo.",
       "computersFailed": "Não foi possível listar seus computadores, então nenhum pode ser oferecido aqui.",
       "retry": "Tentar de novo"
-    }
+    },
+    "giveBack": "Devolver o navegador",
+    "stopTitle": "Parar o navegador?",
+    "stopDescription": "A página atual será fechada e o agente pode ser interrompido. Seus acessos salvos permanecem."
   },
   "home": {
     "intro": "Widgets dos seus apps e os apps que você fixou no menu. Cada um mostra só o que você pode ver no app.",
