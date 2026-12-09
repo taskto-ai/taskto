@@ -188,6 +188,7 @@ func New(o Options) *Service {
 		"duplicate_app":        s.duplicateApp,
 		"list_app_effects":     s.listAppEffects,
 		"list_app_releases":    s.listAppReleases,
+		"publish_app":          s.publishApp,
 		"show_app_roles":       s.showAppRoles,
 	}
 	for _, name := range browserTools {
@@ -421,7 +422,8 @@ func (s *Service) refusal(ctx context.Context, name string, err error) error {
 		errors.Is(err, apps.ErrForbidden):
 		return &Refusal{Status: http.StatusForbidden, Message: err.Error()}
 	case errors.Is(err, boards.ErrStale), errors.Is(err, knowledge.ErrConflict), errors.Is(err, apps.ErrStale), errors.Is(err, apps.ErrFull),
-		errors.Is(err, apps.ErrOffline), errors.Is(err, apps.ErrNotPublished), errors.Is(err, apps.ErrOperationReused):
+		errors.Is(err, apps.ErrOffline), errors.Is(err, apps.ErrNotPublished), errors.Is(err, apps.ErrOperationReused),
+		errors.Is(err, apps.ErrMigration), errors.Is(err, apps.ErrNothingToPublish):
 		return &Refusal{Status: http.StatusConflict, Message: err.Error()}
 	case errors.Is(err, apps.ErrReleaseOutdated):
 		return &Refusal{Status: http.StatusConflict, Message: "the app's live release is not expected_release: nothing was done; call list_app_actions again and decide again"}

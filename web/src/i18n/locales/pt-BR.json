@@ -402,6 +402,8 @@
       "count_other": "{count} fotos"
     },
     "releases": {
+      "noteLabel": "O que mudou? (opcional)",
+      "noteHint": "Escreva uma nota curta para ajudar a identificar esta versão depois.",
       "open": "Versões publicadas e reversão",
       "openNamed": "Versões publicadas de {name}",
       "title": "Versões publicadas",

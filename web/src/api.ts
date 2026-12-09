@@ -409,6 +409,7 @@ export type AppRelease = DefinitionNeeds & {
   published_by: Author
   live: boolean
   live_since?: string
+  note?: string
   definition?: AppDefinition
 }
 

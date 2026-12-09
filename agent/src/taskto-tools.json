@@ -1229,7 +1229,7 @@
   },
   {
     "name": "create_app",
-    "description": "Save a new personal app in a space the user may write: a private space's apps are the user's, a shared space's are its members'. The server checks the definition against the catalog and says what is wrong if it doesn't fit. It is saved as a draft: it can't be launched until a person who may publish the app publishes it in the Apps page; you can't publish.",
+    "description": "Save a new personal app in a space the user may write: a private space's apps are the user's, a shared space's are its members'. The server checks the definition against the catalog and says what is wrong if it doesn't fit. It is saved as a draft: it can't be launched until it is published by a person or through publish_app at their request.",
     "read_only": false,
     "input_schema": {
       "type": "object",
@@ -1878,7 +1878,7 @@
   },
   {
     "name": "update_app",
-    "description": "Change an app: rename it, give it an icon, replace its DRAFT definition, or take it offline (archived: true; its rows are kept) and back. Only what is given changes. A new definition changes nothing people use: they keep the live release until a person who may publish the app publishes the draft, which checks it against the app's rows (add new fields as optional, and keep the names and types of fields that have data, or the publisher has to acknowledge the change); you can't publish or roll back. The user's role in the app decides: renaming, changing the icon and redefining need the right to design it, taking it offline the right to publish it; without it the call is refused (403), and only the user's own roles count, not anything in the definition.",
+    "description": "Change an app: rename it, give it an icon, replace its DRAFT definition, or take it offline (archived: true; its rows are kept) and back. Only what is given changes. A new definition changes nothing people use: they keep the live release until a person who may publish the app publishes the draft, which checks it against the app's rows (add new fields as optional, and keep the names and types of fields that have data, or the publisher has to acknowledge the change); publish only when asked with publish_app; rollback is for a person. The user's role in the app decides: renaming, changing the icon and redefining need the right to design it, taking it offline the right to publish it; without it the call is refused (403), and only the user's own roles count, not anything in the definition.",
     "read_only": false,
     "input_schema": {
       "type": "object",
@@ -2730,7 +2730,7 @@
   },
   {
     "name": "list_app_releases",
-    "description": "List an app's releases, newest first, without their definitions: number, when and by whom it was published, whether it is the live one, and what a client needs to draw it. For people who may design or publish the app. Rolling back is for a person, in the web app.",
+    "description": "List an app's releases, newest first, without their definitions: number, optional note, when and by whom it was published, whether it is the live one, and what a client needs to draw it. For people who may design or publish the app. Rolling back is for a person, in the web app.",
     "read_only": true,
     "input_schema": {
       "type": "object",
@@ -3303,6 +3303,51 @@
       "type": "object",
       "properties": { "message": { "type": "string", "maxLength": 500 } },
       "required": ["message"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "publish_app",
+    "description": "Publish the current draft only when the user asks. The server checks publish permission, approvals, the draft version and data compatibility. Acknowledge only changes the user has explicitly accepted.",
+    "read_only": false,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "space_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "app_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional plain-text summary of what changed."
+        },
+        "acknowledge": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "change": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              }
+            },
+            "required": ["change", "field"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["space_id", "app_id", "version"],
       "additionalProperties": false
     }
   }

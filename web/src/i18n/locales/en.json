@@ -393,6 +393,8 @@
       "count_other": "{count} photos"
     },
     "releases": {
+      "noteLabel": "What changed? (optional)",
+      "noteHint": "Add a short note to help identify this version later.",
       "open": "Published versions and roll back",
       "openNamed": "Published versions of {name}",
       "title": "Published versions",
