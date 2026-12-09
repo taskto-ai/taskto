@@ -3101,7 +3101,9 @@
       "blocked": "Você ainda não pode excluir sua conta:",
       "blockedAdmin": "Você é a única pessoa administradora de {workspace}: torne outra pessoa administradora primeiro.",
       "blockedOperator": "Você é a única pessoa administradora de {workspace}, que administra este servidor: torne outra pessoa administradora lá primeiro.",
-      "exportFirst": "Baixar meus dados antes",
+      "exportFirst": "Baixar dados deste workspace",
+      "exportScope": "Cada download inclui apenas os dados listados de um workspace. Baixe separadamente os dados dos outros workspaces antes de excluir sua conta.",
+      "exportWorkspace": "Baixar dados de {workspace}",
       "start": "Excluir minha conta…",
       "signInAgain": "Entre de novo com seu provedor e volte aqui: excluir uma conta sem senha exige um login feito nos últimos minutos.",
       "formLabel": "Excluir sua conta",
@@ -3111,7 +3113,7 @@
       "code": "Código de duas etapas ou código de recuperação",
       "confirm": "Excluir minha conta",
       "deleting": "Excluindo…",
-      "summary": "Exclua sua conta e o que é só seu: espaço privado, conversas e acessos. O que você fez para outras pessoas permanece. Você pode baixar seus dados antes."
+      "summary": "Exclua toda a sua conta em todos os workspaces e o que é só seu: espaço privado, conversas e acessos. O que você fez para outras pessoas permanece. Você pode baixar seus dados antes."
     },
     "groups": {
       "workspace": "Espaço de trabalho",

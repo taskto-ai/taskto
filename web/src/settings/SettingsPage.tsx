@@ -169,7 +169,7 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'sessions':
       return <SessionsTab />
     case 'data':
-      return <DataTab workspace={workspace.id} user={me.user.id} />
+      return <DataTab workspace={workspace.id} workspaces={me.workspaces} user={me.user.id} />
     case 'export':
       return <WorkspaceExportTab workspace={workspace.id} />
     case 'tokens':

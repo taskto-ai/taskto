@@ -55,7 +55,7 @@ test('deleting your account offers the export first, asks for the password, and 
   fireEvent.click(screen.getByRole('button', { name: 'Delete my account…' }))
   await screen.findByText(/kept for 14 days/)
   screen.getByText(/shown as “Deleted user”/)
-  expect(screen.getByRole('button', { name: 'Download my data first' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Download data from this workspace' })).toBeTruthy()
 
   const form = screen.getByRole('form', { name: 'Delete your account' })
   expect(sent(calls, 'POST', '/api/me/deletion')).toHaveLength(0)
@@ -71,6 +71,22 @@ test('deleting your account offers the export first, asks for the password, and 
   expect(peekDeletion()).toBe('2026-12-08T10:00:00.000Z')
   expect(peekDeletion()).toBe('2026-12-08T10:00:00.000Z')
   window.removeEventListener(SESSION_LOST, lost)
+})
+
+test('deletion offers a separate export for each workspace', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/deletion': { body: status() },
+    'POST /api/workspaces/2/export': { status: 500, body: { error: 'failed', code: 'internal_error' } },
+  })
+  const person = { ...me(false), workspaces: [plain, { id: 2, name: 'Team', role: 'member' as const }] }
+  render(<SettingsPage me={person} workspace={plain} tab="data" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete my account…' }))
+  await screen.findByRole('button', { name: 'Download data from this workspace' })
+  expect(screen.getByText('Home')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Download data from Team' }))
+  await waitFor(() => expect(sent(calls, 'POST', '/api/workspaces/2/export')).toHaveLength(1))
+  expect(sent(calls, 'POST', '/api/workspaces/1/export')).toHaveLength(0)
+  expect(screen.getByLabelText('Your password')).toBeTruthy()
 })
 
 test('the answer arriving after another account signed in here, in another tab, erases only the deleted account’s drafts', async () => {
