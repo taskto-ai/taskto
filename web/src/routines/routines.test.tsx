@@ -136,6 +136,8 @@ test('creating sends the calendar the API takes, the default model and the chose
   })
   at('routines%3Anew')
   render(<Page />)
+  expect(await screen.findByText(/profile time zone: Europe\/Lisbon/)).toBeTruthy()
+  expect(screen.queryByLabelText('Time zone')).toBeNull()
   fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: ' Digest ' } })
   fireEvent.change(screen.getByRole('textbox', { name: /What should the agent do/ }), {
     target: { value: 'Read the boards' },
@@ -614,16 +616,19 @@ test('the forms explain that active routines run and notifications follow the ch
     'GET /api/workspaces/1/routines': { body: { routines: [] } },
     'GET /api/workspaces/1/routines/5': { body: routine(5) },
   })
-  const scheduleStatus = /New routines start with the time zone from your profile/
   at('routines%3Anew')
   const made = render(<Page />)
   await screen.findByRole('textbox', { name: /Name/ })
-  expect(within(made.container.querySelector('form') as HTMLFormElement).getByText(scheduleStatus)).toBeTruthy()
+  expect(
+    within(made.container.querySelector('form') as HTMLFormElement).getByText(/profile time zone: Europe\/Lisbon/),
+  ).toBeTruthy()
   cleanup()
   at('routines%3A5')
   const edited = render(<Page />)
   await screen.findByRole('textbox', { name: /Name/ })
-  expect(within(edited.container.querySelector('form') as HTMLFormElement).getByText(scheduleStatus)).toBeTruthy()
+  expect(
+    within(edited.container.querySelector('form') as HTMLFormElement).getByText(/This routine uses Europe\/Lisbon/),
+  ).toBeTruthy()
 })
 
 test('a title of astral characters has no browser limit and is sent whole', async () => {
@@ -815,4 +820,19 @@ test('deletion asks before sending and cancel keeps the routine', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
   await waitFor(() => expect(count(calls, 'DELETE', '/api/workspaces/1/routines/5')).toBe(1))
+})
+
+test('an existing routine keeps its stored time zone when edited', async () => {
+  const calls = detail({ calendar: { at: '08:00', time_zone: 'America/New_York' } })
+  render(<Page />)
+  expect(await screen.findByText(/This routine uses America\/New_York/)).toBeTruthy()
+  expect(screen.queryByLabelText('Time zone')).toBeNull()
+  expect(screen.getByText(/Next run:.*America\/New_York/)).toBeTruthy()
+  fireEvent.change(screen.getByRole('textbox', { name: /Name/ }), { target: { value: 'Renamed' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({
+      calendar: { time_zone: 'America/New_York' },
+    }),
+  )
 })

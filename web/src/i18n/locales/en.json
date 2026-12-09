@@ -4243,7 +4243,9 @@
       "save": "Save changes",
       "noDays": "Pick at least one day.",
       "hoursHelp": "Runs at intervals from midnight on the selected days, in this time zone.",
-      "zoneHelp": "New routines start with the time zone from your profile. Changing your profile later does not change this routine.",
+      "zoneHelp": "This routine will use your profile time zone: {zone}. Later profile changes will not change this routine.",
+      "fallbackZoneHelp": "No profile time zone is set. This routine will use {zone}; later profile changes will not change it.",
+      "savedZoneHelp": "This routine uses {zone}. Editing it or changing your profile will not change its time zone.",
       "profileLink": "Open Profile",
       "modelHelp": "Coding agents cannot run routines."
     },

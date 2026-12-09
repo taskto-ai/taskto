@@ -110,7 +110,17 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         {r.paused_at !== null && <Badge tone="neutral">{t('routines.paused')}</Badge>}
       </header>
       <p className="ui-routine-when">{scheduleWhen(r.calendar, f)}</p>
-      {r.paused_at !== null ? <p className="ui-routine-help">{t('routines.pausedHelp')}</p> : r.next_run_at && <p className="ui-routine-help">{t('routines.next', { when: f.dateTime(r.next_run_at) })}</p>}
+      {r.paused_at !== null ? (
+        <p className="ui-routine-help">{t('routines.pausedHelp')}</p>
+      ) : (
+        r.next_run_at && (
+          <p className="ui-routine-help">
+            {t('routines.next', {
+              when: `${new Intl.DateTimeFormat(f.locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: r.calendar.time_zone }).format(new Date(r.next_run_at))} (${r.calendar.time_zone})`,
+            })}
+          </p>
+        )
+      )}
       <div className="ui-routine-form-actions">
         <Button disabled={busy} onClick={() => void act(r.paused_at === null ? 'pause' : 'resume')}>
           {t(r.paused_at === null ? 'routines.pause' : 'routines.resume')}
@@ -137,7 +147,21 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
             <Row
               key={run.id}
               title={f.dateTime(run.started_at)}
-              detail={<>{(run.state === 'failed' && codeText(run.error_code, undefined, '')) || run.note}{run.conversation_id && <> <Link href={routePath({ workspace, section: 'conversations', item: String(run.conversation_id) })}>{t('routines.runs.conversation')}</Link></>}</>}
+              detail={
+                <>
+                  {(run.state === 'failed' && codeText(run.error_code, undefined, '')) || run.note}
+                  {run.conversation_id && (
+                    <>
+                      {' '}
+                      <Link
+                        href={routePath({ workspace, section: 'conversations', item: String(run.conversation_id) })}
+                      >
+                        {t('routines.runs.conversation')}
+                      </Link>
+                    </>
+                  )}
+                </>
+              }
               status={
                 <Badge tone={run.state === 'failed' ? 'danger' : run.state === 'done' ? 'success' : 'info'}>
                   {t(`routines.runs.state.${run.state}` as Key)}

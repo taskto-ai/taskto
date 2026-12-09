@@ -4277,7 +4277,9 @@
       "save": "Salvar alterações",
       "noDays": "Escolha pelo menos um dia.",
       "hoursHelp": "Executa em intervalos a partir da meia-noite nos dias escolhidos, neste fuso horário.",
-      "zoneHelp": "Novas rotinas começam com o fuso horário do seu perfil. Alterar o perfil depois não altera esta rotina.",
+      "zoneHelp": "Esta rotina usará o fuso horário do seu perfil: {zone}. Alterações futuras no perfil não mudarão esta rotina.",
+      "fallbackZoneHelp": "Nenhum fuso horário está definido no perfil. Esta rotina usará {zone}; alterações futuras no perfil não a mudarão.",
+      "savedZoneHelp": "Esta rotina usa {zone}. Editá-la ou alterar seu perfil não mudará seu fuso horário.",
       "profileLink": "Abrir Perfil",
       "modelHelp": "Agentes de programação não podem executar rotinas."
     },

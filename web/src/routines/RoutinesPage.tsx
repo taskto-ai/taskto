@@ -179,6 +179,7 @@ function NewRoutine({
         <RoutineForm
           workspace={workspace}
           initial={emptyFields(me.data.user.time_zone || browserTimeZone() || 'UTC')}
+          zoneFromProfile={!!me.data.user.time_zone}
           submitLabel={t('routines.form.create')}
           onSaved={(r) => onSaved(r.id)}
           onCancel={() => go(backHref)}
