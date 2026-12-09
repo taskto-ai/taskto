@@ -1073,6 +1073,7 @@
       "lost": "Perdeu o celular? Use um dos códigos de recuperação que você guardou. Se não tiver mais nenhum, peça a um administrador do espaço de trabalho para limpar o seu login em duas etapas."
     },
     "login": {
+      "sessionEnded": "Sua sessão terminou. Entre novamente para continuar. Sua última alteração pode não ter sido salva.",
       "forgot": "Esqueceu sua senha? Peça um link de redefinição a um administrador do espaço de trabalho.",
       "title": "Entrar",
       "submit": "Entrar",
@@ -2831,7 +2832,7 @@
     },
     "audit": {
       "title": "Registro de auditoria",
-      "help": "Ações de segurança e de administração neste espaço de trabalho: quem fez o quê, quando e de qual endereço. Os nomes aparecem para os membros atuais; quem saiu aparece pelo número. Entradas e eventos de senha pertencem a cada pessoa, não a um espaço de trabalho, e por isso não são listados aqui. Os eventos são mantidos pelo tempo que o operador do servidor definir (365 dias por padrão).",
+      "help": "Ações de segurança e de administração neste espaço de trabalho: quem fez o quê, quando e de qual endereço. Os nomes aparecem para os membros atuais; quem saiu aparece pelo número. Entradas e alterações pessoais de senha não aparecem aqui. Links de redefinição de senha criados por administradores são incluídos. Os eventos são mantidos pelo tempo que o operador do servidor definir (365 dias por padrão).",
       "refresh": "Atualizar",
       "more": "Mostrar eventos mais antigos",
       "empty": "Nada foi registrado ainda.",
@@ -4821,8 +4822,8 @@
   },
   "checklist": {
     "title": "Configure seu workspace",
-    "intro": "Alguns passos que tornam este workspace útil para uma equipe. Cada um é concluído quando isso é verdade no servidor; pule os que não se aplicam a você.",
-    "progress": "{done} de {total} passos resolvidos",
+    "intro": "Alguns passos para preparar este workspace para sua equipe. Cada um é marcado automaticamente quando concluído. Pule os que não precisar.",
+    "progress": "{done} de {total} passos obrigatórios concluídos ou pulados",
     "dismiss": "Dispensar a lista",
     "optional": "Opcional",
     "state": {
@@ -4861,12 +4862,12 @@
       "email": {
         "title": "Configure o e-mail",
         "text": "Permite ao servidor enviar convites e links de redefinição de senha. É configurado no servidor: veja o <link>guia de instalação</link>.",
-        "action": "Verificar estado do e-mail"
+        "action": "Ver e-mail e endereço"
       },
       "backups": {
         "title": "Configure os backups",
         "text": "Uma cópia noturna de tudo, guardada fora deste servidor. É configurada no servidor: veja o <link>guia de instalação</link>.",
-        "action": "Verificar backups"
+        "action": "Ver os backups"
       }
     }
   },

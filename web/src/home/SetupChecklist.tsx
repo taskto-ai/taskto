@@ -20,7 +20,7 @@ function stepPath(workspace: number, step: ChecklistStep): string {
     case 'invite':
       return routePath({ workspace, section: 'admin', item: 'members' })
     case 'provider':
-      return routePath({ workspace, section: 'settings', item: 'providers' })
+      return routePath({ workspace, section: 'admin', item: 'providers' })
     case 'space':
       return routePath({ workspace, section: 'admin', item: 'spaces' })
     case 'app':

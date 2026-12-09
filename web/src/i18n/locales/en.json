@@ -1060,6 +1060,7 @@
       "lost": "Lost your phone? Use one of the recovery codes you saved. If you have none left, ask a workspace admin to clear your two-factor login."
     },
     "login": {
+      "sessionEnded": "Your session ended. Sign in again to continue. Your last change may not have been saved.",
       "forgot": "Forgot your password? Ask a workspace admin for a reset link.",
       "title": "Log in",
       "submit": "Log in",
@@ -2807,7 +2808,7 @@
     },
     "audit": {
       "title": "Audit log",
-      "help": "Security and admin actions in this workspace: who did what, when and from which address. Names are shown for current members; someone who has left appears by number. Sign-ins and password events belong to each person, not to a workspace, so they are not listed here. Events are kept for the time the server's operator sets (365 days by default).",
+      "help": "Security and admin actions in this workspace: who did what, when and from which address. Names are shown for current members; someone who has left appears by number. Personal sign-ins and password changes are not listed here. Password reset links created by an administrator are included. Events are kept for the time the server's operator sets (365 days by default).",
       "refresh": "Refresh",
       "more": "Show older events",
       "empty": "Nothing has been recorded yet.",
@@ -4779,8 +4780,8 @@
   },
   "checklist": {
     "title": "Set up your workspace",
-    "intro": "A few steps that make this workspace useful to a team. Each is done when it is true on the server; skip any that doesn’t apply to you.",
-    "progress": "{done} of {total} steps handled",
+    "intro": "A few steps to get this workspace ready for your team. Each one ticks itself when it’s done. Skip any you don’t need.",
+    "progress": "{done} of {total} required steps done or skipped",
     "dismiss": "Dismiss checklist",
     "optional": "Optional",
     "state": {
@@ -4819,12 +4820,12 @@
       "email": {
         "title": "Set up email",
         "text": "Lets the server email invites and password-reset links. It is set on the server: see the <link>install guide</link>.",
-        "action": "Check email status"
+        "action": "See email and address"
       },
       "backups": {
         "title": "Set up backups",
         "text": "A nightly copy of everything, stored away from this server. It is set on the server: see the <link>install guide</link>.",
-        "action": "Check backups"
+        "action": "See the backups"
       }
     }
   },

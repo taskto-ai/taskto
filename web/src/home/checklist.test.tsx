@@ -47,7 +47,7 @@ test('an admin sees each step with its state and a link to the page where it is 
   })
   render(<Shell me={admin} onLogout={() => {}} />)
   const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
-  expect(within(panel).getByRole('status').textContent).toBe('1 of 4 steps handled')
+  expect(within(panel).getByRole('status').textContent).toBe('1 of 4 required steps done or skipped')
 
   expect(within(panel).getByRole('list').tagName).toBe('OL')
   const steps = within(panel).getAllByRole('listitem')
@@ -69,19 +69,30 @@ test('an admin sees each step with its state and a link to the page where it is 
   expect(link('Invite people')).toBe('/w/1/admin/members')
   expect(link('Create a space')).toBe('/w/1/admin/spaces')
   expect(link('Browse templates')).toBe('/w/1/apps/templates')
-  expect(link('Check backups')).toBe('/w/1/server/status')
-  await waitFor(() =>
-    expect(within(steps[4]).getByRole('link', { name: 'install guide' }).getAttribute('href')).toContain(
-      '/blob/v1.2.3/docs/install.md#email',
-    ),
-  )
-  expect(within(steps[5]).getByRole('link', { name: 'install guide' }).getAttribute('href')).toContain(
-    '/docs/install.md#backups',
-  )
+  expect(link('See email and address')).toBe('/w/1/server/email')
+  expect(link('See the backups')).toBe('/w/1/server/status')
+  await waitFor(() => {
+    const guide = (step: HTMLElement) => within(step).getByRole('link', { name: 'install guide' }).getAttribute('href')
+    expect(guide(steps[4])).toContain('/blob/v1.2.3/docs/install.md#email')
+    expect(guide(steps[5])).toContain('/blob/v1.2.3/docs/install.md#backups')
+  })
   expect(within(steps[1]).queryByRole('link')).toBeNull()
   expect(within(steps[1]).queryByRole('button')).toBeNull()
   expect(within(panel).getByRole('link', { name: 'Invite people' }).className).toContain('ui-button-primary')
   expect(within(panel).getByRole('link', { name: 'Create a space' }).className).not.toContain('ui-button-primary')
+})
+
+test('the provider step opens workspace admin', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/checklist': {
+      body: list({ items: list().items.map((item) => (item.id === 'provider' ? { ...item, state: 'todo' } : item)) }),
+    },
+  })
+  render(<Shell me={admin} onLogout={() => {}} />)
+  expect((await screen.findByRole('link', { name: 'Add a provider' })).getAttribute('href')).toBe(
+    '/w/1/admin/providers',
+  )
 })
 
 test('a member never sees the checklist or asks for it', async () => {
@@ -134,13 +145,13 @@ test('a step that doesn’t apply is skipped and taken back, keeping the keyboar
   skip.focus()
   fireEvent.click(skip)
   const undo = await within(panel).findByRole('button', { name: 'Undo skip: Invite your team' })
-  expect(within(panel).getByRole('status').textContent).toBe('2 of 4 steps handled')
+  expect(within(panel).getByRole('status').textContent).toBe('2 of 4 required steps done or skipped')
   expect(within(panel).getByText('Skipped')).toBeTruthy()
   expect(document.activeElement).toBe(undo)
 
   fireEvent.click(undo)
   await within(panel).findByRole('button', { name: 'Skip: Invite your team' })
-  expect(within(panel).getByRole('status').textContent).toBe('1 of 4 steps handled')
+  expect(within(panel).getByRole('status').textContent).toBe('1 of 4 required steps done or skipped')
   expect(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)).toEqual([
     'PUT /api/workspaces/1/checklist/skipped/invite',
     'DELETE /api/workspaces/1/checklist/skipped/invite',
