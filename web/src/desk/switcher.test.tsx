@@ -1017,7 +1017,11 @@ test('a desk list asked for before this browser renamed the desk does not undo t
   opens[1]()
   await act(async () => {})
   fireEvent.click(switcher())
-  expect(screen.getAllByRole('menuitemradio').map((i) => i.textContent)).toEqual(['Your main desk', 'Acme Inc', 'Launch'])
+  expect(screen.getAllByRole('menuitemradio').map((i) => i.textContent)).toEqual([
+    'Your main desk',
+    'Acme Inc',
+    'Launch',
+  ])
 })
 
 test('a layout save whose reply arrives after another session began is dropped: nothing is sent again, asked or said, and its version is not kept', async () => {
