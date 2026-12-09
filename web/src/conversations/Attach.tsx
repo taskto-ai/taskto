@@ -295,9 +295,10 @@ export function AttachButton({ attachments, off }: { attachments: Attachments; o
         className="ui-chat-attach-button"
         label={attachments.reason ?? t('conversations.attach.label')}
         aria-disabled={unavailable || undefined}
+        aria-haspopup="dialog"
         onClick={() => {
           if (unavailable) attachments.explain()
-          else input.current?.click()
+          else setPicking(true)
         }}
       />
       <Input
@@ -310,19 +311,14 @@ export function AttachButton({ attachments, off }: { attachments: Attachments; o
         onChange={(e) => {
           attachments.add(Array.from(e.target.files ?? []))
           e.target.value = ''
+          setPicking(false)
         }}
-      />
-      <IconButton
-        size="sm"
-        icon="folder"
-        label={t('conversations.attach.fromFiles')}
-        disabled={unavailable}
-        onClick={() => setPicking(true)}
       />
       {picking && !unavailable && attachments.space && (
         <PickPersonalFile
           base={`${ws(attachments.workspace)}/spaces/${attachments.space}`}
           selected={attachments.refs.map((file) => file.path)}
+          onUpload={() => input.current?.click()}
           onClose={() => setPicking(false)}
           onPick={(path, version) => {
             attachments.addExisting(path, version)

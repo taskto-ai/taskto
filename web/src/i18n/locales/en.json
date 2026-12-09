@@ -4515,7 +4515,8 @@
       "hidden": "Note · the agent doesn’t see this"
     },
     "attach": {
-      "label": "Attach files from your device",
+      "label": "Attach files",
+      "fromDevice": "Upload from device",
       "fromFiles": "Attach from My Files",
       "searchFiles": "Find a file by name",
       "noFiles": "No files available to attach",

@@ -1,8 +1,8 @@
 # Attaching files in the chat box
 
-A paperclip in the chat box's toolbar, dropping files on the box and pasting a file or an image
-upload them to My Files and attach them to the message being written. **Attach from My Files**
-selects an existing upload without making another copy.
+The paperclip in the chat toolbar opens **Attach from My Files**, where you can select an
+existing upload without making another copy. Choose **Upload from device**, drop a file on
+the chat box, or paste a file or image to save it to My Files and attach it to the message.
 
 ## Where a file goes
 

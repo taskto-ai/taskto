@@ -588,7 +588,7 @@ test('until the people of the conversation are known nothing can be attached, an
   const { container, calls } = setup({ routes: { [`GET ${base}/members`]: () => members.promise } })
   await screen.findByRole('heading', { name: 'Talk' })
   const button = await screen.findByRole('button', {
-    name: 'Attach files from your device',
+    name: 'Attach files',
   })
   await waitFor(() => expect(calls.some((c) => c.path === '/api/workspaces/1/spaces')).toBe(true))
 
@@ -597,7 +597,7 @@ test('until the people of the conversation are known nothing can be attached, an
   expect(puts(calls)).toHaveLength(0)
 
   await act(async () => members.resolve({ body: { members: [] } }))
-  await waitFor(() => expect(button.getAttribute('aria-disabled')).toBeNull())
+  await ready()
 })
 
 test('a chip removed before its turn is never uploaded', async () => {
@@ -676,7 +676,7 @@ test('an existing My Files upload is attached at the selected version without up
     },
   })
   await ready()
-  fireEvent.click(screen.getByRole('button', { name: 'Attach from My Files' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Attach files' }))
   const dialog = await screen.findByRole('dialog', { name: 'Attach from My Files' })
   const match = await within(dialog).findByRole('button', { name: 'figures/budget.csv' })
   expect(within(dialog).queryByRole('button', { name: 'locked.md' })).toBeNull()

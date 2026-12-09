@@ -4555,7 +4555,8 @@
       "hidden": "Nota · o agente não vê isto"
     },
     "attach": {
-      "label": "Anexar arquivos do seu dispositivo",
+      "label": "Anexar arquivos",
+      "fromDevice": "Enviar do dispositivo",
       "fromFiles": "Anexar de Meus arquivos",
       "searchFiles": "Buscar um arquivo pelo nome",
       "noFiles": "Nenhum arquivo disponível para anexar",

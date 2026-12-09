@@ -6,7 +6,6 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
-import { Icon } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
@@ -16,11 +15,13 @@ import { personalLabel } from './personalPaths'
 export function PickPersonalFile({
   base,
   selected,
+  onUpload,
   onClose,
   onPick,
 }: {
   base: string
   selected: string[]
+  onUpload: () => void
   onClose: () => void
   onPick: (path: string, version: string) => void
 }) {
@@ -40,8 +41,11 @@ export function PickPersonalFile({
   return (
     <Dialog open title={t('conversations.attach.fromFiles')} onClose={onClose}>
       <div className="kb-form">
+        <Button icon="upload" onClick={onUpload}>
+          {t('conversations.attach.fromDevice')}
+        </Button>
         <Field label={t('conversations.attach.searchFiles')}>
-          <Input data-autofocus value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} />
         </Field>
         {(docs.error || marks.error) && <Notice tone="danger">{docs.error ?? marks.error}</Notice>}
         {!matches && !docs.error && !marks.error && <Skeleton shape="block" height="100px" />}
@@ -49,12 +53,7 @@ export function PickPersonalFile({
         {!!matches?.length && !marks.error && (
           <Rows label={t('files.mine.title')}>
             {matches.slice(0, limit).map((doc) => (
-              <Row
-                key={doc.path}
-                title={personalLabel(doc.path)}
-                leading={<Icon name="file" />}
-                onOpen={() => onPick(doc.path, doc.version)}
-              />
+              <Row key={doc.path} title={personalLabel(doc.path)} onOpen={() => onPick(doc.path, doc.version)} />
             ))}
           </Rows>
         )}
