@@ -12,6 +12,6 @@ test('a failed reload keeps what is shown, under the error', async () => {
   await waitFor(() => expect(result.current.data).toEqual(['a']))
   fail = true
   act(() => result.current.reload())
-  await waitFor(() => expect(result.current.error).toBe('offline'))
+  await waitFor(() => expect(result.current.error).toContain('Something unexpected happened'))
   expect(result.current.data).toEqual(['a'])
 })

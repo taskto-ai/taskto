@@ -185,7 +185,7 @@ test('retries a lost send response with the original text and request ID', async
       const { request_id, content } = call.body as { request_id: string; content: string }
       if (!accepted.has(request_id)) {
         accepted.set(request_id, content)
-        throw new Error('Response lost')
+        throw new TypeError('Response lost')
       }
       return { body: { submission_id: 1 } }
     },
@@ -193,7 +193,7 @@ test('retries a lost send response with the original text and request ID', async
   render(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
   await record()
   fireEvent.click(await screen.findByRole('button', { name: 'Send message' }))
-  expect(await screen.findByText('Response lost')).toBeTruthy()
+  expect(await screen.findByText(/Can’t reach the server/)).toBeTruthy()
   expect(screen.getByText('Original draft')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Speak confirmation or add more' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Retry send' }))

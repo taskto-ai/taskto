@@ -2,6 +2,9 @@
   "app": {
     "loading": "Carregando…",
     "unreachableTitle": "Não foi possível falar com o servidor",
+    "unexpectedTitle": "Algo deu errado",
+    "serverProblemTitle": "O servidor teve um problema",
+    "serverProblemHelp": "Tente de novo daqui a pouco. Se o problema continuar, avise quem cuida deste servidor.",
     "unreachableHelp": "Verifique a sua conexão, ou pergunte a quem cuida deste servidor se ele está no ar, e tente de novo.",
     "unreachableDetail": "O que deu errado: {error}",
     "tryAgain": "Tentar de novo",
@@ -23,6 +26,9 @@
     "sourceUnavailable": "Esta fonte não está mais disponível.",
     "mine": {
       "title": "Meus arquivos",
+      "chatUploads": "Arquivos enviados em conversas",
+      "access": "Anexe um arquivo para dar acesso a essa conversa. Arquivos bloqueados não podem ser anexados.",
+      "moveHere": "Mover para Meus arquivos",
       "none": "Você não tem um espaço privado neste workspace, então não há onde guardar seus arquivos.",
       "upload": "Enviar",
       "newDocument": "Novo documento",
@@ -35,7 +41,7 @@
       "uploading_many": "Enviando {count} de arquivos…",
       "uploadFailed": "Alguns arquivos não foram enviados",
       "empty": "Nada aqui ainda",
-      "emptyHelp": "Envie arquivos ou arraste-os para cá.",
+      "emptyHelp": "Envie arquivos ou solte-os aqui.",
       "items_one": "{count} item",
       "items_other": "{count} itens",
       "items_many": "{count} de itens",
@@ -43,8 +49,7 @@
       "open": "Abrir",
       "rename": "Renomear ou mover",
       "nameTaken": "Há arquivos demais chamados {name} nesta pasta.",
-      "delete": "Excluir",
-      "agentHelp": "Os agentes podem ler e alterar estes arquivos. Marque um arquivo ou uma pasta como Privado para ocultá-los dos agentes."
+      "delete": "Excluir"
     },
     "title": "Arquivos",
     "sourcesError": "Não foi possível carregar as fontes de arquivos. Tente novamente mais tarde.",
@@ -104,26 +109,26 @@
     },
     "intro": "Apps são ferramentas que o agente cria para você, como um controle de despesas ou uma lista de tarefas. Descreva o que precisa ou comece com um modelo. Teste o rascunho e publique quando estiver pronto. Os apps no seu espaço privado são só seus; mova um para um espaço compartilhado para que os membros possam usá-lo.",
     "noSpaces": "Você não tem espaços neste espaço de trabalho.",
-    "rows_one": "{count} linha",
-    "rows_other": "{count} linhas",
-    "rows_many": "{count} de linhas",
+    "rows_one": "{count} registro",
+    "rows_other": "{count} registros",
+    "rows_many": "{count} de registros",
     "changed": "Alguém alterou {name} depois que a lista foi carregada. Ele aparece como está agora: tente de novo.",
     "name": "Nome",
     "save": "Salvar",
     "rename": "Renomear",
-    "restore": "Restaurar",
-    "restoreNamed": "Restaurar {name}",
-    "takeOffline": "Tirar do ar",
+    "restore": "Ativar novamente",
+    "restoreNamed": "Ativar {name} novamente",
+    "takeOffline": "Desativar para todos",
     "moveNamed": "Mover {name} para",
     "moveTo": "Mover para…",
     "move": "Mover",
     "app": "App",
     "all": "Todos os apps",
-    "offlineNotice": "Este app está fora do ar: não pode ser aberto. Os dados dele são mantidos.",
+    "offlineNotice": "Este app está desativado no servidor. Os registros são mantidos.",
     "viewOnly": "Você pode ver este app; só os editores do espaço podem alterá-lo.",
     "unavailable": "Este app não está disponível: foi removido ou movido, ou você não tem mais acesso ao espaço dele.",
     "cantShow": "Não foi possível mostrar este app: {error}",
-    "offlineNamed": "{name} está fora do ar: não pode ser aberto.",
+    "offlineNamed": "{name} está desativado no servidor.",
     "openInApps": "Abrir em Apps",
     "openNamedInApps": "Abrir {name} em Apps",
     "kanban": {
@@ -161,9 +166,9 @@
     "noDataChanges": "Seu papel neste app permite ver, mas não alterar os dados.",
     "ownRecords": "Você vê apenas os registros que adicionou.",
     "records": {
-      "open": "Registros e histórico",
-      "close": "Ocultar registros e histórico",
-      "intro": "Cada alteração de um registro é guardada. Um registro excluído pode ser restaurado e mantém o histórico.",
+      "open": "Registros e alterações",
+      "close": "Ocultar registros e alterações",
+      "intro": "Veja alterações recentes nos registros, inclusive nos excluídos enquanto puderem ser restaurados.",
       "tabs": "Quais registros",
       "live": "Registros",
       "deleted": "Excluídos",
@@ -178,9 +183,9 @@
       "yes": "sim",
       "no": "não",
       "empty": "sem dados",
-      "history": "Histórico",
-      "historyNamed": "Histórico do registro {id}",
-      "hideHistory": "Ocultar histórico",
+      "history": "Alterações do registro",
+      "historyNamed": "Alterações do registro {id}",
+      "hideHistory": "Ocultar alterações",
       "restore": "Restaurar",
       "restoreNamed": "Restaurar o registro {id}",
       "restored": "Registro {id} restaurado.",
@@ -313,6 +318,24 @@
       "every": "{every}, {days}"
     },
     "roles": {
+      "review": "Revisar alterações",
+      "reviewTitle": "Revise as alterações de acesso",
+      "reviewHelp": "Estas permissões refletem o acesso atual dos membros que você pode ver. A publicação e as regras dos registros também afetam o que cada pessoa pode usar. O acesso pode mudar antes de salvar.",
+      "noChanges": "Nenhuma alteração no acesso efetivo dos membros atuais.",
+      "back": "Voltar aos papéis",
+      "impact": "{capability}: {before} → {after}",
+      "cap_view": "Ver o aplicativo",
+      "cap_design": "Editar o aplicativo",
+      "cap_publish": "Publicar ou tirar do ar",
+      "cap_submit": "Adicionar registros",
+      "cap_manage_roles": "Gerenciar papéis",
+      "cap_read_records": "Ler registros",
+      "cap_modify_records": "Alterar registros",
+      "value_yes": "permitido",
+      "value_no": "não permitido",
+      "value_none": "nenhum",
+      "value_own": "próprios",
+      "value_all": "todos",
       "open": "Papéis",
       "openNamed": "Papéis de {name}",
       "saved": "Salvo.",
@@ -381,17 +404,19 @@
       "count_other": "{count} fotos"
     },
     "releases": {
-      "open": "Histórico",
-      "openNamed": "Histórico de versões de {name}",
-      "title": "Versões",
-      "none": "Ainda não há versões.",
+      "noteLabel": "O que mudou? (opcional)",
+      "noteHint": "Escreva uma nota curta para ajudar a identificar esta versão depois.",
+      "open": "Versões publicadas e reversão",
+      "openNamed": "Versões publicadas de {name}",
+      "title": "Versões publicadas",
+      "none": "Ainda não há versões publicadas.",
       "number": "Versão {number}",
       "live": "No ar",
       "published": "Publicada em {date}",
       "publishedBy": "Publicada por {name}, {date}",
       "rollBack": "Reverter",
       "rollBackNamed": "Reverter para a versão {number}",
-      "rollBackNote": "Reverter coloca uma versão anterior no ar. Isso nunca altera os dados. Se essa versão declara campos diferentes, é recusado a menos que os dados caibam nela."
+      "rollBackNote": "A reversão coloca uma versão publicada anterior no ar. Ela não altera os registros. Se essa versão tiver campos diferentes, a reversão será recusada caso os registros não sejam compatíveis."
     },
     "migration": {
       "title": "Esta publicação pode mudar como o app trata os dados",
@@ -517,7 +542,7 @@
         "now": "Publicar",
         "confirmShared": "Isso coloca o app no ar para todos em {space} que podem usá-lo.",
         "confirm": "Publicar para {space}",
-        "donePersonal": "Publicado como versão {number}. Ele está no ar no seu espaço privado.",
+        "donePersonal": "Publicado como versão {number}. Ele está no ar em Meus arquivos.",
         "doneShared": "Publicado como versão {number}. Ele está no ar para quem pode usá-lo em {space}.",
         "needsPublisher": "Você pode criar o rascunho, mas publicá-lo exige o papel de publicador neste app. Peça a alguém que o tenha para publicar.",
         "readOnly": "Você só pode ler este espaço, então não pode publicar aqui.",
@@ -819,9 +844,9 @@
       }
     },
     "duplicate": {
-      "open": "Duplicar como modelo",
-      "title": "Duplicar {name}",
-      "note": "Isto copia só a definição do app, em um app novo, só seu: nenhum registro, foto, histórico ou papel vem junto, e os quadros em que você não pode escrever são limpos e escolhidos de novo antes de publicar.",
+      "open": "Duplicar como rascunho",
+      "title": "Duplicar {name} como rascunho",
+      "note": "Isto copia só a definição do app, em um novo rascunho no espaço escolhido: nenhum registro, foto, histórico ou papel vem junto, e os quadros em que você não pode escrever são limpos e escolhidos de novo antes de publicar.",
       "defaultName": "Cópia de {name}",
       "space": "Colocar a cópia em",
       "make": "Fazer a cópia"
@@ -838,8 +863,8 @@
       "shared": "Os apps daqui são de todos neste espaço. Crie um com o agente, comece por um modelo ou mova um dos seus para cá para compartilhá-lo.",
       "sharedReadOnly": "Os apps daqui são de todos neste espaço. Os editores dele podem criar um."
     },
-    "offlineBadge": "Offline",
-    "publishedOn": "publicado em {date}",
+    "offlineBadge": "Desativado",
+    "publishedOn": "última publicação em {date}",
     "open": "Abrir",
     "openNamed": "Abrir {name}",
     "openWindow": "Abrir em uma nova janela",
@@ -860,8 +885,8 @@
     "iconPreview": "Pré-visualização",
     "iconInvalid": "Use um único emoji.",
     "takeOfflineConfirm": {
-      "title": "Tirar {name} do ar?",
-      "body": "Ninguém poderá abri-lo até que alguém que possa publicá-lo o restaure. Os registros são mantidos."
+      "title": "Desativar {name}?",
+      "body": "O app ficará indisponível no servidor até que alguém com permissão para publicá-lo o ative novamente. Os registros serão mantidos. Cópias baixadas ainda podem estar disponíveis nos dispositivos."
     },
     "dataSources": {
       "title": "Dados que este app lê",
@@ -926,7 +951,9 @@
             "network_last_hour": "o tráfego de rede recebido e enviado na última hora"
           }
         }
-      }
+      },
+      "groups": { "cpu": "CPU", "memory": "Memória", "disk": "Disco", "network": "Rede" },
+      "readsKind": "Lê {what}. Pode mostrar:"
     },
     "integrations": {
       "title": "Serviços externos",
@@ -1022,13 +1049,13 @@
           "maxFiles_one": "até {count} arquivo",
           "maxFiles_many": "até {count} arquivos",
           "maxFiles_other": "até {count} arquivos",
-          "maxBytes": "cada um com até {size}"
+          "maxBytes": "cada um com até {size} bytes"
         },
-        "limits": "Nada além disso: nenhum outro campo, nenhum endereço da web, nenhuma chave. Um administrador conecta a conta e define os limites dela.",
+        "limits": "Ele não pode fazer nada além do que está listado. Um administrador conecta a conta e define os limites dela.",
         "messages": {
           "intro": "Recebe mensagens do canal conectado e adiciona cada uma como um registro novo: {fields}.",
-          "fill": "{field} ← {source}",
-          "value": "{field} ← {value}",
+          "fill": "{field} recebe {source}",
+          "value": "{field} recebe {value}",
           "source": {
             "channel": "o canal",
             "from_address": "o endereço de quem enviou",
@@ -1044,6 +1071,7 @@
           "cut_many": "O texto em {field} com mais de {count} caracteres é cortado.",
           "cut_other": "O texto em {field} com mais de {count} caracteres é cortado.",
           "readers": "As mensagens ficam visíveis para quem pode ler todos os registros deste app.",
+          "receiveWhen": "Para o evento {event}, somente quando {rule}.",
           "replyIntro": "Respostas que o app pode enviar:",
           "replyLimits": "Por uma integração do WhatsApp, as respostas vão para o número de telefone do WhatsApp ou o ID de usuário do negócio de onde a mensagem veio, e o WhatsApp só as entrega até 24 horas depois da última mensagem do cliente. Em uma integração que também tem número do WhatsApp, o WhatsApp é o canal de qualquer app cujo campo de canal aceite texto; para responder também no Instagram, o campo de canal do app precisa ser uma escolha que liste os dois canais, e a integração precisa do próprio token de acesso do Instagram.",
           "replyInstagram": "Por uma integração Meta com ID de conta do Instagram (um token de acesso do Instagram, ou o próprio token de acesso quando não há número do WhatsApp), a resposta é uma mensagem direta em texto simples de até 1.000 bytes para a conta do Instagram de onde veio a mensagem. O Instagram só a entrega dentro da janela de mensagens, em geral 24 horas depois da última mensagem do cliente.",
@@ -1051,8 +1079,13 @@
           "replyChannelsChoice": "No campo {field}, os canais em que uma resposta pode sair são: {channels}.",
           "replyChannelsText": "O campo {field} aceita qualquer texto, então em uma integração que tem número do WhatsApp e conta do Instagram a resposta sai só pelo WhatsApp. Para responder nos dois, faça dele uma escolha que liste os dois canais.",
           "replyEmail": "Por uma caixa de e-mail, a resposta é um e-mail em texto simples enviado do próprio endereço da caixa, só para o endereço de onde veio o e-mail do cliente, sem cópia nem cópia oculta e sem anexos. O assunto é “Re:” e o assunto do cliente, e ela fica encadeada sob a mensagem dele quando a mensagem tem um ID utilizável. Sai uma vez, quando a ação é executada. Se o servidor de e-mail nunca a confirmar, ela não é enviada de novo sozinha. Depois o servidor tenta guardar uma cópia na pasta Enviados da caixa; se isso falhar, a resposta foi enviada mesmo assim.",
-          "replySent": "{reply} Depois escreve a hora do envio em {sent}."
-        }
+          "replySent": "{reply} Depois escreve a hora do envio em {sent}.",
+          "overview": "Este app pode receber mensagens e adicioná-las como registros.",
+          "overviewReply": "Ele também pode responder a quem enviou, pelo mesmo canal da mensagem."
+        },
+        "details": "Ver detalhes do contrato",
+        "paymentOverview": "Este app pode pedir links de pagamento com os valores e as moedas descritos no contrato.",
+        "paymentUpdates": "Ele também pode atualizar registros quando o serviço de pagamento informa um evento."
       },
       "adminsTold": "Os administradores foram avisados. Eles podem analisar o pedido na administração do espaço de trabalho."
     },
@@ -1069,15 +1102,15 @@
       "or": "ou"
     },
     "twoFactor": {
-      "title": "Login em duas etapas",
-      "intro": "Sua senha está certa. Digite o código do seu app autenticador para concluir o login.",
-      "introReset": "Sua nova senha foi definida. Digite o código do seu app autenticador para concluir o login.",
+      "title": "Autenticação em dois fatores",
+      "intro": "Sua senha está certa. Digite o código do seu app autenticador para concluir a entrada.",
+      "introReset": "Sua nova senha foi definida. Digite o código do seu app autenticador para concluir a entrada.",
       "code": "Código do app ou código de recuperação",
       "submit": "Entrar",
       "back": "Voltar para a senha",
-      "toLogin": "Ir para o login",
+      "toLogin": "Ir para entrar",
       "again": "Entrar de novo",
-      "lost": "Perdeu o celular? Use um dos códigos de recuperação que você guardou. Se não tiver mais nenhum, peça a um administrador do espaço de trabalho para limpar o seu login em duas etapas."
+      "lost": "Perdeu o celular? Use um dos códigos de recuperação que você guardou. Se não tiver mais nenhum, peça a um administrador do espaço de trabalho para limpar a sua autenticação em dois fatores."
     },
     "login": {
       "sessionEnded": "Sua sessão terminou. Entre novamente para continuar. Sua última alteração pode não ter sido salva.",
@@ -1093,7 +1126,7 @@
       "sentTitle": "Veja seu e-mail",
       "sent": "Se houver uma conta com {email}, um link para escolher uma nova senha está a caminho.",
       "sentHelp": "O link funciona uma única vez e expira. Se nada chegar em alguns minutos, olhe a caixa de spam ou peça um link de redefinição a um administrador do espaço de trabalho.",
-      "back": "Voltar ao login"
+      "back": "Voltar para entrar"
     },
     "reset": {
       "title": "Defina uma nova senha",
@@ -1252,6 +1285,8 @@
     "addLabel": "Adicionar etiqueta",
     "removeLabel": "Remover a etiqueta {label}",
     "filters": "Filtrar os cartões",
+    "filterButton": "Filtrar",
+    "columnNavigation": "Colunas do quadro",
     "filterLabel": "Etiqueta",
     "allLabels": "Todas as etiquetas",
     "overdueOnly": "Só os atrasados",
@@ -1292,9 +1327,15 @@
     "nameDue": "prazo {date}"
   },
   "errors": {
-    "http": "O servidor respondeu {status}.",
-    "network": "Não foi possível falar com o servidor. Não dá para confirmar se sua alteração foi salva. Confira a página antes de tentar de novo.",
-    "internal": "Algo deu errado no servidor. Tente de novo; se continuar acontecendo, o log do servidor diz por quê.",
+    "http": "Algo inesperado aconteceu (erro {status}). Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
+    "network": "Não foi possível falar com o servidor. Confira sua conexão. Se você estava salvando algo, confira se deu certo antes de tentar de novo.",
+    "internal": "Algo deu errado no servidor. Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
+    "server_unavailable": "O servidor respondeu, mas o serviço está indisponível. Ele pode estar reiniciando. Aguarde um pouco; se você estava salvando, confira se deu certo antes de tentar de novo.",
+    "request_timed_out": "A solicitação demorou demais. Se você estava salvando, confira se deu certo antes de tentar de novo.",
+    "too_many_requests": "Muitas solicitações. Aguarde um pouco e tente de novo.",
+    "payload_too_large": "O que você tentou enviar é grande demais.",
+    "unknown_code": "Não foi possível concluir (código: {code}). Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
+    "unexpected": "Algo inesperado aconteceu. Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
     "bad_request": "O servidor recusou a solicitação.",
     "audit_time_invalid": "Uma data nos filtros está fora dos anos 1000 a 9999.",
     "invalid_json": "O servidor não conseguiu ler a solicitação.",
@@ -1402,13 +1443,13 @@
     "reset_elsewhere": "Este membro também participa de um espaço de trabalho que você não administra. Só quem administra todos os espaços de trabalho dele pode gerar um link de redefinição.",
     "wrong_two_factor_code": "Esse código está errado ou já foi usado. Espere o próximo código do app ou use um código de recuperação.",
     "too_many_two_factor_codes": "Muitos códigos errados. Tente de novo mais tarde.",
-    "two_factor_challenge_invalid": "Este login expirou ou já foi usado. Entre de novo com a sua senha.",
-    "two_factor_already_on": "O login em duas etapas já está ativado.",
-    "two_factor_not_on": "O login em duas etapas não está ativado.",
-    "two_factor_not_started": "O login em duas etapas não foi iniciado: ative-o de novo para receber um novo segredo.",
+    "two_factor_challenge_invalid": "Esta tentativa de entrada expirou ou já foi usado. Entre de novo com a sua senha.",
+    "two_factor_already_on": "A autenticação em dois fatores já está ativada.",
+    "two_factor_not_on": "A autenticação em dois fatores não está ativada.",
+    "two_factor_not_started": "A autenticação em dois fatores não foi iniciada: ative-a de novo para receber um novo segredo.",
     "two_factor_no_password": "Esta conta não tem senha, então não há login por senha para proteger com uma segunda etapa.",
-    "two_factor_clear_own": "Para desativar o seu próprio login em duas etapas, use Configurações → Senha, com a sua senha e um código.",
-    "two_factor_clear_elsewhere": "Este membro também participa de um espaço de trabalho que você não administra. Só quem administra todos os espaços de trabalho dele pode limpar o login em duas etapas.",
+    "two_factor_clear_own": "Para desativar a sua própria autenticação em dois fatores, use Configurações → Senha, com a sua senha e um código.",
+    "two_factor_clear_elsewhere": "Este membro também participa de um espaço de trabalho que você não administra. Só quem administra todos os espaços de trabalho dele pode limpar a autenticação em dois fatores.",
     "password_login_disabled": "As senhas estão desativadas neste servidor: continue com o seu provedor de login.",
     "sso_unknown_provider": "Esse provedor de login não está configurado neste servidor.",
     "sso_failed": "Não foi possível entrar com o seu provedor. Tente de novo e avise quem administra este servidor se continuar falhando.",
@@ -1432,7 +1473,7 @@
     "card_label_invalid": "Uma etiqueta precisa ter de 1 a {max} caracteres, em uma linha.",
     "too_many_labels": "Um cartão pode ter no máximo {max} etiquetas.",
     "card_blocker_not_found": "O cartão {id} não está mais neste quadro: recarregue e escolha de novo os cartões que ele aguarda.",
-    "app_offline": "Este app está fora do ar: restaure-o para abri-lo.",
+    "app_offline": "Este app está desativado no servidor. Alguém com permissão para publicá-lo pode ativá-lo novamente.",
     "app_changed": "Alguém alterou este app enquanto isso: recarregue e tente de novo.",
     "app_name_length": "O nome do app precisa ter de 1 a {max} caracteres.",
     "app_icon_invalid": "Um ícone é um único emoji.",
@@ -1491,7 +1532,7 @@
     "conversation_queued": "Há mensagens esperando nesta conversa: envie a próxima mensagem e elas serão respondidas primeiro, cada uma com a sua resposta, e depois a sua.",
     "conversation_rate_limited": "Você está enviando mensagens para esta conversa rápido demais. Tente de novo em alguns minutos.",
     "conversation_private_attachments": "Esta conversa contém transcrições privadas ou arquivos anexados e não pode ser compartilhada.",
-    "conversation_file_invalid": "Um arquivo anexado não é um dos seus arquivos em attachments, ou uma mensagem excede o limite de {max} arquivos.",
+    "conversation_file_invalid": "Um anexo mudou ou está indisponível, ou a mensagem tem mais de {max} arquivos. Remova os indisponíveis e selecione os atualizados de novo.",
     "conversation_files_shared": "Não é possível anexar arquivos a uma conversa que outras pessoas podem ler.",
     "conversation_shared_cli": "Uma conversa do Claude Code, Codex ou Grok não pode ser compartilhada para que outros escrevam nela: seus turnos usam o login do próprio dono. Escolha outro modelo antes.",
     "conversation_shared_tools": "As ferramentas ficam desligadas numa conversa em que outras pessoas podem escrever.",
@@ -1880,7 +1921,7 @@
     },
     "server_setting_confirmation_reason": {
       "phrase": "Digite a frase de confirmação exatamente como aparece.",
-      "address": "O endereço que o servidor leria para você mudou. Confira e tente de novo.",
+      "address": "O que o servidor veria para você mudou. Confira e tente de novo.",
       "chain": "O servidor não achou seu endereço atrás dos proxies dessa lista, então todo visitante pareceria o proxy. Nada foi salvo."
     },
     "server_setting_gallery_unverified_reason": {
@@ -1918,7 +1959,7 @@
       "storage": "Armazenamento",
       "providers": "Provedores de modelos",
       "integrations": "Integrações",
-      "cliAccounts": "Contas de CLI",
+      "cliAccounts": "Agentes de programação",
       "skills": "Habilidades",
       "search": "Busca",
       "dictation": "Ditado",
@@ -1989,11 +2030,11 @@
       }
     },
     "twoFactor": {
-      "title": "Login em duas etapas",
+      "title": "Autenticação em dois fatores",
       "intro": "Depois da senha, entre com um código de seis dígitos de um app autenticador no celular. Entrar com um provedor não pede o código: isso é decisão do provedor.",
-      "off": "O login em duas etapas está desativado.",
+      "off": "A autenticação em dois fatores está desativada.",
       "password": "Sua senha",
-      "turnOn": "Ativar o login em duas etapas",
+      "turnOn": "Ativar a autenticação em dois fatores",
       "step1": "Escaneie este código com o seu app autenticador (Aegis, 1Password, Google Authenticator ou outro).",
       "orType": "Ou digite este segredo no app:",
       "secret": "Segredo para o app autenticador",
@@ -2007,7 +2048,7 @@
       "codesHelp": "Guarde os códigos em um lugar seguro, como um gerenciador de senhas. Cada um pode ser usado uma vez no lugar do código do aplicativo. Se sair, eles não poderão ser exibidos novamente; você poderá gerar novos com sua senha e um código do autenticador.",
       "codesName": "os códigos de recuperação",
       "codesSaved": "Já guardei",
-      "on": "O login em duas etapas está ativado.",
+      "on": "A autenticação em dois fatores está ativada.",
       "left_one": "Resta {count} código de recuperação.",
       "left_many": "Restam {count} de códigos de recuperação.",
       "left_other": "Restam {count} códigos de recuperação.",
@@ -2018,7 +2059,7 @@
       "turnOffConfirm": "Sim, desativar",
       "onBadge": "Ligado",
       "offBadge": "Desligado",
-      "turnOffQuestion": "Desligar o login em duas etapas?",
+      "turnOffQuestion": "Desligar a autenticação em dois fatores?",
       "download": "Baixar arquivo de texto",
       "downloadName": "codigos-de-recuperacao.txt",
       "stored": "Guardei estes códigos",
@@ -2027,11 +2068,11 @@
       "leaveConfirm": "Sair",
       "newCodesQuestion": "Gerar novos códigos de recuperação?",
       "newCodesBody": "Os códigos atuais deixarão de funcionar. Confira se você pode guardar os novos códigos.",
-      "turnOffBody": "Sua conta ficará protegida apenas pela senha e seus códigos de recuperação deixarão de funcionar. Você pode ativar a verificação em duas etapas novamente quando quiser."
+      "turnOffBody": "Sua conta ficará protegida apenas pela senha e seus códigos de recuperação deixarão de funcionar. Você pode ativar a autenticação em dois fatores novamente quando quiser."
     },
     "members": {
-      "clearTwoFactor": "Limpar duas etapas",
-      "clearTwoFactorQuestion": "Limpar o login em duas etapas de {name}? A pessoa será desconectada e entrará só com a senha até ativá-lo de novo.",
+      "clearTwoFactor": "Limpar autenticação em dois fatores",
+      "clearTwoFactorQuestion": "Limpar a autenticação em dois fatores de {name}? A pessoa será desconectada e entrará só com a senha até ativá-la de novo.",
       "clearTwoFactorConfirm": "Sim, limpar",
       "resetLink": "Link de redefinição",
       "resetLinkFor": "Link de redefinição de senha para {name}",
@@ -2093,6 +2134,8 @@
       "saved": "Seu nome foi salvo."
     },
     "password": {
+      "recovery": "Se você é a única pessoa administradora, não há envio de e-mail nem outra pessoa administradora que possa redefinir sua senha, e você não consegue entrar por um provedor, será necessário acessar o servidor para recuperar a conta.",
+      "recoveryGuide": "Veja como recuperar o acesso",
       "intro": "Mudar sua senha encerra suas sessões em todos os outros lugares. Este navegador continua conectado. Seus tokens de acesso continuam funcionando: revogue-os em Tokens de acesso.",
       "current": "Senha atual",
       "new": "Nova senha",
@@ -2271,6 +2314,11 @@
           "late": "Uma noite ficou sem backup: nenhum backup deu certo desde que um era esperado. Veja o erro abaixo, e o host de backup."
         },
         "running": "Um backup está rodando desde {time}.",
+        "awaiting": "A última tentativa começou em {time}. Ainda não foi informado um resultado.",
+        "noResult": "A última tentativa começou em {time}. Nenhum resultado foi informado.",
+        "reported": "Relatório de backup: {time} ({age}).",
+        "reportUnknown": "A idade deste relatório de backup é desconhecida.",
+        "refresh": "Verificar o estado do backup novamente",
         "lastSuccess": "Último backup bem-sucedido",
         "never": "Nunca",
         "snapshot": "Snapshot",
@@ -2303,6 +2351,8 @@
           "reconnecting": "O servidor não está respondendo (ele reinicia durante uma atualização). Tentando de novo…",
           "gaveUp": "O host não iniciou a atualização. Confira se a unidade de caminho está ligada (systemctl status taskto-update-request.path) e veja o diário dele (journalctl -u taskto-update-request).",
           "outcome": "A atualização que você pediu: {result}.",
+          "lastOutcome": "Última atualização solicitada: {result}, {time}.",
+          "unknownDate": "data desconhecida",
           "hint": "Depois de resolver isso, para instalar mesmo assim execute {command} no host.",
           "unavailable": {
             "not_configured": "Este servidor não está configurado para receber um pedido de atualização (não tem diretório de pedidos). O guia de instalação (docs/install.md, Atualizar agora) explica como.",
@@ -2315,6 +2365,7 @@
         "noStatus": "O atualizador ainda não informou nada. Ele informa depois de cada execução, que é toda noite no host; até rodar uma vez, não há o que mostrar.",
         "health": {
           "ok": "As atualizações estão funcionando.",
+          "reported": "O atualizador enviou um relatório; ainda não há uma verificação de atualização bem-sucedida registrada.",
           "hold": "As atualizações estão em espera: nenhuma execução automática instala algo até o arquivo de espera ser removido no host.",
           "off": "As atualizações automáticas estão desligadas neste servidor (o canal é off).",
           "stale": "O atualizador não informa nada há dias. Veja o timer dele no host (systemctl status taskto-update.timer).",
@@ -2391,6 +2442,7 @@
         },
         "badge": {
           "ok": "Funcionando",
+          "reported": "Estado informado",
           "hold": "Em espera",
           "off": "Desligado",
           "stale": "Sem notícias",
@@ -2406,14 +2458,14 @@
           "compare": "O que mudou",
           "needsPerson": "Precisa de uma pessoa",
           "manual": "Ela precisa de passos manuais, então nem a execução noturna nem Atualizar agora a instalam: leia as notas, faça o que elas dizem no host e depois execute {command} lá.",
-          "upToDate": "Atualizado: nada mais novo neste canal.",
+          "upToDate": "Nenhuma atualização encontrada na última verificação, em {time}.",
           "looked": "Última busca por atualizações"
         }
       },
       "keeps": {
         "title": "O que este servidor mantém",
         "updates": "Após uma atualização bem-sucedida, o atualizador fornecido tenta remover backups antigos de atualização. Por padrão, mantém três neste servidor, incluindo o que acabou de criar. Atualizações malsucedidas podem deixar backups extras.",
-        "images": "Imagens antigas do Docker permanecem até que quem administra o host as remova. Os backups noturnos são separados."
+        "images": "Após uma atualização bem-sucedida, o atualizador fornecido mantém as imagens em uso e uma versão para reversão e tenta remover imagens antigas que registrou em atualizações bem-sucedidas. Outras imagens podem permanecer. Os backups noturnos são separados."
       }
     },
     "actions": {
@@ -2617,13 +2669,20 @@
       "managedHelp": "Deixe o ID e o segredo do cliente em branco para que os membros entrem com o Google pelo taskto.ai, ou preencha os dois para usar seu próprio app do Google."
     },
     "cliAccounts": {
-      "title": "Suas contas de CLI",
-      "intro": "As conversas podem rodar no Claude Code, no Codex ou no Grok Build, com login na sua própria assinatura. Só você usa esses logins, nas suas próprias conversas, em qualquer um dos seus espaços de trabalho.",
+      "title": "Suas contas de agentes de programação",
+      "intro": "Entre nas suas contas de agentes de programação para usá-las nas conversas. Só você pode usá-las, em qualquer espaço de trabalho.",
+      "methodUnknown": "Conectado",
+      "methodApiKey": "Conectado com uma chave de API",
+      "methodChatGPT": "Conectado com sua conta ChatGPT",
+      "methodClaude": "Conectado com sua conta Claude",
+      "connectFirst": "Conecte sua conta do {name} antes de adicionar outra.",
+      "accountLimit": "Você pode adicionar até {max} contas do {name}.",
+      "supported": "Agentes compatíveis: {names}.",
       "off": "Os workers de CLI estão desligados.",
       "addAnother": "Adicionar outra conta",
       "opencode": {
         "keyLabel": "Chave de API da OpenAI",
-        "keyHelp": "Importada uma vez para a pasta própria desta conta no worker do servidor. Nunca é mostrada de novo.",
+        "keyHelp": "Importada para esta conta no servidor. Ela não será exibida novamente.",
         "import": "Importar chave",
         "replace": "Substituir chave",
         "keyOf": "Chave de API de {name}",
@@ -2634,7 +2693,7 @@
       },
       "place": {
         "label": "Roda em",
-        "hint": "Onde a CLI desta conta roda e guarda o login.",
+        "hint": "Escolha onde este agente de programação roda: neste servidor ou em um computador pareado. A conta fica conectada nesse local.",
         "server": "Este servidor",
         "gone": "Um computador que não está mais pareado",
         "goneNotice": "O computador em que esta conta rodava não está mais pareado. Escolha de novo onde ela roda.",
@@ -2642,12 +2701,12 @@
         "offline": "{name} está offline",
         "offlineHelp": "Ligue-o e deixe-o conectar para entrar, verificar ou rodar conversas aqui.",
         "refresh": "Verificar de novo",
-        "notInstalled": "Esta CLI não está instalada em {name}.",
+        "notInstalled": "Este agente de programação não está instalado em {name}.",
         "moveQuestion": "Rodar {name} em {place}?",
-        "moveBody": "O login está na outra máquina, então você vai precisar entrar de novo lá. As conversas começam sessões novas.",
+        "moveBody": "A conta continua conectada na outra máquina; você precisará entrar novamente no novo local. As conversas iniciarão uma nova sessão do agente.",
         "moveConfirm": "Sim, mover",
-        "disconnectQuestion": "Desconectar {name}? Isso remove a conta aqui e apaga as sessões dela. O login continua em {computer}.",
-        "ownSubscription": "A CLI roda na sua própria assinatura, e o login dela fica em {name}.",
+        "disconnectQuestion": "Desconectar {name}? A conta e os dados da sessão serão removidos daqui. Suas conversas permanecem. A conta continua conectada em {computer}; saia dela lá se quiser removê-la.",
+        "ownSubscription": "O agente roda em {name}, onde sua conta fica conectada.",
         "signingInOn": "O login roda em {name}. Deixe-o ligado e conectado até terminar."
       },
       "ownLogin": "Cada conta precisa ser um login seu. Os planos dos provedores pressupõem uso individual: contas extras para driblar os limites de um plano podem violar os termos dele.",
@@ -2660,12 +2719,12 @@
       "check": "Verificar",
       "checkNamed": "Verificar {name}",
       "disconnect": "Desconectar",
-      "disconnectQuestion": "Desconectar {name}? Isso faz a CLI sair no servidor e exclui as sessões dela.",
+      "disconnectQuestion": "Desconectar {name}? O agente sairá da conta no servidor e os dados da sessão serão removidos. Suas conversas permanecem.",
       "disconnectConfirm": "Sim, desconectar",
       "notInstalled": "Não instalada neste servidor.",
       "connect": "Conectar",
       "reconnect": "Reconectar",
-      "ownSubscription": "A CLI roda na sua própria assinatura, e o login dela fica no worker deste servidor.",
+      "ownSubscription": "Sua conta fica conectada neste servidor e só você pode usá-la.",
       "nameOf": "Nome de {name}",
       "namePlaceholder": "Pessoal, Trabalho…",
       "accountNumber": "{name} · conta {number}",
@@ -2718,9 +2777,9 @@
       }
     },
     "sharedCli": {
-      "title": "Contas de CLI compartilhadas deste espaço de trabalho",
+      "title": "Contas compartilhadas de agentes de programação deste espaço de trabalho",
       "add": "Adicionar uma conta compartilhada",
-      "intro": "Uma chave de API paga pelo espaço de trabalho, que as execuções dos membros usam por meio deste servidor: a chave nunca chega às CLIs, e os membros nunca a veem. Uma conta compartilhada nunca é o login de uma assinatura: os termos dos provedores proíbem compartilhá-lo.",
+      "intro": "Os membros podem usar em suas conversas chaves de API pagas pelo espaço de trabalho. O servidor não entrega as chaves aos membros nem aos agentes. Contas compartilhadas não usam assinaturas pessoais.",
       "termsLabel": "Os termos dos provedores para chaves de API",
       "termsOf": "{name}:",
       "terms": {
@@ -2735,33 +2794,33 @@
         "shared": "Só as contas do espaço de trabalho"
       },
       "yours": {
-        "own_else_shared": "Suas execuções aqui usam sua própria conta quando há uma conectada; senão, a deste espaço de trabalho.",
-        "own": "Suas execuções aqui usam só as suas próprias contas.",
-        "shared": "Suas execuções aqui usam só as contas deste espaço de trabalho."
+        "own_else_shared": "Suas conversas aqui usam sua conta quando conectada; caso contrário, usam a do espaço de trabalho.",
+        "own": "Suas conversas aqui usam apenas suas próprias contas.",
+        "shared": "Suas conversas aqui usam apenas as contas do espaço de trabalho."
       },
       "model": "modelo {model}",
       "keySet": "chave definida",
       "keyAccepted": "O provedor aceitou a chave.",
       "removeQuestion": "Remover {name}? A chave dela é excluída, e as sessões dos membros nela terminam.",
       "newAccount": "Nova conta compartilhada",
-      "cli": "CLI",
+      "cli": "Agente de programação",
       "namePlaceholder": "Chave da empresa",
       "address": "Endereço da API",
       "addressHint": "A API do provedor por padrão; senão, a de um gateway. Use https, a não ser que seja nesta máquina.",
-      "modelHint": "Só para um gateway que dá outros nomes aos modelos: toda execução pede este.",
+      "modelHint": "Use apenas se o gateway exigir outro nome de modelo. Cada solicitação pedirá esse modelo.",
       "keyHint": "Guardada criptografada no servidor, nunca mais mostrada e nunca entregue às CLIs.",
-      "modesTitle": "Quais contas as execuções dos membros usam",
+      "modesTitle": "Quais contas os membros usam nas conversas",
       "defaultMode": "Padrão",
       "accountsFor": "Contas de {name}",
       "theDefault": "O padrão",
       "accepted": "Chave aceita",
       "refused": "Chave recusada",
       "none": "Nenhuma conta compartilhada ainda.",
-      "noneHelp": "Adicione uma chave de API paga pelo espaço de trabalho, para os turnos dos membros."
+      "noneHelp": "Adicione uma chave de API paga pelo espaço de trabalho para as conversas dos membros."
     },
     "switching": {
       "title": "Troca automática",
-      "intro": "Quando a conta em que uma execução roda para (atinge um limite de uso ou precisa que você entre de novo), a execução continua na próxima conta abaixo que puder rodar, começando com a conversa até ali. Quando nenhuma puder, um modelo seu ou do seu espaço de trabalho na fila assume e a conversa segue por lá. A fila também ordena suas contas enquanto a troca está desligada.",
+      "intro": "A lista abaixo define a ordem de uso das contas, mesmo com a troca automática desligada. Quando ela está ligada e uma conta atinge o limite ou precisa de um novo acesso, a conversa continua na próxima conta disponível. Se nenhuma puder rodar, um modelo disponível na lista pode assumir.",
       "toggle": "Trocar automaticamente quando uma conta parar",
       "warning": "Cada conta precisa ser um login seu ou do seu espaço de trabalho. Os planos dos provedores pressupõem uso individual: alternar entre assinaturas extras para driblar os limites de um plano pode violar os termos dele.",
       "termsLabel": "Os termos dos provedores",
@@ -2996,10 +3055,10 @@
         "sso_provider_removed": "Provedor de login único removido",
         "managed_oauth_credential_set": "Credencial do intermediário de login com Google definida",
         "managed_oauth_credential_cleared": "Credencial do intermediário de login com Google removida",
-        "two_factor_enabled": "Login em duas etapas ativado",
-        "two_factor_disabled": "Login em duas etapas desativado",
+        "two_factor_enabled": "Autenticação em dois fatores ativada",
+        "two_factor_disabled": "Autenticação em dois fatores desativada",
         "two_factor_recovery_codes_replaced": "Códigos de recuperação substituídos",
-        "two_factor_cleared": "Login em duas etapas removido por um administrador",
+        "two_factor_cleared": "Autenticação em dois fatores removida por um administrador",
         "account_deletion_requested": "Exclusão de conta solicitada",
         "account_deletion_cancelled": "Exclusão de conta cancelada",
         "account_purged": "Conta apagada de vez"
@@ -3160,7 +3219,7 @@
       "removed": "O que é apagado:",
       "removedPrivate": "Seu espaço privado em cada workspace: documentos e arquivos, quadros e apps com seus registros e fotos.",
       "removedConversations": "Suas conversas com o agente.",
-      "removedLogins": "Seus logins de CLI, tokens de acesso, sessões, assinaturas de notificação push, preferências de notificação, login em duas etapas e identidades de login único.",
+      "removedLogins": "Seus logins de CLI, tokens de acesso, sessões, assinaturas de notificação push, preferências de notificação, autenticação em dois fatores e identidades de login único.",
       "kept": "O que você fez para outras pessoas permanece: cartões, comentários, documentos e registros de apps em espaços compartilhados, e o registro de auditoria. Eles aparecem como “Usuário excluído”, e seu nome e e-mail são retirados do histórico.",
       "cancel": "Até o fim do prazo de carência, um operador do servidor pode cancelar a exclusão.",
       "blocked": "Você ainda não pode excluir sua conta:",
@@ -3173,7 +3232,7 @@
       "confirmIntro": "Digite sua senha para excluir sua conta. Você é desconectado na hora.",
       "confirmIntroFresh": "Você entrou agora há pouco, o que confirma que é você. Excluir a conta desconecta você na hora.",
       "password": "Sua senha",
-      "code": "Código de duas etapas ou código de recuperação",
+      "code": "Código de dois fatores ou código de recuperação",
       "confirm": "Excluir minha conta",
       "deleting": "Excluindo…",
       "summary": "Exclua sua conta e o que é só seu: espaço privado, conversas e acessos. O que você fez para outras pessoas permanece. Você pode baixar seus dados antes."
@@ -3199,8 +3258,8 @@
       "data": "Baixe o que você guarda neste espaço de trabalho.",
       "tokens": "Tokens para seus próprios agentes e scripts.",
       "profile": "O nome que as outras pessoas veem.",
-      "password": "Sua senha e o login em duas etapas.",
-      "cliAccounts": "Os logins do Claude Code, Codex e Grok Build em que suas conversas rodam.",
+      "password": "Sua senha e a autenticação em dois fatores.",
+      "cliAccounts": "Entre nas suas contas de agentes de programação para usá-los nas conversas.",
       "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",
       "providers": "Os endpoints de modelos que as conversas podem usar.",
       "search": "Como a busca encontra documentos e como cada espaço escolhe a busca por significado.",
@@ -3471,11 +3530,11 @@
       "workspaces": "Espaços de trabalho",
       "removeQuestion": "Remover {name}?",
       "rejectQuestion": "Recusar {name}?",
-      "askAgain": "Para gerar um código, digite sua senha de novo e, se você usa, o código da segunda etapa.",
-      "askAgainWorkspaces": "Adicionar um espaço de trabalho muda o que este computador pode acessar, então digite sua senha de novo e, se você usa, o código da segunda etapa. Remover um espaço de trabalho não pede senha.",
+      "askAgain": "Para gerar um código, digite sua senha de novo e, se você usa, o código de dois fatores.",
+      "askAgainWorkspaces": "Adicionar um espaço de trabalho muda o que este computador pode acessar, então digite sua senha de novo e, se você usa, o código de dois fatores. Remover um espaço de trabalho não pede senha.",
       "password": "Sua senha",
-      "code": "Código da segunda etapa",
-      "codeHint": "Um código do seu aplicativo autenticador ou um código de recuperação. Deixe vazio se você não ativou o login em duas etapas.",
+      "code": "Código de dois fatores",
+      "codeHint": "Um código do seu aplicativo autenticador ou um código de recuperação. Deixe vazio se você não ativou a autenticação em dois fatores.",
       "makeCode": "Gerar código",
       "expired": "O código expirou antes de ser usado. Gere um novo.",
       "codeTitle": "Seu código de pareamento",
@@ -3602,6 +3661,8 @@
       "edit": "Editar",
       "editSetting": "Editar {name}",
       "save": "Salvar",
+      "nothingChanged": "Nada foi alterado ainda.",
+      "proofNeeded": "Confirme sua identidade para salvar.",
       "useDefault": "Usar o padrão",
       "clearSecret": "Remover",
       "changedElsewhere": "{name} foi alterado em outro lugar e agora é {value}. Nada foi salvo. Veja a prévia de novo e salve se ainda quiser este valor.",
@@ -3631,7 +3692,7 @@
         "hostOwned": "O host define esta chave, ou define os provedores, então a tela não pode mudá-la. Defina -disable-password-login no host."
       },
       "phraseLabel": "Frase de confirmação",
-      "phraseHint": "Isto permite que contas de provedores e integrações alcancem a rede privada deste servidor: endereços da rede do host, a própria máquina, endereços de link local e de metadados da nuvem. Digite exatamente: {phrase}",
+      "phraseHint": "Isso permite que contas de provedores e integrações acessem serviços privados, este servidor e endereços que podem expor credenciais da nuvem. Digite exatamente: {phrase}",
       "publicUrl": {
         "title": "Mudar o endereço público?",
         "body": "O endereço público está nos links dos e-mails que este servidor envia, e a entrada leva as pessoas de volta a ele. Um endereço errado quebra esses links. A mudança vale depois que o servidor reiniciar.",
@@ -3643,14 +3704,19 @@
         "overConfirm": "Diminuir e salvar",
         "overNote": "Nada é removido. O que já passa do novo valor continua, e uma gravação que aumente isso é recusada. As pessoas ainda podem apagar, mas as versões anteriores de um documento apagado continuam no histórico.",
         "over": {
-          "workspaces": "Espaços de trabalho acima da nova cota: {count} de {of}.",
-          "private_spaces": "Espaços privados acima da nova cota: {count} de {of}.",
-          "spaces": "Espaços acima do novo limite: {count} de {of}."
+          "workspaces": "{count} de {of} espaços de trabalho estão acima da nova cota.",
+          "private_spaces": "{count} de {of} espaços privados estão acima da nova cota.",
+          "spaces": "{count} de {of} espaços estão acima do novo limite."
         },
         "removeTitle": "Guardar os registros por menos tempo?",
+        "accountsTitle": "Apagar contas excluídas mais cedo?",
         "removeConfirm": "Encurtar e salvar",
-        "removalNote": "A próxima limpeza remove estes itens, e eles não voltam. Entra tudo o que for mais antigo que o novo valor no momento em que você salva; o que passar dele depois não entra.",
-        "accounts": "Contas que já esperam pela exclusão mantêm a data. O novo número vale para exclusões pedidas depois de salvar.",
+        "removalNote": "Não é possível recuperar esses itens. Esta limpeza abrange os itens que já ultrapassaram o novo prazo quando você salva.",
+        "cleanup": {
+          "audit_events": "A limpeza do histórico de auditoria ocorre a cada hora.",
+          "app_records": "A limpeza dos registros excluídos de apps ocorre a cada 10 minutos."
+        },
+        "accounts": "O novo prazo vale para contas excluídas a partir de agora. Contas que já aguardam exclusão mantêm sua data.",
         "removed": {
           "audit_events_one": "{count} evento de auditoria seria removido.",
           "audit_events_other": "{count} eventos de auditoria seriam removidos.",
@@ -3672,6 +3738,19 @@
         "off": "Ninguém"
       },
       "model": {
+        "name": {
+          "parakeet-v3": "Parakeet v3",
+          "whistle": "Whistle",
+          "supertonic": "Supertonic"
+        },
+        "description": {
+          "parakeet-v3": "{name} · 25 idiomas europeus, incluindo português",
+          "whistle": "{name} · 7 idiomas, sem português",
+          "supertonic": "{name} · 31 idiomas"
+        },
+        "retryButton": "Tentar baixar novamente",
+        "retryChanged": "O modelo selecionado ou o estado do download mudou. Feche e abra o editor para conferir.",
+        "failedNote": "O download de {name} falhou. Tente novamente.",
         "off": "Desligado",
         "optionSized": "{name} ({size}, {state})",
         "option": "{name} ({state})",
@@ -3689,23 +3768,24 @@
         "offNote": "Desligado faz o servidor parar de usar um modelo. Não remove nenhum arquivo e deixa em paz um download em andamento.",
         "unavailableReason": "Este servidor não consegue executar {name}."
       },
-      "egressHint": "public permite só endereços públicos da internet; any, ou uma lista com endereços privados, de link local ou de metadados, deixa as contas alcançarem a rede privada do host e pede que você digite uma frase. Restringir pede só a senha.",
+      "egressHint": "public permite apenas endereços públicos da internet. Outras opções podem permitir acesso a serviços privados, a este servidor ou a credenciais da nuvem. Ampliar o acesso exige uma frase de confirmação.",
       "gallery": {
         "hint": "Ao salvar, o servidor busca o catálogo neste endereço e confere a assinatura com a chave antes. Se não passar, nada é salvo.",
         "checking": "O servidor está buscando o catálogo e conferindo a assinatura. Pode levar alguns segundos.",
         "off": "Desligar a galeria"
       },
       "proxies": {
-        "title": "O endereço que o servidor leria para você",
+        "intro": "Liste apenas o proxy diante deste servidor, como Caddy ou nginx. Uma lista incorreta pode fazer os limites de entrada tratarem todos os visitantes como uma pessoa ou permitir que alguém falsifique seu endereço.",
+        "title": "O que o servidor veria para você",
         "address": "Com esta lista",
         "current": "Agora",
-        "peer": "Esta conexão vem de",
+        "peer": "Sua conexão chega de",
         "forwarded": {
-          "ignored": "Esta conexão não vem de um proxy da lista, então o cabeçalho encaminhado é ignorado e vale o endereço da própria conexão.",
-          "read": "Esta conexão vem de um proxy da lista, e o endereço foi lido do cabeçalho encaminhado.",
-          "unusable": "Esta conexão vem de um proxy da lista, mas o cabeçalho encaminhado não traz um endereço utilizável: todo visitante pareceria o proxy e os limites de login deixariam de funcionar. Não dá para salvar."
+          "ignored": "Sua conexão não chegou por um proxy da lista, então o servidor usa o endereço direto dela.",
+          "read": "Sua conexão chegou por um proxy da lista, então o servidor usa o endereço de visitante informado por ele.",
+          "unusable": "O proxy da lista não informou um endereço de visitante utilizável. Todos pareceriam o proxy e os limites de entrada deixariam de funcionar. Não é possível salvar esta lista."
         },
-        "check": "Conferir o endereço",
+        "check": "Prévia",
         "confirmDefault": "Usar o padrão depois desta conferência",
         "phraseHint": "Estes endereços são novos na lista, e o servidor acredita no que eles dizem sobre o endereço de um visitante. Digite exatamente: {phrase}"
       },
@@ -4434,7 +4514,6 @@
       "done": "Concluir"
     },
     "none": "Nenhuma conversa ainda.",
-    "noneHelp": "Comece uma em Nova, ou peça ao agente para criar um app.",
     "pick": "Escolha uma conversa ou comece uma nova.",
     "untitled": "Conversa de {date}",
     "conversation": "Conversa",
@@ -4608,14 +4687,14 @@
       "label": "Reconectar {name}",
       "text": "{account} precisa que você entre de novo — esta conversa continua assim que você entrar.",
       "button": "Reconectar",
-      "settings": "Abrir Configurações → Contas de CLI"
+      "settings": "Abrir Configurações → Agentes de programação"
     },
     "model": {
       "label": "Modelo",
       "unavailable": "{model} ({provider}, indisponível)",
       "cliOption": "{provider}: {model}",
-      "signInAgain": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Contas de CLI</link>.",
-      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Contas de CLI</link>.",
+      "signInAgain": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Agentes de programação</link>.",
+      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Agentes de programação</link>.",
       "search": "Buscar modelos",
       "searchPlaceholder": "Buscar modelos",
       "context": "{size} de contexto",
@@ -4641,6 +4720,10 @@
     },
     "attach": {
       "label": "Anexar arquivos",
+      "fromDevice": "Enviar do dispositivo",
+      "fromFiles": "Anexar de Meus arquivos",
+      "searchFiles": "Buscar um arquivo pelo nome",
+      "noFiles": "Nenhum arquivo disponível para anexar",
       "ownerOnly": "Só o dono da conversa pode anexar arquivos.",
       "shared": "Não é possível anexar arquivos a uma conversa que outras pessoas podem ler.",
       "unavailable": "Não foi possível acessar o seu espaço privado, então não dá para anexar arquivos. Recarregue e tente de novo.",
@@ -4653,9 +4736,9 @@
       "retry": "Tentar de novo",
       "remove": "Remover {name}",
       "sentLabel": "Arquivos anexados",
-      "info": "Os arquivos enviados ficam em Meus arquivos / attachments, contam na cota e permanecem se a conversa for excluída. Ao anexá-los à mensagem, a conversa não poderá ser compartilhada.",
+      "info": "Os arquivos enviados aqui ficam em Meus arquivos, em Arquivos enviados em conversas. Eles contam na cota e permanecem se a conversa for excluída. Anexar qualquer arquivo impede o compartilhamento da conversa.",
       "capabilities": "Até 10 arquivos por mensagem. O agente pode ler textos, arquivos Office, PDFs e imagens compatíveis, sujeitos a limites de tamanho e do modelo. Outros arquivos podem ser listados, mas não abertos.",
-      "saved": "Salvo em Meus arquivos / attachments",
+      "saved": "Em Meus arquivos",
       "details": "O que o agente pode ler"
     },
     "composer": {
@@ -4749,7 +4832,7 @@
       "label": "O agente precisa de você no navegador",
       "login": "O agente precisa que você entre na conta",
       "captcha": "O agente precisa que você resolva um captcha",
-      "two_factor": "O agente precisa de um código de verificação em duas etapas",
+      "two_factor": "O agente precisa de um código de dois fatores",
       "other": "O agente precisa da sua ajuda no navegador",
       "done": "Pronto",
       "notNow": "Agora não",
@@ -4771,7 +4854,7 @@
       "label": "O navegador do agente roda em",
       "server": "Este servidor",
       "unknownComputer": "Um computador que não está mais disponível",
-      "askAgain": "Rodar o navegador em um computador muda o que o agente alcança, então digite sua senha de novo, e o código da segunda etapa se você usa um.",
+      "askAgain": "Rodar o navegador em um computador muda o que o agente alcança, então digite sua senha de novo, e o código de dois fatores se você usa um.",
       "confirm": "Usar este computador",
       "cancel": "Cancelar",
       "running": "Rodando em {name}",
@@ -4797,7 +4880,7 @@
       "computer": "{name}, sua conexão de casa",
       "unknownComputer": "Um computador que não está mais disponível",
       "hint": "O computador escolhido vê o host e a porta de cada site que o navegador abre, e uma porta que ele permita pode levar texto sem criptografia. Ele recusa endereços da rede local dele, a menos que você os permita nesse computador. O navegador é configurado para usá-lo; ele reinicia quando você muda isto.",
-      "askAgain": "Enviar o navegador por um computador muda de onde vem o tráfego dele, então digite sua senha de novo, e o código da segunda etapa se você usa um.",
+      "askAgain": "Enviar o navegador por um computador muda de onde vem o tráfego dele, então digite sua senha de novo, e o código de dois fatores se você usa um.",
       "confirm": "Usar este computador",
       "cancel": "Cancelar",
       "routed": "O navegador está configurado para se conectar por {name}, então os sites devem ver esse endereço de casa em vez do deste servidor.",
@@ -4959,9 +5042,9 @@
       "attention": "{count} precisam de atenção"
     },
     "writer": {
-      "elsewhere": "As alterações estão sendo feitas em outra aba. Os registros e a fila aparecem aqui e são alterados lá.",
-      "waiting": "Esperando a outra aba largar…",
-      "takeOver": "Fazer alterações aqui"
+      "elsewhere": "Outra aba ou janela cuida das alterações em registros existentes e da lista neste dispositivo. Você ainda pode adicionar registros aqui, e qualquer aba pode enviá-los. Use a outra aba ou passe o controle para esta.",
+      "waiting": "Passando o controle para esta aba…",
+      "takeOver": "Usar esta aba"
     },
     "title": "Uso offline",
     "download": "Baixar para uso offline",
@@ -4972,9 +5055,9 @@
     "remove": "Remover o download",
     "removeNamed": "Remover o download de {name}",
     "notDownloaded": "Ainda não baixado. Baixe este app para abri-lo e adicionar registros sem conexão.",
-    "ready": "Pronto para uso offline",
-    "readyDetail": "Versão {release}, baixada {when}. {records} de {total} registros estão neste dispositivo.",
-    "newerRelease": "Uma versão mais nova (número {live}) está no ar. Baixe de novo para usá-la offline.",
+    "ready": "Disponível offline",
+    "readyDetail": "Versão {release}, baixada em {when}. {records} de {total} registros estão neste dispositivo.",
+    "newerRelease": "Uma versão mais recente (número {live}) está no ar. Baixe novamente para usá-la offline.",
     "truncated": "Só os {records} registros mais recentes de {total} foram baixados.",
     "ownOnly": "Só os registros que você adicionou foram baixados.",
     "cantInsert": "Você pode ver esta cópia offline, mas não adicionar registros.",
@@ -5107,7 +5190,7 @@
     "pendingChanges_other": "{count} alterações em registros baixados aguardam sincronização. A tela as mostra como você as deixou.",
     "resolve": {
       "title": "Revisar {name}",
-      "close": "Fechar",
+      "close": "Decidir depois",
       "empty": "(vazio)",
       "yes": "sim",
       "no": "não",
@@ -5119,24 +5202,24 @@
       "photosKept": "As fotos ficam como estão.",
       "save": "Salvar e tentar de novo",
       "cancel": "Cancelar",
-      "edit": "Editar e tentar de novo",
-      "reapply": "Aplicar minha alteração por cima",
+      "edit": "Editar antes de tentar novamente",
+      "reapply": "Tentar novamente com minhas alterações",
       "deleteAnyway": "Excluir mesmo assim",
-      "keepServer": "Manter a versão do servidor",
+      "keepServer": "Manter a versão salva e descartar minha alteração",
       "column": {
         "field": "Campo",
-        "original": "Quando você começou",
+        "original": "Antes da sua alteração",
         "mine": "Sua alteração",
         "deleted": "Sua exclusão",
-        "server": "No servidor agora"
+        "server": "Salvo agora"
       },
       "conflict": {
-        "title": "Este registro mudou no servidor",
-        "titleDelete": "Você excluiu um registro que mudou desde então",
-        "intro": "Sua alteração não foi enviada, então nada foi sobrescrito. Compare-a com o registro como o servidor o tem agora e escolha.",
-        "unreadable": "O servidor tem uma versão mais nova deste registro, mas você não pode mais lê-lo, então sua alteração não pode ser aplicada. Você pode descartá-la.",
-        "checking": "Verificando o que o servidor tem agora…",
-        "nowDeleted": "Este registro foi excluído no servidor nesse meio tempo. Sua alteração não pode ser aplicada sobre ele."
+        "title": "Este registro foi alterado",
+        "titleDelete": "Este registro mudou depois que você escolheu excluí-lo",
+        "intro": "Sua alteração não foi aplicada. Compare com o registro salvo e escolha o que fazer. Uma nova tentativa enviará sua alteração considerando a versão mostrada aqui.",
+        "unreadable": "Existe uma versão mais recente, mas você não pode mais lê-la. Sua alteração não pode ser aplicada; você pode descartá-la.",
+        "checking": "Consultando o registro salvo…",
+        "nowDeleted": "Este registro foi excluído desde então. Sua alteração não pode ser aplicada a ele."
       },
       "deleted": {
         "title": "Este registro foi excluído no servidor",
@@ -5160,7 +5243,9 @@
         "title": "O servidor não aceitou esta exclusão",
         "body": "O motivo aparece no item. Você pode tentar de novo pela lista ou descartá-lo."
       },
-      "photos_many": "{count} de fotos"
+      "photos_many": "{count} de fotos",
+      "keepServerDelete": "Cancelar minha exclusão",
+      "dropChange": "Descartar minha alteração"
     },
     "pendingChanges_many": "{count} de alterações em registros baixados aguardam sincronização. A tela as mostra como você as deixou."
   },

@@ -100,7 +100,7 @@ const queued = (): Omit<OutboxItem, 'seq' | 'version'> => ({
 
 function logOut() {
   fireEvent.click(screen.getByRole('button', { name: /^Account: / }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }))
 }
 
 async function signedInAs() {
@@ -368,7 +368,7 @@ test('signing out from an invite page asks about unsent records and deletes the 
   window.localStorage.setItem('taskto:offline-users', '[7]')
   const calls = fakeFetch({ ...signedIn, 'POST /api/logout': { status: 204 } })
   render(<App />)
-  fireEvent.click(await screen.findByRole('button', { name: /^Log out, to use another account/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Sign out, to use another account/ }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toMatch(/1 record on this device hasn’t reached the server/)
   expect(calls.some((c) => c.path === '/api/logout')).toBe(false)
@@ -388,7 +388,7 @@ test('signing out from an invite page with nothing unsent leaves nothing of the 
   rememberUser({ id: 7, name: 'Pat' })
   fakeFetch({ ...signedIn, 'POST /api/logout': { status: 204 } })
   render(<App />)
-  fireEvent.click(await screen.findByRole('button', { name: /^Log out, to use another account/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Sign out, to use another account/ }))
   await waitFor(async () => expect((await indexedDB.databases()).map((d) => d.name)).not.toContain('taskto-offline-7'))
   expect(lastUser()).toBeNull()
 })
@@ -551,7 +551,7 @@ test('another account signing in while this tab checks for unsent records before
   expect(sessionUser()).toBeNull()
 })
 
-test('Log out, asked about unsent records, Cancel: nothing ended, and a language pick on its way finishes as it would', async () => {
+test('Sign out, asked about unsent records, Cancel: nothing ended, and a language pick on its way finishes as it would', async () => {
   let saved: (() => void) | null = null
   const calls = fakeFetch({
     ...signedIn,

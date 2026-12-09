@@ -103,11 +103,16 @@ test('the panel says what the app asks of an outside service in words, and where
   expect(section.textContent).toContain('sets “status” to “paid”')
   expect(section.textContent).toContain('When the action “send” (it changes a record) runs')
   expect(section.textContent).toContain('The description it sends names “customer”, “number”, and the record’s number.')
-  expect(section.textContent).toContain('“total”: number, required, at least 1, at most 100,000.')
-  expect(section.textContent).toContain('“status”: choice, required, one of “draft”, “paid”, and “sent”.')
-  expect(section.textContent).toContain('“pay_url”: text, may be left empty, up to 2,048 characters.')
-  expect(section.textContent).toContain(
-    '“receipt”: photos, required when status is “paid”, up to 2 files, each up to 5 MB.',
+  const summary = within(section).getByText('Show contract details', { selector: 'summary' })
+  const details = summary.closest('details') as HTMLDetailsElement
+  expect(details.open).toBe(false)
+  fireEvent.click(summary)
+  expect(details.open).toBe(true)
+  expect(details.textContent).toContain('“total”: number, required, at least 1, at most 100,000.')
+  expect(details.textContent).toContain('“status”: choice, required, one of “draft”, “paid”, and “sent”.')
+  expect(details.textContent).toContain('“pay_url”: text, may be left empty, up to 2,048 characters.')
+  expect(details.textContent).toContain(
+    '“receipt”: photos, required when status is “paid”, up to 2 files, each up to 5,000,000 bytes.',
   )
   expect(
     screen.getByText(
@@ -430,7 +435,7 @@ test('approvals that stand after a contract change are said even when the panel 
   const view = render(element(appOf()))
   const first = await openApproveAndPublish()
   fireEvent.click(first.confirm)
-  expect(await screen.findByText(/Published as release 1|release 1/)).toBeTruthy()
+  expect(await screen.findByText(/Published as version 1|release 1/)).toBeTruthy()
   phase = 'second'
   view.rerender(element(appOf({ version: 3 })))
   const second = await openApproveAndPublish()

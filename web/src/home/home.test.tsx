@@ -125,7 +125,17 @@ test('a person pins an app and places a widget, and both show: the widget on Hom
     within(nav)
       .getAllByRole('link')
       .map((a) => a.textContent),
-  ).toEqual(['Home', 'Conversations', 'Boards', 'Apps', 'Library', 'Notifications', 'Settings', 'Workspace admin'])
+  ).toEqual([
+    'Home',
+    'Conversations',
+    'Boards',
+    'Apps',
+    'Knowledge base',
+    'My files',
+    'Notifications',
+    'Settings',
+    'Workspace admin',
+  ])
   expect(within(nav).queryByText('Pinned apps')).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
@@ -280,7 +290,7 @@ test('those who may publish an app set its widgets and pin as defaults of its sp
 test('a failing request for Home leaves the menu and the page standing, with the error', async () => {
   fakeFetch({ 'GET /api/workspaces/1/home': { status: 500, body: { error: 'boom' } } })
   render(<Shell me={me} onLogout={() => {}} />)
-  expect((await screen.findByRole('alert')).textContent).toBe('boom')
+  expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened (error 500)')
   expect(
     within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: 'Settings' }),
   ).toBeTruthy()

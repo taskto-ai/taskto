@@ -114,7 +114,14 @@ test('a model still downloading says so, and the recording can be sent again', a
   routes(() =>
     ready
       ? { body: { text: 'second try', engine: 'local' } }
-      : { status: 503, body: { error: 'the local speech model is downloading (40%)' } },
+      : {
+          status: 503,
+          body: {
+            error: 'the local speech model is downloading (40%)',
+            code: 'dictation_local_downloading',
+            params: { percent: 40 },
+          },
+        },
   )
   render(<Page />)
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement

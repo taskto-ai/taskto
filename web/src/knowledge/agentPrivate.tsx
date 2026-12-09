@@ -16,6 +16,7 @@ export type AgentPrivate = {
   state: (path: string) => PrivateState
   toggle: (path: string, folder: boolean) => Promise<void>
   error: string | null
+  loading?: boolean
   reload: () => void
 }
 
@@ -58,6 +59,7 @@ export function useAgentPrivate(base: string | null, listing: unknown): AgentPri
     state,
     toggle,
     error: shown ?? marks.error,
+    loading: marks.loading,
     reload,
   }
 }
@@ -90,11 +92,11 @@ export function PrivateMenuItem({ marks, path, folder }: { marks: AgentPrivate; 
   )
 }
 
-export function PrivateNotes({ marks, note }: { marks: AgentPrivate; note?: string }) {
+export function PrivateNotes({ marks, personal }: { marks: AgentPrivate; personal?: boolean }) {
   const t = useT()
   return (
     <>
-      <p className="private-note">{note ?? t('knowledge.private.note')}</p>
+      <p className="private-note">{t(personal ? 'files.mine.access' : 'knowledge.private.note')}</p>
       {marks.error && (
         <Notice
           tone="danger"

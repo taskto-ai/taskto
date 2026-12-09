@@ -198,7 +198,7 @@ export const SETTINGS_HEADINGS = {
   'settings/data': 'Your data',
   'settings/notifications': 'Notifications',
   'settings/providers': 'Model providers',
-  'settings/cli-accounts': 'CLI accounts',
+  'settings/cli-accounts': 'Coding agents',
   'settings/connections': 'Connections',
   'settings/skills': 'Skills',
   'settings/search': 'Search',
@@ -211,7 +211,7 @@ export const SETTINGS_HEADINGS = {
   'admin/audit': 'Audit log',
   'admin/export': 'Export the workspace',
   'admin/providers': 'Model providers',
-  'admin/cli-accounts': 'CLI accounts',
+  'admin/cli-accounts': 'Coding agents',
   'admin/skills': 'Skills',
   'admin/search': 'Search',
   'admin/dictation': 'Dictation',
@@ -240,7 +240,7 @@ export const SCREENS = [
     name: 'login',
     phase: 'signed-out',
     show: (s) => s.go('/'),
-    ready: (s) => [heading(s, 'Log in'), s.page.getByRole('button', { name: 'Log in', exact: true })],
+    ready: (s) => [heading(s, 'Sign in'), s.page.getByRole('button', { name: 'Sign in', exact: true })],
   },
   {
     name: 'empty-home',
@@ -455,7 +455,7 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: 'Records and history' }).click()
+      await s.page.getByRole('button', { name: 'Records and changes' }).click()
       await text(s, 'Riverside depot', true).first().waitFor()
     },
     ready: (s) => [text(s, 'Riverside depot', true).first(), text(s, /matching records/)],
@@ -475,13 +475,13 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: 'Records and history' }).click()
+      await s.page.getByRole('button', { name: 'Records and changes' }).click()
       await s.page
         .getByRole('button', { name: /^Open record \d+$/ })
         .first()
         .click()
     },
-    ready: (s) => [heading(s, /^Record \d+$/), text(s, /^History$/)],
+    ready: (s) => [heading(s, /^Record \d+$/), text(s, /^Record changes$/)],
   },
   {
     name: 'app-capture',
@@ -594,9 +594,63 @@ export const SCREENS = [
   ...SETTINGS_TABS.map((tab) => ({
     name: tab.replace('/', '-'),
     phase: 'seeded',
-    show: (s) => s.go(s.path(...tab.split('/'))),
+    show: async (s) => {
+      await s.page.unroute('**/server-settings')
+      await s.go(s.path(...tab.split('/')))
+    },
     ready: (s) => [heading(s, SETTINGS_HEADINGS[tab])],
   })),
+  {
+    name: 'server-public-address-confirm',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('server', 'email'))
+      await s.page.getByRole('button', { name: 'Edit Public address' }).click()
+      await s.page.getByLabel('Public address', { exact: true }).fill('https://workspace.example.com')
+      await s.page
+        .locator('.server-setting', { hasText: 'public_url' })
+        .getByRole('button', { name: 'Save', exact: true })
+        .click()
+    },
+    ready: (s) => [s.page.getByRole('alertdialog', { name: 'Change the public address?' })],
+  },
+  {
+    name: 'server-retention-confirm',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('server', 'limits'))
+      await s.page.getByRole('button', { name: 'Edit Audit log retention' }).click()
+      await s.page.getByLabel('Audit log retention', { exact: true }).fill('30')
+      await s.page
+        .locator('.server-setting', { hasText: 'audit_retention' })
+        .getByRole('button', { name: 'Save', exact: true })
+        .click()
+    },
+    ready: (s) => [s.page.getByRole('alertdialog', { name: 'Keep records for a shorter time?' })],
+  },
+  {
+    name: 'server-model-chooser',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.page.route('**/server-settings', async (route) => {
+        if (route.request().method() !== 'GET') return route.continue()
+        const response = await route.fetch()
+        const body = await response.json()
+        const setting = body.settings.find((item) => item.name === 'dictation_local')
+        setting.source = 'screen'
+        setting.models = setting.models.map((item) =>
+          item.model === setting.value ? { ...item, state: 'failed' } : item,
+        )
+        await route.fulfill({ response, json: body })
+      })
+      await s.go(s.path('server', 'host'))
+      await s.page.getByRole('button', { name: 'Edit Local dictation model' }).click()
+      await s.page.locator('.server-setting', { hasText: 'dictation_cache' }).evaluate((row) => {
+        row.style.visibility = 'hidden'
+      })
+    },
+    ready: (s) => [s.page.getByLabel('Local dictation model', { exact: true })],
+  },
   {
     name: 'account-menu',
     phase: 'seeded',
@@ -606,7 +660,7 @@ export const SCREENS = [
       if (await drawer.isVisible()) await drawer.click()
       await s.page.getByRole('button', { name: `Account: ${owner.name}` }).click()
     },
-    ready: (s) => [heading(s, 'Home'), s.page.getByRole('menuitem', { name: 'Log out' })],
+    ready: (s) => [heading(s, 'Home'), s.page.getByRole('menuitem', { name: 'Sign out' })],
   },
   {
     name: 'drawer',

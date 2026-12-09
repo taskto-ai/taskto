@@ -17,6 +17,7 @@ export function FolderMove({
   base,
   path,
   docs,
+  destinationRoot = '',
   mode,
   onMoved,
   onReload,
@@ -25,6 +26,7 @@ export function FolderMove({
   base: string
   path: string
   docs: Doc[]
+  destinationRoot?: string
   mode: 'rename' | 'move'
   onMoved: (to: string) => void
   onReload: () => void
@@ -43,7 +45,9 @@ export function FolderMove({
   const knownPins = pins.data?.docs.filter((d) => inside(d.path)) ?? []
   const knownLinks = publications.data?.publications.filter((p) => p.kind === 'document' && inside(p.subject)) ?? []
   const target = [mode === 'rename' ? parent : folder, name.trim()].filter(Boolean).join('/')
-  const folders = destinationFolders(buildTree(docs)).filter((p) => p !== path && !inside(p))
+  const folders = destinationFolders(buildTree(docs)).filter(
+    (p) => p !== path && !inside(p) && (!destinationRoot || p.startsWith(`${destinationRoot}/`)),
+  )
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
@@ -87,7 +91,7 @@ export function FolderMove({
         {mode === 'move' && (
           <Field label={t('knowledge.copy.folder')}>
             <Select value={folder} onChange={(e) => setFolder(e.target.value)}>
-              <option value="">{t('knowledge.copy.root')}</option>
+              <option value={destinationRoot}>{t('knowledge.copy.root')}</option>
               {folders.map((p) => (
                 <option key={p} value={p}>
                   {p}

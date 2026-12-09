@@ -396,13 +396,14 @@ test('a private app is published in one step, and the panel says who can use it 
   expect(within(section).getByText('Delete records (a deleted record can be restored).')).toBeTruthy()
   expect(within(section).queryByText('Change records.')).toBeNull()
 
+  fireEvent.change(within(section).getByLabelText('What changed? (optional)'), { target: { value: 'First version' } })
   fireEvent.click(within(section).getByRole('button', { name: 'Publish' }))
-  await within(section).findByText('Published as release 1. It is live in your private space.')
+  await within(section).findByText('Published as version 1. It is live in My files.')
   const post = calls.find((c) => c.path === `${apps}/publish`)
-  expect(post?.body).toEqual({ version: 1, acknowledge: [] })
-  await within(panel('preview')).findByText('Live · release 1')
+  expect(post?.body).toEqual({ version: 1, acknowledge: [], note: 'First version' })
+  await within(panel('preview')).findByText('Live · version 1')
   expect(within(panel('preview')).queryByText('Preview · sample data')).toBeNull()
-  expect(within(panel('preview')).queryByRole('button', { name: 'Back to the live release' })).toBeNull()
+  expect(within(panel('preview')).queryByRole('button', { name: 'Back to the live version' })).toBeNull()
   expect(within(panel('preview')).queryByRole('button', { name: 'Preview the draft' })).toBeNull()
   expect(within(panel('preview')).getByText(/no unpublished changes/)).toBeTruthy()
   expect(within(section).queryByRole('button', { name: /ublish/ })).toBeNull()
@@ -480,7 +481,7 @@ test('a publish that changes the data’s schema asks for the acknowledgement fi
   expect(go.disabled).toBe(true)
   fireEvent.click(within(notice).getByRole('checkbox', { name: 'I understand these changes' }))
   fireEvent.click(go)
-  await within(section).findByText(/Published as release 2/)
+  await within(section).findByText(/Published as version 2/)
   expect(calls.filter((c) => c.path === `${apps}/publish`).map((c) => c.body)).toEqual([
     { version: 5, acknowledge: [] },
     { version: 5, acknowledge: changes },
@@ -529,7 +530,7 @@ test('someone who can’t change the app is told so instead of being shown its d
   expect(previews(calls)).toHaveLength(0)
 })
 
-test('Edit with AI asks the agent to change the draft of that app, and the live release keeps working', async () => {
+test('Edit with AI asks the agent to change the draft of that app, and the live version keeps working', async () => {
   narrowScreen(true)
   window.history.replaceState(null, '', '/w/1/apps/edit-2-1')
   const calls = fakeFetch({
@@ -756,7 +757,7 @@ test('a draft the agent saves for a published app leaves the live form as it is,
   })
   await openBuilder()
   const stage = panel('preview')
-  await within(stage).findByText('Live · release 1')
+  await within(stage).findByText('Live · version 1')
   const field = (await within(stage).findByLabelText('Description')) as HTMLInputElement
   fireEvent.change(field, { target: { value: 'Half-typed lunch' } })
 
@@ -768,7 +769,7 @@ test('a draft the agent saves for a published app leaves the live form as it is,
 
   fireEvent.click(within(stage).getByRole('button', { name: 'Preview the draft' }))
   await within(stage).findByText('Preview · sample data')
-  fireEvent.click(within(stage).getByRole('button', { name: 'Back to the live release' }))
+  fireEvent.click(within(stage).getByRole('button', { name: 'Back to the live version' }))
   const back = within(stage).getByLabelText('Description') as HTMLInputElement
   expect(back.value).toBe('Half-typed lunch')
   expect(calls.length).toBeGreaterThan(0)
@@ -794,7 +795,7 @@ test('the builder’s bar says where the draft stands: never published, unpublis
   streams = fakeStreams()
   builderRoutes({ [`GET ${apps}`]: () => ({ body: shown }), [`GET ${apps}/surface?release=3`]: { body: surface } })
   await openBuilder()
-  await within(bar()).findByText('Live · release 3')
+  await within(bar()).findByText('Live · version 3')
 })
 
 test('a publish refused after the acknowledgement keeps the schema dialog, with why; cancelling it gives the focus back', async () => {
@@ -842,7 +843,7 @@ test('a publish refused after the acknowledgement keeps the schema dialog, with 
   dialog = await screen.findByRole('dialog', { name })
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'I understand these changes' }))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Publish with these changes' }))
-  await within(section).findByText(/Published as release 2/)
+  await within(section).findByText(/Published as version 2/)
 })
 
 test('on a phone a shared space is chosen with the select, then the shared space', async () => {

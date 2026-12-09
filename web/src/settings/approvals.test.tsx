@@ -95,14 +95,21 @@ test('the contract is said in plain words before anyone decides', async () => {
     'When the action “send” (it changes a record) runs, it asks for a payment link for the amount in “total”, in EUR',
   )
   expect(text).toContain('The description it sends names “customer”, “number”, and the record’s number.')
-  expect(text).toContain('What each of these fields may hold.')
-  expect(text).toContain('“total”: number, required, at least 1, at most 100,000.')
   expect(text).toContain('and writes the link to “pay_url” and its number to “payment_id”')
   expect(text).toContain('When a payment succeeds, only if status is “sent”:')
   expect(text).toContain('sets “paid_at” to the time the payment happened')
   expect(text).toContain('sets “status” to “paid”')
   expect(text).toContain('When a payment link expires:')
-  expect(text).toContain('Nothing else: no other field, no web address, no key.')
+  const summary = within(dialog).getByText('Show contract details', { selector: 'summary' })
+  const details = summary.closest('details') as HTMLDetailsElement
+  expect(details.open).toBe(false)
+  fireEvent.click(summary)
+  expect(details.open).toBe(true)
+  expect(details.textContent).toContain('What each of these fields may hold.')
+  expect(details.textContent).toContain('“total”: number, required, at least 1, at most 100,000.')
+  expect(details.textContent).toContain(
+    'It cannot do anything beyond what is listed. An admin connects the account and sets its limits.',
+  )
 })
 
 test('approving names the integration, and its space is allowed with it when it isn’t yet', async () => {
@@ -207,7 +214,7 @@ test('revoking asks first, and says what stops when the contract is the live one
   fireEvent.click(await screen.findByRole('button', { name: 'Review the request of Invoices' }).then((b) => b))
   const dialog = await screen.findByRole('dialog', { name: 'Request of Invoices' })
   expect(within(dialog).getByText('Connected to Shop.')).toBeTruthy()
-  expect(within(dialog).getByText('This is what the live release asks.')).toBeTruthy()
+  expect(within(dialog).getByText('This is what the live version asks.')).toBeTruthy()
   expect(within(dialog).getByText(/Decided by Owner/)).toBeTruthy()
   expect(within(dialog).queryByRole('button', { name: 'Approve' })).toBeNull()
   expect(within(dialog).queryByRole('button', { name: 'Turn down' })).toBeNull()
