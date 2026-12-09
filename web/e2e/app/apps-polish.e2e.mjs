@@ -64,7 +64,7 @@ for (const width of [390, 320]) {
           ),
       )
       assert.deepEqual(outside, [])
-      for (const name of ['More actions', 'Voice message', 'Share']) {
+      for (const name of ['More actions', 'Talk to the agent', 'Share']) {
         const box = await page.getByRole('button', { name }).first().boundingBox()
         assert.ok(box.width >= 44 - 0.5, `${name} is ${box.width}px wide`)
       }
