@@ -4848,9 +4848,9 @@
   },
   "offline": {
     "writer": {
-      "elsewhere": "As alterações estão sendo feitas em outra aba. Os registros e a fila aparecem aqui e são alterados lá.",
-      "waiting": "Esperando a outra aba largar…",
-      "takeOver": "Fazer alterações aqui"
+      "elsewhere": "Outra aba ou janela cuida das alterações em registros existentes e da lista neste dispositivo. Você ainda pode adicionar registros aqui, e qualquer aba pode enviá-los. Use a outra aba ou passe o controle para esta.",
+      "waiting": "Passando o controle para esta aba…",
+      "takeOver": "Usar esta aba"
     },
     "title": "Uso offline",
     "download": "Baixar para uso offline",
@@ -4996,7 +4996,7 @@
     "pendingChanges_other": "{count} alterações em registros baixados aguardam sincronização. A tela as mostra como você as deixou.",
     "resolve": {
       "title": "Revisar {name}",
-      "close": "Fechar",
+      "close": "Decidir depois",
       "empty": "(vazio)",
       "yes": "sim",
       "no": "não",
@@ -5008,24 +5008,24 @@
       "photosKept": "As fotos ficam como estão.",
       "save": "Salvar e tentar de novo",
       "cancel": "Cancelar",
-      "edit": "Editar e tentar de novo",
-      "reapply": "Aplicar minha alteração por cima",
+      "edit": "Editar antes de tentar novamente",
+      "reapply": "Tentar novamente com minhas alterações",
       "deleteAnyway": "Excluir mesmo assim",
-      "keepServer": "Manter a versão do servidor",
+      "keepServer": "Manter a versão salva e descartar minha alteração",
       "column": {
         "field": "Campo",
-        "original": "Quando você começou",
+        "original": "Antes da sua alteração",
         "mine": "Sua alteração",
         "deleted": "Sua exclusão",
-        "server": "No servidor agora"
+        "server": "Salvo agora"
       },
       "conflict": {
-        "title": "Este registro mudou no servidor",
-        "titleDelete": "Você excluiu um registro que mudou desde então",
-        "intro": "Sua alteração não foi enviada, então nada foi sobrescrito. Compare-a com o registro como o servidor o tem agora e escolha.",
-        "unreadable": "O servidor tem uma versão mais nova deste registro, mas você não pode mais lê-lo, então sua alteração não pode ser aplicada. Você pode descartá-la.",
-        "checking": "Verificando o que o servidor tem agora…",
-        "nowDeleted": "Este registro foi excluído no servidor nesse meio tempo. Sua alteração não pode ser aplicada sobre ele."
+        "title": "Este registro foi alterado",
+        "titleDelete": "Este registro mudou depois que você escolheu excluí-lo",
+        "intro": "Sua alteração não foi aplicada. Compare com o registro salvo e escolha o que fazer. Uma nova tentativa enviará sua alteração considerando a versão mostrada aqui.",
+        "unreadable": "Existe uma versão mais recente, mas você não pode mais lê-la. Sua alteração não pode ser aplicada; você pode descartá-la.",
+        "checking": "Consultando o registro salvo…",
+        "nowDeleted": "Este registro foi excluído desde então. Sua alteração não pode ser aplicada a ele."
       },
       "deleted": {
         "title": "Este registro foi excluído no servidor",
@@ -5049,7 +5049,9 @@
         "title": "O servidor não aceitou esta exclusão",
         "body": "O motivo aparece no item. Você pode tentar de novo pela lista ou descartá-lo."
       },
-      "photos_many": "{count} de fotos"
+      "photos_many": "{count} de fotos",
+      "keepServerDelete": "Cancelar minha exclusão",
+      "dropChange": "Descartar minha alteração"
     },
     "pendingChanges_many": "{count} de alterações em registros baixados aguardam sincronização. A tela as mostra como você as deixou."
   },

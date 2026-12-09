@@ -99,7 +99,7 @@ export function OfflineShell({
           </Notice>
         )}
         {problem === 'unavailable' && <Notice tone="neutral">{t('offline.unavailable')}</Notice>}
-        {runtime && <WriterNotice runtime={runtime} />}
+        {runtime && download && <WriterNotice runtime={runtime} />}
         {runtime && !download && (
           <>
             {data.loaded && data.downloads.length === 0 && (

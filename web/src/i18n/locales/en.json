@@ -4806,9 +4806,9 @@
   },
   "offline": {
     "writer": {
-      "elsewhere": "Changes are being made in another tab. Records and the queue are shown here, and changed there.",
-      "waiting": "Waiting for the other tab to let go…",
-      "takeOver": "Make changes here"
+      "elsewhere": "Another tab or window manages changes to existing records and the list on this device. You can still add records here, and any tab can send them. Use the other tab or switch control to this one.",
+      "waiting": "Switching control to this tab…",
+      "takeOver": "Use this tab"
     },
     "title": "Offline use",
     "download": "Download for offline use",
@@ -4949,7 +4949,7 @@
     "pendingChanges_other": "{count} changes to records you downloaded are waiting to sync. The screen shows them as you left them.",
     "resolve": {
       "title": "Review {name}",
-      "close": "Close",
+      "close": "Decide later",
       "empty": "(empty)",
       "yes": "yes",
       "no": "no",
@@ -4961,24 +4961,24 @@
       "photosKept": "Photos stay as they are.",
       "save": "Save and try again",
       "cancel": "Cancel",
-      "edit": "Edit and try again",
-      "reapply": "Apply my change on top",
+      "edit": "Edit before retrying",
+      "reapply": "Retry with my changes",
       "deleteAnyway": "Delete it anyway",
-      "keepServer": "Keep the server’s version",
+      "keepServer": "Keep the saved version and drop my change",
       "column": {
         "field": "Field",
-        "original": "When you started",
+        "original": "Before your change",
         "mine": "Your change",
         "deleted": "Your deletion",
-        "server": "On the server now"
+        "server": "Saved now"
       },
       "conflict": {
-        "title": "This record changed on the server",
-        "titleDelete": "You deleted a record that has changed since",
-        "intro": "Your change was not sent, so nothing was overwritten. Compare it with the record as the server has it now, then choose.",
-        "unreadable": "The server has a newer version of this record, but you can no longer read it, so your change can’t be applied. You can discard it.",
-        "checking": "Checking what the server has now…",
-        "nowDeleted": "This record was deleted on the server meanwhile. Your change can’t be applied on top of it."
+        "title": "This record has changed",
+        "titleDelete": "This record changed after you chose to delete it",
+        "intro": "Your change was not applied. Compare it with the saved record, then choose what to do. Retrying sends your change against the version shown here.",
+        "unreadable": "A newer version exists, but you can no longer read it. Your change cannot be applied; you can discard it.",
+        "checking": "Checking the saved record…",
+        "nowDeleted": "This record has since been deleted. Your change cannot be applied to it."
       },
       "deleted": {
         "title": "This record was deleted on the server",
@@ -5001,7 +5001,9 @@
       "refusedDelete": {
         "title": "The server did not accept this deletion",
         "body": "The reason is shown on the item. You can try again from the list, or discard it."
-      }
+      },
+      "keepServerDelete": "Cancel my deletion",
+      "dropChange": "Drop my change"
     }
   },
   "notifications": {
