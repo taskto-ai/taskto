@@ -42,8 +42,8 @@ test('sessions list the device, the dates and which one is this device', async (
     'GET /api/me/sessions': {
       body: {
         sessions: [
-          session({ id: 'session-3', current: true }),
           session({ id: 'session-2', browser: 'Safari', os: 'iOS' }),
+          session({ id: 'session-3', current: true }),
           session({ id: 'session-1', browser: '', os: '' }),
         ],
       },
@@ -54,7 +54,7 @@ test('sessions list the device, the dates and which one is this device', async (
   const rows = within(list).getAllByRole('listitem')
   expect(rows).toHaveLength(3)
   expect(rows[0].textContent).toContain('Firefox on macOS')
-  expect(rows[0].textContent).toContain('This device')
+  expect(rows[0].textContent).toContain('This browser')
   expect(rows[0].textContent).toContain('Signed in')
   expect(rows[0].textContent).toContain('last used')
   expect(within(rows[0]).queryByRole('button')).toBeNull()

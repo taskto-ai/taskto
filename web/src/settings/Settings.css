@@ -117,6 +117,21 @@
     }
   }
 
+  .settings-token-setup {
+    display: grid;
+    gap: var(--space-3);
+    min-inline-size: 0;
+  }
+
+  .settings-token-setup > summary {
+    cursor: pointer;
+    font: var(--type-subsection);
+  }
+
+  .settings-token-setup[open] > summary {
+    margin-block-end: var(--space-3);
+  }
+
   .settings-section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

@@ -23,6 +23,7 @@ export function SessionsTab() {
   const revoke = async (s: Session, device: string) => {
     const yes = await confirm({
       title: t('settings.sessions.revokeQuestion', { name: device }),
+      body: t('settings.sessions.revokeBody', { name: device }),
       confirmLabel: t('settings.sessions.revokeConfirm'),
       tone: 'danger',
     })
@@ -31,6 +32,7 @@ export function SessionsTab() {
   const revokeOthers = async () => {
     const yes = await confirm({
       title: t('settings.sessions.revokeOthersQuestion'),
+      body: t('settings.sessions.revokeOthersBody'),
       confirmLabel: t('settings.sessions.revokeOthersConfirm'),
       tone: 'danger',
     })
@@ -55,39 +57,47 @@ export function SessionsTab() {
       {sessions.data && (
         <Panel>
           <Rows label={t('settings.sessions.yours')}>
-            {sessions.data.map((s) => {
-              const device = deviceName(t, s)
-              return (
-                <Row
-                  key={s.id}
-                  title={device}
-                  detail={`${t('settings.sessions.created', { date: f.dateTime(s.created_at) })} · ${t(
-                    'settings.sessions.lastSeen',
-                    { when: f.relative(s.last_seen_at) },
-                  )}`}
-                  status={
-                    s.current && (
-                      <Badge tone="success" dot>
-                        {t('settings.sessions.current')}
-                      </Badge>
-                    )
-                  }
-                  actions={
-                    !s.current && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={t('common.labelFor', { label: t('settings.sessions.revoke'), name: device })}
-                        disabled={action.busy}
-                        onClick={() => revoke(s, device)}
-                      >
-                        {t('settings.sessions.revoke')}
-                      </Button>
-                    )
-                  }
-                />
+            {[...sessions.data]
+              .sort(
+                (a, b) =>
+                  Number(b.current) - Number(a.current) || Date.parse(b.last_seen_at) - Date.parse(a.last_seen_at),
               )
-            })}
+              .map((s) => {
+                const device = deviceName(t, s)
+                return (
+                  <Row
+                    key={s.id}
+                    title={device}
+                    detail={`${t('settings.sessions.created', { date: f.dateTime(s.created_at) })} · ${t(
+                      'settings.sessions.lastSeen',
+                      { when: f.relative(s.last_seen_at) },
+                    )}`}
+                    status={
+                      s.current && (
+                        <Badge tone="success" dot>
+                          {t('settings.sessions.current')}
+                        </Badge>
+                      )
+                    }
+                    actions={
+                      !s.current && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={t('common.labelFor', {
+                            label: t('settings.sessions.revoke'),
+                            name: device,
+                          })}
+                          disabled={action.busy}
+                          onClick={() => revoke(s, device)}
+                        >
+                          {t('settings.sessions.revoke')}
+                        </Button>
+                      )
+                    }
+                  />
+                )
+              })}
           </Rows>
         </Panel>
       )}
@@ -99,5 +109,5 @@ export function SessionsTab() {
 
 function deviceName(t: T, s: Session): string {
   if (s.browser && s.os) return t('settings.sessions.device', { browser: s.browser, os: s.os })
-  return s.browser || s.os || t('settings.sessions.unknown')
+  return s.browser || s.os || t(s.current ? 'settings.sessions.thisBrowser' : 'settings.sessions.unknown')
 }
