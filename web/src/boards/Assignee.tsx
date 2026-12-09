@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { Card } from '../api'
 import { useT } from '../i18n'
 import { AgentDot } from '../ui/AgentDot'
@@ -19,6 +20,7 @@ export function Assignee({
   busy: boolean
   onSet: (assignee: Card['assignee']) => void
 }) {
+  const hintId = useId()
   const a = card.assignee
   const t = useT()
   const shown = a ? <Who assignee={a} /> : <span className="ui-board-muted">{t('boards.nobody')}</span>
@@ -41,12 +43,15 @@ export function Assignee({
         <MenuItem icon={mark('')} onSelect={() => choose('', null)}>
           {t('boards.nobody')}
         </MenuItem>
-        <MenuItem icon={mark('agent')} onSelect={() => choose('agent', { kind: 'agent' })}>
+        <MenuItem icon={mark('agent')} describedBy={hintId} onSelect={() => choose('agent', { kind: 'agent' })}>
           <span className="ui-board-value">
             <AgentDot />
             {t('boards.agent')}
           </span>
         </MenuItem>
+        <div id={hintId} className="ui-board-assignee-hint">
+          {t('boards.agentHint')}
+        </div>
         {[...others, ...listed].map((p) => (
           <MenuItem
             key={p.id}
