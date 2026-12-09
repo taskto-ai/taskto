@@ -2566,7 +2566,7 @@
         "offline": "{name} is offline",
         "offlineHelp": "Turn it on and let it connect to sign in, check or run conversations here.",
         "refresh": "Check again",
-      "notInstalled": "This CLI isn't installed on {name}.",
+        "notInstalled": "This CLI isn't installed on {name}.",
         "moveQuestion": "Run {name} on {place}?",
         "moveBody": "The sign-in is on the other machine, so you will need to sign in again there. Conversations start new sessions.",
         "moveConfirm": "Yes, move it",

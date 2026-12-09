@@ -2584,7 +2584,7 @@
         "offline": "{name} está offline",
         "offlineHelp": "Ligue-o e deixe-o conectar para entrar, verificar ou rodar conversas aqui.",
         "refresh": "Verificar de novo",
-      "notInstalled": "Esta CLI não está instalada em {name}.",
+        "notInstalled": "Esta CLI não está instalada em {name}.",
         "moveQuestion": "Rodar {name} em {place}?",
         "moveBody": "O login está na outra máquina, então você vai precisar entrar de novo lá. As conversas começam sessões novas.",
         "moveConfirm": "Sim, mover",
