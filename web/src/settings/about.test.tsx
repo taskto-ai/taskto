@@ -92,7 +92,7 @@ test('a server without scheduled backups says so, in the admin language', async 
 test("the About page shows no backups, even to an operator, and doesn't ask for them", async () => {
   const calls = fakeFetch({})
   render(<SettingsPage me={me} workspace={admin} tab="about" />)
-  await screen.findByText(/Nothing this workspace uses now asks for a credit/)
+  await screen.findByText(/No third-party models or runtimes are in use here/)
   expect(screen.queryByRole('heading', { name: 'Backups' })).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Updates' })).toBeNull()
   expect(asked(calls)).toEqual([])
