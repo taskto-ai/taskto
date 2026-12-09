@@ -300,7 +300,7 @@ test('in a note nothing is attached, sent or waited for, and the chips are back 
   choose(container, pdf())
   await screen.findByText('report.pdf')
 
-  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a note (the agent won't see it)" }))
   expect(screen.queryByText('report.pdf')).toBeNull()
   expect(screen.queryByRole('button', { name: /^Attach files/ })).toBeNull()
   fireEvent.change(box(), { target: { value: 'a note' } })
@@ -309,7 +309,7 @@ test('in a note nothing is attached, sent or waited for, and the chips are back 
   expect(posts(calls)[0].path).toBe(`${base}/notes`)
   expect(posts(calls)[0].body).not.toHaveProperty('attachments')
 
-  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a note (the agent won't see it)" }))
   expect(screen.getByText('report.pdf')).toBeTruthy()
 })
 
@@ -565,7 +565,7 @@ test('in a note a finished file does not make an empty note sendable, and pastin
   choose(container, pdf())
   await waitFor(() => expect(status()).toContain('ready'))
 
-  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a note (the agent won't see it)" }))
   expect((screen.getByRole('button', { name: 'Add note' }) as HTMLButtonElement).disabled).toBe(true)
   expect(fireEvent.paste(box(), { clipboardData: { files: [pdf('p.pdf')], types: ['Files'] } })).toBe(true)
   expect(puts(calls)).toHaveLength(1)

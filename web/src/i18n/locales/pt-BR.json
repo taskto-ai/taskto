@@ -4548,9 +4548,9 @@
       "found_other": "{count} modelos encontrados"
     },
     "note": {
-      "modeNote": "Adicionar nota privada (o agente não a verá)",
+      "modeNote": "Adicionar nota (o agente não vê)",
       "placeholder": "Adicione uma nota para o registro",
-      "hint": "Uma nota fica nesta conversa, mas o agente nunca a vê.",
+      "hint": "Quem pode ler esta conversa também pode ver as notas. O agente não recebe esse conteúdo.",
       "send": "Adicionar nota",
       "hidden": "Nota · o agente não vê isto"
     },

@@ -4508,9 +4508,9 @@
       "found_other": "{count} models found"
     },
     "note": {
-      "modeNote": "Add a private note (the agent won't see it)",
+      "modeNote": "Add a note (the agent won't see it)",
       "placeholder": "Add a note for the record",
-      "hint": "A note stays in this conversation but the agent never sees it.",
+      "hint": "Anyone who can read this conversation can see its notes. The agent doesn't see them.",
       "send": "Add note",
       "hidden": "Note · the agent doesn’t see this"
     },

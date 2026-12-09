@@ -369,7 +369,7 @@ test('the arrow keys move through every group and Tab chooses', async () => {
 test('a note takes no mention: no menu, no @ button, no combobox, no search', async () => {
   const { box, calls } = setUp({}, { people: [{ id: 2, name: 'Bo' }], agents: [agent] })
   expect(screen.getByRole('button', { name: 'Mention a person, agent, document or conversation' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: "Add a private note (the agent won't see it)" }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a note (the agent won't see it)" }))
   type(box, '@bo')
   await act(async () => {
     await new Promise((r) => setTimeout(r, 250))
