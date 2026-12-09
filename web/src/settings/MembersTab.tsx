@@ -89,6 +89,23 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
     if (ok && made) setReset({ member: m, link: resetLink(made.token), expires: made.expires_at })
   }
 
+  const askRole = async (m: Member, role: Role) => {
+    if (role === m.role) return
+    const yes = await confirm({
+      title: t(role === 'admin' ? 'settings.members.promoteQuestion' : 'settings.members.demoteQuestion', { name: m.name }),
+      body: t('settings.members.roleHelp'),
+      confirmLabel: t('settings.members.changeRoleConfirm'),
+    })
+    if (yes) setRole(m, role)
+  }
+  const askReset = async (m: Member) => {
+    const yes = await confirm({
+      title: t('settings.members.resetQuestion', { name: m.name }),
+      body: t('settings.members.resetQuestionHelp'),
+      confirmLabel: t('settings.members.resetLink'),
+    })
+    if (yes) makeReset(m)
+  }
   const askDisable = async (m: Member) => {
     const yes = await confirm({
       title: t('common.labelFor', { label: t('settings.members.disable'), name: m.name }),
@@ -119,6 +136,7 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
   const askRemove = async (m: Member) => {
     const yes = await confirm({
       title: t('settings.members.removeQuestion', { name: m.name }),
+      body: t('settings.members.removeHelp', { name: m.name }),
       confirmLabel: t('settings.members.removeConfirm'),
       tone: 'danger',
     })
@@ -135,6 +153,50 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
 
   return (
     <SettingsTab title={t('settings.members.title')} help={t('settings.help.members')}>
+      <Section title={t('settings.members.invites')} help={t('settings.members.invitesHelp')}>
+        <Panel>
+          <InviteForm workspace={workspace} base={base} onInvited={invites.reload} />
+          <Alert error={invites.error} />
+          {invites.data?.length === 0 && (
+            <p className="settings-muted settings-panel-note">{t('settings.members.noInvites')}</p>
+          )}
+          {invites.data && invites.data.length > 0 && (
+            <Rows label={t('settings.members.pendingInvites')}>
+              {invites.data.map((i) => (
+                <Row
+                  key={i.id}
+                  leading={<Avatar name={i.email} size="sm" decorative />}
+                  title={i.email}
+                  detail={t('settings.members.inviteDetails', {
+                    role: t(i.role === 'admin' ? 'settings.members.roles.admin' : 'settings.members.roles.member'),
+                    date: day(i.expires_at),
+                  })}
+                  status={
+                    <Badge tone="warning" dot>
+                      {t('settings.members.pending')}
+                    </Badge>
+                  }
+                  actions={
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={t('common.labelFor', {
+                        label: t('settings.members.withdraw'),
+                        name: t('settings.members.inviteFor', { email: i.email }),
+                      })}
+                      disabled={action.busy}
+                      onClick={() => askWithdraw(i)}
+                    >
+                      {t('settings.members.withdraw')}
+                    </Button>
+                  }
+                />
+              ))}
+            </Rows>
+          )}
+          {invites.data && invites.data.length > 0 && <p className="settings-muted settings-panel-note">{t('settings.members.inviteAgain')}</p>}
+        </Panel>
+      </Section>
       <Section label={t('settings.members.title')}>
         <Alert error={members.error ?? action.error} />
         {!members.data && !members.error && <Loading />}
@@ -178,7 +240,8 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
                       aria-label={t('settings.members.roleOf', { name: m.name })}
                       value={m.role}
                       disabled={m.id === me || action.busy}
-                      onChange={(e) => setRole(m, e.target.value as Role)}
+                      aria-describedby={m.id === me ? 'own-role-help' : 'member-role-help'}
+                      onChange={(e) => askRole(m, e.target.value as Role)}
                     >
                       <option value="member">{t('settings.members.roles.member')}</option>
                       <option value="admin">{t('settings.members.roles.admin')}</option>
@@ -194,7 +257,7 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
                       <span className="settings-cell-end">
                         <MoreMenu label={t('settings.moreFor', { name: m.name })}>
                           {passwordLogin && (
-                            <MenuItem icon="edit" onSelect={() => makeReset(m)} disabled={action.busy}>
+                            <MenuItem icon="edit" onSelect={() => askReset(m)} disabled={action.busy}>
                               {t('settings.members.resetLink')}
                             </MenuItem>
                           )}
@@ -244,7 +307,8 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
             </div>
           </Notice>
         )}
-        <p className="settings-muted">{t('settings.members.help')}</p>
+        <p className="settings-muted" id="member-role-help">{t('settings.members.roleHelp')}</p>
+        <p className="settings-muted" id="own-role-help">{t('settings.members.ownRoleHelp')}</p>
       </Section>
 
       {operator && (
@@ -294,49 +358,6 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
         </Section>
       )}
 
-      <Section title={t('settings.members.invites')} help={t('settings.members.invitesHelp')}>
-        <Panel>
-          <InviteForm workspace={workspace} base={base} onInvited={invites.reload} />
-          <Alert error={invites.error} />
-          {invites.data?.length === 0 && (
-            <p className="settings-muted settings-panel-note">{t('settings.members.noInvites')}</p>
-          )}
-          {invites.data && invites.data.length > 0 && (
-            <Rows label={t('settings.members.pendingInvites')}>
-              {invites.data.map((i) => (
-                <Row
-                  key={i.id}
-                  leading={<Avatar name={i.email} size="sm" decorative />}
-                  title={i.email}
-                  detail={t('settings.members.inviteDetails', {
-                    role: t(i.role === 'admin' ? 'settings.members.roles.admin' : 'settings.members.roles.member'),
-                    date: day(i.expires_at),
-                  })}
-                  status={
-                    <Badge tone="warning" dot>
-                      {t('settings.members.pending')}
-                    </Badge>
-                  }
-                  actions={
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={t('common.labelFor', {
-                        label: t('settings.members.withdraw'),
-                        name: t('settings.members.inviteFor', { email: i.email }),
-                      })}
-                      disabled={action.busy}
-                      onClick={() => askWithdraw(i)}
-                    >
-                      {t('settings.members.withdraw')}
-                    </Button>
-                  }
-                />
-              ))}
-            </Rows>
-          )}
-        </Panel>
-      </Section>
       {confirmDialog}
     </SettingsTab>
   )
@@ -393,7 +414,7 @@ function InviteForm({ workspace, base, onInvited }: { workspace: number; base: s
             />
           </Field>
           <Field label={t('settings.members.role')} className="settings-field-narrow">
-            <Select value={role} onChange={(e) => setRole(e.target.value as Role)}>
+            <Select aria-describedby="invite-role-help" value={role} onChange={(e) => setRole(e.target.value as Role)}>
               <option value="member">{t('settings.members.roles.member')}</option>
               <option value="admin">{t('settings.members.roles.admin')}</option>
             </Select>
@@ -402,6 +423,7 @@ function InviteForm({ workspace, base, onInvited }: { workspace: number; base: s
             {t('settings.members.invite')}
           </Button>
         </div>
+        <p className="settings-muted" id="invite-role-help">{t('settings.members.roleHelp')}</p>
         {canEmail && (
           <Checkbox
             label={t('settings.members.inviteSendEmail')}
