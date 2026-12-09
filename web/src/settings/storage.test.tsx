@@ -64,7 +64,9 @@ test('admins see every space, the biggest first, and each private space under it
   expect(within(rows[0]).getByText('Full')).toBeTruthy()
   expect(within(rows[1]).queryByText('Full')).toBeNull()
   expect(within(rows[0]).getByText('bob@example.com')).toBeTruthy()
-  expect(within(rows[0]).getByText('Documents 0 B · Files 8 MB · Photos 3 MB')).toBeTruthy()
+  expect(
+    within(rows[0]).getByText('Files with history 0 B · Files without history 8 MB · App photos 3 MB'),
+  ).toBeTruthy()
   expect(within(rows[0]).getByText('11 MB of 10 MB')).toBeTruthy()
   expect(within(rows[0]).getByRole('progressbar', { name: "Bob's private space" })).toBeTruthy()
   expect(within(rows[1]).getByText('Team')).toBeTruthy()
@@ -111,6 +113,8 @@ test('a space without a limit labels its figure as the total, after the breakdow
   fakeFetch({ 'GET /api/workspaces/1/usage': { body: { ...report, quota: { workspace: 0, user: 0 } } } })
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="storage" />)
   const rows = within(await screen.findByRole('list', { name: 'Spaces' })).getAllByRole('listitem')
-  expect(within(rows[1]).getByText('Documents 1 MB · Files 2 MB · Photos 0 B')).toBeTruthy()
+  expect(
+    within(rows[1]).getByText('Files with history 1 MB · Files without history 2 MB · App photos 0 B'),
+  ).toBeTruthy()
   expect(within(rows[1]).getByText('Total 3 MB')).toBeTruthy()
 })
