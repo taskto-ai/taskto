@@ -4089,6 +4089,14 @@
       "name": "Nome do arquivo",
       "submit": "Copiar para espaço da equipe",
       "exists": "{path} já existe. Escolha outro nome ou pasta."
+    },
+    "folderMove": {
+      "rename": "Renomear pasta",
+      "move": "Mover pasta",
+      "name": "Nome da pasta",
+      "warning": "Os links públicos e documentos fixados nesta pasta deixarão de funcionar. Outros links ou itens fixados também podem ser afetados.",
+      "links": "Links públicos que você pode ver:",
+      "pins": "Documentos fixados que você pode ver:"
     }
   },
   "publish": {
