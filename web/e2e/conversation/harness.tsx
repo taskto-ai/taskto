@@ -26,7 +26,7 @@ const conv = (id: number, title: string, minutes: number) => ({
   updated_at: ago(minutes),
   cli_permissions: 'ask',
   role: 'owner',
-  owner: { id: 1, name: 'Ana' },
+  owner: { id: 1, name: 'Ana Silva' },
 })
 const list = [
   {
@@ -165,6 +165,29 @@ function longEntries() {
 
 type View = { entries: unknown[]; before?: number; docs?: Record<string, unknown> }
 const views: Record<string, View | undefined> = {
+  activity: {
+    entries: [
+      user('Find the invoice and update the report.'),
+      ...tool('search_docs', 'Found invoice', { query: 'invoice' }),
+      ...tool('read_doc', 'Report', { space_id: 2, path: 'report.md' }),
+      ...tool(
+        'cli_turn',
+        'Done',
+        { cli: 'claude' },
+        {
+          files: [
+            {
+              changes: [
+                { space: 2, path: 'report.md', outcome: 'saved' },
+                { space: 2, path: 'draft.md', outcome: 'refused', code: 'save_failed' },
+              ],
+            },
+          ],
+        },
+      ),
+      said('The report is ready.'),
+    ],
+  },
   'cli-allow': cliView,
   long: { entries: longEntries() },
   flaky: { entries: chatEntries().slice(0, 4) },

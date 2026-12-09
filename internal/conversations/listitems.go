@@ -10,6 +10,7 @@ import (
 
 const (
 	listLiveWait    = 3 * time.Second
+	excerptWait     = 2 * time.Second
 	listLiveWorkers = 8
 	listLiveRows    = 100
 )
@@ -72,37 +73,19 @@ func stillReachable(items []ConversationListItem, fresh []Conversation) []Conver
 }
 
 func (s *Service) fillAll(ctx context.Context, user int64, items []ConversationListItem, archived bool) {
-	ctx, cancel := context.WithTimeout(ctx, s.listWait)
+	liveCtx, cancel := context.WithTimeout(ctx, s.listWait)
 	defer cancel()
-	rt, err := s.agent(ctx)
+	rt, err := s.agent(liveCtx)
 	if err != nil {
 		return
 	}
-	if source, ok := rt.(interface {
-		FirstInputs(context.Context, []int64) (map[string]string, error)
-	}); ok {
-		for start := 0; start < len(items) && ctx.Err() == nil; start += listLiveRows {
-			end := min(start+listLiveRows, len(items))
-			var ids []int64
-			for _, item := range items[start:end] {
-				if item.Role == RoleOwner && strings.TrimSpace(item.Title) == "" {
-					ids = append(ids, item.agentID)
-				}
-			}
-			if len(ids) == 0 {
-				continue
-			}
-			excerpts, err := source.FirstInputs(ctx, ids)
-			if err != nil {
-				break
-			}
-			for i := start; i < end; i++ {
-				if items[i].Role == RoleOwner && strings.TrimSpace(items[i].Title) == "" {
-					items[i].Excerpt = excerpts[strconv.FormatInt(items[i].agentID, 10)]
-				}
-			}
-		}
-	}
+	var excerpts sync.WaitGroup
+	excerpts.Add(1)
+	go func() {
+		defer excerpts.Done()
+		s.fillExcerpts(ctx, rt, items)
+	}()
+	defer excerpts.Wait()
 	if archived {
 		return
 	}
@@ -112,7 +95,7 @@ func (s *Service) fillAll(ctx context.Context, user int64, items []ConversationL
 	for i := range items {
 		select {
 		case slots <- struct{}{}:
-		case <-ctx.Done():
+		case <-liveCtx.Done():
 			wg.Wait()
 			return
 		}
@@ -120,10 +103,68 @@ func (s *Service) fillAll(ctx context.Context, user int64, items []ConversationL
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			s.fillLive(ctx, rt, user, &items[i])
+			s.fillLive(liveCtx, rt, user, &items[i])
 		}()
 	}
 	wg.Wait()
+}
+
+type firstInputs interface {
+	FirstInputs(context.Context, []int64) (map[string]string, error)
+}
+
+func untitledOwned(c Conversation) bool {
+	return c.Role == RoleOwner && strings.TrimSpace(c.Title) == ""
+}
+
+func (s *Service) fillExcerpts(ctx context.Context, rt Runtime, items []ConversationListItem) {
+	source, ok := rt.(firstInputs)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.excerptWait)
+	defer cancel()
+	for start := 0; start < len(items) && ctx.Err() == nil; start += listLiveRows {
+		end := min(start+listLiveRows, len(items))
+		var ids []int64
+		for _, item := range items[start:end] {
+			if untitledOwned(item.Conversation) {
+				ids = append(ids, item.agentID)
+			}
+		}
+		if len(ids) == 0 {
+			continue
+		}
+		found, err := source.FirstInputs(ctx, ids)
+		if err != nil {
+			return
+		}
+		for i := start; i < end; i++ {
+			if untitledOwned(items[i].Conversation) {
+				items[i].Excerpt = found[strconv.FormatInt(items[i].agentID, 10)]
+			}
+		}
+	}
+}
+
+type ConversationDetail struct {
+	Conversation
+	Excerpt string `json:"excerpt,omitempty"`
+}
+
+func (s *Service) detail(ctx context.Context, c Conversation) ConversationDetail {
+	out := ConversationDetail{Conversation: c}
+	if s.agent == nil || !untitledOwned(c) {
+		return out
+	}
+	rt, err := s.agent(ctx)
+	if err != nil {
+		return out
+	}
+	items := []ConversationListItem{{Conversation: c}}
+	s.fillExcerpts(ctx, rt, items)
+	out.Excerpt = items[0].Excerpt
+	return out
 }
 
 func (s *Service) fillLive(ctx context.Context, rt Runtime, user int64, item *ConversationListItem) {

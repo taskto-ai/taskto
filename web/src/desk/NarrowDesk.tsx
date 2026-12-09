@@ -59,9 +59,6 @@ export function NarrowDesk({
       setTitle: (next) => {
         if (next !== null) setTitle(active.id, active.path, next)
       },
-      setTabTitle: (next) => {
-        if (next !== null) setTitle(active.id, active.path, next)
-      },
     }),
     [active.id, active.path, setTitle],
   )

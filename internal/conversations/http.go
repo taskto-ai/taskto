@@ -38,6 +38,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	const base = "/api/workspaces/{workspace}/conversations"
 
 	mux.Handle("GET "+base, member(s.handleList))
+	mux.Handle("GET "+base+"/recent", member(s.handleRecent))
 	mux.Handle("POST "+base, member(s.handleCreate))
 	mux.Handle("GET "+base+"/{conversation}", member(s.handleGet))
 	mux.Handle("PATCH "+base+"/{conversation}", member(s.handleUpdate))
@@ -55,6 +56,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("GET "+base+"/{conversation}/cli-permissions", member(s.handleQuestions))
 	mux.Handle("POST "+base+"/{conversation}/cli-permissions/{id}", member(s.handleAnswer))
 	mux.Handle("GET "+base+"/{conversation}/members", member(s.handleMembers))
+	mux.Handle("GET "+base+"/{conversation}/share-availability", member(s.handleShareAvailability))
 	mux.Handle("PUT "+base+"/{conversation}/members/{user}", member(s.handleShare))
 	mux.Handle("DELETE "+base+"/{conversation}/members/{user}", member(s.handleUnshare))
 }
@@ -249,6 +251,20 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string][]ConversationListItem{"conversations": items})
 }
 
+type RecentConversations struct {
+	Conversations []Conversation `json:"conversations" apitypes:"nonnull"`
+}
+
+func (s *Service) handleRecent(w http.ResponseWriter, r *http.Request) {
+	user, workspace := caller(r)
+	rows, err := s.Recent(r.Context(), workspace, user, 3)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, RecentConversations{Conversations: rows})
+}
+
 type modelRef struct {
 	Provider string `json:"provider"`
 	ModelID  string `json:"model_id"`
@@ -308,7 +324,7 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
 	if c, ok := s.conversationInPath(w, r); ok {
-		writeJSON(w, http.StatusOK, c)
+		writeJSON(w, http.StatusOK, s.detail(r.Context(), c))
 	}
 }
 

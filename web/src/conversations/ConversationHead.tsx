@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { api, type Conversation, errorText, type ModelRef } from '../api'
+import { api, type ConversationDetail, errorText, type ModelRef } from '../api'
 import { useT } from '../i18n'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
@@ -12,7 +12,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import type { ModelProvider } from './ModelPicker'
 import { ShareDialog } from './ShareDialog'
-import { conversationTitle } from './title'
+import { conversationListTitle } from './title'
 import type { StreamStatus } from './useConversationStream'
 
 const STATUS_LABEL = {
@@ -53,7 +53,7 @@ export function ConversationHead({
 }: {
   workspace: number
   backHref: string
-  conversation: Conversation | undefined
+  conversation: ConversationDetail | undefined
   failed: boolean
   url: string
   onChanged: () => void
@@ -75,6 +75,8 @@ export function ConversationHead({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const renameButton = useRef<HTMLButtonElement>(null)
+  const renameAction = useRef<HTMLButtonElement>(null)
+  const editedFrom = useRef<'title' | 'action'>('title')
   const saving = useRef(false)
   const lastStatus = useRef(status)
   const [recovered, setRecovered] = useState(false)
@@ -82,8 +84,9 @@ export function ConversationHead({
     setRecovered(status === 'live' && (lastStatus.current === 'reconnecting' || lastStatus.current === 'gone'))
     lastStatus.current = status
   }, [status])
-  const startEditing = () => {
+  const startEditing = (from: 'title' | 'action') => {
     if (!conversation) return
+    editedFrom.current = from
     setTitle(conversation.title)
     setError(null)
     setEditing(true)
@@ -107,7 +110,7 @@ export function ConversationHead({
   }
   const stopEditing = () => {
     setEditing(false)
-    requestAnimationFrame(() => renameButton.current?.focus())
+    requestAnimationFrame(() => (editedFrom.current === 'action' ? renameAction : renameButton).current?.focus())
   }
   const save = (e: FormEvent) => {
     e.preventDefault()
@@ -153,16 +156,16 @@ export function ConversationHead({
           <Heading level={2} size="subsection" className="ui-chat-title">
             {conversation ? (
               reader ? (
-                conversationTitle(conversation)
+                conversationListTitle(conversation)
               ) : (
                 <Button
                   ref={renameButton}
                   variant="ghost"
                   className="ui-chat-title-button"
                   title={t('conversations.rename')}
-                  onClick={startEditing}
+                  onClick={() => startEditing('title')}
                 >
-                  {conversationTitle(conversation)}
+                  {conversationListTitle(conversation)}
                 </Button>
               )
             ) : failed ? (
@@ -173,7 +176,7 @@ export function ConversationHead({
           </Heading>
         )}
         {conversation && !reader && !editing && (
-          <Button variant="ghost" size="sm" onClick={startEditing}>
+          <Button ref={renameAction} variant="ghost" size="sm" onClick={() => startEditing('action')}>
             {t('conversations.rename')}
           </Button>
         )}
@@ -196,7 +199,7 @@ export function ConversationHead({
         </span>
         {conversation && !reader && !editing && (
           <span className="ui-chat-actions">
-            <IconButton icon="upload" label={t('conversations.share.button')} onClick={() => setSharing(true)} />
+            <IconButton icon="share" label={t('conversations.share.button')} onClick={() => setSharing(true)} />
             {!archived && (
               <IconButton
                 icon="mic"
@@ -210,7 +213,7 @@ export function ConversationHead({
         {(conversation && !reader) || showBuild || showBrowser ? (
           <MoreMenu>
             {conversation && !reader && (
-              <MenuItem icon="edit" disabled={editing} onSelect={startEditing}>
+              <MenuItem icon="edit" disabled={editing} onSelect={() => startEditing('title')}>
                 {t('conversations.rename')}
               </MenuItem>
             )}

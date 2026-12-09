@@ -383,13 +383,66 @@ func TestExcerptsStayInTheOwnersUntitledList(t *testing.T) {
 			t.Fatalf("viewer reply leaked excerpt: %s", body)
 		}
 	}
+	if got := decode[ConversationDetail](t, owner.expect(http.StatusOK, http.MethodGet, path(ws, fmt.Sprintf("/%d", c.ID)), nil)); got.Excerpt != "a private first message" || got.ID != c.ID {
+		t.Fatalf("owner detail = %+v", got)
+	}
 	owner.expect(http.StatusOK, http.MethodPatch, path(ws, fmt.Sprintf("/%d", c.ID)), map[string]any{"title": "Named"})
+	if body := owner.expect(http.StatusOK, http.MethodGet, path(ws, fmt.Sprintf("/%d", c.ID)), nil).Body.String(); strings.Contains(body, "excerpt") {
+		t.Fatalf("a named conversation's detail has an excerpt: %s", body)
+	}
 	for _, item := range []ConversationListItem{itemsOf(t, owner, ws, "")[c.ID], itemsOf(t, viewer, ws, "?shared=true")[c.ID]} {
 		if item.Title != "Named" || item.Excerpt != "" {
 			t.Fatalf("renamed row = %+v", item)
 		}
 	}
-	if len(rt.calls) != 1 {
+	if len(rt.calls) != 2 {
 		t.Fatalf("requested excerpt for viewer or named row: %v", rt.calls)
+	}
+}
+
+type hangingExcerptRuntime struct {
+	Runtime
+}
+
+func (r *hangingExcerptRuntime) FirstInputs(ctx context.Context, _ []int64) (map[string]string, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestASlowExcerptReadDoesNotUseUpTheLiveStateBudget(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	e.rt.busy = map[int64]bool{e.agentID(c.ID): true}
+	e.svc.agent = func(context.Context) (Runtime, error) { return &hangingExcerptRuntime{Runtime: e.rt}, nil }
+	e.svc.listWait = 5 * time.Second
+	e.svc.excerptWait = 200 * time.Millisecond
+	start := time.Now()
+	got := itemsOf(t, owner, ws, "")[c.ID]
+	if !got.Running || got.StateUnknown || got.Excerpt != "" {
+		t.Fatalf("row with a hanging excerpt read = %+v", got)
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("the list waited %v", time.Since(start))
+	}
+	d := decode[ConversationDetail](t, owner.expect(http.StatusOK, http.MethodGet, path(ws, fmt.Sprintf("/%d", c.ID)), nil))
+	if d.ID != c.ID || d.Excerpt != "" {
+		t.Fatalf("detail with a hanging excerpt read = %+v", d)
+	}
+}
+
+func TestArchivedRowsKeepTheirExcerptWithoutLiveReads(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	owner.expect(http.StatusOK, http.MethodPatch, path(ws, fmt.Sprintf("/%d", c.ID)), map[string]any{"archived": true})
+	e.svc.agent = func(context.Context) (Runtime, error) { return &excerptRuntime{Runtime: e.rt}, nil }
+	before := e.rt.busyCalls.Load()
+	got := itemsOf(t, owner, ws, "?archived=true")[c.ID]
+	if got.Excerpt != "a private first message" || got.StateUnknown || got.Running {
+		t.Fatalf("an archived row = %+v", got)
+	}
+	if n := e.rt.busyCalls.Load(); n != before {
+		t.Fatalf("the archived list read live state %d times", n-before)
 	}
 }

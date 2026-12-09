@@ -131,6 +131,15 @@ func (s *Service) ListReleases(ctx context.Context, a Actor, spaceID, appID int6
 	return s.listReleases(ctx, sp, a, appID)
 }
 
+func (s *Service) PublishApp(ctx context.Context, a Actor, spaceID, appID int64, req Publish) (App, error) {
+	sp, err := s.space(ctx, a, spaceID)
+	if err != nil {
+		return App{}, err
+	}
+	ap, err := s.publishApp(ctx, sp, a, appID, req)
+	return forAgent(ap), err
+}
+
 func (s *Service) AppRoles(ctx context.Context, a Actor, spaceID, appID int64) ([]access.AppGrant, error) {
 	sp, err := s.space(ctx, a, spaceID)
 	if err != nil {
@@ -504,7 +513,7 @@ var rules = []string{
 	`Rules are tiny and declarative, never code: {"field", "op": "eq"|"ne"|"lt"|"lte"|"gt"|"gte", "value": a literal of the field's type} or {"all": [rules]} or {"any": [rules]}, nested at most 3 deep, at most 16 parts; ordering is for number, date and time fields, and a field with no value equals nothing. A field's "required_when" makes it required when its rule holds of the row: the server enforces it on every insert and update, whatever is shown. The Show component {"when": rule, "source"?: "draft" (default, the form at /draft) | "record" (a detail screen's record) | "item" (the current row in a List template), "child": id} draws its child only while the rule holds: it hides an input and never limits what the server accepts. A summary may add "where": a rule, to count or sum only some rows.`,
 	`actions: {"<event name>": {"kind": "insert"|"update"|"delete"|"navigate", "screen"? (navigate), "then"? (the others)}}. A Button's action {"event": {"name", "context"}} must name one. insert adds a row from the context's fields and clears /draft; update changes the fields the context gives of the row whose "id" it gives; delete removes the row whose "id" it gives (the screen asks the person to confirm before it sends one).`,
 	`summaries: {"<name>": {"kind": "count"} | {"kind": "sum", "field": "<number field>"}}. See the series topic for date filters.`,
-	`Saving a definition (create_app, update_app) saves the app's DRAFT and changes nothing people use: they keep the live release until a person who may publish the app publishes the draft, in the Apps page; you have no tool to publish. A new app is not launchable until published.`,
+	`Saving a definition (create_app, update_app) saves the app's DRAFT and changes nothing people use: they keep the live release until the draft is published by a person or by publish_app at their request. A new app is not launchable until published.`,
 	`Publishing checks the draft against the app's rows: removing a field that rows have values for, changing a field's type, making a field required that some row lacks, or tightening its limits or a choice's options below a stored value needs the publisher to acknowledge it by name. So add fields as optional, and keep names and types of fields that have data.`,
 	`Records: list_app_actions says which of the LIVE release's actions change records and what the user's roles allow, and run_app_action runs one as the user, as the app's own button would, if the release you listed (expected_release) is still the live one:an insert with the fields, an update with the row's id and the fields to change, a delete with the row's id. The user's roles, the collection's rules, the locks of captured values and the action's effects all apply; the user must ask for it, and each call changes data people use. You can't set a photo, a signature or a location. To change something the app doesn't offer, add an action to the draft; it is used once published.`,
 	`Table lists the rows as a sortable table: {"items": {"path": "/items"} (exactly this), "columns": [{"field": a field's name, "label"}] (1 to 12; never a photo, signature or location), "label" (the caption, read by screen readers), "open"? (the name of a navigate action to a screen with "record": true: the first column then holds a button that opens the row's detail screen, so the action needs no context of your own), "sort"? (a field's name, same types) and "dir"? ("asc" default | "desc")}. It shows the first 200 rows and says how many more there are; a header click sorts what is shown. Only rows its viewer may read appear, and choice fields show their labels.`,

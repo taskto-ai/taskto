@@ -36,7 +36,6 @@ export type Place = {
   path: string
   navigate: (path: string, opts?: { replace?: boolean }) => void
   setTitle: (title: string | null) => void
-  setTabTitle?: (title: string | null) => void
   pane?: string
 }
 
@@ -353,15 +352,6 @@ export function inAppPath(href: string, workspace: number): string | null {
 
 export function usePlaceTitle(title: string | null) {
   const setTitle = useContext(PlaceContext)?.setTitle
-  useEffect(() => {
-    if (!setTitle || title === null) return
-    setTitle(title)
-    return () => setTitle(null)
-  }, [setTitle, title])
-}
-
-export function useTabTitle(title: string | null) {
-  const setTitle = useContext(PlaceContext)?.setTabTitle
   useEffect(() => {
     if (!setTitle || title === null) return
     setTitle(title)

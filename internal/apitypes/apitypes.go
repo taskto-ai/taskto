@@ -10,6 +10,7 @@ import (
 	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/cliaccounts"
@@ -33,6 +34,11 @@ import (
 	"taskto.ai/taskto/internal/whiteboard"
 )
 
+type BackupReport struct {
+	Health backup.Health `json:"health"`
+	*backup.Status
+}
+
 type Root struct {
 	Name string
 	Type reflect.Type
@@ -44,6 +50,7 @@ const Output = "../../web/src/api.gen.ts"
 
 func Roots() []Root {
 	return []Root{
+		root[access.AppRolePreview]("AppRolePreview"),
 		root[speech.Status]("SpeechStatus"),
 		root[serversettings.List]("ServerSettings"),
 		root[serversettings.Impact]("ServerSettingsImpact"),
@@ -67,8 +74,10 @@ func Roots() []Root {
 		root[knowledge.Entry]("DocEntry"),
 		root[knowledge.CopyRequest]("CopyRequest"),
 		root[knowledge.Result]("DocResult"),
+		root[knowledge.FolderDeletionPreview]("FolderDeletionPreview"),
 		root[knowledge.DocReply]("Doc"),
 		root[knowledge.RecentDocumentList]("RecentDocumentList"),
+		root[knowledge.DeletedDocumentList]("DeletedDocumentList"),
 		root[knowledge.Removed]("RemovedVersions"),
 		root[knowledge.RemovalPreview]("RemovalPreview"),
 		root[doccomments.List]("DocumentCommentList"),
@@ -84,8 +93,11 @@ func Roots() []Root {
 		root[boards.Thread]("CardThread"),
 
 		root[conversations.Conversation]("Conversation"),
+		root[conversations.ConversationDetail]("ConversationDetail"),
 		root[conversations.ConversationListItem]("ConversationListItem"),
+		root[conversations.RecentConversations]("RecentConversations"),
 		root[conversations.Members]("ConversationMembers"),
+		root[conversations.ShareAvailability]("ConversationShareAvailability"),
 		root[conversations.Member]("ConversationMember"),
 		root[conversations.ConversationOrigin]("ConversationOrigin"),
 		root[conversations.SendReply]("SendReply"),
@@ -103,6 +115,7 @@ func Roots() []Root {
 
 		root[apps.App]("App"),
 		root[apps.Release]("AppRelease"),
+		root[apps.ReleaseList]("AppReleaseList"),
 		root[apps.Record]("AppRecord"),
 		root[apps.Version]("RecordVersion"),
 		root[apps.History]("RecordHistory"),
@@ -116,6 +129,7 @@ func Roots() []Root {
 		root[apps.IntegrationStatus]("AppIntegrationStatus"),
 		root[apps.IntegrationApproval]("AppIntegrationApproval"),
 		root[apps.ApprovalList]("AppIntegrationApprovalList"),
+		root[apps.ApprovalCount]("ApprovalCount"),
 		root[apps.DataSourceStatus]("AppDataSourceStatus"),
 		root[apps.DataSourceApproval]("AppDataSourceApproval"),
 		root[apps.DataSourceApprovalList]("AppDataSourceApprovalList"),
@@ -149,6 +163,7 @@ func Roots() []Root {
 		root[integrations.FileItem]("FileItem"),
 		root[integrations.SpaceIntegration]("SpaceIntegration"),
 		root[integrations.Registry]("IntegrationRegistry"),
+		root[integrations.PaymentLinkOutcomes]("PaymentLinkOutcomes"),
 		root[integrations.ConnectStart]("IntegrationConnectStart"),
 		root[integrations.CheckResult]("IntegrationCheck"),
 

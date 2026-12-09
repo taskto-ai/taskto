@@ -6,7 +6,7 @@ import {
   type BrowserStatus,
   CLI_ACCOUNTS,
   type CliAccounts,
-  type Conversation,
+  type ConversationDetail,
   type ConversationMembers,
   cliOfProvider,
   forAccount,
@@ -37,7 +37,7 @@ import { ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { SpeechScope } from './Speech'
 import { lastSavedApp, liveApps } from './savedApps'
-import { conversationTitle } from './title'
+import { conversationListTitle } from './title'
 import { type AppRef, pendingHelp, type ToolUse, transcript } from './transcript'
 import { type EventSourceFactory, useConversationStream } from './useConversationStream'
 import { useTurns } from './useTurns'
@@ -76,7 +76,7 @@ export function ConversationView({
   const reads = useRef(0)
   const meta = useLoad(() => {
     const read = ++reads.current
-    return api<Conversation>(base).then(
+    return api<ConversationDetail>(base).then(
       (c) => {
         if (read === reads.current) setRefused(false)
         return c
@@ -91,7 +91,7 @@ export function ConversationView({
   useEffect(() => {
     if (refresh > 0) reloadAfterRename()
   }, [refresh])
-  const shownTitle = meta.data?.id === id ? conversationTitle(meta.data) : null
+  const shownTitle = meta.data?.id === id ? conversationListTitle(meta.data) : null
   const reportTitle = useEffectEvent((title: string) => onTitle?.(id, title))
   useEffect(() => {
     if (shownTitle !== null) reportTitle(shownTitle)
@@ -390,6 +390,7 @@ export function ConversationView({
           turns={turns}
           base={base}
           canRetry={!readOnly && meta.data?.role === 'owner' && !archived && !unreadable && !continuing}
+          showToolInput={meta.data?.role === 'owner'}
           onSent={changed}
           footer={
             !readOnly && reply?.failed && !running && !archived && !unreadable && model && lastEntry !== undefined ? (
