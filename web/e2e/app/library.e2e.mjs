@@ -6,7 +6,7 @@ for (const viewport of [
   { width: 390, height: 844 },
 ]) {
   scenario(
-    `Library opens personal and team spaces at ${viewport.width}px`,
+    `Library opens My files and shared spaces at ${viewport.width}px`,
     async (s) => {
       const { page, context } = s
       await setUp(s)
@@ -15,7 +15,7 @@ for (const viewport of [
       if (viewport.width < 500) await page.getByRole('button', { name: 'Open the menu' }).click()
       await page.getByRole('link', { name: 'Library', exact: true }).click()
       await page.getByRole('heading', { name: 'Library', exact: true }).waitFor()
-      await page.getByRole('heading', { name: 'Team spaces' }).waitFor()
+      await page.getByRole('heading', { name: 'Shared spaces' }).waitFor()
       await page.getByRole('link', { name: 'Research' }).click()
       await page.waitForURL(/\/knowledge\//)
       await page.goBack()
@@ -73,7 +73,7 @@ scenario('deep provider folders stay browsable and browser Back restores the pre
 })
 
 scenario(
-  'on a phone Back from a recent document focuses the team space overview',
+  'on a phone Back from a recent document focuses the shared space overview',
   async (s) => {
     const { page, context } = s
     await setUp(s)

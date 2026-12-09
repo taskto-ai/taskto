@@ -809,15 +809,15 @@ scenario('a tab’s name is read only once its page has reported its title', asy
   })
   await page.goto(at('boards'))
   await place(page, 'ta').waitFor()
-  assert.deepEqual(await tabNames(page), ['Boards', 'Knowledge base'])
+  assert.deepEqual(await tabNames(page), ['Boards', 'Library'])
   let answered = false
-  const names = tabsAre(page, ['Personal', 'Knowledge base']).then((seen) => {
+  const names = tabsAre(page, ['Personal', 'Library']).then((seen) => {
     answered = true
     return seen
   })
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   assert.equal(answered, false)
-  assert.deepEqual(await tabNames(page), ['Boards', 'Knowledge base'])
+  assert.deepEqual(await tabNames(page), ['Boards', 'Library'])
   held.release()
-  assert.deepEqual(await names, ['Personal', 'Knowledge base'])
+  assert.deepEqual(await names, ['Personal', 'Library'])
 })
