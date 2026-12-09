@@ -1139,7 +1139,7 @@
       "backlog": "Backlog",
       "todo": "To do",
       "doing": "Doing",
-      "review": "Check and accept",
+      "review": "Review",
       "done": "Done",
       "archived": "Archived"
     },
@@ -3375,7 +3375,7 @@
       "phrase": "Check phrase:",
       "serves": "Serves {list}",
       "servesNone": "Serves no workspace",
-      "review": "Review",
+      "review": "Check and accept",
       "reject": "Reject",
       "remove": "Remove",
       "rename": "Rename",

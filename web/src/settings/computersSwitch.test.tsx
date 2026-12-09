@@ -297,7 +297,7 @@ test('a confirmation retried after the workspace was turned off does not send it
     },
   })
   render(<SettingsPage me={me()} workspace={home} tab="computers" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Review Studio laptop' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Check and accept Studio laptop' }))
   const dialog = await screen.findByRole('dialog')
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
   fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
