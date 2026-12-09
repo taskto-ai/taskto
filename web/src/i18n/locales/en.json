@@ -5094,6 +5094,7 @@
         "routine_failed": "A routine failed",
         "conversation_mention": "You were mentioned in a conversation"
       },
+      "emailSaved": "Saved",
       "emailOff": "Don't email me",
       "emailInstant": "Email me soon after",
       "emailDigest": "Include in a daily summary",
