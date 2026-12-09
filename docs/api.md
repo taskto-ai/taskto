@@ -624,7 +624,7 @@ workspace, and acts with exactly that user's access there, checked again on ever
   |---|---|
   | `GET /api/workspaces/{workspace}/members` | who can be assigned a card |
   | `GET …/spaces`, `GET …/spaces/{space}`, `GET …/spaces/{space}/members` | reading spaces |
-  | `…/spaces/{space}/docs…`, `GET …/history…`, `…/restore/…` | the [knowledge base](#knowledge-base), all of it but removing old versions from history |
+  | `…/spaces/{space}/docs…`, `GET …/history…`, `GET …/deleted-documents`, `…/restore/…` | the [knowledge base](#knowledge-base), all of it but removing old versions from history |
   | `GET …/search`, `GET …/spaces/{space}/search` | [searching](#search) |
   | `…/spaces/{space}/boards…` | the [boards](#boards), all of it |
   | `GET …/apps`, `GET …/apps/{app}`, `GET …/apps/{app}/surface`, `GET …/apps/{app}/releases[/{release}]`, `GET …/apps/{app}/records…` (the list, `deleted`, `query` and a record's `history` and `effects`), `GET …/apps/{app}/effects`, `POST …/apps/{app}/actions` | [personal apps](#personal-apps): reading an app and its rows, and running its actions, as the token's user: the space's access and the app's roles are checked as for a session, and rows a token adds or changes are marked with its name |
@@ -2471,6 +2471,23 @@ has no diff.
 Every commit of the space, newest first, paged the same way, without `change` and
 `version`.
 
+### `GET /api/workspaces/{workspace}/spaces/{space}/deleted-documents`
+
+Lists deletion events from the space's Git history, newest commit first. Each `documents`
+entry has `path`, the `commit` to pass to restore, `deleted_at`, `author` (name and email,
+as in history), and `restorable`. This flag means the path is free and the old content is
+still kept; restore also requires write access and can fail if the space changes or another
+write constraint applies. Use `if_absent` when restoring from this list so a path taken after
+the listing cannot be overwritten. A move can appear as a deletion, and a path deleted more than
+once can appear more than once. Removed history and unversioned content whose bytes are
+gone are not restorable.
+
+`limit` is 1–200 (default 50). The scan examines at most 50 commits per request, so a page
+can be empty even when `next` is present. Pass `next` as the `cursor` query parameter to
+continue. Cursors are opaque and expire on a server restart, space replacement, or any
+change to the space's history; restart the listing when a cursor is refused. A cursor does
+not grant access to the space. The caller's access is checked again before the reply.
+
 ### `POST /api/workspaces/{workspace}/spaces/{space}/restore/{path}`
 
 Makes a document what it was at a past commit, as a new commit; it also brings back a
@@ -2480,7 +2497,8 @@ deleted document.
 {"commit": "…", "base_version": "…", "message": "…"}
 ```
 
-`base_version` is optional and checked as above (`409`). `200` with the change's result;
+`base_version` is optional and checked as above (`409`). Set `if_absent: true` without a
+`base_version` to refuse an occupied path atomically (`409`). `200` with the change's result;
 `404` if the document didn't exist at that commit, or if `commit` isn't in the space's history
 (a commit a failed change left behind is never a source); `410` for an unversioned file whose
 bytes at that commit are gone.
@@ -4497,10 +4515,14 @@ integration switched on, the space allowed.
 Callers who may publish the app. `{"contract_hash"}`: asks for the approval of the draft's contract
 for the slot, naming the hash they read. `404 app_integration_slot_unknown` if the draft doesn't
 declare the slot; `409 app_integration_contract_changed` if the draft's contract is no longer that
-hash. Asking again for a contract that is waiting or approved changes nothing; for one that was
+hash. Asking again for a contract that is waiting or approved returns that request; a waiting request also tells any current admin who has not yet been notified. For one that was
 turned down or revoked, it asks anew: a new request, with a new `id` and its own place in the queue
 (the old one keeps its decision, and a decision on its id never reaches the new one). `200` with the
-approval (below).
+approval (below). A request response includes `admins_notified: true` when at least one enabled admin has an inbox notification; it is omitted otherwise. Notifications contain a reference and are rendered again against current admin access. Push and email carry no app records; email follows each recipient’s notification choices.
+
+#### `GET /api/workspaces/{workspace}/approval-count`
+
+Admin only, session only. Returns `{"count": 2}`, the number of requested integration and data-source approvals in this workspace. Decisions and deletion of an app remove its requests from the count.
 
 #### `GET /api/workspaces/{workspace}/integration-approvals`
 
@@ -4639,7 +4661,7 @@ see `{"_unavailable": true}`. See [data-sources.md](data-sources.md).
 - `POST …/apps/{app}/data-sources/{slot}/request` with `{"contract_hash"}` asks for the draft's
   contract to be approved (publishers only; `409 app_data_source_contract_changed` if the draft
   changed, `404 app_data_source_slot_unknown`). Asking again for a contract that waits or is
-  approved returns the same request.
+  approved returns the same request. As with integration requests, the response includes `admins_notified: true` when an enabled admin was notified, and a repeat tells any current admin who has not yet been notified.
 - `GET /api/workspaces/{workspace}/data-source-approvals?status=` (workspace admins; `requested` by
   default, or `approved`, `rejected`, `revoked`, `all`; the latest 200) is the admins' queue, and
   `POST …/data-source-approvals/{approval}/approve`, `reject` and `revoke` with `{}` decide: `403`
@@ -8103,6 +8125,12 @@ and in the workspace, or the viewer removing themself), and record nothing when 
 `conversation_shared`, `conversation_share_changed` and `conversation_unshared`.
 
 A conversation is shared with at most 50 people.
+
+#### `GET /api/workspaces/{workspace}/conversations/{conversation}/share-availability`
+
+The owner can check whether private attachments prevent sharing. Returns
+`{"private_attachments": true}` or `false`. This is a point-in-time indication;
+the share request checks again. Other conversation members cannot use this route.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/members`
 

@@ -179,7 +179,7 @@ scenario('in a short landscape window an app has one row of header buttons and i
   assert.ok(header.count >= 2, `${header.count} header buttons`)
   assert.equal(header.tops, 1, 'the header buttons wrap')
   assert.ok(header.more, 'the extra ways to open the app are in the menu')
-  await page.getByRole('button', { name: 'Records and history' }).click()
+  await page.getByRole('button', { name: 'Records and changes' }).click()
   await page.locator('.ui-rows').waitFor()
   assert.equal(await page.locator('.ui-table').count(), 0, 'the records are a table')
   assert.equal(await page.locator('.ui-rows .ui-row').count(), 2)

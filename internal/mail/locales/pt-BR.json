@@ -93,13 +93,17 @@
     "notification_routine_finished": {
       "subject": "Uma rotina foi concluída",
       "title": "Uma rotina foi concluída",
-      "paragraphs": ["Abra o taskto.ai para ver."],
+      "paragraphs": [
+        "Abra o taskto.ai para ver."
+      ],
       "action": "Abrir a notificação"
     },
     "notification_routine_failed": {
       "subject": "Uma rotina falhou",
       "title": "Uma rotina falhou",
-      "paragraphs": ["Abra o taskto.ai para ver."],
+      "paragraphs": [
+        "Abra o taskto.ai para ver."
+      ],
       "action": "Abrir a notificação"
     },
     "verify_email": {
@@ -135,6 +139,14 @@
       "paragraphs": [
         "Abra o taskto.ai para vê-lo.",
         "Você recebe este e-mail porque o ativou em Configurações, Notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
+      ],
+      "action": "Abrir a notificação"
+    },
+    "notification_approval_requested": {
+      "subject": "Um app aguarda aprovação",
+      "title": "Um app aguarda aprovação",
+      "paragraphs": [
+        "Abra o taskto.ai para analisar o pedido na administração do espaço de trabalho."
       ],
       "action": "Abrir a notificação"
     }

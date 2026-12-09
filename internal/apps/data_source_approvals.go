@@ -17,21 +17,22 @@ import (
 )
 
 type DataSourceApproval struct {
-	ID           int64              `json:"id"`
-	AppID        int64              `json:"app_id"`
-	AppName      string             `json:"app_name"`
-	SpaceID      int64              `json:"space_id"`
-	SpaceName    string             `json:"space_name"`
-	SpaceKind    string             `json:"space_kind"`
-	Slot         string             `json:"slot"`
-	Kind         string             `json:"kind"`
-	Contract     DataSourceContract `json:"contract"`
-	ContractHash string             `json:"contract_hash"`
-	Status       string             `json:"status"`
-	RequestedBy  *Author            `json:"requested_by"`
-	RequestedAt  string             `json:"requested_at"`
-	DecidedBy    *Author            `json:"decided_by"`
-	DecidedAt    *string            `json:"decided_at"`
+	AdminsNotified bool               `json:"admins_notified,omitempty"`
+	ID             int64              `json:"id"`
+	AppID          int64              `json:"app_id"`
+	AppName        string             `json:"app_name"`
+	SpaceID        int64              `json:"space_id"`
+	SpaceName      string             `json:"space_name"`
+	SpaceKind      string             `json:"space_kind"`
+	Slot           string             `json:"slot"`
+	Kind           string             `json:"kind"`
+	Contract       DataSourceContract `json:"contract"`
+	ContractHash   string             `json:"contract_hash"`
+	Status         string             `json:"status"`
+	RequestedBy    *Author            `json:"requested_by"`
+	RequestedAt    string             `json:"requested_at"`
+	DecidedBy      *Author            `json:"decided_by"`
+	DecidedAt      *string            `json:"decided_at"`
 }
 
 type DataSourceApprovalList struct {
@@ -229,7 +230,15 @@ func (s *Service) requestDataSource(ctx context.Context, sp access.Space, a Acto
 				return err
 			}
 		}
+		var notified bool
+		if !found || existing.status != ApprovalApproved {
+			notified, err = notifyApproval(ctx, tx, sp.WorkspaceID, id, "data_source")
+			if err != nil {
+				return err
+			}
+		}
 		out, err = dataSourceView(ctx, tx, sp.WorkspaceID, id)
+		out.AdminsNotified = notified
 		return err
 	})
 	return out, err
