@@ -257,7 +257,7 @@ for (const [width, dir] of [
       await quota.getByRole('button', { name: 'Save' }).click()
       const lowering = page.getByRole('alertdialog', { name: 'Lower this limit?' })
       await lowering.waitFor()
-      assert.match(await lowering.textContent(), /Workspaces over the new quota: 0 of 1\./)
+      assert.match(await lowering.textContent(), /0 of 1 workspaces are over the new quota\./)
       assert.match(await lowering.textContent(), /Nothing is removed\./)
       await lowering.getByRole('button', { name: 'Lower and save' }).click()
       await quota.getByText('Saved. It is in use now.').waitFor()
