@@ -2,8 +2,9 @@ package knowledge
 
 import (
 	"fmt"
-	"taskto.ai/taskto/internal/access"
 	"testing"
+
+	"taskto.ai/taskto/internal/access"
 )
 
 func TestDeletedDocuments(t *testing.T) {
