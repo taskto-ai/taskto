@@ -62,6 +62,10 @@ type TimeZoneHook func(ctx context.Context, tx *sql.Tx, userID int64) error
 
 func (s *Service) OnTimeZoneChanged(h TimeZoneHook) { s.zoneHooks = append(s.zoneHooks, h) }
 
+func (s *Service) OnExplicitTimeZoneChanged(h TimeZoneHook) {
+	s.explicitZoneHooks = append(s.explicitZoneHooks, h)
+}
+
 func (s *Service) OnMemberEnabled(h TimeZoneHook) { s.enabledHooks = append(s.enabledHooks, h) }
 
 func (s *Service) setTimeZone(ctx context.Context, userID int64, zone string, onlyIfUnset bool) error {
@@ -73,15 +77,24 @@ func (s *Service) setTimeZone(ctx context.Context, userID int64, zone string, on
 		if err != nil {
 			return err
 		}
-		if prev == zone || (onlyIfUnset && prev != "") {
+		if onlyIfUnset && (prev == zone || prev != "") {
 			return nil
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE users SET time_zone = ? WHERE id = ?`, zone, userID); err != nil {
 			return err
 		}
-		for _, h := range s.zoneHooks {
-			if err := h(ctx, tx, userID); err != nil {
-				return err
+		if prev != zone {
+			for _, h := range s.zoneHooks {
+				if err := h(ctx, tx, userID); err != nil {
+					return err
+				}
+			}
+		}
+		if !onlyIfUnset {
+			for _, h := range s.explicitZoneHooks {
+				if err := h(ctx, tx, userID); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

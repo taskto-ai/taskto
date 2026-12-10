@@ -1984,7 +1984,7 @@
       "workspaceName": "Workspace name",
       "nameChanged": "Another admin changed the name to {name}. Review your name and save again.",
       "language": "Default language",
-      "languageHelp": "For members whose browser asks for a language taskto.ai doesn't have. Each person can pick their own in the account menu.",
+      "languageHelp": "For members whose browser asks for a language taskto.ai doesn't have. Each person can choose their own in Profile.",
       "save": "Save",
       "saved": "Saved.",
       "mail": {
@@ -2143,7 +2143,11 @@
       "name": "Display name",
       "hint": "1 to {max} characters.",
       "save": "Save the name",
-      "saved": "Your name is saved."
+      "saved": "Your name is saved.",
+      "emailTitle": "Email address",
+      "zoneUnset": "No time zone is saved. Reminders use UTC until you choose one. This browser reports {zone}.",
+      "zoneSummaryHelp": "Saving your time zone also changes daily summaries in all your workspaces to use it.",
+      "zoneApply": "Use this zone for daily summaries"
     },
     "password": {
       "recovery": "If you are the only admin, there is no email relay, no other admin who can reset your password, and you cannot use a sign-in provider, recovery requires access to the server host.",
@@ -3310,7 +3314,7 @@
       "audit": "Who did what in this workspace, and when.",
       "data": "Download what you keep in this workspace.",
       "tokens": "Tokens for your own agents and scripts.",
-      "profile": "The name other people see.",
+      "profile": "Your name, language and time zone.",
       "password": "Your password and two-factor sign-in.",
       "cliAccounts": "Sign in to coding agents for your conversations.",
       "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
@@ -5519,7 +5523,7 @@
       "turnOffFailed": "This device's browser wouldn't end its push subscription, so push is still on. Try again.",
       "caveat": "A push says only that something is new, never what it is, and opens the app, which checks what you may see. It can arrive late, or not at all: the Notifications page is the record. Signing out turns push off on that device.",
       "timeZoneTitle": "Time zone and reminders",
-      "timeZoneIntro": "Your own, in every workspace. A card assigned to you reminds you at 08:00 on its due date in this time zone, and tells you it is overdue at 08:00 the next day. The daily email summary follows it too, unless you choose another time zone for the summary.",
+      "timeZoneIntro": "Your time zone applies across workspaces. A card assigned to you with a due date reminds you at 08:00 on that date, and again at 08:00 the next day if it is still open. A time that has already passed is skipped.",
       "timeZoneLabel": "Your time zone",
       "timeZoneNone": "Not set (UTC)",
       "timeZoneUseBrowser": "Use this browser's ({zone})",
@@ -5546,7 +5550,7 @@
       "emailInstant": "Email me soon after",
       "emailDigest": "Include in a daily summary",
       "emailHour": "Send the daily summary at",
-      "emailZone": "Time zone",
+      "emailZone": "Daily summary time zone",
       "emailCaveat": "An email says only that something happened, never what a card or an app holds, and links back to taskto.ai, which checks what you may see. At most 20 are sent to you in an hour, and the Notifications page is always the record.",
       "emailUnavailableOff": "Email isn't set up on this server. You can still turn email off.",
       "emailAddress": "Notifications go to {email}.",
@@ -5560,7 +5564,10 @@
       "offBadge": "Off",
       "blockedBadge": "Blocked",
       "emailConfirmedBadge": "Confirmed",
-      "emailUnconfirmedBadge": "Not confirmed"
+      "emailUnconfirmedBadge": "Not confirmed",
+      "remindersZone": "A card assigned to you with a due date reminds you at 08:00 in {zone} on that date, and again the next day if it is still open. A time that has already passed is skipped.",
+      "openProfile": "Change in Profile",
+      "summaryZone": "Daily summary time zone: {zone}"
     },
     "confirmEmail": {
       "title": "Confirm your email address",

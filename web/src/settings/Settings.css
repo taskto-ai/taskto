@@ -279,6 +279,7 @@
 
   .settings-text {
     margin: 0;
+    overflow-wrap: anywhere;
     font: var(--type-ui);
     color: var(--color-text);
   }
