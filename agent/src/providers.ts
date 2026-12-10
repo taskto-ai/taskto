@@ -16,6 +16,7 @@ import { OpenAICompletionsCompatSchema } from '@earendil-works/pi-ai/providers/c
 import { compile } from '@earendil-works/pi-schema'
 import { CLI_NAMES, type CliProviderConfig, installCliDriver } from './cli.js'
 import { type EgressRefused, egressFetch, type Policy, parsePolicy } from './egress.js'
+import { type FailureReason, failureReason } from './failure.js'
 import { installScriptModel, SCRIPT_MODEL_ID } from './model.js'
 
 export type ModelRef = { provider: string; modelId: string }
@@ -247,27 +248,11 @@ const IPV6_PATTERN = /(?<![\w:.])[0-9a-f:.]*:[0-9a-f:.]*(?![\w:])/gi
 const HOST_PORT_PATTERN = /(?<![\w.-])[a-z0-9_-]+(?:\.[a-z0-9_-]+)*:\d{1,5}(?![\w])/gi
 const DOTTED_HOST_PATTERN = /(?<![\w.-])(?:[a-z0-9_-]+\.)+[a-z]{2,}(?![\w-])/gi
 const LOCALHOST_PATTERN = /(?<![\w.-])localhost(?![\w-])/gi
-const LOOKUP_HOST_PATTERN = /\b((?:ENOTFOUND|EAI_[A-Z]+)\s+)(?!\[redacted\])[a-z0-9_-]+(?:\.[a-z0-9_-]+)*(?![\w.-])/gi
-const SIGNAL_LABELS = new Set([
-  'status',
-  'statuscode',
-  'status_code',
-  'status-code',
-  'code',
-  'error',
-  'errno',
-  'http',
-  'line',
-  'column',
-  'retry',
-  'attempt',
-  'limit',
-])
+const LOOKUP_HOST_PATTERN = /\b((?:ENOTFOUND|EAI_[A-Z]+)\s+)(?!\[redacted\])[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?(?![\w-])/gi
 
 function redactHostPort(candidate: string): string {
   const label = candidate.split(':')[0] ?? ''
-  if (!/[a-z_-]/i.test(label) || SIGNAL_LABELS.has(label.toLowerCase())) return candidate
-  return '[redacted]'
+  return /[a-z_-]/i.test(label) ? '[redacted]' : candidate
 }
 
 export function redactAddresses(text: string): string {
@@ -311,7 +296,16 @@ function readKey(provider: string, source: KeySource): string {
   return key
 }
 
-function failure(model: Model<string>, errorMessage: string): AssistantMessage {
+function stored(error: AssistantMessage, raw: string): AssistantMessage {
+  const reason = failureReason(raw)
+  return {
+    ...error,
+    errorMessage: storedFailureText(raw),
+    ...(reason ? { failureReason: reason } : {}),
+  } as AssistantMessage
+}
+
+function failure(model: Model<string>, errorMessage: string, reason?: FailureReason): AssistantMessage {
   const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
   return {
     role: 'assistant',
@@ -322,8 +316,9 @@ function failure(model: Model<string>, errorMessage: string): AssistantMessage {
     usage: { ...zero, totalTokens: 0, cost: { ...zero, total: 0 } },
     stopReason: 'error',
     errorMessage,
+    ...(reason ? { failureReason: reason } : {}),
     timestamp: Date.now(),
-  }
+  } as AssistantMessage
 }
 
 function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
@@ -339,9 +334,9 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
         const refused = event.type === 'error' ? refusal() : undefined
         if (event.type === 'error' && refused) {
           console.warn(`provider ${model.provider}: ${refused.message}`)
-          out.push({ ...event, error: { ...event.error, errorMessage: storedFailureText(refused.message) } })
+          out.push({ ...event, error: stored(event.error, refused.message) })
         } else if (event.type === 'error' && event.error.errorMessage) {
-          out.push({ ...event, error: { ...event.error, errorMessage: storedFailureText(event.error.errorMessage) } })
+          out.push({ ...event, error: stored(event.error, event.error.errorMessage) })
         } else {
           out.push(event)
         }
@@ -353,7 +348,7 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
       out.push({
         type: 'error',
         reason: 'error',
-        error: failure(model, `provider stream failed: ${redactAddresses(message)}`),
+        error: failure(model, `provider stream failed: ${redactAddresses(message)}`, failureReason(message)),
       })
       out.end()
     })

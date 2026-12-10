@@ -115,10 +115,13 @@ own fetch is built on; it is pinned to the version pi-ai's OpenAI client already
 - The text of a failed reply is also stripped of URLs, IP addresses, `host:port` pairs and host
   names (each replaced by `[redacted]`) before it is stored, so an upstream's or the egress
   policy's diagnostic never keeps an internal address in the conversation. The server's log keeps
-  the egress refusal's full text for the operator. A single-word host after `ENOTFOUND` or `EAI_*`, and a
-  `name:port` pair with any port, are replaced too; a status code beside a colon (`status:429`) is kept, so the
-  failure keeps its reason. Only the conversation's owner receives that text, shown as "The model said: …":
-  the server replaces it for people the conversation is shared with by a neutral phrase of its reason.
+  the egress refusal's full text for the operator. A single-word host after `ENOTFOUND` or `EAI_*`
+  (with or without a trailing dot) is replaced too. Any `name:port` pair is replaced whatever the name is, so a label such as
+  `status:429` goes too: the failure's reason is worked out from the provider's raw text before that,
+  and stored with the message as `failureReason` (`too_long`, `limit`, `sign_in`, `unavailable`), which
+  the web app shows from. Only the conversation's owner receives the text, shown as "The model said: …":
+  the server replaces it for people the conversation is shared with by a neutral phrase of its reason,
+  and does the same for the run failure's and retries' copies in the live document.
 - `GET /models` lists provider IDs, names, kinds and models only: no base URLs or key sources.
 
 ## API

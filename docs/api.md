@@ -8202,11 +8202,21 @@ and the owner's export holds only the owner's own conversations. What a CLI turn
 alone never reaches a viewer: the transcript of a `cli_turn` (its permission questions and the
 owner's answers, and the notices of an account switch with the accounts' labels) is left out of the
 viewer's `…/entries`, of the snapshot and of every change the stream carries; the turn's answer and
-the apps it saved stay. The text a model provider gave for a failed reply (`errorMessage` of an
-assistant message) is the owner's alone in the same two places: a viewer or participant gets it
-replaced by one of four neutral phrases (`context length`, `rate limit`, `unauthorized`,
-`unavailable`) that the web app translates into the same reason as the owner's, and none when the
-text fits none of them. The change is made on the server, so it holds for any client.
+the apps it saved stay. The text a model provider gave for a failed reply is the owner's alone
+wherever it appears: the `errorMessage` of an assistant message, and in the live document
+(`docs["pi.live"]`) a run failure's `detail`, the `error` of a generation's or a compaction's
+`retry`, and a compaction failure's `error`. The sidecar works out why a reply failed from the
+provider's raw text before it removes addresses from it, and stores that reason with the message as
+`failureReason` (`too_long`, `limit`, `sign_in` or `unavailable`, absent when none fits); the web
+app shows the reason from that code and falls back to reading the text only for replies stored
+without one. A viewer or participant gets `errorMessage` replaced by the neutral phrase of the
+reason (`context length`, `rate limit`, `unauthorized`, `unavailable`), or dropped when none fits,
+and a `failureReason` outside the four values dropped; in the live document the server keeps only
+an allow-list of each failure's fields (a run failure's `taskId`, `inputs`, `reason` as a short
+lower-case code, and `first`; a compaction failure's `taskId` and `trigger`; a retry's `at`), in
+history, in the snapshot, and in every change the stream carries (a change that can only carry the
+text, such as an appended retry error, is dropped). The change is made on the server, so it holds
+for any client.
 
 The owner can also let a person **post**: the role `participant` reads like a viewer and may
 also `POST …/messages` and `POST …/stop`, and every other route stays the owner's (`403

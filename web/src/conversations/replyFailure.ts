@@ -7,7 +7,15 @@ const RULES: [ReplyFailure, RegExp][] = [
   ['unavailable', /overloaded|unavailable|time.?d? ?out|\b50[0234]\b|econn|enotfound|fetch failed|socket|network/i],
 ]
 
-export function replyFailure(said: string | undefined): ReplyFailure {
+const CARRIED: readonly string[] = ['too_long', 'limit', 'sign_in', 'unavailable']
+
+function carriedFailure(code: unknown): ReplyFailure | undefined {
+  return CARRIED.includes(code as string) ? (code as ReplyFailure) : undefined
+}
+
+export function replyFailure(said: string | undefined, code?: unknown): ReplyFailure {
+  const carried = carriedFailure(code)
+  if (carried) return carried
   if (!said) return 'other'
   return RULES.find(([, pattern]) => pattern.test(said))?.[0] ?? 'other'
 }

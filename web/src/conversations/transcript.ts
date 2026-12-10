@@ -201,14 +201,20 @@ function proposedRoutine(message: unknown): [string, number] | null {
 
 function toMessage(key: string, message: unknown, kept: Kept, pending = false): ChatMessage | null {
   if (!message || typeof message !== 'object') return null
-  const m = message as { role?: unknown; content?: unknown; stopReason?: unknown; errorMessage?: unknown }
+  const m = message as {
+    role?: unknown
+    content?: unknown
+    stopReason?: unknown
+    errorMessage?: unknown
+    failureReason?: unknown
+  }
   if (m.role !== 'user' && m.role !== 'assistant') return null
   const ended = m.role === 'assistant' && (m.stopReason === 'error' || m.stopReason === 'aborted')
   const said = typeof m.errorMessage === 'string' ? m.errorMessage.trim() : ''
   const error = ended
     ? m.stopReason === 'aborted'
       ? t('conversations.replyStopped')
-      : t(`conversations.failed.${replyFailure(said)}`)
+      : t(`conversations.failed.${replyFailure(said, m.failureReason)}`)
     : undefined
   const out: ChatMessage = { key, role: m.role, text: textOf(m.content), tools: toolsOf(m.content, key, kept) }
   if (error) out.error = error

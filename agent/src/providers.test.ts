@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -402,6 +403,13 @@ describe('redactAddresses', () => {
     ['ollama:9 refused', '[redacted] refused'],
     ['getaddrinfo ENOTFOUND gpu-box.lan', 'getaddrinfo ENOTFOUND [redacted]'],
     ['localhost refused', '[redacted] refused'],
+    ['getaddrinfo ENOTFOUND ollama.', 'getaddrinfo ENOTFOUND [redacted]'],
+    ['getaddrinfo ENOTFOUND gpu-box.lan.', 'getaddrinfo ENOTFOUND [redacted].'],
+    ['dial tcp retry:11434: connect: connection refused', 'dial tcp [redacted]: connect: connection refused'],
+    ['dial tcp status:8080: i/o timeout', 'dial tcp [redacted]: i/o timeout'],
+    ['connect to error:9000 failed', 'connect to [redacted] failed'],
+    ['upstream status:429 from ollama:9', 'upstream [redacted] from [redacted]'],
+    ['upstream HTTP_STATUS:429 from ollama:9', 'upstream [redacted] from [redacted]'],
   ])('replaces the address in %j', (text, expected) => {
     expect(redactAddresses(text)).toBe(expected)
   })
@@ -411,9 +419,6 @@ describe('redactAddresses', () => {
     'model gpt-4.1 is overloaded at 12:30:45',
     'context length 128000 exceeded, version 1.2.3',
     'rate limit reached',
-    'upstream status:429',
-    'upstream Status:401 and code:503',
-    'error:500 on retry:3',
   ])('leaves %j alone', (text) => {
     expect(redactAddresses(text)).toBe(text)
   })
@@ -535,8 +540,8 @@ describe('a request that fails upstream', () => {
     }
   })
 
-  it('keeps a status code that sits next to a colon, so the failure keeps its reason', async () => {
-    reply401 = 'upstream status:429 from ollama:9'
+  const failedWith = async (said: string) => {
+    reply401 = said
     const models = createModels()
     installProviders(
       models,
@@ -544,9 +549,52 @@ describe('a request that fails upstream', () => {
         providers: [{ id: 'echo', kind: 'openai-compatible', baseUrl, models: [{ id: 'm' }] }],
       }),
     )
-    const reply = await ask(models, 'echo')
-    expect(reply.errorMessage).toContain('status:429')
-    expect(reply.errorMessage).not.toContain('ollama')
+    return (await ask(models, 'echo')) as AssistantMessage & { failureReason?: string }
+  }
+
+  it.each(['HTTP_STATUS:429', 'status:429', 'statusCode:429', 'status-code:429', 'http:429', 'code:429', 'retry:429'])(
+    'carries the reason of the raw text when redaction removes %s from a 401 diagnostic',
+    async (label) => {
+      const reply = await failedWith(`upstream ${label} from ollama:9`)
+      expect(reply.errorMessage).toContain('401')
+      expect(reply.errorMessage).not.toContain('429')
+      expect(reply.errorMessage).not.toContain('ollama')
+      expect(reply.failureReason).toBe('limit')
+    },
+  )
+
+  it.each([
+    ['upstream status:429; dial tcp retry:11434: connect: connection refused', 'retry'],
+    ['getaddrinfo ENOTFOUND ollama.', 'ollama'],
+    ['getaddrinfo ENOTFOUND ollama', 'ollama'],
+    ['dial tcp ollama:9: connect: connection refused', 'ollama'],
+  ])('keeps no host of %j in the stored error', async (said, host) => {
+    const reply = await failedWith(said)
+    expect(reply.errorMessage).not.toContain(host)
+    expect(reply.errorMessage).not.toContain('11434')
+  })
+
+  it.each([
+    ['invalid api key for gpu-box.lan', 'sign_in'],
+    ['context length exceeded on ollama:9', 'too_long'],
+    ['too many requests for ollama:9', 'limit'],
+  ] as const)('carries the reason of %j as %s', async (said, reason) => {
+    const reply = await failedWith(said)
+    expect(reply.failureReason).toBe(reason)
+  })
+
+  it('carries a reason for the egress refusal only when its raw text has one', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const models = createModels()
+    installProviders(
+      models,
+      parseConfig({
+        providers: [{ id: 'walled', kind: 'openai-compatible', baseUrl, models: [{ id: 'm' }], egress: ['public'] }],
+      }),
+    )
+    const reply = (await ask(models, 'walled')) as AssistantMessage & { failureReason?: string }
+    expect(reply.failureReason).toBeUndefined()
+    warn.mockRestore()
   })
 
   it('goes through when the policy allows the address', async () => {

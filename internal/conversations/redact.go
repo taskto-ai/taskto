@@ -29,15 +29,17 @@ func (f *viewerFilter) redact(raw []byte) ([]byte, error) {
 	}
 	dropped := false
 	rewritten := false
+	perOp := false
 	if event, ok := doc.(map[string]any); ok {
 		switch event["type"] {
 		case "value":
 			f.load(event["value"])
 		case "ops":
 			if ops, ok := event["ops"].([]any); ok {
+				perOp = true
 				kept := make([]any, 0, len(ops))
 				for _, op := range ops {
-					drop, changed := neutralizeProviderTextOp(op)
+					drop, changed := scrubOp(op)
 					rewritten = rewritten || changed
 					if drop || f.outputOp(op) {
 						continue
@@ -50,7 +52,10 @@ func (f *viewerFilter) redact(raw []byte) ([]byte, error) {
 			}
 		}
 	}
-	if !scrub(doc, nil) && !dropped && !rewritten {
+	if !perOp {
+		rewritten = scrub(doc, nil) || rewritten
+	}
+	if !dropped && !rewritten {
 		return raw, nil
 	}
 	return json.Marshal(doc)
@@ -217,6 +222,9 @@ func scrub(v any, diagnostics []any) bool {
 	switch v := v.(type) {
 	case map[string]any:
 		changed = neutralizeProviderText(v) || changed
+		if live, ok := v[liveDocKey].(map[string]any); ok {
+			changed = scrubLiveFailures(live) || changed
+		}
 		if v["role"] == "toolResult" && v["toolName"] == cliTool {
 			changed = keepHarnessDiagnostics(v, diagnostics) || changed
 			if details, ok := v["details"].(map[string]any); ok {

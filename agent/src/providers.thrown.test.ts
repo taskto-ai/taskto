@@ -1,3 +1,4 @@
+import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installProviders, parseConfig } from './providers.js'
@@ -32,16 +33,25 @@ describe('a provider stream that throws', () => {
     )
     const model = models.getModel('broken', 'm')
     if (!model) throw new Error('no model')
-    return models.completeSimple(model, { messages: [{ role: 'user', content: 'hi', timestamp: Date.now() }] })
+    return (await models.completeSimple(model, {
+      messages: [{ role: 'user', content: 'hi', timestamp: Date.now() }],
+    })) as AssistantMessage & { failureReason?: string }
   }
 
   it('is stored as an error with no address, URL or host in its text', async () => {
     const reply = await ask('socket to http://10.4.5.6:9000/v1 and db.corp.internal and ollama:9 closed, status:429')
     expect(reply.stopReason).toBe('error')
     expect(reply.errorMessage).toContain('provider stream failed:')
-    expect(reply.errorMessage).toContain('status:429')
+    expect(reply.errorMessage).not.toContain('429')
     for (const leaked of ['10.4.5.6', 'http://', 'corp.internal', 'ollama']) {
       expect(reply.errorMessage).not.toContain(leaked)
     }
+  })
+
+  it('carries the reason worked out from the raw text', async () => {
+    const reply = await ask('socket to ollama:9 closed, HTTP_STATUS:429')
+    expect(reply.failureReason).toBe('limit')
+    expect((await ask('socket to ollama:9 closed')).failureReason).toBe('unavailable')
+    expect((await ask('the stream broke')).failureReason).toBeUndefined()
   })
 })
