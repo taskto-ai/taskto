@@ -949,8 +949,7 @@ English. Only `/api/me` shows a user's own locale; member lists show nobody's. S
 `user.time_zone` is the user's own time zone, an IANA name such as `Europe/Lisbon`, or `""` for none
 yet (the server then uses UTC). It is theirs in every workspace, and `/api/me` is the only place it is
 shown. What the server times for a person is timed by it: [due-date reminders](#due-date-reminders), and
-the [daily email summary](#get-apiworkspacesworkspacenotification-email) until the person chooses a zone
-for the summary. The web app sends the browser's once, when the account has none.
+the [daily email summary](#get-apiworkspacesworkspacenotification-email), except for a previously chosen summary zone until the person explicitly saves their profile zone. The web app sends the browser's once, when the account has none.
 
 ### `PATCH /api/me`
 
@@ -3483,15 +3482,16 @@ then, and everything can still be turned off). `address.state` is `unverified` (
 `pending` (a link was sent and may still be opened) or `verified`; nothing is sent unless it is
 `verified`. Each kind is `off`, `instant` (a mail soon after, one for each notification) or `digest`
 (counted in the daily summary, sent at `hour` o'clock, 0 to 23, of the IANA `timezone`; the default
-is 8 o'clock in the person's own [time zone](#get-apime), UTC if they have none; `chosen` is false
-until the person has set the time themselves, and until then `timezone` is the profile's and follows
-a change of it. A client never needs to send a zone for the first summary, and one it sends is the
-person's choice from then on).
+is 8 o'clock in the person's own [time zone](#get-apime), UTC if they have none; `chosen` is true
+only for an explicit summary-zone override (a `digest` with a zone); changing only the hour
+(`digest_hour`) leaves it false, and while it is false `timezone` is the profile's and follows a change
+of it. A client never needs to send a zone for the first summary, and one it sends is the
+person's choice until an explicit profile time-zone save resets it in every workspace).
 
 #### `PUT /api/workspaces/{workspace}/notification-email`
 
 `{"kinds": {"card_assigned": "instant"}, "digest": {"hour": 18, "timezone": "Europe/Lisbon"}}`; both
-fields are optional and what is left out stays. Answers with the new choices, as the GET does. `400
+fields are optional and what is left out stays. Alternatively, `{"digest_hour": 18}` changes only the hour, preserving the current summary zone and whether it follows the profile; it cannot be combined with `digest`. An explicit `time_zone` save in Profile makes all summaries follow that zone, including previously chosen zones, and reschedules them in the same transaction. A browser-reported zone does not replace a chosen summary zone. Answers with the new choices, as the GET does. `400
 notification_email_invalid` for another kind or mode, an hour outside 0 to 23 or a time zone that
 isn't an IANA name; `409 mail_not_configured` for turning anything on where `available` is false
 (turning things off always works). Turning something on for an address whose state is `unverified`

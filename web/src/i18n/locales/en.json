@@ -1984,7 +1984,7 @@
       "workspaceName": "Workspace name",
       "nameChanged": "Another admin changed the name to {name}. Review your name and save again.",
       "language": "Default language",
-      "languageHelp": "For members whose browser asks for a language taskto.ai doesn't have. Each person can pick their own in the account menu.",
+      "languageHelp": "For members whose browser asks for a language taskto.ai doesn't have. Each person can choose their own in Profile.",
       "save": "Save",
       "saved": "Saved.",
       "mail": {
@@ -2143,7 +2143,11 @@
       "name": "Display name",
       "hint": "1 to {max} characters.",
       "save": "Save the name",
-      "saved": "Your name is saved."
+      "saved": "Your name is saved.",
+      "emailTitle": "Email address",
+      "zoneUnset": "No time zone is saved. Reminders use UTC until you choose one. This browser reports {zone}.",
+      "zoneSummaryHelp": "Saving your time zone also changes daily summaries in all your workspaces to use it.",
+      "zoneApply": "Use this zone for daily summaries"
     },
     "password": {
       "recovery": "If you are the only admin, there is no email relay, no other admin who can reset your password, and you cannot use a sign-in provider, recovery requires access to the server host.",
@@ -3316,7 +3320,7 @@
       "audit": "Who did what in this workspace, and when.",
       "data": "Download what you keep in this workspace.",
       "tokens": "Tokens for your own agents and scripts, for {workspace} only.",
-      "profile": "The name other people see.",
+      "profile": "Your name, language and time zone.",
       "password": "Your password and two-factor sign-in.",
       "cliAccounts": "Sign in to coding agents for your conversations.",
       "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
@@ -4505,7 +4509,7 @@
     "noneHelp": "A routine sends a message to the agent on a schedule, for example every morning at 8. Each run opens its own conversation that you can read afterwards.",
     "pick": "Pick a routine, or make a new one.",
     "paused": "Paused",
-    "next": "Next on the schedule: {when}",
+    "next": "Next run: {when}",
     "last": "Last run {when}",
     "neverRan": "Hasn’t run yet",
     "retry": "Try again",
@@ -4515,22 +4519,22 @@
       "discard": "Discard changes",
       "keep": "Keep editing"
     },
-    "settings": "Settings",
+    "settings": "Edit routine",
     "saved": "Saved.",
     "notify": {
-      "always": "Always",
-      "on_error": "Only on error",
-      "agent": "When the agent says so"
+      "always": "After every run",
+      "on_error": "Only on failure",
+      "agent": "When the agent decides"
     },
     "notifyHelp": {
-      "always": "When routine notifications are available, you’ll get a notification after every run.",
-      "on_error": "When routine notifications are available, you’ll get a notification only when a run fails.",
-      "agent": "When routine notifications are available, you’ll get a notification only when the agent decides the run is worth telling you about."
+      "always": "A notification appears in your inbox after every run. Email depends on your notification settings.",
+      "on_error": "A notification appears in your inbox when a run fails. Email depends on your notification settings.",
+      "agent": "A notification appears in your inbox when a run fails or the agent decides to send one. Email depends on your notification settings."
     },
     "notifyShort": {
       "always": "Notification: after every run",
       "on_error": "Notification: only on error",
-      "agent": "Notification: when the agent says so"
+      "agent": "Notification: on failure, or when the agent says so"
     },
     "runs": {
       "state": {
@@ -4556,11 +4560,20 @@
       "hours": "Every how many hours (1 to 24)",
       "zone": "Time zone",
       "model": "Model",
-      "modelDefault": "My default model",
-      "notify": "Tell me",
+      "modelDefault": "Your default model",
+      "notify": "Notify me",
       "create": "Create routine",
       "save": "Save changes",
-      "noDays": "Pick at least one day."
+      "noDays": "Pick at least one day.",
+      "hoursHelp": "Runs at intervals from midnight on the selected days, in this time zone.",
+      "zoneHelp": {
+        "profile": "This routine will use the time zone saved in your notification settings: {zone}. Later changes there will not change this routine.",
+        "browser": "No time zone is saved in your notification settings, so this routine will use your browser’s time zone: {zone}. Later changes there will not change it.",
+        "utc": "No time zone is saved in your notification settings and your browser did not report one, so this routine will use {zone}. Later changes there will not change it."
+      },
+      "savedZoneHelp": "This routine uses {zone}. Editing it or changing your notification settings will not change its time zone.",
+      "zoneLink": "Open notification settings",
+      "modelHelp": "Coding agents cannot run routines."
     },
     "proposal": {
       "label": "Routine proposed by the agent: {name}",
@@ -4572,13 +4585,13 @@
       "notifyMode": {
         "always": "after every run",
         "on_error": "only when a run fails",
-        "agent": "only when the agent asks to"
+        "agent": "when a run fails or the agent asks to"
       },
       "prompt": "What it will do",
       "turnOn": "Turn on",
       "paused": "Paused: it does nothing until you turn it on.",
       "on": "On.",
-      "onNext": "On. Next run {when}.",
+      "onNext": "On. Next run {when} ({zone}).",
       "changed": "The agent changed this routine after you opened it. Read the new version above and turn it on if it is right.",
       "gone": "This routine isn’t available any more.",
       "edit": "Edit"
@@ -4589,7 +4602,9 @@
     "delete": "Delete",
     "deleteConfirm": "Delete routine?",
     "deleteHelp": "This deletes the routine and its run history. Any turn already in progress continues in its conversation.",
-    "saveBeforeDelete": "Save or discard your changes before deleting."
+    "saveBeforeDelete": "Save or discard your changes before deleting.",
+    "pausedHelp": "Paused: this routine will not run on its schedule until you resume it.",
+    "runQueued": "Run queued."
   },
   "conversations": {
     "askAgent": "Ask the agent",
@@ -5525,7 +5540,7 @@
       "turnOffFailed": "This device's browser wouldn't end its push subscription, so push is still on. Try again.",
       "caveat": "A push says only that something is new, never what it is, and opens the app, which checks what you may see. It can arrive late, or not at all: the Notifications page is the record. Signing out turns push off on that device.",
       "timeZoneTitle": "Time zone and reminders",
-      "timeZoneIntro": "Your own, in every workspace. A card assigned to you reminds you at 08:00 on its due date in this time zone, and tells you it is overdue at 08:00 the next day. The daily email summary follows it too, unless you choose another time zone for the summary.",
+      "timeZoneIntro": "Your time zone applies across workspaces. A card assigned to you with a due date reminds you at 08:00 on that date, and again at 08:00 the next day if it is still open. A time that has already passed is skipped.",
       "timeZoneLabel": "Your time zone",
       "timeZoneNone": "Not set (UTC)",
       "timeZoneUseBrowser": "Use this browser's ({zone})",
@@ -5552,7 +5567,7 @@
       "emailInstant": "Email me soon after",
       "emailDigest": "Include in a daily summary",
       "emailHour": "Send the daily summary at",
-      "emailZone": "Time zone",
+      "emailZone": "Daily summary time zone",
       "emailCaveat": "An email says only that something happened, never what a card or an app holds, and links back to taskto.ai, which checks what you may see. At most 20 are sent to you in an hour, and the Notifications page is always the record.",
       "emailUnavailableOff": "Email isn't set up on this server. You can still turn email off.",
       "emailAddress": "Notifications go to {email}.",
@@ -5566,7 +5581,10 @@
       "offBadge": "Off",
       "blockedBadge": "Blocked",
       "emailConfirmedBadge": "Confirmed",
-      "emailUnconfirmedBadge": "Not confirmed"
+      "emailUnconfirmedBadge": "Not confirmed",
+      "remindersZone": "A card assigned to you with a due date reminds you at 08:00 in {zone} on that date, and again the next day if it is still open. A time that has already passed is skipped.",
+      "openProfile": "Change in Profile",
+      "summaryZone": "Daily summary time zone: {zone}"
     },
     "confirmEmail": {
       "title": "Confirm your email address",

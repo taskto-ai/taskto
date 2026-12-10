@@ -49,7 +49,7 @@ test('the card says what the routine does and waits for the person to turn it on
   await screen.findByRole('heading', { name: 'Overdue summary' })
   expect(screen.getByText('Every weekday at 8:00 AM (Europe/Lisbon)')).toBeTruthy()
   expect(screen.getByText('Your default model')).toBeTruthy()
-  expect(screen.getByText('only when the agent asks to')).toBeTruthy()
+  expect(screen.getByText('when a run fails or the agent asks to')).toBeTruthy()
   expect(screen.getByText('Summarize my overdue cards.').closest('details')?.open).toBe(false)
   expect(screen.getByText('Paused: it does nothing until you turn it on.')).toBeTruthy()
   expect(patches(calls)).toHaveLength(0)
@@ -253,6 +253,34 @@ test('the card says the time zone by its full name, so Etc/GMT+5 is not read as 
   })
   render(card())
   await screen.findByText('Every day at 8:00 AM (Etc/GMT+5)')
+})
+
+test('the next run is shown in the routine’s own zone, not the browser’s', async () => {
+  fakeFetch({
+    [`GET ${PATH}`]: {
+      body: routine({
+        calendar: { days: ['mon'], at: '08:00', time_zone: 'Asia/Tokyo' },
+        paused_at: null,
+        next_run_at: '2026-12-01T23:00:00.000Z',
+      }),
+    },
+  })
+  render(card())
+  expect(await screen.findByText('On. Next run Dec 2, 2026, 8:00 AM (Asia/Tokyo).')).toBeTruthy()
+})
+
+test('an unknown zone does not break the card: the next run is shown as the server sent it', async () => {
+  fakeFetch({
+    [`GET ${PATH}`]: {
+      body: routine({
+        calendar: { days: ['mon'], at: '08:00', time_zone: 'Factory' },
+        paused_at: null,
+        next_run_at: '2026-12-01T23:00:00.000Z',
+      }),
+    },
+  })
+  render(card())
+  expect(await screen.findByText(/^On\. Next run 2026-12-01T23:00:00\.000Z/)).toBeTruthy()
 })
 
 test('the card links to the routine editor', async () => {
