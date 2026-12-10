@@ -3201,7 +3201,10 @@
       "blocked": "You can’t delete your account yet:",
       "blockedAdmin": "You are the only admin of {workspace}: make someone else an admin first.",
       "blockedOperator": "You are the only admin of {workspace}, which runs this server: make someone else an admin there first.",
-      "exportFirst": "Download my data first",
+      "exportFirst": "Download data from this workspace",
+      "exportScope": "Each download is the data of one workspace that belongs to you: your personal space’s documents and files, your personal board with its comments, your conversations with the agent, your desk layouts, your personal skills and the records of your personal apps (photos are listed, not included). Access tokens, sessions, CLI sign-ins and other account data are not in it. Download once for each workspace before deleting your account.",
+      "exportLimit": "All your downloads, from every workspace, count toward the same few exports an hour, one at a time. If one fails, wait a little and try again.",
+      "exportWorkspace": "Download data from {workspace}",
       "start": "Delete my account…",
       "signInAgain": "Sign in again with your provider, then come back here: deleting an account that has no password needs a sign-in made in the last few minutes.",
       "formLabel": "Delete your account",
@@ -3211,7 +3214,7 @@
       "code": "Two-factor code or recovery code",
       "confirm": "Delete my account",
       "deleting": "Deleting…",
-      "summary": "Delete your account and what you own alone: your personal space, conversations and logins. What you made for others stays. You can download your data first."
+      "summary": "Delete your whole account across every workspace and what you own alone: your personal space, conversations and logins. What you made for others stays. You can download your data first."
     },
     "groups": {
       "workspace": "Workspace",

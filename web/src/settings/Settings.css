@@ -289,6 +289,16 @@
     color: var(--color-text-muted);
   }
 
+  .settings-export-button {
+    max-inline-size: 100%;
+    block-size: auto;
+    min-block-size: var(--control-md);
+    padding-block: var(--space-2);
+    white-space: normal;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
   .settings-list {
     margin: 0;
     padding-inline-start: var(--space-5);

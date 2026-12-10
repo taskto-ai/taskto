@@ -3225,7 +3225,10 @@
       "blocked": "Você ainda não pode excluir sua conta:",
       "blockedAdmin": "Você é a única pessoa administradora de {workspace}: torne outra pessoa administradora primeiro.",
       "blockedOperator": "Você é a única pessoa administradora de {workspace}, que administra este servidor: torne outra pessoa administradora lá primeiro.",
-      "exportFirst": "Baixar meus dados antes",
+      "exportFirst": "Baixar dados deste workspace",
+      "exportScope": "Cada download traz os dados de um workspace que são seus: os documentos e arquivos do seu espaço pessoal, seu quadro pessoal com os comentários, suas conversas com o agente, os layouts das suas mesas, suas habilidades pessoais e os registros dos seus apps pessoais (as fotos são listadas, não incluídas). Tokens de acesso, sessões, acessos de CLI e outros dados da conta não estão nele. Baixe uma vez para cada workspace antes de excluir sua conta.",
+      "exportLimit": "Todos os seus downloads, de todos os workspaces, contam para as mesmas poucas exportações por hora, uma de cada vez. Se um falhar, espere um pouco e tente de novo.",
+      "exportWorkspace": "Baixar dados de {workspace}",
       "start": "Excluir minha conta…",
       "signInAgain": "Entre de novo com seu provedor e volte aqui: excluir uma conta sem senha exige um login feito nos últimos minutos.",
       "formLabel": "Excluir sua conta",
@@ -3235,7 +3238,7 @@
       "code": "Código de dois fatores ou código de recuperação",
       "confirm": "Excluir minha conta",
       "deleting": "Excluindo…",
-      "summary": "Exclua sua conta e o que é só seu: espaço pessoal, conversas e acessos. O que você fez para outras pessoas permanece. Você pode baixar seus dados antes."
+      "summary": "Exclua toda a sua conta em todos os workspaces e o que é só seu: espaço pessoal, conversas e acessos. O que você fez para outras pessoas permanece. Você pode baixar seus dados antes."
     },
     "groups": {
       "workspace": "Espaço de trabalho",
