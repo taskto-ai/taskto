@@ -659,6 +659,8 @@ test('the Server screen of the settings page hands the login the page was loaded
     user: { id: 1, email: 'owner@example.com', name: 'Owner' },
     workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
     can_create_workspace: false,
+    has_password: true,
+    password_login: true,
     is_operator: true,
     computers: false,
     session: 'login-first',

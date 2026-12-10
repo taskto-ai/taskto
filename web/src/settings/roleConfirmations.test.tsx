@@ -13,6 +13,8 @@ const me: Me = {
   workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
   can_create_workspace: false,
   is_operator: false,
+  has_password: true,
+  password_login: true,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
 
