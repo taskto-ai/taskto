@@ -5577,6 +5577,7 @@
         "conversation_mention": "Você foi mencionado em uma conversa",
         "approval_requested": "Um app aguarda aprovação"
       },
+      "emailSaved": "Salvo",
       "emailOff": "Não me enviar e-mail",
       "emailInstant": "Enviar e-mail logo depois",
       "emailDigest": "Incluir em um resumo diário",

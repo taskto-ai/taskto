@@ -5524,6 +5524,7 @@
         "conversation_mention": "You were mentioned in a conversation",
         "approval_requested": "An app is waiting for approval"
       },
+      "emailSaved": "Saved",
       "emailOff": "Don't email me",
       "emailInstant": "Email me soon after",
       "emailDigest": "Include in a daily summary",
