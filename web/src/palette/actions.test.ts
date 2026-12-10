@@ -138,3 +138,36 @@ test('a settings action opens its own area and tab', () => {
   })
   expect(path).toBe('/w/1/server/email')
 })
+
+test('settings actions match old and new names in both languages', async () => {
+  for (const [language, queries] of [
+    [
+      'en',
+      [
+        ['settings:settings:providers', 'provider', 'AI services', '/w/1/settings/providers'],
+        ['settings:settings:cli-accounts', 'CLI', 'Coding agents', '/w/1/settings/cli-accounts'],
+        ['settings:settings:connections', 'connections', 'Cloud files', '/w/1/settings/connections'],
+      ],
+    ],
+    [
+      'pt-BR',
+      [
+        ['settings:settings:providers', 'provedor', 'serviços de IA', '/w/1/settings/providers'],
+        ['settings:settings:cli-accounts', 'CLI', 'agentes de programação', '/w/1/settings/cli-accounts'],
+        ['settings:settings:connections', 'conexões', 'arquivos na nuvem', '/w/1/settings/connections'],
+      ],
+    ],
+  ] as const) {
+    await setPreferences({ user: language })
+    const actions = paletteActions(me, member, 'home')
+    for (const [id, oldName, newName, route] of queries) {
+      const action = actions.find((item) => item.id === id)
+      if (!action) throw new Error(`Missing action ${id}`)
+      expect(actionMatches(action, oldName, t)).toBe(true)
+      expect(actionMatches(action, newName, t)).toBe(true)
+      const open = vi.fn()
+      await action.run({ workspace: 1, section: 'home', open, close: vi.fn(), setTheme: vi.fn() })
+      expect(open).toHaveBeenCalledWith(route)
+    }
+  }
+})

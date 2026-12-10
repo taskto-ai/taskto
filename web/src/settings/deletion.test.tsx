@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { type DeletionStatus, type Me, type Member, type PendingDeletion, SESSION_LOST, type Workspace } from '../api'
@@ -55,7 +57,7 @@ test('deleting your account offers the export first, asks for the password, and 
   fireEvent.click(screen.getByRole('button', { name: 'Delete my account…' }))
   await screen.findByText(/kept for 14 days/)
   screen.getByText(/shown as “Deleted user”/)
-  expect(screen.getByRole('button', { name: 'Download my data first' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Download data from this workspace' })).toBeTruthy()
 
   const form = screen.getByRole('form', { name: 'Delete your account' })
   expect(sent(calls, 'POST', '/api/me/deletion')).toHaveLength(0)
@@ -71,6 +73,43 @@ test('deleting your account offers the export first, asks for the password, and 
   expect(peekDeletion()).toBe('2026-12-08T10:00:00.000Z')
   expect(peekDeletion()).toBe('2026-12-08T10:00:00.000Z')
   window.removeEventListener(SESSION_LOST, lost)
+})
+
+test('deletion offers a separate export for each workspace', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/deletion': { body: status() },
+    'POST /api/workspaces/2/export': { body: { download: '/api/workspaces/2/export/y', expires_in: 60 } },
+  })
+  const assign = vi.fn()
+  vi.stubGlobal('location', { ...window.location, assign })
+  const person = { ...me(false), workspaces: [plain, { id: 2, name: 'Team', role: 'member' as const }] }
+  render(<SettingsPage me={person} workspace={plain} tab="data" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete my account…' }))
+  await screen.findByRole('button', { name: 'Download data from this workspace' })
+  expect(screen.getByText('Home')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Download data from Team' }))
+  await waitFor(() => expect(sent(calls, 'POST', '/api/workspaces/2/export')).toHaveLength(1))
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('/api/workspaces/2/export/y'))
+  expect(sent(calls, 'POST', '/api/workspaces/1/export')).toHaveLength(0)
+  expect(screen.getByLabelText('Your password')).toBeTruthy()
+  screen.getByText(/count toward the same few exports an hour/)
+})
+
+test('the export buttons may wrap a long workspace name so they fit a narrow screen', () => {
+  const css = readFileSync(join(__dirname, 'Settings.css'), 'utf8')
+  const rule = css.match(/\.settings-export-button\s*\{([^}]*)\}/)?.[1] ?? ''
+  expect(rule).toMatch(/white-space:\s*normal/)
+  expect(rule).toMatch(/max-inline-size:\s*100%/)
+  expect(rule).toMatch(/block-size:\s*auto/)
+})
+
+test('the export copy lists what an export holds', () => {
+  const en = JSON.parse(readFileSync(join(__dirname, '../i18n/locales/en.json'), 'utf8')) as {
+    settings: { delete: { exportScope: string } }
+  }
+  for (const word of ['desk layouts', 'personal skills', 'photos are listed, not included']) {
+    expect(en.settings.delete.exportScope).toContain(word)
+  }
 })
 
 test('the answer arriving after another account signed in here, in another tab, erases only the deleted account’s drafts', async () => {
@@ -197,15 +236,15 @@ test('an admin has no action that deletes a member’s account: only the person 
   await screen.findByText('alice@example.com')
 
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Alice' }))
-  expect(screen.getByRole('menuitem', { name: 'Remove' })).toBeTruthy()
+  expect(screen.getByRole('menuitem', { name: 'Remove from workspace' })).toBeTruthy()
   expect(screen.queryByRole('menuitem', { name: /Delete account/ })).toBeNull()
-  fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Remove' }), { key: 'Escape' })
+  fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Remove from workspace' }), { key: 'Escape' })
   const row = screen.getByText('bob@example.com').closest('tr') as HTMLElement
   await within(row).findByText(/Deleting on/)
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Bob' }))
   expect(screen.queryByRole('menuitem', { name: /Delete account/ })).toBeNull()
   expect(screen.queryByRole('menuitem', { name: 'Enable' })).toBeNull()
-  expect(screen.queryByRole('menuitem', { name: 'Disable' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Disable account' })).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Accounts waiting to be deleted' })).toBeNull()
   expect(sent(calls, 'GET', '/api/workspaces/1/account-deletions')).toHaveLength(0)
   expect(calls.filter((c) => c.path.endsWith('/deletion'))).toHaveLength(0)

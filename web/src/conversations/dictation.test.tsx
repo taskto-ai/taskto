@@ -35,7 +35,7 @@ const status = (over: Partial<DictationStatus> = {}): DictationStatus => ({
     api: { base_url: 'https://api.openai.com/v1', model: 'whisper-1', api_key: 'not set' },
     accepted_notice: '',
   },
-  local: { model: 'parakeet-v3', state: 'ready' },
+  local: { model: 'parakeet-v3', size_bytes: 600000000, state: 'ready' },
   addons: [],
   credits: [],
   max_seconds: 600,
@@ -85,7 +85,7 @@ test('dictation puts the text where the cursor is, to edit before sending', asyn
   fireEvent.change(box, { target: { value: 'Hello world' } })
   box.setSelectionRange(6, 6)
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Dictate' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
   const stop = await screen.findByRole('button', { name: 'Stop dictation' })
   expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/dictation/warm'))).toBe(true)
   expect(screen.getByRole('timer').textContent).toContain('/ 10:00')
@@ -102,9 +102,9 @@ test('dictation puts the text where the cursor is, to edit before sending', asyn
 test('a recording can be cancelled, and nothing is sent', async () => {
   const calls = routes(() => ({ body: { text: 'never', engine: 'local' } }))
   render(<Page />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Dictate' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
-  await screen.findByRole('button', { name: 'Dictate' })
+  await screen.findByRole('button', { name: 'Dictate into the message box' })
   expect(recorded.cancelled).toBe(1)
   expect(calls.some((c) => c.path.endsWith('/transcriptions'))).toBe(false)
 })
@@ -125,7 +125,7 @@ test('a model still downloading says so, and the recording can be sent again', a
   )
   render(<Page />)
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
-  fireEvent.click(await screen.findByRole('button', { name: 'Dictate' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Stop dictation' }))
   expect((await screen.findByRole('alert')).textContent).toContain('downloading (40%)')
   ready = true
@@ -137,7 +137,7 @@ test('a model still downloading says so, and the recording can be sent again', a
 test('without an engine the microphone is off and says why', async () => {
   routes(() => ({ status: 503 }), status({ engine: '', reason: 'dictation isn’t set up', local: null }))
   render(<Page />)
-  const mic = (await screen.findByRole('button', { name: 'Dictate' })) as HTMLButtonElement
+  const mic = (await screen.findByRole('button', { name: 'Dictate into the message box' })) as HTMLButtonElement
   expect(mic.disabled).toBe(true)
   expect(mic.title).toBe('dictation isn’t set up')
 })
@@ -150,7 +150,7 @@ test('a server without dictation shows no microphone', async () => {
   render(<Page />)
   await screen.findByLabelText('Message')
   await act(async () => {})
-  expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Dictate into the message box' })).toBeNull()
 })
 
 test('the downsampler averages 48 kHz down to 16 kHz', () => {
@@ -189,7 +189,7 @@ test('a recording whose session ended while it was made ready to send is not sen
   beginSession(1)
   render(<Page />)
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
-  fireEvent.click(await screen.findByRole('button', { name: 'Dictate' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
   const stop = await screen.findByRole('button', { name: 'Stop dictation' })
   fireEvent.click(stop)
   endSession()

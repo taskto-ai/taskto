@@ -150,7 +150,7 @@ test('an approved slot gives the usual publish back', async () => {
   fakeFetch({ 'GET /api/x/data-sources': status(slot({ status: 'approved', approval_id: 4 })) })
   panel(appOf())
   expect(await screen.findByText('Approved')).toBeTruthy()
-  expect(await screen.findByRole('button', { name: /Review/ })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Publish…' })).toBeTruthy()
   expect(screen.queryByText(/Publishing waits/)).toBeNull()
 })
 
@@ -251,9 +251,13 @@ test('a publish the server refuses for an unapproved slot reads the slots again'
     'POST /api/x/publish': { status: 409, body: { error: 'x', code: 'app_data_source_unapproved' } },
   })
   panel(appOf(), true)
-  fireEvent.click(await screen.findByRole('button', { name: /Review/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish…' }))
   const before = reads(calls)
-  fireEvent.click(await screen.findByRole('button', { name: /^Publish/ }))
+  fireEvent.click(
+    within(await screen.findByRole('dialog', { name: 'Publish for Team' })).getByRole('button', {
+      name: 'Publish for Team',
+    }),
+  )
   await waitFor(() => expect(reads(calls)).toBeGreaterThan(before))
 })
 
@@ -270,9 +274,13 @@ test('a re-read of the slots that fails closes publishing even though the last a
     },
   })
   panel(appOf(), true)
-  fireEvent.click(await screen.findByRole('button', { name: /Review/ }))
-  fireEvent.click(await screen.findByRole('button', { name: /^Publish/ }))
-  await waitFor(() => expect(screen.queryByRole('button', { name: /Review|^Publish/ })).toBeNull())
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish…' }))
+  fireEvent.click(
+    within(await screen.findByRole('dialog', { name: 'Publish for Team' })).getByRole('button', {
+      name: 'Publish for Team',
+    }),
+  )
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Publish/ })).toBeNull())
 })
 
 test('a status that could not be read is read again when the person comes back', async () => {

@@ -70,3 +70,19 @@ scenario('two people draw on one whiteboard and each sees the other', async (s) 
   await page.waitForTimeout(1_000)
   assert.equal(await page.locator('.wb-svg [data-shape]').count(), 2, 'the shapes stay when a person leaves')
 })
+
+scenario('a whiteboard made from the library opens as an empty board', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+
+  const team = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Team' })
+  await page.goto('/w/1/knowledge')
+  await page.locator('select[aria-label="Space"]').selectOption({ label: 'Team' })
+  await page.getByRole('button', { name: 'New whiteboard' }).first().click()
+  await page.getByRole('dialog').getByLabel('Name').fill('plans/launch')
+  await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
+  await page.locator('.wb-stage').waitFor()
+
+  const stored = await api(context, 'GET', `/api/workspaces/1/spaces/${team.id}/docs/plans/launch.whiteboard.json`)
+  assert.equal(Buffer.from(stored.content_base64, 'base64').toString(), BOARD)
+})

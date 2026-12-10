@@ -212,6 +212,7 @@ export function useDictation({
         {error}
       </Notice>
     )
+  else if (unavailable && !disabled) message = <p className="ui-dictation-progress">{unavailable}</p>
   const state: DictationState = {
     phase,
     elapsed,

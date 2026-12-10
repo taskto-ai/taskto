@@ -71,12 +71,12 @@ test('a row names its model, and says in words when it is working, needs you or 
   expect(within(rowOf('No model')).queryByText('script-1')).toBeNull()
 })
 
-test('the list heading is for screen readers only and the pane keeps its name', async () => {
+test('the list heading is visible and the pane keeps its name', async () => {
   fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations: [item(1, 'One')] } } })
   render(<Page />)
   await screen.findByText('One')
   const heading = screen.getByRole('heading', { level: 1, name: 'Conversations' })
-  expect(heading.classList.contains('ui-visually-hidden')).toBe(true)
+  expect(heading.classList.contains('ui-visually-hidden')).toBe(false)
   expect(screen.getByRole('region', { name: 'Conversations' })).toBeTruthy()
 })
 
@@ -204,7 +204,7 @@ test('a first load of the archived list does not set the baseline, so nothing is
   forgetDrafts()
   claimDrafts(1)
   expect(readState('taskto:seen:1:1')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Show archived conversations' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
   await screen.findByText('Old')
   expect(screen.queryByText('New activity')).toBeNull()
   expect(readState('taskto:seen:1:1')).toBeNull()

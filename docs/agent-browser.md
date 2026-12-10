@@ -478,7 +478,9 @@ All under `/api/me/browser`, for the signed-in user's own browser only, like
 
 - `GET /api/me/browser`: whether it is enabled (and why not), whether each browser is running,
   the tabs, and when it stops if idle;
-- `POST /api/me/browser/start` and `POST /api/me/browser/stop` (`{"browser": "personal"}`);
+- `POST /api/me/browser/start` and `POST /api/me/browser/stop` (`{"browser": "personal"}`, and an
+  optional `"where"` that the web app sends so a confirmation given for one place never acts on
+  another);
 - `PUT /api/me/browser/route`: sends the personal browser through a paired computer's home
   connection, or back (the password again to turn it on); not served yet, since the server doesn't
   wire the routing backend until a later slice;

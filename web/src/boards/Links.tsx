@@ -5,6 +5,7 @@ import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { Link, routePath } from '../router'
 import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
 import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
@@ -53,19 +54,20 @@ export function Documents({
         </ul>
       )}
       {canWrite && (
-        <form className="ui-board-inline" aria-label={t('boards.linkDocument')} onSubmit={linkDoc}>
-          <Input
-            size="sm"
-            className="ui-board-grow"
-            aria-label={t('boards.documentPath')}
-            placeholder={t('boards.documentPlaceholder')}
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-          />
-          <Button type="submit" size="sm" disabled={busy || !path.trim()}>
-            {t('boards.link')}
-          </Button>
-        </form>
+        <Field label={t('boards.documentPath')} hint={t('boards.documentPathHint')}>
+          <form className="ui-board-inline" aria-label={t('boards.linkDocument')} onSubmit={linkDoc}>
+            <Input
+              size="sm"
+              className="ui-board-grow"
+              placeholder={t('boards.documentPlaceholder')}
+              value={path}
+              onChange={(e) => setPath(e.target.value)}
+            />
+            <Button type="submit" size="sm" disabled={busy || !path.trim()}>
+              {t('boards.link')}
+            </Button>
+          </form>
+        </Field>
       )}
     </div>
   )
