@@ -11,6 +11,8 @@ const me = (over: Partial<Me> = {}): Me => ({
   workspaces: [],
   can_create_workspace: false,
   is_operator: false,
+  has_password: true,
+  password_login: true,
   ...over,
 })
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
