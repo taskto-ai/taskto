@@ -1969,6 +1969,7 @@
       "data": "Your data and account",
       "tokens": "Access tokens",
       "about": "About",
+      "install": "Install the app",
       "notifications": "Notification settings",
       "integrationApprovals": "App requests",
       "integrationEvents": "Service activity",
@@ -2312,9 +2313,13 @@
     },
     "about": {
       "title": "About",
-      "licence": "taskto.ai is open source, under the MIT licence.",
+      "licence": "taskto.ai is an open-source workspace for your knowledge, tasks, apps and AI agent.",
+      "resources": "Learn more",
+      "documentation": "Documentation",
+      "source": "Source code",
+      "licenceLink": "MIT licence",
       "credits": "Credits",
-      "noCredits": "Nothing this workspace uses now asks for a credit here.",
+      "noCredits": "No dictation models or runtimes that need a credit are in use here.",
       "credit": "<work>{name}</work> by {by}, under <licenceLink>{licence}</licenceLink>.",
       "cliWorker": {
         "title": "CLI worker",
@@ -4027,7 +4032,8 @@
       "dark": "Dark"
     },
     "skipToContent": "Skip to the content",
-    "installApp": "Install the app",
+    "installApp": "How to install the app",
+    "yourAccount": "Your account",
     "pinned": "Pinned apps",
     "pageFailed": "This page couldn’t be shown. The menu and your settings still work. Reload or open another page. If it keeps happening, tell your admin.",
     "reload": "Reload",

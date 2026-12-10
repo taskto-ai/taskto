@@ -1982,6 +1982,7 @@
       "data": "Seus dados e sua conta",
       "tokens": "Tokens de acesso",
       "about": "Sobre",
+      "install": "Instalar o app",
       "notifications": "Configurações de notificações",
       "integrationApprovals": "Solicitações de apps",
       "integrationEvents": "Atividade dos serviços",
@@ -2326,9 +2327,13 @@
     },
     "about": {
       "title": "Sobre",
-      "licence": "O taskto.ai é código aberto, sob a licença MIT.",
+      "licence": "O taskto.ai é um espaço de trabalho de código aberto para seus conhecimentos, tarefas, aplicativos e agente de IA.",
+      "resources": "Saiba mais",
+      "documentation": "Documentação",
+      "source": "Código-fonte",
+      "licenceLink": "Licença MIT",
       "credits": "Créditos",
-      "noCredits": "Nada do que este espaço de trabalho usa agora pede um crédito aqui.",
+      "noCredits": "Nenhum modelo ou ambiente de execução de ditado que exija crédito está em uso aqui.",
       "credit": "<work>{name}</work>, de {by}, sob <licenceLink>{licence}</licenceLink>.",
       "cliWorker": {
         "title": "Worker das CLIs",
@@ -4057,7 +4062,8 @@
       "dark": "Escuro"
     },
     "skipToContent": "Pular para o conteúdo",
-    "installApp": "Instalar o app",
+    "installApp": "Como instalar o app",
+    "yourAccount": "Sua conta",
     "pinned": "Apps fixados",
     "pageFailed": "Não foi possível mostrar esta página. O menu e suas configurações continuam funcionando. Recarregue ou abra outra página. Se o problema continuar, avise seu administrador.",
     "reload": "Recarregar",

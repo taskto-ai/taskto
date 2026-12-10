@@ -204,6 +204,7 @@ export const SETTINGS_HEADINGS = {
   'settings/search': 'Search',
   'settings/dictation': 'Dictation',
   'settings/storage': 'Storage',
+  'settings/install': 'Install the app',
   'settings/about': 'About',
   'admin/general': 'General',
   'admin/members': 'Members',
