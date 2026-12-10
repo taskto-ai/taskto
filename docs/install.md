@@ -741,9 +741,11 @@ login and never an access token, and nothing about it is per workspace:
 lists every setting with its value, where the value comes from and whether the screen could change
 it, and the page shows each one so. The settings are in five groups: email and address, sign-in,
 limits and retention, network, and host. A setting that has no fixed value shows a word in place
-of one: *Unlimited* for the two storage quotas, *Found at start* for what the server looks up
+of one: *Unlimited* for the two storage quotas, *Detected automatically* for what the server looks up
 when it starts (the agent runtime's entry point, Chromium, the CLI proxy's address and URL),
-*Off* where blank means the feature is off, *None* and *Not set* otherwise. The README's table
+*Off* where blank means the feature is off, *None* and *Not set* otherwise. Sizes are written in
+one binary unit (*2 GiB*, *50 MiB*) and where connections may go in words (*Public internet
+only*, *Anywhere, including your private network*); a row's Details give the saved value. The README's table
 says, for each setting, whether the screen can change it: `yes`, `not yet`, or `never`.
 
 **Editing.** Edit opens the setting's own control; Save sends that one change (a batch for the pairs

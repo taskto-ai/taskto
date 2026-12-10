@@ -204,15 +204,15 @@ const noFixedValue = (() => {
 const WORDS: Record<string, string> = {
   storage_quota_workspace: 'Unlimited',
   storage_quota_user: 'Unlimited',
-  agent_entry: 'Found at start',
-  browser_chromium: 'Found at start',
-  cli_proxy_listen: 'Found at start',
-  cli_proxy_url: 'Found at start',
+  agent_entry: 'Detected automatically',
+  browser_chromium: 'Detected automatically',
+  cli_proxy_listen: 'Detected automatically',
+  cli_proxy_url: 'Detected automatically',
   sso_providers: 'Off',
   smtp_host: 'Off',
   managed_oauth_url: 'Off',
   app_gallery_url: 'Off',
-  trusted_proxies: 'None',
+  trusted_proxies: 'None (the server trusts no proxy)',
   config: 'None',
   public_url: 'Not set',
   smtp_from: 'Not set',
@@ -262,7 +262,7 @@ test('a value that is not blank is shown as it is, whatever the setting', async 
   expect(shownValue('storage_quota_user')).not.toMatch(/Unlimited/)
 })
 
-test('sizes, days and switches are formatted, with the written size kept beside the size', async () => {
+test('sizes, days and switches are formatted, and what is saved stays in Details', async () => {
   fakeFetch({
     [route]: {
       body: {
@@ -280,7 +280,7 @@ test('sizes, days and switches are formatted, with the written size kept beside 
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Audit log retention')
-  expect(shownValue('kb_large_file_size')).toBe('52.4 MB 50MiB')
+  expect(shownValue('kb_large_file_size')).toBe('50 MiB')
   expect(shownValue('kb_max_file_size')).toBe('a lot')
   expect(shownValue('audit_retention')).toBe('365 days')
   expect(shownValue('account_deletion_days')).toBe('1 day')
@@ -588,7 +588,7 @@ test('the install guide says the screen is there, which settings it changes, wit
   const section = guide.slice(guide.indexOf('### Server settings screen'))
   expect(section).toContain('The screen, Server admin, lists every setting')
   expect(section).toContain('the settings the README')
-  for (const word of ['*Unlimited*', '*Found at start*', '*Off*', '*None*', '*Not set*']) {
+  for (const word of ['*Unlimited*', '*Detected automatically*', '*Off*', '*None*', '*Not set*']) {
     expect(section).toContain(word)
   }
 })
@@ -628,7 +628,7 @@ test('an answer held while the login was replaced is asked for again and never s
   expect(asked).toBe(2)
 })
 
-test('a size the server accepts above the largest exact number is still formatted, with the written size beside it', async () => {
+test('a size the server accepts above the largest exact number is still formatted in binary units', async () => {
   fakeFetch({
     [route]: {
       body: { settings: [setting({ name: 'kb_max_unversioned_size', group: 'retention', value: '8388608GiB' })] },
@@ -636,8 +636,7 @@ test('a size the server accepts above the largest exact number is still formatte
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Largest unversioned files per space')
-  const shown = shownValue('kb_max_unversioned_size') ?? ''
-  expect(shown).toMatch(/^[\d.,]+ [A-Z]?B 8388608GiB$/)
+  expect(shownValue('kb_max_unversioned_size')).toBe('8,192 TiB')
 })
 
 test('every setting text the web app has in English is in Portuguese too', () => {

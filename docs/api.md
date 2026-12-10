@@ -6752,8 +6752,12 @@ settings table, in the order of the server's flags, and the SMTP password, which
 The web app's Server admin draws this list for operators, one page per group, one row per
 setting: its name, then on one muted line its key, where its value comes from and what a restart
 does (a waiting or ignored value as a badge), the value, and an Edit button that opens the editor
-in the row. A blank value is a translated word (*Unlimited*, *Found at start*, *Off*, *None*,
-*Not set*, chosen by setting in the web app), and a `403` is a plain notice.
+in the row. A blank value is a translated word (*Unlimited*, *Detected automatically*, *Off*,
+*None*, *None (the server trusts no proxy)*, *Not set*, chosen by setting in the web app), a size
+is written in one binary unit (*2 GiB*, *50 MiB*), a network policy in words (`any` is *Anywhere,
+including your private network*, `public` is *Public internet only*, a list is *Public internet
+and: …* or *Only these hosts and addresses: …*), and what is saved, as the API gives it, is in the
+row's Details under *Saved as*. A `403` is a plain notice.
 
 A value saved on the screen is applied at the start only for a setting that is editable and that
 nothing pins; a row for any other setting does nothing. [`PATCH`](#patch-apiworkspacesworkspaceserver-settings)

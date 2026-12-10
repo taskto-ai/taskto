@@ -3785,6 +3785,7 @@
         "flag": "Flag",
         "file": "Config file key",
         "source": "Where the value comes from",
+        "value": "Saved as",
         "change": "How to change it",
         "changeOnHost": "Change it where the server is started: set {names}, then restart the server.",
         "changeSwitchViaProviders": "The host names the single sign-on providers ({pin}), which pins this switch. Where the server is started, set {own}, or stop setting {pin} so this screen can change it, then restart the server.",
@@ -3799,10 +3800,32 @@
       },
       "words": {
         "unlimited": "Unlimited",
-        "foundAtStart": "Found at start",
+        "detected": "Detected automatically",
         "off": "Off",
         "none": "None",
+        "noProxies": "None (the server trusts no proxy)",
         "notSet": "Not set"
+      },
+      "size": {
+        "B": "{value} B",
+        "KiB": "{value} KiB",
+        "MiB": "{value} MiB",
+        "GiB": "{value} GiB",
+        "TiB": "{value} TiB"
+      },
+      "egress": {
+        "any": "Anywhere, including your private network",
+        "public": "Public internet only",
+        "publicAnd": "Public internet and: {list}",
+        "only": "Only these hosts and addresses: {list}"
+      },
+      "worded": {
+        "cli_workers": {
+          "off": "Off",
+          "container": "In a worker container of its own",
+          "local": "On this server, for one person",
+          "local-unsafe": "On this server, without safety checks (development)"
+        }
       },
       "names": {
         "addr": "Listen address",

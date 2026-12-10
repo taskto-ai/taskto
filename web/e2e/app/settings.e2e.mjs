@@ -226,9 +226,9 @@ for (const [width, dir] of [
         }
         if (group === 'retention') {
           assert.equal(await shownValue('storage_quota_workspace'), 'Unlimited')
-          assert.match(await shownValue('kb_max_unversioned_size'), /^[\d.,]+ [A-Z]?B 1048576GiB$/)
+          assert.equal(await shownValue('kb_max_unversioned_size'), '1,024 TiB')
         }
-        if (group === 'agents') assert.equal(await shownValue('browser_chromium'), 'Found at start')
+        if (group === 'agents') assert.equal(await shownValue('browser_chromium'), 'Detected automatically')
       }
       assert.ok(listed >= 50, 'every setting of the README is listed')
     },
@@ -296,11 +296,11 @@ for (const [width, dir] of [
       assert.match(await lowering.textContent(), /Nothing is removed\./)
       await lowering.getByRole('button', { name: 'Lower and save' }).click()
       await quota.getByText('Saved. It is in use now.').waitFor()
-      assert.match(await quota.locator('.server-setting-value').textContent(), /2GiB$/)
+      assert.equal(await quota.locator('.server-setting-value').textContent(), '2 GiB')
 
       await page.reload()
       await page.getByRole('heading', { name: 'Storage and retention', level: 1 }).waitFor()
-      assert.match(await row('storage_quota_workspace').locator('.server-setting-value').textContent(), /2GiB$/)
+      assert.equal(await row('storage_quota_workspace').locator('.server-setting-value').textContent(), '2 GiB')
       await open('email', 'Address and email')
       assert.equal(await row('smtp_host').locator('.server-setting-value').textContent(), 'mail.example.org')
       await page.getByRole('button', { name: 'Send a test email' }).waitFor()
@@ -335,7 +335,10 @@ for (const [width, dir] of [
       await egress.getByLabel('Your password').fill(owner.password)
       await egress.getByRole('button', { name: 'Save' }).click()
       await egress.getByText('Saved. It takes effect after the server restarts.').waitFor()
-      assert.equal(await egress.locator('.server-setting-value').textContent(), 'Saved for next restart: public')
+      assert.equal(
+        await egress.locator('.server-setting-value').textContent(),
+        'Saved for next restart: Public internet only',
+      )
 
       const proxies = row('trusted_proxies')
       await proxies.getByRole('button', { name: /^Edit / }).click()
@@ -381,7 +384,7 @@ for (const [width, dir] of [
       await page.getByRole('heading', { name: 'Network access', level: 1 }).waitFor()
       assert.equal(
         await row('provider_egress_workspace').locator('.server-setting-value').textContent(),
-        'Saved for next restart: public',
+        'Saved for next restart: Public internet only',
       )
       assert.equal(
         await row('trusted_proxies').locator('.server-setting-value').textContent(),
