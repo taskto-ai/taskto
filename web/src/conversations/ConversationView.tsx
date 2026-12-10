@@ -401,8 +401,8 @@ export function ConversationView({
               reader={meta.data?.role === 'viewer'}
               modelReady={providers.data === undefined || providers.data.some((p) => p.models.length > 0)}
               buildApps={Boolean(buildHref) && !readOnly}
-              browse={(Boolean(browser.data?.enabled) || computers) && !readOnly}
-              attach={attachments.enabled && !readOnly}
+              browse={Boolean(browser.data?.enabled) && !readOnly}
+              attach={attachments.enabled && !readOnly && !archived}
             />
           }
           footer={

@@ -2,6 +2,8 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { ComputersContext } from '../browser/computers'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession } from '../session'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { ConversationStart } from './ConversationStart'
@@ -45,10 +47,25 @@ afterEach(() => {
 
 type Routes = Record<string, Parameters<typeof fakeFetch>[0][string]>
 
-async function show(routes: Routes, entries: unknown[] = []) {
+async function show(
+  routes: Routes,
+  entries: unknown[] = [],
+  options: { computers?: boolean; buildHref?: string } = {},
+) {
   const calls = fakeFetch({ ...MODELS, ...routes })
   const { sources, factory } = fakeStreams()
-  render(<ConversationView workspace={1} id={7} backHref="/w/1/conversations" onChanged={() => {}} streams={factory} />)
+  render(
+    <ComputersContext value={options.computers === true}>
+      <ConversationView
+        workspace={1}
+        id={7}
+        backHref="/w/1/conversations"
+        buildHref={options.buildHref}
+        onChanged={() => {}}
+        streams={factory}
+      />
+    </ComputersContext>,
+  )
   await waitFor(() => expect(sources).toHaveLength(1))
   act(() => sources[0].open())
   act(() => sources[0].send({ type: 'value', value: { entries, docs: {} } }))
@@ -166,6 +183,63 @@ test('a new conversation of its owner shows examples, with the browser line only
   expect(await screen.findByText("Look something up in the agent's browser")).toBeTruthy()
 })
 
+const BROWSE = "Look something up in the agent's browser"
+const BUILD = 'Build a small app for you'
+const ATTACH = /Use the attach button/
+
+const startRoutes = (over: Routes = {}): Routes => ({
+  [`GET ${BASE}`]: { body: conversation() },
+  [`GET ${BASE}/members`]: { body: { members: [] } },
+  'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
+  'GET /api/me/browser': { body: { enabled: false, browsers: null } },
+  ...over,
+})
+
+const privateSpace = { id: 3, workspace_id: 1, kind: 'private', name: 'Mine', archived_at: null, access: 'write' }
+
+test('paired computers alone do not offer the browser example: the agent browser must be on', async () => {
+  await show(startRoutes(), [], { computers: true })
+  await screen.findByText('Add a card to a board')
+  expect(screen.queryByText(BROWSE)).toBeNull()
+  cleanup()
+  await show(startRoutes({ 'GET /api/me/browser': { body: { enabled: true, browsers: null } } }), [], {
+    computers: true,
+  })
+  expect(await screen.findByText(BROWSE)).toBeTruthy()
+})
+
+test('the view offers the build example only with the app builder reachable', async () => {
+  await show(startRoutes())
+  await screen.findByText('Add a card to a board')
+  expect(screen.queryByText(BUILD)).toBeNull()
+  cleanup()
+  await show(startRoutes(), [], { buildHref: '/w/1/apps/new' })
+  expect(await screen.findByText(BUILD)).toBeTruthy()
+})
+
+test('the view mentions attaching only where the owner has a private space to attach into', async () => {
+  await show(startRoutes())
+  await screen.findByText('Add a card to a board')
+  expect(screen.queryByText(ATTACH)).toBeNull()
+  cleanup()
+  await show(startRoutes({ 'GET /api/workspaces/1/spaces': { body: { spaces: [privateSpace] } } }))
+  expect(await screen.findByText(ATTACH)).toBeTruthy()
+})
+
+test('an empty archived conversation does not point at an attach button that is off', async () => {
+  await show(
+    archivedRoutes('owner', {
+      [`GET ${BASE}/members`]: { body: { members: [] } },
+      'GET /api/workspaces/1/spaces': { body: { spaces: [privateSpace] } },
+      'GET /api/me/browser': { body: { enabled: false, browsers: null } },
+    }),
+  )
+  await screen.findByText(ARCHIVED)
+  const attach = await screen.findByRole('button', { name: 'Attach files' })
+  expect(attach.getAttribute('aria-disabled')).toBe('true')
+  expect(screen.queryByText(ATTACH)).toBeNull()
+})
+
 test('a conversation shared to read shows no examples to its viewer', async () => {
   await show({ [`GET ${BASE}`]: { body: conversation({ role: 'viewer', owner: { id: 5, name: 'Eve' } }) } })
   await screen.findByText('Nothing has been said in this conversation yet.')
@@ -236,8 +310,10 @@ test('an archived conversation gives its owner an Unarchive button that sends on
   await screen.findByText(ARCHIVED)
   const button = await screen.findByRole('button', { name: 'Unarchive' })
   fireEvent.click(button)
-  fireEvent.click(button)
   await waitFor(() => expect(patches(calls)).toHaveLength(1))
+  expect(screen.getByRole('button', { name: /Unarchive/ }).getAttribute('aria-busy')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: /Unarchive/ }))
+  expect(patches(calls)).toHaveLength(1)
   expect(patches(calls)[0].body).toEqual({ archived: false })
   await act(async () => release())
 })
@@ -263,27 +339,56 @@ test('a person who may write but does not own an archived conversation is told w
   expect(screen.queryByRole('button', { name: 'Unarchive' })).toBeNull()
 })
 
-test('a sign-out while Unarchive is in flight does not report the change to the next person', async () => {
-  beginSession(1)
-  let release: () => void = () => {}
-  const changed = vi.fn()
-  const calls = fakeFetch({
-    ...MODELS,
-    ...archivedRoutes('owner', {
-      [`PATCH ${BASE}`]: () =>
-        new Promise((done) => {
-          release = () => done({ body: conversation() })
-        }),
-    }),
-  })
-  const { sources, factory } = fakeStreams()
-  render(<ConversationView workspace={1} id={7} backHref="/w/1/conversations" onChanged={changed} streams={factory} />)
-  await waitFor(() => expect(sources).toHaveLength(1))
-  act(() => sources[0].open())
-  fireEvent.click(await screen.findByRole('button', { name: 'Unarchive' }))
-  await waitFor(() => expect(patches(calls)).toHaveLength(1))
-  endSession()
-  beginSession(2)
-  await act(async () => release())
-  expect(changed).not.toHaveBeenCalled()
-})
+const replacements = [
+  [
+    'another account signs in',
+    () => {
+      endSession()
+      beginSession(2)
+    },
+  ],
+  [
+    'the same account signs in again',
+    () => {
+      rememberLogin(1, 'second', 2)
+    },
+  ],
+] as const
+
+const outcomes = [
+  ['succeeds', () => ({ body: conversation() })],
+  ['fails', () => ({ status: 503, body: { error: 'down' } })],
+] as const
+
+test.each(replacements.flatMap(([who, replace]) => outcomes.map(([how, answer]) => ({ who, how, replace, answer }))))(
+  'an Unarchive that $how after $who changes nothing for the new login',
+  async ({ replace, answer }) => {
+    rememberLogin(1, 'first', 1)
+    beginSession(1)
+    let release: () => void = () => {}
+    const changed = vi.fn()
+    const calls = fakeFetch({
+      ...MODELS,
+      ...archivedRoutes('owner', {
+        [`PATCH ${BASE}`]: () =>
+          new Promise((done) => {
+            release = () => done(answer())
+          }),
+      }),
+    })
+    const { sources, factory } = fakeStreams()
+    render(
+      <ConversationView workspace={1} id={7} backHref="/w/1/conversations" onChanged={changed} streams={factory} />,
+    )
+    await waitFor(() => expect(sources).toHaveLength(1))
+    act(() => sources[0].open())
+    fireEvent.click(await screen.findByRole('button', { name: 'Unarchive' }))
+    await waitFor(() => expect(patches(calls)).toHaveLength(1))
+    replace()
+    await act(async () => release())
+    expect(changed).not.toHaveBeenCalled()
+    expect(screen.queryByText(/The server answered, but the service is unavailable/)).toBeNull()
+    expect(screen.getByRole('button', { name: /Unarchive/ }).getAttribute('aria-busy')).toBe('true')
+    localStorage.removeItem('taskto:login')
+  },
+)

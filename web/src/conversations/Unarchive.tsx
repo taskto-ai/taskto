@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, errorText } from '../api'
 import { useT } from '../i18n'
-import { sameSession } from '../session'
+import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 
@@ -10,10 +10,9 @@ export function Unarchive({ base, onDone }: { base: string; onDone: () => void }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const unarchive = async () => {
-    if (busy) return
     setBusy(true)
     setError(null)
-    const same = sameSession()
+    const same = sameLogin()
     try {
       await api(base, { method: 'PATCH', body: { archived: false } })
       if (same()) onDone()
