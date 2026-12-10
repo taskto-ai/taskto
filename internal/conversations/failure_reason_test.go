@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 )
@@ -62,60 +63,57 @@ func TestRedactAddressesLeavesOtherTextAlone(t *testing.T) {
 	}
 }
 
-var rawFailures = []struct{ said, code string }{
-	{`401: {"message":"dial tcp retry:429: connect: connection refused"}`, "sign_in"},
-	{`401: {"message":"refused at https://ollama.example/v1/billing"}`, "sign_in"},
-	{"429 Too Many Requests from ollama:9", "limit"},
-	{"OpenAI API error (429): slow down", "limit"},
-	{"403 status code (no body)", "sign_in"},
-	{"502 Bad Gateway", "unavailable"},
-	{"socket closed, HTTP_STATUS:429", "limit"},
-	{"socket closed, status: 429", "limit"},
-	{"socket closed, status code 503", "unavailable"},
-	{"upstream reported status:429 from ollama:9", "limit"},
-	{"upstream said no, see https://ollama.example/billing", ""},
-	{"dial tcp retry:429: connect: refused", ""},
-	{"dial tcp 10.0.0.1:429 failed", ""},
-	{"upstream refused at [fd00:429::1]", ""},
-	{"gave up on ollama.example/billing", ""},
-	{"getaddrinfo ENOTFOUND billing", "unavailable"},
-	{"See https://upstream.example/status:429", ""},
-	{"upstream.example/status:429 was unreachable", ""},
-	{"429 bytes received", ""},
-	{"503 ms elapsed", ""},
-	{"request 4290 took 5030 ms", ""},
-	{"context length exceeded", "too_long"},
-	{"rate limit reached", "limit"},
-	{"invalid api key", "sign_in"},
-	{"model overloaded", "unavailable"},
-	{"the stream broke", ""},
-	{"dial tcp status:429: connect: connection refused", ""},
-	{"dial tcp HTTP_STATUS:429: connect: connection refused", ""},
-	{"connect to status:429 failed", ""},
-	{"error status:429: connection refused", ""},
-	{"dial tcp: lookup billing on 10.0.0.2:53: no such host", ""},
-	{"dial tcp: lookup quota: no such host", ""},
-	{"dial tcp [fe80::1%en0]:429: connect: connection refused", ""},
-	{"upstream reported status:429", "limit"},
-	{"upstream reported HTTP_STATUS:429", "limit"},
+type failureFixtures struct {
+	Classifications []struct {
+		Said   string `json:"said"`
+		Reason string `json:"reason"`
+	} `json:"classifications"`
+	Redactions []struct {
+		Said     string `json:"said"`
+		Redacted string `json:"redacted"`
+	} `json:"redactions"`
+}
+
+func loadFailureFixtures(t *testing.T) failureFixtures {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/failure_reasons.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixtures failureFixtures
+	if err := json.Unmarshal(raw, &fixtures); err != nil {
+		t.Fatal(err)
+	}
+	if len(fixtures.Classifications) == 0 || len(fixtures.Redactions) == 0 {
+		t.Fatal("the shared fixtures are empty")
+	}
+	return fixtures
 }
 
 func TestAFailureIsClassifiedFromLabelledStatusesAndWordsNeverFromAnAddress(t *testing.T) {
-	for _, c := range rawFailures {
-		if got := failureCode(c.said); got != c.code {
-			t.Errorf("failureCode(%q) = %q, want %q", c.said, got, c.code)
+	for _, c := range loadFailureFixtures(t).Classifications {
+		if got := failureCode(c.Said); got != c.Reason {
+			t.Errorf("failureCode(%q) = %q, want %q", c.Said, got, c.Reason)
+		}
+	}
+}
+
+func TestEachRedactionGuardHasAFixtureThatFailsWithoutIt(t *testing.T) {
+	for _, c := range loadFailureFixtures(t).Redactions {
+		if got := redact(c.Said, true); got != c.Redacted {
+			t.Errorf("redact(%q) = %q, want %q", c.Said, got, c.Redacted)
 		}
 	}
 }
 
 func TestRedactionNeverFeedsClassification(t *testing.T) {
 	losing := 0
-	for _, c := range rawFailures {
-		redacted := redactAddresses(c.said)
-		if failureCode(redacted) != c.code {
+	for _, c := range loadFailureFixtures(t).Classifications {
+		redacted := redactAddresses(c.Said)
+		if failureCode(redacted) != c.Reason {
 			losing++
 		}
-		owner, err := redactForOwner([]byte(line(failedEntry(1, c.said))))
+		owner, err := redactForOwner([]byte(line(failedEntry(1, c.Said))))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,11 +126,11 @@ func TestRedactionNeverFeedsClassification(t *testing.T) {
 		if err := json.Unmarshal(owner, &got); err != nil {
 			t.Fatal(err)
 		}
-		if got.Model[0].FailureReason != c.code {
-			t.Errorf("the owner's reason for %q is %q, want %q, the one of the raw text", c.said, got.Model[0].FailureReason, c.code)
+		if got.Model[0].FailureReason != c.Reason {
+			t.Errorf("the owner's reason for %q is %q, want %q, the one of the raw text", c.Said, got.Model[0].FailureReason, c.Reason)
 		}
 		if got.Model[0].ErrorMessage != redacted {
-			t.Errorf("the owner's text for %q is %q, want %q", c.said, got.Model[0].ErrorMessage, redacted)
+			t.Errorf("the owner's text for %q is %q, want %q", c.Said, got.Model[0].ErrorMessage, redacted)
 		}
 	}
 	if losing == 0 {
