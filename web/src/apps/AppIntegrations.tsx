@@ -350,8 +350,12 @@ export function ApproveAndPublishDialog({
         {allowing.length > 0 && (
           <p className="apps-note">{t('apps.integrations.approve.allowSpace', { space: spaceLabel(space) })}</p>
         )}
-        <p>{t('apps.integrations.approve.consent')}</p>
-        {space.kind === 'shared' && <p>{t('apps.builder.publish.confirmShared', { space: spaceLabel(space) })}</p>}
+        <p>
+          {t(
+            space.kind === 'shared' ? 'apps.integrations.approve.consentShared' : 'apps.integrations.approve.consent',
+            { space: spaceLabel(space) },
+          )}
+        </p>
         {error && <Notice tone="danger">{error}</Notice>}
         {error && done.length > 0 && (
           <Notice tone="warning">

@@ -28,7 +28,7 @@ test('inserts a person at the selection and reports skipped recipients without n
   const box = screen.getByLabelText('Message') as HTMLTextAreaElement
   fireEvent.change(box, { target: { value: 'hello world' } })
   box.setSelectionRange(6, 11)
-  fireEvent.click(screen.getByRole('button', { name: 'Mention someone' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Mention a person, agent, document or conversation' }))
   expect(box.value).toBe('hello @')
   fireEvent.click(screen.getByRole('option', { name: 'Bo' }))
   expect(box.value).toBe('hello @[Bo](user:2) ')

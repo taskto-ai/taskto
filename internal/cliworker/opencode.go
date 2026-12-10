@@ -39,11 +39,12 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 		Update:  update.handle,
 		Ask: func(tool opencodeacp.ToolCall) func(context.Context) bool {
 			name, input := update.permissionDetails(tool)
+			kind := acpActionKind(tool.ToolKind)
 			return func(asks context.Context) bool {
 				if spec.Permissions == AllowAll {
 					return asks.Err() == nil
 				}
-				allowed, _ := w.askContext(asks, t, name, input)
+				allowed, _ := w.askContext(asks, t, name, input, kind)
 				return allowed
 			}
 		},

@@ -38,8 +38,7 @@ export function ConnectionsTab({ workspace }: { workspace: number }) {
   const t = useT()
   const { sources, error } = useFileSources(workspace)
   return (
-    <SettingsTab title={t('settings.connections.title')}>
-      <p className="settings-muted">{t('settings.connections.intro')}</p>
+    <SettingsTab title={t('settings.connections.title')} help={t('settings.connections.intro')}>
       {!sources && !error && <Loading />}
       {error && <Notice tone="danger">{t('files.sourcesError')}</Notice>}
       {sources?.length === 0 && <p>{t('files.askAdmin')}</p>}

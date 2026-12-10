@@ -1633,6 +1633,37 @@ the exporter as actor and target; one turned away by its limits isn't.
 **The web app** has a "Your data" tab in Settings, for every member: a button that posts, shows
 the 409 and 429 reasons in the person's language, and goes to the address it is given.
 
+## Export my data across workspaces
+
+`POST /api/me/export` starts a personal export for the signed-in person and returns
+`{"download": "/api/me/export/<token>", "expires_in": 60}`. `GET` at that address
+streams the zip. Both require the same browser session; access tokens are refused. The
+random ticket is single-use, expires, and is bound to the person and session. The start
+has its own limits: one at a time per person, three per hour and four at once on the
+server, with the same errors and retry headers as the workspace export. Each workspace
+in the starting membership list receives an `all_data_export_started` audit event. The
+membership list is read and the events are written in one transaction before the download
+is released: when that transaction fails, the start answers `500` with no download, no
+event is kept and the person's limit is given back. The same holds for the workspace and
+personal exports' own events.
+
+The top-level `manifest.json` has `format`, `scope` (`all_workspaces`), `exported_at`
+and `workspaces`. Each included workspace has `id`, `name` and `dir`; its directory
+contains the personal workspace export described above, including its own manifest.
+A workspace whose starting membership no longer exists at download is listed by ID
+with `omitted: "access_lost"`, without its name or content. A membership that was
+removed and added again counts as a new membership. Workspaces joined after the start
+are not included. Disabled accounts cannot download; disabling is account-wide, not a
+per-workspace membership state.
+
+Each workspace and its items are checked again while streaming. If access is lost after
+writing a workspace begins, the connection is cut and the zip is incomplete; start
+again for a new snapshot. A session ending also stops the stream: no further bytes are written, and the end of
+the zip is not written either. The content classes,
+exclusions and streaming limitations are the same as the individual personal export:
+private-space documents, boards and apps' live records, owned conversations, desks and
+personal skills. This is not a complete account backup and includes no credentials.
+
 ## Export a workspace
 
 An admin's export of a workspace's shared content, as a zip: the shared spaces' documents, boards
@@ -1973,11 +2004,11 @@ A publication, as the routes below answer it:
 ```json
 {"id": 4, "space_id": 3, "kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap",
  "access": "public", "token_hint": "x7Qa", "created_by": 12, "created_by_name": "Dana", "created_at": "2026-11-29T10:00:00.000Z",
- "updated_at": "2026-11-29T10:00:00.000Z", "views": 0}
+ "updated_at": "2026-11-29T10:00:00.000Z", "views": 0, "ended": false}
 ```
 
 `subject` is the document's path, `token_hint` the last four characters of the token,
-`created_by_name` the publisher's name as it is now (empty when the account is gone). A reply never
+`created_by_name` the publisher's name as it is now (empty when the account is gone). `ended` is `true` for a document link whose document was deleted or moved away after it was published: the link no longer answers and stays listed until someone withdraws it, which a new link for the same document needs first. A reply never
 carries the token except where it says so.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications`
@@ -7217,7 +7248,9 @@ workspace_not_found` for someone outside the workspace.
 
 `state` is `done`, `todo` or `skipped`; a step that is done is `done` even if it was skipped.
 `complete` is true when every step that isn't `optional` is `done` or `skipped`. The web app shows
-the checklist while it isn't `dismissed` and isn't `complete`.
+the checklist, and offers to bring it back after it was dismissed, while it isn't `complete` or an
+`optional` step is still `todo` (an operator's `email` or `backups`); once `complete` is true and
+every optional step is `done` or `skipped`, it is gone.
 
 `email` and `backups` belong to the whole server, so only [operators](#operators) get them in `items`:
 for the admin of a workspace someone else created, the list is the first four.
@@ -7962,10 +7995,15 @@ with the same `route`.
 and answers like `GET`. It answers `503` when the browser isn't installed, or when too many
 browsers are running on the server.
 
+Both start and stop take an optional `"where"`, the place the person was looking at when they
+asked: `{"kind": "server"}` or `{"kind": "computer", "node_id": 3}`. When the browser's current
+place isn't that one (it was moved in another tab, say), nothing is started or stopped and the
+answer is `409 browser_location_changed`. Without `"where"`, the current place is acted on.
+
 ### `POST /api/me/browser/stop`
 
-`{"browser": "personal"}` or `"testing"`. Stops it, and answers `204`. The personal profile is
-kept; the testing one is deleted.
+`{"browser": "personal"}` or `"testing"`, and the optional `"where"` above. Stops it, and answers
+`204`. The personal profile is kept; the testing one is deleted.
 
 ### `GET /api/me/browser/live`
 

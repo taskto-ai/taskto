@@ -84,11 +84,67 @@ test('admins read the log: actions translated, names, dates in their format, and
   expect(screen.getByText('Member number 9')).toBeTruthy()
   expect(screen.getByText('Role')).toBeTruthy()
   expect(log().getByText('Member')).toBeTruthy()
-  expect(screen.getAllByText('203.0.113.9').length).toBe(2)
+  expect(screen.getAllByText('From 203.0.113.9').length).toBe(2)
   const time = screen.getAllByRole('time')[0]
   expect(time.getAttribute('datetime')).toBe('2026-03-05T14:30:00.000Z')
   expect(time.textContent).toMatch(/2026/)
   expect(screen.getByRole('button', { name: 'Show older events' })).toBeTruthy()
+})
+
+test('details reuse only the resolved target and keep deleted users anonymous', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/members': { body: members },
+    'GET /api/workspaces/1/audit?limit=50': {
+      body: {
+        next: '',
+        events: [
+          entry({
+            id: 1,
+            target_type: 'user',
+            target_id: 2,
+            target_name: null,
+            target_user: { name: 'Bea', email: 'bea@example.com' },
+            details: { role: 'member', user_id: 2, expires: false },
+          }),
+          entry({
+            id: 2,
+            target_type: 'user',
+            target_id: 3,
+            target_name: null,
+            target_deleted: true,
+            details: { user_id: 3 },
+          }),
+          entry({ id: 3, target_type: 'space', target_id: 7, details: { user_id: 2 } }),
+          entry({
+            id: 4,
+            action: 'integration_connection_created',
+            target_type: 'integration',
+            target_id: 5,
+            target_name: 'Stripe',
+            details: { integration_id: 5 },
+          }),
+        ],
+      },
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="audit" />)
+  await screen.findByRole('table', { name: 'Audit log' })
+  const rows = log().getAllByRole('row')
+  expect(within(rows[1]).getByText('Bea')).toBeTruthy()
+  expect(within(rows[1]).getByText('never')).toBeTruthy()
+  expect(
+    within(rows[1]).getAllByText('Member')[0].compareDocumentPosition(within(rows[1]).getByText('Role')) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  const details = (row: HTMLElement) => {
+    const list = row.querySelector('dl.settings-audit-details')
+    if (!list) throw new Error('no details list')
+    return within(list as HTMLElement)
+  }
+  expect(details(rows[2]).getByText('Deleted user')).toBeTruthy()
+  expect(details(rows[3]).getByText('2')).toBeTruthy()
+  expect(details(rows[4]).getByText('Stripe')).toBeTruthy()
+  expect(details(rows[4]).getByText('Integration')).toBeTruthy()
 })
 
 test.each([
@@ -138,7 +194,7 @@ test('filters go to the server, and older events are asked for with the cursor',
   })
   render(<SettingsPage me={me} workspace={admin} tab="audit" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Show older events' }))
-  expect(await log().findByText('Invite sent')).toBeTruthy()
+  expect(await log().findByText('Invite created')).toBeTruthy()
   expect(log().getByText('Shared space made')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Show older events' })).toBeNull()
 
@@ -176,7 +232,7 @@ test('an older page that was still on its way when the log was refreshed is drop
     await held
   })
   await screen.findByRole('table', { name: 'Audit log' })
-  expect(log().queryByText('Invite sent')).toBeNull()
+  expect(log().queryByText('Invite created')).toBeNull()
   expect(screen.getByRole('button', { name: 'Show older events' })).toBeTruthy()
 })
 

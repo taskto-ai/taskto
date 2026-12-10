@@ -191,25 +191,47 @@ func (s *Service) usableOr409(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-func readKind(w http.ResponseWriter, r *http.Request) (browser.Kind, bool) {
+type expectedPlace struct {
+	Kind   browser.LocationKind `json:"kind"`
+	NodeID int64                `json:"node_id"`
+}
+
+func (e *expectedPlace) matches(loc browser.Location) bool {
+	if e == nil {
+		return true
+	}
+	if e.Kind != loc.Kind {
+		return false
+	}
+	return e.Kind != browser.OnComputer || e.NodeID == loc.NodeID
+}
+
+func readKind(w http.ResponseWriter, r *http.Request) (browser.Kind, *expectedPlace, bool) {
 	var req struct {
-		Browser browser.Kind `json:"browser"`
+		Browser browser.Kind   `json:"browser"`
+		Where   *expectedPlace `json:"where"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid body")
-		return "", false
+		return "", nil, false
 	}
 	if req.Browser == "" {
 		req.Browser = browser.Personal
 	}
 	if !req.Browser.Valid() {
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `browser must be "personal" or "testing"`)
-		return "", false
+		return "", nil, false
 	}
-	return req.Browser, true
+	if req.Where != nil && req.Where.Kind != browser.OnServer && req.Where.Kind != browser.OnComputer {
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `where.kind must be "server" or "computer"`)
+		return "", nil, false
+	}
+	return req.Browser, req.Where, true
 }
+
+var errPlaceMoved = apierr.New(http.StatusConflict, apierr.CodeBrowserLocationMoved, "the browser runs somewhere else now: look at the browser you chose")
 
 func (s *Service) handleStart(w http.ResponseWriter, r *http.Request) {
 	user := caller(r)
@@ -218,8 +240,12 @@ func (s *Service) handleStart(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r, err)
 		return
 	}
-	kind, ok := readKind(w, r)
+	kind, where, ok := readKind(w, r)
 	if !ok {
+		return
+	}
+	if !where.matches(rt.loc) {
+		s.refuse(w, r, errPlaceMoved)
 		return
 	}
 	if rt, err = s.bound(r.Context(), user, rt); err != nil {
@@ -250,8 +276,12 @@ func (s *Service) handleStop(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r, err)
 		return
 	}
-	kind, ok := readKind(w, r)
+	kind, where, ok := readKind(w, r)
 	if !ok {
+		return
+	}
+	if !where.matches(rt.loc) {
+		s.refuse(w, r, errPlaceMoved)
 		return
 	}
 	if rt, err = s.bound(r.Context(), caller(r), rt); err != nil {

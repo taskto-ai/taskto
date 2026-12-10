@@ -340,6 +340,7 @@ export function DocView({
       )}
       {doc.data && (asking === 'move' || asking === 'to-files') && (
         <Move
+          documentImpact
           base={base}
           doc={doc.data}
           destinationRoot={asking === 'to-files' ? personalRoot : personal ? personalMoveRoot(path) : undefined}
@@ -365,6 +366,7 @@ export function DocView({
       )}
       {doc.data && asking === 'delete' && (
         <ConfirmDelete
+          impactBase={base}
           url={url}
           doc={doc.data}
           onDeleted={() => doc.data && onDeleted(doc.data)}

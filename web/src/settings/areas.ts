@@ -9,6 +9,7 @@ export const AREAS: readonly Area[] = ['settings', 'admin', 'server']
 
 export const AreaContext = createContext<Area>('settings')
 export const TwinContext = createContext<{ tab: Tab; workspace: number; admin: boolean } | null>(null)
+export const SettingsNoticeContext = createContext<string | null>(null)
 
 export type Scope = 'mine' | 'workspace'
 
@@ -130,4 +131,26 @@ export function findTab(name: string | undefined, area: Area, areas: readonly Ar
     (x) => x.tab === wanted && areas.includes(x.area) && (!x.computers || me.computers === true),
   )
   return found.find((x) => x.area === area) ?? found[0]
+}
+
+export type Unavailable = 'admin' | 'operator' | 'operatorMember' | 'computers' | 'unknown'
+
+export function requestedTab(area: Area, tab: string | undefined): TabInfo | undefined {
+  if (tab === undefined) return undefined
+  const name = MOVED[tab] ?? tab
+  const named = TABS.filter((x) => x.tab === name)
+  return named.find((x) => x.area === area) ?? named[0]
+}
+
+export function whyUnavailable(
+  me: Me,
+  area: Area,
+  tab: string | undefined,
+  requested: TabInfo | undefined,
+): Unavailable {
+  if (tab !== undefined && !requested) return 'unknown'
+  if (requested?.computers && !me.computers) return 'computers'
+  const gate = requested?.area ?? area
+  if (gate === 'server') return me.is_operator === true ? 'operatorMember' : 'operator'
+  return gate === 'admin' ? 'admin' : 'unknown'
 }

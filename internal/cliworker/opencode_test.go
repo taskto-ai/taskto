@@ -62,7 +62,7 @@ func TestOpenCodeWorkerApprovalAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitOpenCodeEvent(t, ctx, second, EventNotice)
-	if pending := w.Permissions(a, 7); len(pending) != 1 || pending[0].Turn != "first" {
+	if pending := w.Permissions(a, 7); len(pending) != 1 || pending[0].Turn != "first" || pending[0].Kind != ActionCommand || pending[0].Tool != "Run a tool" || pending[0].Input != "pwd" {
 		t.Fatalf("concurrent permissions: %+v", pending)
 	}
 	if err := w.Answer(a, 7, ask.Permission.ID, true); err != nil {

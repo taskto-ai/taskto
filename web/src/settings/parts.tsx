@@ -16,7 +16,7 @@ import './Settings.css'
 import { placeholders } from '../byPlace'
 import type { Key } from '../i18n'
 import { Link, routePath } from '../router'
-import { AreaContext, type Tab, TwinContext } from './areas'
+import { AreaContext, SettingsNoticeContext, type Tab, TwinContext } from './areas'
 
 export function useAction(labels?: ReadonlyMap<string, string>) {
   const [busy, setBusy] = useState(false)
@@ -139,6 +139,7 @@ export function SettingsTab({
         scopeHelp
       )
   }
+  const notice = useContext(SettingsNoticeContext)
   return (
     <Page width="reading" className="settings-page">
       <PageHeader
@@ -147,6 +148,7 @@ export function SettingsTab({
         help={help}
         actions={actions}
       />
+      {notice && <Notice tone="info">{notice}</Notice>}
       {twin && context && (
         <p className="settings-muted">
           {isAdminPage || context.admin ? (
