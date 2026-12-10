@@ -51,6 +51,7 @@ const accessLostScope = (path: string, code: string): AccessLostScope => {
 export const WORKSPACE_REFUSED = 'taskto:workspace-refused'
 
 export const ME_CHANGED = 'taskto:me-changed'
+export const WORKSPACE_RENAMED = 'taskto:workspace-renamed'
 
 export type NameChange = { user: number; session?: string; name: string; stamp: number }
 

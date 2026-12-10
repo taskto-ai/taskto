@@ -2053,6 +2053,12 @@ export type Workspace = {
   locale: string
 }
 
+export type WorkspaceNameChanged = {
+  error: string
+  code: string
+  current: string
+}
+
 export type WorkspacePublications = {
   public_links: string
   available: boolean

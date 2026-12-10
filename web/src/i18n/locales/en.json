@@ -1367,6 +1367,7 @@
     "gallery_rollback": "The gallery's catalog is older than the one this server holds, so it was refused.",
     "gallery_expired": "The gallery's catalog has expired, so it was refused.",
     "gallery_app_invalid": "An app in the gallery's catalog failed its checks, so the whole catalog was refused.",
+    "workspace_name_changed": "The workspace name changed. Review it and try again.",
     "workspace_name_length": "A workspace name needs 1 to {max} characters.",
     "password_too_short": "The password needs at least {min} characters.",
     "password_too_long": "The password can have at most {max} bytes.",
@@ -1979,6 +1980,8 @@
       "export": "Workspace export"
     },
     "general": {
+      "workspaceName": "Workspace name",
+      "nameChanged": "Another admin changed the name to {name}. Review your name and save again.",
       "language": "Default language",
       "languageHelp": "For members whose browser asks for a language taskto.ai doesn't have. Each person can pick their own in the account menu.",
       "save": "Save",

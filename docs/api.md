@@ -106,6 +106,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `gallery_expired` | 422 | The catalog's `expires_at` has passed. Nothing is stored. |
 | `gallery_app_invalid` | 422 | An app file is not the one the signed catalog pins, or fails the template check. Nothing is stored. |
 | `workspace_name_length` | 400 | A workspace's name must have 1 to `max` characters. |
+| `workspace_name_changed` | 409 | Someone renamed the workspace since the form loaded; `current` holds the name now, and nothing was saved. |
 | `password_too_short` | 400 | The password has fewer than `min` characters. |
 | `password_too_long` | 400 | The password has more than `max` bytes. |
 | `credentials_required` | 400 | Email and password are required. |
@@ -1010,6 +1011,11 @@ Admins. `{"locale": "pt-BR"}` → the workspace as in `GET /api/me`
 (`{"id", "name", "role", "locale"}`). Sets the workspace's default language, which members
 get when their browser asks for none the web app has; `""` is English. Same tags as
 `PATCH /api/me`.
+
+`{"name": "Studio", "current_name": "Home"}` renames the workspace. Names are trimmed and
+follow the same rules as setup. The current name must match what the admin last read; otherwise
+`409 workspace_name_changed` returns `{"error", "code", "current"}` and changes nothing. The
+name and the audit event are saved together. The workspace ID and routes stay the same.
 
 `{"public_links": "on"}` (or `"off"`, the default of a workspace) lets members who can write a
 space publish its documents to a link anyone can open, and turns every existing link off at once
