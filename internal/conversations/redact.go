@@ -17,7 +17,7 @@ type viewerFilter struct {
 	owner   bool
 }
 
-var failureMarks = [][]byte{[]byte(providerTextKey), []byte("runFailure"), []byte("compactionFailure"), []byte(`"retry"`)}
+var failureMarks = [][]byte{[]byte(providerTextKey), []byte(failureReasonKey), []byte("runFailure"), []byte("compactionFailure"), []byte(`"retry"`)}
 
 func redactForViewer(raw []byte) ([]byte, error) {
 	return new(viewerFilter).redact(raw)

@@ -72,13 +72,17 @@ func statusOf(text string) string {
 
 var (
 	urlAddress       = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s"'<>]+`)
-	bracketedAddress = regexp.MustCompile(`(?i)\[[0-9a-f:.]*:[0-9a-f:.]*\](?::\d{1,5})?`)
+	relativeURL      = regexp.MustCompile(`(^|[^\w:/.-])//[^\s"'<>/][^\s"'<>]*`)
+	bracketedAddress = regexp.MustCompile(`(?i)\[[0-9a-f:.]*:[0-9a-f:.]*(?:%[\w.~-]+)?\](?::\d{1,5})?`)
 	ipv4Address      = regexp.MustCompile(`(?i)(^|[^\w.])((?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?)(\w*)`)
-	ipv6Address      = regexp.MustCompile(`(?i)(^|[^\w:.])([0-9a-f:.]*:[0-9a-f:.]*)([\w:]*)`)
+	ipv6Address      = regexp.MustCompile(`(?i)(^|[^\w:.])([0-9a-f:.]*:[0-9a-f:.]*(?:%[\w.~-]+)?)([\w:]*)`)
 	hostPort         = regexp.MustCompile(`(?i)(^|[^\w.-])([a-z0-9_-]+(?:\.[a-z0-9_-]+)*:\d{1,5})(\w*)`)
 	dottedHost       = regexp.MustCompile(`(?i)(^|[^\w.-])((?:[a-z0-9_-]+\.)+[a-z]{2,})([\w-]*)`)
 	localhostName    = regexp.MustCompile(`(?i)(^|[^\w.-])(localhost)([\w-]*)`)
 	lookupHost       = regexp.MustCompile(`(?i)\b((?:ENOTFOUND|EAI_[A-Z]+)\s+)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)([\w-]*)`)
+	lookupName       = regexp.MustCompile(`(?i)\b(lookup\s+)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)(\s+on\s|:\s*(?:no such host|server misbehaving|temporary failure|name or service|i/o timeout))`)
+	networkLead      = regexp.MustCompile(`(?i)\b(?:dial|tcp[46]?|udp[46]?|connect(?:ing|ed)?|to|at|on|from|via|host|econn\w+|proxy|endpoint|server|address)\s+$`)
+	portFollow       = regexp.MustCompile(`^:(?:\s|$)`)
 )
 
 func redactAddresses(text string) string {
@@ -87,12 +91,14 @@ func redactAddresses(text string) string {
 
 func redact(text string, keepLabels bool) string {
 	text = urlAddress.ReplaceAllString(text, redactedAddress)
+	text = relativeURL.ReplaceAllString(text, "${1}"+redactedAddress)
 	text = bracketedAddress.ReplaceAllString(text, redactedAddress)
 	text = rewrite(text, ipv4Address, func(core string) string { return redactedAddress })
 	text = rewrite(text, ipv6Address, redactIPv6)
-	text = rewrite(text, hostPort, func(core string) string { return redactHostPort(core, keepLabels) })
+	text = redactHostPorts(text, keepLabels)
 	text = rewrite(text, dottedHost, func(core string) string { return redactedAddress })
 	text = rewrite(text, localhostName, func(core string) string { return redactedAddress })
+	text = lookupName.ReplaceAllString(text, "${1}"+redactedAddress+"${3}")
 	return lookupHost.ReplaceAllStringFunc(text, func(match string) string {
 		found := lookupHost.FindStringSubmatch(match)
 		if found[3] != "" {
@@ -100,6 +106,31 @@ func redact(text string, keepLabels bool) string {
 		}
 		return found[1] + redactedAddress
 	})
+}
+
+func redactHostPorts(text string, keepLabels bool) string {
+	var out strings.Builder
+	last := 0
+	for _, at := range hostPort.FindAllStringSubmatchIndex(text, -1) {
+		if at[7] > at[6] {
+			continue
+		}
+		core := text[at[4]:at[5]]
+		replacement := redactedAddress
+		if keepLabels && keepsLabel(text, at[4], at[5]) || !redactsHostPort(core) {
+			replacement = core
+		}
+		out.WriteString(text[last:at[4]])
+		out.WriteString(replacement)
+		last = at[5]
+	}
+	out.WriteString(text[last:])
+	return out.String()
+}
+
+func keepsLabel(text string, from, to int) bool {
+	name := strings.ToLower(text[from : strings.LastIndex(text[from:to], ":")+from])
+	return statusLabels[name] && !networkLead.MatchString(text[:from]) && !portFollow.MatchString(text[to:])
 }
 
 func rewrite(text string, pattern *regexp.Regexp, replace func(core string) string) string {
@@ -120,13 +151,7 @@ func redactIPv6(core string) string {
 	return redactedAddress + core[len(address):]
 }
 
-func redactHostPort(core string, keepLabels bool) string {
-	name := strings.ToLower(core[:strings.LastIndex(core, ":")])
-	if keepLabels && statusLabels[name] {
-		return core
-	}
-	if strings.IndexFunc(name, func(r rune) bool { return r == '_' || r == '-' || r >= 'a' && r <= 'z' }) < 0 {
-		return core
-	}
-	return redactedAddress
+func redactsHostPort(core string) bool {
+	name := core[:strings.LastIndex(core, ":")]
+	return strings.IndexFunc(name, func(r rune) bool { return r == '_' || r == '-' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' }) >= 0
 }

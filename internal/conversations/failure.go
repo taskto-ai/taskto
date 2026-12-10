@@ -45,11 +45,12 @@ func neutralizeProviderText(holder map[string]any) bool {
 }
 
 func readableProviderText(holder map[string]any) bool {
+	reason, hadReason := holder[failureReasonKey]
 	raw, isText := holder[providerTextKey].(string)
 	if !isText {
-		return false
+		delete(holder, failureReasonKey)
+		return hadReason
 	}
-	reason, hadReason := holder[failureReasonKey]
 	code := failureCode(raw)
 	text := redactAddresses(raw)
 	holder[providerTextKey] = text

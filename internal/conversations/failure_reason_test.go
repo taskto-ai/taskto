@@ -2,6 +2,8 @@ package conversations
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -29,6 +31,13 @@ func TestRedactAddressesReplacesWhatNamesAMachine(t *testing.T) {
 		{"upstream status:429 from ollama:9", "upstream [redacted] from [redacted]"},
 		{"upstream HTTP_STATUS:429 from ollama:9", "upstream [redacted] from [redacted]"},
 		{"a.example and b.example", "[redacted] and [redacted]"},
+		{"dial tcp [fe80::1%en0]:8443: connect: connection refused", "dial tcp [redacted]: connect: connection refused"},
+		{"route to fe80::1%en0 failed", "route to [redacted] failed"},
+		{"dial tcp: lookup inference on 10.0.0.2:53: no such host", "dial tcp: lookup [redacted] on [redacted]: no such host"},
+		{"dial tcp: lookup inference: no such host", "dial tcp: lookup [redacted]: no such host"},
+		{"dial tcp: lookup inference. on 10.0.0.2:53: server misbehaving", "dial tcp: lookup [redacted] on [redacted]: server misbehaving"},
+		{"//gateway.example/v1", "[redacted]"},
+		{"refused at //ollama/v1/chat?x=1 today", "refused at [redacted] today"},
 	}
 	for _, c := range cases {
 		if got := redactAddresses(c.said); got != c.want {
@@ -43,6 +52,9 @@ func TestRedactAddressesLeavesOtherTextAlone(t *testing.T) {
 		"model gpt-4.1 is overloaded at 12:30:45",
 		"context length 128000 exceeded, version 1.2.3",
 		"rate limit reached",
+		"lookup failed: timed out",
+		"the lookup table is stale",
+		"path a//b is fine",
 	} {
 		if got := redactAddresses(said); got != said {
 			t.Errorf("redactAddresses(%q) = %q, want it unchanged", said, got)
@@ -77,6 +89,15 @@ var rawFailures = []struct{ said, code string }{
 	{"invalid api key", "sign_in"},
 	{"model overloaded", "unavailable"},
 	{"the stream broke", ""},
+	{"dial tcp status:429: connect: connection refused", ""},
+	{"dial tcp HTTP_STATUS:429: connect: connection refused", ""},
+	{"connect to status:429 failed", ""},
+	{"error status:429: connection refused", ""},
+	{"dial tcp: lookup billing on 10.0.0.2:53: no such host", ""},
+	{"dial tcp: lookup quota: no such host", ""},
+	{"dial tcp [fe80::1%en0]:429: connect: connection refused", ""},
+	{"upstream reported status:429", "limit"},
+	{"upstream reported HTTP_STATUS:429", "limit"},
 }
 
 func TestAFailureIsClassifiedFromLabelledStatusesAndWordsNeverFromAnAddress(t *testing.T) {
@@ -181,5 +202,76 @@ func TestTheOwnersSnapshotOfAFailureWithNoAddressInItIsLeftAsItWas(t *testing.T)
 	out, err := redactForOwner([]byte(raw))
 	if err != nil || !strings.Contains(string(out), `"failureReason":"limit"`) || !strings.Contains(string(out), `"errorMessage":"rate limit reached"`) {
 		t.Fatalf("the owner's snapshot is %s (%v)", out, err)
+	}
+}
+
+var ownerEndpoints = []string{
+	"dial tcp [fe80::1%en0]:8443: connect: connection refused",
+	"dial tcp: lookup inference on 10.0.0.2:53: no such host",
+	"refused at //gateway.example/v1",
+}
+
+func TestTheOwnersHistoryKeepsNoPartOfAnEndpoint(t *testing.T) {
+	leaks := []string{"fe80", "en0", "8443", "inference", "10.0.0.2", ":53", "gateway", "example"}
+	e, _, owner, ws, conv := newStreamEnv(t)
+	agent := conv.agentIDForTest(t, e)
+	for i, said := range ownerEndpoints {
+		e.rt.rawEntries = map[int64][]json.RawMessage{agent: {json.RawMessage(line(failedEntry(i+1, said)))}}
+		mine := owner.expect(http.StatusOK, http.MethodGet, path(ws, fmt.Sprintf("/%d/entries", conv.ID)), nil).Body.String()
+		for _, leaked := range leaks {
+			if strings.Contains(mine, leaked) {
+				t.Fatalf("the owner's history of %q carries %q: %s", said, leaked, mine)
+			}
+		}
+	}
+}
+
+func failureReasonOf(t *testing.T, raw []byte) (string, bool) {
+	t.Helper()
+	var got struct {
+		Model []map[string]any `json:"model"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	reason, kept := got.Model[0]["failureReason"]
+	text, _ := reason.(string)
+	return text, kept
+}
+
+func TestAStoredReasonIsDroppedForTheOwnerWhenTheServerFindsNone(t *testing.T) {
+	unclassified := withReason(failedEntry(1, "the stream broke"), "limit")
+	out, err := redactForOwner([]byte(line(unclassified)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reason, kept := failureReasonOf(t, out); kept {
+		t.Fatalf("the owner kept the stored reason %q of a text no reason fits: %s", reason, out)
+	}
+	if !strings.Contains(string(out), `"errorMessage":"the stream broke"`) {
+		t.Fatalf("the owner lost the text: %s", out)
+	}
+}
+
+func TestAStoredReasonOfAnEntryWithNoProviderTextNeverReachesTheOwner(t *testing.T) {
+	out, err := redactForOwner([]byte(line(withReason(failedEntry(1, ""), "limit"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reason, kept := failureReasonOf(t, out); kept {
+		t.Fatalf("the owner kept the stored reason %q of an entry with no text: %s", reason, out)
+	}
+}
+
+func TestAStandaloneStoredReasonOpNeverReachesTheOwner(t *testing.T) {
+	out, err := redactForOwner([]byte(line(map[string]any{"type": "ops", "ops": []any{
+		[]any{"s", []any{"entries", 0, "model", 0, "failureReason"}, "limit"},
+		[]any{"a", []any{"entries", 0, "model", 0, "content", 0, "text"}, "more words"},
+	}})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "failureReason") || !strings.Contains(string(out), "more words") {
+		t.Fatalf("the stored reason op reached the owner, or the op beside it was lost: %s", out)
 	}
 }
