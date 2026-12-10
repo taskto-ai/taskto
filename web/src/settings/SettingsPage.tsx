@@ -18,6 +18,7 @@ import {
   SettingsNoticeContext,
   type Tab,
   type TabInfo,
+  TwinContext,
   tabsOf,
   whyUnavailable,
 } from './areas'
@@ -148,12 +149,16 @@ export function SettingsPage({
         </div>
         <AreaContext.Provider value={shownArea}>
           <SettingsNoticeContext.Provider value={message ?? (notice?.path === placed ? notice.text : null)}>
-            <Panel
-              tab={current.tab}
-              scope={current.area === 'admin' ? 'workspace' : 'mine'}
-              me={me}
-              workspace={workspace}
-            />
+            <TwinContext.Provider
+              value={{ tab: current.tab, workspace: workspace.id, admin: workspace.role === 'admin' }}
+            >
+              <Panel
+                tab={current.tab}
+                scope={current.area === 'admin' ? 'workspace' : 'mine'}
+                me={me}
+                workspace={workspace}
+              />
+            </TwinContext.Provider>
           </SettingsNoticeContext.Provider>
         </AreaContext.Provider>
       </div>

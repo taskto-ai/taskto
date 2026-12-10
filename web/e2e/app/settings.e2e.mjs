@@ -65,7 +65,7 @@ scenario(
       [390, '/w/1/admin/general', 'General'],
       [390, '/w/1/admin/integration-approvals', 'App requests'],
       [390, '/w/1/admin/integration-events', 'Service activity'],
-      [390, '/w/1/settings/cli-accounts', 'Coding agents'],
+      [390, '/w/1/settings/cli-accounts', 'Your coding agents'],
       [390, '/w/1/settings/about', 'About'],
       [320, '/w/1/admin/integration-approvals', 'App requests'],
       [320, '/w/1/admin/integration-events', 'Service activity'],
