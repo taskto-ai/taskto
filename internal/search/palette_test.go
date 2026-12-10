@@ -361,7 +361,12 @@ func TestPaletteSaysWhenIndexingIsBehindAndAnswersEmptyKindsAsLists(t *testing.T
 func TestAFailedQueryEmbeddingLogsOnlyThatItFailed(t *testing.T) {
 	w := newWorld(t)
 	var logged bytes.Buffer
-	w.e.idx.log = slog.New(slog.NewTextHandler(&logged, nil))
+	w.e.idx.log = slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+		if len(groups) == 0 && a.Key == slog.TimeKey {
+			return slog.Attr{}
+		}
+		return a
+	}}))
 	w.setModel()
 	w.put(w.alice, w.team, "orchard.md", "orchard")
 	if _, err := w.e.idx.Sync(ctx, w.team); err != nil {
