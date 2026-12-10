@@ -173,13 +173,13 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     'Access tokens',
     'Your data and account',
     'Notification settings',
-    'AI services',
-    'Coding agents',
+    'Your AI services',
+    'Your coding agents',
     'Cloud files',
-    'Skills',
-    'Search',
-    'Dictation',
-    'Storage',
+    'Your skills',
+    'Your search',
+    'Your dictation',
+    'Your storage',
     'Install the app',
     'About',
   ])
@@ -210,13 +210,13 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['Shared spaces', '/w/1/admin/spaces'],
     ['Audit log', '/w/1/admin/audit'],
     ['Workspace export', '/w/1/admin/export'],
-    ['AI services', '/w/1/admin/providers'],
-    ['Coding agents', '/w/1/admin/cli-accounts'],
-    ['Skills', '/w/1/admin/skills'],
-    ['Search', '/w/1/admin/search'],
-    ['Dictation', '/w/1/admin/dictation'],
+    ['This workspace’s AI services', '/w/1/admin/providers'],
+    ['This workspace’s coding agents', '/w/1/admin/cli-accounts'],
+    ['This workspace’s skills', '/w/1/admin/skills'],
+    ['This workspace’s search', '/w/1/admin/search'],
+    ['This workspace’s dictation', '/w/1/admin/dictation'],
     ['Spoken replies', '/w/1/admin/voice'],
-    ['Storage', '/w/1/admin/storage'],
+    ['This workspace’s storage', '/w/1/admin/storage'],
     ['Outside services', '/w/1/admin/integrations'],
     ['App requests', '/w/1/admin/integration-approvals'],
     ['Service activity', '/w/1/admin/integration-events'],
@@ -578,7 +578,7 @@ test('admins create, rename and archive shared spaces, and manage who is in them
   render(<SettingsPage me={me} workspace={admin} tab="spaces" />)
   const list = await screen.findByRole('list', { name: 'Shared spaces' })
   expect(within(list).queryByText('Private')).toBeNull()
-  expect(within(list).getByText('You are not a member')).toBeTruthy()
+  expect(within(list).getByText('You are not a member; you can still manage this space')).toBeTruthy()
 
   fireEvent.click(within(list).getByRole('button', { name: 'Manage Team' }))
   const panel = await screen.findByRole('dialog', { name: 'Team' })
@@ -615,13 +615,17 @@ test('admins create, rename and archive shared spaces, and manage who is in them
   fireEvent.click(within(panel).getByRole('button', { name: 'Rename' }))
   const crew = await screen.findByRole('dialog', { name: 'Crew' })
   fireEvent.click(within(crew).getByRole('button', { name: 'Archive' }))
+  const archiving = await screen.findByRole('alertdialog', { name: 'Archive Crew?' })
+  const describedBy = archiving.getAttribute('aria-describedby')
+  expect(describedBy).toBeTruthy()
+  expect(document.getElementById(describedBy ?? '')?.textContent).toMatch(/Links published from it stop working/)
   await answer('Yes, archive')
   await within(crew).findByRole('button', { name: 'Unarchive' })
   expect(sent(calls, 'PATCH', '/api/workspaces/1/spaces/4')).toEqual([{ name: 'Crew' }, { archived: true }])
   fireEvent.click(within(crew).getByRole('button', { name: 'Close' }))
   expect(await within(await screen.findByRole('list', { name: 'Shared spaces' })).findByText('Archived')).toBeTruthy()
 
-  fireEvent.change(screen.getByLabelText('New space'), { target: { value: 'Garden' } })
+  fireEvent.change(screen.getByLabelText('Name of the new space'), { target: { value: 'Garden' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create' }))
   await screen.findByRole('dialog', { name: 'Garden' })
   expect(sent(calls, 'POST', '/api/workspaces/1/spaces')).toEqual([{ name: 'Garden' }])
@@ -1371,6 +1375,42 @@ for (const ending of ['the person leaves the tab', 'the session ends'] as const)
     expect(assign).not.toHaveBeenCalled()
   })
 }
+
+test('twin settings identify their scope and link only to accessible pages', () => {
+  const twins = [
+    ['providers', 'AI services'],
+    ['cli-accounts', 'coding agents'],
+    ['skills', 'skills'],
+    ['search', 'search'],
+    ['dictation', 'dictation'],
+    ['storage', 'storage'],
+  ] as const
+  const manageLinks: Partial<Record<(typeof twins)[number][0], string>> = {
+    search: 'Change the search model in Workspace admin',
+    storage: 'View workspace storage',
+  }
+  for (const [tab, name] of twins) {
+    fakeFetch({})
+    render(<SettingsPage me={me} workspace={member} tab={tab} />)
+    expect(screen.getByRole('heading', { name: `Your ${name}` })).toBeTruthy()
+    expect(screen.getByText('Workspace-wide settings are managed by your workspace’s admins.')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Change these in Workspace admin' })).toBeNull()
+    if (tab === 'dictation') {
+      expect(screen.getByText(/The microphone in the chat box/)).toBeTruthy()
+      expect(screen.getByText('glossary.md')).toBeTruthy()
+    }
+    cleanup()
+    render(<SettingsPage me={me} workspace={admin} tab={tab} />)
+    expect(
+      screen.getByRole('link', { name: manageLinks[tab] ?? 'Change these in Workspace admin' }).getAttribute('href'),
+    ).toBe(`/w/1/admin/${tab}`)
+    cleanup()
+    render(<SettingsPage me={me} workspace={admin} area="admin" tab={tab} />)
+    expect(screen.getByRole('heading', { name: `This workspace’s ${name}` })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Open your settings' }).getAttribute('href')).toBe(`/w/1/settings/${tab}`)
+    cleanup()
+  }
+})
 
 const twoFactorOff = { 'GET /api/me/two-factor': { body: { enabled: false, recovery_codes_left: 0 } } }
 

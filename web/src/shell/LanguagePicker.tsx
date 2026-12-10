@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '../api'
-import { automaticLocale, LOCALES, localeName, setPreferences, type T, useLocale } from '../i18n'
+import { setPreferences, useLocale } from '../i18n'
 import { sameSession } from '../session'
-import { MenuGroup, MenuItem } from '../ui/Menu'
 
 export interface LanguagePick {
   choice: string
@@ -91,21 +90,4 @@ export function useLanguagePick(initial: string, onRefused: (error: unknown) => 
     if (q.same() && !q.saving) await save(q)
   }
   return { choice, pick }
-}
-
-export function LanguageItems({ language, t }: { language: LanguagePick; t: T }) {
-  const { choice, pick } = language
-  const tags = choice && !LOCALES.includes(choice) ? [...LOCALES, choice] : LOCALES
-  return (
-    <MenuGroup label={t('language.label')}>
-      <MenuItem checked={choice === ''} onSelect={() => void pick('')}>
-        {t('language.automatic', { name: localeName(automaticLocale()) })}
-      </MenuItem>
-      {tags.map((tag) => (
-        <MenuItem key={tag} checked={choice === tag} onSelect={() => void pick(tag)}>
-          <span lang={tag}>{localeName(tag)}</span>
-        </MenuItem>
-      ))}
-    </MenuGroup>
-  )
 }

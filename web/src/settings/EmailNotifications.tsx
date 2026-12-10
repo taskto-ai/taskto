@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -10,7 +10,6 @@ import {
   emailPath,
   emailVerificationPath,
 } from '../notifications/api'
-import { timeZones } from '../timezone'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -30,14 +29,10 @@ export function EmailNotifications({ workspace }: { workspace: number }) {
   const action = useAction()
   const [errorKind, setErrorKind] = useState<EmailKind | null>(null)
   const choices = saved ?? loaded.data
-  const zoneList = useMemo(() => timeZones(choices?.digest.timezone ?? 'UTC'), [choices?.digest.timezone])
 
   const label = (kind: EmailKind) => t(`notifications.settings.email.${kind}`)
 
-  const save = async (next: {
-    kinds?: Partial<Record<EmailKind, EmailMode>>
-    digest?: { hour: number; timezone: string }
-  }) => {
+  const save = async (next: { kinds?: Partial<Record<EmailKind, EmailMode>>; digest_hour?: number }) => {
     setErrorKind(null)
     await action.run(async () => {
       setSaved(await api<EmailChoices>(emailPath(workspace), { method: 'PUT', body: next }))
@@ -136,9 +131,7 @@ export function EmailNotifications({ workspace }: { workspace: number }) {
                 <Select
                   value={choices.digest.hour}
                   disabled={action.busy}
-                  onChange={(e) =>
-                    void save({ digest: { hour: Number(e.target.value), timezone: choices.digest.timezone } })
-                  }
+                  onChange={(e) => void save({ digest_hour: Number(e.target.value) })}
                 >
                   {HOURS.map((h) => (
                     <option key={h} value={h}>
@@ -147,19 +140,9 @@ export function EmailNotifications({ workspace }: { workspace: number }) {
                   ))}
                 </Select>
               </Field>
-              <Field label={t('notifications.settings.emailZone')}>
-                <Select
-                  value={choices.digest.timezone}
-                  disabled={action.busy}
-                  onChange={(e) => void save({ digest: { hour: choices.digest.hour, timezone: e.target.value } })}
-                >
-                  {zoneList.map((z) => (
-                    <option key={z} value={z}>
-                      {z}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              <p className="settings-muted">
+                {t('notifications.settings.summaryZone', { zone: choices.digest.timezone })}
+              </p>
             </div>
           )}
           <Alert error={errorKind ? null : action.error} />

@@ -64,8 +64,9 @@ type EmailDigest struct {
 }
 
 type EmailUpdate struct {
-	Kinds  map[string]string `json:"kinds"`
-	Digest *EmailDigest      `json:"digest"`
+	Kinds      map[string]string `json:"kinds"`
+	Digest     *EmailDigest      `json:"digest"`
+	DigestHour *int              `json:"digest_hour"`
 }
 
 var ErrEmailInvalid = errors.New("notifications: invalid email choice")
@@ -168,6 +169,49 @@ func (s *Service) SyncTimeZone(ctx context.Context, tx *sql.Tx, userID int64) er
 	return nil
 }
 
+func (s *Service) FollowProfileTimeZone(ctx context.Context, tx *sql.Tx, userID int64) error {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT s.workspace_id, s.timezone = CASE WHEN u.time_zone <> '' THEN u.time_zone ELSE 'UTC' END
+		FROM notification_email_settings s JOIN users u ON u.id = s.user_id
+		WHERE s.user_id = ? AND s.timezone_chosen = 1 ORDER BY s.workspace_id`, userID)
+	if err != nil {
+		return err
+	}
+	type followed struct {
+		workspace int64
+		same      bool
+	}
+	var all []followed
+	for rows.Next() {
+		var f followed
+		if err := rows.Scan(&f.workspace, &f.same); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		all = append(all, f)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	for _, f := range all {
+		if _, err := tx.ExecContext(ctx, `UPDATE notification_email_settings SET timezone_chosen = 0, timezone = 'UTC' WHERE user_id = ? AND workspace_id = ?`, userID, f.workspace); err != nil {
+			return err
+		}
+		if f.same || s.sched == nil {
+			continue
+		}
+		if uses, err := s.usesDigest(ctx, tx, userID, f.workspace); err != nil {
+			return err
+		} else if !uses {
+			continue
+		}
+		if err := s.scheduleDigest(ctx, tx, userID, f.workspace); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Service) SetEmailChoices(ctx context.Context, userID, workspaceID int64, u EmailUpdate) error {
 	turnsOn := false
 	for kind, mode := range u.Kinds {
@@ -180,6 +224,9 @@ func (s *Service) SetEmailChoices(ctx context.Context, userID, workspaceID int64
 			}
 			turnsOn = true
 		}
+	}
+	if u.DigestHour != nil && (*u.DigestHour < 0 || *u.DigestHour > 23 || u.Digest != nil) {
+		return fmt.Errorf("%w: invalid summary hour", ErrEmailInvalid)
 	}
 	if d := u.Digest; d != nil {
 		if d.Hour < 0 || d.Hour > 23 || len(d.Timezone) == 0 || len(d.Timezone) > 64 {
@@ -238,6 +285,11 @@ func (s *Service) SetEmailChoices(ctx context.Context, userID, workspaceID int64
 				return err
 			}
 		}
+		if u.DigestHour != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE notification_email_settings SET digest_hour = ? WHERE user_id = ? AND workspace_id = ?`, *u.DigestHour, userID, workspaceID); err != nil {
+				return err
+			}
+		}
 		if s.sched == nil {
 			return nil
 		}
@@ -252,7 +304,7 @@ func (s *Service) SetEmailChoices(ctx context.Context, userID, workspaceID int64
 			}
 			return err
 		}
-		moved := u.Digest != nil && known && (u.Digest.Hour != prevHour || u.Digest.Timezone != prevZone)
+		moved := known && ((u.Digest != nil && (u.Digest.Hour != prevHour || u.Digest.Timezone != prevZone)) || (u.DigestHour != nil && *u.DigestHour != prevHour))
 		if job, err := s.sched.Find(ctx, tx, userID, KindDigest, digestKey(workspaceID)); err == nil && job.State == schedule.StatePending && !moved {
 			return nil
 		} else if err != nil && !errors.Is(err, schedule.ErrNotFound) {

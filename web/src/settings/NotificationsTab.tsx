@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DisplayError } from '../api'
+import { api, DisplayError, type Me } from '../api'
 import { useT } from '../i18n'
+import { useLoad } from '../load'
 import {
   disablePush,
   enablePush,
@@ -21,7 +22,6 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { EmailNotifications } from './EmailNotifications'
 import { Alert, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
-import { TimeZonePanel } from './TimeZonePanel'
 
 export function NotificationsTab({
   me,
@@ -33,7 +33,8 @@ export function NotificationsTab({
   timeZone?: string
 }) {
   const t = useT()
-  const [zoneSaves, setZoneSaves] = useState(0)
+  const account = useLoad(() => api<Me>('/api/me'), [])
+  const currentZone = account.data?.user.time_zone ?? timeZone
   const install = useInstall()
   const [state, setState] = useState<PushState | null>(null)
   const [dismissed, setDismissed] = useState(false)
@@ -139,8 +140,15 @@ export function NotificationsTab({
           <p className="settings-muted">{t('notifications.settings.caveat')}</p>
         </Panel>
       </Section>
-      <TimeZonePanel initial={timeZone} onSaved={() => setZoneSaves((n) => n + 1)} />
-      <EmailNotifications key={zoneSaves} workspace={workspace} />
+      <Section
+        title={t('notifications.settings.timeZoneTitle')}
+        help={t('notifications.settings.remindersZone', { zone: currentZone || 'UTC' })}
+      >
+        <ButtonLink href={routePath({ workspace, section: 'settings', item: 'profile' })}>
+          {t('notifications.settings.openProfile')}
+        </ButtonLink>
+      </Section>
+      <EmailNotifications workspace={workspace} />
     </SettingsTab>
   )
 }

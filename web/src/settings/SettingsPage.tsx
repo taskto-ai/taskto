@@ -18,6 +18,7 @@ import {
   SettingsNoticeContext,
   type Tab,
   type TabInfo,
+  TwinContext,
   tabsOf,
   whyUnavailable,
 } from './areas'
@@ -154,12 +155,16 @@ export function SettingsPage({
         <EgressContext.Provider value={{ networkWorkspace }}>
           <AreaContext.Provider value={shownArea}>
             <SettingsNoticeContext.Provider value={message ?? (notice?.path === placed ? notice.text : null)}>
-              <Panel
-                tab={current.tab}
-                scope={current.area === 'admin' ? 'workspace' : 'mine'}
-                me={me}
-                workspace={workspace}
-              />
+              <TwinContext.Provider
+                value={{ tab: current.tab, workspace: workspace.id, admin: workspace.role === 'admin' }}
+              >
+                <Panel
+                  tab={current.tab}
+                  scope={current.area === 'admin' ? 'workspace' : 'mine'}
+                  me={me}
+                  workspace={workspace}
+                />
+              </TwinContext.Provider>
             </SettingsNoticeContext.Provider>
           </AreaContext.Provider>
         </EgressContext.Provider>
@@ -218,7 +223,17 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'notifications':
       return <NotificationsTab me={me.user.id} workspace={workspace.id} timeZone={me.user.time_zone ?? ''} />
     case 'profile':
-      return <ProfileTab key={me.user.id} user={me.user.id} session={me.session} name={me.user.name} />
+      return (
+        <ProfileTab
+          key={me.user.id}
+          user={me.user.id}
+          session={me.session}
+          name={me.user.name}
+          email={me.user.email}
+          locale={me.user.locale ?? ''}
+          timeZone={me.user.time_zone ?? ''}
+        />
+      )
     case 'password':
       return <PasswordTab me={me} workspace={workspace.id} />
     case 'sessions':

@@ -307,6 +307,17 @@ function formats(locale: string) {
     unit: new Intl.ListFormat(locale, { type: 'unit', style: 'short' }),
   }
   const toDate = (d: Date | string | number) => (d instanceof Date ? d : new Date(d))
+  const zoned = new Map<string, Intl.DateTimeFormat | null>()
+  const inZone = (zone: string) => {
+    if (!zoned.has(zone)) {
+      try {
+        zoned.set(zone, new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: zone }))
+      } catch {
+        zoned.set(zone, null)
+      }
+    }
+    return zoned.get(zone) ?? null
+  }
   return {
     locale,
     number: (n: number, options?: Intl.NumberFormatOptions) =>
@@ -336,6 +347,11 @@ function formats(locale: string) {
       return clock.format(new Date(Date.UTC(1970, 0, 1, h, m)))
     },
     dateTime: (d: Date | string | number) => dateTime.format(toDate(d)),
+    dateTimeIn: (d: Date | string | number, zone: string) => {
+      const day = toDate(d)
+      if (Number.isNaN(day.getTime())) return String(d)
+      return inZone(zone)?.format(day) ?? day.toISOString()
+    },
     relative: (d: Date | string | number, now: number = Date.now()) => {
       const seconds = (toDate(d).getTime() - now) / 1000
       for (const [unit, size] of RELATIVE_UNITS) {

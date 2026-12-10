@@ -24,8 +24,9 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import './Settings.css'
 import { placeholders } from '../byPlace'
+import type { Key } from '../i18n'
 import { Link, routePath } from '../router'
-import { AreaContext, SettingsNoticeContext } from './areas'
+import { AreaContext, SettingsNoticeContext, type Tab, TwinContext } from './areas'
 
 export const EgressContext = createContext<{ networkWorkspace: number | null } | null>(null)
 
@@ -102,6 +103,50 @@ export function FormError({ error, code }: { error: string | null | undefined; c
   )
 }
 
+const twins: Partial<Record<Tab, { mine: Key; workspace: Key; mineHelp: Key; workspaceHelp: Key }>> = {
+  providers: {
+    mine: 'settings.scope.yourProviders',
+    workspace: 'settings.scope.workspaceProviders',
+    mineHelp: 'settings.scope.providersMine',
+    workspaceHelp: 'settings.scope.providersWorkspace',
+  },
+  'cli-accounts': {
+    mine: 'settings.scope.yourCliAccounts',
+    workspace: 'settings.scope.workspaceCliAccounts',
+    mineHelp: 'settings.scope.cliMine',
+    workspaceHelp: 'settings.scope.cliWorkspace',
+  },
+  skills: {
+    mine: 'settings.scope.yourSkills',
+    workspace: 'settings.scope.workspaceSkills',
+    mineHelp: 'settings.scope.skillsMine',
+    workspaceHelp: 'settings.scope.skillsWorkspace',
+  },
+  search: {
+    mine: 'settings.scope.yourSearch',
+    workspace: 'settings.scope.workspaceSearch',
+    mineHelp: 'settings.scope.searchMine',
+    workspaceHelp: 'settings.scope.searchWorkspace',
+  },
+  dictation: {
+    mine: 'settings.scope.yourDictation',
+    workspace: 'settings.scope.workspaceDictation',
+    mineHelp: 'settings.scope.dictationMine',
+    workspaceHelp: 'settings.scope.dictationWorkspace',
+  },
+  storage: {
+    mine: 'settings.scope.yourStorage',
+    workspace: 'settings.scope.workspaceStorage',
+    mineHelp: 'settings.scope.storageMine',
+    workspaceHelp: 'settings.scope.storageWorkspace',
+  },
+}
+
+const manageLabel: Partial<Record<Tab, Key>> = {
+  search: 'settings.scope.manageSearch',
+  storage: 'settings.scope.viewStorage',
+}
+
 export function SettingsTab({
   title,
   help,
@@ -115,6 +160,21 @@ export function SettingsTab({
 }) {
   const t = useT()
   const area = useContext(AreaContext)
+  const context = useContext(TwinContext)
+  const twin = context && twins[context.tab]
+  const isAdminPage = area === 'admin'
+  if (twin) {
+    title = t(isAdminPage ? twin.workspace : twin.mine)
+    const scopeHelp = t(isAdminPage ? twin.workspaceHelp : twin.mineHelp)
+    help =
+      context?.tab === 'cli-accounts' || context?.tab === 'dictation' ? (
+        <>
+          {scopeHelp} {help}
+        </>
+      ) : (
+        scopeHelp
+      )
+  }
   const notice = useContext(SettingsNoticeContext)
   return (
     <Page width="reading" className="settings-page">
@@ -125,6 +185,23 @@ export function SettingsTab({
         actions={actions}
       />
       {notice && <Notice tone="info">{notice}</Notice>}
+      {twin && context && (
+        <p className="settings-muted">
+          {isAdminPage || context.admin ? (
+            <Link
+              href={routePath({
+                workspace: context.workspace,
+                section: isAdminPage ? 'settings' : 'admin',
+                item: context.tab,
+              })}
+            >
+              {t(isAdminPage ? 'settings.scope.personal' : (manageLabel[context.tab] ?? 'settings.scope.manage'))}
+            </Link>
+          ) : (
+            t('settings.scope.managed')
+          )}
+        </p>
+      )}
       {children}
     </Page>
   )

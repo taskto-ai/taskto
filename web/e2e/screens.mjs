@@ -197,13 +197,13 @@ export const SETTINGS_HEADINGS = {
   'settings/tokens': 'Access tokens',
   'settings/data': 'Your data and account',
   'settings/notifications': 'Notifications',
-  'settings/providers': 'AI services',
-  'settings/cli-accounts': 'Coding agents',
+  'settings/providers': 'Your AI services',
+  'settings/cli-accounts': 'Your coding agents',
   'settings/connections': 'Cloud files',
-  'settings/skills': 'Skills',
-  'settings/search': 'Search',
-  'settings/dictation': 'Dictation',
-  'settings/storage': 'Storage',
+  'settings/skills': 'Your skills',
+  'settings/search': 'Your search',
+  'settings/dictation': 'Your dictation',
+  'settings/storage': 'Your storage',
   'settings/install': 'Install the app',
   'settings/about': 'About',
   'admin/general': 'General',
@@ -211,13 +211,13 @@ export const SETTINGS_HEADINGS = {
   'admin/spaces': 'Shared spaces',
   'admin/audit': 'Audit log',
   'admin/export': 'Workspace export',
-  'admin/providers': 'AI services',
-  'admin/cli-accounts': 'Coding agents',
-  'admin/skills': 'Skills',
-  'admin/search': 'Search',
-  'admin/dictation': 'Dictation',
+  'admin/providers': 'This workspace’s AI services',
+  'admin/cli-accounts': 'This workspace’s coding agents',
+  'admin/skills': 'This workspace’s skills',
+  'admin/search': 'This workspace’s search',
+  'admin/dictation': 'This workspace’s dictation',
   'admin/voice': 'Spoken replies',
-  'admin/storage': 'Storage',
+  'admin/storage': 'This workspace’s storage',
   'admin/integrations': 'Outside services',
   'admin/integration-approvals': 'App requests',
   'admin/integration-events': 'Service activity',
@@ -704,6 +704,13 @@ export const SCREENS = [
     show: (s) => s.go(s.path('inbox')),
     ready: (s) => [heading(s, 'Notifications'), text(s, INBOX_CARD)],
   },
+  ...['providers', 'cli-accounts', 'skills', 'search', 'dictation', 'storage'].map((tab) => ({
+    name: `member-settings-${tab}`,
+    phase: 'seeded',
+    member: true,
+    show: (s) => s.go(s.path('settings', tab)),
+    ready: (s) => [heading(s, SETTINGS_HEADINGS[`settings/${tab}`])],
+  })),
   {
     name: 'settings-computers-empty',
     phase: 'seeded',
@@ -824,6 +831,28 @@ export const SCREENS = [
     },
     ready: (s) => [heading(s, SETTINGS_HEADINGS[tab])],
   })),
+  {
+    name: 'admin-spaces-members',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('admin', 'spaces'))
+      await s.page.getByRole('button', { name: 'Manage Product team' }).click()
+    },
+    ready: (s) => [
+      s.page.getByRole('dialog', { name: 'Product team' }),
+      text(s, 'Editors can read and change content'),
+    ],
+  },
+  {
+    name: 'admin-spaces-archive',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('admin', 'spaces'))
+      await s.page.getByRole('button', { name: 'Manage Product team' }).click()
+      await s.page.getByRole('button', { name: 'Archive', exact: true }).click()
+    },
+    ready: (s) => [s.page.getByRole('alertdialog', { name: 'Archive Product team?' })],
+  },
   {
     name: 'workspace-switcher',
     phase: 'seeded',
@@ -1452,6 +1481,7 @@ async function seed({ api, base, workspace }) {
     componentsApp: apps.componentsApp,
     captureApp: apps.captureApp,
     conversation: talk?.id,
+    memberCookies: other.cookies(),
   }
 }
 
@@ -1550,7 +1580,13 @@ async function main() {
 
     const contexts = new Map()
     const contextFor = async ({ size, theme, dir: name, screen }, cookies) => {
-      const session = screen.phase.startsWith('member') ? screen.phase : cookies ? 'in' : 'out'
+      const session = screen.member
+        ? 'member-seeded'
+        : screen.phase.startsWith('member')
+          ? screen.phase
+          : cookies
+            ? 'in'
+            : 'out'
       const key = `${name}:${session}:${screen.locale ?? 'en'}`
       if (!contexts.has(key)) {
         const context = await browser.newContext({
@@ -1587,7 +1623,7 @@ async function main() {
     }
 
     const capture = async (c, cookies, ids, workspace) => {
-      const context = await contextFor(c, cookies)
+      const context = await contextFor(c, c.screen.member ? ids.memberCookies : cookies)
       const page = await context.newPage()
       watch(page, c.screen.phase, c.id)
       if (usesConversationFixture(c.screen.name)) {

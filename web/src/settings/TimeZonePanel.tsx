@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Me } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
@@ -16,10 +16,17 @@ export function TimeZonePanel({ initial, onSaved }: { initial: string; onSaved?:
   const [saved, setSaved] = useState(false)
   const action = useAction()
   const [picked, setPicked] = useState(false)
+  const [refocus, setRefocus] = useState(false)
+  const select = useRef<HTMLSelectElement>(null)
   const account = useLoad(() => api<Me>('/api/me'), [])
   useEffect(() => {
     if (account.data && !picked) setZone(account.data.user.time_zone ?? '')
   }, [account.data, picked])
+  useEffect(() => {
+    if (!refocus || action.busy) return
+    select.current?.focus()
+    setRefocus(false)
+  }, [refocus, action.busy])
   const list = useMemo(() => timeZones(zone), [zone])
   const here = browserTimeZone()
 
@@ -32,13 +39,14 @@ export function TimeZonePanel({ initial, onSaved }: { initial: string; onSaved?:
       onSaved?.()
     })
     setSaved(ok)
+    setRefocus(ok)
   }
 
   return (
     <Section title={t('notifications.settings.timeZoneTitle')} help={t('notifications.settings.timeZoneIntro')}>
       <Panel padded className="settings-panel-body">
         <Field label={t('notifications.settings.timeZoneLabel')}>
-          <Select value={zone} disabled={action.busy} onChange={(e) => void save(e.target.value)}>
+          <Select ref={select} value={zone} disabled={action.busy} onChange={(e) => void save(e.target.value)}>
             <option value="">{t('notifications.settings.timeZoneNone')}</option>
             {list.map((z) => (
               <option key={z} value={z}>
@@ -47,10 +55,19 @@ export function TimeZonePanel({ initial, onSaved }: { initial: string; onSaved?:
             ))}
           </Select>
         </Field>
+        {!zone && <p className="settings-muted">{t('settings.profile.zoneUnset', { zone: here || 'UTC' })}</p>}
         {here && here !== zone && (
           <FormActions>
             <Button disabled={action.busy} onClick={() => void save(here)}>
               {t('notifications.settings.timeZoneUseBrowser', { zone: here })}
+            </Button>
+          </FormActions>
+        )}
+        <p className="settings-muted">{t('settings.profile.zoneSummaryHelp')}</p>
+        {zone && (
+          <FormActions>
+            <Button disabled={action.busy} onClick={() => void save(zone)}>
+              {t('settings.profile.zoneApply')}
             </Button>
           </FormActions>
         )}
