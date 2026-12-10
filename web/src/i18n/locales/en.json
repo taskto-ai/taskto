@@ -1358,6 +1358,7 @@
     "update_channel_off": "Automatic updates are off on this server (the channel is off), so there is nothing to update to.",
     "update_request_pending": "An update is already requested. The server's host takes it in a moment.",
     "update_running": "An update is running now. This page follows it.",
+    "update_status_stale": "The updater hasn't reported for days, so Update now is off. Check its timer on the host.",
     "gallery_off": "This server has no app gallery configured.",
     "gallery_refresh_running": "The gallery is being refreshed already. Try again in a moment.",
     "gallery_listing_changing": "The gallery was being replaced while it was read. Try again in a moment.",
@@ -2397,8 +2398,8 @@
           "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <link>install guide</link> to set them up.",
           "pending": "The schedule is running, and no backup has finished yet.",
           "ok": "Backups are on time.",
-          "failing": "The last backup failed. The schedule tries again at the time below.",
-          "late": "A night was missed: no backup has succeeded since one was due. Look at the error below, and at the backup host."
+          "failing": "The last backup failed. The schedule tries again at the time below. The backup tool's own message is under the last failure.",
+          "late": "A night was missed: no backup has succeeded since one was due. Look at the last failure below, and at the backup host."
         },
         "running": "A backup has been running since {time}.",
         "awaiting": "Last attempt started {time}. A result has not been reported yet.",
@@ -2408,8 +2409,11 @@
         "refresh": "Check backup status again",
         "lastSuccess": "Last successful backup",
         "never": "Never",
-        "snapshot": "Snapshot",
-        "lastError": "Last error",
+        "snapshot": "Latest backup id (for restoring)",
+        "lastError": "Last failure",
+        "errorDetails": "Show details",
+        "errorIntro": "What the backup tool said:",
+        "restoring": "Backups are sent to the backup host you set up; its name isn't shown on this page. To restore one, follow the <link>restore guide</link>.",
         "nextAttempt": "Next backup",
         "schedule": "Schedule",
         "scheduleAt": "Every night at {at} UTC.",
@@ -2430,7 +2434,10 @@
         "intro": "The server's host updates it by itself. <link>Read about automatic updates</link>. This is what its updater last reported. The server can't run or change the updater: Update now only asks it, with a request that names no version.",
         "now": {
           "button": "Update now",
-          "question": "The host installs the newest version of its channel, with the same checks as the nightly run, after a backup. The server restarts, so this page reconnects in a few minutes. Update now?",
+          "installs": "The host installs the newest version its updater finds when it runs, with the same checks as the nightly run. If nothing newer is found, nothing changes and the server doesn't restart.",
+          "backup": "A backup is made first and kept on the host.",
+          "restart": "Then the server restarts. Everyone is disconnected for a few minutes, and anything running (agent replies, uploads) stops. This page reconnects by itself.",
+          "lastCheck": "The last check found {version}; the host looks again when it runs.",
           "confirm": "Yes, update now",
           "requested": "Update requested. Waiting for the host to start it…",
           "updating": "Updating. The server restarts during this; the page reconnects by itself and shows the result.",
@@ -2443,6 +2450,10 @@
           "unavailable": {
             "not_configured": "This server isn't set up to take an update request. <link>Set up Update now</link>.",
             "unsupported": "The host's updater cannot take an update request yet. <link>Set up Update now</link>.",
+            "stale": "Update now is off while the updater isn't reporting.",
+            "hold": "Update now is off while updates are on hold. Remove the hold on the host first.",
+            "blocked": "Update now is off until the installation is put right on the host. What to do is above.",
+            "manualUpgrade": "Update now can't install a release that needs steps by hand. Follow its release notes above, then install it from the host.",
             "off": "Update now is off while automatic updates are off (the channel is off)."
           },
           "title": "Update the server now?"
@@ -2454,7 +2465,7 @@
           "reported": "The updater has reported; no successful update check is recorded yet.",
           "hold": "Updates are on hold while the hold file exists on the host (normally /etc/taskto/update.hold; the path can be configured).",
           "off": "Automatic updates are off on this server (the channel is off).",
-          "stale": "The updater hasn't reported for days. Check its timer:",
+          "stale": "The updater hasn't reported for days, so what is shown here may be old. Check its timer:",
           "blocked": "An update needs a person. Nothing updates until it is put right.",
           "manualUpgrade": "A new release needs steps by hand, so it isn't installed automatically.",
           "failed": "The last update run failed, so the server may be behind. What the updater said is below. <link>Read what each result means</link>."
@@ -2467,15 +2478,16 @@
         "running": "Running version",
         "recorded": "Version on record",
         "mismatch": "This is not the version the install records. Someone changed the install outside the updater: it won't update until it is put right.",
-        "channel": "Channel",
+        "channel": "Updates",
+        "channelWhere": "Set on the host with TASKTO_UPDATE_CHANNEL.",
         "channelValue": {
-          "release": "Releases",
-          "main": "Main (every merge that passed CI)",
+          "release": "Releases only",
+          "main": "Latest main (every merge that passed CI)",
           "off": "Off"
         },
-        "checked": "Last report",
+        "checked": "Last report from the updater",
         "lastRun": "Last run",
-        "lastChange": "Last change",
+        "lastChange": "Last update",
         "noRun": "None yet",
         "runLine": "{result}, {time}",
         "versions": "{from} → {to}",
@@ -2540,12 +2552,13 @@
         "available": {
           "line": "Update available: {version} (published {date})",
           "lineUndated": "Update available: {version}",
+          "lineMerged": "Update available: {version} (merged {date})",
           "notes": "Release notes",
           "compare": "What changed",
           "needsPerson": "Needs a person",
           "manual": "It needs steps by hand, so neither the nightly run nor Update now installs it. Follow its release notes, then install this version:",
           "upToDate": "No update found at the last check, {time}.",
-          "looked": "Last looked for updates"
+          "looked": "Last checked for updates"
         }
       },
       "keeps": {

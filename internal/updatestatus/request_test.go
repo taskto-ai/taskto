@@ -153,7 +153,7 @@ func TestReportSaysWhetherTheButtonCanBePressed(t *testing.T) {
 		"unsupported": {`{"version":1,"checked":"` + stamp + `","channel":"release","requests":{"supported":false,"last":null}}`, ReasonUnsupported},
 		"old updater": {`{"version":1,"checked":"` + stamp + `","channel":"release"}`, ReasonUnsupported},
 		"running":     {`{"version":1,"checked":"` + stamp + `","channel":"release","requests":{"supported":true,"last":null},"running":{"since":"` + stamp + `"}}`, ReasonRunning},
-		"stale":       {`{"version":1,"checked":"2020-01-01T00:00:00Z","channel":"release","requests":{"supported":true,"last":null}}`, ReasonUnsupported},
+		"stale":       {`{"version":1,"checked":"2020-01-01T00:00:00Z","channel":"release","requests":{"supported":true,"last":null}}`, ReasonStale},
 		"an old running note": {`{"version":1,"checked":"` + stamp + `","channel":"release","requests":{"supported":true,"last":null},"running":{"since":"` +
 			now.Add(-RunningMaxAge-time.Minute).Format(time.RFC3339) + `"}}`, ""},
 	}
