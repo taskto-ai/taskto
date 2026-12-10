@@ -35,7 +35,7 @@ async function radiosAreTouchTargets(page, what) {
   for (const h of heights) assert.ok(h >= TARGET - 0.5, `${what}: a radio is ${h}px high`)
 }
 
-const scheduleStatus = /Active routines run on their schedule\. Notifications follow your choice\./
+const promptHelp = 'The agent runs this on its own, with your access to documents, boards and apps at that moment.'
 
 const closeTabCancelled = (page) =>
   page.evaluate(() => {
@@ -119,14 +119,14 @@ for (const [label, viewport, contextOptions] of [
       await page.getByRole('button', { name: 'Routines' }).click()
       await page.getByRole('heading', { name: 'Routines', level: 1 }).waitFor()
       await page.getByText('No routines yet').waitFor()
-      await page.getByText(scheduleStatus).first().waitFor()
+      await page.getByText(/Each run opens its own conversation that you can read afterwards\./).waitFor()
       await noSideScroll(page, 'the empty list')
 
       await page.getByRole('link', { name: 'New routine' }).first().click()
       await page.getByRole('heading', { name: 'New routine', level: 2 }).waitFor()
       await paneFits(page, 'the new routine form')
       await noSideScroll(page, 'the new routine form')
-      await page.locator('.ui-routine-form').getByText(scheduleStatus).waitFor()
+      await page.locator('.ui-routine-form').getByText(promptHelp).waitFor()
       if (phone) await radiosAreTouchTargets(page, 'the new routine form')
 
       const name = page.getByLabel('Name')
@@ -178,7 +178,7 @@ for (const [label, viewport, contextOptions] of [
         .getByText(/at 8:00 AM/)
         .waitFor()
 
-      await page.locator('.ui-routine-form').getByText(scheduleStatus).waitFor()
+      await page.locator('.ui-routine-form').getByText(promptHelp).waitFor()
       assert.equal(await closeTabCancelled(page), false, 'a form with nothing changed holds the tab')
       await page.getByLabel('Name').fill('Weekly digest')
       assert.equal(await closeTabCancelled(page), true, 'a changed form lets the tab close')
@@ -282,7 +282,9 @@ for (const [label, viewport, contextOptions] of [
       await noSideScroll(page, 'the edit form')
       await page
         .locator('.ui-routine-form')
-        .getByText(/Rotinas ativas seguem sua programação\. As notificações seguem sua escolha\./)
+        .getByText(
+          'O agente executa isso por conta própria, com seu acesso a documentos, quadros e apps naquele momento.',
+        )
         .waitFor()
 
       await page.goto('/w/1/conversations/routines%3Anew')
