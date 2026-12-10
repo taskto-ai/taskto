@@ -69,6 +69,49 @@ export type SettingName = (typeof SETTING_NAMES)[number]
 
 export const isSettingName = (name: string): name is SettingName => (SETTING_NAMES as readonly string[]).includes(name)
 
+const GROUPED: Readonly<Record<Exclude<SettingGroup, 'host'>, readonly SettingName[]>> = {
+  email: [
+    'public_url',
+    'push_contact',
+    'smtp_host',
+    'smtp_port',
+    'smtp_security',
+    'smtp_from',
+    'smtp_username',
+    'smtp_password',
+  ],
+  signin: ['sso_providers', 'disable_password_login', 'workspace_creation'],
+  limits: [
+    'kb_max_file_size',
+    'kb_large_file_size',
+    'kb_max_repo_size',
+    'kb_max_unversioned_size',
+    'storage_quota_workspace',
+    'storage_quota_user',
+    'account_deletion_days',
+    'search_vector_cache',
+    'audit_retention',
+    'app_deleted_retention',
+  ],
+  network: [
+    'trusted_proxies',
+    'provider_egress_workspace',
+    'provider_egress_personal',
+    'smtp_egress',
+    'integration_egress',
+    'managed_oauth_url',
+    'app_gallery_url',
+    'app_gallery_key',
+    'app_gallery_egress',
+    'paired_computers',
+  ],
+}
+
+export const settingGroup = (name: SettingName): SettingGroup =>
+  SETTING_GROUPS.find((g) => g !== 'host' && GROUPED[g].includes(name)) ?? 'host'
+
+export const SCREEN_SETTING_NAMES: readonly SettingName[] = SETTING_NAMES.filter((n) => n !== 'smtp_password_file')
+
 export type BlankWord = 'unlimited' | 'foundAtStart' | 'off' | 'none' | 'notSet'
 
 const BLANK_WORDS: Partial<Record<SettingName, BlankWord>> = {

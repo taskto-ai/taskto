@@ -1,0 +1,99 @@
+import type { Key, Params } from '../i18n'
+import { fold } from '../palette/fold'
+import { SECTION_LABEL } from '../shell/nav'
+import { type Area, type Tab, type TabInfo, twins } from './areas'
+import { SCREEN_SETTING_NAMES, type SettingName, settingGroup } from './serverSettings'
+
+export type Text = (key: Key, params?: Params) => string
+
+export const TAB_WORDS: Partial<Record<Tab, Key>> = {
+  sessions: 'palette.keywords.settingsSessions',
+  tokens: 'palette.keywords.settingsTokens',
+  members: 'palette.keywords.settingsMembers',
+  spaces: 'palette.keywords.settingsSpaces',
+  providers: 'palette.keywords.providers',
+  'cli-accounts': 'palette.keywords.cliAccounts',
+  connections: 'palette.keywords.connections',
+  password: 'palette.keywords.password',
+  profile: 'palette.keywords.profile',
+  notifications: 'palette.keywords.notifications',
+  data: 'palette.keywords.data',
+  email: 'palette.keywords.email',
+}
+
+const HELP: Partial<Record<Tab, Key>> = {
+  general: 'settings.help.general',
+  members: 'settings.help.members',
+  spaces: 'settings.help.spaces',
+  audit: 'settings.help.audit',
+  export: 'settings.data.workspace.intro',
+  voice: 'settings.voice.intro',
+  integrations: 'settings.help.integrations',
+  'integration-approvals': 'settings.approvals.intro',
+  'integration-events': 'settings.events.intro',
+  connections: 'settings.connections.intro',
+  notifications: 'notifications.settings.inbox',
+  profile: 'settings.help.profile',
+  password: 'settings.help.password',
+  sessions: 'settings.sessions.intro',
+  computers: 'settings.help.computers',
+  data: 'settings.help.data',
+  about: 'settings.about.licence',
+  install: 'pwa.install.intro',
+  status: 'settings.status.intro',
+  email: 'settings.server.intros.email',
+  signin: 'settings.server.intros.signin',
+  limits: 'settings.server.intros.limits',
+  network: 'settings.server.intros.network',
+  host: 'settings.server.intros.host',
+}
+
+function helpOf(info: TabInfo, t: Text, workspaceName: string): string {
+  const twin = twins[info.tab]
+  if (twin) return t(info.area === 'admin' ? twin.workspaceHelp : twin.mineHelp)
+  if (info.tab === 'tokens') return t('settings.help.tokens', { workspace: workspaceName })
+  const key = HELP[info.tab]
+  return key ? t(key) : ''
+}
+
+export type SettingHit = { name: SettingName; label: string }
+export type TabHit = { info: TabInfo; settings: SettingHit[] }
+
+export type FilterText = { t: Text; settingHelp: (name: string) => string | undefined; workspaceName: string }
+
+export const terms = (query: string): string[] => fold(query).split(/\s+/).filter(Boolean)
+
+const matches = (haystack: string, wanted: readonly string[]) => wanted.every((w) => haystack.includes(w))
+
+export function filterTabs(infos: readonly TabInfo[], query: string, text: FilterText): TabHit[] {
+  const wanted = terms(query)
+  if (wanted.length === 0) return []
+  const { t } = text
+  const hits: TabHit[] = []
+  for (const info of infos) {
+    const words = TAB_WORDS[info.tab]
+    const own = fold(
+      [
+        t(info.label),
+        t(info.group),
+        t(SECTION_LABEL[info.area]),
+        helpOf(info, t, text.workspaceName),
+        words ? t(words) : '',
+      ].join(' '),
+    )
+    const settings: SettingHit[] =
+      info.area === 'server'
+        ? SCREEN_SETTING_NAMES.filter((name) => settingGroup(name) === info.tab)
+            .map((name) => ({ name, label: t(`settings.server.names.${name}`) }))
+            .filter(({ name, label }) => matches(fold(`${label} ${name} ${text.settingHelp(name) ?? ''}`), wanted))
+        : []
+    if (matches(own, wanted) || settings.length > 0) hits.push({ info, settings })
+  }
+  return hits
+}
+
+export function inAreas(hits: readonly TabHit[], areas: readonly Area[]): { area: Area; hits: TabHit[] }[] {
+  return areas
+    .map((area) => ({ area, hits: hits.filter((h) => h.info.area === area) }))
+    .filter((x) => x.hits.length > 0)
+}
