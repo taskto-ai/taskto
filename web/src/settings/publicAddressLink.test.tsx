@@ -11,6 +11,8 @@ import { requestSettingFocus } from './focusRequest'
 import { SettingsPage } from './SettingsPage'
 
 const me: Me = {
+  has_password: true,
+  password_login: true,
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [],
   can_create_workspace: false,
