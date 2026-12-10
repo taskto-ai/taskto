@@ -57,7 +57,11 @@
 
     { "said": "See billing://inference/v1", "reason": "" },
     { "said": "429::1 connection refused", "reason": "" },
-    { "said": "code 429.0.0.1 refused", "reason": "" }
+    { "said": "code 429.0.0.1 refused", "reason": "" },
+    { "said": "https://upstream.example/o'!status=402", "reason": "" },
+    { "said": "/var/tmp/o'!status=402", "reason": "" },
+    { "said": "HTTP 200 OK and status 301, then code 503", "reason": "unavailable" },
+    { "said": "'https://x.example/y', status: 429", "reason": "limit" }
   ],
   "redactions": [
     { "said": "See billing://inference/v1", "redacted": "See [redacted]" },
@@ -67,6 +71,7 @@
     { "said": "route to [fd00::1]:8443 failed", "redacted": "route to [redacted] failed" },
     { "said": "code 429.0.0.1 refused", "redacted": "code [redacted] refused" },
     { "said": "429::1 connection refused", "redacted": "[redacted] connection refused" },
-    { "said": "localhost refused", "redacted": "[redacted] refused" }
+    { "said": "localhost refused", "redacted": "[redacted] refused" },
+    { "said": "See https://upstream.example/a\u000bprivate-suffix", "redacted": "See [redacted]" }
   ]
 }

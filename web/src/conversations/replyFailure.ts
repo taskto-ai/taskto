@@ -22,8 +22,8 @@ const STATUS_CODES: Record<string, ReplyFailure> = {
 
 const STATUS_LABELS = new Set(['status', 'code', 'http', 'http_status', 'http-status', 'status_code', 'status-code'])
 
-const WS = String.raw`\t\n\r\f\v `
-const RUN_CHAR = String.raw`(?:[^${WS}"'<>]|'[\w%~-])`
+const WS = String.raw`\t\n\r\f `
+const RUN_CHAR = String.raw`(?:[^${WS}"'<>]|'[^${WS}"'<>,;:.)\]}])`
 
 const LEADING_STATUS = new RegExp(String.raw`^[${WS}]*(?:[^\n(:]{0,40}\()?([1-5]\d\d)\)?(?::|[${WS}]|$)`, 'i')
 const LABELED_STATUS = new RegExp(
@@ -126,7 +126,7 @@ function classifiable(raw: string): string {
 }
 
 function decides(status: string): boolean {
-  return !status.startsWith('2')
+  return status.startsWith('4') || status.startsWith('5')
 }
 
 function statusOf(text: string): string {

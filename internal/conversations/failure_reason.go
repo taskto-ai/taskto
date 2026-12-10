@@ -37,8 +37,8 @@ var statusLabels = map[string]bool{
 }
 
 const (
-	spaces  = `\t\n\r\f\v `
-	runChar = `(?:[^` + spaces + `"'<>]|'[\w%~-])`
+	spaces  = `\t\n\r\f `
+	runChar = `(?:[^` + spaces + `"'<>]|'[^` + spaces + `"'<>,;:.)\]}])`
 )
 
 var (
@@ -66,7 +66,7 @@ func classifiable(raw string) string {
 }
 
 func decides(status string) bool {
-	return !strings.HasPrefix(status, "2")
+	return strings.HasPrefix(status, "4") || strings.HasPrefix(status, "5")
 }
 
 func statusOf(text string) string {
