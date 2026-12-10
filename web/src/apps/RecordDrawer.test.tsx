@@ -49,13 +49,14 @@ function open(
     rec?: ReturnType<typeof record>
     historyRec?: ReturnType<typeof record>
     history?: unknown[]
+    truncated?: boolean
   } = {},
 ) {
   const rec = over.rec ?? record(4, 2)
   const calls = fakeFetch({
     [`GET ${base}/records/query`]: { body: { records: [rec], next_cursor: null, total: 1, aggregates: [] } },
     [`GET ${base}/records/4/history`]: {
-      body: { record: over.historyRec ?? rec, history: over.history ?? [], truncated: false },
+      body: { record: over.historyRec ?? rec, history: over.history ?? [], truncated: over.truncated ?? false },
     },
     [`POST ${base}/actions`]: { body: [] },
   })
@@ -114,6 +115,17 @@ test('the history names each field by its label', async () => {
   expect(line.textContent).toContain('Amount: 12.5')
   expect(line.textContent).not.toContain('description')
   expect(line.textContent).not.toContain('spent_on')
+})
+
+test.each([true, false])('history truncation notice reflects the response (%s)', async (truncated) => {
+  open(labelled, {
+    truncated,
+    history: [{ revision: 2, operation: 'update', at: '2026-11-02T10:00:00.000Z', by: ana, data }],
+  })
+  await openDrawer()
+  await within(drawer()).findByRole('list', { name: 'Changes to record 4' })
+  const notice = within(drawer()).queryByText('Only the 1 latest versions are shown.')
+  expect(notice !== null).toBe(truncated)
 })
 
 test('the conflict list names a field by its label', async () => {

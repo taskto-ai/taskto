@@ -167,7 +167,7 @@
     "records": {
       "open": "Registros e alterações",
       "close": "Ocultar registros e alterações",
-      "intro": "Veja alterações recentes nos registros, inclusive nos excluídos enquanto puderem ser restaurados.",
+      "intro": "Veja alterações recentes nos registros, inclusive nos excluídos. O servidor remove os registros excluídos e seu histórico após um prazo definido, a menos que o operador tenha desligado essa limpeza.",
       "tabs": "Quais registros",
       "live": "Registros",
       "deleted": "Excluídos",
@@ -490,7 +490,7 @@
         "read": "Lê e guarda registros com estes campos: {fields}.",
         "insert": "Adicionar registros.",
         "update": "Alterar registros.",
-        "delete": "Excluir registros (um registro excluído pode ser restaurado).",
+        "delete": "Excluir registros (os registros excluídos vão para Excluídos, e o servidor os remove após um prazo definido, a menos que o operador tenha desligado essa limpeza).",
         "readOnly": "Só mostra registros: não pode adicionar, alterar nem excluir nenhum.",
         "nothingElse": "Não alcança mais nada: nenhum outro app, documento ou conta.",
         "effectsIntro": "Além dos próprios registros, ele também faz isto quando alguém aperta seus botões:",
@@ -583,7 +583,7 @@
       "delete": "Excluir",
       "deleteConfirm": "Sim, excluir este registro",
       "deleteQuestion": "Excluir o registro {id}?",
-      "deleteBody": "Ele vai para Excluídos com o seu histórico, onde pode ser restaurado.",
+      "deleteBody": "Ele vai para Excluídos com seu histórico e o servidor o remove após um prazo definido, a menos que o operador tenha desligado essa limpeza.",
       "leave": {
         "title": "Descartar suas alterações neste registro?",
         "body": "O que você alterou aqui não foi salvo. Continue editando para voltar a ele, ou descarte.",

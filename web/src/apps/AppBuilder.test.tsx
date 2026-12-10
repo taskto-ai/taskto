@@ -393,7 +393,11 @@ test('a private app is published in one step, and the panel says who can use it 
     within(section).getByText('It reads and keeps records with these fields: description (text) and amount (number).'),
   ).toBeTruthy()
   expect(within(section).getByText('Add records.')).toBeTruthy()
-  expect(within(section).getByText('Delete records (a deleted record can be restored).')).toBeTruthy()
+  expect(
+    within(section).getByText(
+      'Delete records (deleted records move to Deleted, and the server removes them after a set time unless its operator turned that cleanup off).',
+    ),
+  ).toBeTruthy()
   expect(within(section).queryByText('Change records.')).toBeNull()
 
   fireEvent.change(within(section).getByLabelText('What changed? (optional)'), { target: { value: 'First version' } })
