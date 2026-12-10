@@ -28,6 +28,7 @@ export function CardView({
   space,
   board,
   canWrite,
+  recheckAccess,
   moved,
   onChanged,
   onClose,
@@ -38,6 +39,7 @@ export function CardView({
   space: Space
   board: Card[]
   canWrite: boolean
+  recheckAccess: () => void
   moved: Card | null
   onChanged: () => void
   onClose: () => void
@@ -57,7 +59,7 @@ export function CardView({
     addComment,
     patch,
     post,
-  } = useCard(url, moved, onChanged)
+  } = useCard(url, moved, onChanged, recheckAccess)
   const people = usePeople(workspace, space, canWrite)
   const t = useT()
   const keepFocus = useFocusKeeper()
@@ -201,7 +203,15 @@ export function CardView({
                 />
               </Prop>
               <Prop label={t('boards.documents')}>
-                <Documents card={card} canWrite={canWrite} busy={held} onChange={(fields) => change(patch(fields))} />
+                <Documents
+                  workspace={workspace}
+                  space={space.id}
+                  card={card}
+                  canWrite={canWrite}
+                  busy={held}
+                  onOpenPicker={recheckAccess}
+                  onChange={(fields) => change(patch(fields))}
+                />
               </Prop>
               <Prop label={t('boards.conversations')}>
                 <Conversations

@@ -467,6 +467,65 @@
     overflow-wrap: anywhere;
   }
 
+  .ui-board-picker-block {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .ui-board-picker {
+    margin: 0;
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+    padding: var(--space-3);
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .ui-board-pick-list {
+    display: grid;
+    gap: var(--space-1);
+    max-block-size: calc(var(--space-16) * 4);
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  .ui-board-pick.ui-button {
+    inline-size: 100%;
+    block-size: auto;
+    min-block-size: var(--control-sm);
+    padding-block: var(--space-1);
+    justify-content: flex-start;
+    text-align: start;
+    white-space: normal;
+  }
+
+  @media (pointer: coarse) {
+    .ui-board-pick.ui-button {
+      min-block-size: var(--control-touch);
+    }
+  }
+
+  .ui-board-pick.ui-button .ui-button-content,
+  .ui-board-pick.ui-button .ui-button-label {
+    display: grid;
+    min-inline-size: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-board-pick-name {
+    font-weight: 500;
+  }
+
+  .ui-board-pick-folder {
+    font: var(--type-caption);
+    color: var(--color-text-muted);
+  }
+
   .ui-board-section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

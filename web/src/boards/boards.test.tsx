@@ -111,6 +111,16 @@ function server(access: 'write' | 'read', tweak?: (cards: TestCard[]) => void, h
         ],
       },
     },
+    'GET /api/workspaces/1/spaces/3/docs': {
+      body: {
+        docs: ['readme.md', 'notes/plan.md', 'notes/ideas.md', 'launch/post.md'].map((path) => ({
+          path,
+          version: 'v1',
+          size: 10,
+          versioned: true,
+        })),
+      },
+    },
     'GET /api/workspaces/1/conversations': { body: { conversations: [conversation(7, 'Launch plans')] } },
     'GET /api/workspaces/1/conversations?archived=true': { body: { conversations: [conversation(8, 'Old', true)] } },
     [`GET ${B}`]: (call) => ({
@@ -518,15 +528,12 @@ test("links documents and the writer's own conversations, and unlinks any", asyn
   const view = await openCard('Write the post')
   const links = view
 
-  const doc = within(links).getByRole('form', { name: 'Link a document' })
-  fireEvent.change(within(doc).getByLabelText('Path of a document in this space'), {
-    target: { value: ' notes/plan.md ' },
-  })
-  fireEvent.click(within(doc).getByRole('button', { name: 'Link' }))
-  await within(links).findByText('notes/plan.md')
-  await waitFor(() =>
-    expect((within(doc).getByLabelText('Path of a document in this space') as HTMLInputElement).value).toBe(''),
-  )
+  expect(within(links).queryByLabelText('Path of a document in this space')).toBeNull()
+  fireEvent.click(within(links).getByRole('button', { name: 'Link a document…' }))
+  const doc = within(links).getByRole('group', { name: 'Link a document' })
+  fireEvent.click(await within(doc).findByRole('button', { name: 'Link notes/plan.md' }))
+  await within(links).findByRole('link', { name: 'notes/plan.md' })
+  await waitFor(() => expect(within(links).queryByRole('group', { name: 'Link a document' })).toBeNull())
 
   const conv = await within(links).findByRole('form', { name: 'Link a conversation' })
   const choices = within(conv)
@@ -553,6 +560,204 @@ test("links documents and the writer's own conversations, and unlinks any", asyn
     { version: 4, docs: ['notes/plan.md'] },
     { version: 8, docs: ['notes/plan.md', 'theirs.md'] },
   ])
+})
+
+const openPicker = async (view: HTMLElement) => {
+  fireEvent.click(within(view).getByRole('button', { name: 'Link a document…' }))
+  const picker = within(view).getByRole('group', { name: 'Link a document' })
+  await within(picker).findByText('3 documents')
+  return picker
+}
+
+test("the document picker lists the board's space, narrows by what is typed, and leaves out what is linked", async () => {
+  const { calls } = server('write')
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const picker = await openPicker(view)
+  expect(
+    within(picker)
+      .getAllByRole('button', { name: /^Link / })
+      .map((b) => b.getAttribute('aria-label')),
+  ).toEqual(['Link notes/ideas.md', 'Link notes/plan.md', 'Link readme.md'])
+
+  fireEvent.change(within(picker).getByLabelText('Find a document in this space'), { target: { value: 'NOTES pla' } })
+  await within(picker).findByText('1 document')
+  expect(within(picker).getAllByRole('button', { name: /^Link / })).toHaveLength(1)
+
+  fireEvent.change(within(picker).getByLabelText('Find a document in this space'), { target: { value: 'launch' } })
+  await within(picker).findByText("No document matches. Documents already linked aren't listed.")
+
+  const asked = calls.filter((c) => c.path.includes('/docs'))
+  expect(asked.map((c) => c.path.split('?')[0])).toEqual(['/api/workspaces/1/spaces/3/docs'])
+})
+
+test('the linked documents are links to the document in the Library', async () => {
+  server('write')
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const link = await within(view).findByRole('link', { name: 'launch/post.md' })
+  expect(link.getAttribute('href')).toBe(`/w/1/knowledge/${encodeURIComponent('3:launch/post.md')}`)
+})
+
+test('a person who can only read a card sees its documents and no picker, and no list is asked for', async () => {
+  const { calls } = server('read')
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  await within(view).findByRole('link', { name: 'launch/post.md' })
+  expect(within(view).queryByRole('button', { name: 'Link a document…' })).toBeNull()
+  expect(calls.filter((c) => c.path.includes('/docs'))).toEqual([])
+})
+
+test('a space whose documents the person cannot read offers nothing, and trying again asks again', async () => {
+  let denied = true
+  server('write', undefined, async (call) =>
+    call.path.startsWith('/api/workspaces/1/spaces/3/docs') && denied
+      ? { status: 403, body: { error: 'no access to this space', code: 'forbidden' } }
+      : undefined,
+  )
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  fireEvent.click(within(view).getByRole('button', { name: 'Link a document…' }))
+  const picker = within(view).getByRole('group', { name: 'Link a document' })
+  await within(picker).findByRole('alert')
+  expect(within(picker).queryAllByRole('button', { name: /^Link / })).toEqual([])
+  denied = false
+  fireEvent.click(within(picker).getByRole('button', { name: 'Try again' }))
+  await within(picker).findByText('3 documents')
+  expect(within(picker).queryByRole('alert')).toBeNull()
+})
+
+test('more matches than the picker shows say so', async () => {
+  server('write', undefined, async (call) =>
+    call.path.startsWith('/api/workspaces/1/spaces/3/docs')
+      ? {
+          status: 200,
+          body: {
+            docs: Array.from({ length: 60 }, (_, i) => ({
+              path: `notes/n${String(i).padStart(2, '0')}.md`,
+              version: 'v1',
+              size: 1,
+              versioned: true,
+            })),
+          },
+        }
+      : undefined,
+  )
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  fireEvent.click(within(view).getByRole('button', { name: 'Link a document…' }))
+  const picker = within(view).getByRole('group', { name: 'Link a document' })
+  await within(picker).findByText('60 documents')
+  expect(within(picker).getAllByRole('button', { name: /^Link / })).toHaveLength(50)
+  expect(within(picker).getByText('Showing the first 50. Type more to narrow the list.')).toBeTruthy()
+})
+
+test('Escape closes the picker, forgets the filter and puts the focus back on its button', async () => {
+  const { sent } = server('write')
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const picker = await openPicker(view)
+  const filter = within(picker).getByLabelText('Find a document in this space')
+  fireEvent.change(filter, { target: { value: 'plan' } })
+  fireEvent.keyDown(filter, { key: 'Escape' })
+  const opener = await within(view).findByRole('button', { name: 'Link a document…' })
+  expect(within(view).queryByRole('group', { name: 'Link a document' })).toBeNull()
+  expect(document.activeElement).toBe(opener)
+  fireEvent.click(opener)
+  expect((within(view).getByLabelText('Find a document in this space') as HTMLInputElement).value).toBe('')
+  expect(sent('PATCH', `${C}/1`)).toEqual([])
+})
+
+test('a person made a viewer while the card is open is not offered the picker when they try it', async () => {
+  let access: 'write' | 'read' = 'write'
+  const { calls } = server('write', undefined, async (call) =>
+    call.path === '/api/workspaces/1/spaces' ? { status: 200, body: { spaces: [space(access)] } } : undefined,
+  )
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const opener = await within(view).findByRole('button', { name: 'Link a document…' })
+  access = 'read'
+  fireEvent.click(opener)
+  await waitFor(() => expect(within(view).queryByRole('button', { name: 'Link a document…' })).toBeNull())
+  expect(within(view).queryByRole('group', { name: 'Link a document' })).toBeNull()
+  expect(within(view).queryByRole('button', { name: 'Unlink launch/post.md' })).toBeNull()
+  expect(calls.filter((c) => c.method === 'PATCH')).toEqual([])
+})
+
+test('a link refused because the person became a viewer closes the picker and does not offer it again', async () => {
+  let access: 'write' | 'read' = 'write'
+  const { sent } = server('write', undefined, async (call) => {
+    if (call.path === '/api/workspaces/1/spaces') return { status: 200, body: { spaces: [space(access)] } }
+    if (call.method === 'PATCH' && call.path === `${C}/1`)
+      return { status: 403, body: { error: 'you can only read this space', code: 'space_read_only' } }
+    return undefined
+  })
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const picker = await openPicker(view)
+  access = 'read'
+  fireEvent.click(within(picker).getByRole('button', { name: 'Link notes/plan.md' }))
+  await waitFor(() => expect(within(view).queryByRole('button', { name: 'Link a document…' })).toBeNull())
+  expect(within(view).queryByRole('group', { name: 'Link a document' })).toBeNull()
+  expect(sent('PATCH', `${C}/1`)).toHaveLength(1)
+})
+
+test('Cancel while a link is being saved leaves the focus on the button that opens the picker', async () => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  server('write', undefined, async (call) => {
+    if (call.method === 'PATCH' && call.path === `${C}/1`) await gate
+    return undefined
+  })
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const picker = await openPicker(view)
+  fireEvent.click(within(picker).getByRole('button', { name: 'Link notes/plan.md' }))
+  const cancel = within(picker).getByRole('button', { name: 'Cancel' })
+  cancel.focus()
+  fireEvent.click(cancel)
+  const opener = await within(view).findByRole('button', { name: 'Link a document…' })
+  expect(document.activeElement).toBe(opener)
+  await act(async () => release())
+  await within(view).findByRole('link', { name: 'notes/plan.md' })
+  expect(document.activeElement).toBe(opener)
+  expect(within(view).queryByRole('group', { name: 'Link a document' })).toBeNull()
+})
+
+test('a picker opened again after Cancel stays open when the earlier link is saved', async () => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  server('write', undefined, async (call) => {
+    if (call.method === 'PATCH' && call.path === `${C}/1`) await gate
+    return undefined
+  })
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const picker = await openPicker(view)
+  fireEvent.click(within(picker).getByRole('button', { name: 'Link notes/plan.md' }))
+  fireEvent.click(within(picker).getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(await within(view).findByRole('button', { name: 'Link a document…' }))
+  const again = within(view).getByRole('group', { name: 'Link a document' })
+  const filter = within(again).getByLabelText('Find a document in this space')
+  await act(async () => release())
+  await within(view).findByRole('link', { name: 'notes/plan.md' })
+  expect(within(view).getByRole('group', { name: 'Link a document' })).toBeTruthy()
+  expect(document.activeElement).toBe(filter)
+})
+
+test('a filter that is typed and not used asks before the card is left', async () => {
+  server('write')
+  window.history.replaceState(null, '', '/w/1/boards')
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const picker = await openPicker(view)
+  fireEvent.change(within(picker).getByLabelText('Find a document in this space'), { target: { value: 'plan' } })
+  act(() => navigate('/w/1/settings'))
+  await screen.findByRole('alertdialog', { name: 'Discard what you haven’t saved?' })
 })
 
 test('renames and archives a team board, and finds it again among the archived', async () => {
@@ -1746,7 +1951,7 @@ test('a slow comment leaves the focus where the person went meanwhile', async ()
   const view = await openCard('Write the post')
   fireEvent.change(await within(view).findByLabelText('Comment'), { target: { value: 'On my way' } })
   press(within(view).getByRole('button', { name: 'Comment' }))
-  const path = within(view).getByLabelText('Path of a document in this space')
+  const path = within(view).getByRole('button', { name: 'Link a document…' })
   path.focus()
   await act(async () => release())
   await waitFor(() => expect(sent('POST', `${C}/1/comments`)).toHaveLength(1))
