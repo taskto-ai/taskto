@@ -2073,6 +2073,7 @@
     },
     "twoFactor": {
       "title": "Autenticação em dois fatores",
+      "providerOnly": "A autenticação em dois fatores aqui protege a entrada por senha. Para entrar com um provedor, gerencie a autenticação em dois fatores nele.",
       "intro": "Depois da senha, entre com um código de seis dígitos de um app autenticador no celular. Entrar com um provedor não pede o código: isso é decisão do provedor.",
       "off": "A autenticação em dois fatores está desativada.",
       "password": "Sua senha",
@@ -2187,14 +2188,17 @@
     "password": {
       "recovery": "Se você é a única pessoa administradora, não há envio de e-mail nem outra pessoa administradora que possa redefinir sua senha, e você não consegue entrar por um provedor, será necessário acessar o servidor para recuperar a conta.",
       "recoveryGuide": "Veja como recuperar o acesso",
-      "intro": "Mudar sua senha encerra suas sessões em todos os outros lugares. Este navegador continua conectado. Seus tokens de acesso continuam funcionando: revogue-os em Tokens de acesso.",
+      "intro": "Ao alterar sua senha, você sai das outras sessões. Este navegador continua conectado. Seus tokens de acesso continuam funcionando: revogue-os em <tokens>Tokens de acesso</tokens>.",
       "current": "Senha atual",
       "new": "Nova senha",
       "hint": "Pelo menos 12 caracteres.",
       "again": "Repita a nova senha",
       "mismatch": "As novas senhas não coincidem.",
       "change": "Alterar a senha",
-      "changed": "Sua senha foi alterada, e suas outras sessões foram encerradas.",
+      "changed": "Sua senha foi alterada e suas outras sessões foram encerradas. Seus tokens de acesso continuam funcionando.",
+      "noPassword": "Esta conta não tem senha. Outro administrador responsável por todos os seus espaços de trabalho pode criar um link de redefinição para você. A redefinição por e-mail na página de entrada não funciona para uma conta sem senha.",
+      "signInOff": "A entrada por senha está desativada neste servidor, então esta senha não é usada para entrar. Você ainda pode alterá-la aqui.",
+      "disabled": "A entrada por senha está desativada neste servidor. Continue com seu provedor de acesso.",
       "title": "Alterar sua senha"
     },
     "data": {
@@ -5608,6 +5612,7 @@
         "conversation_mention": "Você foi mencionado em uma conversa",
         "approval_requested": "Um app aguarda aprovação"
       },
+      "emailSaved": "Salvo",
       "emailOff": "Não me enviar e-mail",
       "emailInstant": "Enviar e-mail logo depois",
       "emailDigest": "Incluir em um resumo diário",

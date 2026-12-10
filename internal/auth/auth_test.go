@@ -217,6 +217,8 @@ func TestSetup(t *testing.T) {
 	want := me{User: meUser{User: User{ID: got.User.ID, Email: "owner@example.com", Name: "Owner"}},
 		Workspaces:         []Membership{{WorkspaceID: ws, WorkspaceName: "Home", Role: RoleAdmin}},
 		CanCreateWorkspace: true,
+		HasPassword:        true,
+		PasswordLogin:      true,
 		IsOperator:         true,
 		Session:            got.Session}
 	if got.Session == "" {
@@ -844,4 +846,36 @@ func TestAnOlderSessionsAnswerNeverExpiresANewerLoginsCookie(t *testing.T) {
 	expect(t, newer.do(http.MethodPost, "/api/login", map[string]string{"email": "owner@example.com", "password": ownerPassword}), http.StatusOK)
 	expect(t, newer.do(http.MethodGet, "/api/me", nil), http.StatusOK)
 	expect(t, (&client{e: e, ip: owner.ip, cookie: older}).do(http.MethodGet, "/api/me", nil), http.StatusUnauthorized)
+}
+
+func TestMePasswordAvailability(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, _ := e.setup()
+	check := func(has, enabled bool) {
+		t.Helper()
+		got := decode[Me](t, owner.do(http.MethodGet, "/api/me", nil))
+		if got.HasPassword != has || got.PasswordLogin != enabled {
+			t.Fatalf("password availability = %v, %v; want %v, %v", got.HasPassword, got.PasswordLogin, has, enabled)
+		}
+	}
+	check(true, true)
+	e.svc.opts.DisablePasswordLogin = true
+	check(true, false)
+	e.svc.opts.DisablePasswordLogin = false
+	if _, err := e.db.Exec(`UPDATE users SET password_hash = '' WHERE email = 'owner@example.com'`); err != nil {
+		t.Fatal(err)
+	}
+	check(false, true)
+	e.svc.opts.DisablePasswordLogin = true
+	check(false, false)
+}
+
+func TestAPasswordCanStillBeChangedWhilePasswordLoginIsOff(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, _ := e.setup()
+	e.svc.opts.DisablePasswordLogin = true
+	expect(t, owner.do(http.MethodPost, "/api/me/password",
+		map[string]string{"current_password": ownerPassword, "new_password": "a-brand-new-long-password"}), http.StatusNoContent)
+	expect(t, owner.do(http.MethodPost, "/api/me/two-factor/enrol",
+		map[string]string{"password": "a-brand-new-long-password"}), http.StatusForbidden)
 }
