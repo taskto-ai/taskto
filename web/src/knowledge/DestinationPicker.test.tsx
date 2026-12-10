@@ -103,7 +103,7 @@ test('upload conflict requires replace and uses the chosen destination version',
     expect((within(dialog).getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(false),
   )
   fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }))
-  fireEvent.click(await within(dialog).findByRole('button', { name: 'Replace it' }))
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Replace the existing file' }))
   await waitFor(() => expect(done).toHaveBeenCalledWith('plans/photo.png', 2))
   expect(calls.some((c) => c.path === `${root}/2/docs/plans/photo.png?base_version=v1`)).toBe(true)
 })

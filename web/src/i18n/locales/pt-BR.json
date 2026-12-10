@@ -1513,7 +1513,7 @@
     "doc_path_too_deep": "Esse caminho tem pastas demais: no máximo {max} níveis.",
     "doc_name_too_long": "Um nome de arquivo ou pasta tem no máximo {max} bytes.",
     "doc_message_invalid": "Descreva a alteração em uma linha de no máximo {max} caracteres.",
-    "doc_not_utf8": "{path} não é texto UTF-8: salve com um nome que não termine em .md.",
+    "doc_not_utf8": "Não foi possível ler {path} como texto UTF-8. Salve-o em UTF-8 para criar um documento Markdown ou escolha um nome sem .md para mantê-lo como arquivo.",
     "doc_conflict": "Essa alteração conflita com os documentos como estão agora. Recarregue e tente de novo.",
     "doc_changed": "{path} foi alterado desde que você o abriu.",
     "doc_deleted": "{path} foi excluído desde que você o abriu.",
@@ -1521,7 +1521,7 @@
     "doc_case_conflict": "“{name}” só difere de “{other}”, que já existe, em maiúsculas e minúsculas ou na forma de escrever um acento.",
     "doc_path_taken": "Não dá para salvar {path} aí: uma pasta tem esse nome, ou há um arquivo no caminho.",
     "doc_move_into_itself": "{path} não pode ser movido para dentro de si mesmo.",
-    "doc_move_kind": "{path} não pode virar documento Markdown se for um arquivo sem versões, nem o contrário.",
+    "doc_move_kind": "Não é possível mover {path} entre um nome Markdown e um arquivo mantido sem histórico. Escolha um nome que mantenha o mesmo tipo de arquivo.",
     "doc_delete_folder": "{path} é uma pasta: exclua os documentos dentro dela.",
     "file_too_large": "{path} é grande demais: o limite é {max} bytes.",
     "knowledge_full": "A Biblioteca deste espaço está cheia.",
@@ -4219,7 +4219,7 @@
       "label": "Novo documento",
       "name": "Nome",
       "placeholder": "notas/plano.md",
-      "hint": "Use um nome como notas/plano. A extensão .md será adicionada.",
+      "hint": "Digite um nome ou uma pasta e um nome, como notas/plano. Se faltar, acrescentamos .md. Separe pastas com /; não use barra invertida, . ou .. como nome de pasta.",
       "create": "Criar",
       "exists": "{path} já existe, ou uma pasta tem esse nome."
     },
@@ -4236,12 +4236,14 @@
       "saveAs": "Salvar como",
       "hint": "Arquivos grandes, áudio e vídeo, e arquivos pesados como compactados, imagens de disco e imagens do Photoshop ou TIFF não têm versões: só a versão atual fica guardada.",
       "sending": "Enviando {name} ({size})…",
-      "notUtf8": "{name} não é texto UTF-8: salve com um nome que não termine em .md.",
+      "notUtf8": "Não foi possível ler {name} como texto UTF-8. Salve-o em UTF-8 para criar um documento Markdown ou escolha um nome sem .md para mantê-lo como arquivo.",
       "unreadable": "Não foi possível ler {name}. Confira se o arquivo ainda está onde você o escolheu e escolha-o de novo.",
       "exists": "{path} já existe.",
+      "pathTaken": "Não dá para usar {path}: uma pasta tem esse nome, ou há um arquivo no caminho. Escolha outro nome em Salvar como.",
       "changed": "{path} mudou enquanto era substituído. Tente de novo.",
-      "replace": "Substituir",
-      "submit": "Enviar"
+      "replace": "Substituir o arquivo existente",
+      "submit": "Enviar",
+      "pathHint": "Separe as pastas e o nome do arquivo com /, como notas/relatorio.pdf. Não use barra invertida, . ou .. como nome de pasta."
     },
     "deleted": {
       "unversioned": "{path} foi excluído. Ele não tinha versões, então não dá para recuperá-lo.",
@@ -4300,8 +4302,9 @@
     },
     "move": {
       "label": "Mover o documento",
-      "to": "Novo nome",
-      "submit": "Mover"
+      "to": "Novo nome ou caminho",
+      "submit": "Mover",
+      "hint": "Separe as pastas e o nome do arquivo com /, como notas/relatorio.pdf. Não use barra invertida, . ou .. como nome de pasta."
     },
     "delete": {
       "label": "Excluir o documento",
@@ -4434,7 +4437,8 @@
       "warning": "Os links públicos e documentos fixados nesta pasta deixarão de funcionar. Outros links ou itens fixados também podem ser afetados.",
       "links": "Links públicos que você pode ver:",
       "pins": "Documentos fixados que você pode ver:"
-    }
+    },
+    "numberedCopy": "Um nome numerado pode indicar uma cópia salva porque o nome já existia ou um arquivo mudou ao mesmo tempo. Compare os arquivos antes de escolher quais manter."
   },
   "publish": {
     "title": "Publicar em um link",
