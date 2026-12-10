@@ -136,6 +136,7 @@ func newEnvWith(t *testing.T, tls bool, change func(*env, *notifications.Options
 		t.Fatal(err)
 	}
 	accounts.OnTimeZoneChanged(e.svc.SyncTimeZone)
+	accounts.OnExplicitTimeZoneChanged(e.svc.FollowProfileTimeZone)
 	mux := http.NewServeMux()
 	accounts.Routes(mux)
 	spaces.Routes(mux)

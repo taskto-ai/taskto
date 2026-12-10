@@ -33,7 +33,7 @@ const list = [
     ...conv(7, scenario.startsWith('cli') ? 'Fix the failing tests' : 'Plan the launch week', 2),
     cli_permissions: scenario === 'cli-allow' ? 'allow_all' : 'ask',
   },
-  conv(6, 'Summarise the weekly notes', 60 * 26),
+  { ...conv(6, '', 60 * 26), excerpt: 'Summarise the weekly notes and highlight the decisions' },
   conv(5, 'Expense tracker with receipts', 60 * 24 * 3),
   conv(4, 'Onboarding checklist copy', 60 * 24 * 5),
 ]

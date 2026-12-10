@@ -50,6 +50,10 @@
     border-radius: var(--radius-md);
   }
 
+  .ui-chat-rows .ui-row-main {
+    flex-basis: calc(var(--space-16) + var(--space-4));
+  }
+
   .ui-chat-rows .ui-row-title {
     font: var(--type-ui);
     overflow: hidden;
@@ -195,7 +199,8 @@
   }
 
   @container chat-head (max-inline-size: 40rem) {
-    .ui-chat-chips {
+    .ui-chat-chips,
+    .ui-chat-rename-action {
       display: none;
     }
   }

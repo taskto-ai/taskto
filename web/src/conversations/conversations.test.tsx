@@ -1535,3 +1535,116 @@ test('a failed model read back does not replace a model chosen while it was in f
   expect(select.value).toBe(modelKey('script', 'script-2'))
   expect(read).toBe(2)
 })
+
+test('private excerpts label owner rows, while a viewer and a named conversation keep their titles', async () => {
+  const mine = { ...conversation(7, ''), excerpt: 'Plan a quiet launch' }
+  const named = { ...conversation(8, 'Release'), excerpt: 'must not replace name' }
+  const viewer = { ...conversation(9, ''), role: 'viewer', excerpt: 'must not be shown', owner: { id: 2, name: 'Bea' } }
+  fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations: [mine, named, viewer] } } })
+  render(<Page streams={fakeStreams().factory} />)
+  await screen.findByRole('link', { name: 'Plan a quiet launch' })
+  expect(screen.getByRole('link', { name: 'Release' })).toBeTruthy()
+  expect(screen.queryByText('must not be shown')).toBeNull()
+  expect(screen.queryByText('must not replace name')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Rename Plan a quiet launch' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Rename must not be shown/ })).toBeNull()
+})
+
+function placed() {
+  const titles: (string | null)[] = []
+  const at: Place = {
+    id: 'a',
+    path: '/w/1/conversations/7',
+    navigate: vi.fn(),
+    setTitle: (v) => titles.push(v),
+  }
+  return { titles, at }
+}
+
+test('a pane without the list still names its tab from the open conversation, and the title heading shows it', async () => {
+  window.history.replaceState(null, '', '/w/1/conversations/7')
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations/7': { body: { ...conversation(7, ''), excerpt: 'Plan a quiet launch' } },
+  })
+  const { titles, at } = placed()
+  const route = parseRoute(window.location.pathname)
+  render(
+    <PlaceContext.Provider value={at}>
+      <ConversationsPage
+        workspace={1}
+        open={route?.item}
+        streams={fakeStreams().factory}
+        deskNavigation={{ showList: false, openIds: [7], changes: new EventTarget() }}
+      />
+    </PlaceContext.Provider>,
+  )
+  await waitFor(() => expect(titles.at(-1)).toBe('Plan a quiet launch'))
+  expect(calls.some((c) => c.path === '/api/workspaces/1/conversations')).toBe(false)
+  expect(await screen.findByRole('button', { name: 'Plan a quiet launch' })).toBeTruthy()
+})
+
+test('a list that leaves out the open conversation does not change its tab title, and a slow detail never shows the dated title first', async () => {
+  window.history.replaceState(null, '', '/w/1/conversations/7')
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': {
+      body: { conversations: [{ ...conversation(8, ''), excerpt: 'Another' }] },
+    },
+    'GET /api/workspaces/1/conversations/7': async () => {
+      await held
+      return { body: { ...conversation(7, ''), excerpt: 'Plan a quiet launch' } }
+    },
+  })
+  const { titles, at } = placed()
+  render(
+    <PlaceContext.Provider value={at}>
+      <Page streams={fakeStreams().factory} />
+    </PlaceContext.Provider>,
+  )
+  await screen.findByRole('link', { name: 'Another' })
+  expect(titles.filter((v) => v?.startsWith('Untitled'))).toEqual([])
+  await act(async () => release())
+  await waitFor(() => expect(titles.at(-1)).toBe('Plan a quiet launch'))
+  expect(titles.filter((v) => v?.startsWith('Untitled'))).toEqual([])
+})
+
+test('the header Rename button gets focus back after cancel and save', async () => {
+  let current = conversation(7, 'Hello')
+  await openWith({
+    'GET /api/workspaces/1/conversations/7': () => ({ body: current }),
+    'PATCH /api/workspaces/1/conversations/7': (call) => {
+      current = { ...current, title: (call.body as { title: string }).title }
+      return { body: current }
+    },
+  })
+  const pane = screen.getByLabelText('Conversation')
+  const action = async () => within(pane).getByRole('button', { name: 'Rename' })
+  fireEvent.click(await action())
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(document.activeElement).toBe(within(pane).getByRole('button', { name: 'Rename' })))
+  fireEvent.click(await action())
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Launch plan' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(pane.querySelector('h2')?.textContent).toBe('Launch plan'))
+  await waitFor(() => expect(document.activeElement).toBe(within(pane).getByRole('button', { name: 'Rename' })))
+})
+
+test('the row Rename saves an explicit title', async () => {
+  let current = { ...conversation(7, ''), excerpt: 'First question' }
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': () => ({ body: { conversations: [current] } }),
+    'PATCH /api/workspaces/1/conversations/7': () => {
+      current = { ...current, title: 'A name' }
+      return { body: current }
+    },
+  })
+  render(<Page streams={fakeStreams().factory} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Rename First question' }))
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A name' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByRole('link', { name: 'A name' })
+  expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ title: 'A name' }])
+})

@@ -1,12 +1,11 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api, errorText, type Routine, ws } from '../api'
 import type { ModelProvider } from '../conversations/ModelPicker'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
-import { useBeforeLeave } from '../router'
+import { Link, routePath, useBeforeLeave } from '../router'
 import { sameLogin } from '../session'
-import { timeZones } from '../timezone'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Field } from '../ui/Field'
@@ -17,17 +16,29 @@ import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
 import { bodyFrom, dayIndex, HOURS_MAX, modelKey, NOTIFY_MODES, PROMPT_MAX, type RoutineFields, WEEK } from './fields'
 
+export type ZoneSource = 'profile' | 'browser' | 'utc'
+
 type Props = {
   workspace: number
   initial: RoutineFields
   routineId?: number
+  zoneSource?: ZoneSource
   submitLabel: string
   onSaved: (routine: Routine) => void
   onCancel?: () => void
   onDirtyChange?: (dirty: boolean) => void
 }
 
-export function RoutineForm({ workspace, initial, routineId, submitLabel, onSaved, onCancel, onDirtyChange }: Props) {
+export function RoutineForm({
+  workspace,
+  initial,
+  routineId,
+  zoneSource = 'profile',
+  submitLabel,
+  onSaved,
+  onCancel,
+  onDirtyChange,
+}: Props) {
   const t = useT()
   const f = useFormat()
   const mounted = useMounted()
@@ -53,7 +64,6 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
     () => api<{ providers: ModelProvider[] }>(`${ws(workspace)}/models`).then((r) => r.providers),
     [workspace],
   )
-  const zones = useMemo(() => timeZones(fields.zone), [fields.zone])
   const set = (change: Partial<RoutineFields>) => setFields((s) => ({ ...s, ...change }))
 
   const providers = (models.data ?? []).filter((p) => p.scope !== 'cli' && !p.provider.startsWith('cli-'))
@@ -156,7 +166,7 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
           <Input type="time" value={fields.at} onChange={(e) => set({ at: e.target.value })} disabled={busy} />
         </Field>
       ) : (
-        <Field label={t('routines.form.hours')} required>
+        <Field label={t('routines.form.hours')} hint={t('routines.form.hoursHelp')} required>
           <Input
             type="number"
             inputMode="numeric"
@@ -168,16 +178,15 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
           />
         </Field>
       )}
-      <Field label={t('routines.form.zone')} required>
-        <Select value={fields.zone} onChange={(e) => set({ zone: e.target.value })} disabled={busy}>
-          {zones.map((z) => (
-            <option key={z} value={z}>
-              {z}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label={t('routines.form.model')} error={models.error ?? undefined}>
+      <p className="ui-routine-help">
+        {t(routineId ? 'routines.form.savedZoneHelp' : (`routines.form.zoneHelp.${zoneSource}` as Key), {
+          zone: fields.zone,
+        })}{' '}
+        <Link href={routePath({ workspace, section: 'settings', item: 'notifications' })}>
+          {t('routines.form.zoneLink')}
+        </Link>
+      </p>
+      <Field label={t('routines.form.model')} error={models.error ?? undefined} hint={t('routines.form.modelHelp')}>
         <Select value={fields.model} onChange={(e) => set({ model: e.target.value })} disabled={busy}>
           <option value="">{t('routines.form.modelDefault')}</option>
           {!known && unavailable && (

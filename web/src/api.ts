@@ -276,7 +276,9 @@ export type Conversation = {
   owner: { id: number; name: string }
 }
 
-export type ConversationListItem = Conversation & {
+export type ConversationDetail = Conversation & { excerpt?: string }
+
+export type ConversationListItem = ConversationDetail & {
   running: boolean
   pending_questions: number
   model: ModelRef | null
@@ -1457,6 +1459,7 @@ export type SSOProviderList = {
   providers: SSOProviderInfo[]
   pinned_by: string
   public_url_set: boolean
+  public_url: string
   pending_restart: boolean
   password_only_members: number
 }

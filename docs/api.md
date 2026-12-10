@@ -949,8 +949,7 @@ English. Only `/api/me` shows a user's own locale; member lists show nobody's. S
 `user.time_zone` is the user's own time zone, an IANA name such as `Europe/Lisbon`, or `""` for none
 yet (the server then uses UTC). It is theirs in every workspace, and `/api/me` is the only place it is
 shown. What the server times for a person is timed by it: [due-date reminders](#due-date-reminders), and
-the [daily email summary](#get-apiworkspacesworkspacenotification-email) until the person chooses a zone
-for the summary. The web app sends the browser's once, when the account has none.
+the [daily email summary](#get-apiworkspacesworkspacenotification-email), except for a previously chosen summary zone until the person explicitly saves their profile zone. The web app sends the browser's once, when the account has none.
 
 ### `PATCH /api/me`
 
@@ -3483,15 +3482,16 @@ then, and everything can still be turned off). `address.state` is `unverified` (
 `pending` (a link was sent and may still be opened) or `verified`; nothing is sent unless it is
 `verified`. Each kind is `off`, `instant` (a mail soon after, one for each notification) or `digest`
 (counted in the daily summary, sent at `hour` o'clock, 0 to 23, of the IANA `timezone`; the default
-is 8 o'clock in the person's own [time zone](#get-apime), UTC if they have none; `chosen` is false
-until the person has set the time themselves, and until then `timezone` is the profile's and follows
-a change of it. A client never needs to send a zone for the first summary, and one it sends is the
-person's choice from then on).
+is 8 o'clock in the person's own [time zone](#get-apime), UTC if they have none; `chosen` is true
+only for an explicit summary-zone override (a `digest` with a zone); changing only the hour
+(`digest_hour`) leaves it false, and while it is false `timezone` is the profile's and follows a change
+of it. A client never needs to send a zone for the first summary, and one it sends is the
+person's choice until an explicit profile time-zone save resets it in every workspace).
 
 #### `PUT /api/workspaces/{workspace}/notification-email`
 
 `{"kinds": {"card_assigned": "instant"}, "digest": {"hour": 18, "timezone": "Europe/Lisbon"}}`; both
-fields are optional and what is left out stays. Answers with the new choices, as the GET does. `400
+fields are optional and what is left out stays. Alternatively, `{"digest_hour": 18}` changes only the hour, preserving the current summary zone and whether it follows the profile; it cannot be combined with `digest`. An explicit `time_zone` save in Profile makes all summaries follow that zone, including previously chosen zones, and reschedules them in the same transaction. A browser-reported zone does not replace a chosen summary zone. Answers with the new choices, as the GET does. `400
 notification_email_invalid` for another kind or mode, an hour outside 0 to 23 or a time zone that
 isn't an IANA name; `409 mail_not_configured` for turning anything on where `available` is false
 (turning things off always works). Turning something on for an address whose state is `unverified`
@@ -7014,8 +7014,11 @@ operator saved ([sso.md](sso.md#providers-saved-by-the-operator)); a provider in
   "client_id": "taskto", "scopes": ["openid", "email", "profile"], "trust_email": false,
   "client_secret": "set", "callback_url": "https://taskto.example.com/api/sso/authentik/callback", "active": false,
   "revision": "…"}],
- "pinned_by": "", "public_url_set": true, "pending_restart": true, "password_only_members": 2}
+ "pinned_by": "", "public_url_set": true, "public_url": "https://taskto.example.com", "pending_restart": true,
+ "password_only_members": 2}
 ```
+
+`public_url` is the effective public address, an origin with no path: the one a saved change to the setting would use at the next start (a change that waits for a restart is already in it), the host's value when it sets one, or `""` when there is none; `public_url_set` is whether it is not empty. The screen builds the redirect address it shows for a new provider from it (`<public_url>/api/sso/<id>/callback`).
 
 `password_only_members` is how many enabled people have a password and no identity at any provider that would start next (each counted once, whatever the workspaces; `0` when no provider would start). When the host names a providers file, it counts against the providers the server started with: a file the host replaced since is read only at the next start.
 
@@ -8134,9 +8137,20 @@ falls back on its own: a row's `model` is `null` when its read failed, and `runn
 runtime said the turn runs leaves `running: true` and `pending_questions: 0`). A row whose
 `running` or `pending_questions` could not be read, because the runtime failed or ran out of time,
 has `state_unknown: true`, so a client can ask again; rows past the first 100, the archived list
-and a server with the agent runtime off are not read at all and have `state_unknown: false` with
-`running: false`, `pending_questions: 0` and `model: null`. A row whose owner, agent conversation
-or the caller's role changed while its state was read is given with none of it, and one the caller
+and a server with the agent runtime off are not read for live state and have `state_unknown: false`
+with `running: false`, `pending_questions: 0` and `model: null`.
+
+A row the caller owns whose `title` is empty also has `excerpt`: the first 80 characters of the
+conversation's first message, with its white space collapsed, read from the agent runtime in
+batches of up to 100 rows, for every row of the list (the archived list too), under a budget of
+2 seconds of its own that runs beside the live-state reads and takes nothing from their 3 seconds.
+`excerpt` is private to the owner: it is left out of a row the caller doesn't own (a conversation
+shared with them), of a row with a title (and when a rename lands while the list is read), of a
+conversation whose first message could not be read in time, and when the agent runtime is off,
+and it is never searched or stored.
+
+A row whose owner, agent conversation
+or the caller's role changed while its state was read is given with none of these fields, and one the caller
 can no longer reach is left out; if the list can't be read again for that check, the answer is a
 `500` and no rows.
 
@@ -8154,7 +8168,10 @@ conversation; `400` for a bad title or model.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}`
 
-The conversation.
+The conversation. For its owner, when its `title` is empty, it also has the `excerpt` described
+under [the list](#get-apiworkspacesworkspaceconversations), read in the same way under a budget of
+2 seconds and left out when the read fails or is slow, and for everyone else, and for a conversation
+with a title, it has none.
 
 ### `PATCH /api/workspaces/{workspace}/conversations/{conversation}`
 

@@ -403,6 +403,7 @@ const providerList = (over: Partial<SSOProviderList> = {}): SSOProviderList => (
   providers: [okta],
   pinned_by: '',
   public_url_set: true,
+  public_url: 'https://tt.example.org',
   pending_restart: false,
   password_only_members: 0,
   ...over,
@@ -458,8 +459,11 @@ test('a provider is added with the password, and its secret leaves the screen th
   })
   await clickAdd(panel)
   typeInto(panel, 'Short name', 'google')
+  expect((within(panel).getByLabelText('Redirect address to give the provider') as HTMLInputElement).value).toBe(
+    'https://tt.example.org/api/sso/google/callback',
+  )
   typeInto(panel, 'Name people see', 'Google')
-  typeInto(panel, 'Issuer address', ' https://accounts.example.org ')
+  typeInto(panel, "Provider's address", ' https://accounts.example.org ')
   typeInto(panel, 'Client ID', 'new-client')
   const save = within(panel).getByRole('button', { name: 'Save' }) as HTMLButtonElement
   typeInto(panel, 'Client secret', hiddenSecret)
@@ -501,7 +505,7 @@ test('a refused provider save keeps the form, shows the reason in words and neve
   await clickAdd(panel)
   typeInto(panel, 'Short name', 'google')
   typeInto(panel, 'Name people see', 'Google')
-  typeInto(panel, 'Issuer address', 'https://accounts.example.org')
+  typeInto(panel, "Provider's address", 'https://accounts.example.org')
   typeInto(panel, 'Client ID', 'new-client')
   typeInto(panel, 'Client secret', hiddenSecret)
   typeInto(panel, 'Your password', 'pass-one')
@@ -532,10 +536,10 @@ test('changing the issuer or the client id needs the secret again, and a change 
   expect(save.disabled).toBe(true)
   typeInto(panel, 'Name people see', 'Okta SSO')
   expect(save.disabled).toBe(false)
-  typeInto(panel, 'Issuer address', 'https://other.example.org')
+  typeInto(panel, "Provider's address", 'https://other.example.org')
   expect(save.disabled).toBe(true)
   expect(within(panel).getByText(/Required\. It is sealed on the server/)).toBeTruthy()
-  typeInto(panel, 'Issuer address', 'https://login.example.org')
+  typeInto(panel, "Provider's address", 'https://login.example.org')
   typeInto(panel, 'Client ID', 'client-2')
   expect(save.disabled).toBe(true)
   typeInto(panel, 'Client ID', 'client-1')
@@ -759,7 +763,7 @@ test('a provider short name that is already listed can not be added again', asyn
   await clickAdd(panel)
   typeInto(panel, 'Short name', 'okta')
   typeInto(panel, 'Name people see', 'Other')
-  typeInto(panel, 'Issuer address', 'https://other.example.org')
+  typeInto(panel, "Provider's address", 'https://other.example.org')
   typeInto(panel, 'Client ID', 'client-9')
   typeInto(panel, 'Client secret', hiddenSecret)
   typeInto(panel, 'Your password', 'pass-one')
@@ -874,7 +878,7 @@ test('a provider form submitted before the password is typed sends nothing', asy
   await clickAdd(panel)
   typeInto(panel, 'Short name', 'google')
   typeInto(panel, 'Name people see', 'Google')
-  typeInto(panel, 'Issuer address', 'https://accounts.example.org')
+  typeInto(panel, "Provider's address", 'https://accounts.example.org')
   typeInto(panel, 'Client ID', 'new-client')
   typeInto(panel, 'Client secret', hiddenSecret)
   fireEvent.submit(panel.querySelector('form') as HTMLFormElement)
@@ -1011,7 +1015,7 @@ test('while the providers are loaded again after a save, Add still knows the nam
   await clickAdd(panel)
   typeInto(panel, 'Short name', 'okta')
   typeInto(panel, 'Name people see', 'Other')
-  typeInto(panel, 'Issuer address', 'https://other.example.org')
+  typeInto(panel, "Provider's address", 'https://other.example.org')
   typeInto(panel, 'Client ID', 'client-9')
   typeInto(panel, 'Client secret', hiddenSecret)
   typeInto(panel, 'Your password', 'pass-one')
@@ -1101,7 +1105,7 @@ const openAfterAnAdd = async (reloads: () => Promise<{ body: unknown }> | { body
   await clickAdd(panel)
   typeInto(panel, 'Short name', 'okta')
   typeInto(panel, 'Name people see', 'Okta')
-  typeInto(panel, 'Issuer address', 'https://login.example.org')
+  typeInto(panel, "Provider's address", 'https://login.example.org')
   typeInto(panel, 'Client ID', 'client-1')
   typeInto(panel, 'Client secret', hiddenSecret)
   typeInto(panel, 'Your password', 'pass-one')
@@ -1121,7 +1125,7 @@ test('a provider added here is still known to Add while the providers are loaded
   fireEvent.click(within(panel).getByRole('button', { name: 'Add a provider' }))
   typeInto(panel, 'Short name', 'okta')
   typeInto(panel, 'Name people see', 'Other')
-  typeInto(panel, 'Issuer address', 'https://other.example.org')
+  typeInto(panel, "Provider's address", 'https://other.example.org')
   typeInto(panel, 'Client ID', 'client-9')
   typeInto(panel, 'Client secret', hiddenSecret)
   typeInto(panel, 'Your password', 'pass-two')
@@ -1394,4 +1398,67 @@ test('a provider changed between the last read and the save is refused by the se
   ])
   fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }))
   expect(within(panel).getByText('https://tt.example.org/moved')).toBeTruthy()
+})
+
+test('opening Edit puts the focus on the first editable field, not on the read-only redirect address', async () => {
+  const { panel } = await openProviders(providerList())
+  await within(panel).findByText('Okta')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Edit Okta' }))
+  const redirect = within(panel).getByLabelText('Redirect address to give the provider') as HTMLInputElement
+  expect(redirect.readOnly).toBe(true)
+  expect(document.activeElement).toBe(within(panel).getByLabelText('Name people see'))
+  expect(document.activeElement).not.toBe(redirect)
+})
+
+test('the trust-email explanation is the description of its switch', async () => {
+  const { panel } = await openProviders(providerList())
+  await within(panel).findByText('Okta')
+  fireEvent.click(within(panel).getByRole('button', { name: 'Edit Okta' }))
+  const switchEl = within(panel).getAllByRole('switch')[0] as HTMLElement
+  const described = switchEl.getAttribute('aria-describedby')
+  expect(described).toBeTruthy()
+  const hint = document.getElementById(described as string)
+  expect(hint?.textContent).toBeTruthy()
+  expect(panel.contains(hint)).toBe(true)
+})
+
+test('the links of two mounted sign-in panels each reach their own panel', async () => {
+  const scrolled: Element[] = []
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    value(this: Element) {
+      scrolled.push(this)
+    },
+    configurable: true,
+  })
+  try {
+    fakeFetch({
+      [get]: { body: { settings: [signIn] } },
+      [`GET ${providersRoute}`]: { body: providerList() },
+    })
+    render(
+      <>
+        <section data-pane="first">
+          <ServerTab workspace={1} groups={SETTING_GROUPS} />
+        </section>
+        <section data-pane="second">
+          <ServerTab workspace={1} groups={SETTING_GROUPS} />
+        </section>
+      </>,
+    )
+    const pane = (name: string) => document.querySelector<HTMLElement>(`[data-pane="${name}"]`) as HTMLElement
+    await waitFor(() => expect(pane('second').querySelector('.server-providers')).toBeTruthy())
+    const ids = Array.from(document.querySelectorAll('.server-providers, li[id]')).map((el) => el.id)
+    expect(ids).toHaveLength(4)
+    expect(new Set(ids).size).toBe(4)
+    for (const name of ['first', 'second']) {
+      scrolled.length = 0
+      fireEvent.click(within(pane(name)).getByRole('link', { name: 'Manage sign-in providers below' }))
+      expect(scrolled).toEqual([pane(name).querySelector('.server-providers')])
+      scrolled.length = 0
+      fireEvent.click(within(pane(name)).getByRole('link', { name: 'View providers file setting' }))
+      expect(scrolled).toEqual([pane(name).querySelector('li[id]')])
+    }
+  } finally {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  }
 })

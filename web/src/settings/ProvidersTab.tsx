@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useId, useState } from 'react'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import {
   api,
   codeText,
@@ -174,8 +174,6 @@ function AccountRow({
       detail={
         <span className="settings-row-extra">
           <span>
-            <code>{a.provider}</code>
-            {' · '}
             <code>{a.base_url}</code>
           </span>
           <span>{f.list(a.models.map((m) => m.name || m.id))}</span>
@@ -252,6 +250,8 @@ function toggled(text: string, id: string, on: boolean): string {
   return (on ? [...ids, id] : ids).join('\n')
 }
 
+const openCodeGoURL = 'https://opencode.ai/inference/go/openai/v1'
+
 type Fetched = { inputs: string; list: ProviderModelList }
 
 const inputsOf = (baseURL: string, key: string) => `${baseURL}\n${key}`
@@ -308,9 +308,15 @@ function AccountForm({
   onDone: () => void
   onCancel: () => void
 }) {
-  const [goPreset, setGoPreset] = useState(false)
+  const [manualModels, setManualModels] = useState(false)
+  const [nameError, setNameError] = useState(false)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const modelsRef = useRef<HTMLTextAreaElement>(null)
+  const [internalName] = useState(
+    () =>
+      `s-${Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')}`,
+  )
   const [form, setForm] = useState({
-    name: account?.name ?? '',
     display_name: account?.display_name ?? '',
     base_url: account?.base_url ?? '',
     models: account?.models.map((m) => m.id).join('\n') ?? '',
@@ -319,6 +325,9 @@ function AccountForm({
   })
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [key]: e.target.value }))
+  useEffect(() => {
+    if (manualModels) modelsRef.current?.focus()
+  }, [manualModels])
   const action = useAction()
   const t = useT()
   const hasKey = account?.api_key === 'set'
@@ -327,10 +336,16 @@ function AccountForm({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    const displayName = form.display_name.trim()
+    if (!displayName) {
+      setNameError(true)
+      nameRef.current?.focus()
+      return
+    }
     const models = parseModels(form.models, account?.models ?? [], meta)
     const key = form.api_key.trim()
     const body: Record<string, unknown> = {
-      display_name: form.display_name.trim(),
+      display_name: displayName,
       base_url: form.base_url.trim(),
       models,
     }
@@ -339,11 +354,13 @@ function AccountForm({
     const ok = await action.run(() =>
       account
         ? api(`${base}/${account.id}`, { method: 'PATCH', body })
-        : api(base, { method: 'POST', body: { name: form.name.trim(), ...body } }),
+        : api(base, { method: 'POST', body: { name: internalName, ...body } }),
     )
     if (ok) onDone()
   }
 
+  const chosen = modelIDs(form.models)
+  const unlisted = chosen.filter((id) => !listing.list?.models.some((m) => m.id === id))
   const label = account
     ? t('settings.actions.editNamed', { name: account.display_name })
     : t('settings.providers.newAccount')
@@ -363,40 +380,41 @@ function AccountForm({
     >
       <form id={formId} className="settings-form" onSubmit={submit} aria-label={label}>
         {!account && (
-          <Button
-            type="button"
-            onClick={() => {
-              setGoPreset(true)
-              setForm((f) => ({
-                ...f,
-                name: 'opencode-go',
-                display_name: 'OpenCode Go',
-                base_url: 'https://opencode.ai/inference/go/openai/v1',
-                models: 'glm-5.3-flash',
-              }))
+          <>
+            <p>
+              {t('settings.providers.openCodeGoIntro')}{' '}
+              <a href="https://opencode.ai/docs/go/" target="_blank" rel="noreferrer">
+                {t('settings.providers.openCodeGoTerms')}
+              </a>
+            </p>
+            <Button
+              type="button"
+              onClick={() => {
+                setForm((f) => ({
+                  ...f,
+                  display_name: f.display_name || 'OpenCode Go',
+                  base_url: openCodeGoURL,
+                  models: f.models || 'glm-5.3-flash',
+                }))
+              }}
+            >
+              {t('settings.providers.useOpenCodeGo')}
+            </Button>
+          </>
+        )}
+        {!account && form.base_url.trim() === openCodeGoURL && <p>{t('settings.providers.openCodeGoHint')}</p>}
+        <Field label={t('settings.actions.name')} required error={nameError && t('settings.providers.nameRequired')}>
+          <Input
+            ref={nameRef}
+            value={form.display_name}
+            onChange={(e) => {
+              setNameError(false)
+              set('display_name')(e)
             }}
-          >
-            {t('settings.providers.useOpenCodeGo')}
-          </Button>
-        )}
-        {goPreset && <p>{t('settings.providers.openCodeGoHint')}</p>}
-        {!account && (
-          <Field label={t('settings.actions.name')} hint={t('settings.providers.nameHint')} required>
-            <Input
-              value={form.name}
-              onChange={set('name')}
-              maxLength={40}
-              pattern="[a-z0-9][a-z0-9._\-]*"
-              autoComplete="off"
-              spellCheck={false}
-              data-autofocus
-            />
-          </Field>
-        )}
-        <Field label={t('settings.providers.displayName')}>
-          <Input value={form.display_name} onChange={set('display_name')} maxLength={100} placeholder={form.name} />
+            maxLength={100}
+          />
         </Field>
-        <Field label={t('settings.actions.baseUrl')} hint={t('settings.providers.urlHint')} required>
+        <Field label={t('settings.providers.address')} hint={t('settings.providers.urlHint')} required>
           <Input
             type="url"
             value={form.base_url}
@@ -428,7 +446,7 @@ function AccountForm({
         )}
         <ModelChooser
           listing={listing}
-          chosen={modelIDs(form.models)}
+          chosen={chosen}
           onToggle={(id, on) => {
             if (on) pick(id)
             setForm((f) => ({ ...f, models: toggled(f.models, id, on) }))
@@ -436,15 +454,22 @@ function AccountForm({
           onFind={find}
           canFind={form.base_url.trim() !== ''}
         />
-        <Field label={t('settings.providers.models')} hint={t('settings.providers.modelsHint')} required>
-          <Textarea
-            value={form.models}
-            onChange={set('models')}
-            rows={3}
-            spellCheck={false}
-            placeholder="llama3.1:8b"
-          />
-        </Field>
+        {listing.list && chosen.length > 0 && !manualModels && unlisted.length === 0 ? (
+          <Button type="button" onClick={() => setManualModels(true)}>
+            {t('settings.providers.addModelById')}
+          </Button>
+        ) : (
+          <Field label={t('settings.providers.models')} hint={t('settings.providers.modelsHint')} required>
+            <Textarea
+              ref={modelsRef}
+              value={form.models}
+              onChange={set('models')}
+              rows={3}
+              spellCheck={false}
+              placeholder="llama3.1:8b"
+            />
+          </Field>
+        )}
         <Alert error={action.error} />
       </form>
     </Dialog>
