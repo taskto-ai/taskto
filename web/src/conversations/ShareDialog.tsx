@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { api, type ConversationMembers, errorText, type Member, ws } from '../api'
+import { ApiError, api, type ConversationMembers, errorText, type Member, ws } from '../api'
 import type { ConversationShareAvailability } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -92,11 +92,12 @@ export function ShareDialog({
     const same = sameLogin()
     const done: number[] = []
     const ok = await change(async () => {
-      const roster = (await api<ConversationMembers>(`${url}/members`)).members ?? []
       for (const m of mentioned) {
         if (!live.current || !same()) break
-        if (!roster.some((p) => p.user.id === m.id)) {
-          await api(`${url}/members/${m.id}`, { method: 'PUT', body: { role: 'viewer' } })
+        try {
+          await api(`${url}/members/${m.id}`, { method: 'PUT', body: { role: 'viewer', if_new: true } })
+        } catch (e) {
+          if (!(e instanceof ApiError && e.code === 'conversation_member_exists')) throw e
         }
         done.push(m.id)
       }

@@ -271,6 +271,7 @@ const (
 	CodeConversationReadOnly           Code = "conversation_read_only"
 	CodeConversationMembersLimit       Code = "conversation_members_limit"
 	CodeConversationMemberGone         Code = "conversation_member_not_found"
+	CodeConversationMemberExists       Code = "conversation_member_exists"
 	CodeConversationBusy               Code = "conversation_busy"
 	CodeConversationMoved              Code = "conversation_moved"
 	CodeConversationQueued             Code = "conversation_queued"

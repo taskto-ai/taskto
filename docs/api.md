@@ -381,6 +381,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_shared_tools` | 403 | The agent's tool call for a conversation that has participants: taskto's tools, the browser's and the CLI turns are off in it (the tool's error says so). |
 | `conversation_members_limit` | 409 | A conversation is shared with at most `max` people. |
 | `conversation_member_not_found` | 404 | That person doesn't have the conversation shared with them. |
+| `conversation_member_exists` | 409 | A share request with `"if_new": true` named a person who already has the conversation shared with them. Nothing changed. |
 | `conversation_busy` | 409 | The conversation is working: a continue is only for an idle one. Also, a message that names an agent is still changing the conversation's model, so `PUT …/model` or `POST …/continue` gave up waiting for it (a few seconds), and nothing changed. Also, the conversation was on another model than the one the request had read, because another request changed it meanwhile: the runtime made no change for that stale operation (a mention that had already switched the model keeps its switch), read the model and try again. |
 | `conversation_moved` | 409 | The conversation has entries after the one the continue was for: it was already continued, or changed meanwhile. |
 | `conversation_queued` | 409 | A message was sent while the failed reply was still being worked on, and it is waiting behind it: a continue would answer that message instead of retrying the failed one, so nothing is started and the message keeps its place. The next message placed in the conversation starts the queued messages' own turns first, each answered separately, and then gets its own reply. A conversation that is working answers `conversation_busy` instead, with or without a message queued. |
@@ -8251,7 +8252,10 @@ oldest first. The owner isn't listed (it is the conversation's `owner`).
 #### `PUT /api/workspaces/{workspace}/conversations/{conversation}/members/{user}`
 
 The owner shares the conversation with a member of the workspace: `{"role": "viewer"}` or `{"role": "participant"}`. `200` with
-the member; sharing again with the same role changes and records nothing. A `user` who isn't a
+the member; sharing again with the same role changes and records nothing. With `"if_new": true` the request only adds: a
+person who already has the conversation shared is left exactly as they are, in the same transaction that would have
+changed them, with `409 conversation_member_exists`, nothing changed and no event recorded; a person who is added is
+recorded and told as usual. A `user` who isn't a
 member of the workspace (or isn't a number) is `404 member_not_found`; the owner can't be added
 (`400`); any role but `viewer` and `participant` is `400`; a 51st person is `409 conversation_members_limit`;
 `participant` on a conversation whose model is a CLI is `409 conversation_shared_cli`, and needs the agent

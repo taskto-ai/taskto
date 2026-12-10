@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { api, type Member, ws } from '../api'
+import { api, type ConversationMembers, type Member, ws } from '../api'
 import type { ConversationShareAvailability } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -36,6 +36,10 @@ export function NotNotifiedNotice({
     () => (mine ? api<ConversationShareAvailability>(`${url}/share-availability`) : Promise.resolve(undefined)),
     [mine, url],
   )
+  const roster = useLoad(
+    () => (mine ? api<ConversationMembers>(`${url}/members`).then((r) => r.members ?? []) : Promise.resolve([])),
+    [mine, url],
+  )
   const left = ids.filter((id) => !shared.includes(id))
 
   const known = new Map<number, string>()
@@ -45,10 +49,15 @@ export function NotNotifiedNotice({
   const unnamed = left.length - names.length
   const attached = availability.data?.private_attachments === true || foundAttachments
   const offered = mine && availability.data?.private_attachments === false && !foundAttachments
-  const shareable = left.some((id) => {
-    const member = (everyone.data ?? []).find((m) => m.id === id)
-    return member !== undefined && !member.disabled && member.id !== owner
-  })
+  const shareable =
+    roster.data !== undefined &&
+    !roster.loading &&
+    left.some((id) => {
+      const member = (everyone.data ?? []).find((m) => m.id === id)
+      return (
+        member !== undefined && !member.disabled && member.id !== owner && !roster.data?.some((p) => p.user.id === id)
+      )
+    })
   const help = !mine
     ? 'conversations.notNotified.helpParticipant'
     : attached
@@ -85,7 +94,10 @@ export function NotNotifiedNotice({
           suggested={ids}
           onShared={(done) => setShared((all) => [...all, ...done])}
           onAttachments={foundPrivate}
-          onClose={() => setSharing(false)}
+          onClose={() => {
+            setSharing(false)
+            roster.reload()
+          }}
         />
       )}
     </>

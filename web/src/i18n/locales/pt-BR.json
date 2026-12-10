@@ -1541,6 +1541,7 @@
     "conversation_read_only": "Esta conversa foi compartilhada com você só para leitura. Apenas o dono pode fazer isso.",
     "conversation_members_limit": "Uma conversa pode ser compartilhada com no máximo {max} pessoas.",
     "conversation_member_not_found": "Esta conversa não está compartilhada com essa pessoa.",
+    "conversation_member_exists": "Esta conversa já está compartilhada com essa pessoa.",
     "conversation_busy": "Esta conversa está trabalhando: tente de novo quando ela terminar.",
     "conversation_queued": "Há mensagens esperando nesta conversa: envie a próxima mensagem e elas serão respondidas primeiro, cada uma com a sua resposta, e depois a sua.",
     "conversation_rate_limited": "Você está enviando mensagens para esta conversa rápido demais. Tente de novo em alguns minutos.",

@@ -484,7 +484,7 @@ func TestAStaleOwnerCannotShareOrUnshareAnotherConversation(t *testing.T) {
 		conv.ID, ws, other.id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.share(t.Context(), read, owner.id, reader.id, RoleViewer); !errors.Is(err, errNotFound) {
+	if _, err := e.svc.share(t.Context(), read, owner.id, reader.id, RoleViewer, false); !errors.Is(err, errNotFound) {
 		t.Fatalf("share on a conversation that changed hands = %v, want %v", err, errNotFound)
 	}
 	if err := e.svc.unshare(t.Context(), read, owner.id, reader.id); !errors.Is(err, errNotFound) {
@@ -581,7 +581,7 @@ func TestAStaleReadCannotShareAConversationThatChangedItsAgentConversation(t *te
 		conv.ID, ws, owner.id, read.agentID+1000); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.share(t.Context(), read, owner.id, reader.id, RoleViewer); !errors.Is(err, errNotFound) {
+	if _, err := e.svc.share(t.Context(), read, owner.id, reader.id, RoleViewer, false); !errors.Is(err, errNotFound) {
 		t.Fatalf("share with a read of the replaced conversation = %v, want %v", err, errNotFound)
 	}
 	if n := e.count(`SELECT count(*) FROM conversation_members`); n != 0 {

@@ -74,7 +74,10 @@ test('Share with them opens the share dialog with the mentioned people picked, a
   )
   fireEvent.click(within(dialog).getByRole('button', { name: 'Share with them' }))
   await waitFor(() => expect(puts(calls).map((c) => c.path)).toEqual([`${base}/members/99`, `${base}/members/98`]))
-  expect(puts(calls).map((c) => c.body)).toEqual([{ role: 'viewer' }, { role: 'viewer' }])
+  expect(puts(calls).map((c) => c.body)).toEqual([
+    { role: 'viewer', if_new: true },
+    { role: 'viewer', if_new: true },
+  ])
   await waitFor(() => expect(screen.queryByText(/can’t see this conversation/)).toBeNull())
 })
 
@@ -232,32 +235,111 @@ test('a closed dialog stops the rest of the batch', async () => {
   expect(puts(calls).map((c) => c.path)).toEqual([`${base}/members/99`])
 })
 
-test('the shortcut waits for the roster and never changes a person who is already on it', async () => {
+test('the shortcut waits for the dialog roster before it sends anything', async () => {
   const roster = held<{ body: unknown }>()
-  const calls = fakeFetch({ ...routes(false), [`GET ${base}/members`]: () => roster.promise })
+  let reads = 0
+  const calls = fakeFetch({
+    ...routes(false),
+    [`GET ${base}/members`]: () => (++reads === 1 ? { body: { members: [] } } : roster.promise),
+  })
   await send(1)
   const { confirm } = await openShare()
-  await waitFor(() => expect(calls.some((c) => c.path === `${base}/members`)).toBe(true))
+  await waitFor(() => expect(reads).toBe(2))
   expect(confirm.disabled).toBe(true)
   fireEvent.click(confirm)
-  await act(async () => roster.release({ body: { members: [{ user: { id: 99, name: 'Bea' }, role: 'participant' }] } }))
   expect(puts(calls)).toEqual([])
+  await act(async () => roster.release({ body: { members: [] } }))
+  await waitFor(() => expect(confirm.disabled).toBe(false))
 })
 
-test('the shortcut reads the roster again when confirmed and skips someone who joined meanwhile', async () => {
-  let joined = false
+test('the shortcut sends every share as create-only and treats a person who joined meanwhile as done', async () => {
   const calls = fakeFetch({
     ...routes(false, [99, 98]),
+    [`PUT ${base}/members/99`]: { status: 409, body: { error: 'exists', code: 'conversation_member_exists' } },
+  })
+  await send(1)
+  const { confirm } = await openShare()
+  await waitFor(() => expect(confirm.disabled).toBe(false))
+  fireEvent.click(confirm)
+  await waitFor(() => expect(puts(calls).map((c) => c.path)).toEqual([`${base}/members/99`, `${base}/members/98`]))
+  expect(puts(calls).map((c) => c.body)).toEqual([
+    { role: 'viewer', if_new: true },
+    { role: 'viewer', if_new: true },
+  ])
+  await waitFor(() => expect(screen.queryByText(/can’t see this conversation/)).toBeNull())
+  expect(screen.queryByRole('dialog')?.textContent ?? '').not.toContain('already')
+})
+
+test('another refusal of a share stops the batch and is shown', async () => {
+  const calls = fakeFetch({
+    ...routes(false, [99, 98]),
+    [`PUT ${base}/members/99`]: {
+      status: 409,
+      body: { error: 'full', code: 'conversation_members_limit', params: { max: 50 } },
+    },
+  })
+  await send(1)
+  const { dialog, confirm } = await openShare()
+  await waitFor(() => expect(confirm.disabled).toBe(false))
+  fireEvent.click(confirm)
+  expect(await within(dialog).findByText(/at most 50 people/)).toBeTruthy()
+  expect(puts(calls).map((c) => c.path)).toEqual([`${base}/members/99`])
+  expect(screen.getAllByText(/can’t see this conversation/).length).toBeGreaterThan(0)
+})
+
+test('the notice stops offering to share with a person who joined on the roster while the dialog was open', async () => {
+  let joined = false
+  fakeFetch({
+    ...routes(false),
     [`GET ${base}/members`]: () => ({
       body: { members: joined ? [{ user: { id: 99, name: 'Bea' }, role: 'participant' }] : [] },
     }),
   })
   await send(1)
-  const { confirm } = await openShare()
-  await waitFor(() => expect(confirm.disabled).toBe(false))
+  const shortcut = await screen.findByRole('button', { name: 'Share with them' })
   joined = true
-  fireEvent.click(confirm)
-  await waitFor(() => expect(puts(calls).map((c) => c.path)).toEqual([`${base}/members/98`]))
+  fireEvent.click(shortcut)
+  const dialog = await screen.findByRole('dialog')
+  await within(dialog).findByRole('combobox')
+  expect(within(dialog).queryByRole('button', { name: 'Share with them' })).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull())
+  expect(screen.getByText(/Bea can’t see this conversation/)).toBeTruthy()
+})
+
+test('the notice offers nothing when every skipped person is already on the roster of the conversation', async () => {
+  fakeFetch({
+    ...routes(false),
+    [`GET ${base}/members`]: { body: { members: [{ user: { id: 99, name: 'Bea' }, role: 'viewer' }] } },
+  })
+  await send(1)
+  expect(await screen.findByText(/Bea can’t see this conversation/)).toBeTruthy()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull()
+})
+
+test('no way to share is offered while the roster of the conversation cannot be read', async () => {
+  fakeFetch({ ...routes(false), [`GET ${base}/members`]: { status: 500, body: { error: 'x' } } })
+  await send(1)
+  expect(await screen.findByText(/Bea can’t see this conversation/)).toBeTruthy()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull()
+})
+
+test('the offer stays hidden while the roster is read again after the dialog closes', async () => {
+  const again = held<{ body: unknown }>()
+  let reads = 0
+  fakeFetch({
+    ...routes(false),
+    [`GET ${base}/members`]: () => (++reads < 3 ? { body: { members: [] } } : again.promise),
+  })
+  await send(1)
+  const { dialog } = await openShare()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+  await waitFor(() => expect(reads).toBe(3))
+  expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull()
+  await act(async () => again.release({ body: { members: [] } }))
+  expect(await screen.findByRole('button', { name: 'Share with them' })).toBeTruthy()
 })
 
 test('sharing a skipped person through the picker clears them from the notice', async () => {

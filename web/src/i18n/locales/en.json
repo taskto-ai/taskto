@@ -1528,6 +1528,7 @@
     "conversation_read_only": "This conversation is shared with you to read. Only its owner can do that.",
     "conversation_members_limit": "A conversation can be shared with at most {max} people.",
     "conversation_member_not_found": "That person doesn't have this conversation shared with them.",
+    "conversation_member_exists": "That person already has this conversation shared with them.",
     "conversation_busy": "This conversation is working: try again when it has finished.",
     "conversation_queued": "Messages are waiting in this conversation: send your next message and they are answered first, each with its own reply, then yours.",
     "conversation_rate_limited": "You are sending messages to this conversation too fast. Try again in a few minutes.",

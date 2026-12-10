@@ -31,6 +31,7 @@ var (
 	errNotWorkspaceMember = errors.New("not a member of the workspace")
 	errMembersLimit       = errors.New("too many members")
 	errNotShared          = errors.New("not shared with that person")
+	errAlreadyShared      = errors.New("already shared with that person")
 )
 
 func (s *Service) Readable(ctx context.Context, workspace, user, id, runtimeID int64) (title, owner string, ok bool, err error) {
@@ -190,7 +191,7 @@ func (s *Service) member(ctx context.Context, q interface {
 	return m, err
 }
 
-func (s *Service) share(ctx context.Context, c Conversation, actor, target int64, role string) (Member, error) {
+func (s *Service) share(ctx context.Context, c Conversation, actor, target int64, role string, ifNew bool) (Member, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Member{}, err
@@ -238,6 +239,8 @@ func (s *Service) share(ctx context.Context, c Conversation, actor, target int64
 		}
 	case err != nil:
 		return Member{}, err
+	case ifNew:
+		return Member{}, errAlreadyShared
 	case current != role:
 		if _, err := tx.ExecContext(ctx, `UPDATE conversation_members SET role = ? WHERE conversation_id = ? AND user_id = ?`,
 			role, c.ID, target); err != nil {
@@ -395,7 +398,8 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Role string `json:"role"`
+		Role  string `json:"role"`
+		IfNew bool   `json:"if_new"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -484,12 +488,14 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	user, _ := caller(r)
-	m, err := s.share(r.Context(), c, user, target, req.Role)
+	m, err := s.share(r.Context(), c, user, target, req.Role, req.IfNew)
 	switch {
 	case errors.Is(err, errNotFound):
 		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 	case errors.Is(err, errNotWorkspaceMember):
 		writeError(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
+	case errors.Is(err, errAlreadyShared):
+		writeError(w, http.StatusConflict, apierr.CodeConversationMemberExists, "that person already has this conversation shared with them")
 	case errors.Is(err, errMembersLimit):
 		writeError(w, http.StatusConflict, apierr.CodeConversationMembersLimit,
 			"a conversation can be shared with at most 50 people", apierr.Params{"max": maxMembers})

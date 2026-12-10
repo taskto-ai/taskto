@@ -106,7 +106,7 @@ func TestNotifyMentionsChecksAccessAndDeduplicates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.share(t.Context(), c, owner.id, reader.id, RoleViewer); err != nil {
+	if _, err := e.svc.share(t.Context(), c, owner.id, reader.id, RoleViewer, false); err != nil {
 		t.Fatal(err)
 	}
 	recipients := []int64{owner.id, reader.id, outsider.id}
