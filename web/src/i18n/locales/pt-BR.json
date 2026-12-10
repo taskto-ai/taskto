@@ -4415,10 +4415,29 @@
       "submit": "Enviar",
       "pathHint": "Separe as pastas e o nome do arquivo com /, como notas/relatorio.pdf. Não use barra invertida, . ou .. como nome de pasta."
     },
+    "deletedList": {
+      "menu": "Documentos excluídos",
+      "menuLabel": "Mais ações de {space}",
+      "title": "Documentos excluídos",
+      "description": "Documentos excluídos deste espaço, do mais recente ao mais antigo. Restaurar traz de volta a última versão de antes da exclusão.",
+      "loading": "Carregando os documentos excluídos",
+      "deletedBy": "Excluído em {time} por {name}",
+      "restore": "Restaurar",
+      "restored": "Restaurado",
+      "open": "Abrir",
+      "cannotRestore": "Não dá para restaurar",
+      "notRestorable": "Outro documento já usa esse nome, as versões antigas foram removidas do histórico ou o conteúdo guardado não existe mais.",
+      "taken": "{path} já está em uso. Renomeie ou mova o que está lá e abra a lista de novo para restaurar este.",
+      "readOnly": "Você pode ver estes documentos, mas só quem pode editar este espaço consegue restaurá-los.",
+      "older": "Procurar mais atrás",
+      "startAgain": "Recomeçar",
+      "empty": "Nenhum documento excluído",
+      "emptyHelp": "Quando alguém exclui um documento deste espaço, ele aparece aqui e dá para restaurá-lo."
+    },
     "deleted": {
       "unversioned": "{path} foi excluído. Ele não tinha versões, então não dá para recuperá-lo.",
       "changed": "O histórico de {path} mudou desde a exclusão. Este lembrete não pode mais restaurá-lo.",
-      "restorable": "{path} foi excluído. O histórico continua guardado, e dá para restaurá-lo. O lembrete fica aqui até você atualizar ou fechar esta aba, ou sair da conta.",
+      "restorable": "{path} foi excluído. O histórico continua guardado, e dá para restaurá-lo. O lembrete some quando você atualiza a página, fecha esta aba ou sai da conta; a lista de documentos excluídos continua com ele.",
       "kept": "{path} foi excluído. O histórico continua guardado.",
       "restore": "Restaurar",
       "noEarlier": "Nenhuma versão anterior de {path} foi encontrada.",
@@ -4481,7 +4500,8 @@
       "label": "Excluir o documento",
       "question": "Excluir {path}? O histórico continua guardado, e dá para restaurá-lo.",
       "questionUnversioned": "Excluir {path}? Ele não tem versões: não dá para restaurá-lo.",
-      "submit": "Excluir"
+      "submit": "Excluir",
+      "seeDeleted": "Ver documentos excluídos"
     },
     "history": {
       "label": "Histórico",

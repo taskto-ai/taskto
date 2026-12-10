@@ -95,6 +95,7 @@ export function ConfirmDelete({
   onDeleted,
   onReload,
   onCancel,
+  onSeeDeleted,
   impactBase,
 }: {
   url: string
@@ -103,6 +104,7 @@ export function ConfirmDelete({
   onDeleted: (change: Change) => void
   onReload: () => void
   onCancel: () => void
+  onSeeDeleted?: () => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -138,6 +140,13 @@ export function ConfirmDelete({
             path: doc.path,
           })}
         </p>
+        {onSeeDeleted && doc.versioned !== false && (
+          <p>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={onSeeDeleted}>
+              {t('knowledge.delete.seeDeleted')}
+            </Button>
+          </p>
+        )}
         {impactBase && <DocumentImpact path={doc.path} impact={impact} />}
         {error !== null && (
           <Problem
@@ -164,6 +173,7 @@ export function Deleted({
   onChanged,
   onGone,
   onRemoved,
+  onSeeDeleted,
 }: {
   base: string
   path: string
@@ -175,6 +185,7 @@ export function Deleted({
   onChanged: () => void
   onGone: () => void
   onRemoved: () => void
+  onSeeDeleted?: () => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -240,6 +251,11 @@ export function Deleted({
             {canWrite && (
               <Button size="sm" onClick={restore} loading={busy}>
                 {t('knowledge.deleted.restore')}
+              </Button>
+            )}
+            {onSeeDeleted && (
+              <Button size="sm" variant="ghost" onClick={onSeeDeleted}>
+                {t('knowledge.delete.seeDeleted')}
               </Button>
             )}
             {admin && canWrite && (
