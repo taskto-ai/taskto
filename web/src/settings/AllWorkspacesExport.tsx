@@ -36,10 +36,10 @@ export function AllWorkspacesButton({
   const start = async () => {
     const mine = sameLogin()
     let download = ''
-    const ok = await action.run(async () => {
+    await action.run(async () => {
       download = (await api<ExportStarted>(exportAllPath, { method: 'POST', body: {} })).download
     })
-    if (ok && download && mine() && mounted.current) window.location.assign(download)
+    if (download && mine() && mounted.current) window.location.assign(download)
   }
   return (
     <Button

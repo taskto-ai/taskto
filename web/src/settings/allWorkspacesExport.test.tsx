@@ -322,6 +322,37 @@ test('while the all-workspaces download of Your data is starting, the workspace 
   release()
 })
 
+test('with one workspace, while the download of Your data is starting, the one on the delete screen is not sent', async () => {
+  const { calls, release } = heldAll()
+  stubAssign()
+  render(<SettingsPage me={person([home])} workspace={home} tab="data" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete my account…' }))
+  await screen.findByRole('button', { name: 'Download data from this workspace' })
+  fireEvent.click(screen.getByRole('button', { name: 'Download my data' }))
+  await waitFor(() => expect(sent(calls, 'POST', '/api/workspaces/1/export')).toHaveLength(1))
+  const inDelete = screen.getByRole('button', { name: 'Download data from this workspace' }) as HTMLButtonElement
+  expect(inDelete.disabled).toBe(true)
+  fireEvent.click(inDelete)
+  await nowhere()
+  expect(sent(calls, 'POST', '/api/workspaces/1/export')).toHaveLength(1)
+  release()
+})
+
+test('while a workspace download of the delete screen is starting, the all-workspaces download of Your data is not sent', async () => {
+  const { calls, release } = heldAll()
+  stubAssign()
+  render(<SettingsPage me={person([home, team])} workspace={home} tab="data" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete my account…' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Download data from Home (this workspace)' }))
+  await waitFor(() => expect(sent(calls, 'POST', '/api/workspaces/1/export')).toHaveLength(1))
+  const alls = screen.getAllByRole('button', { name: ALL }) as HTMLButtonElement[]
+  expect(alls.map((b) => b.disabled)).toEqual([true, true])
+  fireEvent.click(alls[0])
+  await nowhere()
+  expect(sent(calls, 'POST', '/api/me/export')).toHaveLength(0)
+  release()
+})
+
 test('an answer that arrives after the same account signed in again elsewhere starts no download', async () => {
   const assign = stubAssign()
   const { calls, release } = heldAll()
