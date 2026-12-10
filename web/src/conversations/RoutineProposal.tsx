@@ -129,7 +129,10 @@ export function RoutineProposal({ workspace, routine }: { workspace: number; rou
         {on ? (
           <p className="ui-routine-state" role="status">
             {shown.next_run_at
-              ? t('routines.proposal.onNext', { when: f.dateTime(shown.next_run_at) })
+              ? t('routines.proposal.onNext', {
+                  when: f.dateTimeIn(shown.next_run_at, shown.calendar.time_zone),
+                  zone: shown.calendar.time_zone,
+                })
               : t('routines.proposal.on')}
           </p>
         ) : (

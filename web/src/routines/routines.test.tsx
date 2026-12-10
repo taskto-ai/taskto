@@ -88,9 +88,8 @@ test('a routine is listed in plain words, with nothing run yet', async () => {
   const link = await screen.findByRole('link', { name: 'Morning summary' })
   const row = link.closest('li') as HTMLElement
   expect(within(row).getByText('Every weekday at 8:00 AM (Lisbon)')).toBeTruthy()
-  expect(within(row).getByText('Notification: when the agent says so')).toBeTruthy()
-  expect(within(row).getByText(/^Next on the schedule: /)).toBeTruthy()
-  expect(within(row).queryByText(/^Next run/)).toBeNull()
+  expect(within(row).getByText('Notification: on failure, or when the agent says so')).toBeTruthy()
+  expect(within(row).getByText(/^Next run: /)).toBeTruthy()
   expect(within(row).getByText('Hasn’t run yet')).toBeTruthy()
   expect(link.getAttribute('href')).toBe('/w/1/conversations/routines%3A5')
 })
@@ -137,12 +136,14 @@ test('creating sends the calendar the API takes, the default model and the chose
   })
   at('routines%3Anew')
   render(<Page />)
+  expect(await screen.findByText(/time zone saved in your notification settings: Europe\/Lisbon/)).toBeTruthy()
+  expect(screen.queryByLabelText('Time zone')).toBeNull()
   fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: ' Digest ' } })
   fireEvent.change(screen.getByRole('textbox', { name: /What should the agent do/ }), {
     target: { value: 'Read the boards' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'Saturdays' }))
-  fireEvent.click(screen.getByRole('radio', { name: 'Always' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'After every run' }))
   fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
 
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines%3A9'))
@@ -206,7 +207,7 @@ test('command-line models are not offered', async () => {
   const select = (await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement
   await waitFor(() => expect(within(select).queryByRole('option', { name: 'Fast model' })).toBeTruthy())
   expect(within(select).queryByRole('option', { name: /Sonnet/ })).toBeNull()
-  expect(within(select).getByRole('option', { name: 'My default model' })).toBeTruthy()
+  expect(within(select).getByRole('option', { name: 'Your default model' })).toBeTruthy()
 })
 
 test('a refused save shows its translated error and can be sent again', async () => {
@@ -619,12 +620,130 @@ test('the forms explain how routines run with your access', async () => {
   at('routines%3Anew')
   const made = render(<Page />)
   await screen.findByRole('textbox', { name: /Name/ })
+  expect(
+    within(made.container.querySelector('form') as HTMLFormElement).getByText(
+      /time zone saved in your notification settings: Europe\/Lisbon/,
+    ),
+  ).toBeTruthy()
   expect(within(made.container.querySelector('form') as HTMLFormElement).getByText(promptHelp)).toBeTruthy()
   cleanup()
   at('routines%3A5')
   const edited = render(<Page />)
   await screen.findByRole('textbox', { name: /Name/ })
+  expect(
+    within(edited.container.querySelector('form') as HTMLFormElement).getByText(/This routine uses Europe\/Lisbon/),
+  ).toBeTruthy()
   expect(within(edited.container.querySelector('form') as HTMLFormElement).getByText(promptHelp)).toBeTruthy()
+})
+
+test('the zone help links to the notification settings, where the time zone is edited', async () => {
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+  })
+  at('routines%3Anew')
+  render(<Page />)
+  const link = await screen.findByRole('link', { name: 'Open notification settings' })
+  expect(link.getAttribute('href')).toBe('/w/1/settings/notifications')
+})
+
+test('a new routine says it takes the browser’s time zone when the profile has none', async () => {
+  const zone = vi
+    .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+    .mockReturnValue({ timeZone: 'Asia/Tokyo' } as Intl.ResolvedDateTimeFormatOptions)
+  try {
+    fakeFetch({
+      'GET /api/me': { body: { ...me, user: { ...me.user, time_zone: null } } },
+      'GET /api/workspaces/1/models': { body: models },
+      'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    })
+    at('routines%3Anew')
+    render(<Page />)
+    expect(await screen.findByText(/so this routine will use your browser’s time zone: Asia\/Tokyo/)).toBeTruthy()
+    expect(screen.queryByText(/time zone saved in your notification settings: /)).toBeNull()
+  } finally {
+    zone.mockRestore()
+  }
+})
+
+test('a new routine says it takes UTC when neither the profile nor the browser has a zone', async () => {
+  const zone = vi
+    .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+    .mockReturnValue({ timeZone: '' } as Intl.ResolvedDateTimeFormatOptions)
+  try {
+    fakeFetch({
+      'GET /api/me': { body: { ...me, user: { ...me.user, time_zone: null } } },
+      'GET /api/workspaces/1/models': { body: models },
+      'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    })
+    at('routines%3Anew')
+    render(<Page />)
+    expect(await screen.findByText(/did not report one, so this routine will use UTC/)).toBeTruthy()
+  } finally {
+    zone.mockRestore()
+  }
+})
+
+test('a routine whose zone the browser does not know still opens, with the next run as the server sent it', async () => {
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'GET /api/workspaces/1/routines/5': {
+      body: routine(5, {
+        calendar: { days: ['mon'], at: '08:00', time_zone: 'Factory' },
+        next_run_at: '2026-12-01T08:00:00.000Z',
+      }),
+    },
+    'GET /api/workspaces/1/routines/5/runs': { body: { runs: [] } },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  expect(await screen.findByText('Next run: 2026-12-01T08:00:00.000Z (Factory)')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Morning summary' })).toBeTruthy()
+})
+
+test('the next run on the detail page is in the routine’s zone', async () => {
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'GET /api/workspaces/1/routines/5': {
+      body: routine(5, {
+        calendar: { days: ['mon'], at: '08:00', time_zone: 'Asia/Tokyo' },
+        next_run_at: '2026-12-01T23:00:00.000Z',
+      }),
+    },
+    'GET /api/workspaces/1/routines/5/runs': { body: { runs: [] } },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  expect(await screen.findByText('Next run: Dec 2, 2026, 8:00 AM (Asia/Tokyo)')).toBeTruthy()
+})
+
+test('a refused second Run now shows only the error, not the earlier queued notice', async () => {
+  let posts = 0
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5) },
+    'GET /api/workspaces/1/routines/5/runs': { body: { runs: [] } },
+    'POST /api/workspaces/1/routines/5/run': () => {
+      posts += 1
+      return posts === 1
+        ? { status: 202, body: run(1) }
+        : { status: 429, body: { error: 'slow down', code: 'too_many_requests' } }
+    },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Run now' }))
+  expect(await screen.findByText('Run queued.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Run now' }))
+  expect(await screen.findByText(/Too many requests/)).toBeTruthy()
+  expect(screen.queryByText('Run queued.')).toBeNull()
 })
 
 test('a title of astral characters has no browser limit and is sent whole', async () => {
@@ -722,7 +841,7 @@ test('routine controls pause, resume, run and show history', async () => {
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ paused: true }, { paused: false }])
   fireEvent.click(screen.getByRole('button', { name: 'Run now' }))
   expect(await screen.findByText('Finished')).toBeTruthy()
-  expect(screen.getByRole('link', { name: /Nov 30/ }).getAttribute('href')).toBe('/w/1/conversations/41')
+  expect(screen.getByRole('link', { name: 'Open conversation' }).getAttribute('href')).toBe('/w/1/conversations/41')
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({})
 })
 
@@ -816,4 +935,19 @@ test('deletion asks before sending and cancel keeps the routine', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
   await waitFor(() => expect(count(calls, 'DELETE', '/api/workspaces/1/routines/5')).toBe(1))
+})
+
+test('an existing routine keeps its stored time zone when edited', async () => {
+  const calls = detail({ calendar: { at: '08:00', time_zone: 'America/New_York' } })
+  render(<Page />)
+  expect(await screen.findByText(/This routine uses America\/New_York/)).toBeTruthy()
+  expect(screen.queryByLabelText('Time zone')).toBeNull()
+  expect(screen.getByText(/Next run:.*America\/New_York/)).toBeTruthy()
+  fireEvent.change(screen.getByRole('textbox', { name: /Name/ }), { target: { value: 'Renamed' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({
+      calendar: { time_zone: 'America/New_York' },
+    }),
+  )
 })
