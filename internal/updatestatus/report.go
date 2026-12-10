@@ -63,6 +63,10 @@ func BuildReport(version, statusDir, requestDir string, now time.Time) (Report, 
 	} else {
 		rep.ExpectsStatus = rep.Configured && IsVersion(version)
 	}
+	if rep.Status != nil && rep.Status.Channel == "off" {
+		rep.Request = RequestState{Reason: ReasonOff}
+		return rep, nil
+	}
 	since, pending, err := Pending(requestDir, now)
 	if err != nil {
 		return Report{}, err
@@ -80,8 +84,6 @@ func requestState(st *Status, stale bool, requestDir string, since time.Time, pe
 		return RequestState{Reason: ReasonNotConfigured}
 	case st == nil || st.Requests == nil || !st.Requests.Supported:
 		return RequestState{Reason: ReasonUnsupported}
-	case st.Channel == "off":
-		return RequestState{Reason: ReasonOff}
 	case pending:
 		return RequestState{Reason: ReasonPending, PendingSince: since}
 	case st.Running != nil:

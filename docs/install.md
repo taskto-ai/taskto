@@ -2062,7 +2062,8 @@ published, and whether it, or a release it passes, says `manual-upgrade: true`; 
 newest green descendant whose images are published), and does nothing else: it pulls no image
 (it asks the registry only whether the images are there), changes nothing on the install, writes
 no run's status and sends no notification. It publishes what it found as `available` (the
-version, its commit, when it was published, and whether a person must install it, with the
+version, its commit, when it was published (on `main`, when the commit became main's, not when
+it was written), and whether a person must install it, with the
 repository the updater reads, `TASKTO_UPDATE_REPO`, for the link to the notes) and when it
 looked. `taskto-update-check.timer` runs it every six hours, and every run refreshes it too. It
 never waits for a run, nor keeps one from starting: while a run holds the lock, it records what
