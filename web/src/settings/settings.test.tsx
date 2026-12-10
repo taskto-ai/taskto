@@ -25,6 +25,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
@@ -96,6 +98,8 @@ test('an invited person with an account signs in, then joins', async () => {
       { id: 7, name: 'Team', role: 'member' },
     ],
     can_create_workspace: false,
+    has_password: true,
+    password_login: true,
     is_operator: false,
   }
   const calls = fakeFetch({
@@ -1366,6 +1370,72 @@ for (const ending of ['the person leaves the tab', 'the session ends'] as const)
     expect(assign).not.toHaveBeenCalled()
   })
 }
+
+const twoFactorOff = { 'GET /api/me/two-factor': { body: { enabled: false, recovery_codes_left: 0 } } }
+
+test.each([
+  ['en', false, true, 'This account has no password.', 'does not work for an account without a password'],
+  ['en', false, false, 'Password sign-in is turned off on this server.', 'Continue with your sign-in provider'],
+  ['pt-BR', false, true, 'Esta conta não tem senha.', 'não funciona para uma conta sem senha'],
+  ['pt-BR', false, false, 'A entrada por senha está desativada neste servidor.', 'Continue com seu provedor de acesso'],
+] as const)(
+  'an account with no password sees no form and no two-factor start: %s, sign-in %s',
+  async (locale, hasPassword, passwordLogin, message, rest) => {
+    await act(() => setPreferences({ user: locale }))
+    fakeFetch(twoFactorOff)
+    render(
+      <SettingsPage
+        me={{ ...me, has_password: hasPassword, password_login: passwordLogin }}
+        workspace={member}
+        tab="password"
+      />,
+    )
+    const text = (await screen.findByText(new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).textContent ?? ''
+    expect(text).toContain(rest)
+    expect(text).not.toMatch(/may also be available|também pode estar disponível/)
+    expect(screen.queryByLabelText(/Current password|Senha atual/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Turn on two-factor|Ativar autenticação/ })).toBeNull()
+    await act(() => setPreferences({ user: null }))
+  },
+)
+
+test('with password sign-in off, a password can still be changed but two-factor cannot be started', async () => {
+  const calls = fakeFetch({ ...twoFactorOff, 'POST /api/me/password': { status: 204 } })
+  render(<SettingsPage me={{ ...me, has_password: true, password_login: false }} workspace={member} tab="password" />)
+  expect(await screen.findByText(/Password sign-in is turned off on this server, so this password/)).toBeTruthy()
+  expect(await screen.findByText(/Two-factor sign-in here protects password sign-in/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Turn on two-factor sign-in' })).toBeNull()
+  fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'fake-current-password' } })
+  fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'fake-new-password' } })
+  fireEvent.change(screen.getByLabelText('New password again'), { target: { value: 'fake-new-password' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Change the password' }))
+  await waitFor(() =>
+    expect(sent(calls, 'POST', '/api/me/password')).toEqual([
+      { current_password: 'fake-current-password', new_password: 'fake-new-password' },
+    ]),
+  )
+})
+
+test('with a password and password sign-in on, two-factor can be started', async () => {
+  fakeFetch(twoFactorOff)
+  render(<SettingsPage me={{ ...me, has_password: true, password_login: true }} workspace={member} tab="password" />)
+  expect(await screen.findByRole('button', { name: 'Turn on two-factor sign-in' })).toBeTruthy()
+  expect(screen.queryByText(/Two-factor sign-in here protects password sign-in/)).toBeNull()
+})
+
+test('the password-changed toast is text with an action, so its live region holds no link', async () => {
+  fakeFetch({ ...twoFactorOff, 'POST /api/me/password': { status: 204 } })
+  render(<SettingsPage me={me} workspace={member} tab="password" />)
+  fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'fake-current-password' } })
+  fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'fake-new-password' } })
+  fireEvent.change(screen.getByLabelText('New password again'), { target: { value: 'fake-new-password' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Change the password' }))
+  const message = await screen.findAllByText(/your other sessions are signed out/)
+  expect(message.length).toBeGreaterThan(0)
+  for (const node of message) expect(node.querySelector('a')).toBeNull()
+  fireEvent.click(await screen.findByRole('button', { name: 'Access tokens' }))
+  expect(window.location.pathname).toBe('/w/1/settings/tokens')
+})
 
 test('changing or turning off search by meaning asks before deleting stored data', async () => {
   const calls = fakeFetch({

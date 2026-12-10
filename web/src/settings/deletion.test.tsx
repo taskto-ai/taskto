@@ -15,6 +15,8 @@ const me = (operator: boolean): Me => ({
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: operator,
 })
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
