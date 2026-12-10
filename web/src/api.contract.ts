@@ -110,6 +110,7 @@ export type Contract = [
   Is<Check<Gen.RoutineRuns, Api.RoutineRuns, 'runs[].state'>>,
   Is<Check<Gen.UpdateReport, Api.UpdateStatus>>,
   Is<Check<Gen.UpdateRequested, Api.UpdateRequested>>,
+  Is<Check<Gen.ExportStarted, Api.ExportStarted>>,
   Is<Check<Gen.ServerSettings, Api.ServerSettings>>,
   Is<Check<Gen.LocalmodelInfo, Api.LocalmodelInfo>>,
   Is<Check<Gen.ServerSettingsImpact, Api.ServerSettingsImpact, 'over[].unit' | 'removals[].unit'>>,
