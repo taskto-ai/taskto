@@ -497,6 +497,31 @@ test('a dismissal that finishes after the same account signed in again shows no 
   act(() => endSession())
 })
 
+test('a skip that finishes after the same account signed in again loads nothing again', async () => {
+  let release: (() => void) | undefined
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/checklist': { body: list() },
+    'PUT /api/workspaces/1/checklist/skipped/invite': async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return { status: 204 }
+    },
+  })
+  beginSession(1)
+  rememberLogin(1, 'first', 1000)
+  render(<Shell me={admin} onLogout={() => {}} />)
+  const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
+  fireEvent.click(within(panel).getByRole('button', { name: 'Skip: Invite your team' }))
+  await waitFor(() => expect(release).toBeDefined())
+  const loads = () => calls.filter((c) => c.method === 'GET').length
+  const before = loads()
+  rememberLogin(1, 'second', 2000)
+  release?.()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(loads()).toBe(before)
+  act(() => endSession())
+})
+
 test.each(['ltr', 'rtl'])(
   'when widgets arrive and the steps fold away, the keyboard stays in the checklist (%s)',
   async (dir) => {

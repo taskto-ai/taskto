@@ -126,20 +126,21 @@ export function SetupChecklist({
   if (!data || !shown) return status
 
   const run = async (change: () => Promise<unknown>) => {
+    const same = sameLogin()
     let ok = false
     try {
       await change()
-      setError(null)
       ok = true
     } catch (e) {
-      setError(errorText(e))
+      if (same()) setError(errorText(e))
     }
+    if (!same()) return false
+    if (ok) setError(null)
     checklistChanged()
     return ok
   }
   const dismiss = async () => {
-    const same = sameLogin()
-    if (!(await run(() => api(`${checklistPath(workspace)}/dismissed`, { method: 'PUT' }))) || !same()) return
+    if (!(await run(() => api(`${checklistPath(workspace)}/dismissed`, { method: 'PUT' })))) return
     toast(t('checklist.dismissed'))
     onDismissed?.()
   }
@@ -255,11 +256,14 @@ export function ChecklistRestore({ workspace }: { workspace: number }) {
   const [error, setError] = useState<string | null>(null)
   if (!list.data?.dismissed || !hasOpenSteps(list.data)) return null
   const show = async () => {
+    const same = sameLogin()
     try {
       await api(`${checklistPath(workspace)}/dismissed`, { method: 'DELETE' })
+      if (!same()) return
       setError(null)
       focusWhenShown = true
     } catch (e) {
+      if (!same()) return
       setError(errorText(e))
     }
     checklistChanged()
