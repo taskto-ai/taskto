@@ -341,6 +341,19 @@ func TestEmailReplyRefusesAPrivateAddressUnderThePublicPolicy(t *testing.T) {
 	m.untouched()
 }
 
+func TestEmailRemoteCheckKeepsTheEgressRefusalCodeForSMTP(t *testing.T) {
+	m := newSMTPBox(t, true, "public")
+	m.e.svc.adjustSMTP = func(c *mail.SMTPConfig) { c.Host, c.Port, c.RootCAs = "localhost", m.smtp.Port(), m.smtp.RootCAs() }
+	m.e.svc.imapCheck = func(context.Context, string, string, string, string, string) imapCheckResult { return imapCheckOK }
+	rec := m.owner.do(http.MethodPost, wsPath(m.ws, fmt.Sprintf("integrations/%d/check", m.in.ID)), nil)
+	expect(t, rec, http.StatusOK)
+	got := decode[CheckResult](t, rec)
+	if got.OK || !got.Remote || got.Code != apierr.CodeEgressRefused {
+		t.Fatalf("result = %+v", got)
+	}
+	m.untouched()
+}
+
 func TestEmailReplyUsesTheEncryptedPortForTheSettingsPort(t *testing.T) {
 	m := newSMTPBox(t, true, "127.0.0.1")
 	var seen []mail.SMTPConfig

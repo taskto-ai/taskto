@@ -164,7 +164,7 @@ function VoiceForm({ workspace, initial }: { workspace: number; initial: SpeechS
                 )}
               </fieldset>
             )}
-            <Alert error={action.error} />
+            <Alert error={action.error} code={action.code} />
             <FormActions>
               <Button
                 type="submit"

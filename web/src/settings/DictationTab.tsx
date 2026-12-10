@@ -320,7 +320,7 @@ function DictationForm({
               )}
             </fieldset>
           )}
-          <Alert error={action.error} />
+          <Alert error={action.error} code={action.code} />
           <FormActions>
             <Button
               type="submit"

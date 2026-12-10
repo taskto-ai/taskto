@@ -13,6 +13,7 @@ import (
 	netmail "net/mail"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/inbound"
 	"taskto.ai/taskto/internal/mail"
 	"taskto.ai/taskto/internal/msgsend"
@@ -207,6 +208,8 @@ func (s *Service) smtpCheck(ctx context.Context, creds Credentials) imapCheckRes
 	switch {
 	case err == nil:
 		return imapCheckOK
+	case errors.Is(err, egress.ErrRefused):
+		return imapCheckEgressRefused
 	case errors.As(err, &se) && se.Stage == mail.StageAuth:
 		return imapCheckCredentialsRefused
 	}

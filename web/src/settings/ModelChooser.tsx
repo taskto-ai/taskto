@@ -13,6 +13,7 @@ const shownAtOnce = 200
 export type Listing = {
   list: ProviderModelList | null
   error: string | null
+  code?: string
   busy: boolean
 }
 
@@ -52,7 +53,7 @@ export function ModelChooser({
           {fetched && ` ${t('settings.providers.listed.fetched', { when: f.dateTime(fetched) })}`}
         </span>
       </div>
-      <Alert error={listing.error} />
+      <Alert error={listing.error} code={listing.code} />
       {models.length > 0 && (
         <>
           <Input

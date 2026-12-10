@@ -259,7 +259,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_amount_refused` | — | A failed `create_payment_link` entry: the amount is zero or less, not a number, or has more decimals than the currency. |
 | `integration_amount_above_max` | — | A failed `create_payment_link` entry: the amount is above the admin's ceiling (params: `max`, `currency`). |
 | `integration_currency_refused` | — | A failed `create_payment_link` entry: the currency isn't one the integration allows (params: `currency`). |
-| `integration_unreachable` | — | The IMAP server could not be reached or verified. A `send_message` entry on email ends with it when the outgoing mail server could not be reached or its TLS failed before the text was sent; nothing was sent. |
+| `integration_unreachable` | — | The IMAP server could not be reached or verified (an address the egress policy refuses is `egress_refused` instead, in the check's answer). A `send_message` entry on email ends with it when the outgoing mail server could not be reached or its TLS failed before the text was sent; nothing was sent. |
 | `integration_folder_missing` | — | The IMAP folder does not exist. |
 | `integration_credentials_refused` | — | A failed `create_payment_link` entry: the provider didn't accept the integration's key. A `send_message` entry ends with it when WhatsApp or Instagram did not accept the integration's access token (code 190) or, on email, when the outgoing mail server refused the mailbox's login and app password; nothing was sent. |
 | `integration_provider_refused` | — | A failed `create_payment_link` entry: the provider refused the request, for good. |
@@ -471,7 +471,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `endpoint_status` | 200 | In a test's answer: the endpoint answered `status` (502 when listing models). |
 | `endpoint_no_models` | 200 | In a test's answer: the endpoint's `GET /models` isn't a list of models (502 when listing models). |
 | `provider_models_rate_limited` | 429 | The caller listed an endpoint's models more than 20 times in a minute; try again in `seconds`. |
-| `egress_refused` | 400 | The server's egress policy doesn't allow the endpoint's `host` (also in a test's answer, and 502 for a dictation or a test email). |
+| `egress_refused` | 400 | The server's egress policy doesn't allow the endpoint's `host` (also in a test's answer, including a mailbox integration's remote check of its IMAP or outgoing mail server, and 502 for a dictation or a test email). The web app shows an operator a link to Server admin → Network and everyone else a line to ask the server operator. |
 | `mail_not_configured` | 409 | The server's operator hasn't set an SMTP server ([install.md](install.md#email)). |
 | `mail_connect_failed` | 502 | The SMTP server at `host` couldn't be reached. |
 | `mail_tls_failed` | 502 | The connection to the SMTP server couldn't be made secure: its certificate isn't trusted, or it doesn't offer STARTTLS. |
