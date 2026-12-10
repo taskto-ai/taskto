@@ -3,6 +3,7 @@ import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
 import { askPlace, beforeLeaving, navigate, parseRoute, setFocusedPlace } from '../router'
 import { sameSession } from '../session'
+import { BRAND, SECTION_LABEL } from '../shell/nav'
 import { Loading } from '../shell/SectionPage'
 import { toast } from '../ui/Toast'
 import { readState, writeState } from '../uiState'
@@ -25,7 +26,7 @@ import {
 import { useDeskMoves } from './moves'
 import { NarrowDesk } from './NarrowDesk'
 import { setBesideHandler, setTabHandler } from './open'
-import { DeskPages, Pane, type Titles } from './Pane'
+import { DeskPages, Pane, type Titles, tabTitle } from './Pane'
 import { Resizer } from './Resizer'
 import { useDesk } from './useDesk'
 import './desk.css'
@@ -122,6 +123,24 @@ function DeskView({
   const focused = focusedTab(layout)
   const focusedId = focused?.id ?? null
   const focusedPath = focused?.path ?? path
+  const section = parseRoute(focusedPath)?.section
+  const pageTitle =
+    section === 'conversations'
+      ? t(SECTION_LABEL.conversations)
+      : focused
+        ? tabTitle(t, titles, focused.id, focusedPath)
+        : section
+          ? t(SECTION_LABEL[section])
+          : ''
+  useEffect(() => {
+    const before = document.title
+    return () => {
+      document.title = before
+    }
+  }, [])
+  useEffect(() => {
+    if (ready) document.title = [pageTitle, workspace.name, BRAND].filter(Boolean).join(' · ')
+  }, [ready, pageTitle, workspace.name])
   const current = useRef<Layout>(layout)
   current.current = layout
   const seen = useRef<{ url: string | null; focus: string | null; ready: boolean }>({

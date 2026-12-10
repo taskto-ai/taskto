@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import surface from '../../../internal/apps/testdata/expenses.surface.json'
+import { PlaceContext } from '../router'
 import { fakeFetch } from '../test/fakes'
 import { LaunchedApp } from './LaunchedApp'
 import { forgetOperations } from './operations'
@@ -68,6 +69,24 @@ test("the app's name heads the page, with the way back, to its records and to ed
   expect(within(header).getByRole('link', { name: 'All apps' }).getAttribute('href')).toBe('/w/1/apps')
   expect(within(header).getByRole('link', { name: 'Edit Expenses with AI' })).toBeTruthy()
   expect(within(header).getByRole('button', { name: 'Records and changes' })).toBeTruthy()
+})
+
+test("the app's loaded name is what its place reports as the title, with the generic name before", async () => {
+  serve()
+  const titles: (string | null)[] = []
+  const place = {
+    id: 'p',
+    path: '/w/1/apps/2:1',
+    navigate: () => {},
+    setTitle: (title: string | null) => titles.push(title),
+  }
+  render(
+    <PlaceContext.Provider value={place}>
+      <LaunchedApp workspace={1} space={2} app={1} writable />
+    </PlaceContext.Provider>,
+  )
+  await screen.findByRole('heading', { level: 1, name: 'Expenses' })
+  expect(titles.filter((title) => title !== null).at(-1)).toBe('Expenses')
 })
 
 test("the app's emoji stands before its name in the header, and does not become part of the name", async () => {
