@@ -149,7 +149,7 @@ func TestWorkspaceRenameConcurrent(t *testing.T) {
 	}
 	close(start)
 	a, b := <-results, <-results
-	if !((a == http.StatusOK && b == http.StatusConflict) || (b == http.StatusOK && a == http.StatusConflict)) {
+	if (a != http.StatusOK || b != http.StatusConflict) && (b != http.StatusOK || a != http.StatusConflict) {
 		t.Fatalf("simultaneous renames: %d, %d", a, b)
 	}
 }

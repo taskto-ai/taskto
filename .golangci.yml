@@ -90,7 +90,7 @@ linters:
       - path: '^internal/apierr/codes\.go$'
         linters: [gosec]
         text: 'G101'
-        source: 'CodeAppTokenRateLimited  Code = "app_token_rate_limited"|CodeBaseURLCredentials         Code = "base_url_credentials"|CodeTokenExpiryInvalid  Code = "token_expiry_invalid"|CodeTwoFactorNoPassword     Code = "two_factor_no_password"|CodeWrongCredentials    Code = "wrong_credentials"'
+        source: 'CodeAppTokenRateLimited +Code = "app_token_rate_limited"|CodeBaseURLCredentials +Code = "base_url_credentials"|CodeTokenExpiryInvalid +Code = "token_expiry_invalid"|CodeTwoFactorNoPassword +Code = "two_factor_no_password"|CodeWrongCredentials +Code = "wrong_credentials"'
       - path: '^internal/auth/sso_test\.go$'
         linters: [gosec]
         text: 'G101'
