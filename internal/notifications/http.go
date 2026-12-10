@@ -117,6 +117,7 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 		page = page[:limit]
 	}
 	rd := s.readerFor(userID)
+	rd.effectDetails = true
 	for _, n := range page {
 		it, err := rd.item(r.Context(), n)
 		if err != nil {
@@ -207,7 +208,9 @@ func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	it, err := s.readerFor(u.ID).item(r.Context(), n)
+	rd := s.readerFor(u.ID)
+	rd.effectDetails = true
+	it, err := rd.item(r.Context(), n)
 	if err != nil {
 		s.serverError(w, r, err)
 		return

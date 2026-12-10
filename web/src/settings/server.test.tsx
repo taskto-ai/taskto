@@ -16,6 +16,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: true,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
@@ -54,7 +56,7 @@ test('only an operator who is an admin sees the server area, in the navigation a
   const seen = (workspace: Workspace, who: Me) => {
     const { unmount } = render(<SettingsPage me={who} workspace={workspace} area="server" />)
     const link = screen.queryByRole('link', { name: 'Email and address' })
-    const option = screen.queryByRole('option', { name: 'Email and address' })
+    const option = screen.queryByRole('option', { name: /· Email and address$/ })
     unmount()
     return [link !== null, option !== null]
   }
@@ -248,7 +250,7 @@ test('sizes, days and switches are formatted, with the written size kept beside 
   expect(shownValue('audit_retention')).toBe('365 days')
   expect(shownValue('account_deletion_days')).toBe('1 day')
   expect(shownValue('app_deleted_retention')).toBe('Kept for ever')
-  expect(shownValue('disable_password_login')).toBe('On')
+  expect(shownValue('disable_password_login')).toBe('Off')
   expect(shownValue('paired_computers')).toBe('Off')
 })
 

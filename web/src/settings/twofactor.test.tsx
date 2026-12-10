@@ -21,6 +21,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
@@ -238,9 +240,9 @@ test("an admin clears a member's two-factor sign-in, once asked, only where the 
   await screen.findByText('alice@example.com')
   expect(screen.queryByRole('button', { name: 'More actions for Owner' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Bob' }))
-  expect(screen.queryByRole('menuitem', { name: 'Clear two-factor' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Turn off two-factor sign-in' })).toBeNull()
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
-  chooseFromMenu('More actions for Alice', 'Clear two-factor')
+  chooseFromMenu('More actions for Alice', 'Turn off two-factor sign-in')
   expect(sent(calls, 'DELETE', '/api/workspaces/1/members/2/two-factor')).toEqual([])
   await answer('Yes, clear it')
   await waitFor(() => expect(sent(calls, 'DELETE', '/api/workspaces/1/members/2/two-factor')).toHaveLength(1))
@@ -257,7 +259,7 @@ test('a refused clear says why', async () => {
   })
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByText('alice@example.com')
-  chooseFromMenu('More actions for Alice', 'Clear two-factor')
+  chooseFromMenu('More actions for Alice', 'Turn off two-factor sign-in')
   await answer('Yes, clear it')
   expect((await screen.findByRole('alert')).textContent).toContain("you don't administer")
 })

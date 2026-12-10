@@ -993,9 +993,18 @@ test('the account menu shows who is signed in and leads to the install guidance'
   render(<App />)
   const account = await screen.findByRole('button', { name: /^Account: Owner/ })
   expect(account.textContent).toContain('owner@example.com')
-  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Install the app' }))
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'How to install the app' }))
   await screen.findByRole('heading', { name: 'Install the app' })
-  expect(window.location.pathname).toBe('/w/1/settings/about')
+  expect(window.location.pathname).toBe('/w/1/settings/install')
+})
+
+test('the account menu opens your profile', async () => {
+  window.history.replaceState(null, '', '/w/1/conversations')
+  fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
+  render(<App />)
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Your account' }))
+  await screen.findByRole('heading', { name: 'Profile' })
+  expect(window.location.pathname).toBe('/w/1/settings/profile')
 })
 
 test('the focus leaving the account menu by Tab closes it', async () => {
@@ -1017,7 +1026,7 @@ test('Escape closes the account menu and gives focus back to its button; a press
   await screen.findByText('No conversations yet.')
   const account = screen.getByRole('button', { name: /^Account: Owner/ })
   const menu = await openAccount()
-  expect(document.activeElement).toBe(within(menu).getAllByRole('menuitemradio')[0])
+  expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Your account' }))
   fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
   expect(screen.queryByRole('menu')).toBeNull()
   expect(document.activeElement).toBe(account)
@@ -1166,6 +1175,8 @@ test('a save that ends after Cancel and a new opening leaves the new opening alo
         user: me.user,
         workspaces: [...me.workspaces, { id: 9, name: 'Late', role: 'admin' }],
         can_create_workspace: true,
+        has_password: true,
+        password_login: true,
       },
     }),
   )
@@ -1265,6 +1276,8 @@ const created = (id: number, name: string) => ({
     user: me.user,
     workspaces: [...me.workspaces, { id, name, role: 'admin' }],
     can_create_workspace: true,
+    has_password: true,
+    password_login: true,
   },
 })
 
@@ -1473,7 +1486,7 @@ test('a workspace made while the shell is gone reads and publishes nothing, and 
 const second = { ...me, user: { id: 2, email: 'second@example.com', name: 'Second' } }
 
 function twoPeople(extra: Record<string, Parameters<typeof fakeFetch>[0][string]> = {}) {
-  let who: unknown = { ...me, can_create_workspace: true, session: 'login-1' }
+  let who: unknown = { ...me, can_create_workspace: true, has_password: true, password_login: true, session: 'login-1' }
   const calls = fakeFetch({
     'GET /api/setup': { body: { needed: false } },
     'GET /api/me': () => (who ? { body: who } : { status: 401, body: { error: 'not logged in' } }),

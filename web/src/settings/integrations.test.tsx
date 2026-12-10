@@ -13,6 +13,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
@@ -991,6 +993,53 @@ describe('a mailbox says whether apps can reply through it', () => {
     expect(within(row).queryByText(/Receives only|Can send replies/)).toBeNull()
   })
 })
+
+test('payment notification instructions follow the selected provider and address availability', async () => {
+  fakeFetch(routes([], registry({ webhooks_available: true })))
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
+  const form = screen.getByRole('form', { name: 'New integration' })
+  expect(within(form).getByText(/Save this account first/)).toBeTruthy()
+  fireEvent.change(within(form).getByLabelText('Provider'), { target: { value: 'square' } })
+  expect(within(form).getByText(/Save this account first/)).toBeTruthy()
+  cleanup()
+  fakeFetch(routes())
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  const row = await findRow('Shop')
+  expect(
+    within(row).getByText(/Ask the server operator to set one before setting up payment notifications/),
+  ).toBeTruthy()
+})
+
+test.each(['stripe', 'square'])(
+  '%s notification instructions use the integration address and supported events',
+  async (provider) => {
+    const url = 'https://tasks.example.com/hooks/0123456789abcdef0123456789abcdef'
+    fakeFetch(routes([{ ...shop, provider, webhook_url: url }], registry({ webhooks_available: true })))
+    render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+    const row = await findRow('Shop')
+    const details = row.querySelector('details') as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    fireEvent.click(within(details).getByText('Set up payment notifications'))
+    expect(details.open).toBe(true)
+    const field = within(details).getByLabelText('Notification URL') as HTMLInputElement
+    expect(field.value).toBe(url)
+    expect(field.readOnly).toBe(true)
+    expect(within(details).getByText(/must be able to reach this HTTPS address/)).toBeTruthy()
+    expect(within(details).getByText(/forward POST \/hooks\/\*/)).toBeTruthy()
+    if (provider === 'stripe')
+      expect(within(details).getByText(/Choose the Snapshot payload style, not Thin/)).toBeTruthy()
+    else expect(within(details).queryByText(/Snapshot/)).toBeNull()
+    expect(
+      within(details).getByText(
+        provider === 'stripe' ? /checkout.session.async_payment_failed/ : /payment.created and payment.updated/,
+      ),
+    ).toBeTruthy()
+    expect(
+      within(details).getByText(provider === 'stripe' ? /reveal its signing secret/ : /copy its signature key/),
+    ).toBeTruthy()
+  },
+)
 
 test('payment notices distinguish polling and incoming notifications, with an operator link', async () => {
   const square = { ...shop, id: 8, provider: 'square', display_name: 'Counter' }

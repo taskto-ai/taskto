@@ -15,6 +15,8 @@ const me = (operator: boolean): Me => ({
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: operator,
 })
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
@@ -236,15 +238,15 @@ test('an admin has no action that deletes a member’s account: only the person 
   await screen.findByText('alice@example.com')
 
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Alice' }))
-  expect(screen.getByRole('menuitem', { name: 'Remove' })).toBeTruthy()
+  expect(screen.getByRole('menuitem', { name: 'Remove from workspace' })).toBeTruthy()
   expect(screen.queryByRole('menuitem', { name: /Delete account/ })).toBeNull()
-  fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Remove' }), { key: 'Escape' })
+  fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Remove from workspace' }), { key: 'Escape' })
   const row = screen.getByText('bob@example.com').closest('tr') as HTMLElement
   await within(row).findByText(/Deleting on/)
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Bob' }))
   expect(screen.queryByRole('menuitem', { name: /Delete account/ })).toBeNull()
   expect(screen.queryByRole('menuitem', { name: 'Enable' })).toBeNull()
-  expect(screen.queryByRole('menuitem', { name: 'Disable' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Disable account' })).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Accounts waiting to be deleted' })).toBeNull()
   expect(sent(calls, 'GET', '/api/workspaces/1/account-deletions')).toHaveLength(0)
   expect(calls.filter((c) => c.path.endsWith('/deletion'))).toHaveLength(0)

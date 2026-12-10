@@ -974,6 +974,8 @@ const settingsMe: Me = {
   workspaces: [{ id: 1, name: 'Home', role: 'member' }],
   can_create_workspace: false,
   is_operator: false,
+  has_password: true,
+  password_login: true,
 }
 
 test('a member is told to ask an admin when no cloud files are available', async () => {
