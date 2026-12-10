@@ -2,7 +2,8 @@ import { api, type Conversation, type Me, type Workspace, ws } from '../api'
 import { builderPath, templatesPath } from '../apps/route'
 import type { Key, Params } from '../i18n'
 import { navigateWholeApp, routePath, type Section } from '../router'
-import { type Area, areasFor, type Tab, tabsOf } from '../settings/areas'
+import { type Area, areasFor, tabsOf } from '../settings/areas'
+import { TAB_WORDS } from '../settings/tabSearch'
 import { SECTION_LABEL } from '../shell/nav'
 import type { Theme } from '../theme'
 import { fold } from './fold'
@@ -39,21 +40,6 @@ const settings =
 const theme = (next: Theme) => (ctx: ActionContext) => {
   ctx.setTheme(next)
   ctx.close()
-}
-
-const ALIASES: Partial<Record<Tab, Key>> = {
-  sessions: 'palette.keywords.settingsSessions',
-  tokens: 'palette.keywords.settingsTokens',
-  members: 'palette.keywords.settingsMembers',
-  spaces: 'palette.keywords.settingsSpaces',
-  providers: 'palette.keywords.providers',
-  'cli-accounts': 'palette.keywords.cliAccounts',
-  connections: 'palette.keywords.connections',
-  password: 'palette.keywords.password',
-  profile: 'palette.keywords.profile',
-  notifications: 'palette.keywords.notifications',
-  data: 'palette.keywords.data',
-  email: 'palette.keywords.email',
 }
 
 const STATIC: PaletteAction[] = [
@@ -121,7 +107,7 @@ export function paletteActions(me: Me, workspace: Workspace, section: Section): 
     tabsOf(area, me).map((tab) => ({
       id: `settings:${area}:${tab.tab}`,
       label: tab.label,
-      keywords: ALIASES[tab.tab] ?? 'palette.keywords.settings',
+      keywords: TAB_WORDS[tab.tab] ?? 'palette.keywords.settings',
       area,
       run: settings(tab.tab, area),
     })),

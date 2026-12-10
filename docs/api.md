@@ -96,6 +96,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `update_channel_off` | 409 | The updater's channel is off (`TASKTO_UPDATE_CHANNEL=off`): nothing runs by itself, and "Update now" is refused. |
 | `update_request_pending` | 409 | An update was requested and the host hasn't taken the request yet. |
 | `update_running` | 409 | The updater is changing the install now. |
+| `update_status_stale` | 409 | "Update now" can't be taken: the updater hasn't reported for days, so nothing says the host would take the request. |
 | `gallery_off` | 409 | The server has no app gallery configured (`app_gallery_url`), so there is nothing to refresh. |
 | `gallery_refresh_running` | 409 | A refresh of the gallery is already running, the scheduled one or an operator's. |
 | `gallery_listing_changing` | 503 | The gallery's catalog was replaced during each of four reads of the listing, so no consistent list could be answered; `Retry-After: 1`. Try again. |
@@ -7126,8 +7127,9 @@ then `taskto-update --to VERSION`). A file that can't be read is a `500`.
 
 `request` says whether "Update now" can be pressed (below): `available`, and when it can't,
 `reason`, one of `not_configured` (the server has no request directory), `unsupported` (the
-host's updater predates the button, its request directory or path unit isn't in place, it has
-written no status yet or the status is stale), `off` (the channel is off), `pending` (a request
+host's updater predates the button, its request directory or path unit isn't in place, or it has
+written no status yet), `stale` (the status is older than three days: the updater is quiet, not
+missing), `off` (the channel is off), `pending` (a request
 waits, since `pending_since`) or `running` (a run is changing the install). `status.running`
 is set while a run is in progress (`since`, `to` once chosen, `requested`: it was asked for in the
 app); a note older than three hours is not believed. `status.requests` is the updater's side of
@@ -7163,7 +7165,7 @@ gate asks, then `taskto-update --to` on the host.
 {"requested_at": "2026-03-10T03:10:00Z"}
 ```
 
-`202` with `requested_at`. `409`: `update_request_unsupported`, `update_channel_off`,
+`202` with `requested_at`. `409`: `update_request_unsupported`, `update_status_stale`, `update_channel_off`,
 `update_request_pending` (one request waits at a time; one nobody took for three hours doesn't
 count) or `update_running`; `403` `operator_only` and the usual `404`, `401` and `403` for a
 non-member, no login and an access token. The request is an event on the

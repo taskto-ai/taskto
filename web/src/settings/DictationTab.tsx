@@ -14,6 +14,7 @@ import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
 import { toast } from '../ui/Toast'
 import type { Scope } from './areas'
+import { DICTATION_HELP, GLOSSARY_FILE } from './pageHelp'
 import { Alert, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
 const LOCAL_MODELS: Record<string, Key> = {
@@ -42,7 +43,7 @@ export function DictationTab({ workspace, scope }: { workspace: number; scope: S
   return (
     <SettingsTab
       title={t('settings.tabs.dictation')}
-      help={t.rich('settings.dictation.intro', { file: <code>{'glossary.md'}</code> })}
+      help={t.rich(DICTATION_HELP, { file: <code>{GLOSSARY_FILE}</code> })}
     >
       <Alert error={status.error} />
       {!status.data && !status.error && <Loading />}

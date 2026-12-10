@@ -109,6 +109,10 @@ const RESULTS = [
   'unknown',
 ] as const
 const CHANNELS = ['release', 'main', 'off'] as const
+const isCommit = (v: string) => /^[0-9a-f]{40}$/.test(v)
+const versionLabel = (v: string) => (isCommit(v) ? v.slice(0, 8) : v)
+const sameRun = (a: UpdateRun | null | undefined, b: UpdateRun | null | undefined) =>
+  !!a && !!b && a.result === b.result && a.at === b.at && a.finished === b.finished
 const REASONS = [
   'other',
   'off',
@@ -280,20 +284,15 @@ function UpdatesPanel({ workspace, version }: { workspace: number; version?: str
           <Facts
             items={[
               { key: 'running', term: t('settings.about.updates.running'), value: <code>{u.running_version}</code> },
-              ...(st?.recorded_version
+              ...(st?.recorded_version && mismatch
                 ? [
                     {
                       key: 'recorded',
                       term: t('settings.about.updates.recorded'),
                       value: (
                         <>
-                          <code>{st.recorded_version}</code>
-                          {mismatch && (
-                            <>
-                              {' '}
-                              <Badge tone="warning">{t('settings.about.updates.mismatchBadge')}</Badge>
-                            </>
-                          )}
+                          <code>{st.recorded_version}</code>{' '}
+                          <Badge tone="warning">{t('settings.about.updates.mismatchBadge')}</Badge>
                         </>
                       ),
                     },
@@ -304,13 +303,18 @@ function UpdatesPanel({ workspace, version }: { workspace: number; version?: str
                     {
                       key: 'channel',
                       term: t('settings.about.updates.channel'),
-                      value: t(st.hold ? 'settings.about.updates.channelHold' : 'settings.about.updates.channelName', {
-                        channel: isChannel(st.channel)
-                          ? t(`settings.about.updates.channelValue.${st.channel}`)
-                          : st.channel || '?',
-                      }),
+                      value: (
+                        <>
+                          {t(st.hold ? 'settings.about.updates.channelHold' : 'settings.about.updates.channelName', {
+                            channel: isChannel(st.channel)
+                              ? t(`settings.about.updates.channelValue.${st.channel}`)
+                              : st.channel || '?',
+                          })}
+                          <br />
+                          <span className="settings-muted">{t('settings.about.updates.channelWhere')}</span>
+                        </>
+                      ),
                     },
-                    { key: 'lastRun', term: t('settings.about.updates.lastRun'), value: run(st.last_run) },
                     ...(st.looked
                       ? [
                           {
@@ -321,7 +325,10 @@ function UpdatesPanel({ workspace, version }: { workspace: number; version?: str
                         ]
                       : []),
                     { key: 'lastChange', term: t('settings.about.updates.lastChange'), value: run(st.last_change) },
-                    ...(st.checked
+                    ...(st.last_run && !sameRun(st.last_run, st.last_change)
+                      ? [{ key: 'lastRun', term: t('settings.about.updates.lastRun'), value: run(st.last_run) }]
+                      : []),
+                    ...(st.checked && u.stale
                       ? [
                           {
                             key: 'checked',
@@ -343,13 +350,16 @@ function UpdatesPanel({ workspace, version }: { workspace: number; version?: str
 function AvailableUpdate({ available: a, notesUrl }: { available: UpdateAvailable; notesUrl?: string }) {
   const t = useT()
   const f = useFormat()
-  const commit = /^[0-9a-f]{40}$/.test(a.version)
-  const version = <code title={a.version}>{commit ? a.version.slice(0, 12) : a.version}</code>
+  const commit = isCommit(a.version)
+  const version = <code title={a.version}>{versionLabel(a.version)}</code>
   return (
     <Notice tone={a.manual_upgrade ? 'warning' : 'info'}>
       <p className="settings-text">
         {a.published
-          ? t.rich('settings.about.updates.available.line', { version, date: f.date(a.published) })
+          ? t.rich(commit ? 'settings.about.updates.available.lineMerged' : 'settings.about.updates.available.line', {
+              version,
+              date: f.date(a.published),
+            })
           : t.rich('settings.about.updates.available.lineUndated', { version })}
         {a.manual_upgrade && (
           <>
@@ -417,6 +427,19 @@ function UpdateNow({
   const waiting = since !== null && !answered
   const gaveUp = !answered && !running && askedAt !== null && now - askedAt > GIVE_UP_MS
   const busy = running || ((pending || waiting) && !gaveUp)
+  const needs = st?.needs_person ?? null
+  const cannot =
+    reason === 'not_configured' || reason === 'unsupported' || reason === 'off'
+      ? reason
+      : report.stale
+        ? 'stale'
+        : needs?.kind === 'blocked'
+          ? 'blocked'
+          : st?.available?.manual_upgrade
+            ? 'manualUpgrade'
+            : st?.hold
+              ? 'hold'
+              : null
   useEffect(() => {
     if (!busy || loading || settled === 0) return
     const timer = setTimeout(() => {
@@ -428,7 +451,16 @@ function UpdateNow({
   const press = async () => {
     const yes = await confirm({
       title: t('settings.about.updates.now.title'),
-      body: t('settings.about.updates.now.question'),
+      body: (
+        <>
+          <p>{t('settings.about.updates.now.installs')}</p>
+          <p>{t('settings.about.updates.now.backup')}</p>
+          <p>{t('settings.about.updates.now.restart')}</p>
+          {st?.available && (
+            <p>{t('settings.about.updates.now.lastCheck', { version: versionLabel(st.available.version) })}</p>
+          )}
+        </>
+      ),
       confirmLabel: t('settings.about.updates.now.confirm'),
     })
     if (!yes) return false
@@ -474,18 +506,18 @@ function UpdateNow({
           )}
         </Notice>
       )}
-      {!busy && req.available && (
+      {!busy && req.available && !cannot && (
         <FormActions>
           <Button disabled={action.busy} onClick={press}>
             {t('settings.about.updates.now.button')}
           </Button>
         </FormActions>
       )}
-      {!busy && !req.available && (reason === 'not_configured' || reason === 'unsupported' || reason === 'off') && (
+      {!busy && cannot && (
         <p className="settings-muted">
-          {reason === 'off'
-            ? t('settings.about.updates.now.unavailable.off')
-            : t.rich(`settings.about.updates.now.unavailable.${reason}`, { link: installGuide(version, 'update-now') })}
+          {cannot === 'not_configured' || cannot === 'unsupported'
+            ? t.rich(`settings.about.updates.now.unavailable.${cannot}`, { link: installGuide(version, 'update-now') })
+            : t(`settings.about.updates.now.unavailable.${cannot}`)}
         </p>
       )}
       <Alert error={action.error} />
@@ -604,8 +636,11 @@ function BackupsPanel({ workspace, version }: { workspace: number; version?: str
                       value: (
                         <>
                           {f.dateTime(b.last_error_at)}
-                          <br />
-                          <code>{b.last_error}</code>
+                          <details>
+                            <summary>{t('settings.about.backups.errorDetails')}</summary>
+                            <p className="settings-muted">{t('settings.about.backups.errorIntro')}</p>
+                            <code>{b.last_error}</code>
+                          </details>
                         </>
                       ),
                     },
@@ -646,6 +681,11 @@ function BackupsPanel({ workspace, version }: { workspace: number; version?: str
             ]}
           />
         </Panel>
+      )}
+      {b && b.health !== 'none' && (
+        <p className="settings-muted">
+          {t.rich('settings.about.backups.restoring', { link: installGuide(version, 'restore') })}
+        </p>
       )}
     </Section>
   )

@@ -1371,6 +1371,7 @@
     "update_channel_off": "As atualizações automáticas estão desligadas neste servidor (o canal está desligado), então não há nada para atualizar.",
     "update_request_pending": "Já há uma atualização pedida. O host do servidor a pega em instantes.",
     "update_running": "Uma atualização está em andamento. Esta página a acompanha.",
+    "update_status_stale": "O atualizador não informa nada há dias, então Atualizar agora está desligado. Confira o timer no host.",
     "gallery_off": "Este servidor não tem uma galeria de apps configurada.",
     "gallery_refresh_running": "A galeria já está sendo atualizada. Tente de novo em instantes.",
     "gallery_listing_changing": "A galeria estava sendo substituída enquanto era lida. Tente de novo em instantes.",
@@ -2411,8 +2412,8 @@
           "none": "Nenhum backup agendado foi informado. Backups noturnos podem manter uma cópia dos dados do servidor em outra máquina caso o disco deste servidor falhe. Veja como configurá-los no <link>guia de instalação</link>.",
           "pending": "O agendamento está rodando, e nenhum backup terminou ainda.",
           "ok": "Os backups estão em dia.",
-          "failing": "O último backup falhou. O agendamento tenta de novo no horário abaixo.",
-          "late": "Uma noite ficou sem backup: nenhum backup deu certo desde que um era esperado. Veja o erro abaixo, e o host de backup."
+          "failing": "O último backup falhou. O agendamento tenta de novo no horário abaixo. A mensagem da própria ferramenta de backup está na última falha.",
+          "late": "Uma noite ficou sem backup: nenhum backup deu certo desde que um era esperado. Veja a última falha abaixo e o host de backup."
         },
         "running": "Um backup está rodando desde {time}.",
         "awaiting": "A última tentativa começou em {time}. Ainda não foi informado um resultado.",
@@ -2422,8 +2423,11 @@
         "refresh": "Verificar o estado do backup novamente",
         "lastSuccess": "Último backup bem-sucedido",
         "never": "Nunca",
-        "snapshot": "Snapshot",
-        "lastError": "Último erro",
+        "snapshot": "Id do backup mais recente (para restaurar)",
+        "lastError": "Última falha",
+        "errorDetails": "Mostrar detalhes",
+        "errorIntro": "O que a ferramenta de backup disse:",
+        "restoring": "Os backups vão para o host de backup que você configurou; o nome dele não aparece nesta página. Para restaurar um, siga o <link>guia de restauração</link>.",
         "nextAttempt": "Próximo backup",
         "schedule": "Agendamento",
         "scheduleAt": "Toda noite às {at} UTC.",
@@ -2445,7 +2449,10 @@
         "intro": "O host atualiza o servidor sozinho. <link>Leia sobre atualizações automáticas</link>. Este é o último relato do atualizador. O servidor não executa nem altera o atualizador: Atualizar agora apenas faz um pedido sem indicar versão.",
         "now": {
           "button": "Atualizar agora",
-          "question": "O host instala a versão mais nova do seu canal, com as mesmas verificações da execução da noite, depois de um backup. O servidor reinicia, então esta página reconecta em alguns minutos. Atualizar agora?",
+          "installs": "O host instala a versão mais nova que o atualizador encontrar quando rodar, com as mesmas verificações da execução da noite. Se não houver nada mais novo, nada muda e o servidor não reinicia.",
+          "backup": "Antes, é feito um backup, que fica guardado no host.",
+          "restart": "Depois o servidor reinicia. Todo mundo fica desconectado por alguns minutos, e o que estiver em andamento (respostas do agente, envios de arquivos) é interrompido. Esta página reconecta sozinha.",
+          "lastCheck": "A última verificação encontrou {version}; o host procura de novo quando rodar.",
           "confirm": "Sim, atualizar agora",
           "requested": "Atualização pedida. Aguardando o host iniciá-la…",
           "updating": "Atualizando. O servidor reinicia durante isto; a página reconecta sozinha e mostra o resultado.",
@@ -2458,6 +2465,10 @@
           "unavailable": {
             "not_configured": "Este servidor não está configurado para receber pedidos de atualização. <link>Configure Atualizar agora</link>.",
             "unsupported": "O atualizador do host ainda não aceita pedidos de atualização. <link>Configure Atualizar agora</link>.",
+            "stale": "Atualizar agora fica desligado enquanto o atualizador não estiver enviando relatórios.",
+            "hold": "Atualizar agora fica desligado enquanto as atualizações estiverem em espera. Remova antes a pausa no host.",
+            "blocked": "Atualizar agora fica desligado até a instalação ser corrigida no host. O que fazer está acima.",
+            "manualUpgrade": "Atualizar agora não instala uma versão que precisa de passos manuais. Siga as notas da versão acima e depois instale-a pelo host.",
             "off": "Atualizar agora fica desligado enquanto as atualizações automáticas estiverem desligadas (o canal está desligado)."
           },
           "title": "Atualizar o servidor agora?"
@@ -2469,7 +2480,7 @@
           "reported": "O atualizador enviou um relatório; ainda não há uma verificação de atualização bem-sucedida registrada.",
           "hold": "As atualizações estão pausadas enquanto o arquivo de pausa existir no host (normalmente /etc/taskto/update.hold; o caminho pode ser configurado).",
           "off": "As atualizações automáticas estão desligadas neste servidor (o canal é off).",
-          "stale": "O atualizador não informa nada há dias. Confira o timer:",
+          "stale": "O atualizador não informa nada há dias, então o que aparece aqui pode estar desatualizado. Confira o timer:",
           "blocked": "Uma atualização precisa de uma pessoa. Nada é atualizado até isso ser resolvido.",
           "manualUpgrade": "Uma nova versão precisa de passos manuais, então não é instalada automaticamente.",
           "failed": "A última atualização falhou e o servidor pode estar desatualizado. O resultado está abaixo. <link>Veja o que cada resultado significa</link>."
@@ -2482,15 +2493,16 @@
         "running": "Versão em execução",
         "recorded": "Versão registrada",
         "mismatch": "Esta não é a versão que a instalação registra. Alguém mudou a instalação fora do atualizador: ela não será atualizada até isso ser resolvido.",
-        "channel": "Canal",
+        "channel": "Atualizações",
+        "channelWhere": "Definido no host com TASKTO_UPDATE_CHANNEL.",
         "channelValue": {
-          "release": "Versões",
-          "main": "Main (todo merge que passou na CI)",
+          "release": "Só versões numeradas",
+          "main": "Main mais recente (todo merge que passou na CI)",
           "off": "Desligado"
         },
-        "checked": "Último relato",
+        "checked": "Último relato do atualizador",
         "lastRun": "Última execução",
-        "lastChange": "Última mudança",
+        "lastChange": "Última atualização",
         "noRun": "Nenhuma ainda",
         "runLine": "{result}, {time}",
         "versions": "{from} → {to}",
@@ -2555,12 +2567,13 @@
         "available": {
           "line": "Atualização disponível: {version} (publicada em {date})",
           "lineUndated": "Atualização disponível: {version}",
+          "lineMerged": "Atualização disponível: {version} (incluída em {date})",
           "notes": "Notas da versão",
           "compare": "O que mudou",
           "needsPerson": "Precisa de uma pessoa",
           "manual": "Ela precisa de passos manuais, então nem a execução noturna nem Atualizar agora a instalam. Siga as notas da versão e instale esta versão:",
           "upToDate": "Nenhuma atualização encontrada na última verificação, em {time}.",
-          "looked": "Última busca por atualizações"
+          "looked": "Última verificação de atualizações"
         }
       },
       "keeps": {
@@ -4090,6 +4103,17 @@
     },
     "chooseArea": "Página de {area}",
     "pickerOption": "{area} · {group} · {page}",
+    "filter": {
+      "label": "Procurar uma página de configurações",
+      "placeholder": "Procurar uma configuração",
+      "count_one": "{count} página encontrada",
+      "count_other": "{count} páginas encontradas",
+      "count_many": "{count} de páginas encontradas",
+      "none": "Nenhuma página de configurações combina com “{query}”. Tente uma palavra mais curta ou diferente.",
+      "more_one": "Mais {count} configuração combina. Digite mais do nome para achá-la.",
+      "more_other": "Mais {count} configurações combinam. Digite mais de um nome para achar a que procura.",
+      "more_many": "Mais {count} de configurações combinam. Digite mais de um nome para achar a que procura."
+    },
     "unavailable": {
       "admin": "Você tentou abrir {page}. Apenas administradores do espaço de trabalho podem acessar esta página. Peça ajuda a um administrador.",
       "operator": "Você tentou abrir {page}. Apenas operadores do servidor podem acessar esta página. Peça ajuda a um operador.",

@@ -226,7 +226,7 @@ func TestUpdateRequestRefusals(t *testing.T) {
 		"the host can't take one":  {`{"version":1,"checked":"` + now + `","channel":"release","requests":{"supported":false,"last":null}}`, "update_request_unsupported"},
 		"the channel is off":       {requestStatus("off", ""), "update_channel_off"},
 		"a run is in progress":     {requestStatus("release", `,"running":{"since":"`+now+`","requested":true}`), "update_running"},
-		"a status that went stale": {strings.Replace(requestStatus("release", ""), now, "2020-01-01T00:00:00Z", 1), "update_request_unsupported"},
+		"a status that went stale": {strings.Replace(requestStatus("release", ""), now, "2020-01-01T00:00:00Z", 1), "update_status_stale"},
 	} {
 		os.Remove(updatestatus.Path(statusDir))
 		if tc.status != "" {

@@ -780,6 +780,15 @@ export const SCREENS = [
     ready: (s) => [heading(s, SETTINGS_HEADINGS[`settings/${tab}`])],
   })),
   {
+    name: 'settings-filter-email',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('settings', 'profile'))
+      await s.page.getByRole('searchbox', { name: 'Find a settings page' }).fill('email')
+    },
+    ready: (s) => [text(s, 'pages match'), s.page.getByRole('link', { name: /Notification settings/ })],
+  },
+  {
     name: 'settings-computers-empty',
     phase: 'seeded',
     show: (s) => showComputers(s),

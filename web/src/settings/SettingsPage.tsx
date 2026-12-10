@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
 import { InstallPanel } from '../pwa/InstallPanel'
@@ -40,6 +40,7 @@ import { EgressContext } from './parts'
 import { SearchTab } from './SearchTab'
 import { ServerTab } from './ServerTab'
 import { SessionsTab } from './SessionsTab'
+import { FilterBox, FilterResults, useFilterEscape } from './SettingsFilter'
 import { SkillsTab } from './SkillsTab'
 import { SpacesTab } from './SpacesTab'
 import { StorageTab } from './StorageTab'
@@ -60,6 +61,7 @@ export function SettingsPage({
 }) {
   const t = useT()
   const go = useNavigate()
+  const [query, setQuery] = useState('')
   const areas = areasFor(me, workspace)
   const wanted = findTab(tab, area, areas, me)
   const shownArea = wanted?.area ?? (areas.includes(area) ? area : 'settings')
@@ -69,6 +71,9 @@ export function SettingsPage({
   const exact = shownArea === area && (tab === undefined || wanted?.tab === tab)
   const target = exact ? null : href(current)
   const groups = [...new Set(tabs.map((x) => x.group))]
+  const searching = query.trim() !== ''
+  const clearFilter = useCallback(() => setQuery(''), [])
+  const filterKeys = useFilterEscape(query, clearFilter)
   const title = t(SECTION_LABEL[shownArea])
   const shown = usePath()
   const placed = usePlacePath()
@@ -100,59 +105,76 @@ export function SettingsPage({
   return (
     <div className="settings-layout">
       <div className="settings-frame">
-        <nav className="settings-nav" aria-label={title}>
-          <p className="settings-nav-title">{title}</p>
-          <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
-          {shownArea === 'server' && <p className="settings-server-scope">{t('settings.server.scope')}</p>}
-          {groups.map((group) => {
-            const id = `settings-group-${group.replaceAll('.', '-')}`
-            return (
-              <div key={group}>
-                <p className="settings-nav-label" id={id}>
-                  {t(group)}
-                </p>
-                <ul className="settings-nav-group" aria-labelledby={id}>
-                  {tabs
-                    .filter((x) => x.group === group)
-                    .map((x) => (
-                      <li key={x.tab}>
-                        <Link
-                          className="settings-nav-link"
-                          href={href(x)}
-                          aria-current={x === current ? 'page' : undefined}
-                        >
-                          {t(x.label)}
-                        </Link>
-                      </li>
-                    ))}
-                </ul>
-              </div>
-            )
-          })}
-        </nav>
-        <div className="settings-picker">
-          <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
-          <Select
-            aria-label={t('settings.chooseArea', { area: title })}
-            value={current.tab}
-            onChange={(e) => {
-              const picked = tabs.find((x) => x.tab === e.target.value)
-              if (picked) go(href(picked))
-            }}
-          >
-            {groups.map((group) => (
-              <optgroup key={group} label={t(group)}>
-                {tabs
-                  .filter((x) => x.group === group)
-                  .map((x) => (
-                    <option key={x.tab} value={x.tab}>
-                      {t('settings.pickerOption', { area: title, group: t(group), page: t(x.label) })}
-                    </option>
+        <div className="settings-side" ref={filterKeys.regionRef}>
+          <FilterBox value={query} onChange={setQuery} inputRef={filterKeys.inputRef} />
+          {searching ? (
+            <FilterResults
+              query={query}
+              tabs={areas.flatMap((a) => tabsOf(a, me))}
+              areas={areas}
+              workspace={workspace.id}
+              workspaceName={workspace.name}
+              current={current}
+              onPick={() => setQuery('')}
+            />
+          ) : (
+            <>
+              <nav className="settings-nav" aria-label={title}>
+                <p className="settings-nav-title">{title}</p>
+                <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
+                {shownArea === 'server' && <p className="settings-server-scope">{t('settings.server.scope')}</p>}
+                {groups.map((group) => {
+                  const id = `settings-group-${group.replaceAll('.', '-')}`
+                  return (
+                    <div key={group}>
+                      <p className="settings-nav-label" id={id}>
+                        {t(group)}
+                      </p>
+                      <ul className="settings-nav-group" aria-labelledby={id}>
+                        {tabs
+                          .filter((x) => x.group === group)
+                          .map((x) => (
+                            <li key={x.tab}>
+                              <Link
+                                className="settings-nav-link"
+                                href={href(x)}
+                                aria-current={x === current ? 'page' : undefined}
+                              >
+                                {t(x.label)}
+                              </Link>
+                            </li>
+                          ))}
+                      </ul>
+                    </div>
+                  )
+                })}
+              </nav>
+              <div className="settings-picker">
+                <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
+                <Select
+                  aria-label={t('settings.chooseArea', { area: title })}
+                  value={current.tab}
+                  onChange={(e) => {
+                    const picked = tabs.find((x) => x.tab === e.target.value)
+                    if (picked) go(href(picked))
+                  }}
+                >
+                  {groups.map((group) => (
+                    <optgroup key={group} label={t(group)}>
+                      {tabs
+                        .filter((x) => x.group === group)
+                        .map((x) => (
+                          <option key={x.tab} value={x.tab}>
+                            {t('settings.pickerOption', { area: title, group: t(group), page: t(x.label) })}
+                          </option>
+                        ))}
+                    </optgroup>
                   ))}
-              </optgroup>
-            ))}
-          </Select>
-          {shownArea === 'server' && <p className="settings-server-scope">{t('settings.server.scope')}</p>}
+                </Select>
+                {shownArea === 'server' && <p className="settings-server-scope">{t('settings.server.scope')}</p>}
+              </div>
+            </>
+          )}
         </div>
         <EgressContext.Provider value={{ networkWorkspace }}>
           <AreaContext.Provider value={shownArea}>

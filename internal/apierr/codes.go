@@ -474,6 +474,7 @@ const (
 	CodeUpdateChannelOff         Code = "update_channel_off"
 	CodeUpdateRequestPending     Code = "update_request_pending"
 	CodeUpdateRunning            Code = "update_running"
+	CodeUpdateStatusStale        Code = "update_status_stale"
 
 	CodeGalleryOff              Code = "gallery_off"
 	CodeGalleryRefreshRunning   Code = "gallery_refresh_running"
