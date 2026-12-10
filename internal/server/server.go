@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/agenttools"
+	"taskto.ai/taskto/internal/apitypes"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/boards"
@@ -177,6 +178,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	}
 	if opts.Notifications != nil {
 		opts.Notifications.WithReminderSource(appsService)
+		opts.Notifications.WithEffectSource(appsService)
 	}
 	appsService.Routes(mux)
 	appsService.ApprovalRoutes(mux, accounts)
@@ -304,7 +306,7 @@ func healthz(version string, sqlDB *sql.DB, agentState func() string) http.Handl
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(code)
-		_ = json.NewEncoder(w).Encode(map[string]string{"status": status, "version": version, "database": database, "agent": agent})
+		_ = json.NewEncoder(w).Encode(apitypes.Health{Status: status, Version: version, Database: database, Agent: agent})
 	})
 }
 

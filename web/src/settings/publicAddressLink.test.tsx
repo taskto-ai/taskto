@@ -17,6 +17,8 @@ const me: Me = {
   has_password: true,
   password_login: true,
   is_operator: true,
+  has_password: true,
+  password_login: true,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
 

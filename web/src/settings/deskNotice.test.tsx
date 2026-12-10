@@ -41,6 +41,8 @@ const me: Me = {
   has_password: true,
   password_login: true,
   is_operator: false,
+  has_password: true,
+  password_login: true,
 }
 
 const deskOf = (layout: unknown) => ({

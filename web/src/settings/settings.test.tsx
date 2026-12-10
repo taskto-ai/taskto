@@ -180,6 +180,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     'Search',
     'Dictation',
     'Storage',
+    'Install the app',
     'About',
   ])
   expect(
