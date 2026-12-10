@@ -109,12 +109,12 @@ func TestEgressPolicies(t *testing.T) {
 		waitForOps(t, w, "the server's egress policy doesn't allow this endpoint: "+want)
 		return conv
 	}
-	refused("public", "127.0.0.1 is a loopback address")
+	refused("public", "[redacted] is a loopback address")
 	if server.sawKey(refusedKey) {
 		t.Fatal("the key of a refused endpoint reached it")
 	}
-	refused("lan", "lan.test resolves to 10.0.0.1, a private address")
-	refused("azure", "azure.test resolves to 168.63.129.16, a cloud metadata address")
+	refused("lan", "[redacted] resolves to [redacted], a private address")
+	refused("azure", "[redacted] resolves to [redacted], a cloud metadata address")
 
 	conv, err := s.client.CreateConversationOn(ctx, ModelRef{Provider: "rebind", ModelID: "m"})
 	if err != nil {
@@ -123,7 +123,7 @@ func TestEgressPolicies(t *testing.T) {
 	if settled := ask(t, s.client, conv, "first"); settled.Status != "done" {
 		t.Fatalf("rebind, first request: %+v; want an answer", settled)
 	}
-	refused("rebind", "rebind.test resolves to 127.0.0.2, a loopback address")
+	refused("rebind", "[redacted] resolves to [redacted], a loopback address")
 
 	s.stop()
 	if out := s.output.String(); !strings.Contains(out, "provider lan: the server's egress policy") {
