@@ -537,7 +537,9 @@
       "field": "{name} ({type})",
       "publish": {
         "title": "Publicar",
-        "review": "Revisar e publicar…",
+        "introPersonal": "O rascunho guarda suas alterações. A prévia usa dados de exemplo que nunca são salvos. Ao publicar, o rascunho passa a ser a versão que você usa em Meus arquivos; até lá, a versão publicada anteriormente, se houver, continua no ar.",
+        "introShared": "O rascunho guarda suas alterações. A prévia usa dados de exemplo que nunca são salvos. Ao publicar, o rascunho passa a ser a versão vista por quem pode usar o app em {space}; até lá, a versão publicada anteriormente, se houver, continua no ar.",
+        "review": "Publicar…",
         "now": "Publicar",
         "confirmShared": "Isso coloca o app no ar para todos em {space} que podem usá-lo.",
         "confirm": "Publicar para {space}",
@@ -989,6 +991,7 @@
         "openSettings": "Abrir os serviços externos",
         "allowSpace": "Isso também permite a integração em {space}, enquanto alguma aprovação precisar dela. Um administrador a mantém por mais tempo nos espaços da integração, em Admin do espaço de trabalho → Serviços externos.",
         "consent": "Ao continuar, você aprova exatamente o que está listado acima, para este app, e o publica.",
+        "consentShared": "Ao continuar, você aprova exatamente o que está listado acima para este app e o publica para quem pode usá-lo em {space}.",
         "confirm": "Aprovar e publicar",
         "nothingLeft": "Tudo o que este app pede aos serviços externos já está aprovado. Feche isto e publique como de costume.",
         "kept": "Estas aprovações foram concluídas e continuam ativas: {slots}. Esta recusa não as desfaz; revogue-as em Admin do espaço de trabalho → Solicitações de apps, se não as quiser."
