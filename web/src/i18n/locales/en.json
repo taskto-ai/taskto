@@ -4987,14 +4987,13 @@
   },
   "browser": {
     "yours": "Your browser",
-    "justWatch": "Just watch",
     "takeOver": "Take over",
     "stop": "Stop",
     "close": "Close",
     "notInstalled": "The browser isn't installed on this server.",
     "notRunning": "It isn't running: it starts when the agent needs it, or now.",
     "start": "Start the browser",
-    "youHaveIt": "You have the browser: what you type goes to it, and the agent waits until you say you're done.",
+    "youHaveIt": "Your clicks and typing go to the browser. Taking control here does not pause the agent.",
     "help": {
       "label": "The agent needs you in the browser",
       "login": "The agent needs you to sign in",
@@ -5003,10 +5002,15 @@
       "other": "The agent needs your help in the browser",
       "done": "Done",
       "notNow": "Not now",
-      "doneMessage": "Done: I've finished that in the browser. Take a new snapshot and carry on.",
-      "notNowMessage": "Not now: I won't do that in the browser now. Carry on without it, or stop.",
+      "notNowMessage": "I can't do that in the browser right now. Please continue without it, or stop.",
       "lookAt": "Look at the browser window on {name}, then press Done.",
-      "lookWhere": "Look at the browser where it runs, then press Done."
+      "lookWhere": "Look at the browser where it runs, then press Done.",
+      "waiting": "The agent has been asked to wait for your reply. Done lets you write a message to the conversation.",
+      "unavailable": "The browser is unavailable here, so you cannot take control right now.",
+      "replyLabel": "What did you do?",
+      "replyHint": "Your reply will be sent as a message in this conversation. Do not include passwords or codes.",
+      "sendReply": "Send reply",
+      "notNowHint": "Not now sends a message saying you cannot do this now and asks the agent to continue without it or stop."
     },
     "live": {
       "loading": "Loading the live view…",
@@ -5060,7 +5064,10 @@
       "failed": "The change couldn't be made. Check your connection and try again.",
       "computersFailed": "Your computers couldn't be listed, so none can be offered here.",
       "retry": "Try again"
-    }
+    },
+    "giveBack": "Give the browser back",
+    "stopTitle": "Stop the browser?",
+    "stopDescription": "The current page will close and the agent may be interrupted. Saved sign-ins stay."
   },
   "home": {
     "startDismiss": "Got it",
