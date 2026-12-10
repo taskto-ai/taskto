@@ -36,11 +36,16 @@ var statusLabels = map[string]bool{
 	"http_status": true, "http-status": true, "status_code": true, "status-code": true,
 }
 
+const (
+	spaces  = `\t\n\r\f `
+	runChar = `(?:[^` + spaces + `"'<>]|'[^` + spaces + `"'<>,;:.)\]}])`
+)
+
 var (
-	leadingStatus = regexp.MustCompile(`(?i)^\s*(?:[^\n(:]{0,40}\()?([1-5]\d\d)\)?(?::|\s|$)`)
-	labeledStatus = regexp.MustCompile(`(?i)(?:^|[^\w.-])(?:http[_\s-]?status|status[_\s-]?code|status|http|code)\s*[:=]?\s*([1-5]\d\d)(?:$|[^\w])`)
-	measured      = regexp.MustCompile(`(?i)^\s*(?:bytes?|bits?|[kmgt]i?b|ms|milliseconds?|seconds?|secs?|minutes?|hours?|items?|rows?|lines?|chars?|characters?|files?|records?)\b`)
-	absolutePath  = regexp.MustCompile(`(^|[^\w.:-])/[^\s"'<>]+`)
+	leadingStatus = regexp.MustCompile(`(?i)^[` + spaces + `]*(?:[^\n(:]{0,40}\()?([1-5]\d\d)\)?(?::|[` + spaces + `]|$)`)
+	labeledStatus = regexp.MustCompile(`(?i)(?:^|[^\w.-])(?:http[_` + spaces + `-]?status|status[_` + spaces + `-]?code|status|http|code)[` + spaces + `]*[:=]?[` + spaces + `]*([1-5]\d\d)(?:$|[^\w])`)
+	measured      = regexp.MustCompile(`(?i)^[` + spaces + `]*(?:bytes?|bits?|[kmgt]i?b|ms|milliseconds?|seconds?|secs?|minutes?|hours?|items?|rows?|lines?|chars?|characters?|files?|records?)\b`)
+	absolutePath  = regexp.MustCompile(`(^|[^\w.:-])/` + runChar + `+`)
 )
 
 func failureCode(raw string) string {
@@ -60,29 +65,40 @@ func classifiable(raw string) string {
 	return absolutePath.ReplaceAllString(redact(raw, true), "$1 ")
 }
 
+func decides(status string) bool {
+	return strings.HasPrefix(status, "4") || strings.HasPrefix(status, "5")
+}
+
 func statusOf(text string) string {
-	if found := leadingStatus.FindStringSubmatchIndex(text); found != nil && !measured.MatchString(text[found[1]:]) {
+	if found := leadingStatus.FindStringSubmatchIndex(text); found != nil &&
+		!measured.MatchString(text[found[1]:]) && decides(text[found[2]:found[3]]) {
 		return text[found[2]:found[3]]
 	}
-	if found := labeledStatus.FindStringSubmatch(text); found != nil {
-		return found[1]
+	for rest := text; ; {
+		found := labeledStatus.FindStringSubmatchIndex(rest)
+		if found == nil {
+			return ""
+		}
+		if status := rest[found[2]:found[3]]; decides(status) {
+			return status
+		}
+		rest = rest[found[3]:]
 	}
-	return ""
 }
 
 var (
-	urlAddress       = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s"'<>]+`)
-	relativeURL      = regexp.MustCompile(`(^|[^\w:/.-])//[^\s"'<>/][^\s"'<>]*`)
+	urlAddress       = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://` + runChar + `+`)
+	relativeURL      = regexp.MustCompile(`(^|[^\w:/.-])//[^` + spaces + `"'<>/]` + runChar + `*`)
 	bracketedAddress = regexp.MustCompile(`(?i)\[[0-9a-f:.]*:[0-9a-f:.]*(?:%[\w.~-]+)?\](?::\d{1,5})?`)
 	ipv4Address      = regexp.MustCompile(`(?i)(^|[^\w.])((?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?)(\w*)`)
 	ipv6Address      = regexp.MustCompile(`(?i)(^|[^\w:.])([0-9a-f:.]*:[0-9a-f:.]*(?:%[\w.~-]+)?)([\w:]*)`)
 	hostPort         = regexp.MustCompile(`(?i)(^|[^\w.-])([a-z0-9_-]+(?:\.[a-z0-9_-]+)*:\d{1,5})(\w*)`)
 	dottedHost       = regexp.MustCompile(`(?i)(^|[^\w.-])((?:[a-z0-9_-]+\.)+[a-z]{2,})([\w-]*)`)
 	localhostName    = regexp.MustCompile(`(?i)(^|[^\w.-])(localhost)([\w-]*)`)
-	lookupHost       = regexp.MustCompile(`(?i)\b((?:ENOTFOUND|EAI_[A-Z]+)\s+)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)([\w-]*)`)
-	lookupName       = regexp.MustCompile(`(?i)\b(lookup\s+)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)(\s+on\s|:\s*(?:no such host|server misbehaving|temporary failure|name or service|i/o timeout))`)
-	networkLead      = regexp.MustCompile(`(?i)\b(?:dial|tcp[46]?|udp[46]?|connect(?:ing|ed)?|to|at|on|from|via|host|econn\w+|proxy|endpoint|server|address)\s+$`)
-	portFollow       = regexp.MustCompile(`^:(?:\s|$)`)
+	lookupHost       = regexp.MustCompile(`(?i)\b((?:ENOTFOUND|EAI_[A-Z]+)[` + spaces + `]+)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)([\w-]*)`)
+	lookupName       = regexp.MustCompile(`(?i)\b(lookup[` + spaces + `]+)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)([` + spaces + `]+on[` + spaces + `]|:[` + spaces + `]*(?:no such host|server misbehaving|temporary failure|name or service|i/o timeout))`)
+	networkLead      = regexp.MustCompile(`(?i)\b(?:dial|tcp[46]?|udp[46]?|connect(?:ing|ed)?|to|at|on|from|via|host|econn\w+|proxy|endpoint|server|address)[` + spaces + `]+$`)
+	portFollow       = regexp.MustCompile(`^:(?:[` + spaces + `]|$)`)
 )
 
 func redactAddresses(text string) string {
