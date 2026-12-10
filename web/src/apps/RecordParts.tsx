@@ -61,6 +61,15 @@ export function shown(
   return String(v)
 }
 
+export function shownTyped(value: string, type: string, f: Format, t: T): string {
+  if (type === 'number') {
+    const n = Number(value)
+    return Number.isFinite(n) ? shown(n, 'number', f, t) : value
+  }
+  if (type === 'date') return shown(value, 'date', f, t)
+  return value
+}
+
 export function preview(
   data: Record<string, unknown>,
   f: Format,

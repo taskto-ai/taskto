@@ -4,7 +4,7 @@ taskto.ai is MIT-licensed. This page lists third-party work it downloads or runs
 for attribution or notices. Nothing listed here is in this repository or the container
 image: each is downloaded on first use, pinned by sha256 (see
 [install.md](install.md#dictation)), or installed by the operator. The web app's About
-page (Settings → About) shows the credits of whatever a workspace uses.
+page (Settings → Help → About) shows the credits of whatever a workspace uses.
 
 ## Dictation, local models
 
