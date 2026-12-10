@@ -159,7 +159,13 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <ConnectionsTab workspace={workspace.id} />
     case 'cli-accounts':
       return (
-        <CliAccountsTab workspace={workspace.id} scope={scope} user={me.user.id} computers={me.computers === true} />
+        <CliAccountsTab
+          workspace={workspace.id}
+          scope={scope}
+          user={me.user.id}
+          computers={me.computers === true}
+          operator={me.is_operator === true}
+        />
       )
     case 'skills':
       return <SkillsTab workspace={workspace.id} scope={scope} />

@@ -2731,6 +2731,10 @@
       "disconnect": "Desconectar",
       "disconnectQuestion": "Desconectar {name}? O agente sairá da conta no servidor e os dados da sessão serão removidos. Suas conversas permanecem.",
       "disconnectConfirm": "Sim, desconectar",
+      "offHelp": "Os agentes de código não estão ativados neste servidor, então as contas não podem funcionar aqui.",
+      "missingHelp": "{name} não está instalado neste servidor.",
+      "askOperator": "Peça ajuda à pessoa responsável pelo servidor.",
+      "installGuide": "Leia o guia de instalação dos agentes de código",
       "notInstalled": "Não instalada neste servidor.",
       "connect": "Conectar",
       "reconnect": "Reconectar",
@@ -2826,6 +2830,7 @@
       "accepted": "Chave aceita",
       "refused": "Chave recusada",
       "none": "Nenhuma conta compartilhada ainda.",
+      "notRunning": "Você ainda pode adicionar contas compartilhadas agora. Elas só vão funcionar depois que os agentes de código e o proxy deles forem configurados neste servidor.",
       "noneHelp": "Adicione uma chave de API paga pelo espaço de trabalho para as conversas dos membros."
     },
     "switching": {
