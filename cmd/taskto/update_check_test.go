@@ -108,7 +108,8 @@ func TestUpdateCheckOnTheMainChannel(t *testing.T) {
 	e.publish(a)
 	e.write("etc/install.env", e.read("etc/install.env")+"TASKTO_UPDATE_CHANNEL='main'\n")
 	run := func(sha, at string) map[string]any {
-		return map[string]any{"head_sha": sha, "head_branch": "main", "conclusion": "success", "head_commit": map[string]any{"timestamp": at}}
+		return map[string]any{"head_sha": sha, "head_branch": "main", "conclusion": "success", "created_at": at,
+			"head_commit": map[string]any{"timestamp": "2020-01-01T00:00:00Z"}}
 	}
 	e.gh.locked(func() {
 		e.gh.runs = []map[string]any{run(unpublished, "2026-11-26T09:00:00Z"), run(green, "2026-11-26T08:00:00Z"), run(a, "2026-11-25T08:00:00Z")}

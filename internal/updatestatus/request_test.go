@@ -178,6 +178,25 @@ func TestReportSaysWhetherTheButtonCanBePressed(t *testing.T) {
 	}
 }
 
+func TestReportSaysOffBeforeUnsupported(t *testing.T) {
+	status, req := t.TempDir(), t.TempDir()
+	now := time.Now().UTC()
+	stamp := now.Format(time.RFC3339)
+	for name, body := range map[string]string{
+		"the path unit is off": `{"version":1,"checked":"` + stamp + `","channel":"off","requests":{"supported":false,"last":null}}`,
+		"an old updater":       `{"version":1,"checked":"` + stamp + `","channel":"off"}`,
+		"a stale status":       `{"version":1,"checked":"2020-01-01T00:00:00Z","channel":"off","requests":{"supported":false,"last":null}}`,
+	} {
+		write(t, status, body)
+		for _, dir := range []string{req, filepath.Join(req, "gone")} {
+			rep, err := BuildReport("v0.3.0", status, dir, now)
+			if err != nil || rep.Request.Reason != ReasonOff || rep.Request.Available {
+				t.Errorf("%s, %s: %+v, %v", name, dir, rep.Request, err)
+			}
+		}
+	}
+}
+
 func TestReadChecksWhatTheHostSaysOfRequests(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, `{"version":1,"checked":"2026-11-20T03:10:00Z","channel":"release",

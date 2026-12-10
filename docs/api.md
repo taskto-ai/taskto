@@ -7140,7 +7140,7 @@ the button: `supported`, and `last`, the outcome of the last requested run (`at`
 looked (`status.looked`: `taskto-update --check`, every few hours, or a run), or `null` when nothing
 is newer; both are absent from an updater that predates the check. It has the `version` (a
 release, or on the `main` channel a commit's full SHA), its commit `sha`, when it was `published`
-(when the updater could tell), `manual_upgrade` (it, or a release it passes, needs a person), and
+(when the updater could tell: a release's publication, or on `main` the moment the commit became main's, the start of the CI run of the push that landed it, never the commit's own timestamp), `manual_upgrade` (it, or a release it passes, needs a person), and
 the `repo` the updater reads. The server checks each field again and drops an `available` that is
 the version on record. `notes_url` is the server's own link to what it brings, built from `repo`
 and the versions only: the release's page on the release channel, the comparison of the version
