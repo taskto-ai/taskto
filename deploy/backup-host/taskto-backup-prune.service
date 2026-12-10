@@ -1,0 +1,10 @@
+[Unit]
+Description=taskto.ai: remove expired backups on the backup host
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/taskto-backup-host
+ExecStart=/usr/bin/flock --exclusive --nonblock /run/lock/taskto-backup-prune.lock /usr/bin/docker compose run --rm -T prune
+TimeoutStartSec=infinity

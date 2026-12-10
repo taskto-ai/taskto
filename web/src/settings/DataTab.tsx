@@ -1,4 +1,4 @@
-import { api, exportPath, workspaceExportPath } from '../api'
+import { api, exportPath, type Workspace, workspaceExportPath } from '../api'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
@@ -6,7 +6,7 @@ import { Panel } from '../ui/Panel'
 import { DeleteAccount } from './DeleteAccount'
 import { Alert, FormActions, Section, SettingsTab, useAction } from './parts'
 
-export function DataTab({ workspace, user }: { workspace: number; user: number }) {
+export function DataTab({ workspace, workspaces, user }: { workspace: number; workspaces: Workspace[]; user: number }) {
   const t = useT()
   const action = useAction()
   const start = startAt(exportPath(workspace), action.run)
@@ -31,7 +31,7 @@ export function DataTab({ workspace, user }: { workspace: number; user: number }
           <p className="settings-muted">{t('settings.data.limit')}</p>
         </Panel>
       </Section>
-      <DeleteAccount workspace={workspace} user={user} />
+      <DeleteAccount workspace={workspace} workspaces={workspaces} user={user} />
     </SettingsTab>
   )
 }

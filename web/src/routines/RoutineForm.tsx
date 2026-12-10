@@ -117,7 +117,7 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
       </Field>
       <Field
         label={t('routines.form.prompt')}
-        hint={t('routines.form.promptCount', { count: [...fields.prompt].length, max: PROMPT_MAX })}
+        hint={`${t('routines.form.promptHelp')} ${t('routines.form.promptCount', { count: [...fields.prompt].length, max: PROMPT_MAX })}`}
         required
       >
         <Textarea rows={6} value={fields.prompt} onChange={(e) => set({ prompt: e.target.value })} disabled={busy} />
@@ -205,7 +205,6 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
         options={NOTIFY_MODES.map((m) => ({ value: m, label: t(`routines.notify.${m}` as Key) }))}
       />
       <p className="ui-routine-help">{t(`routines.notifyHelp.${fields.notify}` as Key)}</p>
-      <p className="ui-routine-help">{t('routines.scheduleStatus')}</p>
       {error && (
         <div ref={refusal}>
           <Notice tone="danger">{error}</Notice>
