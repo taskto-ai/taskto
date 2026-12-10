@@ -1089,7 +1089,7 @@
       "title": "Two-factor sign-in",
       "intro": "Your password was right. Enter the code from your authenticator app to finish signing in.",
       "introReset": "Your new password is set. Enter the code from your authenticator app to finish signing in.",
-      "code": "Code from your app, or a recovery code",
+      "code": "Six digits from your authenticator app, or a recovery code",
       "submit": "Sign in",
       "back": "Back to the password",
       "toLogin": "Go to sign-in",
@@ -1108,7 +1108,7 @@
       "intro": "Enter your account's email address. If an account has it, we'll email a link to choose a new password.",
       "submit": "Email me a link",
       "sentTitle": "Check your email",
-      "sent": "If an account has {email}, a link to choose a new password is on its way.",
+      "sent": "If an account with a password uses {email}, an email with a link to choose a new password is on its way.",
       "sentHelp": "The link works once and expires. If nothing arrives in a few minutes, look in the spam folder, or ask a workspace admin for a reset link.",
       "back": "Back to sign-in"
     },
@@ -1133,12 +1133,13 @@
     "hidePassword": "Hide password",
     "setup": {
       "title": "Set up this server",
-      "lede": "Create the owner's account and the first workspace.",
+      "lede": "Create your account and first workspace, a place for your members, spaces, boards and apps. You will be an administrator of this server and workspace.",
       "token": "Setup token",
-      "tokenHint": "It's in the server's log, on the line with <code>setup_token=</code>, printed while no account exists. It changes at every start.",
+      "tokenHint": "Ask the person who runs the server to find the latest <code>setup_token=</code> in its log. The token changes whenever the server starts. The <link>installation guide</link> explains where to find it for your installation.",
       "workspaceName": "Workspace name",
-      "defaultWorkspace": "Home",
-      "submit": "Create the owner"
+      "workspaceHint": "Choose your name or your team’s name.",
+      "defaultWorkspace": "My workspace",
+      "submit": "Create account and workspace"
     },
     "invite": {
       "title": "Join a workspace",
@@ -1335,7 +1336,7 @@
     "token_invalid": "The access token is unknown, revoked or expired.",
     "workspace_not_found": "Workspace not found.",
     "setup_done": "The server is already set up.",
-    "setup_token": "The setup token is missing or wrong: the server prints it to its log at startup.",
+    "setup_token": "That setup token is missing or incorrect. Ask the person who runs the server for the latest token from its log; it changes whenever the server starts.",
     "email_invalid": "Enter a valid email address.",
     "name_length": "A name needs 1 to {max} characters.",
     "workspace_creation_refused": "This server doesn't let you create a workspace. Ask the person who runs it.",
@@ -3249,7 +3250,7 @@
     "help": {
       "general": "The workspace's language, and the server's email.",
       "members": "Who is in this workspace, and what they may do.",
-      "spaces": "Spaces the whole team can share, and who is in each.",
+      "spaces": "A shared space brings documents, boards and apps together for its members. Manage the spaces and who is in each.",
       "audit": "Who did what in this workspace, and when.",
       "data": "Download what you keep in this workspace.",
       "tokens": "Tokens for your own agents and scripts.",
@@ -3851,7 +3852,7 @@
   },
   "pwa": {
     "update": {
-      "message": "A new version of taskto.ai is ready. Reloading closes anything you haven't saved.",
+      "message": "A new version of taskto.ai is ready. Reload to update; changes you haven't saved will be lost.",
       "reload": "Reload to update",
       "later": "Later"
     },
@@ -3950,6 +3951,7 @@
     "workspace": "Workspace",
     "newWorkspace": "New workspace",
     "newWorkspaceName": "Name of the new workspace",
+    "newWorkspaceHelp": "A workspace is a separate place with its own members, spaces, boards and apps. You will be its administrator.",
     "createWorkspace": "Create workspace",
     "sectionsNav": "Sections",
     "theme": {
@@ -3961,7 +3963,7 @@
     "skipToContent": "Skip to the content",
     "installApp": "Install the app",
     "pinned": "Pinned apps",
-    "pageFailed": "This page couldn’t be shown. The menu and your settings still work.",
+    "pageFailed": "This page couldn’t be shown. The menu and your settings still work. Reload or open another page. If it keeps happening, tell your admin.",
     "reload": "Reload",
     "noWorkspaceTitle": "No workspace yet",
     "workspaces": "Your workspaces",

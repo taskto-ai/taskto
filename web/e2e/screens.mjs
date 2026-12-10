@@ -276,7 +276,10 @@ export const SCREENS = [
     name: 'setup',
     phase: 'first-run',
     show: (s) => s.go('/'),
-    ready: (s) => [heading(s, 'Set up this server'), s.page.getByRole('button', { name: 'Create the owner' })],
+    ready: (s) => [
+      heading(s, 'Set up this server'),
+      s.page.getByRole('button', { name: 'Create account and workspace' }),
+    ],
   },
   {
     name: 'login',
