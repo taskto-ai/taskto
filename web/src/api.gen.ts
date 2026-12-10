@@ -96,6 +96,7 @@ export type AppEffect = {
   name?: string
   action: string
   record: number
+  record_label?: AppsRecordLabel
   record_revision: number
   status: string
   attempts: number
@@ -521,6 +522,11 @@ export type AppsPublicFormView = {
   revision: number
   components: unknown[]
   fields: AppsFormField[]
+}
+
+export type AppsRecordLabel = {
+  type: string
+  value: string
 }
 
 export type AppsReminder = {
@@ -1152,6 +1158,13 @@ export type GallerySkill = {
   categories: string[]
 }
 
+export type Health = {
+  status: string
+  version: string
+  database: string
+  agent: string
+}
+
 export type HomeItem = {
   id?: number
   default_id?: number
@@ -1340,6 +1353,8 @@ export type ManagedConnectStart = {
 }
 
 export type Me = {
+  has_password: boolean
+  password_login: boolean
   user: AuthMeUser
   workspaces: Workspace[]
   can_create_workspace: boolean
@@ -2044,6 +2059,12 @@ export type Workspace = {
   name: string
   role: string
   locale: string
+}
+
+export type WorkspaceNameChanged = {
+  error: string
+  code: string
+  current: string
 }
 
 export type WorkspacePublications = {

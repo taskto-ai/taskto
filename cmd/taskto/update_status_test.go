@@ -216,7 +216,7 @@ func TestServerReadsTheUpdaterStatusOnly(t *testing.T) {
 		t.Error("deploy/safety-check.sh doesn't check what the server sees of the updater")
 	}
 	docs := readRepoFile(t, "docs/install.md")
-	for _, want := range []string{"/var/lib/taskto-update/public", "Settings → About", "needs_person"} {
+	for _, want := range []string{"/var/lib/taskto-update/public", "Server admin → Updates and backups", "needs_person"} {
 		if !strings.Contains(docs, want) {
 			t.Errorf("docs/install.md doesn't have %q", want)
 		}

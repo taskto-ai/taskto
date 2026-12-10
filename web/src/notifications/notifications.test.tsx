@@ -20,6 +20,8 @@ const me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [{ id: 1, name: 'Home', role: 'admin' as const }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 
@@ -1742,6 +1744,80 @@ test('a push service that answers is shown at once, with no timer left running',
   } finally {
     vi.useRealTimers()
   }
+})
+
+test('an effect failure names the readable record and step, with a generic fallback', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/notifications': {
+      body: {
+        notifications: [
+          item(2, {
+            kind: 'app_effect_failed',
+            params: {
+              app: 'Inspections',
+              record: 'East gate',
+              record_type: 'string',
+              record_id: '14',
+              effect_kind: 'create_document',
+            },
+            target: { section: 'apps', item: '3-7' },
+          }),
+          item(1, {
+            kind: 'app_effect_failed',
+            params: { app: 'Inspections' },
+            target: { section: 'apps', item: '3-7' },
+          }),
+        ],
+        more: false,
+        unread: 2,
+      },
+    },
+  })
+  render(<NotificationsPage workspace={1} />)
+  const list = await screen.findByRole('list', { name: 'Notifications' })
+  expect(
+    within(list).getByText(/Inspections: Create a document failed for East gate. The record was saved/),
+  ).toBeTruthy()
+  expect(within(list).getByText(/An action in Inspections didn't finish/)).toBeTruthy()
+})
+
+test('an effect failure shows a typed record value in the reader’s format', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/notifications': {
+      body: {
+        notifications: [
+          item(2, {
+            kind: 'app_effect_failed',
+            params: {
+              app: 'Inspections',
+              record: '2026-03-04',
+              record_type: 'date',
+              record_id: '14',
+              effect_kind: 'create_document',
+            },
+            target: { section: 'apps', item: '3-7' },
+          }),
+          item(1, {
+            kind: 'app_effect_failed',
+            params: {
+              app: 'Inspections',
+              record: '1234567.5',
+              record_type: 'number',
+              record_id: '15',
+              effect_kind: 'create_document',
+            },
+            target: { section: 'apps', item: '3-7' },
+          }),
+        ],
+        more: false,
+        unread: 2,
+      },
+    },
+  })
+  render(<NotificationsPage workspace={1} />)
+  const list = await screen.findByRole('list', { name: 'Notifications' })
+  expect(within(list).getByText(/failed for Mar 4, 2026\./)).toBeTruthy()
+  expect(within(list).getByText(/failed for 1,234,567\.5\./)).toBeTruthy()
 })
 
 test('an approval notice is resolved again when opened', async () => {
