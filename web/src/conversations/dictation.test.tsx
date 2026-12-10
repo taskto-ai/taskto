@@ -35,7 +35,7 @@ const status = (over: Partial<DictationStatus> = {}): DictationStatus => ({
     api: { base_url: 'https://api.openai.com/v1', model: 'whisper-1', api_key: 'not set' },
     accepted_notice: '',
   },
-  local: { model: 'parakeet-v3', state: 'ready' },
+  local: { model: 'parakeet-v3', size_bytes: 600000000, state: 'ready' },
   addons: [],
   credits: [],
   max_seconds: 600,

@@ -1670,7 +1670,7 @@
     "dictation_notice_required": "Confirm the add-on's notice first.",
     "dictation_engine_unavailable": "This workspace's dictation engine isn't available on this server.",
     "dictation_addon_missing": "The {name} add-on ({vendor}) isn't installed on this server any more.",
-    "dictation_local_off": "This server's local speech model is off. A workspace admin can choose another engine in Settings.",
+    "dictation_local_off": "This server's local speech model is off. A workspace admin can choose another engine in Workspace admin → Dictation.",
     "dictation_local_not_downloaded": "The local speech model isn't downloaded yet: it downloads on first use.",
     "dictation_local_downloading": "The local speech model is downloading ({percent}%).",
     "dictation_local_no_build": "The local speech model {model} has no build for {platform}.",
@@ -1684,7 +1684,7 @@
     "speech_name_invalid": "The model and the voice need 1 to {max} printable characters.",
     "speech_key_required": "Enter the API key again to send it to another host.",
     "speech_off": "Spoken replies are off in this workspace.",
-    "speech_local_off": "This server's local voice is off. A workspace admin can choose another engine in Settings.",
+    "speech_local_off": "This server's local voice is off. A workspace admin can choose another engine in Workspace admin → Voice.",
     "speech_reply_not_found": "There is no text of that reply to read aloud.",
     "speech_reply_too_long": "That reply is too long to read aloud.",
     "speech_reply_changed": "The reply changed while it was being made into speech. Try again.",
@@ -2820,7 +2820,7 @@
       "limitedBadge": "At its limit"
     },
     "dictation": {
-      "intro": "The microphone in the chat box turns speech into text, which you edit before sending. Terms in a space's {file} (one per list item) are spelled the way you wrote them.",
+      "intro": "The microphone in the chat box turns speech into text that you can edit before sending. Add a file called {file} at the top level of a space, not inside a folder, with one term per list item, to spell names and product words your way.",
       "uses": "Dictation uses {engine}.",
       "off": "Dictation is off.",
       "engines": {
@@ -2847,6 +2847,7 @@
       "engine": "Engine",
       "localOption": "The local model, on this server (default)",
       "localOffOption": "The local model (off on this server)",
+      "localUnavailableOption": "The local model (not available on this server)",
       "apiOption": "The hosted API",
       "notice": "{name} notice",
       "licence": "Licence: <link>{name}</link>",
@@ -2854,15 +2855,16 @@
       "language": "Language",
       "languagePlaceholder": "each person's",
       "languageHint": "A two-letter code such as pt or en; empty listens for each person's own language (the one they picked, else their browser's).",
-      "hosted": "Hosted API (OpenAI-compatible /audio/transcriptions)",
+      "hosted": "Hosted speech-to-text service",
       "keySetPlaceholder": "set: type to replace it",
       "keyNotSetPlaceholder": "not set",
-      "hostedNote": "Speech goes to this endpoint only when the engine above is the hosted API; setting a key doesn't switch to it. The glossary never does: it is applied on this server.",
+      "hostedNote": "Recordings are sent to this service when selected. It must support OpenAI's audio transcription format. The glossary stays on this server.",
       "removeKey": "Remove the API key",
       "onBadge": "On",
-      "notReadyBadge": "Not ready yet",
+      "notReadyBadge": "Model not ready",
       "unavailableBadge": "Not available on this server",
-      "offBadge": "Off"
+      "offBadge": "Off",
+      "downloadSize": "Download size: {size}. Dictation waits for the download."
     },
     "search": {
       "title": "Search by meaning",
@@ -3461,7 +3463,7 @@
       }
     },
     "voice": {
-      "intro": "Choose how replies are read aloud in this workspace.",
+      "intro": "People can play the agent's replies aloud. Choose the voice engine for this workspace.",
       "enabled": "Spoken replies are enabled.",
       "off": "Spoken replies are unavailable.",
       "settings": "Voice settings",
@@ -3469,8 +3471,12 @@
       "offOption": "Off",
       "localOption": "Local voice on the server",
       "apiOption": "Hosted API",
-      "hostedNote": "Replies are sent to the configured provider.",
-      "voice": "Voice"
+      "hostedNote": "The text of each reply people play is sent to this service.",
+      "voice": "Voice",
+      "hosted": "Hosted text-to-speech service (OpenAI-compatible speech API)",
+      "localOffOption": "Local voice (not available on this server)",
+      "localOffReason": "This server's local voice is off. Choose the hosted API below, or ask the server operator to turn the local voice on.",
+      "downloadSize": "The local voice model needs to download ({size}) before replies can be played."
     },
     "connections": {
       "title": "Cloud files",
