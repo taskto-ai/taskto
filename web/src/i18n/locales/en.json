@@ -5299,6 +5299,7 @@
     "pinNamed": "Pin {name}",
     "unpinNamed": "Unpin {name}",
     "hidden": "Hidden from Home",
+    "hiddenPins": "Hidden from the sidebar",
     "add": "Add from your apps",
     "noApps": "None of your apps is published yet.",
     "addNamed": "Add {name} to Home",

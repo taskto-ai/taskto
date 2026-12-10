@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Checklist, Me } from '../api'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession } from '../session'
 import { Shell } from '../shell/Shell'
 import { fakeFetch } from '../test/fakes'
@@ -39,6 +40,7 @@ beforeEach(() => {
   localStorage.clear()
 })
 afterEach(() => {
+  document.documentElement.dir = ''
   act(() => resetToasts())
   cleanup()
   vi.unstubAllGlobals()
@@ -471,6 +473,56 @@ test('a dismissal that finishes after the person signed out and another signed i
   expect(toasts()).not.toContain(hidden)
   act(() => endSession())
 })
+
+test('a dismissal that finishes after the same account signed in again shows no toast', async () => {
+  let release: (() => void) | undefined
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/checklist': { body: list() },
+    'PUT /api/workspaces/1/checklist/dismissed': async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return { status: 204 }
+    },
+  })
+  beginSession(1)
+  rememberLogin(1, 'first', 1000)
+  render(<Shell me={admin} onLogout={() => {}} />)
+  await screen.findByRole('region', { name: 'Set up your workspace' })
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss checklist' }))
+  await waitFor(() => expect(release).toBeDefined())
+  rememberLogin(1, 'second', 2000)
+  release?.()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(toasts()).not.toContain(hidden)
+  act(() => endSession())
+})
+
+test.each(['ltr', 'rtl'])(
+  'when widgets arrive and the steps fold away, the keyboard stays in the checklist (%s)',
+  async (dir) => {
+    document.documentElement.dir = dir
+    let release: (() => void) | undefined
+    fakeFetch({
+      'GET /api/workspaces/1/home': async () => {
+        await new Promise<void>((resolve) => (release = resolve))
+        return { body: withWidget }
+      },
+      'GET /api/workspaces/1/checklist': { body: list() },
+      'GET /api/workspaces/1/spaces/2/apps/1/surface?widget=spend': { body: { screen: 'main', components: [] } },
+    })
+    render(<Shell me={admin} onLogout={() => {}} />)
+    const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
+    const step = (await within(panel).findAllByRole('button', { name: /^Skip/ }))[0]
+    step.focus()
+    expect(document.activeElement).toBe(step)
+    await waitFor(() => expect(release).toBeDefined())
+    release?.()
+    await within(panel).findByRole('button', { name: 'Show steps' })
+    expect(within(panel).queryByRole('list')).toBeNull()
+    expect(document.activeElement).not.toBe(document.body)
+    expect(panel.contains(document.activeElement)).toBe(true)
+  },
+)
 
 test('with widgets on Home the checklist shows its title and required count, and Show steps opens the steps', async () => {
   fakeFetch({

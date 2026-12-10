@@ -276,6 +276,43 @@ test('a space’s default can be hidden, and shown again', async () => {
   ])
 })
 
+test('a hidden widget is shown again on Home and a hidden sidebar link in the sidebar, each under a name that says so', async () => {
+  let view = home({
+    hidden: [
+      widgetItem({ id: undefined, default_id: 5, source: 'default' }),
+      pinItem({ id: undefined, default_id: 6, source: 'default', label: 'Spend link' }),
+    ],
+  })
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/home': () => ({ body: view }),
+    'GET /api/workspaces/1/home/available': { body: { apps: [] } },
+    'GET /api/workspaces/1/spaces/2/apps/1/surface?widget=spend': { body: spendSurface },
+    'DELETE /api/workspaces/1/home/hidden/6': () => {
+      view = home({
+        hidden: view.hidden.filter((h) => h.default_id !== 6),
+        pins: [pinItem({ id: undefined, default_id: 6 })],
+      })
+      return { status: 204 }
+    },
+  })
+  render(<Shell me={me} onLogout={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Customize' }))
+  const onHome = within(
+    (await screen.findByRole('heading', { name: 'Hidden from Home', level: 2 })).closest('section') as HTMLElement,
+  )
+  expect(onHome.getByText('Spending')).toBeTruthy()
+  expect(onHome.queryByText('Spend link')).toBeNull()
+  const inSidebar = within(
+    screen.getByRole('heading', { name: 'Hidden from the sidebar', level: 2 }).closest('section') as HTMLElement,
+  )
+  expect(inSidebar.getByText('Spend link')).toBeTruthy()
+  expect(inSidebar.queryByText('Spending')).toBeNull()
+  fireEvent.click(inSidebar.getByRole('button', { name: 'Show Spend link again' }))
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Hidden from the sidebar' })).toBeNull())
+  expect(screen.getByRole('heading', { name: 'Hidden from Home', level: 2 })).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual(['/api/workspaces/1/home/hidden/6'])
+})
+
 test('those who may publish an app set its widgets and pin as defaults of its space, and take them back', async () => {
   let defaults: AvailableApp['defaults'] = []
   const calls = fakeFetch({
@@ -660,7 +697,20 @@ test('Customize says what it changes, names what each row is, and scrolls to its
   Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scroll })
   fakeFetch({
     'GET /api/workspaces/1/home': { body: home({ widgets: [widgetItem()] }) },
-    'GET /api/workspaces/1/home/available': { body: { apps: [offered] } },
+    'GET /api/workspaces/1/home/available': {
+      body: {
+        apps: [
+          {
+            ...offered,
+            widgets: [
+              ...offered.widgets,
+              { id: 'board', title: 'Board view', kind: 'screen', size: 'large' },
+              { id: 'jump', title: 'Jump to expenses', kind: 'shortcut', size: 'small' },
+            ],
+          },
+        ],
+      },
+    },
     'GET /api/workspaces/1/spaces/2/apps/1/surface?widget=spend': { body: spendSurface },
   })
   render(<Shell me={me} onLogout={() => {}} />)
@@ -668,8 +718,10 @@ test('Customize says what it changes, names what each row is, and scrolls to its
   const add = await screen.findByRole('heading', { name: 'Add from your apps', level: 2 })
   const group = within(add.closest('section') as HTMLElement)
   expect(await group.findByText('Numbers')).toBeTruthy()
+  expect(group.getByText('Screen')).toBeTruthy()
+  expect(group.getByText('Shortcut')).toBeTruthy()
   expect(group.getByText('Sidebar link')).toBeTruthy()
-  expect(group.queryByText('numbers')).toBeNull()
+  for (const raw of ['numbers', 'summaries', 'screen', 'shortcut', 'pin']) expect(group.queryByText(raw)).toBeNull()
   expect(screen.getByText(/Choose what shows on Home and which apps appear in the sidebar/)).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Pinned to the sidebar', level: 2 })).toBeTruthy()
   expect(screen.getByText('These apps appear in the sidebar under Pinned apps.')).toBeTruthy()

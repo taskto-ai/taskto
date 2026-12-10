@@ -98,6 +98,47 @@ export function HomeCustomize({
       </MoreMenu>
     )
 
+  const hiddenSection = (kind: 'widget' | 'pin', title: Key) => {
+    const items = home.hidden.filter((h) => (kind === 'pin') === (h.kind === 'pin'))
+    if (items.length === 0) return null
+    return (
+      <section className="ui-home-section" aria-labelledby={`${id}-hidden-${kind}`}>
+        <Heading level={2} id={`${id}-hidden-${kind}`}>
+          {t(title)}
+        </Heading>
+        <Panel>
+          <Rows label={t(title)}>
+            {items.map((h) => {
+              const name = h.widget?.title || h.label || h.app_name
+              return (
+                <Row
+                  key={itemKey(h)}
+                  title={name}
+                  detail={t('home.fromApp', { name: h.app_name })}
+                  actions={
+                    <Button
+                      size="sm"
+                      aria-label={t('home.showNamed', { name })}
+                      data-home-focus={focusName('hidden', itemKey(h), 'show')}
+                      onClick={() =>
+                        run(() => api(`${base}/home/hidden/${h.default_id}`, { method: 'DELETE' }), {
+                          message: t('home.announce.shown', { name }),
+                          focus: neighbours('hidden', home.hidden, h).map((n) => n.replace(/:(remove|hide)$/, ':show')),
+                        })
+                      }
+                    >
+                      {t('home.show')}
+                    </Button>
+                  }
+                />
+              )
+            })}
+          </Rows>
+        </Panel>
+      </section>
+    )
+  }
+
   return (
     <div id={id} ref={panel} className="ui-home-customize">
       <p className="ui-home-help">{t('home.customizeIntro')}</p>
@@ -177,44 +218,8 @@ export function HomeCustomize({
         )}
       </section>
 
-      {home.hidden.length > 0 && (
-        <section className="ui-home-section" aria-labelledby={`${id}-hidden`}>
-          <Heading level={2} id={`${id}-hidden`}>
-            {t('home.hidden')}
-          </Heading>
-          <Panel>
-            <Rows label={t('home.hidden')}>
-              {home.hidden.map((h) => {
-                const name = h.widget?.title || h.label || h.app_name
-                return (
-                  <Row
-                    key={itemKey(h)}
-                    title={name}
-                    detail={t('home.fromApp', { name: h.app_name })}
-                    actions={
-                      <Button
-                        size="sm"
-                        aria-label={t('home.showNamed', { name })}
-                        data-home-focus={focusName('hidden', itemKey(h), 'show')}
-                        onClick={() =>
-                          run(() => api(`${base}/home/hidden/${h.default_id}`, { method: 'DELETE' }), {
-                            message: t('home.announce.shown', { name }),
-                            focus: neighbours('hidden', home.hidden, h).map((n) =>
-                              n.replace(/:(remove|hide)$/, ':show'),
-                            ),
-                          })
-                        }
-                      >
-                        {t('home.show')}
-                      </Button>
-                    }
-                  />
-                )
-              })}
-            </Rows>
-          </Panel>
-        </section>
-      )}
+      {hiddenSection('widget', 'home.hidden')}
+      {hiddenSection('pin', 'home.hiddenPins')}
 
       <section className="ui-home-section" aria-labelledby={`${id}-apps`}>
         <Heading level={2} id={`${id}-apps`}>

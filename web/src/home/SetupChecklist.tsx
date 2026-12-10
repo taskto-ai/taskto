@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { api, type Checklist, type ChecklistStep, errorText, ws } from '../api'
 import { templatesPath } from '../apps/route'
 import { type Key, useFormat, useT } from '../i18n'
 import { installGuide, useRunningVersion } from '../installGuide'
 import { useLoad } from '../load'
 import { routePath } from '../router'
-import { sameSession } from '../session'
+import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { Heading } from '../ui/Heading'
@@ -85,6 +85,16 @@ export function SetupChecklist({
   const [finished, setFinished] = useState(false)
   const [open, setOpen] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
+  const collapsed = compact && !open
+  const wasCollapsed = useRef(collapsed)
+  const focusWithin = useRef(false)
+  if (collapsed && !wasCollapsed.current)
+    focusWithin.current = !!title.current?.closest('section')?.contains(document.activeElement)
+  useLayoutEffect(() => {
+    wasCollapsed.current = collapsed
+    if (collapsed && focusWithin.current) title.current?.focus()
+    focusWithin.current = false
+  }, [collapsed])
   const data = list.data
   const shown = !!data && !data.dismissed && hasOpenSteps(data)
 
@@ -128,7 +138,7 @@ export function SetupChecklist({
     return ok
   }
   const dismiss = async () => {
-    const same = sameSession()
+    const same = sameLogin()
     if (!(await run(() => api(`${checklistPath(workspace)}/dismissed`, { method: 'PUT' }))) || !same()) return
     toast(t('checklist.dismissed'))
     onDismissed?.()
@@ -140,7 +150,6 @@ export function SetupChecklist({
   const handled = required.filter((i) => i.state !== 'todo').length
   const first = data.items.find((i) => i.state === 'todo' && !i.optional)?.id
   const problem = error ?? list.error
-  const collapsed = compact && !open
   return (
     <>
       <Panel as="section" padded className="ui-checklist" aria-labelledby="ui-checklist-title">

@@ -5343,6 +5343,7 @@
     "pinNamed": "Fixar {name}",
     "unpinNamed": "Desafixar {name}",
     "hidden": "Ocultos do Início",
+    "hiddenPins": "Ocultos da barra lateral",
     "add": "Adicionar dos seus apps",
     "noApps": "Nenhum dos seus apps foi publicado ainda.",
     "addNamed": "Adicionar {name} ao Início",
