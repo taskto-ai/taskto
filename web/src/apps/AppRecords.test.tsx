@@ -133,6 +133,22 @@ test('pages by cursor, with the total and the sums of every matching record, not
   await screen.findByText('Lunch')
 })
 
+test('explains the missing filter value and accepts zero', async () => {
+  fakeFetch({ [`GET ${base}/records/query`]: { body: page([]) } })
+  renderRecords()
+  openExplorer()
+  const form = await screen.findByRole('form', { name: 'Filter the records' })
+  const value = within(form).getByLabelText('Value')
+  const add = within(form).getByRole('button', { name: 'Add filter' }) as HTMLButtonElement
+  const hint = screen.getByText('Enter or select a value to add a filter.')
+  expect(add.disabled).toBe(true)
+  expect(value.getAttribute('aria-describedby')).toBe(hint.id)
+  fireEvent.change(within(form).getByLabelText('Field'), { target: { value: 'amount' } })
+  fireEvent.change(within(form).getByLabelText('Value'), { target: { value: '0' } })
+  expect(add.disabled).toBe(false)
+  expect(screen.queryByText('Enter or select a value to add a filter.')).toBeNull()
+})
+
 test('sorts by a column and filters by a condition, asking the server', async () => {
   const calls = fakeFetch({
     [`GET ${base}/records/query`]: { body: page([record(4, 2, { description: 'Lunch', amount: 12.5 })]) },

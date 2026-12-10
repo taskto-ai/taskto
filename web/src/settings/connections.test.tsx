@@ -980,14 +980,16 @@ test('a member is told to ask an admin when no cloud files are available', async
   fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [] } } })
   render(<SettingsPage me={settingsMe} workspace={{ id: 1, name: 'Home', role: 'member' }} tab="connections" />)
   expect(await screen.findByText(/Ask a workspace admin to set up Google Drive/)).toBeTruthy()
-  expect(screen.queryByRole('link', { name: 'Open Integrations' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Open outside services' })).toBeNull()
 })
 
-test('an admin gets a link to Integrations when no cloud files are available', async () => {
+test('an admin gets a link to outside services when no cloud files are available', async () => {
   fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [] } } })
   render(<SettingsPage me={settingsMe} workspace={{ id: 1, name: 'Home', role: 'admin' }} tab="connections" />)
   expect(await screen.findByText(/Set up Google Drive or Microsoft Files in Workspace admin/)).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Open Integrations' }).getAttribute('href')).toContain('/admin/integrations')
+  expect(screen.getByRole('link', { name: 'Open outside services' }).getAttribute('href')).toContain(
+    '/admin/integrations',
+  )
 })
 
 test('the introduction says files are browsed in the Library and sent to a conversation as a reference', async () => {

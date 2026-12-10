@@ -60,6 +60,7 @@ type Publication struct {
 	CreatedAt     string `json:"created_at"`
 	UpdatedAt     string `json:"updated_at"`
 	Views         int64  `json:"views"`
+	Ended         bool   `json:"ended"`
 }
 
 type PublicationCreated struct {
@@ -120,7 +121,10 @@ func New(db *sql.DB, spaces *access.Checker, docs *knowledge.Store, key *serverk
 }
 
 const columns = `id, space_id, kind, subject, title, access, token_hint, created_by,
-	COALESCE((SELECT name FROM users WHERE users.id = publications.created_by), ''), created_at, updated_at, views`
+	COALESCE((SELECT name FROM users WHERE users.id = publications.created_by), ''), created_at, updated_at, views,
+	EXISTS (SELECT 1 FROM publication_snapshots n WHERE n.publication_id = publications.id
+		AND EXISTS (SELECT 1 FROM document_removals r WHERE r.space_id = publications.space_id
+			AND r.space_generation = publications.space_generation AND r.path = publications.subject AND r.id > n.removal_seq))`
 
 const now = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
@@ -131,7 +135,7 @@ type rower interface {
 }
 
 func scan(row scanner, extra ...any) (p Publication, err error) {
-	err = row.Scan(append([]any{&p.ID, &p.SpaceID, &p.Kind, &p.Subject, &p.Title, &p.Access, &p.TokenHint, &p.CreatedBy, &p.CreatedByName, &p.CreatedAt, &p.UpdatedAt, &p.Views}, extra...)...)
+	err = row.Scan(append([]any{&p.ID, &p.SpaceID, &p.Kind, &p.Subject, &p.Title, &p.Access, &p.TokenHint, &p.CreatedBy, &p.CreatedByName, &p.CreatedAt, &p.UpdatedAt, &p.Views, &p.Ended}, extra...)...)
 	return p, err
 }
 

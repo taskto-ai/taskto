@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { type Place, PlaceContext } from '../router'
+import { clickWhenEnabled } from '../test/enabled'
 import { fakeFetch } from '../test/fakes'
 import { buildTree, type Folder } from './DocList'
 import { KnowledgePage } from './KnowledgePage'
@@ -456,7 +457,7 @@ test('a delete from a search result is said beside the results, with the keyboar
   await within(article).findByRole('button', { name: 'Edit' })
   fireEvent.click(within(article).getByRole('button', { name: 'More actions' }))
   fireEvent.click(within(article).getByRole('menuitem', { name: 'Delete' }))
-  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+  await clickWhenEnabled(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
   const said = await screen.findByText(/Deleted ideas\.md/)
   expect(window.location.pathname).toBe('/w/1/knowledge/3')
   const pane = await screen.findByRole('region', { name: 'Search results' })
@@ -618,7 +619,7 @@ test('a restore from the notice is the same one whichever pane comes in front wh
   await within(article).findByRole('button', { name: 'More actions' })
   fireEvent.click(within(article).getByRole('button', { name: 'More actions' }))
   fireEvent.click(within(article).getByRole('menuitem', { name: 'Delete' }))
-  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+  await clickWhenEnabled(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
   const restore = await screen.findByRole('button', { name: /Restore/ })
   fireEvent.click(restore)
   await waitFor(() => expect(restore.getAttribute('aria-busy')).toBe('true'))
