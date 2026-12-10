@@ -926,6 +926,24 @@ effect without a restart. As the operator you can also give everyone providers w
 providers file ([agent-providers.md](agent-providers.md)), mounted into the container.
 Without either, the agent runs only the scripted offline model.
 
+### Restarting the server
+
+A saved server setting that "waits for a restart", and a value set on the host (in `.env`, in the
+flags or in the config file), is used only once the server starts again. How to restart depends on
+how the server runs:
+
+- **Compose install:** after editing `.env` or the override, run `docker compose up -d taskto`. It
+  recreates the container with the new environment; `docker compose restart taskto` keeps the old
+  environment, so it suits a change to a mounted file but not to `.env`.
+- **A service manager** (such as systemd) or **a binary you start yourself:** restart that service
+  or process the way you stop and start it for an update.
+- **Someone else runs the host:** ask them; this screen has no restart control on purpose, since the
+  server never controls its own host.
+
+The screen shows a saved value that waits as "Saved for next restart" and keeps showing it until
+the server runs with it. A setting the host sets cannot be saved from the screen; its row's Details say
+which variable or flag to change.
+
 ### Ollama in the same project
 
 The `ollama` profile runs [Ollama](https://ollama.com) next to the server, reachable as

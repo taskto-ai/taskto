@@ -3728,10 +3728,28 @@
         "hostFile": "Set on the host in the config file as {name}",
         "screen": "Saved on this screen"
       },
-      "readOnly": "Can't be changed here",
+      "explain": "“Set on the host” means the value comes from where the server is started (its environment file, flags or config file), so it can't be changed on this page. “After a restart” means a saved change is used only once the server starts again.",
+      "explainLink": "How to restart the server",
       "restart": "Takes effect after a restart",
+      "savedForRestart": "Saved for next restart:",
       "pending": "A saved change waits for a restart",
       "ignored": "A saved value isn't used",
+      "ignoredReason": {
+        "host": "A value saved here is not used: the host sets this setting.",
+        "companion": "A value saved here is not used: the host sets {names}, which this setting depends on. Edit it and choose “Use the default” to remove it.",
+        "checks": "A value saved here is not used: it no longer passes the server's checks. Edit it and choose “Use the default” to remove it."
+      },
+      "details": {
+        "summary": "Details",
+        "name": "Setting name",
+        "env": "Environment variable",
+        "flag": "Flag",
+        "file": "Config file key",
+        "source": "Where the value comes from",
+        "change": "How to change it",
+        "changeOnHost": "Change it where the server is started: set {names}, then restart the server.",
+        "or": "or"
+      },
       "value": {
         "set": "Set",
         "notSet": "Not set",

@@ -8,12 +8,23 @@
     min-inline-size: 0;
   }
 
+  .server-explain {
+    margin: 0 0 var(--space-3);
+    color: var(--color-text-muted);
+    font: var(--type-small);
+    overflow-wrap: anywhere;
+  }
+
   .server-setting {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "name action"
+      "label action"
       "value value"
+      "about about"
+      "meta meta"
+      "reason reason"
+      "details details"
       "editor editor"
       "note note";
     align-items: start;
@@ -28,22 +39,31 @@
   }
 
   .server-setting-name {
-    grid-area: name;
-    display: grid;
-    gap: var(--space-1);
-    min-inline-size: 0;
+    display: contents;
   }
 
   .server-setting-label {
+    grid-area: label;
     color: var(--color-text);
     font: var(--type-ui-strong);
     overflow-wrap: anywhere;
+  }
+
+  .server-setting-about {
+    grid-area: about;
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
   }
 
   .server-setting-help {
     margin: 0;
     color: var(--color-text-muted);
     overflow-wrap: anywhere;
+  }
+
+  .server-setting-name > .server-setting-meta {
+    grid-area: meta;
   }
 
   .server-setting-meta {
@@ -62,10 +82,71 @@
     overflow-wrap: anywhere;
   }
 
-  .server-setting-source,
   .server-setting-fact {
     min-inline-size: 0;
     overflow-wrap: anywhere;
+  }
+
+  .server-setting-reason {
+    grid-area: reason;
+    margin: 0;
+    color: var(--color-text-muted);
+    font: var(--type-small);
+    overflow-wrap: anywhere;
+  }
+
+  .server-setting-details {
+    grid-area: details;
+    min-inline-size: 0;
+    color: var(--color-text-muted);
+    font: var(--type-small);
+  }
+
+  .server-setting-details > summary {
+    cursor: pointer;
+    inline-size: fit-content;
+    min-block-size: var(--control-sm);
+    display: inline-flex;
+    align-items: center;
+  }
+
+  @media (pointer: coarse) {
+    .server-setting-details > summary {
+      min-block-size: var(--control-touch);
+    }
+  }
+
+  .server-setting-facts {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding-block: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .server-setting-fact-row {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .server-setting-fact-row dt {
+    color: var(--color-text-muted);
+  }
+
+  .server-setting-fact-row dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    margin: 0;
+    min-inline-size: 0;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .server-setting-saved {
+    color: var(--color-text-muted);
   }
 
   .server-setting-value {
@@ -285,6 +366,21 @@
         "name value action"
         "editor editor editor"
         "note note note";
+    }
+
+    .server-setting-name {
+      grid-area: name;
+      display: grid;
+      gap: var(--space-1);
+      min-inline-size: 0;
+    }
+
+    .server-setting-label,
+    .server-setting-about,
+    .server-setting-name > .server-setting-meta,
+    .server-setting-reason,
+    .server-setting-details {
+      grid-area: auto;
     }
 
     .server-setting-value {

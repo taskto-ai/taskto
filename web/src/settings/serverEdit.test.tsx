@@ -215,8 +215,8 @@ test('a host-pinned or read-only setting gets no control and shows its source', 
   await screen.findByText('SMTP server')
   const row = rowOf('smtp_host')
   expect(within(row).queryByRole('button', { name: /^Edit / })).toBeNull()
-  expect(row.textContent).toContain('Set on the host with -smtp-host')
-  expect(row.textContent).toContain("Can't be changed here")
+  expect(row.querySelector('details')?.textContent).toContain('Set on the host with -smtp-host')
+  expect(row.textContent).not.toContain("Can't be changed here")
 })
 
 test('after a save of a setting that needs a restart the row says so', async () => {

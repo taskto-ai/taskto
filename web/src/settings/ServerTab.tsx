@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, api, errorText, type ServerSetting, type ServerSettings, serverSettingsPath } from '../api'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -9,7 +9,7 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { takeSettingFocus } from './focusRequest'
 import { PasswordSwitch } from './PasswordSwitch'
-import { Alert, Loading, Section, SettingsTab } from './parts'
+import { Alert, CopyButton, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
 import { ServerMailTest } from './ServerMailTest'
 import { chosenNotReady, infoOf, isDownloading, ModelValue, type Polled, useModelRefresh } from './ServerModels'
@@ -29,6 +29,7 @@ import {
 import './Server.css'
 
 const PASSWORD_SWITCH = 'disable_password_login'
+const RESTART_GUIDE = 'https://github.com/taskto-ai/taskto/blob/main/docs/install.md#restarting-the-server'
 const EMAIL_ORDER = [
   'public_url',
   'push_contact',
@@ -100,6 +101,12 @@ export function ServerTab({
       title={only ? t(`settings.server.groups.${only}`) : t('settings.server.title')}
       help={only ? t(`settings.server.intros.${only}`) : t('settings.server.intro')}
     >
+      <p className="server-explain">
+        {t('settings.server.explain')}{' '}
+        <a href={RESTART_GUIDE} target="_blank" rel="noopener noreferrer">
+          {t('settings.server.explainLink')}
+        </a>
+      </p>
       <Alert error={settings.error} />
       {settings.data === undefined && !settings.error && <Loading lines={6} />}
       {settings.data === 'forbidden' && <Notice tone="neutral">{t('settings.server.forbidden')}</Notice>}
@@ -136,6 +143,16 @@ export function ServerTab({
                           x.editable &&
                           !(COMPANIONS[s.name] ?? []).includes(x.name),
                       )}
+                      pinnedBy={list
+                        .filter(
+                          (x) =>
+                            x.name !== s.name &&
+                            x.source === 'host' &&
+                            !x.editable &&
+                            ((COMPANIONS[s.name] ?? []).includes(x.name) ||
+                              ignoredTogether(x.name) === ignoredTogether(s.name)),
+                        )
+                        .map((x) => settingLabel(t, x.name))}
                       scope={scope}
                       workspace={workspace}
                       session={session}
@@ -171,6 +188,7 @@ function SettingRow({
   setting: s,
   companions,
   ignoredWith,
+  pinnedBy,
   scope,
   workspace,
   session,
@@ -182,6 +200,7 @@ function SettingRow({
   setting: ServerSetting
   companions: ServerSetting[]
   ignoredWith: ServerSetting[]
+  pinnedBy: string[]
   scope: string
   workspace: number
   session?: string
@@ -236,15 +255,13 @@ function SettingRow({
     row.current?.scrollIntoView?.()
     row.current?.focus()
   }, [workspace, s.name])
-  const label = isSettingName(s.name) ? t(`settings.server.names.${s.name}`) : s.name
+  const label = settingLabel(t, s.name)
   const notes = [
-    sourceText(t, s),
     s.name === 'smtp_password' &&
       t(s.source === 'host' ? 'settings.server.mailPassword.host' : 'settings.server.mailPassword.screen'),
-    !s.editable && t('settings.server.readOnly'),
     s.name === PASSWORD_SWITCH && s.source === 'host' && !s.editable && t('settings.server.passwordSwitch.hostOwned'),
-    s.restart_required && t('settings.server.restart'),
   ].filter((x): x is string => typeof x === 'string')
+  const reason = s.saved_ignored ? ignoredReason(t, s, pinnedBy) : null
   return (
     <li
       ref={row}
@@ -255,25 +272,31 @@ function SettingRow({
     >
       <div className="server-setting-name">
         <span className="server-setting-label">{label}</span>
-        {help && <p className="server-setting-help">{help}</p>}
-        {s.name === 'sso_providers' && (
-          <a href={`#${providersAnchor(scope)}`} onClick={jumpTo(providersAnchor(scope))}>
-            {t('settings.server.providers.editList')}
-          </a>
-        )}
-        <div className="server-setting-meta">
-          <code className="server-setting-key">{s.name}</code>
-          {notes.map((n, i) => (
-            <span key={n} className={i === 0 ? 'server-setting-source' : 'server-setting-fact'}>
-              {n}
-            </span>
-          ))}
-          {s.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
-          {s.saved_ignored && <Badge tone="warning">{t('settings.server.ignored')}</Badge>}
+        <div className="server-setting-about">
+          {help && <p className="server-setting-help">{help}</p>}
+          {s.name === 'sso_providers' && (
+            <a href={`#${providersAnchor(scope)}`} onClick={jumpTo(providersAnchor(scope))}>
+              {t('settings.server.providers.editList')}
+            </a>
+          )}
         </div>
+        {(notes.length > 0 || s.pending_restart || s.saved_ignored) && (
+          <div className="server-setting-meta">
+            {notes.map((n) => (
+              <span key={n} className="server-setting-fact">
+                {n}
+              </span>
+            ))}
+            {s.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
+            {s.saved_ignored && <Badge tone="warning">{t('settings.server.ignored')}</Badge>}
+          </div>
+        )}
+        {reason && <p className="server-setting-reason">{reason}</p>}
+        <SettingDetails setting={s} />
       </div>
       {!open && (
-        <div className="server-setting-value">
+        <div className="server-setting-value" data-pending={s.pending_restart || undefined}>
+          {s.pending_restart && <span className="server-setting-saved">{t('settings.server.savedForRestart')} </span>}
           <Value setting={s} />
         </div>
       )}
@@ -341,7 +364,77 @@ function SettingRow({
   )
 }
 
-function sourceText(t: ReturnType<typeof useT>, s: ServerSetting): string {
+type Translate = ReturnType<typeof useT>
+
+const settingLabel = (t: Translate, name: string): string =>
+  isSettingName(name) ? t(`settings.server.names.${name}`) : name
+
+function ignoredReason(t: Translate, s: ServerSetting, pinnedBy: string[]): string {
+  if (!s.editable) return t('settings.server.ignoredReason.host')
+  if (pinnedBy.length > 0) return t('settings.server.ignoredReason.companion', { names: pinnedBy.join(', ') })
+  return t('settings.server.ignoredReason.checks')
+}
+
+function SettingDetails({ setting: s }: { setting: ServerSetting }) {
+  const t = useT()
+  const fileKey = s.flag?.replaceAll('-', '_')
+  const names = [s.env, s.flag && `-${s.flag}`].filter((x): x is string => Boolean(x))
+  const onHost = s.source === 'host' || !s.editable
+  const rows: { key: string; term: string; copy?: string; value: ReactNode }[] = [
+    {
+      key: 'name',
+      term: t('settings.server.details.name'),
+      copy: s.name,
+      value: <code className="server-setting-key">{s.name}</code>,
+    },
+    ...(s.env
+      ? [{ key: 'env', term: t('settings.server.details.env'), copy: s.env, value: <code>{s.env}</code> }]
+      : []),
+    ...(s.flag
+      ? [
+          {
+            key: 'flag',
+            term: t('settings.server.details.flag'),
+            copy: `-${s.flag}`,
+            value: <code>{`-${s.flag}`}</code>,
+          },
+        ]
+      : []),
+    ...(fileKey && fileKey !== s.name
+      ? [{ key: 'file', term: t('settings.server.details.file'), copy: fileKey, value: <code>{fileKey}</code> }]
+      : []),
+    { key: 'source', term: t('settings.server.details.source'), value: sourceText(t, s) },
+    ...(onHost && names.length > 0
+      ? [
+          {
+            key: 'change',
+            term: t('settings.server.details.change'),
+            value: t('settings.server.details.changeOnHost', {
+              names: names.join(` ${t('settings.server.details.or')} `),
+            }),
+          },
+        ]
+      : []),
+  ]
+  return (
+    <details className="server-setting-details">
+      <summary>{t('settings.server.details.summary')}</summary>
+      <dl className="server-setting-facts">
+        {rows.map((r) => (
+          <div key={r.key} className="server-setting-fact-row">
+            <dt>{r.term}</dt>
+            <dd>
+              {r.value}
+              {r.copy && <CopyButton size="sm" text={r.copy} name={r.copy} />}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  )
+}
+
+function sourceText(t: Translate, s: ServerSetting): string {
   if (s.source === 'screen') return t('settings.server.source.screen')
   if (s.source !== 'host') return t('settings.server.source.default')
   if (s.host_source === 'flag' && s.flag) return t('settings.server.source.hostFlag', { name: `-${s.flag}` })

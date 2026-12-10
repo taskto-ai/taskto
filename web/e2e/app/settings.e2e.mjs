@@ -239,7 +239,7 @@ for (const [width, dir] of [
       await smtp.getByText('Saved. It is in use now.').waitFor()
       assert.equal(await smtp.locator('.server-setting-value').textContent(), 'mail.example.org')
       assert.match(await row('smtp_from').locator('.server-setting-value').textContent(), /taskto@example\.org/)
-      assert.match(await smtp.locator('.server-setting-source').textContent(), /Saved on this screen/)
+      assert.match(await smtp.locator('.server-setting-details').textContent(), /Saved on this screen/)
       const focused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
       assert.equal(focused, 'Edit SMTP server')
 
@@ -300,7 +300,7 @@ for (const [width, dir] of [
       await egress.getByLabel('Your password').fill(owner.password)
       await egress.getByRole('button', { name: 'Save' }).click()
       await egress.getByText('Saved. It takes effect after the server restarts.').waitFor()
-      assert.equal(await egress.locator('.server-setting-value').textContent(), 'public')
+      assert.equal(await egress.locator('.server-setting-value').textContent(), 'Saved for next restart: public')
 
       const proxies = row('trusted_proxies')
       await proxies.getByRole('button', { name: /^Edit / }).click()
@@ -313,7 +313,7 @@ for (const [width, dir] of [
       await noOverflow()
       await proxies.getByRole('button', { name: 'Save' }).click()
       await proxies.getByText('Saved. It takes effect after the server restarts.').waitFor()
-      assert.equal(await proxies.locator('.server-setting-value').textContent(), '10.0.0.0/8')
+      assert.equal(await proxies.locator('.server-setting-value').textContent(), 'Saved for next restart: 10.0.0.0/8')
 
       await page.goto('/w/1/server/signin')
       await page.getByRole('heading', { name: 'Sign-in', level: 1 }).waitFor()
@@ -344,8 +344,14 @@ for (const [width, dir] of [
       assert.equal(await page.locator('.server-providers').getByText('A saved change waits for a restart').count(), 1)
       await page.goto('/w/1/server/network')
       await page.getByRole('heading', { name: 'Network', level: 1 }).waitFor()
-      assert.equal(await row('provider_egress_workspace').locator('.server-setting-value').textContent(), 'public')
-      assert.equal(await row('trusted_proxies').locator('.server-setting-value').textContent(), '10.0.0.0/8')
+      assert.equal(
+        await row('provider_egress_workspace').locator('.server-setting-value').textContent(),
+        'Saved for next restart: public',
+      )
+      assert.equal(
+        await row('trusted_proxies').locator('.server-setting-value').textContent(),
+        'Saved for next restart: 10.0.0.0/8',
+      )
     },
     { publicUrl: true },
   )
@@ -421,7 +427,7 @@ for (const [width, dir] of [
       await row.getByText('Saved. It is in use now.').waitFor()
       assert.equal(await row.locator('.server-setting-value').textContent(), '30 days')
       assert.notEqual(before, '30 days')
-      assert.match(await row.locator('.server-setting-source').textContent(), /Saved on this screen/)
+      assert.match(await row.locator('.server-setting-details').textContent(), /Saved on this screen/)
 
       await page.reload()
       await page.getByRole('heading', { name: 'Limits and retention', level: 1 }).waitFor()

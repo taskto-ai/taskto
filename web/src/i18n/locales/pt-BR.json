@@ -3754,8 +3754,26 @@
         "hostFile": "Definido no host, no arquivo de configuração, como {name}",
         "screen": "Salvo nesta tela"
       },
-      "readOnly": "Não pode ser alterado aqui",
+      "explain": "“Definido no host” significa que o valor vem de onde o servidor é iniciado (seu arquivo de ambiente, flags ou arquivo de configuração), então não pode ser alterado nesta página. “Depois de reiniciar” significa que uma alteração salva só é usada quando o servidor iniciar de novo.",
+      "explainLink": "Como reiniciar o servidor",
       "restart": "Vale depois de reiniciar",
+      "savedForRestart": "Salvo para a próxima reinicialização:",
+      "ignoredReason": {
+        "host": "Um valor salvo aqui não é usado: o host define esta configuração.",
+        "companion": "Um valor salvo aqui não é usado: o host define {names}, de que esta configuração depende. Edite e escolha “Usar o padrão” para removê-lo.",
+        "checks": "Um valor salvo aqui não é usado: ele não passa mais nas verificações do servidor. Edite e escolha “Usar o padrão” para removê-lo."
+      },
+      "details": {
+        "summary": "Detalhes",
+        "name": "Nome da configuração",
+        "env": "Variável de ambiente",
+        "flag": "Flag",
+        "file": "Chave no arquivo de configuração",
+        "source": "De onde vem o valor",
+        "change": "Como alterar",
+        "changeOnHost": "Altere onde o servidor é iniciado: defina {names} e reinicie o servidor.",
+        "or": "ou"
+      },
       "pending": "Uma alteração salva espera uma reinicialização",
       "ignored": "Um valor salvo não é usado",
       "value": {
