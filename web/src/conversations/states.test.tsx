@@ -137,6 +137,25 @@ test('a failed reply shows the reason and the provider text, and the continue ba
   expect(screen.queryByText('Continue on…')).toBeNull()
 })
 
+test.each(['viewer', 'participant'])(
+  'a failed reply shows %s only our sentence, never the provider text with an address or a URL',
+  async (role) => {
+    const said = 'connect ECONNREFUSED 10.1.2.3:9000 at http://models.corp.internal/v1'
+    await show({ [`GET ${BASE}`]: { body: conversation({ role, owner: { id: 5, name: 'Eve' } }) } }, [
+      { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'Plan the week' }] },
+      {
+        id: 2,
+        kind: 'pi.assistant',
+        model: [{ role: 'assistant', content: [], stopReason: 'error', errorMessage: said }],
+      },
+    ])
+    await screen.findByText(/service isn't answering right now/)
+    expect(screen.queryByText(/The model said/)).toBeNull()
+    expect(document.body.textContent).not.toContain('10.1.2.3')
+    expect(document.body.textContent).not.toContain('corp.internal')
+  },
+)
+
 const everything = { reader: false, modelReady: true, buildApps: true, browse: true, attach: true }
 
 test.each([

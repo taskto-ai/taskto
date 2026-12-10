@@ -112,6 +112,11 @@ own fetch is built on; it is pinned to the version pi-ai's OpenAI client already
 - The sidecar never returns a key and never logs one. Every key it has read is replaced by
   `[redacted]` in every response, every log line and every model error before it is stored, in
   case an upstream server quotes a key back in an error message.
+- The text of a failed reply is also stripped of URLs, IP addresses, `host:port` pairs and host
+  names (each replaced by `[redacted]`) before it is stored, so an upstream's or the egress
+  policy's diagnostic never keeps an internal address in the conversation. The server's log keeps
+  the egress refusal's full text for the operator. In the web app only the conversation's owner
+  sees that text, as "The model said: …"; people it is shared with see only the translated sentence.
 - `GET /models` lists provider IDs, names, kinds and models only: no base URLs or key sources.
 
 ## API

@@ -13,6 +13,7 @@ import {
   type ProviderConfig,
   parseConfig,
   redact,
+  redactAddresses,
 } from './providers.js'
 
 const key = (name: string) => `${name}-unit-test-key-0000`
@@ -387,11 +388,37 @@ describe('installProviders and redact', () => {
   })
 })
 
+describe('redactAddresses', () => {
+  it.each([
+    ['https://api.example.com/v1/chat?x=1 failed', '[redacted] failed'],
+    ['connect ECONNREFUSED 10.0.0.5:11434', 'connect ECONNREFUSED [redacted]'],
+    ['connect to 192.168.1.20', 'connect to [redacted]'],
+    ['route to [fd00::1]:8443 failed', 'route to [redacted] failed'],
+    ['route to fe80::1 failed', 'route to [redacted] failed'],
+    ['getaddrinfo ENOTFOUND ollama', 'getaddrinfo ENOTFOUND ollama'],
+    ['ollama:11434 refused', '[redacted] refused'],
+    ['getaddrinfo ENOTFOUND gpu-box.lan', 'getaddrinfo ENOTFOUND [redacted]'],
+    ['localhost refused', '[redacted] refused'],
+  ])('replaces the address in %j', (text, expected) => {
+    expect(redactAddresses(text)).toBe(expected)
+  })
+
+  it.each([
+    '429 too many requests',
+    'model gpt-4.1 is overloaded at 12:30:45',
+    'context length 128000 exceeded, version 1.2.3',
+    'rate limit reached',
+  ])('leaves %j alone', (text) => {
+    expect(redactAddresses(text)).toBe(text)
+  })
+})
+
 describe('a request that fails upstream', () => {
   let server: Server
   let baseUrl: string
   let dir: string
   const seen: string[] = []
+  let reply401: string | undefined
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'tt-upstream-'))
@@ -399,7 +426,9 @@ describe('a request that fails upstream', () => {
       seen.push(String(req.headers.authorization))
       res.writeHead(401, { 'Content-Type': 'application/json' })
       res.end(
-        JSON.stringify({ error: { message: `Incorrect API key provided: ${req.headers.authorization?.slice(7)}` } }),
+        JSON.stringify({
+          error: { message: reply401 ?? `Incorrect API key provided: ${req.headers.authorization?.slice(7)}` },
+        }),
       )
     })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -414,6 +443,7 @@ describe('a request that fails upstream', () => {
 
   afterEach(() => {
     seen.length = 0
+    reply401 = undefined
   })
 
   const ask = (models: ReturnType<typeof createModels>, provider: string) => {
@@ -473,9 +503,30 @@ describe('a request that fails upstream', () => {
     const reply = await ask(models, 'walled')
     expect(seen).toEqual([])
     expect(reply.stopReason).toBe('error')
-    expect(reply.errorMessage).toMatch(/egress policy doesn't allow this endpoint: 127\.0\.0\.1 is a loopback address/)
+    expect(reply.errorMessage).toBe(
+      "the server's egress policy doesn't allow this endpoint: [redacted] is a loopback address",
+    )
+    expect(reply.errorMessage).not.toContain('127.0.0.1')
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('provider walled: '))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('127.0.0.1 is a loopback address'))
     warn.mockRestore()
+  })
+
+  it('never lets an internal address, host or URL in the provider text reach the stored error', async () => {
+    reply401 = 'upstream http://10.4.5.6:9000/v1/models via db.corp.internal ([fd00::5]:443) gave 401'
+    const models = createModels()
+    installProviders(
+      models,
+      parseConfig({
+        providers: [{ id: 'echo', kind: 'openai-compatible', baseUrl, models: [{ id: 'm' }] }],
+      }),
+    )
+    const reply = await ask(models, 'echo')
+    expect(reply.stopReason).toBe('error')
+    expect(reply.errorMessage).toContain('401')
+    for (const leaked of ['10.4.5.6', 'http://', 'corp.internal', 'fd00', 'v1/models']) {
+      expect(reply.errorMessage).not.toContain(leaked)
+    }
   })
 
   it('goes through when the policy allows the address', async () => {

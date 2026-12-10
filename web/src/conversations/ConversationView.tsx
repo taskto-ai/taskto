@@ -395,6 +395,7 @@ export function ConversationView({
           base={base}
           canRetry={!readOnly && meta.data?.role === 'owner' && !archived && !unreadable && !continuing}
           showToolInput={meta.data?.role === 'owner'}
+          showProviderText={meta.data?.role === 'owner'}
           onSent={changed}
           empty={
             <ConversationStart

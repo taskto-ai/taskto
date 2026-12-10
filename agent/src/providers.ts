@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { isIP } from 'node:net'
 import { isAbsolute } from 'node:path'
 import {
   type AssistantMessage,
@@ -239,6 +240,31 @@ export function redact(text: string): string {
   return text
 }
 
+const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi
+const BRACKETED_PATTERN = /\[[0-9a-f:.]*:[0-9a-f:.]*\](?::\d{1,5})?/gi
+const IPV4_PATTERN = /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?![\w])/g
+const IPV6_PATTERN = /(?<![\w:.])[0-9a-f:.]*:[0-9a-f:.]*(?![\w:])/gi
+const HOST_PORT_PATTERN = /(?<![\w.-])[a-z0-9_-]+(?:\.[a-z0-9_-]+)*:\d{2,5}(?![\w])/gi
+const DOTTED_HOST_PATTERN = /(?<![\w.-])(?:[a-z0-9_-]+\.)+[a-z]{2,}(?![\w-])/gi
+const LOCALHOST_PATTERN = /(?<![\w.-])localhost(?![\w-])/gi
+
+export function redactAddresses(text: string): string {
+  return text
+    .replace(URL_PATTERN, '[redacted]')
+    .replace(BRACKETED_PATTERN, '[redacted]')
+    .replace(IPV4_PATTERN, '[redacted]')
+    .replace(IPV6_PATTERN, (candidate) => (isIP(candidate) === 6 ? '[redacted]' : candidate))
+    .replace(HOST_PORT_PATTERN, (candidate) =>
+      /[a-z_-]/i.test(candidate.split(':')[0] ?? '') ? '[redacted]' : candidate,
+    )
+    .replace(DOTTED_HOST_PATTERN, '[redacted]')
+    .replace(LOCALHOST_PATTERN, '[redacted]')
+}
+
+export function storedFailureText(text: string): string {
+  return redactAddresses(redact(text))
+}
+
 function describe(source: KeySource): string {
   return 'file' in source ? `file ${source.file}` : `env var ${source.env}`
 }
@@ -292,9 +318,9 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
         const refused = event.type === 'error' ? refusal() : undefined
         if (event.type === 'error' && refused) {
           console.warn(`provider ${model.provider}: ${refused.message}`)
-          out.push({ ...event, error: { ...event.error, errorMessage: refused.message } })
+          out.push({ ...event, error: { ...event.error, errorMessage: storedFailureText(refused.message) } })
         } else if (event.type === 'error' && event.error.errorMessage) {
-          out.push({ ...event, error: { ...event.error, errorMessage: redact(event.error.errorMessage) } })
+          out.push({ ...event, error: { ...event.error, errorMessage: storedFailureText(event.error.errorMessage) } })
         } else {
           out.push(event)
         }
@@ -303,7 +329,11 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
     })().catch((error: unknown) => {
       const message = refusal()?.message ?? redact(error instanceof Error ? error.message : String(error))
       console.error(`provider stream failed: ${message}`)
-      out.push({ type: 'error', reason: 'error', error: failure(model, `provider stream failed: ${message}`) })
+      out.push({
+        type: 'error',
+        reason: 'error',
+        error: failure(model, `provider stream failed: ${redactAddresses(message)}`),
+      })
       out.end()
     })
     return out

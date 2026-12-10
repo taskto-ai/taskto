@@ -46,6 +46,7 @@ export function Message({
   files,
   spaces,
   showToolInput = false,
+  showProviderText = false,
 }: {
   message: ChatMessage
   people?: MentionPerson[]
@@ -55,6 +56,7 @@ export function Message({
   files?: TurnFiles
   spaces?: ReadonlyMap<number, Space>
   showToolInput?: boolean
+  showProviderText?: boolean
 }) {
   const t = useT()
   const { beside } = useOpenBeside()
@@ -127,18 +129,18 @@ export function Message({
         {changes && <TurnChanges changes={changes} workspace={workspace} />}
         {files && <TurnFilesLine files={files} workspace={workspace} spaces={spaces} />}
         {message.pending && !message.text && <span className="ui-chat-pending">{'…'}</span>}
-        {message.error && <ReplyError message={message} />}
+        {message.error && <ReplyError message={message} showProviderText={showProviderText} />}
       </div>
     </article>
   )
 }
 
-function ReplyError({ message }: { message: ChatMessage }) {
+function ReplyError({ message, showProviderText }: { message: ChatMessage; showProviderText: boolean }) {
   const t = useT()
   return (
     <Notice tone="danger">
       <p className="ui-chat-failed-text">{message.error}</p>
-      {message.detail && (
+      {showProviderText && message.detail && (
         <p className="ui-chat-failed-detail">{t('conversations.failed.detail', { detail: message.detail })}</p>
       )}
     </Notice>
