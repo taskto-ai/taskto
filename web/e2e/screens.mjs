@@ -204,6 +204,7 @@ export const SETTINGS_HEADINGS = {
   'settings/search': 'Search',
   'settings/dictation': 'Dictation',
   'settings/storage': 'Storage',
+  'settings/install': 'Install the app',
   'settings/about': 'About',
   'admin/general': 'General',
   'admin/members': 'Members',
@@ -591,6 +592,15 @@ export const SCREENS = [
     ready: (s) => [heading(s, COMPONENTS_APP_NAME), text(s, 'Submit')],
   },
   {
+    name: 'app-schedules',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
+      await text(s, 'Runs on its own', true).scrollIntoViewIfNeeded()
+    },
+    ready: (s) => text(s, 'Runs the “Submit” action.'),
+  },
+  {
     name: 'app-components-end',
     phase: 'seeded',
     show: async (s) => {
@@ -614,7 +624,11 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
-      await s.page.getByRole('button', { name: /^Effects/ }).click()
+      await s.page.getByRole('button', { name: /^Follow-up steps/ }).click()
+      await s.page
+        .getByText(/file already exists where this app wanted to write/i)
+        .first()
+        .waitFor({ timeout: 30000 })
       await s.page.getByRole('list', { name: 'The app’s effects' }).scrollIntoViewIfNeeded()
     },
     ready: (s) => [s.page.getByRole('list', { name: 'The app’s effects' })],
@@ -810,6 +824,19 @@ export const SCREENS = [
     },
     ready: (s) => [heading(s, SETTINGS_HEADINGS[tab])],
   })),
+  {
+    name: 'workspace-switcher',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('admin', 'general'))
+      await s.page.getByLabel('Workspace name').fill('Field Studio')
+      await s.page.getByRole('button', { name: 'Save', exact: true }).click()
+      const drawer = s.page.getByRole('button', { name: 'Open the menu' })
+      if (await drawer.isVisible()) await drawer.click()
+      await s.page.getByRole('button', { name: 'Workspace: Field Studio' }).click()
+    },
+    ready: (s) => [s.page.getByRole('button', { name: 'Workspace: Field Studio' }), s.page.getByRole('menu')],
+  },
   {
     name: 'server-public-address-confirm',
     phase: 'seeded',
@@ -1340,6 +1367,13 @@ async function seed({ api, base, workspace }) {
     const definition = {
       ...COMPONENTS_APP,
       actions: { ...COMPONENTS_APP.actions, add: { kind: 'insert', effects } },
+      schedules: {
+        daily: {
+          action: 'add',
+          calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], at: '09:00', time_zone: 'Europe/Lisbon' },
+          values: { site: 'Scheduled visit' },
+        },
+      },
     }
     const app = await api('POST', `${P}/apps`, { name: COMPONENTS_APP_NAME, definition })
     await api('POST', `${P}/apps/${app.id}/publish`, { version: app.version, acknowledge: [] })

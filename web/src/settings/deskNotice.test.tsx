@@ -39,6 +39,8 @@ const me: Me = {
   workspaces: [member],
   can_create_workspace: false,
   is_operator: false,
+  has_password: true,
+  password_login: true,
 }
 
 const deskOf = (layout: unknown) => ({
