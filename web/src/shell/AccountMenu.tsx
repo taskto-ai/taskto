@@ -54,6 +54,10 @@ export function AccountMenu({
           </MenuButton>
         </Tooltip>
         <MenuList>
+          <MenuItem onSelect={() => navigate(routePath({ workspace, section: 'settings', item: 'profile' }))}>
+            {t('shell.yourAccount')}
+          </MenuItem>
+          <MenuSeparator />
           <MenuGroup label={t('shell.theme.label')}>
             {THEMES.map((o) => (
               <MenuItem key={o.theme} icon={o.icon} checked={theme === o.theme} onSelect={() => setTheme(o.theme)}>
@@ -65,7 +69,7 @@ export function AccountMenu({
           <LanguageItems language={language} t={t} />
           <MenuSeparator />
           {!installed && (
-            <MenuItem onSelect={() => navigate(routePath({ workspace, section: 'settings', item: 'about' }))}>
+            <MenuItem onSelect={() => navigate(routePath({ workspace, section: 'settings', item: 'install' }))}>
               {t('shell.installApp')}
             </MenuItem>
           )}

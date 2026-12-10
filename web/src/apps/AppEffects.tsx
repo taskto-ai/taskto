@@ -8,6 +8,7 @@ import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
+import { shownTyped } from './RecordParts'
 import './AppEffects.css'
 
 const POLL_MS = 3000
@@ -84,7 +85,12 @@ export function AppEffects({
     }
     setLoadingOlder(false)
   }
-  const summary = t('apps.effects.summary', { active: data.active, failed: data.failed })
+  const summary =
+    data.active === 0
+      ? t('apps.effects.failedCount', { count: data.failed })
+      : data.failed === 0
+        ? t('apps.effects.waitingCount', { count: data.active })
+        : t('apps.effects.summary', { active: data.active, failed: data.failed })
   return (
     <section className="ui-effects" aria-label={t('apps.effects.open')}>
       <div className="ui-effects-head">
@@ -197,7 +203,7 @@ export function EffectItems({
         {effects.map((e) => {
           const what = detail(e, t, f)
           const meta = [
-            e.id > 0 ? t('apps.effects.recordAction', { id: e.record, action: e.action }) : e.action,
+            e.action,
             e.attempts > 0 ? t('apps.effects.tries', { count: e.attempts }) : '',
             e.next_attempt_at ? t('apps.effects.nextTry', { when: f.dateTime(e.next_attempt_at) }) : '',
           ]
@@ -221,7 +227,9 @@ export function EffectItems({
               }
               detail={
                 <>
-                  <span className="ui-effect-line">{meta}</span>
+                  <span className="ui-effect-line">
+                    {[e.id > 0 ? recordText(e, t, f) : '', meta].filter(Boolean).join(' · ')}
+                  </span>
                   {e.error && (
                     <span
                       className="ui-effect-line"
@@ -280,6 +288,11 @@ export function EffectItems({
       </Rows>
     </>
   )
+}
+
+function recordText(e: AppEffect, t: ReturnType<typeof useT>, f: Format): string {
+  const label = e.record_label ? shownTyped(e.record_label.value, e.record_label.type, f, t) : ''
+  return label || t('apps.records.record', { id: String(e.record) })
 }
 
 const STATUS_TONE: Record<string, BadgeTone> = {
