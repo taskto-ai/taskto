@@ -320,7 +320,7 @@ test('the picker shows the model the server says the run was admitted on, not th
 
 const privateNote = { id: 3, kind: 'taskto.note', data: { v: 1, author: 1, text: 'for the record' } }
 
-test('a private note after a failed reply keeps the failure offered and ties the continue to the failed reply', async () => {
+test('a note after a failed reply keeps the failure offered and ties the continue to the failed reply', async () => {
   const calls = await show([asked, failed, privateNote], { [`POST ${BASE}/continue`]: accepted })
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(writes(calls)).toEqual([`POST ${BASE}/continue`]))
@@ -598,7 +598,7 @@ test.each([
     [`POST ${BASE}/messages`]: refusedSend,
     [`POST ${BASE}/notes`]: refusedSend,
   })
-  if (asNote) fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  if (asNote) fireEvent.click(screen.getByRole('button', { name: "Add a note (the agent won't see it)" }))
   await send(text)
   await waitFor(() => expect(writes(calls)).toHaveLength(1))
   await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())

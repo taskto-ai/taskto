@@ -13,6 +13,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
@@ -102,8 +104,8 @@ const sent = (calls: Call[], method: string, path: string) =>
 test('the integrations tab is the admin’s', async () => {
   fakeFetch(routes())
   render(<SettingsPage me={me} workspace={member} tab="integrations" />)
-  expect(screen.queryByRole('link', { name: 'Integrations' })).toBeNull()
-  expect(screen.queryByRole('heading', { name: 'Integrations' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Outside services' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Outside services' })).toBeNull()
 })
 
 test('an integration is listed by what it is, with its secrets only said to be set', async () => {
@@ -350,7 +352,7 @@ test('an admin chooses the spaces, and only the ones that can be allowed are off
   const calls = fakeFetch({ ...routes(), 'PUT /api/workspaces/1/integrations/7/spaces': { body: shop } })
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   await findRow('Shop')
-  chooseFromMenu('More actions for Shop', 'Spaces')
+  chooseFromMenu('More actions for Shop', 'Where it can be used')
   const form = screen.getByRole('form', { name: 'Spaces of Shop' })
   expect(within(form).queryByRole('checkbox', { name: /Old/ })).toBeNull()
   expect((within(form).getByRole('checkbox', { name: 'Shop floor' }) as HTMLInputElement).checked).toBe(true)
@@ -368,7 +370,7 @@ test('an archived space the integration is still allowed in is listed, marked, a
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   const row = await findRow('Shop')
   expect(within(row).getByText('Allowed in: Shop floor and Old (archived)')).toBeTruthy()
-  chooseFromMenu('More actions for Shop', 'Spaces')
+  chooseFromMenu('More actions for Shop', 'Where it can be used')
   const form = screen.getByRole('form', { name: 'Spaces of Shop' })
   const old = within(form).getByRole('checkbox', { name: 'Old (archived)' }) as HTMLInputElement
   expect(old.checked).toBe(true)
@@ -415,6 +417,7 @@ test('"Checking…" is shown only for a check, not while switching off or removi
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   await findRow('Shop')
   chooseFromMenu('More actions for Shop', 'Switch off')
+  fireEvent.click(screen.getByRole('button', { name: 'Switch off' }))
   await waitFor(() =>
     expect((screen.getByRole('button', { name: 'Check settings for Shop' }) as HTMLButtonElement).disabled).toBe(true),
   )
@@ -431,13 +434,78 @@ test('switching off and removing ask the server, and removing asks first', async
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   await findRow('Shop')
   chooseFromMenu('More actions for Shop', 'Switch off')
+  fireEvent.click(screen.getByRole('button', { name: 'Switch off' }))
   await waitFor(() => expect(sent(calls, 'PATCH', '/api/workspaces/1/integrations/7')).toEqual([{ disabled: true }]))
 
   chooseFromMenu('More actions for Shop', 'Remove')
   expect(sent(calls, 'DELETE', '/api/workspaces/1/integrations/7')).toHaveLength(0)
-  expect(screen.getByText(/Its credentials are deleted with it/)).toBeTruthy()
+  expect(screen.getByText(/Its credentials will be deleted/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Yes, remove' }))
   await waitFor(() => expect(sent(calls, 'DELETE', '/api/workspaces/1/integrations/7')).toHaveLength(1))
+})
+
+test('cancelling the switch-off sends nothing and leaves the account on', async () => {
+  const calls = fakeFetch({
+    ...routes(),
+    'PATCH /api/workspaces/1/integrations/7': { body: { ...shop, disabled: true } },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  await findRow('Shop')
+  chooseFromMenu('More actions for Shop', 'Switch off')
+  const dialog = screen.getByRole('alertdialog', { name: 'Switch off Shop?' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(sent(calls, 'PATCH', '/api/workspaces/1/integrations/7')).toHaveLength(0)
+})
+
+test('the switch-off confirmation for payments says no new links and that updates may be missed, without promising a resume', async () => {
+  fakeFetch(routes())
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  await findRow('Shop')
+  chooseFromMenu('More actions for Shop', 'Switch off')
+  const dialog = screen.getByRole('alertdialog', { name: 'Switch off Shop?' })
+  expect(dialog.getAttribute('aria-describedby')).toBeTruthy()
+  const text = document.getElementById(dialog.getAttribute('aria-describedby') ?? '')?.textContent ?? ''
+  expect(text).toContain('no new payment links can be created')
+  expect(text).toContain('some may be missed or fail')
+  expect(text).not.toMatch(/pause|resume/i)
+})
+
+test('the switch-off confirmation for a files account speaks of browsing files, not payments', async () => {
+  fakeFetch(routes([drive], withFiles()))
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  await findRow('Drive')
+  chooseFromMenu('More actions for Drive', 'Switch off')
+  const dialog = screen.getByRole('alertdialog', { name: 'Switch off Drive?' })
+  const text = document.getElementById(dialog.getAttribute('aria-describedby') ?? '')?.textContent ?? ''
+  expect(text).toContain("members can't browse files through it")
+  expect(text).toContain('accounts they already connected')
+  expect(text).not.toMatch(/payment/i)
+})
+
+test('the switch-off confirmation for a mailbox speaks of incoming messages, not payments', async () => {
+  const provider: IntegrationRegistry['providers'][number] = {
+    id: 'email_imap',
+    kinds: ['messages'],
+    secrets: [{ name: 'password', required: true }],
+    settings: [{ name: 'host', kind: 'host', required: true, options: [] }],
+  }
+  const mailbox: Integration = {
+    ...drive,
+    id: 10,
+    provider: 'email_imap',
+    kind: 'messages',
+    display_name: 'Mailbox',
+    secrets: { password: 'set' },
+  }
+  fakeFetch(routes([mailbox], registry({ providers: [...registry().providers, provider] })))
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  await findRow('Mailbox')
+  chooseFromMenu('More actions for Mailbox', 'Switch off')
+  const dialog = screen.getByRole('alertdialog', { name: 'Switch off Mailbox?' })
+  const text = document.getElementById(dialog.getAttribute('aria-describedby') ?? '')?.textContent ?? ''
+  expect(text).toContain("incoming messages aren't received")
+  expect(text).not.toMatch(/payment/i)
 })
 
 test('an error of the server is shown in words, from its code', async () => {
@@ -462,10 +530,10 @@ test('a space an approval allowed is marked, and saving the list does not keep i
   })
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   const row = await findRow('Shop')
-  expect(within(row).getByText("Allowed in: Shop floor (by an app's approval)")).toBeTruthy()
-  chooseFromMenu('More actions for Shop', 'Spaces')
+  expect(within(row).getByText('Allowed in: Shop floor (added by an app approval)')).toBeTruthy()
+  chooseFromMenu('More actions for Shop', 'Where it can be used')
   const form = screen.getByRole('form', { name: 'Spaces of Shop' })
-  expect(within(form).getByText(/ends when the approval does/)).toBeTruthy()
+  expect(within(form).getByText(/removed when the last approval that needs it in this space ends/)).toBeTruthy()
   fireEvent.click(within(dialogOf(form)).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(sent(calls, 'PUT', '/api/workspaces/1/integrations/7/spaces')).toHaveLength(1))
   expect(sent(calls, 'PUT', '/api/workspaces/1/integrations/7/spaces')[0]).toEqual({ spaces: [12] })
@@ -478,7 +546,7 @@ test('keeping an approval’s space after the approval ends is asked for by name
   })
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   await findRow('Shop')
-  chooseFromMenu('More actions for Shop', 'Spaces')
+  chooseFromMenu('More actions for Shop', 'Where it can be used')
   const form = screen.getByRole('form', { name: 'Spaces of Shop' })
   fireEvent.click(within(form).getByLabelText('Keep Shop floor after the approval ends'))
   fireEvent.click(within(dialogOf(form)).getByRole('button', { name: 'Save' }))
@@ -489,7 +557,7 @@ test('keeping an approval’s space after the approval ends is asked for by name
 test('the tab reads like the other tabs: the page heading, a section of accounts, and no old class', async () => {
   fakeFetch(routes())
   const { container } = render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
-  expect(screen.getByRole('heading', { level: 1, name: 'Integrations' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 1, name: 'Outside services' })).toBeTruthy()
   expect(await screen.findByRole('heading', { level: 2, name: 'Connected accounts' })).toBeTruthy()
   await findRow('Shop')
   expect(container.querySelector('[class*="tt-"]')).toBeNull()
@@ -925,6 +993,53 @@ describe('a mailbox says whether apps can reply through it', () => {
     expect(within(row).queryByText(/Receives only|Can send replies/)).toBeNull()
   })
 })
+
+test('payment notification instructions follow the selected provider and address availability', async () => {
+  fakeFetch(routes([], registry({ webhooks_available: true })))
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
+  const form = screen.getByRole('form', { name: 'New integration' })
+  expect(within(form).getByText(/Save this account first/)).toBeTruthy()
+  fireEvent.change(within(form).getByLabelText('Provider'), { target: { value: 'square' } })
+  expect(within(form).getByText(/Save this account first/)).toBeTruthy()
+  cleanup()
+  fakeFetch(routes())
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  const row = await findRow('Shop')
+  expect(
+    within(row).getByText(/Ask the server operator to set one before setting up payment notifications/),
+  ).toBeTruthy()
+})
+
+test.each(['stripe', 'square'])(
+  '%s notification instructions use the integration address and supported events',
+  async (provider) => {
+    const url = 'https://tasks.example.com/hooks/0123456789abcdef0123456789abcdef'
+    fakeFetch(routes([{ ...shop, provider, webhook_url: url }], registry({ webhooks_available: true })))
+    render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+    const row = await findRow('Shop')
+    const details = row.querySelector('details') as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    fireEvent.click(within(details).getByText('Set up payment notifications'))
+    expect(details.open).toBe(true)
+    const field = within(details).getByLabelText('Notification URL') as HTMLInputElement
+    expect(field.value).toBe(url)
+    expect(field.readOnly).toBe(true)
+    expect(within(details).getByText(/must be able to reach this HTTPS address/)).toBeTruthy()
+    expect(within(details).getByText(/forward POST \/hooks\/\*/)).toBeTruthy()
+    if (provider === 'stripe')
+      expect(within(details).getByText(/Choose the Snapshot payload style, not Thin/)).toBeTruthy()
+    else expect(within(details).queryByText(/Snapshot/)).toBeNull()
+    expect(
+      within(details).getByText(
+        provider === 'stripe' ? /checkout.session.async_payment_failed/ : /payment.created and payment.updated/,
+      ),
+    ).toBeTruthy()
+    expect(
+      within(details).getByText(provider === 'stripe' ? /reveal its signing secret/ : /copy its signature key/),
+    ).toBeTruthy()
+  },
+)
 
 test('payment notices distinguish polling and incoming notifications, with an operator link', async () => {
   const square = { ...shop, id: 8, provider: 'square', display_name: 'Counter' }

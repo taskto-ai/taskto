@@ -173,6 +173,7 @@ var schemas = map[string]map[string]kind{
 	ManagedBrokerAccessSet:     {},
 	ManagedBrokerAccessCleared: {},
 
+	AllDataExportStarted:   {},
 	DataExportStarted:      {},
 	WorkspaceExportStarted: {"spaces": number},
 

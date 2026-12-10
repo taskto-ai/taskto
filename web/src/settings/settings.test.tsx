@@ -25,6 +25,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
@@ -96,6 +98,8 @@ test('an invited person with an account signs in, then joins', async () => {
       { id: 7, name: 'Team', role: 'member' },
     ],
     can_create_workspace: false,
+    has_password: true,
+    password_login: true,
     is_operator: false,
   }
   const calls = fakeFetch({
@@ -164,14 +168,14 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
       .map((a) => a.textContent),
   ).toEqual([
     'Profile',
-    'Password',
+    'Password and two-factor sign-in',
     'Sessions',
     'Access tokens',
-    'Your data',
+    'Your data and account',
     'Notification settings',
-    'Model providers',
+    'AI services',
     'Coding agents',
-    'Connections',
+    'Cloud files',
     'Skills',
     'Search',
     'Dictation',
@@ -186,7 +190,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
           l.getAttribute('aria-labelledby') &&
           document.getElementById(l.getAttribute('aria-labelledby') ?? '')?.textContent,
       ),
-  ).toEqual(['Account', 'In this workspace', 'Help'])
+  ).toEqual(['Account', 'Agent, files and notifications', 'Help'])
   expect(within(tabs).getByRole('link', { name: 'Profile' }).getAttribute('aria-current')).toBe('page')
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
   cleanup()
@@ -205,16 +209,16 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['Shared spaces', '/w/1/admin/spaces'],
     ['Audit log', '/w/1/admin/audit'],
     ['Workspace export', '/w/1/admin/export'],
-    ['Model providers', '/w/1/admin/providers'],
+    ['AI services', '/w/1/admin/providers'],
     ['Coding agents', '/w/1/admin/cli-accounts'],
     ['Skills', '/w/1/admin/skills'],
     ['Search', '/w/1/admin/search'],
     ['Dictation', '/w/1/admin/dictation'],
-    ['Voice', '/w/1/admin/voice'],
+    ['Spoken replies', '/w/1/admin/voice'],
     ['Storage', '/w/1/admin/storage'],
-    ['Integrations', '/w/1/admin/integrations'],
+    ['Outside services', '/w/1/admin/integrations'],
     ['App requests', '/w/1/admin/integration-approvals'],
-    ['Integration events', '/w/1/admin/integration-events'],
+    ['Service activity', '/w/1/admin/integration-events'],
   ])
   await screen.findByText('alice@example.com')
 })
@@ -301,9 +305,10 @@ test('admins invite, change roles, remove members and withdraw invites', async (
   expect(screen.queryByRole('button', { name: 'More actions for Owner' })).toBeNull()
 
   fireEvent.change(screen.getByLabelText('Role of Alice'), { target: { value: 'admin' } })
+  await answer('Change role')
   await waitFor(() => expect(sent(calls, 'PATCH', '/api/workspaces/1/members/2')).toEqual([{ role: 'admin' }]))
 
-  chooseFromMenu('More actions for Bob', 'Remove')
+  chooseFromMenu('More actions for Bob', 'Remove from workspace')
   expect(sent(calls, 'DELETE', '/api/workspaces/1/members/3')).toEqual([])
   expect(within(await screen.findByRole('alertdialog')).getByText('Remove Bob from the workspace?')).toBeTruthy()
   await answer('Yes, remove')
@@ -334,7 +339,8 @@ test('admins make a password reset link for a member, shown once, never for them
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByText('alice@example.com')
   expect(screen.queryByRole('button', { name: 'More actions for Owner' })).toBeNull()
-  chooseFromMenu('More actions for Alice', 'Reset link')
+  chooseFromMenu('More actions for Alice', 'Create password reset link')
+  await answer('Create password reset link')
   const link = (await screen.findByLabelText('Password reset link')) as HTMLInputElement
   expect(link.value).toBe(`${window.location.origin}/reset-password#fake-reset-token`)
   expect(sent(calls, 'POST', '/api/workspaces/1/members/2/password-reset')).toEqual([null])
@@ -351,8 +357,8 @@ test('with password login off, a member has no reset link action', async () => {
   await screen.findByText('alice@example.com')
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Password reset link for Alice' })).toBeNull())
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Alice' }))
-  expect(screen.queryByRole('menuitem', { name: 'Reset link' })).toBeNull()
-  expect(screen.getByRole('menuitem', { name: 'Remove' })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: 'Create password reset link' })).toBeNull()
+  expect(screen.getByRole('menuitem', { name: 'Remove from workspace' })).toBeTruthy()
 })
 
 test('no reset link action until password login is confirmed, nor when the check fails', async () => {
@@ -368,12 +374,12 @@ test('no reset link action until password login is confirmed, nor when the check
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByText('alice@example.com')
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Alice' }))
-  expect(screen.queryByRole('menuitem', { name: 'Reset link' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Create password reset link' })).toBeNull()
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
   await act(async () => reply({ status: 503, body: { error: 'down' } }))
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Alice' }))
-  expect(screen.queryByRole('menuitem', { name: 'Reset link' })).toBeNull()
-  expect(screen.getByRole('menuitem', { name: 'Remove' })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: 'Create password reset link' })).toBeNull()
+  expect(screen.getByRole('menuitem', { name: 'Remove from workspace' })).toBeTruthy()
 })
 
 test("an admin's refused reset link says why", async () => {
@@ -387,7 +393,8 @@ test("an admin's refused reset link says why", async () => {
   })
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByText('bob@example.com')
-  chooseFromMenu('More actions for Bob', 'Reset link')
+  chooseFromMenu('More actions for Bob', 'Create password reset link')
+  await answer('Create password reset link')
   expect((await screen.findByRole('alert')).textContent).toContain("workspace you don't administer")
   expect(screen.queryByLabelText('Password reset link')).toBeNull()
 })
@@ -473,14 +480,15 @@ test('the password tab, a reset link and the reset screen follow the language', 
     },
   })
   render(<SettingsPage me={me} workspace={member} tab="password" />)
-  expect(screen.getByRole('heading', { name: 'Senha' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Senha e autenticação em dois fatores' })).toBeTruthy()
   expect(screen.getByLabelText('Senha atual')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Alterar a senha' })).toBeTruthy()
   cleanup()
 
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByText('alice@example.com')
-  chooseFromMenu('Mais ações para Alice', 'Link de redefinição')
+  chooseFromMenu('Mais ações para Alice', 'Criar link para redefinir senha')
+  await answer('Criar link para redefinir senha')
   const notice = await screen.findByText(/Envie este link para/)
   expect(notice.querySelector('strong')?.textContent).toBe('Alice')
   expect(notice.textContent).toContain('(alice@example.com)')
@@ -1234,7 +1242,7 @@ test('an admin has a second export, for the workspace, and says it holds only th
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="export" />)
-  expect(screen.getByRole('heading', { name: 'Export the workspace', level: 1 })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Workspace export', level: 1 })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Download my data' })).toBeNull()
   expect(screen.getByText(/join it first/)).toBeTruthy()
   expect(calls).toEqual([])
@@ -1246,7 +1254,7 @@ test('an admin has a second export, for the workspace, and says it holds only th
 test('nobody has the workspace export on their data tab, and a member at its address gets their first tab', async () => {
   fakeFetch({})
   render(<SettingsPage me={me} workspace={admin} tab="data" />)
-  expect(screen.queryByRole('heading', { name: 'Export the workspace' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Workspace export' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Download the workspace' })).toBeNull()
   cleanup()
   window.history.replaceState(null, '', '/w/1/admin/export')
@@ -1263,7 +1271,11 @@ test('on a phone, a choice at the top of the page goes to a tab, in the same gro
   render(<SettingsPage me={me} workspace={member} tab="providers" />)
   const picker = screen.getByRole('combobox', { name: 'Settings page' }) as HTMLSelectElement
   expect(picker.value).toBe('providers')
-  expect([...picker.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Account', 'In this workspace', 'Help'])
+  expect([...picker.querySelectorAll('optgroup')].map((g) => g.label)).toEqual([
+    'Account',
+    'Agent, files and notifications',
+    'Help',
+  ])
   expect([...picker.options].map((o) => o.value)).not.toContain('members')
   fireEvent.change(picker, { target: { value: 'tokens' } })
   expect(window.location.pathname).toBe('/w/1/settings/tokens')
@@ -1279,7 +1291,7 @@ test("a member's actions are reached by keyboard, and Escape leaves the question
   await screen.findByText('bob@example.com')
   const more = screen.getByRole('button', { name: 'More actions for Bob' })
   fireEvent.keyDown(more, { key: 'ArrowUp' })
-  const remove = await screen.findByRole('menuitem', { name: 'Remove' })
+  const remove = await screen.findByRole('menuitem', { name: 'Remove from workspace' })
   await waitFor(() => expect(document.activeElement).toBe(remove))
   fireEvent.click(remove)
   const ask = await screen.findByRole('alertdialog', { name: 'Remove Bob from the workspace?' })
@@ -1358,6 +1370,72 @@ for (const ending of ['the person leaves the tab', 'the session ends'] as const)
     expect(assign).not.toHaveBeenCalled()
   })
 }
+
+const twoFactorOff = { 'GET /api/me/two-factor': { body: { enabled: false, recovery_codes_left: 0 } } }
+
+test.each([
+  ['en', false, true, 'This account has no password.', 'does not work for an account without a password'],
+  ['en', false, false, 'Password sign-in is turned off on this server.', 'Continue with your sign-in provider'],
+  ['pt-BR', false, true, 'Esta conta não tem senha.', 'não funciona para uma conta sem senha'],
+  ['pt-BR', false, false, 'A entrada por senha está desativada neste servidor.', 'Continue com seu provedor de acesso'],
+] as const)(
+  'an account with no password sees no form and no two-factor start: %s, sign-in %s',
+  async (locale, hasPassword, passwordLogin, message, rest) => {
+    await act(() => setPreferences({ user: locale }))
+    fakeFetch(twoFactorOff)
+    render(
+      <SettingsPage
+        me={{ ...me, has_password: hasPassword, password_login: passwordLogin }}
+        workspace={member}
+        tab="password"
+      />,
+    )
+    const text = (await screen.findByText(new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).textContent ?? ''
+    expect(text).toContain(rest)
+    expect(text).not.toMatch(/may also be available|também pode estar disponível/)
+    expect(screen.queryByLabelText(/Current password|Senha atual/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Turn on two-factor|Ativar autenticação/ })).toBeNull()
+    await act(() => setPreferences({ user: null }))
+  },
+)
+
+test('with password sign-in off, a password can still be changed but two-factor cannot be started', async () => {
+  const calls = fakeFetch({ ...twoFactorOff, 'POST /api/me/password': { status: 204 } })
+  render(<SettingsPage me={{ ...me, has_password: true, password_login: false }} workspace={member} tab="password" />)
+  expect(await screen.findByText(/Password sign-in is turned off on this server, so this password/)).toBeTruthy()
+  expect(await screen.findByText(/Two-factor sign-in here protects password sign-in/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Turn on two-factor sign-in' })).toBeNull()
+  fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'fake-current-password' } })
+  fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'fake-new-password' } })
+  fireEvent.change(screen.getByLabelText('New password again'), { target: { value: 'fake-new-password' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Change the password' }))
+  await waitFor(() =>
+    expect(sent(calls, 'POST', '/api/me/password')).toEqual([
+      { current_password: 'fake-current-password', new_password: 'fake-new-password' },
+    ]),
+  )
+})
+
+test('with a password and password sign-in on, two-factor can be started', async () => {
+  fakeFetch(twoFactorOff)
+  render(<SettingsPage me={{ ...me, has_password: true, password_login: true }} workspace={member} tab="password" />)
+  expect(await screen.findByRole('button', { name: 'Turn on two-factor sign-in' })).toBeTruthy()
+  expect(screen.queryByText(/Two-factor sign-in here protects password sign-in/)).toBeNull()
+})
+
+test('the password-changed toast is text with an action, so its live region holds no link', async () => {
+  fakeFetch({ ...twoFactorOff, 'POST /api/me/password': { status: 204 } })
+  render(<SettingsPage me={me} workspace={member} tab="password" />)
+  fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'fake-current-password' } })
+  fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'fake-new-password' } })
+  fireEvent.change(screen.getByLabelText('New password again'), { target: { value: 'fake-new-password' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Change the password' }))
+  const message = await screen.findAllByText(/your other sessions are signed out/)
+  expect(message.length).toBeGreaterThan(0)
+  for (const node of message) expect(node.querySelector('a')).toBeNull()
+  fireEvent.click(await screen.findByRole('button', { name: 'Access tokens' }))
+  expect(window.location.pathname).toBe('/w/1/settings/tokens')
+})
 
 test('changing or turning off search by meaning asks before deleting stored data', async () => {
   const calls = fakeFetch({

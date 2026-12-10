@@ -101,6 +101,7 @@ function LaunchedAppInner({
     <Page width={standalone ? 'full' : 'list'}>
       <PageHeader
         path={standalone ? undefined : <BackToApps workspace={workspace} />}
+        titleText={data ? data.name : t('apps.app')}
         title={
           data ? (
             <>
@@ -240,7 +241,7 @@ function LaunchedAppInner({
             reloadKey={actions}
             allowAgentRetry={(force) => consent.ask(true, force)}
           />
-          <AppSchedules base={base} canChange={writable && data.access.publish} />
+          <AppSchedules base={base} canChange={writable && data.access.publish} definition={data.live?.definition} />
           <AppRecords
             id={recordsId}
             open={recordsOpen}

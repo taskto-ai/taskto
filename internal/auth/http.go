@@ -59,6 +59,8 @@ const (
 )
 
 type Me struct {
+	HasPassword        bool         `json:"has_password"`
+	PasswordLogin      bool         `json:"password_login"`
 	User               MeUser       `json:"user"`
 	Workspaces         []Membership `json:"workspaces" apitypes:"nonnull"`
 	CanCreateWorkspace bool         `json:"can_create_workspace"`
@@ -126,6 +128,10 @@ func (s *Service) meOf(r *http.Request, u User) (Me, error) {
 	if err != nil {
 		return Me{}, err
 	}
+	var hasPassword bool
+	if err := s.db.QueryRowContext(r.Context(), `SELECT password_hash != '' FROM users WHERE id = ?`, u.ID).Scan(&hasPassword); err != nil {
+		return Me{}, err
+	}
 	session := ""
 	if token := s.sessionToken(r); token != "" {
 		if _, isBearer := BearerToken(r); !isBearer {
@@ -135,6 +141,8 @@ func (s *Service) meOf(r *http.Request, u User) (Me, error) {
 		}
 	}
 	return Me{
+		HasPassword:        hasPassword,
+		PasswordLogin:      !s.opts.DisablePasswordLogin,
 		User:               MeUser{User: u, Locale: locale, TimeZone: zone},
 		Workspaces:         ws,
 		CanCreateWorkspace: can,

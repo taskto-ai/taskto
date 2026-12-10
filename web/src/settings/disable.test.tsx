@@ -11,6 +11,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
@@ -59,15 +61,15 @@ test('an admin disables a member after a question, sees them marked, and enables
   expect(screen.queryByRole('button', { name: 'More actions for Owner' })).toBeNull()
 
   await row()
-  chooseFromMenu('More actions for Alice', 'Disable')
+  chooseFromMenu('More actions for Alice', 'Disable account')
   expect(sent(calls, 'POST', '/api/workspaces/1/members/2/disable')).toBe(0)
-  within(await screen.findByRole('alertdialog', { name: 'Disable Alice' })).getByText(/signed out everywhere/)
+  within(await screen.findByRole('alertdialog', { name: 'Disable account Alice' })).getByText(/signed out everywhere/)
   await answer('Yes, disable')
   await within(await row()).findByText('Disabled')
   expect(sent(calls, 'POST', '/api/workspaces/1/members/2/disable')).toBe(1)
 
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Alice' }))
-  expect(screen.queryByRole('menuitem', { name: 'Disable' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Disable account' })).toBeNull()
   fireEvent.click(screen.getByRole('menuitem', { name: 'Enable' }))
   await waitFor(() =>
     expect(
@@ -89,7 +91,7 @@ test('a refusal is shown in the language, and the list stays as the server has i
   })
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByText('alice@example.com')
-  chooseFromMenu('More actions for Alice', 'Disable')
+  chooseFromMenu('More actions for Alice', 'Disable account')
   await answer('Yes, disable')
   await screen.findByText(/only someone who administers all of their workspaces can disable or enable them/)
   expect(screen.queryByText('Disabled')).toBeNull()

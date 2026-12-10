@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, type ConversationListItem, errorText, forAccount, ws } from '../api'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { ApiError, api, type Conversation, type ConversationListItem, errorText, forAccount, ws } from '../api'
 import { builderPath } from '../apps/route'
 import { usePoll } from '../boards/poll'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
-import { routePath, useNavigate, useOpenInTab, usePlaceTitle } from '../router'
+import { PlaceContext, routePath, useNavigate, useOpenInTab, usePlaceTitle } from '../router'
 import { isRoutinesItem, RoutinesPage, routinesItem } from '../routines/RoutinesPage'
-import { SessionEnded, sameLogin, sessionUser, steps } from '../session'
+import { onSessionChange, SessionEnded, sameLogin, sameSession, sessionUser, steps } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
-import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
@@ -57,6 +56,21 @@ function listPath(workspace: number, archived: boolean, shared: boolean): string
 
 type Listed = { view: string; rows: ConversationListItem[] }
 
+const scratch = new Map<string, Conversation>()
+const creatingScratch = new Map<string, Promise<Conversation>>()
+const transfers = new Map<string, { pane: string; owner: string }>()
+onSessionChange(() => {
+  scratch.clear()
+  creatingScratch.clear()
+  transfers.clear()
+})
+
+function retireScratch(workspace: number, id: number) {
+  for (const [key, value] of scratch) {
+    if (key.startsWith(`${workspace}:`) && value.id === id) scratch.delete(key)
+  }
+}
+
 const viewOf = (workspace: number, archived: boolean, shared: boolean) => `${workspace}:${archived}:${shared}`
 
 function fetchList(workspace: number, archived: boolean, shared: boolean): Promise<Listed> {
@@ -89,6 +103,9 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const t = useT()
   const go = useNavigate()
   const openInTab = useOpenInTab()
+  const place = useContext(PlaceContext)
+  const scratchKey = `${workspace}:${place?.desk ?? 'main'}:${place?.id ?? 'whole'}`
+  const paneKey = `${workspace}:${place?.pane ?? 'whole'}`
   const f = useFormat()
   const [archived, setArchived] = useState(false)
   const [shared, setShared] = useState(false)
@@ -119,12 +136,26 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   )
   const openId = conversationId(open)
   const openIds = useMemo(() => (openId ? [openId] : []), [openId])
+  useEffect(() => {
+    const transferKey = `${workspace}:${openId}`
+    const transfer = transfers.get(transferKey)
+    if (openId === null || !transfer || transfer.pane !== paneKey) return
+    const pending = scratch.get(transfer.owner)
+    if (pending?.id === openId) {
+      scratch.delete(transfer.owner)
+      scratch.set(scratchKey, pending)
+    }
+    transfers.delete(transferKey)
+  }, [openId, paneKey, scratchKey, workspace])
   const seen = useSeen(workspace, rows, deskNavigation?.openIds ?? openIds, !archived && !shared)
-  const title = shared
-    ? t('conversations.sharedWithMe')
-    : archived
-      ? t('conversations.archived')
-      : t('shell.sections.conversations')
+  const title =
+    shared && archived
+      ? t('conversations.sharedArchived')
+      : shared
+        ? t('conversations.sharedWithMe')
+        : archived
+          ? t('conversations.archived')
+          : t('shell.sections.conversations')
   const [opened, setOpened] = useState<{ id: number; title: string } | null>(null)
   const onTitle = useCallback((id: number, next: string) => setOpened({ id, title: next }), [])
   useEffect(() => {
@@ -132,6 +163,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   }, [openId])
   usePlaceTitle(openId !== null && opened?.id === openId ? opened.title : title)
   const [creating, setCreating] = useState(false)
+  const creatingRef = useRef(false)
   const mounted = useMounted()
   const [error, setError] = useState<string | null>(null)
   const link = (id?: number) => routePath({ workspace, section: 'conversations', item: id ? String(id) : undefined })
@@ -152,17 +184,52 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   }
 
   const create = async () => {
+    if (creatingRef.current) return
+    creatingRef.current = true
     setCreating(true)
     setError(null)
     const s = steps(mounted)
     try {
-      const c = await createConversation(workspace)
+      const existing = scratch.get(scratchKey)
+      if (existing) {
+        const current = await api<Conversation>(`${ws(workspace)}/conversations/${existing.id}`).catch((e: unknown) => {
+          if (e instanceof ApiError && [403, 404, 410].includes(e.status)) return null
+          throw e
+        })
+        if (!s.ok()) return
+        if (scratch.get(scratchKey) === existing) {
+          if (current?.role === 'owner' && !current.archived_at && current.updated_at === existing.updated_at) {
+            if (openId !== existing.id) openConversation(link(existing.id))
+            return
+          }
+          retireScratch(workspace, existing.id)
+        }
+      }
+      let pending = creatingScratch.get(scratchKey)
+      if (!pending) {
+        const same = sameSession()
+        pending = createConversation(workspace).then((c) => {
+          if (same()) {
+            scratch.set(scratchKey, c)
+            transfers.set(`${workspace}:${c.id}`, { pane: paneKey, owner: scratchKey })
+          }
+          return c
+        })
+        creatingScratch.set(scratchKey, pending)
+        void pending
+          .finally(() => {
+            if (creatingScratch.get(scratchKey) === pending) creatingScratch.delete(scratchKey)
+          })
+          .catch(() => {})
+      }
+      const c = await pending
       if (!s.ok()) return
       onChanged()
       openConversation(link(c.id))
     } catch (e) {
       if (s.ok()) setError(errorText(e))
     } finally {
+      creatingRef.current = false
       if (mounted.current) setCreating(false)
     }
   }
@@ -178,13 +245,9 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
     >
       {showList && pane.collapsed && (
         <section className="ui-chat-list ui-chat-pane-rail" aria-label={t('shell.sections.conversations')}>
-          <IconButton
-            ref={expand}
-            icon="chevron-end"
-            label={t('conversations.pane.expand')}
-            aria-expanded={false}
-            onClick={() => toggle(false)}
-          />
+          <Button ref={expand} icon="chevron-end" aria-expanded={false} onClick={() => toggle(false)} size="sm">
+            {t('conversations.pane.expandShort')}
+          </Button>
         </section>
       )}
       {showList && (
@@ -194,36 +257,50 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
           hidden={pane.collapsed || undefined}
         >
           <div className="ui-chat-list-head">
-            <Heading level={1} size="title" className="ui-visually-hidden">
-              {title}
+            <Heading level={1} size="title" className="ui-chat-list-title">
+              {t('shell.sections.conversations')}
             </Heading>
-            <Button variant="ghost" size="sm" aria-pressed={shared} onClick={() => setShared((s) => !s)}>
+            <Button className="ui-chat-filter" size="sm" aria-pressed={shared} onClick={() => setShared((s) => !s)}>
               {t('conversations.sharedWithMe')}
             </Button>
-            <IconButton
+            <Button
+              variant="ghost"
+              size="sm"
               icon="clock"
-              label={t('routines.title')}
               onClick={() => go(routePath({ workspace, section: 'conversations', item: routinesItem() }))}
-            />
-            <IconButton
+            >
+              {t('routines.title')}
+            </Button>
+            <Button
+              className="ui-chat-filter"
+              size="sm"
               icon="archive"
-              label={t('conversations.showArchivedTitle')}
               aria-pressed={archived}
               onClick={() => setArchived((a) => !a)}
-            />
+            >
+              {t('conversations.archived')}
+            </Button>
             <Button variant="primary" size="sm" icon="plus" onClick={create} loading={creating}>
               {t('conversations.new')}
             </Button>
             {!pane.phone && (
-              <IconButton
+              <Button
                 ref={collapse}
                 icon="chevron-start"
-                label={t('conversations.pane.collapse')}
+                size="sm"
+                variant="ghost"
                 aria-expanded={true}
                 onClick={() => toggle(true)}
-              />
+              >
+                {t('conversations.pane.collapseShort')}
+              </Button>
             )}
           </div>
+          {(shared || archived) && (
+            <Heading level={2} size="subsection">
+              {title}
+            </Heading>
+          )}
           {error && <Notice tone="danger">{error}</Notice>}
           {list.error && <Notice tone="danger">{list.error}</Notice>}
           {rows === undefined && !list.error && (
@@ -236,7 +313,9 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
             </div>
           )}
           {rows?.length === 0 &&
-            (shared ? (
+            (shared && archived ? (
+              <EmptyState title={t('conversations.nothingSharedArchived')} />
+            ) : shared ? (
               <EmptyState title={t('conversations.nothingShared')} />
             ) : archived ? (
               <EmptyState title={t('conversations.nothingArchived')} />
@@ -300,16 +379,28 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
         <ListResizer width={pane.width} container={layout} onResize={pane.setWidth} />
       )}
       {openId ? (
-        <ConversationView
-          key={openId}
-          workspace={workspace}
-          id={openId}
-          backHref={link()}
-          onChanged={onChanged}
-          streams={streams}
-          buildHref={builderPath(workspace, { kind: 'conversation', conversation: openId })}
-          onTitle={onTitle}
-        />
+        <div
+          style={{ display: 'contents' }}
+          onPointerDownCapture={() => retireScratch(workspace, openId)}
+          onKeyDownCapture={() => retireScratch(workspace, openId)}
+          onChangeCapture={() => retireScratch(workspace, openId)}
+          onDropCapture={() => retireScratch(workspace, openId)}
+          onPasteCapture={() => retireScratch(workspace, openId)}
+        >
+          <ConversationView
+            key={openId}
+            workspace={workspace}
+            id={openId}
+            backHref={link()}
+            onChanged={() => {
+              retireScratch(workspace, openId)
+              onChanged()
+            }}
+            streams={streams}
+            buildHref={builderPath(workspace, { kind: 'conversation', conversation: openId })}
+            onTitle={onTitle}
+          />
+        </div>
       ) : (
         <section className="ui-chat ui-chat-none">
           {rows?.length === 0 && !shared && !archived ? (

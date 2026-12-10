@@ -83,7 +83,7 @@ test('CLI workers that are off say why, with no buttons', async () => {
     },
   })
   render(<CliAccountsTab />)
-  expect(await screen.findByText('CLI workers are off on this server')).toBeTruthy()
+  expect(await screen.findByText(/Coding agents are not turned on/)).toBeTruthy()
   expect(screen.queryByRole('button')).toBeNull()
 })
 
@@ -94,7 +94,7 @@ test("the reason's code shows in the user's language, not the server's words", a
     },
   })
   render(<CliAccountsTab />)
-  expect(await screen.findByText('CLI workers are off on this server.')).toBeTruthy()
+  expect(await screen.findByText(/Coding agents are not turned on/)).toBeTruthy()
   expect(screen.queryByText('in English')).toBeNull()
 })
 
@@ -126,7 +126,7 @@ test('one card per CLI: its state, how it signed in, terms next to Connect, and 
   )
 
   const grok = screen.getByRole('region', { name: 'Grok Build' })
-  expect(within(grok).getByText('Not installed on this server.')).toBeTruthy()
+  expect(within(grok).getByText(/Grok Build is not installed on this server/)).toBeTruthy()
   expect(within(grok).queryByRole('button')).toBeNull()
   expect(within(grok).getByText("Grok Build doesn't report usage limits.")).toBeTruthy()
 })
@@ -865,4 +865,56 @@ test('automatic switching: two models of one provider with the same name are sti
     .filter((text) => text?.startsWith('Model:'))
   expect(offered).toHaveLength(1)
   expect(queued).not.toBe(offered[0])
+})
+
+test('operators see the installation guide when coding agents are off', async () => {
+  fakeCli({
+    'GET /api/me/cli-accounts': {
+      body: { enabled: false, mode: 'off', reason_code: 'cli_workers_off', accounts: [] },
+    },
+  })
+  render(<CliAccountsTab operator />)
+  const guide = await screen.findByRole('link', { name: 'Read the coding agent installation guide' })
+  expect(guide.getAttribute('href')).toContain('docs/install.md#cli-workers')
+  expect(screen.queryByText(/Ask the person who runs/)).toBeNull()
+})
+
+test('workspace admins can still add shared accounts while coding agents are off, and are told they will not run yet', async () => {
+  fakeCli({
+    'GET /api/workspaces/1/cli-accounts': {
+      body: {
+        enabled: false,
+        reason: 'off',
+        reason_code: 'cli_workers_off',
+        mode: 'own',
+        default_mode: 'own',
+        accounts: [],
+      },
+    },
+    'GET /api/workspaces/1/cli-accounts/modes': { body: { default_mode: 'own', members: [] } },
+  })
+  render(<CliAccountsTab workspace={1} scope="workspace" operator />)
+  expect(await screen.findByText(/Coding agents are not turned on/)).toBeTruthy()
+  expect(screen.getByText(/They will not run until coding agents and the proxy/)).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: /Add a shared account/i }).length).toBeGreaterThan(0)
+})
+
+test('workspace admins are offered no shared account where the server refuses to make them', async () => {
+  fakeCli({
+    'GET /api/workspaces/1/cli-accounts': {
+      body: {
+        enabled: false,
+        reason: 'shared accounts are off on this server',
+        reason_code: 'shared_accounts_off',
+        mode: 'own',
+        default_mode: 'own',
+        accounts: [],
+      },
+    },
+    'GET /api/workspaces/1/cli-accounts/modes': { body: { default_mode: 'own', members: [] } },
+  })
+  render(<CliAccountsTab workspace={1} scope="workspace" operator />)
+  expect(await screen.findByText('Shared accounts are off on this server.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Add a shared account/i })).toBeNull()
+  expect(screen.queryByText(/They will not run until/)).toBeNull()
 })

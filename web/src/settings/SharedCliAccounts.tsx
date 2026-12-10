@@ -24,7 +24,7 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
-import { CliLimits } from './CliAccountsTab'
+import { AvailabilityHelp, CliLimits } from './CliAccountsTab'
 import { Alert, Loading, Section, useAction } from './parts'
 
 export const SHARED_TERMS: Record<SharedCliName, { label: Key; href: string }[]> = {
@@ -58,7 +58,15 @@ const DEFAULT_URL: Record<SharedCliName, string> = {
 
 type Test = { ok: boolean; message: string; code?: string; params?: Params }
 
-export function SharedCliAccountsPanel({ workspace, admin }: { workspace: number; admin: boolean }) {
+export function SharedCliAccountsPanel({
+  workspace,
+  admin,
+  operator = false,
+}: {
+  workspace: number
+  admin: boolean
+  operator?: boolean
+}) {
   const base = `${ws(workspace)}/cli-accounts`
   const list = useLoad(() => api<SharedCliAccounts>(base), [base])
   const [editing, setEditing] = useState<number | 'new' | null>(null)
@@ -74,23 +82,32 @@ export function SharedCliAccountsPanel({ workspace, admin }: { workspace: number
     </Button>
   )
   const empty = list.data?.accounts.length === 0
+  const canAdd = admin && list.data?.reason_code !== 'shared_accounts_off'
+  const notRunning = canAdd && list.data?.enabled === false
   const account = typeof editing === 'number' ? list.data?.accounts.find((a) => a.id === editing) : undefined
   return (
     <Section
       title={t('settings.sharedCli.title')}
       help={t('settings.sharedCli.intro')}
-      actions={admin && !empty && add}
+      actions={canAdd && !empty && add}
     >
       <Alert error={list.error} />
       {list.data && !list.data.enabled && list.data.reason && (
-        <Notice tone="neutral">{codeText(list.data.reason_code, undefined, list.data.reason)}</Notice>
+        <Notice tone="neutral">
+          {list.data.reason_code === 'cli_workers_off' ? (
+            <AvailabilityHelp operator={operator} />
+          ) : (
+            codeText(list.data.reason_code, undefined, list.data.reason)
+          )}
+        </Notice>
       )}
+      {notRunning && <Notice tone="neutral">{t('settings.sharedCli.notRunning')}</Notice>}
       {!admin && list.data && <Notice tone="info">{t(YOURS[list.data.mode])}</Notice>}
       {!list.data && !list.error && <Loading lines={2} />}
       {empty && (
         <Panel>
-          <EmptyState title={t('settings.sharedCli.none')} actions={admin && add}>
-            {admin && t('settings.sharedCli.noneHelp')}
+          <EmptyState title={t('settings.sharedCli.none')} actions={canAdd && add}>
+            {canAdd && t('settings.sharedCli.noneHelp')}
           </EmptyState>
         </Panel>
       )}

@@ -969,3 +969,29 @@ func TestPermissionSpeechChecksOwnerAndPendingQuestionAgain(t *testing.T) {
 	expect(t, owner.do(http.MethodPost, route(ws, "synthesis"), request), http.StatusNotFound)
 	expect(t, owner.do(http.MethodPost, route(ws, "synthesis"), map[string]any{"conversation": 1, "permission": "q1", "entry": 7}), http.StatusBadRequest)
 }
+
+func TestAnUnavailableLocalVoiceCannotBeChosen(t *testing.T) {
+	e := newEnv(t, egress.Policy{}, func(c *Config) {
+		c.Local = newLocal(nil, t.TempDir(), "plan9/mips", http.DefaultClient)
+	})
+	owner, ws := e.setup()
+	expect(t, owner.do(http.MethodPatch, route(ws, ""), map[string]any{"engine": "api"}), http.StatusOK)
+	rec := owner.do(http.MethodPatch, route(ws, ""), map[string]any{"engine": "local"})
+	expect(t, rec, http.StatusBadRequest)
+	if codeOf(t, rec) != apierr.CodeSpeechLocalNoBuild {
+		t.Fatalf("code = %s", codeOf(t, rec))
+	}
+	st := decode[Status](t, owner.do(http.MethodGet, route(ws, ""), nil))
+	if st.Settings.Engine != EngineAPI || !st.LocalEnabled || st.Local == nil || st.Local.State != LocalUnavailable ||
+		st.Local.ErrorCode != apierr.CodeSpeechLocalNoBuild || st.Local.ErrorParams["platform"] != "plan9/mips" {
+		t.Fatalf("status = %+v", st)
+	}
+}
+
+func TestAnUnavailableLocalVoiceAlreadyChosenStillSavesOtherSettings(t *testing.T) {
+	e := newEnv(t, egress.Policy{}, func(c *Config) {
+		c.Local = newLocal(nil, t.TempDir(), "plan9/mips", http.DefaultClient)
+	})
+	owner, ws := e.setup()
+	expect(t, owner.do(http.MethodPatch, route(ws, ""), map[string]any{"engine": "local"}), http.StatusOK)
+}
