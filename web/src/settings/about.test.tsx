@@ -11,6 +11,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: true,
 }
 const notOperator: Me = { ...me, is_operator: false }
@@ -99,7 +101,7 @@ test('a server without scheduled backups says so, in the admin language', async 
 test("the About page shows no backups, even to an operator, and doesn't ask for them", async () => {
   const calls = fakeFetch({})
   render(<SettingsPage me={me} workspace={admin} tab="about" />)
-  await screen.findByText(/Nothing this workspace uses now asks for a credit/)
+  await screen.findByText(/No dictation models or runtimes that need a credit are in use here/)
   expect(screen.queryByRole('heading', { name: 'Backups' })).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Updates' })).toBeNull()
   expect(asked(calls)).toEqual([])

@@ -225,11 +225,13 @@
       },
       "working": "Trabalhando…",
       "conversation": "Abrir conversa",
-      "open": "Efeitos",
-      "close": "Ocultar efeitos",
+      "open": "Etapas seguintes",
+      "close": "Ocultar etapas seguintes",
+      "failedCount": "{count} com falha",
+      "waitingCount": "{count} aguardando",
       "summary": "{active} aguardando, {failed} com falha",
       "title": "Efeitos das ações",
-      "intro": "O que as ações deste app colocam em andamento: cartões, documentos e lugares para abrir. Elas rodam em segundo plano como a pessoa que agiu, então continuam com o app fechado. Uma que falhou fica aqui até você tentar de novo.",
+      "intro": "Depois de salvar um registro, este app pode executar etapas seguintes em segundo plano. O registro é salvo mesmo se uma etapa falhar. Uma etapa com falha fica aqui por 90 dias após a última tentativa: tente de novo antes disso, ou ela será removida.",
       "none": "Nada foi colocado em andamento ainda.",
       "kind": {
         "create_card": "Criar um cartão",
@@ -248,7 +250,6 @@
         "simulated": "Simulado"
       },
       "record": "Registro {id}",
-      "recordAction": "Registro {id} · {action}",
       "toColumn": "para {column}",
       "tries_one": "{count} tentativa",
       "tries_other": "{count} tentativas",
@@ -1379,6 +1380,7 @@
     "gallery_rollback": "O catálogo da galeria é mais antigo que o que este servidor já guarda, então foi recusado.",
     "gallery_expired": "O catálogo da galeria expirou, então foi recusado.",
     "gallery_app_invalid": "Um app do catálogo da galeria não passou nas verificações, então o catálogo inteiro foi recusado.",
+    "workspace_name_changed": "O nome do espaço de trabalho mudou. Confira e tente novamente.",
     "workspace_name_length": "O nome de um espaço de trabalho precisa ter de 1 a {max} caracteres.",
     "password_too_short": "A senha precisa ter pelo menos {min} caracteres.",
     "password_too_long": "A senha pode ter no máximo {max} bytes.",
@@ -1751,7 +1753,7 @@
     "app_effect_board_offline": "O quadro ou espaço que este efeito tem como alvo está arquivado.",
     "app_effect_invalid": "O que este efeito criaria não é aceito (um título ou um caminho, por exemplo).",
     "app_effect_quota": "Uma cota de armazenamento acabou, então o que este efeito criaria não cabe. Libere espaço ou fale com um administrador e tente de novo.",
-    "app_effect_doc_exists": "Já existe um documento diferente onde este efeito escreve; ele não foi sobrescrito.",
+    "app_effect_doc_exists": "Já existe um arquivo onde este app queria escrever. Peça à pessoa que criou o app para verificar o destino.",
     "app_effect_no_card": "Nenhum cartão foi criado para este registro alterar.",
     "app_effect_card_archived": "O cartão a alterar está arquivado.",
     "app_effect_app_offline": "O app está offline ou o seu espaço está arquivado.",
@@ -1980,6 +1982,7 @@
       "data": "Seus dados e sua conta",
       "tokens": "Tokens de acesso",
       "about": "Sobre",
+      "install": "Instalar o app",
       "notifications": "Configurações de notificações",
       "integrationApprovals": "Solicitações de apps",
       "integrationEvents": "Atividade dos serviços",
@@ -1991,6 +1994,8 @@
       "export": "Exportar o espaço de trabalho"
     },
     "general": {
+      "workspaceName": "Nome do espaço de trabalho",
+      "nameChanged": "Outra pessoa administradora mudou o nome para {name}. Confira o nome e salve novamente.",
       "language": "Idioma padrão",
       "languageHelp": "Para membros cujo navegador pede um idioma que o taskto.ai não tem. Cada pessoa pode escolher o seu no menu da conta.",
       "save": "Salvar",
@@ -2042,6 +2047,7 @@
     },
     "twoFactor": {
       "title": "Autenticação em dois fatores",
+      "providerOnly": "A autenticação em dois fatores aqui protege a entrada por senha. Para entrar com um provedor, gerencie a autenticação em dois fatores nele.",
       "intro": "Depois da senha, entre com um código de seis dígitos de um app autenticador no celular. Entrar com um provedor não pede o código: isso é decisão do provedor.",
       "off": "A autenticação em dois fatores está desativada.",
       "password": "Sua senha",
@@ -2156,14 +2162,17 @@
     "password": {
       "recovery": "Se você é a única pessoa administradora, não há envio de e-mail nem outra pessoa administradora que possa redefinir sua senha, e você não consegue entrar por um provedor, será necessário acessar o servidor para recuperar a conta.",
       "recoveryGuide": "Veja como recuperar o acesso",
-      "intro": "Mudar sua senha encerra suas sessões em todos os outros lugares. Este navegador continua conectado. Seus tokens de acesso continuam funcionando: revogue-os em Tokens de acesso.",
+      "intro": "Ao alterar sua senha, você sai das outras sessões. Este navegador continua conectado. Seus tokens de acesso continuam funcionando: revogue-os em <tokens>Tokens de acesso</tokens>.",
       "current": "Senha atual",
       "new": "Nova senha",
       "hint": "Pelo menos 12 caracteres.",
       "again": "Repita a nova senha",
       "mismatch": "As novas senhas não coincidem.",
       "change": "Alterar a senha",
-      "changed": "Sua senha foi alterada, e suas outras sessões foram encerradas.",
+      "changed": "Sua senha foi alterada e suas outras sessões foram encerradas. Seus tokens de acesso continuam funcionando.",
+      "noPassword": "Esta conta não tem senha. Outro administrador responsável por todos os seus espaços de trabalho pode criar um link de redefinição para você. A redefinição por e-mail na página de entrada não funciona para uma conta sem senha.",
+      "signInOff": "A entrada por senha está desativada neste servidor, então esta senha não é usada para entrar. Você ainda pode alterá-la aqui.",
+      "disabled": "A entrada por senha está desativada neste servidor. Continue com seu provedor de acesso.",
       "title": "Alterar sua senha"
     },
     "data": {
@@ -2321,9 +2330,13 @@
     },
     "about": {
       "title": "Sobre",
-      "licence": "O taskto.ai é código aberto, sob a licença MIT.",
+      "licence": "O taskto.ai é um espaço de trabalho de código aberto para seus conhecimentos, tarefas, aplicativos e agente de IA.",
+      "resources": "Saiba mais",
+      "documentation": "Documentação",
+      "source": "Código-fonte",
+      "licenceLink": "Licença MIT",
       "credits": "Créditos",
-      "noCredits": "Nada do que este espaço de trabalho usa agora pede um crédito aqui.",
+      "noCredits": "Nenhum modelo ou ambiente de execução de ditado que exija crédito está em uso aqui.",
       "credit": "<work>{name}</work>, de {by}, sob <licenceLink>{licence}</licenceLink>.",
       "cliWorker": {
         "title": "Worker das CLIs",
@@ -4052,7 +4065,8 @@
       "dark": "Escuro"
     },
     "skipToContent": "Pular para o conteúdo",
-    "installApp": "Instalar o app",
+    "installApp": "Como instalar o app",
+    "yourAccount": "Sua conta",
     "pinned": "Apps fixados",
     "pageFailed": "Não foi possível mostrar esta página. O menu e suas configurações continuam funcionando. Recarregue ou abra outra página. Se o problema continuar, avise seu administrador.",
     "reload": "Recarregar",
@@ -5483,6 +5497,7 @@
     "pendingChanges_many": "{count} de alterações em registros baixados aguardam sincronização. A tela as mostra como você as deixou."
   },
   "notifications": {
+    "effectFailedDetail": "{app}: {step} falhou para {record}. O registro foi salvo. Abra o app para ver a etapa seguinte.",
     "title": "Notificações",
     "bellUnread_one": "Notificações, {count} não lida neste espaço de trabalho",
     "bellUnread_many": "Notificações, {count} não lidas neste espaço de trabalho",
@@ -5580,6 +5595,7 @@
         "conversation_mention": "Você foi mencionado em uma conversa",
         "approval_requested": "Um app aguarda aprovação"
       },
+      "emailSaved": "Salvo",
       "emailOff": "Não me enviar e-mail",
       "emailInstant": "Enviar e-mail logo depois",
       "emailDigest": "Incluir em um resumo diário",

@@ -15,6 +15,8 @@ const me: Me = {
   user: { id: 1, email: 'maria@example.com', name: 'Maria' },
   workspaces: [{ id: 1, name: 'Home', role: 'member' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const renamed: Me = { ...me, user: { ...me.user, name: 'Maria Silva' } }
@@ -352,6 +354,8 @@ const adminMe: Me = {
   user: { id: 1, email: 'maria@example.com', name: 'Maria' },
   workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const demotedMe: Me = { ...adminMe, workspaces: [{ id: 1, name: 'Home', role: 'member' }] }

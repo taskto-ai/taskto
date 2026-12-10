@@ -19,7 +19,6 @@ import {
 } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { InstallPanel } from '../pwa/InstallPanel'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -40,7 +39,25 @@ export function AboutTab({ workspace }: { workspace: number }) {
   const t = useT()
   return (
     <SettingsTab title={t('settings.about.title')} help={t('settings.about.licence')}>
-      <InstallPanel />
+      <Section title={t('settings.about.resources')}>
+        <ul className="settings-list">
+          <li>
+            <a href="https://github.com/taskto-ai/taskto#documentation" target="_blank" rel="noreferrer noopener">
+              {t('settings.about.documentation')}
+            </a>
+          </li>
+          <li>
+            <a href="https://github.com/taskto-ai/taskto" target="_blank" rel="noreferrer noopener">
+              {t('settings.about.source')}
+            </a>
+          </li>
+          <li>
+            <a href="https://github.com/taskto-ai/taskto/blob/main/LICENSE" target="_blank" rel="noreferrer noopener">
+              {t('settings.about.licenceLink')}
+            </a>
+          </li>
+        </ul>
+      </Section>
       <Section title={t('settings.about.credits')}>
         <Alert error={dictation.error} />
         {dictation.data === undefined && !dictation.error && <Loading lines={2} />}
