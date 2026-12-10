@@ -11,11 +11,13 @@ import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
+import { MenuItem, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { Select } from '../ui/Select'
 import { PrivateNotes, useAgentPrivate } from './agentPrivate'
 import { ConfirmFolderDelete, Deleted } from './Delete'
+import { DeletedDocuments } from './DeletedDocuments'
 import { DocList, type Reveal } from './DocList'
 import { DocView } from './DocView'
 import { useDocs, useLatest } from './docs'
@@ -84,6 +86,7 @@ export function KnowledgePage({
   const showResults = !!query && (!open || resultsInFront)
   const [adding, setAdding] = useState<'new' | 'whiteboard' | 'upload' | null>(null)
   const [deleted, setDeleted] = useState<Deletion | null>(null)
+  const [listingDeleted, setListingDeleted] = useState(false)
   const reminderKey = keyOf(base)
   useLayoutEffect(() => {
     setDeleted(savedReminder(reminderKey))
@@ -232,6 +235,7 @@ export function KnowledgePage({
         onChanged={() => listChanged(deleted.base)}
         onGone={() => dropReminder(deleted)}
         onRemoved={() => dropReminder(deleted)}
+        onSeeDeleted={() => setListingDeleted(true)}
         onRestored={(path) => {
           if (now.current.base === deleted.base) {
             setDeleted(null)
@@ -272,6 +276,13 @@ export function KnowledgePage({
                       {t('knowledge.newWhiteboard.label')}
                     </Button>
                   </>
+                )}
+                {base && (
+                  <MoreMenu label={t('knowledge.deletedList.menuLabel', { space: spaceName })}>
+                    <MenuItem icon="trash" onSelect={() => setListingDeleted(true)}>
+                      {t('knowledge.deletedList.menu')}
+                    </MenuItem>
+                  </MoreMenu>
                 )}
               </div>
               {space?.kind === 'shared' && <Link href={routePath({ workspace, section: 'knowledge' })}>{library}</Link>}
@@ -435,6 +446,7 @@ export function KnowledgePage({
                       navigate(listRoute)
                     }}
                     onOpen={(path) => show(path)}
+                    onSeeDeleted={() => setListingDeleted(true)}
                     onChanged={docs.reload}
                     onDeleted={(doc, change) => {
                       const entry = { base, path: doc.path, versioned: doc.versioned !== false, commit: change.commit }
@@ -514,6 +526,24 @@ export function KnowledgePage({
                 onDone={(path, id) => finishedAt(path, id)}
                 onChanged={() => listChanged(base)}
                 onCancel={() => setAdding(null)}
+              />
+            )}
+            {base && listingDeleted && (
+              <DeletedDocuments
+                key={base}
+                base={base}
+                canWrite={canWrite && !space?.archived_at}
+                onChanged={() => listChanged(base)}
+                onRestored={(path) => {
+                  const saved = savedReminder(reminderKey)
+                  if (saved?.path === path) dropReminder(saved)
+                  setDeleted((shown) => (shown?.base === base && shown.path === path ? null : shown))
+                }}
+                onOpen={(path) => {
+                  setListingDeleted(false)
+                  finished(path)
+                }}
+                onClose={() => setListingDeleted(false)}
               />
             )}
             {base && deletingFolder && (

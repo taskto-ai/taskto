@@ -323,6 +323,12 @@
     overflow-wrap: anywhere;
   }
 
+  @media (pointer: coarse) {
+    .settings-export-button {
+      min-block-size: var(--control-touch);
+    }
+  }
+
   .settings-list {
     margin: 0;
     padding-inline-start: var(--space-5);

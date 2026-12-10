@@ -302,7 +302,8 @@
   }
 
   .ui-chat-reconnect p {
-    margin: 0 0 var(--space-2);
+    margin-block: 0 var(--space-2);
+    margin-inline: 0;
   }
 
   .ui-chat-question-actions {
@@ -1021,6 +1022,56 @@
     inline-size: auto;
     min-inline-size: 0;
     max-inline-size: 100%;
+  }
+
+  .ui-chat-continue-hint {
+    order: 3;
+    flex-basis: 100%;
+    margin: 0;
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .ui-chat-start-examples {
+    display: grid;
+    gap: var(--space-1);
+    margin-block: 0 var(--space-2);
+    margin-inline: 0;
+    padding: 0;
+    list-style: none;
+    text-align: start;
+  }
+
+  .ui-chat-start-examples > li {
+    padding-inline-start: var(--space-4);
+    position: relative;
+  }
+
+  .ui-chat-start-examples > li::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: var(--space-1);
+    inset-block-start: 0.6em;
+    inline-size: var(--space-1);
+    block-size: var(--space-1);
+    border-radius: var(--radius-pill);
+    background: var(--color-text-muted);
+  }
+
+  .ui-chat-failed-text {
+    margin: 0;
+  }
+
+  .ui-chat-failed-detail {
+    margin-block-start: var(--space-1);
+    margin-block-end: 0;
+    margin-inline: 0;
+    font: var(--type-small);
+    overflow-wrap: anywhere;
+  }
+
+  .ui-chat-archived-action {
+    display: flex;
   }
 
   .ui-chat-continue-note {

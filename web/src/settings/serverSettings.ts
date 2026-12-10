@@ -1,4 +1,4 @@
-export const SETTING_GROUPS = ['email', 'signin', 'limits', 'network', 'host'] as const
+export const SETTING_GROUPS = ['email', 'signin', 'retention', 'network', 'agents', 'speech', 'setup'] as const
 export type SettingGroup = (typeof SETTING_GROUPS)[number]
 
 export const groupOf = (group: string): SettingGroup =>
@@ -69,7 +69,7 @@ export type SettingName = (typeof SETTING_NAMES)[number]
 
 export const isSettingName = (name: string): name is SettingName => (SETTING_NAMES as readonly string[]).includes(name)
 
-const GROUPED: Readonly<Record<Exclude<SettingGroup, 'host'>, readonly SettingName[]>> = {
+const GROUPED: Readonly<Record<Exclude<SettingGroup, 'setup'>, readonly SettingName[]>> = {
   email: [
     'public_url',
     'push_contact',
@@ -80,15 +80,14 @@ const GROUPED: Readonly<Record<Exclude<SettingGroup, 'host'>, readonly SettingNa
     'smtp_username',
     'smtp_password',
   ],
-  signin: ['sso_providers', 'disable_password_login', 'workspace_creation'],
-  limits: [
+  signin: ['sso_providers', 'disable_password_login', 'workspace_creation', 'account_deletion_days'],
+  retention: [
     'kb_max_file_size',
     'kb_large_file_size',
     'kb_max_repo_size',
     'kb_max_unversioned_size',
     'storage_quota_workspace',
     'storage_quota_user',
-    'account_deletion_days',
     'search_vector_cache',
     'audit_retention',
     'app_deleted_retention',
@@ -103,12 +102,31 @@ const GROUPED: Readonly<Record<Exclude<SettingGroup, 'host'>, readonly SettingNa
     'app_gallery_url',
     'app_gallery_key',
     'app_gallery_egress',
+  ],
+  agents: [
+    'agent',
+    'agent_node',
+    'agent_entry',
+    'agent_providers',
+    'cli_workers',
+    'unsafe_privileged_agents',
+    'cli_worker_socket',
+    'cli_proxy_listen',
+    'cli_proxy_url',
+    'cli_files_max_files',
+    'cli_files_max_bytes',
+    'cli_files_max_file',
+    'cli_files_per_person',
+    'cli_files_seconds',
+    'browser',
+    'browser_chromium',
     'paired_computers',
   ],
+  speech: ['dictation_local', 'dictation_cache', 'speech_local', 'speech_cache', 'addons_dir'],
 }
 
 export const settingGroup = (name: SettingName): SettingGroup =>
-  SETTING_GROUPS.find((g) => g !== 'host' && GROUPED[g].includes(name)) ?? 'host'
+  SETTING_GROUPS.find((g) => g !== 'setup' && GROUPED[g].includes(name)) ?? 'setup'
 
 export const SCREEN_SETTING_NAMES: readonly SettingName[] = SETTING_NAMES.filter((n) => n !== 'smtp_password_file')
 

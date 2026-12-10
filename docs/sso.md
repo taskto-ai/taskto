@@ -263,7 +263,7 @@ existed before the release that added this record counts as a password session. 
 made it: the provider's id, issuer, client id and secret, its scopes, `trust_email`, whether it comes from the screen or the file, the callback origin it
 redirected to, and the person's linked subject at that issuer. The digest is never shown or logged.
 
-**On the screen**, Server admin → Sign-in has the switch **Sign in with a password**, on by default; turning it off disables password sign-in:
+**On the screen**, Server admin → Accounts and sign-in has the switch **Sign in with a password**, on by default; turning it off disables password sign-in:
 
 - Turning the switch off (passwords off) reads `GET …/sso-providers` first and shows `password_only_members` in a confirmation (no phrase is typed). Nothing is sent until it is
   confirmed; Cancel sends nothing. Turning the switch on (passwords back on) asks for no confirmation, only the operator's password and second-step code.

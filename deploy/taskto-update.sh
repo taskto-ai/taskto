@@ -832,11 +832,14 @@ choose_release() {
 	to=${tags[pick]}
 }
 
+# The date of a commit on main is when the push that landed it started its CI run (`created_at`),
+# the moment the commit became main's: the commit's own timestamp is when it was written, which a
+# rebase or a long-lived branch makes much earlier.
 choose_main() {
 	local runs shas c pub waiting=0
 	runs=$(api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=30") ||
 		finish skipped "GitHub's API didn't answer: nothing done"
-	shas=$(jq -r '.workflow_runs[] | select(.conclusion == "success" and .head_branch == "main") | [.head_sha, (.head_commit.timestamp // "")] | @tsv' <<<"$runs") ||
+	shas=$(jq -r '.workflow_runs[] | select(.conclusion == "success" and .head_branch == "main") | [.head_sha, (.created_at // "")] | @tsv' <<<"$runs") ||
 		finish skipped "GitHub's CI runs are unreadable: nothing done"
 	while IFS=$'\t' read -r c pub; do
 		[ -n "$c" ] || continue

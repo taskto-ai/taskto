@@ -266,6 +266,34 @@ func TestUpdateRequestRefusals(t *testing.T) {
 	}
 }
 
+func TestUpdateChannelOffDoesNotDependOnTheRequestDirectory(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "not-a-directory")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, dir := range map[string]string{"unset": "", "a regular file": file, "missing": filepath.Join(t.TempDir(), "gone")} {
+		t.Run(name, func(t *testing.T) {
+			statusDir := t.TempDir()
+			s := newStackWith(t, func(o *Options) { o.UpdateStatusDir, o.UpdateRequestDir = statusDir, dir })
+			now := time.Now().UTC().Format(time.RFC3339)
+			writeUpdateStatus(t, statusDir, `{"version":1,"checked":"`+now+`","channel":"off","requests":{"supported":false,"last":null}}`)
+
+			code, body := s.browser(s.alice.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/updates", s.one), nil)
+			req, _ := body["request"].(map[string]any)
+			if code != http.StatusOK || req["available"] != false || req["reason"] != "off" {
+				t.Errorf("status: %d %v", code, body)
+			}
+			code, body = s.browser(s.alice.cookie, http.MethodPost, fmt.Sprintf("/api/workspaces/%d/updates/request", s.one), map[string]any{})
+			if code != http.StatusConflict || body["code"] != "update_channel_off" {
+				t.Errorf("request: %d %v, want 409 update_channel_off", code, body)
+			}
+			if n := s.auditCount("server_update_requested"); n != 0 {
+				t.Errorf("%d events recorded", n)
+			}
+		})
+	}
+}
+
 func TestUpdateRequestAuditFailureDoesNotPublish(t *testing.T) {
 	for _, stage := range []string{"record", "commit"} {
 		t.Run(stage, func(t *testing.T) {

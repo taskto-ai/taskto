@@ -1,18 +1,40 @@
+import { useState } from 'react'
 import { api, exportPath, type Workspace, workspaceExportPath } from '../api'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { AllWorkspacesButton, AllWorkspacesContents } from './AllWorkspacesExport'
 import { DeleteAccount } from './DeleteAccount'
 import { Alert, FormActions, Section, SettingsTab, useAction } from './parts'
 
 export function DataTab({ workspace, workspaces, user }: { workspace: number; workspaces: Workspace[]; user: number }) {
   const t = useT()
   const action = useAction()
+  const allAction = useAction()
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const current = workspaces.find((w) => w.id === workspace)
   const start = startAt(exportPath(workspace), action.run)
+  const several = workspaces.length > 1
+  const here = action.busy || allAction.busy
   return (
     <SettingsTab title={t('settings.tabs.data')} help={t('settings.help.data')}>
-      <Section title={t('settings.data.title')} help={t('settings.data.intro')}>
+      {several && (
+        <Section title={t('settings.data.all.title')} help={t('settings.data.all.intro')}>
+          <Panel padded className="settings-panel-body">
+            <AllWorkspacesContents />
+            <Alert error={allAction.error} />
+            <FormActions>
+              <AllWorkspacesButton action={allAction} primary disabled={action.busy || deleteBusy} />
+            </FormActions>
+            <p className="settings-muted">{t('settings.data.limit')}</p>
+          </Panel>
+        </Section>
+      )}
+      <Section
+        title={t('settings.data.title')}
+        help={t(several ? 'settings.data.introOne' : 'settings.data.intro', { workspace: current?.name ?? '' })}
+      >
         <Panel padded className="settings-panel-body">
           <ul className="settings-list">
             <li>{t('settings.data.documents')}</li>
@@ -24,14 +46,26 @@ export function DataTab({ workspace, workspaces, user }: { workspace: number; wo
           <p className="settings-muted">{t('settings.data.never')}</p>
           <Alert error={action.error} />
           <FormActions>
-            <Button variant="primary" icon="down" onClick={start} loading={action.busy}>
+            <Button
+              variant={several ? 'secondary' : 'primary'}
+              icon="down"
+              onClick={start}
+              loading={action.busy}
+              disabled={allAction.busy || deleteBusy}
+            >
               {t('settings.data.download')}
             </Button>
           </FormActions>
           <p className="settings-muted">{t('settings.data.limit')}</p>
         </Panel>
       </Section>
-      <DeleteAccount workspace={workspace} workspaces={workspaces} user={user} />
+      <DeleteAccount
+        workspace={workspace}
+        workspaces={workspaces}
+        user={user}
+        otherExportBusy={here}
+        onExportBusy={setDeleteBusy}
+      />
     </SettingsTab>
   )
 }

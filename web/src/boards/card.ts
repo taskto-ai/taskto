@@ -7,7 +7,7 @@ import { usePoll } from './poll'
 export type Send = (base: Card) => Promise<Card>
 export type Fields = Record<string, unknown> | ((base: Card) => Record<string, unknown>)
 
-export function useCard(url: string, moved: Card | null, onChanged: () => void) {
+export function useCard(url: string, moved: Card | null, onChanged: () => void, onReadOnly: () => void) {
   const loaded = useLoad(() => api<CardWithThread>(url), [url])
   const [local, setLocal] = useState<CardWithThread | null>(null)
   const [busy, setBusy] = useState(false)
@@ -50,6 +50,7 @@ export function useCard(url: string, moved: Card | null, onChanged: () => void) 
       return true
     } catch (err) {
       const current = err instanceof ApiError && err.status === 409 && (err.body as { current?: Card })?.current
+      if (err instanceof ApiError && err.status === 403 && err.code === 'space_read_only') onReadOnly()
       if (current) setConflict({ current, send })
       else setError(errorText(err))
       return false

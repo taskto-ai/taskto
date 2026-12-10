@@ -149,12 +149,19 @@ export const TABS: readonly TabInfo[] = [
   { tab: 'status', label: 'settings.tabs.status', area: 'server', group: 'settings.groups.running' },
   { tab: 'email', label: 'settings.server.groups.email', area: 'server', group: 'settings.groups.configuration' },
   { tab: 'signin', label: 'settings.server.groups.signin', area: 'server', group: 'settings.groups.configuration' },
-  { tab: 'limits', label: 'settings.server.groups.limits', area: 'server', group: 'settings.groups.configuration' },
+  {
+    tab: 'retention',
+    label: 'settings.server.groups.retention',
+    area: 'server',
+    group: 'settings.groups.configuration',
+  },
   { tab: 'network', label: 'settings.server.groups.network', area: 'server', group: 'settings.groups.configuration' },
-  { tab: 'host', label: 'settings.server.groups.host', area: 'server', group: 'settings.groups.configuration' },
+  { tab: 'agents', label: 'settings.server.groups.agents', area: 'server', group: 'settings.groups.configuration' },
+  { tab: 'speech', label: 'settings.server.groups.speech', area: 'server', group: 'settings.groups.configuration' },
+  { tab: 'setup', label: 'settings.server.groups.setup', area: 'server', group: 'settings.groups.configuration' },
 ]
 
-const MOVED: Readonly<Record<string, Tab>> = { server: 'email' }
+const MOVED: Readonly<Record<string, Tab>> = { server: 'email', limits: 'retention', host: 'setup' }
 
 export function areasFor(me: Me, workspace: Workspace): Area[] {
   const admin = workspace.role === 'admin'

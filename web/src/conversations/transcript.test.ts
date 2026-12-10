@@ -5,6 +5,11 @@ import stream from './testdata/stream.json'
 import turn from './testdata/turn-changes.json'
 import { type ConversationView, pendingHelp, transcript } from './transcript'
 
+const FAILED = {
+  limit: "This model's usage limit was reached. Wait a little and try again, or answer with another model.",
+  other: "The model didn't answer. Try again, or ask a different model to answer the same message.",
+}
+
 type Event = { type: string; value?: ConversationView; ops?: Op[] }
 
 function views(): ConversationView[] {
@@ -62,7 +67,7 @@ test('shows tool calls, failures, and that earlier entries are left out', () => 
   expect(t.truncated).toBe(true)
   expect(t.messages).toEqual([
     { key: '4.0', role: 'assistant', text: '', tools: [{ id: 'c1', key: '4.0.0', name: 'search_docs', input: {} }] },
-    { key: '5.0', role: 'assistant', text: '', tools: [], error: 'rate limited', failed: true },
+    { key: '5.0', role: 'assistant', text: '', tools: [], error: FAILED.limit, detail: 'rate limited', failed: true },
   ])
 })
 
@@ -74,8 +79,8 @@ test('a reply that failed is marked, and one the person stopped is not', () => {
     ],
   })
   expect(t.messages.map((m) => [m.error, m.failed])).toEqual([
-    ['The reply failed.', true],
-    ['The reply was stopped.', undefined],
+    [FAILED.other, true],
+    ['The reply was stopped. Send another message to go on.', undefined],
   ])
 })
 

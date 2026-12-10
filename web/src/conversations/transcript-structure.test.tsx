@@ -152,7 +152,8 @@ test('every kind of entry shows as its own part, in order', async () => {
   expect(within(cli).getByText(/<b>ok<\/b>/).tagName).toBe('PRE')
   expect(cli.querySelector('b')).toBeNull()
 
-  expect(within(failed).getByText('rate limited')).toBeTruthy()
+  expect(within(failed).getByText(/usage limit was reached/)).toBeTruthy()
+  expect(within(failed).getByText('The model said: rate limited')).toBeTruthy()
 
   expect(within(again).getByText('And now?')).toBeTruthy()
 

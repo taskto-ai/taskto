@@ -136,8 +136,8 @@ test('the owner can send the last message again, once, and only on the last turn
     },
   })
   await send([...talk, asked(3, 'Second question'), answered(4, 'Second answer')])
-  const again = await screen.findByRole('button', { name: 'Send again' })
-  expect(screen.getAllByRole('button', { name: 'Send again' })).toHaveLength(1)
+  const again = await screen.findByRole('button', { name: 'Try again' })
+  expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1)
   fireEvent.click(again)
   fireEvent.click(again)
   await waitFor(() => expect(sendsOf(calls)).toHaveLength(1))
@@ -155,7 +155,7 @@ test('a send carries the account that is signed in', async () => {
     routes: { [`POST ${BASE}/messages`]: { status: 202, body: { submission_id: 5 } } },
   })
   await send(talk)
-  fireEvent.click(await screen.findByRole('button', { name: 'Send again' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(sendsOf(calls)).toHaveLength(1))
   expect(sendsOf(calls)[0].headers['x-taskto-expected-user']).toBe('1')
 })
@@ -170,10 +170,10 @@ test('a send that failed can be tried again with the same request id, and says w
     },
   })
   await send(talk)
-  fireEvent.click(await screen.findByRole('button', { name: 'Send again' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
   await screen.findByText(/Something unexpected happened \(error 500\)/)
   fail = false
-  fireEvent.click(screen.getByRole('button', { name: 'Send again' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(sendsOf(calls)).toHaveLength(2))
   const ids = sendsOf(calls).map((c) => (c.body as { request_id: string }).request_id)
   expect(ids[0]).toBe(ids[1])
@@ -185,14 +185,14 @@ test.each(['viewer', 'participant'])('a %s sees the footer and copy, but cannot 
   await send(talk)
   await screen.findByRole('button', { name: 'Copy the reply' })
   expect(document.querySelector('.ui-chat-footer-facts')?.textContent).toContain('2.4s')
-  expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
 })
 
 test('nothing is offered to send again when the conversation is archived', async () => {
   const { send } = open({ archived: true, turns: [turn(1, 2)] })
   await send(talk)
   await screen.findByRole('button', { name: 'Copy the reply' })
-  expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
 })
 
 test('a failed reply offers Try again of its own, not a second way to send', async () => {
@@ -200,7 +200,7 @@ test('a failed reply offers Try again of its own, not a second way to send', asy
   const { send } = open({ turns: [turn(1, 2)] })
   await send([asked(1), failed])
   await screen.findByRole('button', { name: 'Try again' })
-  expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull()
+  expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1)
 })
 
 test('the numbers are read again when a run ends, once, and not while it runs', async () => {
@@ -374,7 +374,7 @@ test('a send that fails after another person signed in leaves no notice for them
     routes: { [`POST ${BASE}/messages`]: () => held },
   })
   await send(talk)
-  fireEvent.click(await screen.findByRole('button', { name: 'Send again' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(sendsOf(calls)).toHaveLength(1))
   act(() => beginSession(2))
   await act(async () => {
@@ -382,7 +382,7 @@ test('a send that fails after another person signed in leaves no notice for them
     await Promise.resolve()
   })
   expect(screen.queryByText(/Something unexpected happened \(error 500\)/)).toBeNull()
-  const again = await screen.findByRole('button', { name: 'Send again' })
+  const again = await screen.findByRole('button', { name: 'Try again' })
   await waitFor(() => expect((again as HTMLButtonElement).disabled).toBe(false))
 })
 

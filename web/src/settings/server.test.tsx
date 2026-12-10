@@ -55,8 +55,8 @@ test('only an operator who is an admin sees the server area, in the navigation a
   fakeFetch({})
   const seen = (workspace: Workspace, who: Me) => {
     const { unmount } = render(<SettingsPage me={who} workspace={workspace} area="server" />)
-    const link = screen.queryByRole('link', { name: 'Email and address' })
-    const option = screen.queryByRole('option', { name: /· Email and address$/ })
+    const link = screen.queryByRole('link', { name: 'Address and email' })
+    const option = screen.queryByRole('option', { name: /· Address and email$/ })
     unmount()
     return [link !== null, option !== null]
   }
@@ -69,7 +69,7 @@ test('someone who is not an operator who opens the address sends no request for 
   const calls = fakeFetch({})
   render(<SettingsPage me={{ ...me, is_operator: false }} workspace={admin} area="server" tab="email" />)
   await screen.findByRole('heading', { level: 1 })
-  expect(screen.queryByRole('heading', { name: 'Email and address' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Address and email' })).toBeNull()
   expect(calls.filter((c) => c.path.includes('server-settings'))).toEqual([])
 })
 
@@ -77,11 +77,40 @@ test('an operator on the old server tab address lands on the Email page, reads t
   const calls = fakeFetch({ [route]: { body: { settings: [setting()] } } })
   window.history.replaceState(null, '', '/w/1/settings/server')
   render(<SettingsPage me={me} workspace={admin} tab="server" />)
-  await screen.findByRole('heading', { name: 'Email and address', level: 1 })
+  await screen.findByRole('heading', { name: 'Address and email', level: 1 })
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/server/email'))
   await screen.findByText('SMTP server')
   expect(calls.filter((c) => c.path.includes('server-settings')).map((c) => c.method)).toEqual(['GET'])
   expect(calls.filter((c) => c.method !== 'GET')).toEqual([])
+})
+
+test.each([
+  ['limits', 'retention', 'Storage and retention'],
+  ['host', 'setup', 'Server setup'],
+  ['server', 'email', 'Address and email'],
+])('the old server address %s opens the %s page and rewrites the address', async (old, now, heading) => {
+  fakeFetch({ [route]: { body: { settings: [setting()] } } })
+  window.history.replaceState(null, '', `/w/1/server/${old}`)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab={old} />)
+  await screen.findByRole('heading', { name: heading, level: 1 })
+  await waitFor(() => expect(window.location.pathname).toBe(`/w/1/server/${now}`))
+})
+
+test.each([
+  ['email', 'Address and email', /mail server it sends email through/],
+  ['signin', 'Accounts and sign-in', /how long a deleted account is kept/],
+  ['retention', 'Storage and retention', /how long deleted and logged records are kept/],
+  ['network', 'Network access', /Which addresses the server may call out to/],
+  ['agents', 'Agents and tools', /paired computers/],
+  ['speech', 'Voice', /speech-to-text and spoken-reply models/],
+  ['setup', 'Server setup', /Set where the server is started; read-only here/],
+])('the server tab %s is the page %s, with its own intro', async (tab, heading, intro) => {
+  fakeFetch({ [route]: { body: { settings: [setting()] } } })
+  window.history.replaceState(null, '', `/w/1/server/${tab}`)
+  render(<SettingsPage me={me} workspace={admin} area="server" tab={tab} />)
+  await screen.findByRole('heading', { name: heading, level: 1 })
+  expect(await screen.findByText(intro)).toBeTruthy()
+  expect(window.location.pathname).toBe(`/w/1/server/${tab}`)
 })
 
 test('a refusal is a plain notice, not the raw error, and the heading stays', async () => {
@@ -98,7 +127,7 @@ test('another failure is shown as an error', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened (error 500)')
 })
 
-test('every setting is listed once under its group, in the order the API gave, and an unknown group lands under Host', async () => {
+test('every setting is listed once under its group, in the order the API gave, and an unknown group lands under Server setup', async () => {
   fakeFetch({
     [route]: {
       body: {
@@ -106,9 +135,11 @@ test('every setting is listed once under its group, in the order the API gave, a
           setting({ name: 'public_url', group: 'email', value: 'https://tasks.example.com' }),
           setting({ name: 'smtp_host', group: 'email', value: 'mail.example.com' }),
           setting({ name: 'workspace_creation', group: 'signin', value: 'admins' }),
-          setting({ name: 'audit_retention', group: 'limits', value: '365' }),
+          setting({ name: 'audit_retention', group: 'retention', value: '365' }),
           setting({ name: 'trusted_proxies', group: 'network' }),
-          setting({ name: 'data_dir', group: 'host', value: '/data' }),
+          setting({ name: 'agent_entry', group: 'agents' }),
+          setting({ name: 'dictation_local', group: 'speech' }),
+          setting({ name: 'data_dir', group: 'setup', value: '/data' }),
           setting({ name: 'addons_dir', group: 'somewhere-new', value: '/data/addons' }),
         ],
       },
@@ -117,11 +148,13 @@ test('every setting is listed once under its group, in the order the API gave, a
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Public address')
   expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-    'Email and address',
-    'Sign-in',
-    'Limits and retention',
-    'Network',
-    'Host',
+    'Address and email',
+    'Accounts and sign-in',
+    'Storage and retention',
+    'Network access',
+    'Agents and tools',
+    'Voice',
+    'Server setup',
   ])
   const rows = (heading: string) => {
     const section = screen.getByRole('heading', { name: heading }).closest('section') as HTMLElement
@@ -129,12 +162,14 @@ test('every setting is listed once under its group, in the order the API gave, a
       .getAllByRole('listitem')
       .map((li) => li.querySelector('.server-setting-key')?.textContent)
   }
-  expect(rows('Email and address')).toEqual(['public_url', 'smtp_host'])
-  expect(rows('Sign-in')).toEqual(['workspace_creation'])
-  expect(rows('Limits and retention')).toEqual(['audit_retention'])
-  expect(rows('Network')).toEqual(['trusted_proxies'])
-  expect(rows('Host')).toEqual(['data_dir', 'addons_dir'])
-  expect(screen.getAllByRole('listitem')).toHaveLength(7)
+  expect(rows('Address and email')).toEqual(['public_url', 'smtp_host'])
+  expect(rows('Accounts and sign-in')).toEqual(['workspace_creation'])
+  expect(rows('Storage and retention')).toEqual(['audit_retention'])
+  expect(rows('Network access')).toEqual(['trusted_proxies'])
+  expect(rows('Agents and tools')).toEqual(['agent_entry'])
+  expect(rows('Voice')).toEqual(['dictation_local'])
+  expect(rows('Server setup')).toEqual(['data_dir', 'addons_dir'])
+  expect(screen.getAllByRole('listitem')).toHaveLength(9)
 })
 
 test('a secret shows only set or not set, and never any other text it was given', async () => {
@@ -195,7 +230,7 @@ test('every setting the server says has no fixed value has its own word, never a
   expect(noFixedValue.filter((name) => !(name in WORDS))).toEqual([])
   expect(Object.keys(WORDS).filter((name) => !noFixedValue.includes(name))).toEqual([])
   fakeFetch({
-    [route]: { body: { settings: noFixedValue.map((name) => setting({ name, group: 'host' })) } },
+    [route]: { body: { settings: noFixedValue.map((name) => setting({ name, group: 'setup' })) } },
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Config file')
@@ -213,8 +248,8 @@ test('a value that is not blank is shown as it is, whatever the setting', async 
     [route]: {
       body: {
         settings: [
-          setting({ name: 'storage_quota_user', group: 'limits', value: '10GiB' }),
-          setting({ name: 'agent_entry', group: 'host', value: '/opt/agent/main.js' }),
+          setting({ name: 'storage_quota_user', group: 'retention', value: '10GiB' }),
+          setting({ name: 'agent_entry', group: 'setup', value: '/opt/agent/main.js' }),
           setting({ name: 'smtp_host', value: 'mail.example.com' }),
         ],
       },
@@ -232,11 +267,11 @@ test('sizes, days and switches are formatted, and what is saved stays in Details
     [route]: {
       body: {
         settings: [
-          setting({ name: 'kb_large_file_size', group: 'limits', value: '50MiB' }),
-          setting({ name: 'kb_max_file_size', group: 'limits', value: 'a lot' }),
-          setting({ name: 'audit_retention', group: 'limits', value: '365' }),
-          setting({ name: 'app_deleted_retention', group: 'limits', value: 'off' }),
-          setting({ name: 'account_deletion_days', group: 'limits', value: '1' }),
+          setting({ name: 'kb_large_file_size', group: 'retention', value: '50MiB' }),
+          setting({ name: 'kb_max_file_size', group: 'retention', value: 'a lot' }),
+          setting({ name: 'audit_retention', group: 'retention', value: '365' }),
+          setting({ name: 'app_deleted_retention', group: 'retention', value: 'off' }),
+          setting({ name: 'account_deletion_days', group: 'retention', value: '1' }),
           setting({ name: 'disable_password_login', group: 'signin', value: 'true' }),
           setting({ name: 'paired_computers', group: 'network', value: 'false' }),
         ],
@@ -535,14 +570,14 @@ test('the words and group names are translated', async () => {
     [route]: {
       body: {
         settings: [
-          setting({ name: 'storage_quota_user', group: 'limits' }),
+          setting({ name: 'storage_quota_user', group: 'retention' }),
           setting({ name: 'smtp_host', value: 'mail.example.com', source: 'host', host_source: 'file' }),
         ],
       },
     },
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
-  await screen.findByText('Limites e retenção')
+  await screen.findByText('Armazenamento e retenção')
   expect(shownValue('storage_quota_user')).toBe('Ilimitada')
   expect(screen.getByText('Definido no host, no arquivo de configuração, como smtp_host')).toBeTruthy()
   await setPreferences({ user: null })
@@ -596,7 +631,7 @@ test('an answer held while the login was replaced is asked for again and never s
 test('a size the server accepts above the largest exact number is still formatted in binary units', async () => {
   fakeFetch({
     [route]: {
-      body: { settings: [setting({ name: 'kb_max_unversioned_size', group: 'limits', value: '8388608GiB' })] },
+      body: { settings: [setting({ name: 'kb_max_unversioned_size', group: 'retention', value: '8388608GiB' })] },
     },
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
@@ -700,18 +735,18 @@ test('the numbers in the guidance are formatted for the language', async () => {
     [route]: {
       body: {
         settings: [
-          setting({ name: 'cli_files_max_files', group: 'host' }),
-          setting({ name: 'kb_max_file_size', group: 'limits' }),
+          setting({ name: 'cli_files_max_files', group: 'setup' }),
+          setting({ name: 'kb_max_file_size', group: 'retention' }),
         ],
       },
     },
   })
-  const { unmount } = render(<ServerTab workspace={1} groups={['host', 'limits']} />)
+  const { unmount } = render(<ServerTab workspace={1} groups={['setup', 'retention']} />)
   expect(await screen.findByText(/\(default 5,000\)/)).toBeTruthy()
   expect(screen.getByText(/by default 2 GiB\./)).toBeTruthy()
   unmount()
   await setPreferences({ user: 'pt-BR' })
-  render(<ServerTab workspace={1} groups={['host', 'limits']} />)
+  render(<ServerTab workspace={1} groups={['setup', 'retention']} />)
   expect(await screen.findByText(/\(padrão: 5\.000\)/)).toBeTruthy()
   expect(screen.getByText(/por padrão 2 GiB\./)).toBeTruthy()
   await setPreferences({ user: null })

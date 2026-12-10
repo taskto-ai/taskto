@@ -222,11 +222,13 @@ export const SETTINGS_HEADINGS = {
   'admin/integration-approvals': 'App requests',
   'admin/integration-events': 'Service activity',
   'server/status': 'Updates and backups',
-  'server/email': 'Email and address',
-  'server/signin': 'Sign-in',
-  'server/limits': 'Limits and retention',
-  'server/network': 'Network',
-  'server/host': 'Host',
+  'server/email': 'Address and email',
+  'server/signin': 'Accounts and sign-in',
+  'server/retention': 'Storage and retention',
+  'server/network': 'Network access',
+  'server/agents': 'Agents and tools',
+  'server/speech': 'Voice',
+  'server/setup': 'Server setup',
 }
 export const SETTINGS_TABS = Object.keys(SETTINGS_HEADINGS)
 
@@ -392,6 +394,39 @@ export const SCREENS = [
     ],
   },
   {
+    name: 'conversation-new',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 999999)),
+    ready: (s) => [heading(s, 'Plan the launch week'), text(s, 'Add a card to a board')],
+  },
+  {
+    name: 'conversation-failed',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 999999)),
+    ready: (s) => [text(s, 'The model said: rate limit reached'), s.page.getByLabel('Answer with another model…')],
+  },
+  {
+    name: 'conversation-archived',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 999999)),
+    ready: (s) => [s.page.getByRole('button', { name: 'Unarchive', exact: true })],
+  },
+  {
+    name: 'conversation-gone',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 999999)),
+    ready: (s) => [
+      text(s, "You can't open this conversation any more"),
+      s.page.getByRole('link', { name: 'Back to conversations' }),
+    ],
+  },
+  {
+    name: 'conversation-reconnecting',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 999999)),
+    ready: (s) => [text(s, 'Nothing is lost')],
+  },
+  {
     name: 'library-sidebar',
     phase: 'seeded',
     show: async (s) => {
@@ -464,6 +499,16 @@ export const SCREENS = [
     ],
   },
   {
+    name: 'knowledge-deleted',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('knowledge'))
+      await s.page.getByRole('button', { name: /^More actions for/ }).click()
+      await s.page.getByRole('menuitem', { name: 'Deleted documents' }).click()
+    },
+    ready: (s) => [s.page.getByRole('dialog', { name: 'Deleted documents' }), text(s, 'retired-notes.md', true)],
+  },
+  {
     name: 'knowledge-search',
     phase: 'seeded',
     show: async (s) => {
@@ -515,6 +560,15 @@ export const SCREENS = [
       await s.page.getByRole('button', { name: 'Mark as blocked' }).click()
     },
     ready: (s) => [s.page.getByRole('form', { name: 'Mark as blocked' }), text(s, 'Enter a reason or choose a card.')],
+  },
+  {
+    name: 'card-link-document',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('boards', `${s.ids.space}:${s.ids.board}:${s.ids.card}`))
+      await s.page.getByRole('button', { name: 'Link a document…' }).click()
+    },
+    ready: (s) => [s.page.getByRole('group', { name: 'Link a document' }), text(s, /^\d+ documents?$/)],
   },
   {
     name: 'card-move',
@@ -915,6 +969,30 @@ export const SCREENS = [
     },
     ready: (s) => [heading(s, SETTINGS_HEADINGS[tab])],
   })),
+  ...[
+    ['settings-data-two-workspaces', false, 'Your data from all workspaces'],
+    ['settings-delete-two-workspaces', true, 'Download data from Team'],
+  ].map(([name, deleting, ready]) => ({
+    name,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.page.route('**/api/me', async (route) => {
+        const response = await route.fetch()
+        const body = await response.json()
+        body.workspaces.push({ id: 9999, name: 'Team', role: 'member' })
+        await route.fulfill({ response, json: body })
+      })
+      await s.go(s.path('settings', 'data'))
+      if (deleting) {
+        await s.page.getByRole('button', { name: 'Delete my account…' }).click()
+        await s.page.getByRole('button', { name: 'Download data from Team' }).waitFor()
+        await s.page
+          .getByRole('heading', { name: 'Delete your account' })
+          .evaluate((element) => element.scrollIntoView({ block: 'start' }))
+      }
+    },
+    ready: (s) => [heading(s, SETTINGS_HEADINGS['settings/data']), text(s, ready)],
+  })),
   {
     name: 'cloud-files-connected',
     phase: 'seeded',
@@ -994,7 +1072,7 @@ export const SCREENS = [
     name: 'server-retention-confirm',
     phase: 'seeded',
     show: async (s) => {
-      await s.go(s.path('server', 'limits'))
+      await s.go(s.path('server', 'retention'))
       await s.page.getByRole('button', { name: 'Edit Audit log retention' }).click()
       await s.page.getByLabel('Audit log retention', { exact: true }).fill('30')
       await s.page
@@ -1019,7 +1097,7 @@ export const SCREENS = [
         )
         await route.fulfill({ response, json: body })
       })
-      await s.go(s.path('server', 'host'))
+      await s.go(s.path('server', 'speech'))
       await s.page.getByRole('button', { name: 'Edit Local dictation model' }).click()
       await s.page.locator('.server-setting', { hasText: 'dictation_cache' }).evaluate((row) => {
         row.style.visibility = 'hidden'
@@ -1428,6 +1506,11 @@ async function seed({ api, base, workspace, agent }) {
   }
   for (const [path, content] of Object.entries(docs))
     await api('PUT', `${P}/docs/${path}`, { content, message: `Add ${path}` })
+  const retired = await api('PUT', `${P}/docs/retired-notes.md`, {
+    content: '# Retired notes\n\nAn old checklist.\n',
+    message: 'Add retired-notes.md',
+  })
+  await api('DELETE', `${P}/docs/retired-notes.md`, { base_version: retired.doc.version })
   await api('PUT', `${T}/docs/handbook.md`, { content: '# Handbook\n\nHow the team works.\n', message: 'Add handbook' })
 
   const cards = [
@@ -1597,7 +1680,8 @@ async function seed({ api, base, workspace, agent }) {
   }
 }
 
-export const usesConversationFixture = (name) => name === 'conversation' || name === 'conversations'
+export const usesConversationFixture = (name) =>
+  name === 'conversation' || name === 'conversations' || name.startsWith('conversation-')
 
 const dayAgo = (now, days) => new Date(now.getTime() - days * 86_400_000).toISOString()
 
@@ -1739,6 +1823,7 @@ async function main() {
       const page = await context.newPage()
       watch(page, c.screen.phase, c.id)
       if (usesConversationFixture(c.screen.name)) {
+        const state = c.screen.name.startsWith('conversation-') ? c.screen.name.slice('conversation-'.length) : null
         const conversation = {
           id: 999999,
           workspace_id: workspace,
@@ -1747,12 +1832,31 @@ async function main() {
           owner: { id: 1, name: owner.name },
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
-          archived_at: null,
+          archived_at: state === 'archived' ? new Date().toISOString() : null,
         }
         await page.route(`**/api/workspaces/${workspace}/conversations/999999`, (route) =>
-          route.fulfill({ json: conversation }),
+          state === 'gone'
+            ? route.fulfill({ status: 404, json: { error: 'not found', code: 'conversation_not_found' } })
+            : route.fulfill({ json: conversation }),
         )
-        const entries = [
+        const sample = {
+          provider: 'sample',
+          name: 'Sample',
+          scope: 'instance',
+          models: [
+            { id: 'sample', name: 'Sample' },
+            { id: 'other', name: 'Other model' },
+          ],
+        }
+        if (state !== null) {
+          await page.route(`**/api/workspaces/${workspace}/models`, (route) =>
+            route.fulfill({ json: { providers: [sample] } }),
+          )
+          await page.route(`**/api/workspaces/${workspace}/conversations/999999/continue-models`, (route) =>
+            route.fulfill({ json: { providers: [sample] } }),
+          )
+        }
+        const talk = [
           { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'Summarise the launch plan.' }] },
           {
             id: 2,
@@ -1783,6 +1887,21 @@ async function main() {
             model: [{ role: 'assistant', content: [{ type: 'text', text: 'The launch plan is ready for review.' }] }],
           },
         ]
+        const entries =
+          state === 'new'
+            ? []
+            : state === 'failed'
+              ? [
+                  talk[0],
+                  {
+                    id: 2,
+                    kind: 'pi.assistant',
+                    model: [
+                      { role: 'assistant', content: [], stopReason: 'error', errorMessage: 'rate limit reached' },
+                    ],
+                  },
+                ]
+              : talk
         await page.route(`**/api/workspaces/${workspace}/conversations/999999/entries`, (route) =>
           route.fulfill({ json: { entries: [] } }),
         )
@@ -1795,22 +1914,31 @@ async function main() {
         await page.route(`**/api/workspaces/${workspace}/conversations`, (route) =>
           route.fulfill({ json: { conversations: [conversation] } }),
         )
-        await page.addInitScript((fixture) => {
-          const OriginalEventSource = window.EventSource
-          window.EventSource = new Proxy(OriginalEventSource, {
-            construct(target, args) {
-              if (!String(args[0]).includes('/conversations/999999/events')) return Reflect.construct(target, args)
-              const stream = { onopen: null, onmessage: null, close() {} }
-              setTimeout(() => {
-                stream.onopen?.(new Event('open'))
-                stream.onmessage?.(
-                  new MessageEvent('message', { data: JSON.stringify({ type: 'value', value: { entries: fixture } }) }),
-                )
-              }, 0)
-              return stream
-            },
-          })
-        }, entries)
+        await page.addInitScript(
+          ({ fixture, lost }) => {
+            const OriginalEventSource = window.EventSource
+            window.EventSource = new Proxy(OriginalEventSource, {
+              construct(target, args) {
+                if (!String(args[0]).includes('/conversations/999999/events')) return Reflect.construct(target, args)
+                const stream = { onopen: null, onmessage: null, close() {} }
+                setTimeout(() => {
+                  if (lost) {
+                    stream.onerror?.(new Event('error'))
+                    return
+                  }
+                  stream.onopen?.(new Event('open'))
+                  stream.onmessage?.(
+                    new MessageEvent('message', {
+                      data: JSON.stringify({ type: 'value', value: { entries: fixture } }),
+                    }),
+                  )
+                }, 0)
+                return stream
+              },
+            })
+          },
+          { fixture: entries, lost: state === 'reconnecting' },
+        )
       }
       if (c.screen.name.startsWith('server-status-')) {
         const state = c.screen.name.slice('server-status-'.length)

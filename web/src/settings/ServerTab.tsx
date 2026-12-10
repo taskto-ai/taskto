@@ -100,7 +100,7 @@ export function ServerTab({
   return (
     <SettingsTab
       title={only ? t(`settings.server.groups.${only}`) : t('settings.server.title')}
-      help={only ? t(`settings.server.intros.${only}`) : t('settings.server.intro')}
+      help={only ? t(`settings.server.intros.${only}`) : undefined}
     >
       <p className="server-explain">
         {t('settings.server.explain')}{' '}

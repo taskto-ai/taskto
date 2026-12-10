@@ -278,9 +278,11 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <ServerStatusTab workspace={workspace.id} />
     case 'email':
     case 'signin':
-    case 'limits':
+    case 'retention':
     case 'network':
-    case 'host':
+    case 'agents':
+    case 'speech':
+    case 'setup':
       return <ServerTab workspace={workspace.id} session={me.session} groups={[tab]} />
   }
 }

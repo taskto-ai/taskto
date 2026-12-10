@@ -565,7 +565,7 @@ TASKTO_SMTP_PASSWORD_FILE=/etc/taskto/smtp/password   # as the container sees it
 Then `docker compose up -d taskto` (a change to `.env` needs the container recreated). The server's
 log says `outgoing email is on`, with the host, port and security, never the account.
 
-**Check it:** an admin opens Server admin → Email and address, which shows the server, the port, how it
+**Check it:** an admin opens Server admin → Address and email, which shows the server, the port, how it
 is secured and the sender (the sender is shown to the operators, the admins of the first workspace; the user name and the
 password never are, so give the account a name that isn't also the sender's address if you
 would rather not show it), and presses **Send a test email**. The message goes to the admin's own
@@ -2064,7 +2064,8 @@ published, and whether it, or a release it passes, says `manual-upgrade: true`; 
 newest green descendant whose images are published), and does nothing else: it pulls no image
 (it asks the registry only whether the images are there), changes nothing on the install, writes
 no run's status and sends no notification. It publishes what it found as `available` (the
-version, its commit, when it was published, and whether a person must install it, with the
+version, its commit, when it was published (on `main`, when the commit became main's, not when
+it was written), and whether a person must install it, with the
 repository the updater reads, `TASKTO_UPDATE_REPO`, for the link to the notes) and when it
 looked. `taskto-update-check.timer` runs it every six hours, and every run refreshes it too. It
 never waits for a run, nor keeps one from starting: while a run holds the lock, it records what

@@ -12,9 +12,9 @@ afterEach(async () => {
 
 test.each([
   ['en', false, 'Ask the server operator'],
-  ['en', true, 'Server admin → Network'],
+  ['en', true, 'Server admin → Network access'],
   ['pt-BR', false, 'Peça à pessoa responsável pelo servidor'],
-  ['pt-BR', true, 'Admin do servidor → Rede'],
+  ['pt-BR', true, 'Admin do servidor → Acesso à rede'],
 ])('%s refusal for operator=%s', async (locale, operator, next) => {
   await setPreferences({ user: locale })
   const { container } = render(

@@ -550,7 +550,11 @@ test('an archived conversation cannot be sent to', async () => {
     },
   })
   render(<Page streams={fakeStreams().factory} />)
-  expect(await screen.findByText('This conversation is archived.')).toBeTruthy()
+  expect(
+    await screen.findByText(
+      'This conversation is archived: it is out of the main list and nothing can be added. Unarchive it to write in it again.',
+    ),
+  ).toBeTruthy()
   expect((screen.getByLabelText('Message') as HTMLTextAreaElement).disabled).toBe(true)
 })
 
@@ -817,7 +821,11 @@ test('renames and archives the conversation', async () => {
     fireEvent.click(await screen.findByRole('menuitem', { name }))
   }
   await menu('Archive')
-  expect(await screen.findByText('This conversation is archived.')).toBeTruthy()
+  expect(
+    await screen.findByText(
+      'This conversation is archived: it is out of the main list and nothing can be added. Unarchive it to write in it again.',
+    ),
+  ).toBeTruthy()
   expect((screen.getByLabelText('Message') as HTMLTextAreaElement).disabled).toBe(true)
   await menu('Unarchive')
   await waitFor(() => expect((screen.getByLabelText('Message') as HTMLTextAreaElement).disabled).toBe(false))

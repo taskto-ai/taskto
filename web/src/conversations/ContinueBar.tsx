@@ -63,8 +63,12 @@ export function ContinueBar({
       <VisuallyHidden>
         <label htmlFor={id}>{t('conversations.continueOn')}</label>
       </VisuallyHidden>
+      <p className="ui-chat-continue-hint" id={`${id}-hint`}>
+        {t('conversations.continueHint')}
+      </p>
       <Select
         id={id}
+        aria-describedby={`${id}-hint`}
         size="sm"
         className="ui-chat-continue-select"
         value=""

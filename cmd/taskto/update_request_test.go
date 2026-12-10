@@ -616,3 +616,28 @@ func TestUpdateSafetyChecksRunningRequestMounts(t *testing.T) {
 }
 
 func fmtReason(st map[string]any) string { return fmt.Sprint(st["reason"]) }
+
+func TestUpdateStatusOfAServerWhoseChannelIsOffReportsOff(t *testing.T) {
+	t.Parallel()
+	e, dir := requestEnv(t)
+	e.write("etc/install.env", e.read("etc/install.env")+"TASKTO_UPDATE_CHANNEL='off'\n")
+	e.write("bin/systemctl", "#!/bin/sh\necho \"systemctl $*\" >>\"$FAKE_DIR/calls\"\n[ \"$1\" != is-active ] || [ \"$3\" != taskto-update-request.path ]\n")
+	if code, _ := e.run("--publish-status"); code != 0 {
+		t.Fatal("publish")
+	}
+	s := e.public()
+	if s.Channel != "off" || s.Requests == nil || s.Requests.Supported {
+		t.Fatalf("status = %+v, requests = %+v: want the channel off and the unit off", s, s.Requests)
+	}
+	rep, err := updatestatus.BuildReport(updNew, filepath.Join(e.state, "public"), dir, time.Now())
+	if err != nil || rep.Request.Reason != updatestatus.ReasonOff || rep.Request.Available {
+		t.Fatalf("report = %+v, %v", rep.Request, err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	rep, err = updatestatus.BuildReport(updNew, filepath.Join(e.state, "public"), dir, time.Now())
+	if err != nil || rep.Request.Reason != updatestatus.ReasonOff {
+		t.Fatalf("report without the directory = %+v, %v", rep.Request, err)
+	}
+}

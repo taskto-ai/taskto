@@ -82,7 +82,7 @@ for (const status of [403, 404]) {
     await screen.findByLabelText('Message')
     await waitFor(() => expect(box().disabled).toBe(true))
     const why = document.getElementById(box().getAttribute('aria-describedby') ?? '')
-    expect(why?.textContent).toBe("This conversation can't be read, so nothing can be sent to it.")
+    expect(why?.textContent).toBe("Nothing can be sent: this conversation can't be opened.")
     expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true)
     expect(((await screen.findByRole('button', { name: /^Model:/ })) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()

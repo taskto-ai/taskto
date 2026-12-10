@@ -130,11 +130,13 @@ scenario(
 )
 
 for (const [group, heading] of [
-  ['email', 'Email and address'],
-  ['signin', 'Sign-in'],
-  ['limits', 'Limits and retention'],
-  ['network', 'Network'],
-  ['host', 'Host'],
+  ['email', 'Address and email'],
+  ['signin', 'Accounts and sign-in'],
+  ['retention', 'Storage and retention'],
+  ['network', 'Network access'],
+  ['agents', 'Agents and tools'],
+  ['speech', 'Voice'],
+  ['setup', 'Server setup'],
 ]) {
   scenario(
     `on a 320px touch screen every Details disclosure of the Server ${group} page is at least 44px wide and high`,
@@ -182,11 +184,13 @@ for (const [width, dir] of [
           .textContent()
       let listed = 0
       for (const [group, heading] of [
-        ['email', 'Email and address'],
-        ['signin', 'Sign-in'],
-        ['limits', 'Limits and retention'],
-        ['network', 'Network'],
-        ['host', 'Host'],
+        ['email', 'Address and email'],
+        ['signin', 'Accounts and sign-in'],
+        ['retention', 'Storage and retention'],
+        ['network', 'Network access'],
+        ['agents', 'Agents and tools'],
+        ['speech', 'Voice'],
+        ['setup', 'Server setup'],
       ]) {
         await page.goto(`/w/1/server/${group}`)
         await page.evaluate((d) => {
@@ -220,11 +224,11 @@ for (const [width, dir] of [
           assert.equal(await page.locator('.server-setting', { hasText: 'smtp_password' }).first().isVisible(), true)
           assert.equal(await shownValue('push_contact'), contact)
         }
-        if (group === 'limits') {
+        if (group === 'retention') {
           assert.equal(await shownValue('storage_quota_workspace'), 'Unlimited')
           assert.equal(await shownValue('kb_max_unversioned_size'), '1,024 TiB')
         }
-        if (group === 'host') assert.equal(await shownValue('browser_chromium'), 'Detected automatically')
+        if (group === 'agents') assert.equal(await shownValue('browser_chromium'), 'Detected automatically')
       }
       assert.ok(listed >= 50, 'every setting of the README is listed')
     },
@@ -250,7 +254,7 @@ for (const [width, dir] of [
         }, dir)
         await page.getByRole('heading', { name: heading, level: 1 }).waitFor()
       }
-      await open('email', 'Email and address')
+      await open('email', 'Address and email')
       const row = (name) =>
         page.locator('.server-setting', { has: page.locator('code', { hasText: new RegExp(`^${name}$`) }) })
 
@@ -281,7 +285,7 @@ for (const [width, dir] of [
       await bad.locator('.ui-field-error').waitFor()
       assert.equal(await bad.locator('.ui-field-error').isVisible(), true)
 
-      await open('limits', 'Limits and retention')
+      await open('retention', 'Storage and retention')
       const quota = row('storage_quota_workspace')
       await quota.getByRole('button', { name: /^Edit / }).click()
       await quota.getByLabel('Storage quota per workspace').fill('2GiB')
@@ -295,9 +299,9 @@ for (const [width, dir] of [
       assert.equal(await quota.locator('.server-setting-value').textContent(), '2 GiB')
 
       await page.reload()
-      await page.getByRole('heading', { name: 'Limits and retention', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Storage and retention', level: 1 }).waitFor()
       assert.equal(await row('storage_quota_workspace').locator('.server-setting-value').textContent(), '2 GiB')
-      await open('email', 'Email and address')
+      await open('email', 'Address and email')
       assert.equal(await row('smtp_host').locator('.server-setting-value').textContent(), 'mail.example.org')
       await page.getByRole('button', { name: 'Send a test email' }).waitFor()
     },
@@ -319,7 +323,7 @@ for (const [width, dir] of [
       await page.evaluate((d) => {
         document.documentElement.dir = d
       }, dir)
-      await page.getByRole('heading', { name: 'Network', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Network access', level: 1 }).waitFor()
       const row = (name) =>
         page.locator('.server-setting', { has: page.locator('code', { hasText: new RegExp(`^${name}$`) }) })
       const noOverflow = async () =>
@@ -350,7 +354,7 @@ for (const [width, dir] of [
       assert.equal(await proxies.locator('.server-setting-value').textContent(), 'Saved for next restart: 10.0.0.0/8')
 
       await page.goto('/w/1/server/signin')
-      await page.getByRole('heading', { name: 'Sign-in', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Accounts and sign-in', level: 1 }).waitFor()
       const panel = page.locator('.server-providers')
       await panel.getByRole('button', { name: 'Add a provider' }).click()
       await panel.getByLabel('Short name').fill('okta')
@@ -373,11 +377,11 @@ for (const [width, dir] of [
       await noOverflow()
 
       await page.reload()
-      await page.getByRole('heading', { name: 'Sign-in', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Accounts and sign-in', level: 1 }).waitFor()
       await page.locator('.server-providers').getByText('Okta', { exact: true }).waitFor()
       assert.equal(await page.locator('.server-providers').getByText('A saved change waits for a restart').count(), 1)
       await page.goto('/w/1/server/network')
-      await page.getByRole('heading', { name: 'Network', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Network access', level: 1 }).waitFor()
       assert.equal(
         await row('provider_egress_workspace').locator('.server-setting-value').textContent(),
         'Saved for next restart: Public internet only',
@@ -398,7 +402,7 @@ scenario(
     await setUp(s)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/w/1/server/signin')
-    await page.getByRole('heading', { name: 'Sign-in', level: 1 }).waitFor()
+    await page.getByRole('heading', { name: 'Accounts and sign-in', level: 1 }).waitFor()
     const panel = page.locator('.server-providers')
     await panel.getByRole('button', { name: 'Add a provider' }).click()
     assert.deepEqual(
@@ -407,7 +411,7 @@ scenario(
     )
     await panel.getByRole('button', { name: 'Cancel' }).click()
     await page.goto('/w/1/server/network')
-    await page.getByRole('heading', { name: 'Network', level: 1 }).waitFor()
+    await page.getByRole('heading', { name: 'Network access', level: 1 }).waitFor()
     const proxies = page.locator('.server-setting', { has: page.locator('code', { hasText: /^trusted_proxies$/ }) })
     await proxies.getByRole('button', { name: /^Edit / }).click()
     await proxies.getByLabel('Trusted proxies').fill('10.0.0.0/8')
@@ -429,11 +433,11 @@ for (const [width, dir] of [
       const { page } = s
       await setUp(s)
       await page.setViewportSize({ width, height: 844 })
-      await page.goto('/w/1/server/limits')
+      await page.goto('/w/1/server/retention')
       await page.evaluate((d) => {
         document.documentElement.dir = d
       }, dir)
-      await page.getByRole('heading', { name: 'Limits and retention', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Storage and retention', level: 1 }).waitFor()
       const row = page.locator('.server-setting', { has: page.locator('code', { hasText: /^audit_retention$/ }) })
       const before = await row.locator('.server-setting-value').textContent()
 
@@ -464,7 +468,7 @@ for (const [width, dir] of [
       assert.match(await row.locator('.server-setting-details').textContent(), /Saved on this screen/)
 
       await page.reload()
-      await page.getByRole('heading', { name: 'Limits and retention', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Storage and retention', level: 1 }).waitFor()
       assert.equal(await row.locator('.server-setting-value').textContent(), '30 days')
 
       await row.getByRole('button', { name: /^Edit / }).click()
@@ -483,8 +487,8 @@ scenario(
     const { page } = s
     await setUp(s)
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/w/1/server/limits')
-    await page.getByRole('heading', { name: 'Limits and retention', level: 1 }).waitFor()
+    await page.goto('/w/1/server/retention')
+    await page.getByRole('heading', { name: 'Storage and retention', level: 1 }).waitFor()
     const row = page.locator('.server-setting', { has: page.locator('code', { hasText: /^audit_retention$/ }) })
     await row.getByRole('button', { name: /^Edit / }).click()
     await row.getByLabel('Audit log retention').fill('30')
@@ -505,7 +509,7 @@ scenario(
     await setUp(s)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/w/1/server/email')
-    await page.getByRole('heading', { name: 'Email and address', level: 1 }).waitFor()
+    await page.getByRole('heading', { name: 'Address and email', level: 1 }).waitFor()
     const smtp = page.locator('.server-setting', { has: page.locator('code', { hasText: /^smtp_host$/ }) })
     await smtp.getByRole('button', { name: /^Edit / }).click()
     assert.deepEqual(
@@ -532,11 +536,11 @@ for (const [width, dir, touch] of [
       page.on('request', (req) => {
         if (req.method() !== 'GET' && req.url().includes('/server-settings')) writes.push(req.url())
       })
-      await page.goto('/w/1/server/host')
+      await page.goto('/w/1/server/speech')
       await page.evaluate((d) => {
         document.documentElement.dir = d
       }, dir)
-      await page.getByRole('heading', { name: 'Host', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Voice', level: 1 }).waitFor()
       const row = page.locator('.server-setting', { has: page.locator('code', { hasText: /^dictation_local$/ }) })
       await row.locator('.server-model').first().waitFor()
       await row.getByRole('button', { name: /^Edit / }).click()

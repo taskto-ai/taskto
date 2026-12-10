@@ -174,3 +174,42 @@ func TestAServiceKeepsItsOwnCopyOfTheDescriptors(t *testing.T) {
 		t.Fatal("a refused write left a row")
 	}
 }
+
+func TestEverySettingIsPlacedByTheLayoutAndNoEditableOneIsInServerSetup(t *testing.T) {
+	known := map[string]bool{"smtp_password": true}
+	for _, c := range config.Descriptors() {
+		known[cmpName(c)] = true
+	}
+	placed := map[string]Group{}
+	for _, l := range layout {
+		for _, name := range strings.Fields(l.names) {
+			if !known[name] {
+				t.Errorf("the layout places %q in %s, which is not a setting", name, l.group)
+			}
+			if again, ok := placed[name]; ok {
+				t.Errorf("%s is placed in %s and in %s", name, again, l.group)
+			}
+			placed[name] = l.group
+		}
+	}
+	for _, d := range Registry() {
+		want, ok := placed[d.Name]
+		if !ok {
+			t.Errorf("%s is not placed by the layout, so it would fall into %s", d.Name, GroupSetup)
+		}
+		if d.Group != want {
+			t.Errorf("%s is in %s, the layout places it in %s", d.Name, d.Group, want)
+		}
+		if d.Editable && d.Group == GroupSetup {
+			t.Errorf("%s is editable and sits in %s, the read-only tab", d.Name, GroupSetup)
+		}
+	}
+	wantGroups := []Group{GroupEmail, GroupSignIn, GroupRetention, GroupNetwork, GroupAgents, GroupSpeech, GroupSetup}
+	var gotGroups []Group
+	for _, l := range layout {
+		gotGroups = append(gotGroups, l.group)
+	}
+	if !slices.Equal(gotGroups, wantGroups) {
+		t.Errorf("the layout's groups are %v, the tabs are %v", gotGroups, wantGroups)
+	}
+}
