@@ -60,6 +60,7 @@ type Publication struct {
 	CreatedAt     string `json:"created_at"`
 	UpdatedAt     string `json:"updated_at"`
 	Views         int64  `json:"views"`
+	Ended         bool   `json:"ended"`
 }
 
 type PublicationCreated struct {
@@ -120,7 +121,10 @@ func New(db *sql.DB, spaces *access.Checker, docs *knowledge.Store, key *serverk
 }
 
 const columns = `id, space_id, kind, subject, title, access, token_hint, created_by,
-	COALESCE((SELECT name FROM users WHERE users.id = publications.created_by), ''), created_at, updated_at, views`
+	COALESCE((SELECT name FROM users WHERE users.id = publications.created_by), ''), created_at, updated_at, views,
+	EXISTS (SELECT 1 FROM publication_snapshots n WHERE n.publication_id = publications.id
+		AND EXISTS (SELECT 1 FROM document_removals r WHERE r.space_id = publications.space_id
+			AND r.space_generation = publications.space_generation AND r.path = publications.subject AND r.id > n.removal_seq))`
 
 const now = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
@@ -131,7 +135,7 @@ type rower interface {
 }
 
 func scan(row scanner, extra ...any) (p Publication, err error) {
-	err = row.Scan(append([]any{&p.ID, &p.SpaceID, &p.Kind, &p.Subject, &p.Title, &p.Access, &p.TokenHint, &p.CreatedBy, &p.CreatedByName, &p.CreatedAt, &p.UpdatedAt, &p.Views}, extra...)...)
+	err = row.Scan(append([]any{&p.ID, &p.SpaceID, &p.Kind, &p.Subject, &p.Title, &p.Access, &p.TokenHint, &p.CreatedBy, &p.CreatedByName, &p.CreatedAt, &p.UpdatedAt, &p.Views, &p.Ended}, extra...)...)
 	return p, err
 }
 
@@ -228,6 +232,29 @@ func RemovalLog(db *sql.DB) func(sp access.Space, path string) error {
 	}
 }
 
+func RemovalBatch(db *sql.DB) func(sp access.Space, paths []string) error {
+	return func(sp access.Space, paths []string) error {
+		ctx := context.Background()
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+		for _, path := range paths {
+			res, err := tx.ExecContext(ctx, `INSERT INTO document_removals (space_id, space_generation, path)
+				SELECT id, generation, ? FROM spaces WHERE id = ? AND workspace_id = ? AND (? = 0 OR generation = ?)`,
+				path, sp.ID, sp.WorkspaceID, sp.Generation, sp.Generation)
+			if err != nil {
+				return err
+			}
+			if n, err := res.RowsAffected(); err != nil || n != 1 {
+				return cmp.Or(err, knowledge.ErrSpaceRemoved)
+			}
+		}
+		return tx.Commit()
+	}
+}
+
 func (s *Service) snapshot(ctx context.Context, sp access.Space, subject string) (knowledge.Doc, error) {
 	if !knowledge.IsMarkdown(subject) {
 		return knowledge.Doc{}, errInvalid
@@ -283,6 +310,9 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 	var boundary int64
 	var snap knowledge.Doc
 	if req.Kind == KindDocument {
+		if knowledge.IsPersonalFile(sp, req.Subject) {
+			return PublicationCreated{}, errInvalid
+		}
 		if err := s.db.QueryRowContext(ctx, `SELECT `+removalBoundary).Scan(&boundary); err != nil {
 			return PublicationCreated{}, err
 		}

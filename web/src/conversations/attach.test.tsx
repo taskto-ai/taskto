@@ -102,7 +102,7 @@ async function ready() {
   )
 }
 
-test('a chosen file is uploaded with the raw PUT into the private space, shown as a chip and sent with the message', async () => {
+test('a chosen file is uploaded with the raw PUT into the personal space, shown as a chip and sent with the message', async () => {
   const { calls, container } = setup()
   await ready()
   choose(container, pdf())
@@ -185,7 +185,7 @@ const refusals: [string, number, Record<string, unknown>, RegExp][] = [
     'over the quota',
     507,
     { error: 'x', code: 'quota_user', params: { max_mib: 5 } },
-    /Your private space has used its storage/,
+    /Your personal space has used its storage/,
   ],
   ['in a space that cannot be written', 403, { error: 'x', code: 'space_read_only' }, /read/i],
 ]
@@ -266,7 +266,7 @@ const closed: [string, Parameters<typeof setup>[0], RegExp][] = [
     /other people can read/,
   ],
   [
-    'an unreachable private space',
+    'an unreachable personal space',
     { routes: { 'GET /api/workspaces/1/spaces': { status: 500, body: { error: 'x' } } } },
     /can't be reached/,
   ],
@@ -300,7 +300,7 @@ test('in a note nothing is attached, sent or waited for, and the chips are back 
   choose(container, pdf())
   await screen.findByText('report.pdf')
 
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a note (the agent won't see it)" }))
   expect(screen.queryByText('report.pdf')).toBeNull()
   expect(screen.queryByRole('button', { name: /^Attach files/ })).toBeNull()
   fireEvent.change(box(), { target: { value: 'a note' } })
@@ -309,7 +309,7 @@ test('in a note nothing is attached, sent or waited for, and the chips are back 
   expect(posts(calls)[0].path).toBe(`${base}/notes`)
   expect(posts(calls)[0].body).not.toHaveProperty('attachments')
 
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a note (the agent won't see it)" }))
   expect(screen.getByText('report.pdf')).toBeTruthy()
 })
 
@@ -532,8 +532,8 @@ test('while the agent works, Steer, Queue and Enter all wait for the files, and 
   await screen.findByText('only.pdf')
   fireEvent.change(box(), { target: { value: 'typed too' } })
 
-  const steer = screen.getByRole('button', { name: 'Steer' }) as HTMLButtonElement
-  const queue = screen.getByRole('button', { name: 'Queue' }) as HTMLButtonElement
+  const steer = screen.getByRole('button', { name: 'Send now' }) as HTMLButtonElement
+  const queue = screen.getByRole('button', { name: 'Send when done' }) as HTMLButtonElement
   expect(steer.disabled).toBe(true)
   expect(queue.disabled).toBe(true)
   fireEvent.keyDown(box(), { key: 'Enter' })
@@ -554,7 +554,7 @@ test('while the agent works, Steer, Queue and Enter all wait for the files, and 
 
   choose(container, pdf('two.pdf'))
   await waitFor(() => expect(status()).toContain('ready'))
-  fireEvent.click(screen.getByRole('button', { name: 'Steer' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Send now' }))
   await waitFor(() => expect(posts(calls)).toHaveLength(2))
   expect(posts(calls)[1].body).toMatchObject({ content: '', when_busy: 'steer', attachments: [{ space: 3 }] })
 })
@@ -565,7 +565,7 @@ test('in a note a finished file does not make an empty note sendable, and pastin
   choose(container, pdf())
   await waitFor(() => expect(status()).toContain('ready'))
 
-  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+  fireEvent.click(screen.getByRole('button', { name: "Add a note (the agent won't see it)" }))
   expect((screen.getByRole('button', { name: 'Add note' }) as HTMLButtonElement).disabled).toBe(true)
   expect(fireEvent.paste(box(), { clipboardData: { files: [pdf('p.pdf')], types: ['Files'] } })).toBe(true)
   expect(puts(calls)).toHaveLength(1)
@@ -588,7 +588,7 @@ test('until the people of the conversation are known nothing can be attached, an
   const { container, calls } = setup({ routes: { [`GET ${base}/members`]: () => members.promise } })
   await screen.findByRole('heading', { name: 'Talk' })
   const button = await screen.findByRole('button', {
-    name: 'Attach files. The agent opens text and Markdown files and the text of Word, Excel, PowerPoint and PDF files; other files are saved in your private space and the agent can list them.',
+    name: 'Attach files',
   })
   await waitFor(() => expect(calls.some((c) => c.path === '/api/workspaces/1/spaces')).toBe(true))
 
@@ -597,7 +597,7 @@ test('until the people of the conversation are known nothing can be attached, an
   expect(puts(calls)).toHaveLength(0)
 
   await act(async () => members.resolve({ body: { members: [] } }))
-  await waitFor(() => expect(button.getAttribute('aria-disabled')).toBeNull())
+  await ready()
 })
 
 test('a chip removed before its turn is never uploaded', async () => {
@@ -656,4 +656,35 @@ test('an attached image shows a thumbnail of the file in memory, a PDF none, and
   expect(restored[0].getAttribute('src')).toMatch(
     /^\/api\/workspaces\/1\/spaces\/3\/docs\/attachments\/\d{4}-\d{2}-\d{2}\/shot\.png\?raw=true$/,
   )
+})
+
+test('an existing My Files upload is attached at the selected version without uploading it again', async () => {
+  const path = 'attachments/.personal/figures/budget.csv'
+  const locked = 'attachments/.personal/locked.md'
+  const listing = '/api/workspaces/1/spaces/3/docs?limit=1000&collection=personal'
+  const { calls } = setup({
+    routes: {
+      [`GET ${listing}`]: {
+        body: {
+          docs: [
+            { path, version: 'v1', size: 7 },
+            { path: locked, version: 'v2', size: 7 },
+          ],
+        },
+      },
+      'GET /api/workspaces/1/spaces/3/agent-private': { body: { paths: [{ path: locked, folder: false }] } },
+    },
+  })
+  await ready()
+  fireEvent.click(screen.getByRole('button', { name: 'Attach files' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Attach from My files' })
+  const match = await within(dialog).findByRole('button', { name: 'figures/budget.csv' })
+  expect(within(dialog).queryByRole('button', { name: 'locked.md' })).toBeNull()
+  fireEvent.click(match)
+  await screen.findByText('budget.csv')
+  expect(posts(calls)).toHaveLength(0)
+  fireEvent.click(send())
+  await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  expect(posts(calls)[0].body).toMatchObject({ attachments: [{ space: 3, path, version: 'v1' }] })
+  expect(puts(calls)).toHaveLength(0)
 })

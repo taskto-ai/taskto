@@ -35,12 +35,13 @@ type Permission struct {
 }
 
 type PermissionRequest struct {
-	ID      string    `json:"id"`
-	Turn    string    `json:"turn"`
-	CLI     CLI       `json:"cli"`
-	Tool    string    `json:"tool"`
-	Input   string    `json:"input,omitempty"`
-	AskedAt time.Time `json:"asked_at"`
+	ID      string     `json:"id"`
+	Turn    string     `json:"turn"`
+	CLI     CLI        `json:"cli"`
+	Tool    string     `json:"tool"`
+	Kind    ActionKind `json:"kind,omitempty"`
+	Input   string     `json:"input,omitempty"`
+	AskedAt time.Time  `json:"asked_at"`
 }
 
 var ErrNoPermission = errors.New("no such permission question is waiting")
@@ -53,16 +54,16 @@ type pending struct {
 const maxPermissionInput = 2 << 10
 
 func (w *Worker) ask(t *Turn, tool, input string) (bool, string) {
-	return w.askContext(context.Background(), t, tool, input)
+	return w.askContext(context.Background(), t, tool, input, hookActionKind(tool))
 }
 
-func (w *Worker) askContext(ctx context.Context, t *Turn, tool, input string) (bool, string) {
+func (w *Worker) askContext(ctx context.Context, t *Turn, tool, input string, kind ActionKind) (bool, string) {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	p := &pending{
 		req: PermissionRequest{
 			ID: hex.EncodeToString(b), Turn: t.spec.ID, CLI: t.spec.CLI,
-			Tool: cut(tool, 200), Input: cut(input, maxPermissionInput), AskedAt: time.Now().UTC(),
+			Tool: cut(tool, 200), Kind: kind, Input: cut(input, maxPermissionInput), AskedAt: time.Now().UTC(),
 		},
 		answer: make(chan bool, 1),
 	}

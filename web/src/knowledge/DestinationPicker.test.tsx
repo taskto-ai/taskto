@@ -31,7 +31,7 @@ async function chooseTeam() {
   expect(await screen.findByText(/Only you can access/)).toBeTruthy()
   expect(screen.queryByRole('option', { name: /Read only/ })).toBeNull()
   fireEvent.change(screen.getByLabelText('Destination space'), { target: { value: '2' } })
-  expect(await screen.findByText(/Members of this team space/)).toBeTruthy()
+  expect(await screen.findByText(/Members of this shared space/)).toBeTruthy()
   await screen.findByRole('option', { name: 'plans' })
   fireEvent.change(screen.getByLabelText('Folder'), { target: { value: 'plans' } })
 }
@@ -58,6 +58,25 @@ test('new document writes to the chosen team folder and reports its exact destin
   fireEvent.click(screen.getByRole('button', { name: 'Create' }))
   await waitFor(() => expect(done).toHaveBeenCalledWith('plans/launch.md', 2))
   expect(calls.find((c) => c.method === 'PUT')?.path).toBe(`${root}/2/docs/plans/launch.md`)
+})
+test('new whiteboard creates an empty board in the chosen folder and opens it', async () => {
+  const calls = setup({ [`PUT ${root}/2/docs/plans/launch.whiteboard.json`]: { status: 201, body: {} } })
+  const done = vi.fn()
+  render(
+    <NewDoc
+      base={`${root}/1`}
+      whiteboard
+      destination={{ workspace: 1, space: 1 }}
+      onCreated={done}
+      onChanged={() => {}}
+      onCancel={() => {}}
+    />,
+  )
+  await chooseTeam()
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'launch.whiteboard.json' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+  await waitFor(() => expect(done).toHaveBeenCalledWith('plans/launch.whiteboard.json', 2))
+  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ content_base64: btoa('{"version":1,"shapes":[]}') })
 })
 test('upload conflict requires replace and uses the chosen destination version', async () => {
   let attempts = 0

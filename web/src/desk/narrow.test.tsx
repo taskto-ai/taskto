@@ -30,6 +30,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 
@@ -169,10 +171,10 @@ test('the switcher lists every tab of every pane, grouped by pane, with the curr
       .map((h) => h.textContent),
   ).toEqual(['Pane 1', 'Pane 2'])
   const lists = within(drawer).getAllByRole('list')
-  expect(within(lists[0]).getAllByRole('button', { name: /^(Conversations|Knowledge base)$/ })).toHaveLength(2)
+  expect(within(lists[0]).getAllByRole('button', { name: /^(Conversations|Library)$/ })).toHaveLength(2)
   expect(within(lists[1]).getAllByRole('button', { name: 'Boards' })).toHaveLength(1)
   const current = within(drawer)
-    .getAllByRole('button', { name: /^(Conversations|Knowledge base|Boards)$/ })
+    .getAllByRole('button', { name: /^(Conversations|Library|Boards)$/ })
     .filter((b) => b.getAttribute('aria-current') !== null)
   expect(current.map((b) => b.textContent)).toEqual(['Conversations'])
 })
@@ -195,7 +197,7 @@ test('choosing another tab of the same pane saves that tab as active and keeps t
   stubScreen()
   const calls = await mount(two)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(within(openTabs()).getByRole('button', { name: 'Knowledge base' }))
+  fireEvent.click(within(openTabs()).getByRole('button', { name: 'Library' }))
   expect(pages()).toEqual(['knowledge'])
   await wait(SAVE_DELAY_MS)
   const saved = savedRoot(puts(calls)[0]) as { split: string; sizes: number[]; children: { active?: string }[] }
@@ -246,7 +248,7 @@ test('closing a tab that is not shown needs no guard, keeps the switcher open an
   const calls = await mount(two)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const drawer = openTabs()
-  fireEvent.click(within(drawer).getByRole('button', { name: 'Close Knowledge base' }))
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Close Library' }))
   expect(ask).not.toHaveBeenCalled()
   expect(within(drawer).getAllByRole('heading', { level: 3 })).toHaveLength(2)
   expect(pages()).toEqual(['conversations'])
@@ -263,8 +265,8 @@ test('the only tab of a pane has no close button while another pane exists, so t
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const drawer = openTabs()
   expect(within(drawer).queryByRole('button', { name: 'Close Boards' })).toBeNull()
-  expect(within(drawer).getByRole('button', { name: 'Close Knowledge base' })).toBeTruthy()
-  fireEvent.click(within(drawer).getByRole('button', { name: 'Close Knowledge base' }))
+  expect(within(drawer).getByRole('button', { name: 'Close Library' })).toBeTruthy()
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Close Library' }))
   expect(within(drawer).queryByRole('button', { name: /^Close / })).toBeNull()
   await wait(SAVE_DELAY_MS)
   expect(puts(calls)).toHaveLength(1)

@@ -57,11 +57,11 @@ scenario(
     const space = await privateSpace(context)
     await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Studio' })
 
-    const mine = page.getByRole('region', { name: 'Private' })
+    const mine = page.getByRole('region', { name: 'My files' })
     const studio = page.getByRole('region', { name: 'Studio' })
-    const apps = mine.getByRole('list', { name: 'Private' }).getByRole('listitem')
+    const apps = mine.getByRole('list', { name: 'My files' }).getByRole('listitem')
     await page.goto('/w/1/apps')
-    await mine.getByText('No apps in Private yet').waitFor()
+    await mine.getByText('No apps in My files yet').waitFor()
     for (const group of [mine, studio]) {
       assert.equal(await group.getByRole('link', { name: 'Build an app' }).getAttribute('href'), '/w/1/apps/build')
       assert.equal(
@@ -167,7 +167,7 @@ for (const width of [390, 320]) {
           ),
       )
       assert.deepEqual(outside, [])
-      for (const name of ['More actions', 'Voice message', 'Share']) {
+      for (const name of ['More actions', 'Talk to the agent', 'Share']) {
         const box = await page.getByRole('button', { name }).first().boundingBox()
         assert.ok(box.width >= 44 - 0.5, `${name} is ${box.width}px wide`)
       }

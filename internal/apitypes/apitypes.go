@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/desk"
+	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/doccomments"
 	"taskto.ai/taskto/internal/docpins"
 	"taskto.ai/taskto/internal/gallery"
@@ -41,6 +42,11 @@ type Health struct {
 	Agent    string `json:"agent"`
 }
 
+type ExportStarted struct {
+	Download  string `json:"download"`
+	ExpiresIn int    `json:"expires_in"`
+}
+
 type BackupReport struct {
 	Health backup.Health `json:"health"`
 	*backup.Status
@@ -57,9 +63,11 @@ const Output = "../../web/src/api.gen.ts"
 
 func Roots() []Root {
 	return []Root{
+		root[ExportStarted]("ExportStarted"),
 		root[access.AppRolePreview]("AppRolePreview"),
 		root[Health]("Health"),
 		root[speech.Status]("SpeechStatus"),
+		root[dictation.StatusReply]("DictationStatus"),
 		root[serversettings.List]("ServerSettings"),
 		root[serversettings.Impact]("ServerSettingsImpact"),
 		root[serversettings.Preview]("ServerSettingsProxyPreview"),
@@ -82,6 +90,7 @@ func Roots() []Root {
 		root[knowledge.Entry]("DocEntry"),
 		root[knowledge.CopyRequest]("CopyRequest"),
 		root[knowledge.Result]("DocResult"),
+		root[knowledge.FolderDeletionPreview]("FolderDeletionPreview"),
 		root[knowledge.DocReply]("Doc"),
 		root[knowledge.RecentDocumentList]("RecentDocumentList"),
 		root[knowledge.DeletedDocumentList]("DeletedDocumentList"),
@@ -121,6 +130,7 @@ func Roots() []Root {
 
 		root[apps.App]("App"),
 		root[apps.Release]("AppRelease"),
+		root[apps.ReleaseList]("AppReleaseList"),
 		root[apps.Record]("AppRecord"),
 		root[apps.Version]("RecordVersion"),
 		root[apps.History]("RecordHistory"),

@@ -13,6 +13,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
@@ -140,7 +142,7 @@ const CASES: Case[] = [
     routes: membersTab,
     ask: async () => {
       await screen.findByText('bob@example.com')
-      chooseFromMenu('More actions for Bob', 'Remove')
+      chooseFromMenu('More actions for Bob', 'Remove from workspace')
     },
     confirm: 'Yes, remove',
     method: 'DELETE',
@@ -154,7 +156,7 @@ const CASES: Case[] = [
     routes: membersTab,
     ask: async () => {
       await screen.findByText('alice@example.com')
-      chooseFromMenu('More actions for Alice', 'Disable')
+      chooseFromMenu('More actions for Alice', 'Disable account')
     },
     confirm: 'Yes, disable',
     method: 'POST',
@@ -162,13 +164,13 @@ const CASES: Case[] = [
     body: undefined,
   },
   {
-    name: "clearing a member's two-factor login",
+    name: "clearing a member's two-factor sign-in",
     workspace: admin,
     tab: 'members',
     routes: membersTab,
     ask: async () => {
       await screen.findByText('alice@example.com')
-      chooseFromMenu('More actions for Alice', 'Clear two-factor')
+      chooseFromMenu('More actions for Alice', 'Turn off two-factor sign-in')
     },
     confirm: 'Yes, clear it',
     method: 'DELETE',
@@ -334,12 +336,12 @@ const CASES: Case[] = [
     body: undefined,
   },
   {
-    name: 'turning off your two-factor login',
+    name: 'turning off your two-factor sign-in',
     workspace: member,
     tab: 'password',
     routes: { 'GET /api/me/two-factor': { body: { enabled: true, recovery_codes_left: 3 } } },
     ask: async () => {
-      await screen.findByText('Two-factor login is on.')
+      await screen.findByText('Two-factor sign-in is on.')
       fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'fake-password-123' } })
       fireEvent.change(screen.getByLabelText('Code from your app, or a recovery code'), {
         target: { value: '654321' },

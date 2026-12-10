@@ -20,16 +20,19 @@ import { spaceLabel } from '../spaces'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { Dialog } from '../ui/Dialog'
+import { Field } from '../ui/Field'
 import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Skeleton } from '../ui/Skeleton'
+import { Textarea } from '../ui/Textarea'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { approved, DataSourcesSection, useDataSources } from './AppDataSources'
 import { ApproveAndPublishDialog, SlotsSection, undecided, usable, useSlots } from './AppIntegrations'
 import { useIsAdmin } from './admin'
 import { draftFieldLabels } from './draftLabels'
 import { effectLines } from './effectLines'
+import { requestName } from './requestNames'
 import { scheduleLines } from './scheduleLines'
 
 export function appError(e: unknown, name?: string): string {
@@ -48,9 +51,13 @@ export async function publishDraft(
   base: string,
   version: number,
   acknowledge: SchemaChange[],
+  note = '',
 ): Promise<{ published: App } | { changes: SchemaChange[] }> {
   try {
-    const published = await api<App>(`${base}/publish`, { method: 'POST', body: { version, acknowledge } })
+    const published = await api<App>(`${base}/publish`, {
+      method: 'POST',
+      body: { version, acknowledge, ...(note ? { note } : {}) },
+    })
     return { published }
   } catch (e) {
     if (e instanceof ApiError && e.code === 'app_migration_required') {
@@ -264,7 +271,10 @@ export function PublishPanel({
   const sourcesToApprove = (sources.data?.slots ?? []).filter((s) => !approved(s))
   const toApprove = blocked.filter(undecided)
   const broken = blocked.filter((s) => !undecided(s))
-  const waitingOn = [...blocked, ...sourcesToApprove].map((s) => s.slot)
+  const waitingOn = [
+    ...blocked.map((s) => requestName(t, s, slots.data?.slots ?? [], false)),
+    ...sourcesToApprove.map((s) => requestName(t, s, sources.data?.slots ?? [], true)),
+  ]
   const sourcesUnknown = readsSources && (sources.data === undefined || sources.error !== null)
   const gated =
     (declares && (blocked.length > 0 || slots.data === undefined)) ||
@@ -273,7 +283,7 @@ export function PublishPanel({
     if (!readsSources) return null
     try {
       const status = await api<DataSourceStatus>(`${base}/data-sources`)
-      const waiting = status.slots.filter((s) => !approved(s)).map((s) => s.slot)
+      const waiting = status.slots.filter((s) => !approved(s)).map((s) => requestName(t, s, status.slots, true))
       return waiting.length === 0 ? null : t('apps.integrations.publishWaits', { slots: f.list(waiting) })
     } catch (e) {
       return errorText(e)
@@ -283,6 +293,7 @@ export function PublishPanel({
   const [reviewed, setReviewed] = useState<number | null>(null)
   const confirming = reviewed !== null
   const [migration, setMigration] = useState<{ changes: SchemaChange[]; version: number } | null>(null)
+  const [note, setNote] = useState('')
   const [published, setPublished] = useState<number | null>(null)
   const [moved, setMoved] = useState(false)
   const [forming, setForming] = useState(false)
@@ -321,13 +332,14 @@ export function PublishPanel({
     setError(null)
     setMoved(false)
     try {
-      const result = await publishDraft(base, version, acknowledge)
+      const result = await publishDraft(base, version, acknowledge, note)
       if ('changes' in result) {
         setMigration({ changes: result.changes, version })
       } else {
         setMigration(null)
         setReviewed(null)
         setGranted([])
+        setNote('')
         setPublished(result.published.live?.number ?? null)
         onChanged()
       }
@@ -434,6 +446,13 @@ export function PublishPanel({
 
   const body = (
     <>
+      {!(inDialog && confirming) && (
+        <p className="apps-note">
+          {t(personal ? 'apps.builder.publish.introPersonal' : 'apps.builder.publish.introShared', {
+            space: spaceLabel(space),
+          })}
+        </p>
+      )}
       <dl className="apps-summary">
         <dt>{t('apps.builder.audience.title')}</dt>
         <dd>
@@ -495,7 +514,26 @@ export function PublishPanel({
       {error && !migration && <Notice tone="danger">{error}</Notice>}
       {moved && <Notice tone="danger">{t('apps.builder.publish.moved')}</Notice>}
       {standing.length > 0 && (
-        <Notice tone="warning">{t('apps.integrations.approve.kept', { slots: f.list(standing) })}</Notice>
+        <Notice tone="warning">
+          {t('apps.integrations.approve.kept', {
+            slots: f.list(
+              standing.map((slot) => {
+                const service = slots.data?.slots.find((item) => item.slot === slot)
+                const source = sources.data?.slots.find((item) => item.slot === slot)
+                return service
+                  ? requestName(t, service, slots.data?.slots ?? [], false)
+                  : source
+                    ? requestName(t, source, sources.data?.slots ?? [], true)
+                    : slot
+              }),
+            ),
+          })}
+        </Notice>
+      )}
+      {mayPublish && !nothing && !migration && (
+        <Field label={t('apps.releases.noteLabel')} hint={t('apps.releases.noteHint')}>
+          <Textarea value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
+        </Field>
       )}
       {action}
       {forming && <PublishFormDialog base={base} spaceBase={spaceBase} app={app} onClose={() => setForming(false)} />}
@@ -519,6 +557,8 @@ export function PublishPanel({
           space={space}
           slots={toApprove}
           sources={sourcesToApprove}
+          allSlots={slots.data?.slots ?? []}
+          allSources={sources.data?.slots ?? []}
           onClose={() => {
             if (busy) return
             setApproving(null)

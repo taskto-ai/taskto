@@ -1,16 +1,8 @@
-import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, ws } from '../api'
-import { clearFilesReturn, filesFolderPath, filesReturn } from '../files/returnToFiles'
+import { isPersonalPath, personalFilePath } from '../files/personalPaths'
 import { useT } from '../i18n'
-import {
-  documentItem,
-  PlaceContext,
-  parseDocumentItem,
-  routePath,
-  useBeforeLeave,
-  useNavigate,
-  usePlaceTitle,
-} from '../router'
+import { documentItem, Link, parseDocumentItem, routePath, useBeforeLeave, useNavigate, usePlaceTitle } from '../router'
 import { SearchBox, type SearchQuery, SearchResults } from '../search/Search'
 import { spaceLabel, useSpaces } from '../spaces'
 import { Button } from '../ui/Button'
@@ -22,7 +14,7 @@ import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { Select } from '../ui/Select'
 import { PrivateNotes, useAgentPrivate } from './agentPrivate'
-import { Deleted } from './Delete'
+import { ConfirmFolderDelete, Deleted } from './Delete'
 import { DocList, type Reveal } from './DocList'
 import { DocView } from './DocView'
 import { useDocs, useLatest } from './docs'
@@ -49,27 +41,33 @@ export function KnowledgePage({
   const space = target?.path ? spaces.data?.find((s) => s.id === target.space) : selected
   const unavailable = !!target?.path && !!spaces.data && !space
   const navigate = useNavigate()
-  const place = useContext(PlaceContext)?.id ?? null
-  const [filesOrigin] = useState(() => ({ link, folder: filesReturn(place, link) }))
-  const filesFolder = filesOrigin.link === link ? filesOrigin.folder : null
-  useLayoutEffect(() => clearFilesReturn(place), [place])
   const base = space ? `${ws(workspace)}/spaces/${space.id}` : null
   const docs = useDocs(base)
   const marks = useAgentPrivate(base, docs.data)
   const [open, setOpen] = useState<{ path: string; editing?: boolean; fromTree?: boolean } | null>(
     target?.path ? { path: target.path, fromTree: true } : null,
   )
+  const personal =
+    space?.kind === 'private' && target?.space === space.id && target.path && isPersonalPath(target.path)
+      ? personalFilePath(workspace, space.id, target.path)
+      : null
+  useLayoutEffect(() => {
+    if (personal) navigate(personal, { replace: true })
+  }, [navigate, personal])
   const [query, setQuery] = useState<(SearchQuery & { n: number }) | null>(null)
   const [resultsInFront, setResultsInFront] = useState(false)
   const showResults = !!query && (!open || resultsInFront)
-  const [adding, setAdding] = useState<'new' | 'upload' | null>(null)
+  const [adding, setAdding] = useState<'new' | 'whiteboard' | 'upload' | null>(null)
   const [deleted, setDeleted] = useState<{ base: string; path: string; versioned: boolean } | null>(null)
   const [folderAction, setFolderAction] = useState<{ path: string; mode: 'rename' | 'move' } | null>(null)
+  const [deletingFolder, setDeletingFolder] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const canWrite = space?.access === 'write'
   const t = useT()
-  usePlaceTitle(t('shell.sections.knowledge'))
+  const library = t('shell.sections.knowledge')
+  const spaceName = space?.kind === 'shared' ? spaceLabel(space) : library
+  usePlaceTitle(spaceName)
   const guard = useGuard()
   const { ask } = guard
   useBeforeLeave((go) => ask(go))
@@ -185,6 +183,7 @@ export function KnowledgePage({
       <Button icon="plus" onClick={() => setAdding('new')}>
         {t('knowledge.new')}
       </Button>
+      <Button onClick={() => setAdding('whiteboard')}>{t('knowledge.newWhiteboard.label')}</Button>
       <Button icon="upload" onClick={() => setAdding('upload')}>
         {t('knowledge.upload')}
       </Button>
@@ -216,7 +215,7 @@ export function KnowledgePage({
             <div className="kb-side" ref={side}>
               <div className="kb-side-head">
                 <Heading level={1} size="title" tabIndex={-1}>
-                  {t('shell.sections.knowledge')}
+                  {spaceName}
                 </Heading>
                 {base && canWrite && (
                   <>
@@ -234,9 +233,14 @@ export function KnowledgePage({
                     >
                       {t('knowledge.new')}
                     </Button>
+                    <Button size="sm" onClick={() => setAdding('whiteboard')}>
+                      {t('knowledge.newWhiteboard.label')}
+                    </Button>
                   </>
                 )}
               </div>
+              {space?.kind === 'shared' && <Link href={routePath({ workspace, section: 'knowledge' })}>{library}</Link>}
+              {!link && <p>{t('files.description')}</p>}
               {spaces.data && spaces.data.length > 1 && (
                 <Select
                   aria-label={t('knowledge.spaces.label')}
@@ -255,7 +259,7 @@ export function KnowledgePage({
                 >
                   {spaces.data.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {spaceLabel(s)}
+                      {s.kind === 'private' ? library : spaceLabel(s)}
                     </option>
                   ))}
                 </Select>
@@ -307,7 +311,9 @@ export function KnowledgePage({
                 </Notice>
               )}
               {spaces.data?.length === 0 && <EmptyState title={t('knowledge.noSpaces')} />}
-              {base && docs.data && (docs.data.length > 0 || marks.error) && <PrivateNotes marks={marks} />}
+              {base && docs.data && (docs.data.length > 0 || marks.error) && (
+                <PrivateNotes marks={marks} shared={space?.kind === 'shared'} />
+              )}
               <DocList
                 key={base ?? ''}
                 marks={marks}
@@ -320,6 +326,7 @@ export function KnowledgePage({
                 loading={loadingList}
                 current={open?.path}
                 reveal={reveal}
+                onDeleteFolder={canWrite && base ? (path) => ask(() => setDeletingFolder(path)) : undefined}
                 onOpen={(path) =>
                   openDoc(path, () => {
                     setQuery(null)
@@ -369,7 +376,7 @@ export function KnowledgePage({
                       </>
                     }
                   />
-                ) : base && space && open ? (
+                ) : personal ? null : base && space && open ? (
                   <DocView
                     key={`${base}/${open.path}`}
                     base={base}
@@ -385,10 +392,9 @@ export function KnowledgePage({
                     editing={open.editing ?? false}
                     takeFocus={!open.fromTree}
                     onEditing={setEditing}
-                    back={query ? 'results' : filesFolder !== null ? 'files' : 'list'}
+                    back={query ? 'results' : 'list'}
                     onBack={() => {
                       if (query) return setResultsInFront(true)
-                      if (filesFolder !== null) return navigate(filesFolderPath(workspace, filesFolder))
                       backFrom.current = open.path
                       setOpen(null)
                       navigate(listRoute)
@@ -413,6 +419,7 @@ export function KnowledgePage({
                   <SpaceLanding
                     key={base}
                     base={base}
+                    workspace={workspace}
                     name={spaceLabel(space)}
                     onBrowse={() => {
                       browseFocus.current = true
@@ -424,10 +431,12 @@ export function KnowledgePage({
                   <div className="kb-empty">
                     <EmptyState
                       icon={<Icon name="knowledge" size={24} />}
-                      title={t('knowledge.empty')}
+                      title={t('knowledge.empty', { space: spaceName })}
                       actions={canWrite ? addButtons : undefined}
                     >
-                      {canWrite ? t('knowledge.emptyHelp') : null}
+                      {canWrite
+                        ? t(space?.kind === 'private' ? 'knowledge.emptyHelpPrivate' : 'knowledge.emptyHelp')
+                        : null}
                     </EmptyState>
                   </div>
                 ) : (
@@ -451,11 +460,12 @@ export function KnowledgePage({
                 }}
               />
             )}
-            {base && adding === 'new' && (
+            {base && (adding === 'new' || adding === 'whiteboard') && (
               <NewDoc
                 base={base}
+                whiteboard={adding === 'whiteboard'}
                 destination={space ? { workspace, space: space.id } : undefined}
-                onCreated={(path, id) => finishedAt(path, id, true)}
+                onCreated={(path, id) => finishedAt(path, id, adding === 'new')}
                 onChanged={() => listChanged(base)}
                 onCancel={() => setAdding(null)}
               />
@@ -467,6 +477,21 @@ export function KnowledgePage({
                 onDone={(path, id) => finishedAt(path, id)}
                 onChanged={() => listChanged(base)}
                 onCancel={() => setAdding(null)}
+              />
+            )}
+            {base && deletingFolder && (
+              <ConfirmFolderDelete
+                base={base}
+                path={deletingFolder}
+                onCancel={() => setDeletingFolder(null)}
+                onDeleted={() => {
+                  if (open?.path.startsWith(`${deletingFolder}/`)) {
+                    setOpen(null)
+                    navigate(listRoute, { replace: true })
+                  }
+                  setDeletingFolder(null)
+                  listChanged(base)
+                }}
               />
             )}
           </div>

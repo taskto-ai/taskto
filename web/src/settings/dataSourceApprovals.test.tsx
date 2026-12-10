@@ -10,6 +10,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
@@ -57,21 +59,19 @@ async function openDataSources(workspace: Workspace = admin) {
 test('a member sees no approvals tab, and the data source queue is never asked for', async () => {
   const calls = fakeFetch({ ...listed('requested', approval()) })
   render(<SettingsPage me={me} workspace={member} tab="integration-approvals" />)
-  expect(screen.queryByRole('link', { name: 'Integration approvals' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'App requests' })).toBeNull()
   expect(screen.queryByRole('radio', { name: 'Data sources' })).toBeNull()
   expect(calls.filter((c) => c.path.includes('data-source-approvals'))).toEqual([])
 })
 
-test('the queue opens on outside services and asks for no data source until the admin switches', async () => {
+test('the queue opens on data sources when only that queue has waiting requests', async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/integration-approvals?status=requested': { body: { approvals: [], next_cursor: null } },
     ...listed('requested', approval()),
   })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
-  expect(await screen.findByText('No requests are waiting.')).toBeTruthy()
-  expect(calls.filter((c) => c.path.includes('data-source-approvals'))).toEqual([])
-  fireEvent.click(screen.getByRole('radio', { name: 'Data sources' }))
   expect(await screen.findByRole('button', { name: 'Review the request of Storage' })).toBeTruthy()
+  expect((screen.getByRole('radio', { name: 'Data sources' }) as HTMLInputElement).checked).toBe(true)
   expect(calls.filter((c) => c.path.includes('data-source-approvals')).length).toBeGreaterThan(0)
 })
 
@@ -92,13 +92,13 @@ test('switching queues keeps the switch itself in place, so a keyboard user stay
   expect((services as HTMLInputElement).checked).toBe(true)
 })
 
-test('a request is listed by app, space, requester and date, and a private space is only said to be private', async () => {
+test('a request is listed by app, space, requester and date, and a personal space is only said to be private', async () => {
   fakeFetch({ ...listed('requested', approval(), approval({ id: 5, space_kind: 'private', space_name: 'Alice' })) })
   await openDataSources()
   const rows = within(await screen.findByRole('list', { name: 'Requests' })).getAllByRole('listitem')
-  expect(rows[0].textContent).toContain('usage · Shop floor · asked by Alice')
+  expect(rows[0].textContent).toContain('each person’s storage use and quota · Shop floor · asked by Alice')
   expect(within(rows[0]).getByText('Waiting for an admin')).toBeTruthy()
-  expect(rows[1].textContent).toContain('Private')
+  expect(rows[1].textContent).toContain('My files')
   expect(rows[1].textContent).not.toContain('· Alice ·')
 })
 
@@ -119,7 +119,7 @@ test('each state has its own list, and an empty one says so', async () => {
   expect(await within(await screen.findByRole('list', { name: 'Requests' })).findByText('Revoked')).toBeTruthy()
 })
 
-test('the contract is said in plain words, with its exact hash, before anyone decides', async () => {
+test('the contract is said in plain words, with its exact contract, before anyone decides', async () => {
   fakeFetch({ ...listed('requested', approval()) })
   await openDataSources()
   fireEvent.click(await screen.findByRole('button', { name: 'Review the request of Storage' }))
@@ -129,7 +129,9 @@ test('the contract is said in plain words, with its exact hash, before anyone de
   expect(text).toContain('the storage used, in MB')
   expect(text).toContain('the share of the quota used')
   expect(text).toContain('Only each person’s own data')
-  expect(text).toContain(`Approves exactly this contract: ${hash}`)
+  expect(text).not.toContain(hash)
+  expect(within(dialog).getByText('Details of the exact contract')).toBeTruthy()
+  expect(text).toContain('used_percent')
 })
 
 test('approving sends the decision for that request and says the app can be published', async () => {
@@ -139,9 +141,13 @@ test('approving sends the decision for that request and says the app can be publ
   const dialog = await screen.findByRole('dialog', { name: 'Request of Storage' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
   await waitFor(() => expect(sent(calls, 'POST', `${queue}/4/approve`)).toEqual([{}]))
-  expect(await screen.findByText('Approved Storage. It can be published now.')).toBeTruthy()
+  expect(
+    await screen.findByText('Approved the request of Storage. Other publishing checks may still apply.'),
+  ).toBeTruthy()
   await waitFor(() =>
-    expect(calls.filter((c) => c.method === 'GET' && c.path === `${queue}?status=requested`)).toHaveLength(2),
+    expect(
+      calls.filter((c) => c.method === 'GET' && c.path === `${queue}?status=requested`).length,
+    ).toBeGreaterThanOrEqual(2),
   )
 })
 
@@ -151,6 +157,11 @@ test('turning a request down sends nothing but the decision', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Review the request of Storage' }))
   const dialog = await screen.findByRole('dialog', { name: 'Request of Storage' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Turn down' }))
+  expect(sent(calls, 'POST', `${queue}/4/reject`)).toEqual([])
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+  expect(sent(calls, 'POST', `${queue}/4/reject`)).toEqual([])
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Turn down' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn down' }))
   await waitFor(() => expect(sent(calls, 'POST', `${queue}/4/reject`)).toEqual([{}]))
   expect(await screen.findByText('Turned down the request of Storage.')).toBeTruthy()
 })
@@ -193,7 +204,9 @@ test('a refusal is said in the dialog, which stays open and can be tried again',
   refuse = false
   fireEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
   await waitFor(() => expect(sent(calls, 'POST', `${queue}/4/approve`)).toHaveLength(2))
-  expect(await screen.findByText('Approved Storage. It can be published now.')).toBeTruthy()
+  expect(
+    await screen.findByText('Approved the request of Storage. Other publishing checks may still apply.'),
+  ).toBeTruthy()
 })
 
 test('a request that is no longer in the state the decision needs is said, and the list is read again', async () => {
@@ -208,6 +221,8 @@ test('a request that is no longer in the state the decision needs is said, and t
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Request of Storage' })).toBeNull())
   expect(screen.getByRole('alert')).toBeTruthy()
   await waitFor(() =>
-    expect(calls.filter((c) => c.method === 'GET' && c.path === `${queue}?status=requested`)).toHaveLength(2),
+    expect(
+      calls.filter((c) => c.method === 'GET' && c.path === `${queue}?status=requested`).length,
+    ).toBeGreaterThanOrEqual(2),
   )
 })

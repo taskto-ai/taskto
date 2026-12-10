@@ -121,10 +121,10 @@ test('first run: the setup screen sends the token from the log and signs in', as
   fill('Your name', 'Owner')
   fill('Email', 'owner@example.com')
   fill('Password', 'correct horse battery')
-  fireEvent.click(screen.getByRole('button', { name: 'Create the owner' }))
-  expect(await screen.findByText(/The setup token is missing or wrong/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Create account and workspace' }))
+  expect(await screen.findByText(/That setup token is missing or incorrect/)).toBeTruthy()
 
-  const create = screen.getByRole('button', { name: 'Create the owner' })
+  const create = screen.getByRole('button', { name: 'Create account and workspace' })
   await waitFor(() => expect(create.getAttribute('aria-busy')).toBeNull())
   fill('Setup token', '  tok-123\n')
   await waitFor(() => expect((screen.getByLabelText('Setup token') as HTMLInputElement).value).toContain('tok-123'))
@@ -136,7 +136,7 @@ test('first run: the setup screen sends the token from the log and signs in', as
     name: 'Owner',
     email: 'owner@example.com',
     password: 'correct horse battery',
-    workspace_name: 'Home',
+    workspace_name: 'My workspace',
   })
   await screen.findByRole('navigation', { name: 'Sections' })
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations'))
@@ -159,21 +159,21 @@ test('logs in, keeps the URL it was opened at, and logs out', async () => {
     'GET /api/workspaces/4/spaces': { body: { spaces: [] } },
   })
   render(<App />)
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'owner@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'nope' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   expect((await screen.findByRole('alert')).textContent).toBe('Wrong email or password.')
-  expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
 
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'right password!' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   await screen.findByRole('heading', { name: 'Boards' })
   expect(window.location.pathname).toBe('/w/4/boards')
   expect(screen.getByRole('button', { name: 'Workspace: Team' })).toBeTruthy()
 
-  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
-  await screen.findByRole('heading', { name: 'Log in' })
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
+  await screen.findByRole('heading', { name: 'Sign in' })
   expect(calls.some((c) => c.method === 'POST' && c.path === '/api/logout')).toBe(true)
 })
 
@@ -232,6 +232,7 @@ test('each person picks their language in the account menu; it is saved and foll
     'Quadros',
     'Apps',
     'Biblioteca',
+    'Meus arquivos',
     'Notificações',
     'Configurações',
     'Admin do espaço de trabalho',
@@ -389,9 +390,9 @@ test('the sidebar and the workspace switcher change the page', async () => {
   const nav = await screen.findByRole('navigation', { name: 'Sections' })
   expect(within(nav).getByRole('link', { name: 'Conversations' }).getAttribute('aria-current')).toBe('page')
 
-  fireEvent.click(within(nav).getByRole('link', { name: 'Library' }))
+  fireEvent.click(within(nav).getByRole('link', { name: 'My files' }))
   expect(window.location.pathname).toBe('/w/1/files')
-  act(() => navigate('/w/1/knowledge'))
+  fireEvent.click(within(nav).getByRole('link', { name: 'Library' }))
   expect(window.location.pathname).toBe('/w/1/knowledge')
   fireEvent.click(await screen.findByRole('button', { name: /^notes/ }))
   fireEvent.click(screen.getByRole('button', { name: /^plan\.md/ }))
@@ -592,7 +593,7 @@ test('the inbox is in the sidebar, with its unread count in its name', async () 
   })
   render(<App />)
   const nav = await screen.findByRole('navigation', { name: 'Sections' })
-  const inbox = await within(nav).findByRole('link', { name: 'Notifications, 3 unread' })
+  const inbox = await within(nav).findByRole('link', { name: 'Notifications, 3 unread in this workspace' })
   expect(inbox.getAttribute('href')).toBe('/w/1/notifications')
   expect(inbox.textContent).toBe('Notifications3')
   fireEvent.click(inbox)
@@ -621,7 +622,7 @@ test('a session that ends goes back to the login', async () => {
     'GET /api/workspaces/1/conversations': { status: 401, body: { error: 'not logged in' } },
   })
   render(<App />)
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
 })
 
 test('the theme can be light, dark or the system one, in the account menu, and is remembered', async () => {
@@ -706,15 +707,16 @@ async function clickMenuAtFirstDraw(): Promise<string> {
   const root = createRoot(host)
   try {
     root.render(<Shell me={me as unknown as Me} onLogout={() => {}} />)
-    await new Promise<void>((resolve) => {
+    const menu = await new Promise<HTMLElement>((resolve) => {
       const seen = new MutationObserver(() => {
-        if (!host.querySelector('.ui-shell-menu-button')) return
+        const button = within(host).queryByRole('button', { name: 'Open the menu' })
+        if (!button) return
         seen.disconnect()
-        resolve()
+        resolve(button)
       })
       seen.observe(host, { childList: true, subtree: true })
     })
-    host.querySelector<HTMLButtonElement>('.ui-shell-menu-button')?.click()
+    menu.click()
     await new Promise((resolve) => setTimeout(resolve, 50))
     return shellOf(host).dataset.drawer ?? ''
   } finally {
@@ -786,7 +788,7 @@ test('the drawer takes focus, makes the page inert, and Escape closes it back to
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
   await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const menu = screen.getByRole('button', { name: 'Open the menu' })
   const main = container.querySelector('main') as HTMLElement
   expect(main.hasAttribute('inert')).toBe(false)
@@ -807,7 +809,7 @@ test('with the drawer open only the menu button and the drawer are reachable: th
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
   await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const skip = screen.getByRole('button', { name: 'Skip to the content' })
   const bar = container.querySelector('.ui-shell-bar') as HTMLElement
   const search = bar.querySelector('.ui-shell-bar-search') as HTMLElement
@@ -839,14 +841,14 @@ test('the search button shows the shortcut of the platform, and none on a device
     }))
   hover(false)
   const keyboard = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const hints = () => [...keyboard.container.querySelectorAll('.ui-shell-search-keys')].map((k) => k.textContent)
   expect(hints()).toEqual(['⌘K', '⌘K'])
   keyboard.unmount()
 
   hover(true)
   const touch = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   expect(touch.container.querySelectorAll('.ui-shell-search-keys')).toHaveLength(0)
 })
 
@@ -854,7 +856,7 @@ test('with a tooltip showing in the drawer, the first Escape closes only the too
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   sidebarTooltipsSeen = true
   fireEvent.click(screen.getByRole('button', { name: 'Open the menu' }))
   const link = within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: 'Conversations' })
@@ -874,7 +876,7 @@ test('with the drawer and the account menu open, Escape closes the menu first an
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const button = screen.getByRole('button', { name: 'Open the menu' })
   const shell = shellOf(container)
   fireEvent.click(button)
@@ -896,7 +898,7 @@ test('with the drawer and the workspace switcher open, Escape closes the menu fi
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const button = screen.getByRole('button', { name: 'Open the menu' })
   const shell = shellOf(container)
   fireEvent.click(button)
@@ -925,7 +927,7 @@ test("an Escape in the new workspace's dialog, over the drawer, is the dialog's:
     ...pages,
   })
   const { container } = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   fireEvent.click(screen.getByRole('button', { name: 'Open the menu' }))
   fireEvent.click(within(await openSwitcher()).getByRole('menuitem', { name: 'New workspace' }))
   const field = await screen.findByLabelText(/^Name of the new workspace/)
@@ -938,7 +940,7 @@ test('a link of the drawer that a page stops (to ask first) still closes the dra
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   fireEvent.click(screen.getByRole('button', { name: 'Open the menu' }))
   const stop = (e: MouseEvent) => {
     e.preventDefault()
@@ -960,7 +962,7 @@ test('picking a page in the drawer moves focus to the page', async () => {
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
   await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   fireEvent.click(screen.getByRole('button', { name: 'Open the menu' }))
   const real = HTMLElement.prototype.focus
   const inertWhenFocused: boolean[] = []
@@ -1000,7 +1002,7 @@ test('the focus leaving the account menu by Tab closes it', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const account = screen.getByRole('button', { name: /^Account: Owner/ })
   const menu = await openAccount()
   fireEvent.keyDown(within(menu).getAllByRole('menuitemradio')[0], { key: 'Tab' })
@@ -1012,7 +1014,7 @@ test('Escape closes the account menu and gives focus back to its button; a press
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   const { container } = render(<App />)
-  await screen.findByText('Pick a conversation, or start a new one.')
+  await screen.findByText('No conversations yet.')
   const account = screen.getByRole('button', { name: /^Account: Owner/ })
   const menu = await openAccount()
   expect(document.activeElement).toBe(within(menu).getAllByRole('menuitemradio')[0])
@@ -1164,6 +1166,8 @@ test('a save that ends after Cancel and a new opening leaves the new opening alo
         user: me.user,
         workspaces: [...me.workspaces, { id: 9, name: 'Late', role: 'admin' }],
         can_create_workspace: true,
+        has_password: true,
+        password_login: true,
       },
     }),
   )
@@ -1216,13 +1220,13 @@ test('a workspace made after the person logged out does not bring the shell back
   fireEvent.click(within(await openSwitcher()).getByRole('menuitem', { name: 'New workspace' }))
   fireEvent.change(screen.getByLabelText(/^Name of the new workspace/), { target: { value: 'Late' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }))
-  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
-  await screen.findByRole('heading', { name: 'Log in' })
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
+  await screen.findByRole('heading', { name: 'Sign in' })
   await act(async () => {
     release()
     await held
   })
-  expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
   expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull()
 })
 
@@ -1237,8 +1241,8 @@ test('someone with no workspace is offered "New workspace" when the server lets 
   })
   render(<App />)
   await screen.findByRole('heading', { level: 1, name: 'No workspace yet' })
-  expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'New workspace' }))
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }))
   const dialog = screen.getByRole('dialog', { name: 'New workspace' })
   fireEvent.change(within(dialog).getByLabelText(/Name of the new workspace/), { target: { value: ' Mine ' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create workspace' }))
@@ -1252,7 +1256,7 @@ test('someone with no workspace is offered "New workspace" when the server lets 
     'GET /api/me': { body: { user: me.user, workspaces: [], can_create_workspace: false } },
   })
   render(<App />)
-  await screen.findByText(/member of any workspace/)
+  await screen.findByText(/signed in as owner@example.com/)
   expect(screen.queryByRole('button', { name: 'New workspace' })).toBeNull()
 })
 
@@ -1263,6 +1267,8 @@ const created = (id: number, name: string) => ({
     user: me.user,
     workspaces: [...me.workspaces, { id, name, role: 'admin' }],
     can_create_workspace: true,
+    has_password: true,
+    password_login: true,
   },
 })
 
@@ -1296,15 +1302,15 @@ test('a workspace made after Cancel and a logout is not said on the login screen
   const dialog = await submitNewWorkspace('Secret Project Alpha')
   await waitFor(() => expect(held).toHaveLength(1))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
-  await screen.findByRole('heading', { name: 'Log in' })
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
+  await screen.findByRole('heading', { name: 'Sign in' })
   const address = window.location.pathname
 
   await act(async () => held.shift()?.(created(9, 'Secret Project Alpha')))
   expect(screen.queryByText(/Secret Project Alpha/)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Open it' })).toBeNull()
   expect(window.location.pathname).toBe(address)
-  expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
 })
 
 test('a workspace made after the session was lost with the dialog open neither opens it nor says it', async () => {
@@ -1315,12 +1321,12 @@ test('a workspace made after the session was lost with the dialog open neither o
   await submitNewWorkspace('Secret Project Alpha')
   await waitFor(() => expect(held).toHaveLength(1))
   await act(() => api('/api/expired').catch(() => {}))
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
 
   await act(async () => held.shift()?.(created(9, 'Secret Project Alpha')))
   expect(window.location.pathname).toBe('/w/1/conversations')
   expect(screen.queryByText(/Secret Project Alpha/)).toBeNull()
-  expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
 })
 
 test('Cancel then reopened at once: a first save that fails leaves the new opening clean', async () => {
@@ -1354,8 +1360,8 @@ test('a toast of the session goes when the person logs out', async () => {
   await act(async () => held.shift()?.(created(9, 'Late')))
   expect(await screen.findByText('“Late” was created.')).toBeTruthy()
 
-  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
-  await screen.findByRole('heading', { name: 'Log in' })
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
+  await screen.findByRole('heading', { name: 'Sign in' })
   expect(screen.queryByText('“Late” was created.')).toBeNull()
 })
 
@@ -1471,7 +1477,7 @@ test('a workspace made while the shell is gone reads and publishes nothing, and 
 const second = { ...me, user: { id: 2, email: 'second@example.com', name: 'Second' } }
 
 function twoPeople(extra: Record<string, Parameters<typeof fakeFetch>[0][string]> = {}) {
-  let who: unknown = { ...me, can_create_workspace: true, session: 'login-1' }
+  let who: unknown = { ...me, can_create_workspace: true, has_password: true, password_login: true, session: 'login-1' }
   const calls = fakeFetch({
     'GET /api/setup': { body: { needed: false } },
     'GET /api/me': () => (who ? { body: who } : { status: 401, body: { error: 'not logged in' } }),
@@ -1491,10 +1497,10 @@ function twoPeople(extra: Record<string, Parameters<typeof fakeFetch>[0][string]
 }
 
 async function signInSecond() {
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'second@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'their password' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   await screen.findByRole('button', { name: /^Account: Second/ }, { timeout: 5000 })
 }
 
@@ -1521,8 +1527,8 @@ for (const ending of ['logs out', 'loses the session', 'is replaced from another
     const people = twoPeople({ 'GET /api/expired': { status: 401, body: { error: 'not logged in' } } })
     await firstPersonsToast()
     if (ending === 'logs out') {
-      fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
-      await screen.findByRole('heading', { name: 'Log in' })
+      fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
+      await screen.findByRole('heading', { name: 'Sign in' })
     } else if (ending === 'loses the session') {
       people.signedOut()
       await act(() => api('/api/expired').catch(() => {}))
@@ -1555,13 +1561,13 @@ test("once signing out is certain the shell and the toast's button are gone, whi
       }),
   })
   await firstPersonsToast()
-  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
   expect(await screen.findByText('Signing out…')).toBeTruthy()
   expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Open it' })).toBeNull()
   await waitFor(() => expect(finish).not.toBeNull())
   await act(async () => finish?.())
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   expect(window.location.pathname).toBe('/w/1/conversations')
 })
 
@@ -1579,12 +1585,12 @@ test("a slow request of the first person answered 401 after the next signed in d
   await waitFor(() =>
     expect(people.calls.some((c) => c.method === 'POST' && c.path.endsWith('/conversations'))).toBe(true),
   )
-  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
   await signInSecond()
   await act(async () => answer())
   await new Promise((r) => setTimeout(r, 20))
   expect(screen.getByRole('button', { name: /^Account: Second/ })).toBeTruthy()
-  expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull()
 })
 
 test('a language save the server answers 401 (the session gone) writes nothing more and says nothing', async () => {
@@ -1615,7 +1621,7 @@ test('a log out the server refuses as another account’s shows that the account
     'POST /api/logout': { status: 409, body: { error: 'another account', code: 'session_account_changed' } },
   })
   render(<App />)
-  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
   expect(await screen.findByText('The account changed')).toBeTruthy()
   expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull()
 })
@@ -1709,14 +1715,14 @@ test('a 401 while the logout is on its way never opens the login screen before t
     'GET /api/expired': { status: 401, body: { error: 'not logged in' } },
   })
   render(<App />)
-  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
   await waitFor(() => expect(finish).not.toBeNull())
   await act(() => api('/api/expired').catch(() => {}))
   await new Promise((r) => setTimeout(r, 20))
-  expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull()
   expect(screen.getByText('Signing out…')).toBeTruthy()
   await act(async () => finish?.())
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
 })
 
 for (const failure of ['no answer', 'a server error'] as const) {
@@ -1731,16 +1737,16 @@ for (const failure of ['no answer', 'a server error'] as const) {
       },
     })
     render(<App />)
-    fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
+    fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
     expect(await screen.findByRole('heading', { name: "Couldn't sign out" })).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Back to the app' }))
     await screen.findByRole('navigation', { name: 'Sections' })
-    fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
+    fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
     await screen.findByRole('heading', { name: "Couldn't sign out" })
     fail = false
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    await screen.findByRole('heading', { name: 'Log in' })
+    await screen.findByRole('heading', { name: 'Sign in' })
     expect(people.calls.filter((c) => c.path === '/api/logout')).toHaveLength(3)
   })
 }
@@ -1755,13 +1761,13 @@ test('a sign-out whose tail answers after a newer session began here touches not
       }),
   })
   render(<App />)
-  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
   await waitFor(() => expect(finish).not.toBeNull())
   act(() => beginSession(2))
   localStorage.setItem('taskto:drafts-of', '2')
   await act(async () => finish?.())
   await new Promise((r) => setTimeout(r, 20))
-  expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull()
   expect(localStorage.getItem('taskto:drafts-of')).toBe('2')
 })
 
@@ -1775,7 +1781,7 @@ test("a request of this account that the server refuses as another's ends the pa
   expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull()
 })
 
-test('Log out over a draft asks the page first, once: kept, nobody is signed out; discarded, the sign-out goes', async () => {
+test('Sign out over a draft asks the page first, once: kept, nobody is signed out; discarded, the sign-out goes', async () => {
   window.history.replaceState(null, '', '/w/4/boards')
   const calls = fakeFetch({
     'GET /api/setup': { body: { needed: false } },
@@ -1794,16 +1800,16 @@ test('Log out over a draft asks the page first, once: kept, nobody is signed out
     </>,
   )
   await screen.findByRole('heading', { name: 'Boards' })
-  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
   expect(ask).toHaveBeenCalledTimes(1)
   await act(async () => {})
   expect(calls.some((c) => c.path === '/api/logout')).toBe(false)
   expect(screen.getByRole('heading', { name: 'Boards' })).toBeTruthy()
 
-  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Log out' }))
+  fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
   expect(ask).toHaveBeenCalledTimes(2)
   act(() => leave?.())
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   expect(calls.filter((c) => c.path === '/api/logout')).toHaveLength(1)
   expect(ask).toHaveBeenCalledTimes(2)
 })
@@ -1919,10 +1925,10 @@ test('opened signed out, a run address asks for the login and then shows the app
     },
   })
   render(<App />)
-  await screen.findByRole('heading', { name: 'Log in' })
+  await screen.findByRole('heading', { name: 'Sign in' })
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'owner@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'right password!' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   await screen.findByRole('heading', { level: 1, name: 'Expenses' })
   expect(window.location.pathname).toBe('/w/1/run/3-7')
   expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull()

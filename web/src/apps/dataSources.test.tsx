@@ -89,7 +89,7 @@ test('the panel says in words what the app reads and for whom, and where its app
   fakeFetch({ 'GET /api/x/data-sources': status(slot()) })
   panel(appOf())
   expect(await screen.findByText('Data this app reads')).toBeTruthy()
-  const section = screen.getByRole('region', { name: 'Data “usage”' })
+  const section = screen.getByRole('region', { name: 'each person’s storage use and quota' })
   expect(within(section).getByText('Not asked for yet')).toBeTruthy()
   expect(section.textContent).toContain('Reads each person’s storage use and quota')
   expect(section.textContent).toContain('the storage quota, in MB')
@@ -115,7 +115,11 @@ test('a publisher asks for the approval of the contract hash they read, and publ
     },
   })
   panel(appOf())
-  expect(await screen.findByText('Publishing waits for an admin to approve what this app asks of usage.')).toBeTruthy()
+  expect(
+    await screen.findByText(
+      'Publishing waits for an admin to approve what this app asks of each person’s storage use and quota.',
+    ),
+  ).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Ask an admin to approve' }))
   await waitFor(() => expect(screen.getByText('Waiting for an admin')).toBeTruthy())
   expect(screen.getByText('Admins have been told. They can review this request in Workspace admin.')).toBeTruthy()
@@ -146,7 +150,7 @@ test('an approved slot gives the usual publish back', async () => {
   fakeFetch({ 'GET /api/x/data-sources': status(slot({ status: 'approved', approval_id: 4 })) })
   panel(appOf())
   expect(await screen.findByText('Approved')).toBeTruthy()
-  expect(await screen.findByRole('button', { name: /Review/ })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Publish…' })).toBeTruthy()
   expect(screen.queryByText(/Publishing waits/)).toBeNull()
 })
 
@@ -247,9 +251,13 @@ test('a publish the server refuses for an unapproved slot reads the slots again'
     'POST /api/x/publish': { status: 409, body: { error: 'x', code: 'app_data_source_unapproved' } },
   })
   panel(appOf(), true)
-  fireEvent.click(await screen.findByRole('button', { name: /Review/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish…' }))
   const before = reads(calls)
-  fireEvent.click(await screen.findByRole('button', { name: /^Publish/ }))
+  fireEvent.click(
+    within(await screen.findByRole('dialog', { name: 'Publish for Team' })).getByRole('button', {
+      name: 'Publish for Team',
+    }),
+  )
   await waitFor(() => expect(reads(calls)).toBeGreaterThan(before))
 })
 
@@ -266,9 +274,13 @@ test('a re-read of the slots that fails closes publishing even though the last a
     },
   })
   panel(appOf(), true)
-  fireEvent.click(await screen.findByRole('button', { name: /Review/ }))
-  fireEvent.click(await screen.findByRole('button', { name: /^Publish/ }))
-  await waitFor(() => expect(screen.queryByRole('button', { name: /Review|^Publish/ })).toBeNull())
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish…' }))
+  fireEvent.click(
+    within(await screen.findByRole('dialog', { name: 'Publish for Team' })).getByRole('button', {
+      name: 'Publish for Team',
+    }),
+  )
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Publish/ })).toBeNull())
 })
 
 test('a status that could not be read is read again when the person comes back', async () => {

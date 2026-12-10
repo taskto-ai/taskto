@@ -51,7 +51,7 @@ const STATIC: PaletteAction[] = [
     id: 'goKnowledge',
     label: 'palette.actions.goKnowledge',
     keywords: 'palette.keywords.goKnowledge',
-    run: go('knowledge'),
+    run: go('files'),
   },
   { id: 'goBoards', label: 'palette.actions.goBoards', keywords: 'palette.keywords.goBoards', run: go('boards') },
   { id: 'goApps', label: 'palette.actions.goApps', keywords: 'palette.keywords.goApps', run: go('apps') },
@@ -95,6 +95,24 @@ const STATIC: PaletteAction[] = [
     label: 'palette.actions.themeSystem',
     keywords: 'palette.keywords.themeSystem',
     run: theme('system'),
+  },
+  {
+    id: 'settingsProviders',
+    label: 'settings.tabs.providers',
+    keywords: 'palette.keywords.settingsProviders',
+    run: settings('providers'),
+  },
+  {
+    id: 'settingsCliAccounts',
+    label: 'settings.tabs.cliAccounts',
+    keywords: 'palette.keywords.settingsCliAccounts',
+    run: settings('cli-accounts'),
+  },
+  {
+    id: 'settingsConnections',
+    label: 'settings.tabs.connections',
+    keywords: 'palette.keywords.settingsConnections',
+    run: settings('connections'),
   },
   {
     id: 'settingsTokens',

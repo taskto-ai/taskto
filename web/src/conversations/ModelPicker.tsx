@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useMemo, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useId, useMemo, useState } from 'react'
 import {
   api,
   CLI_PRODUCTS,
@@ -49,6 +49,7 @@ export function ModelPicker({
   onOpen?: () => void
 }) {
   const t = useT()
+  const switchHelpId = useId()
   const [pending, setPending] = useState<ModelRef | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -101,7 +102,7 @@ export function ModelPicker({
         >
           {owner && entry ? nameOf(owner, entry) : unavailable}
         </MenuButton>
-        <MenuList>
+        <MenuList describedBy={switchHelpId}>
           <ModelMenuItems
             providers={providers}
             selected={selected}
@@ -112,6 +113,9 @@ export function ModelPicker({
             settingsHref={settingsHref}
             onChoose={choose}
           />
+          <p id={switchHelpId} className="ui-chat-model-help">
+            {t('conversations.model.switchHelp')}
+          </p>
         </MenuList>
       </Menu>
       {error && (
@@ -157,6 +161,7 @@ function ModelMenuItems({
 }) {
   const t = useT()
   const format = useFormat()
+  const helpPrefix = useId()
   const [query, setQuery] = useState('')
   const index = useMemo(
     () =>
@@ -223,7 +228,8 @@ function ModelMenuItems({
           {unavailable}
         </MenuItem>
       )}
-      {groups.map(({ p, models, listed, hidden }) => {
+      {groups.map(({ p, models, listed, hidden }, index) => {
+        const helpId = `${helpPrefix}-${index}`
         const state = cli && cliOfProvider(p.provider) ? (account(p.provider)?.state ?? 'disconnected') : 'connected'
         const signedIn = state === 'connected'
         const row = (m: ModelEntry, fromEndpoint: boolean) => {
@@ -236,6 +242,7 @@ function ModelMenuItems({
           return (
             <MenuItem
               key={m.id}
+              describedBy={helpId}
               checked={modelKey({ provider: p.provider, model_id: m.id }) === selectedKey}
               onSelect={() => onChoose({ provider: p.provider, model_id: m.id })}
             >
@@ -248,6 +255,9 @@ function ModelMenuItems({
         }
         return (
           <MenuGroup key={p.provider} label={p.name}>
+            <p id={helpId} className="ui-chat-model-help">
+              {t(cliOfProvider(p.provider) ? 'conversations.model.codingHelp' : 'conversations.model.serviceHelp')}
+            </p>
             {models.map((m) => row(m, false))}
             {listed.map((m) => row(m, true))}
             {hidden > 0 && (

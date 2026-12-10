@@ -41,11 +41,11 @@ scenario(
 
     await nav.getByRole('link', { name: 'Boards', exact: true }).click()
     await page.getByRole('button', { name: 'New tab' }).click()
-    await nav.getByRole('link', { name: 'Library', exact: true }).click()
+    await nav.getByRole('link', { name: 'My files', exact: true }).click()
     await page.getByRole('button', { name: 'Split to the side' }).first().click()
     await nav.getByRole('link', { name: 'Settings', exact: true }).click()
     assert.equal(await page.locator('.desk-pane').count(), 2)
-    const built = await tabsAre(page, [['Boards', 'Personal'], 'Library', 'Profile'])
+    const built = await tabsAre(page, [['Boards', 'Personal'], 'My files', 'Profile'])
     await savedTabs(context, 3)
     const address = new URL(page.url()).pathname
     assert.equal(address, '/w/1/settings')
@@ -80,7 +80,7 @@ scenario(
     await second.goto('/')
     await second.getByLabel('Email').fill(owner.email)
     await second.getByLabel('Password', { exact: true }).fill(owner.password)
-    await second.getByRole('button', { name: 'Log in' }).click()
+    await second.getByRole('button', { name: 'Sign in' }).click()
     await second.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
     assert.equal(await second.locator('.desk-pane').count(), 2)
     assert.deepEqual(await tabsAre(second, ['Personal', ...built.slice(1)]), ['Personal', ...built.slice(1)])
@@ -110,7 +110,7 @@ scenario(
     const nav = page.getByRole('navigation', { name: 'Sections' })
     await nav.getByRole('link', { name: 'Boards', exact: true }).click()
     await page.getByRole('button', { name: 'New tab' }).click()
-    await nav.getByRole('link', { name: 'Library', exact: true }).click()
+    await nav.getByRole('link', { name: 'My files', exact: true }).click()
     await savedTabs(context, 2)
     const built = await tabNames(page)
     assert.equal(built.length, 2)
@@ -127,9 +127,11 @@ scenario(
     assert.deepEqual(copy.slice(1), built.slice(1))
 
     await switcher(page).click()
-    await page.getByRole('menuitemradio', { name: 'Main desk' }).click()
-    await page.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Main desk'))
-    await page.getByRole('button', { name: 'Close Library' }).click()
+    await page.getByRole('menuitemradio', { name: 'Your main desk' }).click()
+    await page.waitForFunction(() =>
+      document.querySelector('.desk-bar button')?.textContent?.includes('Your main desk'),
+    )
+    await page.getByRole('button', { name: 'Close My files' }).click()
     await savedTabs(context, 1)
     assert.equal((await tabNames(page)).length, 1)
 
@@ -141,8 +143,10 @@ scenario(
     await second.goto('/')
     await second.getByLabel('Email').fill(owner.email)
     await second.getByLabel('Password', { exact: true }).fill(owner.password)
-    await second.getByRole('button', { name: 'Log in' }).click()
-    await second.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Main desk'))
+    await second.getByRole('button', { name: 'Sign in' }).click()
+    await second.waitForFunction(() =>
+      document.querySelector('.desk-bar button')?.textContent?.includes('Your main desk'),
+    )
     assert.equal((await tabNames(second)).length, 1)
     await switcher(second).click()
     await second.getByRole('menuitemradio', { name: 'Acme' }).click()
@@ -155,7 +159,9 @@ scenario(
     await switcher(second).click()
     await second.getByRole('menuitem', { name: 'Delete this desk' }).click()
     await second.getByRole('alertdialog').getByRole('button', { name: 'Delete this desk' }).click()
-    await second.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Main desk'))
+    await second.waitForFunction(() =>
+      document.querySelector('.desk-bar button')?.textContent?.includes('Your main desk'),
+    )
     const { desks } = await api(context, 'GET', '/api/workspaces/1/desks')
     assert.deepEqual(
       desks.map((d) => d.name),
@@ -365,22 +371,23 @@ const answered = (page, status) =>
 scenario('a refused Back across panes leaves the address, the focus and the history entry as they were', async (s) => {
   const { page, context } = s
   await setUp(s)
-  const team = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Team' })
-  await api(context, 'PUT', `/api/workspaces/1/spaces/${team.id}/docs/draft.md`, { content: '# Saved' })
+  const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+  const mine = spaces.find((space) => space.kind === 'private')
+  await api(context, 'PUT', `/api/workspaces/1/spaces/${mine.id}/docs/draft.md`, { content: '# Saved' })
   const { version } = await api(context, 'GET', desk)
   const layout = side(
     group('ga', 'ta', [['ta', 'home']]),
     group('gb', 'tb', [
-      ['tb', `knowledge/${team.id}`],
+      ['tb', 'knowledge'],
       ['tc', 'files'],
     ]),
   )
   await api(context, 'PUT', `${desk}/layout`, { version, layout })
   await page.goto(at('home'))
   await place(page, 'tb').waitFor()
-  await nav(page, 'Library').click()
+  await nav(page, 'My files').click()
   await place(page, 'tc').waitFor()
-  await page.getByRole('link', { name: 'Team', exact: true }).click()
+  await nav(page, 'Library').click()
   await place(page, 'tb').waitFor()
   await draft(page)
   await place(page, 'ta').getByRole('heading', { name: 'Home', exact: true }).click()
@@ -620,8 +627,7 @@ scenario('a conflict from the workspace that was left asks nothing in the one th
   await page.getByText('Second workspace', { exact: true }).click()
   await page.waitForURL(`**/w/${other}/home`)
   await nav(page, 'Library').click()
-  await page.getByRole('link', { name: 'My files' }).click()
-  await page.getByRole('link', { name: 'draft.md' }).click()
+  await page.getByRole('button', { name: /^draft\.md/ }).click()
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await editor(page).fill('unsaved draft')
   deliver.release()
@@ -653,11 +659,11 @@ for (const [width, height] of [
       const list = page.getByRole('dialog', { name: 'Tabs' })
       await list.waitFor()
       const switcher = list.getByRole('button', { name: /^Desk: / })
-      assert.match(await switcher.textContent(), /Main desk/)
+      assert.match(await switcher.textContent(), /Your main desk/)
       await page.waitForFunction(
         ([w]) => {
           const r = [...document.querySelectorAll('[role="dialog"] button')]
-            .find((b) => b.textContent?.includes('Main desk'))
+            .find((b) => b.textContent?.includes('Your main desk'))
             ?.getBoundingClientRect()
           return r !== undefined && r.left >= 0 && r.right <= w
         },
@@ -809,15 +815,15 @@ scenario('a tab’s name is read only once its page has reported its title', asy
   })
   await page.goto(at('boards'))
   await place(page, 'ta').waitFor()
-  assert.deepEqual(await tabNames(page), ['Boards', 'Knowledge base'])
+  assert.deepEqual(await tabNames(page), ['Boards', 'Library'])
   let answered = false
-  const names = tabsAre(page, ['Personal', 'Knowledge base']).then((seen) => {
+  const names = tabsAre(page, ['Personal', 'Library']).then((seen) => {
     answered = true
     return seen
   })
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   assert.equal(answered, false)
-  assert.deepEqual(await tabNames(page), ['Boards', 'Knowledge base'])
+  assert.deepEqual(await tabNames(page), ['Boards', 'Library'])
   held.release()
-  assert.deepEqual(await names, ['Personal', 'Knowledge base'])
+  assert.deepEqual(await names, ['Personal', 'Library'])
 })

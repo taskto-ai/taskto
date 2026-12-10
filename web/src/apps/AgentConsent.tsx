@@ -167,6 +167,7 @@ function ConsentDialog({
   const [providers, setProviders] = useState<ModelProvider[]>([])
   const [model, setModel] = useState('')
   const [loadError, setLoadError] = useState<string | null>(null)
+  const selectedProvider = model ? providers.find((p) => p.provider === (JSON.parse(model) as string[])[0]) : undefined
   useEffect(() => {
     let live = true
     api<{ providers: ModelProvider[] }>(`${ws(workspace)}/models`).then(
@@ -228,6 +229,18 @@ function ConsentDialog({
           ))}
         </Select>
       </Field>
+      {selectedProvider && (
+        <p>
+          {t(
+            selectedProvider.scope === 'user'
+              ? 'apps.agentConsent.accountUser'
+              : selectedProvider.scope === 'workspace'
+                ? 'apps.agentConsent.accountWorkspace'
+                : 'apps.agentConsent.accountServer',
+            { account: selectedProvider.name },
+          )}
+        </p>
+      )}
       {(error || loadError) && <Notice tone="danger">{error || loadError}</Notice>}
     </Dialog>
   )

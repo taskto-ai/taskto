@@ -24,6 +24,7 @@ type RecentDocumentList struct {
 func (s *Store) RecentDocuments(ctx context.Context, sp access.Space) ([]RecentDocument, error) {
 	docs := []RecentDocument{}
 	err := s.read(sp, func(r *repo) error {
+		r.hide(ctx)
 		head, err := r.head()
 		if err != nil || head == nil {
 			return err
@@ -44,7 +45,7 @@ func (s *Store) RecentDocuments(ctx context.Context, sp access.Space) ([]RecentD
 			}
 			slices.SortFunc(changes, func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
 			for _, change := range changes {
-				if seen[change.Path] {
+				if seen[change.Path] || r.isHidden(change.Path) {
 					continue
 				}
 				seen[change.Path] = true

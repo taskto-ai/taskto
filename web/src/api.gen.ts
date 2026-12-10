@@ -195,6 +195,11 @@ export type AppRelease = {
   live: boolean
   live_since?: string
   definition?: AppsDefinition
+  note?: string
+}
+
+export type AppReleaseList = {
+  releases: AppRelease[]
 }
 
 export type AppRolePreview = {
@@ -985,6 +990,63 @@ export type DeskSummary = {
   updated_at: string
 }
 
+export type DictationAPIReply = {
+  base_url: string
+  model: string
+  api_key: string
+}
+
+export type DictationAddonReply = {
+  id: string
+  name: string
+  vendor: string
+  kind: string
+  licence_name: string
+  licence_url: string
+  notice: string
+  attribution: DictationCredit
+  installed: boolean
+}
+
+export type DictationCredit = {
+  name: string
+  by: string
+  url: string
+  licence: string
+  licence_url: string
+  note?: string
+}
+
+export type DictationLocalReply = {
+  model: string
+  size_bytes: number
+  state: string
+  progress?: number
+  error?: string
+  error_code?: string
+  error_params?: Record<string, string | number>
+}
+
+export type DictationSettingsReply = {
+  engine: string
+  language: string
+  api: DictationAPIReply
+  accepted_notice: string
+  updated_at?: string
+}
+
+export type DictationStatus = {
+  engine: string
+  reason?: string
+  reason_code?: string
+  reason_params?: Record<string, string | number>
+  settings: DictationSettingsReply
+  local: DictationLocalReply | null
+  addons: DictationAddonReply[]
+  credits: DictationCredit[]
+  max_seconds: number
+}
+
 export type Doc = {
   path: string
   version: string
@@ -1051,6 +1113,11 @@ export type EffectTarget = {
   board?: string
 }
 
+export type ExportStarted = {
+  download: string
+  expires_in: number
+}
+
 export type FileItem = {
   id: string
   name: string
@@ -1069,6 +1136,12 @@ export type FileList = {
 export type FileSendRequest = {
   conversation_id: number
   request_id?: string
+}
+
+export type FolderDeletionPreview = {
+  version: string
+  count: number
+  unversioned: number
 }
 
 export type GallerySkill = {
@@ -1274,6 +1347,8 @@ export type ManagedConnectStart = {
 }
 
 export type Me = {
+  has_password: boolean
+  password_login: boolean
   user: AuthMeUser
   workspaces: Workspace[]
   can_create_workspace: boolean
@@ -1440,6 +1515,7 @@ export type PublishPublication = {
   created_at: string
   updated_at: string
   views: number
+  ended: boolean
 }
 
 export type PublishRequest = {
@@ -1823,6 +1899,8 @@ export type SpeechStatus = {
   local?: SpeechLocalState
   credits?: SpeechCredit[]
   settings: SpeechSettingsReply
+  local_enabled: boolean
+  local_size_bytes: number
 }
 
 export type SubmissionReply = {

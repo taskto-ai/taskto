@@ -375,7 +375,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
 | `conversation_private_attachments` | 409 | The conversation contains an attached private transcript or attached files and cannot be shared. |
 | `conversation_files_shared` | 409 | A message with `attachments` was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
-| `conversation_file_invalid` | 400 | An entry of `attachments` is not an existing file under `attachments/` in the caller's own private space, is repeated, is longer than 1024 bytes or holds a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
+| `conversation_file_invalid` | 400 | An entry of `attachments` is unavailable in My Files, has changed since it was selected, is repeated, is longer than 1024 bytes or contains a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
 | `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
 | `conversation_shared_tools` | 403 | The agent's tool call for a conversation that has participants: taskto's tools, the browser's and the CLI turns are off in it (the tool's error says so). |
 | `conversation_members_limit` | 409 | A conversation is shared with at most `max` people. |
@@ -893,6 +893,8 @@ both the login and the account, and takes either answer as a sign-out done.
   "can_create_workspace": true,
   "is_operator": true,
   "computers": false,
+  "has_password": true,
+  "password_login": true,
   "session": "4f1c…"
 }
 ```
@@ -910,6 +912,18 @@ status, outgoing email). `computers` is whether this server serves the
 [paired computers](#paired-computers) routes, which the web app uses to show Settings → Computers; it is
 `false` on a server that does not, and is in every reply that carries this object (setup, login, the
 second login step, password recovery, profile changes).
+
+`has_password` and `password_login` are independent. `has_password` is whether this account has a
+password at all (an account made by signing in with a provider has none); it decides whether
+[`POST /api/me/password`](#post-apimepassword) can succeed, since that route needs the current
+password, and the web app shows the change form only then. `password_login` is whether the server
+lets passwords be used to sign in (it is `false` when the operator turned passwords off,
+[sso.md](sso.md#turning-passwords-off)); changing one's own password still works with it off, but
+turning on two-factor login (`POST /api/me/two-factor/enrol`) and password resets are refused
+with `password_login_disabled`, so the web app offers two-factor setup only when both are `true`.
+An account with no password cannot be sent a reset link by email, which skips it, but an admin who
+administers all of its workspaces can make one. Both fields are in every reply that carries this
+object.
 
 #### Operators
 
@@ -1633,6 +1647,37 @@ the exporter as actor and target; one turned away by its limits isn't.
 **The web app** has a "Your data" tab in Settings, for every member: a button that posts, shows
 the 409 and 429 reasons in the person's language, and goes to the address it is given.
 
+## Export my data across workspaces
+
+`POST /api/me/export` starts a personal export for the signed-in person and returns
+`{"download": "/api/me/export/<token>", "expires_in": 60}`. `GET` at that address
+streams the zip. Both require the same browser session; access tokens are refused. The
+random ticket is single-use, expires, and is bound to the person and session. The start
+has its own limits: one at a time per person, three per hour and four at once on the
+server, with the same errors and retry headers as the workspace export. Each workspace
+in the starting membership list receives an `all_data_export_started` audit event. The
+membership list is read and the events are written in one transaction before the download
+is released: when that transaction fails, the start answers `500` with no download, no
+event is kept and the person's limit is given back. The same holds for the workspace and
+personal exports' own events.
+
+The top-level `manifest.json` has `format`, `scope` (`all_workspaces`), `exported_at`
+and `workspaces`. Each included workspace has `id`, `name` and `dir`; its directory
+contains the personal workspace export described above, including its own manifest.
+A workspace whose starting membership no longer exists at download is listed by ID
+with `omitted: "access_lost"`, without its name or content. A membership that was
+removed and added again counts as a new membership. Workspaces joined after the start
+are not included. Disabled accounts cannot download; disabling is account-wide, not a
+per-workspace membership state.
+
+Each workspace and its items are checked again while streaming. If access is lost after
+writing a workspace begins, the connection is cut and the zip is incomplete; start
+again for a new snapshot. A session ending also stops the stream: no further bytes are written, and the end of
+the zip is not written either. The content classes,
+exclusions and streaming limitations are the same as the individual personal export:
+private-space documents, boards and apps' live records, owned conversations, desks and
+personal skills. This is not a complete account backup and includes no credentials.
+
 ## Export a workspace
 
 An admin's export of a workspace's shared content, as a zip: the shared spaces' documents, boards
@@ -1973,11 +2018,11 @@ A publication, as the routes below answer it:
 ```json
 {"id": 4, "space_id": 3, "kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap",
  "access": "public", "token_hint": "x7Qa", "created_by": 12, "created_by_name": "Dana", "created_at": "2026-11-29T10:00:00.000Z",
- "updated_at": "2026-11-29T10:00:00.000Z", "views": 0}
+ "updated_at": "2026-11-29T10:00:00.000Z", "views": 0, "ended": false}
 ```
 
 `subject` is the document's path, `token_hint` the last four characters of the token,
-`created_by_name` the publisher's name as it is now (empty when the account is gone). A reply never
+`created_by_name` the publisher's name as it is now (empty when the account is gone). `ended` is `true` for a document link whose document was deleted or moved away after it was published: the link no longer answers and stays listed until someone withdraws it, which a new link for the same document needs first. A reply never
 carries the token except where it says so.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications`
@@ -2433,6 +2478,20 @@ The body is optional: `{"base_version": "…", "message": "…"}`, with `base_ve
 as above. `200` with `{"commit": "…"}`; `404` if there is no such document, `400` for a
 folder.
 
+### Folder deletion
+
+`GET /api/workspaces/{workspace}/spaces/{space}/folder-deletion/{path}` returns
+`{"version":"…","count":3,"unversioned":1}` for a folder and all its descendants.
+`POST` to the same URL with `{"version":"…"}` deletes those files in one commit.
+The version is required and any intervening space commit returns `409`; fetch a new
+preview and confirm it before retrying. The GET requires read access and the POST requires write
+access. A folder deletion cannot cross between Library documents and My files.
+A successful deletion ends published links and pins for every removed path.
+Versioned files remain in history; unversioned bytes can be collected and cannot be
+recovered from history. History continues to count toward storage limits. Removal
+records are committed together before the Git commit; if that later commit fails,
+links and pins remain ended, as for a single-document deletion.
+
 ### `GET /api/workspaces/{workspace}/spaces/{space}/history/{path}`
 
 The commits that changed a document, newest first. It doesn't follow moves: a move is a
@@ -2565,6 +2624,16 @@ for the agent, through `knowledge.Store` with the user it acts for (after
 `access.Checker` allows it) and the agent's name in `knowledge.Author.Agent`, as the
 agent's tools do ([agent-tools.md](agent-tools.md)). Files
 written into the directory any other way aren't committed and aren't seen by the API.
+
+### Personal files
+
+`GET /api/workspaces/{workspace}/spaces/{space}/docs?collection=personal` lists
+My Files through the same `prefix`, `after` and `limit` options as the wiki listing.
+It requires the private space owner's session. In a private space the default docs
+listing, recent documents and wiki search exclude the `attachments/.personal/`
+namespace and the dated chat-upload folders. Access tokens cannot address these
+personal paths directly. The owner's session can still read existing raw and document
+links, including older versions where those bytes are kept.
 
 ### Private paths
 
@@ -5439,7 +5508,7 @@ publisher read.
 
 `{"version": 4, "acknowledge": [{"change": "field_removed", "field": "notes"}]}`. Makes the
 draft the next release (its number is one more than any before) and the live one, and answers
-`200` with the app. First the server checks the draft against the catalog again (`400`), then
+`200` with the app. An optional `note` is plain text of at most 500 characters, stored on the release and visible to those who may read its history. First the server checks the draft against the catalog again (`400`), then
 against **the app's rows**. Changes of the collection against the live release that stored rows
 are affected by are **schema changes that must be acknowledged**, by naming each one in
 `acknowledge` and nothing else:
@@ -7193,7 +7262,9 @@ workspace_not_found` for someone outside the workspace.
 
 `state` is `done`, `todo` or `skipped`; a step that is done is `done` even if it was skipped.
 `complete` is true when every step that isn't `optional` is `done` or `skipped`. The web app shows
-the checklist while it isn't `dismissed` and isn't `complete`.
+the checklist, and offers to bring it back after it was dismissed, while it isn't `complete` or an
+`optional` step is still `todo` (an operator's `email` or `backups`); once `complete` is true and
+every optional step is `done` or `skipped`, it is gone.
 
 `email` and `backups` belong to the whole server, so only [operators](#operators) get them in `items`:
 for the admin of a workspace someone else created, the list is the first four.
@@ -7938,10 +8009,15 @@ with the same `route`.
 and answers like `GET`. It answers `503` when the browser isn't installed, or when too many
 browsers are running on the server.
 
+Both start and stop take an optional `"where"`, the place the person was looking at when they
+asked: `{"kind": "server"}` or `{"kind": "computer", "node_id": 3}`. When the browser's current
+place isn't that one (it was moved in another tab, say), nothing is started or stopped and the
+answer is `409 browser_location_changed`. Without `"where"`, the current place is acted on.
+
 ### `POST /api/me/browser/stop`
 
-`{"browser": "personal"}` or `"testing"`. Stops it, and answers `204`. The personal profile is
-kept; the testing one is deleted.
+`{"browser": "personal"}` or `"testing"`, and the optional `"where"` above. Stops it, and answers
+`204`. The personal profile is kept; the testing one is deleted.
 
 ### `GET /api/me/browser/live`
 
@@ -8222,15 +8298,13 @@ Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", 
 
 - `content`: not empty, unless `attachments` is given.
 - `attachments`: optional, `[{"space": 7, "path": "attachments/2026-12-06/report.pdf"}]`, up to 10
-  files that are in the knowledge base of the caller's own private space ([chat-attachments.md](chat-attachments.md)).
-  Only the conversation's owner may send them (`403 conversation_read_only` for anyone else), and
-  only while nobody else can read the conversation (`409 conversation_files_shared`). Each file is
-  checked when the message is sent: it must exist now, under `attachments/`, in a space the caller
-  owns as their private space of this workspace (`400 conversation_file_invalid` otherwise, and
-  nothing is sent). The files are kept in the entry's data as `files`, and the agent's copy of the
-  message ends with a line `Attached files (in the user's knowledge base):` and a line
-  `- <path> (space_id <id>)` for each. Text typed by hand in that form is only text. A conversation
-  with an entry that has `files` can't be shared (`409 conversation_private_attachments`).
+  [My Files uploads](my-files.md). The conversation's owner can send them while nobody else
+  can read the conversation (`403 conversation_read_only` or `409 conversation_files_shared`).
+  The server checks each file's workspace, ownership, availability and Private marks, and
+  rejects a stale `version` when included (`400 conversation_file_invalid`). The server
+  records the verified versions in the entry's `files` and gives the agent the paths and
+  space IDs for a scoped `read_doc` call. A conversation carrying files cannot be shared
+  (`409 conversation_private_attachments`). [Attaching files](chat-attachments.md)
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the

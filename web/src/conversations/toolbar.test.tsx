@@ -85,12 +85,20 @@ const value = (chip: HTMLElement) => chip.querySelector('.ui-menu-button-value')
 test('a model shows its context window and whether it reasons, in the language of the page', async () => {
   setup([few], { provider: 'script', model_id: 'plain' })
   fireEvent.click(await modelChip())
-  const menu = await screen.findByRole('menu')
+  const menu = await screen.findByRole('menu', {
+    description: 'Switching keeps this conversation. The history available to the new model can vary.',
+  })
+  expect(
+    within(menu).getByRole('menuitemradio', {
+      name: 'Plain',
+      description: 'AI service: responds using Taskto’s tools.',
+    }),
+  ).toBeTruthy()
   const meta = (name: string) =>
     within(menu)
       .getByRole('menuitemradio', { name: new RegExp(name) })
       .querySelector('.ui-chat-model-meta')?.textContent
-  expect(meta('Big')).toBe('1.5M context · Reasoning')
+  expect(meta('Big')).toBe('1.5M token context · Supports reasoning')
   expect(meta('Plain')).toBeUndefined()
   expect(within(menu).queryByRole('searchbox')).toBeNull()
   expect(within(menu).queryByLabelText('Search models')).toBeNull()
@@ -196,7 +204,7 @@ test('only the owner of the conversation gets the model and permissions chips, a
   const cli = [many, codex]
   const current = { provider: 'cli-codex', model_id: 'default' }
   const opened = setup(cli, current)
-  expect(value(await permissionsChip())).toBe('Ask')
+  expect(value(await permissionsChip())).toBe('Asks before acting')
   opened.unmount()
 
   for (const [meta, why] of [
@@ -224,12 +232,12 @@ test('Allow all stays unchosen until it is confirmed, and Cancel puts focus back
     await screen.findByRole('menuitemradio', { name: 'Let Codex act without asking in this conversation' }),
   )
   const dialog = await screen.findByRole('alertdialog')
-  expect(value(chip)).toBe('Ask')
+  expect(value(chip)).toBe('Asks before acting')
   fireEvent.keyDown(dialog, { key: 'Escape' })
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
   expect(document.activeElement).toBe(chip)
-  expect(value(chip)).toBe('Ask')
+  expect(value(chip)).toBe('Asks before acting')
 })
 
 test('a confirmation left open on one conversation does nothing once another is shown', async () => {
@@ -249,7 +257,7 @@ test('a confirmation left open on one conversation does nothing once another is 
   await screen.findByRole('alertdialog')
   rerender(<ConversationView {...props} id={8} />)
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(value(await permissionsChip())).toBe('Ask')
+  expect(value(await permissionsChip())).toBe('Asks before acting')
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
 })
 
@@ -269,18 +277,18 @@ test('a failed change tells the owner and leaves the chip on what the server hol
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Allow everything' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1))
   expect((await screen.findByRole('alert')).textContent).not.toBe('')
-  expect(value(chip)).toBe('Ask')
+  expect(value(chip)).toBe('Asks before acting')
   expect((chip as HTMLButtonElement).disabled).toBe(false)
 })
 
 test('the permissions chip shows the warning line only while everything is allowed', async () => {
   const asking = setup([codex], { provider: 'cli-codex', model_id: 'default' })
-  expect(value(await permissionsChip())).toBe('Ask')
+  expect(value(await permissionsChip())).toBe('Asks before acting')
   expect(screen.queryByText(/It runs commands, edits files and fetches pages without asking/)).toBeNull()
   asking.unmount()
 
   setup([codex], { provider: 'cli-codex', model_id: 'default' }, {}, { cli_permissions: 'allow_all' })
-  expect(value(await permissionsChip())).toBe('Allow all')
+  expect(value(await permissionsChip())).toBe('Acts without asking')
   expect(screen.getByText(/It runs commands, edits files and fetches pages without asking/)).toBeTruthy()
 })
 

@@ -30,6 +30,17 @@ func (s *Service) ExportList(ctx context.Context, workspace, user int64) ([]Conv
 	return out, rows.Err()
 }
 
+func (s *Service) ExportCheck(ctx context.Context, user int64, c Conversation) error {
+	current, err := s.reach(ctx, c.WorkspaceID, user, c.ID)
+	if err != nil {
+		return err
+	}
+	if current.Owner.ID != user || current.Owner.ID != c.Owner.ID || current.agentID != c.agentID {
+		return errNotFound
+	}
+	return nil
+}
+
 func (s *Service) ExportEntries(ctx context.Context, c Conversation, emit func(json.RawMessage) error) error {
 	if s.agent == nil {
 		return fmt.Errorf("%w: the agent runtime is off", ErrNoTranscript)

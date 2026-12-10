@@ -1,13 +1,93 @@
 import { useState } from 'react'
 import { api, DisplayError, type Doc, errorText, type RemovedVersions } from '../api'
+import type { FolderDeletionPreview } from '../api.gen'
 import { useT } from '../i18n'
+import { useLoad } from '../load'
 import { steps } from '../session'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Notice } from '../ui/Notice'
+import { DocumentImpact, useDocumentImpact } from './DocumentImpact'
 import { type Change, type Commit, encodePath, useMounted } from './docs'
 import { Problem } from './Problem'
 import { ConfirmRemoveHistory, RemovedNotice } from './RemoveHistory'
+
+export function ConfirmFolderDelete({
+  base,
+  path,
+  onDeleted,
+  onCancel,
+}: {
+  base: string
+  path: string
+  onDeleted: () => void
+  onCancel: () => void
+}) {
+  const t = useT()
+  const url = `${base}/folder-deletion/${encodePath(path)}`
+  const preview = useLoad(() => api<FolderDeletionPreview>(url), [url])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const remove = async () => {
+    if (!preview.data || preview.loading || preview.error || error) return
+    setBusy(true)
+    try {
+      await api<Change>(url, { method: 'POST', body: { version: preview.data.version } })
+      onDeleted()
+    } catch (err) {
+      setError(err)
+      setBusy(false)
+    }
+  }
+  return (
+    <ConfirmDialog
+      open
+      title={t('knowledge.folderDelete.title')}
+      confirmLabel={t('knowledge.folderDelete.submit')}
+      tone="danger"
+      busy={busy}
+      disabled={!preview.data || !!preview.loading || !!preview.error || !!error}
+      onConfirm={remove}
+      onCancel={onCancel}
+    >
+      <div className="kb-dialog-text">
+        {preview.data && !preview.loading && !preview.error && (
+          <>
+            <p>{t('knowledge.folderDelete.question', { path, count: preview.data.count })}</p>
+            <p>{t('knowledge.folderDelete.history')}</p>
+            {preview.data.unversioned > 0 && (
+              <p>{t('knowledge.folderDelete.unversioned', { count: preview.data.unversioned })}</p>
+            )}
+            <p>{t('knowledge.folderDelete.effects')}</p>
+          </>
+        )}
+        {preview.loading && <p>{t('knowledge.folderDelete.loading')}</p>}
+        {preview.error && (
+          <Notice
+            tone="danger"
+            action={
+              <Button size="sm" onClick={preview.reload}>
+                {t('knowledge.reload')}
+              </Button>
+            }
+          >
+            {preview.error}
+          </Notice>
+        )}
+        {error !== null && (
+          <Problem
+            error={error}
+            reloadable
+            onReload={() => {
+              setError(null)
+              preview.reload()
+            }}
+          />
+        )}
+      </div>
+    </ConfirmDialog>
+  )
+}
 
 export function ConfirmDelete({
   url,
@@ -15,8 +95,10 @@ export function ConfirmDelete({
   onDeleted,
   onReload,
   onCancel,
+  impactBase,
 }: {
   url: string
+  impactBase?: string
   doc: Doc
   onDeleted: () => void
   onReload: () => void
@@ -25,7 +107,9 @@ export function ConfirmDelete({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const t = useT()
+  const impact = useDocumentImpact(impactBase, doc.path)
   const remove = async () => {
+    if (impact.checking) return
     setBusy(true)
     setError(null)
     try {
@@ -43,6 +127,7 @@ export function ConfirmDelete({
       confirmLabel={t('knowledge.delete.submit')}
       tone="danger"
       busy={busy}
+      disabled={impact.checking}
       onConfirm={remove}
       onCancel={onCancel}
     >
@@ -52,6 +137,7 @@ export function ConfirmDelete({
             path: doc.path,
           })}
         </p>
+        {impactBase && <DocumentImpact path={doc.path} impact={impact} />}
         {error !== null && (
           <Problem
             error={error}

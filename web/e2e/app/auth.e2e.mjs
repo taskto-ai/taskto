@@ -10,7 +10,7 @@ scenario('first-run setup creates the owner, and the owner can log out and back 
   await page.getByLabel('Your name').fill(owner.name)
   await page.getByLabel('Email').fill(owner.email)
   await page.getByLabel('Password', { exact: true }).fill(owner.password)
-  await page.getByRole('button', { name: 'Create the owner' }).click()
+  await page.getByRole('button', { name: 'Create account and workspace' }).click()
   await page.getByLabel('Setup token').and(page.locator('[aria-invalid="true"]')).waitFor()
   assert.equal(await page.getByRole('navigation', { name: 'Sections' }).count(), 0)
 
@@ -26,17 +26,17 @@ scenario('first-run setup creates the owner, and the owner can log out and back 
   assert.equal((await fetch(`${base}/api/me`, { headers: { cookie } })).status, 200)
 
   await page.getByRole('button', { name: `Account: ${owner.name}` }).click()
-  await page.getByRole('menuitem', { name: 'Log out' }).click()
-  await page.getByRole('heading', { name: 'Log in' }).waitFor()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await page.getByRole('heading', { name: 'Sign in' }).waitFor()
   assert.equal((await fetch(`${base}/api/me`, { headers: { cookie } })).status, 401)
   await page.getByLabel('Email').fill(owner.email)
   await page.getByLabel('Password', { exact: true }).fill('not the password at all')
-  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.getByRole('button', { name: 'Sign in' }).click()
   await page.getByRole('alert').waitFor()
   assert.equal(await page.getByRole('navigation', { name: 'Sections' }).count(), 0)
 
   await page.getByLabel('Password', { exact: true }).fill(owner.password)
-  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.getByRole('button', { name: 'Sign in' }).click()
   await page.getByRole('navigation', { name: 'Sections' }).waitFor()
 })
 
@@ -66,7 +66,7 @@ scenario('setup is closed once the owner exists', async ({ page, server, context
   assert.equal((await again.json()).code, 'setup_done')
   await context.clearCookies()
   await page.goto('/')
-  await page.getByRole('heading', { name: 'Log in' }).waitFor()
+  await page.getByRole('heading', { name: 'Sign in' }).waitFor()
 })
 
 for (const width of [390, 320]) {

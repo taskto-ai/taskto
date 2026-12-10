@@ -1,9 +1,10 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import { api, errorText, type HomeItem, type HomeView, ws } from '../api'
 import { useFormat, useT } from '../i18n'
+import { routePath } from '../router'
 import { sameSession } from '../session'
 import { ErrorBoundary } from '../shell/ErrorBoundary'
-import { Button } from '../ui/Button'
+import { Button, ButtonLink } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
@@ -35,7 +36,7 @@ export function neighbours(scope: string, list: HomeItem[], item: HomeItem): str
     .flatMap((i) => ['remove', 'hide'].map((c) => focusName(scope, itemKey(i), c)))
 }
 
-export function HomePage({ workspace, admin = false }: { workspace: number; admin?: boolean }) {
+export function HomePage({ workspace, user, admin = false }: { workspace: number; user?: number; admin?: boolean }) {
   const t = useT()
   const f = useFormat()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -47,6 +48,20 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
     return api<HomeView>(`${ws(workspace)}/home`).then((view) => ({ view, at }))
   }, [workspace])
   const view = home.data?.view
+  const welcomeKey = `taskto:welcome:v1:${user}:${workspace}`
+  const [welcome, setWelcome] = useState(() => {
+    try {
+      return user !== undefined && localStorage.getItem(welcomeKey) !== 'dismissed'
+    } catch {
+      return true
+    }
+  })
+  const dismissWelcome = () => {
+    try {
+      localStorage.setItem(welcomeKey, 'dismissed')
+    } catch {}
+    setWelcome(false)
+  }
   const [customizing, setCustomizing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [said, setSaid] = useState('')
@@ -121,6 +136,7 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
       <PageHeader
         title={t('shell.sections.home')}
         titleRef={heading}
+        help={t('home.welcomeIntro')}
         actions={
           <Button
             ref={customize}
@@ -146,9 +162,14 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
       )}
       {problem && <Notice tone="danger">{problem}</Notice>}
       {!home.data && !home.error && <WidgetSkeletons />}
-      {home.data && widgets.length === 0 && builtIns.length === 0 && !customizing && (
-        <EmptyHome onCustomize={() => setCustomizing(true)} />
-      )}
+      {home.data &&
+        widgets.length === 0 &&
+        !customizing &&
+        (!admin && welcome ? (
+          <WelcomeHome workspace={workspace} onDismiss={dismissWelcome} />
+        ) : (
+          builtIns.length === 0 && <EmptyHome onCustomize={() => setCustomizing(true)} />
+        ))}
       <HomeBuiltIns workspace={workspace} selected={builtIns} />
       {widgets.length > 0 && (
         <ul className="ui-home-widgets" aria-label={t('home.widgets')}>
@@ -197,6 +218,26 @@ export function HomePage({ workspace, admin = false }: { workspace: number; admi
 function sizeOf(item: HomeItem): string {
   const size = item.widget?.size
   return size === 'medium' || size === 'large' ? size : 'small'
+}
+
+function WelcomeHome({ workspace, onDismiss }: { workspace: number; onDismiss: () => void }) {
+  const t = useT()
+  return (
+    <EmptyState
+      title={t('home.startTitle')}
+      actions={
+        <>
+          <ButtonLink variant="primary" href={routePath({ workspace, section: 'knowledge' })}>
+            {t('home.startAction')}
+          </ButtonLink>
+          <Button onClick={onDismiss}>{t('home.startDismiss')}</Button>
+        </>
+      }
+    >
+      <p>{t('home.startHelp')}</p>
+      <p>{t('home.startAgent')}</p>
+    </EmptyState>
+  )
 }
 
 function EmptyHome({ onCustomize }: { onCustomize: () => void }) {

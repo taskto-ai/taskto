@@ -6,6 +6,7 @@
   .ui-chat-pane-rail {
     align-items: center;
     padding-inline: var(--space-1);
+    min-inline-size: 6rem;
   }
 
   .ui-chat-pane-resizer {
@@ -29,7 +30,7 @@
     }
 
     .ui-chat-layout[data-collapsed] {
-      --ui-chat-pane-column: 3rem;
+      --ui-chat-pane-column: fit-content(12rem);
     }
 
     .ui-chat-pane-resizer {

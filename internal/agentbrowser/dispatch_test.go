@@ -515,3 +515,78 @@ func TestAServerStopIsAnsweredAsMovedWhenAComputerIsChosenMeanwhile(t *testing.T
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 }
+
+func (c *computerFake) isRunning(user int64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.running[user][browser.Personal]
+}
+
+func TestAStopBoundToAnotherPlaceThanTheChosenOneStopsNothing(t *testing.T) {
+	d := newDispatchEnv(t)
+	if rec := d.owner.do(http.MethodPost, base+"/start", map[string]string{"browser": "personal"}); rec.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", rec.Code, rec.Body)
+	}
+	other := d.node + 1000
+	for name, where := range map[string]map[string]any{
+		"the server":         {"kind": "server"},
+		"another computer":   {"kind": "computer", "node_id": other},
+		"a computer unnamed": {"kind": "computer"},
+	} {
+		rec := d.owner.do(http.MethodPost, base+"/stop", map[string]any{"browser": "personal", "where": where})
+		if rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_location_changed" {
+			t.Errorf("%s: %d %s, want 409 browser_location_changed", name, rec.Code, rec.Body)
+		}
+		if !d.comp.isRunning(d.owner.id) {
+			t.Fatalf("%s: the computer's browser was stopped", name)
+		}
+	}
+	d.serverQuiet(t)
+	rec := d.owner.do(http.MethodPost, base+"/stop", map[string]any{"browser": "personal", "where": map[string]any{"kind": "computer", "node_id": d.node}})
+	if rec.Code != http.StatusNoContent || d.comp.isRunning(d.owner.id) {
+		t.Fatalf("stop of the chosen computer: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestAStartBoundToAnotherPlaceThanTheChosenOneStartsNothing(t *testing.T) {
+	d := newDispatchEnv(t)
+	rec := d.owner.do(http.MethodPost, base+"/start", map[string]any{"browser": "personal", "where": map[string]any{"kind": "server"}})
+	if rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_location_changed" {
+		t.Fatalf("%d %s, want 409 browser_location_changed", rec.Code, rec.Body)
+	}
+	if d.comp.starts.Load() != 0 {
+		t.Fatal("the computer's browser was started")
+	}
+	d.serverQuiet(t)
+}
+
+func TestAStopBoundToTheServerIsRefusedOnceAComputerIsChosen(t *testing.T) {
+	l := newLocEnv(t)
+	l.b.set(l.owner.id, browser.Personal, true)
+	n := l.node(l.owner.id, l.ws)
+	stub := &stubNodes{Service: l.nodes, remote: &computerFake{fakeBrowsers: newFake()}}
+	stub.online.Store(true)
+	l.svc.WithNodes(stub)
+	where := map[string]any{"kind": "server"}
+	if rec := l.owner.do(http.MethodPost, base+"/stop", map[string]any{"browser": "personal", "where": map[string]any{"kind": "computer", "node_id": n}}); rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_location_changed" {
+		t.Fatalf("a computer expected on a server: %d %s", rec.Code, rec.Body)
+	}
+	if !l.anyRunning() {
+		t.Fatal("the server's browser was stopped by a request bound to a computer")
+	}
+	l.choose(n)
+	if rec := l.owner.do(http.MethodPost, base+"/stop", map[string]any{"browser": "personal", "where": where}); rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_location_changed" {
+		t.Fatalf("the server expected once a computer is chosen: %d %s", rec.Code, rec.Body)
+	}
+	if !l.anyRunning() {
+		t.Fatal("the server's browser was stopped")
+	}
+}
+
+func TestAStopWithAnUnknownPlaceKindIsABadRequest(t *testing.T) {
+	d := newDispatchEnv(t)
+	rec := d.owner.do(http.MethodPost, base+"/stop", map[string]any{"browser": "personal", "where": map[string]any{"kind": "moon"}})
+	if rec.Code != http.StatusBadRequest || codeOf(t, rec) != "bad_request" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}

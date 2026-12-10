@@ -106,7 +106,7 @@ function useSubmit(send: () => Promise<Me | null>, onDone: (me: Me) => void) {
       settle()
     }
   }
-  return { busy, failure, submit, edited }
+  return { busy, failure, submit, edited, setFailure }
 }
 
 type LoginMethods = { password: boolean; sso: { id: string; name: string }[]; resetByEmail: boolean }
@@ -291,7 +291,18 @@ export function SetupScreen({ onDone }: { onDone: (me: Me) => void }) {
       <AuthForm key="setup" failure={failure} onEdit={edited} onSubmit={submit}>
         <Field
           label={t('auth.setup.token')}
-          hint={t.rich('auth.setup.tokenHint', { code: (text) => <code className="ui-auth-mono">{text}</code> })}
+          hint={t.rich('auth.setup.tokenHint', {
+            code: (text) => (
+              <code key="code" className="ui-auth-mono">
+                {text}
+              </code>
+            ),
+            link: (text) => (
+              <a key="link" href="https://github.com/taskto-ai/taskto/blob/main/docs/install.md#2-set-up-the-owner">
+                {text}
+              </a>
+            ),
+          })}
           error={errors.field('setup_token')}
         >
           <Input
@@ -328,7 +339,11 @@ export function SetupScreen({ onDone }: { onDone: (me: Me) => void }) {
             autoComplete="new-password"
           />
         </Field>
-        <Field label={t('auth.setup.workspaceName')} error={errors.field('workspace_name')}>
+        <Field
+          label={t('auth.setup.workspaceName')}
+          hint={t('auth.setup.workspaceHint')}
+          error={errors.field('workspace_name')}
+        >
           <Input
             name="workspace_name"
             value={form.workspace_name}
@@ -616,7 +631,11 @@ export function ResetPasswordScreen({ token, onDone }: { token: string; onDone: 
         onEdit={edited}
         onSubmit={(e) => (mismatch ? e.preventDefault() : submit(e))}
       >
-        <Field label={t('auth.reset.password')} hint={t('auth.reset.hint')} error={errors.field('password')}>
+        <Field
+          label={t('auth.reset.password')}
+          hint={t('auth.passwordHint', { min: MIN_PASSWORD })}
+          error={errors.field('password')}
+        >
           <PasswordInput
             name="password"
             value={password}
@@ -648,15 +667,19 @@ export function InviteScreen({
   token,
   me,
   onDone,
+  onContinue,
   onLogout,
 }: {
   token: string
   me: Me | null
   onDone: (me: Me, before: Me | null) => void
-  onLogout: () => void
+  onContinue: (me: Me) => void
+  onLogout: (me: Me) => void
 }) {
   const t = useT()
   const loaded = useLoginMethods()
+  const [signedIn, setSignedIn] = useState<Me | null>(null)
+  const current = me ?? signedIn
   const [mode, setMode] = useState<'new' | 'login'>('new')
   const before = useRef(me)
   const [form, setForm] = useState({ name: '', password: '', email: '' })
@@ -664,21 +687,26 @@ export function InviteScreen({
     setForm((f) => ({ ...f, [key]: e.target.value }))
   const accept = (body: object) => api<Me>('/api/invites/accept', { method: 'POST', body: { token, ...body } })
   const [challenge, setChallenge] = useState<string | null>(null)
-  const { busy, failure, submit, edited } = useSubmit(
+  const { busy, failure, submit, edited, setFailure } = useSubmit(
     async () => {
-      if (me) return accept({})
+      if (current) return accept({})
       if (mode === 'login') {
         const reply = await api<Me | Challenged>('/api/login', {
           method: 'POST',
           body: { email: form.email, password: form.password },
         })
+        setForm((f) => ({ ...f, password: '' }))
         if (needsCode(reply)) {
-          setForm((f) => ({ ...f, password: '' }))
           setChallenge(reply.challenge)
           return null
         }
         before.current = reply
-        return accept({})
+        try {
+          return await accept({})
+        } catch (err) {
+          setSignedIn(reply)
+          throw err
+        }
       }
       try {
         return await accept({ name: form.name, password: form.password })
@@ -699,9 +727,16 @@ export function InviteScreen({
         challenge={challenge}
         onDone={(joined) => onDone(joined, before.current)}
         onBack={() => setChallenge(null)}
-        finish={(loggedIn) => {
+        finish={async (loggedIn) => {
           before.current = loggedIn
-          return accept({})
+          try {
+            return await accept({})
+          } catch (err) {
+            setSignedIn(loggedIn)
+            setFailure(failureOf(err))
+            setChallenge(null)
+            throw err
+          }
         }}
       />
     )
@@ -713,22 +748,34 @@ export function InviteScreen({
       </AuthLayout>
     )
   }
-  if (me) {
+  if (current) {
     const errors = placed(failure, [])
+    const inviteEnded = failure?.code === 'invite_invalid' || failure?.code === 'already_member'
     return (
       <AuthLayout
         title={t('auth.invite.title')}
-        help={<p>{t.rich('auth.invite.loggedInAs', { email: <strong>{me.user.email}</strong> })}</p>}
+        help={<p>{t.rich('auth.invite.loggedInAs', { email: <strong>{current.user.email}</strong> })}</p>}
         links={
-          <Button variant="ghost" size="sm" onClick={onLogout}>
+          <Button variant="ghost" size="sm" onClick={() => onLogout(current)}>
             {t('auth.invite.logOut')}
           </Button>
         }
       >
-        <AuthForm key="invite-join" failure={failure} onEdit={edited} onSubmit={submit}>
+        <AuthForm
+          key="invite-join"
+          failure={failure}
+          onSubmit={(event) => {
+            if (inviteEnded) {
+              event.preventDefault()
+              onContinue(current)
+            } else {
+              void submit(event)
+            }
+          }}
+        >
           {errors.form}
           <Button type="submit" variant="primary" loading={busy}>
-            {t('auth.invite.join')}
+            {t(inviteEnded ? 'auth.invite.continue' : 'auth.invite.join')}
           </Button>
         </AuthForm>
       </AuthLayout>
@@ -748,7 +795,24 @@ export function InviteScreen({
   if (mode === 'login') {
     const errors = placed(failure, ['email', 'password'])
     return (
-      <AuthLayout title={t('auth.invite.loginTitle')} help={<p>{t('auth.invite.loginIntro')}</p>}>
+      <AuthLayout
+        title={t('auth.invite.loginTitle')}
+        help={<p>{t('auth.invite.loginIntro')}</p>}
+        links={
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              setMode('new')
+              setFailure(null)
+              setForm((f) => ({ ...f, password: '' }))
+            }}
+          >
+            {t('auth.invite.toNew')}
+          </Button>
+        }
+      >
         {sso}
         {or}
         <AuthForm key="invite-login" failure={failure} onEdit={edited} onSubmit={submit}>
@@ -776,7 +840,24 @@ export function InviteScreen({
   }
   const errors = placed(failure, ['name', 'password'])
   return (
-    <AuthLayout title={t('auth.invite.title')} help={<p>{t('auth.invite.newIntro')}</p>}>
+    <AuthLayout
+      title={t('auth.invite.title')}
+      help={<p>{t('auth.invite.newIntro')}</p>}
+      links={
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={busy}
+          onClick={() => {
+            setMode('login')
+            setFailure(null)
+            setForm((f) => ({ ...f, password: '' }))
+          }}
+        >
+          {t('auth.invite.toLogin')}
+        </Button>
+      }
+    >
       {sso}
       {or}
       <AuthForm key="invite-new" failure={failure} onEdit={edited} onSubmit={submit}>

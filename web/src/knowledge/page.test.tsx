@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { type Place, PlaceContext } from '../router'
+import { clickWhenEnabled } from '../test/enabled'
 import { fakeFetch } from '../test/fakes'
 import { buildTree, type Folder } from './DocList'
 import { KnowledgePage } from './KnowledgePage'
@@ -83,6 +84,18 @@ test('the tree: folders from the paths, first and in order; a closed one says ho
   ).toBe('true')
   fireEvent.click(notes)
   expect(within(list).queryByRole('button', { name: /^plan\.md/ })).toBeNull()
+})
+
+test('the nested folder menu offers rename, move and delete together', async () => {
+  kb('write')
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByRole('list', { name: 'Documents' })
+  fireEvent.click(folder('notes'))
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for 2026' }))
+  const menu = within(screen.getByRole('menu'))
+  expect(menu.getByRole('menuitem', { name: 'Rename folder' })).toBeTruthy()
+  expect(menu.getByRole('menuitem', { name: 'Move folder' })).toBeTruthy()
+  expect(menu.getByRole('menuitem', { name: 'Delete folder…' })).toBeTruthy()
 })
 
 test('a document opened by a link shows where it is in the tree', async () => {
@@ -209,7 +222,7 @@ test('a list that fails says what failed, apart from the spaces, and tries again
 test('an empty space says so and offers to write or upload', async () => {
   kb('write', { [`GET ${S}/docs`]: { body: { docs: [] } } })
   render(<KnowledgePage workspace={1} />)
-  await screen.findByText('No documents in this space yet.')
+  await screen.findByText('Nothing in Team yet.')
   expect(screen.getAllByRole('button', { name: 'New' })).toHaveLength(2)
   fireEvent.click(screen.getAllByRole('button', { name: 'Upload' }).at(-1) as HTMLElement)
   expect(screen.getByRole('dialog', { name: 'Upload a file' })).toBeTruthy()
@@ -444,7 +457,7 @@ test('a delete from a search result is said beside the results, with the keyboar
   await within(article).findByRole('button', { name: 'Edit' })
   fireEvent.click(within(article).getByRole('button', { name: 'More actions' }))
   fireEvent.click(within(article).getByRole('menuitem', { name: 'Delete' }))
-  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+  await clickWhenEnabled(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
   const said = await screen.findByText(/Deleted ideas\.md/)
   expect(window.location.pathname).toBe('/w/1/knowledge/3')
   const pane = await screen.findByRole('region', { name: 'Search results' })
@@ -606,7 +619,7 @@ test('a restore from the notice is the same one whichever pane comes in front wh
   await within(article).findByRole('button', { name: 'More actions' })
   fireEvent.click(within(article).getByRole('button', { name: 'More actions' }))
   fireEvent.click(within(article).getByRole('menuitem', { name: 'Delete' }))
-  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+  await clickWhenEnabled(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
   const restore = await screen.findByRole('button', { name: /Restore/ })
   fireEvent.click(restore)
   await waitFor(() => expect(restore.getAttribute('aria-busy')).toBe('true'))
@@ -733,7 +746,7 @@ test('the knowledge base reports its title to its place, and withdraws it with t
     </PlaceContext.Provider>,
   )
   await screen.findByRole('button', { name: /^ideas\.md/ })
-  expect(titles.at(-1)).toBe('Knowledge base')
+  expect(titles.at(-1)).toBe('Team')
   view.unmount()
   expect(titles.at(-1)).toBeNull()
 })
@@ -859,11 +872,25 @@ test('Publish to a link is offered to a writer of a Markdown document, and opens
   const article = await screen.findByRole('article', { name: 'ideas.md' })
   await within(article).findByRole('button', { name: 'Edit' })
   fireEvent.click(within(article).getByRole('button', { name: 'Share' }))
-  fireEvent.click(
-    within(screen.getByRole('dialog', { name: 'Share' })).getByRole('button', { name: 'Publish or manage snapshot…' }),
-  )
+  const share = screen.getByRole('dialog', { name: 'Share' })
+  expect(within(share).queryByRole('button', { name: 'Copy to shared space' })).toBeNull()
+  fireEvent.click(within(share).getByRole('button', { name: 'Publish or manage link…' }))
   const dialog = await screen.findByRole('dialog', { name: 'Publish to a link' })
-  expect(((await within(dialog).findByLabelText('Title of the page')) as HTMLInputElement).value).toBe('ideas.md')
+  expect(((await within(dialog).findByLabelText('Title of the page')) as HTMLInputElement).value).toBe('ideas')
+})
+
+test('sharing a private whiteboard offers the document link without a copy action', async () => {
+  const path = 'canvas.whiteboard.json'
+  kb('write', {
+    'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space('write'), kind: 'private' }] } },
+    [`GET ${S}/docs/${path}`]: { body: { ...doc(path), content: '{"version":1,"shapes":[]}' } },
+  })
+  render(<KnowledgePage workspace={1} open={`3:${path}`} />)
+  const article = await screen.findByRole('article', { name: path })
+  fireEvent.click(await within(article).findByRole('button', { name: 'Share' }))
+  const share = screen.getByRole('dialog', { name: 'Share' })
+  expect(within(share).getByRole('button', { name: 'Copy document link' })).toBeTruthy()
+  expect(within(share).queryByRole('button', { name: 'Copy to shared space' })).toBeNull()
 })
 
 test('a reader has no Publish, and neither does a file that is not Markdown', async () => {

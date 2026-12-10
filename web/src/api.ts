@@ -1,3 +1,4 @@
+import type * as Gen from './api.gen'
 import type { Rule } from './apps/rules'
 import { browserTimeZone } from './browserZone'
 import { has, hasLocal, type Key, type Params, t } from './i18n'
@@ -228,6 +229,8 @@ export function codeText(code: string | undefined, params: Params | undefined, s
 
 export type Workspace = { id: number; name: string; role: 'admin' | 'member'; locale?: string }
 export type Me = {
+  has_password: boolean
+  password_login: boolean
   user: { id: number; email: string; name: string; locale?: string; time_zone?: string }
   workspaces: Workspace[]
   can_create_workspace: boolean
@@ -295,7 +298,16 @@ export type LinkSkip = { conversation: number; reason: string }
 
 export type SendReply = { submission_id: number; model?: ModelRef; skipped?: LinkSkip[]; not_notified?: number[] }
 
-export type CliQuestion = { id: string; turn: string; cli: string; tool: string; input?: string; asked_at: string }
+export type CliActionKind = 'command' | 'edit' | 'read' | 'web' | 'other'
+export type CliQuestion = {
+  id: string
+  turn: string
+  cli: string
+  tool: string
+  kind?: CliActionKind
+  input?: string
+  asked_at: string
+}
 
 export type Space = {
   id: number
@@ -409,6 +421,7 @@ export type AppRelease = DefinitionNeeds & {
   published_by: Author
   live: boolean
   live_since?: string
+  note?: string
   definition?: AppDefinition
 }
 
@@ -1302,45 +1315,16 @@ export function cliOfProvider(provider: string | undefined): CliName | null {
   return isCliName(name) ? name : null
 }
 
-export type Credit = { name: string; by: string; url: string; licence: string; licence_url: string; note?: string }
+export type Credit = Gen.DictationCredit
 
-export type DictationAddon = {
-  id: string
-  name: string
-  vendor: string
-  kind: string
-  licence_name: string
-  licence_url: string
-  notice: string
-  attribution: Credit
-  installed: boolean
-}
+export type DictationAddon = Gen.DictationAddonReply
 
 export type LocalModelState = 'unavailable' | 'not_downloaded' | 'downloading' | 'ready' | 'failed'
 
-export type DictationStatus = {
-  engine: string
-  reason?: string
-  reason_code?: string
-  reason_params?: Params
-  settings: {
-    engine: string
-    language: string
-    api: { base_url: string; model: string; api_key: 'set' | 'not set' }
-    accepted_notice: string
-    updated_at?: string
-  }
-  local: {
-    model: string
-    state: LocalModelState
-    progress?: number
-    error?: string
-    error_code?: string
-    error_params?: Params
-  } | null
-  addons: DictationAddon[]
-  credits: Credit[]
-  max_seconds: number
+export type DictationStatus = Omit<Gen.DictationStatus, 'local'> & {
+  local:
+    | (Omit<Gen.DictationLocalReply, 'state' | 'error_params'> & { state: LocalModelState; error_params?: Params })
+    | null
 }
 
 export const dictationPath = (workspace: number) => `${ws(workspace)}/dictation`
@@ -1558,6 +1542,7 @@ export type Publication = {
   created_at: string
   updated_at: string
   views: number
+  ended: boolean
 }
 export type PublishRequest = { kind: string; subject: string; title: string; access: string; password?: string | null }
 export type PublicationUpdate = { access: string; password?: string | null }

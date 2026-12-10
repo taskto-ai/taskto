@@ -94,14 +94,16 @@ test('browses folders, pages and searches, and sends a reference with the same r
   await screen.findByRole('option', { name: 'Work' })
   expect(screen.queryByRole('option', { name: 'My files' })).toBeNull()
   fireEvent.change(screen.getByLabelText('Conversation'), { target: { value: '9' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Send to chat' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Send to a conversation' }))
   await screen.findByRole('alert')
-  fireEvent.click(screen.getByRole('button', { name: 'Send to chat' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Send to a conversation' }))
   await waitFor(() => expect(attempts).toBe(2))
   expect((screen.getByLabelText('Conversation') as HTMLSelectElement).disabled).toBe(true)
   expect((screen.getByRole('button', { name: 'Close preview' }) as HTMLButtonElement).disabled).toBe(true)
   await act(async () => sent({ status: 202, body: {} }))
-  await screen.findByText('Sent to chat.')
+  expect((await screen.findByRole('link', { name: 'Open the conversation' })).getAttribute('href')).toBe(
+    '/w/1/conversations/9',
+  )
   const sends = calls.filter((c) => c.path.endsWith('/send'))
   expect(sends).toHaveLength(2)
   expect(sends[0].body).toEqual(sends[1].body)
@@ -168,7 +170,7 @@ test('browses OneDrive and searches within a SharePoint library', async () => {
   expect(calls.some((c) => c.path.endsWith('/search?q=plan&scope=drive%3AYWJj'))).toBe(true)
 })
 
-test('Library groups destinations and restores a provider folder from its address', async () => {
+test('My Files keeps connected sources and restores a provider folder from its address', async () => {
   fakeFetch({
     [`GET ${base}/spaces`]: { body: { spaces: [{ id: 2, kind: 'shared', name: 'Team', access: 'read' }] } },
     [`GET ${base}/spaces/2/integrations`]: {
@@ -179,10 +181,8 @@ test('Library groups destinations and restores a provider folder from its addres
   })
   window.history.replaceState(null, '', '/w/1/files')
   const view = render(<RoutedFiles />)
-  expect(await screen.findByRole('heading', { name: 'Personal' })).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Team spaces' })).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Connected sources' })).toBeTruthy()
-  expect((await screen.findByRole('link', { name: 'Team' })).getAttribute('href')).toBe('/w/1/knowledge/2')
+  expect(await screen.findByRole('heading', { name: 'My files' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Team' })).toBeNull()
   fireEvent.click(await screen.findByRole('link', { name: 'Drive' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Projects' }))
   await screen.findByRole('button', { name: 'Plan' })

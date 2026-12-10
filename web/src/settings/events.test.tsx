@@ -19,6 +19,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
@@ -112,14 +114,14 @@ const sent = (calls: Call[], method: string, path: string) =>
 test('the events tab is the admin’s: a member sees no tab and nothing is asked for', async () => {
   const calls = fakeFetch({ ...around, ...events(event()), ...links() })
   open(member)
-  expect(screen.queryByRole('link', { name: 'Integration events' })).toBeNull()
-  expect(screen.queryByRole('heading', { name: 'Integration events' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Service activity' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Service activity' })).toBeNull()
   expect(calls.filter((c) => c.path.includes('/events') || c.path.includes('payment-links'))).toEqual([])
   cleanup()
   fakeFetch({ ...around, ...events(event()), ...links() })
   open()
-  expect(screen.getByRole('link', { name: 'Integration events' })).toBeTruthy()
-  expect(await screen.findByRole('heading', { name: 'Integration events' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Service activity' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Service activity' })).toBeTruthy()
 })
 
 test('each state is shown with its reason, the amount as money and the time of the event', async () => {
@@ -525,7 +527,7 @@ test('with several integrations the admin picks one, and its events are the ones
   fakeFetch({ ...around, 'GET /api/workspaces/1/integrations': { body: { integrations: [] } } })
   open()
   expect(await screen.findByText('There is no integration to show events for.')).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Open integrations' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Open outside services' })).toBeTruthy()
 })
 
 test('each payment lists its attempts with the reference, the field to search, any object seen, the account, the mode and the time', async () => {
