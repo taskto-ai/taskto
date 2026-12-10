@@ -357,7 +357,8 @@ function Value({ setting: s }: { setting: ServerSetting }) {
   if (kind === 'choice' && CHOICES[s.name]?.includes(s.value))
     return <>{t(`settings.server.choice.${s.value}` as Key)}</>
   if (kind === 'switch' && (s.value === 'true' || s.value === 'false')) {
-    return <>{t(s.value === 'true' ? 'settings.server.value.on' : 'settings.server.value.off')}</>
+    const on = s.name === PASSWORD_SWITCH ? s.value === 'false' : s.value === 'true'
+    return <>{t(on ? 'settings.server.value.on' : 'settings.server.value.off')}</>
   }
   return <code className="server-setting-text">{s.value}</code>
 }
