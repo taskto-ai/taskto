@@ -48,6 +48,8 @@ const continuable = {
   ],
 }
 
+const HINT = "Another model answers the same message again. The conversation's history is kept."
+
 const asked = { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'Plan the week' }] }
 const failed = {
   id: 2,
@@ -100,7 +102,7 @@ const note = () => document.querySelector('.ui-chat-continue-note')?.textContent
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)
 const continues = (calls: Call[]) => calls.filter((c) => c.method === 'POST').map((c) => c.body)
 const choose = (label: string) => {
-  const select = screen.getByLabelText('Continue on…') as HTMLSelectElement
+  const select = screen.getByLabelText('Answer with another model…') as HTMLSelectElement
   const option = Array.from(select.options).find((o) => o.textContent === label)
   if (!option) throw new Error(`no option ${label}`)
   fireEvent.change(select, { target: { value: option.value } })
@@ -113,10 +115,10 @@ const accepted = (call: Call) => ({
 test('a failed last reply offers to try again and to continue on another model', async () => {
   await show([asked, failed])
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
-  const select = screen.getByLabelText('Continue on…') as HTMLSelectElement
+  const select = screen.getByLabelText('Answer with another model…') as HTMLSelectElement
   await waitFor(() =>
     expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
-      'Continue on…',
+      'Answer with another model…',
       'Scripted: T',
       'Claude Code: Default',
     ]),
@@ -130,8 +132,8 @@ test.each([
   ['the conversation is archived', [asked, failed], { archived: true }],
 ])('nothing is offered when %s', async (_name, entries, options) => {
   await show(entries, {}, options)
-  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
-  expect(screen.queryByLabelText('Continue on…')).toBeNull()
+  expect(screen.queryByText(HINT)).toBeNull()
+  expect(screen.queryByLabelText('Answer with another model…')).toBeNull()
 })
 
 test('a person it is shared with to read is offered no way to continue a failed reply', async () => {
@@ -149,7 +151,7 @@ test('a person it is shared with to read is offered no way to continue a failed 
   act(() => sources[0].send({ type: 'value', value: { entries: [asked, failed], docs: {} } }))
   await screen.findByText(/rate limit reached/)
   expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
-  expect(screen.queryByLabelText('Continue on…')).toBeNull()
+  expect(screen.queryByLabelText('Answer with another model…')).toBeNull()
   expect(queryModelChip()).toBeNull()
   expect(calls.filter((c) => c.path.endsWith('/continue-models'))).toEqual([])
   expect(writes(calls)).toEqual([])
@@ -236,7 +238,7 @@ test('after the server accepts a continue the buttons stay disabled until the st
   await waitFor(() => expect(writes(calls)).toEqual([`POST ${BASE}/continue`]))
   await act(async () => {})
   expect(button.disabled).toBe(true)
-  expect((screen.getByLabelText('Continue on…') as HTMLSelectElement).disabled).toBe(true)
+  expect((screen.getByLabelText('Answer with another model…') as HTMLSelectElement).disabled).toBe(true)
   fireEvent.click(button)
   expect(writes(calls)).toEqual([`POST ${BASE}/continue`])
 })
@@ -362,7 +364,7 @@ test('a list of models that failed to load says so and can be loaded again', asy
   })
   const listings = () => calls.filter((c) => c.path === `${BASE}/continue-models`).length
   await waitFor(() => expect(note()).toContain("The other models couldn't be loaded"))
-  const select = screen.getByLabelText('Continue on…') as HTMLSelectElement
+  const select = screen.getByLabelText('Answer with another model…') as HTMLSelectElement
   expect(select.options).toHaveLength(1)
   down = false
   fireEvent.click(screen.getByRole('button', { name: 'Load the models again' }))
@@ -513,7 +515,7 @@ test.each([
     await send(text)
     await waitFor(() => expect(writes(calls)).toEqual([`POST ${BASE}/messages`]))
     act(() => stream?.send({ type: 'value', value: { entries: [asked, failed], docs: {} } }))
-    await screen.findByLabelText('Continue on…')
+    await screen.findByLabelText('Answer with another model…')
     choose('Claude Code: Default')
     await waitFor(() => expect(writes(calls)).toEqual([`POST ${BASE}/messages`, `POST ${BASE}/continue`]))
     await act(async () => releaseSend())

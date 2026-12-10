@@ -392,6 +392,39 @@ export const SCREENS = [
     ],
   },
   {
+    name: 'conversation-new',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 999999)),
+    ready: (s) => [heading(s, 'Plan the launch week'), text(s, 'Add a card to a board')],
+  },
+  {
+    name: 'conversation-failed',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 999999)),
+    ready: (s) => [text(s, 'The model said: rate limit reached'), s.page.getByLabel('Answer with another model…')],
+  },
+  {
+    name: 'conversation-archived',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 999999)),
+    ready: (s) => [s.page.getByRole('button', { name: 'Unarchive', exact: true })],
+  },
+  {
+    name: 'conversation-gone',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 999999)),
+    ready: (s) => [
+      text(s, "You can't open this conversation any more"),
+      s.page.getByRole('link', { name: 'Back to conversations' }),
+    ],
+  },
+  {
+    name: 'conversation-reconnecting',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 999999)),
+    ready: (s) => [text(s, 'Nothing is lost')],
+  },
+  {
     name: 'library-sidebar',
     phase: 'seeded',
     show: async (s) => {
@@ -1597,7 +1630,8 @@ async function seed({ api, base, workspace, agent }) {
   }
 }
 
-export const usesConversationFixture = (name) => name === 'conversation' || name === 'conversations'
+export const usesConversationFixture = (name) =>
+  name === 'conversation' || name === 'conversations' || name.startsWith('conversation-')
 
 const dayAgo = (now, days) => new Date(now.getTime() - days * 86_400_000).toISOString()
 
@@ -1739,6 +1773,7 @@ async function main() {
       const page = await context.newPage()
       watch(page, c.screen.phase, c.id)
       if (usesConversationFixture(c.screen.name)) {
+        const state = c.screen.name.startsWith('conversation-') ? c.screen.name.slice('conversation-'.length) : null
         const conversation = {
           id: 999999,
           workspace_id: workspace,
@@ -1747,12 +1782,31 @@ async function main() {
           owner: { id: 1, name: owner.name },
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
-          archived_at: null,
+          archived_at: state === 'archived' ? new Date().toISOString() : null,
         }
         await page.route(`**/api/workspaces/${workspace}/conversations/999999`, (route) =>
-          route.fulfill({ json: conversation }),
+          state === 'gone'
+            ? route.fulfill({ status: 404, json: { error: 'not found', code: 'conversation_not_found' } })
+            : route.fulfill({ json: conversation }),
         )
-        const entries = [
+        const sample = {
+          provider: 'sample',
+          name: 'Sample',
+          scope: 'instance',
+          models: [
+            { id: 'sample', name: 'Sample' },
+            { id: 'other', name: 'Other model' },
+          ],
+        }
+        if (state !== null) {
+          await page.route(`**/api/workspaces/${workspace}/models`, (route) =>
+            route.fulfill({ json: { providers: [sample] } }),
+          )
+          await page.route(`**/api/workspaces/${workspace}/conversations/999999/continue-models`, (route) =>
+            route.fulfill({ json: { providers: [sample] } }),
+          )
+        }
+        const talk = [
           { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'Summarise the launch plan.' }] },
           {
             id: 2,
@@ -1783,6 +1837,21 @@ async function main() {
             model: [{ role: 'assistant', content: [{ type: 'text', text: 'The launch plan is ready for review.' }] }],
           },
         ]
+        const entries =
+          state === 'new'
+            ? []
+            : state === 'failed'
+              ? [
+                  talk[0],
+                  {
+                    id: 2,
+                    kind: 'pi.assistant',
+                    model: [
+                      { role: 'assistant', content: [], stopReason: 'error', errorMessage: 'rate limit reached' },
+                    ],
+                  },
+                ]
+              : talk
         await page.route(`**/api/workspaces/${workspace}/conversations/999999/entries`, (route) =>
           route.fulfill({ json: { entries: [] } }),
         )
@@ -1795,22 +1864,31 @@ async function main() {
         await page.route(`**/api/workspaces/${workspace}/conversations`, (route) =>
           route.fulfill({ json: { conversations: [conversation] } }),
         )
-        await page.addInitScript((fixture) => {
-          const OriginalEventSource = window.EventSource
-          window.EventSource = new Proxy(OriginalEventSource, {
-            construct(target, args) {
-              if (!String(args[0]).includes('/conversations/999999/events')) return Reflect.construct(target, args)
-              const stream = { onopen: null, onmessage: null, close() {} }
-              setTimeout(() => {
-                stream.onopen?.(new Event('open'))
-                stream.onmessage?.(
-                  new MessageEvent('message', { data: JSON.stringify({ type: 'value', value: { entries: fixture } }) }),
-                )
-              }, 0)
-              return stream
-            },
-          })
-        }, entries)
+        await page.addInitScript(
+          ({ fixture, lost }) => {
+            const OriginalEventSource = window.EventSource
+            window.EventSource = new Proxy(OriginalEventSource, {
+              construct(target, args) {
+                if (!String(args[0]).includes('/conversations/999999/events')) return Reflect.construct(target, args)
+                const stream = { onopen: null, onmessage: null, close() {} }
+                setTimeout(() => {
+                  if (lost) {
+                    stream.onerror?.(new Event('error'))
+                    return
+                  }
+                  stream.onopen?.(new Event('open'))
+                  stream.onmessage?.(
+                    new MessageEvent('message', {
+                      data: JSON.stringify({ type: 'value', value: { entries: fixture } }),
+                    }),
+                  )
+                }, 0)
+                return stream
+              },
+            })
+          },
+          { fixture: entries, lost: state === 'reconnecting' },
+        )
       }
       if (c.screen.name.startsWith('server-status-')) {
         const state = c.screen.name.slice('server-status-'.length)
