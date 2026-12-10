@@ -14,7 +14,7 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
-import { Alert, CopyButton, CopyField, day, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, CopyButton, CopyField, day, Loading, SettingsTab, useAction } from './parts'
 
 type Made = TokenCreated
 
@@ -25,7 +25,7 @@ const EXPIRY: { days: number | null; label: Key }[] = [
   { days: null, label: 'settings.tokens.expiry.never' },
 ]
 
-export function TokensTab({ workspace }: { workspace: number }) {
+export function TokensTab({ workspace, workspaceName }: { workspace: number; workspaceName: string }) {
   const base = `${ws(workspace)}/tokens`
   const tokens = useLoad(() => api<{ tokens: Token[] }>(base).then((r) => r.tokens), [base])
   const [made, setMade] = useState<Made | null>(null)
@@ -56,7 +56,11 @@ export function TokensTab({ workspace }: { workspace: number }) {
   const empty = tokens.data?.length === 0
 
   return (
-    <SettingsTab title={t('settings.tokens.title')} help={t('settings.help.tokens')} actions={!empty && createButton}>
+    <SettingsTab
+      title={t('settings.tokens.title')}
+      help={t('settings.help.tokens', { workspace: workspaceName })}
+      actions={!empty && createButton}
+    >
       <p className="settings-muted">{t('settings.tokens.intro')}</p>
       {made && <NewToken key={made.id} made={made} onDone={() => setMade(null)} />}
       <Alert error={tokens.error ?? action.error} />
@@ -76,9 +80,13 @@ export function TokensTab({ workspace }: { workspace: number }) {
                   key={token.id}
                   title={token.name}
                   detail={[
-                    t('settings.tokens.created', { date: day(token.created_at) }),
+                    t('settings.tokens.created', {
+                      date: day(token.created_at),
+                    }),
                     token.last_used_at
-                      ? t('settings.tokens.lastUsed', { date: day(token.last_used_at) })
+                      ? t('settings.tokens.lastUsed', {
+                          date: day(token.last_used_at),
+                        })
                       : t('settings.tokens.neverUsed'),
                     expiry(t, token.expires_at),
                   ].join(' · ')}
@@ -87,7 +95,10 @@ export function TokensTab({ workspace }: { workspace: number }) {
                     <Button
                       variant="ghost"
                       size="sm"
-                      aria-label={t('common.labelFor', { label: t('settings.tokens.revoke'), name: token.name })}
+                      aria-label={t('common.labelFor', {
+                        label: t('settings.tokens.revoke'),
+                        name: token.name,
+                      })}
                       disabled={action.busy}
                       onClick={() => revoke(token)}
                     >
@@ -101,9 +112,10 @@ export function TokensTab({ workspace }: { workspace: number }) {
         </Panel>
       )}
 
-      <Section title={t('settings.tokens.connect')}>
-        <Setup key={made?.id ?? 0} token={made?.token} />
-      </Section>
+      <details open={made ? true : undefined} className="settings-token-setup">
+        <summary>{t('settings.tokens.connect')}</summary>
+        <Setup token={made?.token} />
+      </details>
       {creating && !held && (
         <CreateToken
           open
@@ -153,7 +165,10 @@ function CreateToken({
     const expires_at = days ? new Date(Date.now() + Number(days) * 86_400_000).toISOString() : undefined
     let made: Made | undefined
     const ok = await action.run(async () => {
-      made = await api<Made>(base, { method: 'POST', body: { name, expires_at } })
+      made = await api<Made>(base, {
+        method: 'POST',
+        body: { name, expires_at },
+      })
     })
     if (ok && made) {
       setName('')
@@ -187,7 +202,7 @@ function CreateToken({
             data-autofocus
           />
         </Field>
-        <Field label={t('settings.tokens.expiresLabel')}>
+        <Field label={t('settings.tokens.expiresLabel')} hint={t('settings.tokens.expiryHint')}>
           <Select value={days} onChange={(e) => setDays(e.target.value)}>
             {EXPIRY.map((x) => (
               <option key={x.label} value={x.days ?? ''}>
@@ -212,7 +227,10 @@ function NewToken({ made, onDone }: { made: Made; onDone: () => void }) {
     >
       <div className="settings-panel-body">
         <p className="settings-text">
-          {t.rich('settings.tokens.made', { name: <strong>{made.name}</strong>, b: (text) => <strong>{text}</strong> })}
+          {t.rich('settings.tokens.made', {
+            name: <strong>{made.name}</strong>,
+            b: (text) => <strong>{text}</strong>,
+          })}
         </p>
         <CopyField value={made.token} label={t('settings.tokens.newToken')} />
         <p className="settings-muted">{t('settings.tokens.held')}</p>
@@ -244,14 +262,22 @@ function Setup({ token }: { token?: string }) {
     {
       label: t('settings.tokens.setup.other'),
       note: t('settings.tokens.setup.otherNote'),
-      text: JSON.stringify({ mcpServers: { taskto: { url, headers: { Authorization: `Bearer ${value}` } } } }, null, 2),
+      text: JSON.stringify(
+        {
+          mcpServers: {
+            taskto: { url, headers: { Authorization: `Bearer ${value}` } },
+          },
+        },
+        null,
+        2,
+      ),
     },
   ]
   return (
     <>
-      <p className="settings-muted">
-        {t.rich('settings.tokens.setup.endpoint', { url: <code>{url}</code>, code: (text) => <code>{text}</code> })}
-      </p>
+      <p className="settings-muted">{t('settings.tokens.setup.intro')}</p>
+      <p className="settings-muted">{t.rich('settings.tokens.setup.endpoint', { url: <code>{url}</code> })}</p>
+      {!token && <p className="settings-muted">{t('settings.tokens.setup.placeholder')}</p>}
       {snippets.map((s) => (
         <Panel
           key={s.label}

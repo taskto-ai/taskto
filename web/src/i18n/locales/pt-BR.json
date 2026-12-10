@@ -2282,20 +2282,23 @@
     },
     "sessions": {
       "title": "Sessões",
-      "intro": "Os navegadores e dispositivos conectados como você. Encerre os que você não reconhece ou não usa mais; trocar a senha encerra todos, menos este.",
+      "intro": "Navegadores conectados à sua conta. Este navegador aparece primeiro; os outros seguem pela data do último uso, registrada cerca de uma vez por minuto. Encerre as sessões que não reconhecer ou não usar mais. Ao alterar sua senha, todas as outras sessões serão encerradas. Localização e endereço não estão disponíveis aqui.",
       "yours": "Suas sessões",
       "device": "{browser} no {os}",
       "unknown": "Dispositivo desconhecido",
-      "current": "Este dispositivo",
+      "current": "Este navegador",
       "created": "Conectado em {date}",
       "lastSeen": "usado {when}",
       "revoke": "Encerrar",
-      "revokeQuestion": "Encerrar {name}? Será preciso entrar de novo.",
+      "revokeQuestion": "Encerrar a sessão de {name}?",
       "revokeConfirm": "Sim, encerrar",
       "revokeOthers": "Encerrar todas as outras sessões",
-      "revokeOthersQuestion": "Encerrar todas as outras sessões? Esses navegadores e dispositivos terão de entrar de novo.",
+      "revokeOthersQuestion": "Encerrar todas as outras sessões?",
       "revokeOthersConfirm": "Sim, encerrar as outras",
-      "noOthers": "Nenhuma outra sessão."
+      "noOthers": "Nenhuma outra sessão.",
+      "thisBrowser": "Este navegador",
+      "revokeBody": "{name} precisará entrar novamente. Os tokens de acesso não serão afetados.",
+      "revokeOthersBody": "Esses navegadores precisarão entrar novamente. Os tokens de acesso não serão afetados."
     },
     "storage": {
       "title": "Armazenamento",
@@ -2321,7 +2324,7 @@
     },
     "tokens": {
       "title": "Tokens de acesso",
-      "intro": "Um token permite que seus próprios agentes (Claude Code, Codex, qualquer cliente MCP) e scripts ajam como você neste espaço de trabalho, com o seu acesso e nada mais. Ele não pode entrar, mudar sua conta nem criar tokens. Crie um por agente ou máquina, para poder revogar cada um separadamente.",
+      "intro": "Um token permite que um agente ou script atue em seu nome neste espaço de trabalho, com seus acessos. Ele não permite entrar na conta, alterá-la ou criar tokens. Crie um para cada agente ou computador para poder revogá-los separadamente.",
       "none": "Nenhum token ainda.",
       "yours": "Seus tokens",
       "created": "Criado em {date}",
@@ -2354,14 +2357,17 @@
         "claudeNote": "Isto guarda o token nas configurações do seu Claude Code:",
         "codexNote": "O Codex lê o token da variável sempre que inicia:",
         "other": "Qualquer outro cliente MCP",
-        "otherNote": "HTTP transmissível (Streamable HTTP), com o token no cabeçalho Authorization. Muitos clientes aceitam este formato:",
-        "endpoint": "O endpoint MCP é {url}, autenticado com <code>Authorization: Bearer</code> e um token. Mais em docs/mcp.md do servidor.",
+        "otherNote": "Para outros clientes compatíveis, adicione esta configuração às configurações de MCP do cliente. Não é um comando de terminal:",
+        "endpoint": "Seu agente se comunica com o taskto neste endereço: {url}",
         "named": "Configuração do {name}",
-        "theNamed": "a configuração do {name}"
+        "theNamed": "a configuração do {name}",
+        "intro": "MCP é uma forma de conectar agentes a ferramentas. Configure a variável de ambiente e siga a configuração do seu agente abaixo: Claude Code e Codex usam linhas para colar em um terminal no seu computador, e os outros clientes usam uma configuração para adicionar às configurações deles.",
+        "placeholder": "Ao criar um token, seu valor substituirá o exemplo ttp_…."
       },
       "noneHelp": "Crie um para cada agente ou máquina que deve agir como você aqui.",
       "expiredBadge": "Expirado",
-      "newTitle": "Novo token de acesso"
+      "newTitle": "Novo token de acesso",
+      "expiryHint": "O prazo padrão é de 90 dias."
     },
     "about": {
       "title": "Sobre",
@@ -3382,7 +3388,7 @@
       "spaces": "Um espaço compartilhado reúne documentos, quadros e aplicativos para seus membros. Gerencie os espaços e quem participa de cada um. Meus arquivos é só seu e não aparece aqui.",
       "audit": "Quem fez o quê neste espaço de trabalho, e quando.",
       "data": "Baixe o que você guarda neste espaço de trabalho.",
-      "tokens": "Tokens para seus próprios agentes e scripts.",
+      "tokens": "Tokens para seus agentes e scripts, válidos apenas em {workspace}.",
       "profile": "Seu nome, idioma e fuso horário.",
       "password": "Sua senha e a autenticação em dois fatores.",
       "cliAccounts": "Entre nas suas contas de agentes de programação para usá-los nas conversas.",

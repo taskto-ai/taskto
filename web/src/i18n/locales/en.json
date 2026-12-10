@@ -2268,20 +2268,23 @@
     },
     "sessions": {
       "title": "Sessions",
-      "intro": "The browsers and devices signed in as you. Sign out any you don't recognise or no longer use; changing your password signs out all of them but this one.",
+      "intro": "Browsers signed in as you. This browser is listed first; the others follow by when they were last used, which is recorded about once a minute. Sign out any you do not recognise or no longer use. Your password change signs out all but this one. Location and address are not available here.",
       "yours": "Your sessions",
       "device": "{browser} on {os}",
       "unknown": "Unknown device",
-      "current": "This device",
+      "current": "This browser",
       "created": "Signed in {date}",
       "lastSeen": "last used {when}",
       "revoke": "Sign out",
-      "revokeQuestion": "Sign out {name}? It has to sign in again.",
+      "revokeQuestion": "Sign out {name}?",
       "revokeConfirm": "Yes, sign out",
       "revokeOthers": "Sign out all other sessions",
-      "revokeOthersQuestion": "Sign out every other session? Those browsers and devices have to sign in again.",
+      "revokeOthersQuestion": "Sign out all other sessions?",
       "revokeOthersConfirm": "Yes, sign out the others",
-      "noOthers": "No other sessions."
+      "noOthers": "No other sessions.",
+      "thisBrowser": "This browser",
+      "revokeBody": "{name} will have to sign in again. Access tokens are not affected.",
+      "revokeOthersBody": "Those browsers will have to sign in again. Access tokens are not affected."
     },
     "storage": {
       "title": "Storage",
@@ -2307,7 +2310,7 @@
     },
     "tokens": {
       "title": "Access tokens",
-      "intro": "A token lets your own agents (Claude Code, Codex, any MCP client) and scripts act as you in this workspace, with your access and nothing more. It can't sign in, change your account or make tokens. Make one per agent or machine, so you can revoke one alone.",
+      "intro": "A token lets an agent or script act as you in this workspace, with your access. It cannot sign in, change your account or create tokens. Create one per agent or computer so you can revoke each separately.",
       "none": "No tokens yet.",
       "yours": "Your tokens",
       "created": "Created {date}",
@@ -2340,14 +2343,17 @@
         "claudeNote": "This stores the token in your Claude Code settings:",
         "codexNote": "Codex reads the token from the variable each time it starts:",
         "other": "Any other MCP client",
-        "otherNote": "Streamable HTTP, with the token in the Authorization header. Many clients take this shape:",
-        "endpoint": "The MCP endpoint is {url}, authenticated with <code>Authorization: Bearer</code> and a token. More in the server's docs/mcp.md.",
+        "otherNote": "For other compatible clients, add this configuration to the client's MCP settings. It is not a terminal command:",
+        "endpoint": "Your agent talks to taskto at this address: {url}",
         "named": "{name} setup",
-        "theNamed": "the {name} setup"
+        "theNamed": "the {name} setup",
+        "intro": "MCP is a way for agents to connect to tools. Set the environment variable, then follow the setup for your agent below: Claude Code and Codex take lines to paste into a terminal on your computer, and other clients take a configuration to add in their settings.",
+        "placeholder": "The ttp_… placeholder is replaced by your real token when you create one."
       },
       "noneHelp": "Make one for each agent or machine that should act as you here.",
       "expiredBadge": "Expired",
-      "newTitle": "New access token"
+      "newTitle": "New access token",
+      "expiryHint": "The default is 90 days."
     },
     "about": {
       "title": "About",
@@ -3357,7 +3363,7 @@
       "spaces": "A shared space brings documents, boards and apps together for its members. Manage the spaces and who is in each. My files is yours alone and is not listed here.",
       "audit": "Who did what in this workspace, and when.",
       "data": "Download what you keep in this workspace.",
-      "tokens": "Tokens for your own agents and scripts.",
+      "tokens": "Tokens for your own agents and scripts, for {workspace} only.",
       "profile": "Your name, language and time zone.",
       "password": "Your password and two-factor sign-in.",
       "cliAccounts": "Sign in to coding agents for your conversations.",
