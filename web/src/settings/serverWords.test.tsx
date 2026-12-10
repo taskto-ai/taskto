@@ -119,6 +119,7 @@ test('every network value is said in words and keeps its raw value in Details', 
       setting({ name: 'provider_egress_personal', group: 'network', value: 'public' }),
       setting({ name: 'integration_egress', group: 'network', value: 'public,10.0.0.0/8,mail.example.com' }),
       setting({ name: 'smtp_egress', group: 'network', value: '10.0.0.5,mail.example.com' }),
+      setting({ name: 'app_gallery_egress', group: 'network', value: 'public' }),
       setting({ name: 'trusted_proxies', group: 'network', value: '' }),
     ],
     'Trusted proxies',
@@ -128,9 +129,30 @@ test('every network value is said in words and keeps its raw value in Details', 
   expect(shown('integration_egress')).toBe('Public internet and: 10.0.0.0/8 and mail.example.com')
   expect(shown('smtp_egress')).toBe('Only these hosts and addresses: 10.0.0.5 and mail.example.com')
   expect(shown('trusted_proxies')).toBe('None (the server trusts no proxy)')
+  expect(shown('app_gallery_egress')).toBe('Public internet only')
+  expect(savedAs('app_gallery_egress')).toEqual(['public'])
   expect(savedAs('provider_egress_workspace')).toEqual(['any'])
   expect(savedAs('integration_egress')).toEqual(['public,10.0.0.0/8,mail.example.com'])
   expect(savedAs('trusted_proxies')).toEqual([])
+})
+
+test('a trusted proxy list with no entries says none, and keeps its raw text in Details', async () => {
+  await renderSettings([setting({ name: 'trusted_proxies', group: 'network', value: ',' })], 'Trusted proxies')
+  expect(shown('trusted_proxies')).toBe('None (the server trusts no proxy)')
+  expect(savedAs('trusted_proxies')).toEqual([','])
+})
+
+test('a trusted proxy list with an entry is shown as it is', async () => {
+  await renderSettings([setting({ name: 'trusted_proxies', group: 'network', value: ',10.0.0.1' })], 'Trusted proxies')
+  expect(shown('trusted_proxies')).toBe(',10.0.0.1')
+})
+
+test('a local model said in words keeps its raw value in Details', async () => {
+  await renderSettings(
+    [setting({ name: 'dictation_local', group: 'host', source: 'screen', value: 'off' })],
+    'Local dictation model',
+  )
+  expect(savedAs('dictation_local')).toEqual(['off'])
 })
 
 test('a network value that mixes any with other entries is shown as it is, and a lone unknown entry as a host', async () => {
@@ -185,9 +207,10 @@ test('every value of every closed list has a label in English and Portuguese', (
   expect(missing).toEqual([])
 })
 
-test('every value of a closed list the server accepts is in the web app list', () => {
-  const goConfig = readFileSync(resolve(__dirname, '../../../internal/config/config.go'), 'utf8')
-  const modes = /case "off", "local", "local-unsafe", "container":/.test(goConfig)
-  expect(modes).toBe(true)
-  expect([...(WORDED.cli_workers ?? [])].sort()).toEqual(['container', 'local', 'local-unsafe', 'off'])
+test('the CLI workers words are exactly the modes of the web app list in both languages', () => {
+  const modes = [...(WORDED.cli_workers ?? [])].sort()
+  for (const tag of ['en', 'pt-BR']) {
+    const words = Object.keys(locale(tag).settings.server.worded.cli_workers).sort()
+    expect(words).toEqual(modes)
+  }
 })

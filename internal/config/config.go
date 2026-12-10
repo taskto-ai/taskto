@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,8 @@ import (
 )
 
 const HomeSocketName = "home.sock"
+
+var CLIWorkerModes = []string{"off", "container", "local", "local-unsafe"}
 
 type Config struct {
 	Addr                    string
@@ -408,8 +411,7 @@ var settings = []setting{
 			return c.CLIWorkers
 		},
 		set: func(c *Config, v string) error {
-			switch v {
-			case "off", "local", "local-unsafe", "container":
+			if slices.Contains(CLIWorkerModes, v) {
 				c.CLIWorkers = v
 				return nil
 			}

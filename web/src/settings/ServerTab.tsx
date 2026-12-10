@@ -23,6 +23,7 @@ import {
   isSettingName,
   PASSWORD_SWITCH,
   type SettingGroup,
+  valueKind,
 } from './serverSettings'
 import './Server.css'
 
@@ -427,7 +428,7 @@ function SettingDetails({ setting: s }: { setting: ServerSetting }) {
     ...(fileKey && fileKey !== s.name
       ? [{ key: 'file', term: t('settings.server.details.file'), copy: fileKey, value: <code>{fileKey}</code> }]
       : []),
-    ...(s.value !== '' && !s.secret && words(s) !== null
+    ...(s.value !== '' && !s.secret && (valueKind(s.name) === 'model' || words(s) !== null)
       ? [{ key: 'value', term: t('settings.server.details.value'), copy: s.value, value: <code>{s.value}</code> }]
       : []),
     { key: 'source', term: t('settings.server.details.source'), value: sourceText(t, s) },

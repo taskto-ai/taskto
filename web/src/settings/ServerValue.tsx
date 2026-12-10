@@ -23,6 +23,11 @@ export function useSizeText(): (bytes: number) => string {
   }
 }
 
+const hasNoEntries = (value: string) => value.split(',').every((e) => e.trim() === '')
+
+export const isBlank = (s: ServerSetting): boolean =>
+  s.value === '' || (s.name === 'trusted_proxies' && hasNoEntries(s.value))
+
 export function useValueWords(): (s: ServerSetting) => string | null {
   const t = useT()
   const f = useFormat()
@@ -30,7 +35,7 @@ export function useValueWords(): (s: ServerSetting) => string | null {
   return (s) => {
     if (s.secret) return t(s.value === 'set' ? 'settings.server.value.set' : 'settings.server.value.notSet')
     if (valueKind(s.name) === 'model') return null
-    if (s.value === '') return t(`settings.server.words.${blankWord(s.name)}`)
+    if (isBlank(s)) return t(`settings.server.words.${blankWord(s.name)}`)
     const kind = valueKind(s.name)
     if (kind === 'size') {
       const bytes = parseSize(s.value)
