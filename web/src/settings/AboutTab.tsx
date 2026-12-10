@@ -431,11 +431,11 @@ function UpdateNow({
   const cannot =
     reason === 'not_configured' || reason === 'unsupported' || reason === 'off'
       ? reason
-      : reason === 'stale' || report.stale
+      : report.stale
         ? 'stale'
         : needs?.kind === 'blocked'
           ? 'blocked'
-          : needs?.kind === 'manual-upgrade' || st?.available?.manual_upgrade
+          : st?.available?.manual_upgrade
             ? 'manualUpgrade'
             : st?.hold
               ? 'hold'

@@ -731,12 +731,14 @@ test('Update now is offered when a request can run, and hidden with its reason i
       updates({}, { needs_person: { kind: 'blocked', code: 'stopped' } }),
       /Update now is off until the installation is put right on the host/,
     ],
-    'a release that needs steps by hand': [
-      updates({}, { needs_person: { kind: 'manual-upgrade', code: 'manual-upgrade' } }),
-      /Update now can't install a release that needs steps by hand/,
-    ],
     'a newer release that needs steps by hand': [
-      updates({}, { available: { version: 'v0.4.0', manual_upgrade: true } }),
+      updates(
+        {},
+        {
+          needs_person: { kind: 'manual-upgrade', code: 'manual-upgrade' },
+          available: { version: 'v0.4.0', manual_upgrade: true },
+        },
+      ),
       /Update now can't install a release that needs steps by hand/,
     ],
     'the channel off': [
@@ -767,6 +769,26 @@ test('Update now is offered when a request can run, and hidden with its reason i
     ).toEqual([])
     cleanup()
   }
+})
+
+test('Update now is offered whenever the server says a request can run, even beside a manual-steps marker from an earlier release check', async () => {
+  const sha = 'b'.repeat(40)
+  fakeFetch({
+    ...noBackups,
+    'GET /api/workspaces/1/updates': {
+      body: updates(
+        { request: { available: true } },
+        {
+          channel: 'main',
+          needs_person: { kind: 'manual-upgrade', code: 'manual-upgrade' },
+          available: { version: sha, sha, published: '2026-11-18T10:00:00Z', manual_upgrade: false },
+        },
+      ),
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  expect(await screen.findByRole('button', { name: 'Update now' })).toBeTruthy()
+  expect(screen.queryByText(/Update now can't install a release that needs steps by hand/)).toBeNull()
 })
 
 test("a status that stopped reporting is not blamed on the host's setup", async () => {
