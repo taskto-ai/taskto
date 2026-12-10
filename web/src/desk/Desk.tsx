@@ -7,6 +7,7 @@ import { BRAND, SECTION_LABEL } from '../shell/nav'
 import { Loading } from '../shell/SectionPage'
 import { toast } from '../ui/Toast'
 import { readState, writeState } from '../uiState'
+import { DeskHint } from './DeskHint'
 import { DeskSwitcher } from './DeskSwitcher'
 import {
   activate,
@@ -81,6 +82,7 @@ function DeskView({
 }) {
   const { layout, ready, missing, name, replaced, change, copy, rename } = useDesk(workspace.id, path, desk)
   const box = useRef<HTMLDivElement>(null)
+  const deskBar = useRef<HTMLDivElement>(null)
   const panels = useRef(new Map<string, HTMLElement>())
   const focusedBar = useRef<string | null>(null)
   useLayoutEffect(() => {
@@ -303,8 +305,17 @@ function DeskView({
   )
   return (
     <div className="desk-root">
-      <div className="desk-bar">
+      <div className="desk-bar" ref={deskBar}>
         <DeskSwitcher {...switcher} />
+        <DeskHint
+          user={me.user.id}
+          beside
+          onDismiss={() =>
+            Array.from(deskBar.current?.querySelectorAll<HTMLElement>('button') ?? [])
+              .find((b) => !b.closest('.desk-hint'))
+              ?.focus()
+          }
+        />
       </div>
       {board}
       <DeskPages
