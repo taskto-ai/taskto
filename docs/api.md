@@ -7217,7 +7217,9 @@ workspace_not_found` for someone outside the workspace.
 
 `state` is `done`, `todo` or `skipped`; a step that is done is `done` even if it was skipped.
 `complete` is true when every step that isn't `optional` is `done` or `skipped`. The web app shows
-the checklist while it isn't `dismissed` and isn't `complete`.
+the checklist, and offers to bring it back after it was dismissed, while it isn't `complete` or an
+`optional` step is still `todo` (an operator's `email` or `backups`); once `complete` is true and
+every optional step is `done` or `skipped`, it is gone.
 
 `email` and `backups` belong to the whole server, so only [operators](#operators) get them in `items`:
 for the admin of a workspace someone else created, the list is the first four.
