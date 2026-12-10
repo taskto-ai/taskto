@@ -10,6 +10,8 @@ const admin: Me = {
   user: { id: 1, email: 'ann@example.com', name: 'Ann' },
   workspaces: [{ id: 1, name: 'Acme', role: 'admin' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const member: Me = { ...admin, workspaces: [{ id: 1, name: 'Acme', role: 'member' }] }
@@ -42,6 +44,7 @@ afterEach(() => {
 test('an admin sees each step with its state and a link to the page where it is done', async () => {
   fakeFetch({
     'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /healthz': { body: { status: 'ok', version: 'v1.2.3', database: 'ok', agent: 'off' } },
     'GET /api/workspaces/1/checklist': { body: list() },
   })
   render(<Shell me={admin} onLogout={() => {}} />)
@@ -70,6 +73,11 @@ test('an admin sees each step with its state and a link to the page where it is 
   expect(link('Browse templates')).toBe('/w/1/apps/templates')
   expect(link('See email and address')).toBe('/w/1/server/email')
   expect(link('See the backups')).toBe('/w/1/server/status')
+  await waitFor(() => {
+    const guide = (step: HTMLElement) => within(step).getByRole('link', { name: 'install guide' }).getAttribute('href')
+    expect(guide(steps[4])).toContain('/blob/v1.2.3/docs/install.md#email')
+    expect(guide(steps[5])).toContain('/blob/v1.2.3/docs/install.md#backups')
+  })
   expect(within(steps[1]).queryByRole('link')).toBeNull()
   expect(within(steps[1]).queryByRole('button')).toBeNull()
   expect(within(panel).getByRole('link', { name: 'Invite people' }).className).toContain('ui-button-primary')
