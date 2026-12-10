@@ -727,6 +727,7 @@ export type AppEffect = {
   name?: string
   action: string
   record: number
+  record_label?: { type: string; value: string }
   record_revision: number
   status: EffectStatus
   attempts: number

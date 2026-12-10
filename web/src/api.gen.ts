@@ -96,6 +96,7 @@ export type AppEffect = {
   name?: string
   action: string
   record: number
+  record_label?: AppsRecordLabel
   record_revision: number
   status: string
   attempts: number
@@ -521,6 +522,11 @@ export type AppsPublicFormView = {
   revision: number
   components: unknown[]
   fields: AppsFormField[]
+}
+
+export type AppsRecordLabel = {
+  type: string
+  value: string
 }
 
 export type AppsReminder = {

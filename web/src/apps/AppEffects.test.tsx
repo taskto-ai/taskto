@@ -40,7 +40,7 @@ test('an app that set nothing going shows nothing of effects', async () => {
   fakeFetch({ [`GET ${base}/effects?limit=50`]: { body: { effects: [], active: 0, failed: 0 } } })
   const { container } = render(<AppEffects workspace={1} base={base} writable />)
   await waitFor(() => expect(container.querySelector('.ui-effects')).toBeNull())
-  expect(screen.queryByRole('button', { name: 'Effects' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Follow-up steps' })).toBeNull()
 })
 
 test('shows what waits and what failed, and why', async () => {
@@ -67,9 +67,9 @@ test('shows what waits and what failed, and why', async () => {
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
-  await screen.findByRole('button', { name: /Effects/ })
+  await screen.findByRole('button', { name: /Follow-up steps/ })
   expect(screen.getByRole('status').textContent).toContain('1 failed')
-  fireEvent.click(screen.getByRole('button', { name: /Effects/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Follow-up steps/ }))
 
   const items = within(await screen.findByRole('list', { name: 'The app’s effects' })).getAllByRole('listitem')
   expect(items).toHaveLength(3)
@@ -106,7 +106,7 @@ test('retries a failed effect on purpose, and tells the list to reload', async (
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Retry: Fix East gate' }))
   await screen.findByText('It will be tried again shortly.')
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({})
@@ -128,13 +128,13 @@ test('offers a retry only to the person who acted, in a space they can write', a
     },
   })
   const { unmount } = render(<AppEffects workspace={1} base={base} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   await screen.findByRole('list')
   expect(screen.getAllByRole('button', { name: /Retry/ })).toHaveLength(1)
   unmount()
 
   render(<AppEffects workspace={1} base={base} writable={false} />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   await screen.findByRole('list')
   expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull()
 })
@@ -154,7 +154,7 @@ test('a retry the server refuses is told, translated', async () => {
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   fireEvent.click(await screen.findByRole('button', { name: /Retry/ }))
   await waitFor(() =>
     expect(screen.getAllByRole('alert').some((a) => a.textContent === 'Only a failed effect can be retried.')).toBe(
@@ -185,7 +185,7 @@ test('a refused retry of a reply never sends the person to the Sent folder as pr
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   fireEvent.click(await screen.findByRole('button', { name: /Retry/ }))
   const refused = await waitFor(() => {
     const alert = screen.getAllByRole('alert').find((a) => /can’t be continued from here/.test(a.textContent ?? ''))
@@ -214,7 +214,7 @@ test('keeps asking while an effect waits, and stops when none does', async () =>
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   await screen.findByText('Waiting')
   await vi.advanceTimersByTimeAsync(3100)
   await screen.findByText('Done')
@@ -275,7 +275,7 @@ test('a result links to its target, in the target’s own workspace', async () =
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   const items = within(await screen.findByRole('list', { name: 'The app’s effects' })).getAllByRole('listitem')
   expect(within(items[0]).getByRole('link').getAttribute('href')).toBe('/w/5/boards/9%3A3%3A21')
   expect(within(items[1]).getByRole('link').getAttribute('href')).toBe('/w/5/knowledge/9%3Ainspections%2F14.md')
@@ -314,7 +314,7 @@ test('failed effects older than the newest page are reachable and can be retried
     [`POST ${base}/effects/40/retry`]: { body: effect(40, { status: 'pending' }) },
   })
   render(<AppEffects workspace={1} base={base} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   await screen.findByRole('list')
   expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Show older effects' }))
@@ -365,7 +365,7 @@ test('retrying an effect on an older page shows it retried there, not still fail
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   await screen.findByRole('list')
   fireEvent.click(screen.getByRole('button', { name: 'Show older effects' }))
   fireEvent.click(await screen.findByRole('button', { name: /Retry/ }))
@@ -405,7 +405,7 @@ test('a payment link says its amount in the person’s format, and what failed a
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   const items = within(await screen.findByRole('list', { name: 'The app’s effects' })).getAllByRole('listitem')
   expect(items[0].textContent).toContain('Create a payment link')
   expect(items[0].textContent).toContain('€12,010.50')
@@ -437,7 +437,7 @@ test('an amount the server refused is shown exactly, never rounded to the locale
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   const items = within(await screen.findByRole('list', { name: 'The app’s effects' })).getAllByRole('listitem')
   expect(items[0].textContent).toContain('120.123 EUR')
   expect(items[0].textContent).not.toContain('€120.12')
@@ -456,7 +456,7 @@ test('shows a working agent turn and only its available conversation link', asyn
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   const items = within(screen.getByRole('list', { name: 'The app’s effects' })).getAllByRole('listitem')
   expect(items[0].textContent).toContain('Working…')
   expect(within(items[0]).getByRole('link', { name: 'Open conversation' }).getAttribute('href')).toBe(
@@ -498,7 +498,7 @@ test.each(['app_agent_no_consent', 'app_agent_no_reply'])(
     })
     const allow = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
     render(<AppEffects workspace={1} base={base} writable allowAgentRetry={allow} />)
-    fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
     fireEvent.click(await screen.findByRole('button', { name }))
     await waitFor(() => expect(allow).toHaveBeenCalledTimes(1))
     expect(allow).toHaveBeenCalledWith(code === 'app_agent_no_consent')
@@ -571,7 +571,7 @@ test('a failed reply is told in words about messages, not payments', async () =>
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   const unknown = await screen.findByText(
     /taskto couldn’t confirm whether this reply was sent \(to WhatsApp, to Instagram or to the mail server\)/,
   )
@@ -712,7 +712,7 @@ async function replyFailure(locale: string, code: string, can_retry: boolean): P
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: /Effects|Efeitos/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps|Etapas seguintes/ }))
   const alert = await screen.findByRole('alert')
   const text = alert.textContent ?? ''
   cleanup()
@@ -797,7 +797,7 @@ test.each(Object.entries(REPLY_LOCALES))(
       },
     })
     render(<AppEffects workspace={1} base={base} writable />)
-    fireEvent.click(await screen.findByRole('button', { name: /Effects|Efeitos/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps|Etapas seguintes/ }))
     fireEvent.click(await screen.findByRole('button', { name: /Retry|Tentar de novo/ }))
     const refused = await waitFor(() => {
       const found = screen
@@ -871,3 +871,62 @@ test.each(Object.entries(REPLY_LOCALES))(
     }
   },
 )
+
+test('names the saved record and the stored action and explains a document collision and another failure', async () => {
+  const calls = fakeFetch({
+    [`GET ${base}/effects?limit=50`]: {
+      body: {
+        effects: [
+          effect(1, {
+            kind: 'create_document',
+            status: 'failed',
+            attempts: 1,
+            action: 'move',
+            record_label: { type: 'string', value: 'East gate' },
+            detail: { path: 'visits/log.md' },
+            error: { code: 'app_effect_doc_exists' },
+          }),
+          effect(2, {
+            status: 'failed',
+            attempts: 2,
+            action: 'move',
+            error: { code: 'app_effect_target_access' },
+          }),
+        ],
+        active: 0,
+        failed: 2,
+      },
+    },
+  })
+  render(<AppEffects workspace={1} base={base} writable />)
+  expect(await screen.findByText('2 failed')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Follow-up steps' }))
+  expect(screen.getByText(/stays here for 90 days after its last try/i)).toBeTruthy()
+  const rows = within(screen.getByRole('list', { name: 'The app’s effects' })).getAllByRole('listitem')
+  expect(rows[0].textContent).toContain('East gate · move')
+  expect(rows[0].textContent).toContain('A file already exists where this app wanted to write')
+  expect(rows[1].textContent).toContain('Record 14 · move')
+  expect(rows[1].textContent).toContain('can no longer write to the board or space')
+  expect(calls.some((c) => c.path.includes('/history'))).toBe(false)
+})
+
+test('a typed record label is shown in the reader’s format', async () => {
+  fakeFetch({
+    [`GET ${base}/effects?limit=50`]: {
+      body: {
+        effects: [
+          effect(1, { status: 'failed', record_label: { type: 'date', value: '2026-03-04' } }),
+          effect(2, { status: 'failed', record_label: { type: 'number', value: '1234567.5' } }),
+        ],
+        active: 0,
+        failed: 2,
+      },
+    },
+  })
+  render(<AppEffects workspace={1} base={base} writable />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Follow-up steps' }))
+  const rows = within(await screen.findByRole('list', { name: 'The app’s effects' })).getAllByRole('listitem')
+  expect(rows[0].textContent).toContain('Mar 4, 2026')
+  expect(rows[0].textContent).not.toContain('2026-03-04')
+  expect(rows[1].textContent).toContain('1,234,567.5')
+})

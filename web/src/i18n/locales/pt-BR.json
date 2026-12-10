@@ -225,11 +225,13 @@
       },
       "working": "Trabalhando…",
       "conversation": "Abrir conversa",
-      "open": "Efeitos",
-      "close": "Ocultar efeitos",
+      "open": "Etapas seguintes",
+      "close": "Ocultar etapas seguintes",
+      "failedCount": "{count} com falha",
+      "waitingCount": "{count} aguardando",
       "summary": "{active} aguardando, {failed} com falha",
       "title": "Efeitos das ações",
-      "intro": "O que as ações deste app colocam em andamento: cartões, documentos e lugares para abrir. Elas rodam em segundo plano como a pessoa que agiu, então continuam com o app fechado. Uma que falhou fica aqui até você tentar de novo.",
+      "intro": "Depois de salvar um registro, este app pode executar etapas seguintes em segundo plano. O registro é salvo mesmo se uma etapa falhar. Uma etapa com falha fica aqui por 90 dias após a última tentativa: tente de novo antes disso, ou ela será removida.",
       "none": "Nada foi colocado em andamento ainda.",
       "kind": {
         "create_card": "Criar um cartão",
@@ -248,7 +250,6 @@
         "simulated": "Simulado"
       },
       "record": "Registro {id}",
-      "recordAction": "Registro {id} · {action}",
       "toColumn": "para {column}",
       "tries_one": "{count} tentativa",
       "tries_other": "{count} tentativas",
@@ -1751,7 +1752,7 @@
     "app_effect_board_offline": "O quadro ou espaço que este efeito tem como alvo está arquivado.",
     "app_effect_invalid": "O que este efeito criaria não é aceito (um título ou um caminho, por exemplo).",
     "app_effect_quota": "Uma cota de armazenamento acabou, então o que este efeito criaria não cabe. Libere espaço ou fale com um administrador e tente de novo.",
-    "app_effect_doc_exists": "Já existe um documento diferente onde este efeito escreve; ele não foi sobrescrito.",
+    "app_effect_doc_exists": "Já existe um arquivo onde este app queria escrever. Peça à pessoa que criou o app para verificar o destino.",
     "app_effect_no_card": "Nenhum cartão foi criado para este registro alterar.",
     "app_effect_card_archived": "O cartão a alterar está arquivado.",
     "app_effect_app_offline": "O app está offline ou o seu espaço está arquivado.",
@@ -5484,6 +5485,7 @@
     "pendingChanges_many": "{count} de alterações em registros baixados aguardam sincronização. A tela as mostra como você as deixou."
   },
   "notifications": {
+    "effectFailedDetail": "{app}: {step} falhou para {record}. O registro foi salvo. Abra o app para ver a etapa seguinte.",
     "title": "Notificações",
     "bellUnread_one": "Notificações, {count} não lida neste espaço de trabalho",
     "bellUnread_many": "Notificações, {count} não lidas neste espaço de trabalho",
