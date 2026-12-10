@@ -35,12 +35,12 @@ vi.mock('../shell/SectionPage', async () => {
 
 const member = { id: 1, name: 'Home', role: 'member' as const }
 const me: Me = {
-  has_password: true,
-  password_login: true,
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [member],
   can_create_workspace: false,
   is_operator: false,
+  has_password: true,
+  password_login: true,
 }
 
 const deskOf = (layout: unknown) => ({

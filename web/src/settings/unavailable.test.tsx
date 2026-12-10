@@ -11,12 +11,12 @@ import { SettingsPage } from './SettingsPage'
 const member: Workspace = { id: 1, name: 'Example', role: 'member' }
 const admin: Workspace = { ...member, role: 'admin' }
 const me: Me = {
-  has_password: true,
-  password_login: true,
   user: { id: 1, email: 'person@example.com', name: 'Person' },
   workspaces: [member],
   can_create_workspace: false,
   is_operator: false,
+  has_password: true,
+  password_login: true,
 }
 
 function Screen({ user, workspace }: { user: Me; workspace: Workspace }) {
