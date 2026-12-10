@@ -148,6 +148,7 @@ export function TurnFilesLine({
   return (
     <details className="ui-chat-changes">
       <summary className="ui-chat-changes-title">{filesTitle(t, (items) => f.list(items, 'unit'), files)}</summary>
+      <p className="ui-chat-files-more">{t('conversations.files.explanation')}</p>
       {files.unavailable.length > 0 && (
         <ul className="ui-chat-files-notes">
           {files.unavailable.map((reason) => (

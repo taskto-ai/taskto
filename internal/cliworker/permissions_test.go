@@ -67,7 +67,7 @@ func TestPermissionAskedAndAnswered(t *testing.T) {
 					t.Fatal(err)
 				}
 				q := question(t, h.w, 1)
-				if q.Tool != "Bash" || q.Input != "touch proof.txt" || q.CLI != cli || q.Turn != "ask-"+name {
+				if q.Tool != "Bash" || q.Input != "touch proof.txt" || q.Kind != cliworker.ActionCommand || q.CLI != cli || q.Turn != "ask-"+name {
 					t.Errorf("question = %+v", q)
 				}
 				if err := h.w.Answer(acct(2), 7, q.ID, true); !errors.Is(err, cliworker.ErrNoPermission) {

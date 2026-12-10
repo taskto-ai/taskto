@@ -121,10 +121,10 @@ test('first run: the setup screen sends the token from the log and signs in', as
   fill('Your name', 'Owner')
   fill('Email', 'owner@example.com')
   fill('Password', 'correct horse battery')
-  fireEvent.click(screen.getByRole('button', { name: 'Create the owner' }))
-  expect(await screen.findByText(/The setup token is missing or wrong/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Create account and workspace' }))
+  expect(await screen.findByText(/That setup token is missing or incorrect/)).toBeTruthy()
 
-  const create = screen.getByRole('button', { name: 'Create the owner' })
+  const create = screen.getByRole('button', { name: 'Create account and workspace' })
   await waitFor(() => expect(create.getAttribute('aria-busy')).toBeNull())
   fill('Setup token', '  tok-123\n')
   await waitFor(() => expect((screen.getByLabelText('Setup token') as HTMLInputElement).value).toContain('tok-123'))
@@ -136,7 +136,7 @@ test('first run: the setup screen sends the token from the log and signs in', as
     name: 'Owner',
     email: 'owner@example.com',
     password: 'correct horse battery',
-    workspace_name: 'Home',
+    workspace_name: 'My workspace',
   })
   await screen.findByRole('navigation', { name: 'Sections' })
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations'))

@@ -281,7 +281,7 @@ func TestTheWarmRouteAnswersForTheEngineItWarmed(t *testing.T) {
 	owner, ws := e.setup()
 	rec := owner.do(http.MethodPost, route(ws, "warm"), nil)
 	expect(t, rec, http.StatusOK)
-	reply := decode[statusReply](t, rec)
+	reply := decode[StatusReply](t, rec)
 	if first.warms != 1 || second.warms != 0 {
 		t.Fatalf("warms = %d and %d", first.warms, second.warms)
 	}
@@ -299,7 +299,7 @@ func TestTheWarmRouteAnswersForTheWorkspaceSettingsItWarmedUnder(t *testing.T) {
 	}
 	rec := owner.do(http.MethodPost, route(ws, "warm"), nil)
 	expect(t, rec, http.StatusOK)
-	reply := decode[statusReply](t, rec)
+	reply := decode[StatusReply](t, rec)
 	if local.warms != 1 {
 		t.Fatalf("warms = %d", local.warms)
 	}

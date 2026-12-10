@@ -33,6 +33,7 @@ const pub = (over: Partial<Publication> = {}): Publication => ({
   created_at: '2026-11-29T10:00:00Z',
   updated_at: '2026-11-29T10:00:00Z',
   views: 4,
+  ended: false,
   ...over,
 })
 
@@ -76,7 +77,7 @@ test('a form is published with an explicit audience, workspace members by defaul
   open()
   const title = (await screen.findByLabelText('Title shown above the form')) as HTMLInputElement
   expect(title.value).toBe('Leads')
-  expect(screen.getByText(/including people who can’t use this app/)).toBeTruthy()
+  expect(screen.getByText(/even if they cannot use this app/)).toBeTruthy()
   const publish = screen.getByRole('button', { name: 'Publish' })
   fireEvent.click(publish)
   fireEvent.click(publish)
@@ -90,7 +91,7 @@ test('a form is published with an explicit audience, workspace members by defaul
 test('the public option sends public only when the person picks it, and a password link needs a password', async () => {
   const calls = server({ live: [] })
   open()
-  fireEvent.click(await screen.findByRole('radio', { name: 'Password' }))
+  fireEvent.click(await screen.findByRole('radio', { name: 'With password' }))
   expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.change(screen.getByLabelText('Password (8–128 characters)'), { target: { value: 'correct horse' } })
   fireEvent.click(screen.getByRole('button', { name: 'Publish' }))

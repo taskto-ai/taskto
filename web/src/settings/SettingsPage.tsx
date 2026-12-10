@@ -147,7 +147,7 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'audit':
       return <AuditTab workspace={workspace.id} />
     case 'storage':
-      return <StorageTab workspace={workspace.id} scope={scope} />
+      return <StorageTab workspace={workspace.id} scope={scope} admin={workspace.role === 'admin'} />
     case 'providers':
       return <ProvidersTab workspace={workspace.id} scope={scope} />
     case 'integrations':
@@ -160,7 +160,13 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <ConnectionsTab workspace={workspace.id} />
     case 'cli-accounts':
       return (
-        <CliAccountsTab workspace={workspace.id} scope={scope} user={me.user.id} computers={me.computers === true} />
+        <CliAccountsTab
+          workspace={workspace.id}
+          scope={scope}
+          user={me.user.id}
+          computers={me.computers === true}
+          operator={me.is_operator === true}
+        />
       )
     case 'skills':
       return <SkillsTab workspace={workspace.id} scope={scope} />
@@ -179,7 +185,7 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'sessions':
       return <SessionsTab />
     case 'data':
-      return <DataTab workspace={workspace.id} user={me.user.id} />
+      return <DataTab workspace={workspace.id} workspaces={me.workspaces} user={me.user.id} />
     case 'export':
       return <WorkspaceExportTab workspace={workspace.id} />
     case 'tokens':

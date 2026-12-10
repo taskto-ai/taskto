@@ -164,14 +164,14 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
       .map((a) => a.textContent),
   ).toEqual([
     'Profile',
-    'Password',
+    'Password and two-factor sign-in',
     'Sessions',
     'Access tokens',
-    'Your data',
+    'Your data and account',
     'Notification settings',
-    'Model providers',
+    'AI services',
     'Coding agents',
-    'Connections',
+    'Cloud files',
     'Skills',
     'Search',
     'Dictation',
@@ -187,7 +187,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
           l.getAttribute('aria-labelledby') &&
           document.getElementById(l.getAttribute('aria-labelledby') ?? '')?.textContent,
       ),
-  ).toEqual(['Account', 'In this workspace', 'Help'])
+  ).toEqual(['Account', 'Agent, files and notifications', 'Help'])
   expect(within(tabs).getByRole('link', { name: 'Profile' }).getAttribute('aria-current')).toBe('page')
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
   cleanup()
@@ -206,16 +206,16 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['Shared spaces', '/w/1/admin/spaces'],
     ['Audit log', '/w/1/admin/audit'],
     ['Workspace export', '/w/1/admin/export'],
-    ['Model providers', '/w/1/admin/providers'],
+    ['AI services', '/w/1/admin/providers'],
     ['Coding agents', '/w/1/admin/cli-accounts'],
     ['Skills', '/w/1/admin/skills'],
     ['Search', '/w/1/admin/search'],
     ['Dictation', '/w/1/admin/dictation'],
-    ['Voice', '/w/1/admin/voice'],
+    ['Spoken replies', '/w/1/admin/voice'],
     ['Storage', '/w/1/admin/storage'],
-    ['Integrations', '/w/1/admin/integrations'],
+    ['Outside services', '/w/1/admin/integrations'],
     ['App requests', '/w/1/admin/integration-approvals'],
-    ['Integration events', '/w/1/admin/integration-events'],
+    ['Service activity', '/w/1/admin/integration-events'],
   ])
   await screen.findByText('alice@example.com')
 })
@@ -474,7 +474,7 @@ test('the password tab, a reset link and the reset screen follow the language', 
     },
   })
   render(<SettingsPage me={me} workspace={member} tab="password" />)
-  expect(screen.getByRole('heading', { name: 'Senha' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Senha e autenticação em dois fatores' })).toBeTruthy()
   expect(screen.getByLabelText('Senha atual')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Alterar a senha' })).toBeTruthy()
   cleanup()
@@ -1235,7 +1235,7 @@ test('an admin has a second export, for the workspace, and says it holds only th
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="export" />)
-  expect(screen.getByRole('heading', { name: 'Export the workspace', level: 1 })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Workspace export', level: 1 })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Download my data' })).toBeNull()
   expect(screen.getByText(/join it first/)).toBeTruthy()
   expect(calls).toEqual([])
@@ -1247,7 +1247,7 @@ test('an admin has a second export, for the workspace, and says it holds only th
 test('nobody has the workspace export on their data tab, and a member at its address gets their first tab', async () => {
   fakeFetch({})
   render(<SettingsPage me={me} workspace={admin} tab="data" />)
-  expect(screen.queryByRole('heading', { name: 'Export the workspace' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Workspace export' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Download the workspace' })).toBeNull()
   cleanup()
   window.history.replaceState(null, '', '/w/1/admin/export')
@@ -1264,7 +1264,11 @@ test('on a phone, a choice at the top of the page goes to a tab, in the same gro
   render(<SettingsPage me={me} workspace={member} tab="providers" />)
   const picker = screen.getByRole('combobox', { name: 'Settings page' }) as HTMLSelectElement
   expect(picker.value).toBe('providers')
-  expect([...picker.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Account', 'In this workspace', 'Help'])
+  expect([...picker.querySelectorAll('optgroup')].map((g) => g.label)).toEqual([
+    'Account',
+    'Agent, files and notifications',
+    'Help',
+  ])
   expect([...picker.options].map((o) => o.value)).not.toContain('members')
   fireEvent.change(picker, { target: { value: 'tokens' } })
   expect(window.location.pathname).toBe('/w/1/settings/tokens')
