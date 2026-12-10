@@ -4,6 +4,7 @@ import { isPersonalPath, personalFilePath } from '../files/personalPaths'
 import { useT } from '../i18n'
 import { documentItem, Link, parseDocumentItem, routePath, useBeforeLeave, useNavigate, usePlaceTitle } from '../router'
 import { SearchBox, type SearchQuery, SearchResults } from '../search/Search'
+import { onSessionChange, sessionUser } from '../session'
 import { spaceLabel, useSpaces } from '../spaces'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -26,6 +27,30 @@ import { NewDoc } from './NewDoc'
 import { SpaceLanding } from './SpaceLanding'
 import { Upload } from './Upload'
 import './knowledge.css'
+
+type Deletion = { base: string; path: string; versioned: boolean; commit?: string }
+const reminders = new Map<string, Deletion>()
+onSessionChange(() => reminders.clear())
+
+function keyOf(base: string | null): string | null {
+  const user = sessionUser()
+  return base && user !== null ? `${user}:${base}` : null
+}
+
+function savedReminder(key: string | null): Deletion | null {
+  return (key && reminders.get(key)) || null
+}
+
+function saveReminder(entry: Deletion) {
+  const key = keyOf(entry.base)
+  if (key && entry.versioned && entry.commit) reminders.set(key, entry)
+}
+
+function dropReminder(entry: Deletion) {
+  const key = keyOf(entry.base)
+  const saved = key ? reminders.get(key) : undefined
+  if (key && saved && saved.path === entry.path && saved.commit === entry.commit) reminders.delete(key)
+}
 
 export function KnowledgePage({
   workspace,
@@ -58,7 +83,11 @@ export function KnowledgePage({
   const [resultsInFront, setResultsInFront] = useState(false)
   const showResults = !!query && (!open || resultsInFront)
   const [adding, setAdding] = useState<'new' | 'whiteboard' | 'upload' | null>(null)
-  const [deleted, setDeleted] = useState<{ base: string; path: string; versioned: boolean } | null>(null)
+  const [deleted, setDeleted] = useState<Deletion | null>(null)
+  const reminderKey = keyOf(base)
+  useLayoutEffect(() => {
+    setDeleted(savedReminder(reminderKey))
+  }, [reminderKey])
   const [folderAction, setFolderAction] = useState<{ path: string; mode: 'rename' | 'move' } | null>(null)
   const [deletingFolder, setDeletingFolder] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -197,11 +226,17 @@ export function KnowledgePage({
         base={deleted.base}
         path={deleted.path}
         versioned={deleted.versioned}
+        deletionCommit={deleted.commit}
         canWrite={canWrite}
         admin={admin}
         onChanged={() => listChanged(deleted.base)}
+        onGone={() => dropReminder(deleted)}
+        onRemoved={() => dropReminder(deleted)}
         onRestored={(path) => {
-          if (now.current.base === deleted.base) finished(path)
+          if (now.current.base === deleted.base) {
+            setDeleted(null)
+            finished(path)
+          }
         }}
       />
     </div>
@@ -251,7 +286,6 @@ export function KnowledgePage({
                       setOpen(null)
                       setBrowsing(false)
                       setAdding(null)
-                      setDeleted(null)
                       choose(id)
                       navigate(routePath({ workspace, section: 'knowledge', item: String(id) }))
                     })
@@ -397,11 +431,14 @@ export function KnowledgePage({
                       if (query) return setResultsInFront(true)
                       backFrom.current = open.path
                       setOpen(null)
+                      setDeleted(savedReminder(reminderKey))
                       navigate(listRoute)
                     }}
                     onOpen={(path) => show(path)}
                     onChanged={docs.reload}
-                    onDeleted={(doc) => {
+                    onDeleted={(doc, change) => {
+                      const entry = { base, path: doc.path, versioned: doc.versioned !== false, commit: change.commit }
+                      saveReminder(entry)
                       if (now.current.base !== base) return
                       docs.reload()
                       if (now.current.path === doc.path) {
@@ -412,7 +449,7 @@ export function KnowledgePage({
                           }
                         }, 'deleted')
                       }
-                      setDeleted({ base, path: doc.path, versioned: doc.versioned !== false })
+                      setDeleted(entry)
                     }}
                   />
                 ) : landing && base && space ? (

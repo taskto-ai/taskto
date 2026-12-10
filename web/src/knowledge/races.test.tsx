@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { navigate } from '../router'
+import { beginSession, endSession } from '../session'
 import { clickWhenEnabled } from '../test/enabled'
 import { type Call, fakeFetch } from '../test/fakes'
 import { type Guard, useGuard } from './guard'
@@ -10,6 +11,7 @@ import { KnowledgePage } from './KnowledgePage'
 
 afterEach(() => {
   cleanup()
+  endSession()
   vi.unstubAllGlobals()
   window.history.pushState(null, '', '/')
 })
@@ -139,7 +141,8 @@ test('the fake ends an aborted request as a fetch does', async () => {
   await expect(fetch('/x', { signal: stop.signal })).rejects.toMatchObject({ name: 'AbortError' })
 })
 
-test('a delete that finishes in another space leaves that space alone', async () => {
+test('a delete that finishes in another space leaves that space alone, and its reminder waits in its own', async () => {
+  beginSession(12)
   const held = gate<{ body: unknown }>()
   const calls = fakeFetch({
     'GET /api/workspaces/1/spaces': { body: { spaces: [space(3, 'Team'), space(4, 'Other')] } },
@@ -165,6 +168,10 @@ test('a delete that finishes in another space leaves that space alone', async ()
   expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull()
   expect(screen.getByRole('article', { name: 'notes/plan.md' })).toBeTruthy()
   expect(made(calls, 'POST')).toBe(false)
+
+  fireEvent.change(await screen.findByLabelText('Space'), { target: { value: '3' } })
+  await screen.findByText(/Deleted notes\/plan\.md/)
+  expect(screen.getByRole('button', { name: 'Restore' })).toBeTruthy()
 })
 
 test('a delete that finishes beside another open document of its space keeps that one open', async () => {
@@ -689,7 +696,7 @@ test('restoring a deleted document finds the version however far back it is', as
   })
   fireEvent.click(restore)
   await screen.findByRole('article', { name: 'notes/plan.md' })
-  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c1' })
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c1', deleted_at: 'c30' })
 })
 
 test('restoring a deleted document says so when no version of it is left, and sends nothing', async () => {
@@ -738,7 +745,7 @@ test('a restore whose history is still being searched is sent all the same when 
 
   held.release({ body: { commits: [commit('c30', 'delete'), commit('c2', 'update', { version: V1 })] } })
   await waitFor(() => expect(made(calls, 'POST')).toBe(true))
-  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2' })
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2', deleted_at: 'c30' })
   await delivered(calls, 'POST', `${S}/restore/notes/plan.md`)
   expect(screen.getByRole('article', { name: 'notes/other.md' })).toBeTruthy()
   expect(reads(calls, LIST)).toBe(3)
@@ -881,4 +888,119 @@ test('a discard leaves the draft the editor’s until it is gone: the move it le
   const after = vi.fn()
   call((g) => g.ask(after))
   expect(after).toHaveBeenCalledOnce()
+})
+
+test('a returned reminder refuses a reused path or changed deletion history', async () => {
+  beginSession(12)
+  const calls = kb({
+    [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } },
+    [`GET ${S}/history/notes/plan.md`]: {
+      body: { commits: [commit('new', 'create', { version: V2 }), commit('c3', 'delete')] },
+    },
+  })
+  render(<KnowledgePage workspace={1} />)
+  await confirmDelete(await open())
+  await screen.findByText(/Deleted notes\/plan\.md/)
+  cleanup()
+  render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+  await screen.findByText(/history of notes\/plan\.md has changed/)
+  expect(made(calls, 'POST')).toBe(false)
+})
+
+test('a reminder is scoped to the account and space, and a viewer cannot restore', async () => {
+  beginSession(12)
+  let access = 'write'
+  const calls = kb({
+    'GET /api/workspaces/1/spaces': () => ({ body: { spaces: [{ ...space(3, 'Team'), access }, space(4, 'Other')] } }),
+    [`GET ${S4}/docs`]: { body: { docs: [] } },
+    [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } },
+  })
+  render(<KnowledgePage workspace={1} />)
+  await confirmDelete(await open())
+  await screen.findByText(/Deleted notes\/plan\.md/)
+  fireEvent.change(screen.getByLabelText('Space'), { target: { value: '4' } })
+  await waitFor(() => expect(screen.queryByText(/Deleted notes\/plan\.md/)).toBeNull())
+  fireEvent.change(screen.getByLabelText('Space'), { target: { value: '3' } })
+  await screen.findByRole('button', { name: 'Restore' })
+  cleanup()
+  access = 'read'
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByText(/Deleted notes\/plan\.md/)
+  expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull()
+  cleanup()
+  beginSession(13)
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByRole('list', { name: 'Documents' })
+  expect(screen.queryByText(/Deleted notes\/plan\.md/)).toBeNull()
+  expect(made(calls, 'POST')).toBe(false)
+})
+
+test('a restore refused after access is removed never opens the document', async () => {
+  beginSession(12)
+  const calls = kb({
+    [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } },
+    [`GET ${S}/history/notes/plan.md`]: { status: 403, body: { error: 'Forbidden' } },
+  })
+  render(<KnowledgePage workspace={1} />)
+  await confirmDelete(await open())
+  await screen.findByText(/Deleted notes\/plan\.md/)
+  cleanup()
+  render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+  await screen.findByText(/Something unexpected happened \(error 403\)/)
+  expect(made(calls, 'POST')).toBe(false)
+  expect(screen.queryByRole('article', { name: 'notes/plan.md' })).toBeNull()
+})
+
+test('a reminder from another workspace is never shown', async () => {
+  beginSession(12)
+  kb({
+    [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } },
+    'GET /api/workspaces/2/spaces': { body: { spaces: [] } },
+  })
+  const view = render(<KnowledgePage workspace={1} />)
+  await confirmDelete(await open())
+  await screen.findByText(/Deleted notes\/plan\.md/)
+  view.unmount()
+  render(<KnowledgePage workspace={2} />)
+  await screen.findByText('You have no spaces in this workspace.')
+  expect(screen.queryByText(/Deleted notes\/plan\.md/)).toBeNull()
+})
+
+test('a workspace admin who leaves and returns can still remove the history of a deleted document', async () => {
+  beginSession(12)
+  kb({ [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } } })
+  render(<KnowledgePage workspace={1} admin />)
+  await confirmDelete(await open())
+  await screen.findByRole('button', { name: 'Remove its history…' })
+  cleanup()
+  render(<KnowledgePage workspace={1} admin />)
+  expect(await screen.findByRole('button', { name: 'Remove its history…' })).toBeTruthy()
+  cleanup()
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByRole('button', { name: 'Restore' })
+  expect(screen.queryByRole('button', { name: 'Remove its history…' })).toBeNull()
+})
+
+test('a restore that finishes after the page is gone does not leave its reminder behind', async () => {
+  beginSession(12)
+  const held = gate<{ body: unknown }>()
+  const calls = kb({
+    [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } },
+    [`GET ${S}/history/notes/plan.md`]: {
+      body: { commits: [commit('c3', 'delete'), commit('c2', 'update', { version: V1 })] },
+    },
+    [`POST ${S}/restore/notes/plan.md`]: () => held.answer,
+  })
+  const view = render(<KnowledgePage workspace={1} />)
+  await confirmDelete(await open())
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+  await waitFor(() => expect(made(calls, 'POST')).toBe(true))
+  view.unmount()
+  held.release({ body: { commit: 'c4' } })
+  await delivered(calls, 'POST', `${S}/restore/notes/plan.md`)
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByRole('list', { name: 'Documents' })
+  expect(screen.queryByText(/Deleted notes\/plan\.md/)).toBeNull()
 })

@@ -864,6 +864,34 @@ func (r *repo) history(ctx context.Context, name, before string, limit int) (His
 	return h, nil
 }
 
+func (r *repo) lastChange(head *object.Commit, name string) (*object.Commit, error) {
+	c := head
+	if c == nil {
+		return nil, nil
+	}
+	cur, err := r.blobAt(c, name)
+	if err != nil {
+		return nil, err
+	}
+	for c != nil {
+		parent, err := r.parent(c)
+		if err != nil {
+			return nil, err
+		}
+		var prev plumbing.Hash
+		if parent != nil {
+			if prev, err = r.blobAt(parent, name); err != nil {
+				return nil, err
+			}
+		}
+		if cur != prev {
+			return c, nil
+		}
+		c, cur = parent, prev
+	}
+	return nil, nil
+}
+
 func (r *repo) parent(c *object.Commit) (*object.Commit, error) {
 	if len(c.ParentHashes) == 0 {
 		return nil, nil

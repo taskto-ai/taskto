@@ -2562,7 +2562,10 @@ deleted document.
 ```
 
 `base_version` is optional and checked as above (`409`). Set `if_absent: true` without a
-`base_version` to refuse an occupied path atomically (`409`). `200` with the change's result;
+`base_version` to refuse an occupied path atomically (`409`). Set `deleted_at` to the commit
+that deleted the document, without a `base_version`, to restore it only if that deletion is still the
+last change to the path (`409` `doc_changed` if the path was recreated, or recreated and deleted again),
+checked in the same write as the restore; `deleted_at` also refuses an occupied path. `200` with the change's result;
 `404` if the document didn't exist at that commit, or if `commit` isn't in the space's history
 (a commit a failed change left behind is never a source); `410` for an unversioned file whose
 bytes at that commit are gone.

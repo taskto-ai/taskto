@@ -284,6 +284,7 @@ test('moves a document, naming its version', async () => {
 })
 
 test('deletes a document, then restores it from its history', async () => {
+  beginSession(1)
   const calls = kb('write', {
     [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } },
     [`GET ${S}/history/notes/plan.md`]: {
@@ -319,14 +320,18 @@ test('deletes a document, then restores it from its history', async () => {
   await screen.findByText(/Deleted notes\/plan\.md/)
   expect(screen.queryByRole('article')).toBeNull()
   expect(calls.find((c) => c.method === 'DELETE')?.body).toEqual({ base_version: V1 })
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Restore' }))
+  cleanup()
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByText(/Deleted notes\/plan\.md/)
   const restore = screen.getByRole('button', { name: 'Restore' })
-  expect(document.activeElement).toBe(restore)
 
   fireEvent.click(restore)
   const back = await screen.findByRole('article', { name: 'notes/plan.md' })
   await waitFor(() => expect(document.activeElement).toBe(within(back).getByRole('heading', { level: 2 })))
-  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2' })
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2', deleted_at: 'c3' })
   expect(screen.queryByText(/Deleted notes\/plan\.md/)).toBeNull()
+  endSession()
 })
 
 test('restores an earlier version, and a stale restore says so with a reload', async () => {

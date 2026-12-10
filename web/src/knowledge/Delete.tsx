@@ -100,7 +100,7 @@ export function ConfirmDelete({
   url: string
   impactBase?: string
   doc: Doc
-  onDeleted: () => void
+  onDeleted: (change: Change) => void
   onReload: () => void
   onCancel: () => void
 }) {
@@ -112,9 +112,10 @@ export function ConfirmDelete({
     if (impact.checking) return
     setBusy(true)
     setError(null)
+    const s = steps()
     try {
-      await api<Change>(url, { method: 'DELETE', body: { base_version: doc.version } })
-      onDeleted()
+      const change = await api<Change>(url, { method: 'DELETE', body: { base_version: doc.version } })
+      if (s.ok()) onDeleted(change)
     } catch (err) {
       setError(err)
       setBusy(false)
@@ -156,18 +157,24 @@ export function Deleted({
   base,
   path,
   versioned,
+  deletionCommit,
   canWrite,
   admin,
   onRestored,
   onChanged,
+  onGone,
+  onRemoved,
 }: {
   base: string
   path: string
   versioned: boolean
+  deletionCommit?: string
   canWrite: boolean
   admin: boolean
   onRestored: (path: string) => void
   onChanged: () => void
+  onGone: () => void
+  onRemoved: () => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -188,7 +195,11 @@ export function Deleted({
             page ? `${history}?before=${encodeURIComponent(page)}` : history,
           ),
         )
+        if (first && deletionCommit && res.commits[0]?.commit !== deletionCommit) {
+          throw new DisplayError(t('knowledge.deleted.changed', { path }))
+        }
         if (first && res.commits[0] && res.commits[0].change !== 'delete') {
+          onGone()
           onChanged()
           if (mounted.current) onRestored(path)
           return
@@ -198,8 +209,12 @@ export function Deleted({
         page = res.next ?? ''
       }
       s.check(
-        await api<Change>(`${base}/restore/${encodePath(path)}`, { method: 'POST', body: { commit: before.commit } }),
+        await api<Change>(`${base}/restore/${encodePath(path)}`, {
+          method: 'POST',
+          body: deletionCommit ? { commit: before.commit, deleted_at: deletionCommit } : { commit: before.commit },
+        }),
       )
+      onGone()
       onChanged()
       if (mounted.current) onRestored(path)
     } catch (err) {
@@ -246,6 +261,7 @@ export function Deleted({
             setRemoving(false)
             setRemoved(res)
             onChanged()
+            onRemoved()
           }}
           onReload={onChanged}
           onCancel={() => setRemoving(false)}
