@@ -36,6 +36,7 @@ const providers: SSOProviderList = {
   providers: [],
   pinned_by: '',
   public_url_set: false,
+  public_url: '',
   pending_restart: false,
   password_only_members: 0,
 }

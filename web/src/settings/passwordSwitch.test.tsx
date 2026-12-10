@@ -66,6 +66,7 @@ const providerList = (over: Partial<SSOProviderList> = {}): SSOProviderList => (
   providers: [okta],
   pinned_by: '',
   public_url_set: true,
+  public_url: 'https://tt.example.org',
   pending_restart: false,
   password_only_members: 3,
   ...over,

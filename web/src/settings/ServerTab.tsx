@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, api, errorText, type ServerSetting, type ServerSettings, serverSettingsPath } from '../api'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -13,7 +13,7 @@ import { Alert, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
 import { ServerMailTest } from './ServerMailTest'
 import { chosenNotReady, infoOf, isDownloading, ModelValue, type Polled, useModelRefresh } from './ServerModels'
-import { SignInProviders } from './SignInProviders'
+import { jumpTo, providersAnchor, providersFileAnchor, SignInProviders } from './SignInProviders'
 import { useServerHelp } from './serverHelp'
 import {
   blankWord,
@@ -64,6 +64,7 @@ export function ServerTab({
   groups: readonly SettingGroup[]
 }) {
   const t = useT()
+  const scope = useId()
   const settings = useLoad(() => loadSettings(workspace), [workspace])
   const [saved, setSaved] = useState<{ workspace: number; list: ServerSettings; count: number } | null>(null)
   const [saving, setSaving] = useState(false)
@@ -135,6 +136,7 @@ export function ServerTab({
                           x.editable &&
                           !(COMPANIONS[s.name] ?? []).includes(x.name),
                       )}
+                      scope={scope}
                       workspace={workspace}
                       session={session}
                       locked={saving}
@@ -150,6 +152,7 @@ export function ServerTab({
               </Panel>
               {group === 'signin' && (
                 <SignInProviders
+                  scope={scope}
                   workspace={workspace}
                   saves={fresh?.count ?? 0}
                   locked={saving}
@@ -168,6 +171,7 @@ function SettingRow({
   setting: s,
   companions,
   ignoredWith,
+  scope,
   workspace,
   session,
   locked,
@@ -178,6 +182,7 @@ function SettingRow({
   setting: ServerSetting
   companions: ServerSetting[]
   ignoredWith: ServerSetting[]
+  scope: string
   workspace: number
   session?: string
   locked: boolean
@@ -241,10 +246,21 @@ function SettingRow({
     s.restart_required && t('settings.server.restart'),
   ].filter((x): x is string => typeof x === 'string')
   return (
-    <li ref={row} tabIndex={-1} className="server-setting" data-open={open || undefined}>
+    <li
+      ref={row}
+      tabIndex={-1}
+      id={s.name === 'sso_providers' ? providersFileAnchor(scope) : undefined}
+      className="server-setting"
+      data-open={open || undefined}
+    >
       <div className="server-setting-name">
         <span className="server-setting-label">{label}</span>
         {help && <p className="server-setting-help">{help}</p>}
+        {s.name === 'sso_providers' && (
+          <a href={`#${providersAnchor(scope)}`} onClick={jumpTo(providersAnchor(scope))}>
+            {t('settings.server.providers.editList')}
+          </a>
+        )}
         <div className="server-setting-meta">
           <code className="server-setting-key">{s.name}</code>
           {notes.map((n, i) => (

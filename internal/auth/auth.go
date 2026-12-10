@@ -96,12 +96,13 @@ type Service struct {
 
 	deletions DeletionScheduler
 
-	memberHooks  []MemberHook
-	zoneHooks    []TimeZoneHook
-	enabledHooks []TimeZoneHook
-	endedHooks   []func(userID int64)
-	removedHooks []func(userID int64)
-	nodesHooks   []func(nodeIDs []int64)
+	memberHooks       []MemberHook
+	zoneHooks         []TimeZoneHook
+	explicitZoneHooks []TimeZoneHook
+	enabledHooks      []TimeZoneHook
+	endedHooks        []func(userID int64)
+	removedHooks      []func(userID int64)
+	nodesHooks        []func(nodeIDs []int64)
 }
 
 func (s *Service) at(point string) {

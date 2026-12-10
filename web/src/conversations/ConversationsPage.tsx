@@ -10,8 +10,10 @@ import { isRoutinesItem, RoutinesPage, routinesItem } from '../routines/Routines
 import { onSessionChange, SessionEnded, sameLogin, sameSession, sessionUser, steps } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
+import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
@@ -21,7 +23,7 @@ import './Conversations.css'
 import { ListResizer, useListPane } from './ListPane'
 import { isUnread, useSeen } from './seen'
 import { createConversation } from './startConversation'
-import { conversationTitle } from './title'
+import { conversationListTitle } from './title'
 import type { EventSourceFactory } from './useConversationStream'
 
 type Props = {
@@ -166,6 +168,31 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const creatingRef = useRef(false)
   const mounted = useMounted()
   const [error, setError] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState<ConversationListItem | null>(null)
+  const [draft, setDraft] = useState('')
+  const [renameBusy, setRenameBusy] = useState(false)
+  const [renamed, setRenamed] = useState(0)
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const renameSaving = useRef(false)
+  const rename = async () => {
+    if (!renaming || renameSaving.current) return
+    renameSaving.current = true
+    setRenameBusy(true)
+    setRenameError(null)
+    const s = steps(mounted)
+    try {
+      await api(`${ws(workspace)}/conversations/${renaming.id}`, { method: 'PATCH', body: { title: draft } })
+      if (!s.ok()) return
+      setRenaming(null)
+      setRenamed((n) => n + 1)
+      onChanged()
+    } catch (e) {
+      if (s.ok()) setRenameError(errorText(e))
+    } finally {
+      renameSaving.current = false
+      if (mounted.current) setRenameBusy(false)
+    }
+  }
   const link = (id?: number) => routePath({ workspace, section: 'conversations', item: id ? String(id) : undefined })
   const openConversation = (href: string) => (openId ? openInTab(href) : go(href))
   const pane = useListPane()
@@ -341,8 +368,24 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
                     href={link(c.id)}
                     open={openConversation}
                     current={c.id === openId}
-                    title={conversationTitle(c)}
+                    title={conversationListTitle(c)}
                     leading={<RowMark c={c} unread={isUnread(seen, c)} />}
+                    actions={
+                      c.role === 'owner' ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={t('conversations.renameNamed', { name: conversationListTitle(c) })}
+                          onClick={() => {
+                            setDraft(c.title)
+                            setRenameError(null)
+                            setRenaming(c)
+                          }}
+                        >
+                          {t('conversations.rename')}
+                        </Button>
+                      ) : undefined
+                    }
                     status={
                       c.pending_questions > 0 ? (
                         <Badge tone="warning">
@@ -375,6 +418,38 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
           )}
         </section>
       )}
+      <Dialog
+        open={renaming !== null}
+        onClose={() => setRenaming(null)}
+        title={t('conversations.rename')}
+        size="sm"
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setRenaming(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" form="conversation-rename" loading={renameBusy}>
+              {t('conversations.save')}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="conversation-rename"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void rename()
+          }}
+        >
+          <Input
+            aria-label={t('conversations.titleField')}
+            value={draft}
+            maxLength={200}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          {renameError && <Notice tone="danger">{renameError}</Notice>}
+        </form>
+      </Dialog>
       {showList && !pane.phone && !pane.collapsed && (
         <ListResizer width={pane.width} container={layout} onResize={pane.setWidth} />
       )}
@@ -396,6 +471,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               retireScratch(workspace, openId)
               onChanged()
             }}
+            refresh={renamed}
             streams={streams}
             buildHref={builderPath(workspace, { kind: 'conversation', conversation: openId })}
             onTitle={onTitle}
