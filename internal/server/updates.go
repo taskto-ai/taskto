@@ -52,6 +52,8 @@ func updateRequest(version, statusDir, requestDir string, sqlDB *sql.DB, now fun
 			switch rep.Request.Reason {
 			case updatestatus.ReasonOff:
 				apierr.Write(w, http.StatusConflict, apierr.CodeUpdateChannelOff, "the updater's channel is off")
+			case updatestatus.ReasonStale:
+				apierr.Write(w, http.StatusConflict, apierr.CodeUpdateStatusStale, "the updater has not reported for days")
 			case updatestatus.ReasonPending:
 				apierr.Write(w, http.StatusConflict, apierr.CodeUpdateRequestPending, "an update is already requested")
 			case updatestatus.ReasonRunning:

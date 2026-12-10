@@ -9,6 +9,7 @@ const (
 	ReasonNotConfigured = "not_configured"
 	ReasonUnsupported   = "unsupported"
 	ReasonOff           = "off"
+	ReasonStale         = "stale"
 	ReasonPending       = "pending"
 	ReasonRunning       = "running"
 )
@@ -86,7 +87,7 @@ func requestState(st *Status, stale bool, requestDir string, since time.Time, pe
 	case st.Running != nil:
 		return RequestState{Reason: ReasonRunning}
 	case stale:
-		return RequestState{Reason: ReasonUnsupported}
+		return RequestState{Reason: ReasonStale}
 	}
 	return RequestState{Available: true}
 }
