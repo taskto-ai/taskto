@@ -85,16 +85,19 @@
   "apps": {
     "agentConsent": {
       "title": "Permitir que este app consulte o agente?",
-      "intro": "O agente lê os campos citados no prompt e usa o modelo escolhido, cobrado nessa conta. Ele escreve a resposta apenas no campo de resultado.",
-      "noTools": "O agente não tem ferramentas.",
-      "limit": "Este app pode executar o agente no máximo 50 vezes por dia.",
-      "model": "Modelo",
+      "intro": "Este app envia ao agente suas instruções e os valores dos campos do registro que ele escolher. O agente grava a resposta em um campo do registro.",
+      "noTools": "O agente não pode abrir outros documentos nem realizar ações na sua conta.",
+      "limit": "O agente responde a até 50 pedidos seus em 24 horas, somando todos os seus apps; os pedidos além disso esperam sua vez. Esta permissão vale apenas para você e para este app.",
+      "model": "Modelo e conta",
+      "accountUser": "Usa sua conta de serviço de IA “{account}”. Eventuais cobranças vão para essa conta.",
+      "accountWorkspace": "Usa a conta “{account}” de serviço de IA do espaço de trabalho. Eventuais cobranças vão para essa conta.",
+      "accountServer": "Usa o serviço de IA “{account}” do servidor. Eventuais cobranças vão para a conta configurada para ele.",
       "noModels": "Nenhum modelo disponível",
       "allow": "Permitir",
       "allowRetry": "Permitir e tentar novamente",
       "retryGrant": "Isso concede permissão para ações futuras neste aplicativo, mesmo se a nova tentativa falhar.",
-      "revoke": "Impedir que este app consulte o agente",
-      "revoked": "Este app não pode mais consultar o agente."
+      "revoke": "Impedir que este app consulte o agente por mim",
+      "revoked": "Este app não pode mais consultar o agente por você."
     },
     "gallery": {
       "title": "Galeria de aplicativos",

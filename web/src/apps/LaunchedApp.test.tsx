@@ -359,8 +359,8 @@ test('a grant can be revoked after publishing a release without agent effects', 
     [`DELETE ${base}/agent-consent`]: { status: 204 },
   })
   render(<LaunchedApp workspace={1} space={2} app={1} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Stop letting this app ask the agent' }))
-  await screen.findByText('This app can no longer ask the agent.')
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop this app asking the agent for me' }))
+  await screen.findByText('This app can no longer ask the agent for you.')
   expect(calls.some((c) => c.method === 'DELETE' && c.path === `${base}/agent-consent`)).toBe(true)
 })
 
@@ -391,7 +391,7 @@ test('on a phone the ways to open the app elsewhere and the consent are one menu
   const more = await within(header).findByRole('button', { name: 'More actions' })
   expect(within(header).queryByRole('button', { name: 'Open in a new window' })).toBeNull()
   expect(within(header).queryByRole('link', { name: 'Open in a new tab' })).toBeNull()
-  expect(within(header).queryByRole('button', { name: 'Stop letting this app ask the agent' })).toBeNull()
+  expect(within(header).queryByRole('button', { name: 'Stop this app asking the agent for me' })).toBeNull()
   expect(within(header).getByRole('button', { name: 'Records and changes' })).toBeTruthy()
   expect(within(header).getByRole('link', { name: 'Edit Expenses with AI' })).toBeTruthy()
 
@@ -399,7 +399,7 @@ test('on a phone the ways to open the app elsewhere and the consent are one menu
   expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
     'Open in a new window',
     'Open in a new tab',
-    'Stop letting this app ask the agent',
+    'Stop this app asking the agent for me',
   ])
   fireEvent.click(screen.getByRole('menuitem', { name: 'Open in a new window' }))
   expect(open).toHaveBeenCalledWith('', 'taskto-app-2-1', 'popup,width=480,height=800')
@@ -410,8 +410,8 @@ test('on a phone the ways to open the app elsewhere and the consent are one menu
   expect(open).toHaveBeenLastCalledWith('/w/1/run/2-1-home', '_blank', 'noopener,noreferrer')
 
   fireEvent.click(await within(header).findByRole('button', { name: 'More actions' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Stop letting this app ask the agent' }))
-  await screen.findByText('This app can no longer ask the agent.')
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Stop this app asking the agent for me' }))
+  await screen.findByText('This app can no longer ask the agent for you.')
   expect(calls.some((c) => c.method === 'DELETE' && c.path === `${base}/agent-consent`)).toBe(true)
 })
 

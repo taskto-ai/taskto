@@ -83,16 +83,19 @@
   "apps": {
     "agentConsent": {
       "title": "Allow this app to ask the agent?",
-      "intro": "The agent reads the fields named in the prompt and runs on the model you choose, billed to that account. It writes its answer only into the result field.",
-      "noTools": "The agent has no tools.",
-      "limit": "This app can run the agent at most 50 times a day.",
-      "model": "Model",
+      "intro": "This app sends the agent its instructions and values from the record fields it chooses. The agent writes its answer into one field of the record.",
+      "noTools": "The agent cannot open other documents or take actions in your account.",
+      "limit": "The agent answers at most 50 of your requests in 24 hours across your apps; any more wait their turn. This permission applies only to you and this app.",
+      "model": "Model and account",
+      "accountUser": "Uses your AI service account “{account}”. Any charges go to that account.",
+      "accountWorkspace": "Uses the workspace AI service account “{account}”. Any charges go to that account.",
+      "accountServer": "Uses the server AI service “{account}”. Any charges go to its configured account.",
       "noModels": "No models available",
       "allow": "Allow",
       "allowRetry": "Allow and retry",
       "retryGrant": "This grants permission for future actions in this app, even if this retry fails.",
-      "revoke": "Stop letting this app ask the agent",
-      "revoked": "This app can no longer ask the agent."
+      "revoke": "Stop this app asking the agent for me",
+      "revoked": "This app can no longer ask the agent for you."
     },
     "gallery": {
       "title": "App gallery",
