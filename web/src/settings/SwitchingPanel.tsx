@@ -144,7 +144,10 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
   }
   const clis = [...new Set(available.map((a) => a.cli))].filter((cli): cli is SharedCliName => cli !== 'opencode')
   return (
-    <Section title={t('settings.switching.title')} help={t('settings.switching.intro')}>
+    <Section title={t('settings.switching.title')}>
+      <p className="settings-muted">{t('settings.switching.intro')}</p>
+      <p className="settings-muted">{t('settings.switching.behaviour')}</p>
+      <p className="settings-muted">{t('settings.switching.fallback')}</p>
       <Panel padded className="settings-panel-body">
         <Switch
           label={t('settings.switching.toggle')}
@@ -186,7 +189,9 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
         </Notice>
       )}
       {queue.length === 0 ? (
-        <p className="settings-muted">{t('settings.switching.empty')}</p>
+        <p className="settings-muted">
+          {t(rest.length > 0 ? 'settings.switching.emptyAvailable' : 'settings.switching.empty')}
+        </p>
       ) : (
         <Panel>
           <ol className="settings-queue" aria-label={t('settings.switching.queue')}>

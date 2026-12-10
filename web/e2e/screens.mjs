@@ -846,6 +846,46 @@ export const SCREENS = [
       text(s, kind === 'payment' ? 'What to check at Square' : 'There are no payment events for this integration.'),
     ],
   })),
+  ...[false, true].map((hasAccount) => ({
+    name: hasAccount ? 'admin-coding-agents-shared' : 'admin-coding-agents-empty',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.page.route(
+        '**/api/workspaces/*/cli-accounts',
+        async (route) => {
+          await route.fulfill({
+            json: {
+              enabled: true,
+              mode: 'own_else_shared',
+              default_mode: 'own_else_shared',
+              accounts: hasAccount
+                ? [
+                    {
+                      id: 999,
+                      cli: 'codex',
+                      name: 'Codex',
+                      label: 'Company key',
+                      base_url: 'https://api.openai.com',
+                      model: '',
+                      api_key: 'set',
+                      limits: [],
+                      limits_at: null,
+                      created_at: '2026-01-01T00:00:00Z',
+                    },
+                  ]
+                : [],
+            },
+          })
+        },
+        { times: 1 },
+      )
+      await s.go(s.path('admin', 'cli-accounts'))
+    },
+    ready: (s) => [
+      heading(s, SETTINGS_HEADINGS['admin/cli-accounts']),
+      text(s, hasAccount ? 'Codex · Company key' : 'No shared accounts yet.'),
+    ],
+  })),
   ...SETTINGS_TABS.map((tab) => ({
     name: tab.replace('/', '-'),
     phase: 'seeded',
