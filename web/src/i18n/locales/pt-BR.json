@@ -1998,7 +1998,7 @@
       "workspaceName": "Nome do espaço de trabalho",
       "nameChanged": "Outra pessoa administradora mudou o nome para {name}. Confira o nome e salve novamente.",
       "language": "Idioma padrão",
-      "languageHelp": "Para membros cujo navegador pede um idioma que o taskto.ai não tem. Cada pessoa pode escolher o seu no menu da conta.",
+      "languageHelp": "Usado quando o navegador de um membro pede um idioma que o taskto.ai não oferece. Cada pessoa pode escolher o seu em Perfil.",
       "save": "Salvar",
       "saved": "Salvo.",
       "mail": {
@@ -2164,7 +2164,11 @@
       "name": "Nome de exibição",
       "hint": "De 1 a {max} caracteres.",
       "save": "Salvar o nome",
-      "saved": "Seu nome foi salvo."
+      "saved": "Seu nome foi salvo.",
+      "emailTitle": "Endereço de email",
+      "zoneUnset": "Nenhum fuso horário foi salvo. Os lembretes usam UTC até você escolher um. Este navegador informa {zone}.",
+      "zoneSummaryHelp": "Ao salvar seu fuso horário, os resumos diários de todos os seus espaços de trabalho também passarão a usá-lo.",
+      "zoneApply": "Usar este fuso nos resumos diários"
     },
     "password": {
       "recovery": "Se você é a única pessoa administradora, não há envio de e-mail nem outra pessoa administradora que possa redefinir sua senha, e você não consegue entrar por um provedor, será necessário acessar o servidor para recuperar a conta.",
@@ -2210,15 +2214,17 @@
         "editor": "Você: editor",
         "viewer": "Você: leitor"
       },
-      "notMember": "Você não é membro",
-      "new": "Novo espaço",
+      "newPlaceholder": "Equipe de produto",
+      "manageHelp": "Administradores do espaço de trabalho podem gerenciar membros e publicações aqui, mas precisam ser membros para abrir o conteúdo do espaço.",
+      "archiveBody": "Os membros ainda podem ler o espaço, mas não podem alterar seu conteúdo até que você o desarquive. Os links publicados a partir dele deixam de funcionar enquanto ele estiver arquivado. O conteúdo permanece e continua contando no armazenamento. Os pedidos de acesso pendentes são excluídos e não voltam.",
+      "notMember": "Você não é membro, mas pode administrar este espaço",
+      "new": "Nome do novo espaço",
       "create": "Criar",
       "archivedHelp": "Arquivado: somente leitura para todos, inclusive editores, até ser desarquivado.",
       "name": "Nome",
       "rename": "Renomear",
       "unarchive": "Desarquivar",
       "archive": "Arquivar",
-      "archiveBody": "O espaço ficará disponível apenas para leitura para todos, inclusive editores. O conteúdo será mantido e você poderá desarquivá-lo depois. Os pedidos de acesso pendentes serão excluídos e não voltam, e as páginas publicadas deste espaço deixam de funcionar enquanto ele estiver arquivado.",
       "offlineOffQuestion": "Desativar downloads offline?",
       "offlineOffBody": "Novos downloads offline serão recusados. Os dispositivos removerão suas cópias na próxima verificação de acesso; as alterações pendentes permanecerão no dispositivo. Você poderá permitir downloads novamente.",
       "offlineOffConfirm": "Desativar downloads",
@@ -2249,10 +2255,10 @@
       "person": "{name} ({email})",
       "as": "Como",
       "add": "Adicionar",
-      "rolesHelp": "Editores leem e escrevem; leitores só leem. Uma mudança vale a partir da próxima solicitação do membro.",
+      "rolesHelp": "Editores podem ler e alterar o conteúdo; leitores podem consultá-lo. Proprietário é o papel dos Meus arquivos de uma pessoa, não de um espaço compartilhado.",
       "offlineDownloads": "Permitir downloads offline",
       "offlineHelp": "Os membros podem manter os apps e registros deste espaço nos próprios dispositivos para usar sem conexão. Desative para dados sensíveis: novos downloads são recusados, e o dispositivo remove a cópia na próxima vez que se conectar.",
-      "noneHelp": "Crie um acima para uma equipe ou um projeto e adicione os membros.",
+      "noneHelp": "Crie um espaço para uma equipe ou projeto e adicione seus membros.",
       "manage": "Gerenciar",
       "publications": "Páginas publicadas",
       "publicationsHelp": "Documentos deste espaço que qualquer pessoa com o link pode ler.",
@@ -2352,6 +2358,8 @@
       "credits": "Créditos",
       "noCredits": "Nenhum modelo ou ambiente de execução de ditado que exija crédito está em uso aqui.",
       "credit": "<work>{name}</work>, de {by}, sob <licenceLink>{licence}</licenceLink>.",
+      "workerCommand": "Execute isto onde o volume do CLI worker está montado:",
+      "hostCommand": "Execute isto na máquina em que o servidor funciona:",
       "cliWorker": {
         "title": "Worker das CLIs",
         "otherInstallation": "O volume do worker das CLIs pertence a outra instalação do taskto (outro diretório de dados). Ele não aceita censo, exclusão nem conta nova deste servidor até um operador entregá-lo: nunca rode duas instalações, nem duas cópias de um mesmo diretório de dados, com um só worker.",
@@ -2361,7 +2369,7 @@
       "backups": {
         "title": "Backups",
         "health": {
-          "none": "Nenhum backup agendado foi informado. Backups noturnos podem manter uma cópia dos dados do servidor em outra máquina caso o disco deste servidor falhe. Veja como configurá-los no <guide>guia de instalação</guide>.",
+          "none": "Nenhum backup agendado foi informado. Backups noturnos podem manter uma cópia dos dados do servidor em outra máquina caso o disco deste servidor falhe. Veja como configurá-los no <link>guia de instalação</link>.",
           "pending": "O agendamento está rodando, e nenhum backup terminou ainda.",
           "ok": "Os backups estão em dia.",
           "failing": "O último backup falhou. O agendamento tenta de novo no horário abaixo.",
@@ -2395,7 +2403,7 @@
       },
       "updates": {
         "title": "Atualizações",
-        "intro": "O host do servidor o atualiza sozinho (docs/install.md, Atualizações automáticas). Isto é o que o atualizador informou por último. O servidor não executa nem altera o atualizador: Atualizar agora apenas faz um pedido a ele, sem indicar versão.",
+        "intro": "O host atualiza o servidor sozinho. <link>Leia sobre atualizações automáticas</link>. Este é o último relato do atualizador. O servidor não executa nem altera o atualizador: Atualizar agora apenas faz um pedido sem indicar versão.",
         "now": {
           "button": "Atualizar agora",
           "question": "O host instala a versão mais nova do seu canal, com as mesmas verificações da execução da noite, depois de um backup. O servidor reinicia, então esta página reconecta em alguns minutos. Atualizar agora?",
@@ -2403,34 +2411,34 @@
           "requested": "Atualização pedida. Aguardando o host iniciá-la…",
           "updating": "Atualizando. O servidor reinicia durante isto; a página reconecta sozinha e mostra o resultado.",
           "reconnecting": "O servidor não está respondendo (ele reinicia durante uma atualização). Tentando de novo…",
-          "gaveUp": "O host não iniciou a atualização. Confira se a unidade de caminho está ligada (systemctl status taskto-update-request.path) e veja o diário dele (journalctl -u taskto-update-request).",
+          "gaveUp": "O host não iniciou a atualização. Confira o serviço de pedidos:",
           "outcome": "A atualização que você pediu: {result}.",
           "lastOutcome": "Última atualização solicitada: {result}, {time}.",
           "unknownDate": "data desconhecida",
-          "hint": "Depois de resolver isso, para instalar mesmo assim execute {command} no host.",
+          "hint": "Confira o resultado e as notas da versão antes de tentar novamente.",
           "unavailable": {
-            "not_configured": "Este servidor não está configurado para receber um pedido de atualização (não tem diretório de pedidos). O guia de instalação (docs/install.md, Atualizar agora) explica como.",
-            "unsupported": "O host ainda não pode receber um pedido de atualização: o atualizador, o diretório de pedidos ou a unidade de caminho dele é de antes deste botão. Reinstale como o passo 16 do roteiro de instalação (deploy/INSTALL.md) diz.",
+            "not_configured": "Este servidor não está configurado para receber pedidos de atualização. <link>Configure Atualizar agora</link>.",
+            "unsupported": "O atualizador do host ainda não aceita pedidos de atualização. <link>Configure Atualizar agora</link>.",
             "off": "Atualizar agora fica desligado enquanto as atualizações automáticas estiverem desligadas (o canal está desligado)."
           },
           "title": "Atualizar o servidor agora?"
         },
-        "notConfigured": "Este servidor não está configurado para mostrar o estado do atualizador. Atualizações automáticas podem instalar novas versões em uma programação noturna. Veja como configurá-las no <guide>guia de instalação</guide>.",
+        "notConfigured": "Este servidor não está configurado para mostrar o estado do atualizador. Atualizações automáticas podem instalar novas versões em uma programação noturna. Veja como configurá-las no <link>guia de instalação</link>.",
         "noStatus": "O atualizador ainda não informou nada. Ele informa depois de cada execução, que é toda noite no host; até rodar uma vez, não há o que mostrar.",
         "health": {
           "ok": "As atualizações estão funcionando.",
           "reported": "O atualizador enviou um relatório; ainda não há uma verificação de atualização bem-sucedida registrada.",
-          "hold": "As atualizações estão em espera: nenhuma execução automática instala algo até o arquivo de espera ser removido no host.",
+          "hold": "As atualizações estão pausadas enquanto o arquivo de pausa existir no host (normalmente /etc/taskto/update.hold; o caminho pode ser configurado).",
           "off": "As atualizações automáticas estão desligadas neste servidor (o canal é off).",
-          "stale": "O atualizador não informa nada há dias. Veja o timer dele no host (systemctl status taskto-update.timer).",
+          "stale": "O atualizador não informa nada há dias. Confira o timer:",
           "blocked": "Uma atualização precisa de uma pessoa. Nada é atualizado até isso ser resolvido.",
           "manualUpgrade": "Uma nova versão precisa de passos manuais, então não é instalada automaticamente.",
-          "failed": "A última execução da atualização falhou, então o servidor pode estar desatualizado. O que o atualizador disse está abaixo; o guia de instalação (docs/install.md, When an update fails) explica cada resultado."
+          "failed": "A última atualização falhou e o servidor pode estar desatualizado. O resultado está abaixo. <link>Veja o que cada resultado significa</link>."
         },
         "needs": {
-          "blocked": "Veja o que está abaixo, acerte a instalação no host e rode {command} lá. A seção Rollback do guia de instalação tem os passos.",
-          "manualUpgrade": "Siga as notas dessa versão no host e rode {command} lá, com a versão.",
-          "where": "Os detalhes estão no journal do host (journalctl -u taskto-update); esta página só tem o resultado."
+          "blocked": "Confira o resultado abaixo e corrija a instalação no host. <link>Leia os passos de recuperação</link>.",
+          "manualUpgrade": "Siga as notas da versão no host antes de instalar a atualização.",
+          "where": "Para mais detalhes, consulte o log do atualizador:"
         },
         "running": "Versão em execução",
         "recorded": "Versão registrada",
@@ -2464,7 +2472,7 @@
         },
         "channelHold": "{channel} (em espera)",
         "channelName": "{channel}",
-        "tooOld": "O atualizador deste host é antigo demais para informar: ele é anterior a este estado e nunca escreveu um. Reinstale-o como diz o passo 16 do roteiro de instalação (deploy/INSTALL.md) e rode {command} no host.",
+        "tooOld": "O atualizador deste host é antigo demais para informar. <link>Configure as atualizações automáticas</link> e publique o estado:",
         "backedUp": "Foi feito um backup antes dela, no host.",
         "why": "Por quê: {reason}",
         "reasons": {
@@ -2511,7 +2519,7 @@
           "notes": "Notas da versão",
           "compare": "O que mudou",
           "needsPerson": "Precisa de uma pessoa",
-          "manual": "Ela precisa de passos manuais, então nem a execução noturna nem Atualizar agora a instalam: leia as notas, faça o que elas dizem no host e depois execute {command} lá.",
+          "manual": "Ela precisa de passos manuais, então nem a execução noturna nem Atualizar agora a instalam. Siga as notas da versão e instale esta versão:",
           "upToDate": "Nenhuma atualização encontrada na última verificação, em {time}.",
           "looked": "Última busca por atualizações"
         }
@@ -3348,11 +3356,11 @@
     "help": {
       "general": "O idioma padrão e os links públicos deste espaço de trabalho.",
       "members": "Quem está neste espaço de trabalho e o que pode fazer.",
-      "spaces": "Um espaço compartilhado reúne documentos, quadros e aplicativos para seus membros. Gerencie os espaços e quem participa de cada um.",
+      "spaces": "Um espaço compartilhado reúne documentos, quadros e aplicativos para seus membros. Gerencie os espaços e quem participa de cada um. Meus arquivos é só seu e não aparece aqui.",
       "audit": "Quem fez o quê neste espaço de trabalho, e quando.",
       "data": "Baixe o que você guarda neste espaço de trabalho.",
       "tokens": "Tokens para seus próprios agentes e scripts.",
-      "profile": "O nome que as outras pessoas veem.",
+      "profile": "Seu nome, idioma e fuso horário.",
       "password": "Sua senha e a autenticação em dois fatores.",
       "cliAccounts": "Entre nas suas contas de agentes de programação para usá-los nas conversas.",
       "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",
@@ -4553,7 +4561,7 @@
     "noneHelp": "Uma rotina envia uma mensagem ao agente em uma programação, por exemplo, todos os dias às 8h. Cada execução abre uma conversa própria que você pode ler depois.",
     "pick": "Escolha uma rotina ou crie uma nova.",
     "paused": "Pausada",
-    "next": "Próxima no horário: {when}",
+    "next": "Próxima execução: {when}",
     "last": "Última execução {when}",
     "neverRan": "Ainda não rodou",
     "retry": "Tentar de novo",
@@ -4563,22 +4571,22 @@
       "discard": "Descartar alterações",
       "keep": "Continuar editando"
     },
-    "settings": "Configurações",
+    "settings": "Editar rotina",
     "saved": "Salvo.",
     "notify": {
-      "always": "Sempre",
-      "on_error": "Só em caso de erro",
-      "agent": "Quando o agente disser"
+      "always": "Após cada execução",
+      "on_error": "Somente em caso de falha",
+      "agent": "Quando o agente decidir"
     },
     "notifyHelp": {
-      "always": "Quando as notificações de rotinas estiverem disponíveis, você receberá uma notificação após cada execução.",
-      "on_error": "Quando as notificações de rotinas estiverem disponíveis, você receberá uma notificação só quando uma execução falhar.",
-      "agent": "Quando as notificações de rotinas estiverem disponíveis, você receberá uma notificação só quando o agente decidir que a execução merece aviso."
+      "always": "Você recebe uma notificação na caixa de entrada após cada execução. O envio por email depende das suas preferências.",
+      "on_error": "Você recebe uma notificação na caixa de entrada quando uma execução falha. O envio por email depende das suas preferências.",
+      "agent": "Você recebe uma notificação na caixa de entrada quando uma execução falha ou o agente decide enviá-la. O envio por email depende das suas preferências."
     },
     "notifyShort": {
       "always": "Notificação: após cada execução",
       "on_error": "Notificação: só em caso de erro",
-      "agent": "Notificação: quando o agente disser"
+      "agent": "Notificação: em caso de falha ou quando o agente disser"
     },
     "runs": {
       "state": {
@@ -4604,11 +4612,20 @@
       "hours": "A cada quantas horas (1 a 24)",
       "zone": "Fuso horário",
       "model": "Modelo",
-      "modelDefault": "Meu modelo padrão",
-      "notify": "Avisar",
+      "modelDefault": "Seu modelo padrão",
+      "notify": "Notificar-me",
       "create": "Criar rotina",
       "save": "Salvar alterações",
-      "noDays": "Escolha pelo menos um dia."
+      "noDays": "Escolha pelo menos um dia.",
+      "hoursHelp": "Executa em intervalos a partir da meia-noite nos dias escolhidos, neste fuso horário.",
+      "zoneHelp": {
+        "profile": "Esta rotina usará o fuso horário salvo nas suas configurações de notificações: {zone}. Alterações futuras ali não mudarão esta rotina.",
+        "browser": "Nenhum fuso horário está salvo nas suas configurações de notificações, então esta rotina usará o fuso horário do seu navegador: {zone}. Alterações futuras ali não a mudarão.",
+        "utc": "Nenhum fuso horário está salvo nas suas configurações de notificações e o navegador não informou um, então esta rotina usará {zone}. Alterações futuras ali não a mudarão."
+      },
+      "savedZoneHelp": "Esta rotina usa {zone}. Editá-la ou alterar suas configurações de notificações não mudará seu fuso horário.",
+      "zoneLink": "Abrir configurações de notificações",
+      "modelHelp": "Agentes de programação não podem executar rotinas."
     },
     "proposal": {
       "label": "Rotina proposta pelo agente: {name}",
@@ -4620,13 +4637,13 @@
       "notifyMode": {
         "always": "depois de cada execução",
         "on_error": "só quando uma execução falha",
-        "agent": "só quando o agente pedir"
+        "agent": "quando uma execução falha ou o agente pedir"
       },
       "prompt": "O que ela vai fazer",
       "turnOn": "Ativar",
       "paused": "Pausada: não faz nada até você ativar.",
       "on": "Ativa.",
-      "onNext": "Ativa. Próxima execução {when}.",
+      "onNext": "Ativa. Próxima execução {when} ({zone}).",
       "changed": "O agente alterou esta rotina depois que você a abriu. Leia a nova versão acima e ative se estiver certa.",
       "gone": "Esta rotina não está mais disponível.",
       "edit": "Editar"
@@ -4637,7 +4654,9 @@
     "delete": "Excluir",
     "deleteConfirm": "Excluir rotina?",
     "deleteHelp": "Isso exclui a rotina e seu histórico de execuções. Uma execução já iniciada continua na conversa.",
-    "saveBeforeDelete": "Salve ou descarte suas alterações antes de excluir."
+    "saveBeforeDelete": "Salve ou descarte suas alterações antes de excluir.",
+    "pausedHelp": "Pausada: esta rotina não seguirá o horário até você retomá-la.",
+    "runQueued": "Execução na fila."
   },
   "conversations": {
     "askAgent": "Converse com o agente",
@@ -5283,12 +5302,12 @@
       },
       "email": {
         "title": "Configure o e-mail",
-        "text": "Permite que o servidor envie convites e redefinições de senha. Quem administra o servidor configura; veja o guia de instalação.",
+        "text": "Permite ao servidor enviar convites e links de redefinição de senha. É configurado no servidor: veja o <link>guia de instalação</link>.",
         "action": "Ver e-mail e endereço"
       },
       "backups": {
         "title": "Configure os backups",
-        "text": "Uma cópia noturna de tudo, guardada fora deste servidor. Quem administra o servidor configura; veja o guia de instalação.",
+        "text": "Uma cópia noturna de tudo, guardada fora deste servidor. É configurada no servidor: veja o <link>guia de instalação</link>.",
         "action": "Ver os backups"
       }
     }
@@ -5590,7 +5609,7 @@
       "turnOffFailed": "O navegador deste dispositivo não encerrou a inscrição de push, então o push continua ativado. Tente de novo.",
       "caveat": "Um push diz apenas que há algo novo, nunca o quê, e abre o app, que confere o que você pode ver. Ele pode chegar atrasado ou nem chegar: a página Notificações é o registro. Sair da conta desativa o push naquele dispositivo.",
       "timeZoneTitle": "Fuso horário e lembretes",
-      "timeZoneIntro": "O seu, em todos os espaços de trabalho. Um cartão atribuído a você lembra às 08:00 do dia do prazo neste fuso horário e avisa que está atrasado às 08:00 do dia seguinte. O resumo diário por e-mail também o segue, a menos que você escolha outro fuso horário para o resumo.",
+      "timeZoneIntro": "Seu fuso horário vale em todos os espaços de trabalho. Um cartão atribuído a você com data de vencimento lembra você às 08:00 nessa data e de novo às 08:00 do dia seguinte, se ainda estiver aberto. Um horário que já passou é ignorado.",
       "timeZoneLabel": "Seu fuso horário",
       "timeZoneNone": "Não definido (UTC)",
       "timeZoneUseBrowser": "Usar o deste navegador ({zone})",
@@ -5617,7 +5636,7 @@
       "emailInstant": "Enviar e-mail logo depois",
       "emailDigest": "Incluir em um resumo diário",
       "emailHour": "Enviar o resumo diário às",
-      "emailZone": "Fuso horário",
+      "emailZone": "Fuso horário do resumo diário",
       "emailCaveat": "Um e-mail diz apenas que algo aconteceu, nunca o que um cartão ou um app contém, e leva de volta ao taskto.ai, que verifica o que você pode ver. No máximo 20 são enviados a você por hora, e a página Notificações é sempre o registro.",
       "emailUnavailableOff": "O e-mail não está configurado neste servidor. Você ainda pode desativar o e-mail.",
       "emailAddress": "As notificações vão para {email}.",
@@ -5631,7 +5650,10 @@
       "offBadge": "Desligado",
       "blockedBadge": "Bloqueado",
       "emailConfirmedBadge": "Confirmado",
-      "emailUnconfirmedBadge": "Não confirmado"
+      "emailUnconfirmedBadge": "Não confirmado",
+      "remindersZone": "Um cartão atribuído a você com data de vencimento lembra você às 08:00 em {zone} nessa data e de novo no dia seguinte, se ainda estiver aberto. Um horário que já passou é ignorado.",
+      "openProfile": "Alterar no Perfil",
+      "summaryZone": "Fuso horário do resumo diário: {zone}"
     },
     "confirmEmail": {
       "title": "Confirme seu endereço de e-mail",

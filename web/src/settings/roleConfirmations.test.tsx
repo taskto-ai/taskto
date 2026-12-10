@@ -126,6 +126,6 @@ describe('archiving a space', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }))
     const text = (await screen.findByRole('alertdialog')).textContent
     expect(text).toContain('Pending access requests are deleted and do not come back')
-    expect(text).toContain('pages published from this space stop working while it is archived')
+    expect(text).toContain('Links published from it stop working while it is archived')
   })
 })

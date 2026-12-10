@@ -1985,7 +1985,7 @@
       "workspaceName": "Workspace name",
       "nameChanged": "Another admin changed the name to {name}. Review your name and save again.",
       "language": "Default language",
-      "languageHelp": "For members whose browser asks for a language taskto.ai doesn't have. Each person can pick their own in the account menu.",
+      "languageHelp": "For members whose browser asks for a language taskto.ai doesn't have. Each person can choose their own in Profile.",
       "save": "Save",
       "saved": "Saved.",
       "mail": {
@@ -2150,7 +2150,11 @@
       "name": "Display name",
       "hint": "1 to {max} characters.",
       "save": "Save the name",
-      "saved": "Your name is saved."
+      "saved": "Your name is saved.",
+      "emailTitle": "Email address",
+      "zoneUnset": "No time zone is saved. Reminders use UTC until you choose one. This browser reports {zone}.",
+      "zoneSummaryHelp": "Saving your time zone also changes daily summaries in all your workspaces to use it.",
+      "zoneApply": "Use this zone for daily summaries"
     },
     "password": {
       "recovery": "If you are the only admin, there is no email relay, no other admin who can reset your password, and you cannot use a sign-in provider, recovery requires access to the server host.",
@@ -2196,15 +2200,17 @@
         "editor": "You: editor",
         "viewer": "You: viewer"
       },
-      "notMember": "You are not a member",
-      "new": "New space",
+      "newPlaceholder": "Product team",
+      "manageHelp": "Workspace admins can manage membership and publications here, but need to be members to open the space’s content.",
+      "archiveBody": "Members can still read the space, but cannot change its content until you unarchive it. Links published from it stop working while it is archived. Its content stays and still counts toward storage. Pending access requests are deleted and do not come back.",
+      "notMember": "You are not a member; you can still manage this space",
+      "new": "Name of the new space",
       "create": "Create",
       "archivedHelp": "Archived: read-only for everyone, editors included, until it is unarchived.",
       "name": "Name",
       "rename": "Rename",
       "unarchive": "Unarchive",
       "archive": "Archive",
-      "archiveBody": "The space becomes read-only for everyone, editors included. Its content stays, and you can unarchive the space later. Pending access requests are deleted and do not come back, and pages published from this space stop working while it is archived.",
       "offlineOffQuestion": "Turn offline downloads off?",
       "offlineOffBody": "New offline downloads will be refused. Devices remove their copies when they next check access; queued changes stay on the device. You can allow downloads again later.",
       "offlineOffConfirm": "Turn off downloads",
@@ -2235,10 +2241,10 @@
       "person": "{name} ({email})",
       "as": "As",
       "add": "Add",
-      "rolesHelp": "Editors read and write; viewers read. A change takes effect at the member's next request.",
+      "rolesHelp": "Editors can read and change content; viewers can read it. Owner is the role for a person’s own My files, not a shared-space role.",
       "offlineDownloads": "Allow offline downloads",
       "offlineHelp": "Members can keep this space’s apps and records on their devices to use without a connection. Turn it off for sensitive data: new downloads are refused, and a device removes its copy the next time it connects.",
-      "noneHelp": "Make one above for a team or a project, then add its members.",
+      "noneHelp": "Create a space for a team or project, then add its members.",
       "manage": "Manage",
       "publications": "Published pages",
       "publicationsHelp": "Documents of this space that anyone with the link can read.",
@@ -2338,6 +2344,8 @@
       "credits": "Credits",
       "noCredits": "No dictation models or runtimes that need a credit are in use here.",
       "credit": "<work>{name}</work> by {by}, under <licenceLink>{licence}</licenceLink>.",
+      "workerCommand": "Run this where the CLI worker volume is mounted:",
+      "hostCommand": "Run this on the machine the server runs on:",
       "cliWorker": {
         "title": "CLI worker",
         "otherInstallation": "The CLI worker's volume belongs to another taskto installation (another data directory). It takes no census, deletion or new account from this server until an operator hands it over: never run two installations, or two copies of one data directory, against one worker.",
@@ -2347,7 +2355,7 @@
       "backups": {
         "title": "Backups",
         "health": {
-          "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <guide>install guide</guide> to set them up.",
+          "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <link>install guide</link> to set them up.",
           "pending": "The schedule is running, and no backup has finished yet.",
           "ok": "Backups are on time.",
           "failing": "The last backup failed. The schedule tries again at the time below.",
@@ -2380,7 +2388,7 @@
       },
       "updates": {
         "title": "Updates",
-        "intro": "The server's host updates it by itself (docs/install.md, Automatic updates). This is what its updater last reported. The server can't run or change the updater: Update now only asks it, with a request that names no version.",
+        "intro": "The server's host updates it by itself. <link>Read about automatic updates</link>. This is what its updater last reported. The server can't run or change the updater: Update now only asks it, with a request that names no version.",
         "now": {
           "button": "Update now",
           "question": "The host installs the newest version of its channel, with the same checks as the nightly run, after a backup. The server restarts, so this page reconnects in a few minutes. Update now?",
@@ -2388,34 +2396,34 @@
           "requested": "Update requested. Waiting for the host to start it…",
           "updating": "Updating. The server restarts during this; the page reconnects by itself and shows the result.",
           "reconnecting": "The server isn't answering (it restarts during an update). Trying again…",
-          "gaveUp": "The host hasn't started the update. Check that its path unit is on (systemctl status taskto-update-request.path) and look at its journal (journalctl -u taskto-update-request).",
+          "gaveUp": "The host hasn't started the update. Check the request service:",
           "outcome": "The update you asked for: {result}.",
           "lastOutcome": "Last requested update: {result}, {time}.",
           "unknownDate": "date unknown",
-          "hint": "Once that is dealt with, to install anyway run {command} on the host.",
+          "hint": "Check the result and the release notes before trying again.",
           "unavailable": {
-            "not_configured": "This server isn't set up to take an update request (it has no request directory). The install guide (docs/install.md, Update now) says how.",
-            "unsupported": "The host can't take an update request yet: its updater, its request directory or its path unit is from before this button. Reinstall it as step 16 of the install runbook (deploy/INSTALL.md) says.",
+            "not_configured": "This server isn't set up to take an update request. <link>Set up Update now</link>.",
+            "unsupported": "The host's updater cannot take an update request yet. <link>Set up Update now</link>.",
             "off": "Update now is off while automatic updates are off (the channel is off)."
           },
           "title": "Update the server now?"
         },
-        "notConfigured": "This server is not set up to show updater status. Automatic updates can install new versions on a nightly schedule. See the <guide>install guide</guide> to set them up.",
+        "notConfigured": "This server is not set up to show updater status. Automatic updates can install new versions on a nightly schedule. See the <link>install guide</link> to set them up.",
         "noStatus": "The updater hasn't reported yet. It reports after each run, which is every night on the host; until it has run once there is nothing to show.",
         "health": {
           "ok": "Updates are working.",
           "reported": "The updater has reported; no successful update check is recorded yet.",
-          "hold": "Updates are on hold: no automatic run installs anything until the hold file is removed on the host.",
+          "hold": "Updates are on hold while the hold file exists on the host (normally /etc/taskto/update.hold; the path can be configured).",
           "off": "Automatic updates are off on this server (the channel is off).",
-          "stale": "The updater hasn't reported for days. Check its timer on the host (systemctl status taskto-update.timer).",
+          "stale": "The updater hasn't reported for days. Check its timer:",
           "blocked": "An update needs a person. Nothing updates until it is put right.",
           "manualUpgrade": "A new release needs steps by hand, so it isn't installed automatically.",
-          "failed": "The last update run failed, so the server may be behind. What the updater said is below; the install guide (docs/install.md, When an update fails) says what each result means."
+          "failed": "The last update run failed, so the server may be behind. What the updater said is below. <link>Read what each result means</link>."
         },
         "needs": {
-          "blocked": "Look at what is below, put the install right on the host, then run {command} there. The install guide's Rollback section has the steps.",
-          "manualUpgrade": "Follow that release's notes on the host, then run {command} there, with its version.",
-          "where": "The details are in the host's journal (journalctl -u taskto-update); this page only has the outcome."
+          "blocked": "Check the result below and put the installation right on the host. <link>Read the recovery steps</link>.",
+          "manualUpgrade": "Follow the release notes on the host before installing the update.",
+          "where": "For more details, check the updater log:"
         },
         "running": "Running version",
         "recorded": "Version on record",
@@ -2449,7 +2457,7 @@
         },
         "channelHold": "{channel} (on hold)",
         "channelName": "{channel}",
-        "tooOld": "The updater on this host is too old to report: it predates this status, so it has never written one. Reinstall it as step 16 of the install runbook (deploy/INSTALL.md) says, then run {command} on the host.",
+        "tooOld": "The updater on this host is too old to report. <link>Set up automatic updates</link>, then publish its status:",
         "backedUp": "A backup was made before it, on the host.",
         "why": "Why: {reason}",
         "reasons": {
@@ -2496,7 +2504,7 @@
           "notes": "Release notes",
           "compare": "What changed",
           "needsPerson": "Needs a person",
-          "manual": "It needs steps by hand, so neither the nightly run nor Update now installs it: read its notes, do what they say on the host, then run {command} there.",
+          "manual": "It needs steps by hand, so neither the nightly run nor Update now installs it. Follow its release notes, then install this version:",
           "upToDate": "No update found at the last check, {time}.",
           "looked": "Last looked for updates"
         }
@@ -3323,11 +3331,11 @@
     "help": {
       "general": "This workspace's default language and public links.",
       "members": "Who is in this workspace, and what they may do.",
-      "spaces": "A shared space brings documents, boards and apps together for its members. Manage the spaces and who is in each.",
+      "spaces": "A shared space brings documents, boards and apps together for its members. Manage the spaces and who is in each. My files is yours alone and is not listed here.",
       "audit": "Who did what in this workspace, and when.",
       "data": "Download what you keep in this workspace.",
       "tokens": "Tokens for your own agents and scripts.",
-      "profile": "The name other people see.",
+      "profile": "Your name, language and time zone.",
       "password": "Your password and two-factor sign-in.",
       "cliAccounts": "Sign in to coding agents for your conversations.",
       "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
@@ -4517,7 +4525,7 @@
     "noneHelp": "A routine sends a message to the agent on a schedule, for example every morning at 8. Each run opens its own conversation that you can read afterwards.",
     "pick": "Pick a routine, or make a new one.",
     "paused": "Paused",
-    "next": "Next on the schedule: {when}",
+    "next": "Next run: {when}",
     "last": "Last run {when}",
     "neverRan": "Hasn’t run yet",
     "retry": "Try again",
@@ -4527,22 +4535,22 @@
       "discard": "Discard changes",
       "keep": "Keep editing"
     },
-    "settings": "Settings",
+    "settings": "Edit routine",
     "saved": "Saved.",
     "notify": {
-      "always": "Always",
-      "on_error": "Only on error",
-      "agent": "When the agent says so"
+      "always": "After every run",
+      "on_error": "Only on failure",
+      "agent": "When the agent decides"
     },
     "notifyHelp": {
-      "always": "When routine notifications are available, you’ll get a notification after every run.",
-      "on_error": "When routine notifications are available, you’ll get a notification only when a run fails.",
-      "agent": "When routine notifications are available, you’ll get a notification only when the agent decides the run is worth telling you about."
+      "always": "A notification appears in your inbox after every run. Email depends on your notification settings.",
+      "on_error": "A notification appears in your inbox when a run fails. Email depends on your notification settings.",
+      "agent": "A notification appears in your inbox when a run fails or the agent decides to send one. Email depends on your notification settings."
     },
     "notifyShort": {
       "always": "Notification: after every run",
       "on_error": "Notification: only on error",
-      "agent": "Notification: when the agent says so"
+      "agent": "Notification: on failure, or when the agent says so"
     },
     "runs": {
       "state": {
@@ -4568,11 +4576,20 @@
       "hours": "Every how many hours (1 to 24)",
       "zone": "Time zone",
       "model": "Model",
-      "modelDefault": "My default model",
-      "notify": "Tell me",
+      "modelDefault": "Your default model",
+      "notify": "Notify me",
       "create": "Create routine",
       "save": "Save changes",
-      "noDays": "Pick at least one day."
+      "noDays": "Pick at least one day.",
+      "hoursHelp": "Runs at intervals from midnight on the selected days, in this time zone.",
+      "zoneHelp": {
+        "profile": "This routine will use the time zone saved in your notification settings: {zone}. Later changes there will not change this routine.",
+        "browser": "No time zone is saved in your notification settings, so this routine will use your browser’s time zone: {zone}. Later changes there will not change it.",
+        "utc": "No time zone is saved in your notification settings and your browser did not report one, so this routine will use {zone}. Later changes there will not change it."
+      },
+      "savedZoneHelp": "This routine uses {zone}. Editing it or changing your notification settings will not change its time zone.",
+      "zoneLink": "Open notification settings",
+      "modelHelp": "Coding agents cannot run routines."
     },
     "proposal": {
       "label": "Routine proposed by the agent: {name}",
@@ -4584,13 +4601,13 @@
       "notifyMode": {
         "always": "after every run",
         "on_error": "only when a run fails",
-        "agent": "only when the agent asks to"
+        "agent": "when a run fails or the agent asks to"
       },
       "prompt": "What it will do",
       "turnOn": "Turn on",
       "paused": "Paused: it does nothing until you turn it on.",
       "on": "On.",
-      "onNext": "On. Next run {when}.",
+      "onNext": "On. Next run {when} ({zone}).",
       "changed": "The agent changed this routine after you opened it. Read the new version above and turn it on if it is right.",
       "gone": "This routine isn’t available any more.",
       "edit": "Edit"
@@ -4601,7 +4618,9 @@
     "delete": "Delete",
     "deleteConfirm": "Delete routine?",
     "deleteHelp": "This deletes the routine and its run history. Any turn already in progress continues in its conversation.",
-    "saveBeforeDelete": "Save or discard your changes before deleting."
+    "saveBeforeDelete": "Save or discard your changes before deleting.",
+    "pausedHelp": "Paused: this routine will not run on its schedule until you resume it.",
+    "runQueued": "Run queued."
   },
   "conversations": {
     "askAgent": "Ask the agent",
@@ -5239,12 +5258,12 @@
       },
       "email": {
         "title": "Set up email",
-        "text": "Lets the server send invites and password resets. Whoever runs the server sets it up; see the install guide.",
+        "text": "Lets the server email invites and password-reset links. It is set on the server: see the <link>install guide</link>.",
         "action": "See email and address"
       },
       "backups": {
         "title": "Set up backups",
-        "text": "A nightly copy of everything, kept off this server. Whoever runs the server sets it up; see the install guide.",
+        "text": "A nightly copy of everything, stored away from this server. It is set on the server: see the <link>install guide</link>.",
         "action": "See the backups"
       }
     }
@@ -5537,7 +5556,7 @@
       "turnOffFailed": "This device's browser wouldn't end its push subscription, so push is still on. Try again.",
       "caveat": "A push says only that something is new, never what it is, and opens the app, which checks what you may see. It can arrive late, or not at all: the Notifications page is the record. Signing out turns push off on that device.",
       "timeZoneTitle": "Time zone and reminders",
-      "timeZoneIntro": "Your own, in every workspace. A card assigned to you reminds you at 08:00 on its due date in this time zone, and tells you it is overdue at 08:00 the next day. The daily email summary follows it too, unless you choose another time zone for the summary.",
+      "timeZoneIntro": "Your time zone applies across workspaces. A card assigned to you with a due date reminds you at 08:00 on that date, and again at 08:00 the next day if it is still open. A time that has already passed is skipped.",
       "timeZoneLabel": "Your time zone",
       "timeZoneNone": "Not set (UTC)",
       "timeZoneUseBrowser": "Use this browser's ({zone})",
@@ -5564,7 +5583,7 @@
       "emailInstant": "Email me soon after",
       "emailDigest": "Include in a daily summary",
       "emailHour": "Send the daily summary at",
-      "emailZone": "Time zone",
+      "emailZone": "Daily summary time zone",
       "emailCaveat": "An email says only that something happened, never what a card or an app holds, and links back to taskto.ai, which checks what you may see. At most 20 are sent to you in an hour, and the Notifications page is always the record.",
       "emailUnavailableOff": "Email isn't set up on this server. You can still turn email off.",
       "emailAddress": "Notifications go to {email}.",
@@ -5578,7 +5597,10 @@
       "offBadge": "Off",
       "blockedBadge": "Blocked",
       "emailConfirmedBadge": "Confirmed",
-      "emailUnconfirmedBadge": "Not confirmed"
+      "emailUnconfirmedBadge": "Not confirmed",
+      "remindersZone": "A card assigned to you with a due date reminds you at 08:00 in {zone} on that date, and again the next day if it is still open. A time that has already passed is skipped.",
+      "openProfile": "Change in Profile",
+      "summaryZone": "Daily summary time zone: {zone}"
     },
     "confirmEmail": {
       "title": "Confirm your email address",
