@@ -56,6 +56,7 @@ const (
 	AgentPrivateSet     = "agent_private_set"
 	AgentPrivateCleared = "agent_private_cleared"
 
+	AllDataExportStarted   = "all_data_export_started"
 	DataExportStarted      = "data_export_started"
 	WorkspaceExportStarted = "workspace_export_started"
 

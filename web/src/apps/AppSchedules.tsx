@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { type AppSchedule, type AppSchedules as AppScheduleList, api, errorText } from '../api'
+import { type AppDefinition, type AppSchedule, type AppSchedules as AppScheduleList, api, errorText } from '../api'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
@@ -9,15 +9,16 @@ import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import './AppSchedules.css'
+import { actionLabels } from './actionLabels'
 import { scheduleWhen } from './scheduleLines'
 
 const KNOWN_ERRORS = ['access', 'invalid', 'full', 'limit']
 
-export function AppSchedules(props: { base: string; canChange: boolean }) {
+export function AppSchedules(props: { base: string; canChange: boolean; definition?: AppDefinition }) {
   return <Schedules key={props.base} {...props} />
 }
 
-function Schedules({ base, canChange }: { base: string; canChange: boolean }) {
+function Schedules({ base, canChange, definition }: { base: string; canChange: boolean; definition?: AppDefinition }) {
   const t = useT()
   const f = useFormat()
   const list = useLoad(() => api<AppScheduleList>(`${base}/schedules`), [base])
@@ -25,6 +26,7 @@ function Schedules({ base, canChange }: { base: string; canChange: boolean }) {
   const [error, setError] = useState<string | null>(null)
   const [confirmDialog, confirm] = useConfirm()
 
+  const labels = actionLabels(definition)
   const schedules = list.data?.schedules ?? []
   if (schedules.length === 0 && !list.error) return null
 
@@ -67,7 +69,9 @@ function Schedules({ base, canChange }: { base: string; canChange: boolean }) {
               status={paused ? <Badge tone="neutral">{t('apps.schedules.paused')}</Badge> : undefined}
               detail={
                 <>
-                  <span className="ui-schedule-line">{t('apps.schedules.action', { action: s.action })}</span>
+                  <span className="ui-schedule-line">
+                    {t('apps.schedules.action', { action: labels.get(s.action) ?? s.action })}
+                  </span>
                   {s.runner && (
                     <span className="ui-schedule-line">{t('apps.schedules.runner', { name: s.runner.name })}</span>
                   )}

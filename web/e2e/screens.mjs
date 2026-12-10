@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { constants as osConstants, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -192,34 +192,34 @@ const text = (s, value, exact = false) => s.page.getByText(value, { exact })
 
 export const SETTINGS_HEADINGS = {
   'settings/profile': 'Profile',
-  'settings/password': 'Password',
-  'settings/sessions': 'Active sessions',
+  'settings/password': 'Password and two-factor sign-in',
+  'settings/sessions': 'Sessions',
   'settings/tokens': 'Access tokens',
-  'settings/data': 'Your data',
+  'settings/data': 'Your data and account',
   'settings/notifications': 'Notifications',
-  'settings/providers': 'Model providers',
+  'settings/providers': 'AI services',
   'settings/cli-accounts': 'Coding agents',
-  'settings/connections': 'Connections',
+  'settings/connections': 'Cloud files',
   'settings/skills': 'Skills',
   'settings/search': 'Search',
   'settings/dictation': 'Dictation',
   'settings/storage': 'Storage',
-  'settings/about': 'About taskto.ai',
+  'settings/about': 'About',
   'admin/general': 'General',
   'admin/members': 'Members',
   'admin/spaces': 'Shared spaces',
   'admin/audit': 'Audit log',
-  'admin/export': 'Export the workspace',
-  'admin/providers': 'Model providers',
+  'admin/export': 'Workspace export',
+  'admin/providers': 'AI services',
   'admin/cli-accounts': 'Coding agents',
   'admin/skills': 'Skills',
   'admin/search': 'Search',
   'admin/dictation': 'Dictation',
-  'admin/voice': 'Voice',
+  'admin/voice': 'Spoken replies',
   'admin/storage': 'Storage',
-  'admin/integrations': 'Integrations',
+  'admin/integrations': 'Outside services',
   'admin/integration-approvals': 'App requests',
-  'admin/integration-events': 'Integration events',
+  'admin/integration-events': 'Service activity',
   'server/status': 'Updates and backups',
   'server/email': 'Email and address',
   'server/signin': 'Sign-in',
@@ -229,12 +229,57 @@ export const SETTINGS_HEADINGS = {
 }
 export const SETTINGS_TABS = Object.keys(SETTINGS_HEADINGS)
 
+const computerFixture = {
+  id: 1,
+  name: 'Studio laptop',
+  os: 'macOS',
+  version: '1.4.0',
+  address: '192.0.2.7',
+  phrase: '',
+  created_at: '2026-12-09T00:16:00Z',
+  confirmed: true,
+  workspaces: [1],
+  online: true,
+  last_seen_at: '2026-12-09T00:20:00Z',
+  last_address: '192.0.2.7',
+}
+
+async function showComputers(s, paired = false) {
+  await s.page.route('**/api/me', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    body.computers = true
+    await route.fulfill({ response, json: body })
+  })
+  await s.page.route('**/api/me/nodes', (route) =>
+    route.fulfill({ json: { nodes: paired ? [computerFixture] : [], workspaces_off: [] } }),
+  )
+  await s.go(s.path('settings', 'computers'))
+}
+
 export const SCREENS = [
+  ...[
+    ['integration-switch-off', 'Switch off', 'Switch off Sample shop?'],
+    ['integration-remove', 'Remove', 'Remove Sample shop?'],
+    ['integration-spaces', 'Where it can be used', 'Spaces of Sample shop'],
+  ].map(([name, action, title]) => ({
+    name,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('admin', 'integrations'))
+      await s.page.getByRole('button', { name: 'More actions for Sample shop' }).click()
+      await s.page.getByRole('menuitem', { name: action, exact: true }).click()
+    },
+    ready: (s) => s.page.getByRole(name === 'integration-spaces' ? 'dialog' : 'alertdialog', { name: title }),
+  })),
   {
     name: 'setup',
     phase: 'first-run',
     show: (s) => s.go('/'),
-    ready: (s) => [heading(s, 'Set up this server'), s.page.getByRole('button', { name: 'Create the owner' })],
+    ready: (s) => [
+      heading(s, 'Set up this server'),
+      s.page.getByRole('button', { name: 'Create account and workspace' }),
+    ],
   },
   {
     name: 'login',
@@ -309,17 +354,17 @@ export const SCREENS = [
     name: 'conversations',
     phase: 'seeded',
     show: (s) => s.go(s.path('conversations')),
-    ready: (s) => [
-      heading(s, 'Conversations'),
-      s.agent ? text(s, 'Plan the launch week') : text(s, 'No conversations yet'),
-    ],
+    ready: (s) => [heading(s, 'Conversations'), s.page.getByRole('link', { name: /Plan the launch week/ }).first()],
   },
   {
     name: 'conversation',
     phase: 'seeded',
-    needsAgent: true,
     show: (s) => s.go(s.path('conversations', s.ids.conversation)),
-    ready: (s) => [heading(s, 'Plan the launch week'), text(s, 'Add a card to my board')],
+    ready: (s) => [
+      heading(s, 'Plan the launch week'),
+      text(s, 'List Library files').first(),
+      text(s, 'The launch plan is ready for review.'),
+    ],
   },
   {
     name: 'library-sidebar',
@@ -349,6 +394,26 @@ export const SCREENS = [
     show: (s) => s.go(s.path('knowledge', `${s.ids.team}`)),
     ready: (s) => [heading(s, 'Product team')],
   },
+  ...['up-to-date', 'available', 'failed', 'backup-stalled'].map((state) => ({
+    name: `server-status-${state}`,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('server', 'status'))
+      if (state === 'backup-stalled') await text(s, 'Backups', true).scrollIntoViewIfNeeded()
+    },
+    ready: (s) => [
+      heading(s, 'Updates and backups'),
+      text(
+        s,
+        {
+          'up-to-date': /^No update found at the last check, /,
+          available: 'Update available:',
+          failed: 'The last update run failed',
+          'backup-stalled': 'A night was missed',
+        }[state],
+      ),
+    ],
+  })),
   {
     name: 'knowledge',
     phase: 'seeded',
@@ -465,6 +530,50 @@ export const SCREENS = [
     show: (s) => s.go(s.path('apps', `${s.ids.space}-${s.ids.app}`)),
     ready: (s) => heading(s, s.ids.appName),
   },
+  ...['personal', 'shared'].map((kind) => ({
+    name: `app-builder-${kind}`,
+    phase: 'seeded',
+    needsAgent: true,
+    show: async (s) => {
+      const space = kind === 'personal' ? s.ids.space : s.ids.team
+      const app = kind === 'personal' ? s.ids.draft : s.ids.sharedDraft
+      await s.go(s.path('apps'))
+      await s.page.waitForFunction((user) => localStorage.getItem('taskto:drafts-of') === String(user), s.ids.owner)
+      await s.page.evaluate(
+        ({ user, workspace, conversation, space, app }) => {
+          localStorage.setItem(
+            `taskto:builder:${user}:${workspace}:${conversation}`,
+            JSON.stringify({ space, app, since: 0 }),
+          )
+          localStorage.setItem(`taskto:builder-pane:${user}:${workspace}:${conversation}`, 'preview')
+        },
+        { user: s.ids.owner, workspace: s.ids.workspace, conversation: s.ids.builderConversation, space, app },
+      )
+      await s.go(s.path('apps', `build-${s.ids.builderConversation}`))
+    },
+    ready: (s) => text(s, 'A draft holds your changes.'),
+  })),
+  {
+    name: 'app-publish-personal',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('apps'))
+      await s.page.getByRole('button', { name: `More actions for ${s.ids.draftName}` }).click()
+      await s.page.getByRole('menuitem', { name: 'Publish…' }).click()
+    },
+    ready: (s) => s.page.getByRole('dialog', { name: `Publish ${s.ids.draftName}` }),
+  },
+  {
+    name: 'app-publish-shared',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('apps'))
+      await s.page.getByRole('button', { name: `More actions for ${s.ids.sharedDraftName}` }).click()
+      await s.page.getByRole('menuitem', { name: 'Publish…' }).click()
+      await s.page.getByRole('dialog').getByRole('button', { name: 'Publish…' }).click()
+    },
+    ready: (s) => s.page.getByRole('button', { name: /Publish for / }),
+  },
   {
     name: 'app-standalone',
     phase: 'seeded',
@@ -480,6 +589,15 @@ export const SCREENS = [
     phase: 'seeded',
     show: (s) => s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`)),
     ready: (s) => [heading(s, COMPONENTS_APP_NAME), text(s, 'Submit')],
+  },
+  {
+    name: 'app-schedules',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
+      await text(s, 'Runs on its own', true).scrollIntoViewIfNeeded()
+    },
+    ready: (s) => text(s, 'Runs the “Submit” action.'),
   },
   {
     name: 'app-components-end',
@@ -542,7 +660,7 @@ export const SCREENS = [
     name: 'app-builder',
     phase: 'seeded',
     show: (s) => s.go(s.path('apps', `edit-${s.ids.space}-${s.ids.app}`)),
-    ready: (s) => [heading(s, 'Edit with AI'), text(s, s.ids.appName)],
+    ready: (s) => [heading(s, 'Edit with AI'), text(s, `Editing ${s.ids.appName}, in`)],
   },
   ...['en', 'pt-BR'].flatMap((locale) =>
     ['services', 'sources'].map((queue) => ({
@@ -580,6 +698,36 @@ export const SCREENS = [
     phase: 'seeded',
     show: (s) => s.go(s.path('inbox')),
     ready: (s) => [heading(s, 'Notifications'), text(s, INBOX_CARD)],
+  },
+  {
+    name: 'settings-computers-empty',
+    phase: 'seeded',
+    show: (s) => showComputers(s),
+    ready: (s) => [heading(s, 'Computers'), text(s, 'No computers yet')],
+  },
+  {
+    name: 'settings-computers-paired',
+    phase: 'seeded',
+    show: (s) => showComputers(s, true),
+    ready: (s) => [heading(s, 'Computers'), text(s, 'Studio laptop')],
+  },
+  {
+    name: 'settings-computers-pair',
+    phase: 'seeded',
+    show: async (s) => {
+      await showComputers(s)
+      await s.page.getByRole('button', { name: 'Pair a computer' }).first().click()
+    },
+    ready: (s) => [heading(s, 'Pair a computer'), text(s, 'What pairing a computer means')],
+  },
+  {
+    name: 'settings-computers-remove',
+    phase: 'seeded',
+    show: async (s) => {
+      await showComputers(s, true)
+      await s.page.getByRole('button', { name: 'Remove Studio laptop' }).click()
+    },
+    ready: (s) => [heading(s, 'Remove Studio laptop?')],
   },
   ...['payment', 'message'].map((kind) => ({
     name: `integration-events-${kind}-synthetic`,
@@ -658,7 +806,7 @@ export const SCREENS = [
       await s.go(s.path('admin', 'integration-events'))
     },
     ready: (s) => [
-      heading(s, 'Integration events'),
+      heading(s, 'Service activity'),
       text(s, kind === 'payment' ? 'What to check at Square' : 'There are no payment events for this integration.'),
     ],
   })),
@@ -915,9 +1063,8 @@ export function launch({ bin, args, env, timeoutMs = 60_000, killAfterMs = 10_00
   })
 }
 
-async function startServer(dir, { unsafeAgent, cleanup }) {
+async function startServer(dir, { cleanup }) {
   const bin = process.env.TASKTO_SCREENS_BIN || join(repo, 'bin/taskto')
-  const entry = join(repo, 'agent/dist/index.js')
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TASKTO_')))
   const start = (flags) => {
     if (cleanup.closing) throw new Error('interrupted')
@@ -932,24 +1079,8 @@ async function startServer(dir, { unsafeAgent, cleanup }) {
         ),
     })
   }
-  if (!existsSync(entry)) {
-    const server = await start([])
-    return Object.assign(server, { agent: 'off: the agent runtime is not built (make build builds it)' })
-  }
-  const agentFlags = ['-agent', '-agent-entry', entry, ...(unsafeAgent ? ['-unsafe-privileged-agents'] : [])]
-  try {
-    const server = await start(agentFlags)
-    return Object.assign(server, { agent: unsafeAgent ? 'on (-unsafe-privileged-agents)' : 'on' })
-  } catch (err) {
-    const refused = /must not be able to act as root|act as root/.test(err.server?.logs() ?? '')
-    if (!refused) throw err
-    rmSync(join(dir, 'data'), { recursive: true, force: true })
-    const server = await start([])
-    return Object.assign(server, {
-      agent:
-        'off: the server refuses the agent runtime for a user who can run sudo without a password (docs/agent-safety.md)',
-    })
-  }
+  const server = await start([])
+  return Object.assign(server, { agent: 'off: synthetic fixtures' })
 }
 
 export class ApiFailure extends Error {
@@ -1107,11 +1238,20 @@ const isoDay = (offset) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-async function seed({ api, base, workspace, agent, say }) {
+async function seed({ api, base, workspace }) {
   const W = `/api/workspaces/${workspace}`
   const { spaces } = await api('GET', `${W}/spaces`)
   const mine = spaces.find((s) => s.kind === 'private') ?? spaces[0]
   const team = await api('POST', `${W}/spaces`, { name: 'Product team' })
+  await api('POST', `${W}/integrations`, {
+    provider: 'stripe',
+    name: 'sample-shop',
+    display_name: 'Sample shop',
+    secrets: { api_key: `${['sk', 'test'].join('_')}_${'a'.repeat(24)}` },
+    settings: {},
+    max_amount_minor: 50000,
+    currencies: ['EUR'],
+  })
   const P = `${W}/spaces/${mine.id}`
   const T = `${W}/spaces/${team.id}`
 
@@ -1209,6 +1349,13 @@ async function seed({ api, base, workspace, agent, say }) {
     const definition = {
       ...COMPONENTS_APP,
       actions: { ...COMPONENTS_APP.actions, add: { kind: 'insert', effects } },
+      schedules: {
+        daily: {
+          action: 'add',
+          calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], at: '09:00', time_zone: 'Europe/Lisbon' },
+          values: { site: 'Scheduled visit' },
+        },
+      },
     }
     const app = await api('POST', `${P}/apps`, { name: COMPONENTS_APP_NAME, definition })
     await api('POST', `${P}/apps/${app.id}/publish`, { version: app.version, acknowledge: [] })
@@ -1234,6 +1381,11 @@ async function seed({ api, base, workspace, agent, say }) {
     await api('POST', `${P}/apps/${app.id}/publish`, { version: app.version, acknowledge: [] })
     apps.captureApp = app.id
   }
+  const personalDraft = await api('POST', `${P}/apps`, { name: 'Personal draft', definition: CAPTURE_APP })
+  const sharedDraft = await api('POST', `${T}/apps`, { name: 'Team draft', definition: CAPTURE_APP })
+  const builderConversation = agent.startsWith('on')
+    ? await api('POST', `${W}/conversations`, { title: 'Build an app' })
+    : null
   for (const [name, kind] of [
     ['Invoicing', 'integrations'],
     ['My usage', 'data-sources'],
@@ -1261,31 +1413,14 @@ async function seed({ api, base, workspace, agent, say }) {
     if (app.pin) await api('POST', `${W}/home/items`, { kind: 'pin', space_id: app.space_id, app_id: app.app_id })
   }
 
-  let talk
-  if (agent.startsWith('on')) {
-    talk = await api('POST', `${W}/conversations`, { title: 'Plan the launch week' })
-    await api('POST', `${W}/conversations`, { title: 'Summarise the weekly notes' })
-    await api('POST', `${W}/conversations`, {})
-    let replies = 0
-    for (const content of [
-      'List the documents in my knowledge base and summarise the launch plan.',
-      'Add a card to my board: "Book the launch call".',
-    ]) {
-      await api('POST', `${W}/conversations/${talk.id}/messages`, { content })
-      const deadline = Date.now() + 60_000
-      for (;;) {
-        const { messages } = await api('GET', `${W}/conversations/${talk.id}/messages`)
-        if (messages.filter((m) => m.role === 'assistant').length > replies) break
-        if (Date.now() > deadline) throw new Error('the scripted model did not answer in a minute')
-        await new Promise((r) => setTimeout(r, 500))
-      }
-      replies++
-    }
-  } else {
-    say('the agent runtime is off: there are no conversations to capture')
-  }
+  const talk = { id: 999999 }
 
   return {
+    owner: ownerId,
+    workspace,
+    builderConversation: builderConversation?.id,
+    draft: personalDraft.id,
+    sharedDraft: sharedDraft.id,
     space: mine.id,
     team: team.id,
     board: board.id,
@@ -1293,12 +1428,48 @@ async function seed({ api, base, workspace, agent, say }) {
     card: card.id,
     app: apps[0].id,
     appName: apps[0].name,
+    draftName: personalDraft.name,
+    sharedDraftName: sharedDraft.name,
     homeApp: homeApp ?? apps[0].name,
     componentsApp: apps.componentsApp,
     captureApp: apps.captureApp,
     conversation: talk?.id,
   }
 }
+
+export const usesConversationFixture = (name) => name === 'conversation' || name === 'conversations'
+
+const dayAgo = (now, days) => new Date(now.getTime() - days * 86_400_000).toISOString()
+
+export const updatesStatus = (state, now) => ({
+  version: 1,
+  checked: now.toISOString(),
+  channel: 'release',
+  recorded_version: 'v1.0.0',
+  looked: now.toISOString(),
+  last_run: {
+    at: now.toISOString(),
+    result: state === 'failed' ? 'failed' : 'up-to-date',
+    ...(state === 'failed' ? { code: 'backup' } : {}),
+  },
+  last_change: null,
+  needs_person: null,
+  running: null,
+  requests: null,
+  available: state === 'available' ? { version: 'v1.1.0', manual_upgrade: false } : null,
+})
+
+export const backupReport = (state, now) =>
+  state === 'backup-stalled'
+    ? {
+        health: 'late',
+        last_success: dayAgo(now, 3),
+        last_attempt: dayAgo(now, 1),
+        due_by: dayAgo(now, 1),
+        last_error: 'upload failed',
+        last_error_at: dayAgo(now, 1),
+      }
+    : { health: 'ok', last_success: now.toISOString() }
 
 async function main() {
   const { values } = parseArgs({
@@ -1307,7 +1478,6 @@ async function main() {
       only: { type: 'string' },
       list: { type: 'boolean', default: false },
       strict: { type: 'boolean', default: false },
-      'unsafe-agent': { type: 'boolean', default: false },
     },
   })
   const only = (values.only ?? process.env.TASKTO_SCREENS_ONLY ?? '')
@@ -1324,7 +1494,6 @@ async function main() {
     return 1
   }
   const outDir = resolve(values.out || process.env.TASKTO_SCREENS_OUT || join(repo, 'web/screens'))
-  const unsafeAgent = values['unsafe-agent'] || process.env.TASKTO_SCREENS_UNSAFE_AGENT === '1'
   const started = Date.now()
   const say = (msg) => console.log(msg)
 
@@ -1356,7 +1525,7 @@ async function main() {
   try {
     const { chromium } = await import('playwright')
 
-    server = await startServer(dir, { unsafeAgent, cleanup })
+    server = await startServer(dir, { cleanup })
     say(`server up (agent runtime ${server.agent})`)
     const browser = await chromium.launch({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false })
     cleanup.add(() => browser.close())
@@ -1403,6 +1572,97 @@ async function main() {
       const context = await contextFor(c, cookies)
       const page = await context.newPage()
       watch(page, c.screen.phase, c.id)
+      if (usesConversationFixture(c.screen.name)) {
+        const conversation = {
+          id: 999999,
+          workspace_id: workspace,
+          title: 'Plan the launch week',
+          role: 'owner',
+          owner: { id: 1, name: owner.name },
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          archived_at: null,
+        }
+        await page.route(`**/api/workspaces/${workspace}/conversations/999999`, (route) =>
+          route.fulfill({ json: conversation }),
+        )
+        const entries = [
+          { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'Summarise the launch plan.' }] },
+          {
+            id: 2,
+            kind: 'pi.assistant',
+            model: [
+              {
+                role: 'assistant',
+                content: [{ type: 'toolCall', id: 'a', name: 'list_docs', arguments: { space_id: ids.space } }],
+              },
+            ],
+          },
+          {
+            id: 3,
+            kind: 'pi.tool',
+            model: [
+              {
+                role: 'toolResult',
+                toolCallId: 'a',
+                toolName: 'list_docs',
+                content: [{ type: 'text', text: '{"docs":[]}' }],
+                isError: false,
+              },
+            ],
+          },
+          {
+            id: 4,
+            kind: 'pi.assistant',
+            model: [{ role: 'assistant', content: [{ type: 'text', text: 'The launch plan is ready for review.' }] }],
+          },
+        ]
+        await page.route(`**/api/workspaces/${workspace}/conversations/999999/entries`, (route) =>
+          route.fulfill({ json: { entries: [] } }),
+        )
+        await page.route(`**/api/workspaces/${workspace}/conversations/999999/members`, (route) =>
+          route.fulfill({ json: { members: [] } }),
+        )
+        await page.route(`**/api/workspaces/${workspace}/conversations/999999/model`, (route) =>
+          route.fulfill({ json: { provider: 'sample', model_id: 'sample' } }),
+        )
+        await page.route(`**/api/workspaces/${workspace}/conversations`, (route) =>
+          route.fulfill({ json: { conversations: [conversation] } }),
+        )
+        await page.addInitScript((fixture) => {
+          const OriginalEventSource = window.EventSource
+          window.EventSource = new Proxy(OriginalEventSource, {
+            construct(target, args) {
+              if (!String(args[0]).includes('/conversations/999999/events')) return Reflect.construct(target, args)
+              const stream = { onopen: null, onmessage: null, close() {} }
+              setTimeout(() => {
+                stream.onopen?.(new Event('open'))
+                stream.onmessage?.(
+                  new MessageEvent('message', { data: JSON.stringify({ type: 'value', value: { entries: fixture } }) }),
+                )
+              }, 0)
+              return stream
+            },
+          })
+        }, entries)
+      }
+      if (c.screen.name.startsWith('server-status-')) {
+        const state = c.screen.name.slice('server-status-'.length)
+        const now = new Date()
+        await page.route(`**/api/workspaces/${workspace}/updates`, (route) =>
+          route.fulfill({
+            json: {
+              configured: true,
+              running_version: 'v1.0.0',
+              status: updatesStatus(state, now),
+              request: { available: false, reason: 'unsupported' },
+            },
+          }),
+        )
+        await page.route(`**/api/workspaces/${workspace}/backup`, (route) =>
+          route.fulfill({ json: backupReport(state, now) }),
+        )
+      }
       const s = {
         page,
         ids,
@@ -1473,7 +1733,7 @@ async function main() {
     const needsSeed = plan.some((c) => c.screen.phase === 'seeded')
     if (needsSeed) {
       say('seeding the sample data')
-      const ids = await seed({ api, base: server.base, workspace, agent: server.agent, say })
+      const ids = await seed({ api, base: server.base, workspace })
       await runPhase('seeded', session, ids, workspace)
     }
     await runPhase('signed-out', undefined)
@@ -1493,11 +1753,6 @@ async function main() {
     say(
       `${skipped.length} skipped, they need the agent runtime: ${[...new Set(skipped.map((id) => id.split('/')[1]))].join(', ')}`,
     )
-  if (server?.agent && !server.agent.startsWith('on')) {
-    say(
-      `note: the agent runtime was ${server.agent}; set TASKTO_SCREENS_UNSAFE_AGENT=1 on a development machine for the conversation's replies`,
-    )
-  }
   if (issues.size > 0) {
     say(`\nthe browser reported ${issues.size} problem${issues.size === 1 ? '' : 's'}:`)
     for (const i of [...issues].sort()) say(`  ${i}`)

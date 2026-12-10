@@ -6,11 +6,14 @@ import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { DestinationForm, DestinationPicker, type useDestination } from './DestinationPicker'
-import { type Change, encodePath, isConflict, isMarkdown, useMounted } from './docs'
+import { type Change, encodePath, isConflict, isMarkdown, isWhiteboard, useMounted } from './docs'
+
+const EMPTY_WHITEBOARD = '{"version":1,"shapes":[]}'
 
 type Props = {
   base: string
   folder?: string
+  whiteboard?: boolean
   destination?: { workspace: number; space: number }
   onCreated: (path: string, space?: number) => void
   onChanged: () => void
@@ -30,6 +33,7 @@ export function NewDoc(props: Props) {
 function NewDocForm({
   base,
   folder = '',
+  whiteboard = false,
   onCreated,
   onChanged,
   onCancel,
@@ -45,7 +49,13 @@ function NewDocForm({
     e.preventDefault()
     const trimmed = name.trim().replace(/^\/+/, '')
     if (!trimmed || busy || (choice && !choice.ready)) return
-    const named = isMarkdown(trimmed) ? trimmed : `${trimmed}.md`
+    const named = whiteboard
+      ? isWhiteboard(trimmed)
+        ? trimmed
+        : `${trimmed}.whiteboard.json`
+      : isMarkdown(trimmed)
+        ? trimmed
+        : `${trimmed}.md`
     const selectedFolder = choice?.folder ?? folder
     const path = selectedFolder ? `${selectedFolder}/${named}` : named
     const title = (path.split('/').pop() ?? path).replace(/\.md$/i, '')
@@ -54,7 +64,7 @@ function NewDocForm({
     try {
       await api<Change>(`${choice?.base ?? base}/docs/${encodePath(path)}`, {
         method: 'PUT',
-        body: { content: `# ${title}\n` },
+        body: whiteboard ? { content_base64: btoa(EMPTY_WHITEBOARD) } : { content: `# ${title}\n` },
       })
       onChanged()
       if (mounted.current) onCreated(path, choice?.selected)
@@ -67,7 +77,7 @@ function NewDocForm({
   return (
     <Dialog
       open
-      title={t('knowledge.newDoc.label')}
+      title={t(whiteboard ? 'knowledge.newWhiteboard.label' : 'knowledge.newDoc.label')}
       onClose={onCancel}
       actions={
         <>
@@ -84,13 +94,22 @@ function NewDocForm({
         </>
       }
     >
-      <form id={form} className="kb-form" onSubmit={submit} aria-label={t('knowledge.newDoc.label')}>
+      <form
+        id={form}
+        className="kb-form"
+        onSubmit={submit}
+        aria-label={t(whiteboard ? 'knowledge.newWhiteboard.label' : 'knowledge.newDoc.label')}
+      >
         {choice && <DestinationPicker destination={choice} disabled={busy} />}
-        <Field label={t('knowledge.newDoc.name')} hint={t('knowledge.newDoc.hint')} error={error ?? undefined}>
+        <Field
+          label={t('knowledge.newDoc.name')}
+          hint={t(whiteboard ? 'knowledge.newWhiteboard.hint' : 'knowledge.newDoc.hint')}
+          error={error ?? undefined}
+        >
           <Input
             data-autofocus
             value={name}
-            placeholder={t('knowledge.newDoc.placeholder')}
+            placeholder={t(whiteboard ? 'knowledge.newWhiteboard.placeholder' : 'knowledge.newDoc.placeholder')}
             onChange={(e) => setName(e.target.value)}
           />
         </Field>

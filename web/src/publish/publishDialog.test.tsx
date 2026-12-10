@@ -30,6 +30,7 @@ const pub = (over: Partial<Publication> = {}): Publication => ({
   created_at: '2026-11-29T10:00:00Z',
   updated_at: '2026-11-29T10:00:00Z',
   views: 4,
+  ended: false,
   ...over,
 })
 

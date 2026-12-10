@@ -446,6 +446,13 @@ export function PublishPanel({
 
   const body = (
     <>
+      {!(inDialog && confirming) && (
+        <p className="apps-note">
+          {t(personal ? 'apps.builder.publish.introPersonal' : 'apps.builder.publish.introShared', {
+            space: spaceLabel(space),
+          })}
+        </p>
+      )}
       <dl className="apps-summary">
         <dt>{t('apps.builder.audience.title')}</dt>
         <dd>
