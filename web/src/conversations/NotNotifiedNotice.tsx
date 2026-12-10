@@ -51,6 +51,7 @@ export function NotNotifiedNotice({
   const offered = mine && availability.data?.private_attachments === false && !foundAttachments
   const shareable =
     roster.data !== undefined &&
+    roster.error === null &&
     !roster.loading &&
     left.some((id) => {
       const member = (everyone.data ?? []).find((m) => m.id === id)

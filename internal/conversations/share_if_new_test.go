@@ -87,3 +87,31 @@ func TestOnlyTheOwnerCanUseTheCreateOnlyShare(t *testing.T) {
 		t.Fatalf("%d audit events after refused create-only shares", n)
 	}
 }
+
+func TestACreateOnlyShareOfAnExistingMemberOnACLIModelIsAMemberConflictNotACLIRefusal(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	viewer := e.invite(owner, ws, "viewer@example.com")
+	newcomer := e.invite(owner, ws, "newcomer@example.com")
+	conv := owner.create(ws, nil)
+	l := liveEnv{env: e, owner: owner, poster: viewer, ws: ws, conv: conv}
+	l.setRuntimeModel("cli-claude")
+	one := func(user int64) string { return path(ws, fmt.Sprintf("/%d/members/%d", conv.ID, user)) }
+	owner.expect(http.StatusOK, http.MethodPut, one(viewer.id), map[string]any{"role": "viewer"})
+	events := e.count(`SELECT count(*) FROM audit_events WHERE action LIKE 'conversation_%'`)
+	notices := e.count(`SELECT count(*) FROM notifications`)
+
+	owner.expectCode(http.StatusConflict, "conversation_member_exists", http.MethodPut, one(viewer.id), map[string]any{"role": "participant", "if_new": true})
+	owner.expectCode(http.StatusConflict, "conversation_shared_cli", http.MethodPut, one(viewer.id), map[string]any{"role": "participant"})
+	owner.expectCode(http.StatusConflict, "conversation_shared_cli", http.MethodPut, one(newcomer.id), map[string]any{"role": "participant", "if_new": true})
+
+	if got := members(t, owner, ws, conv.ID); len(got) != 1 || got[0].User.ID != viewer.id || got[0].Role != "viewer" {
+		t.Fatalf("members = %+v", got)
+	}
+	if n := e.count(`SELECT count(*) FROM audit_events WHERE action LIKE 'conversation_%'`); n != events {
+		t.Fatalf("the refusals recorded %d events", n-events)
+	}
+	if n := e.count(`SELECT count(*) FROM notifications`); n != notices {
+		t.Fatalf("the refusals made %d notifications", n-notices)
+	}
+}

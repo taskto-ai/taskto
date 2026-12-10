@@ -8253,9 +8253,9 @@ oldest first. The owner isn't listed (it is the conversation's `owner`).
 
 The owner shares the conversation with a member of the workspace: `{"role": "viewer"}` or `{"role": "participant"}`. `200` with
 the member; sharing again with the same role changes and records nothing. With `"if_new": true` the request only adds: a
-person who already has the conversation shared is left exactly as they are, in the same transaction that would have
-changed them, with `409 conversation_member_exists`, nothing changed and no event recorded; a person who is added is
-recorded and told as usual. A `user` who isn't a
+person who already has the conversation shared is left exactly as they are, with `409 conversation_member_exists`,
+nothing changed and no event recorded, whatever the role asked for, so this check comes before the CLI model's
+`conversation_shared_cli`, which applies to a person who would be added; a person who is added is recorded and told as usual. A `user` who isn't a
 member of the workspace (or isn't a number) is `404 member_not_found`; the owner can't be added
 (`400`); any role but `viewer` and `participant` is `400`; a 51st person is `409 conversation_members_limit`;
 `participant` on a conversation whose model is a CLI is `409 conversation_shared_cli`, and needs the agent

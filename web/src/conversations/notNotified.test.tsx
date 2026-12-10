@@ -401,3 +401,25 @@ test('attachments the dialog finds withdraw the notice offer when it closes', as
   expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull()
   expect(screen.getByText(/this one has attached files, so it can’t be shared/)).toBeTruthy()
 })
+
+test('the notice offers nothing when the roster read after the dialog closes fails, even if the earlier one was empty', async () => {
+  let reads = 0
+  fakeFetch({
+    ...routes(false),
+    [`GET ${base}/members`]: () => {
+      reads += 1
+      if (reads === 1) return { body: { members: [] } }
+      if (reads === 2) return { body: { members: [{ user: { id: 99, name: 'Bea' }, role: 'viewer' }] } }
+      return { status: 500, body: { error: 'x' } }
+    },
+  })
+  await send(1)
+  const shortcut = await screen.findByRole('button', { name: 'Share with them' })
+  fireEvent.click(shortcut)
+  const dialog = await screen.findByRole('dialog')
+  await within(dialog).findByRole('combobox')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+  await waitFor(() => expect(reads).toBe(3))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull())
+  expect(screen.getByText(/Bea can’t see this conversation/)).toBeTruthy()
+})

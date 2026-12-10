@@ -417,6 +417,18 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer releaseSharing()
+	if req.IfNew {
+		var present bool
+		if err := s.db.QueryRowContext(r.Context(), `SELECT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?)`,
+			c.ID, target).Scan(&present); err != nil {
+			serverError(w, r, err)
+			return
+		}
+		if present {
+			writeError(w, http.StatusConflict, apierr.CodeConversationMemberExists, "that person already has this conversation shared with them")
+			return
+		}
+	}
 	rt, ok := s.runtime(w, r)
 	if !ok {
 		return
