@@ -522,6 +522,94 @@ test('a skip that finishes after the same account signed in again loads nothing 
   act(() => endSession())
 })
 
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  })
+
+test('a refused change that is answered after the same account signed in again shows no message and loads nothing again', async () => {
+  let release: (() => void) | undefined
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/checklist': { body: list() },
+    'PUT /api/workspaces/1/checklist/skipped/invite': async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return { status: 403, body: { code: 'admin_only', error: 'only a workspace admin can do this' } }
+    },
+  })
+  beginSession(1)
+  rememberLogin(1, 'first', 1000)
+  render(<Shell me={admin} onLogout={() => {}} />)
+  const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
+  fireEvent.click(within(panel).getByRole('button', { name: 'Skip: Invite your team' }))
+  await waitFor(() => expect(release).toBeDefined())
+  const loads = () => calls.filter((c) => c.method === 'GET').length
+  const before = loads()
+  rememberLogin(1, 'second', 2000)
+  release?.()
+  await settle()
+  expect(within(panel).queryByRole('alert')).toBeNull()
+  expect(loads()).toBe(before)
+  act(() => endSession())
+})
+
+const dismissedHome = (over: Parameters<typeof fakeFetch>[0] = {}) =>
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/home/available': { body: { apps: [] } },
+    'GET /api/workspaces/1/checklist': { body: list({ dismissed: true }) },
+    ...over,
+  })
+
+test('bringing the checklist back, answered after the same account signed in again, loads nothing again', async () => {
+  let release: (() => void) | undefined
+  const calls = dismissedHome({
+    'DELETE /api/workspaces/1/checklist/dismissed': async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return { status: 204 }
+    },
+  })
+  beginSession(1)
+  rememberLogin(1, 'first', 1000)
+  render(<Shell me={admin} onLogout={() => {}} />)
+  await screen.findByText(/Nothing on your Home yet/)
+  fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Show the setup checklist' }))
+  await waitFor(() => expect(release).toBeDefined())
+  const loads = () => calls.filter((c) => c.path === '/api/workspaces/1/checklist').length
+  const before = loads()
+  rememberLogin(1, 'second', 2000)
+  release?.()
+  await settle()
+  expect(loads()).toBe(before)
+  act(() => endSession())
+})
+
+test('a refused bringing back, answered after the same account signed in again, shows no message and loads nothing', async () => {
+  let release: (() => void) | undefined
+  const calls = dismissedHome({
+    'DELETE /api/workspaces/1/checklist/dismissed': async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return { status: 403, body: { code: 'admin_only', error: 'only a workspace admin can do this' } }
+    },
+  })
+  beginSession(1)
+  rememberLogin(1, 'first', 1000)
+  render(<Shell me={admin} onLogout={() => {}} />)
+  await screen.findByText(/Nothing on your Home yet/)
+  fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Show the setup checklist' }))
+  await waitFor(() => expect(release).toBeDefined())
+  const loads = () => calls.filter((c) => c.path === '/api/workspaces/1/checklist').length
+  const before = loads()
+  rememberLogin(1, 'second', 2000)
+  release?.()
+  await settle()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(loads()).toBe(before)
+  act(() => endSession())
+})
+
 test.each(['ltr', 'rtl'])(
   'when widgets arrive and the steps fold away, the keyboard stays in the checklist (%s)',
   async (dir) => {

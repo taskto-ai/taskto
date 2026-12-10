@@ -140,7 +140,9 @@ export function SetupChecklist({
     return ok
   }
   const dismiss = async () => {
-    if (!(await run(() => api(`${checklistPath(workspace)}/dismissed`, { method: 'PUT' })))) return
+    const same = sameLogin()
+    const ok = await run(() => api(`${checklistPath(workspace)}/dismissed`, { method: 'PUT' }))
+    if (!ok || !same()) return
     toast(t('checklist.dismissed'))
     onDismissed?.()
   }
