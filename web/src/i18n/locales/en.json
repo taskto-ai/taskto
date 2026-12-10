@@ -3704,7 +3704,8 @@
         }
       },
       "mailTest": {
-        "needsHost": "Set an SMTP server first."
+        "needsHost": "Set an SMTP server first.",
+        "destination": "The test is sent to your own email address. Delivery depends on your mail relay."
       },
       "choice": {
         "starttls": "STARTTLS (upgraded to TLS)",
@@ -3771,7 +3772,8 @@
         "intro": "People can sign in with these single sign-on providers. A change takes effect after the server restarts, and each one asks for your password.",
         "add": "Add a provider",
         "none": "No provider is saved on this screen.",
-        "needsUrl": "Set the public address first: the providers' sign-in links point back to it.",
+        "needsUrl": "Set the public address first",
+        "urlPending": "The saved public address will be used after the server restarts.",
         "pinned": "The host sets the providers ({source}), so they can't be changed here.",
         "source": {
           "flag": "a flag",
