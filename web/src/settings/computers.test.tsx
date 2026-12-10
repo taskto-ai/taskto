@@ -139,6 +139,75 @@ test('a second press while the code is being made sends one request', async () =
   expect(sent(calls, 'POST', '/api/me/nodes/pairing')).toHaveLength(1)
 })
 
+test('a computer confirmed elsewhere appears while a pairing is pending', async () => {
+  let listed: ComputerNode[] = []
+  const calls = fakeFetch({
+    'GET /api/me/nodes': () => ({ body: { nodes: listed } }),
+    'POST /api/me/nodes/pairing': { status: 201, body: made },
+  })
+  open()
+  await screen.findByText('No computers yet')
+  await ask('right-pass')
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  await screen.findByText(CODE)
+  expect(screen.getByRole('link', { name: 'build guide' }).getAttribute('href')).toContain('#development')
+  expect(screen.getByRole('link', { name: 'computer requirements' }).getAttribute('href')).toContain(
+    'docs/paired-computers.md#install-and-uninstall-linux-systemd',
+  )
+  expect(screen.getByText(/must run Linux with systemd/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+  await waitFor(() => expect(sent(calls, 'GET', '/api/me/nodes')).toHaveLength(2))
+  listed = [node({ confirmed: true, workspaces: [2] })]
+  await screen.findByText('Studio laptop', {}, { timeout: 7000 })
+  expect(screen.getByText(/Serves Team/)).toBeTruthy()
+  expect(JSON.stringify([...Object.entries(localStorage), ...Object.entries(sessionStorage)])).not.toContain(CODE)
+})
+
+test('the setup guide and the Linux requirement show before a code is made', async () => {
+  fakeFetch({ 'GET /api/me/nodes': { body: { nodes: [] } } })
+  open()
+  await screen.findByText('No computers yet')
+  fireEvent.click(screen.getAllByRole('button', { name: 'Pair a computer' })[0] as HTMLElement)
+  await screen.findByLabelText('Your password')
+  expect(screen.getByText(/must run Linux with systemd/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'build guide' })).toBeTruthy()
+})
+
+test('a computer redeemed after the last poll but before the code expires still appears', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    let listed: ComputerNode[] = []
+    const calls = fakeFetch({
+      'GET /api/me/nodes': () => ({ body: { nodes: listed } }),
+      'POST /api/me/nodes/pairing': () => ({
+        status: 201,
+        body: { code: CODE, expires_at: new Date(Date.now() + 12_000).toISOString() },
+      }),
+    })
+    open()
+    await screen.findByText('No computers yet')
+    await ask('right-pass')
+    fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+    await screen.findByText(CODE)
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    listed = [node({ confirmed: true, workspaces: [2] })]
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    await screen.findByText('Studio laptop')
+    const after = sent(calls, 'GET', '/api/me/nodes').length
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000)
+    })
+    expect(sent(calls, 'GET', '/api/me/nodes')).toHaveLength(after)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test('a code made after the session ended is not shown: it may be the next person’s screen', async () => {
   let release: () => void = () => {}
   fakeFetch({

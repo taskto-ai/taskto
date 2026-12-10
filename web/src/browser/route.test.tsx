@@ -99,7 +99,7 @@ function mount(data: BrowserStatus | undefined, computers = true) {
 }
 
 const nodesRoute = (nodes: ComputerNode[] = NODES) => ({ 'GET /api/me/nodes': { body: { nodes, workspaces_off: [] } } })
-const selector = () => screen.getByLabelText('The agent browser connects from') as HTMLSelectElement
+const selector = () => screen.getByLabelText('Where browser traffic connects from') as HTMLSelectElement
 const options = () =>
   within(selector())
     .getAllByRole('option')
@@ -113,11 +113,11 @@ test('shows nothing without computers or without a route in the status, and asks
   const calls = fakeFetch(nodesRoute())
   const off = mount(status(DIRECT), false)
   await act(async () => {})
-  expect(screen.queryByLabelText('The agent browser connects from')).toBeNull()
+  expect(screen.queryByLabelText('Where browser traffic connects from')).toBeNull()
   off.unmount()
   mount(status(undefined))
   await act(async () => {})
-  expect(screen.queryByLabelText('The agent browser connects from')).toBeNull()
+  expect(screen.queryByLabelText('Where browser traffic connects from')).toBeNull()
   expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(1)
 })
 
@@ -125,19 +125,19 @@ test('a status that offers neither control asks the nodes nothing', async () => 
   const calls = fakeFetch(nodesRoute())
   mount({ enabled: true, browsers: { personal: STOPPED, testing: STOPPED } })
   await act(async () => {})
-  expect(screen.queryByLabelText('The agent browser connects from')).toBeNull()
-  expect(screen.queryByLabelText('The agent browser runs on')).toBeNull()
+  expect(screen.queryByLabelText('Where browser traffic connects from')).toBeNull()
+  expect(screen.queryByLabelText('Where the browser runs')).toBeNull()
   expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(0)
 })
 
 test('the location control and the route control share one list of computers', async () => {
   const calls = fakeFetch(nodesRoute())
   mount(status(DIRECT))
-  expect(screen.getByLabelText('The agent browser runs on')).toBeTruthy()
+  expect(screen.getByLabelText('Where the browser runs')).toBeTruthy()
   await ready(3)
   expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(1)
   expect(
-    within(screen.getByLabelText('The agent browser runs on') as HTMLSelectElement).getAllByRole('option'),
+    within(screen.getByLabelText('Where the browser runs') as HTMLSelectElement).getAllByRole('option'),
   ).toHaveLength(3)
 })
 
@@ -149,26 +149,26 @@ test('offers this server and the computers that serve a workspace, with what the
   await ready(3)
   expect(options()).toEqual([
     "This server's address",
-    'Studio Mac, your home connection',
-    'Desk PC, your home connection',
+    'Studio Mac, its network connection',
+    'Desk PC, its network connection',
   ])
   expect(selector().value).toBe('server')
   expect(selector().disabled).toBe(false)
-  const hint = screen.getByText(/sees the host and port of every site/)
-  expect(hint.textContent).toMatch(/plain text/)
+  const hint = screen.getByText(/can see each site's host and port/)
+  expect(hint.textContent).toMatch(/unencrypted text/)
   expect(hint.textContent).toMatch(/local network/)
-  expect(hint.textContent).toMatch(/restarts/)
+  expect(hint.textContent).toMatch(/stops the browser; it stays stopped until it is started again/)
 })
 
 test('sits beside the location choice and shows with the browser on this server only, or to turn a saved route off', async () => {
   fakeFetch(nodesRoute())
   const server = mount(status(DIRECT, SERVER))
   await ready(3)
-  expect(screen.getByLabelText('The agent browser runs on')).toBeTruthy()
+  expect(screen.getByLabelText('Where the browser runs')).toBeTruthy()
   server.unmount()
   const elsewhere = mount(status(DIRECT, ON_COMPUTER))
-  await screen.findByLabelText('The agent browser runs on')
-  expect(screen.queryByLabelText('The agent browser connects from')).toBeNull()
+  await screen.findByLabelText('Where the browser runs')
+  expect(screen.queryByLabelText('Where browser traffic connects from')).toBeNull()
   elsewhere.unmount()
   mount(status(ROUTED, ON_COMPUTER))
   await ready(2)
@@ -179,8 +179,8 @@ test('with the browser on a computer, a saved route can only be turned off, neve
   const calls = fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/route': { body: status(DIRECT, ON_COMPUTER) } })
   mount(status(ROUTED, ON_COMPUTER))
   await ready(2)
-  expect(options()).toEqual(["This server's address", 'Studio Mac, your home connection'])
-  expect(screen.queryByRole('option', { name: 'Desk PC, your home connection' })).toBeNull()
+  expect(options()).toEqual(["This server's address", 'Studio Mac, its network connection'])
+  expect(screen.queryByRole('option', { name: 'Desk PC, its network connection' })).toBeNull()
   expect(screen.queryByLabelText('Your password')).toBeNull()
   expect(putCalls(calls)).toHaveLength(0)
   choose('server')
@@ -269,7 +269,7 @@ test('shows a routed browser and its computer by name, as text', async () => {
   await ready(2)
   expect(
     screen.getByText(
-      `The browser is set to connect through ${name}, so sites should see that home address instead of this server's.`,
+      `The browser is set to connect through ${name}, so sites should see that computer's network address instead of this server's.`,
     ),
   ).toBeTruthy()
   expect(container.querySelector('img, strong')).toBeNull()
@@ -334,7 +334,7 @@ test('the selector and an open step stay locked while the location is being chan
   })
   mount(status(DIRECT))
   await ready(3)
-  const where = screen.getByLabelText('The agent browser runs on')
+  const where = screen.getByLabelText('Where the browser runs')
   await within(where).findByRole('option', { name: 'Studio Mac' })
   choose('3')
   fireEvent.change(where, { target: { value: '2' } })
@@ -401,8 +401,8 @@ test('a list of computers that arrives after a newer login is not used, and is a
     await ready(3)
     expect(options()).toEqual([
       "This server's address",
-      'Studio Mac, your home connection',
-      'Desk PC, your home connection',
+      'Studio Mac, its network connection',
+      'Desk PC, its network connection',
     ])
     expect(screen.queryByText(/Stale PC/)).toBeNull()
   } finally {
@@ -461,21 +461,21 @@ const STATES: [string, BrowserRouteStatus, ComputerNode[], string, boolean][] = 
     'unavailable on the server',
     { state: 'direct', available: false },
     NODES,
-    "This server can't send the browser through a computer now. The operator may not have turned it on, or the browser's worker can't do it.",
+    "This server can't use a computer's connection right now. Ask the server operator for help.",
     true,
   ],
   [
     'no computer serving',
     DIRECT,
     [node(4, 'No workspace', { workspaces: [] })],
-    'None of your computers is serving a workspace. Pair one in Settings, under Your computers, and it will be offered here.',
+    'None of your computers is available to a workspace. Pair one in Settings under Your computers to use its connection.',
     false,
   ],
   [
     'a chosen computer that cannot do it',
     { ...ROUTED, available: false },
     NODES,
-    "The browser can't start through Studio Mac now: this server can't do it, or that computer's taskto is too old to offer its home connection. It won't start from this server's address instead.",
+    "The browser can't connect through Studio Mac: the server may not support it, or Taskto on that computer may need an update. It won't use the server's address instead.",
     false,
   ],
 ]
@@ -493,7 +493,7 @@ test('a route that is not available can still be turned off, and a removed compu
   await ready(4)
   expect(selector().value).toBe('9')
   expect(
-    screen.getByRole('option', { name: 'A computer that is no longer available, your home connection' }),
+    screen.getByRole('option', { name: 'A computer that is no longer available, its network connection' }),
   ).toBeTruthy()
   expect(selector().disabled).toBe(false)
   choose('server')
@@ -578,7 +578,7 @@ test('a refusal that needs no reload is not lost when the panel reads the status
     'PUT /api/me/browser/route': { status: 503, body: { code: 'browser_route_unavailable' } },
   })
   render(<Loading />)
-  await screen.findByLabelText('The agent browser connects from')
+  await screen.findByLabelText('Where browser traffic connects from')
   await ready(3)
   choose('3')
   fireEvent.change(field('Your password'), { target: { value: 'nope' } })
@@ -631,7 +631,7 @@ test.each([
     })
     render(<Loading />)
     await ready(3)
-    const where = screen.getByLabelText('The agent browser runs on')
+    const where = screen.getByLabelText('Where the browser runs')
     await within(where).findByRole('option', { name: 'Studio Mac' })
     choose('3')
     fireEvent.change(where, { target: { value: '2' } })
@@ -654,7 +654,7 @@ test.each([
     await waitFor(() => expect(screen.queryByLabelText('Your password')).toBeNull())
     expect(putCalls(calls).map((c) => c.path)).toEqual(['/api/me/browser/location'])
     if (route.state === 'routed') {
-      expect(options()).toEqual(["This server's address", 'Studio Mac, your home connection'])
+      expect(options()).toEqual(["This server's address", 'Studio Mac, its network connection'])
       expect(selector().value).toBe('2')
     }
     fireEvent.change(where, { target: { value: 'server' } })

@@ -276,7 +276,7 @@ test('moves a document, naming its version', async () => {
   await within(doc).findByRole('button', { name: 'Edit' })
   fromMenu(doc, 'Move')
   const dialog = within(doc).getByRole('dialog', { name: 'Move the document' })
-  fireEvent.change(within(dialog).getByLabelText('New name'), { target: { value: 'archive/plan.md' } })
+  fireEvent.change(within(dialog).getByLabelText('New name or path'), { target: { value: 'archive/plan.md' } })
   await clickWhenEnabled(within(dialog).getByRole('button', { name: 'Move' }))
   const moved = await screen.findByRole('article', { name: 'archive/plan.md' })
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ to: 'archive/plan.md', base_version: V1 })
@@ -284,6 +284,7 @@ test('moves a document, naming its version', async () => {
 })
 
 test('deletes a document, then restores it from its history', async () => {
+  beginSession(1)
   const calls = kb('write', {
     [`DELETE ${S}/docs/notes/plan.md`]: { body: { commit: 'c3' } },
     [`GET ${S}/history/notes/plan.md`]: {
@@ -319,14 +320,18 @@ test('deletes a document, then restores it from its history', async () => {
   await screen.findByText(/Deleted notes\/plan\.md/)
   expect(screen.queryByRole('article')).toBeNull()
   expect(calls.find((c) => c.method === 'DELETE')?.body).toEqual({ base_version: V1 })
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Restore' }))
+  cleanup()
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByText(/Deleted notes\/plan\.md/)
   const restore = screen.getByRole('button', { name: 'Restore' })
-  expect(document.activeElement).toBe(restore)
 
   fireEvent.click(restore)
   const back = await screen.findByRole('article', { name: 'notes/plan.md' })
   await waitFor(() => expect(document.activeElement).toBe(within(back).getByRole('heading', { level: 2 })))
-  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2' })
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2', deleted_at: 'c3' })
   expect(screen.queryByText(/Deleted notes\/plan\.md/)).toBeNull()
+  endSession()
 })
 
 test('restores an earlier version, and a stale restore says so with a reload', async () => {
@@ -595,7 +600,7 @@ test('uploads a file as bytes, and replaces one only when asked', async () => {
   const calls = kb('write', {
     [`PUT ${S}/docs/logo.png`]: (call) =>
       exists && !call.path.includes('base_version=')
-        ? { status: 409, body: { error: 'conflict' } }
+        ? { status: 409, body: { error: 'conflict', code: 'doc_exists' } }
         : { status: 201, body: { commit: 'c1', doc: { path: 'logo.png', version: V2, size: 3 } } },
     [`GET ${S}/docs/logo.png`]: () =>
       gone
@@ -642,7 +647,7 @@ test('uploads a file as bytes, and replaces one only when asked', async () => {
   expect(
     within(form).getByText(/the new copy is large \(over 50 MiB.*erases its older versions from History/),
   ).toBeTruthy()
-  fireEvent.click(within(form).getByRole('button', { name: 'Replace it' }))
+  fireEvent.click(within(form).getByRole('button', { name: 'Replace the existing file' }))
   await screen.findByRole('article', { name: 'logo.png' })
   expect(lastPut()?.path).toBe(`${S}/docs/logo.png?base_version=${V2}`)
   expect(lastPut()?.body).toBeInstanceOf(Blob)
@@ -651,7 +656,7 @@ test('uploads a file as bytes, and replaces one only when asked', async () => {
   expect(await within(again).findByText('logo.png already exists.')).toBeTruthy()
   exists = false
   gone = true
-  fireEvent.click(within(again).getByRole('button', { name: 'Replace it' }))
+  fireEvent.click(within(again).getByRole('button', { name: 'Replace the existing file' }))
   await waitFor(() => expect(lastPut()?.path).toBe(`${S}/docs/logo.png`))
   expect(screen.queryByRole('dialog', { name: 'Upload a file' })).toBeNull()
 })
@@ -677,7 +682,7 @@ test('a conflict the server names says what happened; another says what may have
   await within(doc).findByRole('button', { name: 'Edit' })
   fromMenu(doc, 'Move')
   const dialog = within(doc).getByRole('dialog', { name: 'Move the document' })
-  fireEvent.change(within(dialog).getByLabelText('New name'), { target: { value: 'archive/plan.md' } })
+  fireEvent.change(within(dialog).getByLabelText('New name or path'), { target: { value: 'archive/plan.md' } })
   const move = within(dialog).getByRole('button', { name: 'Move' })
   await clickWhenEnabled(move)
   const said = (await within(dialog).findByRole('alert')).textContent
@@ -956,7 +961,7 @@ test('an upload that replaces a file, whose session ends while it reads the curr
   const calls = kb('write', {
     [`PUT ${S}/docs/logo.png`]: (call) =>
       !call.path.includes('base_version=')
-        ? { status: 409, body: { error: 'conflict' } }
+        ? { status: 409, body: { error: 'conflict', code: 'doc_exists' } }
         : { status: 201, body: { commit: 'c1', doc: { path: 'logo.png', version: V2, size: 3 } } },
     [`GET ${S}/docs/logo.png`]: () => {
       if (first) {
@@ -979,7 +984,7 @@ test('an upload that replaces a file, whose session ends while it reads the curr
     expect((within(dialog).getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(false),
   )
   fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }))
-  fireEvent.click(await within(dialog).findByRole('button', { name: 'Replace it' }))
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Replace the existing file' }))
   await waitFor(() =>
     expect(calls.filter((c) => c.method === 'GET' && c.path === `${S}/docs/logo.png`)).toHaveLength(1),
   )

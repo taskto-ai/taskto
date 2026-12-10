@@ -604,6 +604,8 @@ func (s *Store) putCore(sp access.Space, name string, adding int64, quotaFirst b
 		}
 		verb := "Create"
 		switch {
+		case cur != nil && cur.Mode == filemode.Dir:
+			return errorf(apierr.CodeDocPathTaken, pathParams(name), "%w: %s is a folder", ErrConflict, name)
 		case cur == nil && base != "":
 			return errorf(apierr.CodeDocDeleted, pathParams(name), "%w: %s was deleted since version %s", ErrConflict, name, base)
 		case cur != nil && base == "":
@@ -900,18 +902,25 @@ func (s *Store) History(ctx context.Context, sp access.Space, name, before strin
 }
 
 func (s *Store) Restore(ctx context.Context, sp access.Space, name, at, base string, by Author, message string) (Result, error) {
-	return s.restore(ctx, sp, name, at, base, by, message, false, false)
+	return s.restore(ctx, sp, name, at, base, "", by, message, false, false)
 }
 
 func (s *Store) RestoreKept(ctx context.Context, sp access.Space, name, at, base string, by Author, message string) (Result, error) {
-	return s.restore(ctx, sp, name, at, base, by, message, true, false)
+	return s.restore(ctx, sp, name, at, base, "", by, message, true, false)
 }
 
 func (s *Store) RestoreAbsent(ctx context.Context, sp access.Space, name, at string, by Author, message string) (Result, error) {
-	return s.restore(ctx, sp, name, at, "", by, message, false, true)
+	return s.restore(ctx, sp, name, at, "", "", by, message, false, true)
 }
 
-func (s *Store) restore(ctx context.Context, sp access.Space, name, at, base string, by Author, message string, kept, absent bool) (Result, error) {
+func (s *Store) RestoreDeleted(ctx context.Context, sp access.Space, name, at, deletion string, by Author, message string) (Result, error) {
+	if deletion == "" {
+		return Result{}, fmt.Errorf("%w: the deletion commit is required", ErrInvalid)
+	}
+	return s.restore(ctx, sp, name, at, "", deletion, by, message, false, true)
+}
+
+func (s *Store) restore(ctx context.Context, sp access.Space, name, at, base, deletion string, by Author, message string, kept, absent bool) (Result, error) {
 	if err := s.checkWrite(sp, name, nil, by, message); err != nil {
 		return Result{}, err
 	}
@@ -954,6 +963,15 @@ func (s *Store) restore(ctx context.Context, sp access.Space, name, at, base str
 		if errors.Is(err, ErrNotFound) {
 			if base != "" {
 				return errorf(apierr.CodeDocDeleted, pathParams(name), "%w: %s was deleted since version %s", ErrConflict, name, base)
+			}
+			if deletion != "" {
+				last, err := r.lastChange(head, name)
+				if err != nil {
+					return err
+				}
+				if last == nil || last.Hash.String() != deletion {
+					return errorf(apierr.CodeDocChanged, pathParams(name), "%w: %s changed since the deletion at %s", ErrConflict, name, deletion)
+				}
 			}
 		} else if err != nil {
 			return err

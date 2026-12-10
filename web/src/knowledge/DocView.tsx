@@ -18,6 +18,7 @@ import { Content } from './Content'
 import { CopyToTeam } from './CopyToTeam'
 import { ConfirmDelete } from './Delete'
 import { DocumentComments } from './DocumentComments'
+import type { Change } from './docs'
 import { encodePath, isMarkdown, isWhiteboard, resolveDocLink, useDoc, useLatest, useMounted } from './docs'
 import { Editor } from './Editor'
 import { focusLost } from './focus'
@@ -66,7 +67,7 @@ export function DocView({
   onBack: () => void
   onOpen: (path: string) => void
   onChanged: () => void
-  onDeleted: (doc: Doc) => void
+  onDeleted: (doc: Doc, change: Change) => void
   onEditing?: (editing: boolean) => void
 }) {
   const navigate = useNavigate()
@@ -182,6 +183,9 @@ export function DocView({
             ))}
             <span className="kb-doc-name">{name}</span>
           </Heading>
+          {doc.data && / \((?:[2-9]|[1-9][0-9]+)\)(?:\.[^./]+)?$/.test(name) && (
+            <p className="kb-note">{t('knowledge.numberedCopy')}</p>
+          )}
           {doc.data && (
             <span className="kb-doc-meta">
               {doc.data.versioned === false
@@ -369,7 +373,7 @@ export function DocView({
           impactBase={base}
           url={url}
           doc={doc.data}
-          onDeleted={() => doc.data && onDeleted(doc.data)}
+          onDeleted={(change) => doc.data && onDeleted(doc.data, change)}
           onReload={doc.reload}
           onCancel={() => setAsking(null)}
         />

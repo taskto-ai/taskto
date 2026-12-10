@@ -421,13 +421,20 @@ func (s *Store) handleRestore(w http.ResponseWriter, r *http.Request) {
 		BaseVersion string `json:"base_version"`
 		Message     string `json:"message"`
 		IfAbsent    bool   `json:"if_absent"`
+		DeletedAt   string `json:"deleted_at"`
 	}
 	if !readJSON(w, r, &req, maxBody) {
 		return
 	}
 	var res Result
 	var err error
-	if req.IfAbsent {
+	if req.DeletedAt != "" {
+		if req.BaseVersion != "" {
+			fail(w, r, fmt.Errorf("%w: deleted_at cannot be combined with base_version", ErrInvalid))
+			return
+		}
+		res, err = s.RestoreDeleted(r.Context(), sp, r.PathValue("path"), req.Commit, req.DeletedAt, who, req.Message)
+	} else if req.IfAbsent {
 		if req.BaseVersion != "" {
 			fail(w, r, fmt.Errorf("%w: if_absent cannot be combined with base_version", ErrInvalid))
 			return

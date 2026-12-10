@@ -5,6 +5,7 @@ import { useLoad } from '../load'
 import { sameLogin } from '../session'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Switch } from '../ui/Switch'
+import { toast } from '../ui/Toast'
 import { Alert, Loading, Section, useAction } from './parts'
 
 export function ComputersSwitchPanel({ workspace, user }: { workspace: number; user: number }) {
@@ -31,7 +32,10 @@ export function ComputersSwitchPanel({ workspace, user }: { workspace: number; u
     const changed = await action.run(() =>
       api(ws(workspace), { method: 'PATCH', body: { nodes: on ? 'allowed' : 'off' }, headers: forAccount(user) }),
     )
-    if (changed) state.reload()
+    if (changed) {
+      toast({ message: t('settings.general.saved'), tone: 'success' })
+      state.reload()
+    }
   }
   return (
     <Section title={t('settings.general.computers.title')} help={t('settings.general.computers.help')}>

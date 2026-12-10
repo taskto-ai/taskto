@@ -11,6 +11,7 @@ import {
 } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameSession } from '../session'
 import { spaceLabel } from '../spaces'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -21,6 +22,7 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
+import { toast } from '../ui/Toast'
 import type { Scope } from './areas'
 import { Alert, day, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
@@ -143,9 +145,15 @@ function EmbeddingsForm({
   const put = (embeddings: object | null) =>
     action
       .run(() => api(`${base}/search/settings`, { method: 'PUT', body: { embeddings } }))
-      .then((ok) => ok && onSaved())
+      .then((ok) => {
+        if (ok) {
+          toast({ message: t('settings.general.saved'), tone: 'success' })
+          onSaved()
+        }
+      })
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    const same = sameSession()
     if (
       settings.embeddings &&
       (Number(account) !== settings.embeddings.account || model.trim() !== settings.embeddings.model)
@@ -159,17 +167,17 @@ function EmbeddingsForm({
       )
         return
     }
-    put({ account: Number(account), model: model.trim() })
+    if (same()) put({ account: Number(account), model: model.trim() })
   }
   const turnOff = async () => {
-    if (
-      await confirm({
-        title: t('settings.search.turnOffTitle'),
-        body: t('settings.search.turnOffConfirm'),
-        confirmLabel: t('settings.search.turnOff'),
-      })
-    )
-      put(null)
+    const same = sameSession()
+    const accepted = await confirm({
+      title: t('settings.search.turnOffTitle'),
+      body: t('settings.search.turnOffConfirm'),
+      confirmLabel: t('settings.search.turnOff'),
+      tone: 'danger',
+    })
+    if (accepted && same()) put(null)
   }
   const chosen = accounts.find((a) => String(a.id) === account)
   const listId = useId()
@@ -327,14 +335,14 @@ function SpaceConsent({
               <Button
                 disabled={action.busy}
                 onClick={async () => {
-                  if (
-                    await confirm({
-                      title: t('settings.search.withdrawTitle', { name: label }),
-                      body: t('settings.search.withdrawConfirm'),
-                      confirmLabel: t('settings.search.withdraw'),
-                    })
-                  )
-                    put({ enabled: false })
+                  const same = sameSession()
+                  const accepted = await confirm({
+                    title: t('settings.search.withdrawTitle', { name: label }),
+                    body: t('settings.search.withdrawConfirm'),
+                    confirmLabel: t('settings.search.withdraw'),
+                    tone: 'danger',
+                  })
+                  if (accepted && same()) put({ enabled: false })
                 }}
               >
                 {t('settings.search.withdraw')}

@@ -67,3 +67,38 @@ func TestDeletedDocumentsBoundedScan(t *testing.T) {
 		t.Fatalf("next scan: %+v", p)
 	}
 }
+
+func TestRestoreDeletedRefusesAChangedPath(t *testing.T) {
+	s, _ := newStore(t, Options{})
+	sp := writable(1)
+	first := must[Result](t)(s.Put(ctx, sp, "a.md", []byte("one"), "", alice, ""))
+	gone := must[Result](t)(s.Delete(ctx, sp, "a.md", first.Doc.Version, alice, ""))
+
+	again := must[Result](t)(s.Put(ctx, sp, "a.md", []byte("two"), "", bob, ""))
+	_, err := s.RestoreDeleted(ctx, sp, "a.md", first.Commit, gone.Commit, alice, "")
+	wantErr(t, err, ErrConflict)
+	if doc := must[Doc](t)(s.Read(ctx, sp, "a.md", "")); string(doc.Content) != "two" {
+		t.Fatalf("recreated document overwritten: %q", doc.Content)
+	}
+
+	again = must[Result](t)(s.Put(ctx, sp, "a.md", []byte("three"), again.Doc.Version, bob, ""))
+	must[Result](t)(s.Delete(ctx, sp, "a.md", again.Doc.Version, bob, ""))
+	_, err = s.RestoreDeleted(ctx, sp, "a.md", first.Commit, gone.Commit, alice, "")
+	wantErr(t, err, ErrConflict)
+	if _, err := s.Read(ctx, sp, "a.md", ""); err == nil {
+		t.Fatal("a stale restore brought the document back")
+	}
+}
+
+func TestRestoreDeletedRestoresTheDeletedPath(t *testing.T) {
+	s, _ := newStore(t, Options{})
+	sp := writable(1)
+	first := must[Result](t)(s.Put(ctx, sp, "a.md", []byte("one"), "", alice, ""))
+	gone := must[Result](t)(s.Delete(ctx, sp, "a.md", first.Doc.Version, alice, ""))
+	must[Result](t)(s.RestoreDeleted(ctx, sp, "a.md", first.Commit, gone.Commit, alice, ""))
+	if doc := must[Doc](t)(s.Read(ctx, sp, "a.md", "")); string(doc.Content) != "one" {
+		t.Fatalf("restored content: %q", doc.Content)
+	}
+	_, err := s.RestoreDeleted(ctx, sp, "a.md", first.Commit, "", alice, "")
+	wantErr(t, err, ErrInvalid)
+}

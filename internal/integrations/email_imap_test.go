@@ -157,3 +157,26 @@ func TestEmailIMAPAdminCheck(t *testing.T) {
 		})
 	}
 }
+
+func TestEmailIMAPCheckReportsAnEgressRefusalApartFromUnreachable(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	host, port, err := net.SplitHostPort(l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := &imapCheckClient{dialer: egress.Dialer{Policy: egress.MustParse("public")}}
+	if got := refused.check(context.Background(), host, port, "user@example.com", "password", "INBOX"); got != imapCheckEgressRefused {
+		t.Fatalf("a refused address gave %q", got)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	allowed := &imapCheckClient{dialer: egress.Dialer{Policy: egress.MustParse("any")}}
+	if got := allowed.check(context.Background(), host, port, "user@example.com", "password", "INBOX"); got != imapCheckUnreachable {
+		t.Fatalf("an allowed address nobody answers gave %q", got)
+	}
+}

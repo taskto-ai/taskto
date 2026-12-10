@@ -994,6 +994,51 @@ describe('a mailbox says whether apps can reply through it', () => {
   })
 })
 
+test.each([false, true])(
+  'a remote mailbox check refused by the egress policy gives the right next step for operator=%s',
+  async (operator) => {
+    const provider: IntegrationRegistry['providers'][number] = {
+      id: 'email_imap',
+      kinds: ['messages'],
+      secrets: [{ name: 'password', required: true }],
+      settings: [
+        { name: 'host', kind: 'host', required: true, options: [] },
+        { name: 'port', kind: '', required: true, options: ['993'] },
+        { name: 'username', kind: 'login', required: true, options: [] },
+        { name: 'folder', kind: 'folder', required: true, options: [] },
+      ],
+    }
+    const mailbox: Integration = {
+      ...drive,
+      id: 10,
+      provider: 'email_imap',
+      kind: 'messages',
+      display_name: 'Mailbox',
+      secrets: { password: 'set' },
+    }
+    fakeFetch({
+      ...routes([mailbox], registry({ providers: [...registry().providers, provider] })),
+      'POST /api/workspaces/1/integrations/10/check': { body: { ok: false, remote: true, code: 'egress_refused' } },
+    })
+    render(
+      <SettingsPage me={{ ...me, workspaces: [admin], is_operator: operator }} workspace={admin} tab="integrations" />,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Test connection for Mailbox' }))
+    const message = await screen.findByText(/The server refused to connect/)
+    expect(screen.queryByText(/could not be reached/)).toBeNull()
+    if (operator) {
+      expect(
+        within(message)
+          .getByRole('link', { name: /Server admin → Network/ })
+          .getAttribute('href'),
+      ).toContain('/server/network')
+    } else {
+      expect(message.textContent).toContain('Ask the server operator')
+      expect(within(message).queryByRole('link')).toBeNull()
+    }
+  },
+)
+
 test('payment notification instructions follow the selected provider and address availability', async () => {
   fakeFetch(routes([], registry({ webhooks_available: true })))
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)

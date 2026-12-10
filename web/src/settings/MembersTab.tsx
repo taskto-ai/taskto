@@ -12,6 +12,7 @@ import {
 } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameSession } from '../session'
 import { Avatar } from '../ui/Avatar'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -25,6 +26,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Table } from '../ui/Table'
+import { toast } from '../ui/Toast'
 import { Alert, CopyField, day, Loading, Section, SettingsTab, useAction } from './parts'
 
 type Role = Member['role']
@@ -66,8 +68,12 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
     action
       .run(() => api(`${base}/account-deletions/${user}`, { method: 'DELETE' }))
       .then(() => Promise.all([members.reload(), deletions.reload()]))
-  const setRole = (m: Member, role: Role) =>
-    action.run(() => api(`${base}/members/${m.id}`, { method: 'PATCH', body: { role } })).then(members.reload)
+  const setRole = async (m: Member, role: Role) => {
+    if (await action.run(() => api(`${base}/members/${m.id}`, { method: 'PATCH', body: { role } }))) {
+      toast({ message: t('settings.general.saved'), tone: 'success' })
+      members.reload()
+    }
+  }
   const remove = (m: Member) =>
     action.run(() => api(`${base}/members/${m.id}`, { method: 'DELETE' })).then(members.reload)
   const setDisabled = (m: Member, disabled: boolean) =>
@@ -91,14 +97,17 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
 
   const askRole = async (m: Member, role: Role) => {
     if (role === m.role || action.busy) return
+    const same = sameSession()
+    const promoting = role === 'admin'
     const yes = await confirm({
-      title: t(role === 'admin' ? 'settings.members.promoteQuestion' : 'settings.members.demoteQuestion', {
+      title: t(promoting ? 'settings.members.promoteQuestion' : 'settings.members.demoteQuestion', {
         name: m.name,
       }),
-      body: t('settings.members.roleHelp'),
-      confirmLabel: t('settings.members.changeRoleConfirm'),
+      body: promoting ? t('settings.members.promoteBody') : t('settings.members.demoteBody', { name: m.name }),
+      confirmLabel: t(promoting ? 'settings.members.promoteConfirm' : 'settings.members.demoteConfirm'),
+      tone: promoting ? 'primary' : 'danger',
     })
-    if (yes) setRole(m, role)
+    if (yes && same()) setRole(m, role)
   }
   const askReset = async (m: Member) => {
     const yes = await confirm({

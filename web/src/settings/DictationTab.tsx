@@ -2,14 +2,17 @@ import { type FormEvent, useState } from 'react'
 import { api, codeText, type DictationAddon, type DictationStatus, dictationPath, type LocalModelState } from '../api'
 import { type Key, t as translate, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameSession } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
+import { useConfirm } from '../ui/ConfirmDialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
+import { toast } from '../ui/Toast'
 import type { Scope } from './areas'
 import { Alert, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
@@ -173,6 +176,13 @@ function DictationForm({
   const installed = status.addons.filter((a) => a.installed)
   const addon: DictationAddon | undefined = status.addons.find((a) => a.id === engine)
   const needsNotice = addon !== undefined && s.accepted_notice !== addon.id
+  const [confirmDialog, confirm] = useConfirm()
+  const changed =
+    engine !== s.engine ||
+    language.trim() !== s.language ||
+    baseURL.trim() !== s.api.base_url ||
+    model.trim() !== s.api.model ||
+    !!key.trim()
   const localUnavailable = status.local?.state === 'unavailable'
   const localReason = status.local
     ? codeText(status.local.error_code, status.local.error_params, status.local.error ?? '')
@@ -184,6 +194,7 @@ function DictationForm({
       .then((ok) => {
         if (ok) {
           setKey('')
+          toast({ message: t('settings.general.saved'), tone: 'success' })
           onSaved()
         }
       })
@@ -287,21 +298,50 @@ function DictationForm({
               </Field>
               {s.api.api_key === 'set' && (
                 <FormActions>
-                  <Button variant="ghost" disabled={action.busy} onClick={() => save({ api: { api_key: null } })}>
+                  <Button
+                    variant="ghost"
+                    disabled={action.busy}
+                    onClick={async () => {
+                      const same = sameSession()
+                      if (
+                        await confirm({
+                          title: t('settings.dictation.removeKeyQuestion'),
+                          body: t('settings.dictation.removeKeyBody'),
+                          confirmLabel: t('settings.dictation.removeKey'),
+                          tone: 'danger',
+                        })
+                      )
+                        if (same()) save({ api: { api_key: null } })
+                    }}
+                  >
                     {t('settings.dictation.removeKey')}
                   </Button>
                 </FormActions>
               )}
             </fieldset>
           )}
-          <Alert error={action.error} />
+          <Alert error={action.error} code={action.code} />
           <FormActions>
-            <Button type="submit" variant="primary" loading={action.busy} disabled={needsNotice && !accepted}>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={action.busy}
+              disabled={!changed || (needsNotice && !accepted)}
+              title={
+                !changed
+                  ? t('settings.general.noChanges')
+                  : needsNotice && !accepted
+                    ? t('settings.dictation.accept', { name: addon.name })
+                    : undefined
+              }
+            >
               {t('settings.actions.save')}
             </Button>
+            {!changed && <span className="settings-muted">{t('settings.general.noChanges')}</span>}
           </FormActions>
         </form>
       </Panel>
+      {confirmDialog}
     </Section>
   )
 }

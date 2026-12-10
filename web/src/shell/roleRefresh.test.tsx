@@ -100,7 +100,7 @@ test('a demoted admin whose change is refused on the search tab loses its contro
   expect(within(sections).queryByRole('link', { name: 'Workspace admin' })).toBeNull()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/search'))
   const nav = await screen.findByRole('navigation', { name: 'Settings' })
-  expect(within(nav).getByRole('link', { name: 'Search' })).toBeTruthy()
+  expect(within(nav).getByRole('link', { name: 'Your search' })).toBeTruthy()
   expect(reads(calls)).toHaveLength(1)
 })
 

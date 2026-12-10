@@ -173,13 +173,13 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     'Access tokens',
     'Your data and account',
     'Notification settings',
-    'AI services',
-    'Coding agents',
+    'Your AI services',
+    'Your coding agents',
     'Cloud files',
-    'Skills',
-    'Search',
-    'Dictation',
-    'Storage',
+    'Your skills',
+    'Your search',
+    'Your dictation',
+    'Your storage',
     'Install the app',
     'About',
   ])
@@ -210,13 +210,13 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['Shared spaces', '/w/1/admin/spaces'],
     ['Audit log', '/w/1/admin/audit'],
     ['Workspace export', '/w/1/admin/export'],
-    ['AI services', '/w/1/admin/providers'],
-    ['Coding agents', '/w/1/admin/cli-accounts'],
-    ['Skills', '/w/1/admin/skills'],
-    ['Search', '/w/1/admin/search'],
-    ['Dictation', '/w/1/admin/dictation'],
+    ['This workspace’s AI services', '/w/1/admin/providers'],
+    ['This workspace’s coding agents', '/w/1/admin/cli-accounts'],
+    ['This workspace’s skills', '/w/1/admin/skills'],
+    ['This workspace’s search', '/w/1/admin/search'],
+    ['This workspace’s dictation', '/w/1/admin/dictation'],
     ['Spoken replies', '/w/1/admin/voice'],
-    ['Storage', '/w/1/admin/storage'],
+    ['This workspace’s storage', '/w/1/admin/storage'],
     ['Outside services', '/w/1/admin/integrations'],
     ['App requests', '/w/1/admin/integration-approvals'],
     ['Service activity', '/w/1/admin/integration-events'],
@@ -306,13 +306,18 @@ test('admins invite, change roles, remove members and withdraw invites', async (
   expect(screen.queryByRole('button', { name: 'More actions for Owner' })).toBeNull()
 
   fireEvent.change(screen.getByLabelText('Role of Alice'), { target: { value: 'admin' } })
-  await answer('Change role')
+  expect(sent(calls, 'PATCH', '/api/workspaces/1/members/2')).toEqual([])
+  await answer('Cancel')
+  expect((screen.getByLabelText('Role of Alice') as HTMLSelectElement).value).toBe('member')
+  expect(sent(calls, 'PATCH', '/api/workspaces/1/members/2')).toEqual([])
+  fireEvent.change(screen.getByLabelText('Role of Alice'), { target: { value: 'admin' } })
+  await answer('Make admin')
   await waitFor(() => expect(sent(calls, 'PATCH', '/api/workspaces/1/members/2')).toEqual([{ role: 'admin' }]))
 
   chooseFromMenu('More actions for Bob', 'Remove from workspace')
   expect(sent(calls, 'DELETE', '/api/workspaces/1/members/3')).toEqual([])
   expect(within(await screen.findByRole('alertdialog')).getByText('Remove Bob from the workspace?')).toBeTruthy()
-  await answer('Yes, remove')
+  await answer('Remove member')
   await waitFor(() => expect(sent(calls, 'DELETE', '/api/workspaces/1/members/3')).toHaveLength(1))
 
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.com' } })
@@ -324,7 +329,7 @@ test('admins invite, change roles, remove members and withdraw invites', async (
   await within(screen.getByRole('list', { name: 'Pending invites' })).findByText('new@example.com')
 
   fireEvent.click(screen.getByRole('button', { name: 'Withdraw the invite for pending@example.com' }))
-  await answer('Yes, withdraw')
+  await answer('Withdraw invite')
   await waitFor(() => expect(sent(calls, 'DELETE', '/api/workspaces/1/invites/4')).toHaveLength(1))
 })
 
@@ -589,6 +594,7 @@ test('admins create, rename and archive shared spaces, and manage who is in them
   expect((within(panel).getByLabelText('As') as HTMLSelectElement).value).toBe('viewer')
 
   fireEvent.change(within(panel).getByLabelText('Space role of Alice'), { target: { value: 'viewer' } })
+  await answer('Change role')
   await waitFor(() =>
     expect(sent(calls, 'PATCH', '/api/workspaces/1/spaces/4/members/2')).toEqual([{ role: 'viewer' }]),
   )
@@ -608,18 +614,18 @@ test('admins create, rename and archive shared spaces, and manage who is in them
   await within(panel).findByText('owner@example.com')
 
   fireEvent.click(within(panel).getByRole('button', { name: 'Remove Alice' }))
-  await answer('Yes, remove')
+  await answer('Remove member')
   await waitFor(() => expect(within(panel).queryByText('alice@example.com')).toBeNull())
 
   fireEvent.change(within(panel).getByLabelText('Name'), { target: { value: 'Crew' } })
   fireEvent.click(within(panel).getByRole('button', { name: 'Rename' }))
   const crew = await screen.findByRole('dialog', { name: 'Crew' })
   fireEvent.click(within(crew).getByRole('button', { name: 'Archive' }))
-  const archiving = await screen.findByRole('alertdialog', { name: 'Archive Crew?' })
+  const archiving = await screen.findByRole('alertdialog', { name: 'Archive Crew? It becomes read-only.' })
   const describedBy = archiving.getAttribute('aria-describedby')
   expect(describedBy).toBeTruthy()
   expect(document.getElementById(describedBy ?? '')?.textContent).toMatch(/Links published from it stop working/)
-  await answer('Yes, archive')
+  await answer('Archive space')
   await within(crew).findByRole('button', { name: 'Unarchive' })
   expect(sent(calls, 'PATCH', '/api/workspaces/1/spaces/4')).toEqual([{ name: 'Crew' }, { archived: true }])
   fireEvent.click(within(crew).getByRole('button', { name: 'Close' }))
@@ -670,7 +676,7 @@ test('creates a personal provider account from the OpenCode Go preset', async ()
   fireEvent.click(within(own).getByRole('button', { name: 'Add an account' }))
   const form = within(screen.getByRole('dialog', { name: 'New account' }))
   fireEvent.click(form.getByRole('button', { name: 'Use OpenCode Go' }))
-  expect((form.getByLabelText('Base URL') as HTMLInputElement).value).toBe(gateway)
+  expect((form.getByLabelText('Address of the AI service') as HTMLInputElement).value).toBe(gateway)
   expect((form.getByLabelText('Models') as HTMLTextAreaElement).value).toBe('glm-5.3-flash')
   fireEvent.change(form.getByLabelText('Models'), { target: { value: 'custom-model' } })
   fireEvent.change(form.getByLabelText('API key'), { target: { value: 'fixture-go-key' } })
@@ -679,7 +685,7 @@ test('creates a personal provider account from the OpenCode Go preset', async ()
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(sent(calls, 'POST', '/api/me/providers')).toEqual([
     {
-      name: 'opencode-go',
+      name: expect.stringMatching(/^s-[a-f0-9]{32}$/),
       display_name: 'OpenCode Go',
       base_url: gateway,
       models: [{ id: 'custom-model' }],
@@ -694,13 +700,19 @@ test('members read the workspace accounts; everyone adds, edits, tests and remov
     'GET /api/workspaces/1/providers': { body: { providers: [account({})] } },
     'GET /api/me/providers': () => ({ body: { providers: mine } }),
     'POST /api/me/providers': (call) => {
-      const b = call.body as { name: string; base_url: string; api_key?: string; models: { id: string }[] }
+      const b = call.body as {
+        name: string
+        display_name: string
+        base_url: string
+        api_key?: string
+        models: { id: string }[]
+      }
       const made = account({
         id: 9,
         scope: 'user',
         provider: `u1-${b.name}`,
         name: b.name,
-        display_name: b.name,
+        display_name: b.display_name,
         base_url: b.base_url,
         api_key: b.api_key ? 'set' : 'not set',
         models: b.models,
@@ -730,15 +742,17 @@ test('members read the workspace accounts; everyone adds, edits, tests and remov
   fireEvent.click(within(own).getByRole('button', { name: 'Add an account' }))
   const form = screen.getByRole('dialog', { name: 'New account' })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'home' } })
-  fireEvent.change(within(form).getByLabelText('Base URL'), { target: { value: 'http://localhost:11434/v1' } })
+  fireEvent.change(within(form).getByLabelText('Address of the AI service'), {
+    target: { value: 'http://localhost:11434/v1' },
+  })
   fireEvent.change(within(form).getByLabelText('API key'), { target: { value: 'fake-key-not-real-123' } })
   fireEvent.change(within(form).getByLabelText('Models'), { target: { value: 'chat-model\n\n other-model \n' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Add' }))
   await within(own).findByText('home')
   expect(sent(calls, 'POST', '/api/me/providers')).toEqual([
     {
-      name: 'home',
-      display_name: '',
+      name: expect.stringMatching(/^s-[a-f0-9]{32}$/),
+      display_name: 'home',
       base_url: 'http://localhost:11434/v1',
       api_key: 'fake-key-not-real-123',
       models: [{ id: 'chat-model' }, { id: 'other-model' }],
@@ -748,7 +762,7 @@ test('members read the workspace accounts; everyone adds, edits, tests and remov
 
   fireEvent.click(within(own).getByRole('button', { name: 'Test home' }))
   expect((await within(own).findByRole('status')).textContent).toBe(
-    "The endpoint answered. It didn't list: other-model.",
+    "The service answered. It didn't list: other-model.",
   )
 
   chooseFromMenu('More actions for home', 'Edit')
@@ -787,7 +801,7 @@ test('editing a workspace account keeps its models settings, and a failed test s
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="providers" />)
   const shared = await screen.findByRole('region', { name: "This workspace's accounts" })
   fireEvent.click(await within(shared).findByRole('button', { name: 'Test Team gateway' }))
-  expect((await within(shared).findByRole('alert')).textContent).toBe('The endpoint answered 401: check the API key.')
+  expect((await within(shared).findByRole('alert')).textContent).toBe('The AI service answered 401: check the API key.')
 
   chooseFromMenu('More actions for Team gateway', 'Edit')
   const edit = screen.getByRole('dialog', { name: 'Edit Team gateway' })
@@ -1375,6 +1389,42 @@ for (const ending of ['the person leaves the tab', 'the session ends'] as const)
     expect(assign).not.toHaveBeenCalled()
   })
 }
+
+test('twin settings identify their scope and link only to accessible pages', () => {
+  const twins = [
+    ['providers', 'AI services'],
+    ['cli-accounts', 'coding agents'],
+    ['skills', 'skills'],
+    ['search', 'search'],
+    ['dictation', 'dictation'],
+    ['storage', 'storage'],
+  ] as const
+  const manageLinks: Partial<Record<(typeof twins)[number][0], string>> = {
+    search: 'Change the search model in Workspace admin',
+    storage: 'View workspace storage',
+  }
+  for (const [tab, name] of twins) {
+    fakeFetch({})
+    render(<SettingsPage me={me} workspace={member} tab={tab} />)
+    expect(screen.getByRole('heading', { name: `Your ${name}` })).toBeTruthy()
+    expect(screen.getByText('Workspace-wide settings are managed by your workspace’s admins.')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Change these in Workspace admin' })).toBeNull()
+    if (tab === 'dictation') {
+      expect(screen.getByText(/The microphone in the chat box/)).toBeTruthy()
+      expect(screen.getByText('glossary.md')).toBeTruthy()
+    }
+    cleanup()
+    render(<SettingsPage me={me} workspace={admin} tab={tab} />)
+    expect(
+      screen.getByRole('link', { name: manageLinks[tab] ?? 'Change these in Workspace admin' }).getAttribute('href'),
+    ).toBe(`/w/1/admin/${tab}`)
+    cleanup()
+    render(<SettingsPage me={me} workspace={admin} area="admin" tab={tab} />)
+    expect(screen.getByRole('heading', { name: `This workspace’s ${name}` })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Open your settings' }).getAttribute('href')).toBe(`/w/1/settings/${tab}`)
+    cleanup()
+  }
+})
 
 const twoFactorOff = { 'GET /api/me/two-factor': { body: { enabled: false, recovery_codes_left: 0 } } }
 

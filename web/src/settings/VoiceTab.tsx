@@ -2,11 +2,14 @@ import { type FormEvent, useState } from 'react'
 import { api, codeText, type SpeechStatus, speechPath } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameSession } from '../session'
 import { Button } from '../ui/Button'
+import { useConfirm } from '../ui/ConfirmDialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
+import { toast } from '../ui/Toast'
 import { Alert, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
 const SIZED_STATES = ['not_downloaded', 'downloading', 'failed']
@@ -38,12 +41,20 @@ function VoiceForm({ workspace, initial }: { workspace: number; initial: SpeechS
   const [voice, setVoice] = useState(s.api.voice)
   const [key, setKey] = useState('')
   const action = useAction()
+  const [confirmDialog, confirm] = useConfirm()
+  const changed =
+    engine !== s.engine ||
+    baseURL.trim() !== s.api.base_url ||
+    model.trim() !== s.api.model ||
+    voice.trim() !== s.api.voice ||
+    !!key.trim()
   const save = async (body: object) => {
     let saved: SpeechStatus | undefined
     const ok = await action.run(async () => {
       saved = await api<SpeechStatus>(speechPath(workspace), { method: 'PATCH', body })
     })
     if (!ok || !saved) return
+    toast({ message: t('settings.general.saved'), tone: 'success' })
     const next = saved.settings
     setStatus(saved)
     setEngine((current) => (current === engine ? next.engine : current))
@@ -131,22 +142,45 @@ function VoiceForm({ workspace, initial }: { workspace: number; initial: SpeechS
                 </Field>
                 {s.api.api_key === 'set' && (
                   <FormActions>
-                    <Button variant="ghost" disabled={action.busy} onClick={() => save({ api: { api_key: null } })}>
+                    <Button
+                      variant="ghost"
+                      disabled={action.busy}
+                      onClick={async () => {
+                        const same = sameSession()
+                        if (
+                          await confirm({
+                            title: t('settings.dictation.removeKeyQuestion'),
+                            body: t('settings.dictation.removeKeyBody'),
+                            confirmLabel: t('settings.dictation.removeKey'),
+                            tone: 'danger',
+                          })
+                        )
+                          if (same()) save({ api: { api_key: null } })
+                      }}
+                    >
                       {t('settings.dictation.removeKey')}
                     </Button>
                   </FormActions>
                 )}
               </fieldset>
             )}
-            <Alert error={action.error} />
+            <Alert error={action.error} code={action.code} />
             <FormActions>
-              <Button type="submit" variant="primary" loading={action.busy}>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={action.busy}
+                disabled={!changed}
+                title={!changed ? t('settings.general.noChanges') : undefined}
+              >
                 {t('settings.actions.save')}
               </Button>
+              {!changed && <span className="settings-muted">{t('settings.general.noChanges')}</span>}
             </FormActions>
           </form>
         </Panel>
       </Section>
+      {confirmDialog}
     </>
   )
 }

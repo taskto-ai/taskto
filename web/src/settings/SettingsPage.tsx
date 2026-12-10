@@ -18,6 +18,7 @@ import {
   SettingsNoticeContext,
   type Tab,
   type TabInfo,
+  TwinContext,
   tabsOf,
   whyUnavailable,
 } from './areas'
@@ -35,6 +36,7 @@ import { NotificationsTab } from './NotificationsTab'
 import { PasswordTab } from './PasswordTab'
 import { ProfileTab } from './ProfileTab'
 import { ProvidersTab } from './ProvidersTab'
+import { EgressContext } from './parts'
 import { SearchTab } from './SearchTab'
 import { ServerTab } from './ServerTab'
 import { SessionsTab } from './SessionsTab'
@@ -91,6 +93,10 @@ export function SettingsPage({
       setNotice(null)
     }
   }, [target, settled, go, message, notice, placed])
+  const networkWorkspace =
+    me.is_operator === true
+      ? ((workspace.role === 'admin' ? workspace : me.workspaces.find((w) => w.role === 'admin'))?.id ?? null)
+      : null
   return (
     <div className="settings-layout">
       <div className="settings-frame">
@@ -146,16 +152,22 @@ export function SettingsPage({
             ))}
           </Select>
         </div>
-        <AreaContext.Provider value={shownArea}>
-          <SettingsNoticeContext.Provider value={message ?? (notice?.path === placed ? notice.text : null)}>
-            <Panel
-              tab={current.tab}
-              scope={current.area === 'admin' ? 'workspace' : 'mine'}
-              me={me}
-              workspace={workspace}
-            />
-          </SettingsNoticeContext.Provider>
-        </AreaContext.Provider>
+        <EgressContext.Provider value={{ networkWorkspace }}>
+          <AreaContext.Provider value={shownArea}>
+            <SettingsNoticeContext.Provider value={message ?? (notice?.path === placed ? notice.text : null)}>
+              <TwinContext.Provider
+                value={{ tab: current.tab, workspace: workspace.id, admin: workspace.role === 'admin' }}
+              >
+                <Panel
+                  tab={current.tab}
+                  scope={current.area === 'admin' ? 'workspace' : 'mine'}
+                  me={me}
+                  workspace={workspace}
+                />
+              </TwinContext.Provider>
+            </SettingsNoticeContext.Provider>
+          </AreaContext.Provider>
+        </EgressContext.Provider>
       </div>
     </div>
   )
@@ -231,7 +243,7 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'export':
       return <WorkspaceExportTab workspace={workspace.id} />
     case 'tokens':
-      return <TokensTab workspace={workspace.id} />
+      return <TokensTab workspace={workspace.id} workspaceName={workspace.name} />
     case 'computers':
       return <ComputersTab key={me.user.id} user={me.user.id} workspaces={me.workspaces} />
     case 'install':

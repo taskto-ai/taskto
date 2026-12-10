@@ -124,6 +124,22 @@
     }
   }
 
+  .settings-token-setup {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    min-inline-size: 0;
+  }
+
+  .settings-token-setup > summary {
+    cursor: pointer;
+    font: var(--type-ui-strong);
+  }
+
+  .settings-token-setup[open] > summary {
+    margin-block-end: var(--space-3);
+  }
+
   .settings-section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

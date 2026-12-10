@@ -299,6 +299,14 @@ func (c *Client) SubmissionStatus(ctx context.Context, submission int64) (Submis
 	return out, err
 }
 
+func (c *Client) FirstInputs(ctx context.Context, ids []int64) (map[string]string, error) {
+	var out struct {
+		Excerpts map[string]string `json:"excerpts"`
+	}
+	err := c.do(ctx, http.MethodPost, "/conversation-first-inputs", map[string]any{"ids": ids}, &out)
+	return out.Excerpts, err
+}
+
 func (c *Client) Messages(ctx context.Context, conversation int64) ([]Message, error) {
 	var out []Message
 	err := c.do(ctx, http.MethodGet, "/conversations/"+itoa(conversation)+"/messages", nil, &out)

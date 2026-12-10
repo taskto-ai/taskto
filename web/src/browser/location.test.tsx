@@ -118,14 +118,14 @@ function mount(
 }
 
 const nodesRoute = (nodes: ComputerNode[] = NODES) => ({ 'GET /api/me/nodes': { body: { nodes, workspaces_off: [] } } })
-const selector = () => screen.getByLabelText('The agent browser runs on') as HTMLSelectElement
+const selector = () => screen.getByLabelText('Where the browser runs') as HTMLSelectElement
 const choose = (value: string) => fireEvent.change(selector(), { target: { value } })
 const never = () => Promise.reject(new Error('the live view was loaded'))
 
 test('hides the location part without computers, and asks the nodes nothing', async () => {
   const calls = fakeFetch(nodesRoute())
   mount(status(undefined), false)
-  expect(screen.queryByLabelText('The agent browser runs on')).toBeNull()
+  expect(screen.queryByLabelText('Where the browser runs')).toBeNull()
   await act(async () => {})
   expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(0)
   expect(screen.getByRole('button', { name: 'Take over' })).toBeTruthy()
@@ -135,12 +135,24 @@ test('shows the computer and hides the live view', async () => {
   fakeFetch(nodesRoute())
   const load = vi.fn(never)
   const { container } = mount(status(ON(2, 'Studio Mac')), true, { load })
-  expect(await screen.findByText('Running on Studio Mac')).toBeTruthy()
+  expect(
+    await screen.findByText(
+      'The browser runs in a window on Studio Mac. When the agent clicks, types or presses a key, that window comes to the front there. There is no live view here; use the window on that computer.',
+    ),
+  ).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy()
   expect(container.querySelector('.ui-browser-live')).toBeNull()
   expect(load).not.toHaveBeenCalled()
   expect(selector().value).toBe('2')
+})
+
+test('says a computer can open local network addresses only when that computer allows them', async () => {
+  fakeFetch(nodesRoute())
+  mount(status(SERVER), true)
+  const hint = await screen.findByText(/Choose where the browser runs\./)
+  expect(hint.textContent).toMatch(/unless that computer allows them/)
+  expect(hint.textContent).not.toMatch(/it can't open private or local network addresses;/)
 })
 
 test('the server location keeps the live view', async () => {
@@ -277,7 +289,11 @@ test('shows the computer name as text', async () => {
   const name = '<img src=x onerror=alert(1)> **Mac**'
   fakeFetch(nodesRoute([node(2, name)]))
   const { container } = mount(status(ON(2, name)))
-  expect(await screen.findByText(`Running on ${name}`)).toBeTruthy()
+  expect(
+    await screen.findByText(
+      `The browser runs in a window on ${name}. When the agent clicks, types or presses a key, that window comes to the front there. There is no live view here; use the window on that computer.`,
+    ),
+  ).toBeTruthy()
   const option = within(selector()).getByRole('option', { name })
   expect(option.textContent).toBe(name)
   expect(container.querySelector('img, strong')).toBeNull()
@@ -313,7 +329,9 @@ test('says when the chosen computer does not serve this conversation’s workspa
   cleanup()
   fakeFetch(nodesRoute([node(2, 'Studio Mac', { workspaces: [1] })]))
   mount(status(ON(2, 'Studio Mac')), true, { workspace: 1 })
-  await screen.findByText('Running on Studio Mac')
+  await screen.findByText(
+    'The browser runs in a window on Studio Mac. When the agent clicks, types or presses a key, that window comes to the front there. There is no live view here; use the window on that computer.',
+  )
   expect(screen.queryByText(/doesn't serve this conversation's workspace/)).toBeNull()
 })
 
@@ -669,7 +687,7 @@ test('a server without a location keeps today’s panel: live view, no chooser, 
   mount(status(undefined), true, { load })
   await screen.findByRole('button', { name: 'Take over' })
   await waitFor(() => expect(load).toHaveBeenCalledTimes(1))
-  expect(screen.queryByLabelText('The agent browser runs on')).toBeNull()
+  expect(screen.queryByLabelText('Where the browser runs')).toBeNull()
   expect(screen.queryByText('Checking where the browser runs…')).toBeNull()
   expect(calls.filter((c) => c.path === '/api/me/nodes' || c.method === 'PUT')).toHaveLength(0)
 })
@@ -780,7 +798,7 @@ test('a computer that refused its Chrome says why, and a detail outside the clos
   fakeFetch(nodesRoute())
   const refused = (detail: string) => ({ available: false, running: false, live: false, reason: 'no_chrome', detail })
   const view = mount(status(ON(2, 'Studio Mac'), refused('writable')))
-  expect(await screen.findByText(/other users on that computer can change it/)).toBeTruthy()
+  expect(await screen.findByText(/can be changed by other users on that computer/)).toBeTruthy()
   expect(screen.queryByText(/isn't installed on that computer/)).toBeNull()
   view.unmount()
   mount(status(ON(2, 'Studio Mac'), refused('/home/person/chromium is broken')))

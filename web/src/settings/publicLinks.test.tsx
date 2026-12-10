@@ -37,7 +37,7 @@ async function typeLimit(value: string) {
   await act(async () => {})
   fireEvent.change(screen.getByLabelText(LIMIT), { target: { value } })
   await waitFor(() =>
-    expect((screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement).disabled).toBe(false),
+    expect((screen.getByRole('button', { name: 'Save limit' }) as HTMLButtonElement).disabled).toBe(false),
   )
 }
 const reads = (calls: { method: string; path: string }[]) =>
@@ -150,7 +150,7 @@ test('the daily limit of a form shows what the server holds, saves a whole numbe
   })
   render(<PublicLinksPanel workspace={1} />)
   const input = (await screen.findByLabelText('Public form submissions per day')) as HTMLInputElement
-  const save = screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement
+  const save = screen.getByRole('button', { name: 'Save limit' }) as HTMLButtonElement
   expect(input.value).toBe('500')
   expect(save.disabled).toBe(true)
   for (const bad of ['0', '10001', '2.5', '']) {
@@ -177,7 +177,7 @@ test('a refused daily limit shows the refusal and keeps what was typed', async (
   render(<PublicLinksPanel workspace={1} />)
   const input = (await screen.findByLabelText('Public form submissions per day')) as HTMLInputElement
   await typeLimit('25')
-  fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save limit' }))
   expect(await screen.findByText('The daily limit is a whole number from 1 to 10,000.')).toBeTruthy()
   expect(input.value).toBe('25')
 })
@@ -191,7 +191,7 @@ test('a daily limit answered after the session ended reads nothing', async () =>
   })
   const { unmount } = render(<PublicLinksPanel workspace={1} />)
   await typeLimit('25')
-  fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save limit' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
   endSession()
   release()
@@ -215,7 +215,7 @@ test('a limit typed for one workspace is gone when the page is of another, and s
   await waitFor(() => expect(calls.some((c) => c.path === '/api/workspaces/2/publications')).toBe(true))
   const second = (await screen.findByLabelText('Public form submissions per day')) as HTMLInputElement
   await waitFor(() => expect(second.value).toBe('500'))
-  expect((screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'Save limit' }) as HTMLButtonElement).disabled).toBe(true)
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
 })
 
@@ -228,7 +228,7 @@ test('the limit cannot be edited while its save is pending, so the reload never 
   render(<PublicLinksPanel workspace={1} />)
   const input = (await screen.findByLabelText('Public form submissions per day')) as HTMLInputElement
   await typeLimit('25')
-  fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save limit' }))
   await waitFor(() => expect(input.disabled).toBe(true))
   release()
   await waitFor(() => expect(input.disabled).toBe(false))
@@ -251,7 +251,7 @@ test('the limit and its button stay shut until the read-back answers, so a newer
   })
   render(<PublicLinksPanel workspace={1} />)
   const input = (await screen.findByLabelText('Public form submissions per day')) as HTMLInputElement
-  const save = screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement
+  const save = screen.getByRole('button', { name: 'Save limit' }) as HTMLButtonElement
   await typeLimit('25')
   fireEvent.click(save)
   await waitFor(() => expect(reads(calls)).toBe(2))
@@ -273,7 +273,7 @@ test('a daily limit answered after the same account signed in again elsewhere re
   })
   render(<PublicLinksPanel workspace={1} />)
   await typeLimit('25')
-  fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save limit' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
   rememberLogin(1, 'second', 2)
   release()

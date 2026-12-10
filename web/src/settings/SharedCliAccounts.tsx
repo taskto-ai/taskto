@@ -91,21 +91,6 @@ export function SharedCliAccountsPanel({
       help={t('settings.sharedCli.intro')}
       actions={canAdd && !empty && add}
     >
-      <ul className="settings-terms" aria-label={t('settings.sharedCli.termsLabel')}>
-        {(Object.keys(SHARED_TERMS) as SharedCliName[]).map((cli) => (
-          <li key={cli}>
-            {t('settings.sharedCli.termsOf', { name: CLI_PRODUCTS[cli] })}{' '}
-            {SHARED_TERMS[cli].map((term, i) => (
-              <span key={term.href}>
-                {i > 0 && ' · '}
-                <a href={term.href} target="_blank" rel="noopener noreferrer">
-                  {t(term.label)}
-                </a>
-              </span>
-            ))}
-          </li>
-        ))}
-      </ul>
       <Alert error={list.error} />
       {list.data && !list.data.enabled && list.data.reason && (
         <Notice tone="neutral">
@@ -117,7 +102,7 @@ export function SharedCliAccountsPanel({
         </Notice>
       )}
       {notRunning && <Notice tone="neutral">{t('settings.sharedCli.notRunning')}</Notice>}
-      {list.data && <Notice tone="info">{t(YOURS[list.data.mode])}</Notice>}
+      {!admin && list.data && <Notice tone="info">{t(YOURS[list.data.mode])}</Notice>}
       {!list.data && !list.error && <Loading lines={2} />}
       {empty && (
         <Panel>
@@ -143,6 +128,21 @@ export function SharedCliAccountsPanel({
           </Rows>
         </Panel>
       )}
+      <ul className="settings-terms" aria-label={t('settings.sharedCli.termsLabel')}>
+        {(Object.keys(SHARED_TERMS) as SharedCliName[]).map((cli) => (
+          <li key={cli}>
+            {t('settings.sharedCli.termsOf', { name: CLI_PRODUCTS[cli] })}{' '}
+            {SHARED_TERMS[cli].map((term, i) => (
+              <span key={term.href}>
+                {i > 0 && ' · '}
+                <a href={term.href} target="_blank" rel="noopener noreferrer">
+                  {t(term.label)}
+                </a>
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
       {(editing === 'new' || account) && (
         <SharedForm
           key={account?.id ?? 'new'}
@@ -217,6 +217,7 @@ function SharedRow({
             {' · '}
             {t('settings.sharedCli.keySet')}
           </span>
+          {admin && <span>{t('settings.sharedCli.testHelp')}</span>}
           {test && (
             <span role={test.ok ? 'status' : 'alert'} className={test.ok ? undefined : 'settings-error-text'}>
               {test.ok ? t('settings.sharedCli.keyAccepted') : codeText(test.code, test.params, test.message)}
@@ -347,7 +348,10 @@ function SharedForm({
             placeholder={t('settings.sharedCli.namePlaceholder')}
           />
         </Field>
-        <Field label={t('settings.sharedCli.address')} hint={t('settings.sharedCli.addressHint')}>
+        <Field
+          label={t('settings.sharedCli.address')}
+          hint={t('settings.sharedCli.addressHint', { name: CLI_PRODUCTS[form.cli] })}
+        >
           <Input
             type="url"
             value={form.base_url}
@@ -398,8 +402,9 @@ function Modes({ base, onChanged }: { base: string; onChanged: () => void }) {
         onChanged()
       })
   if (!modes.data) return <Alert error={modes.error} />
+  const defaultMode = modes.data.default_mode
   return (
-    <Section title={t('settings.sharedCli.modesTitle')} level={3}>
+    <Section title={t('settings.sharedCli.modesTitle')} help={t('settings.sharedCli.modesHelp')} level={3}>
       <Field label={t('settings.sharedCli.defaultMode')}>
         <Select
           value={modes.data.default_mode}
@@ -429,7 +434,7 @@ function Modes({ base, onChanged }: { base: string; onChanged: () => void }) {
                 disabled={action.busy}
                 onChange={(e) => save({ members: { [m.user_id]: e.target.value || null } })}
               >
-                <option value="">{t('settings.sharedCli.theDefault')}</option>
+                <option value="">{t('settings.sharedCli.theDefault', { mode: t(MODE_LABEL[defaultMode]) })}</option>
                 {(Object.keys(MODE_LABEL) as CliAccountMode[]).map((mode) => (
                   <option key={mode} value={mode}>
                     {t(MODE_LABEL[mode])}

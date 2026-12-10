@@ -259,7 +259,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_amount_refused` | — | A failed `create_payment_link` entry: the amount is zero or less, not a number, or has more decimals than the currency. |
 | `integration_amount_above_max` | — | A failed `create_payment_link` entry: the amount is above the admin's ceiling (params: `max`, `currency`). |
 | `integration_currency_refused` | — | A failed `create_payment_link` entry: the currency isn't one the integration allows (params: `currency`). |
-| `integration_unreachable` | — | The IMAP server could not be reached or verified. A `send_message` entry on email ends with it when the outgoing mail server could not be reached or its TLS failed before the text was sent; nothing was sent. |
+| `integration_unreachable` | — | The IMAP server could not be reached or verified (an address the egress policy refuses is `egress_refused` instead, in the check's answer). A `send_message` entry on email ends with it when the outgoing mail server could not be reached or its TLS failed before the text was sent; nothing was sent. |
 | `integration_folder_missing` | — | The IMAP folder does not exist. |
 | `integration_credentials_refused` | — | A failed `create_payment_link` entry: the provider didn't accept the integration's key. A `send_message` entry ends with it when WhatsApp or Instagram did not accept the integration's access token (code 190) or, on email, when the outgoing mail server refused the mailbox's login and app password; nothing was sent. |
 | `integration_provider_refused` | — | A failed `create_payment_link` entry: the provider refused the request, for good. |
@@ -471,7 +471,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `endpoint_status` | 200 | In a test's answer: the endpoint answered `status` (502 when listing models). |
 | `endpoint_no_models` | 200 | In a test's answer: the endpoint's `GET /models` isn't a list of models (502 when listing models). |
 | `provider_models_rate_limited` | 429 | The caller listed an endpoint's models more than 20 times in a minute; try again in `seconds`. |
-| `egress_refused` | 400 | The server's egress policy doesn't allow the endpoint's `host` (also in a test's answer, and 502 for a dictation or a test email). |
+| `egress_refused` | 400 | The server's egress policy doesn't allow the endpoint's `host` (also in a test's answer, including a mailbox integration's remote check of its IMAP or outgoing mail server, and 502 for a dictation or a test email). The web app shows an operator a link to Server admin → Network and everyone else a line to ask the server operator. |
 | `mail_not_configured` | 409 | The server's operator hasn't set an SMTP server ([install.md](install.md#email)). |
 | `mail_connect_failed` | 502 | The SMTP server at `host` couldn't be reached. |
 | `mail_tls_failed` | 502 | The connection to the SMTP server couldn't be made secure: its certificate isn't trusted, or it doesn't offer STARTTLS. |
@@ -2562,7 +2562,10 @@ deleted document.
 ```
 
 `base_version` is optional and checked as above (`409`). Set `if_absent: true` without a
-`base_version` to refuse an occupied path atomically (`409`). `200` with the change's result;
+`base_version` to refuse an occupied path atomically (`409`). Set `deleted_at` to the commit
+that deleted the document, without a `base_version`, to restore it only if that deletion is still the
+last change to the path (`409` `doc_changed` if the path was recreated, or recreated and deleted again),
+checked in the same write as the restore; `deleted_at` also refuses an occupied path. `200` with the change's result;
 `404` if the document didn't exist at that commit, or if `commit` isn't in the space's history
 (a commit a failed change left behind is never a source); `410` for an unversioned file whose
 bytes at that commit are gone.
@@ -7014,8 +7017,11 @@ operator saved ([sso.md](sso.md#providers-saved-by-the-operator)); a provider in
   "client_id": "taskto", "scopes": ["openid", "email", "profile"], "trust_email": false,
   "client_secret": "set", "callback_url": "https://taskto.example.com/api/sso/authentik/callback", "active": false,
   "revision": "…"}],
- "pinned_by": "", "public_url_set": true, "pending_restart": true, "password_only_members": 2}
+ "pinned_by": "", "public_url_set": true, "public_url": "https://taskto.example.com", "pending_restart": true,
+ "password_only_members": 2}
 ```
+
+`public_url` is the effective public address, an origin with no path: the one a saved change to the setting would use at the next start (a change that waits for a restart is already in it), the host's value when it sets one, or `""` when there is none; `public_url_set` is whether it is not empty. The screen builds the redirect address it shows for a new provider from it (`<public_url>/api/sso/<id>/callback`).
 
 `password_only_members` is how many enabled people have a password and no identity at any provider that would start next (each counted once, whatever the workspaces; `0` when no provider would start). When the host names a providers file, it counts against the providers the server started with: a file the host replaced since is read only at the next start.
 
@@ -8134,9 +8140,20 @@ falls back on its own: a row's `model` is `null` when its read failed, and `runn
 runtime said the turn runs leaves `running: true` and `pending_questions: 0`). A row whose
 `running` or `pending_questions` could not be read, because the runtime failed or ran out of time,
 has `state_unknown: true`, so a client can ask again; rows past the first 100, the archived list
-and a server with the agent runtime off are not read at all and have `state_unknown: false` with
-`running: false`, `pending_questions: 0` and `model: null`. A row whose owner, agent conversation
-or the caller's role changed while its state was read is given with none of it, and one the caller
+and a server with the agent runtime off are not read for live state and have `state_unknown: false`
+with `running: false`, `pending_questions: 0` and `model: null`.
+
+A row the caller owns whose `title` is empty also has `excerpt`: the first 80 characters of the
+conversation's first message, with its white space collapsed, read from the agent runtime in
+batches of up to 100 rows, for every row of the list (the archived list too), under a budget of
+2 seconds of its own that runs beside the live-state reads and takes nothing from their 3 seconds.
+`excerpt` is private to the owner: it is left out of a row the caller doesn't own (a conversation
+shared with them), of a row with a title (and when a rename lands while the list is read), of a
+conversation whose first message could not be read in time, and when the agent runtime is off,
+and it is never searched or stored.
+
+A row whose owner, agent conversation
+or the caller's role changed while its state was read is given with none of these fields, and one the caller
 can no longer reach is left out; if the list can't be read again for that check, the answer is a
 `500` and no rows.
 
@@ -8154,7 +8171,10 @@ conversation; `400` for a bad title or model.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}`
 
-The conversation.
+The conversation. For its owner, when its `title` is empty, it also has the `excerpt` described
+under [the list](#get-apiworkspacesworkspaceconversations), read in the same way under a budget of
+2 seconds and left out when the read fails or is slow, and for everyone else, and for a conversation
+with a title, it has none.
 
 ### `PATCH /api/workspaces/{workspace}/conversations/{conversation}`
 
