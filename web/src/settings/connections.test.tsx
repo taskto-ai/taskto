@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import type { Me } from '../api'
 import type { IntegrationConnectionStatus } from '../api.gen'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { ConnectionsTab, consentAddress } from './ConnectionsTab'
+import { SettingsPage } from './SettingsPage'
 
 afterEach(() => {
   cleanup()
@@ -965,4 +967,36 @@ test('when the status cannot be read, both actions sit below the title so they w
   fireEvent.click(retry)
   await within(row).findByText('Connected · Google account me@example.com')
   expect(row.dataset.actionsBelow).toBeUndefined()
+})
+
+const settingsMe: Me = {
+  user: { id: 1, email: 'owner@example.com', name: 'Owner' },
+  workspaces: [{ id: 1, name: 'Home', role: 'member' }],
+  can_create_workspace: false,
+  is_operator: false,
+  has_password: true,
+  password_login: true,
+}
+
+test('a member is told to ask an admin when no cloud files are available', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [] } } })
+  render(<SettingsPage me={settingsMe} workspace={{ id: 1, name: 'Home', role: 'member' }} tab="connections" />)
+  expect(await screen.findByText(/Ask a workspace admin to set up Google Drive/)).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Open outside services' })).toBeNull()
+})
+
+test('an admin gets a link to outside services when no cloud files are available', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [] } } })
+  render(<SettingsPage me={settingsMe} workspace={{ id: 1, name: 'Home', role: 'admin' }} tab="connections" />)
+  expect(await screen.findByText(/Set up Google Drive or Microsoft Files in Workspace admin/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Open outside services' }).getAttribute('href')).toContain(
+    '/admin/integrations',
+  )
+})
+
+test('the introduction says files are browsed in the Library and sent to a conversation as a reference', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [] } } })
+  render(<SettingsPage me={settingsMe} workspace={{ id: 1, name: 'Home', role: 'member' }} tab="connections" />)
+  const intro = await screen.findByText(/browse its files in the Library and send a file reference to a conversation/)
+  expect(intro.textContent).not.toMatch(/attach/i)
 })

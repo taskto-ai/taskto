@@ -3655,7 +3655,10 @@
     },
     "connections": {
       "title": "Arquivos na nuvem",
-      "intro": "Conecte sua conta do Google Drive ou Microsoft Files para navegar pelos arquivos neste espaço de trabalho.",
+      "intro": "Conecte sua conta do Google Drive ou Microsoft Files para navegar pelos arquivos na Biblioteca e enviar a referência de um arquivo a uma conversa, nos espaços em que um administrador ativou o acesso. O Taskto solicita acesso somente para leitura ao Google Drive. Só você pode usar sua conexão.",
+      "emptyMember": "Ainda não há nada para conectar. Peça a um administrador do espaço de trabalho para configurar o Google Drive ou Microsoft Files e permitir o acesso em um espaço que você possa acessar.",
+      "emptyAdmin": "Ainda não há nada para conectar. Configure o Google Drive ou Microsoft Files na administração do espaço de trabalho e permita o acesso em um espaço que você possa acessar.",
+      "openIntegrations": "Abrir serviços externos",
       "connected": "Conectado",
       "reconnect": "Conexão expirada",
       "disconnected": "Não conectado",
