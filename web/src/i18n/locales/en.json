@@ -2352,6 +2352,8 @@
       "credits": "Credits",
       "noCredits": "No dictation models or runtimes that need a credit are in use here.",
       "credit": "<work>{name}</work> by {by}, under <licenceLink>{licence}</licenceLink>.",
+      "workerCommand": "Run this where the CLI worker volume is mounted:",
+      "hostCommand": "Run this on the machine the server runs on:",
       "cliWorker": {
         "title": "CLI worker",
         "otherInstallation": "The CLI worker's volume belongs to another taskto installation (another data directory). It takes no census, deletion or new account from this server until an operator hands it over: never run two installations, or two copies of one data directory, against one worker.",
@@ -2361,7 +2363,7 @@
       "backups": {
         "title": "Backups",
         "health": {
-          "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <guide>install guide</guide> to set them up.",
+          "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <link>install guide</link> to set them up.",
           "pending": "The schedule is running, and no backup has finished yet.",
           "ok": "Backups are on time.",
           "failing": "The last backup failed. The schedule tries again at the time below.",
@@ -2394,7 +2396,7 @@
       },
       "updates": {
         "title": "Updates",
-        "intro": "The server's host updates it by itself (docs/install.md, Automatic updates). This is what its updater last reported. The server can't run or change the updater: Update now only asks it, with a request that names no version.",
+        "intro": "The server's host updates it by itself. <link>Read about automatic updates</link>. This is what its updater last reported. The server can't run or change the updater: Update now only asks it, with a request that names no version.",
         "now": {
           "button": "Update now",
           "question": "The host installs the newest version of its channel, with the same checks as the nightly run, after a backup. The server restarts, so this page reconnects in a few minutes. Update now?",
@@ -2402,34 +2404,34 @@
           "requested": "Update requested. Waiting for the host to start it…",
           "updating": "Updating. The server restarts during this; the page reconnects by itself and shows the result.",
           "reconnecting": "The server isn't answering (it restarts during an update). Trying again…",
-          "gaveUp": "The host hasn't started the update. Check that its path unit is on (systemctl status taskto-update-request.path) and look at its journal (journalctl -u taskto-update-request).",
+          "gaveUp": "The host hasn't started the update. Check the request service:",
           "outcome": "The update you asked for: {result}.",
           "lastOutcome": "Last requested update: {result}, {time}.",
           "unknownDate": "date unknown",
-          "hint": "Once that is dealt with, to install anyway run {command} on the host.",
+          "hint": "Check the result and the release notes before trying again.",
           "unavailable": {
-            "not_configured": "This server isn't set up to take an update request (it has no request directory). The install guide (docs/install.md, Update now) says how.",
-            "unsupported": "The host can't take an update request yet: its updater, its request directory or its path unit is from before this button. Reinstall it as step 16 of the install runbook (deploy/INSTALL.md) says.",
+            "not_configured": "This server isn't set up to take an update request. <link>Set up Update now</link>.",
+            "unsupported": "The host's updater cannot take an update request yet. <link>Set up Update now</link>.",
             "off": "Update now is off while automatic updates are off (the channel is off)."
           },
           "title": "Update the server now?"
         },
-        "notConfigured": "This server is not set up to show updater status. Automatic updates can install new versions on a nightly schedule. See the <guide>install guide</guide> to set them up.",
+        "notConfigured": "This server is not set up to show updater status. Automatic updates can install new versions on a nightly schedule. See the <link>install guide</link> to set them up.",
         "noStatus": "The updater hasn't reported yet. It reports after each run, which is every night on the host; until it has run once there is nothing to show.",
         "health": {
           "ok": "Updates are working.",
           "reported": "The updater has reported; no successful update check is recorded yet.",
-          "hold": "Updates are on hold: no automatic run installs anything until the hold file is removed on the host.",
+          "hold": "Updates are on hold while the hold file exists on the host (normally /etc/taskto/update.hold; the path can be configured).",
           "off": "Automatic updates are off on this server (the channel is off).",
-          "stale": "The updater hasn't reported for days. Check its timer on the host (systemctl status taskto-update.timer).",
+          "stale": "The updater hasn't reported for days. Check its timer:",
           "blocked": "An update needs a person. Nothing updates until it is put right.",
           "manualUpgrade": "A new release needs steps by hand, so it isn't installed automatically.",
-          "failed": "The last update run failed, so the server may be behind. What the updater said is below; the install guide (docs/install.md, When an update fails) says what each result means."
+          "failed": "The last update run failed, so the server may be behind. What the updater said is below. <link>Read what each result means</link>."
         },
         "needs": {
-          "blocked": "Look at what is below, put the install right on the host, then run {command} there. The install guide's Rollback section has the steps.",
-          "manualUpgrade": "Follow that release's notes on the host, then run {command} there, with its version.",
-          "where": "The details are in the host's journal (journalctl -u taskto-update); this page only has the outcome."
+          "blocked": "Check the result below and put the installation right on the host. <link>Read the recovery steps</link>.",
+          "manualUpgrade": "Follow the release notes on the host before installing the update.",
+          "where": "For more details, check the updater log:"
         },
         "running": "Running version",
         "recorded": "Version on record",
@@ -2463,7 +2465,7 @@
         },
         "channelHold": "{channel} (on hold)",
         "channelName": "{channel}",
-        "tooOld": "The updater on this host is too old to report: it predates this status, so it has never written one. Reinstall it as step 16 of the install runbook (deploy/INSTALL.md) says, then run {command} on the host.",
+        "tooOld": "The updater on this host is too old to report. <link>Set up automatic updates</link>, then publish its status:",
         "backedUp": "A backup was made before it, on the host.",
         "why": "Why: {reason}",
         "reasons": {
@@ -2510,7 +2512,7 @@
           "notes": "Release notes",
           "compare": "What changed",
           "needsPerson": "Needs a person",
-          "manual": "It needs steps by hand, so neither the nightly run nor Update now installs it: read its notes, do what they say on the host, then run {command} there.",
+          "manual": "It needs steps by hand, so neither the nightly run nor Update now installs it. Follow its release notes, then install this version:",
           "upToDate": "No update found at the last check, {time}.",
           "looked": "Last looked for updates"
         }
@@ -5250,12 +5252,12 @@
       },
       "email": {
         "title": "Set up email",
-        "text": "Lets the server send invites and password resets. Whoever runs the server sets it up; see the install guide.",
+        "text": "Lets the server email invites and password-reset links. It is set on the server: see the <link>install guide</link>.",
         "action": "See email and address"
       },
       "backups": {
         "title": "Set up backups",
-        "text": "A nightly copy of everything, kept off this server. Whoever runs the server sets it up; see the install guide.",
+        "text": "A nightly copy of everything, stored away from this server. It is set on the server: see the <link>install guide</link>.",
         "action": "See the backups"
       }
     }
