@@ -906,6 +906,30 @@ export const SCREENS = [
     },
     ready: (s) => [heading(s, SETTINGS_HEADINGS[tab])],
   })),
+  ...[
+    ['settings-data-two-workspaces', false, 'Your data from all workspaces'],
+    ['settings-delete-two-workspaces', true, 'Download data from Team'],
+  ].map(([name, deleting, ready]) => ({
+    name,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.page.route('**/api/me', async (route) => {
+        const response = await route.fetch()
+        const body = await response.json()
+        body.workspaces.push({ id: 9999, name: 'Team', role: 'member' })
+        await route.fulfill({ response, json: body })
+      })
+      await s.go(s.path('settings', 'data'))
+      if (deleting) {
+        await s.page.getByRole('button', { name: 'Delete my account…' }).click()
+        await s.page.getByRole('button', { name: 'Download data from Team' }).waitFor()
+        await s.page
+          .getByRole('heading', { name: 'Delete your account' })
+          .evaluate((element) => element.scrollIntoView({ block: 'start' }))
+      }
+    },
+    ready: (s) => [heading(s, SETTINGS_HEADINGS['settings/data']), text(s, ready)],
+  })),
   {
     name: 'cloud-files-connected',
     phase: 'seeded',
@@ -1388,7 +1412,7 @@ const isoDay = (offset) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-async function seed({ api, base, workspace }) {
+async function seed({ api, base, workspace, agent }) {
   const W = `/api/workspaces/${workspace}`
   const { spaces } = await api('GET', `${W}/spaces`)
   const mine = spaces.find((s) => s.kind === 'private') ?? spaces[0]
@@ -1890,7 +1914,7 @@ async function main() {
     const needsSeed = plan.some((c) => c.screen.phase === 'seeded')
     if (needsSeed) {
       say('seeding the sample data')
-      const ids = await seed({ api, base: server.base, workspace })
+      const ids = await seed({ api, base: server.base, workspace, agent: server.agent })
       await runPhase('seeded', session, ids, workspace)
     }
     await runPhase('signed-out', undefined)

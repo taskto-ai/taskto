@@ -1405,7 +1405,10 @@ an access token (`403`). There is no route for an admin to delete a member's acc
 the account and what it owns alone.
 
 **Offering the export.** The web app offers [the person's data export](#export-my-data) before it
-asks to confirm. The server doesn't require it. When the person's session ends with the deletion,
+asks to confirm. A person who belongs to more than one workspace is offered the
+[download from all workspaces](#export-my-data-across-workspaces) first, with the list of what it
+holds, and each workspace's own download beside it; a person in one workspace is offered that
+workspace's download only. The server doesn't require it. When the person's session ends with the deletion,
 the browser that asked removes what it kept of the account (the drafts and the offline database,
 with whatever it had not sent).
 
@@ -1607,7 +1610,7 @@ can hold text from shared documents the agent read for the caller. The Settings 
 
 **What is never in it:** the content of a shared space (where it still is when it is read), even
 where the caller is a member or an editor; other people's private spaces, cards, conversations and
-records; the caller's data in other workspaces (export each workspace on its own); search indexes,
+records; the caller's data in other workspaces (the [all-workspaces export](#export-my-data-across-workspaces) has them, or export each workspace on its own); search indexes,
 tokens, sessions and every secret. Boards, apps and documents of a shared space belong to the
 space, not to a person, so ownership isn't the question there: someone who wants them copies them
 into their private space first. A workspace's admin has [their own export](#export-a-workspace) of the shared spaces they are a member of.
@@ -1650,7 +1653,11 @@ Each export that is started is a `data_export_started` event on the [audit log](
 the exporter as actor and target; one turned away by its limits isn't.
 
 **The web app** has a "Your data" tab in Settings, for every member: a button that posts, shows
-the 409 and 429 reasons in the person's language, and goes to the address it is given.
+the 409 and 429 reasons in the person's language, and goes to the address it is given. For a
+person in more than one workspace the tab leads with "Download my data from all workspaces"
+(the [all-workspaces export](#export-my-data-across-workspaces)), and says the workspace download
+beside it holds the current workspace only. The two downloads are never started at once from the
+screen.
 
 ## Export my data across workspaces
 

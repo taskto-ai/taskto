@@ -87,14 +87,13 @@ test('deletion offers a separate export for each workspace', async () => {
   const person = { ...me(false), workspaces: [plain, { id: 2, name: 'Team', role: 'member' as const }] }
   render(<SettingsPage me={person} workspace={plain} tab="data" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Delete my account…' }))
-  await screen.findByRole('button', { name: 'Download data from this workspace' })
-  expect(screen.getByText('Home')).toBeTruthy()
+  await screen.findByRole('button', { name: 'Download data from Home (this workspace)' })
   fireEvent.click(screen.getByRole('button', { name: 'Download data from Team' }))
   await waitFor(() => expect(sent(calls, 'POST', '/api/workspaces/2/export')).toHaveLength(1))
   await waitFor(() => expect(assign).toHaveBeenCalledWith('/api/workspaces/2/export/y'))
   expect(sent(calls, 'POST', '/api/workspaces/1/export')).toHaveLength(0)
   expect(screen.getByLabelText('Your password')).toBeTruthy()
-  screen.getByText(/count toward the same few exports an hour/)
+  screen.getByText(/downloads of single workspaces count toward theirs/)
 })
 
 test('the export buttons may wrap a long workspace name so they fit a narrow screen', () => {

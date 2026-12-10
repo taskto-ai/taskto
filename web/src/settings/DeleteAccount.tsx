@@ -17,6 +17,7 @@ import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { AllWorkspacesButton, AllWorkspacesContents } from './AllWorkspacesExport'
 import { Alert, FormActions, Loading, Section, useAction } from './parts'
 
 export function DeleteAccount({
@@ -35,6 +36,9 @@ export function DeleteAccount({
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const exporting = useAction()
+  const exportingAll = useAction()
+  const several = workspaces.length > 1
+  const exportBusy = exporting.busy || exportingAll.busy
   const deleting = useAction()
   const s = status.data ?? undefined
 
@@ -107,32 +111,47 @@ export function DeleteAccount({
                 </ul>
               </Notice>
             )}
-            <p className="settings-muted">{t('settings.delete.exportScope')}</p>
+            {several && (
+              <>
+                <p className="settings-text">{t('settings.delete.exportAllIntro')}</p>
+                <AllWorkspacesContents />
+                <Alert error={exportingAll.error} />
+                <FormActions>
+                  <AllWorkspacesButton action={exportingAll} primary={false} disabled={exporting.busy} />
+                </FormActions>
+                <p className="settings-text">{t('settings.delete.exportEach')}</p>
+              </>
+            )}
+            {!several && <p className="settings-muted">{t('settings.delete.exportScope')}</p>}
             <Alert error={exporting.error} />
-            <FormActions>
-              <Button
-                icon="down"
-                className="settings-export-button"
-                onClick={() => download(workspace)}
-                loading={exporting.busy}
-              >
-                {t('settings.delete.exportFirst')}
-              </Button>
-            </FormActions>
-            <ul className="settings-list">
-              {workspaces.map((w) => (
-                <li key={w.id}>
-                  {w.id === workspace ? (
-                    w.name
-                  ) : (
-                    <Button className="settings-export-button" onClick={() => download(w.id)} disabled={exporting.busy}>
-                      {t('settings.delete.exportWorkspace', { workspace: w.name })}
+            {!several && (
+              <FormActions>
+                <Button
+                  icon="down"
+                  className="settings-export-button"
+                  onClick={() => download(workspace)}
+                  loading={exporting.busy}
+                >
+                  {t('settings.delete.exportFirst')}
+                </Button>
+              </FormActions>
+            )}
+            {several && (
+              <ul className="settings-list">
+                {workspaces.map((w) => (
+                  <li key={w.id}>
+                    <Button className="settings-export-button" onClick={() => download(w.id)} disabled={exportBusy}>
+                      {t(w.id === workspace ? 'settings.delete.exportCurrent' : 'settings.delete.exportWorkspace', {
+                        workspace: w.name,
+                      })}
                     </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <p className="settings-muted">{t('settings.delete.exportLimit')}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="settings-muted">
+              {t(several ? 'settings.delete.exportLimitAll' : 'settings.delete.exportLimit')}
+            </p>
             {needsFreshLogin && <Notice tone="info">{t('settings.delete.signInAgain')}</Notice>}
             {!needsFreshLogin && (
               <form className="settings-form" onSubmit={submit} aria-label={t('settings.delete.formLabel')}>
