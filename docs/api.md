@@ -106,6 +106,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `gallery_expired` | 422 | The catalog's `expires_at` has passed. Nothing is stored. |
 | `gallery_app_invalid` | 422 | An app file is not the one the signed catalog pins, or fails the template check. Nothing is stored. |
 | `workspace_name_length` | 400 | A workspace's name must have 1 to `max` characters. |
+| `workspace_name_changed` | 409 | Someone renamed the workspace since the form loaded; `current` holds the name now, and nothing was saved. |
 | `password_too_short` | 400 | The password has fewer than `min` characters. |
 | `password_too_long` | 400 | The password has more than `max` bytes. |
 | `credentials_required` | 400 | Email and password are required. |
@@ -893,6 +894,8 @@ both the login and the account, and takes either answer as a sign-out done.
   "can_create_workspace": true,
   "is_operator": true,
   "computers": false,
+  "has_password": true,
+  "password_login": true,
   "session": "4f1c…"
 }
 ```
@@ -910,6 +913,18 @@ status, outgoing email). `computers` is whether this server serves the
 [paired computers](#paired-computers) routes, which the web app uses to show Settings → Computers; it is
 `false` on a server that does not, and is in every reply that carries this object (setup, login, the
 second login step, password recovery, profile changes).
+
+`has_password` and `password_login` are independent. `has_password` is whether this account has a
+password at all (an account made by signing in with a provider has none); it decides whether
+[`POST /api/me/password`](#post-apimepassword) can succeed, since that route needs the current
+password, and the web app shows the change form only then. `password_login` is whether the server
+lets passwords be used to sign in (it is `false` when the operator turned passwords off,
+[sso.md](sso.md#turning-passwords-off)); changing one's own password still works with it off, but
+turning on two-factor login (`POST /api/me/two-factor/enrol`) and password resets are refused
+with `password_login_disabled`, so the web app offers two-factor setup only when both are `true`.
+An account with no password cannot be sent a reset link by email, which skips it, but an admin who
+administers all of its workspaces can make one. Both fields are in every reply that carries this
+object.
 
 #### Operators
 
@@ -996,6 +1011,11 @@ Admins. `{"locale": "pt-BR"}` → the workspace as in `GET /api/me`
 (`{"id", "name", "role", "locale"}`). Sets the workspace's default language, which members
 get when their browser asks for none the web app has; `""` is English. Same tags as
 `PATCH /api/me`.
+
+`{"name": "Studio", "current_name": "Home"}` renames the workspace. Names are trimmed and
+follow the same rules as setup. The current name must match what the admin last read; otherwise
+`409 workspace_name_changed` returns `{"error", "code", "current"}` and changes nothing. The
+name and the audit event are saved together. The workspace ID and routes stay the same.
 
 `{"public_links": "on"}` (or `"off"`, the default of a workspace) lets members who can write a
 space publish its documents to a link anyone can open, and turns every existing link off at once
@@ -3341,7 +3361,7 @@ workspace's home as its target, and a push for it says the same. Notifications a
   `params.title`, `params.owner`; target: the conversation). Shown as `changed` once you can't
   read it any more. It can't be mailed;
 - `app_effect_failed`: an effect of an app you acted in failed for good and waits for you to retry
-  it (`params.app`; target: the app). One per failure, so a retry that fails again is a new one;
+  it (`params.app`; target: the app). One per failure, so a retry that fails again is a new one. When the caller may still read the record, the single notification and the list also carry `params.record_id`, `params.effect_kind` and `params.record` with `params.record_type` (`string`, `date` or `number`, the typed value as text, as `record_label` above), and none of them otherwise;
 - `app_reminder`: a record you created has a [reminder](#reminders-of-records) that is due
   (`params.app`, `params.title`: the reminder's title filled from the record when the notification
   is read, and the app's name when that comes out empty; target: the app). One per reminder, record
@@ -5065,20 +5085,20 @@ failures with a code of their own (`app_effect_target_gone`, `app_effect_board_o
 `app_effect_app_offline`) fail at once too; a failure that may pass (the database was busy, a card
 being changed) is tried again after 5 s, 10 s, 20 s…, at most 5 tries in all (a worker that died on
 the last try doesn't give an entry another: its lease running out fails it), and then is failed
-as `app_effect_gave_up`. A failed entry stays until its user retries it.
+as `app_effect_gave_up`. A failed entry stays until its user retries it, and is removed 90 days after its last activity.
 
 An **effect** as the routes list it:
 
 ```json
 {"id": 31, "operation": "k3j9x0vq2m", "position": 0, "kind": "create_card", "name": "maintenance",
- "action": "submit_inspection", "record": 14, "record_revision": 1,
+ "action": "submit_inspection", "record": 14, "record_label": {"type": "string", "value": "East gate"}, "record_revision": 1,
  "status": "done", "attempts": 1, "next_attempt_at": null, "error": null,
  "detail": {"title": "Fix East gate (inspection 14)", "column": "todo"},
  "result": {"workspace_id": 1, "space_id": 7, "board_id": 12, "card_id": 88, "title": "Fix East gate (inspection 14)"},
  "created_at": "…", "updated_at": "…", "done_at": "…", "can_retry": false}
 ```
 
-`status` is `pending`, `running`, `done`, `failed` or, only in a preview, `simulated`. `error` is
+`action` is the name of the action as it was when the entry was queued. `record_label` is the first field of the live release's collection read from the record, as `{"type", "value"}` with the type `string`, `date` or `number` and the value as text (a date as `YYYY-MM-DD`, a number in plain decimal, a choice as its label), for the web app to format in the reader's language; it is left out when the record is deleted, has no value there or the app has no live release. `status` is `pending`, `running`, `done`, `failed` or, only in a preview, `simulated`. `error` is
 `{"code", "params"}` for a failed entry (and for a pending one that failed before and waits for
 its next try; `next_attempt_at` is then when). `result` is what a done entry made: a card's IDs, a
 document's `space_id` and `path`, a route as `{"kind", "workspace_id", "space_id", "board_id"?, "card_id"?, "path"?}`
