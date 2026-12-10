@@ -262,6 +262,11 @@ integration's own, `https://<your domain>/hooks/<id>`, which Workspace admin →
   front of it: the provider can't answer one. The provider's **signature** is what
   authenticates a delivery, and it is checked by the server.
 
+The provider calls the address from the internet, so it must be able to reach it over HTTPS:
+a server on a private network, behind a VPN or with a firewall that admits only some
+addresses can't receive payment updates. For Stripe, create the endpoint with the **Snapshot**
+payload style; the **Thin** style carries no event data, so taskto can't use it.
+
 For [WhatsApp](integrations.md#whatsapp-meta-cloud-api), allow `GET` as well as `POST` on
 `/hooks/` so Meta can verify its subscription. Those requests have their own rate limits.
 
