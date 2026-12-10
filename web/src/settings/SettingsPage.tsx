@@ -212,7 +212,7 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'profile':
       return <ProfileTab key={me.user.id} user={me.user.id} session={me.session} name={me.user.name} />
     case 'password':
-      return <PasswordTab />
+      return <PasswordTab me={me} workspace={workspace.id} />
     case 'sessions':
       return <SessionsTab />
     case 'data':
