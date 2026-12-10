@@ -286,7 +286,7 @@ func TestDefaultsWithoutAnEngine(t *testing.T) {
 	owner, ws := e.setup()
 	rec := owner.do(http.MethodGet, route(ws, ""), nil)
 	expect(t, rec, http.StatusOK)
-	st := decode[statusReply](t, rec)
+	st := decode[StatusReply](t, rec)
 	if st.Engine != "" || !strings.Contains(st.Reason, "local speech model is off") || st.ReasonCode != apierr.CodeDictationLocalOff ||
 		st.Local != nil || st.MaxSeconds != 600 ||
 		st.Settings.Engine != EngineLocal || st.Settings.API.APIKey != "not set" || st.Settings.API.BaseURL != defaultBaseURL {
@@ -318,7 +318,7 @@ func TestAPIEngine(t *testing.T) {
 	if strings.Contains(rec.Body.String(), fakeKey) {
 		t.Fatal("the reply holds the key")
 	}
-	st := decode[statusReply](t, rec)
+	st := decode[StatusReply](t, rec)
 	if st.Engine != EngineLocal || st.Settings.Engine != EngineLocal || st.Settings.API.APIKey != "set" ||
 		st.Settings.API.BaseURL != e.api.URL+"/v1" || st.Settings.Language != "pt" {
 		t.Fatalf("status = %+v", st)
@@ -330,7 +330,7 @@ func TestAPIEngine(t *testing.T) {
 	}
 	rec = owner.do(http.MethodPatch, route(ws, ""), map[string]any{"engine": "api"})
 	expect(t, rec, http.StatusOK)
-	st = decode[statusReply](t, rec)
+	st = decode[StatusReply](t, rec)
 	if st.Engine != EngineAPI || st.Settings.API.APIKey != "set" || len(st.Credits) != 0 {
 		t.Fatalf("status = %+v", st)
 	}
@@ -438,7 +438,7 @@ func TestAPIEngine(t *testing.T) {
 
 	rec = owner.do(http.MethodPatch, route(ws, ""), map[string]any{"api": map[string]any{"api_key": nil}})
 	expect(t, rec, http.StatusOK)
-	if st := decode[statusReply](t, rec); st.Engine != EngineAPI || st.Settings.API.APIKey != "not set" {
+	if st := decode[StatusReply](t, rec); st.Engine != EngineAPI || st.Settings.API.APIKey != "not set" {
 		t.Fatalf("status = %+v", st)
 	}
 	expect(t, alice.do(http.MethodPost, route(ws, "transcriptions"), speech()), http.StatusOK)
@@ -457,7 +457,7 @@ func TestLocalEngineGetsTheGlossary(t *testing.T) {
 
 	rec := bob.do(http.MethodGet, route(ws, ""), nil)
 	expect(t, rec, http.StatusOK)
-	if st := decode[statusReply](t, rec); st.Engine != EngineLocal || st.Local == nil || st.Local.Model != "fake-model" ||
+	if st := decode[StatusReply](t, rec); st.Engine != EngineLocal || st.Local == nil || st.Local.Model != "fake-model" ||
 		st.Local.State != LocalNotDownloaded || !strings.Contains(st.Reason, "downloads on first use") ||
 		st.ReasonCode != apierr.CodeDictationLocalNotDownloaded {
 		t.Fatalf("status = %+v", st)
@@ -523,7 +523,7 @@ func TestDictationStaysInItsWorkspace(t *testing.T) {
 
 	rec := stranger.do(http.MethodGet, route(other, ""), nil)
 	expect(t, rec, http.StatusOK)
-	if st := decode[statusReply](t, rec); st.Settings.API.APIKey != "not set" || st.Engine != EngineLocal {
+	if st := decode[StatusReply](t, rec); st.Settings.API.APIKey != "not set" || st.Engine != EngineLocal {
 		t.Fatalf("the other workspace = %+v", st)
 	}
 	if _, err := e.db.Exec(`INSERT INTO dictation_settings (workspace_id, engine, api_key, api_base_url)
@@ -630,8 +630,41 @@ func TestConcurrentSettingsChanges(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	st := decode[statusReply](t, owner.do(http.MethodGet, route(ws, ""), nil))
+	st := decode[StatusReply](t, owner.do(http.MethodGet, route(ws, ""), nil))
 	if st.Settings.Language != "pt" || st.Settings.API.Model != "whisper-large-v3" {
 		t.Fatalf("settings = %+v", st.Settings)
 	}
+}
+
+func TestAnUnavailableLocalModelCannotBeChosen(t *testing.T) {
+	unavailable := &fakeLocal{state: LocalState{
+		State: LocalUnavailable, Error: "no build", ErrorCode: apierr.CodeDictationLocalNoBuild,
+		ErrorParams: apierr.Params{"model": "fake-model", "platform": "plan9/mips"},
+	}}
+	e := newEnv(t, unavailable, egress.Policy{})
+	owner, ws := e.setup()
+	expect(t, owner.do(http.MethodPatch, route(ws, ""), map[string]any{"engine": "api"}), http.StatusOK)
+	rec := owner.do(http.MethodPatch, route(ws, ""), map[string]any{"engine": "local"})
+	expect(t, rec, http.StatusBadRequest)
+	var body struct {
+		Code   apierr.Code    `json:"code"`
+		Params map[string]any `json:"params"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Code != apierr.CodeDictationLocalNoBuild || body.Params["platform"] != "plan9/mips" {
+		t.Fatalf("refusal = %s", rec.Body.String())
+	}
+	st := decode[StatusReply](t, owner.do(http.MethodGet, route(ws, ""), nil))
+	if st.Settings.Engine != EngineAPI || st.Local == nil || st.Local.State != LocalUnavailable {
+		t.Fatalf("status = %+v", st)
+	}
+}
+
+func TestAnUnavailableLocalModelAlreadyChosenStillSavesOtherSettings(t *testing.T) {
+	unavailable := &fakeLocal{state: LocalState{State: LocalUnavailable, ErrorCode: apierr.CodeDictationLocalNoBuild}}
+	e := newEnv(t, unavailable, egress.Policy{})
+	owner, ws := e.setup()
+	expect(t, owner.do(http.MethodPatch, route(ws, ""), map[string]any{"engine": "local", "language": "pt"}), http.StatusOK)
 }

@@ -29,14 +29,64 @@ const rows = [
   row(4, 'Shared one', { role: 'viewer', owner: { id: 2, name: `Someone-${LONG}` } }),
 ]
 
+scenario('New three times and a message leave one conversation', async (s) => {
+  const { page } = s
+  await setUp(s)
+  let created = 0
+  await page.route(/\/api\/workspaces\/1\/conversations$/, (route) => {
+    if (route.request().method() === 'POST') {
+      created++
+      return route.fulfill({ status: 201, json: row(created, '') })
+    }
+    return route.fulfill({ json: { conversations: created ? [row(1, '')] : [] } })
+  })
+  await page.route(/\/api\/workspaces\/1\/conversations\/1$/, (route) => route.fulfill({ json: row(1, '') }))
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/members$/, (route) =>
+    route.fulfill({ json: { members: [] } }),
+  )
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/model$/, (route) =>
+    route.fulfill({ json: { provider: 'p', model_id: 'script-1' } }),
+  )
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/events$/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' },
+      body: 'data: {"type":"value","value":{"entries":[]}}\n\n',
+    }),
+  )
+  await page.goto('/w/1/conversations')
+  await page.route('**/api/workspaces/*/conversations/*/messages', (route) =>
+    route.fulfill({ status: 202, json: { submission_id: 1 } }),
+  )
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByLabel('Message', { exact: true }).waitFor()
+  for (let again = 0; again < 2; again++) {
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'GET' && response.url().endsWith('/api/workspaces/1/conversations/1'),
+      ),
+      page.getByRole('button', { name: 'New', exact: true }).click(),
+    ])
+  }
+  await page.getByLabel('Message', { exact: true }).fill('Hello')
+  await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith('/messages') && response.status() === 202),
+    page.getByLabel('Message', { exact: true }).press('Enter'),
+  ])
+  assert.equal(await page.locator('.ui-chat-rows .ui-row').count(), 1)
+  assert.equal(created, 1)
+})
+
 scenario('visible conversation panes share a list and keep separate transcripts and drafts', async (s) => {
   const { page, context } = s
   await setUp(s)
   const base = '/w/1/conversations'
   const conversations = [row(7, 'First chat'), row(8, 'Second chat'), row(9, 'Third chat')]
-  let listReads = 0
+  let initialPaneListReads = 0
   await page.route('**/api/workspaces/1/conversations', (route) => {
-    listReads++
+    const { referer } = route.request().headers()
+    if (referer && new URL(referer).pathname === `${base}/7`) initialPaneListReads++
     return route.fulfill({ json: { conversations } })
   })
   for (const chat of conversations) {
@@ -104,7 +154,7 @@ scenario('visible conversation panes share a list and keep separate transcripts 
     },
     { lists: 1, appLinks: 0 },
   )
-  assert.equal(listReads, 1)
+  assert.equal(initialPaneListReads, 1)
 
   const firstDraft = first.getByRole('combobox', { name: 'Message', exact: true })
   const secondDraft = second.getByRole('combobox', { name: 'Message', exact: true })

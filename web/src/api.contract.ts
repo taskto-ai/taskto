@@ -117,4 +117,5 @@ export type Contract = [
   Is<Check<Gen.SSOProviderList, Api.SSOProviderList>>,
   Is<Check<Gen.CLIWorkerStatus, Api.CLIWorkerStatus>>,
   Is<Check<Gen.CLIAccount, Api.CliAccount>>,
+  Is<Check<Gen.DictationStatus, Api.DictationStatus, 'local.state'>>,
 ]

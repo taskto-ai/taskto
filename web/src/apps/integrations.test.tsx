@@ -166,7 +166,7 @@ test('once approved the usual publish is back', async () => {
   })
   panel(appOf())
   expect(await screen.findByText('Connected to Shop.')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Review and publish…' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Publish…' })).toBeTruthy()
   expect(screen.queryByText(/Publishing waits/)).toBeNull()
 })
 
@@ -260,9 +260,10 @@ test('an admin approves and publishes in one step: request, approval, then the p
   const dialog = await screen.findByRole('dialog', { name: 'Approve and publish' })
   expect(within(dialog).getByText(/it asks for a payment link for the amount in “total”/)).toBeTruthy()
   expect(
-    within(dialog).getByText('By continuing you approve exactly what is listed above, for this app, and publish it.'),
+    within(dialog).getByText(
+      'By continuing you approve exactly what is listed above for this app and publish it for everyone in Team who may use it.',
+    ),
   ).toBeTruthy()
-  expect(within(dialog).getByText(/for everyone in Team who may use it/)).toBeTruthy()
   const confirm = within(dialog).getByRole('button', { name: 'Approve and publish' }) as HTMLButtonElement
   await waitFor(() => expect(confirm.disabled).toBe(false))
   expect(within(dialog).queryByText(/also allows the integration/)).toBeNull()

@@ -334,7 +334,7 @@ export function ConversationView({
           {cliName && !(voiceOpen && !readOnly && !archived && !unreadable) && (
             <CliQuestions url={base} cli={cliName} questions={questions} />
           )}
-          {help && !archived && (
+          {help && !archived && !readOnly && (
             <HelpCard
               help={help}
               conversation={base}

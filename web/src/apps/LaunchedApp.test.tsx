@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import surface from '../../../internal/apps/testdata/expenses.surface.json'
+import { PlaceContext } from '../router'
 import { fakeFetch } from '../test/fakes'
 import { LaunchedApp } from './LaunchedApp'
 import { forgetOperations } from './operations'
@@ -68,6 +69,24 @@ test("the app's name heads the page, with the way back, to its records and to ed
   expect(within(header).getByRole('link', { name: 'All apps' }).getAttribute('href')).toBe('/w/1/apps')
   expect(within(header).getByRole('link', { name: 'Edit Expenses with AI' })).toBeTruthy()
   expect(within(header).getByRole('button', { name: 'Records and changes' })).toBeTruthy()
+})
+
+test("the app's loaded name is what its place reports as the title, with the generic name before", async () => {
+  serve()
+  const titles: (string | null)[] = []
+  const place = {
+    id: 'p',
+    path: '/w/1/apps/2:1',
+    navigate: () => {},
+    setTitle: (title: string | null) => titles.push(title),
+  }
+  render(
+    <PlaceContext.Provider value={place}>
+      <LaunchedApp workspace={1} space={2} app={1} writable />
+    </PlaceContext.Provider>,
+  )
+  await screen.findByRole('heading', { level: 1, name: 'Expenses' })
+  expect(titles.filter((title) => title !== null).at(-1)).toBe('Expenses')
 })
 
 test("the app's emoji stands before its name in the header, and does not become part of the name", async () => {
@@ -340,8 +359,8 @@ test('a grant can be revoked after publishing a release without agent effects', 
     [`DELETE ${base}/agent-consent`]: { status: 204 },
   })
   render(<LaunchedApp workspace={1} space={2} app={1} writable />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Stop letting this app ask the agent' }))
-  await screen.findByText('This app can no longer ask the agent.')
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop this app asking the agent for me' }))
+  await screen.findByText('This app can no longer ask the agent for you.')
   expect(calls.some((c) => c.method === 'DELETE' && c.path === `${base}/agent-consent`)).toBe(true)
 })
 
@@ -372,7 +391,7 @@ test('on a phone the ways to open the app elsewhere and the consent are one menu
   const more = await within(header).findByRole('button', { name: 'More actions' })
   expect(within(header).queryByRole('button', { name: 'Open in a new window' })).toBeNull()
   expect(within(header).queryByRole('link', { name: 'Open in a new tab' })).toBeNull()
-  expect(within(header).queryByRole('button', { name: 'Stop letting this app ask the agent' })).toBeNull()
+  expect(within(header).queryByRole('button', { name: 'Stop this app asking the agent for me' })).toBeNull()
   expect(within(header).getByRole('button', { name: 'Records and changes' })).toBeTruthy()
   expect(within(header).getByRole('link', { name: 'Edit Expenses with AI' })).toBeTruthy()
 
@@ -380,7 +399,7 @@ test('on a phone the ways to open the app elsewhere and the consent are one menu
   expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
     'Open in a new window',
     'Open in a new tab',
-    'Stop letting this app ask the agent',
+    'Stop this app asking the agent for me',
   ])
   fireEvent.click(screen.getByRole('menuitem', { name: 'Open in a new window' }))
   expect(open).toHaveBeenCalledWith('', 'taskto-app-2-1', 'popup,width=480,height=800')
@@ -391,8 +410,8 @@ test('on a phone the ways to open the app elsewhere and the consent are one menu
   expect(open).toHaveBeenLastCalledWith('/w/1/run/2-1-home', '_blank', 'noopener,noreferrer')
 
   fireEvent.click(await within(header).findByRole('button', { name: 'More actions' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Stop letting this app ask the agent' }))
-  await screen.findByText('This app can no longer ask the agent.')
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Stop this app asking the agent for me' }))
+  await screen.findByText('This app can no longer ask the agent for you.')
   expect(calls.some((c) => c.method === 'DELETE' && c.path === `${base}/agent-consent`)).toBe(true)
 })
 

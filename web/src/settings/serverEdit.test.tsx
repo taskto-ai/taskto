@@ -448,11 +448,15 @@ test('an address or chain refusal shows its words and no phrase box, which could
 test('the password switch opens its own editor, not the generic one', async () => {
   fakeFetch({ [get]: { body: { settings: [{ ...guarded, name: 'disable_password_login', value: 'false' }] } } })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
-  await screen.findByText('Password sign-in disabled')
+  await screen.findByText('Sign in with a password')
   const row = rowOf('disable_password_login')
   fireEvent.click(within(row).getByRole('button', { name: /^Edit / }))
   expect(within(row).getByRole('switch')).toBeTruthy()
-  expect(within(row).getByText(/Password sign-in stays on/)).toBeTruthy()
+  expect(
+    within(row).getByText(
+      /Turn this off to require a sign-in provider.*must still work with the settings the server starts with/,
+    ),
+  ).toBeTruthy()
 })
 
 test('a retention has an Edit button, and a retention the host pins has none', async () => {
@@ -762,7 +766,11 @@ test('Cancel closes the editor and sends nothing, and focus returns to Edit', as
 test('Send a test email posts once, says where it went, and is cleared when a setting is saved', async () => {
   let answer: (v: { body: unknown }) => void = () => {}
   const calls = fakeFetch({
-    [get]: { body: { settings: [setting({ value: 'mail.example.org' }), setting({ name: 'smtp_from' })] } },
+    [get]: {
+      body: {
+        settings: [setting({ value: 'mail.example.org' }), setting({ name: 'smtp_from', value: 'sender@example.com' })],
+      },
+    },
     [test_]: () =>
       new Promise((done) => {
         answer = done
@@ -791,7 +799,11 @@ test('Send a test email posts once, says where it went, and is cleared when a se
 
 test('a failed test email is shown in words with the host it tried', async () => {
   fakeFetch({
-    [get]: { body: { settings: [setting({ value: 'mail.example.org' })] } },
+    [get]: {
+      body: {
+        settings: [setting({ value: 'mail.example.org' }), setting({ name: 'smtp_from', value: 'sender@example.com' })],
+      },
+    },
     [test_]: {
       status: 502,
       body: { error: 'RAW', code: 'mail_connect_failed', params: { host: 'mail.example.org' } },
@@ -805,7 +817,11 @@ test('a failed test email is shown in words with the host it tried', async () =>
 
 test('the server’s limit on test emails is shown as its own words', async () => {
   fakeFetch({
-    [get]: { body: { settings: [setting({ value: 'mail.example.org' })] } },
+    [get]: {
+      body: {
+        settings: [setting({ value: 'mail.example.org' }), setting({ name: 'smtp_from', value: 'sender@example.com' })],
+      },
+    },
     [test_]: { status: 429, body: { error: 'RAW', code: 'mail_test_rate_limited' } },
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
@@ -825,8 +841,12 @@ test('without an SMTP server the test button waits and sends nothing', async () 
 
 test('a test email answered after the session ended is not said', async () => {
   let answer: (v: { body: unknown }) => void = () => {}
-  fakeFetch({
-    [get]: { body: { settings: [setting({ value: 'mail.example.org' })] } },
+  const calls = fakeFetch({
+    [get]: {
+      body: {
+        settings: [setting({ value: 'mail.example.org' }), setting({ name: 'smtp_from', value: 'sender@example.com' })],
+      },
+    },
     [test_]: () =>
       new Promise((done) => {
         answer = done
@@ -835,6 +855,7 @@ test('a test email answered after the session ended is not said', async () => {
   beginSession(1)
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Send a test email' }))
+  expect(bodies(calls, 'POST')).toEqual([{}])
   endSession()
   await act(async () => answer({ body: { sent_to: 'owner@example.com' } }))
   await new Promise((r) => setTimeout(r, 20))

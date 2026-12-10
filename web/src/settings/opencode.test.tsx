@@ -153,7 +153,7 @@ test('another account can be added from a free slot, and a missing binary says s
   fake({ 'GET /api/me/cli-accounts': () => list(account('opencode', 1, { available: false })) })
   render(<CliAccountsTab />)
   const card = await screen.findByRole('region', { name: 'OpenCode' })
-  expect(within(card).getByText('Not installed on this server.')).toBeTruthy()
+  expect(within(card).getByText(/OpenCode is not installed on this server/)).toBeTruthy()
   expect(within(card).queryByLabelText('OpenAI API key')).toBeNull()
   expect(within(card).queryByRole('button', { name: /Disconnect|Check/ })).toBeNull()
 })
