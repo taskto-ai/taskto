@@ -2031,6 +2031,7 @@
     },
     "twoFactor": {
       "title": "Two-factor sign-in",
+      "providerOnly": "Two-factor sign-in here protects password sign-in. For provider sign-in, manage two-factor authentication with your provider.",
       "intro": "After your password, sign in with a six-digit code from an authenticator app on your phone. Signing in with a provider doesn't ask for it: the provider decides that.",
       "off": "Two-factor sign-in is off.",
       "password": "Your password",
@@ -2144,14 +2145,17 @@
     "password": {
       "recovery": "If you are the only admin, there is no email relay, no other admin who can reset your password, and you cannot use a sign-in provider, recovery requires access to the server host.",
       "recoveryGuide": "Read the locked-out guide",
-      "intro": "Changing your password signs you out everywhere else. This browser stays signed in. Your access tokens keep working: revoke them under Access tokens.",
+      "intro": "Changing your password signs you out everywhere else. This browser stays signed in. Your access tokens keep working: revoke them under <tokens>Access tokens</tokens>.",
       "current": "Current password",
       "new": "New password",
       "hint": "At least 12 characters.",
       "again": "New password again",
       "mismatch": "The new passwords don't match.",
       "change": "Change the password",
-      "changed": "Your password is changed, and your other sessions are signed out.",
+      "changed": "Your password is changed, and your other sessions are signed out. Your access tokens still work.",
+      "noPassword": "This account has no password. Another administrator who administers all your workspaces can create a reset link for you. The email reset on the sign-in page does not work for an account without a password.",
+      "signInOff": "Password sign-in is turned off on this server, so this password is not used to sign in. You can still change it here.",
+      "disabled": "Password sign-in is turned off on this server. Continue with your sign-in provider.",
       "title": "Change your password"
     },
     "data": {
