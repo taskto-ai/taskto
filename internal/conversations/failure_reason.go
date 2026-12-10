@@ -1,0 +1,157 @@
+package conversations
+
+import (
+	"net/netip"
+	"regexp"
+	"strings"
+)
+
+const redactedAddress = "[redacted]"
+
+var failureWords = []struct {
+	code    string
+	pattern *regexp.Regexp
+}{
+	{"too_long", regexp.MustCompile(`(?i)context (length|window)|too (long|large)|maximum (context|prompt)|token limit|prompt is too`)},
+	{"limit", regexp.MustCompile(`(?i)rate.?limit|too many requests|quota|usage limit|insufficient (funds|credit)|billing`)},
+	{"sign_in", regexp.MustCompile(`(?i)unauthori[sz]ed|authenticat|invalid[^.]*(api )?key|sign.?in|log.?in|token (has )?expired`)},
+	{"unavailable", regexp.MustCompile(`(?i)overloaded|unavailable|time.?d? ?out|econn|enotfound|fetch failed|socket|network`)},
+}
+
+var statusCodes = map[string]string{
+	"401": "sign_in",
+	"403": "sign_in",
+	"402": "limit",
+	"429": "limit",
+	"413": "too_long",
+	"408": "unavailable",
+	"500": "unavailable",
+	"502": "unavailable",
+	"503": "unavailable",
+	"504": "unavailable",
+}
+
+var statusLabels = map[string]bool{
+	"status": true, "code": true, "http": true,
+	"http_status": true, "http-status": true, "status_code": true, "status-code": true,
+}
+
+var (
+	leadingStatus = regexp.MustCompile(`(?i)^\s*(?:[^\n(:]{0,40}\()?([1-5]\d\d)\)?(?::|\s|$)`)
+	labeledStatus = regexp.MustCompile(`(?i)(?:^|[^\w.-])(?:http[_\s-]?status|status[_\s-]?code|status|http|code)\s*[:=]?\s*([1-5]\d\d)(?:$|[^\w])`)
+	measured      = regexp.MustCompile(`(?i)^\s*(?:bytes?|bits?|[kmgt]i?b|ms|milliseconds?|seconds?|secs?|minutes?|hours?|items?|rows?|lines?|chars?|characters?|files?|records?)\b`)
+	absolutePath  = regexp.MustCompile(`(^|[^\w.:-])/[^\s"'<>]+`)
+)
+
+func failureCode(raw string) string {
+	text := classifiable(raw)
+	if code := statusCodes[statusOf(text)]; code != "" {
+		return code
+	}
+	for _, rule := range failureWords {
+		if rule.pattern.MatchString(text) {
+			return rule.code
+		}
+	}
+	return ""
+}
+
+func classifiable(raw string) string {
+	return absolutePath.ReplaceAllString(redact(raw, true), "$1 ")
+}
+
+func statusOf(text string) string {
+	if found := leadingStatus.FindStringSubmatchIndex(text); found != nil && !measured.MatchString(text[found[1]:]) {
+		return text[found[2]:found[3]]
+	}
+	if found := labeledStatus.FindStringSubmatch(text); found != nil {
+		return found[1]
+	}
+	return ""
+}
+
+var (
+	urlAddress       = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s"'<>]+`)
+	relativeURL      = regexp.MustCompile(`(^|[^\w:/.-])//[^\s"'<>/][^\s"'<>]*`)
+	bracketedAddress = regexp.MustCompile(`(?i)\[[0-9a-f:.]*:[0-9a-f:.]*(?:%[\w.~-]+)?\](?::\d{1,5})?`)
+	ipv4Address      = regexp.MustCompile(`(?i)(^|[^\w.])((?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?)(\w*)`)
+	ipv6Address      = regexp.MustCompile(`(?i)(^|[^\w:.])([0-9a-f:.]*:[0-9a-f:.]*(?:%[\w.~-]+)?)([\w:]*)`)
+	hostPort         = regexp.MustCompile(`(?i)(^|[^\w.-])([a-z0-9_-]+(?:\.[a-z0-9_-]+)*:\d{1,5})(\w*)`)
+	dottedHost       = regexp.MustCompile(`(?i)(^|[^\w.-])((?:[a-z0-9_-]+\.)+[a-z]{2,})([\w-]*)`)
+	localhostName    = regexp.MustCompile(`(?i)(^|[^\w.-])(localhost)([\w-]*)`)
+	lookupHost       = regexp.MustCompile(`(?i)\b((?:ENOTFOUND|EAI_[A-Z]+)\s+)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)([\w-]*)`)
+	lookupName       = regexp.MustCompile(`(?i)\b(lookup\s+)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)(\s+on\s|:\s*(?:no such host|server misbehaving|temporary failure|name or service|i/o timeout))`)
+	networkLead      = regexp.MustCompile(`(?i)\b(?:dial|tcp[46]?|udp[46]?|connect(?:ing|ed)?|to|at|on|from|via|host|econn\w+|proxy|endpoint|server|address)\s+$`)
+	portFollow       = regexp.MustCompile(`^:(?:\s|$)`)
+)
+
+func redactAddresses(text string) string {
+	return redact(text, false)
+}
+
+func redact(text string, keepLabels bool) string {
+	text = urlAddress.ReplaceAllString(text, redactedAddress)
+	text = relativeURL.ReplaceAllString(text, "${1}"+redactedAddress)
+	text = bracketedAddress.ReplaceAllString(text, redactedAddress)
+	text = rewrite(text, ipv4Address, func(core string) string { return redactedAddress })
+	text = rewrite(text, ipv6Address, redactIPv6)
+	text = redactHostPorts(text, keepLabels)
+	text = rewrite(text, dottedHost, func(core string) string { return redactedAddress })
+	text = rewrite(text, localhostName, func(core string) string { return redactedAddress })
+	text = lookupName.ReplaceAllString(text, "${1}"+redactedAddress+"${3}")
+	return lookupHost.ReplaceAllStringFunc(text, func(match string) string {
+		found := lookupHost.FindStringSubmatch(match)
+		if found[3] != "" {
+			return match
+		}
+		return found[1] + redactedAddress
+	})
+}
+
+func redactHostPorts(text string, keepLabels bool) string {
+	var out strings.Builder
+	last := 0
+	for _, at := range hostPort.FindAllStringSubmatchIndex(text, -1) {
+		if at[7] > at[6] {
+			continue
+		}
+		core := text[at[4]:at[5]]
+		replacement := redactedAddress
+		if keepLabels && keepsLabel(text, at[4], at[5]) || !redactsHostPort(core) {
+			replacement = core
+		}
+		out.WriteString(text[last:at[4]])
+		out.WriteString(replacement)
+		last = at[5]
+	}
+	out.WriteString(text[last:])
+	return out.String()
+}
+
+func keepsLabel(text string, from, to int) bool {
+	name := strings.ToLower(text[from : strings.LastIndex(text[from:to], ":")+from])
+	return statusLabels[name] && !networkLead.MatchString(text[:from]) && !portFollow.MatchString(text[to:])
+}
+
+func rewrite(text string, pattern *regexp.Regexp, replace func(core string) string) string {
+	return pattern.ReplaceAllStringFunc(text, func(match string) string {
+		found := pattern.FindStringSubmatch(match)
+		if found[3] != "" {
+			return match
+		}
+		return found[1] + replace(found[2])
+	})
+}
+
+func redactIPv6(core string) string {
+	address := strings.TrimRight(core, ".")
+	if parsed, err := netip.ParseAddr(address); err != nil || !parsed.Is6() {
+		return core
+	}
+	return redactedAddress + core[len(address):]
+}
+
+func redactsHostPort(core string) bool {
+	name := core[:strings.LastIndex(core, ":")]
+	return strings.IndexFunc(name, func(r rune) bool { return r == '_' || r == '-' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' }) >= 0
+}

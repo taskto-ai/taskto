@@ -83,6 +83,60 @@ test.each([
   expect(replyFailure(said)).toBe(kind)
 })
 
+test.each([
+  ['context length', 'too_long'],
+  ['rate limit', 'limit'],
+  ['unauthorized', 'sign_in'],
+  ['unavailable', 'unavailable'],
+] as const)(
+  "the neutral phrase %s the server gives a shared reader in the provider's place is told apart as %s",
+  (said, kind) => {
+    expect(replyFailure(said)).toBe(kind)
+  },
+)
+
+test.each([
+  ['limit', 'limit'],
+  ['too_long', 'too_long'],
+  ['sign_in', 'sign_in'],
+  ['unavailable', 'unavailable'],
+] as const)(
+  'a reason of %s that the server carried is the reply failure %s, whatever the stored text says',
+  (code, kind) => {
+    expect(replyFailure('401: {"message":"upstream [redacted] from [redacted]"}', code)).toBe(kind)
+  },
+)
+
+test.each([['rate_limit'], ['other'], [''], [429], [null], ['<b>limit</b>']])(
+  'a reason of %j that is not in the closed set is ignored and the old classifier decides',
+  (code) => {
+    expect(replyFailure('401: {"message":"upstream [redacted]"}', code)).toBe('sign_in')
+  },
+)
+
+test('a failed reply whose redacted text lost its 429 still says the usage limit was reached, from the carried reason', () => {
+  const failed = (extra: object) =>
+    transcript({
+      entries: [
+        {
+          id: 1,
+          kind: 'pi.assistant',
+          model: [
+            {
+              role: 'assistant',
+              content: [],
+              stopReason: 'error',
+              errorMessage: '401: {"message":"upstream [redacted] from [redacted]"}',
+              ...extra,
+            },
+          ],
+        },
+      ],
+    }).messages[0]
+  expect(failed({ failureReason: 'limit' }).error).toMatch(/usage limit was reached/)
+  expect(failed({}).error).toMatch(/refused the sign-in/)
+})
+
 test('a failed reply says why in our words and keeps the provider text as detail, never as the headline', () => {
   const failed = (errorMessage: string) =>
     transcript({
@@ -136,6 +190,25 @@ test('a failed reply shows the reason and the provider text, and the continue ba
   ).toBeTruthy()
   expect(screen.queryByText('Continue on…')).toBeNull()
 })
+
+test.each(['viewer', 'participant'])(
+  'a failed reply shows %s only our sentence, never the provider text with an address or a URL',
+  async (role) => {
+    const said = 'connect ECONNREFUSED 10.1.2.3:9000 at http://models.corp.internal/v1'
+    await show({ [`GET ${BASE}`]: { body: conversation({ role, owner: { id: 5, name: 'Eve' } }) } }, [
+      { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'Plan the week' }] },
+      {
+        id: 2,
+        kind: 'pi.assistant',
+        model: [{ role: 'assistant', content: [], stopReason: 'error', errorMessage: said }],
+      },
+    ])
+    await screen.findByText(/service isn't answering right now/)
+    expect(screen.queryByText(/The model said/)).toBeNull()
+    expect(document.body.textContent).not.toContain('10.1.2.3')
+    expect(document.body.textContent).not.toContain('corp.internal')
+  },
+)
 
 const everything = { reader: false, modelReady: true, buildApps: true, browse: true, attach: true }
 

@@ -14,13 +14,47 @@ const cliTool = "cli_turn"
 type viewerFilter struct {
 	cli     []bool
 	unknown bool
+	owner   bool
 }
+
+var failureMarks = [][]byte{[]byte(providerTextKey), []byte(failureReasonKey), []byte("runFailure"), []byte("compactionFailure"), []byte(`"retry"`)}
 
 func redactForViewer(raw []byte) ([]byte, error) {
 	return new(viewerFilter).redact(raw)
 }
 
+func redactForOwner(raw []byte) ([]byte, error) {
+	return (&viewerFilter{owner: true}).redact(raw)
+}
+
+func mentionsFailure(raw []byte) bool {
+	return slices.ContainsFunc(failureMarks, func(mark []byte) bool { return bytes.Contains(raw, mark) })
+}
+
+func (f *viewerFilter) walk() walker {
+	if f.owner {
+		return ownerFailures
+	}
+	return func(v any) bool { return scrub(v, nil) }
+}
+
+func (f *viewerFilter) reasonOp(op any) any {
+	parts, ok := op.([]any)
+	if !f.owner || !ok || len(parts) != 3 || parts[0] != "s" {
+		return nil
+	}
+	path, ok := parts[1].([]any)
+	text, isText := parts[2].(string)
+	if !ok || !isText || len(path) == 0 || path[len(path)-1] != providerTextKey {
+		return nil
+	}
+	return []any{"s", append(slices.Clone(path[:len(path)-1]), failureReasonKey), failureCode(text)}
+}
+
 func (f *viewerFilter) redact(raw []byte) ([]byte, error) {
+	if f.owner && !mentionsFailure(raw) {
+		return raw, nil
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var doc any
@@ -28,26 +62,43 @@ func (f *viewerFilter) redact(raw []byte) ([]byte, error) {
 		return nil, err
 	}
 	dropped := false
+	rewritten := false
+	perOp := false
 	if event, ok := doc.(map[string]any); ok {
 		switch event["type"] {
 		case "value":
-			f.load(event["value"])
+			if !f.owner {
+				f.load(event["value"])
+			}
 		case "ops":
 			if ops, ok := event["ops"].([]any); ok {
+				perOp = true
 				kept := make([]any, 0, len(ops))
 				for _, op := range ops {
-					if f.outputOp(op) {
+					reason := f.reasonOp(op)
+					drop, changed := scrubOp(op, f.walk())
+					rewritten = rewritten || changed
+					if drop || !f.owner && f.outputOp(op) {
+						dropped = true
 						continue
 					}
-					f.apply(op)
+					if !f.owner {
+						f.apply(op)
+					}
 					kept = append(kept, op)
+					if reason != nil {
+						kept = append(kept, reason)
+						rewritten = true
+					}
 				}
-				dropped = len(kept) != len(ops)
 				event["ops"] = kept
 			}
 		}
 	}
-	if !scrub(doc, nil) && !dropped {
+	if !perOp {
+		rewritten = f.walk()(doc) || rewritten
+	}
+	if !dropped && !rewritten {
 		return raw, nil
 	}
 	return json.Marshal(doc)
@@ -213,6 +264,10 @@ func scrub(v any, diagnostics []any) bool {
 	changed := false
 	switch v := v.(type) {
 	case map[string]any:
+		changed = neutralizeProviderText(v) || changed
+		if live, ok := v[liveDocKey].(map[string]any); ok {
+			changed = scrubLiveFailures(live) || changed
+		}
 		if v["role"] == "toolResult" && v["toolName"] == cliTool {
 			changed = keepHarnessDiagnostics(v, diagnostics) || changed
 			if details, ok := v["details"].(map[string]any); ok {

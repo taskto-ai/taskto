@@ -8215,7 +8215,30 @@ and the owner's export holds only the owner's own conversations. What a CLI turn
 alone never reaches a viewer: the transcript of a `cli_turn` (its permission questions and the
 owner's answers, and the notices of an account switch with the accounts' labels) is left out of the
 viewer's `…/entries`, of the snapshot and of every change the stream carries; the turn's answer and
-the apps it saved stay.
+the apps it saved stay. The text a model provider gave for a failed reply is kept as the provider said it, and the
+server decides who reads it and how, on every read: the `errorMessage` of an assistant message,
+and in the live document (`docs["pi.live"]`) a run failure's fields, the `error` of a generation's
+or a compaction's `retry`, and a compaction failure's `error`. The server works out why a reply
+failed from that original text before it changes it, and says so as `failureReason` on the message
+(`too_long`, `limit`, `sign_in` or `unavailable`, absent when none fits): from the status the
+text leads with or labels (`401: …`, `status:429`, `HTTP_STATUS:429`, `status code 503`) and then
+from its words, never from a bare number inside a URL, a host name, a port, an address or a path
+(a label that follows `dial`, `to`, `from` or the like, or ends in `: `, is an address),
+and never from a measure (`429 bytes received`). Any `failureReason` already in the stored
+message is replaced, and one with no provider text beside it is dropped. The owner gets the text
+with every URL (also one that starts with `//`), IP address (with its zone and port), `host:port`
+pair, host name and the name a lookup failed on replaced by `[redacted]` (in history, in the snapshot and in every change the stream
+carries; a change that sets an `errorMessage` alone is followed by a change that sets its
+`failureReason`, and a change that appends to provider text is dropped, since a part of a text
+can't be redacted). A viewer or
+participant gets `errorMessage` replaced by the neutral phrase of the reason (`context length`,
+`rate limit`, `unauthorized`, `unavailable`), or dropped when none fits; in the live document the
+server keeps only an allow-list of each failure's fields (a run failure's `taskId`, `inputs`,
+`reason` as a short lower-case code, and `first`; a compaction failure's `taskId` and `trigger`; a
+retry's `at`), in history, in the snapshot, and in every change the stream carries (a change that
+can only carry the text, such as an appended retry error, is dropped). The change is made on the
+server, so it holds for any client. The agent runtime stores and retries on the provider's text
+exactly as it was given, so the redaction never changes whether a failed reply is tried again.
 
 The owner can also let a person **post**: the role `participant` reads like a viewer and may
 also `POST …/messages` and `POST …/stop`, and every other route stays the owner's (`403

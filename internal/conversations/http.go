@@ -844,11 +844,13 @@ func (s *Service) handleEntries(w http.ResponseWriter, r *http.Request) {
 	if !s.stillReadable(w, r, c) {
 		return
 	}
-	if c.Role != RoleOwner {
-		if page, err = redactForViewer(page); err != nil {
-			serverError(w, r, err)
-			return
-		}
+	redact := redactForViewer
+	if c.Role == RoleOwner {
+		redact = redactForOwner
+	}
+	if page, err = redact(page); err != nil {
+		serverError(w, r, err)
+		return
 	}
 	if page, err = withTurns(page, turns); err != nil {
 		serverError(w, r, err)
