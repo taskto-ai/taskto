@@ -3048,6 +3048,7 @@
         "publication_created": "Document published to a link",
         "publication_updated": "Published document updated",
         "publication_revoked": "Published link revoked",
+        "all_data_export_started": "All-workspaces data export started",
         "data_export_started": "Data export started",
         "workspace_export_started": "Workspace export started",
         "server_update_requested": "Update requested",

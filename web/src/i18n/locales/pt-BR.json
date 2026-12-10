@@ -3072,6 +3072,7 @@
         "publication_created": "Documento publicado em um link",
         "publication_updated": "Documento publicado atualizado",
         "publication_revoked": "Link publicado revogado",
+        "all_data_export_started": "Exportação dos dados de todos os espaços de trabalho iniciada",
         "data_export_started": "Exportação de dados iniciada",
         "workspace_export_started": "Exportação do espaço de trabalho iniciada",
         "server_update_requested": "Atualização pedida",

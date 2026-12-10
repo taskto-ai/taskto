@@ -35,6 +35,11 @@ import (
 	"taskto.ai/taskto/internal/whiteboard"
 )
 
+type ExportStarted struct {
+	Download  string `json:"download"`
+	ExpiresIn int    `json:"expires_in"`
+}
+
 type BackupReport struct {
 	Health backup.Health `json:"health"`
 	*backup.Status
@@ -51,6 +56,7 @@ const Output = "../../web/src/api.gen.ts"
 
 func Roots() []Root {
 	return []Root{
+		root[ExportStarted]("ExportStarted"),
 		root[access.AppRolePreview]("AppRolePreview"),
 		root[speech.Status]("SpeechStatus"),
 		root[dictation.StatusReply]("DictationStatus"),

@@ -1113,6 +1113,11 @@ export type EffectTarget = {
   board?: string
 }
 
+export type ExportStarted = {
+  download: string
+  expires_in: number
+}
+
 export type FileItem = {
   id: string
   name: string
