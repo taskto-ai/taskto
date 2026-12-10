@@ -14,9 +14,9 @@ const me: Me = {
   user: { id: 1, email: 'person@example.com', name: 'Person' },
   workspaces: [member],
   can_create_workspace: false,
+  is_operator: false,
   has_password: true,
   password_login: true,
-  is_operator: false,
 }
 
 function Screen({ user, workspace }: { user: Me; workspace: Workspace }) {

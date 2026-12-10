@@ -38,9 +38,9 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [member],
   can_create_workspace: false,
+  is_operator: false,
   has_password: true,
   password_login: true,
-  is_operator: false,
 }
 
 const deskOf = (layout: unknown) => ({
