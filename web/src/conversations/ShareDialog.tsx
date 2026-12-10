@@ -1,8 +1,9 @@
-import { type FormEvent, useState } from 'react'
-import { api, type ConversationMembers, errorText, type Member, ws } from '../api'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { ApiError, api, type ConversationMembers, errorText, type Member, ws } from '../api'
 import type { ConversationShareAvailability } from '../api.gen'
-import { useT } from '../i18n'
+import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameLogin } from '../session'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -18,20 +19,34 @@ export function ShareDialog({
   owner,
   open,
   onClose,
+  suggested = [],
+  onShared,
+  onAttachments,
 }: {
   workspace: number
   url: string
   owner: number
   open: boolean
   onClose: () => void
+  suggested?: number[]
+  onShared?: (done: number[]) => void
+  onAttachments?: () => void
 }) {
   const t = useT()
+  const format = useFormat()
   const shared = useLoad(() => api<ConversationMembers>(`${url}/members`).then((r) => r.members ?? []), [url])
   const availability = useLoad(() => api<ConversationShareAvailability>(`${url}/share-availability`), [url])
   const everyone = useLoad(
     () => api<{ members: Member[] }>(`${ws(workspace)}/members`).then((r) => r.members),
     [workspace],
   )
+  const live = useRef(open)
+  useEffect(() => {
+    live.current = open
+    return () => {
+      live.current = false
+    }
+  }, [open])
   const [chosen, setChosen] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -52,8 +67,13 @@ export function ShareDialog({
   }
   const add = async (e: FormEvent) => {
     e.preventDefault()
+    e.stopPropagation()
     if (!chosen) return
-    if (await change(() => api(`${url}/members/${chosen}`, { method: 'PUT', body: { role: 'viewer' } }))) setChosen('')
+    const person = Number(chosen)
+    if (await change(() => api(`${url}/members/${person}`, { method: 'PUT', body: { role: 'viewer' } }))) {
+      setChosen('')
+      onShared?.([person])
+    }
   }
   const remove = (user: number) => change(() => api(`${url}/members/${user}`, { method: 'DELETE' }))
 
@@ -61,8 +81,32 @@ export function ShareDialog({
   const candidates = (everyone.data ?? []).filter(
     (m) => m.id !== owner && !m.disabled && !people.some((p) => p.user.id === m.id),
   )
+  const mentioned = candidates.filter((m) => suggested.includes(m.id))
   const loadError = shared.error ?? everyone.error ?? availability.error
-  const blocked = availability.data?.private_attachments !== false || !!availability.error
+  const privateAttachments = availability.data?.private_attachments === true
+  useEffect(() => {
+    if (privateAttachments) onAttachments?.()
+  }, [privateAttachments, onAttachments])
+  const blocked = availability.data?.private_attachments !== false || !!availability.error || shared.data === undefined
+  const addMentioned = async () => {
+    const same = sameLogin()
+    const done: number[] = []
+    const ok = await change(async () => {
+      for (const m of mentioned) {
+        if (!live.current || !same()) break
+        try {
+          await api(`${url}/members/${m.id}`, { method: 'PUT', body: { role: 'viewer', if_new: true } })
+        } catch (e) {
+          if (!(e instanceof ApiError && e.code === 'conversation_member_exists')) throw e
+        }
+        done.push(m.id)
+      }
+    })
+    if (done.length > 0) {
+      if (!ok) shared.reload()
+      onShared?.(done)
+    }
+  }
 
   return (
     <Dialog
@@ -80,6 +124,16 @@ export function ShareDialog({
         {(error ?? loadError) && <Notice tone="danger">{error ?? loadError}</Notice>}
         {availability.data?.private_attachments && (
           <Notice tone="warning">{t('conversations.share.attachmentsBlocked')}</Notice>
+        )}
+        {mentioned.length > 0 && (
+          <div className="ui-chat-share-mentioned">
+            <p className="ui-chat-share-note">
+              {t('conversations.share.mentioned', { names: format.list(mentioned.map((m) => m.name)) })}
+            </p>
+            <Button loading={busy} disabled={busy || blocked} onClick={addMentioned}>
+              {t('conversations.share.mentionedAdd')}
+            </Button>
+          </div>
         )}
         <form className="ui-chat-share-add" onSubmit={add}>
           <Field label={t('conversations.share.person')}>

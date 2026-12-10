@@ -33,6 +33,7 @@ import {
   withAt,
   withMention,
 } from './mentionSearch'
+import { NotNotifiedNotice } from './NotNotifiedNotice'
 import { requestId, sendMessage, type WhenBusy } from './sendMessage'
 import { useMentionSearch } from './useMentionSearch'
 
@@ -50,6 +51,7 @@ export function Composer({
   sendFirstMessage,
   agents = [],
   people = [],
+  sharingOwner,
   canNote = true,
   onSwitching,
   meter,
@@ -67,6 +69,7 @@ export function Composer({
   sendFirstMessage?: (content: string, id: string) => ReturnType<typeof sendMessage>
   agents?: AgentChoice[]
   people?: MentionPerson[]
+  sharingOwner?: number
   canNote?: boolean
   onSwitching?: () => () => void
   meter?: ReactNode
@@ -107,7 +110,7 @@ export function Composer({
   } | null>(null)
   const [notNotified, setNotNotified] = useState<{
     base: string
-    count: number
+    ids: number[]
   } | null>(null)
   const pendingId = useRef<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -226,7 +229,7 @@ export function Composer({
           ? sendFirstMessage(content, pendingId.current)
           : sendMessage(base, content, pendingId.current, whenBusy, files))
         if (!same()) return
-        if (reply?.not_notified?.length) setNotNotified({ base, count: reply.not_notified.length })
+        if (reply?.not_notified?.length) setNotNotified({ base, ids: reply.not_notified })
         if (reply?.model) (readBack ?? onSwitching?.())?.()
         if (reply?.skipped?.length) setSkipped({ base, items: reply.skipped })
       }
@@ -341,7 +344,13 @@ export function Composer({
         {error && <Notice tone="danger">{error}</Notice>}
         {skipped?.base === base && <SkippedLinks items={skipped.items} />}
         {notNotified?.base === base && (
-          <Notice tone="warning">{t('conversations.notNotified', { count: notNotified.count })}</Notice>
+          <NotNotifiedNotice
+            workspace={workspace}
+            url={base}
+            ids={notNotified.ids}
+            people={people}
+            owner={sharingOwner}
+          />
         )}
         {!off && !noting && <p className="ui-chat-composer-hint">{t('conversations.composer.keyboard')}</p>}
         {dictation.message}

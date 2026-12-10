@@ -1536,6 +1536,7 @@
     "conversation_read_only": "This conversation is shared with you to read. Only its owner can do that.",
     "conversation_members_limit": "A conversation can be shared with at most {max} people.",
     "conversation_member_not_found": "That person doesn't have this conversation shared with them.",
+    "conversation_member_exists": "That person already has this conversation shared with them.",
     "conversation_busy": "This conversation is working: try again when it has finished.",
     "conversation_queued": "Messages are waiting in this conversation: send your next message and they are answered first, each with its own reply, then yours.",
     "conversation_rate_limited": "You are sending messages to this conversation too fast. Try again in a few minutes.",
@@ -4879,6 +4880,8 @@
       "choose": "Choose a member",
       "add": "Share",
       "noOthers": "There is no one else to add.",
+      "mentioned": "You mentioned {names}. They can’t read this conversation yet.",
+      "mentionedAdd": "Share with them",
       "remove": "Stop sharing with {name}",
       "removeLabel": "Remove",
       "done": "Done"
@@ -5277,7 +5280,18 @@
       "discard": "Discard",
       "addonPrivacy": "Audio is processed by the {engine} add-on on this server. The add-on controls its own network traffic."
     },
-    "notNotified": "One or more mentioned people could not be notified because they cannot see this conversation.",
+    "notNotified": {
+      "named_one": "{names} can’t see this conversation, so they weren’t notified.",
+      "named_other": "{names} can’t see this conversation, so they weren’t notified.",
+      "namedAndOthers_one": "{names} and {count} other mentioned person can’t see this conversation, so they weren’t notified.",
+      "namedAndOthers_other": "{names} and {count} other mentioned people can’t see this conversation, so they weren’t notified.",
+      "unnamed_one": "{count} mentioned person can’t see this conversation, so they weren’t notified.",
+      "unnamed_other": "{count} mentioned people can’t see this conversation, so they weren’t notified.",
+      "helpOwner": "Mentioning someone doesn’t share the conversation. Share it with them to let them read it.",
+      "helpParticipant": "Mentioning someone doesn’t share the conversation, and only its owner can share it.",
+      "helpAttachments": "Mentioning someone doesn’t share the conversation, and this one has attached files, so it can’t be shared.",
+      "share": "Share with them"
+    },
     "formerMember": "a former member",
     "footer": {
       "copy": "Copy the reply",

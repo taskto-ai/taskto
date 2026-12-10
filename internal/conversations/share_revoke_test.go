@@ -121,7 +121,7 @@ func TestAStaleActorCannotWriteAShare(t *testing.T) {
 			audits, notices := e.count(`SELECT count(*) FROM audit_events`), e.count(`SELECT count(*) FROM notifications`)
 
 			if ownerGone {
-				if _, err := e.svc.share(t.Context(), asOwner, owner.id, other.id, RoleViewer); !errors.Is(err, errNotFound) {
+				if _, err := e.svc.share(t.Context(), asOwner, owner.id, other.id, RoleViewer, false); !errors.Is(err, errNotFound) {
 					t.Fatalf("share by an owner who lost access = %v, want %v", err, errNotFound)
 				}
 				if err := e.svc.unshare(t.Context(), asOwner, owner.id, reader.id); !errors.Is(err, errNotFound) {
