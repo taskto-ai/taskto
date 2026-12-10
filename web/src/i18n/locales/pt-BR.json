@@ -3770,6 +3770,10 @@
           "app_records_many": "Até {count} de registros de app excluídos seriam removidos."
         }
       },
+      "mailPassword": {
+        "host": "A senha vem de um arquivo no servidor. A senha salva nesta tela não é usada enquanto o arquivo estiver configurado.",
+        "screen": "Defina a senha nesta tela ou configure um arquivo de senha no servidor. O arquivo do servidor tem prioridade."
+      },
       "mailTest": {
         "needsHost": "Defina antes um servidor SMTP.",
         "destination": "O teste é enviado ao seu próprio endereço de e-mail. A entrega depende do servidor de envio."
