@@ -13,6 +13,8 @@ const me: Me = {
   user: { id: 1, email: 'person@example.test', name: 'Person' },
   workspaces: [member],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const personal = [
