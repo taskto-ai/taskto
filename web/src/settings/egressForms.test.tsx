@@ -101,7 +101,7 @@ const showRefusal = async (user: Me, workspace: Workspace) => {
   const own = await screen.findByRole('region', { name: 'Your own accounts' })
   fireEvent.click(await within(own).findByRole('button', { name: 'Add an account' }))
   const d = within(await screen.findByRole('dialog'))
-  fireEvent.change(d.getByLabelText(/^Base URL/), { target: { value: 'https://llm.example.com/v1' } })
+  fireEvent.change(d.getByLabelText(/^Address of the AI service/), { target: { value: 'https://llm.example.com/v1' } })
   fireEvent.click(d.getByRole('button', { name: 'Find models' }))
   return d.findByText(/The server refused to connect/)
 }

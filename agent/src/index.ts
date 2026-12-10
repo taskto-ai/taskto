@@ -21,6 +21,7 @@ import { AdmissionProofs } from './admission.js'
 import { cliTools } from './cli.js'
 import { ContinueAttempts, ContinuePin, latestReplyEntryId, pinHolds, validAttemptId, withAttempt } from './continue.js'
 import { type Effort, EffortExtension, replyRuns, validEffort, writeEffort } from './effort.js'
+import { excerptOf } from './excerpt.js'
 import { ImagesError, MAX_SUBMIT_BODY, parseImages, userContent, withoutImageData } from './images.js'
 import { InputError, type NoteInput, noteEntry, parseNote, type TasktoInputEntry, validInputEntry } from './input.js'
 import { Language, LanguageSection, validLanguage } from './language.js'
@@ -263,6 +264,12 @@ async function entries(id: string, query: URLSearchParams) {
   return page.items.length > limit ? { entries: items, before: page.items[limit].id } : { entries: items }
 }
 
+async function firstInput(id: string): Promise<string> {
+  const conv = await conversation(id)
+  const page = await conv.entries({ order: 'ascending' }, 100, undefined, context)
+  return excerptOf(page.items)
+}
+
 async function writeLine(res: ServerResponse, line: unknown): Promise<void> {
   if (res.destroyed || res.write(`${redact(withoutImageData(JSON.stringify(line)))}\n`)) return
   await new Promise<void>((resolve) => {
@@ -319,6 +326,31 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     }
     console.error(`providers reloaded: ${catalog.providers.length}`)
     return send(res, 200, catalog)
+  }
+
+  if (req.method === 'POST' && url.pathname === '/conversation-first-inputs') {
+    const body = await readJson(req)
+    if (
+      !Array.isArray(body.ids) ||
+      body.ids.length > 100 ||
+      body.ids.some((id) => !Number.isSafeInteger(id) || id < 1)
+    ) {
+      throw new HttpError(400, 'ids must be a list of up to 100 conversation ids')
+    }
+    const excerpts: Record<string, string> = {}
+    for (let i = 0; i < body.ids.length; i += 8) {
+      const found = await Promise.all(
+        body.ids.slice(i, i + 8).map(async (id: number) => {
+          try {
+            return [String(id), await firstInput(String(id))] as const
+          } catch {
+            return [String(id), ''] as const
+          }
+        }),
+      )
+      Object.assign(excerpts, Object.fromEntries(found))
+    }
+    return send(res, 200, { excerpts })
   }
 
   if (req.method === 'POST' && url.pathname === '/conversations') {

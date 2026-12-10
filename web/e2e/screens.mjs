@@ -259,6 +259,30 @@ async function showComputers(s, paired = false) {
 }
 
 export const SCREENS = [
+  ...['hosted', 'local', 'preset'].map((kind) => ({
+    name: `provider-form-${kind}`,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('settings', 'providers'))
+      await s.page
+        .getByRole('region', { name: 'Your own accounts' })
+        .getByRole('button', { name: 'Add an account' })
+        .click()
+      const dialog = s.page.getByRole('dialog')
+      if (kind === 'preset') await dialog.getByRole('button', { name: 'Use OpenCode Go' }).click()
+      else {
+        await dialog.getByLabel('Name', { exact: true }).fill(kind === 'hosted' ? 'Example AI' : 'Local models')
+        await dialog
+          .getByLabel('Address of the AI service')
+          .fill(kind === 'hosted' ? 'https://api.example.com/v1' : 'http://localhost:11434/v1')
+        await dialog.getByLabel('Models', { exact: true }).fill(kind === 'hosted' ? 'example-model' : 'llama3.1:8b')
+      }
+      await dialog.locator('.ui-dialog-body').evaluate((body) => {
+        body.scrollTop = 0
+      })
+    },
+    ready: (s) => [s.page.getByRole('dialog'), s.page.getByLabel('Address of the AI service')],
+  })),
   ...[
     ['integration-switch-off', 'Switch off', 'Switch off Sample shop?'],
     ['integration-remove', 'Remove', 'Remove Sample shop?'],

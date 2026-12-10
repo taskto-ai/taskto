@@ -869,6 +869,21 @@ export type Conversation = {
   owner: ConversationsPerson
 }
 
+export type ConversationDetail = {
+  id: number
+  workspace_id: number
+  title: string
+  archived_at: string | null
+  created_at: string
+  updated_at: string
+  cli_permissions: string
+  effort: string | null
+  origin: ConversationOrigin | null
+  role: string
+  owner: ConversationsPerson
+  excerpt?: string
+}
+
 export type ConversationEntriesPage = {
   entries: unknown[]
   before?: number
@@ -890,6 +905,7 @@ export type ConversationListItem = {
   running: boolean
   pending_questions: number
   model: ConversationsModelRef | null
+  excerpt?: string
   state_unknown: boolean
 }
 
