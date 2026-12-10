@@ -76,8 +76,7 @@ test('an empty list says what a routine is and offers to make one', async () => 
   expect(await screen.findByText('No routines yet')).toBeTruthy()
   expect(screen.getAllByRole('link', { name: 'New routine' }).length).toBeGreaterThan(0)
   expect(screen.getByText('Pick a routine, or make a new one.')).toBeTruthy()
-  expect(screen.getByText(/A routine asks the agent/)).toBeTruthy()
-  expect(screen.getByText(/Notifications follow your choice/)).toBeTruthy()
+  expect(screen.getByText(/Each run opens its own conversation/)).toBeTruthy()
 })
 
 test('a routine is listed in plain words, with nothing run yet', async () => {
@@ -91,7 +90,6 @@ test('a routine is listed in plain words, with nothing run yet', async () => {
   expect(within(row).getByText(/^Next on the schedule: /)).toBeTruthy()
   expect(within(row).queryByText(/^Next run/)).toBeNull()
   expect(within(row).getByText('Hasn’t run yet')).toBeTruthy()
-  expect(screen.getByText(/Notifications follow your choice/)).toBeTruthy()
   expect(link.getAttribute('href')).toBe('/w/1/conversations/routines%3A5')
 })
 
@@ -608,23 +606,23 @@ test('setting the hours back to the shown value is still a choice and is saved',
   expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({ calendar: { every_minutes: 120 } })
 })
 
-test('the forms explain that active routines run and notifications follow the choice', async () => {
+test('the forms explain how routines run with your access', async () => {
   fakeFetch({
     'GET /api/me': { body: me },
     'GET /api/workspaces/1/models': { body: models },
     'GET /api/workspaces/1/routines': { body: { routines: [] } },
     'GET /api/workspaces/1/routines/5': { body: routine(5) },
   })
-  const scheduleStatus = /Active routines run on their schedule\. Notifications follow your choice\./
+  const promptHelp = /The agent runs this on its own, with your access to documents, boards and apps at that moment\./
   at('routines%3Anew')
   const made = render(<Page />)
   await screen.findByRole('textbox', { name: /Name/ })
-  expect(within(made.container.querySelector('form') as HTMLFormElement).getByText(scheduleStatus)).toBeTruthy()
+  expect(within(made.container.querySelector('form') as HTMLFormElement).getByText(promptHelp)).toBeTruthy()
   cleanup()
   at('routines%3A5')
   const edited = render(<Page />)
   await screen.findByRole('textbox', { name: /Name/ })
-  expect(within(edited.container.querySelector('form') as HTMLFormElement).getByText(scheduleStatus)).toBeTruthy()
+  expect(within(edited.container.querySelector('form') as HTMLFormElement).getByText(promptHelp)).toBeTruthy()
 })
 
 test('a title of astral characters has no browser limit and is sent whole', async () => {

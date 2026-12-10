@@ -192,34 +192,34 @@ const text = (s, value, exact = false) => s.page.getByText(value, { exact })
 
 export const SETTINGS_HEADINGS = {
   'settings/profile': 'Profile',
-  'settings/password': 'Password',
-  'settings/sessions': 'Active sessions',
+  'settings/password': 'Password and two-factor sign-in',
+  'settings/sessions': 'Sessions',
   'settings/tokens': 'Access tokens',
-  'settings/data': 'Your data',
+  'settings/data': 'Your data and account',
   'settings/notifications': 'Notifications',
-  'settings/providers': 'Model providers',
+  'settings/providers': 'AI services',
   'settings/cli-accounts': 'Coding agents',
-  'settings/connections': 'Connections',
+  'settings/connections': 'Cloud files',
   'settings/skills': 'Skills',
   'settings/search': 'Search',
   'settings/dictation': 'Dictation',
   'settings/storage': 'Storage',
-  'settings/about': 'About taskto.ai',
+  'settings/about': 'About',
   'admin/general': 'General',
   'admin/members': 'Members',
   'admin/spaces': 'Shared spaces',
   'admin/audit': 'Audit log',
-  'admin/export': 'Export the workspace',
-  'admin/providers': 'Model providers',
+  'admin/export': 'Workspace export',
+  'admin/providers': 'AI services',
   'admin/cli-accounts': 'Coding agents',
   'admin/skills': 'Skills',
   'admin/search': 'Search',
   'admin/dictation': 'Dictation',
-  'admin/voice': 'Voice',
+  'admin/voice': 'Spoken replies',
   'admin/storage': 'Storage',
-  'admin/integrations': 'Integrations',
+  'admin/integrations': 'Outside services',
   'admin/integration-approvals': 'App requests',
-  'admin/integration-events': 'Integration events',
+  'admin/integration-events': 'Service activity',
   'server/status': 'Updates and backups',
   'server/email': 'Email and address',
   'server/signin': 'Sign-in',
@@ -229,12 +229,57 @@ export const SETTINGS_HEADINGS = {
 }
 export const SETTINGS_TABS = Object.keys(SETTINGS_HEADINGS)
 
+const computerFixture = {
+  id: 1,
+  name: 'Studio laptop',
+  os: 'macOS',
+  version: '1.4.0',
+  address: '192.0.2.7',
+  phrase: '',
+  created_at: '2026-12-09T00:16:00Z',
+  confirmed: true,
+  workspaces: [1],
+  online: true,
+  last_seen_at: '2026-12-09T00:20:00Z',
+  last_address: '192.0.2.7',
+}
+
+async function showComputers(s, paired = false) {
+  await s.page.route('**/api/me', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    body.computers = true
+    await route.fulfill({ response, json: body })
+  })
+  await s.page.route('**/api/me/nodes', (route) =>
+    route.fulfill({ json: { nodes: paired ? [computerFixture] : [], workspaces_off: [] } }),
+  )
+  await s.go(s.path('settings', 'computers'))
+}
+
 export const SCREENS = [
+  ...[
+    ['integration-switch-off', 'Switch off', 'Switch off Sample shop?'],
+    ['integration-remove', 'Remove', 'Remove Sample shop?'],
+    ['integration-spaces', 'Where it can be used', 'Spaces of Sample shop'],
+  ].map(([name, action, title]) => ({
+    name,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('admin', 'integrations'))
+      await s.page.getByRole('button', { name: 'More actions for Sample shop' }).click()
+      await s.page.getByRole('menuitem', { name: action, exact: true }).click()
+    },
+    ready: (s) => s.page.getByRole(name === 'integration-spaces' ? 'dialog' : 'alertdialog', { name: title }),
+  })),
   {
     name: 'setup',
     phase: 'first-run',
     show: (s) => s.go('/'),
-    ready: (s) => [heading(s, 'Set up this server'), s.page.getByRole('button', { name: 'Create the owner' })],
+    ready: (s) => [
+      heading(s, 'Set up this server'),
+      s.page.getByRole('button', { name: 'Create account and workspace' }),
+    ],
   },
   {
     name: 'login',
@@ -465,6 +510,50 @@ export const SCREENS = [
     show: (s) => s.go(s.path('apps', `${s.ids.space}-${s.ids.app}`)),
     ready: (s) => heading(s, s.ids.appName),
   },
+  ...['personal', 'shared'].map((kind) => ({
+    name: `app-builder-${kind}`,
+    phase: 'seeded',
+    needsAgent: true,
+    show: async (s) => {
+      const space = kind === 'personal' ? s.ids.space : s.ids.team
+      const app = kind === 'personal' ? s.ids.draft : s.ids.sharedDraft
+      await s.go(s.path('apps'))
+      await s.page.waitForFunction((user) => localStorage.getItem('taskto:drafts-of') === String(user), s.ids.owner)
+      await s.page.evaluate(
+        ({ user, workspace, conversation, space, app }) => {
+          localStorage.setItem(
+            `taskto:builder:${user}:${workspace}:${conversation}`,
+            JSON.stringify({ space, app, since: 0 }),
+          )
+          localStorage.setItem(`taskto:builder-pane:${user}:${workspace}:${conversation}`, 'preview')
+        },
+        { user: s.ids.owner, workspace: s.ids.workspace, conversation: s.ids.builderConversation, space, app },
+      )
+      await s.go(s.path('apps', `build-${s.ids.builderConversation}`))
+    },
+    ready: (s) => text(s, 'A draft holds your changes.'),
+  })),
+  {
+    name: 'app-publish-personal',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('apps'))
+      await s.page.getByRole('button', { name: `More actions for ${s.ids.draftName}` }).click()
+      await s.page.getByRole('menuitem', { name: 'Publish…' }).click()
+    },
+    ready: (s) => s.page.getByRole('dialog', { name: `Publish ${s.ids.draftName}` }),
+  },
+  {
+    name: 'app-publish-shared',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('apps'))
+      await s.page.getByRole('button', { name: `More actions for ${s.ids.sharedDraftName}` }).click()
+      await s.page.getByRole('menuitem', { name: 'Publish…' }).click()
+      await s.page.getByRole('dialog').getByRole('button', { name: 'Publish…' }).click()
+    },
+    ready: (s) => s.page.getByRole('button', { name: /Publish for / }),
+  },
   {
     name: 'app-standalone',
     phase: 'seeded',
@@ -542,7 +631,7 @@ export const SCREENS = [
     name: 'app-builder',
     phase: 'seeded',
     show: (s) => s.go(s.path('apps', `edit-${s.ids.space}-${s.ids.app}`)),
-    ready: (s) => [heading(s, 'Edit with AI'), text(s, s.ids.appName)],
+    ready: (s) => [heading(s, 'Edit with AI'), text(s, `Editing ${s.ids.appName}, in`)],
   },
   ...['en', 'pt-BR'].flatMap((locale) =>
     ['services', 'sources'].map((queue) => ({
@@ -592,6 +681,36 @@ export const SCREENS = [
     },
     ready: (s) => [s.page.getByRole('heading', { name: 'Connect an outside service' })],
   })),
+  {
+    name: 'settings-computers-empty',
+    phase: 'seeded',
+    show: (s) => showComputers(s),
+    ready: (s) => [heading(s, 'Computers'), text(s, 'No computers yet')],
+  },
+  {
+    name: 'settings-computers-paired',
+    phase: 'seeded',
+    show: (s) => showComputers(s, true),
+    ready: (s) => [heading(s, 'Computers'), text(s, 'Studio laptop')],
+  },
+  {
+    name: 'settings-computers-pair',
+    phase: 'seeded',
+    show: async (s) => {
+      await showComputers(s)
+      await s.page.getByRole('button', { name: 'Pair a computer' }).first().click()
+    },
+    ready: (s) => [heading(s, 'Pair a computer'), text(s, 'What pairing a computer means')],
+  },
+  {
+    name: 'settings-computers-remove',
+    phase: 'seeded',
+    show: async (s) => {
+      await showComputers(s, true)
+      await s.page.getByRole('button', { name: 'Remove Studio laptop' }).click()
+    },
+    ready: (s) => [heading(s, 'Remove Studio laptop?')],
+  },
   ...['payment', 'message'].map((kind) => ({
     name: `integration-events-${kind}-synthetic`,
     phase: 'seeded',
@@ -669,7 +788,7 @@ export const SCREENS = [
       await s.go(s.path('admin', 'integration-events'))
     },
     ready: (s) => [
-      heading(s, 'Integration events'),
+      heading(s, 'Service activity'),
       text(s, kind === 'payment' ? 'What to check at Square' : 'There are no payment events for this integration.'),
     ],
   })),
@@ -1123,6 +1242,15 @@ async function seed({ api, base, workspace, agent, say }) {
   const { spaces } = await api('GET', `${W}/spaces`)
   const mine = spaces.find((s) => s.kind === 'private') ?? spaces[0]
   const team = await api('POST', `${W}/spaces`, { name: 'Product team' })
+  await api('POST', `${W}/integrations`, {
+    provider: 'stripe',
+    name: 'sample-shop',
+    display_name: 'Sample shop',
+    secrets: { api_key: `${['sk', 'test'].join('_')}_${'a'.repeat(24)}` },
+    settings: {},
+    max_amount_minor: 50000,
+    currencies: ['EUR'],
+  })
   const P = `${W}/spaces/${mine.id}`
   const T = `${W}/spaces/${team.id}`
 
@@ -1245,6 +1373,11 @@ async function seed({ api, base, workspace, agent, say }) {
     await api('POST', `${P}/apps/${app.id}/publish`, { version: app.version, acknowledge: [] })
     apps.captureApp = app.id
   }
+  const personalDraft = await api('POST', `${P}/apps`, { name: 'Personal draft', definition: CAPTURE_APP })
+  const sharedDraft = await api('POST', `${T}/apps`, { name: 'Team draft', definition: CAPTURE_APP })
+  const builderConversation = agent.startsWith('on')
+    ? await api('POST', `${W}/conversations`, { title: 'Build an app' })
+    : null
   for (const [name, kind] of [
     ['Invoicing', 'integrations'],
     ['My usage', 'data-sources'],
@@ -1297,6 +1430,11 @@ async function seed({ api, base, workspace, agent, say }) {
   }
 
   return {
+    owner: ownerId,
+    workspace,
+    builderConversation: builderConversation?.id,
+    draft: personalDraft.id,
+    sharedDraft: sharedDraft.id,
     space: mine.id,
     team: team.id,
     board: board.id,
@@ -1304,6 +1442,8 @@ async function seed({ api, base, workspace, agent, say }) {
     card: card.id,
     app: apps[0].id,
     appName: apps[0].name,
+    draftName: personalDraft.name,
+    sharedDraftName: sharedDraft.name,
     homeApp: homeApp ?? apps[0].name,
     componentsApp: apps.componentsApp,
     captureApp: apps.captureApp,

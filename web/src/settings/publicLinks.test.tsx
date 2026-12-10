@@ -29,6 +29,7 @@ const pub = (id: number, space: number, title: string): Publication => ({
   created_at: '2026-11-29T10:00:00Z',
   updated_at: '2026-11-29T10:00:00Z',
   views: 3,
+  ended: false,
 })
 const LIMIT = 'Public form submissions per day'
 async function typeLimit(value: string) {

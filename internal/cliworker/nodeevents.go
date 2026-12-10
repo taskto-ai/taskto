@@ -268,7 +268,7 @@ func CleanNodePermissions(in []PermissionRequest) ([]PermissionRequest, error) {
 		if strings.HasPrefix(r.ID, reservedApproval) || seen[r.ID] {
 			continue
 		}
-		if r.ID == "" || len(r.ID) > maxToolField || len(r.Tool) > maxToolField || len(r.Input) > maxToolText || !turnIDPattern.MatchString(r.Turn) {
+		if r.ID == "" || len(r.ID) > maxToolField || len(r.Tool) > maxToolField || !r.Kind.Valid() || len(r.Input) > maxToolText || !turnIDPattern.MatchString(r.Turn) {
 			return nil, fmt.Errorf("%w: a question", ErrBadReply)
 		}
 		seen[r.ID] = true

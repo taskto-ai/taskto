@@ -56,26 +56,39 @@ export function CliAccountsTab({
   scope = 'mine',
   user,
   computers = false,
+  operator = false,
 }: {
   workspace?: number
   scope?: Scope
   user?: number
   computers?: boolean
+  operator?: boolean
 } = {}) {
-  if (scope === 'workspace' && workspace !== undefined) return <WorkspaceCliAccounts workspace={workspace} />
-  return <MyCliAccounts workspace={workspace} user={user} computers={computers} />
+  if (scope === 'workspace' && workspace !== undefined)
+    return <WorkspaceCliAccounts workspace={workspace} operator={operator} />
+  return <MyCliAccounts workspace={workspace} user={user} computers={computers} operator={operator} />
 }
 
-function WorkspaceCliAccounts({ workspace }: { workspace: number }) {
+function WorkspaceCliAccounts({ workspace, operator }: { workspace: number; operator: boolean }) {
   const t = useT()
   return (
     <SettingsTab title={t('settings.tabs.cliAccounts')} help={t('settings.help.sharedCliAccounts')}>
-      <SharedCliAccountsPanel workspace={workspace} admin />
+      <SharedCliAccountsPanel workspace={workspace} admin operator={operator} />
     </SettingsTab>
   )
 }
 
-function MyCliAccounts({ workspace, user, computers }: { workspace?: number; user?: number; computers: boolean }) {
+function MyCliAccounts({
+  workspace,
+  user,
+  computers,
+  operator,
+}: {
+  workspace?: number
+  user?: number
+  computers: boolean
+  operator: boolean
+}) {
   const list = useLoad(() => api<CliAccounts>(CLI_ACCOUNTS), [])
   const nodes = useLoad(
     () =>
@@ -107,18 +120,28 @@ function MyCliAccounts({ workspace, user, computers }: { workspace?: number; use
         {!list.data && !list.error && <Loading />}
         {list.data && !list.data.enabled && (
           <Notice tone="neutral">
-            {list.data.reason
-              ? codeText(list.data.reason_code, undefined, list.data.reason)
-              : t('settings.cliAccounts.off')}
+            {list.data.reason_code === 'cli_workers_off' || list.data.mode === 'off' ? (
+              <AvailabilityHelp operator={operator} />
+            ) : list.data.reason ? (
+              codeText(list.data.reason_code, undefined, list.data.reason)
+            ) : (
+              t('settings.cliAccounts.off')
+            )}
           </Notice>
         )}
         {list.data?.enabled &&
           list.data.accounts.map((a, i, all) => (
             <div key={a.id} className="settings-cli-account">
               {a.cli === 'opencode' ? (
-                <OpenCodeCard account={a} onChanged={list.reload} />
+                <OpenCodeCard account={a} operator={operator} onChanged={list.reload} />
               ) : (
-                <AccountCard account={a} paired={computers} computers={places} onChanged={list.reload} />
+                <AccountCard
+                  account={a}
+                  paired={computers}
+                  computers={places}
+                  operator={operator}
+                  onChanged={list.reload}
+                />
               )}
               {all[i + 1]?.cli !== a.cli && (
                 <AddAccount
@@ -132,8 +155,28 @@ function MyCliAccounts({ workspace, user, computers }: { workspace?: number; use
           ))}
       </Section>
       {list.data?.enabled && <SwitchingPanel workspace={workspace} />}
-      {workspace !== undefined && <SharedCliAccountsPanel workspace={workspace} admin={false} />}
+      {workspace !== undefined && <SharedCliAccountsPanel workspace={workspace} admin={false} operator={operator} />}
     </SettingsTab>
+  )
+}
+
+export function AvailabilityHelp({ operator, name }: { operator: boolean; name?: string }) {
+  const t = useT()
+  return (
+    <>
+      {name ? t('settings.cliAccounts.missingHelp', { name }) : t('settings.cliAccounts.offHelp')}{' '}
+      {operator ? (
+        <a
+          href="https://github.com/taskto-ai/taskto/blob/main/docs/install.md#cli-workers"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t('settings.cliAccounts.installGuide')}
+        </a>
+      ) : (
+        t('settings.cliAccounts.askOperator')
+      )}
+    </>
   )
 }
 
@@ -153,7 +196,9 @@ function AddAccount({
   const [signingIn, setSigningIn] = useState(false)
   const first = accounts[0]
   const placed = computers.length > 0
-  if (!first || (!first.available && !placed)) return null
+  const onServer = accounts.find((a) => a.node_id === null)
+  const serverReady = onServer ? onServer.available : true
+  if (!first || (!serverReady && !placed) || (first.cli === 'opencode' && !first.available)) return null
   if (accounts.length >= MAX_CLI_ACCOUNTS)
     return (
       <p className="settings-muted">
@@ -187,15 +232,17 @@ function AddAccount({
               onChange={setChosen}
             />
           )}
-          <CliLoginFlow
-            account={`${first.cli}-${next}`}
-            name={first.name}
-            label={t('settings.cliAccounts.addAnother')}
-            icon="plus"
-            place={paired ? (placed ? chosen : SERVER_PLACE) : undefined}
-            onActive={setSigningIn}
-            onConnected={onChanged}
-          />
+          {(chosen.kind !== 'server' || serverReady) && (
+            <CliLoginFlow
+              account={`${first.cli}-${next}`}
+              name={first.name}
+              label={t('settings.cliAccounts.addAnother')}
+              icon="plus"
+              place={paired ? (placed ? chosen : SERVER_PLACE) : undefined}
+              onActive={setSigningIn}
+              onConnected={onChanged}
+            />
+          )}
         </>
       )}
       <p className="settings-muted">
@@ -215,11 +262,13 @@ function AccountCard({
   account: a,
   paired,
   computers,
+  operator,
   onChanged,
 }: {
   account: CliAccount
   paired: boolean
   computers: ComputerNode[]
+  operator: boolean
   onChanged: () => void
 }) {
   const action = useAction()
@@ -330,7 +379,11 @@ function AccountCard({
         )}
       </header>
       {paired && (!unconnected || offline) && <PlaceStatus place={where} name={title} onRefresh={onChanged} />}
-      {!usable && place.kind === 'server' && <Notice tone="neutral">{t('settings.cliAccounts.notInstalled')}</Notice>}
+      {!usable && place.kind === 'server' && (
+        <Notice tone="neutral">
+          <AvailabilityHelp operator={operator} name={a.name} />
+        </Notice>
+      )}
       {!usable && place.kind === 'computer' && place.online && (
         <Notice tone="neutral">{t('settings.cliAccounts.place.notInstalled', { name: place.name })}</Notice>
       )}

@@ -1,5 +1,13 @@
 import { type FormEvent, useState } from 'react'
-import { api, type DeletionReply, type DeletionStatus, exportPath, forAccount, sessionLostFor } from '../api'
+import {
+  api,
+  type DeletionReply,
+  type DeletionStatus,
+  exportPath,
+  forAccount,
+  sessionLostFor,
+  type Workspace,
+} from '../api'
 import { beginDeletion, rememberDeletion } from '../auth/deleted'
 import { forgetAccount } from '../auth/forgetAccount'
 import { useFormat, useT } from '../i18n'
@@ -11,7 +19,15 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Alert, FormActions, Loading, Section, useAction } from './parts'
 
-export function DeleteAccount({ workspace, user }: { workspace: number; user: number }) {
+export function DeleteAccount({
+  workspace,
+  workspaces,
+  user,
+}: {
+  workspace: number
+  workspaces: Workspace[]
+  user: number
+}) {
   const t = useT()
   const f = useFormat()
   const [asking, setAsking] = useState(false)
@@ -22,9 +38,9 @@ export function DeleteAccount({ workspace, user }: { workspace: number; user: nu
   const deleting = useAction()
   const s = status.data ?? undefined
 
-  const download = () =>
+  const download = (id: number) =>
     exporting.run(async () => {
-      const { download } = await api<{ download: string }>(exportPath(workspace), { method: 'POST', body: {} })
+      const { download } = await api<{ download: string }>(exportPath(id), { method: 'POST', body: {} })
       window.location.assign(download)
     })
   const submit = async (e: FormEvent) => {
@@ -91,12 +107,32 @@ export function DeleteAccount({ workspace, user }: { workspace: number; user: nu
                 </ul>
               </Notice>
             )}
+            <p className="settings-muted">{t('settings.delete.exportScope')}</p>
             <Alert error={exporting.error} />
             <FormActions>
-              <Button icon="down" onClick={download} loading={exporting.busy}>
+              <Button
+                icon="down"
+                className="settings-export-button"
+                onClick={() => download(workspace)}
+                loading={exporting.busy}
+              >
                 {t('settings.delete.exportFirst')}
               </Button>
             </FormActions>
+            <ul className="settings-list">
+              {workspaces.map((w) => (
+                <li key={w.id}>
+                  {w.id === workspace ? (
+                    w.name
+                  ) : (
+                    <Button className="settings-export-button" onClick={() => download(w.id)} disabled={exporting.busy}>
+                      {t('settings.delete.exportWorkspace', { workspace: w.name })}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className="settings-muted">{t('settings.delete.exportLimit')}</p>
             {needsFreshLogin && <Notice tone="info">{t('settings.delete.signInAgain')}</Notice>}
             {!needsFreshLogin && (
               <form className="settings-form" onSubmit={submit} aria-label={t('settings.delete.formLabel')}>
