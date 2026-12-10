@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { type Key, useT } from '../i18n'
-import { FormActions, Section } from '../settings/parts'
+import { FormActions, SettingsTab } from '../settings/parts'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { promptInstall, useInstall } from './install'
@@ -16,7 +16,7 @@ export function InstallPanel() {
   const info = useInstall()
   const [declined, setDeclined] = useState(false)
   return (
-    <Section title={t('pwa.install.title')}>
+    <SettingsTab title={t('pwa.install.title')}>
       {info.installed ? (
         <p className="settings-text">{t('pwa.install.installed')}</p>
       ) : !info.secure ? (
@@ -43,6 +43,6 @@ export function InstallPanel() {
           <p className="settings-muted">{t('pwa.install.offline')}</p>
         </>
       )}
-    </Section>
+    </SettingsTab>
   )
 }

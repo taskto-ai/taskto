@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
+import { InstallPanel } from '../pwa/InstallPanel'
 import { Link, routePath, useNavigate, usePath, usePlacePath } from '../router'
 import { SECTION_LABEL } from '../shell/nav'
 import { Select } from '../ui/Select'
@@ -223,6 +224,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <TokensTab workspace={workspace.id} />
     case 'computers':
       return <ComputersTab key={me.user.id} user={me.user.id} workspaces={me.workspaces} />
+    case 'install':
+      return <InstallPanel />
     case 'about':
       return <AboutTab workspace={workspace.id} />
     case 'status':

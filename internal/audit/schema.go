@@ -126,7 +126,7 @@ var schemas = map[string]map[string]kind{
 	SSOIdentityLinked: {"provider": tag, "created_account": boolean},
 
 	WorkspaceCreated:  {"allowed_by": oneOf("admins", "anyone")},
-	WorkspaceUpdated:  {"fields": someOf("locale", "public_links", "nodes", "public_form_daily_cap"), "locale": tag, "enabled": boolean, "allowed": boolean, "cap": number},
+	WorkspaceUpdated:  {"fields": someOf("name", "locale", "public_links", "nodes", "public_form_daily_cap"), "locale": tag, "enabled": boolean, "allowed": boolean, "cap": number},
 	InviteCreated:     {"email": email, "role": roles},
 	InviteRevoked:     {"email": email, "role": roles},
 	InviteEmailed:     {},
