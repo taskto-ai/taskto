@@ -312,6 +312,29 @@ test('a participant can mention a conversation reader in a message', async () =>
   expect(screen.queryByLabelText('Model')).toBeNull()
 })
 
+test('a participant who sends a mention to someone outside the conversation makes no owner-only read and sees no name', async () => {
+  const calls = fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation({ role: 'participant' }) },
+    'GET /api/workspaces/1/conversations/7/members': {
+      body: { members: [{ user: { id: 2, name: 'Bo' }, role: 'viewer', added_at: '2026-11-19T10:00:00.000Z' }] },
+    },
+    'GET /api/workspaces/1/members': { body: workspaceMembers },
+    'POST /api/workspaces/1/conversations/7/messages': { status: 202, body: { submission_id: 1, not_notified: [3] } },
+  })
+  render(view(fakeStreams().factory))
+  await screen.findByLabelText('Message')
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hi @[Cy](user:3)' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(await screen.findByText(/1 mentioned person can’t see this conversation/)).toBeTruthy()
+  expect(screen.getByText(/only its owner can share it/)).toBeTruthy()
+  expect(screen.queryByText(/Cy/)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull()
+  expect(calls.filter((c) => c.path === '/api/workspaces/1/members' || c.path.endsWith('/share-availability'))).toEqual(
+    [],
+  )
+})
+
 test('a roster refresh stops offering removed members and drops stale results on failure', async () => {
   let roster: 'initial' | 'changed' | 'failed' = 'initial'
   fakeFetch({

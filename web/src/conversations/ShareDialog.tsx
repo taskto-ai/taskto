@@ -1,8 +1,9 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api, type ConversationMembers, errorText, type Member, ws } from '../api'
 import type { ConversationShareAvailability } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameLogin } from '../session'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -20,6 +21,7 @@ export function ShareDialog({
   onClose,
   suggested = [],
   onShared,
+  onAttachments,
 }: {
   workspace: number
   url: string
@@ -28,6 +30,7 @@ export function ShareDialog({
   onClose: () => void
   suggested?: number[]
   onShared?: (done: number[]) => void
+  onAttachments?: () => void
 }) {
   const t = useT()
   const format = useFormat()
@@ -37,6 +40,13 @@ export function ShareDialog({
     () => api<{ members: Member[] }>(`${ws(workspace)}/members`).then((r) => r.members),
     [workspace],
   )
+  const live = useRef(open)
+  useEffect(() => {
+    live.current = open
+    return () => {
+      live.current = false
+    }
+  }, [open])
   const [chosen, setChosen] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -57,8 +67,13 @@ export function ShareDialog({
   }
   const add = async (e: FormEvent) => {
     e.preventDefault()
+    e.stopPropagation()
     if (!chosen) return
-    if (await change(() => api(`${url}/members/${chosen}`, { method: 'PUT', body: { role: 'viewer' } }))) setChosen('')
+    const person = Number(chosen)
+    if (await change(() => api(`${url}/members/${person}`, { method: 'PUT', body: { role: 'viewer' } }))) {
+      setChosen('')
+      onShared?.([person])
+    }
   }
   const remove = (user: number) => change(() => api(`${url}/members/${user}`, { method: 'DELETE' }))
 
@@ -68,12 +83,21 @@ export function ShareDialog({
   )
   const mentioned = candidates.filter((m) => suggested.includes(m.id))
   const loadError = shared.error ?? everyone.error ?? availability.error
-  const blocked = availability.data?.private_attachments !== false || !!availability.error
+  const privateAttachments = availability.data?.private_attachments === true
+  useEffect(() => {
+    if (privateAttachments) onAttachments?.()
+  }, [privateAttachments, onAttachments])
+  const blocked = availability.data?.private_attachments !== false || !!availability.error || shared.data === undefined
   const addMentioned = async () => {
+    const same = sameLogin()
     const done: number[] = []
     const ok = await change(async () => {
+      const roster = (await api<ConversationMembers>(`${url}/members`)).members ?? []
       for (const m of mentioned) {
-        await api(`${url}/members/${m.id}`, { method: 'PUT', body: { role: 'viewer' } })
+        if (!live.current || !same()) break
+        if (!roster.some((p) => p.user.id === m.id)) {
+          await api(`${url}/members/${m.id}`, { method: 'PUT', body: { role: 'viewer' } })
+        }
         done.push(m.id)
       }
     })

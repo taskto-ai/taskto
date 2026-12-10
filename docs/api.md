@@ -8359,7 +8359,7 @@ is shown as a former member; the token remains in the agent runtime history. The
 notice does not reveal names unavailable to the sender: the owner's notice names the people from the workspace's
 member list and offers to share the conversation with them (the share dialog, which asks the server's
 share availability and refuses a conversation with attached files); a participant's notice names only
-people the conversation already lists and says that only the owner can share. A mention never shares.
+people the conversation already lists, counts the others without names, and says that only the owner can share. A mention never shares; the share dialog's shortcut reads the conversation's members again when confirmed and adds only people who are not on that list, never changing a member's role, and offers nobody who is disabled.
 
 The chat box has one `@` menu for people, agents, documents and the person's other conversations
 (an `@` at the start of the text or after whitespace, up to the caret; never in a note). Each

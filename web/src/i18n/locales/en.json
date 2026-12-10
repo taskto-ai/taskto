@@ -5165,6 +5165,8 @@
     "notNotified": {
       "named_one": "{names} can’t see this conversation, so they weren’t notified.",
       "named_other": "{names} can’t see this conversation, so they weren’t notified.",
+      "namedAndOthers_one": "{names} and {count} other mentioned person can’t see this conversation, so they weren’t notified.",
+      "namedAndOthers_other": "{names} and {count} other mentioned people can’t see this conversation, so they weren’t notified.",
       "unnamed_one": "{count} mentioned person can’t see this conversation, so they weren’t notified.",
       "unnamed_other": "{count} mentioned people can’t see this conversation, so they weren’t notified.",
       "helpOwner": "Mentioning someone doesn’t share the conversation. Share it with them to let them read it.",

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { api, type Member, ws } from '../api'
 import type { ConversationShareAvailability } from '../api.gen'
 import { useFormat, useT } from '../i18n'
@@ -25,6 +25,8 @@ export function NotNotifiedNotice({
   const format = useFormat()
   const [shared, setShared] = useState<number[]>([])
   const [sharing, setSharing] = useState(false)
+  const [foundAttachments, setFoundAttachments] = useState(false)
+  const foundPrivate = useCallback(() => setFoundAttachments(true), [])
   const mine = owner !== undefined
   const everyone = useLoad(
     () => (mine ? api<{ members: Member[] }>(`${ws(workspace)}/members`).then((r) => r.members) : Promise.resolve([])),
@@ -39,10 +41,14 @@ export function NotNotifiedNotice({
   const known = new Map<number, string>()
   for (const m of everyone.data ?? []) known.set(m.id, m.name)
   for (const p of people) known.set(p.id, p.name)
-  const names = left.map((id) => known.get(id))
-  const named = names.every((name): name is string => name !== undefined)
-  const attached = availability.data?.private_attachments === true
-  const offered = mine && availability.data?.private_attachments === false
+  const names = left.flatMap((id) => known.get(id) ?? [])
+  const unnamed = left.length - names.length
+  const attached = availability.data?.private_attachments === true || foundAttachments
+  const offered = mine && availability.data?.private_attachments === false && !foundAttachments
+  const shareable = left.some((id) => {
+    const member = (everyone.data ?? []).find((m) => m.id === id)
+    return member !== undefined && !member.disabled && member.id !== owner
+  })
   const help = !mine
     ? 'conversations.notNotified.helpParticipant'
     : attached
@@ -55,16 +61,18 @@ export function NotNotifiedNotice({
         <Notice
           tone="warning"
           action={
-            offered && named ? (
+            offered && shareable ? (
               <Button size="sm" onClick={() => setSharing(true)}>
                 {t('conversations.notNotified.share')}
               </Button>
             ) : undefined
           }
         >
-          {named
-            ? t('conversations.notNotified.named', { count: left.length, names: format.list(names) })
-            : t('conversations.notNotified.unnamed', { count: left.length })}{' '}
+          {names.length === 0
+            ? t('conversations.notNotified.unnamed', { count: left.length })
+            : unnamed === 0
+              ? t('conversations.notNotified.named', { count: left.length, names: format.list(names) })
+              : t('conversations.notNotified.namedAndOthers', { count: unnamed, names: format.list(names) })}{' '}
           {t(help)}
         </Notice>
       )}
@@ -76,6 +84,7 @@ export function NotNotifiedNotice({
           open
           suggested={ids}
           onShared={(done) => setShared((all) => [...all, ...done])}
+          onAttachments={foundPrivate}
           onClose={() => setSharing(false)}
         />
       )}
