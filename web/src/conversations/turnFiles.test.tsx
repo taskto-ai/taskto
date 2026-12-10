@@ -140,7 +140,7 @@ test.each([
   ['space_read_only', 'You can only read this space, so nothing was saved.'],
   ['outside_space', 'This file is not inside My files or one of your spaces.'],
   ['agent_private', 'This file is private, so agents can’t change it.'],
-  ['save_failed', 'The change could not be saved. It is still in the working folder and may be tried again.'],
+  ['save_failed', 'The change could not be saved. The agent’s copy is kept and may be tried again later.'],
   ['quota_workspace', 'This workspace has used its storage.'],
   ['quota_user', 'Your personal space has used its storage.'],
   ['doc_changed', 'The file changed meanwhile.'],
@@ -175,7 +175,7 @@ test('a skipped file and a file left out say their reasons, each in its own word
   expect(screen.getByText('3 changes not saved, 1 file not sent to the agent')).toBeTruthy()
   const text = rows().map((r) => r.textContent)
   expect(text[0]).toContain('The file is too large.')
-  expect(text[1]).toContain('Links are not saved.')
+  expect(text[1]).toContain('Links cannot be saved.')
   expect(text[2]).toContain('It could not be saved.')
   expect(text[3]).toContain('The files are too big together.')
   expect(text[3]).toContain('Not sent')
@@ -187,11 +187,14 @@ test.each([
   ['disabled', 'Your files were not used: your account is disabled.'],
   ['computer', 'Your files are not available when the agent runs on one of your computers.'],
   ['failed', 'Your files could not be prepared for this turn.'],
-  ['collect_failed', 'Changes from an earlier turn could not be saved yet. They are tried again before the next turn.'],
+  [
+    'collect_failed',
+    'Changes from an earlier reply could not be saved yet. The agent will try again before your next reply.',
+  ],
   ['from_the_future', 'Your files were not used in this turn.'],
 ])('a turn with no files because of %s says why', (unavailable, text) => {
   line({ unavailable })
-  expect(screen.getByText('Your files in this turn')).toBeTruthy()
+  expect(screen.getByText('Your files in this reply')).toBeTruthy()
   expect(screen.getByText(text)).toBeTruthy()
   expect(screen.queryAllByRole('listitem').map((r) => r.textContent)).toEqual([text])
 })

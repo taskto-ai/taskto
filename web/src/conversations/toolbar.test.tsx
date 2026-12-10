@@ -204,7 +204,7 @@ test('only the owner of the conversation gets the model and permissions chips, a
   const cli = [many, codex]
   const current = { provider: 'cli-codex', model_id: 'default' }
   const opened = setup(cli, current)
-  expect(value(await permissionsChip())).toBe('Ask')
+  expect(value(await permissionsChip())).toBe('Asks before acting')
   opened.unmount()
 
   for (const [meta, why] of [
@@ -232,12 +232,12 @@ test('Allow all stays unchosen until it is confirmed, and Cancel puts focus back
     await screen.findByRole('menuitemradio', { name: 'Let Codex act without asking in this conversation' }),
   )
   const dialog = await screen.findByRole('alertdialog')
-  expect(value(chip)).toBe('Ask')
+  expect(value(chip)).toBe('Asks before acting')
   fireEvent.keyDown(dialog, { key: 'Escape' })
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
   expect(document.activeElement).toBe(chip)
-  expect(value(chip)).toBe('Ask')
+  expect(value(chip)).toBe('Asks before acting')
 })
 
 test('a confirmation left open on one conversation does nothing once another is shown', async () => {
@@ -257,7 +257,7 @@ test('a confirmation left open on one conversation does nothing once another is 
   await screen.findByRole('alertdialog')
   rerender(<ConversationView {...props} id={8} />)
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(value(await permissionsChip())).toBe('Ask')
+  expect(value(await permissionsChip())).toBe('Asks before acting')
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
 })
 
@@ -277,18 +277,18 @@ test('a failed change tells the owner and leaves the chip on what the server hol
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Allow everything' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1))
   expect((await screen.findByRole('alert')).textContent).not.toBe('')
-  expect(value(chip)).toBe('Ask')
+  expect(value(chip)).toBe('Asks before acting')
   expect((chip as HTMLButtonElement).disabled).toBe(false)
 })
 
 test('the permissions chip shows the warning line only while everything is allowed', async () => {
   const asking = setup([codex], { provider: 'cli-codex', model_id: 'default' })
-  expect(value(await permissionsChip())).toBe('Ask')
+  expect(value(await permissionsChip())).toBe('Asks before acting')
   expect(screen.queryByText(/It runs commands, edits files and fetches pages without asking/)).toBeNull()
   asking.unmount()
 
   setup([codex], { provider: 'cli-codex', model_id: 'default' }, {}, { cli_permissions: 'allow_all' })
-  expect(value(await permissionsChip())).toBe('Allow all')
+  expect(value(await permissionsChip())).toBe('Acts without asking')
   expect(screen.getByText(/It runs commands, edits files and fetches pages without asking/)).toBeTruthy()
 })
 

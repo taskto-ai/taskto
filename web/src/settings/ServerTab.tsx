@@ -7,6 +7,7 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { takeSettingFocus } from './focusRequest'
 import { PasswordSwitch } from './PasswordSwitch'
 import { Alert, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
@@ -27,6 +28,16 @@ import {
 import './Server.css'
 
 const PASSWORD_SWITCH = 'disable_password_login'
+const EMAIL_ORDER = [
+  'public_url',
+  'push_contact',
+  'smtp_host',
+  'smtp_port',
+  'smtp_security',
+  'smtp_username',
+  'smtp_password',
+  'smtp_from',
+]
 
 function loadSettings(workspace: number): Promise<ServerSettings | 'forbidden'> {
   const mine = sameLogin()
@@ -81,6 +92,7 @@ export function ServerTab({
     setWatching(chosenNotReady(item))
   }
   const only = groups.length === 1 ? groups[0] : undefined
+  const publicURL = list?.find((s) => s.name === 'public_url')
   const hasHost = list?.some((s) => s.name === 'smtp_host' && s.value !== '') ?? false
   return (
     <SettingsTab
@@ -92,7 +104,17 @@ export function ServerTab({
       {settings.data === 'forbidden' && <Notice tone="neutral">{t('settings.server.forbidden')}</Notice>}
       {list &&
         groups.map((group) => {
-          const rows = list.filter((s) => groupOf(s.group) === group)
+          const rows = list.filter(
+            (s) =>
+              groupOf(s.group) === group &&
+              !(group === 'email' && s.name === 'smtp_password_file' && list.some((x) => x.name === 'smtp_password')),
+          )
+          if (group === 'email')
+            rows.sort(
+              (a, b) =>
+                (EMAIL_ORDER.indexOf(a.name) < 0 ? EMAIL_ORDER.length : EMAIL_ORDER.indexOf(a.name)) -
+                (EMAIL_ORDER.indexOf(b.name) < 0 ? EMAIL_ORDER.length : EMAIL_ORDER.indexOf(b.name)),
+            )
           if (rows.length === 0 && !only) return null
           return (
             <Section key={group} title={only ? undefined : t(`settings.server.groups.${group}`)}>
@@ -123,6 +145,9 @@ export function ServerTab({
                     />
                   ))}
                 </ul>
+                {group === 'email' && (
+                  <ServerMailTest key={fresh?.count ?? 0} workspace={workspace} configured={hasHost} />
+                )}
               </Panel>
               {group === 'signin' && (
                 <SignInProviders
@@ -131,10 +156,8 @@ export function ServerTab({
                   saves={fresh?.count ?? 0}
                   locked={saving}
                   onBusy={setSaving}
+                  publicURLPending={Boolean(publicURL?.value && publicURL.pending_restart)}
                 />
-              )}
-              {group === 'email' && (
-                <ServerMailTest key={fresh?.count ?? 0} workspace={workspace} configured={hasHost} />
               )}
             </Section>
           )
@@ -205,15 +228,25 @@ function SettingRow({
     if (wasOpen.current && !open) edit.current?.focus()
     wasOpen.current = open
   }, [open])
+  const row = useRef<HTMLLIElement>(null)
+  useLayoutEffect(() => {
+    if (!takeSettingFocus(workspace, s.name)) return
+    row.current?.scrollIntoView?.()
+    row.current?.focus()
+  }, [workspace, s.name])
   const label = isSettingName(s.name) ? t(`settings.server.names.${s.name}`) : s.name
   const notes = [
     sourceText(t, s),
+    s.name === 'smtp_password' &&
+      t(s.source === 'host' ? 'settings.server.mailPassword.host' : 'settings.server.mailPassword.screen'),
     !s.editable && t('settings.server.readOnly'),
     s.name === PASSWORD_SWITCH && s.source === 'host' && !s.editable && t('settings.server.passwordSwitch.hostOwned'),
     s.restart_required && t('settings.server.restart'),
   ].filter((x): x is string => typeof x === 'string')
   return (
     <li
+      ref={row}
+      tabIndex={-1}
       id={s.name === 'sso_providers' ? providersFileAnchor(scope) : undefined}
       className="server-setting"
       data-open={open || undefined}
@@ -340,7 +373,8 @@ function Value({ setting: s }: { setting: ServerSetting }) {
   if (kind === 'choice' && CHOICES[s.name]?.includes(s.value))
     return <>{t(`settings.server.choice.${s.value}` as Key)}</>
   if (kind === 'switch' && (s.value === 'true' || s.value === 'false')) {
-    return <>{t(s.value === 'true' ? 'settings.server.value.on' : 'settings.server.value.off')}</>
+    const on = s.name === PASSWORD_SWITCH ? s.value === 'false' : s.value === 'true'
+    return <>{t(on ? 'settings.server.value.on' : 'settings.server.value.off')}</>
   }
   return <code className="server-setting-text">{s.value}</code>
 }

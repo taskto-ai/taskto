@@ -328,7 +328,7 @@ export function ConversationView({
           {cliName && !(voiceOpen && !readOnly && !archived && !unreadable) && (
             <CliQuestions url={base} cli={cliName} questions={questions} />
           )}
-          {help && !archived && (
+          {help && !archived && !readOnly && (
             <HelpCard
               help={help}
               conversation={base}
@@ -384,6 +384,7 @@ export function ConversationView({
           turns={turns}
           base={base}
           canRetry={!readOnly && meta.data?.role === 'owner' && !archived && !unreadable && !continuing}
+          showToolInput={meta.data?.role === 'owner'}
           onSent={changed}
           footer={
             !readOnly && reply?.failed && !running && !archived && !unreadable && model && lastEntry !== undefined ? (

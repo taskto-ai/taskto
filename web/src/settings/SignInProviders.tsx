@@ -10,6 +10,7 @@ import {
 import { type Key, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
+import { Link, routePath } from '../router'
 import { sameLogin } from '../session'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -19,6 +20,7 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Switch } from '../ui/Switch'
 import { useReauth } from './ComputersTab'
+import { requestSettingFocus } from './focusRequest'
 import { Alert, CopyField, Loading } from './parts'
 import { refusalText } from './ServerEdit'
 import { CHANGED_CODE } from './serverSettings'
@@ -54,9 +56,11 @@ export function SignInProviders({
   saves,
   locked,
   onBusy,
+  publicURLPending,
 }: {
   scope: string
   workspace: number
+  publicURLPending: boolean
   saves: number
   locked: boolean
   onBusy: (busy: boolean) => void
@@ -138,7 +142,17 @@ export function SignInProviders({
           </Notice>
         )}
         {list && pinned === '' && !list.public_url_set && (
-          <Notice tone="warning">{t('settings.server.providers.needsUrl')}</Notice>
+          <Notice tone="warning">
+            <Link
+              href={routePath({ workspace, section: 'server', item: 'email' })}
+              onClick={() => requestSettingFocus(workspace, 'public_url')}
+            >
+              {t('settings.server.providers.needsUrl')}
+            </Link>
+          </Notice>
+        )}
+        {list && pinned === '' && publicURLPending && (
+          <Notice tone="warning">{t('settings.server.providers.urlPending')}</Notice>
         )}
         {list?.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
         {list && list.providers.length === 0 && pinned === '' && (
