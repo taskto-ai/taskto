@@ -851,6 +851,28 @@ export const SCREENS = [
     },
   },
   {
+    name: 'admin-spaces-members',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('admin', 'spaces'))
+      await s.page.getByRole('button', { name: 'Manage Product team' }).click()
+    },
+    ready: (s) => [
+      s.page.getByRole('dialog', { name: 'Product team' }),
+      text(s, 'Editors can read and change content'),
+    ],
+  },
+  {
+    name: 'admin-spaces-archive',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('admin', 'spaces'))
+      await s.page.getByRole('button', { name: 'Manage Product team' }).click()
+      await s.page.getByRole('button', { name: 'Archive', exact: true }).click()
+    },
+    ready: (s) => [s.page.getByRole('alertdialog', { name: 'Archive Product team?' })],
+  },
+  {
     name: 'workspace-switcher',
     phase: 'seeded',
     show: async (s) => {

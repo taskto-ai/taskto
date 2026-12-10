@@ -35,6 +35,9 @@ async function radiosAreTouchTargets(page, what) {
   for (const h of heights) assert.ok(h >= TARGET - 0.5, `${what}: a radio is ${h}px high`)
 }
 
+const newZoneHelp = /This routine will use .*Later changes there will not change (this routine|it)\./
+const savedZoneHelp =
+  /This routine uses .* Editing it or changing your notification settings will not change its time zone\./
 const promptHelp = 'The agent runs this on its own, with your access to documents, boards and apps at that moment.'
 
 const closeTabCancelled = (page) =>
@@ -126,6 +129,7 @@ for (const [label, viewport, contextOptions] of [
       await page.getByRole('heading', { name: 'New routine', level: 2 }).waitFor()
       await paneFits(page, 'the new routine form')
       await noSideScroll(page, 'the new routine form')
+      await page.locator('.ui-routine-form').getByText(newZoneHelp).waitFor()
       await page.locator('.ui-routine-form').getByText(promptHelp).waitFor()
       if (phone) await radiosAreTouchTargets(page, 'the new routine form')
 
@@ -136,7 +140,7 @@ for (const [label, viewport, contextOptions] of [
       await page.getByLabel('What should the agent do?').fill('Summarize what changed on my boards since yesterday.')
       await page.getByRole('button', { name: 'Saturdays' }).click()
       assert.equal(await page.getByRole('button', { name: 'Saturdays' }).getAttribute('aria-pressed'), 'true')
-      await page.getByRole('radio', { name: 'Always' }).check({ force: true })
+      await page.getByRole('radio', { name: 'After every run' }).check({ force: true })
 
       const model = page.getByLabel('Model')
       const offered = await model.locator('option').allTextContents()
@@ -164,7 +168,10 @@ for (const [label, viewport, contextOptions] of [
 
       await create.click()
       await page.getByRole('heading', { name: /Morning summary/, level: 2 }).waitFor()
-      assert.equal(await page.getByText(/Next run/).count(), 0)
+      await page
+        .locator('.ui-routine-help')
+        .getByText(/^Next run: /)
+        .waitFor()
 
       const made = await api(context, 'GET', '/api/workspaces/1/routines')
       assert.equal(made.routines.length, 1)
@@ -178,6 +185,7 @@ for (const [label, viewport, contextOptions] of [
         .getByText(/at 8:00 AM/)
         .waitFor()
 
+      await page.locator('.ui-routine-form').getByText(savedZoneHelp).waitFor()
       await page.locator('.ui-routine-form').getByText(promptHelp).waitFor()
       assert.equal(await closeTabCancelled(page), false, 'a form with nothing changed holds the tab')
       await page.getByLabel('Name').fill('Weekly digest')
@@ -280,6 +288,12 @@ for (const [label, viewport, contextOptions] of [
       await page.locator('.ui-routine-form').waitFor()
       await paneFits(page, 'the edit form')
       await noSideScroll(page, 'the edit form')
+      await page
+        .locator('.ui-routine-form')
+        .getByText(
+          /Esta rotina usa .* Editá-la ou alterar suas configurações de notificações não mudará seu fuso horário\./,
+        )
+        .waitFor()
       await page
         .locator('.ui-routine-form')
         .getByText(

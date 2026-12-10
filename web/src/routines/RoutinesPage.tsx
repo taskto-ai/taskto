@@ -14,7 +14,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { emptyFields } from './fields'
 import { BackLink, Retry, RoutineDetail } from './RoutineDetail'
-import { RoutineForm } from './RoutineForm'
+import { RoutineForm, type ZoneSource } from './RoutineForm'
 import './Routines.css'
 
 export const ROUTINES_ITEM = 'routines'
@@ -154,6 +154,15 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
   )
 }
 
+export function newRoutineZone(
+  profile: string | null | undefined,
+  browser: string,
+): { zone: string; source: ZoneSource } {
+  if (profile) return { zone: profile, source: 'profile' }
+  if (browser) return { zone: browser, source: 'browser' }
+  return { zone: 'UTC', source: 'utc' }
+}
+
 function NewRoutine({
   workspace,
   backHref,
@@ -166,6 +175,7 @@ function NewRoutine({
   const t = useT()
   const go = useNavigate()
   const me = useLoad(() => api<Me>('/api/me'), [])
+  const zone = newRoutineZone(me.data?.user.time_zone, browserTimeZone())
   return (
     <section className="ui-routine-detail">
       <BackLink href={backHref} />
@@ -177,7 +187,8 @@ function NewRoutine({
       {me.data && (
         <RoutineForm
           workspace={workspace}
-          initial={emptyFields(me.data.user.time_zone || browserTimeZone() || 'UTC')}
+          initial={emptyFields(zone.zone)}
+          zoneSource={zone.source}
           submitLabel={t('routines.form.create')}
           onSaved={(r) => onSaved(r.id)}
           onCancel={() => go(backHref)}
