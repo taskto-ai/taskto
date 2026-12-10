@@ -10,6 +10,7 @@ import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { AvailabilityHelp } from './CliAccountsTab'
 import { Alert, FormActions, useAction } from './parts'
 
 const STATE_TONE = { connected: 'success', reconnect: 'warning', disconnected: 'neutral' } as const
@@ -38,7 +39,15 @@ function useOpenCodeActions(account: string, name: string, onDone: () => void) {
   return { action, confirmDialog, check, disconnect }
 }
 
-export function OpenCodeCard({ account: a, onChanged }: { account: CliAccount; onChanged: () => void }) {
+export function OpenCodeCard({
+  account: a,
+  operator,
+  onChanged,
+}: {
+  account: CliAccount
+  operator: boolean
+  onChanged: () => void
+}) {
   const t = useT()
   const title = cliAccountTitle(a)
   const { action, confirmDialog, check, disconnect } = useOpenCodeActions(a.id, title, onChanged)
@@ -76,7 +85,11 @@ export function OpenCodeCard({ account: a, onChanged }: { account: CliAccount; o
           </div>
         )}
       </header>
-      {!a.available && <Notice tone="neutral">{t('settings.cliAccounts.notInstalled')}</Notice>}
+      {!a.available && (
+        <Notice tone="neutral">
+          <AvailabilityHelp operator={operator} name={a.name} />
+        </Notice>
+      )}
       <Alert error={action.error} />
       {a.available && (
         <OpenCodeKeyForm

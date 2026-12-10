@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ApiFailure,
   awaitReady,
+  backupReport,
   captureOne,
   captures,
   createCleanup,
@@ -38,6 +39,8 @@ import {
   SIZES,
   THEMES,
   trapSignals,
+  updatesStatus,
+  usesConversationFixture,
   withoutPlaywrightDebug,
 } from './screens.mjs'
 
@@ -322,6 +325,60 @@ describe('ready checks', () => {
     const result = await captureOne(c, { page: page(saved) }, { outDir: temp(), written: new Set() })
     expect(result).toEqual({ ok: false, error: 'no such button' })
     expect(saved).toEqual([])
+  })
+})
+
+describe('synthetic fixtures', () => {
+  const now = new Date('2026-12-09T12:00:00Z')
+  const versionTag = /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/
+  const states = ['up-to-date', 'available', 'failed', 'backup-stalled']
+
+  it('gives the conversation list the same transcript fixture as the open conversation', () => {
+    expect(usesConversationFixture('conversations')).toBe(true)
+    expect(usesConversationFixture('conversation')).toBe(true)
+    expect(usesConversationFixture('empty-conversations')).toBe(false)
+  })
+
+  it('waits for a conversation row in the list and a tool row in the open conversation, never the empty list', () => {
+    const asked = (name) => {
+      const wanted = []
+      const locator = (what) => ({ what, first: () => locator(what) })
+      const page = {
+        getByRole: (role, options) => locator({ role, name: String(options?.name) }),
+        getByText: (value) => locator({ text: String(value) }),
+      }
+      const checks = SCREENS.find((screen) => screen.name === name).ready({ page, ids: {}, agent: false })
+      for (const check of [checks].flat()) wanted.push(check.what)
+      return wanted
+    }
+    const list = asked('conversations')
+    expect(list.some((w) => w.role === 'link' && /Plan the launch week/.test(w.name))).toBe(true)
+    expect(list.some((w) => w.text === 'No conversations yet')).toBe(false)
+    expect(asked('conversation').some((w) => w.text === 'List Library files')).toBe(true)
+  })
+
+  it('answers the update status the way the server can: version tags, a fresh check', () => {
+    for (const state of states) {
+      const status = updatesStatus(state, now)
+      expect(status.version).toBe(1)
+      expect(status.recorded_version).toMatch(versionTag)
+      expect(Date.parse(status.checked)).toBe(now.getTime())
+      if (status.available) expect(status.available.version).toMatch(versionTag)
+    }
+    expect(updatesStatus('available', now).available.version).not.toBe(updatesStatus('available', now).recorded_version)
+    expect(updatesStatus('failed', now).last_run).toMatchObject({ result: 'failed', code: 'backup' })
+    expect(updatesStatus('up-to-date', now).available).toBeNull()
+  })
+
+  it('answers a late backup with a deadline in the past, and the others without one', () => {
+    const late = backupReport('backup-stalled', now)
+    expect(late.health).toBe('late')
+    expect(Date.parse(late.due_by)).toBeLessThan(now.getTime())
+    expect(Date.parse(late.last_success)).toBeLessThan(Date.parse(late.due_by))
+    for (const state of states.filter((state) => state !== 'backup-stalled')) {
+      expect(backupReport(state, now)).toMatchObject({ health: 'ok' })
+      expect(backupReport(state, now).due_by).toBeUndefined()
+    }
   })
 })
 

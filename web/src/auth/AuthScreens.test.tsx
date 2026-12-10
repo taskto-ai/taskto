@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
 import { NoWorkspace } from '../shell/NoWorkspace'
@@ -242,7 +242,7 @@ test('a login that asks for a code is not logged in until the code is given', as
   expect(onDone).not.toHaveBeenCalled()
   expect(screen.queryByLabelText('Password')).toBeNull()
 
-  const code = screen.getByLabelText('Code from your app, or a recovery code')
+  const code = screen.getByLabelText('Six digits from your authenticator app, or a recovery code')
   fireEvent.change(code, { target: { value: '000000' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   expect(await fieldError(codeLabel)).toContain('code is wrong')
@@ -267,12 +267,14 @@ test('a login whose challenge ran out goes back to the password', async () => {
   render(<LoginScreen onDone={() => {}} />)
   await screen.findByLabelText('Password')
   fillLogin()
-  fireEvent.change(await screen.findByLabelText('Code from your app, or a recovery code'), {
+  fireEvent.change(await screen.findByLabelText('Six digits from your authenticator app, or a recovery code'), {
     target: { value: '123456' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   expect((await screen.findByRole('alert')).textContent).toContain('Sign in again with your password')
-  expect((screen.getByLabelText('Code from your app, or a recovery code') as HTMLInputElement).disabled).toBe(true)
+  expect(
+    (screen.getByLabelText('Six digits from your authenticator app, or a recovery code') as HTMLInputElement).disabled,
+  ).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'Sign in again' }))
   await screen.findByLabelText('Password')
 })
@@ -290,7 +292,7 @@ test('a login without two-factor logs in as before', async () => {
 })
 
 const challenged = { two_factor_required: true, challenge: 'fake-challenge', expires_at: 'x' }
-const codeLabel = 'Code from your app, or a recovery code'
+const codeLabel = 'Six digits from your authenticator app, or a recovery code'
 
 test('a reset link for an account with two-factor sign-in asks for a code and is not logged in before it', async () => {
   const onDone = vi.fn()
@@ -439,7 +441,7 @@ test('forgotten password: the address is asked for, and the answer never says wh
   expect(email.value).toBe('ana@example.com')
   fireEvent.click(screen.getByRole('button', { name: 'Email me a link' }))
   await screen.findByText('Check your email')
-  expect(screen.getByText(/If an account has/).textContent).toContain('ana@example.com')
+  expect(screen.getByText(/an account with a password uses/).textContent).toContain('ana@example.com')
   expect(calls.find((c) => c.method === 'POST')).toMatchObject({
     path: '/api/password-reset/request',
     body: { email: 'ana@example.com' },
@@ -686,6 +688,10 @@ test('setup: where the token is found is the fieldâ€™s help, with the log lineâ€
   const hint = document.getElementById((token.getAttribute('aria-describedby') ?? '').split(' ')[0])
   expect(hint?.textContent).toContain('setup_token=')
   expect(hint?.querySelector('code')?.textContent).toBe('setup_token=')
+  const guide = within(hint as HTMLElement).getByRole('link', { name: 'installation guide' })
+  expect(guide.getAttribute('href')).toBe(
+    'https://github.com/taskto-ai/taskto/blob/main/docs/install.md#2-set-up-the-owner',
+  )
   expect((screen.getByLabelText('Password') as HTMLInputElement).autocomplete).toBe('new-password')
   screen.getByText('At least 12 characters.')
 
@@ -693,14 +699,14 @@ test('setup: where the token is found is the fieldâ€™s help, with the log lineâ€
   fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Owner' } })
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'owner@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Create the owner' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create account and workspace' }))
   expect(await fieldError('Setup token')).toContain('setup token')
   expect(onDone).not.toHaveBeenCalled()
 
   fireEvent.change(token, { target: { value: ' right-token ' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Create the owner' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create account and workspace' }))
   await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(owner))
-  expect(calls.at(-1)?.body).toMatchObject({ setup_token: 'right-token', workspace_name: 'Home' })
+  expect(calls.at(-1)?.body).toMatchObject({ setup_token: 'right-token', workspace_name: 'My workspace' })
 })
 
 test('a reset whose two passwords differ says so under the second, and sends nothing', async () => {
@@ -894,7 +900,7 @@ test('an error about a field goes once that field is edited, and stays while ano
   fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Owner' } })
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'owner@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Create the owner' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create account and workspace' }))
   await fieldError('Setup token')
   fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Owner Two' } })
   expect(token.getAttribute('aria-invalid')).toBe('true')

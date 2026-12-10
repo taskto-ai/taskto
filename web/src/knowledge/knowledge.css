@@ -25,6 +25,7 @@
 
   .kb-side-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1);
     padding-inline: var(--space-1) 0;
@@ -32,7 +33,7 @@
   }
 
   .kb-side-head > .ui-heading {
-    flex: 1;
+    flex: 1 0 100%;
     min-inline-size: 0;
     white-space: nowrap;
     overflow: hidden;

@@ -179,7 +179,7 @@ test('a rename whose answer lands after the person left the Profile tab still up
   fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
   await waitFor(() => expect(patches(calls)).toHaveLength(1))
 
-  fireEvent.click(screen.getByRole('link', { name: 'Password' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Password and two-factor sign-in' }))
   await screen.findByLabelText('Current password')
   await act(async () => release())
   await act(async () => {})
@@ -382,7 +382,7 @@ test('an earlier answer that lands after a later save never brings the older nam
   fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
   await waitFor(() => expect(calls).toBe(1))
 
-  fireEvent.click(screen.getByRole('link', { name: 'Password' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Password and two-factor sign-in' }))
   await screen.findByLabelText('Current password')
   fireEvent.click(screen.getByRole('link', { name: 'Profile' }))
   fireEvent.change(await screen.findByLabelText(/Display name/), { target: { value: 'Maria Santos' } })
@@ -494,7 +494,7 @@ test('an older answer held back until after a read showed the newer name does no
   fireEvent.change(await screen.findByLabelText(/Display name/), { target: { value: 'Maria Silva' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
   await waitFor(() => expect(calls).toBe(1))
-  fireEvent.click(screen.getByRole('link', { name: 'Password' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Password and two-factor sign-in' }))
   await screen.findByLabelText('Current password')
   fireEvent.click(screen.getByRole('link', { name: 'Profile' }))
   fireEvent.change(await screen.findByLabelText(/Display name/), { target: { value: 'Maria Santos' } })

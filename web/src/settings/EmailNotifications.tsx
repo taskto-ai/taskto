@@ -16,6 +16,7 @@ import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
+import { toast } from '../ui/Toast'
 import { Alert, FormActions, Loading, Section, useAction } from './parts'
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
@@ -26,11 +27,13 @@ export function EmailNotifications({ workspace }: { workspace: number }) {
   const loaded = useLoad(() => api<EmailChoices>(emailPath(workspace)), [workspace])
   const [saved, setSaved] = useState<EmailChoices | null>(null)
   const action = useAction()
+  const [errorKind, setErrorKind] = useState<EmailKind | null>(null)
   const choices = saved ?? loaded.data
 
   const label = (kind: EmailKind) => t(`notifications.settings.email.${kind}`)
 
   const save = async (next: { kinds?: Partial<Record<EmailKind, EmailMode>>; digest_hour?: number }) => {
+    setErrorKind(null)
     await action.run(async () => {
       setSaved(await api<EmailChoices>(emailPath(workspace), { method: 'PUT', body: next }))
     })
@@ -38,11 +41,19 @@ export function EmailNotifications({ workspace }: { workspace: number }) {
 
   const setKind = (kind: EmailKind, mode: EmailMode) => {
     if (!choices) return
-    void save({ kinds: { [kind]: mode } })
+    setErrorKind(kind)
+    void action
+      .run(async () => {
+        setSaved(await api<EmailChoices>(emailPath(workspace), { method: 'PUT', body: { kinds: { [kind]: mode } } }))
+      })
+      .then((ok) => {
+        if (ok) toast({ message: t('notifications.settings.emailSaved'), tone: 'success' })
+      })
   }
 
   const [linkSent, setLinkSent] = useState(false)
   const sendLink = async () => {
+    setErrorKind(null)
     setLinkSent(false)
     const ok = await action.run(async () => {
       await api(emailVerificationPath(workspace), { method: 'POST', body: {} })
@@ -68,7 +79,7 @@ export function EmailNotifications({ workspace }: { workspace: number }) {
         <Panel padded className="settings-panel-body">
           <div className="settings-choices">
             {EMAIL_KINDS.map((kind) => (
-              <Field key={kind} label={label(kind)}>
+              <Field key={kind} label={label(kind)} error={errorKind === kind ? action.error : null}>
                 <Select
                   value={choices.kinds[kind]}
                   disabled={action.busy}
@@ -134,7 +145,7 @@ export function EmailNotifications({ workspace }: { workspace: number }) {
               </p>
             </div>
           )}
-          <Alert error={action.error} />
+          <Alert error={errorKind ? null : action.error} />
           <p className="settings-muted">{t('notifications.settings.emailCaveat')}</p>
         </Panel>
       )}
