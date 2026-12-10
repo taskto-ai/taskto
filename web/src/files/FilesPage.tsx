@@ -359,7 +359,7 @@ function SendFile({
   const [request, setRequest] = useState(() => crypto.randomUUID())
   const [created, setCreated] = useState<number | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const [sent, setSent] = useState(false)
+  const [sent, setSent] = useState<number | null>(null)
   const mounted = useMounted()
   useEffect(() => {
     const controller = new AbortController()
@@ -388,7 +388,7 @@ function SendFile({
         method: 'POST',
         body: { conversation_id: id, request_id: request },
       })
-      if (step.ok()) setSent(true)
+      if (step.ok()) setSent(id)
     } catch (e) {
       if (step.ok()) setError(e)
     } finally {
@@ -408,7 +408,7 @@ function SendFile({
             setRequest(crypto.randomUUID())
             setCreated(null)
             setError(null)
-            setSent(false)
+            setSent(null)
           }}
         >
           <option value="new">{t('files.newConversation')}</option>
@@ -419,10 +419,16 @@ function SendFile({
           ))}
         </Select>
       </label>
+      <p>{t('files.sendHelp')}</p>
       <p>{t('files.sharedNotice')}</p>
       {error !== null && <Notice tone="danger">{errorText(error)}</Notice>}
       {sent ? (
-        <Notice tone="success">{t('files.sent')}</Notice>
+        <Notice tone="success">
+          {t('files.sent')}{' '}
+          <Link href={routePath({ workspace, section: 'conversations', item: String(sent) })}>
+            {t('files.openConversation')}
+          </Link>
+        </Notice>
       ) : (
         <Button onClick={send} loading={busy}>
           {t('files.send')}

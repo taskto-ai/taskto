@@ -40,6 +40,7 @@ export function ServerMailTest({ workspace, configured }: { workspace: number; c
         </Button>
         {!configured && <span className="settings-muted">{t('settings.server.mailTest.needsHost')}</span>}
       </div>
+      <p className="settings-muted">{t('settings.server.mailTest.destination')}</p>
       {outcome && 'to' in outcome && (
         <Notice tone="success">{t('settings.general.mail.sent', { email: outcome.to })}</Notice>
       )}

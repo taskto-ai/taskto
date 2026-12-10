@@ -37,6 +37,7 @@ export type Place = {
   navigate: (path: string, opts?: { replace?: boolean }) => void
   setTitle: (title: string | null) => void
   pane?: string
+  desk?: number
 }
 
 export const PlaceContext = createContext<Place | null>(null)

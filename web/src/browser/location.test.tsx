@@ -12,7 +12,7 @@ import { beginSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { BrowserPanel } from './BrowserPanel'
 import { ComputersContext } from './computers'
-import { doneMessage, HelpCard } from './HelpCard'
+import { HelpCard } from './HelpCard'
 import type { RFBConstructor } from './novnc'
 
 beforeEach(() => {
@@ -543,9 +543,11 @@ test('the help card for a computer says to look at it and never offers the live 
   expect(container.querySelector('i, b, strong')).toBeNull()
   expect(screen.getByText(help.message).textContent).toBe(help.message)
   fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'What did you do?' }), { target: { value: 'Signed in.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send reply' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
-    content: doneMessage(),
+    content: 'Signed in.',
     request_id: expect.any(String),
   })
 })
@@ -828,4 +830,61 @@ test('every string of the browser location has a Portuguese translation', () => 
   ]
   const haveAll = new Set(keys(ptBR))
   expect(used.filter((k) => !haveAll.has(k))).toEqual([])
+})
+
+test('Stop is bound to the computer the person saw, and a moved browser is refused and reloaded', async () => {
+  const calls = fakeFetch({
+    ...nodesRoute(),
+    'POST /api/me/browser/stop': {
+      status: 409,
+      body: { error: 'moved', code: 'browser_location_changed' },
+    },
+  })
+  const { loaded } = mount(status(ON(2, 'Studio Mac')))
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Stop' }))
+  await waitFor(() => expect(calls.some((c) => c.path === '/api/me/browser/stop')).toBe(true))
+  expect(calls.find((c) => c.path === '/api/me/browser/stop')?.body).toEqual({
+    browser: 'personal',
+    where: { kind: 'computer', node_id: 2 },
+  })
+  expect(await screen.findByText(/The choice of where your agent browser runs changed/)).toBeTruthy()
+  expect(loaded.reload).toHaveBeenCalled()
+})
+
+test('Stop for the server says so, and Start carries the place too', async () => {
+  const calls = fakeFetch({
+    ...nodesRoute(),
+    'POST /api/me/browser/stop': { body: {} },
+    'POST /api/me/browser/start': { body: status(SERVER) },
+  })
+  mount(status(SERVER))
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Stop' }))
+  await waitFor(() => expect(calls.some((c) => c.path === '/api/me/browser/stop')).toBe(true))
+  expect(calls.find((c) => c.path === '/api/me/browser/stop')?.body).toEqual({
+    browser: 'personal',
+    where: { kind: 'server' },
+  })
+  cleanup()
+  const starts = fakeFetch({ ...nodesRoute(), 'POST /api/me/browser/start': { body: status(ON(2, 'Studio Mac')) } })
+  mount(status(ON(2, 'Studio Mac'), STOPPED))
+  fireEvent.click(await screen.findByRole('button', { name: 'Start the browser' }))
+  await waitFor(() => expect(starts.some((c) => c.path === '/api/me/browser/start')).toBe(true))
+  expect(starts.find((c) => c.path === '/api/me/browser/start')?.body).toEqual({
+    browser: 'personal',
+    where: { kind: 'computer', node_id: 2 },
+  })
+})
+
+test('cancelling the reply returns focus to Done', async () => {
+  const props = { help, conversation: '/c', canTakeOver: true, onTakeOver: vi.fn(), onAnswered: vi.fn() }
+  render(<HelpCard {...props} where={{ kind: 'server' }} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+  const cancel = screen.getByRole('button', { name: 'Cancel' })
+  cancel.focus()
+  expect(document.activeElement).toBe(cancel)
+  fireEvent.click(cancel)
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' })))
+  expect(screen.queryByRole('textbox', { name: 'What did you do?' })).toBeNull()
 })
