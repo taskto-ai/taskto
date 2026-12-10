@@ -324,7 +324,7 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
 	if c, ok := s.conversationInPath(w, r); ok {
-		writeJSON(w, http.StatusOK, c)
+		writeJSON(w, http.StatusOK, s.detail(r.Context(), c))
 	}
 }
 

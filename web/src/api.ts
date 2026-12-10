@@ -276,7 +276,9 @@ export type Conversation = {
   owner: { id: number; name: string }
 }
 
-export type ConversationListItem = Conversation & {
+export type ConversationDetail = Conversation & { excerpt?: string }
+
+export type ConversationListItem = ConversationDetail & {
   running: boolean
   pending_questions: number
   model: ModelRef | null

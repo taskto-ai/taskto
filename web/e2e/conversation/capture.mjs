@@ -78,7 +78,7 @@ async function checkLocators(page) {
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   try {
-    await checkLocators(page)
+    if (!scenarios.every((scenario) => listOnly.has(scenario))) await checkLocators(page)
   } catch (e) {
     fail('locators', e)
   }

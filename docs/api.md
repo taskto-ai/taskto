@@ -8134,9 +8134,20 @@ falls back on its own: a row's `model` is `null` when its read failed, and `runn
 runtime said the turn runs leaves `running: true` and `pending_questions: 0`). A row whose
 `running` or `pending_questions` could not be read, because the runtime failed or ran out of time,
 has `state_unknown: true`, so a client can ask again; rows past the first 100, the archived list
-and a server with the agent runtime off are not read at all and have `state_unknown: false` with
-`running: false`, `pending_questions: 0` and `model: null`. A row whose owner, agent conversation
-or the caller's role changed while its state was read is given with none of it, and one the caller
+and a server with the agent runtime off are not read for live state and have `state_unknown: false`
+with `running: false`, `pending_questions: 0` and `model: null`.
+
+A row the caller owns whose `title` is empty also has `excerpt`: the first 80 characters of the
+conversation's first message, with its white space collapsed, read from the agent runtime in
+batches of up to 100 rows, for every row of the list (the archived list too), under a budget of
+2 seconds of its own that runs beside the live-state reads and takes nothing from their 3 seconds.
+`excerpt` is private to the owner: it is left out of a row the caller doesn't own (a conversation
+shared with them), of a row with a title (and when a rename lands while the list is read), of a
+conversation whose first message could not be read in time, and when the agent runtime is off,
+and it is never searched or stored.
+
+A row whose owner, agent conversation
+or the caller's role changed while its state was read is given with none of these fields, and one the caller
 can no longer reach is left out; if the list can't be read again for that check, the answer is a
 `500` and no rows.
 
@@ -8154,7 +8165,10 @@ conversation; `400` for a bad title or model.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}`
 
-The conversation.
+The conversation. For its owner, when its `title` is empty, it also has the `excerpt` described
+under [the list](#get-apiworkspacesworkspaceconversations), read in the same way under a budget of
+2 seconds and left out when the read fails or is slow, and for everyone else, and for a conversation
+with a title, it has none.
 
 ### `PATCH /api/workspaces/{workspace}/conversations/{conversation}`
 
