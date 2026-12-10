@@ -113,6 +113,7 @@
   @media (pointer: coarse) {
     .server-setting-details > summary {
       min-block-size: var(--control-touch);
+      min-inline-size: var(--control-touch);
     }
   }
 

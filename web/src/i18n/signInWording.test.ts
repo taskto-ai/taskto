@@ -17,7 +17,6 @@ it('uses sign in and sign out outside the technical terminology allowlist', () =
     'settings.help.cliAccounts',
     'settings.help.computers',
     'settings.computers.consent',
-    'settings.server.passwordSwitch.hostOwned',
     'settings.server.proxies.forwarded.unusable',
     'browser.location.filter',
   ])

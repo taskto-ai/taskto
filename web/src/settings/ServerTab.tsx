@@ -29,6 +29,8 @@ import {
 import './Server.css'
 
 const PASSWORD_SWITCH = 'disable_password_login'
+const PASSWORD_SWITCH_FLAG = 'disable-password-login'
+const PASSWORD_SWITCH_ENV = 'TASKTO_DISABLE_PASSWORD_LOGIN'
 const RESTART_GUIDE = 'https://github.com/taskto-ai/taskto/blob/main/docs/install.md#restarting-the-server'
 const EMAIL_ORDER = [
   'public_url',
@@ -96,6 +98,7 @@ export function ServerTab({
   const only = groups.length === 1 ? groups[0] : undefined
   const publicURL = list?.find((s) => s.name === 'public_url')
   const hasHost = list?.some((s) => s.name === 'smtp_host' && s.value !== '') ?? false
+  const unencrypted = list?.find((s) => s.name === 'smtp_security')?.value === 'none'
   return (
     <SettingsTab
       title={only ? t(`settings.server.groups.${only}`) : t('settings.server.title')}
@@ -153,6 +156,7 @@ export function ServerTab({
                               ignoredTogether(x.name) === ignoredTogether(s.name)),
                         )
                         .map((x) => settingLabel(t, x.name))}
+                      unencrypted={unencrypted}
                       scope={scope}
                       workspace={workspace}
                       session={session}
@@ -189,6 +193,7 @@ function SettingRow({
   companions,
   ignoredWith,
   pinnedBy,
+  unencrypted,
   scope,
   workspace,
   session,
@@ -201,6 +206,7 @@ function SettingRow({
   companions: ServerSetting[]
   ignoredWith: ServerSetting[]
   pinnedBy: string[]
+  unencrypted: boolean
   scope: string
   workspace: number
   session?: string
@@ -259,9 +265,8 @@ function SettingRow({
   const notes = [
     s.name === 'smtp_password' &&
       t(s.source === 'host' ? 'settings.server.mailPassword.host' : 'settings.server.mailPassword.screen'),
-    s.name === PASSWORD_SWITCH && s.source === 'host' && !s.editable && t('settings.server.passwordSwitch.hostOwned'),
   ].filter((x): x is string => typeof x === 'string')
-  const reason = s.saved_ignored ? ignoredReason(t, s, pinnedBy) : null
+  const reason = s.saved_ignored ? ignoredReason(t, s, pinnedBy, unencrypted) : null
   return (
     <li
       ref={row}
@@ -369,16 +374,27 @@ type Translate = ReturnType<typeof useT>
 const settingLabel = (t: Translate, name: string): string =>
   isSettingName(name) ? t(`settings.server.names.${name}`) : name
 
-function ignoredReason(t: Translate, s: ServerSetting, pinnedBy: string[]): string {
+const SMTP_LOGIN = ['smtp_username', 'smtp_password']
+
+function ignoredReason(t: Translate, s: ServerSetting, pinnedBy: string[], unencrypted: boolean): string {
   if (!s.editable) return t('settings.server.ignoredReason.host')
-  if (pinnedBy.length > 0) return t('settings.server.ignoredReason.companion', { names: pinnedBy.join(', ') })
-  return t('settings.server.ignoredReason.checks')
+  const action = t(
+    s.secret || (COMPANIONS[s.name] ?? []).includes('smtp_password')
+      ? 'settings.server.clearSecret'
+      : 'settings.server.useDefault',
+  )
+  if (unencrypted && SMTP_LOGIN.includes(s.name)) return t('settings.server.ignoredReason.unencrypted', { action })
+  if (pinnedBy.length > 0) return t('settings.server.ignoredReason.companion', { names: pinnedBy.join(', '), action })
+  return t('settings.server.ignoredReason.checks', { action })
 }
 
 function SettingDetails({ setting: s }: { setting: ServerSetting }) {
   const t = useT()
-  const fileKey = s.flag?.replaceAll('-', '_')
-  const names = [s.env, s.flag && `-${s.flag}`].filter((x): x is string => Boolean(x))
+  const viaProviders = s.name === PASSWORD_SWITCH && Boolean(s.flag) && s.flag !== PASSWORD_SWITCH_FLAG
+  const flag = viaProviders ? undefined : s.flag
+  const env = viaProviders ? undefined : s.env
+  const fileKey = flag?.replaceAll('-', '_')
+  const names = [env, flag && `-${flag}`].filter((x): x is string => Boolean(x))
   const onHost = s.source === 'host' || !s.editable
   const rows: { key: string; term: string; copy?: string; value: ReactNode }[] = [
     {
@@ -387,16 +403,14 @@ function SettingDetails({ setting: s }: { setting: ServerSetting }) {
       copy: s.name,
       value: <code className="server-setting-key">{s.name}</code>,
     },
-    ...(s.env
-      ? [{ key: 'env', term: t('settings.server.details.env'), copy: s.env, value: <code>{s.env}</code> }]
-      : []),
-    ...(s.flag
+    ...(env ? [{ key: 'env', term: t('settings.server.details.env'), copy: env, value: <code>{env}</code> }] : []),
+    ...(flag
       ? [
           {
             key: 'flag',
             term: t('settings.server.details.flag'),
-            copy: `-${s.flag}`,
-            value: <code>{`-${s.flag}`}</code>,
+            copy: `-${flag}`,
+            value: <code>{`-${flag}`}</code>,
           },
         ]
       : []),
@@ -404,7 +418,19 @@ function SettingDetails({ setting: s }: { setting: ServerSetting }) {
       ? [{ key: 'file', term: t('settings.server.details.file'), copy: fileKey, value: <code>{fileKey}</code> }]
       : []),
     { key: 'source', term: t('settings.server.details.source'), value: sourceText(t, s) },
-    ...(onHost && names.length > 0
+    ...(onHost && viaProviders
+      ? [
+          {
+            key: 'change',
+            term: t('settings.server.details.change'),
+            value: t('settings.server.details.changeSwitchViaProviders', {
+              own: `${PASSWORD_SWITCH_ENV} ${t('settings.server.details.or')} -${PASSWORD_SWITCH_FLAG}`,
+              pin: [s.env, s.flag && `-${s.flag}`].filter(Boolean).join(` ${t('settings.server.details.or')} `),
+            }),
+          },
+        ]
+      : []),
+    ...(onHost && !viaProviders && names.length > 0
       ? [
           {
             key: 'change',

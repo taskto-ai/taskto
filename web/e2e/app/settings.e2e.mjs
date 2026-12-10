@@ -129,6 +129,37 @@ scenario(
   { contextOptions: { hasTouch: true } },
 )
 
+for (const [group, heading] of [
+  ['email', 'Email and address'],
+  ['signin', 'Sign-in'],
+  ['limits', 'Limits and retention'],
+  ['network', 'Network'],
+  ['host', 'Host'],
+]) {
+  scenario(
+    `on a 320px touch screen every Details disclosure of the Server ${group} page is at least 44px wide and high`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await page.setViewportSize({ width: 320, height: 844 })
+      await page.goto(`/w/1/server/${group}`)
+      await page.getByRole('heading', { name: heading, level: 1 }).waitFor()
+      await page.locator('.server-setting-details > summary').first().waitFor()
+      assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true)
+      const small = await page.locator('.server-setting-details > summary').evaluateAll((els) =>
+        els
+          .map((el) => {
+            const r = el.getBoundingClientRect()
+            return { name: el.closest('li')?.querySelector('code')?.textContent, w: r.width, h: r.height }
+          })
+          .filter((b) => b.w < 43.5 || b.h < 43.5),
+      )
+      assert.deepEqual(small, [])
+    },
+    { touch: true },
+  )
+}
+
 for (const [width, dir] of [
   [1440, 'ltr'],
   [390, 'ltr'],

@@ -3760,8 +3760,9 @@
       "savedForRestart": "Salvo para a próxima reinicialização:",
       "ignoredReason": {
         "host": "Um valor salvo aqui não é usado: o host define esta configuração.",
-        "companion": "Um valor salvo aqui não é usado: o host define {names}, de que esta configuração depende. Edite e escolha “Usar o padrão” para removê-lo.",
-        "checks": "Um valor salvo aqui não é usado: ele não passa mais nas verificações do servidor. Edite e escolha “Usar o padrão” para removê-lo."
+        "companion": "Um valor salvo aqui não é usado: o host define {names}, de que esta configuração depende. Edite e escolha “{action}” para removê-lo.",
+        "unencrypted": "Um usuário e uma senha de SMTP salvos não são usados: a conexão SMTP está sem criptografia, e credenciais nunca são enviadas sem criptografia. Edite e escolha “{action}” para removê-las, ou defina a segurança do SMTP como STARTTLS ou TLS.",
+        "checks": "Um valor salvo aqui não é usado: ele não passa mais nas verificações do servidor. Edite e escolha “{action}” para removê-lo."
       },
       "details": {
         "summary": "Detalhes",
@@ -3772,6 +3773,7 @@
         "source": "De onde vem o valor",
         "change": "Como alterar",
         "changeOnHost": "Altere onde o servidor é iniciado: defina {names} e reinicie o servidor.",
+        "changeSwitchViaProviders": "O host define os provedores de acesso único ({pin}), o que fixa esta chave. Onde o servidor é iniciado, defina {own}, ou deixe de definir {pin} para que esta tela possa alterá-la, e reinicie o servidor.",
         "or": "ou"
       },
       "pending": "Uma alteração salva espera uma reinicialização",
@@ -3880,8 +3882,7 @@
         "hint": "Desative para exigir um provedor de acesso. Para desativar, entre por um provedor nesta sessão, e o acesso por esse provedor deve continuar válido com as configurações com que o servidor inicia depois da reinicialização. As mudanças valem depois que o servidor reiniciar.",
         "noPasswordHint": "Sua conta não tem senha? Deixe em branco: uma entrada pelo seu provedor nos últimos cinco minutos confirma no lugar.",
         "signInHint": "Entre por um provedor nesta sessão, volte aqui e salve de novo.",
-        "noneActive": "Nenhum provedor está em uso ainda: um provedor salvo nesta tela passa a valer depois que o servidor reiniciar.",
-        "hostOwned": "O host define esta chave, ou define os provedores, então a tela não pode mudá-la. Defina -disable-password-login no host."
+        "noneActive": "Nenhum provedor está em uso ainda: um provedor salvo nesta tela passa a valer depois que o servidor reiniciar."
       },
       "phraseLabel": "Frase de confirmação",
       "phraseHint": "Isso permite que contas de provedores e integrações acessem serviços privados, este servidor e endereços que podem expor credenciais da nuvem. Digite exatamente: {phrase}",
