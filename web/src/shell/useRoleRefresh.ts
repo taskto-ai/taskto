@@ -7,6 +7,7 @@ import {
   type NameChange,
   newestNameStamp,
   WORKSPACE_REFUSED,
+  WORKSPACE_RENAMED,
   type WorkspaceRefusal,
 } from '../api'
 import { loginIsCurrent } from '../offline/pendingSignOut'
@@ -137,10 +138,16 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
       }
     }
 
+    const renamed = () => {
+      again = true
+      admit(sameSession())
+    }
+    window.addEventListener(WORKSPACE_RENAMED, renamed)
     window.addEventListener(WORKSPACE_REFUSED, refused)
     window.addEventListener(ME_CHANGED, changed)
     return () => {
       alive = false
+      window.removeEventListener(WORKSPACE_RENAMED, renamed)
       window.removeEventListener(WORKSPACE_REFUSED, refused)
       window.removeEventListener(ME_CHANGED, changed)
       for (const done of idle.splice(0)) done()
