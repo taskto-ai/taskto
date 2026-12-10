@@ -229,6 +229,8 @@ export function codeText(code: string | undefined, params: Params | undefined, s
 
 export type Workspace = { id: number; name: string; role: 'admin' | 'member'; locale?: string }
 export type Me = {
+  has_password: boolean
+  password_login: boolean
   user: { id: number; email: string; name: string; locale?: string; time_zone?: string }
   workspaces: Workspace[]
   can_create_workspace: boolean

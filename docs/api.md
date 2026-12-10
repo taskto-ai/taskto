@@ -893,6 +893,8 @@ both the login and the account, and takes either answer as a sign-out done.
   "can_create_workspace": true,
   "is_operator": true,
   "computers": false,
+  "has_password": true,
+  "password_login": true,
   "session": "4f1c…"
 }
 ```
@@ -910,6 +912,18 @@ status, outgoing email). `computers` is whether this server serves the
 [paired computers](#paired-computers) routes, which the web app uses to show Settings → Computers; it is
 `false` on a server that does not, and is in every reply that carries this object (setup, login, the
 second login step, password recovery, profile changes).
+
+`has_password` and `password_login` are independent. `has_password` is whether this account has a
+password at all (an account made by signing in with a provider has none); it decides whether
+[`POST /api/me/password`](#post-apimepassword) can succeed, since that route needs the current
+password, and the web app shows the change form only then. `password_login` is whether the server
+lets passwords be used to sign in (it is `false` when the operator turned passwords off,
+[sso.md](sso.md#turning-passwords-off)); changing one's own password still works with it off, but
+turning on two-factor login (`POST /api/me/two-factor/enrol`) and password resets are refused
+with `password_login_disabled`, so the web app offers two-factor setup only when both are `true`.
+An account with no password cannot be sent a reset link by email, which skips it, but an admin who
+administers all of its workspaces can make one. Both fields are in every reply that carries this
+object.
 
 #### Operators
 
@@ -7995,10 +8009,15 @@ with the same `route`.
 and answers like `GET`. It answers `503` when the browser isn't installed, or when too many
 browsers are running on the server.
 
+Both start and stop take an optional `"where"`, the place the person was looking at when they
+asked: `{"kind": "server"}` or `{"kind": "computer", "node_id": 3}`. When the browser's current
+place isn't that one (it was moved in another tab, say), nothing is started or stopped and the
+answer is `409 browser_location_changed`. Without `"where"`, the current place is acted on.
+
 ### `POST /api/me/browser/stop`
 
-`{"browser": "personal"}` or `"testing"`. Stops it, and answers `204`. The personal profile is
-kept; the testing one is deleted.
+`{"browser": "personal"}` or `"testing"`, and the optional `"where"` above. Stops it, and answers
+`204`. The personal profile is kept; the testing one is deleted.
 
 ### `GET /api/me/browser/live`
 

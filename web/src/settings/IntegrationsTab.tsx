@@ -26,7 +26,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { amounts, type Exponents } from './money'
-import { Alert, CopyButton, FormError, Loading, Section, SettingsTab, useAction, useRefocus } from './parts'
+import { Alert, CopyButton, CopyField, FormError, Loading, Section, SettingsTab, useAction, useRefocus } from './parts'
 
 type Translate = ReturnType<typeof useT>
 
@@ -38,6 +38,60 @@ function label(t: Translate, group: string, code: string): string {
 function secretLabel(t: Translate, provider: string, code: string): string {
   const key = `settings.integrations.secretOf.${provider}.${code}`
   return has(key) ? t(key as Key) : label(t, 'secret', code)
+}
+
+function PaymentNotifications({
+  provider,
+  url,
+  available,
+}: {
+  provider: string
+  url?: string | null
+  available: boolean
+}) {
+  const t = useT()
+  if (provider !== 'stripe' && provider !== 'square') return null
+  const stripe = provider === 'stripe'
+  return (
+    <details className="settings-text">
+      <summary>{t('settings.integrations.notificationSetup.title')}</summary>
+      {!available ? (
+        <p>{t('settings.integrations.notificationSetup.noAddress')}</p>
+      ) : !url ? (
+        <p>{t('settings.integrations.notificationSetup.saveFirst')}</p>
+      ) : (
+        <ol>
+          <li>
+            {t(
+              stripe
+                ? 'settings.integrations.notificationSetup.stripeDashboard'
+                : 'settings.integrations.notificationSetup.squareDashboard',
+            )}
+          </li>
+          <li>
+            {t('settings.integrations.notificationSetup.address')}
+            <CopyField value={url} label={t('settings.integrations.notificationSetup.addressLabel')} />
+          </li>
+          {stripe && <li>{t('settings.integrations.notificationSetup.stripePayload')}</li>}
+          <li>
+            {t(
+              stripe
+                ? 'settings.integrations.notificationSetup.stripeEvents'
+                : 'settings.integrations.notificationSetup.squareEvents',
+            )}
+          </li>
+          <li>
+            {t(
+              stripe
+                ? 'settings.integrations.notificationSetup.stripeSecret'
+                : 'settings.integrations.notificationSetup.squareSecret',
+            )}
+          </li>
+        </ol>
+      )}
+      {available && url && <p>{t('settings.integrations.notificationSetup.reachable')}</p>}
+    </details>
+  )
 }
 
 export function IntegrationsTab({ workspace, operator }: { workspace: number; operator: boolean }) {
@@ -363,6 +417,7 @@ function IntegrationRow({
         </>
       }
     >
+      <PaymentNotifications provider={i.provider} url={i.webhook_url} available={Boolean(i.webhook_url)} />
       {choosing && (
         <SpacesForm
           url={url}
@@ -626,6 +681,13 @@ function IntegrationForm({
         {provider?.id === 'meta' && <p className="settings-text">{t('settings.integrations.meta.tokensHelp')}</p>}
         {provider?.id === 'microsoft_files' && (
           <p className="settings-text">{t('settings.integrations.microsoftHelp')}</p>
+        )}
+        {provider && (
+          <PaymentNotifications
+            provider={provider.id}
+            url={integration?.webhook_url}
+            available={registry.webhooks_available}
+          />
         )}
         {managedChoice && <p className="settings-text">{t('settings.integrations.managedHelp')}</p>}
         {provider?.settings.map((spec) => (

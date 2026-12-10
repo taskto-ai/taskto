@@ -10,6 +10,10 @@
     overflow-wrap: anywhere;
   }
 
+  .ui-browser-reply {
+    margin-block-start: var(--space-3);
+  }
+
   .ui-browser-actions {
     display: flex;
     flex-wrap: wrap;

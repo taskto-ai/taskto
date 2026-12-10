@@ -1166,6 +1166,8 @@ test('a save that ends after Cancel and a new opening leaves the new opening alo
         user: me.user,
         workspaces: [...me.workspaces, { id: 9, name: 'Late', role: 'admin' }],
         can_create_workspace: true,
+        has_password: true,
+        password_login: true,
       },
     }),
   )
@@ -1265,6 +1267,8 @@ const created = (id: number, name: string) => ({
     user: me.user,
     workspaces: [...me.workspaces, { id, name, role: 'admin' }],
     can_create_workspace: true,
+    has_password: true,
+    password_login: true,
   },
 })
 
@@ -1473,7 +1477,7 @@ test('a workspace made while the shell is gone reads and publishes nothing, and 
 const second = { ...me, user: { id: 2, email: 'second@example.com', name: 'Second' } }
 
 function twoPeople(extra: Record<string, Parameters<typeof fakeFetch>[0][string]> = {}) {
-  let who: unknown = { ...me, can_create_workspace: true, session: 'login-1' }
+  let who: unknown = { ...me, can_create_workspace: true, has_password: true, password_login: true, session: 'login-1' }
   const calls = fakeFetch({
     'GET /api/setup': { body: { needed: false } },
     'GET /api/me': () => (who ? { body: who } : { status: 401, body: { error: 'not logged in' } }),
