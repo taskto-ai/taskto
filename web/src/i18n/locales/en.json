@@ -4070,9 +4070,14 @@
       "label": "New document",
       "name": "Name",
       "placeholder": "notes/plan.md",
-      "hint": "Folders are made by the name: notes/plan.md.",
+      "hint": "Name it like notes/plan. A .md ending is added.",
       "create": "Create",
       "exists": "{path} already exists, or a folder has its name."
+    },
+    "newWhiteboard": {
+      "label": "New whiteboard",
+      "placeholder": "notes/plan",
+      "hint": "Use a slash to create folders, like notes/plan."
     },
     "uploadForm": {
       "replaceHistory": "If the existing file has no history, replacing it permanently removes its current copy.",

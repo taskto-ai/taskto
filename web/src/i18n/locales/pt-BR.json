@@ -4100,9 +4100,14 @@
       "label": "Novo documento",
       "name": "Nome",
       "placeholder": "notas/plano.md",
-      "hint": "As pastas vêm do nome: notas/plano.md.",
+      "hint": "Use um nome como notas/plano. A extensão .md será adicionada.",
       "create": "Criar",
       "exists": "{path} já existe, ou uma pasta tem esse nome."
+    },
+    "newWhiteboard": {
+      "label": "Novo quadro branco",
+      "placeholder": "notas/plano",
+      "hint": "Use uma barra para criar pastas, como em notas/plano."
     },
     "uploadForm": {
       "replaceHistory": "Se o arquivo existente não tiver histórico, a substituição apagará a cópia atual definitivamente.",
