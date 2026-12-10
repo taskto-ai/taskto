@@ -4661,7 +4661,7 @@
     "access": "Quem pode ler",
     "team": "Membros conectados a este espaço de trabalho com o link podem ler, mesmo sem acesso a este espaço.",
     "anyone": "Qualquer pessoa com o link pode abrir, sem entrar.",
-    "noAddress": "Este servidor não tem endereço público, então não é possível criar ou atualizar links. Peça à pessoa responsável pelo servidor para configurá-lo em Admin do servidor → E-mail e endereço.",
+    "noAddress": "Este servidor não tem endereço público, então não é possível criar ou atualizar links. Peça à pessoa responsável pelo servidor para configurá-lo em Admin do servidor → Endereço e e-mail.",
     "publicOff": "Links públicos estão desativados neste espaço de trabalho. Links para membros conectados continuam funcionando; links públicos e com senha não abrem. Uma pessoa administradora pode ativá-los em Admin do espaço de trabalho → Geral."
   },
   "search": {

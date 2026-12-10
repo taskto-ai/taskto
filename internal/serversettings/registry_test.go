@@ -193,11 +193,12 @@ func TestEverySettingIsPlacedByTheLayoutAndNoEditableOneIsInServerSetup(t *testi
 		}
 	}
 	for _, d := range Registry() {
-		if d.ScreenOnly {
-			continue
-		}
-		if _, ok := placed[d.Name]; !ok {
+		want, ok := placed[d.Name]
+		if !ok {
 			t.Errorf("%s is not placed by the layout, so it would fall into %s", d.Name, GroupSetup)
+		}
+		if d.Group != want {
+			t.Errorf("%s is in %s, the layout places it in %s", d.Name, d.Group, want)
 		}
 		if d.Editable && d.Group == GroupSetup {
 			t.Errorf("%s is editable and sits in %s, the read-only tab", d.Name, GroupSetup)
