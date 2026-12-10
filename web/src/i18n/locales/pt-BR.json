@@ -1662,7 +1662,7 @@
     "endpoint_no_models": "A resposta do serviço de IA não é uma lista de modelos.",
     "provider_models_rate_limited": "Você listou modelos muitas vezes em um minuto. Tente de novo em {seconds} segundos.",
     "egress_refused": "O servidor recusou a conexão porque este endereço não é permitido pelas configurações de rede.",
-    "egress_network": "Abra Admin do servidor → Rede para revisar os endereços permitidos.",
+    "egress_network": "Abra Admin do servidor → Acesso à rede para revisar os endereços permitidos.",
     "egress_contact": "Peça à pessoa responsável pelo servidor para revisar os endereços permitidos.",
     "mail_not_configured": "O envio de e-mail não está configurado. Quem administra o servidor define o servidor SMTP (docs/install.md, Email).",
     "mail_connect_failed": "O servidor SMTP em {host} não respondeu. Confira o endereço, a porta e a rede do servidor.",
@@ -2061,7 +2061,6 @@
         "signInSet": "Com usuário e senha",
         "signInNone": "Nenhum",
         "test": "Enviar e-mail de teste",
-        "testHelp": "O teste vai para o seu próprio endereço, {email}, no seu idioma.",
         "sent": "E-mail de teste enviado para {email}. Se não chegar, olhe a caixa de spam e o log de e-mail do servidor.",
         "on": "Configurado",
         "offBadge": "Desligado"
@@ -2343,7 +2342,7 @@
     },
     "storage": {
       "title": "Armazenamento",
-      "intro": "Espaço ocupado por arquivos com e sem histórico e fotos de apps neste workspace, incluindo espaços arquivados. Quem administra o servidor define os limites em Administração do servidor → Limites.",
+      "intro": "Espaço ocupado por arquivos com e sem histórico e fotos de apps neste workspace, incluindo espaços arquivados. Quem administra o servidor define os limites em Administração do servidor → Armazenamento e retenção.",
       "workspace": "O workspace",
       "usedOf": "{used} de {limit}",
       "total": "Total {used}",
@@ -2354,7 +2353,7 @@
       "privateOf": "Espaço pessoal de {name}",
       "privateYours": "Seu espaço pessoal",
       "breakdown": "Arquivos com histórico {documents} · Arquivos sem histórico {files} · Fotos de apps {photos}",
-      "yoursIntro": "Espaço ocupado pelos seus arquivos com e sem histórico e fotos de apps. Quem administra o servidor define os limites em Administração do servidor → Limites.",
+      "yoursIntro": "Espaço ocupado pelos seus arquivos com e sem histórico e fotos de apps. Quem administra o servidor define os limites em Administração do servidor → Armazenamento e retenção.",
       "noPrivate": "Você não tem espaço pessoal neste workspace.",
       "workspaceQuota": "Todos os espaços deste workspace juntos podem guardar até {limit}.",
       "full": "Cheio",
@@ -2683,7 +2682,7 @@
       "checkSettings": "Verificar configurações",
       "remoteBadge": "Conexão OK",
       "settingsBadge": "Configurações OK",
-      "publicAddressLink": "Definir o endereço público em Administração do servidor → Email e endereço",
+      "publicAddressLink": "Definir o endereço público em Administração do servidor → Endereço e e-mail",
       "noWebhookAddress": "Este servidor não tem endereço público para receber notificações.",
       "squareNoAddress": "Este servidor não tem endereço público para receber atualizações de pagamentos. O Square precisa de um endereço do servidor para enviar notificações de pagamento.",
       "add": "Conectar serviço",
@@ -3776,14 +3775,15 @@
     },
     "server": {
       "title": "Configurações do servidor",
-      "intro": "Com o que este servidor roda e de onde vem cada valor. Uma configuração com o botão Editar pode ser alterada aqui; uma definida no host só pode ser alterada lá.",
       "forbidden": "Só os operadores do servidor podem ver estas configurações.",
       "groups": {
-        "email": "E-mail e endereço",
-        "signin": "Entrada",
-        "limits": "Limites e retenção",
-        "network": "Rede",
-        "host": "Host"
+        "email": "Endereço e e-mail",
+        "signin": "Contas e entrada",
+        "retention": "Armazenamento e retenção",
+        "network": "Acesso à rede",
+        "agents": "Agentes e ferramentas",
+        "speech": "Voz",
+        "setup": "Instalação do servidor"
       },
       "source": {
         "default": "Padrão",
@@ -4074,11 +4074,13 @@
         "callbackEditHint": "Copie este endereço para o cadastro do aplicativo no provedor."
       },
       "intros": {
-        "email": "O endereço público do servidor e o servidor SMTP pelo qual ele envia emails.",
-        "signin": "Como as pessoas entram, e quem pode criar espaços de trabalho.",
-        "limits": "Tamanhos de arquivo, cotas de armazenamento e por quanto tempo registros excluídos e de auditoria são guardados.",
-        "network": "Proxies em que o servidor confia, e os endereços que suas chamadas externas podem alcançar.",
-        "host": "Valores definidos onde o servidor roda. Só mudam lá, e a maioria depois de reiniciar."
+        "email": "O endereço pelo qual as pessoas acessam este servidor e o servidor de e-mail que ele usa para enviar mensagens.",
+        "signin": "Como as pessoas entram, quem pode criar espaços de trabalho e por quanto tempo uma conta excluída é guardada.",
+        "retention": "Até onde arquivos e armazenamento podem crescer e por quanto tempo registros excluídos e de auditoria são guardados.",
+        "network": "Para quais endereços o servidor pode ligar e em quais proxies ele confia.",
+        "agents": "O agente, os agentes de programação de cada pessoa, o navegador do agente e os computadores pareados.",
+        "speech": "Os modelos de ditado e de resposta falada que rodam neste servidor e onde ficam guardados.",
+        "setup": "Definido onde o servidor é iniciado; só leitura aqui."
       },
       "help": {
         "addr": "O endereço e a porta em que o servidor recebe conexões, como 127.0.0.1:8080. Normalmente o proxy reverso se conecta aqui.",
@@ -4705,7 +4707,7 @@
     "access": "Quem pode ler",
     "team": "Membros conectados a este espaço de trabalho com o link podem ler, mesmo sem acesso a este espaço.",
     "anyone": "Qualquer pessoa com o link pode abrir, sem entrar.",
-    "noAddress": "Este servidor não tem endereço público, então não é possível criar ou atualizar links. Peça à pessoa responsável pelo servidor para configurá-lo em Admin do servidor → E-mail e endereço.",
+    "noAddress": "Este servidor não tem endereço público, então não é possível criar ou atualizar links. Peça à pessoa responsável pelo servidor para configurá-lo em Admin do servidor → Endereço e e-mail.",
     "publicOff": "Links públicos estão desativados neste espaço de trabalho. Links para membros conectados continuam funcionando; links públicos e com senha não abrem. Uma pessoa administradora pode ativá-los em Admin do espaço de trabalho → Geral."
   },
   "search": {

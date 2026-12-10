@@ -12,11 +12,13 @@ import (
 type Group string
 
 const (
-	GroupEmail   Group = "email"
-	GroupSignIn  Group = "signin"
-	GroupLimits  Group = "limits"
-	GroupNetwork Group = "network"
-	GroupHost    Group = "host"
+	GroupEmail     Group = "email"
+	GroupSignIn    Group = "signin"
+	GroupRetention Group = "retention"
+	GroupNetwork   Group = "network"
+	GroupAgents    Group = "agents"
+	GroupSpeech    Group = "speech"
+	GroupSetup     Group = "setup"
 )
 
 const maxScreenBytes = knowledge.MaxLimit
@@ -52,12 +54,17 @@ var layout = []struct {
 	group Group
 	names string
 }{
-	{GroupEmail, "public_url push_contact smtp_host smtp_port smtp_security smtp_from smtp_username smtp_password_file"},
-	{GroupSignIn, "sso_providers disable_password_login workspace_creation"},
-	{GroupLimits, `kb_max_file_size kb_large_file_size kb_max_repo_size kb_max_unversioned_size storage_quota_workspace
-		storage_quota_user account_deletion_days search_vector_cache audit_retention app_deleted_retention`},
+	{GroupEmail, "public_url push_contact smtp_host smtp_port smtp_security smtp_from smtp_username smtp_password smtp_password_file"},
+	{GroupSignIn, "sso_providers disable_password_login workspace_creation account_deletion_days"},
+	{GroupRetention, `kb_max_file_size kb_large_file_size kb_max_repo_size kb_max_unversioned_size storage_quota_workspace
+		storage_quota_user search_vector_cache audit_retention app_deleted_retention`},
 	{GroupNetwork, `trusted_proxies provider_egress_workspace provider_egress_personal smtp_egress integration_egress
-		managed_oauth_url app_gallery_url app_gallery_key app_gallery_egress paired_computers`},
+		managed_oauth_url app_gallery_url app_gallery_key app_gallery_egress`},
+	{GroupAgents, `agent agent_node agent_entry agent_providers cli_workers unsafe_privileged_agents cli_worker_socket
+		cli_proxy_listen cli_proxy_url cli_files_max_files cli_files_max_bytes cli_files_max_file cli_files_per_person
+		cli_files_seconds browser browser_chromium paired_computers`},
+	{GroupSpeech, "dictation_local dictation_cache speech_local speech_cache addons_dir"},
+	{GroupSetup, "addr data_dir update_status_dir update_request_dir insecure_cookies config"},
 }
 
 var closedValues = strings.Fields(`smtp_port smtp_security workspace_creation disable_password_login kb_max_file_size kb_large_file_size
@@ -82,6 +89,13 @@ func isBootstrap(flag string) bool {
 	return strings.HasPrefix(flag, "update-") && strings.HasSuffix(flag, "-dir")
 }
 
+func groupOf(groups map[string]Group, name string) Group {
+	if group, ok := groups[name]; ok {
+		return group
+	}
+	return GroupSetup
+}
+
 func Registry() []Descriptor {
 	groups := map[string]Group{}
 	for _, l := range layout {
@@ -95,11 +109,7 @@ func Registry() []Descriptor {
 		if c.Flag == "config" {
 			name = "config"
 		}
-		group, ok := groups[name]
-		if !ok {
-			group = GroupHost
-		}
-		d := Descriptor{Name: name, Flag: c.Flag, Env: c.Env, Group: group, Bootstrap: isBootstrap(c.Flag),
+		d := Descriptor{Name: name, Flag: c.Flag, Env: c.Env, Group: groupOf(groups, name), Bootstrap: isBootstrap(c.Flag),
 			Closed: slices.Contains(closedValues, name), Editable: slices.Contains(screenSettings, name), RestartRequired: !slices.Contains(liveSettings, name)}
 		d.Standalone = slices.Contains(standaloneValues, name)
 		if slices.Contains(guardedValues, name) {
@@ -108,7 +118,7 @@ func Registry() []Descriptor {
 		out = append(out, d)
 	}
 	return append(out, Descriptor{
-		Name: smtpPassword, Group: GroupEmail, Secret: true, ScreenOnly: true, PinnedWith: "smtp-password-file",
+		Name: smtpPassword, Group: groupOf(groups, smtpPassword), Secret: true, ScreenOnly: true, PinnedWith: "smtp-password-file",
 		Editable: true, RestartRequired: false,
 	})
 }

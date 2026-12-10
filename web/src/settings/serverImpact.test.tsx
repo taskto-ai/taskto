@@ -26,7 +26,7 @@ afterEach(() => {
 
 const setting = (over: Partial<ServerSetting> = {}): ServerSetting => ({
   name: 'storage_quota_user',
-  group: 'limits',
+  group: 'retention',
   value: '10GiB',
   source: 'screen',
   secret: false,
