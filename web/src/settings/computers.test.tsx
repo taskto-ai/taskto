@@ -204,14 +204,14 @@ test('reviewing a waiting computer shows its phrase, starts with no workspace ch
     },
   })
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Review Studio laptop' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Check and accept Studio laptop' }))
   const dialog = await screen.findByRole('dialog')
   expect(within(dialog).getByText('amber moon pine')).toBeTruthy()
   for (const box of within(dialog).getAllByRole('checkbox')) expect((box as HTMLInputElement).checked).toBe(false)
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
   fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
   fireEvent.change(within(dialog).getByLabelText('Second-step code'), { target: { value: ' abcd-efgh ' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Accept this computer' }))
   await screen.findByText(/Serves Team/)
   expect(sent(calls, 'POST', '/api/me/nodes/7/confirm')).toEqual([
     { password: 'right-pass', code: 'abcd-efgh', workspaces: [2] },
@@ -226,15 +226,15 @@ test('a refused confirmation keeps the dialog, empties the secrets and can be tr
       ok ? { status: 204 } : { status: 403, body: { error: 'x', code: 'wrong_two_factor_code' } },
   })
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Review Studio laptop' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Check and accept Studio laptop' }))
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Accept this computer' }))
   await waitFor(() => expect(within(dialog).getAllByRole('alert').length).toBeGreaterThan(0))
   expect((within(dialog).getByLabelText('Your password') as HTMLInputElement).value).toBe('')
   ok = true
   fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Accept this computer' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(sent(calls, 'POST', '/api/me/nodes/7/confirm')).toHaveLength(2)
 })
@@ -254,7 +254,7 @@ test('renaming, choosing workspaces and removing send what was chosen, and remov
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(sent(calls, 'PATCH', '/api/me/nodes/7')).toEqual([{ name: 'Desk' }])
 
-  fireEvent.click(screen.getByRole('button', { name: 'Workspaces Studio laptop' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Choose workspaces Studio laptop' }))
   const picker = await screen.findByRole('dialog')
   expect((within(picker).getByRole('checkbox', { name: 'Home' }) as HTMLInputElement).checked).toBe(true)
   fireEvent.click(within(picker).getByRole('checkbox', { name: 'Home' }))
@@ -268,6 +268,10 @@ test('renaming, choosing workspaces and removing send what was chosen, and remov
 
   fireEvent.click(screen.getByRole('button', { name: 'Remove Studio laptop' }))
   expect(sent(calls, 'DELETE', '/api/me/nodes/7')).toHaveLength(0)
+  const removal = (await screen.findByRole('alertdialog')).textContent ?? ''
+  expect(removal).toContain('Work still running on it is ended')
+  expect(removal).toContain('what that work already did is not undone')
+  expect(removal).not.toContain('not recalled')
   await answer('Remove')
   await waitFor(() => expect(sent(calls, 'DELETE', '/api/me/nodes/7')).toHaveLength(1))
 })
@@ -388,7 +392,7 @@ const put = '/api/me/nodes/7/workspaces'
 
 async function openWorkspaces() {
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Workspaces Studio laptop' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Choose workspaces Studio laptop' }))
   return screen.findByRole('dialog')
 }
 

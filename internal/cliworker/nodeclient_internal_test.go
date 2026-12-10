@@ -235,6 +235,17 @@ func TestNodeQuestionsNeverShadowAServerApprovalAndCollapseDuplicates(t *testing
 	}
 }
 
+func TestNodeQuestionsRefuseAnUnknownActionKind(t *testing.T) {
+	good := []PermissionRequest{{ID: "q1", Turn: "t1", CLI: OpenCode, Tool: "Run a tool", Kind: ActionCommand}}
+	if out, err := CleanNodePermissions(good); err != nil || out[0].Kind != ActionCommand {
+		t.Fatalf("a known kind: %+v %v", out, err)
+	}
+	bad := []PermissionRequest{{ID: "q1", Turn: "t1", CLI: OpenCode, Tool: "x", Kind: "rm -rf"}}
+	if _, err := CleanNodePermissions(bad); !errors.Is(err, ErrBadReply) {
+		t.Fatalf("an unknown kind: %v", err)
+	}
+}
+
 func validSpec() NodeTurnSpec {
 	return NodeTurnSpec{
 		ID: "c7-1", User: 7, Identity: nodeIdentity(), CLI: Claude, Conversation: 7,

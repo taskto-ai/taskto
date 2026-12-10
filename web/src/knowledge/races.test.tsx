@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } 
 import { afterEach, expect, test, vi } from 'vitest'
 import { navigate } from '../router'
 import { beginSession, endSession } from '../session'
+import { clickWhenEnabled } from '../test/enabled'
 import { type Call, fakeFetch } from '../test/fakes'
 import { type Guard, useGuard } from './guard'
 import { KnowledgePage } from './KnowledgePage'
@@ -105,7 +106,7 @@ function fromMenu(doc: HTMLElement, name: string) {
 async function confirmDelete(doc: HTMLElement) {
   await within(doc).findByRole('button', { name: 'More actions' })
   fromMenu(doc, 'Delete')
-  fireEvent.click(
+  await clickWhenEnabled(
     within(screen.getByRole('alertdialog', { name: 'Delete the document' })).getByRole('button', { name: 'Delete' }),
   )
 }
@@ -115,7 +116,7 @@ async function move(doc: HTMLElement, to: string) {
   fromMenu(doc, 'Move')
   const dialog = within(doc).getByRole('dialog', { name: 'Move the document' })
   fireEvent.change(within(dialog).getByLabelText('New name'), { target: { value: to } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }))
+  await clickWhenEnabled(within(dialog).getByRole('button', { name: 'Move' }))
 }
 
 async function draft(doc: HTMLElement, text = 'Mine.') {

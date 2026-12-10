@@ -82,7 +82,7 @@ export function KnowledgePage({
   const [query, setQuery] = useState<(SearchQuery & { n: number }) | null>(null)
   const [resultsInFront, setResultsInFront] = useState(false)
   const showResults = !!query && (!open || resultsInFront)
-  const [adding, setAdding] = useState<'new' | 'upload' | null>(null)
+  const [adding, setAdding] = useState<'new' | 'whiteboard' | 'upload' | null>(null)
   const [deleted, setDeleted] = useState<Deletion | null>(null)
   const reminderKey = keyOf(base)
   useLayoutEffect(() => {
@@ -212,6 +212,7 @@ export function KnowledgePage({
       <Button icon="plus" onClick={() => setAdding('new')}>
         {t('knowledge.new')}
       </Button>
+      <Button onClick={() => setAdding('whiteboard')}>{t('knowledge.newWhiteboard.label')}</Button>
       <Button icon="upload" onClick={() => setAdding('upload')}>
         {t('knowledge.upload')}
       </Button>
@@ -266,6 +267,9 @@ export function KnowledgePage({
                       onClick={() => setAdding('new')}
                     >
                       {t('knowledge.new')}
+                    </Button>
+                    <Button size="sm" onClick={() => setAdding('whiteboard')}>
+                      {t('knowledge.newWhiteboard.label')}
                     </Button>
                   </>
                 )}
@@ -493,11 +497,12 @@ export function KnowledgePage({
                 }}
               />
             )}
-            {base && adding === 'new' && (
+            {base && (adding === 'new' || adding === 'whiteboard') && (
               <NewDoc
                 base={base}
+                whiteboard={adding === 'whiteboard'}
                 destination={space ? { workspace, space: space.id } : undefined}
-                onCreated={(path, id) => finishedAt(path, id, true)}
+                onCreated={(path, id) => finishedAt(path, id, adding === 'new')}
                 onChanged={() => listChanged(base)}
                 onCancel={() => setAdding(null)}
               />

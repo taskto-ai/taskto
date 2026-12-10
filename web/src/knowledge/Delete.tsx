@@ -7,6 +7,7 @@ import { steps } from '../session'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Notice } from '../ui/Notice'
+import { DocumentImpact, useDocumentImpact } from './DocumentImpact'
 import { type Change, type Commit, encodePath, useMounted } from './docs'
 import { Problem } from './Problem'
 import { ConfirmRemoveHistory, RemovedNotice } from './RemoveHistory'
@@ -94,8 +95,10 @@ export function ConfirmDelete({
   onDeleted,
   onReload,
   onCancel,
+  impactBase,
 }: {
   url: string
+  impactBase?: string
   doc: Doc
   onDeleted: (change: Change) => void
   onReload: () => void
@@ -104,7 +107,9 @@ export function ConfirmDelete({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const t = useT()
+  const impact = useDocumentImpact(impactBase, doc.path)
   const remove = async () => {
+    if (impact.checking) return
     setBusy(true)
     setError(null)
     const s = steps()
@@ -123,6 +128,7 @@ export function ConfirmDelete({
       confirmLabel={t('knowledge.delete.submit')}
       tone="danger"
       busy={busy}
+      disabled={impact.checking}
       onConfirm={remove}
       onCancel={onCancel}
     >
@@ -132,6 +138,7 @@ export function ConfirmDelete({
             path: doc.path,
           })}
         </p>
+        {impactBase && <DocumentImpact path={doc.path} impact={impact} />}
         {error !== null && (
           <Problem
             error={error}

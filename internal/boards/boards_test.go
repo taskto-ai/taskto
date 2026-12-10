@@ -132,6 +132,18 @@ func titlesOf(boards []Board) []string {
 	return out
 }
 
+func TestCardLinksMissingDocument(t *testing.T) {
+	w := newWorld(t)
+	path := cardPath(w.shared, w.team.ID, w.teamCard.ID, "")
+	rec := w.alice.do(http.MethodPatch, path, map[string]any{
+		"version": w.teamCard.Version, "docs": []string{"missing/document.md"},
+	})
+	expect(t, rec, http.StatusOK)
+	if got := decode[Card](t, rec); !slices.Equal(got.Docs, []string{"missing/document.md"}) {
+		t.Fatalf("docs = %v", got.Docs)
+	}
+}
+
 func TestCardLifecycle(t *testing.T) {
 	w := newWorld(t)
 	conv := w.conversation(w.alice, w.ws)

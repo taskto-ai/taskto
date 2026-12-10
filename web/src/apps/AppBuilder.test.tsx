@@ -393,7 +393,11 @@ test('a private app is published in one step, and the panel says who can use it 
     within(section).getByText('It reads and keeps records with these fields: description (text) and amount (number).'),
   ).toBeTruthy()
   expect(within(section).getByText('Add records.')).toBeTruthy()
-  expect(within(section).getByText('Delete records (a deleted record can be restored).')).toBeTruthy()
+  expect(
+    within(section).getByText(
+      'Delete records (deleted records move to Deleted, and the server removes them after a set time unless its operator turned that cleanup off).',
+    ),
+  ).toBeTruthy()
   expect(within(section).queryByText('Change records.')).toBeNull()
 
   fireEvent.change(within(section).getByLabelText('What changed? (optional)'), { target: { value: 'First version' } })
@@ -451,7 +455,7 @@ test('a shared app needs the publisher role, and publishing it names who it goes
   await waitFor(() => expect(streams.sources).toHaveLength(1))
   fireEvent.click(screen.getByRole('radio', { name: 'Preview' }))
   const again = await within(panel('preview')).findByRole('region', { name: 'Publish' })
-  fireEvent.click(await within(again).findByRole('button', { name: 'Review and publish…' }))
+  fireEvent.click(await within(again).findByRole('button', { name: 'Publish…' }))
   expect(calls.some((c) => c.path === `${base}/publish`)).toBe(false)
   const confirm = await screen.findByRole('dialog', { name: 'Publish for Team' })
   expect(within(confirm).getByText(/live for everyone in Team who may use it/)).toBeTruthy()
@@ -732,7 +736,7 @@ test('a shared publish confirmation closes when the draft changes, and publishes
   await waitFor(() => expect(streams.sources).toHaveLength(1))
   act(() => streams.sources[0].open())
   const section = await within(panel('preview')).findByRole('region', { name: 'Publish' })
-  fireEvent.click(await within(section).findByRole('button', { name: 'Review and publish…' }))
+  fireEvent.click(await within(section).findByRole('button', { name: 'Publish…' }))
   expect((await screen.findByRole('dialog', { name: 'Publish for Team' })).textContent).toContain('Team')
 
   version = 2
@@ -741,7 +745,7 @@ test('a shared publish confirmation closes when the draft changes, and publishes
   expect(screen.queryByRole('dialog', { name: 'Publish for Team' })).toBeNull()
   expect(calls.some((c) => c.path === `${base}/publish`)).toBe(false)
 
-  fireEvent.click(within(section).getByRole('button', { name: 'Review and publish…' }))
+  fireEvent.click(within(section).getByRole('button', { name: 'Publish…' }))
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publish for Team' }))
   await waitFor(() => expect(calls.some((c) => c.path === `${base}/publish`)).toBe(true))
   expect(calls.find((c) => c.path === `${base}/publish`)?.body).toEqual({ version: 2, acknowledge: [] })

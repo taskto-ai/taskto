@@ -79,12 +79,12 @@ export function SetupChecklist({
   const [finished, setFinished] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
   const data = list.data
-  const shown = !!data && !data.dismissed && !data.complete
+  const shown = !!data && !data.dismissed && hasOpenSteps(data)
 
   const wasShown = useRef(false)
   const completed = useRef(onCompleted)
   completed.current = onCompleted
-  const complete = !!data && !data.dismissed && data.complete
+  const complete = !!data && !data.dismissed && !hasOpenSteps(data)
   useEffect(() => {
     if (complete && wasShown.current) {
       setFinished(true)
@@ -204,6 +204,10 @@ export function SetupChecklist({
   )
 }
 
+function hasOpenSteps(data: Checklist) {
+  return !data.complete || data.items.some((item) => item.optional && item.state === 'todo')
+}
+
 function StepMark({ state }: { state: Checklist['items'][number]['state'] }) {
   return (
     <span className="ui-checklist-mark" data-state={state} aria-hidden="true">
@@ -216,7 +220,7 @@ export function ChecklistRestore({ workspace }: { workspace: number }) {
   const t = useT()
   const list = useChecklist(workspace)
   const [error, setError] = useState<string | null>(null)
-  if (!list.data?.dismissed || list.data.complete) return null
+  if (!list.data?.dismissed || !hasOpenSteps(list.data)) return null
   const show = async () => {
     try {
       await api(`${checklistPath(workspace)}/dismissed`, { method: 'DELETE' })
