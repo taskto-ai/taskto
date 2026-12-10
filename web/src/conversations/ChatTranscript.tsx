@@ -5,7 +5,6 @@ import { useLoad } from '../load'
 import type { MentionPerson } from '../mentions'
 import { AgentDot } from '../ui/AgentDot'
 import { Button } from '../ui/Button'
-import { EmptyState } from '../ui/EmptyState'
 import { Notice } from '../ui/Notice'
 import { turnChanges } from './changes'
 import { turnFiles } from './cliFiles'
@@ -28,6 +27,7 @@ export function ChatTranscript({
   loadingEarlier,
   earlierError,
   footer,
+  empty,
   turns = [],
   base,
   canRetry = false,
@@ -46,6 +46,7 @@ export function ChatTranscript({
   loadingEarlier: boolean
   earlierError: string | null
   footer?: ReactNode
+  empty?: ReactNode
   turns?: TurnMetrics[]
   base: string
   canRetry?: boolean
@@ -117,7 +118,7 @@ export function ChatTranscript({
             {earlierError && <Notice tone="danger">{earlierError}</Notice>}
           </div>
         )}
-        {started && messages.length === 0 && <EmptyState title={t('conversations.start')} />}
+        {started && messages.length === 0 && empty}
         {messages.map((m) => {
           const place = placed.get(m.key)
           return (

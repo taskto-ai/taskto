@@ -3,6 +3,7 @@ import { t } from '../i18n'
 import { type FileRef, parseRefs, typedText } from './attachmentFiles'
 import { type Changed, changeOf, checkChanged, isId } from './changes'
 import { checkFiles, type FilesSummary } from './cliFiles'
+import { replyFailure } from './replyFailure'
 
 export type LastCall = {
   input_tokens: number
@@ -65,6 +66,7 @@ export type ChatMessage = {
   tools: ToolUse[]
   author?: number
   error?: string
+  detail?: string
   failed?: boolean
   pending?: boolean
   attached?: { conversation: number; title: string }[]
@@ -201,16 +203,16 @@ function toMessage(key: string, message: unknown, kept: Kept, pending = false): 
   if (!message || typeof message !== 'object') return null
   const m = message as { role?: unknown; content?: unknown; stopReason?: unknown; errorMessage?: unknown }
   if (m.role !== 'user' && m.role !== 'assistant') return null
-  const error =
-    m.role === 'assistant' && (m.stopReason === 'error' || m.stopReason === 'aborted')
-      ? typeof m.errorMessage === 'string' && m.errorMessage
-        ? m.errorMessage
-        : m.stopReason === 'aborted'
-          ? t('conversations.replyStopped')
-          : t('conversations.replyFailed')
-      : undefined
+  const ended = m.role === 'assistant' && (m.stopReason === 'error' || m.stopReason === 'aborted')
+  const said = typeof m.errorMessage === 'string' ? m.errorMessage.trim() : ''
+  const error = ended
+    ? m.stopReason === 'aborted'
+      ? t('conversations.replyStopped')
+      : t(`conversations.failed.${replyFailure(said)}`)
+    : undefined
   const out: ChatMessage = { key, role: m.role, text: textOf(m.content), tools: toolsOf(m.content, key, kept) }
   if (error) out.error = error
+  if (error && said && m.stopReason === 'error') out.detail = said
   if (m.role === 'assistant' && m.stopReason === 'error') out.failed = true
   if (pending) out.pending = true
   if (!out.text && out.tools.length === 0 && !out.error && !pending) return null

@@ -116,7 +116,9 @@ test('archive and unarchive from the menu send one request each while a save is 
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1)
   fireEvent.keyDown(again, { key: 'Escape' })
   gate.release()
-  await screen.findByText('This conversation is archived.')
+  await screen.findByText(
+    'This conversation is archived: it is out of the main list and nothing can be added. Unarchive it to write in it again.',
+  )
 
   fireEvent.click(await open('Unarchive'))
   await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(2))

@@ -4843,7 +4843,7 @@
       "connecting": "Conectando…",
       "live": "Ao vivo",
       "reconnecting": "Reconectando…",
-      "gone": "Esta conversa não está mais disponível"
+      "gone": "Não está mais disponível"
     },
     "agentWorking": "O agente está trabalhando.",
     "agentReplied": "O agente respondeu.",
@@ -4864,7 +4864,28 @@
     "agentChip": "Esta conversa foi passada a {agent}",
     "agentWorkingLive": "O agente está trabalhando…",
     "loadEarlier": "Carregar mensagens anteriores",
-    "start": "Escreva algo para começar.",
+    "start": {
+      "title": "Peça ao agente, por exemplo, para:",
+      "examples": "O que você pode pedir",
+      "findDocs": "Achar algo na sua Biblioteca e resumir",
+      "addCard": "Adicionar um cartão a um quadro",
+      "buildApp": "Criar um app pequeno para você",
+      "browse": "Pesquisar algo no navegador do agente",
+      "tips": "Cite um documento, uma pessoa ou outra conversa com @.",
+      "tipsAttach": "Use o botão de anexar para incluir arquivos e cite um documento, uma pessoa ou outra conversa com @.",
+      "reader": "Ainda não se disse nada nesta conversa.",
+      "noModel": "O agente ainda não tem um serviço de IA configurado."
+    },
+    "reconnecting": {
+      "title": "Reconectando…",
+      "offline": "Você está sem conexão. Reconectamos assim que você voltar a ficar online…",
+      "text": "Nada se perde. O agente continua trabalhando, e o que ele fizer aparece aqui assim que a conexão voltar."
+    },
+    "unavailable": {
+      "title": "Você não consegue mais abrir esta conversa",
+      "text": "Ela pode ter sido excluída, ou quem a criou pode ter deixado de compartilhá-la com você. Fale com essa pessoa se ainda precisar dela.",
+      "back": "Voltar às conversas"
+    },
     "renameNamed": "Renomear {name}",
     "titleField": "Título",
     "save": "Salvar",
@@ -4874,13 +4895,21 @@
     "you": "Você:",
     "agent": "Agente:",
     "openApp": "Abrir o app",
-    "replyStopped": "A resposta foi interrompida.",
+    "replyStopped": "A resposta foi interrompida. Envie outra mensagem para continuar.",
     "tryAgain": "Tentar de novo",
-    "continueOn": "Continuar com…",
+    "continueOn": "Responder com outro modelo…",
+    "continueHint": "Outro modelo responde de novo à mesma mensagem. O histórico da conversa fica como está.",
     "continueOption": "{provider}: {model}",
     "continueModelsFailed": "Não foi possível carregar os outros modelos: {reason}",
     "continueModelsRetry": "Carregar os modelos de novo",
-    "replyFailed": "A resposta falhou.",
+    "failed": {
+      "detail": "O modelo disse: {detail}",
+      "too_long": "A conversa ficou longa demais para este modelo. Responda com um modelo que aceite conversas maiores ou comece uma conversa nova.",
+      "limit": "O limite de uso deste modelo foi atingido. Espere um pouco e tente de novo, ou responda com outro modelo.",
+      "sign_in": "O modelo recusou o login ou a chave que recebeu. Fale com quem configura os serviços de IA ou responda com outro modelo.",
+      "unavailable": "O serviço do modelo não está respondendo agora. Tente de novo em um minuto ou responda com outro modelo.",
+      "other": "O modelo não respondeu. Tente de novo ou peça a outro modelo que responda à mesma mensagem."
+    },
     "changes": {
       "title": "Alterações desta resposta ({count})",
       "created": "Criado",
@@ -5145,8 +5174,9 @@
     "composer": {
       "agentTo": "Enviada para {agent}",
       "removeAgent": "Não enviar para {agent}",
-      "archived": "Esta conversa está arquivada.",
-      "unreadable": "Esta conversa não pode ser lida, então nada pode ser enviado a ela.",
+      "archived": "Esta conversa está arquivada: fica fora da lista principal e nada pode ser acrescentado. Desarquive para voltar a escrever nela.",
+      "archivedBy": "Esta conversa está arquivada. Peça a {owner} que a desarquive se quiser voltar a escrever nela.",
+      "unreadable": "Nada pode ser enviado: esta conversa não pode ser aberta.",
       "workingHint": "O agente está trabalhando. Enviar agora acrescenta sua mensagem à rodada atual; Enviar ao terminar espera a rodada acabar.",
       "message": "Mensagem",
       "placeholder": "Escreva para o agente",
@@ -5206,7 +5236,7 @@
     "formerMember": "um ex-membro",
     "footer": {
       "copy": "Copiar a resposta",
-      "retry": "Enviar de novo",
+      "retry": "Tentar de novo",
       "tokens": "{input} tokens de entrada · {output} de saída"
     },
     "fold": {

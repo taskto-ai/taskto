@@ -4807,7 +4807,7 @@
       "connecting": "Connecting…",
       "live": "Live",
       "reconnecting": "Reconnecting…",
-      "gone": "This conversation is no longer available"
+      "gone": "No longer available"
     },
     "agentWorking": "The agent is working.",
     "agentReplied": "The agent replied.",
@@ -4828,7 +4828,28 @@
     "agentChip": "This conversation was handed to {agent}",
     "agentWorkingLive": "The agent is working…",
     "loadEarlier": "Load earlier messages",
-    "start": "Say something to start.",
+    "start": {
+      "title": "Ask the agent, for example to:",
+      "examples": "Things you can ask",
+      "findDocs": "Find something in your Library and summarise it",
+      "addCard": "Add a card to a board",
+      "buildApp": "Build a small app for you",
+      "browse": "Look something up in the agent's browser",
+      "tips": "Mention a document, a person or another conversation with @.",
+      "tipsAttach": "Use the attach button to add files, and mention a document, a person or another conversation with @.",
+      "reader": "Nothing has been said in this conversation yet.",
+      "noModel": "No AI service is set up for the agent yet."
+    },
+    "reconnecting": {
+      "title": "Reconnecting…",
+      "offline": "You're offline. Reconnecting when you're back online…",
+      "text": "Nothing is lost. The agent keeps working, and what it does will appear here once you're connected again."
+    },
+    "unavailable": {
+      "title": "You can't open this conversation any more",
+      "text": "It may have been deleted, or its owner may have stopped sharing it with you. Ask them if you still need it.",
+      "back": "Back to conversations"
+    },
     "renameNamed": "Rename {name}",
     "titleField": "Title",
     "save": "Save",
@@ -4838,13 +4859,21 @@
     "you": "You:",
     "agent": "Agent:",
     "openApp": "Open the app",
-    "replyStopped": "The reply was stopped.",
+    "replyStopped": "The reply was stopped. Send another message to go on.",
     "tryAgain": "Try again",
-    "continueOn": "Continue on…",
+    "continueOn": "Answer with another model…",
+    "continueHint": "Another model answers the same message again. The conversation's history is kept.",
     "continueOption": "{provider}: {model}",
     "continueModelsFailed": "The other models couldn't be loaded: {reason}",
     "continueModelsRetry": "Load the models again",
-    "replyFailed": "The reply failed.",
+    "failed": {
+      "detail": "The model said: {detail}",
+      "too_long": "The conversation is too long for this model. Answer with a model that takes longer conversations, or start a new conversation.",
+      "limit": "This model's usage limit was reached. Wait a little and try again, or answer with another model.",
+      "sign_in": "The model refused the sign-in or key it was given. Ask whoever sets up AI services, or answer with another model.",
+      "unavailable": "The model's service isn't answering right now. Try again in a minute, or answer with another model.",
+      "other": "The model didn't answer. Try again, or ask a different model to answer the same message."
+    },
     "changes": {
       "title": "Changed by this reply ({count})",
       "created": "Created",
@@ -5103,8 +5132,9 @@
     "composer": {
       "agentTo": "Sent to {agent}",
       "removeAgent": "Don’t send to {agent}",
-      "archived": "This conversation is archived.",
-      "unreadable": "This conversation can't be read, so nothing can be sent to it.",
+      "archived": "This conversation is archived: it is out of the main list and nothing can be added. Unarchive it to write in it again.",
+      "archivedBy": "This conversation is archived. Ask {owner} to unarchive it if you want to write in it again.",
+      "unreadable": "Nothing can be sent: this conversation can't be opened.",
       "workingHint": "The agent is working. Send now adds your message to the current turn; Send when done waits for it to finish.",
       "message": "Message",
       "placeholder": "Message the agent",
@@ -5164,7 +5194,7 @@
     "formerMember": "a former member",
     "footer": {
       "copy": "Copy the reply",
-      "retry": "Send again",
+      "retry": "Try again",
       "tokens": "{input} input tokens · {output} output tokens"
     },
     "fold": {

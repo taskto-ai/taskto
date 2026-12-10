@@ -42,6 +42,8 @@ export function Composer({
   workspace,
   base,
   archived,
+  archivedBy,
+  archivedAction,
   unreadable = false,
   running,
   onSent,
@@ -57,6 +59,8 @@ export function Composer({
   workspace: number
   base: string
   archived?: boolean
+  archivedBy?: string
+  archivedAction?: ReactNode
   unreadable?: boolean
   running?: boolean
   onSent: () => void
@@ -311,7 +315,9 @@ export function Composer({
   const hint = unreadable
     ? t('conversations.composer.unreadable')
     : archived
-      ? t('conversations.composer.archived')
+      ? archivedBy
+        ? t('conversations.composer.archivedBy', { owner: archivedBy })
+        : t('conversations.composer.archived')
       : noting
         ? t('conversations.note.hint')
         : running
@@ -331,6 +337,7 @@ export function Composer({
             {hint}
           </p>
         )}
+        {archived && !unreadable && archivedAction}
         {error && <Notice tone="danger">{error}</Notice>}
         {skipped?.base === base && <SkippedLinks items={skipped.items} />}
         {notNotified?.base === base && (

@@ -127,8 +127,20 @@ export function Message({
         {changes && <TurnChanges changes={changes} workspace={workspace} />}
         {files && <TurnFilesLine files={files} workspace={workspace} spaces={spaces} />}
         {message.pending && !message.text && <span className="ui-chat-pending">{'…'}</span>}
-        {message.error && <Notice tone="danger">{message.error}</Notice>}
+        {message.error && <ReplyError message={message} />}
       </div>
     </article>
+  )
+}
+
+function ReplyError({ message }: { message: ChatMessage }) {
+  const t = useT()
+  return (
+    <Notice tone="danger">
+      <p className="ui-chat-failed-text">{message.error}</p>
+      {message.detail && (
+        <p className="ui-chat-failed-detail">{t('conversations.failed.detail', { detail: message.detail })}</p>
+      )}
+    </Notice>
   )
 }

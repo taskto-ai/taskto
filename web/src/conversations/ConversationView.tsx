@@ -30,15 +30,18 @@ import { Composer } from './Composer'
 import { ContextMeter, contextWindowOf, engineOfLastTurn } from './ContextMeter'
 import { ContinueBar } from './ContinueBar'
 import { ConversationHead, modelLabel } from './ConversationHead'
+import { ConversationStart } from './ConversationStart'
 import './Conversations.css'
 import { EffortChip, effortSupported } from './EffortChip'
 import { type History, useHistory } from './history'
 import { ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { SpeechScope } from './Speech'
+import { StateNotices } from './StateNotices'
 import { lastSavedApp, liveApps } from './savedApps'
 import { conversationListTitle } from './title'
 import { type AppRef, pendingHelp, type ToolUse, transcript } from './transcript'
+import { Unarchive } from './Unarchive'
 import { type EventSourceFactory, useConversationStream } from './useConversationStream'
 import { useTurns } from './useTurns'
 import { VoiceMode } from './VoiceMode'
@@ -307,7 +310,8 @@ export function ConversationView({
               {cliName && <CliQuestions url={base} cli={cliName} questions={questions} />}
             </VoiceMode>
           )}
-          {meta.error && (
+          <StateNotices status={status} unreadable={unreadable} backHref={backHref} />
+          {meta.error && !unreadable && (
             <Notice
               tone="danger"
               action={
@@ -392,6 +396,15 @@ export function ConversationView({
           canRetry={!readOnly && meta.data?.role === 'owner' && !archived && !unreadable && !continuing}
           showToolInput={meta.data?.role === 'owner'}
           onSent={changed}
+          empty={
+            <ConversationStart
+              reader={meta.data?.role === 'viewer'}
+              modelReady={providers.data === undefined || providers.data.some((p) => p.models.length > 0)}
+              buildApps={Boolean(buildHref) && !readOnly}
+              browse={(Boolean(browser.data?.enabled) || computers) && !readOnly}
+              attach={attachments.enabled && !readOnly}
+            />
+          }
           footer={
             !readOnly && reply?.failed && !running && !archived && !unreadable && model && lastEntry !== undefined ? (
               <ContinueBar
@@ -411,6 +424,8 @@ export function ConversationView({
             workspace={workspace}
             base={base}
             archived={archived}
+            archivedBy={meta.data && meta.data.role !== 'owner' ? meta.data.owner.name : undefined}
+            archivedAction={meta.data?.role === 'owner' ? <Unarchive base={base} onDone={changed} /> : undefined}
             unreadable={unreadable}
             running={running}
             onSent={sent}
