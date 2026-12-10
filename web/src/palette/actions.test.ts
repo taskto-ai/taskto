@@ -31,6 +31,7 @@ const personal = [
   'search',
   'dictation',
   'storage',
+  'install',
   'about',
 ]
 const workspaceTabs = [
