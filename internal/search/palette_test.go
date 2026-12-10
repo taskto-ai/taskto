@@ -2,6 +2,7 @@ package search
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 )
@@ -361,12 +363,7 @@ func TestPaletteSaysWhenIndexingIsBehindAndAnswersEmptyKindsAsLists(t *testing.T
 func TestAFailedQueryEmbeddingLogsOnlyThatItFailed(t *testing.T) {
 	w := newWorld(t)
 	var logged bytes.Buffer
-	w.e.idx.log = slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-		if len(groups) == 0 && a.Key == slog.TimeKey {
-			return slog.Attr{}
-		}
-		return a
-	}}))
+	w.e.idx.log = slog.New(&messageAndAttrs{out: &logged})
 	w.setModel()
 	w.put(w.alice, w.team, "orchard.md", "orchard")
 	if _, err := w.e.idx.Sync(ctx, w.team); err != nil {
@@ -382,6 +379,48 @@ func TestAFailedQueryEmbeddingLogsOnlyThatItFailed(t *testing.T) {
 		if strings.Contains(out, leak) {
 			t.Errorf("the log holds %q: %s", leak, out)
 		}
+	}
+}
+
+type messageAndAttrs struct {
+	out   *bytes.Buffer
+	attrs []slog.Attr
+}
+
+func (h *messageAndAttrs) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h *messageAndAttrs) Handle(_ context.Context, r slog.Record) error {
+	h.out.WriteString(r.Message)
+	write := func(a slog.Attr) bool {
+		fmt.Fprintf(h.out, " %s=%s", a.Key, a.Value)
+		return true
+	}
+	for _, a := range h.attrs {
+		write(a)
+	}
+	r.Attrs(write)
+	h.out.WriteString("\n")
+	return nil
+}
+
+func (h *messageAndAttrs) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return &messageAndAttrs{out: h.out, attrs: append(append([]slog.Attr(nil), h.attrs...), attrs...)}
+}
+
+func (h *messageAndAttrs) WithGroup(string) slog.Handler { return h }
+
+func TestTheLeakCheckLogReadsTheMessageAndAttrsButNeverTheTime(t *testing.T) {
+	var out bytes.Buffer
+	r := slog.NewRecord(time.Date(2026, 12, 9, 23, 18, 12, 503_000_000, time.UTC), slog.LevelWarn, "embedding a query failed", 0)
+	r.AddAttrs(slog.Int("time", 7))
+	if err := (&messageAndAttrs{out: &out}).Handle(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "503") {
+		t.Errorf("the record's time reached the log: %q", out.String())
+	}
+	if !strings.Contains(out.String(), "time=7") {
+		t.Errorf("an attribute named time was dropped: %q", out.String())
 	}
 }
 
