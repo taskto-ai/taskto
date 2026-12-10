@@ -221,11 +221,13 @@
       },
       "working": "Working…",
       "conversation": "Open conversation",
-      "open": "Effects",
-      "close": "Hide effects",
+      "open": "Follow-up steps",
+      "close": "Hide follow-up steps",
+      "failedCount": "{count} failed",
+      "waitingCount": "{count} waiting",
       "summary": "{active} waiting, {failed} failed",
       "title": "Effects of actions",
-      "intro": "What this app’s actions set going: cards, documents and places to open. They run in the background as the person who acted, so they carry on when the app is closed. A failed one stays here until you retry it.",
+      "intro": "After a record is saved, this app can run follow-up steps in the background. The record is saved even if a follow-up fails. A failed step stays here for 90 days after its last try: retry it before then, or it is removed.",
       "none": "Nothing has been set going yet.",
       "kind": {
         "create_card": "Create a card",
@@ -244,7 +246,6 @@
         "simulated": "Simulated"
       },
       "record": "Record {id}",
-      "recordAction": "Record {id} · {action}",
       "toColumn": "to {column}",
       "tries_one": "{count} try",
       "tries_other": "{count} tries",
@@ -1366,6 +1367,7 @@
     "gallery_rollback": "The gallery's catalog is older than the one this server holds, so it was refused.",
     "gallery_expired": "The gallery's catalog has expired, so it was refused.",
     "gallery_app_invalid": "An app in the gallery's catalog failed its checks, so the whole catalog was refused.",
+    "workspace_name_changed": "The workspace name changed. Review it and try again.",
     "workspace_name_length": "A workspace name needs 1 to {max} characters.",
     "password_too_short": "The password needs at least {min} characters.",
     "password_too_long": "The password can have at most {max} bytes.",
@@ -1738,7 +1740,7 @@
     "app_effect_board_offline": "The board or space this effect targets is archived.",
     "app_effect_invalid": "What this effect would make isn’t accepted (a title or a path, for instance).",
     "app_effect_quota": "A storage quota is used up, so what this effect would make doesn’t fit. Free some space or ask an admin, then retry it.",
-    "app_effect_doc_exists": "A different document is already where this effect writes; it wasn’t overwritten.",
+    "app_effect_doc_exists": "A file already exists where this app wanted to write. Ask the app’s builder to check the destination.",
     "app_effect_no_card": "No card was made for this record to change.",
     "app_effect_card_archived": "The card to change is archived.",
     "app_effect_app_offline": "The app is offline or its space is archived.",
@@ -1967,6 +1969,7 @@
       "data": "Your data and account",
       "tokens": "Access tokens",
       "about": "About",
+      "install": "Install the app",
       "notifications": "Notification settings",
       "integrationApprovals": "App requests",
       "integrationEvents": "Service activity",
@@ -1978,6 +1981,8 @@
       "export": "Workspace export"
     },
     "general": {
+      "workspaceName": "Workspace name",
+      "nameChanged": "Another admin changed the name to {name}. Review your name and save again.",
       "language": "Default language",
       "languageHelp": "For members whose browser asks for a language taskto.ai doesn't have. Each person can pick their own in the account menu.",
       "save": "Save",
@@ -2029,6 +2034,7 @@
     },
     "twoFactor": {
       "title": "Two-factor sign-in",
+      "providerOnly": "Two-factor sign-in here protects password sign-in. For provider sign-in, manage two-factor authentication with your provider.",
       "intro": "After your password, sign in with a six-digit code from an authenticator app on your phone. Signing in with a provider doesn't ask for it: the provider decides that.",
       "off": "Two-factor sign-in is off.",
       "password": "Your password",
@@ -2142,14 +2148,17 @@
     "password": {
       "recovery": "If you are the only admin, there is no email relay, no other admin who can reset your password, and you cannot use a sign-in provider, recovery requires access to the server host.",
       "recoveryGuide": "Read the locked-out guide",
-      "intro": "Changing your password signs you out everywhere else. This browser stays signed in. Your access tokens keep working: revoke them under Access tokens.",
+      "intro": "Changing your password signs you out everywhere else. This browser stays signed in. Your access tokens keep working: revoke them under <tokens>Access tokens</tokens>.",
       "current": "Current password",
       "new": "New password",
       "hint": "At least 12 characters.",
       "again": "New password again",
       "mismatch": "The new passwords don't match.",
       "change": "Change the password",
-      "changed": "Your password is changed, and your other sessions are signed out.",
+      "changed": "Your password is changed, and your other sessions are signed out. Your access tokens still work.",
+      "noPassword": "This account has no password. Another administrator who administers all your workspaces can create a reset link for you. The email reset on the sign-in page does not work for an account without a password.",
+      "signInOff": "Password sign-in is turned off on this server, so this password is not used to sign in. You can still change it here.",
+      "disabled": "Password sign-in is turned off on this server. Continue with your sign-in provider.",
       "title": "Change your password"
     },
     "data": {
@@ -2304,10 +2313,16 @@
     },
     "about": {
       "title": "About",
-      "licence": "taskto.ai is open source, under the MIT licence.",
+      "licence": "taskto.ai is an open-source workspace for your knowledge, tasks, apps and AI agent.",
+      "resources": "Learn more",
+      "documentation": "Documentation",
+      "source": "Source code",
+      "licenceLink": "MIT licence",
       "credits": "Credits",
-      "noCredits": "Nothing this workspace uses now asks for a credit here.",
+      "noCredits": "No dictation models or runtimes that need a credit are in use here.",
       "credit": "<work>{name}</work> by {by}, under <licenceLink>{licence}</licenceLink>.",
+      "workerCommand": "Run this where the CLI worker volume is mounted:",
+      "hostCommand": "Run this on the machine the server runs on:",
       "cliWorker": {
         "title": "CLI worker",
         "otherInstallation": "The CLI worker's volume belongs to another taskto installation (another data directory). It takes no census, deletion or new account from this server until an operator hands it over: never run two installations, or two copies of one data directory, against one worker.",
@@ -2317,7 +2332,7 @@
       "backups": {
         "title": "Backups",
         "health": {
-          "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <guide>install guide</guide> to set them up.",
+          "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <link>install guide</link> to set them up.",
           "pending": "The schedule is running, and no backup has finished yet.",
           "ok": "Backups are on time.",
           "failing": "The last backup failed. The schedule tries again at the time below.",
@@ -2350,7 +2365,7 @@
       },
       "updates": {
         "title": "Updates",
-        "intro": "The server's host updates it by itself (docs/install.md, Automatic updates). This is what its updater last reported. The server can't run or change the updater: Update now only asks it, with a request that names no version.",
+        "intro": "The server's host updates it by itself. <link>Read about automatic updates</link>. This is what its updater last reported. The server can't run or change the updater: Update now only asks it, with a request that names no version.",
         "now": {
           "button": "Update now",
           "question": "The host installs the newest version of its channel, with the same checks as the nightly run, after a backup. The server restarts, so this page reconnects in a few minutes. Update now?",
@@ -2358,34 +2373,34 @@
           "requested": "Update requested. Waiting for the host to start it…",
           "updating": "Updating. The server restarts during this; the page reconnects by itself and shows the result.",
           "reconnecting": "The server isn't answering (it restarts during an update). Trying again…",
-          "gaveUp": "The host hasn't started the update. Check that its path unit is on (systemctl status taskto-update-request.path) and look at its journal (journalctl -u taskto-update-request).",
+          "gaveUp": "The host hasn't started the update. Check the request service:",
           "outcome": "The update you asked for: {result}.",
           "lastOutcome": "Last requested update: {result}, {time}.",
           "unknownDate": "date unknown",
-          "hint": "Once that is dealt with, to install anyway run {command} on the host.",
+          "hint": "Check the result and the release notes before trying again.",
           "unavailable": {
-            "not_configured": "This server isn't set up to take an update request (it has no request directory). The install guide (docs/install.md, Update now) says how.",
-            "unsupported": "The host can't take an update request yet: its updater, its request directory or its path unit is from before this button. Reinstall it as step 16 of the install runbook (deploy/INSTALL.md) says.",
+            "not_configured": "This server isn't set up to take an update request. <link>Set up Update now</link>.",
+            "unsupported": "The host's updater cannot take an update request yet. <link>Set up Update now</link>.",
             "off": "Update now is off while automatic updates are off (the channel is off)."
           },
           "title": "Update the server now?"
         },
-        "notConfigured": "This server is not set up to show updater status. Automatic updates can install new versions on a nightly schedule. See the <guide>install guide</guide> to set them up.",
+        "notConfigured": "This server is not set up to show updater status. Automatic updates can install new versions on a nightly schedule. See the <link>install guide</link> to set them up.",
         "noStatus": "The updater hasn't reported yet. It reports after each run, which is every night on the host; until it has run once there is nothing to show.",
         "health": {
           "ok": "Updates are working.",
           "reported": "The updater has reported; no successful update check is recorded yet.",
-          "hold": "Updates are on hold: no automatic run installs anything until the hold file is removed on the host.",
+          "hold": "Updates are on hold while the hold file exists on the host (normally /etc/taskto/update.hold; the path can be configured).",
           "off": "Automatic updates are off on this server (the channel is off).",
-          "stale": "The updater hasn't reported for days. Check its timer on the host (systemctl status taskto-update.timer).",
+          "stale": "The updater hasn't reported for days. Check its timer:",
           "blocked": "An update needs a person. Nothing updates until it is put right.",
           "manualUpgrade": "A new release needs steps by hand, so it isn't installed automatically.",
-          "failed": "The last update run failed, so the server may be behind. What the updater said is below; the install guide (docs/install.md, When an update fails) says what each result means."
+          "failed": "The last update run failed, so the server may be behind. What the updater said is below. <link>Read what each result means</link>."
         },
         "needs": {
-          "blocked": "Look at what is below, put the install right on the host, then run {command} there. The install guide's Rollback section has the steps.",
-          "manualUpgrade": "Follow that release's notes on the host, then run {command} there, with its version.",
-          "where": "The details are in the host's journal (journalctl -u taskto-update); this page only has the outcome."
+          "blocked": "Check the result below and put the installation right on the host. <link>Read the recovery steps</link>.",
+          "manualUpgrade": "Follow the release notes on the host before installing the update.",
+          "where": "For more details, check the updater log:"
         },
         "running": "Running version",
         "recorded": "Version on record",
@@ -2419,7 +2434,7 @@
         },
         "channelHold": "{channel} (on hold)",
         "channelName": "{channel}",
-        "tooOld": "The updater on this host is too old to report: it predates this status, so it has never written one. Reinstall it as step 16 of the install runbook (deploy/INSTALL.md) says, then run {command} on the host.",
+        "tooOld": "The updater on this host is too old to report. <link>Set up automatic updates</link>, then publish its status:",
         "backedUp": "A backup was made before it, on the host.",
         "why": "Why: {reason}",
         "reasons": {
@@ -2466,7 +2481,7 @@
           "notes": "Release notes",
           "compare": "What changed",
           "needsPerson": "Needs a person",
-          "manual": "It needs steps by hand, so neither the nightly run nor Update now installs it: read its notes, do what they say on the host, then run {command} there.",
+          "manual": "It needs steps by hand, so neither the nightly run nor Update now installs it. Follow its release notes, then install this version:",
           "upToDate": "No update found at the last check, {time}.",
           "looked": "Last looked for updates"
         }
@@ -4019,7 +4034,8 @@
       "dark": "Dark"
     },
     "skipToContent": "Skip to the content",
-    "installApp": "Install the app",
+    "installApp": "How to install the app",
+    "yourAccount": "Your account",
     "pinned": "Pinned apps",
     "pageFailed": "This page couldn’t be shown. The menu and your settings still work. Reload or open another page. If it keeps happening, tell your admin.",
     "reload": "Reload",
@@ -5205,12 +5221,12 @@
       },
       "email": {
         "title": "Set up email",
-        "text": "Lets the server send invites and password resets. Whoever runs the server sets it up; see the install guide.",
+        "text": "Lets the server email invites and password-reset links. It is set on the server: see the <link>install guide</link>.",
         "action": "See email and address"
       },
       "backups": {
         "title": "Set up backups",
-        "text": "A nightly copy of everything, kept off this server. Whoever runs the server sets it up; see the install guide.",
+        "text": "A nightly copy of everything, stored away from this server. It is set on the server: see the <link>install guide</link>.",
         "action": "See the backups"
       }
     }
@@ -5429,6 +5445,7 @@
     }
   },
   "notifications": {
+    "effectFailedDetail": "{app}: {step} failed for {record}. The record was saved. Open the app to see the follow-up.",
     "title": "Notifications",
     "bellUnread_one": "Notifications, {count} unread in this workspace",
     "bellUnread_other": "Notifications, {count} unread in this workspace",

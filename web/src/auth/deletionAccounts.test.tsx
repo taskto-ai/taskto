@@ -15,6 +15,8 @@ const leaver: Me = {
   user: { id: 1, email: 'leaver@example.com', name: 'Leaver' },
   workspaces: [{ id: 1, name: 'Home', role: 'member' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const next: Me = { ...leaver, user: { id: 2, email: 'next@example.com', name: 'Next' } }
