@@ -8209,10 +8209,12 @@ or a compaction's `retry`, and a compaction failure's `error`. The server works 
 failed from that original text before it changes it, and says so as `failureReason` on the message
 (`too_long`, `limit`, `sign_in` or `unavailable`, absent when none fits): from the status the
 text leads with or labels (`401: …`, `status:429`, `HTTP_STATUS:429`, `status code 503`) and then
-from its words, never from a bare number inside a URL, a host name, a port, an address or a path,
+from its words, never from a bare number inside a URL, a host name, a port, an address or a path
+(a label that follows `dial`, `to`, `from` or the like, or ends in `: `, is an address),
 and never from a measure (`429 bytes received`). Any `failureReason` already in the stored
-message is replaced. The owner gets the text with every URL, IP address, `host:port` pair and host
-name replaced by `[redacted]` (in history, in the snapshot and in every change the stream
+message is replaced, and one with no provider text beside it is dropped. The owner gets the text
+with every URL (also one that starts with `//`), IP address (with its zone and port), `host:port`
+pair, host name and the name a lookup failed on replaced by `[redacted]` (in history, in the snapshot and in every change the stream
 carries; a change that sets an `errorMessage` alone is followed by a change that sets its
 `failureReason`, and a change that appends to provider text is dropped, since a part of a text
 can't be redacted). A viewer or
