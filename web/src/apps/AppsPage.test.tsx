@@ -448,7 +448,7 @@ test('publishing shows what the draft does first, asks to acknowledge the schema
 
   await within(dialog).findByText('Creates a card on Maintenance (Field team).')
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Review and publish…' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Publish…' }))
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Publish for Crew' }))
 
@@ -792,16 +792,14 @@ test('in the list’s publish dialog, the confirmation takes the focus, describe
   const crew = await screen.findByRole('region', { name: 'Crew' })
   await choose(crew, 'Expenses', 'Publish…')
   const dialog = await screen.findByRole('dialog', { name: 'Publish Expenses' })
-  fireEvent.click(await within(dialog).findByRole('button', { name: 'Review and publish…' }))
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Publish…' }))
   const confirm = within(dialog).getByRole('button', { name: 'Publish for Crew' })
   await waitFor(() => expect(document.activeElement).toBe(confirm))
   const described = document.getElementById(confirm.getAttribute('aria-describedby') ?? '')
   expect(described?.textContent).toMatch(/live for everyone in Crew who may use it/)
 
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-  await waitFor(() =>
-    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Review and publish…' })),
-  )
+  await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Publish…' })))
 })
 
 test('the menu opens an app in a window of its own, one per app, and not an app that is offline or a draft for a user', async () => {

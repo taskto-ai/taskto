@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react'
-import { api, codeText, type DictationAddon, type DictationStatus, dictationPath } from '../api'
+import { api, codeText, type DictationAddon, type DictationStatus, dictationPath, type LocalModelState } from '../api'
 import { type Key, t as translate, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
@@ -56,6 +56,8 @@ export function DictationTab({ workspace, scope }: { workspace: number; scope: S
   )
 }
 
+const SIZED_STATES: LocalModelState[] = ['not_downloaded', 'downloading', 'failed']
+
 const LOCAL_STATES: Record<string, Key> = {
   not_downloaded: 'settings.dictation.states.not_downloaded',
   ready: 'settings.dictation.states.ready',
@@ -98,7 +100,7 @@ function Current({
               ? t('settings.dictation.uses', { engine: engineName(status, status.engine) })
               : t('settings.dictation.off')}
           </p>
-          {status.reason && (
+          {status.reason && !(status.engine === 'local' && local?.state === 'not_downloaded') && (
             <p className="settings-muted">{codeText(status.reason_code, status.reason_params, status.reason)}</p>
           )}
         </div>
@@ -117,7 +119,13 @@ function Current({
       {local && (
         <div className="settings-actions">
           <span className="settings-muted">
-            {t('settings.dictation.localLine', { model: localModel(local.model), state })}
+            {status.engine === 'local'
+              ? state
+              : t('settings.dictation.localLine', { model: localModel(local.model), state })}
+            {status.engine === 'local' &&
+              SIZED_STATES.includes(local.state) &&
+              local.size_bytes > 0 &&
+              ` ${t('settings.dictation.downloadSize', { size: f.bytes(local.size_bytes) })}`}
             {local.error ? ` ${codeText(local.error_code, local.error_params, local.error)}` : ''}
           </span>
           {showDownload && (
@@ -165,6 +173,10 @@ function DictationForm({
   const installed = status.addons.filter((a) => a.installed)
   const addon: DictationAddon | undefined = status.addons.find((a) => a.id === engine)
   const needsNotice = addon !== undefined && s.accepted_notice !== addon.id
+  const localUnavailable = status.local?.state === 'unavailable'
+  const localReason = status.local
+    ? codeText(status.local.error_code, status.local.error_params, status.local.error ?? '')
+    : ''
 
   const save = (body: object) =>
     action
@@ -178,9 +190,11 @@ function DictationForm({
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const apiPart: Record<string, string> = {}
-    if (baseURL.trim() !== s.api.base_url) apiPart.base_url = baseURL.trim()
-    if (model.trim() !== s.api.model) apiPart.model = model.trim()
-    if (key.trim()) apiPart.api_key = key.trim()
+    if (engine === 'api') {
+      if (baseURL.trim() !== s.api.base_url) apiPart.base_url = baseURL.trim()
+      if (model.trim() !== s.api.model) apiPart.model = model.trim()
+      if (key.trim()) apiPart.api_key = key.trim()
+    }
     save({
       engine,
       language: language.trim(),
@@ -193,7 +207,7 @@ function DictationForm({
     <Section title={t('settings.dictation.settings')}>
       <Panel padded>
         <form className="settings-form" onSubmit={submit} aria-label={t('settings.dictation.settings')}>
-          <Field label={t('settings.dictation.engine')}>
+          <Field label={t('settings.dictation.engine')} hint={localUnavailable ? localReason : undefined}>
             <Select
               value={engine}
               onChange={(e) => {
@@ -201,8 +215,12 @@ function DictationForm({
                 setAccepted(false)
               }}
             >
-              <option value="local" disabled={!status.local && s.engine !== 'local'}>
-                {status.local ? t('settings.dictation.localOption') : t('settings.dictation.localOffOption')}
+              <option value="local" disabled={!status.local || localUnavailable}>
+                {!status.local
+                  ? t('settings.dictation.localOffOption')
+                  : localUnavailable
+                    ? t('settings.dictation.localUnavailableOption')
+                    : t('settings.dictation.localOption')}
               </option>
               <option value="api">{t('settings.dictation.apiOption')}</option>
               {installed.map((a) => (
@@ -244,36 +262,38 @@ function DictationForm({
               maxLength={3}
             />
           </Field>
-          <fieldset className="settings-fieldset">
-            <legend>{t('settings.dictation.hosted')}</legend>
-            <p className="settings-muted">{t('settings.dictation.hostedNote')}</p>
-            <Field label={t('settings.actions.baseUrl')}>
-              <Input value={baseURL} onChange={(e) => setBaseURL(e.target.value)} />
-            </Field>
-            <Field label={t('settings.actions.model')}>
-              <Input value={model} onChange={(e) => setModel(e.target.value)} />
-            </Field>
-            <Field label={t('settings.actions.apiKey')}>
-              <Input
-                type="password"
-                autoComplete="off"
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                placeholder={
-                  s.api.api_key === 'set'
-                    ? t('settings.dictation.keySetPlaceholder')
-                    : t('settings.dictation.keyNotSetPlaceholder')
-                }
-              />
-            </Field>
-            {s.api.api_key === 'set' && (
-              <FormActions>
-                <Button variant="ghost" disabled={action.busy} onClick={() => save({ api: { api_key: null } })}>
-                  {t('settings.dictation.removeKey')}
-                </Button>
-              </FormActions>
-            )}
-          </fieldset>
+          {engine === 'api' && (
+            <fieldset className="settings-fieldset">
+              <legend>{t('settings.dictation.hosted')}</legend>
+              <p className="settings-muted">{t('settings.dictation.hostedNote')}</p>
+              <Field label={t('settings.actions.baseUrl')}>
+                <Input value={baseURL} onChange={(e) => setBaseURL(e.target.value)} />
+              </Field>
+              <Field label={t('settings.actions.model')}>
+                <Input value={model} onChange={(e) => setModel(e.target.value)} />
+              </Field>
+              <Field label={t('settings.actions.apiKey')}>
+                <Input
+                  type="password"
+                  autoComplete="off"
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  placeholder={
+                    s.api.api_key === 'set'
+                      ? t('settings.dictation.keySetPlaceholder')
+                      : t('settings.dictation.keyNotSetPlaceholder')
+                  }
+                />
+              </Field>
+              {s.api.api_key === 'set' && (
+                <FormActions>
+                  <Button variant="ghost" disabled={action.busy} onClick={() => save({ api: { api_key: null } })}>
+                    {t('settings.dictation.removeKey')}
+                  </Button>
+                </FormActions>
+              )}
+            </fieldset>
+          )}
           <Alert error={action.error} code={action.code} />
           <FormActions>
             <Button type="submit" variant="primary" loading={action.busy} disabled={needsNotice && !accepted}>

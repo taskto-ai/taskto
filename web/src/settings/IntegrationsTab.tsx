@@ -102,6 +102,7 @@ export function IntegrationsTab({ workspace, operator }: { workspace: number; op
                 <IntegrationRow
                   key={i.id}
                   base={base}
+                  workspace={workspace}
                   integration={i}
                   exponents={(registry.data as IntegrationRegistry).exponents}
                   spaces={spaces.data ?? []}
@@ -147,6 +148,7 @@ type Confirm = (options: ConfirmOptions) => Promise<boolean>
 
 function IntegrationRow({
   base,
+  workspace,
   integration: i,
   exponents,
   spaces,
@@ -156,6 +158,7 @@ function IntegrationRow({
   confirm,
 }: {
   base: string
+  workspace: number
   integration: Integration
   exponents: Exponents
   spaces: Space[]
@@ -187,11 +190,22 @@ function IntegrationRow({
       .run(async () => setCheck(await api<IntegrationCheck>(`${url}/check`, { method: 'POST' })))
       .finally(() => setChecking(false))
   }
-  const toggle = () =>
+  const toggle = async () => {
+    if (
+      !i.disabled &&
+      !(await confirm({
+        title: t('settings.integrations.switchOffQuestion', { name: i.display_name }),
+        description: switchOffConsequences(t, i.kind),
+        confirmLabel: t('settings.integrations.switchOff'),
+      }))
+    )
+      return
     action.run(() => api(url, { method: 'PATCH', body: { disabled: !i.disabled } })).then((ok) => ok && onChanged())
+  }
   const remove = async () => {
     const yes = await confirm({
       title: t('settings.integrations.removeQuestion', { name: i.display_name }),
+      description: t('settings.integrations.removeConsequences'),
       confirmLabel: t('settings.actions.removeConfirm'),
       tone: 'danger',
     })
@@ -349,7 +363,7 @@ function IntegrationRow({
             <MenuItem icon="edit" onSelect={onEdit}>
               {t('settings.actions.edit')}
             </MenuItem>
-            <MenuItem onSelect={() => setChoosing(true)}>{t('settings.integrations.spaces')}</MenuItem>
+            <MenuItem onSelect={() => setChoosing(true)}>{t('settings.integrations.whereUsed')}</MenuItem>
             <MenuItem disabled={action.busy} onSelect={toggle}>
               {i.disabled ? t('settings.integrations.switchOn') : t('settings.integrations.switchOff')}
             </MenuItem>
@@ -364,6 +378,7 @@ function IntegrationRow({
       {choosing && (
         <SpacesForm
           url={url}
+          workspace={workspace}
           integration={i}
           spaces={spaces.filter((s) => !s.archived_at || i.spaces.includes(s.id))}
           onDone={() => {
@@ -377,6 +392,12 @@ function IntegrationRow({
   )
 }
 
+function switchOffConsequences(t: Translate, kind: string): string {
+  if (kind === 'files') return t('settings.integrations.switchOffFiles')
+  if (kind === 'messages') return t('settings.integrations.switchOffMessages')
+  return t('settings.integrations.switchOffPayments')
+}
+
 function spaceName(t: Translate, s: Space): string {
   if (s.kind === 'private') return t('settings.integrations.privateSpace', { name: s.name })
   if (s.archived_at) return t('settings.integrations.archivedSpace', { name: s.name })
@@ -385,12 +406,14 @@ function spaceName(t: Translate, s: Space): string {
 
 function SpacesForm({
   url,
+  workspace,
   integration,
   spaces,
   onDone,
   onCancel,
 }: {
   url: string
+  workspace: number
   integration: Integration
   spaces: Space[]
   onDone: () => void
@@ -429,7 +452,12 @@ function SpacesForm({
       }
     >
       <form id={formId} className="settings-form" onSubmit={submit} aria-label={name}>
-        <p className="settings-text">{t('settings.integrations.spacesHint')}</p>
+        <p className="settings-text">
+          {t('settings.integrations.spacesHint')}{' '}
+          <Link href={routePath({ workspace, section: 'admin', item: 'integration-approvals' })}>
+            {t('settings.integrations.openApprovals')}
+          </Link>
+        </p>
         <fieldset className="settings-fieldset">
           <legend>{t('settings.integrations.spaces')}</legend>
           {spaces.map((s) => {
