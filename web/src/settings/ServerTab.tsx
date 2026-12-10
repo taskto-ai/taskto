@@ -7,7 +7,7 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
-import { takeSettingFocus } from './focusRequest'
+import { onSettingFocusRequest, takeSettingFocus } from './focusRequest'
 import { PasswordSwitch } from './PasswordSwitch'
 import { Alert, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
@@ -232,9 +232,21 @@ function SettingRow({
   const help = useServerHelp()(s.name)
   const row = useRef<HTMLLIElement>(null)
   useLayoutEffect(() => {
-    if (!takeSettingFocus(workspace, s.name)) return
-    row.current?.scrollIntoView?.()
-    row.current?.focus()
+    const focusIfAsked = () => {
+      if (!takeSettingFocus(workspace, s.name)) return
+      row.current?.scrollIntoView?.()
+      row.current?.focus()
+    }
+    focusIfAsked()
+    let later: ReturnType<typeof setTimeout> | undefined
+    const stop = onSettingFocusRequest(() => {
+      clearTimeout(later)
+      later = setTimeout(focusIfAsked, 0)
+    })
+    return () => {
+      stop()
+      clearTimeout(later)
+    }
   }, [workspace, s.name])
   const label = isSettingName(s.name) ? t(`settings.server.names.${s.name}`) : s.name
   const notes = [

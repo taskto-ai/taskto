@@ -4103,6 +4103,17 @@
     },
     "chooseArea": "Página de {area}",
     "pickerOption": "{area} · {group} · {page}",
+    "filter": {
+      "label": "Procurar uma página de configurações",
+      "placeholder": "Procurar uma configuração",
+      "count_one": "{count} página encontrada",
+      "count_other": "{count} páginas encontradas",
+      "count_many": "{count} de páginas encontradas",
+      "none": "Nenhuma página de configurações combina com “{query}”. Tente uma palavra mais curta ou diferente.",
+      "more_one": "Mais {count} configuração combina. Digite mais do nome para achá-la.",
+      "more_other": "Mais {count} configurações combinam. Digite mais de um nome para achar a que procura.",
+      "more_many": "Mais {count} de configurações combinam. Digite mais de um nome para achar a que procura."
+    },
     "unavailable": {
       "admin": "Você tentou abrir {page}. Apenas administradores do espaço de trabalho podem acessar esta página. Peça ajuda a um administrador.",
       "operator": "Você tentou abrir {page}. Apenas operadores do servidor podem acessar esta página. Peça ajuda a um operador.",
