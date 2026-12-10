@@ -343,6 +343,7 @@ export function DocView({
       )}
       {doc.data && (asking === 'move' || asking === 'to-files') && (
         <Move
+          documentImpact
           base={base}
           doc={doc.data}
           destinationRoot={asking === 'to-files' ? personalRoot : personal ? personalMoveRoot(path) : undefined}
@@ -361,12 +362,14 @@ export function DocView({
           base={base}
           path={doc.data.path}
           canPublish={canWrite && text !== undefined && isMarkdown(path)}
+          onCopyToShared={canWrite && privateSpace && !isWhiteboard(path) ? () => setAsking('copy') : undefined}
           admin={admin}
           onClose={() => setAsking(null)}
         />
       )}
       {doc.data && asking === 'delete' && (
         <ConfirmDelete
+          impactBase={base}
           url={url}
           doc={doc.data}
           onDeleted={() => doc.data && onDeleted(doc.data)}

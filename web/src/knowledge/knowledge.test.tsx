@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { BoardsPage } from '../boards/BoardsPage'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession } from '../session'
+import { clickWhenEnabled } from '../test/enabled'
 import { fakeFetch } from '../test/fakes'
 import { resolveDocLink } from './docs'
 import { KnowledgePage } from './KnowledgePage'
@@ -276,7 +277,7 @@ test('moves a document, naming its version', async () => {
   fromMenu(doc, 'Move')
   const dialog = within(doc).getByRole('dialog', { name: 'Move the document' })
   fireEvent.change(within(dialog).getByLabelText('New name or path'), { target: { value: 'archive/plan.md' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }))
+  await clickWhenEnabled(within(dialog).getByRole('button', { name: 'Move' }))
   const moved = await screen.findByRole('article', { name: 'archive/plan.md' })
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ to: 'archive/plan.md', base_version: V1 })
   await waitFor(() => expect(document.activeElement).toBe(within(moved).getByRole('heading', { level: 2 })))
@@ -312,7 +313,7 @@ test('deletes a document, then restores it from its history', async () => {
   const doc = await openPlan()
   await within(doc).findByRole('button', { name: 'Edit' })
   fromMenu(doc, 'Delete')
-  fireEvent.click(
+  await clickWhenEnabled(
     within(screen.getByRole('alertdialog', { name: 'Delete the document' })).getByRole('button', { name: 'Delete' }),
   )
   await screen.findByText(/Deleted notes\/plan\.md/)
@@ -635,6 +636,12 @@ test('uploads a file as bytes, and replaces one only when asked', async () => {
   exists = true
   const form = await upload(new File([new Uint8Array([1, 2, 3])], 'logo.png'))
   expect(await within(form).findByText('logo.png already exists.')).toBeTruthy()
+  expect(
+    within(form).getByText('If the existing file has no history, replacing it permanently removes its current copy.'),
+  ).toBeTruthy()
+  expect(
+    within(form).getByText(/the new copy is large \(over 50 MiB.*erases its older versions from History/),
+  ).toBeTruthy()
   fireEvent.click(within(form).getByRole('button', { name: 'Replace the existing file' }))
   await screen.findByRole('article', { name: 'logo.png' })
   expect(lastPut()?.path).toBe(`${S}/docs/logo.png?base_version=${V2}`)
@@ -672,7 +679,7 @@ test('a conflict the server names says what happened; another says what may have
   const dialog = within(doc).getByRole('dialog', { name: 'Move the document' })
   fireEvent.change(within(dialog).getByLabelText('New name or path'), { target: { value: 'archive/plan.md' } })
   const move = within(dialog).getByRole('button', { name: 'Move' })
-  fireEvent.click(move)
+  await clickWhenEnabled(move)
   const said = (await within(dialog).findByRole('alert')).textContent
   expect(said).toContain('archive/plan.md already exists.')
   expect(said).not.toContain('may have changed')
@@ -717,18 +724,23 @@ test('an unversioned file plays, says it is not versioned, and its history and d
   render(<KnowledgePage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: /^talks/ }))
   const item = screen.getByRole('button', { name: /^intro\.mp4/ })
-  expect(item.textContent).toContain('80 MB · not versioned')
+  expect(item.textContent).toContain('80 MB · no history')
+  const described = (item.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(' ')
+  expect(described).toContain('Only the latest copy of this file is kept; it has no history.')
   fireEvent.click(item)
   const doc = await screen.findByRole('article', { name: 'talks/intro.mp4' })
   const video = await within(doc).findByLabelText('Preview of intro.mp4', { selector: 'video' })
   expect(video.getAttribute('src')).toBe(
     `${S}/docs/talks/intro.mp4?raw=true&version=${V2}&preview_user=1&preview_session=test-login`,
   )
-  expect(within(doc).getByText('Not versioned: only its current version is kept.')).toBeTruthy()
+  expect(within(doc).getByText('Only the latest copy of this file is kept; it has no history.')).toBeTruthy()
 
   fireEvent.click(within(doc).getByRole('button', { name: 'History' }))
   const history = await within(doc).findByRole('region', { name: 'History' })
-  await within(history).findByText(/Older versions can't be viewed or restored/)
+  await within(history).findByText('Only the latest copy of this file is kept; it has no history.')
   await within(history).findAllByText('Ann', { exact: false })
   expect(within(history).queryByRole('button', { name: 'View' })).toBeNull()
   expect(within(history).queryByRole('button', { name: 'Restore this version' })).toBeNull()
@@ -736,7 +748,7 @@ test('an unversioned file plays, says it is not versioned, and its history and d
   fromMenu(doc, 'Delete')
   const ask = within(doc).getByRole('alertdialog', { name: 'Delete the document' })
   expect(within(ask).getByText("Delete talks/intro.mp4? It isn't versioned: it can't be restored.")).toBeTruthy()
-  fireEvent.click(within(ask).getByRole('button', { name: 'Delete' }))
+  await clickWhenEnabled(within(ask).getByRole('button', { name: 'Delete' }))
   expect(await screen.findByText("Deleted talks/intro.mp4. It wasn't versioned, so it can't come back.")).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull()
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
@@ -826,7 +838,7 @@ test('the history of a deleted document is removed by an admin who can write the
   const doc = await openPlan()
   await within(doc).findByRole('button', { name: 'Edit' })
   fromMenu(doc, 'Delete')
-  fireEvent.click(
+  await clickWhenEnabled(
     within(screen.getByRole('alertdialog', { name: 'Delete the document' })).getByRole('button', { name: 'Delete' }),
   )
   fireEvent.click(await screen.findByRole('button', { name: 'Remove its history…' }))
@@ -856,7 +868,7 @@ test('the history of a deleted document is removed by an admin who can write the
     if (access === 'write') {
       await within(again).findByRole('button', { name: 'Edit' })
       fromMenu(again, 'Delete')
-      fireEvent.click(
+      await clickWhenEnabled(
         within(screen.getByRole('alertdialog', { name: 'Delete the document' })).getByRole('button', {
           name: 'Delete',
         }),
@@ -927,7 +939,7 @@ test('a restore whose session ends while it reads the history restores nothing',
   const doc = await openPlan()
   await within(doc).findByRole('button', { name: 'Edit' })
   fromMenu(doc, 'Delete')
-  fireEvent.click(
+  await clickWhenEnabled(
     within(screen.getByRole('alertdialog', { name: 'Delete the document' })).getByRole('button', { name: 'Delete' }),
   )
   fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
@@ -1014,7 +1026,7 @@ test('a restore answered after its session ended opens nothing, though the page 
   const doc = await openPlan()
   await within(doc).findByRole('button', { name: 'Edit' })
   fromMenu(doc, 'Delete')
-  fireEvent.click(
+  await clickWhenEnabled(
     within(screen.getByRole('alertdialog', { name: 'Delete the document' })).getByRole('button', { name: 'Delete' }),
   )
   fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))

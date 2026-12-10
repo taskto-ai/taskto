@@ -225,6 +225,24 @@ type docJSON struct {
 	ContentBase64 *string `json:"content_base64"`
 }
 
+func TestHTTPCreatesAnEmptyWhiteboardFromBase64AndRefusesItsTextBody(t *testing.T) {
+	w := newWorld(t, Options{MaxFileSize: 1000})
+	sp, alice := w.team, w.alice
+	empty := `{"version":1,"shapes":[]}`
+
+	expectCode(t, alice.do(http.MethodPut, spacePath(sp, "/docs/plans/launch.whiteboard.json"), map[string]string{"content": empty}),
+		http.StatusBadRequest, "bad_request", nil)
+
+	rec := alice.do(http.MethodPut, spacePath(sp, "/docs/plans/launch.whiteboard.json"),
+		map[string]string{"content_base64": base64.StdEncoding.EncodeToString([]byte(empty))})
+	expect(t, rec, http.StatusCreated)
+	rec = alice.do(http.MethodGet, spacePath(sp, "/docs/plans/launch.whiteboard.json?raw=true"), nil)
+	expect(t, rec, http.StatusOK)
+	if rec.Body.String() != empty {
+		t.Fatalf("whiteboard = %q", rec.Body)
+	}
+}
+
 func TestHTTPDocs(t *testing.T) {
 	w := newWorld(t, Options{MaxFileSize: 1000})
 	sp, alice := w.team, w.alice

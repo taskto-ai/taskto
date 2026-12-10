@@ -13,6 +13,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
@@ -140,7 +142,7 @@ const CASES: Case[] = [
     routes: membersTab,
     ask: async () => {
       await screen.findByText('bob@example.com')
-      chooseFromMenu('More actions for Bob', 'Remove')
+      chooseFromMenu('More actions for Bob', 'Remove from workspace')
     },
     confirm: 'Yes, remove',
     method: 'DELETE',
@@ -154,7 +156,7 @@ const CASES: Case[] = [
     routes: membersTab,
     ask: async () => {
       await screen.findByText('alice@example.com')
-      chooseFromMenu('More actions for Alice', 'Disable')
+      chooseFromMenu('More actions for Alice', 'Disable account')
     },
     confirm: 'Yes, disable',
     method: 'POST',
@@ -168,7 +170,7 @@ const CASES: Case[] = [
     routes: membersTab,
     ask: async () => {
       await screen.findByText('alice@example.com')
-      chooseFromMenu('More actions for Alice', 'Clear two-factor')
+      chooseFromMenu('More actions for Alice', 'Turn off two-factor sign-in')
     },
     confirm: 'Yes, clear it',
     method: 'DELETE',

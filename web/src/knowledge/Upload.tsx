@@ -207,7 +207,14 @@ function UploadForm({
           </p>
         )}
         {error && <Notice tone="danger">{error}</Notice>}
-        {exists && <p id={hint}>{t('knowledge.uploadForm.replaceHint')}</p>}
+        {exists && (
+          <div id={hint}>
+            <Notice tone="neutral">
+              <p>{t('knowledge.uploadForm.replaceHistory')}</p>
+              <p>{t('knowledge.uploadForm.replaceLarge')}</p>
+            </Notice>
+          </div>
+        )}
       </form>
     </Dialog>
   )

@@ -25,6 +25,8 @@ const me = (over: Partial<Me> = {}): Me => ({
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [home, team],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
   computers: true,
   ...over,
@@ -224,7 +226,7 @@ test('the computer dialog shows its state and last connection', async () => {
     },
   })
   render(<SettingsPage me={me()} workspace={home} tab="computers" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Workspaces Studio laptop' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Choose workspaces Studio laptop' }))
   const dialog = await screen.findByRole('dialog')
   expect(within(dialog).getByText(/Online · Last connected .* from 203\.0\.113\.7/)).toBeTruthy()
 })
@@ -237,7 +239,7 @@ test('a workspace whose admins turned computers off is disabled and never sent',
     [PUT]: { status: 204 },
   })
   render(<SettingsPage me={me()} workspace={home} tab="computers" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Workspaces Studio laptop' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Choose workspaces Studio laptop' }))
   const dialog = await screen.findByRole('dialog')
   const off = within(dialog).getByRole('checkbox', {
     name: 'Team (its admins turned computers off)',
@@ -260,7 +262,7 @@ test('a refusal because computers were turned off meanwhile is shown and the lis
     },
   })
   render(<SettingsPage me={me()} workspace={home} tab="computers" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Workspaces Studio laptop' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Choose workspaces Studio laptop' }))
   const dialog = await screen.findByRole('dialog')
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
   fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
@@ -297,17 +299,17 @@ test('a confirmation retried after the workspace was turned off does not send it
     },
   })
   render(<SettingsPage me={me()} workspace={home} tab="computers" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Review Studio laptop' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Check and accept Studio laptop' }))
   const dialog = await screen.findByRole('dialog')
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
   fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Accept this computer' }))
   expect(await within(dialog).findByText(/turned computers off/)).toBeTruthy()
   await waitFor(() => expect(reads(calls)).toBe(2))
   await act(async () => {})
   expect((within(dialog).getByRole('checkbox', { name: /Team/ }) as HTMLInputElement).disabled).toBe(true)
   fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Accept this computer' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
   const retry = calls.filter((c) => c.method === 'POST')[1]
   expect(retry?.body).toMatchObject({ workspaces: [] })

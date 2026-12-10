@@ -68,7 +68,8 @@ test('an existing file offers a replacement whose warning describes the button',
   pick('notes.md')
   const replace = await screen.findByRole('button', { name: 'Replace the existing file' })
   const hint = document.getElementById(replace.getAttribute('aria-describedby') ?? '')
-  expect(hint?.textContent).toContain('earlier versions may be removed permanently')
+  expect(hint?.textContent).toContain('replacing it permanently removes its current copy')
+  expect(hint?.textContent).toContain('erases its older versions from History')
 })
 
 test('a document that changed during the replacement is not offered for replacement again', async () => {

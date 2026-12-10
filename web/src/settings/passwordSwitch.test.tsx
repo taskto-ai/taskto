@@ -104,7 +104,7 @@ const open = async (
     ...(routes as Record<string, never>),
   })
   render(<ServerTab workspace={1} session={session} groups={SETTING_GROUPS} />)
-  await screen.findByText('Password sign-in disabled')
+  await screen.findByText('Sign in with a password')
   await screen.findByText('Okta')
   return { calls, row: row() }
 }
@@ -120,6 +120,16 @@ const providerReads = (calls: { method: string; path: string }[]) =>
 
 const saved = (over: Partial<ServerSetting> = {}) => ({
   body: { settings: [passwordSetting({ value: 'true', source: 'screen', pending_restart: true, ...over })] },
+})
+
+test.each([
+  ['false', 'On', true],
+  ['true', 'Off', false],
+])('stored disabled value %s displays password sign-in %s', async (value, shown, checked) => {
+  const { row: r } = await open(passwordSetting({ value }))
+  expect(within(r).getByText(shown)).toBeTruthy()
+  edit(r)
+  expect(within(r).getByRole('switch')).toHaveProperty('checked', checked)
 })
 
 test('turning passwords off shows how many members rely only on a password and sends nothing until it is confirmed', async () => {
@@ -166,7 +176,7 @@ test('cancelling the confirmation sends nothing and keeps what was typed', async
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(patches(calls)).toEqual([])
   expect((within(r).getByLabelText('Your password') as HTMLInputElement).value).toBe('pass-one')
-  expect((within(r).getByRole('switch') as HTMLInputElement).checked).toBe(true)
+  expect((within(r).getByRole('switch') as HTMLInputElement).checked).toBe(false)
 })
 
 test('turning passwords back on asks for no confirmation and reads no list', async () => {
@@ -649,12 +659,14 @@ test('the Server screen of the settings page hands the login the page was loaded
     user: { id: 1, email: 'owner@example.com', name: 'Owner' },
     workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
     can_create_workspace: false,
+    has_password: true,
+    password_login: true,
     is_operator: true,
     computers: false,
     session: 'login-first',
   }
   render(<SettingsPage me={me} workspace={me.workspaces[0]} area="server" tab="signin" />)
-  await screen.findByText('Password sign-in disabled')
+  await screen.findByText('Sign in with a password')
   const r = row()
   edit(r)
   flip(r)

@@ -55,7 +55,27 @@ test('an admin can reach space settings and a writer can open snapshot publishin
   })
   render(<ShareDialog workspace={1} space={space} base={base} path="a.md" canPublish admin onClose={() => {}} />)
   expect(screen.getByRole('link', { name: 'Manage space access' }).getAttribute('href')).toBe('/w/1/admin/spaces')
-  fireEvent.click(screen.getByRole('button', { name: 'Publish or manage snapshot…' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Publish or manage link…' }))
   const dialog = await screen.findByRole('dialog', { name: 'Publish to a link' })
-  expect(within(dialog).getByText(/including people outside this document’s space/)).toBeTruthy()
+  expect(within(dialog).getByText(/even if they cannot access this space/)).toBeTruthy()
+})
+
+test('a private document offers the existing copy to shared space action', () => {
+  const onCopyToShared = vi.fn()
+  render(
+    <ShareDialog
+      workspace={1}
+      space={{ ...space, kind: 'private' }}
+      base={base}
+      path="a.md"
+      canPublish
+      admin={false}
+      onCopyToShared={onCopyToShared}
+      onClose={() => {}}
+    />,
+  )
+  expect(screen.getByText(/Only you can open the current document/)).toBeTruthy()
+  expect(screen.getByText(/Members of the shared space can read the copy/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Copy to shared space' }))
+  expect(onCopyToShared).toHaveBeenCalledOnce()
 })

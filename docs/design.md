@@ -976,19 +976,15 @@ what the browser reported). Options, by flag or environment variable:
 | `--only TEXT[,TEXT]` | `TASKTO_SCREENS_ONLY` | Only the captures whose name contains one of the texts: `desktop-dark/`, `boards`, `phone-light/drawer`. |
 | `--list` | | Print the capture names and stop. |
 | `--strict` | | Fail on anything the browser reported too. |
-| `--unsafe-agent` | `TASKTO_SCREENS_UNSAFE_AGENT=1` | See below. |
 
 With `make`, pass flags in `SCREENS_ARGS`: `make screens SCREENS_ARGS="--only desktop-light/boards"`.
 `TASKTO_SCREENS_BIN` runs another binary than `bin/taskto`.
 
-**The agent runtime and the conversations.** A conversation with replies needs the server started
-with `-agent`, where the scripted offline model answers. The server refuses to start the agent
-when its user can run `sudo` without a password ([agent-safety.md](agent-safety.md)). The script
-tries `-agent` and, when the server refuses, starts it without: it says so, the conversation list
-is captured empty and the conversation detail is skipped (no picture of it is made). On a development machine you can opt in to
-the override with `TASKTO_SCREENS_UNSAFE_AGENT=1` (or `--unsafe-agent`), which passes
-`-unsafe-privileged-agents`: for development only, a throwaway VM where the developer is root, say;
-never set it on a server people use. The script never sets it by itself.
+**Synthetic states.** The open conversation uses a browser-local transcript and tool result;
+no agent or provider is run. The update and backup captures use synthetic API responses, never a
+host's status. The Library landing and My files use the seeded private and shared spaces. Real
+agent streaming, permission approvals, browser hand-over, actual updates, backup and restore still
+need their own live walkthroughs. The captures do not exercise those operations.
 
 When you add a screen, add it to `SCREENS` in the script with its `ready` check; its test
 (`web/e2e/screens.test.mjs`, which runs in `pnpm run test` and needs no browser) checks that names

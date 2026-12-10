@@ -289,6 +289,16 @@
     color: var(--color-text-muted);
   }
 
+  .settings-export-button {
+    max-inline-size: 100%;
+    block-size: auto;
+    min-block-size: var(--control-md);
+    padding-block: var(--space-2);
+    white-space: normal;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
   .settings-list {
     margin: 0;
     padding-inline-start: var(--space-5);
@@ -418,11 +428,26 @@
     gap: var(--space-3);
   }
 
+  .settings-audit-filters > summary,
+  .settings-audit-about > summary {
+    cursor: pointer;
+    font: var(--type-ui-strong);
+  }
+
+  .settings-audit-filters > form {
+    margin-block-start: var(--space-3);
+  }
+
+  .settings-audit-about p {
+    margin-block: var(--space-2) 0;
+  }
+
   .settings-audit-event {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: calc(var(--space-1) / 2);
     min-inline-size: 0;
+    overflow-wrap: anywhere;
     font: var(--type-small);
   }
 
@@ -436,7 +461,7 @@
     gap: calc(var(--space-1) / 2);
     font: var(--type-small);
     color: var(--color-text-muted);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .settings-audit-details {

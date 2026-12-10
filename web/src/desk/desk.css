@@ -1,4 +1,19 @@
 @layer screens {
+  .desk-hint {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-inline-size: 0;
+    padding: var(--space-1) var(--space-2);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+  }
+
+  .desk-hint span {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
   .ui-shell-main.desk-main {
     display: flex;
     overflow: hidden;
@@ -321,6 +336,8 @@
 
   .desk-narrow-switcher {
     display: flex;
+    flex-direction: column;
+    align-items: flex-start;
     min-inline-size: 0;
     margin-block-end: var(--space-4);
   }
@@ -351,6 +368,7 @@
 
   .desk-bar {
     display: flex;
+    flex-wrap: wrap;
     flex: none;
     align-items: center;
     min-inline-size: 0;

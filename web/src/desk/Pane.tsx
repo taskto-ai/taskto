@@ -185,6 +185,7 @@ export function DeskPages({
   groups,
   me,
   workspace,
+  desk,
   focus,
   setTitle,
   change,
@@ -194,6 +195,7 @@ export function DeskPages({
   groups: GroupNode[]
   me: Me
   workspace: Workspace
+  desk: number
   focus: string
   setTitle: (tab: string, path: string, title: string) => void
   change: ChangeFn
@@ -225,6 +227,7 @@ export function DeskPages({
         focused={focus === group.group}
         me={me}
         workspace={workspace}
+        desk={desk}
         setTitle={setTitle}
         change={change}
         failed={failed}
@@ -250,6 +253,7 @@ function HeldPage({
   focused,
   me,
   workspace,
+  desk,
   setTitle,
   change,
   failed,
@@ -262,6 +266,7 @@ function HeldPage({
   focused: boolean
   me: Me
   workspace: Workspace
+  desk: number
   setTitle: (tab: string, path: string, title: string) => void
   change: ChangeFn
   failed: ReactNode
@@ -292,8 +297,9 @@ function HeldPage({
         if (title !== null) setTitle(tab.id, tab.path, title)
       },
       pane: groupId,
+      desk,
     }),
-    [tab.id, tab.path, focused, change, setTitle, groupId],
+    [tab.id, tab.path, focused, change, setTitle, groupId, desk],
   )
   const tabId = tab.id
   const side = useMemo<PlaceSide>(

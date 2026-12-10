@@ -281,11 +281,11 @@ function SpaceMembers({
                     <Button
                       variant="ghost"
                       size="sm"
-                      aria-label={t('common.labelFor', { label: t('settings.members.remove'), name: m.name })}
+                      aria-label={t('common.labelFor', { label: t('settings.spaces.removeMember'), name: m.name })}
                       disabled={action.busy}
                       onClick={() => remove(m)}
                     >
-                      {t('settings.members.remove')}
+                      {t('settings.spaces.removeMember')}
                     </Button>
                   </>
                 }
