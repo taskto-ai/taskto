@@ -229,6 +229,34 @@ export const SETTINGS_HEADINGS = {
 }
 export const SETTINGS_TABS = Object.keys(SETTINGS_HEADINGS)
 
+const computerFixture = {
+  id: 1,
+  name: 'Studio laptop',
+  os: 'macOS',
+  version: '1.4.0',
+  address: '192.0.2.7',
+  phrase: '',
+  created_at: '2026-12-09T00:16:00Z',
+  confirmed: true,
+  workspaces: [1],
+  online: true,
+  last_seen_at: '2026-12-09T00:20:00Z',
+  last_address: '192.0.2.7',
+}
+
+async function showComputers(s, paired = false) {
+  await s.page.route('**/api/me', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    body.computers = true
+    await route.fulfill({ response, json: body })
+  })
+  await s.page.route('**/api/me/nodes', (route) =>
+    route.fulfill({ json: { nodes: paired ? [computerFixture] : [], workspaces_off: [] } }),
+  )
+  await s.go(s.path('settings', 'computers'))
+}
+
 export const SCREENS = [
   {
     name: 'setup',
@@ -580,6 +608,36 @@ export const SCREENS = [
     phase: 'seeded',
     show: (s) => s.go(s.path('inbox')),
     ready: (s) => [heading(s, 'Notifications'), text(s, INBOX_CARD)],
+  },
+  {
+    name: 'settings-computers-empty',
+    phase: 'seeded',
+    show: (s) => showComputers(s),
+    ready: (s) => [heading(s, 'Computers'), text(s, 'No computers yet')],
+  },
+  {
+    name: 'settings-computers-paired',
+    phase: 'seeded',
+    show: (s) => showComputers(s, true),
+    ready: (s) => [heading(s, 'Computers'), text(s, 'Studio laptop')],
+  },
+  {
+    name: 'settings-computers-pair',
+    phase: 'seeded',
+    show: async (s) => {
+      await showComputers(s)
+      await s.page.getByRole('button', { name: 'Pair a computer' }).first().click()
+    },
+    ready: (s) => [heading(s, 'Pair a computer'), text(s, 'What pairing a computer means')],
+  },
+  {
+    name: 'settings-computers-remove',
+    phase: 'seeded',
+    show: async (s) => {
+      await showComputers(s, true)
+      await s.page.getByRole('button', { name: 'Remove Studio laptop' }).click()
+    },
+    ready: (s) => [heading(s, 'Remove Studio laptop?')],
   },
   ...['payment', 'message'].map((kind) => ({
     name: `integration-events-${kind}-synthetic`,
