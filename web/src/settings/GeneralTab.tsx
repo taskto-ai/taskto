@@ -40,7 +40,10 @@ export function GeneralTab({
     }
   }
   return (
-    <SettingsTab title={t('settings.tabs.general')} help={t('settings.help.general')}>
+    <SettingsTab
+      title={t('settings.tabs.general')}
+      help={t(computers ? 'settings.help.generalComputers' : 'settings.help.general')}
+    >
       <Panel padded>
         <form className="settings-form" onSubmit={submit}>
           <Field label={t('settings.general.language')} hint={t('settings.general.languageHelp')}>

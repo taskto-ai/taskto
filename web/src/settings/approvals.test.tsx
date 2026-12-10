@@ -174,7 +174,7 @@ test('with no integration of the kind to connect, approving is not offered and t
   const dialog = await screen.findByRole('dialog', { name: 'Request of Invoices' })
   expect(await within(dialog).findByText('No integration for Payments is connected and switched on yet.')).toBeTruthy()
   expect((within(dialog).getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(true)
-  expect(within(dialog).getByRole('link', { name: 'Open the integrations' }).getAttribute('href')).toContain(
+  expect(within(dialog).getByRole('link', { name: 'Open outside services' }).getAttribute('href')).toContain(
     'integrations',
   )
 })

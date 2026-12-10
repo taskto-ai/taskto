@@ -426,11 +426,22 @@ function FilterBar({
             </option>
           ))}
         </Select>
-        <FilterValue id={`${id}-value`} field={type} value={value} onChange={setValue} />
+        <FilterValue
+          id={`${id}-value`}
+          describedBy={value === '' ? `${id}-hint` : undefined}
+          field={type}
+          value={value}
+          onChange={setValue}
+        />
         <Button type="submit" icon="filter" disabled={value === ''}>
           {t('apps.explorer.addFilter')}
         </Button>
       </form>
+      {value === '' && (
+        <p id={`${id}-hint`} className="ui-explorer-note">
+          {t('apps.explorer.filterValueNeeded')}
+        </p>
+      )}
       {filters.length > 0 && (
         <ul className="ui-explorer-chips" aria-label={t('apps.explorer.activeFilters')}>
           {byPlace(filters).map(({ key, item: fl, place: i }) => {
@@ -463,11 +474,13 @@ function chipValue(fl: Filter, fields: AppField[], f: Format, t: T): string {
 
 function FilterValue({
   id,
+  describedBy,
   field,
   value,
   onChange,
 }: {
   id: string
+  describedBy?: string
   field: AppField | undefined
   value: string
   onChange: (v: string) => void
@@ -483,7 +496,13 @@ function FilterValue({
           ]
         : (field.options ?? []).map((o) => [o, optionLabel(field, o)])
     return (
-      <Select id={id} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      <Select
+        id={id}
+        aria-label={label}
+        aria-describedby={describedBy}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
         <option value="">{label}</option>
         {options.map(([v, l]) => (
           <option key={v} value={v}>
@@ -500,6 +519,7 @@ function FilterValue({
       type={type}
       step={type === 'number' ? 'any' : undefined}
       aria-label={label}
+      aria-describedby={describedBy}
       placeholder={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}

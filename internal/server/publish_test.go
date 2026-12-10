@@ -849,6 +849,37 @@ func TestAnEndedLinkStaysEndedWhenAnotherDocumentTakesItsPath(t *testing.T) {
 	}
 }
 
+func TestTheListSaysWhichLinksAreEnded(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	s.put(s.bob.cookie, s.one, s.team, "c.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	other := s.mustPublish(s.bob.cookie, s.one, s.team, "c.md")
+	ended := func() map[int64]bool {
+		code, body := s.browser(s.bob.cookie, http.MethodGet, s.publications(s.one, s.team, ""), nil)
+		if code != http.StatusOK {
+			s.t.Fatalf("list = %d %v", code, body)
+		}
+		got := map[int64]bool{}
+		for _, row := range body["publications"].([]any) {
+			m := row.(map[string]any)
+			got[id(m["id"])] = m["ended"].(bool)
+		}
+		return got
+	}
+	if got := ended(); len(got) != 2 || got[p.id] || got[other.id] {
+		t.Fatalf("live links listed as %v", got)
+	}
+	for _, move := range [][2]string{{"a.md", "b.md"}, {"b.md", "a.md"}} {
+		if code, body := s.browser(s.bob.cookie, http.MethodPatch, s.docs(s.one, s.team)+"/"+move[0], map[string]any{"to": move[1], "base_version": s.version(s.bob.cookie, s.one, s.team, move[0])}); code != http.StatusOK {
+			t.Fatalf("move = %d %v", code, body)
+		}
+	}
+	if got := ended(); !got[p.id] || got[other.id] {
+		t.Fatalf("after moving away and back: %v", got)
+	}
+}
+
 func TestRemovingOldVersionsDoesNotEndTheLink(t *testing.T) {
 	s := newPublishStack(t, publicOrigin)
 	s.put(s.bob.cookie, s.one, s.team, "a.md", "first")

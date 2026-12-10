@@ -38,7 +38,10 @@ const hostRow = (value: string): ServerSetting => ({
   saved_ignored: false,
   guarded: false,
 })
-const withHost = { [settingsRoute]: { body: { settings: [hostRow('smtp.example.com')] } } }
+const fromRow = (value: string): ServerSetting => ({ ...hostRow(value), name: 'smtp_from' })
+const withHost = {
+  [settingsRoute]: { body: { settings: [hostRow('smtp.example.com'), fromRow('sender@example.com')] } },
+}
 const emailPage = (who: Me = me, workspace: Workspace = admin) => (
   <SettingsPage me={who} workspace={workspace} area="server" tab="email" />
 )
@@ -136,4 +139,12 @@ test('a test email sent after the session ended, the page still showing, is not 
   await act(async () => answer())
   await new Promise((r) => setTimeout(r, 20))
   expect(screen.queryByText(/Test email sent to/)).toBeNull()
+})
+
+test('without an SMTP server the test says why it waits and where it would go', async () => {
+  fakeFetch({ [settingsRoute]: { body: { settings: [hostRow('')] } } })
+  render(emailPage())
+  expect(await screen.findByText('Set an SMTP server first.')).toBeTruthy()
+  expect(screen.getByText(/The test is sent to your own email address/)).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'Send a test email' }) as HTMLButtonElement).disabled).toBe(true)
 })

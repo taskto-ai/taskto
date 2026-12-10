@@ -164,7 +164,7 @@ function SpaceSettings({
   const archive = async () => {
     const yes = await confirm({
       title: t('settings.spaces.archiveQuestion', { name: space.name }),
-      body: t('settings.spaces.archiveBody'),
+      description: t('settings.spaces.archiveBody'),
       confirmLabel: t('settings.spaces.archiveConfirm'),
       tone: 'danger',
     })
@@ -288,11 +288,11 @@ function SpaceMembers({
                     <Button
                       variant="ghost"
                       size="sm"
-                      aria-label={t('common.labelFor', { label: t('settings.members.remove'), name: m.name })}
+                      aria-label={t('common.labelFor', { label: t('settings.spaces.removeMember'), name: m.name })}
                       disabled={action.busy}
                       onClick={() => remove(m)}
                     >
-                      {t('settings.members.remove')}
+                      {t('settings.spaces.removeMember')}
                     </Button>
                   </>
                 }
