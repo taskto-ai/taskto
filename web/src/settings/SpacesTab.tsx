@@ -122,7 +122,12 @@ function CreateSpace({ base, onCreated }: { base: string; onCreated: (id: number
     <form className="settings-form" onSubmit={submit}>
       <div className="settings-form-row">
         <Field label={t('settings.spaces.new')} required>
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={100}
+            placeholder={t('settings.spaces.newPlaceholder')}
+          />
         </Field>
         <Button type="submit" variant="primary" icon="plus" loading={action.busy}>
           {t('settings.spaces.create')}
@@ -159,6 +164,7 @@ function SpaceSettings({
   const archive = async () => {
     const yes = await confirm({
       title: t('settings.spaces.archiveQuestion', { name: space.name }),
+      description: t('settings.spaces.archiveBody'),
       confirmLabel: t('settings.spaces.archiveConfirm'),
       tone: 'danger',
     })
@@ -167,6 +173,7 @@ function SpaceSettings({
 
   return (
     <div className="settings-panel-body">
+      <p className="settings-muted">{t('settings.spaces.manageHelp')}</p>
       {space.archived_at && <Notice tone="neutral">{t('settings.spaces.archivedHelp')}</Notice>}
       <form className="settings-form" onSubmit={rename}>
         <div className="settings-form-row">

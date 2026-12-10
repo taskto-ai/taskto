@@ -4,7 +4,7 @@ import { scheduleWhen } from '../apps/scheduleLines'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
-import { routePath, useNavigate } from '../router'
+import { Link, routePath, useNavigate } from '../router'
 import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
@@ -29,6 +29,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   const routine = useLoad(() => api<Routine>(`${ws(workspace)}/routines/${id}`), [workspace, id])
   const [dirty, setDirty] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [runQueued, setRunQueued] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
@@ -65,6 +66,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
     }
     setBusy(true)
     setError(null)
+    if (kind === 'run') setRunQueued(false)
     try {
       if (kind === 'delete') await api(path, { method: 'DELETE' })
       else if (kind === 'run') await api(`${path}/run`, { method: 'POST', body: {} })
@@ -75,6 +77,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         go(backHref)
         return
       }
+      if (kind === 'run') setRunQueued(true)
       routine.reload()
       runs.reload()
       onChanged()
@@ -108,6 +111,17 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         {r.paused_at !== null && <Badge tone="neutral">{t('routines.paused')}</Badge>}
       </header>
       <p className="ui-routine-when">{scheduleWhen(r.calendar, f)}</p>
+      {r.paused_at !== null ? (
+        <p className="ui-routine-help">{t('routines.pausedHelp')}</p>
+      ) : (
+        r.next_run_at && (
+          <p className="ui-routine-help">
+            {t('routines.next', {
+              when: `${f.dateTimeIn(r.next_run_at, r.calendar.time_zone)} (${r.calendar.time_zone})`,
+            })}
+          </p>
+        )
+      )}
       <div className="ui-routine-form-actions">
         <Button disabled={busy} onClick={() => void act(r.paused_at === null ? 'pause' : 'resume')}>
           {t(r.paused_at === null ? 'routines.pause' : 'routines.resume')}
@@ -119,6 +133,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
           {t('routines.delete')}
         </Button>
       </div>
+      {runQueued && <Notice tone="success">{t('routines.runQueued')}</Notice>}
       {dirty && <p className="ui-routine-help">{t('routines.saveBeforeDelete')}</p>}
       {error && <Notice tone="danger">{error}</Notice>}
       <Heading level={3} size="section">
@@ -133,12 +148,21 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
             <Row
               key={run.id}
               title={f.dateTime(run.started_at)}
-              href={
-                run.conversation_id
-                  ? routePath({ workspace, section: 'conversations', item: String(run.conversation_id) })
-                  : undefined
+              detail={
+                <>
+                  {(run.state === 'failed' && codeText(run.error_code, undefined, '')) || run.note}
+                  {run.conversation_id && (
+                    <>
+                      {' '}
+                      <Link
+                        href={routePath({ workspace, section: 'conversations', item: String(run.conversation_id) })}
+                      >
+                        {t('routines.runs.conversation')}
+                      </Link>
+                    </>
+                  )}
+                </>
               }
-              detail={(run.state === 'failed' && codeText(run.error_code, undefined, '')) || run.note || undefined}
               status={
                 <Badge tone={run.state === 'failed' ? 'danger' : run.state === 'done' ? 'success' : 'info'}>
                   {t(`routines.runs.state.${run.state}` as Key)}

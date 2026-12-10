@@ -1,25 +1,45 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { api, ME_CHANGED, type Me, type NameChange, nextNameStamp } from '../api'
-import { useT } from '../i18n'
+import { api, errorText, ME_CHANGED, type Me, type NameChange, nextNameStamp } from '../api'
+import { automaticLocale, LOCALES, localeName, useT } from '../i18n'
 import { loginIsCurrent } from '../offline/pendingSignOut'
 import { sameSession } from '../session'
+import { useLanguagePick } from '../shell/LanguagePicker'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
+import { Select } from '../ui/Select'
 import { toast } from '../ui/Toast'
 import { Alert, FormActions, Section, SettingsTab, useAction } from './parts'
+import { TimeZonePanel } from './TimeZonePanel'
 
 const MAX_NAME = 100
 const EDGE_SPACE = /^\p{White_Space}+|\p{White_Space}+$/gu
 
 const trimName = (value: string) => value.replace(EDGE_SPACE, '')
 
-export function ProfileTab({ user, session, name: current }: { user: number; session?: string; name: string }) {
+export function ProfileTab({
+  user,
+  session,
+  name: current,
+  email,
+  locale,
+  timeZone,
+}: {
+  user: number
+  session?: string
+  name: string
+  email: string
+  locale: string
+  timeZone: string
+}) {
   const t = useT()
   const [name, setName] = useState(current)
   const [saved, setSaved] = useState(current)
   const action = useAction()
+  const language = useLanguagePick(locale, (error) =>
+    toast({ message: t('language.notSaved', { error: errorText(error) }), tone: 'danger' }),
+  )
   const trimmed = trimName(name)
   const unchanged = trimmed === saved
   const tooLong = Array.from(trimmed).length > MAX_NAME
@@ -91,6 +111,30 @@ export function ProfileTab({ user, session, name: current }: { user: number; ses
           </form>
         </Panel>
       </Section>
+      <Section title={t('settings.profile.emailTitle')}>
+        <Panel padded>
+          <p className="settings-text" dir="auto">
+            {email}
+          </p>
+        </Panel>
+      </Section>
+      <Section title={t('language.label')}>
+        <Panel padded>
+          <Field label={t('language.label')}>
+            <Select value={language.choice} onChange={(e) => void language.pick(e.target.value)}>
+              <option value="">{t('language.automatic', { name: localeName(automaticLocale()) })}</option>
+              {(language.choice && !LOCALES.includes(language.choice) ? [...LOCALES, language.choice] : LOCALES).map(
+                (tag) => (
+                  <option key={tag} value={tag} lang={tag}>
+                    {localeName(tag)}
+                  </option>
+                ),
+              )}
+            </Select>
+          </Field>
+        </Panel>
+      </Section>
+      <TimeZonePanel initial={timeZone} />
     </SettingsTab>
   )
 }

@@ -33,7 +33,7 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
   const [revision, setRevision] = useState(0)
   return (
     <SettingsTab title={t('settings.skills.title')} help={t('settings.help.skills')}>
-      <p className="settings-muted">{t('settings.skills.intro')}</p>
+      {!admin && <p className="settings-muted">{t('settings.skills.intro')}</p>}
       <Button onClick={() => setGallery(true)}>{t('settings.skills.gallery.browse')}</Button>
       {gallery && (
         <SkillGallery
