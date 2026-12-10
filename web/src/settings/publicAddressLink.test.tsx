@@ -14,6 +14,8 @@ const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
   workspaces: [],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: true,
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
