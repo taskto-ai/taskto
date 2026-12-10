@@ -160,6 +160,7 @@ type Service struct {
 	publicURL     string
 	sched         *schedule.Service
 	reminders     ReminderSource
+	effects       EffectSource
 	tidyEvery     time.Duration
 	afterReserve  func()
 	beforeSend    func()
@@ -233,5 +234,21 @@ type ReminderSource interface {
 
 func (s *Service) WithReminderSource(src ReminderSource) *Service {
 	s.reminders = src
+	return s
+}
+
+type EffectNotice struct {
+	Record     string
+	RecordType string
+	RecordID   int64
+	Kind       string
+}
+
+type EffectSource interface {
+	EffectNotice(context.Context, *access.Checker, int64, int64, Ref) (EffectNotice, error)
+}
+
+func (s *Service) WithEffectSource(src EffectSource) *Service {
+	s.effects = src
 	return s
 }

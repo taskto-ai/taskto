@@ -113,12 +113,29 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 	u, _ := UserFrom(r.Context())
 	m, _ := MembershipFrom(r.Context())
 	var req struct {
+		Name               *string         `json:"name"`
+		CurrentName        *string         `json:"current_name"`
 		Locale             *string         `json:"locale"`
 		PublicLinks        *string         `json:"public_links"`
 		Nodes              json.RawMessage `json:"nodes"`
 		PublicFormDailyCap json.RawMessage `json:"public_form_daily_cap"`
 	}
 	if !readJSON(w, r, &req) {
+		return
+	}
+	var name string
+	if req.Name != nil {
+		name = strings.TrimSpace(*req.Name)
+		if !validName(name) {
+			writeError(w, http.StatusBadRequest, apierr.CodeWorkspaceNameLength, "invalid workspace name", apierr.Params{"max": maxNameLen})
+			return
+		}
+		if req.CurrentName == nil {
+			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "current_name is required")
+			return
+		}
+	} else if req.CurrentName != nil {
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "name is required")
 		return
 	}
 	dailyCap, capSet, capOK := parseDailyCap(req.PublicFormDailyCap)
@@ -140,12 +157,18 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `nodes is "allowed" or "off"`)
 		return
 	}
+	var nameArg any
+	if req.Name != nil {
+		nameArg = name
+	}
 	var capArg any
 	if capSet {
 		capArg = dailyCap
 	}
-	if req.Locale != nil || req.PublicLinks != nil || nodes != nil || capSet {
+	if req.Name != nil || req.Locale != nil || req.PublicLinks != nil || nodes != nil || capSet {
 		var ended []int64
+		var currentName string
+		nameChanged := errors.New("workspace name changed")
 		err := s.write(r.Context(), func(tx *sql.Tx) error {
 			if err := EnsureActorEnabled(r.Context(), tx); err != nil {
 				return err
@@ -155,19 +178,30 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 			} else if !member || role != RoleAdmin {
 				return errNotAdmin
 			}
+			if req.Name != nil {
+				if err := tx.QueryRowContext(r.Context(), `SELECT name FROM workspaces WHERE id = ?`, m.WorkspaceID).Scan(&currentName); err != nil {
+					return err
+				}
+				if currentName != *req.CurrentName {
+					return nameChanged
+				}
+			}
 			if nodes != nil && *nodes == nodesOff {
 				var err error
 				if ended, err = dropNodes(r.Context(), tx, m.WorkspaceID, u.ID); err != nil {
 					return err
 				}
 			}
-			if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET locale = COALESCE(?, locale), public_links = COALESCE(?, public_links), nodes = COALESCE(?, nodes), public_form_daily_cap = COALESCE(?, public_form_daily_cap) WHERE id = ?`,
-				req.Locale, req.PublicLinks, nodes, capArg, m.WorkspaceID); err != nil {
+			if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET name = COALESCE(?, name), locale = COALESCE(?, locale), public_links = COALESCE(?, public_links), nodes = COALESCE(?, nodes), public_form_daily_cap = COALESCE(?, public_form_daily_cap) WHERE id = ?`,
+				nameArg, req.Locale, req.PublicLinks, nodes, capArg, m.WorkspaceID); err != nil {
 				return err
 			}
 			details := audit.Details{"fields": []string{}}
 			if req.Locale != nil {
 				details = localeDetails(*req.Locale)
+			}
+			if req.Name != nil {
+				details["fields"] = append(details["fields"].([]string), "name")
 			}
 			if req.PublicLinks != nil {
 				details["fields"] = append(details["fields"].([]string), "public_links")
@@ -184,6 +218,10 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 			return audit.Record(r.Context(), tx, audit.Event{Workspace: m.WorkspaceID, Action: audit.WorkspaceUpdated,
 				TargetType: audit.TargetWorkspace, Target: m.WorkspaceID, Details: details})
 		})
+		if errors.Is(err, nameChanged) {
+			writeJSON(w, http.StatusConflict, WorkspaceNameChanged{Error: "workspace name changed", Code: string(apierr.CodeWorkspaceNameChanged), Current: currentName})
+			return
+		}
 		if errors.Is(err, errAccountDisabled) {
 			accountDisabled(w)
 			return
@@ -195,6 +233,9 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 		if err != nil {
 			serverError(w, r, err)
 			return
+		}
+		if req.Name != nil {
+			m.WorkspaceName = name
 		}
 		s.nodesEnded(ended)
 		if req.Locale != nil {
@@ -226,4 +267,10 @@ func localeDetails(locale string) audit.Details {
 		d["locale"] = locale
 	}
 	return d
+}
+
+type WorkspaceNameChanged struct {
+	Error   string `json:"error"`
+	Code    string `json:"code"`
+	Current string `json:"current"`
 }

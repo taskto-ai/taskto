@@ -225,11 +225,13 @@
       },
       "working": "Trabalhando…",
       "conversation": "Abrir conversa",
-      "open": "Efeitos",
-      "close": "Ocultar efeitos",
+      "open": "Etapas seguintes",
+      "close": "Ocultar etapas seguintes",
+      "failedCount": "{count} com falha",
+      "waitingCount": "{count} aguardando",
       "summary": "{active} aguardando, {failed} com falha",
       "title": "Efeitos das ações",
-      "intro": "O que as ações deste app colocam em andamento: cartões, documentos e lugares para abrir. Elas rodam em segundo plano como a pessoa que agiu, então continuam com o app fechado. Uma que falhou fica aqui até você tentar de novo.",
+      "intro": "Depois de salvar um registro, este app pode executar etapas seguintes em segundo plano. O registro é salvo mesmo se uma etapa falhar. Uma etapa com falha fica aqui por 90 dias após a última tentativa: tente de novo antes disso, ou ela será removida.",
       "none": "Nada foi colocado em andamento ainda.",
       "kind": {
         "create_card": "Criar um cartão",
@@ -248,7 +250,6 @@
         "simulated": "Simulado"
       },
       "record": "Registro {id}",
-      "recordAction": "Registro {id} · {action}",
       "toColumn": "para {column}",
       "tries_one": "{count} tentativa",
       "tries_other": "{count} tentativas",
@@ -1379,6 +1380,7 @@
     "gallery_rollback": "O catálogo da galeria é mais antigo que o que este servidor já guarda, então foi recusado.",
     "gallery_expired": "O catálogo da galeria expirou, então foi recusado.",
     "gallery_app_invalid": "Um app do catálogo da galeria não passou nas verificações, então o catálogo inteiro foi recusado.",
+    "workspace_name_changed": "O nome do espaço de trabalho mudou. Confira e tente novamente.",
     "workspace_name_length": "O nome de um espaço de trabalho precisa ter de 1 a {max} caracteres.",
     "password_too_short": "A senha precisa ter pelo menos {min} caracteres.",
     "password_too_long": "A senha pode ter no máximo {max} bytes.",
@@ -1751,7 +1753,7 @@
     "app_effect_board_offline": "O quadro ou espaço que este efeito tem como alvo está arquivado.",
     "app_effect_invalid": "O que este efeito criaria não é aceito (um título ou um caminho, por exemplo).",
     "app_effect_quota": "Uma cota de armazenamento acabou, então o que este efeito criaria não cabe. Libere espaço ou fale com um administrador e tente de novo.",
-    "app_effect_doc_exists": "Já existe um documento diferente onde este efeito escreve; ele não foi sobrescrito.",
+    "app_effect_doc_exists": "Já existe um arquivo onde este app queria escrever. Peça à pessoa que criou o app para verificar o destino.",
     "app_effect_no_card": "Nenhum cartão foi criado para este registro alterar.",
     "app_effect_card_archived": "O cartão a alterar está arquivado.",
     "app_effect_app_offline": "O app está offline ou o seu espaço está arquivado.",
@@ -1980,6 +1982,7 @@
       "data": "Seus dados e sua conta",
       "tokens": "Tokens de acesso",
       "about": "Sobre",
+      "install": "Instalar o app",
       "notifications": "Configurações de notificações",
       "integrationApprovals": "Solicitações de apps",
       "integrationEvents": "Atividade dos serviços",
@@ -1991,6 +1994,8 @@
       "export": "Exportar o espaço de trabalho"
     },
     "general": {
+      "workspaceName": "Nome do espaço de trabalho",
+      "nameChanged": "Outra pessoa administradora mudou o nome para {name}. Confira o nome e salve novamente.",
       "language": "Idioma padrão",
       "languageHelp": "Para membros cujo navegador pede um idioma que o taskto.ai não tem. Cada pessoa pode escolher o seu no menu da conta.",
       "save": "Salvar",
@@ -2042,6 +2047,7 @@
     },
     "twoFactor": {
       "title": "Autenticação em dois fatores",
+      "providerOnly": "A autenticação em dois fatores aqui protege a entrada por senha. Para entrar com um provedor, gerencie a autenticação em dois fatores nele.",
       "intro": "Depois da senha, entre com um código de seis dígitos de um app autenticador no celular. Entrar com um provedor não pede o código: isso é decisão do provedor.",
       "off": "A autenticação em dois fatores está desativada.",
       "password": "Sua senha",
@@ -2156,14 +2162,17 @@
     "password": {
       "recovery": "Se você é a única pessoa administradora, não há envio de e-mail nem outra pessoa administradora que possa redefinir sua senha, e você não consegue entrar por um provedor, será necessário acessar o servidor para recuperar a conta.",
       "recoveryGuide": "Veja como recuperar o acesso",
-      "intro": "Mudar sua senha encerra suas sessões em todos os outros lugares. Este navegador continua conectado. Seus tokens de acesso continuam funcionando: revogue-os em Tokens de acesso.",
+      "intro": "Ao alterar sua senha, você sai das outras sessões. Este navegador continua conectado. Seus tokens de acesso continuam funcionando: revogue-os em <tokens>Tokens de acesso</tokens>.",
       "current": "Senha atual",
       "new": "Nova senha",
       "hint": "Pelo menos 12 caracteres.",
       "again": "Repita a nova senha",
       "mismatch": "As novas senhas não coincidem.",
       "change": "Alterar a senha",
-      "changed": "Sua senha foi alterada, e suas outras sessões foram encerradas.",
+      "changed": "Sua senha foi alterada e suas outras sessões foram encerradas. Seus tokens de acesso continuam funcionando.",
+      "noPassword": "Esta conta não tem senha. Outro administrador responsável por todos os seus espaços de trabalho pode criar um link de redefinição para você. A redefinição por e-mail na página de entrada não funciona para uma conta sem senha.",
+      "signInOff": "A entrada por senha está desativada neste servidor, então esta senha não é usada para entrar. Você ainda pode alterá-la aqui.",
+      "disabled": "A entrada por senha está desativada neste servidor. Continue com seu provedor de acesso.",
       "title": "Alterar sua senha"
     },
     "data": {
@@ -2318,10 +2327,16 @@
     },
     "about": {
       "title": "Sobre",
-      "licence": "O taskto.ai é código aberto, sob a licença MIT.",
+      "licence": "O taskto.ai é um espaço de trabalho de código aberto para seus conhecimentos, tarefas, aplicativos e agente de IA.",
+      "resources": "Saiba mais",
+      "documentation": "Documentação",
+      "source": "Código-fonte",
+      "licenceLink": "Licença MIT",
       "credits": "Créditos",
-      "noCredits": "Nada do que este espaço de trabalho usa agora pede um crédito aqui.",
+      "noCredits": "Nenhum modelo ou ambiente de execução de ditado que exija crédito está em uso aqui.",
       "credit": "<work>{name}</work>, de {by}, sob <licenceLink>{licence}</licenceLink>.",
+      "workerCommand": "Execute isto onde o volume do CLI worker está montado:",
+      "hostCommand": "Execute isto na máquina em que o servidor funciona:",
       "cliWorker": {
         "title": "Worker das CLIs",
         "otherInstallation": "O volume do worker das CLIs pertence a outra instalação do taskto (outro diretório de dados). Ele não aceita censo, exclusão nem conta nova deste servidor até um operador entregá-lo: nunca rode duas instalações, nem duas cópias de um mesmo diretório de dados, com um só worker.",
@@ -2331,7 +2346,7 @@
       "backups": {
         "title": "Backups",
         "health": {
-          "none": "Nenhum backup agendado foi informado. Backups noturnos podem manter uma cópia dos dados do servidor em outra máquina caso o disco deste servidor falhe. Veja como configurá-los no <guide>guia de instalação</guide>.",
+          "none": "Nenhum backup agendado foi informado. Backups noturnos podem manter uma cópia dos dados do servidor em outra máquina caso o disco deste servidor falhe. Veja como configurá-los no <link>guia de instalação</link>.",
           "pending": "O agendamento está rodando, e nenhum backup terminou ainda.",
           "ok": "Os backups estão em dia.",
           "failing": "O último backup falhou. O agendamento tenta de novo no horário abaixo.",
@@ -2365,7 +2380,7 @@
       },
       "updates": {
         "title": "Atualizações",
-        "intro": "O host do servidor o atualiza sozinho (docs/install.md, Atualizações automáticas). Isto é o que o atualizador informou por último. O servidor não executa nem altera o atualizador: Atualizar agora apenas faz um pedido a ele, sem indicar versão.",
+        "intro": "O host atualiza o servidor sozinho. <link>Leia sobre atualizações automáticas</link>. Este é o último relato do atualizador. O servidor não executa nem altera o atualizador: Atualizar agora apenas faz um pedido sem indicar versão.",
         "now": {
           "button": "Atualizar agora",
           "question": "O host instala a versão mais nova do seu canal, com as mesmas verificações da execução da noite, depois de um backup. O servidor reinicia, então esta página reconecta em alguns minutos. Atualizar agora?",
@@ -2373,34 +2388,34 @@
           "requested": "Atualização pedida. Aguardando o host iniciá-la…",
           "updating": "Atualizando. O servidor reinicia durante isto; a página reconecta sozinha e mostra o resultado.",
           "reconnecting": "O servidor não está respondendo (ele reinicia durante uma atualização). Tentando de novo…",
-          "gaveUp": "O host não iniciou a atualização. Confira se a unidade de caminho está ligada (systemctl status taskto-update-request.path) e veja o diário dele (journalctl -u taskto-update-request).",
+          "gaveUp": "O host não iniciou a atualização. Confira o serviço de pedidos:",
           "outcome": "A atualização que você pediu: {result}.",
           "lastOutcome": "Última atualização solicitada: {result}, {time}.",
           "unknownDate": "data desconhecida",
-          "hint": "Depois de resolver isso, para instalar mesmo assim execute {command} no host.",
+          "hint": "Confira o resultado e as notas da versão antes de tentar novamente.",
           "unavailable": {
-            "not_configured": "Este servidor não está configurado para receber um pedido de atualização (não tem diretório de pedidos). O guia de instalação (docs/install.md, Atualizar agora) explica como.",
-            "unsupported": "O host ainda não pode receber um pedido de atualização: o atualizador, o diretório de pedidos ou a unidade de caminho dele é de antes deste botão. Reinstale como o passo 16 do roteiro de instalação (deploy/INSTALL.md) diz.",
+            "not_configured": "Este servidor não está configurado para receber pedidos de atualização. <link>Configure Atualizar agora</link>.",
+            "unsupported": "O atualizador do host ainda não aceita pedidos de atualização. <link>Configure Atualizar agora</link>.",
             "off": "Atualizar agora fica desligado enquanto as atualizações automáticas estiverem desligadas (o canal está desligado)."
           },
           "title": "Atualizar o servidor agora?"
         },
-        "notConfigured": "Este servidor não está configurado para mostrar o estado do atualizador. Atualizações automáticas podem instalar novas versões em uma programação noturna. Veja como configurá-las no <guide>guia de instalação</guide>.",
+        "notConfigured": "Este servidor não está configurado para mostrar o estado do atualizador. Atualizações automáticas podem instalar novas versões em uma programação noturna. Veja como configurá-las no <link>guia de instalação</link>.",
         "noStatus": "O atualizador ainda não informou nada. Ele informa depois de cada execução, que é toda noite no host; até rodar uma vez, não há o que mostrar.",
         "health": {
           "ok": "As atualizações estão funcionando.",
           "reported": "O atualizador enviou um relatório; ainda não há uma verificação de atualização bem-sucedida registrada.",
-          "hold": "As atualizações estão em espera: nenhuma execução automática instala algo até o arquivo de espera ser removido no host.",
+          "hold": "As atualizações estão pausadas enquanto o arquivo de pausa existir no host (normalmente /etc/taskto/update.hold; o caminho pode ser configurado).",
           "off": "As atualizações automáticas estão desligadas neste servidor (o canal é off).",
-          "stale": "O atualizador não informa nada há dias. Veja o timer dele no host (systemctl status taskto-update.timer).",
+          "stale": "O atualizador não informa nada há dias. Confira o timer:",
           "blocked": "Uma atualização precisa de uma pessoa. Nada é atualizado até isso ser resolvido.",
           "manualUpgrade": "Uma nova versão precisa de passos manuais, então não é instalada automaticamente.",
-          "failed": "A última execução da atualização falhou, então o servidor pode estar desatualizado. O que o atualizador disse está abaixo; o guia de instalação (docs/install.md, When an update fails) explica cada resultado."
+          "failed": "A última atualização falhou e o servidor pode estar desatualizado. O resultado está abaixo. <link>Veja o que cada resultado significa</link>."
         },
         "needs": {
-          "blocked": "Veja o que está abaixo, acerte a instalação no host e rode {command} lá. A seção Rollback do guia de instalação tem os passos.",
-          "manualUpgrade": "Siga as notas dessa versão no host e rode {command} lá, com a versão.",
-          "where": "Os detalhes estão no journal do host (journalctl -u taskto-update); esta página só tem o resultado."
+          "blocked": "Confira o resultado abaixo e corrija a instalação no host. <link>Leia os passos de recuperação</link>.",
+          "manualUpgrade": "Siga as notas da versão no host antes de instalar a atualização.",
+          "where": "Para mais detalhes, consulte o log do atualizador:"
         },
         "running": "Versão em execução",
         "recorded": "Versão registrada",
@@ -2434,7 +2449,7 @@
         },
         "channelHold": "{channel} (em espera)",
         "channelName": "{channel}",
-        "tooOld": "O atualizador deste host é antigo demais para informar: ele é anterior a este estado e nunca escreveu um. Reinstale-o como diz o passo 16 do roteiro de instalação (deploy/INSTALL.md) e rode {command} no host.",
+        "tooOld": "O atualizador deste host é antigo demais para informar. <link>Configure as atualizações automáticas</link> e publique o estado:",
         "backedUp": "Foi feito um backup antes dela, no host.",
         "why": "Por quê: {reason}",
         "reasons": {
@@ -2481,7 +2496,7 @@
           "notes": "Notas da versão",
           "compare": "O que mudou",
           "needsPerson": "Precisa de uma pessoa",
-          "manual": "Ela precisa de passos manuais, então nem a execução noturna nem Atualizar agora a instalam: leia as notas, faça o que elas dizem no host e depois execute {command} lá.",
+          "manual": "Ela precisa de passos manuais, então nem a execução noturna nem Atualizar agora a instalam. Siga as notas da versão e instale esta versão:",
           "upToDate": "Nenhuma atualização encontrada na última verificação, em {time}.",
           "looked": "Última busca por atualizações"
         }
@@ -4052,7 +4067,8 @@
       "dark": "Escuro"
     },
     "skipToContent": "Pular para o conteúdo",
-    "installApp": "Instalar o app",
+    "installApp": "Como instalar o app",
+    "yourAccount": "Sua conta",
     "pinned": "Apps fixados",
     "pageFailed": "Não foi possível mostrar esta página. O menu e suas configurações continuam funcionando. Recarregue ou abra outra página. Se o problema continuar, avise seu administrador.",
     "reload": "Recarregar",
@@ -5252,12 +5268,12 @@
       },
       "email": {
         "title": "Configure o e-mail",
-        "text": "Permite que o servidor envie convites e redefinições de senha. Quem administra o servidor configura; veja o guia de instalação.",
+        "text": "Permite ao servidor enviar convites e links de redefinição de senha. É configurado no servidor: veja o <link>guia de instalação</link>.",
         "action": "Ver e-mail e endereço"
       },
       "backups": {
         "title": "Configure os backups",
-        "text": "Uma cópia noturna de tudo, guardada fora deste servidor. Quem administra o servidor configura; veja o guia de instalação.",
+        "text": "Uma cópia noturna de tudo, guardada fora deste servidor. É configurada no servidor: veja o <link>guia de instalação</link>.",
         "action": "Ver os backups"
       }
     }
@@ -5483,6 +5499,7 @@
     "pendingChanges_many": "{count} de alterações em registros baixados aguardam sincronização. A tela as mostra como você as deixou."
   },
   "notifications": {
+    "effectFailedDetail": "{app}: {step} falhou para {record}. O registro foi salvo. Abra o app para ver a etapa seguinte.",
     "title": "Notificações",
     "bellUnread_one": "Notificações, {count} não lida neste espaço de trabalho",
     "bellUnread_many": "Notificações, {count} não lidas neste espaço de trabalho",
@@ -5580,6 +5597,7 @@
         "conversation_mention": "Você foi mencionado em uma conversa",
         "approval_requested": "Um app aguarda aprovação"
       },
+      "emailSaved": "Salvo",
       "emailOff": "Não me enviar e-mail",
       "emailInstant": "Enviar e-mail logo depois",
       "emailDigest": "Incluir em um resumo diário",

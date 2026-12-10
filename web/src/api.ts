@@ -51,6 +51,7 @@ const accessLostScope = (path: string, code: string): AccessLostScope => {
 export const WORKSPACE_REFUSED = 'taskto:workspace-refused'
 
 export const ME_CHANGED = 'taskto:me-changed'
+export const WORKSPACE_RENAMED = 'taskto:workspace-renamed'
 
 export type NameChange = { user: number; session?: string; name: string; stamp: number }
 
@@ -229,6 +230,8 @@ export function codeText(code: string | undefined, params: Params | undefined, s
 
 export type Workspace = { id: number; name: string; role: 'admin' | 'member'; locale?: string }
 export type Me = {
+  has_password: boolean
+  password_login: boolean
   user: { id: number; email: string; name: string; locale?: string; time_zone?: string }
   workspaces: Workspace[]
   can_create_workspace: boolean
@@ -725,6 +728,7 @@ export type AppEffect = {
   name?: string
   action: string
   record: number
+  record_label?: { type: string; value: string }
   record_revision: number
   status: EffectStatus
   attempts: number

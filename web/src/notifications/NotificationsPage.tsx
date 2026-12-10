@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api, errorText } from '../api'
-import { useFormat, useT } from '../i18n'
+import { shownTyped } from '../apps/RecordParts'
+import { type Format, has, type Key, useFormat, useT } from '../i18n'
 import { Link, routePath, useNavigate } from '../router'
 import { Button, ButtonLink } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -46,6 +47,11 @@ function When({ at, now }: { at: string; now: number }) {
       </time>
     </Tooltip>
   )
+}
+
+function effectRecord(params: NonNullable<NotificationItem['params']>, f: Format, t: ReturnType<typeof useT>): string {
+  const label = params.record ? shownTyped(params.record, params.record_type ?? 'string', f, t) : ''
+  return label || t('apps.records.record', { id: params.record_id })
 }
 
 function shownParams(
@@ -163,15 +169,23 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
                 title={
                   <span className="ui-inbox-title" data-unread={item.read ? undefined : true}>
                     {!item.read && <VisuallyHidden>{`${t('notifications.unread')} `}</VisuallyHidden>}
-                    {t(
-                      `notifications.kind.${item.kind}`,
-                      shownParams(
-                        item.params,
-                        f.calendarDate,
-                        t('conversations.untitledShort'),
-                        t('conversations.formerMember'),
-                      ),
-                    )}
+                    {item.kind === 'app_effect_failed' &&
+                    item.params?.record_id &&
+                    has(`apps.effects.kind.${item.params.effect_kind}`)
+                      ? t('notifications.effectFailedDetail', {
+                          app: item.params.app,
+                          record: effectRecord(item.params, f, t),
+                          step: t(`apps.effects.kind.${item.params.effect_kind}` as Key),
+                        })
+                      : t(
+                          `notifications.kind.${item.kind}`,
+                          shownParams(
+                            item.params,
+                            f.calendarDate,
+                            t('conversations.untitledShort'),
+                            t('conversations.formerMember'),
+                          ),
+                        )}
                     {item.params?.note &&
                       (item.kind === 'routine_finished' || item.kind === 'routine_failed') &&
                       ` — ${item.params.note}`}
